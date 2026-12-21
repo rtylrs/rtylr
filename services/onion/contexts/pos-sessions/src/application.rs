@@ -59,6 +59,44 @@ pub struct SessionHistoryEvent {
 }
 
 impl SessionHistoryEvent {
+    pub(crate) fn close_count(
+        business_id: i64,
+        location_id: i64,
+        input: &CloseSessionInput,
+        count: &CloseCount,
+    ) -> Self {
+        let actor = if input.staff_id != 0 {
+            input.staff_id
+        } else {
+            input.owner_id
+        };
+        let session_id = input.id;
+
+        let after = CloseCountState {
+            currency: count.currency.clone(),
+            expected: count.expected.format(count.minor_units),
+            counted: count.counted.map(|value| value.format(count.minor_units)),
+            difference: count
+                .difference
+                .map(|value| value.format(count.minor_units)),
+        };
+        Self {
+            business_id,
+            branch_id: location_id,
+            session_id: Some(session_id),
+            employee_id: actor,
+            recorded_by_user_id: actor,
+            action: ACTION_SESSION_CLOSE_COUNTED.to_string(),
+            entity_type: ENTITY_SESSION.to_string(),
+            entity_id: Some(session_id),
+            key: format!(
+                "{ACTION_SESSION_CLOSE_COUNTED}:{session_id}:{}",
+                count.currency
+            ),
+            after,
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if self.business_id <= 0
             || self.branch_id <= 0
@@ -74,11 +112,6 @@ impl SessionHistoryEvent {
 }
 
 #[async_trait]
-pub trait SessionHistoryRecorder: Send + Sync {
-    async fn record(&self, event: &SessionHistoryEvent) -> Result<(), String>;
-}
-
-#[async_trait]
 pub trait SessionRepository: Send + Sync {
     async fn list(
         &self,
@@ -87,42 +120,22 @@ pub trait SessionRepository: Send + Sync {
     ) -> Result<Vec<Session>, SessionError>;
     async fn get(&self, business_id: i64, id: i64) -> Result<Session, SessionError>;
     async fn open(&self, input: &OpenSessionInput) -> Result<i64, SessionError>;
-    async fn close(&self, input: &CloseSessionInput) -> Result<(), SessionError>;
-    async fn close_counts(
-        &self,
-        business_id: i64,
-        session_id: i64,
-        staff_id: i64,
-    ) -> Result<Vec<CloseCount>, SessionError>;
+    async fn close(&self, input: CloseSessionInput) -> Result<Vec<CloseCount>, SessionError>;
     async fn session_cash(
         &self,
         business_id: i64,
         session_id: i64,
     ) -> Result<SessionCash, SessionError>;
-
-    async fn record_history(&self, _event: &SessionHistoryEvent) -> Result<(), String> {
-        Ok(())
-    }
 }
 
 pub struct SessionsService {
     repository: Arc<dyn SessionRepository>,
     tenant: Arc<dyn TenantResolver>,
-    history: Option<Arc<dyn SessionHistoryRecorder>>,
 }
 
 impl SessionsService {
     pub fn new(repository: Arc<dyn SessionRepository>, tenant: Arc<dyn TenantResolver>) -> Self {
-        Self {
-            repository,
-            tenant,
-            history: None,
-        }
-    }
-
-    pub fn with_history(mut self, history: Arc<dyn SessionHistoryRecorder>) -> Self {
-        self.history = Some(history);
-        self
+        Self { repository, tenant }
     }
 
     pub async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
@@ -173,76 +186,8 @@ impl SessionsService {
         let closing = CurrencyAmount::from_float64(input.closing_float).map_err(|error| {
             SessionError::InvalidClose(format!("invalid session close: {error}"))
         })?;
-        let counts = build_close_counts(&cash, closing, &input.counts)?;
+        input.close_counts = build_close_counts(&cash, closing, &input.counts)?;
         input.expected_cash = cash.expected_cents();
-        input.close_counts = counts.clone();
-        let mut final_counts = counts;
-        match self.repository.close(&input).await {
-            Ok(()) => {}
-            Err(SessionError::SessionNotFound) => {
-                let stored = self
-                    .repository
-                    .close_counts(business_id, input.id, input.staff_id)
-                    .await?;
-                if stored.is_empty() {
-                    return Err(SessionError::SessionNotFound);
-                }
-                final_counts = stored;
-            }
-            Err(error) => return Err(error),
-        }
-        self.record_close_counts(business_id, &input, &final_counts)
-            .await?;
-        Ok(final_counts)
-    }
-
-    async fn record_close_counts(
-        &self,
-        business_id: i64,
-        input: &CloseSessionInput,
-        counts: &[CloseCount],
-    ) -> Result<(), SessionError> {
-        let session = self.repository.get(business_id, input.id).await?;
-        let location_id = match session.location_id {
-            Some(id) if id > 0 => id,
-            _ => return Ok(()),
-        };
-        let actor = if input.staff_id != 0 {
-            input.staff_id
-        } else {
-            input.owner_id
-        };
-        let session_id = input.id;
-        for count in counts {
-            let after = CloseCountState {
-                currency: count.currency.clone(),
-                expected: count.expected.format(count.minor_units),
-                counted: count.counted.map(|value| value.format(count.minor_units)),
-                difference: count
-                    .difference
-                    .map(|value| value.format(count.minor_units)),
-            };
-            let event = SessionHistoryEvent {
-                business_id,
-                branch_id: location_id,
-                session_id: Some(session_id),
-                employee_id: actor,
-                recorded_by_user_id: actor,
-                action: ACTION_SESSION_CLOSE_COUNTED.to_string(),
-                entity_type: ENTITY_SESSION.to_string(),
-                entity_id: Some(session_id),
-                key: format!(
-                    "{ACTION_SESSION_CLOSE_COUNTED}:{session_id}:{}",
-                    count.currency
-                ),
-                after,
-            };
-            let result = match &self.history {
-                Some(history) => history.record(&event).await,
-                None => self.repository.record_history(&event).await,
-            };
-            result.map_err(SessionError::Other)?;
-        }
-        Ok(())
+        self.repository.close(input).await
     }
 }

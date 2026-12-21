@@ -1,7 +1,7 @@
 use onion_hub_currency::application::Store;
 use onion_platform::tenant::TenantResolver;
 use onion_pos_sessions::application::{SessionBaseCurrencyReader, SessionsService};
-use onion_pos_sessions::infrastructure::{SqlxSessionHistoryRecorder, SqlxSessionRepository};
+use onion_pos_sessions::infrastructure::SqlxSessionRepository;
 use sqlx::MySqlPool;
 use std::sync::Arc;
 
@@ -24,12 +24,11 @@ pub fn service(
 ) -> SessionsService {
     SessionsService::new(
         Arc::new(SqlxSessionRepository::new_with_base_currency(
-            pool.clone(),
+            pool,
             Arc::new(BusinessCurrency(currencies)),
         )),
         tenant,
     )
-    .with_history(Arc::new(SqlxSessionHistoryRecorder::new(pool)))
 }
 
 #[cfg(test)]

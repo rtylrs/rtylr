@@ -6,9 +6,7 @@ use chrono::NaiveDateTime;
 use sqlx::mysql::{MySqlPool, MySqlTransaction};
 use sqlx::{Connection, Row};
 
-use crate::application::{
-    SessionBaseCurrencyReader, SessionHistoryEvent, SessionHistoryRecorder, SessionRepository,
-};
+use crate::application::{SessionBaseCurrencyReader, SessionHistoryEvent, SessionRepository};
 use crate::domain::{
     CloseCount, CloseSessionInput, CurrencyAmount, CurrencyCash, OpenSessionInput, Session,
     SessionCash, SessionError,
@@ -49,18 +47,10 @@ impl SqlxSessionRepository {
     }
 }
 
-#[derive(Clone)]
-pub struct SqlxSessionHistoryRecorder {
-    pool: MySqlPool,
-}
-
-impl SqlxSessionHistoryRecorder {
-    pub fn new(pool: MySqlPool) -> Self {
-        Self { pool }
-    }
-}
-
-async fn insert_history_event(pool: &MySqlPool, event: &SessionHistoryEvent) -> Result<(), String> {
+async fn insert_history_event(
+    tx: &mut MySqlTransaction<'_>,
+    event: &SessionHistoryEvent,
+) -> Result<(), String> {
     event.validate()?;
     let after = event.after.to_json();
     let recorded_by = if event.recorded_by_user_id > 0 {
@@ -86,17 +76,77 @@ async fn insert_history_event(pool: &MySqlPool, event: &SessionHistoryEvent) -> 
     .bind(event.entity_id)
     .bind(after)
     .bind(&event.key)
-    .execute(pool)
+    .execute(&mut **tx)
     .await
     .map_err(|error| error.to_string())?;
     Ok(())
 }
 
-#[async_trait]
-impl SessionHistoryRecorder for SqlxSessionHistoryRecorder {
-    async fn record(&self, event: &SessionHistoryEvent) -> Result<(), String> {
-        insert_history_event(&self.pool, event).await
+async fn stored_close_counts(
+    tx: &mut MySqlTransaction<'_>,
+    business_id: i64,
+    session_id: i64,
+    staff_id: i64,
+) -> Result<Vec<CloseCount>, SessionError> {
+    let rows = sqlx::query(
+        "SELECT c.currency, CAST(c.expected AS CHAR), CAST(c.counted AS CHAR), \
+                CAST(c.difference AS CHAR) \
+         FROM pos_session_close_counts c \
+         JOIN pos_sessions s ON s.id = c.session_id AND s.business_id = c.business_id \
+         WHERE c.business_id = ? AND c.session_id = ? AND s.status = 'closed' \
+           AND (? = 0 OR s.staff_id = ?) \
+         ORDER BY c.id LIMIT 50",
+    )
+    .bind(business_id)
+    .bind(session_id)
+    .bind(staff_id)
+    .bind(staff_id)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(|error| SessionError::Other(error.to_string()))?;
+    let mut counts = Vec::with_capacity(rows.len());
+    for row in rows {
+        let code = row
+            .try_get::<Option<String>, _>(0)
+            .map_err(|error| SessionError::Other(error.to_string()))?
+            .unwrap_or_default();
+        let expected_raw = row
+            .try_get::<Option<String>, _>(1)
+            .map_err(|error| SessionError::Other(error.to_string()))?;
+        let expected = match expected_raw {
+            Some(raw) => CurrencyAmount::parse(&raw)
+                .map_err(|error| SessionError::Other(error.to_string()))?,
+            None => CurrencyAmount(0),
+        };
+        let counted = match row
+            .try_get::<Option<String>, _>(2)
+            .map_err(|error| SessionError::Other(error.to_string()))?
+        {
+            Some(raw) => Some(
+                CurrencyAmount::parse(&raw)
+                    .map_err(|error| SessionError::Other(error.to_string()))?,
+            ),
+            None => None,
+        };
+        let difference = match row
+            .try_get::<Option<String>, _>(3)
+            .map_err(|error| SessionError::Other(error.to_string()))?
+        {
+            Some(raw) => Some(
+                CurrencyAmount::parse(&raw)
+                    .map_err(|error| SessionError::Other(error.to_string()))?,
+            ),
+            None => None,
+        };
+        counts.push(CloseCount {
+            minor_units: crate::domain::minor_units(&code),
+            currency: code,
+            expected,
+            counted,
+            difference,
+        });
     }
+    Ok(counts)
 }
 
 fn parse_money_cents(raw: Option<String>) -> Result<i64, SessionError> {
@@ -346,7 +396,7 @@ impl SessionRepository for SqlxSessionRepository {
         }
     }
 
-    async fn close(&self, input: &CloseSessionInput) -> Result<(), SessionError> {
+    async fn close(&self, mut input: CloseSessionInput) -> Result<Vec<CloseCount>, SessionError> {
         let business_id = if input.business_id == 0 {
             input.owner_id
         } else {
@@ -391,98 +441,58 @@ impl SessionRepository for SqlxSessionRepository {
             .await
             .map_err(|error| SessionError::Other(error.to_string()))?
         };
+        let location_id = sqlx::query_scalar::<_, Option<i64>>(
+            "SELECT location_id FROM pos_sessions WHERE business_id = ? AND id = ? \
+             AND (? = 0 OR staff_id = ?) AND status = 'closed' FOR UPDATE",
+        )
+        .bind(business_id)
+        .bind(input.id)
+        .bind(input.staff_id)
+        .bind(input.staff_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|error| SessionError::Other(error.to_string()))?
+        .ok_or(SessionError::SessionNotFound)?;
+
         if result.rows_affected() == 0 {
-            return Err(SessionError::SessionNotFound);
+            input.close_counts =
+                stored_close_counts(&mut tx, business_id, input.id, input.staff_id).await?;
+            if input.close_counts.is_empty() {
+                return Err(SessionError::SessionNotFound);
+            }
+        } else {
+            for count in &input.close_counts {
+                let counted_value = count.counted.map(CurrencyAmount::string);
+                let difference_value = count.difference.map(CurrencyAmount::string);
+                sqlx::query(
+                    "INSERT INTO pos_session_close_counts \
+                       (business_id, session_id, currency, expected, counted, difference) \
+                     VALUES (?, ?, ?, ?, ?, ?)",
+                )
+                .bind(business_id)
+                .bind(input.id)
+                .bind(&count.currency)
+                .bind(count.expected.string())
+                .bind(counted_value)
+                .bind(difference_value)
+                .execute(&mut *tx)
+                .await
+                .map_err(|error| SessionError::Other(error.to_string()))?;
+            }
         }
-        for count in &input.close_counts {
-            let counted_value = count.counted.map(CurrencyAmount::string);
-            let difference_value = count.difference.map(CurrencyAmount::string);
-            sqlx::query(
-                "INSERT INTO pos_session_close_counts \
-                   (business_id, session_id, currency, expected, counted, difference) \
-                 VALUES (?, ?, ?, ?, ?, ?)",
-            )
-            .bind(business_id)
-            .bind(input.id)
-            .bind(&count.currency)
-            .bind(count.expected.string())
-            .bind(counted_value)
-            .bind(difference_value)
-            .execute(&mut *tx)
-            .await
-            .map_err(|error| SessionError::Other(error.to_string()))?;
+
+        if let Some(branch_id) = location_id.filter(|id| *id > 0) {
+            for count in &input.close_counts {
+                let event = SessionHistoryEvent::close_count(business_id, branch_id, &input, count);
+                insert_history_event(&mut tx, &event)
+                    .await
+                    .map_err(SessionError::Other)?;
+            }
         }
         tx.commit()
             .await
             .map_err(|error| SessionError::Other(error.to_string()))?;
-        Ok(())
-    }
-
-    async fn close_counts(
-        &self,
-        business_id: i64,
-        session_id: i64,
-        staff_id: i64,
-    ) -> Result<Vec<CloseCount>, SessionError> {
-        let rows = sqlx::query(
-            "SELECT c.currency, CAST(c.expected AS CHAR), CAST(c.counted AS CHAR), \
-                    CAST(c.difference AS CHAR) \
-             FROM pos_session_close_counts c \
-             JOIN pos_sessions s ON s.id = c.session_id AND s.business_id = c.business_id \
-             WHERE c.business_id = ? AND c.session_id = ? AND s.status = 'closed' \
-               AND (? = 0 OR s.staff_id = ?) \
-             ORDER BY c.id LIMIT 50",
-        )
-        .bind(business_id)
-        .bind(session_id)
-        .bind(staff_id)
-        .bind(staff_id)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|error| SessionError::Other(error.to_string()))?;
-        let mut counts = Vec::with_capacity(rows.len());
-        for row in rows {
-            let code = row
-                .try_get::<Option<String>, _>(0)
-                .map_err(|error| SessionError::Other(error.to_string()))?
-                .unwrap_or_default();
-            let expected_raw = row
-                .try_get::<Option<String>, _>(1)
-                .map_err(|error| SessionError::Other(error.to_string()))?;
-            let expected = match expected_raw {
-                Some(raw) => CurrencyAmount::parse(&raw)
-                    .map_err(|error| SessionError::Other(error.to_string()))?,
-                None => CurrencyAmount(0),
-            };
-            let counted = match row
-                .try_get::<Option<String>, _>(2)
-                .map_err(|error| SessionError::Other(error.to_string()))?
-            {
-                Some(raw) => Some(
-                    CurrencyAmount::parse(&raw)
-                        .map_err(|error| SessionError::Other(error.to_string()))?,
-                ),
-                None => None,
-            };
-            let difference = match row
-                .try_get::<Option<String>, _>(3)
-                .map_err(|error| SessionError::Other(error.to_string()))?
-            {
-                Some(raw) => Some(
-                    CurrencyAmount::parse(&raw)
-                        .map_err(|error| SessionError::Other(error.to_string()))?,
-                ),
-                None => None,
-            };
-            counts.push(CloseCount {
-                minor_units: crate::domain::minor_units(&code),
-                currency: code,
-                expected,
-                counted,
-                difference,
-            });
-        }
-        Ok(counts)
+        Ok(input.close_counts)
     }
 
     async fn session_cash(
@@ -565,10 +575,6 @@ impl SessionRepository for SqlxSessionRepository {
         self.add_sale_cash_lines(business_id, session_id, &mut cash)
             .await?;
         Ok(cash)
-    }
-
-    async fn record_history(&self, event: &SessionHistoryEvent) -> Result<(), String> {
-        insert_history_event(&self.pool, event).await
     }
 }
 
