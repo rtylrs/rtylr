@@ -1,4 +1,4 @@
-use super::{posting, CashMovement, CurrencyAmount, Failure};
+use super::{application::MovementScope, posting, CashMovement, CurrencyAmount, Failure};
 use chrono::{DateTime, NaiveDateTime, SecondsFormat, Utc};
 use onion_pos_sessions::domain::minor_units;
 use sqlx::{MySqlConnection, MySqlPool, Row};
@@ -18,17 +18,38 @@ pub(super) async fn list(
     pool: &MySqlPool,
     b: i64,
     session: i64,
+    scope: MovementScope,
 ) -> Result<Vec<CashMovement>, Failure> {
-    sqlx::query(&format!(
-        "{SELECT} AND session_id=? ORDER BY created_at DESC LIMIT 200"
-    ))
-    .bind(b)
-    .bind(session)
-    .fetch_all(pool)
-    .await?
-    .into_iter()
-    .map(movement)
-    .collect()
+    let mut sql = format!("{SELECT} AND session_id=?");
+    let ids = match scope {
+        MovementScope::Business => Vec::new(),
+        MovementScope::Locations(ids) => {
+            if ids.is_empty() {
+                return Ok(Vec::new());
+            }
+            sql.push_str(" AND branch_id IN (");
+            sql.push_str(&vec!["?"; ids.len()].join(","));
+            sql.push(')');
+            ids
+        }
+    };
+    sql.push_str(" ORDER BY created_at DESC LIMIT 200");
+    let mut query = sqlx::query(&sql).bind(b).bind(session);
+    for id in ids {
+        query = query.bind(id);
+    }
+    query
+        .fetch_all(pool)
+        .await?
+        .into_iter()
+        .map(|row| {
+            // Older tables can lack a branch. The wire field is a required integer.
+            let branch = row
+                .try_get::<Option<i64>, _>("branch_id")?
+                .unwrap_or_default();
+            movement_at(row, branch)
+        })
+        .collect()
 }
 pub(super) async fn balances(
     pool: &MySqlPool,
@@ -67,6 +88,10 @@ pub(super) async fn existing(
     movement(r).map(Some)
 }
 fn movement(r: sqlx::mysql::MySqlRow) -> Result<CashMovement, Failure> {
+    let branch = r.try_get("branch_id")?;
+    movement_at(r, branch)
+}
+fn movement_at(r: sqlx::mysql::MySqlRow, branch_id: i64) -> Result<CashMovement, Failure> {
     let code: String = r.try_get("currency")?;
     let base: String = r.try_get("base_currency")?;
     let amount = |key: &str| {
@@ -85,7 +110,7 @@ fn movement(r: sqlx::mysql::MySqlRow) -> Result<CashMovement, Failure> {
     Ok(CashMovement {
         id: r.try_get("id")?,
         business_id: r.try_get("business_id")?,
-        branch_id: r.try_get("branch_id")?,
+        branch_id,
         terminal_id: r.try_get("terminal_id")?,
         session_id: r.try_get("session_id")?,
         employee_id: r.try_get("employee_id")?,

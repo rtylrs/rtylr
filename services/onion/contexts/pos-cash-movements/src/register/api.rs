@@ -73,13 +73,17 @@ pub(super) async fn movements(
     RawQuery(raw): RawQuery,
 ) -> Result<Response, Response> {
     let session = query(raw.as_deref(), "session_id")?;
+    let scope = application::movement_scope(&u).ok_or_else(denied)?;
     let b = s
-        .cash_business(&u, "pos:cash:view")
+        .cash_business(&u, application::CASH_VIEW)
         .await
         .ok_or_else(denied)?;
-    let mut movements = infrastructure::list(&s.ledger.0, b, session)
+    let mut movements = infrastructure::list(&s.ledger.0, b, session, scope)
         .await
-        .map_err(|_| ApiError::internal("Failed to list cash movements").into_response())?;
+        .map_err(|error| {
+            eprintln!("list cash movements business={b} session={session}: {error:?}");
+            ApiError::internal("Failed to list cash movements").into_response()
+        })?;
     for movement in &mut movements {
         s.sign(movement).await;
     }
