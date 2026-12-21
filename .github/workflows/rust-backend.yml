@@ -78,6 +78,8 @@ jobs:
         run: cargo test --locked -p onion-pos-users --lib
       - name: POS audit boundaries
         run: cargo test --locked -p onion-pos-audit --lib
+      - name: Check who can read customer details
+        run: cargo test --locked -p onion-store-orders --lib only_business_admins
       - name: POS statement reconciliation
         run: cargo test --locked -p onion-pos-store-credit --lib
       - name: Register entry validation and attribution
