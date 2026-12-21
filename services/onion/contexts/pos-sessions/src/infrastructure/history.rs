@@ -33,7 +33,7 @@ pub async fn repair_due_history(conn: &mut MySqlConnection) -> Result<(), String
         for (due, id, business, session) in rows {
             cursor = Some(due);
             last_id = id;
-            if let Err(error) = deliver(conn, business, session, id).await {
+            if let Err(error) = deliver(conn, business, session, id, None).await {
                 failures += 1;
                 eprintln!("Session history repair failed for business {business} session {session} count {id}: {error}");
                 sqlx::query(
@@ -59,22 +59,35 @@ pub async fn repair_due_history(conn: &mut MySqlConnection) -> Result<(), String
     Ok(())
 }
 
-pub(super) async fn deliver(
+async fn deliver(
     conn: &mut MySqlConnection,
     business: i64,
     session: i64,
     id: i64,
+    replay_staff: Option<i64>,
 ) -> Result<(), String> {
     let mut tx = conn.begin().await.map_err(|e| e.to_string())?;
+    // Only an explicit staff-authorized replay may use a pre-migration session.
     let row = sqlx::query(
         "SELECT c.currency, CAST(c.expected AS CHAR), CAST(c.counted AS CHAR), CAST(c.difference AS CHAR),
-                c.history_branch_id, c.history_actor_id, CAST(c.created_at AS DATETIME), s.status
+                IF(c.history_due_at IS NULL,s.location_id,c.history_branch_id),
+                IF(c.history_due_at IS NULL,s.staff_id,c.history_actor_id),
+                CAST(IF(c.history_due_at IS NULL,s.closed_at,c.created_at) AS DATETIME),
+                s.status, c.history_due_at IS NULL
          FROM pos_session_close_counts c
          LEFT JOIN pos_sessions s ON s.business_id=c.business_id AND s.id=c.session_id
-         WHERE c.business_id=? AND c.session_id=? AND c.id=? AND c.history_due_at <= NOW() FOR UPDATE",
+         WHERE c.business_id=? AND c.session_id=? AND c.id=? AND
+           (c.history_due_at <= NOW() OR (s.staff_id=? AND c.history_actor_id IS NULL
+             AND c.history_branch_id IS NULL AND c.history_due_at IS NULL AND s.location_id > 0))
+         FOR UPDATE",
     )
-    .bind(business).bind(session).bind(id)
-    .fetch_optional(&mut *tx).await.map_err(|e|e.to_string())?;
+    .bind(business)
+    .bind(session)
+    .bind(id)
+    .bind(replay_staff)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| e.to_string())?;
     let Some(row) = row else {
         return Ok(());
     };
@@ -87,7 +100,11 @@ pub(super) async fn deliver(
     let occurred: NaiveDateTime = row.try_get(6).map_err(|e| e.to_string())?;
     let count = close_count_from_row(&row).map_err(|e| e.to_string())?;
     let event = SessionHistoryEvent::close_count(business, branch, session, actor, &count);
-    insert_history_event(&mut *tx, &event, Some(occurred)).await?;
+    let legacy: bool = row.try_get(8).map_err(|e| e.to_string())?;
+    insert_history_event(&mut tx, &event, occurred).await?;
+    if legacy {
+        return tx.commit().await.map_err(|e| e.to_string());
+    }
     let result = sqlx::query(
         "UPDATE pos_session_close_counts c
          JOIN pos_audit_log h ON h.business_id=c.business_id AND h.session_id=c.session_id
@@ -97,11 +114,62 @@ pub(super) async fn deliver(
            AND h.recorded_by_user_id=c.history_actor_id AND h.created_at=c.created_at
            AND h.action=? AND h.entity_type=? AND h.entity_id=c.session_id AND h.after_state=CAST(? AS JSON)",
     )
-    .bind(business).bind(session).bind(id).bind(&event.key).bind(&event.action)
-    .bind(&event.entity_type).bind(event.after.to_json())
-    .execute(&mut *tx).await.map_err(|e|e.to_string())?;
+    .bind(business)
+    .bind(session)
+    .bind(id)
+    .bind(&event.key)
+    .bind(&event.action)
+    .bind(&event.entity_type)
+    .bind(event.after.to_json())
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| e.to_string())?;
     if result.rows_affected() != 1 {
         return Err("stored history does not match the close count".into());
     }
     tx.commit().await.map_err(|e| e.to_string())
+}
+
+pub(super) async fn deliver_session(
+    conn: &mut MySqlConnection,
+    business: i64,
+    session: i64,
+    staff: i64,
+    replay: bool,
+) -> Result<(), String> {
+    let mut last_id = 0;
+    let mut failures = 0;
+    loop {
+        let ids = sqlx::query_scalar::<_, i64>(
+            "SELECT id FROM pos_session_close_counts
+             WHERE business_id=? AND session_id=? AND id > ?
+               AND (history_due_at <= NOW() OR (? AND history_actor_id IS NULL
+                    AND history_branch_id IS NULL AND history_due_at IS NULL))
+             ORDER BY id LIMIT ?",
+        )
+        .bind(business)
+        .bind(session)
+        .bind(last_id)
+        .bind(replay)
+        .bind(PAGE)
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(|e| e.to_string())?;
+        let done = ids.len() < PAGE as usize;
+        for id in ids {
+            last_id = id;
+            if let Err(error) = deliver(conn, business, session, id, replay.then_some(staff)).await
+            {
+                failures += 1;
+                eprintln!("Session history failed for business {business} session {session} count {id}: {error}");
+            }
+        }
+        if done {
+            break;
+        }
+    }
+    if failures > 0 {
+        return Err(format!("{failures} close events not recorded"));
+    }
+    Ok(())
 }

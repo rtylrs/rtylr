@@ -9,7 +9,7 @@ use chrono::NaiveDateTime;
 use sqlx::mysql::{MySqlPool, MySqlTransaction};
 use sqlx::{Connection, Row};
 
-use crate::application::{SessionHistoryEvent, SessionHistoryRecorder, SessionRepository};
+use crate::application::{SessionHistoryEvent, SessionRepository};
 use crate::domain::{
     build_close_counts, CloseCount, CloseSessionInput, CurrencyAmount, CurrencyCash,
     OpenSessionInput, Session, SessionCash, SessionError,
@@ -61,21 +61,10 @@ impl SqlxSessionRepository {
     }
 }
 
-#[derive(Clone)]
-pub struct SqlxSessionHistoryRecorder {
-    pool: MySqlPool,
-}
-
-impl SqlxSessionHistoryRecorder {
-    pub fn new(pool: MySqlPool) -> Self {
-        Self { pool }
-    }
-}
-
-async fn insert_history_event<'a>(
-    executor: impl sqlx::Executor<'a, Database = sqlx::MySql>,
+async fn insert_history_event(
+    tx: &mut MySqlTransaction<'_>,
     event: &SessionHistoryEvent,
-    occurred: Option<NaiveDateTime>,
+    occurred: NaiveDateTime,
 ) -> Result<(), String> {
     event.validate()?;
     let after = event.after.to_json();
@@ -89,7 +78,7 @@ async fn insert_history_event<'a>(
            (business_id, branch_id, terminal_id, session_id, employee_id, pos_user_id, \
             recorded_by_user_id, action, entity_type, entity_id, details, reason, note, \
             before_state, after_state, corrects_id, history_key, ip_address, created_at) \
-         VALUES (?, ?, NULL, ?, ?, NULL, ?, ?, ?, ?, '{}', '', '', NULL, ?, NULL, ?, NULL, COALESCE(?, NOW())) \
+         VALUES (?, ?, NULL, ?, ?, NULL, ?, ?, ?, ?, '{}', '', '', NULL, ?, NULL, ?, NULL, ?) \
          ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)",
     )
     .bind(event.business_id)
@@ -103,17 +92,10 @@ async fn insert_history_event<'a>(
     .bind(after)
     .bind(&event.key)
     .bind(occurred)
-    .execute(executor)
+    .execute(&mut **tx)
     .await
     .map_err(|error| error.to_string())?;
     Ok(())
-}
-
-#[async_trait]
-impl SessionHistoryRecorder for SqlxSessionHistoryRecorder {
-    async fn record(&self, event: &SessionHistoryEvent) -> Result<(), String> {
-        insert_history_event(&self.pool, event, None).await
-    }
 }
 
 fn parse_money_cents(raw: Option<String>) -> Result<i64, SessionError> {
@@ -436,20 +418,34 @@ impl SessionRepository for SqlxSessionRepository {
         for count in &counts {
             let counted_value = count.counted.map(CurrencyAmount::string);
             let difference_value = count.difference.map(CurrencyAmount::string);
-            sqlx::query(
+            let inserted = sqlx::query(
                 "INSERT INTO pos_session_close_counts \
-                   (business_id, session_id, currency, expected, counted, difference) \
-                 VALUES (?, ?, ?, ?, ?, ?)",
+                   (business_id, session_id, currency, expected, counted, difference, \
+                    created_at, history_actor_id, history_branch_id, history_due_at) \
+                 SELECT business_id, id, ?, ?, ?, ?, closed_at, ?, location_id, \
+                        IF(location_id > 0, NOW(), NULL) \
+                 FROM pos_sessions WHERE business_id=? AND id=? \
+                   AND status='closed' AND closed_at IS NOT NULL",
             )
-            .bind(business_id)
-            .bind(input.id)
             .bind(&count.currency)
             .bind(count.expected.string())
             .bind(counted_value)
             .bind(difference_value)
+            .bind(if input.staff_id == 0 {
+                input.owner_id
+            } else {
+                input.staff_id
+            })
+            .bind(business_id)
+            .bind(input.id)
             .execute(&mut *tx)
             .await
             .map_err(|error| SessionError::Other(error.to_string()))?;
+            if inserted.rows_affected() != 1 {
+                return Err(SessionError::Other(
+                    "missing closed session for currency count".into(),
+                ));
+            }
         }
         tx.commit()
             .await
@@ -513,8 +509,15 @@ impl SessionRepository for SqlxSessionRepository {
             .await
     }
 
-    async fn record_history(&self, event: &SessionHistoryEvent) -> Result<(), String> {
-        insert_history_event(&self.pool, event, None).await
+    async fn deliver_history(
+        &self,
+        business_id: i64,
+        session_id: i64,
+        staff_id: i64,
+        replay: bool,
+    ) -> Result<(), String> {
+        let mut conn = self.pool.acquire().await.map_err(|e| e.to_string())?;
+        history::deliver_session(&mut conn, business_id, session_id, staff_id, replay).await
     }
 }
 
