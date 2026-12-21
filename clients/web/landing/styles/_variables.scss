@@ -29,24 +29,8 @@
   // Slightly stronger than --hairline; matches tamr's flat #ccc button borders.
   --hairline-strong: rgba(19, 19, 19, 0.2);
 
-  // The var(--font-dm-sans, ...) fallback matters: --font-dm-sans is only set
-  // where next/font's wrapper div in _app.tsx actually renders (see there).
-  // Anything outside that subtree (e.g. a future portal to document.body)
-  // gets this literal fallback, which isn't a real font, so the browser
-  // falls through to Inter instead of silently landing on a serif default.
-  --primary-font: var(--font-dm-sans, 'DM Sans Fallback'), 'Inter', ui-sans-serif, system-ui,
-    -apple-system, sans-serif;
-  // The RTL stack, applied by :root[dir='rtl'] in index.scss and by the
-  // wrapper class in _app.tsx. DM Sans stays first so Latin runs inside
-  // Arabic copy keep the site's face; the browser falls through per glyph to
-  // the Arabic face for anything DM Sans does not cover.
-  //
-  // 'IBM Plex Sans Arabic Fallback' is the same sentinel trick as 'DM Sans
-  // Fallback' above: a name no system has, so a missing --font-plex-arabic
-  // falls through to the real families listed after it instead of resolving
-  // silently to something that happens to be installed. Those three are the
-  // platform Arabic UI faces (macOS/iOS, Windows, Android/Linux).
-  --rtl-font: var(--font-dm-sans, 'DM Sans Fallback'),
+  --primary-font: 'Overbuilt Sans', 'Inter', system-ui, sans-serif;
+  --rtl-font: 'Overbuilt Sans',
     var(--font-plex-arabic, 'IBM Plex Sans Arabic Fallback'), 'Geeza Pro', 'Segoe UI',
     'Noto Sans Arabic', ui-sans-serif, system-ui, sans-serif;
   --primary-font-bold: var(--primary-font);

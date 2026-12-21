@@ -13,6 +13,16 @@ import './globals.css';
 import { useThemeStore } from './shared/stores/themeStore';
 import { sendOperatorTokenOnOrderChanges } from './shared/services/api/operatorToken';
 
+// The hosted register and installed till share this entry point. Keep local
+// profiles on their existing font stack without making a CDN request.
+if (window.location.origin === 'https://pos.rtylr.com') {
+  const fonts = document.createElement('link');
+  fonts.rel = 'stylesheet';
+  fonts.href = 'https://cdn.overbuilt.sh/fonts/v1/font.css';
+  document.head.appendChild(fonts);
+  document.documentElement.classList.add('hosted-pos');
+}
+
 const POSNotifications = () => {
   const theme = useThemeStore((state) => state.theme);
   return (
