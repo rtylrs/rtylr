@@ -105,6 +105,7 @@ jobs:
           MYSQL_PWD=fixture mysql -h127.0.0.1 -P33306 -uroot -e 'CREATE DATABASE readregression'
           env -i PATH="$PATH" DATABASE_URL="$ONION_TEST_DATABASE_URL" bash scripts/migrate.sh
           cargo test --locked -p onion-hr-core -p onion-hr-attendance -p onion-hr-leave -p onion-hr-shifts -p onion-flow-notifications --lib -- --include-ignored
+          cargo test --locked -p onion-hr-overtime -p onion-hr-time-off -p onion-hr-time --lib _tests -- --ignored --test-threads=1
           cargo test --locked -p onion-notifications --lib infrastructure::page::tests -- --ignored
           cargo test --locked -p onion-platform --lib subscription::tests::reads_trial_deadlines_and_enforces_them_per_business -- --ignored --exact
       - name: Register and stock regressions on migrated MySQL
