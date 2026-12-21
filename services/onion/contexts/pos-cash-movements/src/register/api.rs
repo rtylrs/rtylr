@@ -1,6 +1,7 @@
 use super::*;
 use axum::extract::RawQuery;
 use onion_platform::http::{first_query_value, parse_query_i64};
+use onion_platform::{auth::has_scoped_app_permission, authorization::APP_POS};
 use voxie_contracts::contracts::pos::cash::v1::types::{
     CashAdjustRequest, CashAdjustResponse, CashDropRequest, CashDropResponse, CashPickupRequest,
     CashPickupResponse, ListCashMovementsResponse, ListSafeBalancesResponse, SafeBalance,
@@ -22,13 +23,38 @@ pub(super) async fn safe(
     RawQuery(raw): RawQuery,
 ) -> Result<Response, Response> {
     let loc = query(raw.as_deref(), "location_id")?;
+    if !has_scoped_app_permission(
+        &u,
+        APP_POS,
+        "pos:cash:view",
+        "pos_location",
+        &loc.to_string(),
+    ) {
+        return Err(denied());
+    }
     let b = s
-        .cash_business(&u, "pos:cash:view")
+        .tenant
+        .resolve_business_id(u.business_id, u.user_id)
         .await
-        .ok_or_else(denied)?;
+        .map_err(|error| {
+            eprintln!("Failed to resolve business for safe location {loc}: {error}");
+            denied()
+        })?;
+    let failed = |error: String| {
+        eprintln!("Failed to list safe balances for business {b} location {loc}: {error}");
+        ApiError::internal("Failed to list safe balances").into_response()
+    };
+    if !s
+        .safe_locations
+        .location_belongs_to_business(b, loc)
+        .await
+        .map_err(failed)?
+    {
+        return Err(ApiError::not_found("Location not found").into_response());
+    }
     let rows = infrastructure::balances(&s.ledger.0, b, loc)
         .await
-        .map_err(|_| ApiError::internal("Failed to list safe balances").into_response())?;
+        .map_err(|error| failed(format!("{error:?}")))?;
     let balances = rows
         .into_iter()
         .map(|(currency, value)| SafeBalance {
@@ -142,3 +168,6 @@ cash_action!(
     "Cash adjustment recorded successfully",
     "Failed to create cash adjustment"
 );
+
+#[cfg(test)]
+mod safe_tests;
