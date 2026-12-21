@@ -118,6 +118,36 @@ async fn log_change(
 
 #[async_trait]
 impl Store for SqlxCurrencyRepository {
+    async fn rate_gap_percent(&self, business_id: i64) -> Result<Option<String>, CurrencyError> {
+        Ok(sqlx::query_scalar(
+            "SELECT CAST(register_rate_gap_percent AS CHAR) FROM business_currency_settings \
+             WHERE business_id = ?",
+        )
+        .bind(business_id)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    async fn save_rate_gap_percent(
+        &self,
+        business_id: i64,
+        user_id: i64,
+        percent: &str,
+    ) -> Result<(), CurrencyError> {
+        sqlx::query(
+            "INSERT INTO business_currency_settings (business_id, register_rate_gap_percent, updated_by) \
+             VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE register_rate_gap_percent = ?, updated_by = ?",
+        )
+        .bind(business_id)
+        .bind(percent)
+        .bind(user_id)
+        .bind(percent)
+        .bind(user_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     async fn base_currency(&self, business_id: i64) -> Result<String, CurrencyError> {
         self.base_currency_on(&mut *self.pool.acquire().await?, business_id)
             .await

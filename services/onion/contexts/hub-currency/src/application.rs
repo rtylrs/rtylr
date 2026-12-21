@@ -14,6 +14,13 @@ const MAX_CHANGES_PAGE: i32 = 100;
 
 #[async_trait]
 pub trait Store: Send + Sync {
+    async fn rate_gap_percent(&self, business_id: i64) -> Result<Option<String>, CurrencyError>;
+    async fn save_rate_gap_percent(
+        &self,
+        business_id: i64,
+        user_id: i64,
+        percent: &str,
+    ) -> Result<(), CurrencyError>;
     async fn base_currency(&self, business_id: i64) -> Result<String, CurrencyError>;
     async fn list(&self, business_id: i64) -> Result<Vec<AcceptedCurrency>, CurrencyError>;
     async fn accept(
@@ -126,6 +133,24 @@ impl CurrencyService {
             return Err(CurrencyError::BaseCurrency);
         }
         self.store.remove(business_id, user_id, &normalized).await
+    }
+
+    pub async fn rate_gap_percent(&self, business_id: i64) -> Result<String, CurrencyError> {
+        let stored = self.store.rate_gap_percent(business_id).await?;
+        Ok(crate::domain::canonical(stored.as_deref().unwrap_or("5")))
+    }
+
+    pub async fn set_rate_gap_percent(
+        &self,
+        business_id: i64,
+        user_id: i64,
+        percent: &str,
+    ) -> Result<String, CurrencyError> {
+        let value = crate::domain::canonical(percent);
+        self.store
+            .save_rate_gap_percent(business_id, user_id, &value)
+            .await?;
+        Ok(value)
     }
 
     pub async fn rates(
