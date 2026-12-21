@@ -445,6 +445,10 @@ impl Worker {
             }
         })
         .await;
+        // Repair uses the lock connection itself. RELEASE_LOCK would drain a stalled query.
+        if matches!(job, Job::SessionHistoryRepair) && result.is_err() {
+            return Err(format!("{name} timed out"));
+        }
         let released: Option<i64> = sqlx::query_scalar("SELECT RELEASE_LOCK(?)")
             .bind(&lock)
             .fetch_one(&mut *conn)
