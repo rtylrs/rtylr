@@ -29,7 +29,7 @@ pub(super) async fn lock_cash_session(
     .await
     .map_err(|error| {
         eprintln!("failed to lock POS settlement session: {error}");
-        Failure::SessionCheck
+        Failure::Internal
     })?
     .ok_or(Failure::ClosedSession)?;
     Ok(())
