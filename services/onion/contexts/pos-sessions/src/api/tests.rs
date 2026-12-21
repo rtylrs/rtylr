@@ -753,6 +753,9 @@ async fn history_failure_keeps_the_close_and_worker_retries_original_counts() {
     .await
     .unwrap();
     assert_eq!(immediate, 1);
+    // A failure with a durable retry marker must still return the committed counts.
+    let pending_retry = service.close(input.clone()).await.unwrap();
+    assert_eq!(pending_retry[0].counted, Some(CurrencyAmount(12000)));
     sqlx::query("ALTER TABLE pos_audit_log DROP CHECK reject_eur")
         .execute(&pool)
         .await
@@ -848,6 +851,25 @@ async fn legacy_history_is_repaired_only_on_authorized_replay() {
         .unwrap()
     };
     assert_eq!(repaired().await, 0);
+    sqlx::query(
+        "ALTER TABLE pos_audit_log ADD CONSTRAINT reject_legacy
+         CHECK (history_key <> 'session.close.counted:11:KWD')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        replay(1, 7, false, false, "pos:orders:create")
+            .await
+            .status(),
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
+    assert_eq!(repaired().await, 0);
+    assert!(service.get(1, 11).await.unwrap().is_closed());
+    sqlx::query("ALTER TABLE pos_audit_log DROP CHECK reject_legacy")
+        .execute(&pool)
+        .await
+        .unwrap();
     assert_eq!(
         replay(1, 7, false, false, "pos:orders:create")
             .await
