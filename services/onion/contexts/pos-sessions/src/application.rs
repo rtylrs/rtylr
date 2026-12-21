@@ -54,6 +54,38 @@ pub struct SessionHistoryEvent {
 }
 
 impl SessionHistoryEvent {
+    pub(crate) fn close_count(
+        business_id: i64,
+        location_id: i64,
+        session_id: i64,
+        actor: i64,
+        count: &CloseCount,
+    ) -> Self {
+        let after = CloseCountState {
+            currency: count.currency.clone(),
+            expected: count.expected.format(count.minor_units),
+            counted: count.counted.map(|value| value.format(count.minor_units)),
+            difference: count
+                .difference
+                .map(|value| value.format(count.minor_units)),
+        };
+        Self {
+            business_id,
+            branch_id: location_id,
+            session_id: Some(session_id),
+            employee_id: actor,
+            recorded_by_user_id: actor,
+            action: ACTION_SESSION_CLOSE_COUNTED.to_string(),
+            entity_type: ENTITY_SESSION.to_string(),
+            entity_id: Some(session_id),
+            key: format!(
+                "{ACTION_SESSION_CLOSE_COUNTED}:{session_id}:{}",
+                count.currency
+            ),
+            after,
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if self.business_id <= 0
             || self.branch_id <= 0
@@ -196,29 +228,13 @@ impl SessionsService {
         };
         let session_id = input.id;
         for count in counts {
-            let after = CloseCountState {
-                currency: count.currency.clone(),
-                expected: count.expected.format(count.minor_units),
-                counted: count.counted.map(|value| value.format(count.minor_units)),
-                difference: count
-                    .difference
-                    .map(|value| value.format(count.minor_units)),
-            };
-            let event = SessionHistoryEvent {
+            let event = SessionHistoryEvent::close_count(
                 business_id,
-                branch_id: location_id,
-                session_id: Some(session_id),
-                employee_id: actor,
-                recorded_by_user_id: actor,
-                action: ACTION_SESSION_CLOSE_COUNTED.to_string(),
-                entity_type: ENTITY_SESSION.to_string(),
-                entity_id: Some(session_id),
-                key: format!(
-                    "{ACTION_SESSION_CLOSE_COUNTED}:{session_id}:{}",
-                    count.currency
-                ),
-                after,
-            };
+                location_id,
+                session_id,
+                actor,
+                count,
+            );
             let result = match &self.history {
                 Some(history) => history.record(&event).await,
                 None => self.repository.record_history(&event).await,

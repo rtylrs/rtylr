@@ -1,3 +1,6 @@
+mod history;
+pub use history::repair_due_history;
+
 use onion_platform::auth::PosLocationScope;
 use std::sync::Arc;
 
@@ -69,7 +72,11 @@ impl SqlxSessionHistoryRecorder {
     }
 }
 
-async fn insert_history_event(pool: &MySqlPool, event: &SessionHistoryEvent) -> Result<(), String> {
+async fn insert_history_event<'a>(
+    executor: impl sqlx::Executor<'a, Database = sqlx::MySql>,
+    event: &SessionHistoryEvent,
+    occurred: Option<NaiveDateTime>,
+) -> Result<(), String> {
     event.validate()?;
     let after = event.after.to_json();
     let recorded_by = if event.recorded_by_user_id > 0 {
@@ -81,8 +88,8 @@ async fn insert_history_event(pool: &MySqlPool, event: &SessionHistoryEvent) -> 
         "INSERT INTO pos_audit_log \
            (business_id, branch_id, terminal_id, session_id, employee_id, pos_user_id, \
             recorded_by_user_id, action, entity_type, entity_id, details, reason, note, \
-            before_state, after_state, corrects_id, history_key, ip_address) \
-         VALUES (?, ?, NULL, ?, ?, NULL, ?, ?, ?, ?, '{}', '', '', NULL, ?, NULL, ?, NULL) \
+            before_state, after_state, corrects_id, history_key, ip_address, created_at) \
+         VALUES (?, ?, NULL, ?, ?, NULL, ?, ?, ?, ?, '{}', '', '', NULL, ?, NULL, ?, NULL, COALESCE(?, NOW())) \
          ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)",
     )
     .bind(event.business_id)
@@ -95,7 +102,8 @@ async fn insert_history_event(pool: &MySqlPool, event: &SessionHistoryEvent) -> 
     .bind(event.entity_id)
     .bind(after)
     .bind(&event.key)
-    .execute(pool)
+    .bind(occurred)
+    .execute(executor)
     .await
     .map_err(|error| error.to_string())?;
     Ok(())
@@ -104,7 +112,7 @@ async fn insert_history_event(pool: &MySqlPool, event: &SessionHistoryEvent) -> 
 #[async_trait]
 impl SessionHistoryRecorder for SqlxSessionHistoryRecorder {
     async fn record(&self, event: &SessionHistoryEvent) -> Result<(), String> {
-        insert_history_event(&self.pool, event).await
+        insert_history_event(&self.pool, event, None).await
     }
 }
 
@@ -135,6 +143,26 @@ fn parse_currency_amount(raw: Option<String>) -> Result<CurrencyAmount, SessionE
         return Ok(CurrencyAmount(0));
     };
     CurrencyAmount::parse(&raw).map_err(|error| SessionError::Other(error.to_string()))
+}
+
+fn close_count_from_row(row: &sqlx::mysql::MySqlRow) -> Result<CloseCount, SessionError> {
+    let field = |index: usize| {
+        row.try_get::<Option<String>, _>(index)
+            .map_err(|e| SessionError::Other(e.to_string()))
+    };
+    let amount = |index| {
+        field(index)?
+            .map(|raw| parse_currency_amount(Some(raw)))
+            .transpose()
+    };
+    let currency = field(0)?.ok_or_else(|| SessionError::Other("missing close currency".into()))?;
+    Ok(CloseCount {
+        minor_units: crate::domain::minor_units(&currency),
+        currency,
+        expected: amount(1)?.ok_or_else(|| SessionError::Other("missing expected count".into()))?,
+        counted: amount(2)?,
+        difference: amount(3)?,
+    })
 }
 
 fn session_from_row(row: &sqlx::mysql::MySqlRow) -> Result<Session, SessionError> {
@@ -462,45 +490,7 @@ impl SessionRepository for SqlxSessionRepository {
                 after_id = row
                     .try_get::<i64, _>(4)
                     .map_err(|error| SessionError::Other(error.to_string()))?;
-                let code = row
-                    .try_get::<Option<String>, _>(0)
-                    .map_err(|error| SessionError::Other(error.to_string()))?
-                    .unwrap_or_default();
-                let expected_raw = row
-                    .try_get::<Option<String>, _>(1)
-                    .map_err(|error| SessionError::Other(error.to_string()))?;
-                let expected = match expected_raw {
-                    Some(raw) => CurrencyAmount::parse(&raw)
-                        .map_err(|error| SessionError::Other(error.to_string()))?,
-                    None => CurrencyAmount(0),
-                };
-                let counted = match row
-                    .try_get::<Option<String>, _>(2)
-                    .map_err(|error| SessionError::Other(error.to_string()))?
-                {
-                    Some(raw) => Some(
-                        CurrencyAmount::parse(&raw)
-                            .map_err(|error| SessionError::Other(error.to_string()))?,
-                    ),
-                    None => None,
-                };
-                let difference = match row
-                    .try_get::<Option<String>, _>(3)
-                    .map_err(|error| SessionError::Other(error.to_string()))?
-                {
-                    Some(raw) => Some(
-                        CurrencyAmount::parse(&raw)
-                            .map_err(|error| SessionError::Other(error.to_string()))?,
-                    ),
-                    None => None,
-                };
-                counts.push(CloseCount {
-                    minor_units: crate::domain::minor_units(&code),
-                    currency: code,
-                    expected,
-                    counted,
-                    difference,
-                });
+                counts.push(close_count_from_row(&row)?);
             }
             if !full_page {
                 break;
@@ -524,7 +514,7 @@ impl SessionRepository for SqlxSessionRepository {
     }
 
     async fn record_history(&self, event: &SessionHistoryEvent) -> Result<(), String> {
-        insert_history_event(&self.pool, event).await
+        insert_history_event(&self.pool, event, None).await
     }
 }
 
