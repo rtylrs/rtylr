@@ -447,3 +447,6 @@ async fn delete_supplier(
         },
     )
 }
+
+#[cfg(test)]
+mod list_tests;
