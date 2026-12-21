@@ -30,7 +30,11 @@ async fn session_timestamps_survive_cash_close_and_retry() {
         Arc::new(SqlxSessionRepository::new(pool.clone())),
         Arc::new(Tenant),
     );
-    assert!(service.list(1).await.unwrap().is_empty());
+    assert!(service
+        .list(1, SessionLocations::BusinessWide)
+        .await
+        .unwrap()
+        .is_empty());
     sqlx::query(
         "INSERT INTO pos_locations (id,owner_id,business_id,name,currency) VALUES (4,7,1,'Till','EUR')",
     ).execute(&pool).await.unwrap();
@@ -54,14 +58,24 @@ async fn session_timestamps_survive_cash_close_and_retry() {
         closing_float: 12.34,
         ..Default::default()
     };
-    let rows = service.list(1).await.unwrap();
+    let rows = service
+        .list(1, SessionLocations::BusinessWide)
+        .await
+        .unwrap();
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].id, 10);
     assert_eq!(format_time(rows[0].opened_at), "2024-02-29T11:22:33Z");
     assert!(rows[0].closed_at.is_none());
     assert!(rows[1].opened_at.is_none());
     assert_eq!(format_time(rows[1].closed_at), "2020-01-01T00:00:01Z");
-    assert_eq!(service.list(2).await.unwrap()[0].id, 12);
+    assert_eq!(
+        service
+            .list(2, SessionLocations::BusinessWide)
+            .await
+            .unwrap()[0]
+            .id,
+        12
+    );
     assert!(matches!(
         service.cash(2, 7, 10).await,
         Err(SessionError::SessionNotFound)

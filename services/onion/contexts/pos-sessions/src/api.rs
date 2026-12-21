@@ -16,7 +16,7 @@ use voxie_contracts::contracts::pos::session::v1::types::{
     SessionCash as ContractSessionCash,
 };
 
-use crate::application::SessionsService;
+use crate::application::{SessionLocations, SessionsService};
 use crate::domain::{
     CloseSessionInput, CurrencyAmount, OpenSessionInput, Session, SessionCash, SessionError,
 };
@@ -484,16 +484,40 @@ async fn require_session_permission(
         .map_err(|_| onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED))
 }
 
+const VIEW_ORDERS: &str = "pos:orders:view";
+
+fn session_locations(user: &AuthUser) -> SessionLocations {
+    if user.has_business_wide_app_permission(APP_POS, VIEW_ORDERS) {
+        return SessionLocations::BusinessWide;
+    }
+    let ids = user
+        .effective_access
+        .iter()
+        .flat_map(|access| &access.apps)
+        .filter(|app| app.app_id == APP_POS && app.licensed && app.has_access)
+        .filter_map(|app| app.permission_scopes.get(VIEW_ORDERS))
+        .flatten()
+        .filter(|scope| scope.scope_type == "pos_location")
+        .filter_map(|scope| {
+            let id = scope.id.parse::<i64>().ok()?;
+            (id > 0 && id.to_string() == scope.id).then_some(id)
+        })
+        .collect();
+    SessionLocations::Restricted(ids)
+}
+
 async fn list_sessions(
     State(service): State<Arc<SessionsService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let business_id =
-        match require_session_permission(&service, &auth_user, "pos:orders:view").await {
-            Ok(id) => id,
-            Err(response) => return response,
-        };
-    let sessions = match service.list(business_id).await {
+    let business_id = match require_session_permission(&service, &auth_user, VIEW_ORDERS).await {
+        Ok(id) => id,
+        Err(response) => return response,
+    };
+    let sessions = match service
+        .list(business_id, session_locations(&auth_user))
+        .await
+    {
         Ok(sessions) => sessions,
         Err(error) => {
             eprintln!("Failed to list sessions for business {business_id}: {error}");
