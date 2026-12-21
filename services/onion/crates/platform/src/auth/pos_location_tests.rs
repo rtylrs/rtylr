@@ -110,3 +110,12 @@ fn suspended_provisioning_blocks_even_business_access() {
     });
     assert_eq!(user.pos_location_scope(CASH), None);
 }
+
+#[test]
+fn revoking_the_pos_license_blocks_a_members_existing_location_grant() {
+    let mut user = member(vec![location("4")]);
+    assert_eq!(user.pos_location_scope(CASH), Some(Restricted(vec![4])));
+
+    user.effective_access.as_mut().unwrap().apps[0].licensed = false;
+    assert_eq!(user.pos_location_scope(CASH), None);
+}
