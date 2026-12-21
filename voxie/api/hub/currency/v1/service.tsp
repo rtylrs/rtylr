@@ -8,6 +8,16 @@ namespace hub.currency.v1;
 /** CurrencyService manages the cash currencies a business accepts. */
 @route("/hub/currency/v1")
 interface CurrencyService {
+  /** Reads the business's Register rate review threshold. */
+  @get
+  @route("/settings")
+  getCurrencySettings(...GetCurrencySettingsRequest): CurrencySettings;
+
+  /** Changes the threshold for future Register rate reviews. */
+  @put
+  @route("/settings")
+  setCurrencySettings(...SetCurrencySettingsRequest): CurrencySettings;
+
   /** Lists the base currency and every other currency the business accepts. */
   @get
   @route("/currencies")
