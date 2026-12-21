@@ -3,6 +3,7 @@ use crate::infrastructure::SqlxSessionRepository;
 use onion_platform::auth::PosLocationScope;
 use onion_platform::tenant::TenantResolver;
 use sqlx::mysql::MySqlPoolOptions;
+use std::time::Duration;
 
 struct Tenant;
 
@@ -302,7 +303,6 @@ async fn close_includes_movements_committed_while_waiting_for_the_session() -> s
 }
 
 async fn close_with_writer(admin: sqlx::MySqlPool, schema: String) -> sqlx::Result<()> {
-    use std::time::Duration;
     for table in [
         "pos_sessions",
         "pos_locations",
@@ -318,7 +318,7 @@ async fn close_with_writer(admin: sqlx::MySqlPool, schema: String) -> sqlx::Resu
             .await?;
     }
     let pool = MySqlPoolOptions::new()
-        .max_connections(2)
+        .max_connections(3)
         .connect_with(admin.connect_options().as_ref().clone().database(&schema))
         .await?;
     sqlx::raw_sql(
@@ -374,54 +374,137 @@ async fn close_with_writer(admin: sqlx::MySqlPool, schema: String) -> sqlx::Resu
     assert_eq!(saved[0].expected, CurrencyAmount::from_cents(1600));
     settlement.rollback().await?;
 
+    close_before_writer(&pool, &service, &input).await?;
+
     let mut writer = pool.begin().await?;
-    let blocker: i64 = sqlx::query_scalar(
-        "SELECT CAST(CONNECTION_ID() AS SIGNED) FROM pos_sessions
-         WHERE business_id=1 AND id=10 AND status='open' FOR SHARE",
-    )
-    .fetch_one(&mut *writer)
-    .await?;
+    let blocker = lock_drawer(&mut writer, 10).await?.unwrap();
     sqlx::query(
         "INSERT INTO pos_cash_movements
          (business_id,branch_id,session_id,employee_id,type,amount,currency,from_place,to_place,to_place_id)
          VALUES (1,4,10,7,'cash_in',5,'EUR','outside','drawer',10),
                 (2,5,10,7,'cash_in',50,'EUR','outside','drawer',10)"
     ).execute(&mut *writer).await?;
-    let close = tokio::spawn(async move { service.close(input).await });
-    tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            let waiting: i64 = sqlx::query_scalar(
-                "SELECT COUNT(*) FROM performance_schema.data_lock_waits w
-                 JOIN performance_schema.threads t ON t.THREAD_ID=w.BLOCKING_THREAD_ID
-                 JOIN performance_schema.data_locks l ON l.ENGINE_LOCK_ID=w.REQUESTING_ENGINE_LOCK_ID
-                 WHERE t.PROCESSLIST_ID=? AND l.OBJECT_SCHEMA=DATABASE()
-                   AND l.OBJECT_NAME='pos_sessions' AND l.LOCK_MODE LIKE 'X%'"
-            )
-            .bind(blocker)
-            .fetch_one(&mut *writer)
-            .await?;
-
-            if waiting > 0 {
-                return Ok::<_, sqlx::Error>(());
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .expect("close must wait for the session writer")?;
+    sqlx::query(
+        "INSERT INTO pos_cash_movements
+         (business_id,branch_id,session_id,employee_id,swap_key,type,amount,currency,from_place,from_place_id,to_place,to_place_id)
+         VALUES (1,4,10,7,'pair','swap_out',4,'USD','drawer',10,'exchange',NULL),
+                (1,4,10,7,'pair','swap_in',1.235,'KWD','exchange',NULL,'drawer',10)"
+    ).execute(&mut *writer).await?;
+    let close = service.close(input);
+    tokio::pin!(close);
+    tokio::select! {
+        result = &mut close => panic!("close finished before the writer committed: {result:?}"),
+        wait = wait_for_lock(&mut writer, Some(blocker), "pos_sessions", "X%") => { wait?; }
+    }
     writer.commit().await?;
-    let counts = close.await.unwrap().unwrap();
-    assert_eq!(counts.len(), 1);
-    assert_eq!(counts[0].expected, CurrencyAmount::from_cents(1700));
+    let counts = close.await.unwrap();
+    assert_eq!(counts.len(), 3);
+    for (currency, expected) in [("EUR", 17000), ("USD", -4000), ("KWD", 1235)] {
+        let count = counts.iter().find(|c| c.currency == currency).unwrap();
+        assert_eq!(count.expected, CurrencyAmount(expected));
+    }
     let persisted: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM pos_sessions s
          JOIN pos_session_close_counts c ON c.business_id=s.business_id AND c.session_id=s.id
          WHERE s.business_id=1 AND s.id=10 AND s.status='closed'
            AND s.expected_cash=17 AND s.cash_difference=-1
-           AND c.currency='EUR' AND c.expected=17 AND c.counted=16 AND c.difference=-1",
+           AND ((c.currency='EUR' AND c.expected=17 AND c.counted=16 AND c.difference=-1)
+             OR (c.currency='USD' AND c.expected=-4 AND c.counted IS NULL)
+             OR (c.currency='KWD' AND c.expected=1.235 AND c.counted IS NULL))",
     )
     .fetch_one(&pool)
     .await?;
-    assert_eq!(persisted, 1);
+    assert_eq!(persisted, 3);
     Ok(())
+}
+
+async fn lock_drawer(conn: &mut sqlx::MySqlConnection, session: i64) -> sqlx::Result<Option<i64>> {
+    sqlx::query_scalar(
+        "SELECT CAST(CONNECTION_ID() AS SIGNED) FROM pos_sessions
+         WHERE id=? AND business_id=1 AND staff_id=7 AND status='open'
+           AND (location_id=4 OR (? AND location_id IS NULL)) FOR SHARE",
+    )
+    .bind(session)
+    .bind(true)
+    .fetch_optional(conn)
+    .await
+}
+
+async fn close_before_writer(
+    pool: &sqlx::MySqlPool,
+    service: &SessionsService,
+    input: &CloseSessionInput,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,opening_cash)
+                 VALUES (12,7,1,7,4,16)",
+    )
+    .execute(pool)
+    .await?;
+    // Reserve the unique count key to pause the real close after it locks the session.
+    let mut gate = pool.begin().await?;
+    sqlx::query(
+        "INSERT INTO pos_session_close_counts (business_id,session_id,currency,expected)
+                 VALUES (1,12,'EUR',0)",
+    )
+    .execute(&mut *gate)
+    .await?;
+    let close = service.close(CloseSessionInput {
+        id: 12,
+        ..input.clone()
+    });
+    tokio::pin!(close);
+    // InnoDB may attribute an implicit insert lock to the waiting thread.
+    let closer = tokio::select! {
+        result = &mut close => panic!("close finished before the count key was released: {result:?}"),
+        wait = wait_for_lock(&mut gate, None, "pos_session_close_counts", "S%") => wait?,
+    };
+    let mut writer = pool.begin().await?;
+    let shared = lock_drawer(&mut writer, 12);
+    tokio::pin!(shared);
+    tokio::select! {
+        result = &mut close => panic!("close finished while the count key was held: {result:?}"),
+        result = &mut shared => panic!("writer finished before close committed: {result:?}"),
+        wait = wait_for_lock(&mut gate, Some(closer), "pos_sessions", "S%") => { wait?; }
+    }
+    gate.rollback().await?;
+    let (closed, open_session) = tokio::join!(close, shared);
+    assert_eq!(
+        closed.unwrap()[0].expected,
+        CurrencyAmount::from_cents(1600)
+    );
+    assert_eq!(open_session?, None);
+    Ok(())
+}
+
+async fn wait_for_lock(
+    observer: &mut sqlx::MySqlConnection,
+    blocker: Option<i64>,
+    table: &str,
+    mode: &str,
+) -> sqlx::Result<i64> {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let waiting = sqlx::query_scalar(
+                "SELECT CAST(requester.PROCESSLIST_ID AS SIGNED) FROM performance_schema.data_lock_waits w
+                 JOIN performance_schema.threads t ON t.THREAD_ID=w.BLOCKING_THREAD_ID
+                 JOIN performance_schema.threads requester ON requester.THREAD_ID=w.REQUESTING_THREAD_ID
+                 JOIN performance_schema.data_locks l ON l.ENGINE_LOCK_ID=w.REQUESTING_ENGINE_LOCK_ID
+                 WHERE (? IS NULL OR t.PROCESSLIST_ID=?) AND l.OBJECT_SCHEMA=DATABASE()
+                   AND l.OBJECT_NAME=? AND l.LOCK_MODE LIKE ? LIMIT 1"
+            )
+            .bind(blocker)
+            .bind(blocker)
+            .bind(table)
+            .bind(mode)
+            .fetch_optional(&mut *observer)
+            .await?;
+            if let Some(id) = waiting {
+                return Ok(id);
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("no {mode} lock wait on {table} with blocker {blocker:?}"))
 }
