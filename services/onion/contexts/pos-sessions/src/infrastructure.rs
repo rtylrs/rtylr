@@ -1,3 +1,4 @@
+use onion_platform::auth::PosLocationScope;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -6,8 +7,7 @@ use sqlx::mysql::{MySqlPool, MySqlTransaction};
 use sqlx::{Connection, Row};
 
 use crate::application::{
-    SessionBaseCurrencyReader, SessionHistoryEvent, SessionHistoryRecorder, SessionLocations,
-    SessionRepository,
+    SessionBaseCurrencyReader, SessionHistoryEvent, SessionHistoryRecorder, SessionRepository,
 };
 use crate::domain::{
     CloseCount, CloseSessionInput, CurrencyAmount, CurrencyCash, OpenSessionInput, Session,
@@ -233,13 +233,13 @@ impl SessionRepository for SqlxSessionRepository {
     async fn list(
         &self,
         business_id: i64,
-        locations: SessionLocations,
+        locations: PosLocationScope,
     ) -> Result<Vec<Session>, SessionError> {
         let mut query = sqlx::QueryBuilder::new(format!(
             "SELECT {SESSION_SELECT} FROM pos_sessions WHERE business_id = "
         ));
         query.push_bind(business_id);
-        if let SessionLocations::Restricted(ids) = locations {
+        if let PosLocationScope::Restricted(ids) = locations {
             if ids.is_empty() {
                 return Ok(Vec::new());
             }

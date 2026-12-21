@@ -1,3 +1,4 @@
+use onion_platform::auth::PosLocationScope;
 use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 
@@ -77,17 +78,12 @@ pub trait SessionHistoryRecorder: Send + Sync {
     async fn record(&self, event: &SessionHistoryEvent) -> Result<(), String>;
 }
 
-pub enum SessionLocations {
-    BusinessWide,
-    Restricted(Vec<i64>),
-}
-
 #[async_trait]
 pub trait SessionRepository: Send + Sync {
     async fn list(
         &self,
         business_id: i64,
-        locations: SessionLocations,
+        locations: PosLocationScope,
     ) -> Result<Vec<Session>, SessionError>;
     async fn get(&self, business_id: i64, id: i64) -> Result<Session, SessionError>;
     async fn open(&self, input: &OpenSessionInput) -> Result<i64, SessionError>;
@@ -136,7 +132,7 @@ impl SessionsService {
     pub async fn list(
         &self,
         business_id: i64,
-        locations: SessionLocations,
+        locations: PosLocationScope,
     ) -> Result<Vec<Session>, SessionError> {
         self.repository.list(business_id, locations).await
     }

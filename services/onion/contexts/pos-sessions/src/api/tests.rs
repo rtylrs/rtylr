@@ -1,5 +1,6 @@
 use super::*;
 use crate::infrastructure::SqlxSessionRepository;
+use onion_platform::auth::PosLocationScope;
 use onion_platform::tenant::TenantResolver;
 use sqlx::mysql::MySqlPoolOptions;
 
@@ -35,7 +36,7 @@ async fn session_timestamps_survive_cash_close_and_retry() {
         Arc::new(Tenant),
     );
     assert!(service
-        .list(1, SessionLocations::BusinessWide)
+        .list(1, PosLocationScope::BusinessWide)
         .await
         .unwrap()
         .is_empty());
@@ -63,7 +64,7 @@ async fn session_timestamps_survive_cash_close_and_retry() {
         ..Default::default()
     };
     let rows = service
-        .list(1, SessionLocations::BusinessWide)
+        .list(1, PosLocationScope::BusinessWide)
         .await
         .unwrap();
     assert_eq!(rows.len(), 2);
@@ -74,7 +75,7 @@ async fn session_timestamps_survive_cash_close_and_retry() {
     assert_eq!(format_time(rows[1].closed_at), "2020-01-01T00:00:01Z");
     assert_eq!(
         service
-            .list(2, SessionLocations::BusinessWide)
+            .list(2, PosLocationScope::BusinessWide)
             .await
             .unwrap()[0]
             .id,
@@ -242,6 +243,10 @@ async fn session_list_filters_order_view_locations_before_limiting() {
     let mut revoked = member(&["4"]);
     let app = &mut revoked.effective_access.as_mut().unwrap().apps[0];
     app.permission_scopes.remove("pos:orders:view");
+    assert!(list(revoked.clone()).await.is_empty());
+    revoked.effective_access.as_mut().unwrap().apps[0]
+        .permission_scopes
+        .clear();
     assert!(list(revoked).await.is_empty());
     let mut other = member(&["4"]);
     other.business_id = 2;
