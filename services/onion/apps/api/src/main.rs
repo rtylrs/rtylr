@@ -183,6 +183,28 @@ struct AppState {
     database: Database,
 }
 
+struct RegisterSettingsAccess(Arc<onion_pos_register::application::Register>);
+
+#[async_trait::async_trait]
+impl onion_pos_settings::api::RegisterAccess for RegisterSettingsAccess {
+    async fn authorize(
+        &self,
+        user: &onion_platform::auth::AuthUser,
+        location: i64,
+        request: axum::extract::Request,
+    ) -> Result<(), Response> {
+        onion_pos_orders::api::register_access(
+            &self.0.orders,
+            &self.0.gate,
+            user,
+            user.business_id,
+            location,
+            request,
+        )
+        .await
+    }
+}
+
 struct IdentityAdapter(Arc<IdentityService>);
 
 #[async_trait::async_trait]
@@ -1060,7 +1082,6 @@ async fn run_server() -> Result<(), String> {
     let modifiers_router = onion_pos_modifiers::api::router(modifier_service);
     let pos_settings_repo = Arc::new(SqlxSettingsRepository::new(state.database.pool().clone()));
     let pos_settings_service = Arc::new(PosSettingsService::new(pos_settings_repo));
-    let pos_settings_router = onion_pos_settings::api::router(pos_settings_service);
     let pos_table_repo = Arc::new(SqlxTableRepository::new(state.database.pool().clone()));
     let pos_table_service = Arc::new(TablesService::new(pos_table_repo, identity_adapter.clone()));
     let pos_tables_router = onion_pos_tables::api::router(pos_table_service);
@@ -1196,6 +1217,10 @@ async fn run_server() -> Result<(), String> {
         suppliers,
         catalog: onion_pos_register::infrastructure::Catalog(state.database.pool().clone()),
     });
+    let pos_settings_router = onion_pos_settings::api::router(
+        pos_settings_service,
+        Arc::new(RegisterSettingsAccess(register_catalog.clone())),
+    );
     let public_menu = onion_pos_register::api::public_router(register_catalog.clone());
     let picker_router = onion_pos_register::api::router(register_catalog);
     let audit_router = onion_pos_audit::api::router(onion_pos_audit::application::History {
