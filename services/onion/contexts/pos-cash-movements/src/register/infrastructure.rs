@@ -163,20 +163,13 @@ fn movement_at(r: sqlx::mysql::MySqlRow, branch_id: i64) -> sqlx::Result<CashMov
             .unwrap_or_else(|| "0001-01-01T00:00:00Z".into()),
     })
 }
-
-enum WriteSource {
-    Register,
-    Legacy(SessionLocation),
-}
-
 pub async fn record(
     pool: &MySqlPool,
     m: CashMovement,
     amount: CurrencyAmount,
     occurred: Option<DateTime<Utc>>,
 ) -> Result<(CashMovement, bool), Failure> {
-    let mut conn = pool.acquire().await?;
-    insert(&mut conn, m, amount, occurred, WriteSource::Register).await
+    record_with_session_policy(pool, m, amount, occurred, SessionLocation::Optional).await
 }
 
 pub(super) async fn record_with_session_policy(
@@ -187,14 +180,14 @@ pub(super) async fn record_with_session_policy(
     policy: SessionLocation,
 ) -> Result<(CashMovement, bool), Failure> {
     let mut conn = pool.acquire().await?;
-    insert(&mut conn, m, amount, occurred, WriteSource::Legacy(policy)).await
+    insert(&mut conn, m, amount, occurred, policy).await
 }
 async fn insert(
     mut conn: &mut MySqlConnection,
     mut m: CashMovement,
     amount: CurrencyAmount,
     occurred: Option<DateTime<Utc>>,
-    source: WriteSource,
+    policy: SessionLocation,
 ) -> Result<(CashMovement, bool), Failure> {
     let b = m.business_id;
     let loc = m.branch_id;
@@ -261,22 +254,8 @@ async fn insert(
             }
         }
     }
-    if let (WriteSource::Register, Some(t)) = (&source, m.terminal_id.filter(|v| *v > 0)) {
-        if sqlx::query("SELECT id FROM pos_terminals WHERE business_id=? AND id=?")
-            .bind(b)
-            .bind(t)
-            .fetch_optional(&mut *conn)
-            .await?
-            .is_none()
-        {
-            return Err(Failure::Missing("Terminal not found"));
-        }
-    }
     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
-    let policy = if let WriteSource::Legacy(policy) = source {
-        let terminal = m
-            .terminal_id
-            .ok_or(Failure::Missing("Terminal not found"))?;
+    if let Some(terminal) = m.terminal_id {
         if sqlx::query(
             "SELECT id FROM pos_terminals WHERE business_id=? AND id=? AND branch_id=? FOR SHARE",
         )
@@ -286,16 +265,15 @@ async fn insert(
         .fetch_optional(&mut *tx)
         .await
         .inspect_err(|error| {
-            eprintln!("Failed to check cash terminal {terminal} at branch {loc} for business {b}: {error}")
+            eprintln!(
+                "Failed to check terminal {terminal} at branch {loc} for business {b}: {error}"
+            )
         })?
         .is_none()
         {
             return Err(Failure::Missing("Terminal not found"));
         }
-        policy
-    } else {
-        SessionLocation::Optional
-    };
+    }
     if sqlx::query(
         "SELECT id FROM pos_sessions
          WHERE id=? AND business_id=? AND staff_id=? AND status='open'
@@ -411,7 +389,7 @@ pub async fn swap(
     use sqlx::Acquire;
     let mut tx = conn.begin().await?;
     for (leg, amount) in legs {
-        match insert(&mut tx, leg, amount, at, WriteSource::Register).await {
+        match insert(&mut tx, leg, amount, at, SessionLocation::Optional).await {
             Ok(_) => (),
             Err(Failure::Duplicate) => {
                 tx.rollback().await?;
