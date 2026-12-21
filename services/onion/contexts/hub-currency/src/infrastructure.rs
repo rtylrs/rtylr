@@ -23,6 +23,21 @@ impl SqlxCurrencyRepository {
     pub fn new(pool: MySqlPool) -> Self {
         Self { pool }
     }
+
+    pub async fn base_currency_on(
+        &self,
+        connection: &mut sqlx::MySqlConnection,
+        business_id: i64,
+    ) -> Result<String, CurrencyError> {
+        sqlx::query_scalar::<_, String>(
+            "SELECT COALESCE(NULLIF(UPPER(TRIM(currency)), ''), 'USD') \
+             FROM businesses WHERE id = ? AND is_active = TRUE LIMIT 1",
+        )
+        .bind(business_id)
+        .fetch_optional(connection)
+        .await?
+        .ok_or_else(|| CurrencyError::Other("sql: no rows in result set".to_string()))
+    }
 }
 
 impl From<sqlx::Error> for CurrencyError {
@@ -104,14 +119,8 @@ async fn log_change(
 #[async_trait]
 impl Store for SqlxCurrencyRepository {
     async fn base_currency(&self, business_id: i64) -> Result<String, CurrencyError> {
-        sqlx::query_scalar::<_, String>(
-            "SELECT COALESCE(NULLIF(UPPER(TRIM(currency)), ''), 'USD') \
-             FROM businesses WHERE id = ? AND is_active = TRUE LIMIT 1",
-        )
-        .bind(business_id)
-        .fetch_optional(&self.pool)
-        .await?
-        .ok_or_else(|| CurrencyError::Other("sql: no rows in result set".to_string()))
+        self.base_currency_on(&mut *self.pool.acquire().await?, business_id)
+            .await
     }
 
     async fn list(&self, business_id: i64) -> Result<Vec<AcceptedCurrency>, CurrencyError> {

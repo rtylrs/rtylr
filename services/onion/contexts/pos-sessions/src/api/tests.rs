@@ -3,6 +3,7 @@ use crate::infrastructure::SqlxSessionRepository;
 use onion_platform::auth::PosLocationScope;
 use onion_platform::tenant::TenantResolver;
 use sqlx::mysql::MySqlPoolOptions;
+use std::time::Duration;
 
 struct Tenant;
 
@@ -280,4 +281,367 @@ async fn session_list_filters_order_view_locations_before_limiting() {
     .unwrap();
     assert_eq!(list(member(&["4"])).await, [1]);
     assert_eq!(list(member(&["5"])).await.len(), 100);
+}
+
+#[tokio::test]
+#[ignore = "requires migrated MySQL, CREATE DATABASE and performance_schema lock visibility"]
+async fn close_includes_movements_committed_while_waiting_for_the_session() -> sqlx::Result<()> {
+    let url = std::env::var("ONION_TEST_DATABASE_URL").unwrap();
+    let admin = sqlx::MySqlPool::connect(&url).await?;
+    let id: u64 = sqlx::query_scalar("SELECT UUID_SHORT()")
+        .fetch_one(&admin)
+        .await?;
+    let schema = format!("close_test_{id}");
+    sqlx::raw_sql(&format!("CREATE DATABASE {schema}"))
+        .execute(&admin)
+        .await?;
+    let result = tokio::spawn(close_with_writer(admin.clone(), schema.clone())).await;
+    sqlx::raw_sql(&format!("DROP DATABASE {schema}"))
+        .execute(&admin)
+        .await?;
+    result.unwrap()
+}
+
+async fn close_with_writer(admin: sqlx::MySqlPool, schema: String) -> sqlx::Result<()> {
+    for table in [
+        "pos_sessions",
+        "pos_locations",
+        "pos_session_close_counts",
+        "pos_cash_movements",
+        "pos_orders",
+        "pos_order_cash_lines",
+        "pos_refunds",
+        "pos_audit_log",
+    ] {
+        sqlx::raw_sql(&format!("CREATE TABLE {schema}.{table} LIKE {table}"))
+            .execute(&admin)
+            .await?;
+    }
+    let pool = MySqlPoolOptions::new()
+        .max_connections(3)
+        .connect_with(admin.connect_options().as_ref().clone().database(&schema))
+        .await?;
+    sqlx::raw_sql(
+        "INSERT INTO pos_locations (id,owner_id,business_id,name,currency) VALUES (4,7,1,'Till','EUR');
+         INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,opening_cash)
+           VALUES (10,7,1,7,4,12);"
+    ).execute(&pool).await?;
+    let service = SessionsService::new(
+        Arc::new(SqlxSessionRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    );
+    let input = CloseSessionInput {
+        id: 10,
+        owner_id: 7,
+        business_id: 1,
+        staff_id: 7,
+        closing_float: 16.0,
+        ..Default::default()
+    };
+    for (business_id, staff_id) in [(2, 7), (1, 8)] {
+        assert!(matches!(
+            service
+                .close(CloseSessionInput {
+                    business_id,
+                    staff_id,
+                    ..input.clone()
+                })
+                .await,
+            Err(SessionError::SessionNotFound)
+        ));
+    }
+    // A settlement can hold the order while waiting to acquire the session.
+    sqlx::raw_sql(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,opening_cash)
+           VALUES (11,7,1,7,4,NULL);
+         INSERT INTO pos_orders (owner_id,business_id,session_id,order_number,status,total,payment_method,payment_status)
+           VALUES (7,1,11,'sale','paid',16,'cash','paid');"
+    ).execute(&pool).await?;
+    let mut settlement = pool.begin().await?;
+    sqlx::query("SELECT id FROM pos_orders WHERE business_id=1 AND session_id=11 FOR UPDATE")
+        .fetch_one(&mut *settlement)
+        .await?;
+    let saved = tokio::time::timeout(
+        Duration::from_secs(5),
+        service.close(CloseSessionInput {
+            id: 11,
+            ..input.clone()
+        }),
+    )
+    .await
+    .expect("close must not wait for the order lock")
+    .unwrap();
+    assert_eq!(saved[0].expected, CurrencyAmount::from_cents(1600));
+    settlement.rollback().await?;
+
+    close_before_writer(&pool, &service, &input).await?;
+
+    let mut writer = pool.begin().await?;
+    let blocker = lock_drawer(&mut writer, 10).await?.unwrap();
+    sqlx::query(
+        "INSERT INTO pos_cash_movements
+         (business_id,branch_id,session_id,employee_id,type,amount,currency,from_place,to_place,to_place_id)
+         VALUES (1,4,10,7,'cash_in',5,'EUR','outside','drawer',10),
+                (2,5,10,7,'cash_in',50,'EUR','outside','drawer',10)"
+    ).execute(&mut *writer).await?;
+    sqlx::query(
+        "INSERT INTO pos_cash_movements
+         (business_id,branch_id,session_id,employee_id,swap_key,type,amount,currency,from_place,from_place_id,to_place,to_place_id)
+         VALUES (1,4,10,7,'pair','swap_out',4,'USD','drawer',10,'exchange',NULL),
+                (1,4,10,7,'pair','swap_in',1.235,'KWD','exchange',NULL,'drawer',10)"
+    ).execute(&mut *writer).await?;
+    let close = service.close(input);
+    tokio::pin!(close);
+    tokio::select! {
+        result = &mut close => panic!("close finished before the writer committed: {result:?}"),
+        wait = wait_for_lock(&mut writer, Some(blocker), "pos_sessions", "X%") => { wait?; }
+    }
+    writer.commit().await?;
+    let counts = close.await.unwrap();
+    assert_eq!(counts.len(), 3);
+    for (currency, expected) in [("EUR", 17000), ("USD", -4000), ("KWD", 1235)] {
+        let count = counts.iter().find(|c| c.currency == currency).unwrap();
+        assert_eq!(count.expected, CurrencyAmount(expected));
+    }
+    let persisted: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_sessions s
+         JOIN pos_session_close_counts c ON c.business_id=s.business_id AND c.session_id=s.id
+         WHERE s.business_id=1 AND s.id=10 AND s.status='closed'
+           AND s.expected_cash=17 AND s.cash_difference=-1
+           AND ((c.currency='EUR' AND c.expected=17 AND c.counted=16 AND c.difference=-1)
+             OR (c.currency='USD' AND c.expected=-4 AND c.counted IS NULL)
+             OR (c.currency='KWD' AND c.expected=1.235 AND c.counted IS NULL))",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(persisted, 3);
+    Ok(())
+}
+
+async fn lock_drawer(conn: &mut sqlx::MySqlConnection, session: i64) -> sqlx::Result<Option<i64>> {
+    sqlx::query_scalar(
+        "SELECT CAST(CONNECTION_ID() AS SIGNED) FROM pos_sessions
+         WHERE id=? AND business_id=1 AND staff_id=7 AND status='open'
+           AND (location_id=4 OR (? AND location_id IS NULL)) FOR SHARE",
+    )
+    .bind(session)
+    .bind(true)
+    .fetch_optional(conn)
+    .await
+}
+
+async fn close_before_writer(
+    pool: &sqlx::MySqlPool,
+    service: &SessionsService,
+    input: &CloseSessionInput,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,opening_cash)
+                 VALUES (12,7,1,7,4,16)",
+    )
+    .execute(pool)
+    .await?;
+    // Reserve the unique count key to pause the real close after it locks the session.
+    let mut gate = pool.begin().await?;
+    sqlx::query(
+        "INSERT INTO pos_session_close_counts (business_id,session_id,currency,expected)
+                 VALUES (1,12,'EUR',0)",
+    )
+    .execute(&mut *gate)
+    .await?;
+    let close = service.close(CloseSessionInput {
+        id: 12,
+        ..input.clone()
+    });
+    tokio::pin!(close);
+    // InnoDB may attribute an implicit insert lock to the waiting thread.
+    let closer = tokio::select! {
+        result = &mut close => panic!("close finished before the count key was released: {result:?}"),
+        wait = wait_for_lock(&mut gate, None, "pos_session_close_counts", "S%") => wait?,
+    };
+    let mut writer = pool.begin().await?;
+    let shared = lock_drawer(&mut writer, 12);
+    tokio::pin!(shared);
+    tokio::select! {
+        result = &mut close => panic!("close finished while the count key was held: {result:?}"),
+        result = &mut shared => panic!("writer finished before close committed: {result:?}"),
+        wait = wait_for_lock(&mut gate, Some(closer), "pos_sessions", "S%") => { wait?; }
+    }
+    gate.rollback().await?;
+    let (closed, open_session) = tokio::join!(close, shared);
+    assert_eq!(
+        closed.unwrap()[0].expected,
+        CurrencyAmount::from_cents(1600)
+    );
+    assert_eq!(open_session?, None);
+    Ok(())
+}
+
+async fn wait_for_lock(
+    observer: &mut sqlx::MySqlConnection,
+    blocker: Option<i64>,
+    table: &str,
+    mode: &str,
+) -> sqlx::Result<i64> {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let waiting = sqlx::query_scalar(
+                "SELECT CAST(requester.PROCESSLIST_ID AS SIGNED) FROM performance_schema.data_lock_waits w
+                 JOIN performance_schema.threads t ON t.THREAD_ID=w.BLOCKING_THREAD_ID
+                 JOIN performance_schema.threads requester ON requester.THREAD_ID=w.REQUESTING_THREAD_ID
+                 JOIN performance_schema.data_locks l ON l.ENGINE_LOCK_ID=w.REQUESTING_ENGINE_LOCK_ID
+                 WHERE (? IS NULL OR t.PROCESSLIST_ID=?) AND l.OBJECT_SCHEMA=DATABASE()
+                   AND l.OBJECT_NAME=? AND l.LOCK_MODE LIKE ? LIMIT 1"
+            )
+            .bind(blocker)
+            .bind(blocker)
+            .bind(table)
+            .bind(mode)
+            .fetch_optional(&mut *observer)
+            .await?;
+            if let Some(id) = waiting {
+                return Ok(id);
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("no {mode} lock wait on {table} with blocker {blocker:?}"))
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn close_retry_validates_only_against_authorized_stored_currencies() -> sqlx::Result<()> {
+    use crate::domain::CurrencyCount;
+    let pool = session_pool().await;
+    let service = SessionsService::new(
+        Arc::new(SqlxSessionRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    );
+    sqlx::raw_sql(
+        "INSERT INTO pos_locations (id,owner_id,business_id,name,currency) VALUES (4,7,1,'Till','EUR');
+         INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,status)
+           VALUES (10,7,1,7,4,'closed'),(11,7,1,7,4,'closed');
+         INSERT INTO pos_session_close_counts (business_id,session_id,currency,expected,counted,difference)
+           VALUES (1,10,'EUR',10,12,2),(1,10,'CLP',100,NULL,NULL);
+         UPDATE pos_locations SET currency='JPY' WHERE business_id=1 AND id=4;"
+    ).execute(&pool).await?;
+    let input = CloseSessionInput {
+        id: 10,
+        owner_id: 7,
+        business_id: 1,
+        staff_id: 7,
+        closing_float: 12.34,
+        ..Default::default()
+    };
+    let count = |currency: &str, amount| CurrencyCount {
+        currency: currency.to_owned(),
+        counted: CurrencyAmount(amount),
+    };
+    for (id, business_id, staff_id) in [(10, 2, 7), (10, 1, 8), (11, 1, 7)] {
+        assert!(matches!(
+            service
+                .close(CloseSessionInput {
+                    id,
+                    business_id,
+                    staff_id,
+                    counts: vec![count("EUR", 1)],
+                    ..input.clone()
+                })
+                .await,
+            Err(SessionError::SessionNotFound)
+        ));
+    }
+    for (closing_float, counts) in [
+        (12.345, vec![]),
+        (12.3456, vec![]),
+        (12.0, vec![count("CLP", -1000)]),
+        (12.0, vec![count("CLP", 1)]),
+        (12.0, vec![count("CLP", 0), count(" clp ", 1000)]),
+        (12.0, vec![count(" eur ", 1000)]),
+        (12.0, vec![count("JPY", 1000)]),
+    ] {
+        let result = service
+            .close(CloseSessionInput {
+                closing_float,
+                counts,
+                ..input.clone()
+            })
+            .await;
+        assert!(
+            matches!(result, Err(SessionError::InvalidClose(_))),
+            "{result:?}"
+        );
+    }
+    let events: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND session_id=10",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(events, 0);
+
+    let saved = service
+        .close(CloseSessionInput {
+            counts: vec![count(" clp ", 1000)],
+            ..input
+        })
+        .await
+        .unwrap();
+    assert_eq!(saved.len(), 2);
+    assert_eq!(saved[0].currency, "EUR");
+    assert_eq!(saved[0].counted, Some(CurrencyAmount(12000)));
+    assert_eq!(saved[0].difference, Some(CurrencyAmount(2000)));
+    assert_eq!(saved[1].currency, "CLP");
+    assert_eq!(saved[1].counted, None);
+    assert_eq!(saved[1].difference, None);
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn close_retry_accepts_a_currency_on_the_second_page() -> sqlx::Result<()> {
+    let pool = session_pool().await;
+    let service = SessionsService::new(
+        Arc::new(SqlxSessionRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    );
+    sqlx::query(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,status)
+                 VALUES (10,7,1,7,'closed')",
+    )
+    .execute(&pool)
+    .await?;
+    let codes =
+        "USD AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BHD BIF BMD BND BOB BRL BSD BTN
+                 BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB
+                 EUR FJD FKP GBP GEL GHS GIP GMD GNF KWD";
+    let mut insert = sqlx::QueryBuilder::<sqlx::MySql>::new(
+        "INSERT INTO pos_session_close_counts (business_id,session_id,currency,expected,counted) ",
+    );
+    insert.push_values(codes.split_whitespace(), |mut row, code| {
+        row.push_bind(1)
+            .push_bind(10)
+            .push_bind(code)
+            .push_bind(1)
+            .push_bind(1);
+    });
+    insert.build().execute(&pool).await?;
+    let saved = service
+        .close(CloseSessionInput {
+            id: 10,
+            owner_id: 7,
+            business_id: 1,
+            staff_id: 7,
+            closing_float: 2.0,
+            counts: vec![crate::domain::CurrencyCount {
+                currency: "KWD".into(),
+                counted: CurrencyAmount(1235),
+            }],
+        })
+        .await
+        .unwrap();
+    assert_eq!(saved.len(), 51);
+    assert_eq!(saved[50].currency, "KWD");
+    assert_eq!(saved[50].counted, Some(CurrencyAmount(1000)));
+    Ok(())
 }
