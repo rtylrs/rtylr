@@ -218,3 +218,41 @@ pub(super) async fn refresh(pool: &MySqlPool, business: i64, session: i64) -> Re
         WHERE s.business_id=? AND s.id=?").bind(business).bind(session).bind(business).bind(session).execute(pool).await?;
     Ok(())
 }
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn register_quotes_are_scoped_to_active_business_currencies() -> sqlx::Result<()> {
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        "INSERT INTO business_currencies (business_id,code,minor_units,removed_at) VALUES
+         (8101,'EUR',2,NULL),(8101,'KWD',3,NULL),(8101,'GBP',2,NOW()),
+         (8102,'EUR',2,NULL),(8102,'JPY',0,NULL)",
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO business_exchange_rates (business_id,code,auto_rate,manual_rate) VALUES
+         (8101,'EUR',3,2),(8102,'EUR',4,NULL)",
+    )
+    .execute(&mut *tx)
+    .await?;
+
+    let quotes = load_quotes(&mut tx, 8101, "USD".into(), String::new(), "5".into()).await?;
+    assert_eq!(quotes.accepted.len(), 2);
+    assert_eq!(quotes.accepted["KWD"], None);
+    let payment = serde_json::from_str(
+        r#"{"cash_tendered":[{"currency":"EUR","amount":20.01}],"change_given":[{"currency":"USD","amount":1}]}"#,
+    )
+    .unwrap();
+    let cash = quotes.reconcile(&payment).ok().unwrap();
+    assert_eq!(cash.lines[0].base.format(2), "10.01");
+    assert!(cash.covers(9.01).is_ok());
+    assert!(cash.covers(9.02).is_err());
+
+    let other = load_quotes(&mut tx, 8102, "USD".into(), String::new(), "5".into()).await?;
+    assert_eq!(other.accepted["EUR"].as_deref(), Some("4.0000000000"));
+    assert!(!other.accepted.contains_key("KWD"));
+    tx.rollback().await
+}
