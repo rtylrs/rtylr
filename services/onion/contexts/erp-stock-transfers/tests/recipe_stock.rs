@@ -19,14 +19,27 @@ async fn paid_sale_and_refund_skip_missing_recipe_ingredients() -> sqlx::Result<
             (1,21,14,1,3),(1,22,99,1,0),(2,23,12,1,0),(1,24,11,1,0);",
     ).execute(&mut *tx).await?;
 
+    let tonic = r#"{"branch_id":8,"items":[{"product_id":13,"quantity":1}]}"#;
+    apply_payload(&mut tx, 1, 43, tonic, false).await?;
     let sale = r#"{"branch_id":8,"items":[{"product_id":10,"quantity":1.5},{"product_id":13,"quantity":1},{"product_id":15,"quantity":2}]}"#;
     apply_payload(&mut tx, 1, 42, sale, false).await?;
     sqlx::query(
-        "INSERT INTO erp_recipes(business_id,product_id,version,created_by) VALUES(1,10,3,1)",
+        "INSERT INTO erp_recipes(business_id,product_id,version,created_by) VALUES(1,10,3,1),(1,13,2,1)",
     )
     .execute(&mut *tx)
     .await?;
     apply_payload(&mut tx, 1, 42, sale, false).await?;
+
+    for refund in [false, true, true] {
+        apply_payload(&mut tx, 1, 43, tonic, refund).await?;
+    }
+    let movements = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM stock_ledger WHERE business_id=1
+         AND reference_type='pos_order' AND reference_id=43",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    assert_eq!(movements, 0);
 
     let ledger = "SELECT business_id,product_id,CAST(quantity_change * 1000 AS SIGNED)
                   FROM stock_ledger WHERE business_id IN (1,2) AND reference_type='pos_order'
