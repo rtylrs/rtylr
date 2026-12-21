@@ -3,6 +3,7 @@ use chrono::NaiveDateTime;
 use sqlx::{Connection, MySqlConnection, Row};
 
 const PAGE: i64 = 100;
+const MAX_PAGES: i64 = 10;
 
 pub async fn repair_due_history(conn: &mut MySqlConnection) -> Result<(), String> {
     let cutoff: NaiveDateTime = sqlx::query_scalar("SELECT NOW()")
@@ -12,7 +13,7 @@ pub async fn repair_due_history(conn: &mut MySqlConnection) -> Result<(), String
     let mut cursor: Option<NaiveDateTime> = None;
     let mut last_id = 0;
     let mut failures = 0;
-    for _ in 0..10 {
+    for page in 1..=MAX_PAGES {
         let rows = sqlx::query_as::<_, (NaiveDateTime, i64, i64, i64)>(
             "SELECT CAST(history_due_at AS DATETIME), id, business_id, session_id
              FROM pos_session_close_counts
@@ -51,6 +52,12 @@ pub async fn repair_due_history(conn: &mut MySqlConnection) -> Result<(), String
         }
         if done {
             break;
+        }
+        if page == MAX_PAGES {
+            eprintln!(
+                "Session history repair reached the page limit after {} counts. More may be due",
+                PAGE * MAX_PAGES
+            );
         }
     }
     if failures > 0 {
