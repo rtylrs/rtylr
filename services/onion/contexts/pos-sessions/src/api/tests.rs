@@ -55,6 +55,7 @@ async fn session_timestamps_survive_cash_close_and_retry() {
          (1,4,10,7,'cash_in',1.235,'KWD','outside','drawer',10),
          (2,5,10,7,'cash_in',50,'EUR','outside','drawer',10)",
     ).execute(&pool).await.unwrap();
+    let user = drawer_user(&[4], Some(&[4]));
     let input = CloseSessionInput {
         id: 10,
         owner_id: 7,
@@ -82,33 +83,48 @@ async fn session_timestamps_survive_cash_close_and_retry() {
         12
     );
     assert!(matches!(
-        service.cash(2, 7, 10).await,
+        service.cash(2, &user, 10).await,
         Err(SessionError::SessionNotFound)
     ));
     assert!(matches!(
-        service.cash(1, 8, 10).await,
+        service
+            .cash(
+                1,
+                &AuthUser {
+                    user_id: 8,
+                    ..user.clone()
+                },
+                10
+            )
+            .await,
         Err(SessionError::SessionNotFound)
     ));
-    let cash = service.cash(1, 7, 10).await.unwrap();
+    let cash = service.cash(1, &user, 10).await.unwrap();
     assert_eq!(cash.currency, "EUR");
     assert_eq!(cash.expected_cents(), 1234);
     assert!(matches!(
         service
-            .close(CloseSessionInput {
-                business_id: 2,
-                ..input.clone()
-            })
+            .close(
+                &user,
+                CloseSessionInput {
+                    business_id: 2,
+                    ..input.clone()
+                }
+            )
             .await,
         Err(SessionError::SessionNotFound)
     ));
-    let closed = service.close(input.clone()).await.unwrap();
+    let closed = service.close(&user, input.clone()).await.unwrap();
     let saved = service.get(1, 10).await.unwrap();
     assert!(saved.closed_at.is_some());
     let retry = service
-        .close(CloseSessionInput {
-            closing_float: 99.0,
-            ..input
-        })
+        .close(
+            &user,
+            CloseSessionInput {
+                closing_float: 99.0,
+                ..input
+            },
+        )
         .await
         .unwrap();
     for counts in [closed, retry] {
@@ -280,4 +296,41 @@ async fn session_list_filters_order_view_locations_before_limiting() {
     .unwrap();
     assert_eq!(list(member(&["4"])).await, [1]);
     assert_eq!(list(member(&["5"])).await.len(), 100);
+}
+
+fn drawer_user(create: &[i64], cash: Option<&[i64]>) -> AuthUser {
+    use onion_platform::authorization::{EffectiveAccess, EffectiveAppAccess, Scope};
+    let mut app = EffectiveAppAccess {
+        app_id: APP_POS.into(),
+        licensed: true,
+        has_access: true,
+        ..Default::default()
+    };
+    for (permission, ids) in [
+        ("pos:orders:create", Some(create)),
+        ("pos:cash:view", cash),
+        ("pos:orders:view", Some(&[][..])),
+    ] {
+        if let Some(ids) = ids {
+            app.permissions.push(permission.into());
+            app.permission_scopes.insert(
+                permission.into(),
+                ids.iter()
+                    .map(|id| Scope {
+                        scope_type: "pos_location".into(),
+                        id: id.to_string(),
+                    })
+                    .collect(),
+            );
+        }
+    }
+    AuthUser {
+        business_id: 1,
+        user_id: 7,
+        effective_access: Some(EffectiveAccess {
+            apps: vec![app],
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
 }
