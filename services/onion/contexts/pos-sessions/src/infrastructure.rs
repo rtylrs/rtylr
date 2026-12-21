@@ -239,16 +239,19 @@ impl SessionRepository for SqlxSessionRepository {
             "SELECT {SESSION_SELECT} FROM pos_sessions WHERE business_id = "
         ));
         query.push_bind(business_id);
-        if let PosLocationScope::Restricted(ids) = locations {
-            if ids.is_empty() {
-                return Ok(Vec::new());
+        match locations {
+            PosLocationScope::BusinessWide => {}
+            PosLocationScope::Restricted(ids) => {
+                if ids.is_empty() {
+                    return Ok(Vec::new());
+                }
+                query.push(" AND location_id IN (");
+                let mut values = query.separated(", ");
+                for id in ids {
+                    values.push_bind(id);
+                }
+                query.push(")");
             }
-            query.push(" AND location_id IN (");
-            let mut values = query.separated(", ");
-            for id in ids {
-                values.push_bind(id);
-            }
-            query.push(")");
         }
         query.push(" ORDER BY opened_at DESC LIMIT 100");
         let rows = query
