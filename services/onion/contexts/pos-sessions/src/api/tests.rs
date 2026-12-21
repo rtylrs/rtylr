@@ -1482,3 +1482,76 @@ async fn repair_accepts_only_matching_events_written_between_close_and_now() {
     assert_eq!(delivered, [1]);
     assert!(failure.contains("5 session history events deferred"));
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn count_currencies_include_movements_and_sales_past_the_first_page() {
+    let pool = session_pool().await;
+    sqlx::raw_sql(
+        "INSERT INTO pos_locations(id,owner_id,business_id,name,currency)
+            VALUES (4,7,1,'Till','USD'),(5,7,2,'Other','EUR');
+         INSERT INTO pos_sessions(id,owner_id,business_id,staff_id,location_id,opening_cash)
+            VALUES (10,7,1,7,4,10),(11,7,2,7,5,20);
+         INSERT INTO pos_cash_movements
+            (business_id,branch_id,session_id,employee_id,type,amount,currency,from_place,to_place,to_place_id)
+            VALUES (2,5,10,7,'cash_in',500,'USD','outside','drawer',10);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let codes = "AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BHD BIF BMD BND BOB BRL BSD BTN
+        BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB
+        EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ KWD USD";
+    for (index, code) in codes.split_whitespace().enumerate() {
+        let id = index as i64 + 1;
+        // The page boundary must use the same normalization as the currency groups.
+        let code = if code == "GTQ" { " gtq " } else { code };
+        sqlx::query(
+            "INSERT INTO pos_cash_movements
+                (business_id,branch_id,session_id,employee_id,type,amount,currency,from_place,to_place,to_place_id)
+             VALUES (1,4,10,7,'cash_in',?,?,'outside','drawer',10)",
+        )
+        .bind(if code == "KWD" { "1.235" } else { "1" })
+        .bind(code)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO pos_orders(id,owner_id,business_id,order_number,session_id,payment_status,total)
+             VALUES (?,7,1,?,10,'paid',2)",
+        )
+        .bind(id)
+        .bind(id.to_string())
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO pos_order_cash_lines
+                (business_id,order_id,session_id,direction,currency,amount,exchange_rate,
+                 base_amount,order_currency,order_exchange_rate)
+             VALUES (1,?,10,'tendered',?,3,1,3,'USD',1),(1,?,10,'change',?,1,1,1,'USD',1)",
+        )
+        .bind(id)
+        .bind(code)
+        .bind(id)
+        .bind(code)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let service = Arc::new(SessionsService::new(
+        Arc::new(SqlxSessionRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    ));
+    let cash = service
+        .cash(1, &drawer_user(&[4], Some(&[4])), 10)
+        .await
+        .unwrap();
+    assert_eq!((cash.paid_ins, cash.cash_sales), (100, 200));
+    assert_eq!(cash.other_currencies.len(), 51);
+    assert_eq!(
+        cash.other_currencies.last().unwrap().expected(),
+        CurrencyAmount(3235)
+    );
+}
