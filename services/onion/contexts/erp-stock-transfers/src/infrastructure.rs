@@ -15,7 +15,8 @@ use crate::domain::{
 
 const TRANSFER_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
      CAST(business_id AS SIGNED), CAST(from_warehouse_id AS SIGNED), \
-     CAST(to_warehouse_id AS SIGNED), status, notes, created_at, updated_at";
+     CAST(to_warehouse_id AS SIGNED), status, notes, \
+     CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at";
 
 const ENTRY_TRANSFER_OUT: &str = "transfer_out";
 const ENTRY_TRANSFER_IN: &str = "transfer_in";
