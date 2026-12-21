@@ -98,4 +98,24 @@ async fn supplier_names_are_available_across_pages_only_within_the_permitted_bus
             assert_eq!(rows[0]["updated_at"], "2001-01-03T04:05:06Z");
         }
     }
+
+    let beans = service.get_supplier_by_id(71, 1).await.unwrap();
+    assert_eq!(beans.name, "Beans");
+    assert_eq!(
+        beans.created_at,
+        Some("2001-01-02T03:04:05".parse().unwrap())
+    );
+    assert_eq!(
+        beans.updated_at,
+        Some("2001-01-03T04:05:06".parse().unwrap())
+    );
+
+    let milk = service.get_supplier_by_id(71, 2).await.unwrap();
+    assert_eq!(milk.name, "Milk");
+    assert_eq!(milk.created_at, None);
+    assert_eq!(milk.updated_at, None);
+    assert_eq!(
+        service.get_supplier_by_id(71, 3).await.unwrap_err(),
+        SUPPLIER_NOT_FOUND
+    );
 }
