@@ -1,4 +1,4 @@
-use super::settlement::{fact, inventory};
+use super::settlement::{fact, inventory, lock_cash_session};
 use crate::domain::{
     cash::{Cash, Payment, Quotes},
     resume::Failure,
@@ -139,6 +139,9 @@ pub(super) async fn settle(
     )?;
     if let Some(c) = &cash {
         c.covers(amounts.drawer)?
+    }
+    if amounts.drawer > 0.0 {
+        lock_cash_session(&mut tx, business, session).await?;
     }
     let updated=sqlx::query("UPDATE pos_orders SET status='paid',payment_status='paid',payment_method=?,amount_paid=?,change_due=?,cash_amount=?,paid_at=?
         WHERE business_id=? AND id=? AND payment_status<>'paid'")
