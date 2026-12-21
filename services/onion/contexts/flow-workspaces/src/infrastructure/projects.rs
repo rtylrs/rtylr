@@ -55,18 +55,22 @@ impl Scope<'_> {
                 " AND NOT p.is_personal AND p.archived_at IS NULL"
             });
         let [status, visibility, name] = self.filters;
-        if !status.is_empty() {
+        if given(status) {
             q.push(" AND p.status=").push_bind(status.clone());
         }
-        if !visibility.is_empty() {
+        if given(visibility) {
             q.push(" AND p.visibility=").push_bind(visibility.clone());
         }
-        if !name.is_empty() {
+        if given(name) {
             q.push(" AND p.name LIKE CONCAT('%',")
                 .push_bind(name.clone())
                 .push(",'%')");
         }
     }
+}
+/// MySQL compares a value of only spaces as equal to '', so it means "no filter".
+fn given(filter: &str) -> bool {
+    !filter.trim_end_matches(' ').is_empty()
 }
 fn project(r: sqlx::mysql::MySqlRow) -> sqlx::Result<Project> {
     Ok(Project {
@@ -381,5 +385,16 @@ impl Store {
         }
         drop(conn);
         self.project(c.business, p.id).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_filter_of_only_spaces_is_no_filter() {
+        assert!(!super::given(""));
+        assert!(!super::given("  "));
+        assert!(super::given(" launch"));
+        assert!(super::given("launch "));
     }
 }
