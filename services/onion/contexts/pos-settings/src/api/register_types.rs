@@ -115,3 +115,6 @@ async fn save(
         .map_err(failure)?;
     Ok(selection(&enabled_types))
 }
+
+#[cfg(test)]
+mod tests;

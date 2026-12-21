@@ -167,3 +167,23 @@ impl SettingsRepository for SqlxSettingsRepository {
         Ok(())
     }
 }
+
+#[cfg(test)]
+pub(crate) async fn settings_test_pool() -> MySqlPool {
+    sqlx::mysql::MySqlPoolOptions::new()
+        .max_connections(1)
+        .after_connect(|conn, _| {
+            Box::pin(async move {
+                sqlx::Executor::execute(
+                    conn,
+                    "CREATE TEMPORARY TABLE fixture LIKE pos_business_settings;
+                     ALTER TABLE fixture RENAME TO pos_business_settings;",
+                )
+                .await?;
+                Ok(())
+            })
+        })
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap()
+}
