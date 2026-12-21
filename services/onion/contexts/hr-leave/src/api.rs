@@ -750,11 +750,12 @@ async fn list_leave_requests(
         Err(LeaveError::LeaveAccessDenied) => {
             return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED)
         }
-        Err(_) => {
+        Err(error) => {
+            eprintln!("Failed to list leave requests for business {business_id}: {error:?}");
             return onekit_error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to list leave requests",
-            )
+            );
         }
     };
     let response = ListLeaveRequestsResponse {
@@ -1430,11 +1431,12 @@ async fn get_leave_calendar(
                 "invalid calendar date range or location",
             )
         }
-        Err(_) => {
+        Err(error) => {
+            eprintln!("Failed to get leave calendar for business {business_id}: {error:?}");
             return onekit_error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to get leave calendar",
-            )
+            );
         }
     };
     let payload = JsonLegacyLeaveCalendarResponse {
