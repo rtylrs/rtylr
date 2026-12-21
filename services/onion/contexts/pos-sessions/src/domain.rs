@@ -74,10 +74,14 @@ impl CurrencyAmount {
             .checked_mul(SCALE)
             .and_then(|value| value.checked_add(fraction_value))
             .ok_or(CurrencyError::InvalidAmount)?;
-        if total > MAX_AMOUNT {
+        Self::from_thousandths(if negative { -total } else { total })
+    }
+
+    pub fn from_thousandths(value: i64) -> Result<Self, CurrencyError> {
+        if !(-MAX_AMOUNT..=MAX_AMOUNT).contains(&value) {
             return Err(CurrencyError::InvalidAmount);
         }
-        Ok(Self(if negative { -total } else { total }))
+        Ok(Self(value))
     }
 
     pub fn from_float64(value: f64) -> Result<Self, CurrencyError> {
