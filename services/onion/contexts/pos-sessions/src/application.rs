@@ -6,17 +6,12 @@ use async_trait::async_trait;
 use onion_platform::booking_outbox::go_json_string;
 
 use crate::domain::{
-    build_close_counts, validate_close_session_input, validate_open_session_input, CloseCount,
-    CloseSessionInput, CurrencyAmount, OpenSessionInput, Session, SessionCash, SessionError,
+    validate_close_session_input, validate_open_session_input, CloseCount, CloseSessionInput,
+    OpenSessionInput, Session, SessionCash, SessionError,
 };
 
 pub const ACTION_SESSION_CLOSE_COUNTED: &str = "session.close.counted";
 pub const ENTITY_SESSION: &str = "session";
-
-#[async_trait]
-pub trait SessionBaseCurrencyReader: Send + Sync {
-    async fn base_currency(&self, business_id: i64) -> Result<String, String>;
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CloseCountState {
@@ -87,7 +82,7 @@ pub trait SessionRepository: Send + Sync {
     ) -> Result<Vec<Session>, SessionError>;
     async fn get(&self, business_id: i64, id: i64) -> Result<Session, SessionError>;
     async fn open(&self, input: &OpenSessionInput) -> Result<i64, SessionError>;
-    async fn close(&self, input: &CloseSessionInput) -> Result<(), SessionError>;
+    async fn close(&self, input: &CloseSessionInput) -> Result<Vec<CloseCount>, SessionError>;
     async fn close_counts(
         &self,
         business_id: i64,
@@ -159,26 +154,15 @@ impl SessionsService {
         self.repository.session_cash(business_id, session_id).await
     }
 
-    pub async fn close(
-        &self,
-        mut input: CloseSessionInput,
-    ) -> Result<Vec<CloseCount>, SessionError> {
+    pub async fn close(&self, input: CloseSessionInput) -> Result<Vec<CloseCount>, SessionError> {
         validate_close_session_input(&input).map_err(SessionError::Other)?;
         let business_id = if input.business_id == 0 {
             input.owner_id
         } else {
             input.business_id
         };
-        let cash = self.cash(business_id, input.staff_id, input.id).await?;
-        let closing = CurrencyAmount::from_float64(input.closing_float).map_err(|error| {
-            SessionError::InvalidClose(format!("invalid session close: {error}"))
-        })?;
-        let counts = build_close_counts(&cash, closing, &input.counts)?;
-        input.expected_cash = cash.expected_cents();
-        input.close_counts = counts.clone();
-        let mut final_counts = counts;
-        match self.repository.close(&input).await {
-            Ok(()) => {}
+        let final_counts = match self.repository.close(&input).await {
+            Ok(counts) => counts,
             Err(SessionError::SessionNotFound) => {
                 let stored = self
                     .repository
@@ -187,10 +171,10 @@ impl SessionsService {
                 if stored.is_empty() {
                     return Err(SessionError::SessionNotFound);
                 }
-                final_counts = stored;
+                stored
             }
             Err(error) => return Err(error),
-        }
+        };
         self.record_close_counts(business_id, &input, &final_counts)
             .await?;
         Ok(final_counts)
