@@ -275,6 +275,16 @@ pub async fn auth_middleware(
         }
     }
 
+    // A late default would change the business key for a retry of an unscoped write.
+    if auth_user.business_id <= 0
+        && matches!(
+            *request.method(),
+            Method::POST | Method::PUT | Method::PATCH
+        )
+    {
+        return business_mismatch_response();
+    }
+
     match identity
         .effective_access(auth_user.business_id, auth_user.user_id)
         .await
