@@ -8,7 +8,7 @@ import { MotionConfig } from 'motion/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { I18nextProvider, Trans } from 'react-i18next';
 import { CookiesProvider } from 'react-cookie';
-import { DM_Sans, IBM_Plex_Sans_Arabic } from 'next/font/google';
+import { IBM_Plex_Sans_Arabic } from 'next/font/google';
 
 import i18next from '../services/i18next';
 import { localeFromPath, navPath } from '../lib/locales';
@@ -19,19 +19,6 @@ import { watchConsentMode } from '../lib/consentMode';
 import '@voxire/components/styles';
 import '../styles/index.scss';
 
-// Exposes --font-dm-sans for `var(--primary-font)` in styles/_variables.scss
-// (see the .className below for the plain-inheritance path).
-const dmSans = DM_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-dm-sans',
-  display: 'swap',
-});
-
-// Arabic display face. DM Sans ships Latin only, so an Arabic page rendered
-// in it falls back per glyph to whatever the OS has, which is why this is a
-// real font dependency and not a CSS-only change.
-//
 // Exposes --font-plex-arabic, consumed by --rtl-font in styles/_variables.scss
 // and switched on by :root[dir='rtl'] .dir-font-scope in styles/index.scss.
 // Nothing here changes a Latin page: the variable is defined, and no glyph on
@@ -128,9 +115,7 @@ function MyApp({ Component, pageProps }: AppProps) {
     <QueryClientProvider client={queryClient}>
       <CookiesProvider>
         <I18nextProvider i18n={i18n}>
-          <div
-            className={`${dmSans.variable} ${plexArabic.variable} ${dmSans.className} dir-font-scope`}
-          >
+          <div className={`${plexArabic.variable} dir-font-scope`}>
             {/* No route-transition wrapper here anymore: an
                 AnimatePresence/motion.div opacity crossfade keyed on
                 router.route used to wrap this. Removed because

@@ -710,8 +710,6 @@ async fn close_session(
                 staff_id: auth_user.user_id,
                 closing_float: req.closing_float.unwrap_or(0.0),
                 counts: domain_counts,
-                expected_cash: 0,
-                close_counts: Vec::new(),
             },
         )
         .await

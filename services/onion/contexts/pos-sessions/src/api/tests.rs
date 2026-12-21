@@ -3,6 +3,7 @@ use crate::infrastructure::SqlxSessionRepository;
 use onion_platform::auth::PosLocationScope;
 use onion_platform::tenant::TenantResolver;
 use sqlx::mysql::MySqlPoolOptions;
+use std::time::Duration;
 
 struct Tenant;
 
@@ -336,8 +337,8 @@ fn drawer_user(create: &[i64], cash: Option<&[i64]>) -> AuthUser {
 }
 
 #[async_trait::async_trait]
-impl crate::application::SessionBaseCurrencyReader for Tenant {
-    async fn base_currency(&self, _: i64) -> Result<String, String> {
+impl crate::infrastructure::SessionBaseCurrencyReader for Tenant {
+    async fn base_currency(&self, _: &mut sqlx::MySqlConnection, _: i64) -> Result<String, String> {
         Ok("USD".into())
     }
 }
@@ -470,7 +471,909 @@ async fn changed_location_invalidates_drawer_close_and_stored_counts() {
     ));
     let service = SessionsService::new(Arc::new(repository.clone()), Arc::new(Tenant));
     service.close(&drawer_user(&[], None), input).await.unwrap();
-    assert!(repository.close_counts(&original).await.unwrap().is_empty());
+    assert!(matches!(
+        repository.close_counts(&original).await,
+        Err(SessionError::SessionNotFound)
+    ));
     let current = repository.get(1, 10).await.unwrap();
     assert_eq!(repository.close_counts(&current).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+#[ignore = "requires migrated MySQL, CREATE DATABASE and performance_schema lock visibility"]
+async fn close_includes_movements_committed_while_waiting_for_the_session() -> sqlx::Result<()> {
+    let url = std::env::var("ONION_TEST_DATABASE_URL").unwrap();
+    let admin = sqlx::MySqlPool::connect(&url).await?;
+    let id: u64 = sqlx::query_scalar("SELECT UUID_SHORT()")
+        .fetch_one(&admin)
+        .await?;
+    let schema = format!("close_test_{id}");
+    sqlx::raw_sql(&format!("CREATE DATABASE {schema}"))
+        .execute(&admin)
+        .await?;
+    let result = tokio::spawn(close_with_writer(admin.clone(), schema.clone())).await;
+    sqlx::raw_sql(&format!("DROP DATABASE {schema}"))
+        .execute(&admin)
+        .await?;
+    result.unwrap()
+}
+
+async fn close_with_writer(admin: sqlx::MySqlPool, schema: String) -> sqlx::Result<()> {
+    for table in [
+        "pos_sessions",
+        "pos_locations",
+        "pos_session_close_counts",
+        "pos_cash_movements",
+        "pos_orders",
+        "pos_order_cash_lines",
+        "pos_refunds",
+        "pos_audit_log",
+    ] {
+        sqlx::raw_sql(&format!("CREATE TABLE {schema}.{table} LIKE {table}"))
+            .execute(&admin)
+            .await?;
+    }
+    let pool = MySqlPoolOptions::new()
+        .max_connections(3)
+        .connect_with(admin.connect_options().as_ref().clone().database(&schema))
+        .await?;
+    sqlx::raw_sql(
+        "INSERT INTO pos_locations (id,owner_id,business_id,name,currency) VALUES (4,7,1,'Till','EUR');
+         INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,opening_cash)
+           VALUES (10,7,1,7,4,12);"
+    ).execute(&pool).await?;
+    let service = SessionsService::new(
+        Arc::new(SqlxSessionRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    );
+    let input = CloseSessionInput {
+        id: 10,
+        owner_id: 7,
+        business_id: 1,
+        staff_id: 7,
+        closing_float: 16.0,
+        ..Default::default()
+    };
+    for (business_id, staff_id) in [(2, 7), (1, 8)] {
+        assert!(matches!(
+            service
+                .close(
+                    &drawer_user(&[], Some(&[])),
+                    CloseSessionInput {
+                        business_id,
+                        staff_id,
+                        ..input.clone()
+                    }
+                )
+                .await,
+            Err(SessionError::SessionNotFound)
+        ));
+    }
+    // A settlement can hold the order while waiting to acquire the session.
+    sqlx::raw_sql(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,opening_cash)
+           VALUES (11,7,1,7,4,NULL);
+         INSERT INTO pos_orders (owner_id,business_id,session_id,order_number,status,total,payment_method,payment_status)
+           VALUES (7,1,11,'sale','paid',16,'cash','paid');"
+    ).execute(&pool).await?;
+    let mut settlement = pool.begin().await?;
+    sqlx::query("SELECT id FROM pos_orders WHERE business_id=1 AND session_id=11 FOR UPDATE")
+        .fetch_one(&mut *settlement)
+        .await?;
+    let saved = tokio::time::timeout(
+        Duration::from_secs(5),
+        service.close(
+            &drawer_user(&[], Some(&[])),
+            CloseSessionInput {
+                id: 11,
+                ..input.clone()
+            },
+        ),
+    )
+    .await
+    .expect("close must not wait for the order lock")
+    .unwrap();
+    assert_eq!(saved[0].expected, CurrencyAmount::from_cents(1600));
+    settlement.rollback().await?;
+
+    close_before_writer(&pool, &service, &input).await?;
+
+    let mut writer = pool.begin().await?;
+    let blocker = lock_drawer(&mut writer, 10).await?.unwrap();
+    sqlx::query(
+        "INSERT INTO pos_cash_movements
+         (business_id,branch_id,session_id,employee_id,type,amount,currency,from_place,to_place,to_place_id)
+         VALUES (1,4,10,7,'cash_in',5,'EUR','outside','drawer',10),
+                (2,5,10,7,'cash_in',50,'EUR','outside','drawer',10)"
+    ).execute(&mut *writer).await?;
+    sqlx::query(
+        "INSERT INTO pos_cash_movements
+         (business_id,branch_id,session_id,employee_id,swap_key,type,amount,currency,from_place,from_place_id,to_place,to_place_id)
+         VALUES (1,4,10,7,'pair','swap_out',4,'USD','drawer',10,'exchange',NULL),
+                (1,4,10,7,'pair','swap_in',1.235,'KWD','exchange',NULL,'drawer',10)"
+    ).execute(&mut *writer).await?;
+    let user = drawer_user(&[], Some(&[]));
+    let close = service.close(&user, input);
+    tokio::pin!(close);
+    tokio::select! {
+        result = &mut close => panic!("close finished before the writer committed: {result:?}"),
+        wait = wait_for_lock(&mut writer, Some(blocker), "pos_sessions", "X%") => { wait?; }
+    }
+    writer.commit().await?;
+    let counts = close.await.unwrap();
+    assert_eq!(counts.len(), 3);
+    for (currency, expected) in [("EUR", 17000), ("USD", -4000), ("KWD", 1235)] {
+        let count = counts.iter().find(|c| c.currency == currency).unwrap();
+        assert_eq!(count.expected, CurrencyAmount(expected));
+    }
+    let persisted: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_sessions s
+         JOIN pos_session_close_counts c ON c.business_id=s.business_id AND c.session_id=s.id
+         WHERE s.business_id=1 AND s.id=10 AND s.status='closed'
+           AND s.expected_cash=17 AND s.cash_difference=-1
+           AND ((c.currency='EUR' AND c.expected=17 AND c.counted=16 AND c.difference=-1)
+             OR (c.currency='USD' AND c.expected=-4 AND c.counted IS NULL)
+             OR (c.currency='KWD' AND c.expected=1.235 AND c.counted IS NULL))",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(persisted, 3);
+    Ok(())
+}
+
+async fn lock_drawer(conn: &mut sqlx::MySqlConnection, session: i64) -> sqlx::Result<Option<i64>> {
+    sqlx::query_scalar(
+        "SELECT CAST(CONNECTION_ID() AS SIGNED) FROM pos_sessions
+         WHERE id=? AND business_id=1 AND staff_id=7 AND status='open'
+           AND (location_id=4 OR (? AND location_id IS NULL)) FOR SHARE",
+    )
+    .bind(session)
+    .bind(true)
+    .fetch_optional(conn)
+    .await
+}
+
+async fn close_before_writer(
+    pool: &sqlx::MySqlPool,
+    service: &SessionsService,
+    input: &CloseSessionInput,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,opening_cash)
+                 VALUES (12,7,1,7,4,16)",
+    )
+    .execute(pool)
+    .await?;
+    // Reserve the unique count key to pause the real close after it locks the session.
+    let mut gate = pool.begin().await?;
+    sqlx::query(
+        "INSERT INTO pos_session_close_counts (business_id,session_id,currency,expected)
+                 VALUES (1,12,'EUR',0)",
+    )
+    .execute(&mut *gate)
+    .await?;
+    let user = drawer_user(&[], Some(&[]));
+    let close = service.close(
+        &user,
+        CloseSessionInput {
+            id: 12,
+            ..input.clone()
+        },
+    );
+    tokio::pin!(close);
+    // InnoDB may attribute an implicit insert lock to the waiting thread.
+    let closer = tokio::select! {
+        result = &mut close => panic!("close finished before the count key was released: {result:?}"),
+        wait = wait_for_lock(&mut gate, None, "pos_session_close_counts", "S%") => wait?,
+    };
+    let mut writer = pool.begin().await?;
+    let shared = lock_drawer(&mut writer, 12);
+    tokio::pin!(shared);
+    tokio::select! {
+        result = &mut close => panic!("close finished while the count key was held: {result:?}"),
+        result = &mut shared => panic!("writer finished before close committed: {result:?}"),
+        wait = wait_for_lock(&mut gate, Some(closer), "pos_sessions", "S%") => { wait?; }
+    }
+    gate.rollback().await?;
+    let (closed, open_session) = tokio::join!(close, shared);
+    assert_eq!(
+        closed.unwrap()[0].expected,
+        CurrencyAmount::from_cents(1600)
+    );
+    assert_eq!(open_session?, None);
+    let delivered: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND session_id=12
+         AND history_key='session.close.counted:12:EUR'",
+    )
+    .fetch_one(pool)
+    .await?;
+    assert_eq!(delivered, 1);
+    Ok(())
+}
+
+async fn wait_for_lock(
+    observer: &mut sqlx::MySqlConnection,
+    blocker: Option<i64>,
+    table: &str,
+    mode: &str,
+) -> sqlx::Result<i64> {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let waiting = sqlx::query_scalar(
+                "SELECT CAST(requester.PROCESSLIST_ID AS SIGNED) FROM performance_schema.data_lock_waits w
+                 JOIN performance_schema.threads t ON t.THREAD_ID=w.BLOCKING_THREAD_ID
+                 JOIN performance_schema.threads requester ON requester.THREAD_ID=w.REQUESTING_THREAD_ID
+                 JOIN performance_schema.data_locks l ON l.ENGINE_LOCK_ID=w.REQUESTING_ENGINE_LOCK_ID
+                 WHERE (? IS NULL OR t.PROCESSLIST_ID=?) AND l.OBJECT_SCHEMA=DATABASE()
+                   AND l.OBJECT_NAME=? AND l.LOCK_MODE LIKE ? LIMIT 1"
+            )
+            .bind(blocker)
+            .bind(blocker)
+            .bind(table)
+            .bind(mode)
+            .fetch_optional(&mut *observer)
+            .await?;
+            if let Some(id) = waiting {
+                return Ok(id);
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("no {mode} lock wait on {table} with blocker {blocker:?}"))
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn close_retry_validates_only_against_authorized_stored_currencies() -> sqlx::Result<()> {
+    use crate::domain::CurrencyCount;
+    let pool = session_pool().await;
+    let service = SessionsService::new(
+        Arc::new(SqlxSessionRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    );
+    sqlx::raw_sql(
+        "INSERT INTO pos_locations (id,owner_id,business_id,name,currency) VALUES (4,7,1,'Till','EUR');
+         INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,status)
+           VALUES (10,7,1,7,4,'closed'),(11,7,1,7,4,'closed');
+         INSERT INTO pos_session_close_counts (business_id,session_id,currency,expected,counted,difference)
+           VALUES (1,10,'EUR',10,12,2),(1,10,'CLP',100,NULL,NULL);
+         UPDATE pos_session_close_counts SET created_at='2024-01-02 03:04:05'
+           WHERE business_id=1 AND session_id=10;
+         UPDATE pos_locations SET currency='JPY' WHERE business_id=1 AND id=4;"
+    ).execute(&pool).await?;
+    let input = CloseSessionInput {
+        id: 10,
+        owner_id: 7,
+        business_id: 1,
+        staff_id: 7,
+        closing_float: 12.34,
+        ..Default::default()
+    };
+    let count = |currency: &str, amount| CurrencyCount {
+        currency: currency.to_owned(),
+        counted: CurrencyAmount(amount),
+    };
+    for (id, business_id, staff_id) in [(10, 2, 7), (10, 1, 8), (11, 1, 7)] {
+        assert!(matches!(
+            service
+                .close(
+                    &drawer_user(&[], Some(&[])),
+                    CloseSessionInput {
+                        id,
+                        business_id,
+                        staff_id,
+                        counts: vec![count("EUR", 1)],
+                        ..input.clone()
+                    }
+                )
+                .await,
+            Err(SessionError::SessionNotFound)
+        ));
+    }
+    for (closing_float, counts) in [
+        (12.345, vec![]),
+        (12.3456, vec![]),
+        (12.0, vec![count("CLP", -1000)]),
+        (12.0, vec![count("CLP", 1)]),
+        (12.0, vec![count("CLP", 0), count(" clp ", 1000)]),
+        (12.0, vec![count(" eur ", 1000)]),
+        (12.0, vec![count("JPY", 1000)]),
+    ] {
+        let result = service
+            .close(
+                &drawer_user(&[], Some(&[])),
+                CloseSessionInput {
+                    closing_float,
+                    counts,
+                    ..input.clone()
+                },
+            )
+            .await;
+        assert!(
+            matches!(result, Err(SessionError::InvalidClose(_))),
+            "{result:?}"
+        );
+    }
+    let events: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND session_id=10",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(events, 0);
+
+    let saved = service
+        .close(
+            &drawer_user(&[], Some(&[])),
+            CloseSessionInput {
+                counts: vec![count(" clp ", 1000)],
+                ..input
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(saved.len(), 2);
+    assert_eq!(saved[0].currency, "EUR");
+    assert_eq!(saved[0].counted, Some(CurrencyAmount(12000)));
+    assert_eq!(saved[0].difference, Some(CurrencyAmount(2000)));
+    assert_eq!(saved[1].currency, "CLP");
+    assert_eq!(saved[1].counted, None);
+    assert_eq!(saved[1].difference, None);
+    let recorded: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND session_id=10
+         AND created_at='2024-01-02 03:04:05'",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(recorded, 2);
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn close_retry_accepts_a_currency_on_the_second_page() -> sqlx::Result<()> {
+    let pool = session_pool().await;
+    let service = SessionsService::new(
+        Arc::new(SqlxSessionRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    );
+    sqlx::query(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,status)
+                 VALUES (10,7,1,7,'closed')",
+    )
+    .execute(&pool)
+    .await?;
+    let codes =
+        "USD AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BHD BIF BMD BND BOB BRL BSD BTN
+                 BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB
+                 EUR FJD FKP GBP GEL GHS GIP GMD GNF KWD";
+    let mut insert = sqlx::QueryBuilder::<sqlx::MySql>::new(
+        "INSERT INTO pos_session_close_counts (business_id,session_id,currency,expected,counted) ",
+    );
+    insert.push_values(codes.split_whitespace(), |mut row, code| {
+        row.push_bind(1)
+            .push_bind(10)
+            .push_bind(code)
+            .push_bind(1)
+            .push_bind(1);
+    });
+    insert.build().execute(&pool).await?;
+    let saved = service
+        .close(
+            &drawer_user(&[], Some(&[])),
+            CloseSessionInput {
+                id: 10,
+                owner_id: 7,
+                business_id: 1,
+                staff_id: 7,
+                closing_float: 2.0,
+                counts: vec![crate::domain::CurrencyCount {
+                    currency: "KWD".into(),
+                    counted: CurrencyAmount(1235),
+                }],
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(saved.len(), 51);
+    assert_eq!(saved[50].currency, "KWD");
+    assert_eq!(saved[50].counted, Some(CurrencyAmount(1000)));
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn repair_pages_past_conflicts_and_preserves_original_close_metadata() {
+    use crate::infrastructure::repair_due_history;
+    let pool = session_pool().await;
+    sqlx::raw_sql(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,status)
+         WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<102)
+         SELECT n,7,1,88,99,'closed' FROM seq;
+         INSERT INTO pos_session_close_counts
+           (business_id,session_id,currency,expected,created_at,history_branch_id,history_actor_id,history_due_at)
+         SELECT business_id,id,'KWD',1.235,'2024-02-03 04:05:06',4,7,NOW()
+         FROM pos_sessions WHERE business_id=1 ORDER BY id;
+         INSERT INTO pos_session_close_counts (business_id,session_id,currency,expected)
+         VALUES (1,1,'EUR',5);
+         INSERT INTO pos_audit_log (business_id,branch_id,session_id,employee_id,action,entity_type,history_key)
+         VALUES (1,5,1,8,'other','session','session.close.counted:1:KWD'),
+                (2,5,2,8,'other','session','session.close.counted:2:KWD');",
+    ).execute(&pool).await.unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    assert!(repair_due_history(&mut conn)
+        .await
+        .unwrap_err()
+        .contains("1 session history"));
+    let deferred: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_session_close_counts WHERE business_id=1 AND session_id=1
+         AND currency='KWD' AND history_due_at > NOW()",
+    )
+    .fetch_one(&mut *conn)
+    .await
+    .unwrap();
+    assert_eq!(deferred, 1);
+    sqlx::query(
+        "UPDATE pos_session_close_counts SET history_due_at=NOW()
+                 WHERE business_id=1 AND session_id=2 AND currency='KWD'",
+    )
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    repair_due_history(&mut conn).await.unwrap();
+    let delivered: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log h JOIN pos_session_close_counts c
+         ON c.business_id=h.business_id AND c.session_id=h.session_id AND c.currency='KWD'
+         WHERE h.business_id=1 AND h.action='session.close.counted' AND h.created_at='2024-02-03 04:05:06'
+           AND h.employee_id=7 AND h.recorded_by_user_id=7 AND h.branch_id=4
+           AND h.after_state=JSON_OBJECT('currency','KWD','expected','1.235')
+           AND c.history_actor_id=7 AND c.history_branch_id=4 AND c.history_due_at IS NULL",
+    ).fetch_one(&mut *conn).await.unwrap();
+    assert_eq!(delivered, 101);
+    let existing: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id IN (1,2) AND action='other' AND employee_id=8"
+    ).fetch_one(&mut *conn).await.unwrap();
+    assert_eq!(existing, 2);
+    let legacy: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND session_id=1 AND action='session.close.counted'"
+    ).fetch_one(&mut *conn).await.unwrap();
+    assert_eq!(legacy, 0);
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn history_failure_keeps_the_close_and_worker_retries_original_counts() {
+    use crate::infrastructure::repair_due_history;
+    let pool = session_pool().await;
+    let service = SessionsService::new(
+        Arc::new(SqlxSessionRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    );
+    sqlx::raw_sql(
+        "INSERT INTO pos_locations (id,owner_id,business_id,name,currency) VALUES (4,7,1,'Till','EUR');
+         INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,opening_cash,status)
+           VALUES (10,7,1,7,4,12.34,'open');
+         INSERT INTO pos_cash_movements
+           (business_id,branch_id,session_id,employee_id,type,amount,currency,from_place,to_place,to_place_id)
+           VALUES (1,4,10,7,'cash_in',1.235,'KWD','outside','drawer',10);
+         ALTER TABLE pos_audit_log ADD CONSTRAINT reject_eur CHECK (history_key <> 'session.close.counted:10:EUR');"
+    ).execute(&pool).await.unwrap();
+    let input = CloseSessionInput {
+        id: 10,
+        owner_id: 7,
+        business_id: 1,
+        staff_id: 7,
+        closing_float: 12.0,
+        ..Default::default()
+    };
+    let counts = service
+        .close(&drawer_user(&[], Some(&[])), input.clone())
+        .await
+        .unwrap();
+    assert_eq!(counts.len(), 2);
+    assert_eq!(counts[0].difference, Some(CurrencyAmount(-340)));
+    assert!(service.get(1, 10).await.unwrap().is_closed());
+    let pending: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_session_close_counts c JOIN pos_sessions s
+         ON s.business_id=c.business_id AND s.id=c.session_id
+         WHERE c.business_id=1 AND c.session_id=10 AND c.currency='EUR'
+           AND c.history_due_at IS NOT NULL AND c.created_at=s.closed_at",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(pending, 1);
+    let immediate: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND session_id=10
+          AND history_key='session.close.counted:10:KWD'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(immediate, 1);
+    // A failure with a durable retry marker must still return the committed counts.
+    let pending_retry = service
+        .close(&drawer_user(&[], Some(&[])), input.clone())
+        .await
+        .unwrap();
+    assert_eq!(pending_retry[0].counted, Some(CurrencyAmount(12000)));
+    sqlx::query("ALTER TABLE pos_audit_log DROP CHECK reject_eur")
+        .execute(&pool)
+        .await
+        .unwrap();
+    repair_due_history(&mut pool.acquire().await.unwrap())
+        .await
+        .unwrap();
+    let retry = service
+        .close(
+            &drawer_user(&[], Some(&[])),
+            CloseSessionInput {
+                closing_float: 90.0,
+                ..input
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(retry[0].counted, Some(CurrencyAmount(12000)));
+    let saved: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log h JOIN pos_session_close_counts c
+         ON h.session_id=c.session_id AND h.business_id=c.business_id
+            AND h.history_key=CONCAT('session.close.counted:10:',c.currency)
+         WHERE c.business_id=1 AND c.session_id=10 AND c.history_due_at IS NULL
+           AND h.created_at=c.created_at AND h.branch_id=4 AND h.employee_id=7",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(saved, 2);
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn legacy_history_is_repaired_only_on_authorized_replay() {
+    let pool = session_pool().await;
+    let service = SessionsService::new(
+        Arc::new(SqlxSessionRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    );
+    sqlx::raw_sql(
+        "INSERT INTO pos_locations (id,owner_id,business_id,name,currency) VALUES (4,7,1,'Till','EUR');
+         INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,status,closed_at)
+           VALUES (11,7,1,7,4,'closed','2024-02-03 04:05:06');
+         INSERT INTO pos_session_close_counts (business_id,session_id,currency,expected,counted,difference)
+           VALUES (1,11,'EUR',9,8,-1),(1,11,'KWD',1.235,NULL,NULL);
+         INSERT INTO pos_audit_log (business_id,branch_id,session_id,employee_id,recorded_by_user_id,
+                                    action,entity_type,entity_id,history_key,created_at)
+           VALUES (1,4,11,7,7,'session.close.counted','session',11,'session.close.counted:11:EUR','2024-02-03 04:05:07');"
+    ).execute(&pool).await.unwrap();
+    use onion_platform::authorization::{EffectiveAccess, EffectiveAppAccess};
+    let service = Arc::new(service);
+    let replay = |business_id, user_id, is_owner, is_admin, permission: &str| {
+        let user = AuthUser {
+            user_id,
+            business_id,
+            effective_access: Some(EffectiveAccess {
+                is_owner,
+                is_admin,
+                apps: vec![EffectiveAppAccess {
+                    app_id: APP_POS.into(),
+                    licensed: true,
+                    has_access: true,
+                    permissions: vec![permission.into()],
+                    permission_scopes: [(permission.into(), vec![])].into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        close_session(
+            State(service.clone()),
+            Extension(user),
+            Path("11".into()),
+            Request::new(axum::body::Body::from(r#"{"closing_float":9}"#)),
+        )
+    };
+    for (business, user, owner, admin, grant, status) in [
+        (2, 7, true, false, "pos:orders:view", StatusCode::NOT_FOUND),
+        (1, 8, false, true, "pos:orders:view", StatusCode::NOT_FOUND),
+        (1, 7, false, false, "pos:orders:view", StatusCode::FORBIDDEN),
+    ] {
+        assert_eq!(
+            replay(business, user, owner, admin, grant).await.status(),
+            status
+        );
+    }
+    let repaired = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND session_id=11
+             AND history_key='session.close.counted:11:KWD' AND employee_id=7 AND branch_id=4
+             AND created_at='2024-02-03 04:05:06'
+             AND after_state=JSON_OBJECT('currency','KWD','expected','1.235')",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    assert_eq!(repaired().await, 0);
+    sqlx::query(
+        "ALTER TABLE pos_audit_log ADD CONSTRAINT reject_legacy
+         CHECK (history_key <> 'session.close.counted:11:KWD')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        replay(1, 7, false, false, "pos:orders:create")
+            .await
+            .status(),
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
+    assert_eq!(repaired().await, 0);
+    assert!(service.get(1, 11).await.unwrap().is_closed());
+    sqlx::query("ALTER TABLE pos_audit_log DROP CHECK reject_legacy")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        replay(1, 7, false, false, "pos:orders:create")
+            .await
+            .status(),
+        StatusCode::OK
+    );
+    assert_eq!(repaired().await, 1);
+    let existing: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND session_id=11
+         AND history_key='session.close.counted:11:EUR' AND after_state IS NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(existing, 1);
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn legacy_replay_checks_event_identity_and_currency_state_without_rewriting_history(
+) -> sqlx::Result<()> {
+    let pool = session_pool().await;
+    let service = SessionsService::new(
+        Arc::new(SqlxSessionRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    );
+    sqlx::raw_sql(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,status,closed_at)
+         WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<6)
+         SELECT n,7,1,7,4,'closed','2024-02-03 04:05:06' FROM seq;
+         INSERT INTO pos_session_close_counts (business_id,session_id,currency,expected,counted,difference)
+         SELECT business_id,id,'EUR',9,8,-1 FROM pos_sessions WHERE business_id=1;
+         INSERT INTO pos_audit_log (business_id,branch_id,session_id,employee_id,recorded_by_user_id,
+                                    action,entity_type,entity_id,history_key,after_state,created_at)
+         SELECT 1,IF(id=3,5,4),id,7,IF(id=4,NULL,7),'session.close.counted','session',id,
+                CONCAT('session.close.counted:',id,':EUR'),
+                IF(id=4,NULL,JSON_OBJECT('currency','EUR','expected','9.00','counted',IF(id=2,'7.00','8.00'),'difference','-1.00')),
+                IF(id=5,'2024-02-03 04:05:05','2024-02-03 04:05:07')
+         FROM pos_sessions WHERE business_id=1 AND id<6;
+         INSERT INTO pos_audit_log (business_id,branch_id,session_id,employee_id,recorded_by_user_id,
+                                    action,entity_type,entity_id,history_key,after_state)
+         VALUES (2,4,6,7,7,'session.close.counted','session',6,'session.close.counted:6:EUR',JSON_OBJECT('expected','55.00'));"
+    ).execute(&pool).await?;
+    for id in 1..=6 {
+        let result = service
+            .close(
+                &drawer_user(&[], Some(&[])),
+                CloseSessionInput {
+                    id,
+                    business_id: 1,
+                    owner_id: 7,
+                    staff_id: 7,
+                    closing_float: 8.0,
+                    ..Default::default()
+                },
+            )
+            .await;
+        if matches!(id, 1 | 6) {
+            assert!(result.is_ok(), "session {id}: {result:?}");
+        } else {
+            assert!(
+                matches!(result, Err(SessionError::Other(_))),
+                "session {id}: {result:?}"
+            );
+        }
+    }
+    let preserved: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND
+            ((session_id=1 AND created_at='2024-02-03 04:05:07')
+          OR (session_id=2 AND after_state->>'$.counted'='7.00')
+          OR (session_id=3 AND branch_id=5)
+          OR (session_id=4 AND recorded_by_user_id IS NULL AND after_state IS NULL)
+          OR (session_id=5 AND created_at='2024-02-03 04:05:05')
+          OR (session_id=6 AND after_state->>'$.expected'='9.00'))",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(preserved, 6);
+    let other: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=2 AND session_id=6
+         AND after_state=JSON_OBJECT('expected','55.00')",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(other, 1);
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn close_requires_positive_staff_before_closing_or_replaying() -> sqlx::Result<()> {
+    let pool = session_pool().await;
+    let service = SessionsService::new(
+        Arc::new(SqlxSessionRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    );
+    sqlx::raw_sql(
+        "INSERT INTO pos_locations (id,owner_id,business_id,name,currency) VALUES (4,7,1,'Till','EUR');
+         INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,status)
+           VALUES (10,7,1,7,4,'open'),(11,7,1,7,4,'closed');
+         INSERT INTO pos_session_close_counts (business_id,session_id,currency,expected)
+           VALUES (1,11,'EUR',5);",
+    ).execute(&pool).await?;
+    for staff_id in [0, -1] {
+        for id in [11, 10] {
+            let result = service
+                .close(
+                    &drawer_user(&[], Some(&[])),
+                    CloseSessionInput {
+                        id,
+                        business_id: 1,
+                        owner_id: 7,
+                        staff_id,
+                        closing_float: 5.0,
+                        ..Default::default()
+                    },
+                )
+                .await;
+            assert!(
+                matches!(result, Err(SessionError::SessionNotFound)),
+                "{result:?}"
+            );
+        }
+    }
+    assert!(!service.get(1, 10).await.unwrap().is_closed());
+    let events: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND session_id IN (10,11)",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(events, 0);
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn worker_recovers_after_commit_before_delivery_and_skips_locationless_counts() {
+    use crate::application::SessionRepository;
+    use crate::infrastructure::repair_due_history;
+    use crate::infrastructure::SessionBaseCurrencyReader;
+    struct BaseCurrency;
+
+    #[async_trait::async_trait]
+    impl SessionBaseCurrencyReader for BaseCurrency {
+        async fn base_currency(
+            &self,
+            _: &mut sqlx::MySqlConnection,
+            _: i64,
+        ) -> Result<String, String> {
+            Ok("JPY".into())
+        }
+    }
+
+    let pool = session_pool().await;
+    let repository =
+        SqlxSessionRepository::new_with_base_currency(pool.clone(), Arc::new(BaseCurrency));
+    sqlx::query(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,status)
+         VALUES (20,7,1,7,4,'open'), (21,7,1,7,NULL,'open')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Stop at the commit boundary without running the service's immediate delivery.
+    for id in [20, 21] {
+        repository
+            .close(
+                &CloseSessionInput {
+                    id,
+                    business_id: 1,
+                    owner_id: 7,
+                    staff_id: 7,
+                    closing_float: 1.0,
+                    ..Default::default()
+                },
+                (id == 20).then_some(4),
+            )
+            .await
+            .unwrap();
+    }
+    let snapshots = sqlx::query_as::<_, (i64, Option<i64>, i64)>(
+        "SELECT history_actor_id,history_branch_id,CAST(history_due_at IS NOT NULL AS SIGNED)
+         FROM pos_session_close_counts WHERE business_id=1 ORDER BY id LIMIT 2",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(snapshots, [(7, Some(4), 1), (7, None, 0)]);
+    sqlx::query(
+        "UPDATE pos_sessions SET staff_id=8,location_id=9 WHERE business_id=1 AND id IN (20,21)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    repair_due_history(&mut pool.acquire().await.unwrap())
+        .await
+        .unwrap();
+    let events = sqlx::query_as::<_, (i64, i64, i64)>(
+        "SELECT session_id,employee_id,branch_id FROM pos_audit_log WHERE business_id=1 ORDER BY id LIMIT 2",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(events, [(20, 7, 4)]);
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn repair_accepts_only_matching_events_written_between_close_and_now() {
+    use crate::infrastructure::repair_due_history;
+
+    let pool = session_pool().await;
+    sqlx::raw_sql(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,status)
+         VALUES (1,7,1,7,4,'closed'),(2,7,1,7,4,'closed'),(3,7,1,7,4,'closed'),
+                (4,7,1,7,4,'closed'),(5,7,1,7,4,'closed'),(6,7,1,7,4,'closed');
+         INSERT INTO pos_session_close_counts
+           (business_id,session_id,currency,expected,created_at,history_branch_id,history_actor_id,history_due_at)
+         SELECT business_id,id,'KWD',1.235,'2024-01-01 00:00:00',4,7,NOW()
+         FROM pos_sessions WHERE business_id=1;
+         INSERT INTO pos_audit_log
+           (business_id,branch_id,session_id,employee_id,recorded_by_user_id,action,entity_type,
+            entity_id,history_key,after_state,created_at)
+         SELECT business_id,4,id,7,IF(id=6,8,7),'session.close.counted','session',id,
+                CONCAT('session.close.counted:',id,':KWD'),
+                JSON_OBJECT('currency','KWD','expected',IF(id=2,'1.236','1.235')),
+                CASE id WHEN 3 THEN '2023-12-31 23:59:59'
+                        WHEN 4 THEN NOW() + INTERVAL 1 DAY
+                        WHEN 5 THEN NULL ELSE '2024-01-01 00:00:10' END
+         FROM pos_sessions WHERE business_id=1;",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let events = || async {
+        sqlx::query_as::<_, (i64, i64, i64, String, String, Option<chrono::NaiveDateTime>)>(
+            "SELECT id,session_id,recorded_by_user_id,history_key,CAST(after_state AS CHAR),
+                    CAST(created_at AS DATETIME)
+             FROM pos_audit_log WHERE business_id=1 ORDER BY id LIMIT 7",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    let before = events().await;
+    assert_eq!(before.len(), 6);
+    let failure = repair_due_history(&mut pool.acquire().await.unwrap())
+        .await
+        .unwrap_err();
+    assert_eq!(events().await, before);
+    let delivered = sqlx::query_scalar::<_, i64>(
+        "SELECT session_id FROM pos_session_close_counts
+         WHERE business_id=1 AND history_due_at IS NULL AND created_at='2024-01-01 00:00:00'
+         ORDER BY session_id LIMIT 7",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(delivered, [1]);
+    assert!(failure.contains("5 session history events deferred"));
 }

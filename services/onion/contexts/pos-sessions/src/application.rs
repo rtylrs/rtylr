@@ -6,17 +6,12 @@ use async_trait::async_trait;
 use onion_platform::booking_outbox::go_json_string;
 
 use crate::domain::{
-    build_close_counts, validate_close_session_input, validate_open_session_input, CloseCount,
-    CloseSessionInput, CurrencyAmount, OpenSessionInput, Session, SessionCash, SessionError,
+    validate_close_session_input, validate_open_session_input, CloseCount, CloseSessionInput,
+    OpenSessionInput, Session, SessionCash, SessionError,
 };
 
 pub const ACTION_SESSION_CLOSE_COUNTED: &str = "session.close.counted";
 pub const ENTITY_SESSION: &str = "session";
-
-#[async_trait]
-pub trait SessionBaseCurrencyReader: Send + Sync {
-    async fn base_currency(&self, business_id: i64) -> Result<String, String>;
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CloseCountState {
@@ -59,6 +54,38 @@ pub struct SessionHistoryEvent {
 }
 
 impl SessionHistoryEvent {
+    pub(crate) fn close_count(
+        business_id: i64,
+        location_id: i64,
+        session_id: i64,
+        actor: i64,
+        count: &CloseCount,
+    ) -> Self {
+        let after = CloseCountState {
+            currency: count.currency.clone(),
+            expected: count.expected.format(count.minor_units),
+            counted: count.counted.map(|value| value.format(count.minor_units)),
+            difference: count
+                .difference
+                .map(|value| value.format(count.minor_units)),
+        };
+        Self {
+            business_id,
+            branch_id: location_id,
+            session_id: Some(session_id),
+            employee_id: actor,
+            recorded_by_user_id: actor,
+            action: ACTION_SESSION_CLOSE_COUNTED.to_string(),
+            entity_type: ENTITY_SESSION.to_string(),
+            entity_id: Some(session_id),
+            key: format!(
+                "{ACTION_SESSION_CLOSE_COUNTED}:{session_id}:{}",
+                count.currency
+            ),
+            after,
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if self.business_id <= 0
             || self.branch_id <= 0
@@ -74,11 +101,6 @@ impl SessionHistoryEvent {
 }
 
 #[async_trait]
-pub trait SessionHistoryRecorder: Send + Sync {
-    async fn record(&self, event: &SessionHistoryEvent) -> Result<(), String>;
-}
-
-#[async_trait]
 pub trait SessionRepository: Send + Sync {
     async fn list(
         &self,
@@ -91,19 +113,22 @@ pub trait SessionRepository: Send + Sync {
         &self,
         input: &CloseSessionInput,
         location_id: Option<i64>,
-    ) -> Result<(), SessionError>;
+    ) -> Result<Vec<CloseCount>, SessionError>;
     async fn close_counts(&self, session: &Session) -> Result<Vec<CloseCount>, SessionError>;
     async fn session_cash(&self, session: &Session) -> Result<SessionCash, SessionError>;
 
-    async fn record_history(&self, _event: &SessionHistoryEvent) -> Result<(), String> {
-        Ok(())
-    }
+    async fn deliver_history(
+        &self,
+        business_id: i64,
+        session_id: i64,
+        staff_id: i64,
+        replay: bool,
+    ) -> Result<(), String>;
 }
 
 pub struct SessionsService {
     repository: Arc<dyn SessionRepository>,
     tenant: Arc<dyn TenantResolver>,
-    history: Option<Arc<dyn SessionHistoryRecorder>>,
 }
 
 fn require_location(
@@ -121,16 +146,7 @@ fn require_location(
 
 impl SessionsService {
     pub fn new(repository: Arc<dyn SessionRepository>, tenant: Arc<dyn TenantResolver>) -> Self {
-        Self {
-            repository,
-            tenant,
-            history: None,
-        }
-    }
-
-    pub fn with_history(mut self, history: Arc<dyn SessionHistoryRecorder>) -> Self {
-        self.history = Some(history);
-        self
+        Self { repository, tenant }
     }
 
     pub async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
@@ -161,7 +177,10 @@ impl SessionsService {
         session_id: i64,
     ) -> Result<Session, SessionError> {
         let session = self.repository.get(business_id, session_id).await?;
-        if user.user_id <= 0 || session.staff_id != Some(user.user_id) {
+        if (user.business_id > 0 && user.business_id != business_id)
+            || user.user_id <= 0
+            || session.staff_id != Some(user.user_id)
+        {
             return Err(SessionError::SessionNotFound);
         }
         require_location(user, "pos:orders:create", session.location_id)?;
@@ -182,8 +201,11 @@ impl SessionsService {
     pub async fn close(
         &self,
         user: &AuthUser,
-        mut input: CloseSessionInput,
+        input: CloseSessionInput,
     ) -> Result<Vec<CloseCount>, SessionError> {
+        if input.staff_id <= 0 || input.staff_id != user.user_id {
+            return Err(SessionError::SessionNotFound);
+        }
         validate_close_session_input(&input).map_err(SessionError::Other)?;
         let business_id = if input.business_id == 0 {
             input.owner_id
@@ -191,76 +213,30 @@ impl SessionsService {
             input.business_id
         };
         let session = self.staff_session(business_id, user, input.id).await?;
-        if input.staff_id != user.user_id {
-            return Err(SessionError::SessionNotFound);
-        }
-        let cash = self.repository.session_cash(&session).await?;
-        let closing = CurrencyAmount::from_float64(input.closing_float).map_err(|error| {
-            SessionError::InvalidClose(format!("invalid session close: {error}"))
-        })?;
-        let counts = build_close_counts(&cash, closing, &input.counts)?;
-        input.expected_cash = cash.expected_cents();
-        input.close_counts = counts.clone();
-        let mut final_counts = counts;
-        match self.repository.close(&input, session.location_id).await {
-            Ok(()) => {}
+        let (counts, replay) = match self.repository.close(&input, session.location_id).await {
+            Ok(counts) => (counts, false),
             Err(SessionError::SessionNotFound) => {
                 let stored = self.repository.close_counts(&session).await?;
-                if stored.is_empty() {
-                    return Err(SessionError::SessionNotFound);
-                }
-                final_counts = stored;
+                input.validate_retry(&stored)?;
+                (stored, true)
             }
             Err(error) => return Err(error),
-        }
-        self.record_close_counts(&session, &input, &final_counts)
-            .await?;
-        Ok(final_counts)
-    }
-
-    async fn record_close_counts(
-        &self,
-        session: &Session,
-        input: &CloseSessionInput,
-        counts: &[CloseCount],
-    ) -> Result<(), SessionError> {
-        let business_id = session.business_id;
-        let location_id = match session.location_id {
-            Some(id) if id > 0 => id,
-            _ => return Ok(()),
         };
-        let actor = input.staff_id;
-        let session_id = input.id;
-        for count in counts {
-            let after = CloseCountState {
-                currency: count.currency.clone(),
-                expected: count.expected.format(count.minor_units),
-                counted: count.counted.map(|value| value.format(count.minor_units)),
-                difference: count
-                    .difference
-                    .map(|value| value.format(count.minor_units)),
-            };
-            let event = SessionHistoryEvent {
-                business_id,
-                branch_id: location_id,
-                session_id: Some(session_id),
-                employee_id: actor,
-                recorded_by_user_id: actor,
-                action: ACTION_SESSION_CLOSE_COUNTED.to_string(),
-                entity_type: ENTITY_SESSION.to_string(),
-                entity_id: Some(session_id),
-                key: format!(
-                    "{ACTION_SESSION_CLOSE_COUNTED}:{session_id}:{}",
-                    count.currency
-                ),
-                after,
-            };
-            let result = match &self.history {
-                Some(history) => history.record(&event).await,
-                None => self.repository.record_history(&event).await,
-            };
-            result.map_err(SessionError::Other)?;
+        // The close has committed. Pending rows survive a failed delivery or a process exit.
+        if let Err(error) = self
+            .repository
+            .deliver_history(business_id, input.id, input.staff_id, replay)
+            .await
+        {
+            // Legacy repairs have no durable retry marker.
+            if replay {
+                return Err(SessionError::Other(error));
+            }
+            eprintln!(
+                "Close history delivery failed for business {business_id} session {}: {error}",
+                input.id
+            );
         }
-        Ok(())
+        Ok(counts)
     }
 }

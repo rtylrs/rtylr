@@ -58,7 +58,7 @@ const RouteLoading = (): React.JSX.Element => {
       style={{
         padding: '32px',
         color: 'var(--flow-text-muted)',
-        fontFamily: 'Plus Jakarta Sans, system-ui, sans-serif',
+        fontFamily: 'Overbuilt Sans, system-ui, sans-serif',
         fontSize: 'var(--text-flow-body)',
       }}
     >
