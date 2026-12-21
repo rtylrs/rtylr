@@ -52,6 +52,14 @@ impl Store {
             SELECT c.user_id FROM candidates c LEFT JOIN follows f ON f.user_id=c.user_id LEFT JOIN levels l ON l.user_id=c.user_id WHERE c.user_id>0 AND COALESCE(f.following,TRUE) AND (NOT ? OR COALESCE(l.level,'') NOT IN ('mute','mentions')) ORDER BY c.user_id")
             .bind(b).bind(t.id).bind(b).bind(t.project).bind(t.assignee).bind(t.reporter).bind(delivery).fetch_all(&self.0).await
     }
+    pub async fn visible_tasks(
+        &self,
+        c: Caller,
+        ids: &[i64],
+    ) -> sqlx::Result<std::collections::HashSet<i64>> {
+        let mut db = self.0.acquire().await?;
+        super::days::visible_tasks(&mut db, c, ids).await
+    }
     pub async fn task_visible(&self, c: Caller, id: i64) -> bool {
         let Ok(mut db) = self.0.acquire().await else {
             return false;

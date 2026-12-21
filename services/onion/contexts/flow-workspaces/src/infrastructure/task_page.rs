@@ -42,13 +42,15 @@ impl Store {
                 .bind(f.assignee_id)
                 .bind(f.assignee_id)
         };
-        let total = bind(&count).fetch_one(&self.0).await?.try_get(0)?;
-        let ids = bind(&rows)
-            .bind(page.limit)
-            .bind(page.offset().min(i32::MAX.into()))
-            .try_map(|r: sqlx::mysql::MySqlRow| r.try_get::<i64, _>(0))
-            .fetch_all(&self.0)
-            .await?;
+        let first = |r: sqlx::mysql::MySqlRow| r.try_get::<i64, _>(0);
+        let (total, ids) = tokio::try_join!(
+            bind(&count).try_map(first).fetch_one(&self.0),
+            bind(&rows)
+                .bind(page.limit)
+                .bind(page.offset().min(i32::MAX.into()))
+                .try_map(first)
+                .fetch_all(&self.0),
+        )?;
         Ok((ids, total))
     }
     pub async fn task_workspaces(
@@ -65,14 +67,16 @@ impl Store {
         let children=sqlx::query_scalar::<_,i64>("SELECT id FROM flow_tasks WHERE business_id=? AND (parent_task_id=? OR epic_id=?) ORDER BY sort_order,created_at LIMIT 500")
             .bind(b).bind(id).bind(id).fetch_all(&self.0).await?;
         ids.extend(children);
-        let mut tasks = self.task_page(b, user, &ids).await?;
+        let (mut tasks, dependencies, mut values) = tokio::try_join!(
+            self.task_page(b, user, &ids),
+            sqlx::query_scalar("SELECT depends_on_task_id FROM flow_task_dependencies WHERE task_id=? AND business_id=? AND link_type='blocks' ORDER BY id")
+                .bind(id).bind(b).fetch_all(&self.0),
+            self.field_values(b, &ids),
+        )?;
         let Some(task) = tasks.first_mut().filter(|t| t.id == id) else {
             return Err(sqlx::Error::RowNotFound);
         };
-        task.dependencies=sqlx::query_scalar("SELECT depends_on_task_id FROM flow_task_dependencies WHERE task_id=? AND business_id=? AND link_type='blocks' ORDER BY id")
-            .bind(id).bind(b).fetch_all(&self.0).await?;
-        let mut db = self.0.acquire().await?;
-        let mut values = Self::read_values(&mut db, b, &ids).await?;
+        task.dependencies = dependencies;
         for task in &mut tasks {
             task.field_values = values.remove(&task.id).unwrap_or_default();
             if task.id != id {
@@ -117,13 +121,15 @@ impl Store {
                 .bind(c.user)
                 .bind(c.user)
         };
-        let total = bind(&count).fetch_one(&self.0).await?.try_get(0)?;
-        let ids = bind(&rows)
-            .bind(page.limit)
-            .bind(page.offset().min(i32::MAX.into()))
-            .try_map(|r: sqlx::mysql::MySqlRow| r.try_get::<i64, _>(0))
-            .fetch_all(&self.0)
-            .await?;
+        let first = |r: sqlx::mysql::MySqlRow| r.try_get::<i64, _>(0);
+        let (total, ids) = tokio::try_join!(
+            bind(&count).try_map(first).fetch_one(&self.0),
+            bind(&rows)
+                .bind(page.limit)
+                .bind(page.offset().min(i32::MAX.into()))
+                .try_map(first)
+                .fetch_all(&self.0),
+        )?;
         let tasks = self
             .task_page(c.business, c.user, &ids)
             .await?
@@ -177,7 +183,8 @@ impl Store {
         ), checks AS (
           SELECT l.task_id,MAX(CASE WHEN ch.status<>'completed' THEN 2 WHEN ch.conclusion IN ('failure','cancelled','timed_out','action_required','startup_failure') THEN 3 ELSE 1 END) severity
           FROM page JOIN flow_task_links l ON l.task_id=page.tid AND l.business_id=? AND l.kind='github_pr'
-          JOIN flow_github_pull_requests pr ON pr.business_id=l.business_id AND CONCAT(pr.repo_full_name,'#',pr.number)=l.ref AND pr.state IN ('open','draft')
+          JOIN flow_github_pull_requests pr ON pr.business_id=l.business_id AND pr.state IN ('open','draft') AND CONCAT(pr.repo_full_name,'#',pr.number)=l.ref
+          AND pr.repo_full_name=LEFT(l.ref,GREATEST(CHAR_LENGTH(l.ref)-CHAR_LENGTH(SUBSTRING_INDEX(l.ref,'#',-1))-1,0))
           JOIN flow_github_checks ch ON ch.business_id=pr.business_id AND ch.repository_id=pr.repository_id AND ch.head_sha=pr.head_sha GROUP BY l.task_id
         )
         SELECT t.id,t.project_id,t.owner_id,t.parent_task_id,t.title,COALESCE(t.description,''),COALESCE(t.status,'todo'),t.status_id,COALESCE(fs.name,''),COALESCE(fs.color,''),COALESCE(t.priority,'none'),t.assignee_id,t.reporter_id,

@@ -153,19 +153,20 @@ ORDER BY full_name ASC, repository_id ASC",
         .bind(project)
         .execute(&mut *tx)
         .await?;
-        for (id, full_name, private) in repos {
-            sqlx::query(
-                "INSERT INTO flow_project_repositories (business_id, project_id, installation_id, repository_id, full_name, is_private, added_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            )
-            .bind(business)
-            .bind(project)
-            .bind(installation)
-            .bind(id)
-            .bind(full_name)
-            .bind(private)
-            .bind(caller)
-            .execute(&mut *tx)
-            .await?;
+        if !repos.is_empty() {
+            sqlx::QueryBuilder::new("INSERT INTO flow_project_repositories (business_id, project_id, installation_id, repository_id, full_name, is_private, added_by) ")
+                .push_values(repos, |mut row, (id, full_name, private)| {
+                    row.push_bind(business)
+                        .push_bind(project)
+                        .push_bind(installation)
+                        .push_bind(id)
+                        .push_bind(full_name)
+                        .push_bind(private)
+                        .push_bind(caller);
+                })
+                .build()
+                .execute(&mut *tx)
+                .await?;
         }
         tx.commit().await?;
         Ok(())
@@ -253,6 +254,7 @@ WHERE business_id = ? AND user_id = ?",
 FROM flow_task_links l
 LEFT JOIN flow_github_pull_requests pr
   ON pr.business_id = l.business_id AND CONCAT(pr.repo_full_name, '#', pr.number) = l.ref
+  AND pr.repo_full_name = LEFT(l.ref, GREATEST(CHAR_LENGTH(l.ref) - CHAR_LENGTH(SUBSTRING_INDEX(l.ref, '#', -1)) - 1, 0))
 WHERE l.business_id = ? AND l.kind = 'github_pr' AND l.task_id = ?
 ORDER BY l.task_id, l.id",
         )

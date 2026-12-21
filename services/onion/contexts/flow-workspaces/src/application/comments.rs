@@ -15,16 +15,17 @@ impl Workspaces {
     ) {
         let lower = text.to_lowercase();
         let mut tried = HashSet::new();
-        for (user, word) in self
+        let mut watchers = self
             .store
             .keyword_watchers(c.business)
             .await
-            .unwrap_or_default()
-        {
-            if !sent.contains(&user)
-                && contains(&lower, &word, false)
-                && tried.insert(user)
-                && self.reader(c, user, t.id).await
+            .unwrap_or_default();
+        watchers.retain(|(user, word)| {
+            !sent.contains(user) && contains(&lower, word, false) && tried.insert(*user)
+        });
+        let readers = self.readers(c, tried, t.id).await;
+        for (user, word) in watchers {
+            if readers.contains(&user)
                 && self
                     .notify_task(c, t, user, "flow.task.keyword", word, text)
                     .await
@@ -53,11 +54,13 @@ impl Workspaces {
         let mut direct = BTreeSet::new();
         let mut group = BTreeSet::new();
         if lower.contains('@') {
-            for name in usernames(&lower) {
-                if let Ok(Some(id)) = self.store.mentioned_user(b, &name).await {
-                    direct.insert(id);
-                }
-            }
+            let names = usernames(&lower).into_iter().collect::<Vec<_>>();
+            direct.extend(
+                self.store
+                    .mentioned_users(b, &names)
+                    .await
+                    .unwrap_or_default(),
+            );
             let project = contains(&lower, "project", true);
             for (id, name) in self
                 .store
@@ -78,23 +81,31 @@ impl Workspaces {
                 }
             }
         }
-        self.store.auto_follow(b, t.id, c.user, "commenter").await;
+        self.store
+            .auto_follow(b, t.id, &[c.user], "commenter")
+            .await;
         let followers = self
             .store
             .task_followers(b, t, true)
             .await
             .unwrap_or_default();
-        for &user in &direct {
-            self.store.auto_follow(b, t.id, user, "mentioned").await
-        }
+        let mentioned = direct.iter().copied().collect::<Vec<_>>();
+        self.store
+            .auto_follow(b, t.id, &mentioned, "mentioned")
+            .await;
         let Ok(muted) = self.store.muted_members(b, t.project).await else {
             return;
         };
         let mut sent: HashSet<_> = muted.into_iter().collect();
         sent.insert(c.user);
-        for user in direct.union(&group).copied() {
-            if !sent.contains(&user)
-                && self.reader(c, user, t.id).await
+        let addressed = direct
+            .union(&group)
+            .copied()
+            .filter(|user| !sent.contains(user))
+            .collect::<Vec<_>>();
+        let readers = self.readers(c, addressed.iter().copied(), t.id).await;
+        for user in addressed {
+            if readers.contains(&user)
                 && self
                     .notify_task(
                         c,
@@ -110,8 +121,17 @@ impl Workspaces {
             }
         }
         self.keywords(c, t, text, &mut sent).await;
-        for user in followers {
-            if !sent.contains(&user) && (user == t.assignee || self.reader(c, user, t.id).await) {
+        let waiting = || {
+            followers
+                .iter()
+                .copied()
+                .filter(|user| !sent.contains(user))
+        };
+        let readers = self
+            .readers(c, waiting().filter(|user| *user != t.assignee), t.id)
+            .await;
+        for user in waiting() {
+            if user == t.assignee || readers.contains(&user) {
                 self.notify_task(
                     c,
                     t,
