@@ -96,6 +96,20 @@ async fn post(app: Router, user: AuthUser, path: String, body: &'static str) -> 
         .status()
 }
 
+fn settlement_app(repo: Arc<SqlOrders>, gate: Arc<Gate>) -> Router {
+    let backplane = onion_platform::backplane::Backplane::from_env().unwrap();
+    assert!(!backplane.redis_configured());
+    router(
+        Orders {
+            repository: repo,
+            backplane: Arc::new(backplane),
+        },
+        Arc::new(Tenant),
+        Arc::new(NoTickets),
+        gate,
+    )
+}
+
 #[tokio::test]
 #[ignore = "requires migrated MySQL and performance_schema lock visibility"]
 async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sqlx::Result<()> {
@@ -110,17 +124,7 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
     let returned = r#"{"amount":20,"reason":"returned"}"#;
     let gate = Arc::new(Gate::new("test", Arc::new(NoAccess)));
     let repo = Arc::new(SqlOrders(pool.clone()));
-    let backplane = onion_platform::backplane::Backplane::from_env().unwrap();
-    assert!(!backplane.redis_configured());
-    let app = router(
-        Orders {
-            repository: repo.clone(),
-            backplane: Arc::new(backplane),
-        },
-        Arc::new(Tenant),
-        Arc::new(NoTickets),
-        gate.clone(),
-    );
+    let app = settlement_app(repo.clone(), gate.clone());
     let cash = Payment {
         order_id: order(&pool, business, Some(session), false).await?,
         payment_method: "cash".into(),
@@ -135,6 +139,42 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
     let blocker:i64=sqlx::query_scalar("SELECT CAST(CONNECTION_ID() AS SIGNED) FROM pos_sessions WHERE business_id=? AND id=? FOR UPDATE")
         .bind(business).bind(session).fetch_one(&mut *close).await?;
     let user = cashier(business, "cashier");
+    let timeout_pool = sqlx::mysql::MySqlPoolOptions::new()
+        .after_connect(|conn, _| {
+            Box::pin(async move {
+                sqlx::query("SET SESSION innodb_lock_wait_timeout=1")
+                    .execute(conn)
+                    .await?;
+                Ok(())
+            })
+        })
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await?;
+    let timeout_app = settlement_app(Arc::new(SqlOrders(timeout_pool)), gate.clone());
+    let (pay_status, refund_status) = tokio::join!(
+        post(timeout_app.clone(), user.clone(), payment.clone(), mixed),
+        post(timeout_app, user.clone(), refund.clone(), returned),
+    );
+    assert_eq!(
+        (pay_status, refund_status),
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            StatusCode::INTERNAL_SERVER_ERROR
+        )
+    );
+    let unchanged: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_orders o WHERE o.business_id=?
+          AND ((o.id=? AND o.payment_status='unpaid') OR (o.id=? AND o.payment_status='paid'))
+          AND NOT EXISTS (SELECT 1 FROM pos_refunds r WHERE r.business_id=o.business_id AND r.order_id=o.id)
+          AND NOT EXISTS (SELECT 1 FROM pos_outbox f WHERE f.business_id=o.business_id AND f.subject_type='pos_order' AND f.subject_id=o.id)"
+    )
+    .bind(business)
+    .bind(sale)
+    .bind(paid)
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(unchanged, 2);
+
     let pay_task = tokio::spawn(post(app.clone(), user.clone(), payment.clone(), mixed));
     let refund_task = tokio::spawn(post(app.clone(), user.clone(), refund.clone(), returned));
     tokio::time::timeout(Duration::from_secs(5),async {
