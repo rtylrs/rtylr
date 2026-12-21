@@ -52,7 +52,16 @@ async fn action_and_view_grants_must_cover_the_submitted_branch() {
     let pool = MySqlPoolOptions::new().connect_lazy_with(Default::default());
     pool.close().await;
     let service = register(pool);
-    for permission in [DROP, PICKUP, APPROVE] {
+    let actions = [DROP, PICKUP, APPROVE];
+    for permission in actions {
+        for other in actions.into_iter().filter(|&action| action != permission) {
+            let user = member(permission, "2", Some("2"));
+            assert_eq!(
+                submit(&service, user, other, 2, 12, 22).await,
+                StatusCode::FORBIDDEN,
+                "{permission} must not authorize {other}"
+            );
+        }
         for user in [
             member(permission, "2", Some("3")),
             actor(1, false, false, Some("3")),
