@@ -652,3 +652,6 @@ pub(super) async fn set_clock_in_pin(
         Err(_) => onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, "Failed to set PIN"),
     }
 }
+
+#[cfg(test)]
+mod history_tests;
