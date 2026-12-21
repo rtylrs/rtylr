@@ -168,3 +168,6 @@ cash_action!(
     "Cash adjustment recorded successfully",
     "Failed to create cash adjustment"
 );
+
+#[cfg(test)]
+mod safe_tests;
