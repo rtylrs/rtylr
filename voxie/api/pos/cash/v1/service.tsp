@@ -33,6 +33,11 @@ interface CashService {
   @route("/entries/receipt")
   attachRegisterReceipt(...AttachRegisterReceiptRequest): AttachRegisterReceiptResponse;
 
+  /** Links a failed legacy queue item to a verified posting without changing cash. */
+  @post
+  @route("/legacy-links")
+  linkLegacyCashMovement(...LinkLegacyCashMovementRequest): LinkLegacyCashMovementResponse;
+
   /** Records a cash drop. */
   @post
   @route("/drop")

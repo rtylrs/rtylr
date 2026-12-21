@@ -448,3 +448,76 @@ model ListCashMovementsRequest {
 model ListCashMovementsResponse {
   movements: CashMovement[];
 }
+
+/** Verifies an existing unkeyed cash posting. Never submits cash. */
+model LinkLegacyCashMovementRequest {
+  @Onkt.required
+  @minLength(4)
+  @maxLength(64)
+  queue_id: string;
+
+  /** Must match the authenticated business. */
+  @Onkt.required
+  @minValueExclusive(0)
+  @encode(string)
+  business_id?: int64;
+
+  @Onkt.required
+  @minValueExclusive(0)
+  @encode(string)
+  branch_id?: int64;
+
+  @Onkt.required
+  @minValueExclusive(0)
+  @encode(string)
+  session_id?: int64;
+
+  @Onkt.required
+  @minValueExclusive(0)
+  @encode(string)
+  terminal_id?: int64;
+
+  @Onkt.required
+  @minValueExclusive(0)
+  @encode(string)
+  movement_id?: int64;
+
+  /** Original posting type, one of drop, cash_out or cash_in. */
+  @Onkt.required
+  @maxLength(8)
+  type: string;
+
+  /** Positive decimal with at most three places. */
+  @Onkt.required
+  @maxLength(24)
+  amount: string;
+
+  /** The original currency verified by the manager. */
+  @Onkt.required
+  @minLength(3)
+  @maxLength(3)
+  currency: string;
+
+  @Onkt.required
+  @maxLength(2000)
+  reason: string;
+
+  /** Manager's supporting reference for the original posting. */
+  @Onkt.required
+  @maxLength(255)
+  evidence: string;
+
+  /** Current manager PIN session. Never log this token. */
+  @Onkt.required
+  @maxLength(4096)
+  operator_token: string;
+}
+
+model LinkLegacyCashMovementResponse {
+  queue_id: string;
+
+  @encode(string)
+  movement_id: int64;
+
+  duplicate: boolean;
+}
