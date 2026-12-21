@@ -107,6 +107,17 @@ jobs:
           cargo test --locked -p onion-hr-core -p onion-hr-leave -p onion-hr-shifts -p onion-flow-notifications --lib -- --include-ignored
           cargo test --locked -p onion-notifications --lib infrastructure::page::tests -- --ignored
           cargo test --locked -p onion-platform --lib subscription::tests::reads_trial_deadlines_and_enforces_them_per_business -- --ignored --exact
+      - name: Register and stock regressions on migrated MySQL
+        env:
+          ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
+        run: |
+          cargo test --locked -p onion-erp-stock-transfers --lib api::list_tests -- --ignored
+          cargo test --locked -p onion-erp-stock-transfers --test paid_stock --test recipe_stock -- --ignored
+          cargo test --locked -p onion-pos-sessions --lib -- --include-ignored
+          cargo test --locked -p onion-pos-orders --lib register_quotes -- --ignored
+          cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::movement_reads register::api::safe_tests
+          cargo test --locked -p onion-api --bin onion-api -- --ignored pos_sessions::tests safe_locations::tests
+          cargo test --locked -p onion-api --bin onion-api auth:: -- --include-ignored
       - name: POS settlement delivery and replay
         run: |
           cargo test --locked -p onion-pos-orders --lib delivery::tests -- --ignored
