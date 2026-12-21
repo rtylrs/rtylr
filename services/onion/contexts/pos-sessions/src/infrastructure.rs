@@ -506,15 +506,17 @@ impl SessionRepository for SqlxSessionRepository {
         Ok(cash)
     }
 
-    async fn deliver_history(
-        &self,
-        business_id: i64,
-        session_id: i64,
-        staff_id: i64,
-        replay: bool,
-    ) -> Result<(), String> {
+    async fn deliver_history(&self, session: &Session, replay: bool) -> Result<(), String> {
         let mut conn = self.pool.acquire().await.map_err(|e| e.to_string())?;
-        history::deliver_session(&mut conn, business_id, session_id, staff_id, replay).await
+        history::deliver_session(
+            &mut conn,
+            session.business_id,
+            session.id,
+            session.staff_id.ok_or("missing session staff")?,
+            session.location_id,
+            replay,
+        )
+        .await
     }
 }
 

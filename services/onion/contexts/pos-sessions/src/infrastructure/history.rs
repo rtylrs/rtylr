@@ -9,7 +9,7 @@ const ER_LOCK_NOWAIT: u16 = 3572;
 enum Delivery {
     Worker,
     Close,
-    Replay(i64),
+    Replay { staff: i64, location: Option<i64> },
 }
 
 pub async fn repair_due_history(conn: &mut MySqlConnection) -> Result<(), String> {
@@ -110,10 +110,12 @@ async fn deliver(
 ) -> Result<(), String> {
     let mut tx = conn.begin().await.map_err(|e| e.to_string())?;
     // Only an explicit staff-authorized replay may use a pre-migration session.
-    let (locks, replay_staff) = match delivery {
-        Delivery::Worker => ("FOR UPDATE OF c NOWAIT FOR SHARE OF s NOWAIT", None),
-        Delivery::Close => ("FOR UPDATE OF c FOR SHARE OF s", None),
-        Delivery::Replay(staff) => ("FOR UPDATE OF c FOR SHARE OF s", Some(staff)),
+    let (locks, replay_staff, replay_location) = match delivery {
+        Delivery::Worker => ("FOR UPDATE OF c NOWAIT FOR SHARE OF s NOWAIT", None, None),
+        Delivery::Close => ("FOR UPDATE OF c FOR SHARE OF s", None, None),
+        Delivery::Replay { staff, location } => {
+            ("FOR UPDATE OF c FOR SHARE OF s", Some(staff), location)
+        }
     };
     let statement = format!(
         "SELECT c.currency, CAST(c.expected AS CHAR), CAST(c.counted AS CHAR), CAST(c.difference AS CHAR),
@@ -124,8 +126,9 @@ async fn deliver(
          FROM pos_session_close_counts c
          LEFT JOIN pos_sessions s ON s.business_id=c.business_id AND s.id=c.session_id
          WHERE c.business_id=? AND c.session_id=? AND c.id=? AND
-           (c.history_due_at <= NOW() OR (s.staff_id=? AND c.history_actor_id IS NULL
-             AND c.history_branch_id IS NULL AND c.history_due_at IS NULL AND s.location_id > 0))
+           (c.history_due_at <= NOW() OR (s.staff_id=? AND s.location_id <=> ?
+             AND c.history_actor_id IS NULL
+             AND c.history_branch_id IS NULL AND c.history_due_at IS NULL))
          {locks}",
     );
     let row = sqlx::query(&statement)
@@ -133,6 +136,7 @@ async fn deliver(
         .bind(session)
         .bind(id)
         .bind(replay_staff)
+        .bind(replay_location)
         .fetch_optional(&mut *tx)
         .await;
     if matches!(delivery, Delivery::Worker)
@@ -146,11 +150,17 @@ async fn deliver(
         return tx.rollback().await.map_err(|e| e.to_string());
     }
     let Some(row) = row.map_err(|e| e.to_string())? else {
+        if matches!(delivery, Delivery::Replay { .. }) {
+            return Err("legacy session changed before history delivery".into());
+        }
         return Ok(());
     };
     let status: String = row.try_get(7).map_err(|e| e.to_string())?;
     if status != "closed" {
         return Err("session is not closed".into());
+    }
+    if matches!(delivery, Delivery::Replay { .. }) && replay_location.unwrap_or_default() <= 0 {
+        return tx.commit().await.map_err(|e| e.to_string());
     }
     let branch: i64 = row.try_get(4).map_err(|e| e.to_string())?;
     let actor: i64 = row.try_get(5).map_err(|e| e.to_string())?;
@@ -215,6 +225,7 @@ pub(super) async fn deliver_session(
     business: i64,
     session: i64,
     staff: i64,
+    location: Option<i64>,
     replay: bool,
 ) -> Result<(), String> {
     let mut last_id = 0;
@@ -238,8 +249,8 @@ pub(super) async fn deliver_session(
         let done = rows.len() < PAGE as usize;
         for (id, legacy) in rows {
             last_id = id;
-            let delivery = if replay {
-                Delivery::Replay(staff)
+            let delivery = if replay && legacy {
+                Delivery::Replay { staff, location }
             } else {
                 Delivery::Close
             };

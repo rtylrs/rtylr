@@ -117,13 +117,7 @@ pub trait SessionRepository: Send + Sync {
     async fn close_counts(&self, session: &Session) -> Result<Vec<CloseCount>, SessionError>;
     async fn session_cash(&self, session: &Session) -> Result<SessionCash, SessionError>;
 
-    async fn deliver_history(
-        &self,
-        business_id: i64,
-        session_id: i64,
-        staff_id: i64,
-        replay: bool,
-    ) -> Result<(), String>;
+    async fn deliver_history(&self, session: &Session, replay: bool) -> Result<(), String>;
 }
 
 pub struct SessionsService {
@@ -222,11 +216,7 @@ impl SessionsService {
             Err(error) => return Err(error),
         };
         // The close has committed. Pending rows survive a failed delivery or a process exit.
-        if let Err(error) = self
-            .repository
-            .deliver_history(business_id, input.id, input.staff_id, replay)
-            .await
-        {
+        if let Err(error) = self.repository.deliver_history(&session, replay).await {
             // Legacy repairs have no durable retry marker.
             if replay {
                 return Err(SessionError::Other(error));
