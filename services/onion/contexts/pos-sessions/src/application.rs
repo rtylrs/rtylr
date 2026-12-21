@@ -1,4 +1,4 @@
-use onion_platform::auth::PosLocationScope;
+use onion_platform::auth::{AuthUser, PosLocationScope};
 use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 
@@ -87,18 +87,13 @@ pub trait SessionRepository: Send + Sync {
     ) -> Result<Vec<Session>, SessionError>;
     async fn get(&self, business_id: i64, id: i64) -> Result<Session, SessionError>;
     async fn open(&self, input: &OpenSessionInput) -> Result<i64, SessionError>;
-    async fn close(&self, input: &CloseSessionInput) -> Result<(), SessionError>;
-    async fn close_counts(
+    async fn close(
         &self,
-        business_id: i64,
-        session_id: i64,
-        staff_id: i64,
-    ) -> Result<Vec<CloseCount>, SessionError>;
-    async fn session_cash(
-        &self,
-        business_id: i64,
-        session_id: i64,
-    ) -> Result<SessionCash, SessionError>;
+        input: &CloseSessionInput,
+        location_id: Option<i64>,
+    ) -> Result<(), SessionError>;
+    async fn close_counts(&self, session: &Session) -> Result<Vec<CloseCount>, SessionError>;
+    async fn session_cash(&self, session: &Session) -> Result<SessionCash, SessionError>;
 
     async fn record_history(&self, _event: &SessionHistoryEvent) -> Result<(), String> {
         Ok(())
@@ -109,6 +104,19 @@ pub struct SessionsService {
     repository: Arc<dyn SessionRepository>,
     tenant: Arc<dyn TenantResolver>,
     history: Option<Arc<dyn SessionHistoryRecorder>>,
+}
+
+fn require_location(
+    user: &AuthUser,
+    permission: &str,
+    location_id: Option<i64>,
+) -> Result<(), SessionError> {
+    let allowed = match user.pos_location_scope(permission) {
+        Some(PosLocationScope::BusinessWide) => true,
+        Some(PosLocationScope::Restricted(ids)) => location_id.is_some_and(|id| ids.contains(&id)),
+        None => false,
+    };
+    allowed.then_some(()).ok_or(SessionError::PermissionDenied)
 }
 
 impl SessionsService {
@@ -146,21 +154,34 @@ impl SessionsService {
         self.repository.open(&input).await
     }
 
+    async fn staff_session(
+        &self,
+        business_id: i64,
+        user: &AuthUser,
+        session_id: i64,
+    ) -> Result<Session, SessionError> {
+        let session = self.repository.get(business_id, session_id).await?;
+        if user.user_id <= 0 || session.staff_id != Some(user.user_id) {
+            return Err(SessionError::SessionNotFound);
+        }
+        require_location(user, "pos:orders:create", session.location_id)?;
+        Ok(session)
+    }
+
     pub async fn cash(
         &self,
         business_id: i64,
-        staff_id: i64,
+        user: &AuthUser,
         session_id: i64,
     ) -> Result<SessionCash, SessionError> {
-        let session = self.repository.get(business_id, session_id).await?;
-        if staff_id != 0 && session.staff_id != Some(staff_id) {
-            return Err(SessionError::SessionNotFound);
-        }
-        self.repository.session_cash(business_id, session_id).await
+        let session = self.staff_session(business_id, user, session_id).await?;
+        require_location(user, "pos:cash:view", session.location_id)?;
+        self.repository.session_cash(&session).await
     }
 
     pub async fn close(
         &self,
+        user: &AuthUser,
         mut input: CloseSessionInput,
     ) -> Result<Vec<CloseCount>, SessionError> {
         validate_close_session_input(&input).map_err(SessionError::Other)?;
@@ -169,7 +190,11 @@ impl SessionsService {
         } else {
             input.business_id
         };
-        let cash = self.cash(business_id, input.staff_id, input.id).await?;
+        let session = self.staff_session(business_id, user, input.id).await?;
+        if input.staff_id != user.user_id {
+            return Err(SessionError::SessionNotFound);
+        }
+        let cash = self.repository.session_cash(&session).await?;
         let closing = CurrencyAmount::from_float64(input.closing_float).map_err(|error| {
             SessionError::InvalidClose(format!("invalid session close: {error}"))
         })?;
@@ -177,13 +202,10 @@ impl SessionsService {
         input.expected_cash = cash.expected_cents();
         input.close_counts = counts.clone();
         let mut final_counts = counts;
-        match self.repository.close(&input).await {
+        match self.repository.close(&input, session.location_id).await {
             Ok(()) => {}
             Err(SessionError::SessionNotFound) => {
-                let stored = self
-                    .repository
-                    .close_counts(business_id, input.id, input.staff_id)
-                    .await?;
+                let stored = self.repository.close_counts(&session).await?;
                 if stored.is_empty() {
                     return Err(SessionError::SessionNotFound);
                 }
@@ -191,27 +213,23 @@ impl SessionsService {
             }
             Err(error) => return Err(error),
         }
-        self.record_close_counts(business_id, &input, &final_counts)
+        self.record_close_counts(&session, &input, &final_counts)
             .await?;
         Ok(final_counts)
     }
 
     async fn record_close_counts(
         &self,
-        business_id: i64,
+        session: &Session,
         input: &CloseSessionInput,
         counts: &[CloseCount],
     ) -> Result<(), SessionError> {
-        let session = self.repository.get(business_id, input.id).await?;
+        let business_id = session.business_id;
         let location_id = match session.location_id {
             Some(id) if id > 0 => id,
             _ => return Ok(()),
         };
-        let actor = if input.staff_id != 0 {
-            input.staff_id
-        } else {
-            input.owner_id
-        };
+        let actor = input.staff_id;
         let session_id = input.id;
         for count in counts {
             let after = CloseCountState {

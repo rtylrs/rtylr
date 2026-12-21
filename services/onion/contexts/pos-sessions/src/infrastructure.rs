@@ -346,7 +346,11 @@ impl SessionRepository for SqlxSessionRepository {
         }
     }
 
-    async fn close(&self, input: &CloseSessionInput) -> Result<(), SessionError> {
+    async fn close(
+        &self,
+        input: &CloseSessionInput,
+        location_id: Option<i64>,
+    ) -> Result<(), SessionError> {
         let business_id = if input.business_id == 0 {
             input.owner_id
         } else {
@@ -361,36 +365,21 @@ impl SessionRepository for SqlxSessionRepository {
             .begin()
             .await
             .map_err(|error| SessionError::Other(error.to_string()))?;
-        let result = if input.staff_id != 0 {
-            sqlx::query(
-                "UPDATE pos_sessions SET closing_cash = ?, expected_cash = ?, \
-                    cash_difference = ?, status = 'closed', closed_at = NOW() \
-                 WHERE id = ? AND business_id = ? AND staff_id = ? AND status = 'open'",
-            )
-            .bind(onion_platform::money::format_cents(closing))
-            .bind(onion_platform::money::format_cents(input.expected_cash))
-            .bind(onion_platform::money::format_cents(difference))
-            .bind(input.id)
-            .bind(business_id)
-            .bind(input.staff_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(|error| SessionError::Other(error.to_string()))?
-        } else {
-            sqlx::query(
-                "UPDATE pos_sessions SET closing_cash = ?, expected_cash = ?, \
-                    cash_difference = ?, status = 'closed', closed_at = NOW() \
-                 WHERE id = ? AND business_id = ? AND status = 'open'",
-            )
-            .bind(onion_platform::money::format_cents(closing))
-            .bind(onion_platform::money::format_cents(input.expected_cash))
-            .bind(onion_platform::money::format_cents(difference))
-            .bind(input.id)
-            .bind(business_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(|error| SessionError::Other(error.to_string()))?
-        };
+        let result = sqlx::query(
+            "UPDATE pos_sessions SET closing_cash = ?, expected_cash = ?, \
+                cash_difference = ?, status = 'closed', closed_at = NOW() \
+             WHERE id = ? AND business_id = ? AND staff_id = ? AND location_id <=> ? AND status = 'open'",
+        )
+        .bind(onion_platform::money::format_cents(closing))
+        .bind(onion_platform::money::format_cents(input.expected_cash))
+        .bind(onion_platform::money::format_cents(difference))
+        .bind(input.id)
+        .bind(business_id)
+        .bind(input.staff_id)
+        .bind(location_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|error| SessionError::Other(error.to_string()))?;
         if result.rows_affected() == 0 {
             return Err(SessionError::SessionNotFound);
         }
@@ -418,25 +407,20 @@ impl SessionRepository for SqlxSessionRepository {
         Ok(())
     }
 
-    async fn close_counts(
-        &self,
-        business_id: i64,
-        session_id: i64,
-        staff_id: i64,
-    ) -> Result<Vec<CloseCount>, SessionError> {
+    async fn close_counts(&self, session: &Session) -> Result<Vec<CloseCount>, SessionError> {
         let rows = sqlx::query(
             "SELECT c.currency, CAST(c.expected AS CHAR), CAST(c.counted AS CHAR), \
                     CAST(c.difference AS CHAR) \
              FROM pos_session_close_counts c \
              JOIN pos_sessions s ON s.id = c.session_id AND s.business_id = c.business_id \
              WHERE c.business_id = ? AND c.session_id = ? AND s.status = 'closed' \
-               AND (? = 0 OR s.staff_id = ?) \
+               AND s.staff_id = ? AND s.location_id <=> ? \
              ORDER BY c.id LIMIT 50",
         )
-        .bind(business_id)
-        .bind(session_id)
-        .bind(staff_id)
-        .bind(staff_id)
+        .bind(session.business_id)
+        .bind(session.id)
+        .bind(session.staff_id)
+        .bind(session.location_id)
         .fetch_all(&self.pool)
         .await
         .map_err(|error| SessionError::Other(error.to_string()))?;
@@ -485,20 +469,20 @@ impl SessionRepository for SqlxSessionRepository {
         Ok(counts)
     }
 
-    async fn session_cash(
-        &self,
-        business_id: i64,
-        session_id: i64,
-    ) -> Result<SessionCash, SessionError> {
+    async fn session_cash(&self, session: &Session) -> Result<SessionCash, SessionError> {
+        let business_id = session.business_id;
+        let session_id = session.id;
         let row = sqlx::query(
             "SELECT CAST(COALESCE(s.opening_cash, 0) AS CHAR), \
                     UPPER(TRIM(COALESCE(l.currency, ''))) \
              FROM pos_sessions s \
              LEFT JOIN pos_locations l ON l.id = s.location_id AND l.business_id = s.business_id \
-             WHERE s.id = ? AND s.business_id = ?",
+             WHERE s.id = ? AND s.business_id = ? AND s.staff_id = ? AND s.location_id <=> ?",
         )
         .bind(session_id)
         .bind(business_id)
+        .bind(session.staff_id)
+        .bind(session.location_id)
         .fetch_optional(&self.pool)
         .await
         .map_err(|error| SessionError::Other(error.to_string()))?;

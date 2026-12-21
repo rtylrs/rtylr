@@ -615,8 +615,11 @@ async fn get_session_cash(
             Ok(id) => id,
             Err(response) => return response,
         };
-    let cash = match service.cash(business_id, auth_user.user_id, req.id).await {
+    let cash = match service.cash(business_id, &auth_user, req.id).await {
         Ok(cash) => cash,
+        Err(SessionError::PermissionDenied) => {
+            return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED)
+        }
         Err(SessionError::SessionNotFound) => {
             return onekit_error_response(StatusCode::NOT_FOUND, "Session not found")
         }
@@ -698,19 +701,25 @@ async fn close_session(
         });
     }
     let recorded = match service
-        .close(CloseSessionInput {
-            id: req.id,
-            owner_id: auth_user.user_id,
-            business_id,
-            staff_id: auth_user.user_id,
-            closing_float: req.closing_float.unwrap_or(0.0),
-            counts: domain_counts,
-            expected_cash: 0,
-            close_counts: Vec::new(),
-        })
+        .close(
+            &auth_user,
+            CloseSessionInput {
+                id: req.id,
+                owner_id: auth_user.user_id,
+                business_id,
+                staff_id: auth_user.user_id,
+                closing_float: req.closing_float.unwrap_or(0.0),
+                counts: domain_counts,
+                expected_cash: 0,
+                close_counts: Vec::new(),
+            },
+        )
         .await
     {
         Ok(counts) => counts,
+        Err(SessionError::PermissionDenied) => {
+            return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED)
+        }
         Err(SessionError::SessionNotFound) => {
             return onekit_error_response(
                 StatusCode::NOT_FOUND,
