@@ -955,3 +955,60 @@ async fn worker_recovers_after_commit_before_delivery_and_skips_locationless_cou
     .unwrap();
     assert_eq!(events, [(20, 7, 4)]);
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn repair_accepts_only_matching_events_written_between_close_and_now() {
+    use crate::infrastructure::repair_due_history;
+
+    let pool = session_pool().await;
+    sqlx::raw_sql(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,status)
+         VALUES (1,7,1,7,4,'closed'),(2,7,1,7,4,'closed'),(3,7,1,7,4,'closed'),
+                (4,7,1,7,4,'closed'),(5,7,1,7,4,'closed'),(6,7,1,7,4,'closed');
+         INSERT INTO pos_session_close_counts
+           (business_id,session_id,currency,expected,created_at,history_branch_id,history_actor_id,history_due_at)
+         SELECT business_id,id,'KWD',1.235,'2024-01-01 00:00:00',4,7,NOW()
+         FROM pos_sessions WHERE business_id=1;
+         INSERT INTO pos_audit_log
+           (business_id,branch_id,session_id,employee_id,recorded_by_user_id,action,entity_type,
+            entity_id,history_key,after_state,created_at)
+         SELECT business_id,4,id,7,IF(id=6,8,7),'session.close.counted','session',id,
+                CONCAT('session.close.counted:',id,':KWD'),
+                JSON_OBJECT('currency','KWD','expected',IF(id=2,'1.236','1.235')),
+                CASE id WHEN 3 THEN '2023-12-31 23:59:59'
+                        WHEN 4 THEN NOW() + INTERVAL 1 DAY
+                        WHEN 5 THEN NULL ELSE '2024-01-01 00:00:10' END
+         FROM pos_sessions WHERE business_id=1;",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let events = || async {
+        sqlx::query_as::<_, (i64, i64, i64, String, String, Option<chrono::NaiveDateTime>)>(
+            "SELECT id,session_id,recorded_by_user_id,history_key,CAST(after_state AS CHAR),
+                    CAST(created_at AS DATETIME)
+             FROM pos_audit_log WHERE business_id=1 ORDER BY id LIMIT 7",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    let before = events().await;
+    assert_eq!(before.len(), 6);
+    let failure = repair_due_history(&mut pool.acquire().await.unwrap())
+        .await
+        .unwrap_err();
+    assert_eq!(events().await, before);
+    let delivered = sqlx::query_scalar::<_, i64>(
+        "SELECT session_id FROM pos_session_close_counts
+         WHERE business_id=1 AND history_due_at IS NULL AND created_at='2024-01-01 00:00:00'
+         ORDER BY session_id LIMIT 7",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(delivered, [1]);
+    assert!(failure.contains("5 session history events deferred"));
+}
