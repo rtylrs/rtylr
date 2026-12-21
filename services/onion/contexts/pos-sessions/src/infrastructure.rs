@@ -16,7 +16,7 @@ use crate::domain::{
 const SESSION_SELECT: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), location_id, CAST(staff_id AS SIGNED), status, \
     CAST(opening_cash AS CHAR), CAST(closing_cash AS CHAR), CAST(total_sales AS CHAR), \
-    opened_at, closed_at";
+    CAST(opened_at AS DATETIME), CAST(closed_at AS DATETIME)";
 
 #[derive(Clone)]
 pub struct SqlxSessionRepository {

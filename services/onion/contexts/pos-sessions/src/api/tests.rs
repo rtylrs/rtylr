@@ -1,0 +1,179 @@
+use super::*;
+use crate::infrastructure::SqlxSessionRepository;
+use onion_platform::tenant::TenantResolver;
+use sqlx::mysql::MySqlPoolOptions;
+
+struct Tenant;
+
+#[async_trait::async_trait]
+impl TenantResolver for Tenant {
+    async fn resolve_business_id(&self, business_id: i64, _: i64) -> Result<i64, String> {
+        Ok(business_id)
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn session_timestamps_survive_cash_close_and_retry() {
+    let pool = MySqlPoolOptions::new()
+        .max_connections(1)
+        .after_connect(|conn, _| {
+            Box::pin(async move {
+                for table in [
+                    "pos_locations",
+                    "pos_sessions",
+                    "pos_session_close_counts",
+                    "pos_audit_log",
+                    "pos_order_cash_lines",
+                    "pos_refunds",
+                    "pos_cash_movements",
+                ] {
+                    sqlx::query(&format!("CREATE TEMPORARY TABLE fixture LIKE {table}"))
+                        .execute(&mut *conn)
+                        .await?;
+                    sqlx::query(&format!("ALTER TABLE fixture RENAME TO {table}"))
+                        .execute(&mut *conn)
+                        .await?;
+                }
+                // Temporary tables cannot copy the orders full text index.
+                sqlx::query(
+                    "CREATE TEMPORARY TABLE pos_orders AS SELECT * FROM pos_orders AS src WHERE FALSE",
+                )
+                .execute(conn)
+                .await?;
+                Ok(())
+            })
+        })
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let service = SessionsService::new(
+        Arc::new(SqlxSessionRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    );
+    assert!(service.list(1).await.unwrap().is_empty());
+    sqlx::query(
+        "INSERT INTO pos_locations (id,owner_id,business_id,name,currency) VALUES (4,7,1,'Till','EUR')",
+    ).execute(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,opening_cash,status,opened_at,closed_at) VALUES
+    (10,7,1,7,4,12.34,'open','2024-02-29 11:22:33',NULL),
+    (11,7,1,7,NULL,NULL,'closed',NULL,'2020-01-01 00:00:01'),
+    (12,7,2,7,NULL,NULL,'closed',NULL,NULL)",
+    ).execute(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO pos_cash_movements
+         (business_id,branch_id,session_id,employee_id,type,amount,currency,from_place,to_place,to_place_id) VALUES
+         (1,4,10,7,'cash_in',1.235,'KWD','outside','drawer',10),
+         (2,5,10,7,'cash_in',50,'EUR','outside','drawer',10)",
+    ).execute(&pool).await.unwrap();
+    let input = CloseSessionInput {
+        id: 10,
+        owner_id: 7,
+        business_id: 1,
+        staff_id: 7,
+        closing_float: 12.34,
+        ..Default::default()
+    };
+    let rows = service.list(1).await.unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].id, 10);
+    assert_eq!(format_time(rows[0].opened_at), "2024-02-29T11:22:33Z");
+    assert!(rows[0].closed_at.is_none());
+    assert!(rows[1].opened_at.is_none());
+    assert_eq!(format_time(rows[1].closed_at), "2020-01-01T00:00:01Z");
+    assert_eq!(service.list(2).await.unwrap()[0].id, 12);
+    assert!(matches!(
+        service.cash(2, 7, 10).await,
+        Err(SessionError::SessionNotFound)
+    ));
+    assert!(matches!(
+        service.cash(1, 8, 10).await,
+        Err(SessionError::SessionNotFound)
+    ));
+    let cash = service.cash(1, 7, 10).await.unwrap();
+    assert_eq!(cash.currency, "EUR");
+    assert_eq!(cash.expected_cents(), 1234);
+    assert!(matches!(
+        service
+            .close(CloseSessionInput {
+                business_id: 2,
+                ..input.clone()
+            })
+            .await,
+        Err(SessionError::SessionNotFound)
+    ));
+    let closed = service.close(input.clone()).await.unwrap();
+    let saved = service.get(1, 10).await.unwrap();
+    assert!(saved.closed_at.is_some());
+    let retry = service
+        .close(CloseSessionInput {
+            closing_float: 99.0,
+            ..input
+        })
+        .await
+        .unwrap();
+    for counts in [closed, retry] {
+        assert_eq!(counts.len(), 2);
+        assert_eq!(counts[0].currency, "EUR");
+        assert_eq!(counts[0].counted, Some(CurrencyAmount(12340)));
+        assert_eq!(counts[1].currency, "KWD");
+        assert_eq!(counts[1].expected, CurrencyAmount(1235));
+        assert!(counts[1].counted.is_none());
+    }
+    assert_eq!(service.get(1, 10).await.unwrap().closed_at, saved.closed_at);
+    let history: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND session_id=10",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(history, 2);
+}
+
+#[tokio::test]
+async fn session_permissions_allow_owners_admins_and_authorized_members() {
+    use onion_platform::authorization::{EffectiveAccess, EffectiveAppAccess};
+    let pool = MySqlPoolOptions::new().connect_lazy_with(Default::default());
+    let service =
+        SessionsService::new(Arc::new(SqlxSessionRepository::new(pool)), Arc::new(Tenant));
+    for permission in ["pos:orders:view", "pos:orders:create"] {
+        for (owner, admin, granted, allowed) in [
+            (true, false, false, true),
+            (false, true, false, true),
+            (false, false, true, true),
+            (false, false, false, false),
+        ] {
+            let grant = if granted {
+                permission
+            } else {
+                "pos:products:view"
+            }
+            .to_string();
+            let auth = AuthUser {
+                user_id: 7,
+                business_id: 1,
+                effective_access: Some(EffectiveAccess {
+                    is_owner: owner,
+                    is_admin: admin,
+                    apps: vec![EffectiveAppAccess {
+                        app_id: APP_POS.into(),
+                        licensed: true,
+                        has_access: true,
+                        permissions: vec![grant.clone()],
+                        permission_scopes: [(grant, vec![])].into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            let result = require_session_permission(&service, &auth, permission).await;
+            if allowed {
+                assert_eq!(result.unwrap(), 1);
+            } else {
+                assert_eq!(result.unwrap_err().status(), StatusCode::FORBIDDEN);
+            }
+        }
+    }
+}

@@ -495,11 +495,12 @@ async fn list_sessions(
         };
     let sessions = match service.list(business_id).await {
         Ok(sessions) => sessions,
-        Err(_) => {
+        Err(error) => {
+            eprintln!("Failed to list sessions for business {business_id}: {error}");
             return onekit_error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to list sessions",
-            )
+            );
         }
     };
     let response = ListSessionsResponse {
@@ -611,11 +612,14 @@ async fn get_session_cash(
         Err(SessionError::SessionNotFound) => {
             return onekit_error_response(StatusCode::NOT_FOUND, "Session not found")
         }
-        Err(_) => {
+        Err(error) => {
+            eprintln!(
+                "Failed to load session cash for business {business_id} session {id}: {error}"
+            );
             return onekit_error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to load session cash",
-            )
+            );
         }
     };
     let response = GetSessionCashResponse {
@@ -708,11 +712,12 @@ async fn close_session(
         Err(SessionError::InvalidClose(message)) => {
             return onekit_error_response(StatusCode::BAD_REQUEST, &message)
         }
-        Err(_) => {
+        Err(error) => {
+            eprintln!("Failed to close session for business {business_id} session {id}: {error}");
             return onekit_error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to close session",
-            )
+            );
         }
     };
     let response = CloseSessionResponse {
@@ -729,3 +734,6 @@ async fn close_session(
     };
     json_response(StatusCode::OK, &JsonCloseSessionResponse::from(response))
 }
+
+#[cfg(test)]
+mod tests;
