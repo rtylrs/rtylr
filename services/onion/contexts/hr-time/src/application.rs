@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -20,6 +21,11 @@ pub trait TimeRepository: Send + Sync {
         business_id: i64,
         params: &ListTimeEntriesParams,
     ) -> Result<(Vec<TimeEntryRecord>, i64), TimeError>;
+    async fn list_time_entries_in_periods(
+        &self,
+        business_id: i64,
+        timesheets: &[TimesheetRecord],
+    ) -> Result<Vec<TimeEntryRecord>, TimeError>;
     async fn get_time_entry(
         &self,
         business_id: i64,
@@ -223,6 +229,19 @@ impl TimeService {
         self.repository
             .list_time_entries(business_id, &params)
             .await
+    }
+
+    /// The entries shown under each timesheet, in the order the timesheets were given.
+    pub async fn list_timesheet_entries(
+        &self,
+        business_id: i64,
+        timesheets: &[TimesheetRecord],
+    ) -> Result<Vec<Vec<TimeEntryRecord>>, TimeError> {
+        let entries = self
+            .repository
+            .list_time_entries_in_periods(business_id, timesheets)
+            .await?;
+        Ok(entries_by_timesheet(timesheets, &entries))
     }
 
     async fn caller_employee_id(
@@ -841,3 +860,35 @@ impl TimeService {
         Ok((marked_count, skipped_count))
     }
 }
+
+fn entries_by_timesheet(
+    timesheets: &[TimesheetRecord],
+    entries: &[TimeEntryRecord],
+) -> Vec<Vec<TimeEntryRecord>> {
+    let mut by_employee: HashMap<i64, Vec<&TimeEntryRecord>> = HashMap::new();
+    for entry in entries {
+        by_employee
+            .entry(entry.employee_id)
+            .or_default()
+            .push(entry);
+    }
+    timesheets
+        .iter()
+        .map(|timesheet| {
+            by_employee
+                .get(&timesheet.employee_id)
+                .into_iter()
+                .flatten()
+                .filter(|entry| {
+                    // ISO dates compare in calendar order.
+                    (&timesheet.period_start..=&timesheet.period_end).contains(&&entry.date)
+                        && (entry.timesheet_id == timesheet.id || entry.timesheet_id == 0)
+                })
+                .map(|entry| (*entry).clone())
+                .collect()
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod timesheet_entry_tests;
