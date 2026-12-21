@@ -337,17 +337,22 @@ async fn insert_conditions(
     rule_id: i64,
     conditions: &[Condition],
 ) -> Result<(), String> {
-    for condition in conditions {
-        sqlx::query(
-            "INSERT INTO feature_rule_conditions (rule_id, attribute, operator, value) VALUES (?, ?, ?, ?)",
-        )
-        .bind(rule_id)
-        .bind(&condition.attribute)
-        .bind(&condition.operator)
-        .bind(&condition.value)
+    if conditions.is_empty() {
+        return Ok(());
+    }
+    let mut query = QueryBuilder::<MySql>::new(
+        "INSERT INTO feature_rule_conditions (rule_id, attribute, operator, value) ",
+    );
+    query.push_values(conditions, |mut row, condition| {
+        row.push_bind(rule_id)
+            .push_bind(condition.attribute.clone())
+            .push_bind(condition.operator.clone())
+            .push_bind(condition.value.clone());
+    });
+    query
+        .build()
         .execute(&mut **tx)
         .await
         .map_err(|error| error.to_string())?;
-    }
     Ok(())
 }

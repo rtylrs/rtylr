@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{Datelike, NaiveDateTime};
 use onion_platform::authorization::{resolve, AssignmentSource, RoleAssignment, Scope, Snapshot};
@@ -6,7 +6,8 @@ use sqlx::mysql::MySqlPool;
 use sqlx::{QueryBuilder, Row};
 
 use crate::authorization::{
-    is_tenant_app_id, load_snapshot, validate_assignment_scope, ScopeError,
+    existing_scopes, insert_scopes, is_tenant_app_id, load_snapshot, load_snapshots, push_ids,
+    scope_exists,
 };
 use crate::team::domain::{
     AccessRequest, AppRoleAssignmentInput, Group, GroupDetail, GroupMember, GroupSummary,
@@ -53,28 +54,165 @@ fn unique_apps(values: &[String]) -> Vec<String> {
 }
 
 fn apply_staff_authorization(member: &mut StaffUser, snapshot: Snapshot) {
-    let resolved = resolve(snapshot.clone());
-    member.effective_access = Some(resolved);
     member.permission_profile_assignments = snapshot
         .assignments
-        .into_iter()
+        .iter()
         .filter(|assignment| {
             assignment.active
                 && assignment.group_id.is_none()
                 && matches!(assignment.source, AssignmentSource::Explicit)
         })
+        .cloned()
         .collect();
     let mut licensed: Vec<String> = Vec::new();
-    for license in snapshot.licenses {
+    for license in &snapshot.licenses {
         if license.active
             && license.group_id.is_none()
             && matches!(license.source, AssignmentSource::Explicit)
             && !licensed.contains(&license.app_id)
         {
-            licensed.push(license.app_id);
+            licensed.push(license.app_id.clone());
         }
     }
     member.licensed_app_ids = licensed;
+    member.effective_access = Some(resolve(snapshot));
+}
+
+/// Validates and inserts role assignments for one member or one group.
+async fn insert_role_assignments(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    business_id: i64,
+    actor_id: i64,
+    target: AssignmentTarget<'_>,
+    assignments: &[AppRoleAssignmentInput],
+) -> Result<(), String> {
+    let role_ids: Vec<i64> = assignments
+        .iter()
+        .flat_map(|assignment| assignment.role_ids.iter().copied())
+        .collect();
+    let role_ids = unique_i64(&role_ids);
+    let mut role_apps: HashMap<i64, String> = HashMap::new();
+    if !role_ids.is_empty() {
+        let mut query = QueryBuilder::<sqlx::MySql>::new(
+            "SELECT id, app_id FROM authorization_roles \
+             WHERE lifecycle = 'active' AND is_archived = FALSE AND business_id IN (0, ",
+        );
+        query.push_bind(business_id).push(") AND id IN ");
+        push_ids(&mut query, &role_ids);
+        role_apps = query
+            .build_query_as::<(i64, String)>()
+            .fetch_all(&mut **tx)
+            .await
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .collect();
+    }
+    let requested: Vec<(&str, &str)> = assignments
+        .iter()
+        .flat_map(|assignment| &assignment.scopes)
+        .map(|scope| (scope.scope_type.as_str(), scope.id.as_str()))
+        .collect();
+    let existing = existing_scopes(tx, business_id, &requested).await?;
+
+    let mut rows: Vec<(&AppRoleAssignmentInput, i64)> = Vec::new();
+    for assignment in assignments {
+        if assignment.app_id.is_empty()
+            || (assignment.app_id != "dash" && !is_tenant_app_id(&assignment.app_id))
+            || assignment.role_ids.is_empty()
+        {
+            return Err(
+                "permission profile assignment requires an app and at least one profile".into(),
+            );
+        }
+        if assignment.group_id.is_some() || assignment.source == "system" {
+            return Err("group assignments cannot set their own source or target".into());
+        }
+        for profile_id in unique_i64(&assignment.role_ids) {
+            if !role_apps
+                .get(&profile_id)
+                .is_some_and(|app_id| app_id.eq_ignore_ascii_case(&assignment.app_id))
+            {
+                return Err(format!(
+                    "permission profile {profile_id} is invalid for {}: sql: no rows in result set",
+                    assignment.app_id
+                ));
+            }
+            if let Some(scope) = assignment
+                .scopes
+                .iter()
+                .find(|scope| !scope_exists(&existing, &scope.scope_type, &scope.id))
+            {
+                return Err(format!(
+                    "invalid scope \"{}\":\"{}\": invalid assignment scope",
+                    scope.scope_type, scope.id
+                ));
+            }
+            rows.push((assignment, profile_id));
+        }
+    }
+    if rows.is_empty() {
+        return Ok(());
+    }
+
+    let (column, target_id, source, status) = match target {
+        AssignmentTarget::Group(id) => ("group_id", id, "group", "active"),
+        AssignmentTarget::Member { user_id, status } => ("user_id", user_id, "explicit", status),
+    };
+    let mut query = QueryBuilder::<sqlx::MySql>::new(format!(
+        "INSERT INTO authorization_role_assignments \
+           (business_id, {column}, app_id, role_id, source, status, is_primary, granted_by) "
+    ));
+    query.push_values(&rows, |mut row, (assignment, profile_id)| {
+        row.push_bind(business_id)
+            .push_bind(target_id)
+            .push_bind(assignment.app_id.clone())
+            .push_bind(*profile_id)
+            .push_bind(source)
+            .push_bind(status.to_string())
+            .push("FALSE")
+            .push_bind(actor_id);
+    });
+    query
+        .build()
+        .execute(&mut **tx)
+        .await
+        .map_err(|error| error.to_string())?;
+    if requested.is_empty() {
+        return Ok(());
+    }
+
+    let ids: HashMap<(String, i64), i64> = sqlx::query_as::<_, (i64, String, i64)>(&format!(
+        "SELECT id, app_id, role_id FROM authorization_role_assignments \
+         WHERE business_id = ? AND {column} = ? AND status = ?"
+    ))
+    .bind(business_id)
+    .bind(target_id)
+    .bind(status)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(|error| error.to_string())?
+    .into_iter()
+    .map(|(id, app_id, role_id)| ((app_id, role_id), id))
+    .collect();
+    let mut scopes = Vec::new();
+    for (assignment, profile_id) in &rows {
+        let id = *ids
+            .get(&(assignment.app_id.clone(), *profile_id))
+            .ok_or("role assignment was not saved")?;
+        scopes.extend(
+            assignment
+                .scopes
+                .iter()
+                .map(|scope| (id, scope.scope_type.as_str(), scope.id.as_str())),
+        );
+    }
+    insert_scopes(tx, &scopes).await
+}
+
+#[derive(Clone, Copy)]
+enum AssignmentTarget<'a> {
+    Group(i64),
+    Member { user_id: i64, status: &'a str },
 }
 
 impl TeamRepository {
@@ -434,20 +572,44 @@ impl TeamRepository {
             });
         }
         let user_ids: Vec<i64> = users.iter().map(|user| user.id).collect();
-        let mut groups = self.groups_for_users(business_id, &user_ids).await?;
+        let (mut groups, business_apps) = tokio::try_join!(
+            self.groups_for_users(business_id, &user_ids),
+            crate::authorization::get_business_apps(&self.pool, business_id),
+        )?;
+        let mut snapshots =
+            load_snapshots(&self.pool, business_id, &user_ids, &business_apps).await?;
         for user in &mut users {
             user.groups = groups.remove(&user.id).unwrap_or_default();
-        }
-        let business_apps =
-            crate::authorization::get_business_apps(&self.pool, business_id).await?;
-        for user in &mut users {
-            if let Some(snapshot) =
-                load_snapshot(&self.pool, business_id, user.id, &business_apps).await?
-            {
+            if let Some(snapshot) = snapshots.remove(&user.id) {
                 apply_staff_authorization(user, snapshot);
             }
         }
         Ok(users)
+    }
+
+    /// The given users who have a membership in the business, whatever its status.
+    pub async fn existing_member_ids(
+        &self,
+        business_id: i64,
+        user_ids: &[i64],
+    ) -> Result<HashSet<i64>, String> {
+        let user_ids = unique_i64(user_ids);
+        if user_ids.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let mut query = QueryBuilder::<sqlx::MySql>::new(
+            "SELECT member.user_id FROM authorization_business_members AS member \
+             JOIN users AS u ON u.id = member.user_id WHERE member.business_id = ",
+        );
+        query.push_bind(business_id).push(" AND member.user_id IN ");
+        push_ids(&mut query, &user_ids);
+        Ok(query
+            .build_query_scalar::<i64>()
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .collect())
     }
 
     pub async fn count_staff_users_by_business(&self, business_id: i64) -> Result<i64, String> {
@@ -565,63 +727,76 @@ impl TeamRepository {
             updated_at: row.get(6),
             ..Default::default()
         };
-        let (licensed, assignments) = self.group_authorization(business_id, group_id).await?;
-        group.licensed_app_ids = licensed;
-        group.permission_profile_assignments = assignments;
+        self.apply_group_authorization(business_id, std::slice::from_mut(&mut group))
+            .await?;
         Ok(group)
     }
 
-    async fn group_authorization(
+    async fn apply_group_authorization(
         &self,
         business_id: i64,
-        group_id: i64,
-    ) -> Result<(Vec<String>, Vec<RoleAssignment>), String> {
-        let licenses = sqlx::query_scalar::<_, String>(
-            "SELECT app_id FROM authorization_license_assignments \
-             WHERE business_id = ? AND group_id = ? AND status = 'active' ORDER BY app_id",
-        )
-        .bind(business_id)
-        .bind(group_id)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|error| error.to_string())?;
-        let rows = sqlx::query(
-            "SELECT a.app_id, a.role_id, CAST(a.is_primary AS SIGNED), s.scope_type, s.scope_id \
+        groups: &mut [Group],
+    ) -> Result<(), String> {
+        let ids: Vec<i64> = groups.iter().map(|group| group.id).collect();
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let mut query = QueryBuilder::<sqlx::MySql>::new(
+            "SELECT group_id, app_id FROM authorization_license_assignments \
+             WHERE status = 'active' AND business_id = ",
+        );
+        query.push_bind(business_id).push(" AND group_id IN ");
+        push_ids(&mut query, &ids);
+        query.push(" ORDER BY app_id");
+        let mut licenses: HashMap<i64, Vec<String>> = HashMap::new();
+        for (group_id, app_id) in query
+            .build_query_as::<(i64, String)>()
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|error| error.to_string())?
+        {
+            licenses.entry(group_id).or_default().push(app_id);
+        }
+
+        let mut query = QueryBuilder::<sqlx::MySql>::new(
+            "SELECT a.group_id, a.app_id, a.role_id, CAST(a.is_primary AS SIGNED), s.scope_type, s.scope_id \
              FROM authorization_role_assignments a \
              LEFT JOIN authorization_role_assignment_scopes s ON s.assignment_id = a.id \
-             WHERE a.business_id = ? AND a.group_id = ? AND a.status = 'active' \
-             ORDER BY a.id, s.scope_type, s.scope_id",
-        )
-        .bind(business_id)
-        .bind(group_id)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|error| error.to_string())?;
-        let mut assignments = Vec::with_capacity(rows.len());
-        for row in rows {
-            let app_id: String = row.get(0);
-            let role_id: i64 = row.get(1);
-            let primary = row.get::<i64, _>(2) != 0;
-            let scope_type: Option<String> = row.get(3);
-            let scope_id: Option<String> = row.get(4);
-            let mut assignment = RoleAssignment {
-                app_id,
-                group_id: None,
-                role_ids: vec![role_id],
-                primary_role_id: primary.then_some(role_id),
-                source: AssignmentSource::Group,
-                scopes: Vec::new(),
-                active: true,
+             WHERE a.status = 'active' AND a.business_id = ",
+        );
+        query.push_bind(business_id).push(" AND a.group_id IN ");
+        push_ids(&mut query, &ids);
+        query.push(" ORDER BY a.id, s.scope_type, s.scope_id");
+        let mut assignments: HashMap<i64, Vec<RoleAssignment>> = HashMap::new();
+        for (group_id, app_id, role_id, is_primary, scope_type, scope_id) in query
+            .build_query_as::<(i64, String, i64, i64, Option<String>, Option<String>)>()
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|error| error.to_string())?
+        {
+            let scopes = match (scope_type, scope_id) {
+                (Some(scope_type), Some(id)) => vec![Scope { scope_type, id }],
+                _ => Vec::new(),
             };
-            if let (Some(scope_type), Some(scope_id)) = (scope_type, scope_id) {
-                assignment.scopes.push(Scope {
-                    scope_type,
-                    id: scope_id,
+            assignments
+                .entry(group_id)
+                .or_default()
+                .push(RoleAssignment {
+                    app_id,
+                    group_id: None,
+                    role_ids: vec![role_id],
+                    primary_role_id: (is_primary != 0).then_some(role_id),
+                    source: AssignmentSource::Group,
+                    scopes,
+                    active: true,
                 });
-            }
-            assignments.push(assignment);
         }
-        Ok((licenses, assignments))
+        for group in groups {
+            group.licensed_app_ids = licenses.remove(&group.id).unwrap_or_default();
+            group.permission_profile_assignments =
+                assignments.remove(&group.id).unwrap_or_default();
+        }
+        Ok(())
     }
 
     pub async fn list_groups(&self, business_id: i64) -> Result<Vec<Group>, String> {
@@ -640,9 +815,8 @@ impl TeamRepository {
         .map_err(|error| error.to_string())?;
         let mut groups = Vec::with_capacity(rows.len());
         for row in rows {
-            let id: i64 = row.get(0);
-            let mut group = Group {
-                id,
+            groups.push(Group {
+                id: row.get(0),
                 business_id: row.get(1),
                 name: row.get(2),
                 description: row.get(3),
@@ -651,12 +825,10 @@ impl TeamRepository {
                 created_at: row.get(5),
                 updated_at: row.get(6),
                 ..Default::default()
-            };
-            let (licensed, assignments) = self.group_authorization(business_id, id).await?;
-            group.licensed_app_ids = licensed;
-            group.permission_profile_assignments = assignments;
-            groups.push(group);
+            });
         }
+        self.apply_group_authorization(business_id, &mut groups)
+            .await?;
         Ok(groups)
     }
 
@@ -689,103 +861,36 @@ impl TeamRepository {
         .execute(&mut **tx)
         .await
         .map_err(|e| e.to_string())?;
-        for app_id in unique_apps(apps) {
-            if !is_tenant_app_id(&app_id) {
-                return Err(format!("invalid app id: {app_id}"));
-            }
-            sqlx::query(
-                "INSERT INTO authorization_license_assignments \
-                   (business_id, group_id, app_id, source, status, granted_by) \
-                 VALUES (?, ?, ?, 'group', 'active', ?)",
-            )
-            .bind(business_id)
-            .bind(group_id)
-            .bind(&app_id)
-            .bind(actor_id)
-            .execute(&mut **tx)
-            .await
-            .map_err(|e| e.to_string())?;
+        let apps = unique_apps(apps);
+        if let Some(app_id) = apps.iter().find(|app_id| !is_tenant_app_id(app_id)) {
+            return Err(format!("invalid app id: {app_id}"));
         }
-        for assignment in assignments {
-            if assignment.app_id.is_empty()
-                || (assignment.app_id != "dash" && !is_tenant_app_id(&assignment.app_id))
-                || assignment.role_ids.is_empty()
-            {
-                return Err(
-                    "permission profile assignment requires an app and at least one profile".into(),
-                );
-            }
-            if assignment.group_id.is_some() || assignment.source == "system" {
-                return Err("group assignments cannot set their own source or target".into());
-            }
-            for profile_id in unique_i64(&assignment.role_ids) {
-                let valid = sqlx::query_scalar::<_, i64>(
-                    "SELECT 1 FROM authorization_roles \
-                     WHERE id = ? AND business_id IN (0, ?) AND app_id = ? \
-                       AND lifecycle = 'active' AND is_archived = FALSE LIMIT 1",
-                )
-                .bind(profile_id)
-                .bind(business_id)
-                .bind(&assignment.app_id)
-                .fetch_optional(&mut **tx)
-                .await
-                .map_err(|e| e.to_string())?;
-                if valid.is_none() {
-                    return Err(format!(
-                        "permission profile {profile_id} is invalid for {}: sql: no rows in result set",
-                        assignment.app_id
-                    ));
-                }
-                let result = sqlx::query(
-                    "INSERT INTO authorization_role_assignments \
-                       (business_id, group_id, app_id, role_id, source, status, is_primary, granted_by) \
-                     VALUES (?, ?, ?, ?, 'group', 'active', FALSE, ?)",
-                )
-                .bind(business_id)
-                .bind(group_id)
-                .bind(&assignment.app_id)
-                .bind(profile_id)
-                .bind(actor_id)
+        if !apps.is_empty() {
+            let mut query = QueryBuilder::<sqlx::MySql>::new(
+                "INSERT INTO authorization_license_assignments \
+                   (business_id, group_id, app_id, source, status, granted_by) ",
+            );
+            query.push_values(&apps, |mut row, app_id| {
+                row.push_bind(business_id)
+                    .push_bind(group_id)
+                    .push_bind(app_id.clone())
+                    .push("'group', 'active'")
+                    .push_bind(actor_id);
+            });
+            query
+                .build()
                 .execute(&mut **tx)
                 .await
                 .map_err(|e| e.to_string())?;
-                let assignment_id = result.last_insert_id() as i64;
-                for scope in &assignment.scopes {
-                    match validate_assignment_scope(
-                        &self.pool,
-                        business_id,
-                        &scope.scope_type,
-                        &scope.id,
-                    )
-                    .await
-                    {
-                        Ok(()) => {}
-                        Err(ScopeError::Invalid) => {
-                            return Err(format!(
-                                "invalid scope \"{}\":\"{}\": invalid assignment scope",
-                                scope.scope_type, scope.id
-                            ))
-                        }
-                        Err(ScopeError::Database(error)) => {
-                            return Err(format!(
-                                "invalid scope \"{}\":\"{}\": {error}",
-                                scope.scope_type, scope.id
-                            ))
-                        }
-                    }
-                    sqlx::query(
-                        "INSERT INTO authorization_role_assignment_scopes (assignment_id, scope_type, scope_id) \
-                         VALUES (?, ?, ?)",
-                    )
-                    .bind(assignment_id)
-                    .bind(&scope.scope_type)
-                    .bind(&scope.id)
-                    .execute(&mut **tx)
-                    .await
-                    .map_err(|e| e.to_string())?;
-                }
-            }
         }
+        insert_role_assignments(
+            tx,
+            business_id,
+            actor_id,
+            AssignmentTarget::Group(group_id),
+            assignments,
+        )
+        .await?;
         sqlx::query(
             "INSERT INTO authorization_audit_events \
                (business_id, actor_user_id, target_group_id, action, source_client) \
@@ -948,26 +1053,33 @@ impl TeamRepository {
         added_by: i64,
         user_ids: &[i64],
     ) -> Result<(), String> {
-        for user_id in unique_i64(user_ids) {
-            sqlx::query(
-                "INSERT INTO user_group_members (group_id, user_id, business_id, added_by) \
-                 SELECT ?, ?, ?, ? FROM user_groups g \
+        let user_ids = unique_i64(user_ids);
+        if user_ids.is_empty() {
+            return Ok(());
+        }
+        let mut query = QueryBuilder::<sqlx::MySql>::new(
+            "INSERT INTO user_group_members (group_id, user_id, business_id, added_by) \
+             SELECT g.id, m.user_id, g.business_id, ",
+        );
+        query.push_bind((added_by > 0).then_some(added_by)).push(
+            " FROM user_groups g \
                  JOIN authorization_business_members m \
-                   ON m.business_id = g.business_id AND m.user_id = ? AND m.status = 'active' \
-                 WHERE g.id = ? AND g.business_id = ? \
-                 ON DUPLICATE KEY UPDATE business_id = VALUES(business_id), added_by = VALUES(added_by)",
-            )
-            .bind(group_id)
-            .bind(user_id)
-            .bind(business_id)
-            .bind((added_by > 0).then_some(added_by))
-            .bind(user_id)
-            .bind(group_id)
-            .bind(business_id)
+                   ON m.business_id = g.business_id AND m.status = 'active' AND m.user_id IN ",
+        );
+        push_ids(&mut query, &user_ids);
+        query
+            .push(" WHERE g.id = ")
+            .push_bind(group_id)
+            .push(" AND g.business_id = ")
+            .push_bind(business_id)
+            .push(
+                " ON DUPLICATE KEY UPDATE business_id = VALUES(business_id), added_by = VALUES(added_by)",
+            );
+        query
+            .build()
             .execute(&self.pool)
             .await
             .map_err(|error| error.to_string())?;
-        }
         Ok(())
     }
 
@@ -1017,6 +1129,21 @@ impl TeamRepository {
             })
             .collect();
         Ok(GroupDetail { group, members })
+    }
+
+    pub async fn group_member_ids(
+        &self,
+        business_id: i64,
+        group_id: i64,
+    ) -> Result<Vec<i64>, String> {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT user_id FROM user_group_members WHERE group_id = ? AND business_id = ?",
+        )
+        .bind(group_id)
+        .bind(business_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|error| error.to_string())
     }
 
     pub async fn get_user_groups(
@@ -1289,28 +1416,40 @@ impl TeamRepository {
                 .bind(business_id)
                 .execute(&mut *tx)
                 .await.map_err(|error| error.to_string())?;
-            for group_id in unique_i64(group_ids) {
-                let found = sqlx::query_scalar::<_, i64>(
-                    "SELECT 1 FROM user_groups WHERE id = ? AND business_id = ? LIMIT 1",
-                )
-                .bind(group_id)
-                .bind(business_id)
-                .fetch_optional(&mut *tx)
-                .await.map_err(|error| error.to_string())?;
-                if found.is_none() {
+            let group_ids = unique_i64(group_ids);
+            if !group_ids.is_empty() {
+                let mut query = QueryBuilder::<sqlx::MySql>::new(
+                    "SELECT id FROM user_groups WHERE business_id = ",
+                );
+                query.push_bind(business_id).push(" AND id IN ");
+                push_ids(&mut query, &group_ids);
+                let found: HashSet<i64> = query
+                    .build_query_scalar::<i64>()
+                    .fetch_all(&mut *tx)
+                    .await
+                    .map_err(|error| error.to_string())?
+                    .into_iter()
+                    .collect();
+                if let Some(group_id) = group_ids.iter().find(|id| !found.contains(id)) {
                     return Err(format!("group {group_id} does not belong to this business"));
                 }
-                sqlx::query(
-                    "INSERT INTO user_group_members (group_id, user_id, business_id, added_by) \
-                     VALUES (?, ?, ?, ?) \
-                     ON DUPLICATE KEY UPDATE business_id = VALUES(business_id), added_by = VALUES(added_by)",
-                )
-                .bind(group_id)
-                .bind(user_id)
-                .bind(business_id)
-                .bind(actor_id)
-                .execute(&mut *tx)
-                .await.map_err(|error| error.to_string())?;
+                let mut query = QueryBuilder::<sqlx::MySql>::new(
+                    "INSERT INTO user_group_members (group_id, user_id, business_id, added_by) ",
+                );
+                query.push_values(&group_ids, |mut row, group_id| {
+                    row.push_bind(*group_id)
+                        .push_bind(user_id)
+                        .push_bind(business_id)
+                        .push_bind(actor_id);
+                });
+                query.push(
+                    " ON DUPLICATE KEY UPDATE business_id = VALUES(business_id), added_by = VALUES(added_by)",
+                );
+                query
+                    .build()
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(|error| error.to_string())?;
             }
             sqlx::query(
                 "UPDATE authorization_license_assignments \
@@ -1332,89 +1471,36 @@ impl TeamRepository {
             .bind(user_id)
             .execute(&mut *tx)
             .await.map_err(|error| error.to_string())?;
-            for app_id in &apps {
-                if app_id == "dash" {
-                    continue;
-                }
-                sqlx::query(
+            if !apps.is_empty() {
+                let mut query = QueryBuilder::<sqlx::MySql>::new(
                     "INSERT INTO authorization_license_assignments \
-                       (business_id, user_id, app_id, source, status, granted_by) \
-                     VALUES (?, ?, ?, 'explicit', ?, ?)",
-                )
-                .bind(business_id)
-                .bind(user_id)
-                .bind(app_id)
-                .bind(member_status)
-                .bind(actor_id)
-                .execute(&mut *tx)
-                .await.map_err(|error| error.to_string())?;
-            }
-            for assignment in assignments {
-                for profile_id in unique_i64(&assignment.role_ids) {
-                    let valid = sqlx::query_scalar::<_, i64>(
-                        "SELECT 1 FROM authorization_roles WHERE id = ? AND business_id IN (0, ?) \
-                         AND app_id = ? AND lifecycle = 'active' AND is_archived = FALSE LIMIT 1",
-                    )
-                    .bind(profile_id)
-                    .bind(business_id)
-                    .bind(&assignment.app_id)
-                    .fetch_optional(&mut *tx)
-                    .await.map_err(|error| error.to_string())?;
-                    if valid.is_none() {
-                        return Err(format!(
-                            "permission profile {profile_id} is invalid for {}: sql: no rows in result set",
-                            assignment.app_id
-                        ));
-                    }
-                    let result = sqlx::query(
-                        "INSERT INTO authorization_role_assignments \
-                           (business_id, user_id, app_id, role_id, source, status, is_primary, granted_by) \
-                         VALUES (?, ?, ?, ?, 'explicit', ?, FALSE, ?)",
-                    )
-                    .bind(business_id)
-                    .bind(user_id)
-                    .bind(&assignment.app_id)
-                    .bind(profile_id)
-                    .bind(member_status)
-                    .bind(actor_id)
+                       (business_id, user_id, app_id, source, status, granted_by) ",
+                );
+                query.push_values(&apps, |mut row, app_id| {
+                    row.push_bind(business_id)
+                        .push_bind(user_id)
+                        .push_bind(app_id.clone())
+                        .push("'explicit'")
+                        .push_bind(member_status.to_string())
+                        .push_bind(actor_id);
+                });
+                query
+                    .build()
                     .execute(&mut *tx)
-                    .await.map_err(|error| error.to_string())?;
-                    let assignment_id = result.last_insert_id() as i64;
-                    for scope in &assignment.scopes {
-                        match validate_assignment_scope(
-                            &self.pool,
-                            business_id,
-                            &scope.scope_type,
-                            &scope.id,
-                        )
-                        .await
-                        {
-                            Ok(()) => {}
-                            Err(ScopeError::Invalid) => {
-                                return Err(format!(
-                                    "invalid scope \"{}\":\"{}\": invalid assignment scope",
-                                    scope.scope_type, scope.id
-                                ))
-                            }
-                            Err(ScopeError::Database(error)) => {
-                                return Err(format!(
-                                    "invalid scope \"{}\":\"{}\": {error}",
-                                    scope.scope_type, scope.id
-                                ))
-                            }
-                        }
-                        sqlx::query(
-                            "INSERT INTO authorization_role_assignment_scopes (assignment_id, scope_type, scope_id) \
-                             VALUES (?, ?, ?)",
-                        )
-                        .bind(assignment_id)
-                        .bind(&scope.scope_type)
-                        .bind(&scope.id)
-                        .execute(&mut *tx)
-                        .await.map_err(|error| error.to_string())?;
-                    }
-                }
+                    .await
+                    .map_err(|error| error.to_string())?;
             }
+            insert_role_assignments(
+                &mut tx,
+                business_id,
+                actor_id,
+                AssignmentTarget::Member {
+                    user_id,
+                    status: member_status,
+                },
+                assignments,
+            )
+            .await?;
             #[derive(serde::Serialize)]
             struct AuthorizationAudit<'a> {
                 member_type: &'a str,
@@ -1609,11 +1695,21 @@ impl TeamRepository {
             .map_err(|e| TeamError::Other(e.to_string()))
     }
 
+    /// Terminated employees who still have access or an open invitation to revoke.
     pub async fn list_terminated_employees(&self) -> Result<Vec<(i64, i64)>, String> {
         let rows = sqlx::query_as::<_, (i64, i64)>(
-            "SELECT DISTINCT business_id, user_id FROM hr_employees \
-             WHERE status = 'terminated' AND user_id IS NOT NULL \
-             ORDER BY business_id, user_id",
+            "SELECT DISTINCT e.business_id, e.user_id FROM hr_employees e \
+             WHERE e.status = 'terminated' AND e.user_id IS NOT NULL AND ( \
+                 EXISTS (SELECT 1 FROM authorization_business_members m \
+                         WHERE m.business_id = e.business_id AND m.user_id = e.user_id AND m.status <> 'revoked') \
+                 OR EXISTS (SELECT 1 FROM authorization_license_assignments l \
+                         WHERE l.business_id = e.business_id AND l.user_id = e.user_id AND l.status = 'active') \
+                 OR EXISTS (SELECT 1 FROM authorization_role_assignments a \
+                         WHERE a.business_id = e.business_id AND a.user_id = e.user_id AND a.status = 'active') \
+                 OR EXISTS (SELECT 1 FROM invite_tokens t \
+                         WHERE t.business_id = e.business_id AND t.user_id = e.user_id \
+                           AND t.used_at IS NULL AND t.expires_at > NOW())) \
+             ORDER BY e.business_id, e.user_id",
         )
         .fetch_all(&self.pool)
         .await
@@ -1755,11 +1851,11 @@ impl TeamRepository {
         tx.commit().await.map_err(|e| e.to_string())
     }
 
-    pub async fn role_grant(
+    pub async fn role_grants(
         &self,
         business_id: i64,
-        role_id: i64,
-    ) -> Result<(String, Vec<String>), String> {
-        crate::authorization::get_role_grant(&self.pool, business_id, role_id).await
+        role_ids: &[i64],
+    ) -> Result<HashMap<i64, (String, Vec<String>)>, String> {
+        crate::authorization::get_role_grants(&self.pool, business_id, role_ids).await
     }
 }
