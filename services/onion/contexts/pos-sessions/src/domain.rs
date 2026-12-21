@@ -171,6 +171,7 @@ pub fn minor_units(code: &str) -> i32 {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionError {
+    PermissionDenied,
     SessionNotFound,
     SessionAlreadyOpen,
     LocationNotFound,
@@ -181,6 +182,7 @@ pub enum SessionError {
 impl std::fmt::Display for SessionError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::PermissionDenied => write!(formatter, "session access denied"),
             Self::SessionNotFound => write!(formatter, "session not found"),
             Self::SessionAlreadyOpen => write!(formatter, "an open session already exists"),
             Self::LocationNotFound => write!(formatter, "location not found"),
