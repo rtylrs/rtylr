@@ -281,3 +281,112 @@ async fn session_list_filters_order_view_locations_before_limiting() {
     assert_eq!(list(member(&["4"])).await, [1]);
     assert_eq!(list(member(&["5"])).await.len(), 100);
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn failed_currency_history_rolls_back_the_entire_close() {
+    use onion_platform::authorization::{EffectiveAccess, EffectiveAppAccess};
+    let pool = session_pool().await;
+    let service = Arc::new(SessionsService::new(
+        Arc::new(SqlxSessionRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    ));
+    sqlx::raw_sql(
+        "INSERT INTO pos_locations (id,owner_id,business_id,name,currency) VALUES (4,7,1,'Till','EUR');
+         INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,opening_cash,status)
+           VALUES (10,7,1,7,4,12.34,'open'), (11,7,1,7,4,9,'closed');
+         INSERT INTO pos_cash_movements
+           (business_id,branch_id,session_id,employee_id,type,amount,currency,from_place,to_place,to_place_id)
+           VALUES (1,4,10,7,'cash_in',1.235,'KWD','outside','drawer',10);
+         INSERT INTO pos_session_close_counts (business_id,session_id,currency,expected,counted,difference)
+           VALUES (1,11,'EUR',9,8,-1),(1,11,'KWD',1.235,NULL,NULL);
+         INSERT INTO pos_audit_log (business_id,branch_id,session_id,employee_id,action,entity_type,history_key)
+           VALUES (2,5,10,8,'session.close.counted','session','session.close.counted:10:EUR'),
+                  (1,4,11,7,'session.close.counted','session','session.close.counted:11:EUR');
+         ALTER TABLE pos_audit_log ADD CONSTRAINT reject_kwd CHECK (history_key <> 'session.close.counted:10:KWD');"
+    ).execute(&pool).await.unwrap();
+
+    let member = (false, false, true);
+    let viewer = (false, false, false);
+    let owner = (true, false, false);
+    let admin = (false, true, false);
+    let close = |id: i64, business_id, user_id, (owner, admin, granted): (bool, bool, bool)| {
+        let permission = if granted {
+            "pos:orders:create"
+        } else {
+            "pos:orders:view"
+        };
+        let auth = AuthUser {
+            user_id,
+            business_id,
+            effective_access: Some(EffectiveAccess {
+                is_owner: owner,
+                is_admin: admin,
+                apps: vec![EffectiveAppAccess {
+                    app_id: APP_POS.into(),
+                    licensed: true,
+                    has_access: true,
+                    permissions: vec![permission.into()],
+                    permission_scopes: [(permission.into(), vec![])].into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        close_session(
+            State(service.clone()),
+            Extension(auth),
+            Path(id.to_string()),
+            Request::new(axum::body::Body::from(r#"{"closing_float":12.34}"#)),
+        )
+    };
+    let state = || async {
+        sqlx::query_as::<_, (i64, i64, i64)>(
+            "SELECT (SELECT COUNT(*) FROM pos_sessions WHERE business_id=1 AND id=10 AND status='closed'),
+                    (SELECT COUNT(*) FROM pos_session_close_counts WHERE business_id=1 AND session_id=10),
+                    (SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND session_id=10)"
+        ).fetch_one(&pool).await.unwrap()
+    };
+    assert_eq!(
+        close(10, 1, 7, member).await.status(),
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
+    assert_eq!(state().await, (0, 0, 0));
+    assert!(service.get(1, 10).await.unwrap().closed_at.is_none());
+    sqlx::query("ALTER TABLE pos_audit_log DROP CHECK reject_kwd")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(close(10, 1, 7, member).await.status(), StatusCode::OK);
+    assert_eq!(state().await, (1, 2, 2));
+    assert_eq!(close(10, 1, 7, owner).await.status(), StatusCode::OK);
+    assert_eq!(state().await, (1, 2, 2));
+
+    let repaired = || async {
+        sqlx::query_scalar::<_, String>(
+            "SELECT CAST(JSON_UNQUOTE(JSON_EXTRACT(after_state,'$.expected')) AS CHAR) FROM pos_audit_log
+             WHERE business_id=1 AND session_id=11 AND history_key='session.close.counted:11:KWD'",
+        )
+        .fetch_optional(&pool)
+        .await
+        .unwrap()
+    };
+    assert_eq!(
+        close(11, 1, 7, viewer).await.status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(close(11, 2, 7, owner).await.status(), StatusCode::NOT_FOUND);
+    assert_eq!(close(11, 1, 8, admin).await.status(), StatusCode::NOT_FOUND);
+    assert!(repaired().await.is_none());
+    assert_eq!(close(11, 1, 7, admin).await.status(), StatusCode::OK);
+    assert_eq!(repaired().await.as_deref(), Some("1.235"));
+    let existing: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND session_id=11
+         AND history_key='session.close.counted:11:EUR' AND after_state IS NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(existing, 1);
+}
