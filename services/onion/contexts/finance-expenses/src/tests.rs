@@ -123,3 +123,75 @@ async fn expense_approval_and_till_protection() -> sqlx::Result<()> {
     );
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn rate_bounds_prevent_oversized_expense_approvals() -> sqlx::Result<()> {
+    use crate::{
+        domain::review::{normalize, Failure},
+        infrastructure::records::expense,
+        wire::ReviewRegisterExpenseBody,
+    };
+    use sqlx::Row;
+    let pool = sqlx::mysql::MySqlPoolOptions::new()
+        .max_connections(1)
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await?;
+    sqlx::raw_sql(
+        "CREATE TEMPORARY TABLE test_businesses LIKE businesses;
+         ALTER TABLE test_businesses RENAME TO businesses;
+         CREATE TEMPORARY TABLE test_expenses AS SELECT * FROM finance_expenses LIMIT 0;
+         ALTER TABLE test_expenses RENAME TO finance_expenses;
+         CREATE TEMPORARY TABLE test_outbox LIKE finance_outbox;
+         ALTER TABLE test_outbox RENAME TO finance_outbox;
+         INSERT INTO businesses (id, owner_id, name, currency) VALUES (1,7,'Shop','USD'), (2,8,'Cafe','KWD');
+         INSERT INTO finance_expenses
+             (id, business_id, owner_id, description, expense_date, source_type, source_id, review_status,
+              amount, currency, original_amount, original_currency)
+         VALUES (10,1,7,'Taxi',CURRENT_DATE,'pos_register_entry',4,'pending',1000000,'LBP',1000000,'LBP')",
+    )
+    .execute(&pool)
+    .await?;
+    let store = Store(pool.clone());
+    let correction = |rate: &str| {
+        normalize(ReviewRegisterExpenseBody {
+            action: "correct".into(),
+            review_version: Some(0),
+            description: Some("Taxi".into()),
+            reason: Some("Receipt".into()),
+            exchange_rate: Some(rate.into()),
+            ..Default::default()
+        })
+        .unwrap()
+    };
+    assert!(matches!(
+        store.review(2, 10, 8, "Sam", correction("89500")).await,
+        Err(Failure::Missing)
+    ));
+    let result = store
+        .review(1, 10, 7, "Kim", correction("0.00000001"))
+        .await;
+    let row = store.detail(1, 10).await.unwrap();
+    let saved = expense(&row)?;
+    assert_eq!(saved.status, "pending");
+    assert_eq!(saved.review_status.as_deref(), Some("pending"));
+    assert_eq!(saved.review_version, Some(0));
+    assert_eq!(saved.currency, "LBP");
+    assert_eq!(saved.exchange_rate, None);
+    assert_eq!(row.try_get::<String, _>("exact_amount")?, "1000000.000");
+    let events: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM finance_outbox WHERE business_id=1 AND subject_id=10",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(events, 0);
+    assert!(matches!(result, Err(Failure::Rate)));
+    store
+        .review(1, 10, 7, "Kim", correction("89500"))
+        .await
+        .unwrap();
+    let row = store.detail(1, 10).await.unwrap();
+    assert_eq!(expense(&row)?.status, "approved");
+    assert_eq!(row.try_get::<String, _>("exact_amount")?, "11.170");
+    Ok(())
+}
