@@ -34,6 +34,9 @@ const BUILT_IN: Record<string, string[]> = {
     'manager_decision',
   ],
   discount: ['regular_customer', 'service_recovery', 'promotion', 'manager_offer'],
+  waste: ['expired', 'damaged', 'made_wrong', 'sample'],
+  staff_meal: ['shift_meal', 'team_meal'],
+  correction: ['entered_by_mistake', 'duplicate_entry', 'wrong_amount', 'wrong_item'],
   cash: ['small_purchase', 'delivery_cost', 'change_for_till', 'count_correction'],
 };
 
@@ -106,6 +109,32 @@ describe('Reason lists in Dash', () => {
       'Change for the till',
       'Correcting a count',
     ]);
+  });
+
+  it('saves the selected list without discarding edits to other lists', async () => {
+    signIn({ dashPermissions: ['hub:business:settings:manage'] });
+    client.saveReasonList.mockResolvedValue({
+      list: { ...neverSaved('staff_meal'), version: 1, reasons: [{ code: 'team_meal' }] },
+    });
+    const user = userEvent.setup();
+    renderPage();
+    const waste = within(await screen.findByRole('region', { name: 'Waste' }));
+    const meals = within(await screen.findByRole('region', { name: 'Staff meals' }));
+    const corrections = within(await screen.findByRole('region', { name: 'Edits and undos' }));
+    await user.click(await waste.findByRole('button', { name: 'Remove Damaged' }));
+    await user.click(await corrections.findByRole('button', { name: 'Remove Duplicate entry' }));
+    await user.click(await meals.findByRole('button', { name: 'Remove Shift meal' }));
+    await user.click(meals.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(meals.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true)
+    );
+    expect(client.saveReasonList).toHaveBeenCalledTimes(1);
+    expect(client.saveReasonList).toHaveBeenCalledWith({
+      kind: 'staff_meal',
+      body: { baseVersion: 0, reasons: [{ code: 'team_meal' }] },
+    });
+    expect(waste.getByRole('button', { name: 'Put back Damaged' })).toBeTruthy();
+    expect(corrections.getByRole('button', { name: 'Put back Duplicate entry' })).toBeTruthy();
   });
 
   it('saves the whole edited list from the version it was opened at', async () => {
