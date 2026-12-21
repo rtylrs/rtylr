@@ -19,28 +19,7 @@ async fn session_timestamps_survive_cash_close_and_retry() {
         .max_connections(1)
         .after_connect(|conn, _| {
             Box::pin(async move {
-                for table in [
-                    "pos_locations",
-                    "pos_sessions",
-                    "pos_session_close_counts",
-                    "pos_audit_log",
-                    "pos_order_cash_lines",
-                    "pos_refunds",
-                    "pos_cash_movements",
-                ] {
-                    sqlx::query(&format!("CREATE TEMPORARY TABLE fixture LIKE {table}"))
-                        .execute(&mut *conn)
-                        .await?;
-                    sqlx::query(&format!("ALTER TABLE fixture RENAME TO {table}"))
-                        .execute(&mut *conn)
-                        .await?;
-                }
-                // Temporary tables cannot copy the orders full text index.
-                sqlx::query(
-                    "CREATE TEMPORARY TABLE pos_orders AS SELECT * FROM pos_orders AS src WHERE FALSE",
-                )
-                .execute(conn)
-                .await?;
+                sqlx::Executor::execute(&mut *conn, include_str!("fixtures.sql")).await?;
                 Ok(())
             })
         })
