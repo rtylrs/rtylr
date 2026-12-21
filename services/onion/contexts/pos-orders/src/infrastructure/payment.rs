@@ -22,10 +22,20 @@ pub async fn load_quotes(
     location: String,
     threshold: String,
 ) -> sqlx::Result<Quotes> {
-    let accepted=sqlx::query_as::<_,(String,Option<String>)>("SELECT c.code,CAST(COALESCE(r.manual_rate,r.auto_rate) AS CHAR)
-        FROM business_currencies c LEFT JOIN business_exchange_rates r ON r.business_id=c.business_id AND r.code=c.code
-        WHERE c.business_id=? AND c.removed_at IS NULL ORDER BY c.position,c.id LIMIT 200")
-        .bind(business).fetch_all(conn).await?.into_iter().collect();
+    let accepted = sqlx::query_as::<_, (String, Option<String>)>(
+        "SELECT CAST(c.code AS CHAR), CAST(COALESCE(r.manual_rate,r.auto_rate) AS CHAR)
+         FROM business_currencies c
+         LEFT JOIN business_exchange_rates r ON r.business_id=c.business_id AND r.code=c.code
+         WHERE c.business_id=? AND c.removed_at IS NULL ORDER BY c.position,c.id LIMIT 200",
+    )
+    .bind(business)
+    .fetch_all(conn)
+    .await
+    .inspect_err(|error| {
+        eprintln!("Failed to load POS currency quotes for business {business}: {error}")
+    })?
+    .into_iter()
+    .collect();
     Ok(Quotes {
         base,
         location,
