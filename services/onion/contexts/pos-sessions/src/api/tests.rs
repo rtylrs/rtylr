@@ -645,3 +645,62 @@ async fn close_retry_accepts_a_currency_on_the_second_page() -> sqlx::Result<()>
     assert_eq!(saved[50].counted, Some(CurrencyAmount(1000)));
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn repair_pages_past_conflicts_and_preserves_original_close_metadata() {
+    use crate::infrastructure::repair_due_history;
+    let pool = session_pool().await;
+    sqlx::raw_sql(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,status)
+         WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<102)
+         SELECT n,7,1,88,99,'closed' FROM seq;
+         INSERT INTO pos_session_close_counts
+           (business_id,session_id,currency,expected,created_at,history_branch_id,history_actor_id,history_due_at)
+         SELECT business_id,id,'KWD',1.235,'2024-02-03 04:05:06',4,7,NOW()
+         FROM pos_sessions WHERE business_id=1 ORDER BY id;
+         INSERT INTO pos_session_close_counts (business_id,session_id,currency,expected)
+         VALUES (1,1,'EUR',5);
+         INSERT INTO pos_audit_log (business_id,branch_id,session_id,employee_id,action,entity_type,history_key)
+         VALUES (1,5,1,8,'other','session','session.close.counted:1:KWD'),
+                (2,5,2,8,'other','session','session.close.counted:2:KWD');",
+    ).execute(&pool).await.unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    assert!(repair_due_history(&mut conn)
+        .await
+        .unwrap_err()
+        .contains("1 session history"));
+    let deferred: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_session_close_counts WHERE business_id=1 AND session_id=1
+         AND currency='KWD' AND history_due_at > NOW()",
+    )
+    .fetch_one(&mut *conn)
+    .await
+    .unwrap();
+    assert_eq!(deferred, 1);
+    sqlx::query(
+        "UPDATE pos_session_close_counts SET history_due_at=NOW()
+                 WHERE business_id=1 AND session_id=2 AND currency='KWD'",
+    )
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+    repair_due_history(&mut conn).await.unwrap();
+    let delivered: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log h JOIN pos_session_close_counts c
+         ON c.business_id=h.business_id AND c.session_id=h.session_id AND c.currency='KWD'
+         WHERE h.business_id=1 AND h.action='session.close.counted' AND h.created_at='2024-02-03 04:05:06'
+           AND h.employee_id=7 AND h.recorded_by_user_id=7 AND h.branch_id=4
+           AND h.after_state=JSON_OBJECT('currency','KWD','expected','1.235')
+           AND c.history_actor_id=7 AND c.history_branch_id=4 AND c.history_due_at IS NULL",
+    ).fetch_one(&mut *conn).await.unwrap();
+    assert_eq!(delivered, 101);
+    let existing: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id IN (1,2) AND action='other' AND employee_id=8"
+    ).fetch_one(&mut *conn).await.unwrap();
+    assert_eq!(existing, 2);
+    let legacy: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND session_id=1 AND action='session.close.counted'"
+    ).fetch_one(&mut *conn).await.unwrap();
+    assert_eq!(legacy, 0);
+}
