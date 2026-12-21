@@ -176,6 +176,9 @@ impl SessionsService {
     }
 
     pub async fn close(&self, input: CloseSessionInput) -> Result<Vec<CloseCount>, SessionError> {
+        if input.staff_id <= 0 {
+            return Err(SessionError::SessionNotFound);
+        }
         validate_close_session_input(&input).map_err(SessionError::Other)?;
         let business_id = if input.business_id == 0 {
             input.owner_id

@@ -905,6 +905,49 @@ async fn legacy_history_is_repaired_only_on_authorized_replay() {
 
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn close_requires_positive_staff_before_closing_or_replaying() -> sqlx::Result<()> {
+    let pool = session_pool().await;
+    let service = SessionsService::new(
+        Arc::new(SqlxSessionRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    );
+    sqlx::raw_sql(
+        "INSERT INTO pos_locations (id,owner_id,business_id,name,currency) VALUES (4,7,1,'Till','EUR');
+         INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,status)
+           VALUES (10,7,1,7,4,'open'),(11,7,1,7,4,'closed');
+         INSERT INTO pos_session_close_counts (business_id,session_id,currency,expected)
+           VALUES (1,11,'EUR',5);",
+    ).execute(&pool).await?;
+    for staff_id in [0, -1] {
+        for id in [11, 10] {
+            let result = service
+                .close(CloseSessionInput {
+                    id,
+                    business_id: 1,
+                    owner_id: 7,
+                    staff_id,
+                    closing_float: 5.0,
+                    ..Default::default()
+                })
+                .await;
+            assert!(
+                matches!(result, Err(SessionError::SessionNotFound)),
+                "{result:?}"
+            );
+        }
+    }
+    assert!(!service.get(1, 10).await.unwrap().is_closed());
+    let events: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND session_id IN (10,11)",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(events, 0);
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
 async fn worker_recovers_after_commit_before_delivery_and_skips_locationless_counts() {
     use crate::application::SessionRepository;
     use crate::infrastructure::repair_due_history;
