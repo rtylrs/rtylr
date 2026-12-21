@@ -308,11 +308,12 @@ async fn list_stock_transfers(
         .await
     {
         Ok(result) => result,
-        Err(_) => {
+        Err(error) => {
+            eprintln!("Failed to list stock transfers for business {business_id}: {error}");
             return onekit_error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to list stock transfers",
-            )
+            );
         }
     };
     json_response(
@@ -456,6 +457,7 @@ async fn update_stock_transfer_status(
         if error == INSUFFICIENT_STOCK {
             return onekit_error_response(StatusCode::CONFLICT, "Insufficient stock");
         }
+        eprintln!("Failed to update stock transfer {id} for business {business_id}: {error}");
         return onekit_error_response(
             StatusCode::INTERNAL_SERVER_ERROR,
             "Failed to update stock transfer status",
@@ -468,3 +470,6 @@ async fn update_stock_transfer_status(
         },
     )
 }
+
+#[cfg(test)]
+mod list_tests;
