@@ -22,10 +22,20 @@ pub async fn load_quotes(
     location: String,
     threshold: String,
 ) -> sqlx::Result<Quotes> {
-    let accepted=sqlx::query_as::<_,(String,Option<String>)>("SELECT c.code,CAST(COALESCE(r.manual_rate,r.auto_rate) AS CHAR)
-        FROM business_currencies c LEFT JOIN business_exchange_rates r ON r.business_id=c.business_id AND r.code=c.code
-        WHERE c.business_id=? AND c.removed_at IS NULL ORDER BY c.position,c.id LIMIT 200")
-        .bind(business).fetch_all(conn).await?.into_iter().collect();
+    let accepted = sqlx::query_as::<_, (String, Option<String>)>(
+        "SELECT CAST(c.code AS CHAR), CAST(COALESCE(r.manual_rate,r.auto_rate) AS CHAR)
+         FROM business_currencies c
+         LEFT JOIN business_exchange_rates r ON r.business_id=c.business_id AND r.code=c.code
+         WHERE c.business_id=? AND c.removed_at IS NULL ORDER BY c.position,c.id LIMIT 200",
+    )
+    .bind(business)
+    .fetch_all(conn)
+    .await
+    .inspect_err(|error| {
+        eprintln!("Failed to load POS currency quotes for business {business}: {error}")
+    })?
+    .into_iter()
+    .collect();
     Ok(Quotes {
         base,
         location,
@@ -207,4 +217,42 @@ pub(super) async fn refresh(pool: &MySqlPool, business: i64, session: i64) -> Re
         SET s.total_sales=t.sales,s.total_cash_sales=t.cash,s.total_card_sales=t.card,s.total_online_sales=t.online_sales,s.total_orders=t.orders_count
         WHERE s.business_id=? AND s.id=?").bind(business).bind(session).bind(business).bind(session).execute(pool).await?;
     Ok(())
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn register_quotes_are_scoped_to_active_business_currencies() -> sqlx::Result<()> {
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        "INSERT INTO business_currencies (business_id,code,minor_units,removed_at) VALUES
+         (8101,'EUR',2,NULL),(8101,'KWD',3,NULL),(8101,'GBP',2,NOW()),
+         (8102,'EUR',2,NULL),(8102,'JPY',0,NULL)",
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO business_exchange_rates (business_id,code,auto_rate,manual_rate) VALUES
+         (8101,'EUR',3,2),(8102,'EUR',4,NULL)",
+    )
+    .execute(&mut *tx)
+    .await?;
+
+    let quotes = load_quotes(&mut tx, 8101, "USD".into(), String::new(), "5".into()).await?;
+    assert_eq!(quotes.accepted.len(), 2);
+    assert_eq!(quotes.accepted["KWD"], None);
+    let payment = serde_json::from_str(
+        r#"{"cash_tendered":[{"currency":"EUR","amount":20.01}],"change_given":[{"currency":"USD","amount":1}]}"#,
+    )
+    .unwrap();
+    let cash = quotes.reconcile(&payment).ok().unwrap();
+    assert_eq!(cash.lines[0].base.format(2), "10.01");
+    assert!(cash.covers(9.01).is_ok());
+    assert!(cash.covers(9.02).is_err());
+
+    let other = load_quotes(&mut tx, 8102, "USD".into(), String::new(), "5".into()).await?;
+    assert_eq!(other.accepted["EUR"].as_deref(), Some("4.0000000000"));
+    assert!(!other.accepted.contains_key("KWD"));
+    tx.rollback().await
 }
