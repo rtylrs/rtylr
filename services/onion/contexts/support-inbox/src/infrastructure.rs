@@ -32,16 +32,13 @@ impl InboxRepository for SqlxInboxRepository {
             page_size
         };
         let offset = i64::from(page - 1) * i64::from(page_size);
-        let total_row = sqlx::query(
+        let count = sqlx::query_scalar::<_, i64>(
             "SELECT COUNT(*) FROM support_tickets \
              WHERE business_id = ? AND status IN ('open','pending')",
         )
         .bind(business_id)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(|error| error.to_string())?;
-        let total = total_row.try_get::<i64, _>(0).map_err(|e| e.to_string())?;
-        let rows = sqlx::query(
+        .fetch_one(&self.pool);
+        let page = sqlx::query(
             "SELECT t.id, t.customer_name, t.customer_email, t.subject, t.status, t.priority, \
                     t.channel, last_message.body AS last_message, \
                     CAST(last_message.created_at AS DATETIME) AS last_message_at, \
@@ -50,7 +47,7 @@ impl InboxRepository for SqlxInboxRepository {
                  SELECT id, customer_name, customer_email, subject, status, priority, channel, CAST(updated_at AS DATETIME) AS updated_at \
                  FROM support_tickets tickets \
                  WHERE tickets.business_id = ? AND tickets.status IN ('open','pending') \
-                 ORDER BY updated_at DESC, id DESC \
+                 ORDER BY tickets.updated_at DESC, id DESC \
                  LIMIT ? OFFSET ? \
              ) AS t \
              LEFT JOIN ( \
@@ -60,7 +57,7 @@ impl InboxRepository for SqlxInboxRepository {
                      SELECT id \
                      FROM support_tickets tickets \
                      WHERE tickets.business_id = ? AND tickets.status IN ('open','pending') \
-                     ORDER BY updated_at DESC, id DESC \
+                     ORDER BY tickets.updated_at DESC, id DESC \
                      LIMIT ? OFFSET ? \
                  ) AS page_tickets ON page_tickets.id = m.ticket_id \
                  GROUP BY m.ticket_id \
@@ -84,9 +81,8 @@ impl InboxRepository for SqlxInboxRepository {
         .bind(business_id)
         .bind(i64::from(page_size))
         .bind(offset)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|error| error.to_string())?;
+        .fetch_all(&self.pool);
+        let (total, rows) = tokio::try_join!(count, page).map_err(|error| error.to_string())?;
         let mut items = Vec::with_capacity(rows.len());
         for row in rows {
             let message_count = row
