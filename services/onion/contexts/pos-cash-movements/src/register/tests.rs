@@ -47,7 +47,9 @@ async fn replay_keeps_one_drawer_entry_history_and_finance_fact() -> sqlx::Resul
         .await
         .unwrap()
         .is_empty());
-    let movements = infrastructure::list(&pool, 1, 5).await.unwrap();
+    let movements = infrastructure::list(&pool, 1, 5, application::MovementScope::Business)
+        .await
+        .unwrap();
     assert_eq!(movements.len(), 1);
     assert_eq!(movements[0].pos_user_id, Some(10));
     history::record(&pool, &one).await?;

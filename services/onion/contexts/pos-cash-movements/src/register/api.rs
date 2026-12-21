@@ -67,19 +67,49 @@ pub(super) async fn safe(
         &ListSafeBalancesResponse { balances },
     ))
 }
+// Database messages and decode sources can include customer values.
+pub(super) fn movement_error_detail(error: &sqlx::Error) -> String {
+    use sqlx::Error;
+    match error {
+        Error::Database(db) => {
+            let number = db
+                .try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
+                .map(|e| e.number());
+            format!("database code={:?} number={number:?}", db.code())
+        }
+        Error::ColumnDecode { index, .. } => format!("cannot decode column {index}"),
+        Error::ColumnNotFound(_)
+        | Error::PoolClosed
+        | Error::PoolTimedOut
+        | Error::WorkerCrashed => error.to_string(),
+        Error::Io(io) => format!("I/O error: {}", io.kind()),
+        Error::Tls(_) => "TLS failure".into(),
+        Error::Protocol(_) => "protocol failure".into(),
+        Error::Decode(_) => "decode failure".into(),
+        _ => "unexpected database failure".into(),
+    }
+}
+
 pub(super) async fn movements(
     State(s): State<Arc<Register>>,
     Extension(u): Extension<AuthUser>,
     RawQuery(raw): RawQuery,
 ) -> Result<Response, Response> {
     let session = query(raw.as_deref(), "session_id")?;
+    let scope = application::movement_scope(&u).ok_or_else(denied)?;
     let b = s
-        .cash_business(&u, "pos:cash:view")
+        .cash_business(&u, application::CASH_VIEW)
         .await
         .ok_or_else(denied)?;
-    let mut movements = infrastructure::list(&s.ledger.0, b, session)
+    let mut movements = infrastructure::list(&s.ledger.0, b, session, scope)
         .await
-        .map_err(|_| ApiError::internal("Failed to list cash movements").into_response())?;
+        .map_err(|error| {
+            eprintln!(
+                "list cash movements business={b} session={session}: {}",
+                movement_error_detail(&error)
+            );
+            ApiError::internal("Failed to list cash movements").into_response()
+        })?;
     for movement in &mut movements {
         s.sign(movement).await;
     }
