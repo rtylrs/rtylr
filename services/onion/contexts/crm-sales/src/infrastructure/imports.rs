@@ -1,5 +1,5 @@
 use super::{
-    digits, validate_assignee, write, Chunk, ImportLeadRowResult, Lead, LeadImport, SalesError,
+    digits, texts, validate_assignee, Chunk, ImportLeadRowResult, Lead, LeadImport, SalesError,
     UndoLeadImportResponse,
 };
 use sqlx::{mysql::MySqlRow, MySqlConnection, MySqlPool, Row};
@@ -197,6 +197,52 @@ async fn fill(c: &mut MySqlConnection, b: i64, id: i64, l: &Lead) -> sqlx::Resul
         .await?;
     Ok(())
 }
+/// Inserts leads in one statement and returns their IDs in the same order.
+async fn insert(
+    c: &mut MySqlConnection,
+    b: i64,
+    actor: i64,
+    batch: i64,
+    leads: &[Lead],
+) -> Result<Vec<i64>, SalesError> {
+    let Some(first) = leads.first() else {
+        return Ok(Vec::new());
+    };
+    let mut q = sqlx::QueryBuilder::<sqlx::MySql>::new(
+        "INSERT INTO crm_leads(import_batch_id,business_id,owner_id,",
+    );
+    for (column, _) in texts(first, &String::new()) {
+        q.push(column).push(",");
+    }
+    q.push("company_name,source,status,assigned_to,value,billing) ");
+    q.push_values(leads, |mut row, lead| {
+        row.push_bind(batch).push_bind(b).push_bind(actor);
+        for (_, value) in texts(lead, &digits(&lead.phone)) {
+            row.push_bind((!value.is_empty()).then_some(value.clone()));
+        }
+        row.push_bind(&lead.company)
+            .push_bind(&lead.source)
+            .push_bind("new")
+            .push_bind(lead.assigned)
+            .push_bind(lead.value.map(onion_platform::money::format_cents))
+            .push_bind(&lead.billing);
+    });
+    let first = q.build().execute(&mut *c).await?.last_insert_id();
+    // The locked batch row keeps other requests from adding leads to it, so
+    // these are exactly the rows above. IDs rise in insert order.
+    let ids: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM crm_leads WHERE business_id=? AND import_batch_id=? AND id>=? ORDER BY id",
+    )
+    .bind(b)
+    .bind(batch)
+    .bind(first)
+    .fetch_all(c)
+    .await?;
+    if ids.len() != leads.len() {
+        return Err(SalesError::Storage);
+    }
+    Ok(ids)
+}
 pub async fn rows(
     pool: &MySqlPool,
     b: i64,
@@ -248,9 +294,24 @@ pub async fn rows(
     let mut matcher = Matcher::load(&mut tx, b, &valid).await?;
     let failed = results.len() as i32;
     let (mut created, mut updated, mut skipped) = (0, 0, 0);
+    // New leads are inserted together. Until then the matcher knows them by
+    // their negative position, so later rows can still match them.
+    let mut waiting = Vec::new();
+    let mut inserted = Vec::new();
+    let position = |id: i64| (id < 0).then(|| (-id - 1) as usize);
     for (row, l) in valid {
         let (lead_id, outcome) = if let Some(existing) = matcher.find(&l) {
             if chunk.fill {
+                let existing = match position(existing) {
+                    Some(new) => {
+                        if new >= inserted.len() {
+                            inserted.extend(insert(&mut tx, b, actor, id, &waiting).await?);
+                            waiting.clear();
+                        }
+                        inserted[new]
+                    }
+                    None => existing,
+                };
                 fill(&mut tx, b, existing, &l).await?;
                 updated += 1;
                 (existing, "updated")
@@ -259,9 +320,10 @@ pub async fn rows(
                 (existing, "skipped")
             }
         } else {
-            let lead_id = write(&mut tx, b, actor, None, &l, Some(id)).await?;
-            matcher.remember(lead_id, &l);
             created += 1;
+            let lead_id = -i64::from(created);
+            matcher.remember(lead_id, &l);
+            waiting.push(l);
             (lead_id, "created")
         };
         results.push(ImportLeadRowResult {
@@ -271,7 +333,75 @@ pub async fn rows(
             error: String::new(),
         });
     }
+    inserted.extend(insert(&mut tx, b, actor, id, &waiting).await?);
+    for result in &mut results {
+        if let Some(new) = result.lead_id.and_then(position) {
+            result.lead_id = Some(inserted[new]);
+        }
+    }
     sqlx::query("UPDATE crm_import_batches SET created_count=created_count+?,updated_count=updated_count+?,skipped_count=skipped_count+?,failed_count=failed_count+? WHERE business_id=? AND id=?").bind(created).bind(updated).bind(skipped).bind(failed).bind(b).bind(id).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(results)
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn rows_repeated_in_one_request_share_the_new_lead() -> sqlx::Result<()> {
+    const BUSINESS: i64 = 8_204;
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let clear = || async {
+        for table in ["crm_leads", "crm_import_batches"] {
+            sqlx::query(&format!("DELETE FROM {table} WHERE business_id=?"))
+                .bind(BUSINESS)
+                .execute(&pool)
+                .await?;
+        }
+        sqlx::Result::Ok(())
+    };
+    clear().await?;
+    let lead = |company: &str, email: &str, city: &str| Lead {
+        company: company.into(),
+        email: email.into(),
+        city: city.into(),
+        ..Default::default()
+    };
+    let batch = start(&pool, BUSINESS, 1, "f.csv".into(), 6).await.unwrap();
+    let chunk = Chunk {
+        rows: vec![
+            (1, lead("A", "a@example.invalid", "")),
+            (2, lead("B", "b@example.invalid", "")),
+            (3, lead("Other", "b@example.invalid", "Beirut")),
+            (4, lead("C", "c@example.invalid", "")),
+            (5, lead("Other", "a@example.invalid", "Tripoli")),
+            (6, lead("Other", "c@example.invalid", "Saida")),
+        ],
+        fill: true,
+        assigned: None,
+        source: "csv".into(),
+    };
+    let results = rows(&pool, BUSINESS, 1, batch.id, chunk).await.unwrap();
+    let ids: Vec<i64> = results.iter().map(|r| r.lead_id.unwrap()).collect();
+    let (a, b, c) = (ids[0], ids[1], ids[3]);
+    assert_eq!(ids, [a, b, b, c, a, c]);
+    let outcomes: Vec<_> = results.iter().map(|r| r.outcome.as_str()).collect();
+    assert_eq!(
+        outcomes,
+        ["created", "created", "updated", "created", "updated", "updated"]
+    );
+    let stored = sqlx::query_as::<_, (i64, String, String)>(
+        "SELECT id,company_name,city FROM crm_leads WHERE business_id=? ORDER BY id",
+    )
+    .bind(BUSINESS)
+    .fetch_all(&pool)
+    .await?;
+    assert_eq!(
+        stored,
+        [
+            (a, "A".into(), "Tripoli".into()),
+            (b, "B".into(), "Beirut".into()),
+            (c, "C".into(), "Saida".into())
+        ]
+    );
+    clear().await
 }

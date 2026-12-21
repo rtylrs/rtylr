@@ -68,37 +68,15 @@ use voxie_contracts::contracts::crm::sales::v1::types::{
     ImportLeadRowResult, LeadImport, UndoLeadImportResponse,
 };
 use voxie_contracts::contracts::crm::sales::v1::types::{Pipeline, PipelineFields};
-async fn write(
-    conn: &mut sqlx::MySqlConnection,
-    business: i64,
-    actor: i64,
-    id: Option<i64>,
-    lead: &Lead,
-    batch: Option<i64>,
-) -> sqlx::Result<i64> {
-    let mut q = sqlx::QueryBuilder::<sqlx::MySql>::new(if id.is_some() {
-        "UPDATE crm_leads SET "
-    } else {
-        "INSERT INTO crm_leads SET "
-    });
-    if id.is_none() {
-        if let Some(batch) = batch {
-            q.push("import_batch_id=").push_bind(batch).push(",");
-        }
-        q.push("business_id=")
-            .push_bind(business)
-            .push(",owner_id=")
-            .push_bind(actor)
-            .push(",");
-    }
-    let phone = digits(&lead.phone);
-    for (key, value) in [
+/// Text columns stored as NULL when empty.
+fn texts<'a>(lead: &'a Lead, phone: &'a String) -> [(&'static str, &'a String); 14] {
+    [
         ("first_name", &lead.first),
         ("last_name", &lead.last),
         ("job_title", &lead.job_title),
         ("email", &lead.email),
         ("phone", &lead.phone),
-        ("phone_digits", &phone),
+        ("phone_digits", phone),
         ("website", &lead.website),
         ("linkedin", &lead.linkedin),
         ("industry", &lead.industry),
@@ -107,7 +85,29 @@ async fn write(
         ("country", &lead.country),
         ("disqualify_reason", &lead.reason),
         ("notes", &lead.notes),
-    ] {
+    ]
+}
+async fn write(
+    conn: &mut sqlx::MySqlConnection,
+    business: i64,
+    actor: i64,
+    id: Option<i64>,
+    lead: &Lead,
+) -> sqlx::Result<i64> {
+    let mut q = sqlx::QueryBuilder::<sqlx::MySql>::new(if id.is_some() {
+        "UPDATE crm_leads SET "
+    } else {
+        "INSERT INTO crm_leads SET "
+    });
+    if id.is_none() {
+        q.push("business_id=")
+            .push_bind(business)
+            .push(",owner_id=")
+            .push_bind(actor)
+            .push(",");
+    }
+    let phone = digits(&lead.phone);
+    for (key, value) in texts(lead, &phone) {
         q.push(key)
             .push("=")
             .push_bind((!value.is_empty()).then_some(value.clone()))
@@ -1117,7 +1117,7 @@ impl Repository for SqlSales {
         } else {
             None
         };
-        let id = write(&mut tx, business, actor, id, &lead, None).await?;
+        let id = write(&mut tx, business, actor, id, &lead).await?;
         tx.commit().await?;
         Ok((
             previous,
@@ -1187,17 +1187,23 @@ impl Repository for SqlSales {
             .transpose()
     }
     async fn facets(&self, business: i64) -> sqlx::Result<ListLeadFacetsResponse> {
-        let mut facets = ListLeadFacetsResponse::default();
-        for (column, values) in [
-            ("source", &mut facets.sources),
-            ("industry", &mut facets.industries),
-            ("size", &mut facets.sizes),
-            ("country", &mut facets.countries),
-            ("city", &mut facets.cities),
-        ] {
-            *values=sqlx::query_scalar(&format!("SELECT DISTINCT {column} FROM crm_leads WHERE business_id=? AND {column}<>'' ORDER BY {column} LIMIT 500")).bind(business).fetch_all(&self.0).await?;
-        }
-        Ok(facets)
+        let values = |column: &'static str| async move {
+            sqlx::query_scalar(&format!("SELECT DISTINCT {column} FROM crm_leads WHERE business_id=? AND {column}<>'' ORDER BY {column} LIMIT 500")).bind(business).fetch_all(&self.0).await
+        };
+        let (sources, industries, sizes, countries, cities) = tokio::try_join!(
+            values("source"),
+            values("industry"),
+            values("size"),
+            values("country"),
+            values("city"),
+        )?;
+        Ok(ListLeadFacetsResponse {
+            sources,
+            industries,
+            sizes,
+            countries,
+            cities,
+        })
     }
     async fn reps(&self, business: i64) -> sqlx::Result<Vec<(i64, String)>> {
         Ok(active_users(&self.0, business)
@@ -1268,7 +1274,7 @@ impl Repository for SqlSales {
                 return Ok(None);
             }
         }
-        let id = write(&mut tx, business, owner, None, &lead, None).await?;
+        let id = write(&mut tx, business, owner, None, &lead).await?;
         tx.commit().await?;
         Ok(Some((business, id, lead)))
     }
