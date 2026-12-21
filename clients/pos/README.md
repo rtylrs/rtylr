@@ -31,7 +31,7 @@ The **Till App Release** workflow builds the installed POS for macOS, Windows an
 
 Publishing puts the installers and `latest.json` on `https://pos-downloads.rtylr.com`. An installed till reads that file when it starts and every four hours, then installs a newer signed release and restarts by itself, even during a sale. Publish outside opening hours.
 
-The `Desktop Release` workflow builds another app, `clients/desktop`, and publishes to the same site. Running it replaces the till installers there.
+Reserve this update feed for `Till App Release`. Publishing another app to the same site would replace the till installers.
 
 Publishing needs these repository secrets:
 
