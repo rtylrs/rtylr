@@ -513,3 +513,6 @@ async fn update_stock_take(
         }),
     )
 }
+
+#[cfg(test)]
+mod list_tests;
