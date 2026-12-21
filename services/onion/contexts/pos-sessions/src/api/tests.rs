@@ -12,10 +12,8 @@ impl TenantResolver for Tenant {
     }
 }
 
-#[tokio::test]
-#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
-async fn session_timestamps_survive_cash_close_and_retry() {
-    let pool = MySqlPoolOptions::new()
+async fn session_pool() -> sqlx::MySqlPool {
+    MySqlPoolOptions::new()
         .max_connections(1)
         .after_connect(|conn, _| {
             Box::pin(async move {
@@ -25,7 +23,13 @@ async fn session_timestamps_survive_cash_close_and_retry() {
         })
         .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
         .await
-        .unwrap();
+        .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn session_timestamps_survive_cash_close_and_retry() {
+    let pool = session_pool().await;
     let service = SessionsService::new(
         Arc::new(SqlxSessionRepository::new(pool.clone())),
         Arc::new(Tenant),
@@ -169,4 +173,106 @@ async fn session_permissions_allow_owners_admins_and_authorized_members() {
             }
         }
     }
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn session_list_filters_order_view_locations_before_limiting() {
+    use onion_platform::authorization::{EffectiveAccess, EffectiveAppAccess, Scope};
+    let pool = session_pool().await;
+    let service = Arc::new(SessionsService::new(
+        Arc::new(SqlxSessionRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    ));
+    sqlx::query(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,status,opened_at) VALUES
+           (1,7,1,9,4,'closed','2024-01-01'),
+           (2,7,1,7,5,'closed','2024-01-02'),
+           (3,7,1,7,NULL,'closed','2024-01-03'),
+           (4,7,2,7,4,'closed','2024-01-04')",
+    ).execute(&pool).await.unwrap();
+
+    let member = |ids: &[&str]| AuthUser {
+        user_id: 7,
+        business_id: 1,
+        effective_access: Some(EffectiveAccess {
+            apps: vec![EffectiveAppAccess {
+                app_id: APP_POS.into(),
+                licensed: true,
+                has_access: true,
+                permissions: vec!["pos:orders:view".into(), "pos:orders:create".into()],
+                permission_scopes: [
+                    (
+                        "pos:orders:view".into(),
+                        ids.iter()
+                            .map(|id| Scope {
+                                scope_type: "pos_location".into(),
+                                id: id.to_string(),
+                            })
+                            .collect(),
+                    ),
+                    ("pos:orders:create".into(), vec![]),
+                ]
+                .into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let list = |auth| async {
+        let response = list_sessions(State(service.clone()), Extension(auth)).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        let payload: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        payload["sessions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|row| row["id"].as_str().unwrap().parse::<i64>().unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(list(member(&["4"])).await, [1]);
+    assert_eq!(list(member(&["5"])).await, [2]);
+    assert_eq!(list(member(&["4", "5"])).await, [2, 1]);
+    assert!(list(member(&["6", "04"])).await.is_empty());
+    assert_eq!(list(member(&[])).await, [3, 2, 1]);
+    let mut revoked = member(&["4"]);
+    let app = &mut revoked.effective_access.as_mut().unwrap().apps[0];
+    app.permission_scopes.remove("pos:orders:view");
+    assert!(list(revoked).await.is_empty());
+    let mut other = member(&["4"]);
+    other.business_id = 2;
+    assert_eq!(list(other).await, [4]);
+    for (owner, admin) in [(true, false), (false, true), (false, false)] {
+        let mut auth = member(&["4"]);
+        let access = auth.effective_access.as_mut().unwrap();
+        access.is_owner = owner;
+        access.is_admin = admin;
+        let app = &mut access.apps[0];
+        app.permissions.remove(0);
+        app.permission_scopes.remove("pos:orders:view");
+        if owner || admin {
+            assert_eq!(list(auth).await, [3, 2, 1]);
+        } else {
+            assert_eq!(
+                list_sessions(State(service.clone()), Extension(auth))
+                    .await
+                    .status(),
+                StatusCode::FORBIDDEN
+            );
+        }
+    }
+    sqlx::query(
+        "INSERT INTO pos_sessions (owner_id,business_id,staff_id,location_id,status,opened_at)
+         WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<100)
+         SELECT 7,1,7,5,'closed','2024-02-01' FROM seq",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(list(member(&["4"])).await, [1]);
+    assert_eq!(list(member(&["5"])).await.len(), 100);
 }
