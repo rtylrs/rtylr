@@ -363,6 +363,17 @@ async fn drawer_and_close_enforce_current_grants_at_the_stored_location() {
     .execute(&pool)
     .await
     .unwrap();
+    sqlx::query("UPDATE pos_sessions SET opening_cash=8 WHERE business_id=1 AND id=10")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let response_body = |response: Response| async move {
+        assert_eq!(response.status(), Status::OK);
+        let body = axum::body::to_bytes(response.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        serde_json::from_slice::<serde_json::Value>(&body).unwrap()
+    };
     let read = |user, id: i64| {
         get_session_cash(
             State(service.clone()),
@@ -409,16 +420,44 @@ async fn drawer_and_close_enforce_current_grants_at_the_stored_location() {
     };
     assert_eq!(state().await, (0, 0, 0));
     assert_eq!(read(allowed.clone(), 10).await.status(), Status::OK);
+    let blind = serde_json::json!({"message": "Session closed successfully"});
     assert_eq!(
-        close(drawer_user(&[4], None), 10).await.status(),
-        Status::OK
+        response_body(close(drawer_user(&[4], None), 10).await).await,
+        blind
     );
+    let events: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND session_id=10
+         AND branch_id=4 AND employee_id=7
+         AND after_state=JSON_OBJECT('currency','USD','expected','8.00','counted','5.00','difference','-3.00')",
+    ).fetch_one(&pool).await.unwrap();
+    assert_eq!(events, 1);
     assert_eq!(close(reassigned, 10).await.status(), Status::FORBIDDEN);
-    assert_eq!(close(allowed, 10).await.status(), Status::OK);
+    let saved = response_body(close(allowed, 10).await).await;
+    assert_eq!(
+        saved["counts"],
+        serde_json::json!([{
+            "currency":"USD", "expected":8, "counted":5, "difference":-3
+        }])
+    );
+    for user in [drawer_user(&[4], None), drawer_user(&[4], Some(&[5]))] {
+        assert_eq!(response_body(close(user, 10).await).await, blind);
+    }
     assert_eq!(state().await, (1, 1, 1));
     assert_eq!(
         read(drawer_user(&[], Some(&[4])), 11).await.status(),
         Status::FORBIDDEN
+    );
+    let other_business = AuthUser {
+        business_id: 2,
+        ..drawer_user(&[4], Some(&[4]))
+    };
+    assert_eq!(
+        close(other_business.clone(), 10).await.status(),
+        Status::NOT_FOUND
+    );
+    assert_eq!(
+        response_body(close(other_business, 12).await).await["counts"][0]["counted"],
+        5
     );
     let wide = drawer_user(&[], Some(&[]));
     assert_eq!(read(wide.clone(), 11).await.status(), Status::OK);
@@ -431,7 +470,10 @@ async fn drawer_and_close_enforce_current_grants_at_the_stored_location() {
         assert_eq!(read(user.clone(), 13).await.status(), Status::NOT_FOUND);
         assert_eq!(close(user.clone(), 13).await.status(), Status::NOT_FOUND);
         assert_eq!(read(user.clone(), id).await.status(), Status::OK);
-        assert_eq!(close(user, id).await.status(), Status::OK);
+        assert_eq!(
+            response_body(close(user, id).await).await["counts"][0]["counted"],
+            5
+        );
     }
 }
 
@@ -477,6 +519,19 @@ async fn changed_location_invalidates_drawer_close_and_stored_counts() {
     ));
     let current = repository.get(1, 10).await.unwrap();
     assert_eq!(repository.close_counts(&current).await.unwrap().len(), 1);
+    sqlx::query("UPDATE pos_sessions SET location_id=4 WHERE business_id=1 AND id=10")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let moved = repository.get(1, 10).await.unwrap();
+    assert!(matches!(
+        repository.close_counts(&moved).await,
+        Err(SessionError::SessionNotFound)
+    ));
+    assert!(matches!(
+        repository.session_cash(&moved).await,
+        Err(SessionError::SessionNotFound)
+    ));
 }
 
 #[tokio::test]
@@ -1309,6 +1364,11 @@ async fn worker_recovers_after_commit_before_delivery_and_skips_locationless_cou
     .execute(&pool)
     .await
     .unwrap();
+    let reassigned = repository.get(1, 20).await.unwrap();
+    assert!(matches!(
+        repository.close_counts(&reassigned).await,
+        Err(SessionError::SessionNotFound)
+    ));
     repair_due_history(&mut pool.acquire().await.unwrap())
         .await
         .unwrap();
