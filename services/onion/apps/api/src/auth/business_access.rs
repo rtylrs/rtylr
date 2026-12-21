@@ -31,10 +31,8 @@ fn only_bind_a_positive_business_consistent_with_the_claim() {
     }
 }
 
-#[tokio::test]
-#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
-async fn changing_defaults_cannot_redirect_register_access() {
-    let pool = MySqlPoolOptions::new()
+async fn business_fixture(options: MySqlPoolOptions) -> (sqlx::MySqlPool, IdentityService) {
+    let pool = options
         .max_connections(1)
         .after_connect(|conn, _| Box::pin(async move {
             for table in [
@@ -69,10 +67,21 @@ async fn changing_defaults_cannot_redirect_register_access() {
          INSERT INTO authorization_role_assignments (business_id,user_id,app_id,role_id)
             VALUES (1,9,'pos',11),(1,10,'pos',12);"
     ).execute(&pool).await.unwrap();
+    let identity = IdentityService::new(
+        IdentityRepository::new(pool.clone()),
+        String::new(),
+        Duration::ZERO,
+    );
+    (pool, identity)
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn changing_defaults_cannot_redirect_register_access() {
+    let (pool, identity) = business_fixture(MySqlPoolOptions::new()).await;
     let (app, permission) =
         feature_permission_for_request(&Method::GET, "/pos/supplier/v1/suppliers").unwrap();
     let repo = IdentityRepository::new(pool.clone());
-    let identity = IdentityService::new(repo.clone(), String::new(), Duration::ZERO);
     let mut user = AuthUser {
         user_id: 9,
         business_id: repo.get_user_auth(9).await.unwrap().unwrap().business_id,
@@ -126,5 +135,93 @@ async fn changing_defaults_cannot_redirect_register_access() {
             allowed,
             "user {user_id}"
         );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn writes_require_a_business_at_validation_and_replay_only_in_that_business() {
+    use axum::{body::Body, handler::Handler, middleware::from_fn_with_state, Extension};
+    use onion_platform::idempotency::{
+        idempotency_middleware, IdempotencyState, IDEMPOTENCY_HEADER,
+    };
+
+    use std::sync::atomic::{AtomicBool, Ordering};
+    // Assign the default after validation reads the account, before effective_access runs.
+    let assign_default = Arc::new(AtomicBool::new(false));
+    let pending = assign_default.clone();
+    let options = MySqlPoolOptions::new().after_release(move |conn, _| {
+        let assign = pending.swap(false, Ordering::SeqCst);
+        Box::pin(async move {
+            if assign {
+                sqlx::query("UPDATE users SET business_id=1 WHERE id=9")
+                    .execute(conn)
+                    .await?;
+            }
+            Ok(true)
+        })
+    });
+    let (pool, identity) = business_fixture(options).await;
+    sqlx::query("UPDATE users SET is_console_admin=TRUE WHERE id=9")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let token = identity.generate_token(9).await.unwrap();
+    let handler =
+        (|Extension(user): Extension<AuthUser>| async move { user.business_id.to_string() })
+            .layer(from_fn_with_state(
+                Arc::new(IdempotencyState::new(None)),
+                idempotency_middleware,
+            ))
+            .layer(from_fn_with_state(Arc::new(identity), auth_middleware));
+    let send = |method| {
+        let request = Request::builder()
+            .method(method)
+            .uri("/pos/supplier/v1/suppliers")
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(IDEMPOTENCY_HEADER, "supplier-create")
+            .body(Body::empty())
+            .unwrap();
+        handler.clone().call(request, ())
+    };
+    for method in [Method::POST, Method::PUT, Method::PATCH, Method::GET] {
+        let mut conn = pool.acquire().await.unwrap();
+        sqlx::query("UPDATE users SET business_id=NULL WHERE id=9")
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+        conn.return_to_pool().await;
+        assign_default.store(true, Ordering::SeqCst);
+        let response = send(method.clone()).await;
+        if method == Method::GET {
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(
+                axum::body::to_bytes(response.into_body(), 32)
+                    .await
+                    .unwrap(),
+                "1"
+            );
+        } else {
+            assert_eq!(response.status(), StatusCode::CONFLICT);
+        }
+    }
+    for business in [1, 2] {
+        sqlx::query("UPDATE users SET business_id=? WHERE id=9")
+            .bind(business)
+            .execute(&pool)
+            .await
+            .unwrap();
+        for replay in [false, true] {
+            let response = send(Method::POST).await;
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(
+                response.headers().contains_key("idempotent-replayed"),
+                replay
+            );
+            let body = axum::body::to_bytes(response.into_body(), 32)
+                .await
+                .unwrap();
+            assert_eq!(body, business.to_string());
+        }
     }
 }
