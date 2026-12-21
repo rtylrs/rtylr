@@ -209,3 +209,6 @@ cash_action!(
 
 #[cfg(test)]
 mod safe_tests;
+
+#[cfg(test)]
+mod legacy_tests;
