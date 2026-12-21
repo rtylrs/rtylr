@@ -120,7 +120,7 @@ pub(super) async fn movements(
 }
 
 macro_rules! cash_action {
-    ($handler:ident,$request:ty,$response:ident,$kind:literal,$permission:literal,$label:literal,$error:literal) => {
+    ($handler:ident,$request:ty,$response:ident,$kind:literal,$permissions:expr,$label:literal,$error:literal) => {
         pub(super) async fn $handler(
             State(s): State<Arc<Register>>,
             Extension(u): Extension<AuthUser>,
@@ -135,7 +135,12 @@ macro_rules! cash_action {
             checks.required_positive_amount("amount", r.amount);
             checks.required("reason", &r.reason);
             checks.finish()?;
-            let b = s.cash_business(&u, $permission).await.ok_or_else(denied)?;
+            let branch = r.branch_id.ok_or_else(denied)?;
+            let policy = application::legacy_access(&u, branch, $permissions).ok_or_else(denied)?;
+            let b = s.tenant.resolve_business_id(u.business_id, u.user_id).await.map_err(|error| {
+                eprintln!("Failed to resolve business for cash action at branch {branch}: {error}");
+                denied()
+            })?;
             if $kind == "cash_in" && r.reason.trim().is_empty() {
                 return Err(
                     ApiError::bad_request("reason is required for adjustments").into_response()
@@ -155,10 +160,13 @@ macro_rules! cash_action {
                 ..Default::default()
             };
             let movement_id = s
-                .legacy(b, u.user_id, input, amount)
+                .legacy(b, u.user_id, input, amount, policy)
                 .await
                 .map_err(|e| match e {
-                    Failure::Storage => ApiError::internal($error).into_response(),
+                    Failure::Storage => {
+                        eprintln!("{} for business {b} at branch {branch}", $error);
+                        ApiError::internal($error).into_response()
+                    }
                     other => failure(other),
                 })?;
             Ok(json_response(
@@ -176,7 +184,7 @@ cash_action!(
     CashDropRequest,
     CashDropResponse,
     "drop",
-    "pos:cash:drop",
+    &["pos:cash:drop"],
     "Cash drop recorded successfully",
     "Failed to create cash drop"
 );
@@ -185,7 +193,7 @@ cash_action!(
     CashPickupRequest,
     CashPickupResponse,
     "cash_out",
-    "pos:cash:pickup",
+    &["pos:cash:pickup"],
     "Cash pickup recorded successfully",
     "Failed to create cash pickup"
 );
@@ -194,7 +202,7 @@ cash_action!(
     CashAdjustRequest,
     CashAdjustResponse,
     "cash_in",
-    "pos:cash:approve",
+    &["pos:cash:approve", application::CASH_VIEW],
     "Cash adjustment recorded successfully",
     "Failed to create cash adjustment"
 );
