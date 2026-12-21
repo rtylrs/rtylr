@@ -294,11 +294,12 @@ async fn list_suppliers(
         .await
     {
         Ok(result) => result,
-        Err(_) => {
+        Err(error) => {
+            eprintln!("Failed to list suppliers for business {business_id}: {error}");
             return onekit_error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to list suppliers",
-            )
+            );
         }
     };
     json_response(
