@@ -134,7 +134,7 @@ jobs:
           cargo test --locked -p onion-notifications --lib infrastructure::tests -- --ignored
           cargo test --locked -p onion-platform --lib email::queue::tests -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE sales'
-          VOXIRE_CRM_BUSINESS_ID='' VOXIRE_CRM_BUSINESS_SLUG=voxire cargo test --locked -p onion-crm-sales --lib -- --ignored
+          VOXIRE_CRM_BUSINESS_ID='' ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression VOXIRE_CRM_BUSINESS_SLUG=voxire cargo test --locked -p onion-crm-sales --lib -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE customers'
           cargo test --locked -p onion-crm-customers --lib capture::tests
           cargo test --locked -p onion-crm-customers --lib -- --ignored
