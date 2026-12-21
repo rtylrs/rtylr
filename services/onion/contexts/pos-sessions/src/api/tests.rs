@@ -508,3 +508,140 @@ async fn wait_for_lock(
     .await
     .unwrap_or_else(|_| panic!("no {mode} lock wait on {table} with blocker {blocker:?}"))
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn close_retry_validates_only_against_authorized_stored_currencies() -> sqlx::Result<()> {
+    use crate::domain::CurrencyCount;
+    let pool = session_pool().await;
+    let service = SessionsService::new(
+        Arc::new(SqlxSessionRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    );
+    sqlx::raw_sql(
+        "INSERT INTO pos_locations (id,owner_id,business_id,name,currency) VALUES (4,7,1,'Till','EUR');
+         INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,status)
+           VALUES (10,7,1,7,4,'closed'),(11,7,1,7,4,'closed');
+         INSERT INTO pos_session_close_counts (business_id,session_id,currency,expected,counted,difference)
+           VALUES (1,10,'EUR',10,12,2),(1,10,'CLP',100,NULL,NULL);
+         UPDATE pos_locations SET currency='JPY' WHERE business_id=1 AND id=4;"
+    ).execute(&pool).await?;
+    let input = CloseSessionInput {
+        id: 10,
+        owner_id: 7,
+        business_id: 1,
+        staff_id: 7,
+        closing_float: 12.34,
+        ..Default::default()
+    };
+    let count = |currency: &str, amount| CurrencyCount {
+        currency: currency.to_owned(),
+        counted: CurrencyAmount(amount),
+    };
+    for (id, business_id, staff_id) in [(10, 2, 7), (10, 1, 8), (11, 1, 7)] {
+        assert!(matches!(
+            service
+                .close(CloseSessionInput {
+                    id,
+                    business_id,
+                    staff_id,
+                    counts: vec![count("EUR", 1)],
+                    ..input.clone()
+                })
+                .await,
+            Err(SessionError::SessionNotFound)
+        ));
+    }
+    for (closing_float, counts) in [
+        (12.345, vec![]),
+        (12.3456, vec![]),
+        (12.0, vec![count("CLP", -1000)]),
+        (12.0, vec![count("CLP", 1)]),
+        (12.0, vec![count("CLP", 0), count(" clp ", 1000)]),
+        (12.0, vec![count(" eur ", 1000)]),
+        (12.0, vec![count("JPY", 1000)]),
+    ] {
+        let result = service
+            .close(CloseSessionInput {
+                closing_float,
+                counts,
+                ..input.clone()
+            })
+            .await;
+        assert!(
+            matches!(result, Err(SessionError::InvalidClose(_))),
+            "{result:?}"
+        );
+    }
+    let events: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND session_id=10",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(events, 0);
+
+    let saved = service
+        .close(CloseSessionInput {
+            counts: vec![count(" clp ", 1000)],
+            ..input
+        })
+        .await
+        .unwrap();
+    assert_eq!(saved.len(), 2);
+    assert_eq!(saved[0].currency, "EUR");
+    assert_eq!(saved[0].counted, Some(CurrencyAmount(12000)));
+    assert_eq!(saved[0].difference, Some(CurrencyAmount(2000)));
+    assert_eq!(saved[1].currency, "CLP");
+    assert_eq!(saved[1].counted, None);
+    assert_eq!(saved[1].difference, None);
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn close_retry_accepts_a_currency_on_the_second_page() -> sqlx::Result<()> {
+    let pool = session_pool().await;
+    let service = SessionsService::new(
+        Arc::new(SqlxSessionRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    );
+    sqlx::query(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,status)
+                 VALUES (10,7,1,7,'closed')",
+    )
+    .execute(&pool)
+    .await?;
+    let codes =
+        "USD AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BHD BIF BMD BND BOB BRL BSD BTN
+                 BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB
+                 EUR FJD FKP GBP GEL GHS GIP GMD GNF KWD";
+    let mut insert = sqlx::QueryBuilder::<sqlx::MySql>::new(
+        "INSERT INTO pos_session_close_counts (business_id,session_id,currency,expected,counted) ",
+    );
+    insert.push_values(codes.split_whitespace(), |mut row, code| {
+        row.push_bind(1)
+            .push_bind(10)
+            .push_bind(code)
+            .push_bind(1)
+            .push_bind(1);
+    });
+    insert.build().execute(&pool).await?;
+    let saved = service
+        .close(CloseSessionInput {
+            id: 10,
+            owner_id: 7,
+            business_id: 1,
+            staff_id: 7,
+            closing_float: 2.0,
+            counts: vec![crate::domain::CurrencyCount {
+                currency: "KWD".into(),
+                counted: CurrencyAmount(1235),
+            }],
+        })
+        .await
+        .unwrap();
+    assert_eq!(saved.len(), 51);
+    assert_eq!(saved[50].currency, "KWD");
+    assert_eq!(saved[50].counted, Some(CurrencyAmount(1000)));
+    Ok(())
+}
