@@ -383,9 +383,7 @@ impl SessionRepository for SqlxSessionRepository {
         .ok_or(SessionError::SessionNotFound)?;
 
         let cash = self.session_cash_on(&mut tx, business_id, input.id).await?;
-        let counted = CurrencyAmount::from_float64(input.closing_float).map_err(|error| {
-            SessionError::InvalidClose(format!("invalid session close: {error}"))
-        })?;
+        let counted = input.closing_amount()?;
         let counts = build_close_counts(&cash, counted, &input.counts)?;
         let closing = counted.to_cents();
         let expected = cash.expected_cents();

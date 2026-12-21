@@ -168,9 +168,7 @@ impl SessionsService {
                     .repository
                     .close_counts(business_id, input.id, input.staff_id)
                     .await?;
-                if stored.is_empty() {
-                    return Err(SessionError::SessionNotFound);
-                }
+                input.validate_retry(&stored)?;
                 stored
             }
             Err(error) => return Err(error),
