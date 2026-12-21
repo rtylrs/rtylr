@@ -202,6 +202,11 @@ jobs:
           done
           cargo test --locked -p onion-organization-subscriptions --lib -- --ignored
 
+      - name: Menu clone and translation writes on migrated MySQL
+        env:
+          ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
+        run: cargo test --locked -p onion-hub-menu --lib write_tests -- --ignored
+
       - name: Remove MySQL fixtures
         if: always() && steps.mysql.outcome == 'success'
         run: docker rm -f settlement-mysql
