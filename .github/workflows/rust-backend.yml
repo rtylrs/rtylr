@@ -111,7 +111,7 @@ jobs:
         env:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
         run: |
-          cargo test --locked -p onion-erp-stock-transfers --lib api::list_tests -- --ignored
+          cargo test --locked -p onion-erp-stock-transfers -p onion-erp-stock-takes --lib api::list_tests -- --ignored
           cargo test --locked -p onion-erp-stock-transfers --test paid_stock --test recipe_stock -- --ignored
           cargo test --locked -p onion-pos-sessions --lib -- --include-ignored
           cargo test --locked -p onion-pos-orders --lib register_quotes -- --ignored

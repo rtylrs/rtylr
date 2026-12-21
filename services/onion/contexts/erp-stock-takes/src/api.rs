@@ -313,11 +313,12 @@ async fn list_stock_takes(
     let (stock_takes, has_more) = match service.list_stock_takes(business_id, page, page_size).await
     {
         Ok(result) => result,
-        Err(_) => {
+        Err(error) => {
+            eprintln!("Failed to list stock takes for business {business_id}: {error}");
             return onekit_error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to list stock takes",
-            )
+            );
         }
     };
     let response = ListStockTakesResponse {
@@ -512,3 +513,6 @@ async fn update_stock_take(
         }),
     )
 }
+
+#[cfg(test)]
+mod list_tests;
