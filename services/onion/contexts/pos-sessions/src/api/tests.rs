@@ -1554,4 +1554,120 @@ async fn count_currencies_include_movements_and_sales_past_the_first_page() {
         cash.other_currencies.last().unwrap().expected(),
         CurrencyAmount(3235)
     );
+    let projected = service
+        .count_currencies(1, &drawer_user(&[4], None), 10)
+        .await
+        .unwrap();
+    assert_eq!(projected.base_currency, "USD");
+    assert_eq!(
+        projected.other_currencies,
+        codes.split_whitespace().take(51).collect::<Vec<_>>()
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn blind_count_requires_create_at_the_open_drawer_and_returns_only_currency_precision(
+) -> sqlx::Result<()> {
+    use crate::application::SessionRepository;
+    use onion_platform::feature_access::feature_permission_for_request;
+    use StatusCode as Status;
+
+    let pool = session_pool().await;
+    let repository = SqlxSessionRepository::new_with_base_currency(pool.clone(), Arc::new(Tenant));
+    let service = Arc::new(SessionsService::new(
+        Arc::new(repository.clone()),
+        Arc::new(Tenant),
+    ));
+    sqlx::raw_sql(
+        "INSERT INTO pos_locations (id,owner_id,business_id,name,currency) VALUES (4,7,1,'Till','JPY');
+         INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,opening_cash,status)
+          VALUES (10,7,1,7,4,975,'open'),(11,7,1,8,4,0,'open'),(12,7,2,7,4,60,'open'),
+                 (13,7,1,7,NULL,0,'open'),(14,7,1,7,4,0,'closed');
+         INSERT INTO pos_cash_movements
+           (business_id,branch_id,session_id,employee_id,type,amount,currency,from_place,to_place,to_place_id)
+          VALUES (1,4,10,7,'cash_in',1.235,'KWD','outside','drawer',10),
+                 (1,4,10,7,'cash_in',3,'EUR','outside','drawer',10),
+                 (2,4,10,7,'cash_in',25,'GBP','outside','drawer',10);"
+    ).execute(&pool).await?;
+    let read = |user, id: i64| {
+        get_session_count_currencies(
+            State(service.clone()),
+            Extension(user),
+            Path(id.to_string()),
+        )
+    };
+    let body = |response: Response| async move {
+        assert_eq!(response.status(), Status::OK);
+        let bytes = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap();
+        serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()
+    };
+    let mut cashier = drawer_user(&[4], None);
+    let app = &mut cashier.effective_access.as_mut().unwrap().apps[0];
+    app.permissions.retain(|key| key == "pos:orders:create");
+    app.permission_scopes
+        .retain(|key, _| key == "pos:orders:create");
+    if let Some((app, permission)) = feature_permission_for_request(
+        &axum::http::Method::GET,
+        "/pos/session/v1/sessions/10/count-currencies",
+    ) {
+        assert!(cashier.has_app_permission(app, permission));
+    }
+    assert_eq!(
+        body(read(cashier.clone(), 10).await).await,
+        serde_json::json!({
+            "base_currency": {"currency":"JPY","minor_units":0},
+            "other_currencies": [{"currency":"EUR","minor_units":2},{"currency":"KWD","minor_units":3}]
+        })
+    );
+    let empty = serde_json::json!({
+        "base_currency": {"currency":"USD","minor_units":2},
+        "other_currencies": []
+    });
+    assert_eq!(body(read(drawer_user(&[], None), 13).await).await, empty);
+    assert_eq!(
+        body(
+            read(
+                AuthUser {
+                    business_id: 2,
+                    ..cashier.clone()
+                },
+                12
+            )
+            .await
+        )
+        .await,
+        empty
+    );
+    for id in [11, 12, 14] {
+        assert_eq!(read(cashier.clone(), id).await.status(), Status::NOT_FOUND);
+    }
+    assert_eq!(read(cashier.clone(), 13).await.status(), Status::FORBIDDEN);
+    assert_eq!(
+        read(drawer_user(&[5], Some(&[4])), 10).await.status(),
+        Status::FORBIDDEN
+    );
+    cashier.effective_access.as_mut().unwrap().apps[0]
+        .permissions
+        .clear();
+    assert_eq!(read(cashier.clone(), 10).await.status(), Status::FORBIDDEN);
+    for (owner, admin) in [(true, false), (false, true)] {
+        let mut user = cashier.clone();
+        let access = user.effective_access.as_mut().unwrap();
+        access.is_owner = owner;
+        access.is_admin = admin;
+        assert_eq!(read(user.clone(), 10).await.status(), Status::OK);
+        assert_eq!(read(user, 11).await.status(), Status::NOT_FOUND);
+    }
+    let open = repository.get(1, 10).await.unwrap();
+    sqlx::query("UPDATE pos_sessions SET status='closed' WHERE business_id=1 AND id=10")
+        .execute(&pool)
+        .await?;
+    assert!(matches!(
+        repository.session_cash(&open).await,
+        Err(SessionError::SessionNotFound)
+    ));
+    Ok(())
 }
