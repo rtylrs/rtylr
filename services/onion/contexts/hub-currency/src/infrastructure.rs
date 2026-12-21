@@ -561,3 +561,37 @@ impl SqlxCurrencyRepository {
         Ok(out)
     }
 }
+
+#[cfg(test)]
+pub(crate) mod settings_tests {
+    use super::*;
+    pub async fn fixture() -> MySqlPool {
+        sqlx::mysql::MySqlPoolOptions::new()
+            .max_connections(1)
+            .after_connect(|conn, _| {
+                Box::pin(async move {
+                    sqlx::Executor::execute(
+                        conn,
+                        "CREATE TEMPORARY TABLE fixture LIKE business_currency_settings;
+                         ALTER TABLE fixture RENAME TO business_currency_settings",
+                    )
+                    .await?;
+                    Ok(())
+                })
+            })
+            .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+            .await
+            .unwrap()
+    }
+
+    pub async fn saved_settings(pool: &MySqlPool, business_id: i64) -> (String, i64) {
+        sqlx::query_as(
+            "SELECT CAST(register_rate_gap_percent AS CHAR), updated_by \
+             FROM business_currency_settings WHERE business_id = ?",
+        )
+        .bind(business_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+}

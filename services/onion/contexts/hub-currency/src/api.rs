@@ -492,3 +492,6 @@ async fn list_exchange_rate_changes(
         ),
     }
 }
+
+#[cfg(test)]
+mod settings_tests;
