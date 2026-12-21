@@ -1081,11 +1081,13 @@ impl HubMenuService {
             &events[..]
         };
         let mut valid = Vec::with_capacity(events.len());
+        let mut known_locations = HashSet::new();
         for mut event in events.iter().cloned() {
-            if self
-                .validate_location(business_id, event.location_id)
-                .await
-                .is_err()
+            if known_locations.insert(event.location_id)
+                && self
+                    .validate_location(business_id, event.location_id)
+                    .await
+                    .is_err()
             {
                 return Err(MenuError::event_invalid("invalid location_id"));
             }

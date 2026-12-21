@@ -10,15 +10,29 @@ use voxie_contracts::contracts::hub::notification::v1::types::{
     ListMutesResponse, NotificationLevel, RemoveMuteRequest,
 };
 
+pub struct Route {
+    pub user: i64,
+    pub owner: i64,
+    pub visible: bool,
+    pub email: bool,
+    pub push: bool,
+    pub breakthrough: bool,
+    pub settings: DeliverySettings,
+}
+
 #[async_trait::async_trait]
 pub trait InboxStore: Send + Sync {
     async fn resolve(&self, res: &crate::domain::Resolution<'_>) -> sqlx::Result<Vec<i64>>;
-    async fn create_event(
+    /// How each user should be told about the event. Users outside the business,
+    /// and those who muted the subject or turned every channel off, are left out.
+    async fn routes(
         &self,
         event: &crate::domain::Event,
-        user: i64,
+        users: &[i64],
         push: bool,
-    ) -> sqlx::Result<bool>;
+    ) -> sqlx::Result<Vec<Route>>;
+    async fn create_event(&self, event: &crate::domain::Event, route: &Route)
+        -> sqlx::Result<bool>;
     async fn link(
         &self,
         token: &str,
@@ -103,13 +117,20 @@ impl Inbox {
         let mut seen = std::collections::HashSet::new();
         let mut created = 0;
         let push = !onion_platform::webpush::public_key().is_empty();
-        for user in recipients {
-            if user <= 0 || user == event.actor || !seen.insert(user) {
-                continue;
-            }
+        let recipients: Vec<i64> = recipients
+            .into_iter()
+            .filter(|user| *user > 0 && *user != event.actor && seen.insert(*user))
+            .collect();
+        let routes = self
+            .store
+            .routes(event, &recipients, push)
+            .await
+            .map_err(|e| e.to_string())?;
+        for route in routes {
+            let user = route.user;
             if self
                 .store
-                .create_event(event, user, push)
+                .create_event(event, &route)
                 .await
                 .map_err(|e| e.to_string())?
             {
