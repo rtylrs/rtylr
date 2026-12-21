@@ -30,7 +30,17 @@ use voxie_contracts::contracts::pos::cash::v1::types::{
     CashMovement, CreateRegisterEntryRequest as Input, CreateRegisterEntryResponse,
 };
 
+#[async_trait::async_trait]
+pub trait SafeLocations: Send + Sync {
+    async fn location_belongs_to_business(
+        &self,
+        business: i64,
+        location: i64,
+    ) -> Result<bool, String>;
+}
+
 pub struct Register {
+    pub safe_locations: Arc<dyn SafeLocations>,
     pub files: onion_cdn::file_links::FileLinks,
     pub tenant: Arc<dyn TenantResolver>,
     pub orders: Orders,

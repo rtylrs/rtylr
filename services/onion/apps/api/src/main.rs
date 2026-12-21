@@ -2,6 +2,7 @@ mod auth;
 mod hr;
 mod pos_sessions;
 mod probe;
+mod safe_locations;
 mod sales;
 mod subscriptions;
 
@@ -1038,7 +1039,7 @@ async fn run_server() -> Result<(), String> {
     let location_service = Arc::new(
         LocationsService::new(location_repo, identity_adapter.clone()).with_on_location_created(
             Arc::new(LocationCreatorHook {
-                member_locations: member_location_service,
+                member_locations: member_location_service.clone(),
             }),
         ),
     );
@@ -1219,6 +1220,7 @@ async fn run_server() -> Result<(), String> {
     ));
     let register_router =
         onion_pos_cash_movements::register::router(onion_pos_cash_movements::register::Register {
+            safe_locations: Arc::new(safe_locations::Locations(member_location_service)),
             files: onion_cdn::file_links::FileLinks {
                 base: cdn_base.clone(),
                 secret: cdn_secret.clone(),
