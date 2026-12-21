@@ -107,6 +107,40 @@ impl Store {
         .fetch_one(&self.0)
         .await
     }
+    /// Locks the project new tasks go into, unless it is in the recycle bin.
+    pub(super) async fn lock_open_project(
+        tx: &mut sqlx::MySqlConnection,
+        b: i64,
+        p: i64,
+    ) -> Result<(), Error> {
+        let archived: bool = sqlx::query_scalar(
+            "SELECT archived_at IS NOT NULL FROM flow_projects WHERE business_id=? AND id=? FOR UPDATE",
+        )
+        .bind(b)
+        .bind(p)
+        .fetch_optional(tx)
+        .await?
+        .ok_or(Error::Denied)?;
+        if archived {
+            return Err(Error::Conflict(
+                "This project is in the recycle bin. Restore it to add tasks.",
+            ));
+        }
+        Ok(())
+    }
+    /// The chosen column, or the project's first column for the status.
+    pub(super) async fn pick_status(
+        tx: &mut sqlx::MySqlConnection,
+        b: i64,
+        p: i64,
+        section: Option<i64>,
+        status: &str,
+    ) -> sqlx::Result<Option<(i64, String)>> {
+        sqlx::query_as::<_,(i64,String)>("SELECT id,legacy_status FROM flow_statuses WHERE project_id=? AND business_id=? AND
+            IF(? IS NOT NULL,id=?,legacy_status=? OR bucket=CASE ? WHEN 'todo' THEN 'backlog' WHEN 'in_progress' THEN 'active' WHEN 'in_review' THEN 'active' ELSE ? END)
+            ORDER BY (legacy_status=?) DESC,sort_order,id LIMIT 1")
+            .bind(p).bind(b).bind(section).bind(section).bind(status).bind(status).bind(status).bind(status).fetch_optional(tx).await
+    }
     pub async fn insert_task(
         &self,
         c: Caller,
@@ -117,12 +151,7 @@ impl Store {
         let b = c.business;
         let p = f.project_id;
         let mut tx = self.0.begin().await?;
-        let board=sqlx::query("SELECT owner_id,created_by,archived_at IS NOT NULL FROM flow_projects WHERE business_id=? AND id=? FOR UPDATE").bind(b).bind(p).fetch_optional(&mut *tx).await?.ok_or(Error::Denied)?;
-        if board.try_get::<bool, _>(2)? {
-            return Err(Error::Conflict(
-                "This project is in the recycle bin. Restore it to add tasks.",
-            ));
-        }
+        Self::lock_open_project(&mut tx, b, p).await?;
         if !Self::valid_labels(&mut tx, b, &f.labels.iter().copied().collect()).await? {
             return Err(Error::Invalid("One or more labels were not found".into()));
         }
@@ -149,10 +178,7 @@ impl Store {
             (None, None)
         };
         Self::grant_assignment(&mut tx, c, p, f.assignee_id).await?;
-        let status=sqlx::query_as::<_,(i64,String)>("SELECT id,legacy_status FROM flow_statuses WHERE project_id=? AND business_id=? AND
-            IF(? IS NOT NULL,id=?,legacy_status=? OR bucket=CASE ? WHEN 'todo' THEN 'backlog' WHEN 'in_progress' THEN 'active' WHEN 'in_review' THEN 'active' ELSE ? END)
-            ORDER BY (legacy_status=?) DESC,sort_order,id LIMIT 1")
-            .bind(p).bind(b).bind(f.section_id).bind(f.section_id).bind(&f.status).bind(&f.status).bind(&f.status).bind(&f.status).fetch_optional(&mut *tx).await?;
+        let status = Self::pick_status(&mut tx, b, p, f.section_id, &f.status).await?;
         if f.section_id.is_some() && status.is_none() {
             return Err(Error::Invalid(
                 "Column must belong to the selected project".into(),
@@ -170,7 +196,7 @@ impl Store {
         let id=sqlx::query("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,parent_task_id,title,description,priority,assignee_id,reporter_id,due_date,start_date,estimated_hours,labels,section_id,status_id,status,effort_minutes,completed_at,task_type,epic_id,epic_color)
           VALUES(?,?,?,?,?,?,NULLIF(?,''),?,?,?,?,?,?,?,?,?,?,?,IF(?='done',NOW(),NULL),?,?,NULLIF(?,''))")
           .bind(p).bind(w).bind(c.user).bind(b).bind(parent).bind(&f.title).bind(&f.description).bind(&f.priority).bind(f.assignee_id).bind(c.user).bind(due).bind(start).bind(f.estimated_hours.map(|v|format!("{v:.2}"))).bind(Json(&f.labels)).bind(column).bind(column).bind(legacy).bind(f.effort_minutes.filter(|v|*v>0)).bind(legacy).bind(&f.task_type).bind(epic).bind(&f.epic_color).execute(&mut *tx).await?.last_insert_id() as i64;
-        Self::persist_values(&mut tx, b, p, id, writes).await?;
+        Self::persist_values(&mut tx, b, p, &[id], writes).await?;
         tx.commit().await?;
         if let Err(e)=sqlx::query("INSERT INTO flow_task_activity(task_id,user_id,action,old_value,new_value) VALUES(?,?,'created_task','',?)").bind(id).bind(c.user).bind(&f.title).execute(&self.0).await{eprintln!("Flow task creation history failed: {e}")}
         Ok(id)
