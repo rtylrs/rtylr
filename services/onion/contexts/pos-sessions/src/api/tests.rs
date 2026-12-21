@@ -814,8 +814,9 @@ async fn legacy_history_is_repaired_only_on_authorized_replay() {
            VALUES (11,7,1,7,4,'closed','2024-02-03 04:05:06');
          INSERT INTO pos_session_close_counts (business_id,session_id,currency,expected,counted,difference)
            VALUES (1,11,'EUR',9,8,-1),(1,11,'KWD',1.235,NULL,NULL);
-         INSERT INTO pos_audit_log (business_id,branch_id,session_id,employee_id,action,entity_type,history_key)
-           VALUES (1,4,11,7,'session.close.counted','session','session.close.counted:11:EUR');"
+         INSERT INTO pos_audit_log (business_id,branch_id,session_id,employee_id,recorded_by_user_id,
+                                    action,entity_type,entity_id,history_key,created_at)
+           VALUES (1,4,11,7,7,'session.close.counted','session',11,'session.close.counted:11:EUR','2024-02-03 04:05:07');"
     ).execute(&pool).await.unwrap();
     use onion_platform::authorization::{EffectiveAccess, EffectiveAppAccess};
     let service = Arc::new(service);
@@ -901,6 +902,74 @@ async fn legacy_history_is_repaired_only_on_authorized_replay() {
     .await
     .unwrap();
     assert_eq!(existing, 1);
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn legacy_replay_checks_event_identity_and_currency_state_without_rewriting_history(
+) -> sqlx::Result<()> {
+    let pool = session_pool().await;
+    let service = SessionsService::new(
+        Arc::new(SqlxSessionRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    );
+    sqlx::raw_sql(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,status,closed_at)
+         WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<6)
+         SELECT n,7,1,7,4,'closed','2024-02-03 04:05:06' FROM seq;
+         INSERT INTO pos_session_close_counts (business_id,session_id,currency,expected,counted,difference)
+         SELECT business_id,id,'EUR',9,8,-1 FROM pos_sessions WHERE business_id=1;
+         INSERT INTO pos_audit_log (business_id,branch_id,session_id,employee_id,recorded_by_user_id,
+                                    action,entity_type,entity_id,history_key,after_state,created_at)
+         SELECT 1,IF(id=3,5,4),id,7,IF(id=4,NULL,7),'session.close.counted','session',id,
+                CONCAT('session.close.counted:',id,':EUR'),
+                IF(id=4,NULL,JSON_OBJECT('currency','EUR','expected','9.00','counted',IF(id=2,'7.00','8.00'),'difference','-1.00')),
+                IF(id=5,'2024-02-03 04:05:05','2024-02-03 04:05:07')
+         FROM pos_sessions WHERE business_id=1 AND id<6;
+         INSERT INTO pos_audit_log (business_id,branch_id,session_id,employee_id,recorded_by_user_id,
+                                    action,entity_type,entity_id,history_key,after_state)
+         VALUES (2,4,6,7,7,'session.close.counted','session',6,'session.close.counted:6:EUR',JSON_OBJECT('expected','55.00'));"
+    ).execute(&pool).await?;
+    for id in 1..=6 {
+        let result = service
+            .close(CloseSessionInput {
+                id,
+                business_id: 1,
+                owner_id: 7,
+                staff_id: 7,
+                closing_float: 8.0,
+                ..Default::default()
+            })
+            .await;
+        if matches!(id, 1 | 6) {
+            assert!(result.is_ok(), "session {id}: {result:?}");
+        } else {
+            assert!(
+                matches!(result, Err(SessionError::Other(_))),
+                "session {id}: {result:?}"
+            );
+        }
+    }
+    let preserved: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND
+            ((session_id=1 AND created_at='2024-02-03 04:05:07')
+          OR (session_id=2 AND after_state->>'$.counted'='7.00')
+          OR (session_id=3 AND branch_id=5)
+          OR (session_id=4 AND recorded_by_user_id IS NULL AND after_state IS NULL)
+          OR (session_id=5 AND created_at='2024-02-03 04:05:05')
+          OR (session_id=6 AND after_state->>'$.expected'='9.00'))",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(preserved, 6);
+    let other: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=2 AND session_id=6
+         AND after_state=JSON_OBJECT('expected','55.00')",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(other, 1);
+    Ok(())
 }
 
 #[tokio::test]

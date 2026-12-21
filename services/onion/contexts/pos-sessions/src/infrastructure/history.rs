@@ -102,9 +102,6 @@ async fn deliver(
     let event = SessionHistoryEvent::close_count(business, branch, session, actor, &count);
     let legacy: bool = row.try_get(8).map_err(|e| e.to_string())?;
     insert_history_event(&mut tx, &event, occurred).await?;
-    if legacy {
-        return tx.commit().await.map_err(|e| e.to_string());
-    }
     // An older writer may have timestamped the event at delivery instead of close.
     let recorded: NaiveDateTime = sqlx::query_scalar(
         "SELECT CAST(created_at AS DATETIME) FROM pos_audit_log
@@ -112,7 +109,8 @@ async fn deliver(
            AND branch_id=? AND employee_id=? AND recorded_by_user_id=?
            AND created_at BETWEEN ? AND NOW()
            AND action=CAST(? AS BINARY) AND entity_type=CAST(? AS BINARY)
-           AND entity_id=? AND after_state=CAST(? AS JSON) FOR UPDATE",
+           AND entity_id=? AND (after_state=CAST(? AS JSON) OR (? AND after_state IS NULL))
+         FOR UPDATE",
     )
     .bind(business)
     .bind(session)
@@ -125,10 +123,15 @@ async fn deliver(
     .bind(&event.entity_type)
     .bind(session)
     .bind(event.after.to_json())
+    .bind(legacy)
     .fetch_optional(&mut *tx)
     .await
     .map_err(|e| e.to_string())?
-    .ok_or("stored history does not match the close count")?;
+    .ok_or("history conflict: incomplete or mismatched close event")?;
+
+    if legacy {
+        return tx.commit().await.map_err(|e| e.to_string());
+    }
 
     let result = sqlx::query(
         "UPDATE pos_session_close_counts SET history_due_at=NULL
