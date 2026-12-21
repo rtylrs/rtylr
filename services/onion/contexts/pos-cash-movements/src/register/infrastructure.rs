@@ -19,7 +19,7 @@ pub(super) async fn list(
     b: i64,
     session: i64,
     scope: MovementScope,
-) -> Result<Vec<CashMovement>, Failure> {
+) -> sqlx::Result<Vec<CashMovement>> {
     let mut sql = format!("{SELECT} AND session_id=?");
     let ids = match scope {
         MovementScope::Business => Vec::new(),
@@ -89,9 +89,9 @@ pub(super) async fn existing(
 }
 fn movement(r: sqlx::mysql::MySqlRow) -> Result<CashMovement, Failure> {
     let branch = r.try_get("branch_id")?;
-    movement_at(r, branch)
+    movement_at(r, branch).map_err(Failure::from)
 }
-fn movement_at(r: sqlx::mysql::MySqlRow, branch_id: i64) -> Result<CashMovement, Failure> {
+fn movement_at(r: sqlx::mysql::MySqlRow, branch_id: i64) -> sqlx::Result<CashMovement> {
     let code: String = r.try_get("currency")?;
     let base: String = r.try_get("base_currency")?;
     let amount = |key: &str| {
@@ -99,7 +99,10 @@ fn movement_at(r: sqlx::mysql::MySqlRow, branch_id: i64) -> Result<CashMovement,
             .map(|s| {
                 CurrencyAmount::parse(&s)
                     .map(|a| a.float64())
-                    .map_err(|_| Failure::Storage)
+                    .map_err(|error| sqlx::Error::ColumnDecode {
+                        index: key.to_owned(),
+                        source: Box::new(error),
+                    })
             })
             .transpose()
     };
@@ -120,7 +123,10 @@ fn movement_at(r: sqlx::mysql::MySqlRow, branch_id: i64) -> Result<CashMovement,
         swap_key: r.try_get("swap_key")?,
         r#type: r.try_get("type")?,
         customer_id: r.try_get("customer_id")?,
-        amount: amount("amt")?.ok_or(Failure::Storage)?,
+        amount: amount("amt")?.ok_or_else(|| sqlx::Error::ColumnDecode {
+            index: "amt".into(),
+            source: "missing movement amount".into(),
+        })?,
         minor_units: minor_units(&code),
         currency: code,
         exchange_rate: rate("rate")?,

@@ -67,6 +67,29 @@ pub(super) async fn safe(
         &ListSafeBalancesResponse { balances },
     ))
 }
+// Database messages and decode sources can include customer values.
+pub(super) fn movement_error_detail(error: &sqlx::Error) -> String {
+    use sqlx::Error;
+    match error {
+        Error::Database(db) => {
+            let number = db
+                .try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
+                .map(|e| e.number());
+            format!("database code={:?} number={number:?}", db.code())
+        }
+        Error::ColumnDecode { index, .. } => format!("cannot decode column {index}"),
+        Error::ColumnNotFound(_)
+        | Error::PoolClosed
+        | Error::PoolTimedOut
+        | Error::WorkerCrashed => error.to_string(),
+        Error::Io(io) => format!("I/O error: {}", io.kind()),
+        Error::Tls(_) => "TLS failure".into(),
+        Error::Protocol(_) => "protocol failure".into(),
+        Error::Decode(_) => "decode failure".into(),
+        _ => "unexpected database failure".into(),
+    }
+}
+
 pub(super) async fn movements(
     State(s): State<Arc<Register>>,
     Extension(u): Extension<AuthUser>,
@@ -81,7 +104,10 @@ pub(super) async fn movements(
     let mut movements = infrastructure::list(&s.ledger.0, b, session, scope)
         .await
         .map_err(|error| {
-            eprintln!("list cash movements business={b} session={session}: {error:?}");
+            eprintln!(
+                "list cash movements business={b} session={session}: {}",
+                movement_error_detail(&error)
+            );
             ApiError::internal("Failed to list cash movements").into_response()
         })?;
     for movement in &mut movements {
