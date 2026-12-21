@@ -1,5 +1,6 @@
 mod auth;
 mod hr;
+mod pos_sessions;
 mod probe;
 mod sales;
 mod subscriptions;
@@ -511,8 +512,9 @@ async fn run_server() -> Result<(), String> {
     ));
     let hub_business_router = onion_hub_business::api::router(hub_business_service.clone());
     let hub_business_public_router = onion_hub_business::api::public_router(hub_business_service);
+    let currencies = Arc::new(SqlxCurrencyRepository::new(state.database.pool().clone()));
     let hub_currency_service = Arc::new(HubCurrencyService::new(
-        Arc::new(SqlxCurrencyRepository::new(state.database.pool().clone())),
+        currencies.clone(),
         identity_adapter.clone(),
     ));
     let hub_currency_router = onion_hub_currency::api::router(hub_currency_service);
@@ -1021,21 +1023,11 @@ async fn run_server() -> Result<(), String> {
             ))),
         ),
     ));
-    let pos_sessions_router = onion_pos_sessions::api::router(Arc::new(
-        onion_pos_sessions::application::SessionsService::new(
-            Arc::new(
-                onion_pos_sessions::infrastructure::SqlxSessionRepository::new(
-                    state.database.pool().clone(),
-                ),
-            ),
-            identity_adapter.clone(),
-        )
-        .with_history(Arc::new(
-            onion_pos_sessions::infrastructure::SqlxSessionHistoryRecorder::new(
-                state.database.pool().clone(),
-            ),
-        )),
-    ));
+    let pos_sessions_router = onion_pos_sessions::api::router(Arc::new(pos_sessions::service(
+        state.database.pool().clone(),
+        identity_adapter.clone(),
+        currencies,
+    )));
     let pos_access_router = onion_pos_access::api::router(member_location_service.clone());
     let roster = onion_pos_users::application::Roster {
         access: member_location_service.clone(),
