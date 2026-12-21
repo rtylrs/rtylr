@@ -1085,6 +1085,51 @@ async fn history_failure_keeps_the_close_and_worker_retries_original_counts() {
 
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn legacy_repair_rechecks_the_authorized_location_under_lock() -> sqlx::Result<()> {
+    use crate::application::SessionRepository;
+
+    let pool = session_pool().await;
+    let repository = SqlxSessionRepository::new(pool.clone());
+    sqlx::raw_sql(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,status,closed_at)
+           VALUES (10,7,1,7,4,'closed',NOW()), (11,7,1,7,NULL,'closed',NOW());
+         INSERT INTO pos_session_close_counts (business_id,session_id,currency,expected,counted,difference)
+           VALUES (1,10,'EUR',9,8,-1),(1,11,'EUR',9,8,-1);"
+    ).execute(&pool).await?;
+    for id in [10, 11] {
+        let authorized = repository.get(1, id).await.unwrap();
+        assert_eq!(repository.close_counts(&authorized).await.unwrap().len(), 1);
+        sqlx::query("UPDATE pos_sessions SET location_id=5 WHERE business_id=1 AND id=?")
+            .bind(id)
+            .execute(&pool)
+            .await?;
+        let delivery = repository.deliver_history(&authorized, true).await;
+        let branches =
+            || async {
+                sqlx::query_scalar::<_, i64>(
+                "SELECT branch_id FROM pos_audit_log WHERE business_id=1 AND session_id=? LIMIT 2"
+            ).bind(id).fetch_all(&pool).await.unwrap()
+            };
+        assert!(branches().await.is_empty());
+        assert!(delivery.is_err());
+        sqlx::query("UPDATE pos_sessions SET location_id=? WHERE business_id=1 AND id=?")
+            .bind(authorized.location_id)
+            .bind(id)
+            .execute(&pool)
+            .await?;
+        for _ in 0..2 {
+            repository.deliver_history(&authorized, true).await.unwrap();
+        }
+        assert_eq!(
+            branches().await,
+            authorized.location_id.into_iter().collect::<Vec<_>>()
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
 async fn legacy_history_is_repaired_only_on_authorized_replay() {
     let pool = session_pool().await;
     let service = SessionsService::new(
