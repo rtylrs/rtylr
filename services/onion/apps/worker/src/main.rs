@@ -44,6 +44,7 @@ enum Job {
     CaretBuddy,
     WebhookDeliver,
     WebhookNotifyDead,
+    SessionHistoryRepair,
     JournalReplay,
     SubscriptionsExpireTrials,
     SubscriptionsReconcile,
@@ -55,7 +56,7 @@ enum Job {
 }
 
 impl Job {
-    const ALL: [Self; 23] = [
+    const ALL: [Self; 24] = [
         Self::Overdue,
         Self::Recurring,
         Self::Automations,
@@ -71,6 +72,7 @@ impl Job {
         Self::CaretBuddy,
         Self::WebhookDeliver,
         Self::WebhookNotifyDead,
+        Self::SessionHistoryRepair,
         Self::JournalReplay,
         Self::SubscriptionsExpireTrials,
         Self::SubscriptionsReconcile,
@@ -98,6 +100,7 @@ impl Job {
             Self::CaretBuddy => BUDDY_SCHEDULE_JOB_NAME,
             Self::WebhookDeliver => onion_webhooks::DELIVER_JOB_NAME,
             Self::WebhookNotifyDead => onion_webhooks::NOTIFY_DEAD_JOB_NAME,
+            Self::SessionHistoryRepair => "pos.sessions.repair_history",
             Self::JournalReplay => "finance.journal.replay_held_register_facts",
             Self::SubscriptionsExpireTrials => "subscriptions.expire_trials",
             Self::SubscriptionsReconcile => "subscriptions.reconcile",
@@ -137,6 +140,7 @@ impl Job {
                 onion_webhooks::NOTIFY_DEAD_SCHEDULE_ENV,
                 onion_webhooks::NOTIFY_DEAD_DEFAULT_SCHEDULE,
             ),
+            Self::SessionHistoryRepair => ("POS_SESSION_HISTORY_REPAIR_SCHEDULE", "* * * * *"),
             Self::JournalReplay => ("JOURNAL_REPLAY_HELD_SCHEDULE", "*/10 * * * *"),
             Self::SubscriptionsExpireTrials => {
                 ("SUBSCRIPTIONS_EXPIRE_TRIALS_SCHEDULE", "0 2 * * *")
@@ -336,6 +340,9 @@ impl Worker {
                 Job::CaretBuddy => run_buddy_schedule(pool).await.map(|_| ()),
                 Job::WebhookDeliver => onion_webhooks::sender::process_due(pool).await,
                 Job::WebhookNotifyDead => onion_webhooks::notifier::notify_failing(pool).await,
+                Job::SessionHistoryRepair => {
+                    onion_pos_sessions::infrastructure::repair_due_history(&mut conn).await
+                }
                 Job::JournalReplay => self.replay_register_facts().await,
                 Job::InstantMail => {
                     onion_notifications::application::email::instant(
