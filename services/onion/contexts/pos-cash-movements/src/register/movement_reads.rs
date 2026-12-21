@@ -1,4 +1,5 @@
 use super::*;
+use onion_platform::auth::PosLocationScope;
 use onion_platform::authorization::{EffectiveAccess, EffectiveAppAccess, Scope, APP_POS};
 use sqlx::mysql::MySqlPoolOptions;
 
@@ -116,7 +117,7 @@ fn unrelated_or_revoked_grants_do_not_allow_movement_reads() {
 async fn movement_read_preserves_pool_failure() {
     let pool = MySqlPoolOptions::new().connect_lazy_with(Default::default());
     pool.close().await;
-    let error = infrastructure::list(&pool, 1, 10, application::MovementScope::Business)
+    let error = infrastructure::list(&pool, 1, 10, PosLocationScope::BusinessWide)
         .await
         .unwrap_err();
     assert!(matches!(error, sqlx::Error::PoolClosed));
