@@ -183,7 +183,7 @@ jobs:
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/schema/flow/v25_github_deployments.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/workspaces/internal/outbox/sql/migration_20261117_flow_outbox.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/hr/sql/schema/hr_time/schema.sql
-          cargo test --locked -p onion-flow-workspaces --lib -- --include-ignored --test-threads=1
+          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-flow-workspaces --lib -- --include-ignored --test-threads=1
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE recurring'
           docker exec -i settlement-mysql mysql -uroot -pfixture recurring < internal/modules/finance/sql/schema/finance/schema.sql
           cargo test --locked -p onion-finance-recurring --lib -- --include-ignored

@@ -3,11 +3,6 @@ use crate::{
     infrastructure::Store,
     wire::*,
 };
-/// The disposable schema these tests write to.
-async fn database() -> sqlx::Result<sqlx::MySqlPool> {
-    let url = std::env::var("ONION_TEST_DATABASE_URL").expect("ONION_TEST_DATABASE_URL");
-    sqlx::MySqlPool::connect(&url).await
-}
 #[tokio::test]
 #[ignore = "isolated Flow schema"]
 async fn project_purge_requires_archived_owned_board() -> sqlx::Result<()> {
@@ -15,7 +10,7 @@ async fn project_purge_requires_archived_owned_board() -> sqlx::Result<()> {
     use voxie_contracts::contracts::flow::project::v2::types::{
         CreateProjectRequest, UpdateProjectBody,
     };
-    let s = Store(database().await?);
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);
     let c = Caller {
         user: 21,
         business: 127,
@@ -216,7 +211,7 @@ async fn project_purge_requires_archived_owned_board() -> sqlx::Result<()> {
 #[tokio::test]
 #[ignore = "isolated Flow schema"]
 async fn dashboard_keeps_counts_separate_from_assigned_work() -> sqlx::Result<()> {
-    let s = Store(database().await?);
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);
     sqlx::query("INSERT INTO flow_tasks(business_id,workspace_id,project_id,owner_id,reporter_id,assignee_id,title,status,due_date,completed_at) VALUES
     (97,701,0,4,4,4,'Assigned','todo','2020-01-02',NULL),
     (97,701,0,4,4,5,'Other','todo',NULL,NULL),
@@ -259,7 +254,11 @@ async fn custom_fields_preserve_retained_values_and_clear_removed_options() {
         fields::{normalize, Error, Field, FieldOption},
         Caller,
     };
-    let s = Store(database().await.unwrap());
+    let s = Store(
+        sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest")
+            .await
+            .unwrap(),
+    );
     let c = Caller {
         business: 95,
         user: 22,
@@ -363,7 +362,7 @@ async fn custom_fields_preserve_retained_values_and_clear_removed_options() {
 async fn milestones_scope_dates_and_archived_tasks() -> sqlx::Result<()> {
     use crate::domain::Caller;
     use voxie_contracts::contracts::flow::milestone::v2::types::Milestone;
-    let s = Store(database().await?);
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);
     let c = Caller {
         business: 93,
         user: 18,
@@ -441,7 +440,11 @@ async fn project_statuses_keep_existing_boards_and_validate_reorders() {
         },
         status::StatusTemplateItem as Item,
     };
-    let s = Store(database().await.unwrap());
+    let s = Store(
+        sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest")
+            .await
+            .unwrap(),
+    );
     let caller = Caller {
         user: 8,
         business: 81,
@@ -807,7 +810,7 @@ async fn project_statuses_keep_existing_boards_and_validate_reorders() {
 #[ignore = "isolated Flow schema"]
 async fn saved_views_filter_private_rows_and_scope_replacements() -> sqlx::Result<()> {
     use voxie_contracts::contracts::flow::view::v2::types::View;
-    let s = Store(database().await?);
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);
     let w = s.personal(63, 17).await?;
     let page = Page::new(1, 50);
     let private = View {
@@ -850,7 +853,11 @@ async fn saved_views_filter_private_rows_and_scope_replacements() -> sqlx::Resul
 async fn work_type_hierarchy_and_archival() {
     use crate::domain::TypeError;
     use voxie_contracts::contracts::flow::time::v2::types::WorkType;
-    let s = Store(database().await.unwrap());
+    let s = Store(
+        sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest")
+            .await
+            .unwrap(),
+    );
     let node = |name: &str, parent_id| WorkType {
         name: name.into(),
         parent_id,
@@ -881,7 +888,7 @@ async fn work_type_hierarchy_and_archival() {
 #[tokio::test]
 #[ignore = "isolated Flow schema"]
 async fn directory_permission_and_leave_override_work_mode() -> sqlx::Result<()> {
-    let s = Store(database().await?);
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);
     sqlx::raw_sql(r#"CREATE TABLE hr_employees(id BIGINT,business_id BIGINT,user_id BIGINT,first_name VARCHAR(24),last_name VARCHAR(24),status VARCHAR(24),created_at DATETIME,location_id BIGINT);
         INSERT INTO hr_employees VALUES(1,41,7,'Alex','A','active','2024-01-01',NULL),(2,41,8,'Sam','B','probation','2024-01-02',NULL),(3,42,9,'Other','C','active','2024-01-03',NULL);
         CREATE TABLE hr_roles(id BIGINT,business_id BIGINT,permissions JSON);
@@ -1182,7 +1189,7 @@ async fn work_days(s: &Store) -> sqlx::Result<()> {
 #[ignore = "isolated Flow schema"]
 async fn labels_enforce_task_roles_and_allow_retaining_deleted_labels() -> sqlx::Result<()> {
     use crate::domain::LabelChange::*;
-    let s = Store(database().await?);
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);
     let w = s.personal(21, 27).await?;
     assert_eq!(s.personal(21, 27).await?, w);
     let legacy = s.create_label(21, w, "Legacy".into(), "red".into()).await?;
@@ -1224,7 +1231,7 @@ async fn labels_enforce_task_roles_and_allow_retaining_deleted_labels() -> sqlx:
 #[tokio::test]
 #[ignore = "isolated Flow schema"]
 async fn workspace_membership_and_default_are_tenant_scoped() -> sqlx::Result<()> {
-    let s = Store(database().await?);
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);
     let input = |name: &str| CreateWorkspaceRequest {
         name: name.into(),
         description: "Example".into(),
@@ -1264,7 +1271,7 @@ async fn cycles_plan_move_complete_capacity_and_delete() -> sqlx::Result<()> {
         cycles::{self, Decision, Error as CycleError},
         Caller,
     };
-    let s = Store(database().await?);
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);
     let caller = Caller {
         business: 144,
         user: 41,
@@ -1655,7 +1662,7 @@ async fn cycles_plan_move_complete_capacity_and_delete() -> sqlx::Result<()> {
 #[ignore = "isolated Flow schema"]
 async fn github_installations_repositories_links_and_pull_requests() -> sqlx::Result<()> {
     use crate::domain::github::Error as GitHubError;
-    let s = Store(database().await?);
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);
     let pid = sqlx::query(
         "INSERT INTO flow_projects(workspace_id,business_id,owner_id,created_by,name) VALUES(0,147,41,41,'GitHub Board')",
     )
@@ -1844,7 +1851,7 @@ async fn github_webhook_persists_delivery_effects_and_releases() -> sqlx::Result
         WebhookEffect,
     };
     use chrono::{Duration, NaiveDate};
-    let s = Store(database().await?);
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);
     let business = 982001i64;
     let other_business = 982002i64;
     let installation_id = 98200101i64;
@@ -2304,7 +2311,8 @@ async fn batched_readers_and_contacts_match_identity_for_each_person() {
     use crate::{application::Workspaces, domain::Caller};
     use onion_identity::{application::IdentityService, infrastructure::IdentityRepository};
     use std::{collections::HashSet, sync::Arc, time::Duration};
-    let db = database().await.unwrap();
+    let url = std::env::var("ONION_TEST_DATABASE_URL").expect("ONION_TEST_DATABASE_URL");
+    let db = sqlx::MySqlPool::connect(&url).await.unwrap();
     let identity = Arc::new(IdentityService::new(
         IdentityRepository::new(db.clone()),
         "test",
