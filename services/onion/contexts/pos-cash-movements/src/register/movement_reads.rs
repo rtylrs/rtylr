@@ -111,3 +111,25 @@ fn unrelated_or_revoked_grants_do_not_allow_movement_reads() {
         .remove("pos:cash:view");
     assert!(application::movement_scope(&user).is_none());
 }
+
+#[tokio::test]
+async fn movement_read_preserves_pool_failure() {
+    let pool = MySqlPoolOptions::new().connect_lazy_with(Default::default());
+    pool.close().await;
+    let error = infrastructure::list(&pool, 1, 10, application::MovementScope::Business)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, sqlx::Error::PoolClosed));
+    assert!(api::movement_error_detail(&error).contains("closed pool"));
+}
+
+#[test]
+fn movement_decode_log_identifies_column_without_private_value() {
+    let error = sqlx::Error::ColumnDecode {
+        index: "attachment_url".into(),
+        source: "private-receipt-value".into(),
+    };
+    let detail = api::movement_error_detail(&error);
+    assert!(detail.contains("attachment_url"));
+    assert!(!detail.contains("private-receipt-value"));
+}
