@@ -447,3 +447,6 @@ fn infer_product_platform(candidate: &str) -> Option<&'static str> {
         None
     }
 }
+
+#[cfg(test)]
+mod pos_location_tests;
