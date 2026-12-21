@@ -25,9 +25,11 @@ fn other(error: impl std::fmt::Display) -> AttendanceError {
 
 const RECORD_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), CAST(employee_id AS SIGNED), CAST(location_id AS SIGNED), \
-    CAST(date AS CHAR), clock_in_at, clock_out_at, CAST(duration_minutes AS SIGNED), \
+    CAST(date AS CHAR), CAST(clock_in_at AS DATETIME), CAST(clock_out_at AS DATETIME), \
+    CAST(duration_minutes AS SIGNED), \
     clock_in_method, CAST(clock_in_lat AS DOUBLE), CAST(clock_in_lng AS DOUBLE), \
-    CAST(is_late AS SIGNED), CAST(late_minutes AS SIGNED), status, created_at, updated_at";
+    CAST(is_late AS SIGNED), CAST(late_minutes AS SIGNED), status, \
+    CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 fn attendance_from_row(row: &MySqlRow) -> Result<AttendanceRecord, AttendanceError> {
     let clock_in_lat = row

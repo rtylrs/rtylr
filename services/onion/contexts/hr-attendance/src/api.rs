@@ -343,11 +343,12 @@ pub(super) async fn get_attendance_legacy(
         .await
     {
         Ok(value) => value,
-        Err(_) => {
+        Err(error) => {
+            eprintln!("Failed to get attendance for business {business_id}: {error:?}");
             return onekit_error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to get attendance",
-            )
+            );
         }
     };
     json_response(
@@ -413,11 +414,12 @@ pub(super) async fn list_attendance(
         .await
     {
         Ok(value) => value,
-        Err(_) => {
+        Err(error) => {
+            eprintln!("Failed to get attendance for business {business_id}: {error:?}");
             return onekit_error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "Failed to get attendance",
-            )
+            );
         }
     };
     json_response(
