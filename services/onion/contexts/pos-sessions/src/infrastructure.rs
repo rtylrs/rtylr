@@ -665,72 +665,86 @@ impl SqlxSessionRepository {
         session_id: i64,
         cash: &mut SessionCash,
     ) -> Result<(), SessionError> {
-        let rows = sqlx::query(
-            "SELECT UPPER(TRIM(currency)), \
-                    CAST(COALESCE(SUM(CASE WHEN from_place = 'drawer' AND from_place_id = ? \
-                        AND to_place = 'safe' THEN amount ELSE 0 END), 0) AS CHAR), \
-                    CAST(COALESCE(SUM(CASE WHEN to_place = 'drawer' AND to_place_id = ? \
-                        AND from_place <> 'exchange' THEN amount ELSE 0 END), 0) AS CHAR), \
-                    CAST(COALESCE(SUM(CASE WHEN from_place = 'drawer' AND from_place_id = ? \
-                        AND to_place NOT IN ('safe', 'exchange') THEN amount ELSE 0 END), 0) AS CHAR), \
-                    CAST(COALESCE(SUM(CASE WHEN from_place = 'exchange' AND to_place = 'drawer' \
-                        AND to_place_id = ? THEN amount ELSE 0 END), 0) AS CHAR), \
-                    CAST(COALESCE(SUM(CASE WHEN from_place = 'drawer' AND from_place_id = ? \
-                        AND to_place = 'exchange' THEN amount ELSE 0 END), 0) AS CHAR) \
-             FROM pos_cash_movements \
-             WHERE business_id = ? AND session_id = ? \
-             GROUP BY UPPER(TRIM(currency)) \
-             ORDER BY UPPER(TRIM(currency)) \
-             LIMIT 50",
-        )
-        .bind(session_id)
-        .bind(session_id)
-        .bind(session_id)
-        .bind(session_id)
-        .bind(session_id)
-        .bind(business_id)
-        .bind(session_id)
-        .fetch_all(&mut *connection)
-        .await
-        .map_err(|error| SessionError::Other(error.to_string()))?;
-        for row in rows {
-            let code = row
-                .try_get::<Option<String>, _>(0)
-                .map_err(|error| SessionError::Other(error.to_string()))?
-                .unwrap_or_default();
-            let drops = parse_currency_amount(
-                row.try_get::<Option<String>, _>(1)
-                    .map_err(|error| SessionError::Other(error.to_string()))?,
-            )?;
-            let ins = parse_currency_amount(
-                row.try_get::<Option<String>, _>(2)
-                    .map_err(|error| SessionError::Other(error.to_string()))?,
-            )?;
-            let outs = parse_currency_amount(
-                row.try_get::<Option<String>, _>(3)
-                    .map_err(|error| SessionError::Other(error.to_string()))?,
-            )?;
-            let swaps_in = parse_currency_amount(
-                row.try_get::<Option<String>, _>(4)
-                    .map_err(|error| SessionError::Other(error.to_string()))?,
-            )?;
-            let swaps_out = parse_currency_amount(
-                row.try_get::<Option<String>, _>(5)
-                    .map_err(|error| SessionError::Other(error.to_string()))?,
-            )?;
-            if code == cash.currency {
-                cash.drops = drops.to_cents();
-                cash.paid_ins = ins.to_cents();
-                cash.paid_outs = outs.to_cents();
-                cash.swaps_in = swaps_in.to_cents();
-                cash.swaps_out = swaps_out.to_cents();
-                continue;
+        let mut after: Option<String> = None;
+        loop {
+            let rows = sqlx::query(
+                "SELECT UPPER(TRIM(currency)), \
+                        CAST(COALESCE(SUM(CASE WHEN from_place = 'drawer' AND from_place_id = ? \
+                            AND to_place = 'safe' THEN amount ELSE 0 END), 0) AS CHAR), \
+                        CAST(COALESCE(SUM(CASE WHEN to_place = 'drawer' AND to_place_id = ? \
+                            AND from_place <> 'exchange' THEN amount ELSE 0 END), 0) AS CHAR), \
+                        CAST(COALESCE(SUM(CASE WHEN from_place = 'drawer' AND from_place_id = ? \
+                            AND to_place NOT IN ('safe', 'exchange') THEN amount ELSE 0 END), 0) AS CHAR), \
+                        CAST(COALESCE(SUM(CASE WHEN from_place = 'exchange' AND to_place = 'drawer' \
+                            AND to_place_id = ? THEN amount ELSE 0 END), 0) AS CHAR), \
+                        CAST(COALESCE(SUM(CASE WHEN from_place = 'drawer' AND from_place_id = ? \
+                            AND to_place = 'exchange' THEN amount ELSE 0 END), 0) AS CHAR) \
+                 FROM pos_cash_movements \
+                 WHERE business_id = ? AND session_id = ? \
+                   AND (? IS NULL OR UPPER(TRIM(currency)) > ?) \
+                 GROUP BY UPPER(TRIM(currency)) \
+                 ORDER BY UPPER(TRIM(currency)) \
+                 LIMIT ?",
+            )
+            .bind(session_id)
+            .bind(session_id)
+            .bind(session_id)
+            .bind(session_id)
+            .bind(session_id)
+            .bind(business_id)
+            .bind(session_id)
+            .bind(after.as_deref())
+            .bind(after.as_deref())
+            .bind(CURRENCY_PAGE_SIZE as i64)
+            .fetch_all(&mut *connection)
+            .await
+            .map_err(|error| SessionError::Other(error.to_string()))?;
+            let full_page = rows.len() == CURRENCY_PAGE_SIZE;
+            for row in rows {
+                let code = row
+                    .try_get::<Option<String>, _>(0)
+                    .map_err(|error| SessionError::Other(error.to_string()))?
+                    .unwrap_or_default();
+                if full_page {
+                    after = Some(code.clone());
+                }
+                let drops = parse_currency_amount(
+                    row.try_get::<Option<String>, _>(1)
+                        .map_err(|error| SessionError::Other(error.to_string()))?,
+                )?;
+                let ins = parse_currency_amount(
+                    row.try_get::<Option<String>, _>(2)
+                        .map_err(|error| SessionError::Other(error.to_string()))?,
+                )?;
+                let outs = parse_currency_amount(
+                    row.try_get::<Option<String>, _>(3)
+                        .map_err(|error| SessionError::Other(error.to_string()))?,
+                )?;
+                let swaps_in = parse_currency_amount(
+                    row.try_get::<Option<String>, _>(4)
+                        .map_err(|error| SessionError::Other(error.to_string()))?,
+                )?;
+                let swaps_out = parse_currency_amount(
+                    row.try_get::<Option<String>, _>(5)
+                        .map_err(|error| SessionError::Other(error.to_string()))?,
+                )?;
+                if code == cash.currency {
+                    cash.drops = drops.to_cents();
+                    cash.paid_ins = ins.to_cents();
+                    cash.paid_outs = outs.to_cents();
+                    cash.swaps_in = swaps_in.to_cents();
+                    cash.swaps_out = swaps_out.to_cents();
+                    continue;
+                }
+                cash.other_currencies.push(CurrencyCash {
+                    currency: code,
+                    cash_in: CurrencyAmount(ins.0 + swaps_in.0),
+                    cash_out: CurrencyAmount(drops.0 + outs.0 + swaps_out.0),
+                });
             }
-            cash.other_currencies.push(CurrencyCash {
-                currency: code,
-                cash_in: CurrencyAmount(ins.0 + swaps_in.0),
-                cash_out: CurrencyAmount(drops.0 + outs.0 + swaps_out.0),
-            });
+            if !full_page {
+                break;
+            }
         }
         Ok(())
     }
@@ -741,41 +755,55 @@ impl SqlxSessionRepository {
         session_id: i64,
         cash: &mut SessionCash,
     ) -> Result<(), SessionError> {
-        let rows = sqlx::query(
-            "SELECT UPPER(TRIM(c.currency)), \
-                    CAST(COALESCE(SUM(CASE WHEN c.direction = 'tendered' THEN c.amount ELSE 0 END), 0) AS CHAR), \
-                    CAST(COALESCE(SUM(CASE WHEN c.direction = 'change' THEN c.amount ELSE 0 END), 0) AS CHAR) \
-             FROM pos_order_cash_lines c \
-             JOIN pos_orders o ON o.id = c.order_id AND o.business_id = c.business_id \
-             WHERE c.business_id = ? AND o.session_id = ? \
-               AND o.payment_status IN ('paid', 'refunded') \
-             GROUP BY UPPER(TRIM(c.currency)) \
-             ORDER BY UPPER(TRIM(c.currency)) \
-             LIMIT 50",
-        )
-        .bind(business_id)
-        .bind(session_id)
-        .fetch_all(&mut *connection)
-        .await
-        .map_err(|error| SessionError::Other(error.to_string()))?;
-        for row in rows {
-            let code = row
-                .try_get::<Option<String>, _>(0)
-                .map_err(|error| SessionError::Other(error.to_string()))?
-                .unwrap_or_default();
-            let cash_in = parse_currency_amount(
-                row.try_get::<Option<String>, _>(1)
-                    .map_err(|error| SessionError::Other(error.to_string()))?,
-            )?;
-            let cash_out = parse_currency_amount(
-                row.try_get::<Option<String>, _>(2)
-                    .map_err(|error| SessionError::Other(error.to_string()))?,
-            )?;
-            if code == cash.currency {
-                cash.cash_sales += CurrencyAmount(cash_in.0 - cash_out.0).to_cents();
-                continue;
+        let mut after: Option<String> = None;
+        loop {
+            let rows = sqlx::query(
+                "SELECT UPPER(TRIM(c.currency)), \
+                        CAST(COALESCE(SUM(CASE WHEN c.direction = 'tendered' THEN c.amount ELSE 0 END), 0) AS CHAR), \
+                        CAST(COALESCE(SUM(CASE WHEN c.direction = 'change' THEN c.amount ELSE 0 END), 0) AS CHAR) \
+                 FROM pos_order_cash_lines c \
+                 JOIN pos_orders o ON o.id = c.order_id AND o.business_id = c.business_id \
+                 WHERE c.business_id = ? AND o.session_id = ? \
+                   AND o.payment_status IN ('paid', 'refunded') \
+                   AND (? IS NULL OR UPPER(TRIM(c.currency)) > ?) \
+                 GROUP BY UPPER(TRIM(c.currency)) \
+                 ORDER BY UPPER(TRIM(c.currency)) \
+                 LIMIT ?",
+            )
+            .bind(business_id)
+            .bind(session_id)
+            .bind(after.as_deref())
+            .bind(after.as_deref())
+            .bind(CURRENCY_PAGE_SIZE as i64)
+            .fetch_all(&mut *connection)
+            .await
+            .map_err(|error| SessionError::Other(error.to_string()))?;
+            let full_page = rows.len() == CURRENCY_PAGE_SIZE;
+            for row in rows {
+                let code = row
+                    .try_get::<Option<String>, _>(0)
+                    .map_err(|error| SessionError::Other(error.to_string()))?
+                    .unwrap_or_default();
+                if full_page {
+                    after = Some(code.clone());
+                }
+                let cash_in = parse_currency_amount(
+                    row.try_get::<Option<String>, _>(1)
+                        .map_err(|error| SessionError::Other(error.to_string()))?,
+                )?;
+                let cash_out = parse_currency_amount(
+                    row.try_get::<Option<String>, _>(2)
+                        .map_err(|error| SessionError::Other(error.to_string()))?,
+                )?;
+                if code == cash.currency {
+                    cash.cash_sales += CurrencyAmount(cash_in.0 - cash_out.0).to_cents();
+                    continue;
+                }
+                cash.add_other(&code, cash_in, cash_out);
             }
-            cash.add_other(&code, cash_in, cash_out);
+            if !full_page {
+                break;
+            }
         }
         Ok(())
     }
