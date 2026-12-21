@@ -231,11 +231,14 @@ async fn expand(
             LEFT JOIN erp_products ingredient ON ingredient.business_id=l.business_id AND ingredient.id=l.ingredient_product_id
             WHERE r.business_id=? AND r.product_id=? AND r.version=(SELECT MAX(v.version) FROM erp_recipes v WHERE v.business_id=r.business_id AND v.product_id=r.product_id)
             ORDER BY l.position").bind(b).bind(item.product_id).fetch_all(&mut *conn).await?;
+        // Missing ingredients still count as recipe lines when deciding whether to use the product.
         if ingredients.is_empty() {
             add(&mut totals, item.product_id, qty, 1000)?
         }
         for (id, ratio) in ingredients {
-            add(&mut totals, id.ok_or(sqlx::Error::RowNotFound)?, qty, ratio)?
+            if let Some(id) = id {
+                add(&mut totals, id, qty, ratio)?
+            }
         }
     }
     Ok(totals)
