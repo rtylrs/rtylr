@@ -5,7 +5,7 @@ using TypeSpec.Http;
 
 namespace pos.reason.v1;
 
-/** ReasonService serves the reasons a cashier picks from when voiding, refunding or discounting an order, or recording cash at the Register. The owner edits them in Dash. */
+/** ReasonService serves business reason lists for orders, cash, waste, staff meals and corrections. The owner edits them in Dash. */
 @route("/pos/reason/v1")
 interface ReasonService {
   /** Reads one list. Open to every member of the business: the till offers it and Dash edits it. */
