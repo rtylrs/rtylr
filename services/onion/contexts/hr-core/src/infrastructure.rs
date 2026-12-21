@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use chrono::NaiveDateTime;
 use sqlx::mysql::MySqlPool;
-use sqlx::Row;
+use sqlx::{MySql, QueryBuilder, Row};
 
 use crate::application::CoreRepository;
 use crate::domain::{
@@ -567,20 +567,19 @@ impl CoreRepository for SqlxCoreRepository {
             }
         };
         let current_year = chrono::Datelike::year(&chrono::Utc::now());
-        for leave_type_id in leave_type_ids {
-            let result = sqlx::query(
+        if !leave_type_ids.is_empty() {
+            let mut insert = QueryBuilder::<MySql>::new(
                 "INSERT INTO hr_leave_balances \
-                 (owner_id, business_id, employee_id, leave_type_id, year) \
-                 VALUES (?, ?, ?, ?, ?)",
-            )
-            .bind(business_id)
-            .bind(business_id)
-            .bind(employee_id)
-            .bind(leave_type_id)
-            .bind(current_year)
-            .execute(&mut *tx)
-            .await;
-            if let Err(error) = result {
+                 (owner_id, business_id, employee_id, leave_type_id, year) ",
+            );
+            insert.push_values(leave_type_ids, |mut row, leave_type_id| {
+                row.push_bind(business_id)
+                    .push_bind(business_id)
+                    .push_bind(employee_id)
+                    .push_bind(leave_type_id)
+                    .push_bind(current_year);
+            });
+            if let Err(error) = insert.build().execute(&mut *tx).await {
                 let _ = tx.rollback().await;
                 return Err(other(error));
             }
@@ -740,22 +739,19 @@ impl CoreRepository for SqlxCoreRepository {
     }
 
     async fn seed_default_roles(&self, business_id: i64) -> Result<(), CoreError> {
-        for role in default_roles() {
-            sqlx::query(
-                "INSERT IGNORE INTO hr_roles \
-                 (owner_id, business_id, name, description, permissions, is_system) \
-                 VALUES (?, ?, ?, ?, ?, ?)",
-            )
-            .bind(business_id)
-            .bind(business_id)
-            .bind(&role.name)
-            .bind(optional_text(&role.description))
-            .bind(&role.permissions)
-            .bind(role.is_system)
-            .execute(&self.pool)
-            .await
-            .map_err(other)?;
-        }
+        let mut insert = QueryBuilder::<MySql>::new(
+            "INSERT IGNORE INTO hr_roles \
+             (owner_id, business_id, name, description, permissions, is_system) ",
+        );
+        insert.push_values(default_roles(), |mut row, role| {
+            row.push_bind(business_id)
+                .push_bind(business_id)
+                .push_bind(role.name)
+                .push_bind(Some(role.description).filter(|text| !text.is_empty()))
+                .push_bind(role.permissions)
+                .push_bind(role.is_system);
+        });
+        insert.build().execute(&self.pool).await.map_err(other)?;
         Ok(())
     }
 
