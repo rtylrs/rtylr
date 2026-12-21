@@ -334,3 +334,143 @@ fn drawer_user(create: &[i64], cash: Option<&[i64]>) -> AuthUser {
         ..Default::default()
     }
 }
+
+#[async_trait::async_trait]
+impl crate::application::SessionBaseCurrencyReader for Tenant {
+    async fn base_currency(&self, _: i64) -> Result<String, String> {
+        Ok("USD".into())
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn drawer_and_close_enforce_current_grants_at_the_stored_location() {
+    use StatusCode as Status;
+    let pool = session_pool().await;
+    let service = Arc::new(SessionsService::new(
+        Arc::new(SqlxSessionRepository::new_with_base_currency(
+            pool.clone(),
+            Arc::new(Tenant),
+        )),
+        Arc::new(Tenant),
+    ));
+    sqlx::query(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,status) VALUES
+         (10,7,1,7,4,'open'), (11,7,1,7,NULL,'open'), (12,7,2,7,4,'open'),
+         (13,7,1,8,4,'open'), (14,7,1,7,4,'open'), (15,7,1,7,4,'open')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let read = |user, id: i64| {
+        get_session_cash(
+            State(service.clone()),
+            Extension(user),
+            Path(id.to_string()),
+        )
+    };
+    let close = |user, id: i64| {
+        close_session(
+            State(service.clone()),
+            Extension(user),
+            Path(id.to_string()),
+            Request::new(axum::body::Body::from(r#"{"closing_float":5}"#)),
+        )
+    };
+    let allowed = drawer_user(&[4], Some(&[4]));
+    let reassigned = drawer_user(&[5], Some(&[4]));
+    let mut no_create = allowed.clone();
+    no_create.effective_access.as_mut().unwrap().apps[0]
+        .permissions
+        .retain(|grant| grant != "pos:orders:create");
+    for (user, id, status) in [
+        (no_create, 10, Status::FORBIDDEN),
+        (reassigned.clone(), 10, Status::FORBIDDEN),
+        (allowed.clone(), 11, Status::FORBIDDEN),
+        (allowed.clone(), 12, Status::NOT_FOUND),
+        (allowed.clone(), 13, Status::NOT_FOUND),
+    ] {
+        assert_eq!(read(user.clone(), id).await.status(), status);
+        assert_eq!(close(user, id).await.status(), status);
+    }
+    for user in [drawer_user(&[4], None), drawer_user(&[4], Some(&[5]))] {
+        assert_eq!(read(user, 10).await.status(), Status::FORBIDDEN);
+    }
+    let state = || async {
+        sqlx::query_as::<_, (i64, i64, i64)>(
+            "SELECT (SELECT COUNT(*) FROM pos_sessions WHERE status='closed'),
+                    (SELECT COUNT(*) FROM pos_session_close_counts),
+                    (SELECT COUNT(*) FROM pos_audit_log)",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    assert_eq!(state().await, (0, 0, 0));
+    assert_eq!(read(allowed.clone(), 10).await.status(), Status::OK);
+    assert_eq!(
+        close(drawer_user(&[4], None), 10).await.status(),
+        Status::OK
+    );
+    assert_eq!(close(reassigned, 10).await.status(), Status::FORBIDDEN);
+    assert_eq!(close(allowed, 10).await.status(), Status::OK);
+    assert_eq!(state().await, (1, 1, 1));
+    assert_eq!(
+        read(drawer_user(&[], Some(&[4])), 11).await.status(),
+        Status::FORBIDDEN
+    );
+    let wide = drawer_user(&[], Some(&[]));
+    assert_eq!(read(wide.clone(), 11).await.status(), Status::OK);
+    assert_eq!(close(wide, 11).await.status(), Status::OK);
+    for (id, owner, admin) in [(14, true, false), (15, false, true)] {
+        let mut user = drawer_user(&[5], None);
+        let access = user.effective_access.as_mut().unwrap();
+        access.is_owner = owner;
+        access.is_admin = admin;
+        assert_eq!(read(user.clone(), 13).await.status(), Status::NOT_FOUND);
+        assert_eq!(close(user.clone(), 13).await.status(), Status::NOT_FOUND);
+        assert_eq!(read(user.clone(), id).await.status(), Status::OK);
+        assert_eq!(close(user, id).await.status(), Status::OK);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn changed_location_invalidates_drawer_close_and_stored_counts() {
+    use crate::application::SessionRepository;
+
+    let pool = session_pool().await;
+    let repository = SqlxSessionRepository::new_with_base_currency(pool.clone(), Arc::new(Tenant));
+    sqlx::query(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,status)
+         VALUES (10,7,1,7,4,'open')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let original = repository.get(1, 10).await.unwrap();
+    sqlx::query("UPDATE pos_sessions SET location_id=NULL WHERE business_id=1 AND id=10")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let input = CloseSessionInput {
+        id: 10,
+        business_id: 1,
+        owner_id: 7,
+        staff_id: 7,
+        ..Default::default()
+    };
+    assert!(matches!(
+        repository.session_cash(&original).await,
+        Err(SessionError::SessionNotFound)
+    ));
+    assert!(matches!(
+        repository.close(&input, original.location_id).await,
+        Err(SessionError::SessionNotFound)
+    ));
+    let service = SessionsService::new(Arc::new(repository.clone()), Arc::new(Tenant));
+    service.close(&drawer_user(&[], None), input).await.unwrap();
+    assert!(repository.close_counts(&original).await.unwrap().is_empty());
+    let current = repository.get(1, 10).await.unwrap();
+    assert_eq!(repository.close_counts(&current).await.unwrap().len(), 1);
+}
