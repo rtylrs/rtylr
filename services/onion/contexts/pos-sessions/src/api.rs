@@ -33,6 +33,10 @@ pub fn router(service: Arc<SessionsService>) -> Router {
         )
         .route("/pos/session/v1/sessions/{id}/cash", get(get_session_cash))
         .route(
+            "/pos/session/v1/sessions/{id}/count-currencies",
+            get(get_session_count_currencies),
+        )
+        .route(
             "/pos/session/v1/sessions/{id}/close",
             axum::routing::post(close_session),
         )
@@ -596,42 +600,95 @@ async fn open_session(
     json_response(StatusCode::OK, &JsonOpenSessionResponse::from(response))
 }
 
+async fn drawer_request(
+    service: &SessionsService,
+    auth_user: &AuthUser,
+    raw_id: &str,
+) -> Result<(i64, i64), Response> {
+    let id = parse_path_id(raw_id)?;
+    let violations = validate_get_session_cash_request(&GetSessionCashRequest { id });
+    if !violations.is_empty() {
+        return Err(validation_error_response(violations));
+    }
+    let business_id = require_session_permission(service, auth_user, "pos:orders:create").await?;
+    Ok((business_id, id))
+}
+
+// The generated serializers omit zero precision and empty arrays. Both matter for a blind count.
+#[derive(Serialize)]
+struct JsonCountCurrency {
+    currency: String,
+    minor_units: i32,
+}
+
+#[derive(Serialize)]
+struct JsonCountCurrencies {
+    base_currency: JsonCountCurrency,
+    other_currencies: Vec<JsonCountCurrency>,
+}
+
+async fn get_session_count_currencies(
+    State(service): State<Arc<SessionsService>>,
+    Extension(auth_user): Extension<AuthUser>,
+    Path(raw_id): Path<String>,
+) -> Response {
+    let (business_id, id) = match drawer_request(&service, &auth_user, &raw_id).await {
+        Ok(ids) => ids,
+        Err(response) => return response,
+    };
+    let currencies = match service.count_currencies(business_id, &auth_user, id).await {
+        Ok(currencies) => currencies,
+        Err(error) => return drawer_error(business_id, id, error),
+    };
+    let describe = |currency: String| JsonCountCurrency {
+        minor_units: crate::domain::minor_units(&currency),
+        currency,
+    };
+    json_response(
+        StatusCode::OK,
+        &JsonCountCurrencies {
+            base_currency: describe(currencies.base_currency),
+            other_currencies: currencies
+                .other_currencies
+                .into_iter()
+                .map(describe)
+                .collect(),
+        },
+    )
+}
+
+fn drawer_error(business_id: i64, id: i64, error: SessionError) -> Response {
+    match error {
+        SessionError::PermissionDenied => {
+            onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED)
+        }
+        SessionError::SessionNotFound => {
+            onekit_error_response(StatusCode::NOT_FOUND, "Session not found")
+        }
+        error => {
+            eprintln!(
+                "Failed to load session cash for business {business_id} session {id}: {error}"
+            );
+            onekit_error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to load session cash",
+            )
+        }
+    }
+}
+
 async fn get_session_cash(
     State(service): State<Arc<SessionsService>>,
     Extension(auth_user): Extension<AuthUser>,
     Path(raw_id): Path<String>,
 ) -> Response {
-    let id = match parse_path_id(&raw_id) {
-        Ok(id) => id,
+    let (business_id, id) = match drawer_request(&service, &auth_user, &raw_id).await {
+        Ok(ids) => ids,
         Err(response) => return response,
     };
-    let req = GetSessionCashRequest { id };
-    let violations = validate_get_session_cash_request(&req);
-    if !violations.is_empty() {
-        return validation_error_response(violations);
-    }
-    let business_id =
-        match require_session_permission(&service, &auth_user, "pos:orders:create").await {
-            Ok(id) => id,
-            Err(response) => return response,
-        };
-    let cash = match service.cash(business_id, &auth_user, req.id).await {
+    let cash = match service.cash(business_id, &auth_user, id).await {
         Ok(cash) => cash,
-        Err(SessionError::PermissionDenied) => {
-            return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED)
-        }
-        Err(SessionError::SessionNotFound) => {
-            return onekit_error_response(StatusCode::NOT_FOUND, "Session not found")
-        }
-        Err(error) => {
-            eprintln!(
-                "Failed to load session cash for business {business_id} session {id}: {error}"
-            );
-            return onekit_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Failed to load session cash",
-            );
-        }
+        Err(error) => return drawer_error(business_id, id, error),
     };
     let response = GetSessionCashResponse {
         cash: Some(Box::new(session_cash_payload(cash))),
