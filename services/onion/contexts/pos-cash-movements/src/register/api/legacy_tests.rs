@@ -80,11 +80,8 @@ async fn action_and_view_grants_must_cover_the_submitted_branch() {
     }
 }
 
-#[tokio::test]
-#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
-async fn legacy_actions_recheck_access_and_preserve_session_and_terminal_checks() -> sqlx::Result<()>
-{
-    let pool = MySqlPoolOptions::new()
+async fn migrated_pool() -> sqlx::Result<sqlx::MySqlPool> {
+    MySqlPoolOptions::new()
         .max_connections(1)
         .after_connect(|conn, _| {
             Box::pin(async move {
@@ -93,7 +90,14 @@ async fn legacy_actions_recheck_access_and_preserve_session_and_terminal_checks(
             })
         })
         .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
-        .await?;
+        .await
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn legacy_actions_recheck_access_and_preserve_session_and_terminal_checks() -> sqlx::Result<()>
+{
+    let pool = migrated_pool().await?;
     let service = register(pool.clone());
     for permission in [DROP, PICKUP, APPROVE] {
         let user = member(permission, "2", Some("3"));
@@ -145,6 +149,20 @@ async fn legacy_actions_recheck_access_and_preserve_session_and_terminal_checks(
         )
         .fetch_one(&pool)
     };
+    for (action, user) in [
+        (DROP, member(DROP, "2", None)),
+        (PICKUP, actor(1, false, true, None)),
+        (APPROVE, owner.clone()),
+    ] {
+        assert_eq!(
+            submit(&service, user, action, 2, 13, 22).await,
+            StatusCode::NOT_FOUND
+        );
+    }
+    assert_eq!(
+        submit(&service, actor(2, true, false, None), DROP, 4, 12, 24).await,
+        StatusCode::NOT_FOUND
+    );
     assert_eq!(counts().await?, (0, 0));
     for (permission, user) in [
         (DROP, member(DROP, "2", None)),
@@ -175,5 +193,59 @@ async fn legacy_actions_recheck_access_and_preserve_session_and_terminal_checks(
         StatusCode::OK
     );
     assert_eq!(counts().await?, (7, 7));
+
+    sqlx::query("UPDATE pos_terminals SET branch_id=3 WHERE business_id=1 AND id=12")
+        .execute(&pool)
+        .await?;
+    let cashier = member(DROP, "2", None);
+    assert_eq!(
+        submit(&service, cashier, DROP, 2, 12, 22).await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(counts().await?, (7, 7));
+    assert_eq!(
+        submit(&service, member(DROP, "3", None), DROP, 3, 12, 23).await,
+        StatusCode::OK
+    );
+    assert_eq!(counts().await?, (8, 8));
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn register_entry_can_sync_and_replay_after_terminal_reassignment() -> sqlx::Result<()> {
+    let pool = migrated_pool().await?;
+    let amount = CurrencyAmount(1250);
+    let draft = domain::draft(
+        Input {
+            branch_id: Some(2),
+            terminal_id: Some(12),
+            session_id: Some(22),
+            r#type: Some("drop".into()),
+            client_entry_id: Some("offline-drop-01".into()),
+            ..Default::default()
+        },
+        1,
+        7,
+        onion_pos_orders::application::resume::Actor {
+            employee: 7,
+            roster: None,
+        },
+        amount,
+        None,
+    )
+    .unwrap();
+    sqlx::query("UPDATE pos_terminals SET branch_id=3 WHERE business_id=1 AND id=12")
+        .execute(&pool)
+        .await?;
+    let (entry, duplicate) = infrastructure::record(&pool, draft.clone(), amount, None)
+        .await
+        .unwrap();
+    assert!(!duplicate);
+    let (replayed, duplicate) = infrastructure::record(&pool, draft, amount, None)
+        .await
+        .unwrap();
+    assert!(duplicate);
+    assert_eq!(entry.id, replayed.id);
     Ok(())
 }
