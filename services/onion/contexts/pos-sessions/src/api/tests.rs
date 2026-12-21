@@ -524,6 +524,8 @@ async fn close_retry_validates_only_against_authorized_stored_currencies() -> sq
            VALUES (10,7,1,7,4,'closed'),(11,7,1,7,4,'closed');
          INSERT INTO pos_session_close_counts (business_id,session_id,currency,expected,counted,difference)
            VALUES (1,10,'EUR',10,12,2),(1,10,'CLP',100,NULL,NULL);
+         UPDATE pos_session_close_counts SET created_at='2024-01-02 03:04:05'
+           WHERE business_id=1 AND session_id=10;
          UPDATE pos_locations SET currency='JPY' WHERE business_id=1 AND id=4;"
     ).execute(&pool).await?;
     let input = CloseSessionInput {
@@ -594,6 +596,13 @@ async fn close_retry_validates_only_against_authorized_stored_currencies() -> sq
     assert_eq!(saved[1].currency, "CLP");
     assert_eq!(saved[1].counted, None);
     assert_eq!(saved[1].difference, None);
+    let recorded: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND session_id=10
+         AND created_at='2024-01-02 03:04:05'",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(recorded, 2);
     Ok(())
 }
 

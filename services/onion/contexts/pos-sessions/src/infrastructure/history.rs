@@ -72,7 +72,7 @@ async fn deliver(
         "SELECT c.currency, CAST(c.expected AS CHAR), CAST(c.counted AS CHAR), CAST(c.difference AS CHAR),
                 IF(c.history_due_at IS NULL,s.location_id,c.history_branch_id),
                 IF(c.history_due_at IS NULL,s.staff_id,c.history_actor_id),
-                CAST(IF(c.history_due_at IS NULL,s.closed_at,c.created_at) AS DATETIME),
+                CAST(IF(c.history_due_at IS NULL,COALESCE(s.closed_at,c.created_at),c.created_at) AS DATETIME),
                 s.status, c.history_due_at IS NULL
          FROM pos_session_close_counts c
          LEFT JOIN pos_sessions s ON s.business_id=c.business_id AND s.id=c.session_id
