@@ -131,17 +131,12 @@ pub struct SessionsService {
     tenant: Arc<dyn TenantResolver>,
 }
 
-fn require_location(
-    user: &AuthUser,
-    permission: &str,
-    location_id: Option<i64>,
-) -> Result<(), SessionError> {
-    let allowed = match user.pos_location_scope(permission) {
+fn can_access_location(user: &AuthUser, permission: &str, location_id: Option<i64>) -> bool {
+    match user.pos_location_scope(permission) {
         Some(PosLocationScope::BusinessWide) => true,
         Some(PosLocationScope::Restricted(ids)) => location_id.is_some_and(|id| ids.contains(&id)),
         None => false,
-    };
-    allowed.then_some(()).ok_or(SessionError::PermissionDenied)
+    }
 }
 
 impl SessionsService {
@@ -183,7 +178,9 @@ impl SessionsService {
         {
             return Err(SessionError::SessionNotFound);
         }
-        require_location(user, "pos:orders:create", session.location_id)?;
+        if !can_access_location(user, "pos:orders:create", session.location_id) {
+            return Err(SessionError::PermissionDenied);
+        }
         Ok(session)
     }
 
@@ -194,7 +191,9 @@ impl SessionsService {
         session_id: i64,
     ) -> Result<SessionCash, SessionError> {
         let session = self.staff_session(business_id, user, session_id).await?;
-        require_location(user, "pos:cash:view", session.location_id)?;
+        if !can_access_location(user, "pos:cash:view", session.location_id) {
+            return Err(SessionError::PermissionDenied);
+        }
         self.repository.session_cash(&session).await
     }
 
@@ -237,6 +236,10 @@ impl SessionsService {
                 input.id
             );
         }
-        Ok(counts)
+        if can_access_location(user, "pos:cash:view", session.location_id) {
+            Ok(counts)
+        } else {
+            Ok(Vec::new())
+        }
     }
 }
