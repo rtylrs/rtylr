@@ -1,4 +1,4 @@
-use super::{posting, CashMovement, CurrencyAmount, Failure};
+use super::{application::SessionLocation, posting, CashMovement, CurrencyAmount, Failure};
 use chrono::{DateTime, NaiveDateTime, SecondsFormat, Utc};
 use onion_platform::auth::PosLocationScope;
 use onion_pos_sessions::domain::minor_units;
@@ -169,14 +169,25 @@ pub async fn record(
     amount: CurrencyAmount,
     occurred: Option<DateTime<Utc>>,
 ) -> Result<(CashMovement, bool), Failure> {
+    record_with_session_policy(pool, m, amount, occurred, SessionLocation::Optional).await
+}
+
+pub(super) async fn record_with_session_policy(
+    pool: &MySqlPool,
+    m: CashMovement,
+    amount: CurrencyAmount,
+    occurred: Option<DateTime<Utc>>,
+    policy: SessionLocation,
+) -> Result<(CashMovement, bool), Failure> {
     let mut conn = pool.acquire().await?;
-    insert(&mut conn, m, amount, occurred).await
+    insert(&mut conn, m, amount, occurred, policy).await
 }
 async fn insert(
     mut conn: &mut MySqlConnection,
     mut m: CashMovement,
     amount: CurrencyAmount,
     occurred: Option<DateTime<Utc>>,
+    policy: SessionLocation,
 ) -> Result<(CashMovement, bool), Failure> {
     let b = m.business_id;
     let loc = m.branch_id;
@@ -255,8 +266,28 @@ async fn insert(
         }
     }
     let mut tx = sqlx::Connection::begin(&mut *conn).await?;
-    if sqlx::query("SELECT id FROM pos_sessions WHERE id=? AND business_id=? AND staff_id=? AND status='open' AND (location_id IS NULL OR location_id=?) FOR SHARE")
-        .bind(m.session_id).bind(b).bind(m.recorded_by_user_id).bind(loc).fetch_optional(&mut *tx).await?.is_none(){return Err(Failure::Missing("Session not found"))}
+    if sqlx::query(
+        "SELECT id FROM pos_sessions
+         WHERE id=? AND business_id=? AND staff_id=? AND status='open'
+           AND (location_id=? OR (? AND location_id IS NULL)) FOR SHARE",
+    )
+    .bind(m.session_id)
+    .bind(b)
+    .bind(m.recorded_by_user_id)
+    .bind(loc)
+    .bind(matches!(policy, SessionLocation::Optional))
+    .fetch_optional(&mut *tx)
+    .await
+    .inspect_err(|error| {
+        eprintln!(
+            "Failed to check cash session {} for business {b}: {error}",
+            m.session_id
+        )
+    })?
+    .is_none()
+    {
+        return Err(Failure::Missing("Session not found"));
+    }
     let inserted=sqlx::query("INSERT INTO pos_cash_movements
         (business_id,branch_id,terminal_id,session_id,employee_id,recorded_by_user_id,pos_user_id,client_entry_id,swap_key,type,amount,currency,
         exchange_rate,server_exchange_rate,rate_flag,base_amount,base_currency,payment_method,category_id,from_place,from_place_id,to_place,to_place_id,
@@ -350,7 +381,7 @@ pub async fn swap(
     use sqlx::Acquire;
     let mut tx = conn.begin().await?;
     for (leg, amount) in legs {
-        match insert(&mut tx, leg, amount, at).await {
+        match insert(&mut tx, leg, amount, at, SessionLocation::Optional).await {
             Ok(_) => (),
             Err(Failure::Duplicate) => {
                 tx.rollback().await?;

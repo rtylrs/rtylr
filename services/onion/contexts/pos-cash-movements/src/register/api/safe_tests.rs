@@ -32,7 +32,12 @@ impl onion_pos_orders::application::resume::EmployeeAccess for Access {
     }
 }
 
-fn actor(business_id: i64, owner: bool, admin: bool, location: Option<&str>) -> AuthUser {
+pub(super) fn actor(
+    business_id: i64,
+    owner: bool,
+    admin: bool,
+    location: Option<&str>,
+) -> AuthUser {
     let mut app = EffectiveAppAccess {
         app_id: APP_POS.into(),
         licensed: true,
@@ -70,7 +75,7 @@ fn actor(business_id: i64, owner: bool, admin: bool, location: Option<&str>) -> 
     }
 }
 
-fn register(pool: sqlx::MySqlPool) -> Arc<Register> {
+pub(super) fn register(pool: sqlx::MySqlPool) -> Arc<Register> {
     Arc::new(Register {
         tenant: Arc::new(Access),
         safe_locations: Arc::new(Access),
