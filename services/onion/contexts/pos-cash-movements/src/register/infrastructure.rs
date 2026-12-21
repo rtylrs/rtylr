@@ -1,5 +1,6 @@
-use super::{application::MovementScope, posting, CashMovement, CurrencyAmount, Failure};
+use super::{posting, CashMovement, CurrencyAmount, Failure};
 use chrono::{DateTime, NaiveDateTime, SecondsFormat, Utc};
+use onion_platform::auth::PosLocationScope;
 use onion_pos_sessions::domain::minor_units;
 use sqlx::{MySqlConnection, MySqlPool, Row};
 impl From<sqlx::Error> for Failure {
@@ -18,12 +19,12 @@ pub(super) async fn list(
     pool: &MySqlPool,
     b: i64,
     session: i64,
-    scope: MovementScope,
+    scope: PosLocationScope,
 ) -> sqlx::Result<Vec<CashMovement>> {
     let mut sql = format!("{SELECT} AND session_id=?");
     let ids = match scope {
-        MovementScope::Business => Vec::new(),
-        MovementScope::Locations(ids) => {
+        PosLocationScope::BusinessWide => Vec::new(),
+        PosLocationScope::Restricted(ids) => {
             if ids.is_empty() {
                 return Ok(Vec::new());
             }

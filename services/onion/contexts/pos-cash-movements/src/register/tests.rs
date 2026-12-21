@@ -1,4 +1,5 @@
 use super::*;
+use onion_platform::auth::PosLocationScope;
 use onion_pos_orders::application::resume::Actor;
 
 #[tokio::test]
@@ -47,7 +48,7 @@ async fn replay_keeps_one_drawer_entry_history_and_finance_fact() -> sqlx::Resul
         .await
         .unwrap()
         .is_empty());
-    let movements = infrastructure::list(&pool, 1, 5, application::MovementScope::Business)
+    let movements = infrastructure::list(&pool, 1, 5, PosLocationScope::BusinessWide)
         .await
         .unwrap();
     assert_eq!(movements.len(), 1);
