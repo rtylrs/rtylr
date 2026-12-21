@@ -27,7 +27,8 @@ fn optional(value: &str) -> Option<&str> {
 
 const SUPPLIER_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
      CAST(business_id AS SIGNED), name, email, phone, address, city, country, \
-     tax_id, payment_terms, notes, CAST(is_active AS SIGNED), created_at, updated_at";
+     tax_id, payment_terms, notes, CAST(is_active AS SIGNED), \
+     CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 fn supplier_from_row(row: &MySqlRow) -> Result<Supplier, String> {
     Ok(Supplier {
