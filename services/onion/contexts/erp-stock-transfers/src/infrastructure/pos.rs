@@ -153,16 +153,75 @@ async fn single(conn: &mut MySqlConnection, m: &Movement<'_>) -> Result<i64, Str
     super::single_movement(conn, m).await.map(|(_, _, id)| id)
 }
 
+async fn paid_pending(conn: &mut MySqlConnection, b: i64, order: i64) -> sqlx::Result<bool> {
+    // The worker publishes before acknowledging the outbox. Read both in one snapshot.
+    let key = format!("pos_order_paid:pos_order:{order}");
+    sqlx::query_scalar(
+        "SELECT EXISTS(
+            SELECT 1 FROM pos_outbox
+            WHERE business_id=? AND dedupe_key=? AND subject_type='pos_order'
+              AND subject_id=? AND event_type='pos_order_paid' AND relayed_at IS NULL
+            UNION ALL
+            SELECT 1 FROM platform_events
+            WHERE business_id=? AND dedupe_key=? AND subject_type='pos_order'
+              AND subject_id=? AND event_type='pos_order_paid' AND dispatched_at IS NULL
+        )",
+    )
+    .bind(b)
+    .bind(&key)
+    .bind(order)
+    .bind(b)
+    .bind(format!("pos:{key}"))
+    .bind(order)
+    .fetch_one(conn)
+    .await
+}
+
 pub async fn apply(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    b: i64,
+    order: i64,
+    sale: Sale,
+    refund: bool,
+) -> sqlx::Result<()> {
+    apply_stock(tx, b, order, sale, refund)
+        .await
+        .inspect_err(|error| {
+            eprintln!(
+                "POS stock application failed business={b} order={order} refund={refund}: {error}"
+            );
+        })
+}
+
+async fn apply_stock(
     conn: &mut MySqlConnection,
     b: i64,
     order: i64,
     sale: Sale,
     refund: bool,
 ) -> sqlx::Result<()> {
-    if sale.items.is_empty() {
-        return Ok(());
-    }
+    // Both delivery paths lock the sale before the ledger, even for an empty order.
+    let completed = if refund {
+        sqlx::query(
+            "SELECT order_id FROM stock_pos_sales WHERE business_id=? AND order_id=? FOR UPDATE",
+        )
+        .bind(b)
+        .bind(order)
+        .fetch_optional(&mut *conn)
+        .await?
+        .is_some()
+    } else {
+        match sqlx::query("INSERT INTO stock_pos_sales(business_id,order_id) VALUES(?,?)")
+            .bind(b)
+            .bind(order)
+            .execute(&mut *conn)
+            .await
+        {
+            Ok(_) => false,
+            Err(sqlx::Error::Database(error)) if error.is_unique_violation() => return Ok(()),
+            Err(error) => return Err(error),
+        }
+    };
     let original=sqlx::query_as::<_,(i64,i64,f64)>("SELECT CAST(location_id AS SIGNED),CAST(product_id AS SIGNED),CAST(quantity_change AS DOUBLE)
         FROM stock_ledger WHERE owner_id=? AND business_id=? AND reference_type='pos_order' AND reference_id=? AND entry_type='sale'
         ORDER BY product_id,location_id FOR UPDATE").bind(b).bind(b).bind(order).fetch_all(&mut *conn).await?;
@@ -176,6 +235,17 @@ pub async fn apply(
                 }
             }
         }
+        return Ok(());
+    }
+    if completed {
+        return Ok(());
+    }
+    if refund && paid_pending(conn, b, order).await? {
+        return Err(sqlx::Error::Protocol(
+            "POS stock refund awaiting paid sale".into(),
+        ));
+    }
+    if sale.items.is_empty() {
         return Ok(());
     }
     let loc = location(conn, b, sale.branch_id).await?;
@@ -204,7 +274,7 @@ pub async fn apply(
 /// Applies a recorded POS sale or refund fact payload (`{"branch_id":..,
 /// "items":[{product_id,quantity}]}`).
 pub async fn apply_payload(
-    conn: &mut MySqlConnection,
+    conn: &mut sqlx::Transaction<'_, sqlx::MySql>,
     b: i64,
     order: i64,
     payload: &str,
