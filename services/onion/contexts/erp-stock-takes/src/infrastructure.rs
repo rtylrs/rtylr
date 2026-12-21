@@ -13,7 +13,7 @@ use crate::domain::{
 
 const STOCK_TAKE_ITEM_COLUMNS: &str = "CAST(id AS SIGNED), CAST(stock_take_id AS SIGNED), \
     CAST(product_id AS SIGNED), CAST(expected_qty AS CHAR), CAST(counted_qty AS CHAR), \
-    CAST(variance AS CHAR), created_at";
+    CAST(variance AS CHAR), CAST(created_at AS DATETIME) AS created_at";
 
 #[derive(Clone)]
 pub struct SqlxStockTakeRepository {
