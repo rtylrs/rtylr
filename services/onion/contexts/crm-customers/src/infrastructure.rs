@@ -1,6 +1,7 @@
 use crate::{application::Repository, customer::*, dashboard::*, domain};
 use onion_platform::search::prefix;
 use sqlx::{mysql::MySqlRow, MySql, MySqlPool, QueryBuilder, Row};
+use std::collections::HashSet;
 
 pub struct SqlCustomers(pub MySqlPool);
 mod loyalty;
@@ -581,6 +582,64 @@ impl Repository for SqlCustomers {
             .bind(actor).bind(b).bind(f.first_name).bind(f.last_name).bind(f.email).bind(f.phone).bind(f.date_of_birth).bind(f.gender).bind(f.address).bind(f.city).bind(f.country)
             .bind(sqlx::types::Json(tags_present.then_some(f.tags))).bind(f.notes).bind(consent_present.then_some(sqlx::types::Json(f.consent))).execute(&self.0).await?;
         i64::try_from(result.last_insert_id()).map_err(|e| sqlx::Error::Decode(Box::new(e)))
+    }
+    async fn create_many(
+        &self,
+        b: i64,
+        actor: i64,
+        rows: &[(CreateCustomerRequest, bool)],
+        skip_known: bool,
+    ) -> sqlx::Result<usize> {
+        let mut known = HashSet::new();
+        let emails: Vec<_> = rows
+            .iter()
+            .enumerate()
+            .filter(|(_, (f, _))| skip_known && !f.email.is_empty())
+            .collect();
+        if !emails.is_empty() {
+            let mut q = QueryBuilder::<MySql>::new("");
+            for (n, (position, (f, _))) in emails.into_iter().enumerate() {
+                q.push(if n > 0 { " UNION ALL " } else { "" })
+                    .push("SELECT CAST(")
+                    .push_bind(position as i64)
+                    .push(" AS SIGNED) FROM DUAL WHERE EXISTS(SELECT 1 FROM crm_customers WHERE business_id=")
+                    .push_bind(b)
+                    .push(" AND email=")
+                    .push_bind(&f.email)
+                    .push(")");
+            }
+            known.extend(q.build_query_scalar::<i64>().fetch_all(&self.0).await?);
+        }
+        let new: Vec<_> = rows
+            .iter()
+            .enumerate()
+            .filter(|(position, _)| !known.contains(&(*position as i64)))
+            .map(|(_, row)| row)
+            .collect();
+        if new.is_empty() {
+            return Ok(0);
+        }
+        let mut q = QueryBuilder::<MySql>::new("INSERT INTO crm_customers(owner_id,business_id,first_name,last_name,email,phone,date_of_birth,gender,address,city,country,tags,notes,loyalty_tier,is_active) ");
+        q.push_values(&new, |mut row, (f, tags)| {
+            row.push_bind(actor).push_bind(b).push_bind(&f.first_name);
+            for value in [
+                &f.last_name,
+                &f.email,
+                &f.phone,
+                &f.date_of_birth,
+                &f.gender,
+                &f.address,
+                &f.city,
+                &f.country,
+            ] {
+                row.push_bind((!value.is_empty()).then_some(value));
+            }
+            row.push_bind(sqlx::types::Json(tags.then_some(&f.tags)))
+                .push_bind((!f.notes.is_empty()).then_some(&f.notes))
+                .push("'bronze',TRUE");
+        });
+        q.build().execute(&self.0).await?;
+        Ok(new.len())
     }
     async fn update(&self, b: i64, c: Customer) -> sqlx::Result<bool> {
         let mut tx = self.0.begin().await?;
