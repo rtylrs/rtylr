@@ -237,6 +237,40 @@ mod tests {
         .reconcile(&serde_json::from_str(body).unwrap())
     }
     #[test]
+    fn rate_bounds_apply_after_rounding_to_the_base_currency() {
+        let mut quotes = Quotes {
+            base: "KWD".into(),
+            location: String::new(),
+            threshold: "5".into(),
+            accepted: HashMap::new(),
+        };
+        let paid = CurrencyAmount::parse("9999999999999.999").unwrap();
+        let (_, value) = quotes
+            .entry_rate("BHD", paid, Some("1"))
+            .ok()
+            .flatten()
+            .unwrap();
+        assert_eq!(value, paid);
+        let (_, value) = quotes
+            .entry_rate(
+                "BHD",
+                CurrencyAmount::parse("4.125").unwrap(),
+                Some("2.500"),
+            )
+            .ok()
+            .flatten()
+            .unwrap();
+        assert_eq!(value.string(), "1.650");
+        quotes.base = "USD".into();
+        for rate in ["1", "0.0000000001"] {
+            assert!(matches!(
+                quotes.entry_rate("BHD", paid, Some(rate)),
+                Err(Failure::Cash(_))
+            ));
+        }
+    }
+
+    #[test]
     fn coverage_compares_exact_change_with_half_a_cent_of_slack() {
         let cash=reconcile(r#"{"cash_tendered":[{"currency":"eur","amount":20.01}],"change_given":[{"currency":"USD","amount":1}]}"#).ok().unwrap();
         assert_eq!(cash.lines[0].base.format(2), "10.01");
