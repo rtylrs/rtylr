@@ -734,3 +734,6 @@ async fn close_session(
     };
     json_response(StatusCode::OK, &JsonCloseSessionResponse::from(response))
 }
+
+#[cfg(test)]
+mod tests;
