@@ -4,6 +4,13 @@ use sqlx::{Connection, MySqlConnection, Row};
 
 const PAGE: i64 = 100;
 const MAX_PAGES: i64 = 10;
+const ER_LOCK_NOWAIT: u16 = 3572;
+
+enum Delivery {
+    Worker,
+    Close,
+    Replay(i64),
+}
 
 pub async fn repair_due_history(conn: &mut MySqlConnection) -> Result<(), String> {
     let cutoff: NaiveDateTime = sqlx::query_scalar("SELECT NOW()")
@@ -34,20 +41,10 @@ pub async fn repair_due_history(conn: &mut MySqlConnection) -> Result<(), String
         for (due, id, business, session) in rows {
             cursor = Some(due);
             last_id = id;
-            if let Err(error) = deliver(conn, business, session, id, None).await {
+            if let Err(error) = deliver(conn, business, session, id, Delivery::Worker).await {
                 failures += 1;
                 eprintln!("Session history repair failed for business {business} session {session} count {id}: {error}");
-                sqlx::query(
-                    "UPDATE pos_session_close_counts SET history_due_at = NOW() + INTERVAL 5 MINUTE
-                     WHERE business_id = ? AND session_id = ? AND id = ? AND history_due_at = ?",
-                )
-                .bind(business)
-                .bind(session)
-                .bind(id)
-                .bind(due)
-                .execute(&mut *conn)
-                .await
-                .map_err(|e| format!("rescheduling history count {id}: {e}"))?;
+                defer_failure(conn, business, session, id, due).await?;
             }
         }
         if done {
@@ -66,16 +63,59 @@ pub async fn repair_due_history(conn: &mut MySqlConnection) -> Result<(), String
     Ok(())
 }
 
+async fn defer_failure(
+    conn: &mut MySqlConnection,
+    business: i64,
+    session: i64,
+    id: i64,
+    due: NaiveDateTime,
+) -> Result<(), String> {
+    // Another delivery may have taken the count since the failed transaction.
+    let mut tx = conn.begin().await.map_err(|e| e.to_string())?;
+    let available = sqlx::query(
+        "SELECT id FROM pos_session_close_counts
+         WHERE id=? AND business_id=? AND session_id=? AND history_due_at=?
+         FOR UPDATE SKIP LOCKED",
+    )
+    .bind(id)
+    .bind(business)
+    .bind(session)
+    .bind(due)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| format!("locking failed history count {id}: {e}"))?;
+    if available.is_none() {
+        return tx.rollback().await.map_err(|e| e.to_string());
+    }
+    sqlx::query(
+        "UPDATE pos_session_close_counts SET history_due_at = NOW() + INTERVAL 5 MINUTE
+         WHERE business_id = ? AND session_id = ? AND id = ? AND history_due_at = ?",
+    )
+    .bind(business)
+    .bind(session)
+    .bind(id)
+    .bind(due)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| format!("rescheduling history count {id}: {e}"))?;
+    tx.commit().await.map_err(|e| e.to_string())
+}
+
 async fn deliver(
     conn: &mut MySqlConnection,
     business: i64,
     session: i64,
     id: i64,
-    replay_staff: Option<i64>,
+    delivery: Delivery,
 ) -> Result<(), String> {
     let mut tx = conn.begin().await.map_err(|e| e.to_string())?;
     // Only an explicit staff-authorized replay may use a pre-migration session.
-    let row = sqlx::query(
+    let (locks, replay_staff) = match delivery {
+        Delivery::Worker => ("FOR UPDATE OF c NOWAIT FOR SHARE OF s NOWAIT", None),
+        Delivery::Close => ("FOR UPDATE OF c FOR SHARE OF s", None),
+        Delivery::Replay(staff) => ("FOR UPDATE OF c FOR SHARE OF s", Some(staff)),
+    };
+    let statement = format!(
         "SELECT c.currency, CAST(c.expected AS CHAR), CAST(c.counted AS CHAR), CAST(c.difference AS CHAR),
                 IF(c.history_due_at IS NULL,s.location_id,c.history_branch_id),
                 IF(c.history_due_at IS NULL,s.staff_id,c.history_actor_id),
@@ -86,16 +126,26 @@ async fn deliver(
          WHERE c.business_id=? AND c.session_id=? AND c.id=? AND
            (c.history_due_at <= NOW() OR (s.staff_id=? AND c.history_actor_id IS NULL
              AND c.history_branch_id IS NULL AND c.history_due_at IS NULL AND s.location_id > 0))
-         FOR UPDATE OF c FOR SHARE OF s",
-    )
-    .bind(business)
-    .bind(session)
-    .bind(id)
-    .bind(replay_staff)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(|e| e.to_string())?;
-    let Some(row) = row else {
+         {locks}",
+    );
+    let row = sqlx::query(&statement)
+        .bind(business)
+        .bind(session)
+        .bind(id)
+        .bind(replay_staff)
+        .fetch_optional(&mut *tx)
+        .await;
+    if matches!(delivery, Delivery::Worker)
+        && matches!(&row, Err(sqlx::Error::Database(e))
+            if e.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
+                .is_some_and(|e| e.number() == ER_LOCK_NOWAIT))
+    {
+        eprintln!(
+            "Skipped locked session history for business {business} session {session} count {id}"
+        );
+        return tx.rollback().await.map_err(|e| e.to_string());
+    }
+    let Some(row) = row.map_err(|e| e.to_string())? else {
         return Ok(());
     };
     let status: String = row.try_get(7).map_err(|e| e.to_string())?;
@@ -188,8 +238,12 @@ pub(super) async fn deliver_session(
         let done = rows.len() < PAGE as usize;
         for (id, legacy) in rows {
             last_id = id;
-            if let Err(error) = deliver(conn, business, session, id, replay.then_some(staff)).await
-            {
+            let delivery = if replay {
+                Delivery::Replay(staff)
+            } else {
+                Delivery::Close
+            };
+            if let Err(error) = deliver(conn, business, session, id, delivery).await {
                 if legacy {
                     legacy_failures += 1;
                 }

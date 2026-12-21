@@ -1,10 +1,10 @@
-use sqlx::{ConnectOptions, MySqlPool};
+use sqlx::{ConnectOptions, Executor, MySqlPool};
 use std::time::Duration;
 use tokio::{process::Command, time::timeout};
 
 #[tokio::test]
-#[ignore = "requires migrated ONION_TEST_DATABASE_URL and CREATE DATABASE"]
-async fn timed_out_repair_returns_while_the_count_is_locked() -> sqlx::Result<()> {
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL and CREATE DATABASE, LOCK TABLES"]
+async fn repair_skips_busy_drawers_and_times_out_on_a_blocked_scan() -> sqlx::Result<()> {
     let admin = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
     let id: u64 = sqlx::query_scalar("SELECT UUID_SHORT()")
         .fetch_one(&admin)
@@ -35,12 +35,11 @@ async fn block_repair(admin: MySqlPool, schema: String) -> sqlx::Result<()> {
           (business_id,session_id,currency,expected,history_actor_id,history_branch_id,history_due_at)
          VALUES (1,1,'EUR',5,7,4,NOW())"
     ).execute(&pool).await?;
-    let mut gate = pool.begin().await?;
-    sqlx::query(
-        "SELECT id FROM pos_session_close_counts WHERE business_id=1 AND session_id=1 FOR UPDATE",
-    )
-    .fetch_one(&mut *gate)
-    .await?;
+    // A table lock stalls the initial scan independently of per-count locking.
+    let mut gate = pool.acquire().await?;
+    gate.close_on_drop();
+    gate.execute("LOCK TABLES pos_session_close_counts WRITE")
+        .await?;
     let mut worker = Command::new(env!("CARGO_BIN_EXE_onion-worker"));
     worker
         .env_clear()
@@ -58,7 +57,7 @@ async fn block_repair(admin: MySqlPool, schema: String) -> sqlx::Result<()> {
     assert!(
         String::from_utf8_lossy(&output.stderr).contains("pos.sessions.repair_history timed out")
     );
-    gate.rollback().await?;
+    gate.execute("UNLOCK TABLES").await?;
     let mut observer = pool.acquire().await?;
     observer.close_on_drop();
     let free: i64 =
@@ -73,5 +72,55 @@ async fn block_repair(admin: MySqlPool, schema: String) -> sqlx::Result<()> {
     .fetch_one(&mut *observer)
     .await?;
     assert_eq!(pending, 1);
+    observer.close().await?;
+    skip_locked_drawers(&pool).await
+}
+
+async fn skip_locked_drawers(pool: &MySqlPool) -> sqlx::Result<()> {
+    use onion_pos_sessions::infrastructure::repair_due_history;
+    sqlx::raw_sql(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,status)
+         VALUES (2,7,1,7,4,'closed'),(3,8,2,8,5,'closed');
+         INSERT INTO pos_session_close_counts
+          (business_id,session_id,currency,expected,history_actor_id,history_branch_id,history_due_at)
+         VALUES (1,2,'EUR',6,7,4,NOW()),(2,3,'EUR',7,8,5,NOW())"
+    ).execute(pool).await?;
+    let mut gate = pool.begin().await?;
+    sqlx::query(
+        "SELECT id FROM pos_session_close_counts WHERE business_id=1 AND session_id=1 FOR UPDATE",
+    )
+    .fetch_one(&mut *gate)
+    .await?;
+    sqlx::query("SELECT id FROM pos_sessions WHERE business_id=1 AND id=2 FOR UPDATE")
+        .fetch_one(&mut *gate)
+        .await?;
+    let mut conn = pool.acquire().await?;
+    timeout(Duration::from_secs(3), repair_due_history(&mut conn))
+        .await
+        .expect("busy drawers blocked the next business")
+        .unwrap();
+    let pending: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_session_close_counts
+         WHERE business_id=1 AND session_id IN (1,2) AND history_due_at <= NOW()",
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    assert_eq!(pending, 2);
+    let events: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT business_id,session_id FROM pos_audit_log WHERE business_id IN (1,2) LIMIT 4",
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    assert_eq!(events, [(2, 3)]);
+    gate.rollback().await?;
+    for _ in 0..2 {
+        repair_due_history(&mut conn).await.unwrap();
+    }
+    let delivered: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT h.business_id,h.session_id FROM pos_audit_log h
+         JOIN pos_session_close_counts c ON c.business_id=h.business_id AND c.session_id=h.session_id
+         WHERE h.business_id IN (1,2) AND c.history_due_at IS NULL ORDER BY h.session_id LIMIT 4",
+    ).fetch_all(&mut *conn).await?;
+    assert_eq!(delivered, [(1, 1), (1, 2), (2, 3)]);
     Ok(())
 }
