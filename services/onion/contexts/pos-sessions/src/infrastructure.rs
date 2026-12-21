@@ -12,6 +12,8 @@ use crate::domain::{
     OpenSessionInput, Session, SessionCash, SessionError,
 };
 
+const CURRENCY_PAGE_SIZE: usize = 50;
+
 const SESSION_SELECT: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), location_id, CAST(staff_id AS SIGNED), status, \
     CAST(opening_cash AS CHAR), CAST(closing_cash AS CHAR), CAST(total_sales AS CHAR), \
@@ -435,63 +437,76 @@ impl SessionRepository for SqlxSessionRepository {
         session_id: i64,
         staff_id: i64,
     ) -> Result<Vec<CloseCount>, SessionError> {
-        let rows = sqlx::query(
-            "SELECT c.currency, CAST(c.expected AS CHAR), CAST(c.counted AS CHAR), \
-                    CAST(c.difference AS CHAR) \
+        let mut counts = Vec::new();
+        let mut after_id = 0i64;
+        loop {
+            let rows = sqlx::query(
+                "SELECT c.currency, CAST(c.expected AS CHAR), CAST(c.counted AS CHAR), \
+                    CAST(c.difference AS CHAR), c.id \
              FROM pos_session_close_counts c \
              JOIN pos_sessions s ON s.id = c.session_id AND s.business_id = c.business_id \
              WHERE c.business_id = ? AND c.session_id = ? AND s.status = 'closed' \
                AND (? = 0 OR s.staff_id = ?) \
-             ORDER BY c.id LIMIT 50",
-        )
-        .bind(business_id)
-        .bind(session_id)
-        .bind(staff_id)
-        .bind(staff_id)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|error| SessionError::Other(error.to_string()))?;
-        let mut counts = Vec::with_capacity(rows.len());
-        for row in rows {
-            let code = row
-                .try_get::<Option<String>, _>(0)
-                .map_err(|error| SessionError::Other(error.to_string()))?
-                .unwrap_or_default();
-            let expected_raw = row
-                .try_get::<Option<String>, _>(1)
-                .map_err(|error| SessionError::Other(error.to_string()))?;
-            let expected = match expected_raw {
-                Some(raw) => CurrencyAmount::parse(&raw)
-                    .map_err(|error| SessionError::Other(error.to_string()))?,
-                None => CurrencyAmount(0),
-            };
-            let counted = match row
-                .try_get::<Option<String>, _>(2)
-                .map_err(|error| SessionError::Other(error.to_string()))?
-            {
-                Some(raw) => Some(
-                    CurrencyAmount::parse(&raw)
+               AND c.id > ? \
+             ORDER BY c.id LIMIT ?",
+            )
+            .bind(business_id)
+            .bind(session_id)
+            .bind(staff_id)
+            .bind(staff_id)
+            .bind(after_id)
+            .bind(CURRENCY_PAGE_SIZE as i64)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|error| SessionError::Other(error.to_string()))?;
+            let full_page = rows.len() == CURRENCY_PAGE_SIZE;
+            for row in rows {
+                after_id = row
+                    .try_get::<i64, _>(4)
+                    .map_err(|error| SessionError::Other(error.to_string()))?;
+                let code = row
+                    .try_get::<Option<String>, _>(0)
+                    .map_err(|error| SessionError::Other(error.to_string()))?
+                    .unwrap_or_default();
+                let expected_raw = row
+                    .try_get::<Option<String>, _>(1)
+                    .map_err(|error| SessionError::Other(error.to_string()))?;
+                let expected = match expected_raw {
+                    Some(raw) => CurrencyAmount::parse(&raw)
                         .map_err(|error| SessionError::Other(error.to_string()))?,
-                ),
-                None => None,
-            };
-            let difference = match row
-                .try_get::<Option<String>, _>(3)
-                .map_err(|error| SessionError::Other(error.to_string()))?
-            {
-                Some(raw) => Some(
-                    CurrencyAmount::parse(&raw)
-                        .map_err(|error| SessionError::Other(error.to_string()))?,
-                ),
-                None => None,
-            };
-            counts.push(CloseCount {
-                minor_units: crate::domain::minor_units(&code),
-                currency: code,
-                expected,
-                counted,
-                difference,
-            });
+                    None => CurrencyAmount(0),
+                };
+                let counted = match row
+                    .try_get::<Option<String>, _>(2)
+                    .map_err(|error| SessionError::Other(error.to_string()))?
+                {
+                    Some(raw) => Some(
+                        CurrencyAmount::parse(&raw)
+                            .map_err(|error| SessionError::Other(error.to_string()))?,
+                    ),
+                    None => None,
+                };
+                let difference = match row
+                    .try_get::<Option<String>, _>(3)
+                    .map_err(|error| SessionError::Other(error.to_string()))?
+                {
+                    Some(raw) => Some(
+                        CurrencyAmount::parse(&raw)
+                            .map_err(|error| SessionError::Other(error.to_string()))?,
+                    ),
+                    None => None,
+                };
+                counts.push(CloseCount {
+                    minor_units: crate::domain::minor_units(&code),
+                    currency: code,
+                    expected,
+                    counted,
+                    difference,
+                });
+            }
+            if !full_page {
+                break;
+            }
         }
         Ok(counts)
     }
