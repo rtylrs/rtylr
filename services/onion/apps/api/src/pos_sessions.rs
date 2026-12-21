@@ -31,3 +31,6 @@ pub fn service(
     )
     .with_history(Arc::new(SqlxSessionHistoryRecorder::new(pool)))
 }
+
+#[cfg(test)]
+mod tests;
