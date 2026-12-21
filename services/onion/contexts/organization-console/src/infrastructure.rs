@@ -2026,7 +2026,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
                     business_id, user_id, prompt_chars, response_chars, provider_tokens, \
                     estimated_savings_tokens, latency_ms \
              FROM ai_cache_events WHERE occurred_at >= ? \
-             ORDER BY occurred_at DESC LIMIT ?",
+             ORDER BY ai_cache_events.occurred_at DESC LIMIT ?",
         )
         .bind(cutoff)
         .bind(limit)
