@@ -200,6 +200,10 @@ impl SessionsService {
             .deliver_history(business_id, input.id, input.staff_id, replay)
             .await
         {
+            // Legacy repairs have no durable retry marker.
+            if replay {
+                return Err(SessionError::Other(error));
+            }
             eprintln!(
                 "Close history delivery failed for business {business_id} session {}: {error}",
                 input.id

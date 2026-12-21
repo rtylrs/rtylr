@@ -138,10 +138,10 @@ pub(super) async fn deliver_session(
     replay: bool,
 ) -> Result<(), String> {
     let mut last_id = 0;
-    let mut failures = 0;
+    let mut legacy_failures = 0;
     loop {
-        let ids = sqlx::query_scalar::<_, i64>(
-            "SELECT id FROM pos_session_close_counts
+        let rows = sqlx::query_as::<_, (i64, bool)>(
+            "SELECT id, history_due_at IS NULL FROM pos_session_close_counts
              WHERE business_id=? AND session_id=? AND id > ?
                AND (history_due_at <= NOW() OR (? AND history_actor_id IS NULL
                     AND history_branch_id IS NULL AND history_due_at IS NULL))
@@ -155,12 +155,14 @@ pub(super) async fn deliver_session(
         .fetch_all(&mut *conn)
         .await
         .map_err(|e| e.to_string())?;
-        let done = ids.len() < PAGE as usize;
-        for id in ids {
+        let done = rows.len() < PAGE as usize;
+        for (id, legacy) in rows {
             last_id = id;
             if let Err(error) = deliver(conn, business, session, id, replay.then_some(staff)).await
             {
-                failures += 1;
+                if legacy {
+                    legacy_failures += 1;
+                }
                 eprintln!("Session history failed for business {business} session {session} count {id}: {error}");
             }
         }
@@ -168,8 +170,10 @@ pub(super) async fn deliver_session(
             break;
         }
     }
-    if failures > 0 {
-        return Err(format!("{failures} close events not recorded"));
+    if legacy_failures > 0 {
+        return Err(format!(
+            "{legacy_failures} legacy close events not recorded"
+        ));
     }
     Ok(())
 }
