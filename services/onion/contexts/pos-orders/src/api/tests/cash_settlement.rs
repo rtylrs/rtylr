@@ -225,8 +225,14 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
         repo.reverse(refund_change(business, &user, sale)).await,
         Ok(Some(_))
     ));
+    let mut orders = vec![
+        (business, sale),
+        (business, paid),
+        (business, cash.order_id),
+    ];
     for missing in [None, Some(0)] {
         p.order_id = order(&pool, business, missing, false).await?;
+        orders.push((business, p.order_id));
         assert!(matches!(repo.pay(business, business, &p).await, Ok(None)));
         assert!(matches!(
             repo.reverse(refund_change(business, &user, p.order_id))
@@ -251,6 +257,7 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
         Err(Failure::Invalid(_))
     ));
     p.order_id = order(&pool, business, Some(session), false).await?;
+    orders.push((business, p.order_id));
     assert!(matches!(
         repo.pay(business, business, &p).await,
         Err(Failure::ClosedSession)
@@ -267,12 +274,31 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
         repo.pay(business + 1, other.user_id, &p).await,
         Err(Failure::ClosedSession)
     ));
-    for table in ["pos_refunds", "pos_outbox", "pos_orders", "pos_sessions"] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE business_id IN (?,?)"))
-            .bind(business)
-            .bind(business + 1)
-            .execute(&pool)
-            .await?;
+    orders.extend([
+        (other.business_id, foreign_paid),
+        (other.business_id, p.order_id),
+    ]);
+
+    let mut cleanup = pool.begin().await?;
+    for (tenant, order_id) in orders {
+        for statement in [
+            "DELETE FROM pos_refunds WHERE business_id=? AND order_id=?",
+            "DELETE FROM pos_outbox WHERE business_id=? AND subject_type='pos_order' AND subject_id=?",
+            "DELETE FROM pos_orders WHERE business_id=? AND id=?",
+        ] {
+            sqlx::query(statement)
+                .bind(tenant)
+                .bind(order_id)
+                .execute(&mut *cleanup)
+                .await?;
+        }
     }
+    sqlx::query("DELETE FROM pos_sessions WHERE business_id=? AND id IN (?,?)")
+        .bind(business)
+        .bind(session)
+        .bind(replacement)
+        .execute(&mut *cleanup)
+        .await?;
+    cleanup.commit().await?;
     Ok(())
 }
