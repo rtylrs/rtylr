@@ -7,7 +7,7 @@ use onion_platform::booking_outbox::go_json_string;
 
 use crate::domain::{
     validate_close_session_input, validate_open_session_input, CloseCount, CloseSessionInput,
-    OpenSessionInput, Session, SessionCash, SessionError,
+    CountCurrencies, OpenSessionInput, Session, SessionCash, SessionError,
 };
 
 pub const ACTION_SESSION_CLOSE_COUNTED: &str = "session.close.counted";
@@ -189,6 +189,27 @@ impl SessionsService {
             return Err(SessionError::PermissionDenied);
         }
         self.repository.session_cash(&session).await
+    }
+
+    pub async fn count_currencies(
+        &self,
+        business_id: i64,
+        user: &AuthUser,
+        session_id: i64,
+    ) -> Result<CountCurrencies, SessionError> {
+        let session = self.staff_session(business_id, user, session_id).await?;
+        if !session.is_open() {
+            return Err(SessionError::SessionNotFound);
+        }
+        let cash = self.repository.session_cash(&session).await?;
+        Ok(CountCurrencies {
+            base_currency: cash.currency,
+            other_currencies: cash
+                .other_currencies
+                .into_iter()
+                .map(|entry| entry.currency)
+                .collect(),
+        })
     }
 
     pub async fn close(

@@ -273,6 +273,11 @@ impl CurrencyCash {
     }
 }
 
+pub struct CountCurrencies {
+    pub base_currency: String,
+    pub other_currencies: Vec<String>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SessionCash {
     pub currency: String,

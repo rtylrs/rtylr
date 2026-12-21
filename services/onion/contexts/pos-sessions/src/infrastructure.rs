@@ -458,7 +458,7 @@ impl SessionRepository for SqlxSessionRepository {
     }
 
     async fn close_counts(&self, session: &Session) -> Result<Vec<CloseCount>, SessionError> {
-        let mut tx = self.lock_session(session).await?;
+        let mut tx = self.lock_session(session, "closed").await?;
         let mut counts = Vec::new();
         let mut after_id = 0i64;
         loop {
@@ -496,7 +496,7 @@ impl SessionRepository for SqlxSessionRepository {
     }
 
     async fn session_cash(&self, session: &Session) -> Result<SessionCash, SessionError> {
-        let mut tx = self.lock_session(session).await?;
+        let mut tx = self.lock_session(session, &session.status).await?;
         let cash = self
             .session_cash_on(&mut tx, session.business_id, session.id)
             .await?;
@@ -524,6 +524,7 @@ impl SqlxSessionRepository {
     async fn lock_session(
         &self,
         session: &Session,
+        status: &str,
     ) -> Result<MySqlTransaction<'static>, SessionError> {
         let mut tx = self
             .pool
@@ -533,7 +534,7 @@ impl SqlxSessionRepository {
         // Legacy closes have no snapshot. New counts must still belong to this staff and branch.
         sqlx::query(
             "SELECT s.id FROM pos_sessions s
-             WHERE s.id = ? AND s.business_id = ? AND s.staff_id = ? AND s.location_id <=> ?
+             WHERE s.id = ? AND s.business_id = ? AND s.staff_id = ? AND s.location_id <=> ? AND s.status = ?
                AND NOT EXISTS (
                  SELECT 1 FROM pos_session_close_counts c
                  WHERE c.business_id = s.business_id AND c.session_id = s.id
@@ -545,6 +546,7 @@ impl SqlxSessionRepository {
             .bind(session.business_id)
             .bind(session.staff_id)
             .bind(session.location_id)
+            .bind(status)
             .fetch_optional(&mut *tx)
             .await
             .map_err(|error| SessionError::Other(error.to_string()))?
