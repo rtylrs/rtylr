@@ -247,8 +247,6 @@ pub struct CloseSessionInput {
     pub staff_id: i64,
     pub closing_float: f64,
     pub counts: Vec<CurrencyCount>,
-    pub expected_cash: i64,
-    pub close_counts: Vec<CloseCount>,
 }
 
 #[derive(Debug, Clone, Default)]
