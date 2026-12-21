@@ -488,12 +488,20 @@ async fn list_sessions(
     State(service): State<Arc<SessionsService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    let business_id =
-        match require_session_permission(&service, &auth_user, "pos:orders:view").await {
-            Ok(id) => id,
-            Err(response) => return response,
-        };
-    let sessions = match service.list(business_id).await {
+    let Some(locations) = auth_user.pos_location_scope("pos:orders:view") else {
+        return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED);
+    };
+    let business_id = match service
+        .resolve_business_id(auth_user.business_id, auth_user.user_id)
+        .await
+    {
+        Ok(id) => id,
+        Err(error) => {
+            eprintln!("Failed to resolve business for session list: {error}");
+            return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED);
+        }
+    };
+    let sessions = match service.list(business_id, locations).await {
         Ok(sessions) => sessions,
         Err(error) => {
             eprintln!("Failed to list sessions for business {business_id}: {error}");

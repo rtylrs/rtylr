@@ -1,3 +1,4 @@
+use onion_platform::auth::PosLocationScope;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -229,13 +230,32 @@ async fn open_locked(
 
 #[async_trait]
 impl SessionRepository for SqlxSessionRepository {
-    async fn list(&self, business_id: i64) -> Result<Vec<Session>, SessionError> {
-        let query = format!(
-            "SELECT {SESSION_SELECT} FROM pos_sessions \
-             WHERE business_id = ? ORDER BY opened_at DESC LIMIT 100"
-        );
-        let rows = sqlx::query(&query)
-            .bind(business_id)
+    async fn list(
+        &self,
+        business_id: i64,
+        locations: PosLocationScope,
+    ) -> Result<Vec<Session>, SessionError> {
+        let mut query = sqlx::QueryBuilder::new(format!(
+            "SELECT {SESSION_SELECT} FROM pos_sessions WHERE business_id = "
+        ));
+        query.push_bind(business_id);
+        match locations {
+            PosLocationScope::BusinessWide => {}
+            PosLocationScope::Restricted(ids) => {
+                if ids.is_empty() {
+                    return Ok(Vec::new());
+                }
+                query.push(" AND location_id IN (");
+                let mut values = query.separated(", ");
+                for id in ids {
+                    values.push_bind(id);
+                }
+                query.push(")");
+            }
+        }
+        query.push(" ORDER BY opened_at DESC LIMIT 100");
+        let rows = query
+            .build()
             .fetch_all(&self.pool)
             .await
             .map_err(|error| SessionError::Other(error.to_string()))?;
