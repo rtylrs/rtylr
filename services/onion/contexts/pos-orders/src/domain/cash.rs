@@ -91,9 +91,10 @@ impl Quotes {
         let step = 10_i64.pow((3 - minor_units(&self.base)) as u32);
         let divisor = &rate.units * step;
         let rounded = (BigInt::from(amount.0) * SCALE + &divisor / 2_i64) / divisor * step;
-        Ok(CurrencyAmount(
-            i64::try_from(rounded).map_err(|_| Failure::Internal)?,
-        ))
+        i64::try_from(rounded)
+            .ok()
+            .and_then(|value| CurrencyAmount::from_thousandths(value).ok())
+            .ok_or_else(|| Failure::Cash("converted amount is out of range".into()))
     }
     fn rate(&self, code: &str, till: Option<BigInt>) -> Result<Rate, Failure> {
         let server = self.accepted.get(code).cloned().flatten();
