@@ -11,8 +11,13 @@ impl Store {
                 .fetch_one(&self.0)
                 .await?;
         }
-        let rows=sqlx::query("SELECT id,owner_id,bank_account_id,amount_minor_units,currency,DATE_FORMAT(occurred_at,'%Y-%m-%dT%H:%i:%sZ'),COALESCE(description,''),external_id,matched_expense_id,matched_invoice_id,COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') FROM finance_bank_feeds WHERE business_id=? AND (?=0 OR bank_account_id=?) ORDER BY occurred_at DESC,id DESC LIMIT ? OFFSET ?").bind(b).bind(account).bind(account).bind(limit).bind(offset).fetch_all(&self.0).await?;
-        let total=sqlx::query_scalar("SELECT COUNT(*) FROM finance_bank_feeds WHERE business_id=? AND (?=0 OR bank_account_id=?)").bind(b).bind(account).bind(account).fetch_one(&self.0).await?;
+        let rows = async {
+            sqlx::query("SELECT id,owner_id,bank_account_id,amount_minor_units,currency,DATE_FORMAT(occurred_at,'%Y-%m-%dT%H:%i:%sZ'),COALESCE(description,''),external_id,matched_expense_id,matched_invoice_id,COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') FROM finance_bank_feeds WHERE business_id=? AND (?=0 OR bank_account_id=?) ORDER BY occurred_at DESC,id DESC LIMIT ? OFFSET ?").bind(b).bind(account).bind(account).bind(limit).bind(offset).fetch_all(&self.0).await
+        };
+        let total = async {
+            sqlx::query_scalar("SELECT COUNT(*) FROM finance_bank_feeds WHERE business_id=? AND (?=0 OR bank_account_id=?)").bind(b).bind(account).bind(account).fetch_one(&self.0).await
+        };
+        let (rows, total) = tokio::try_join!(rows, total)?;
         let transactions = rows
             .into_iter()
             .map(|r| {
@@ -51,9 +56,16 @@ impl Store {
         Ok(imported)
     }
     pub async fn overview(&self, b: i64) -> sqlx::Result<GetOverviewResponse> {
-        let bank=sqlx::query_as::<_,(i64,i64,i64,String,NaiveDateTime,String,String)>("SELECT f.id,f.bank_account_id,f.amount_minor_units,f.currency,CAST(f.occurred_at AS DATETIME),COALESCE(f.description,''),f.external_id FROM finance_bank_feeds f WHERE f.business_id=? AND f.matched_expense_id IS NULL AND f.matched_invoice_id IS NULL AND NOT EXISTS(SELECT 1 FROM finance_reconciliation_matches m WHERE m.business_id=f.business_id AND m.bank_feed_id=f.id) ORDER BY f.occurred_at DESC,f.id DESC LIMIT 201").bind(b).fetch_all(&self.0).await?;
-        let invoices=sqlx::query_as::<_,(i64,String,String,i64,String,NaiveDate,NaiveDate)>("SELECT i.id,i.invoice_number,i.client_name,CAST(ROUND(COALESCE(i.amount_due,0)*100) AS SIGNED),COALESCE(i.currency,''),i.issue_date,i.due_date FROM finance_invoices i WHERE i.business_id=? AND i.status IN ('draft','sent','viewed','partial','overdue') AND NOT EXISTS(SELECT 1 FROM finance_reconciliation_matches m WHERE m.business_id=i.business_id AND m.target_type='invoice' AND m.target_id=i.id) ORDER BY i.due_date,i.id LIMIT 201").bind(b).fetch_all(&self.0).await?;
-        let expenses=sqlx::query_as::<_,(i64,String,f64,NaiveDate)>("SELECT e.id,COALESCE(e.currency,''),CAST(e.amount AS DOUBLE),e.expense_date FROM finance_expenses e WHERE e.business_id=? AND e.status<>'rejected' AND e.source_type IS NULL AND NOT EXISTS(SELECT 1 FROM finance_reconciliation_matches m WHERE m.business_id=e.business_id AND m.target_type='expense' AND m.target_id=e.id) ORDER BY e.expense_date,e.id LIMIT 201").bind(b).fetch_all(&self.0).await?;
+        let bank = async {
+            sqlx::query_as::<_,(i64,i64,i64,String,NaiveDateTime,String,String)>("SELECT f.id,f.bank_account_id,f.amount_minor_units,f.currency,CAST(f.occurred_at AS DATETIME),COALESCE(f.description,''),f.external_id FROM finance_bank_feeds f WHERE f.business_id=? AND f.matched_expense_id IS NULL AND f.matched_invoice_id IS NULL AND NOT EXISTS(SELECT 1 FROM finance_reconciliation_matches m WHERE m.business_id=f.business_id AND m.bank_feed_id=f.id) ORDER BY f.occurred_at DESC,f.id DESC LIMIT 201").bind(b).fetch_all(&self.0).await
+        };
+        let invoices = async {
+            sqlx::query_as::<_,(i64,String,String,i64,String,NaiveDate,NaiveDate)>("SELECT i.id,i.invoice_number,i.client_name,CAST(ROUND(COALESCE(i.amount_due,0)*100) AS SIGNED),COALESCE(i.currency,''),i.issue_date,i.due_date FROM finance_invoices i WHERE i.business_id=? AND i.status IN ('draft','sent','viewed','partial','overdue') AND NOT EXISTS(SELECT 1 FROM finance_reconciliation_matches m WHERE m.business_id=i.business_id AND m.target_type='invoice' AND m.target_id=i.id) ORDER BY i.due_date,i.id LIMIT 201").bind(b).fetch_all(&self.0).await
+        };
+        let expenses = async {
+            sqlx::query_as::<_,(i64,String,f64,NaiveDate)>("SELECT e.id,COALESCE(e.currency,''),CAST(e.amount AS DOUBLE),e.expense_date FROM finance_expenses e WHERE e.business_id=? AND e.status<>'rejected' AND e.source_type IS NULL AND NOT EXISTS(SELECT 1 FROM finance_reconciliation_matches m WHERE m.business_id=e.business_id AND m.target_type='expense' AND m.target_id=e.id) ORDER BY e.expense_date,e.id LIMIT 201").bind(b).fetch_all(&self.0).await
+        };
+        let (bank, invoices, expenses) = tokio::try_join!(bank, invoices, expenses)?;
         let mut out = GetOverviewResponse {
             preview_limit: 200,
             bank_txns_truncated: bank.len() > 200,

@@ -5,7 +5,7 @@ use chrono::{Datelike, NaiveDate, NaiveDateTime, Utc};
 use onion_platform::booking_outbox::{contact_dedupe_key, contact_payload, CustomerContact};
 use serde_json::Value;
 use sqlx::mysql::{MySqlPool, MySqlRow, MySqlTransaction};
-use sqlx::Row;
+use sqlx::{MySql, QueryBuilder, Row};
 
 use crate::application::QuoteRepository;
 pub mod pos;
@@ -14,7 +14,8 @@ use crate::domain::{normalize_quote_status, parse_date_strict, Quote, QuoteError
 const QUOTE_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), customer_name, customer_email, status, CAST(items AS CHAR), \
     CAST(subtotal AS CHAR), CAST(tax AS CHAR), CAST(discount AS CHAR), CAST(total AS CHAR), \
-    CAST(valid_until AS CHAR), notes, created_at, updated_at";
+    CAST(valid_until AS CHAR), notes, \
+    CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 #[derive(Clone)]
 pub struct SqlxQuoteRepository {
@@ -642,6 +643,7 @@ impl QuoteRepository for SqlxQuoteRepository {
 
         if !items_raw.is_empty() {
             let items = parse_invoice_items(&items_raw)?;
+            let mut lines = Vec::with_capacity(items.len());
             for (index, item) in items.iter().enumerate() {
                 let mut desc = string_from_any(item.get("description"));
                 if desc.is_empty() {
@@ -667,26 +669,37 @@ impl QuoteRepository for SqlxQuoteRepository {
                 if item_total == 0.0 {
                     item_total = quantity * unit_price;
                 }
-                let quantity_value = fmt_float(quantity);
-                let unit_price_value = fmt_float(unit_price);
-                let tax_rate_value = fmt_float(tax_rate);
-                let discount_pct_value = fmt_float(discount_pct);
-                let total_value = fmt_float(item_total);
-                sqlx::query(
+                lines.push((
+                    index as i64,
+                    desc,
+                    fmt_float(quantity),
+                    fmt_float(unit_price),
+                    fmt_float(tax_rate),
+                    fmt_float(discount_pct),
+                    fmt_float(item_total),
+                ));
+            }
+            for batch in lines.chunks(500) {
+                QueryBuilder::<MySql>::new(
                     "INSERT INTO finance_invoice_items \
                        (invoice_id, description, quantity, unit, unit_price, tax_rate, \
-                        discount_pct, total, sort_order) \
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        discount_pct, total, sort_order) ",
                 )
-                .bind(invoice_id)
-                .bind(&desc)
-                .bind(&quantity_value)
-                .bind(Some("unit"))
-                .bind(&unit_price_value)
-                .bind(Some(tax_rate_value.as_str()))
-                .bind(Some(discount_pct_value.as_str()))
-                .bind(&total_value)
-                .bind(index as i64)
+                .push_values(
+                    batch,
+                    |mut row, (index, desc, quantity, unit_price, tax_rate, discount, total)| {
+                        row.push_bind(invoice_id)
+                            .push_bind(desc)
+                            .push_bind(quantity)
+                            .push_bind("unit")
+                            .push_bind(unit_price)
+                            .push_bind(tax_rate)
+                            .push_bind(discount)
+                            .push_bind(total)
+                            .push_bind(index);
+                    },
+                )
+                .build()
                 .execute(&mut *tx)
                 .await
                 .map_err(|e| QuoteError::Other(e.to_string()))?;
