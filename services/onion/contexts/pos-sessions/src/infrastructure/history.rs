@@ -105,29 +105,49 @@ async fn deliver(
     if legacy {
         return tx.commit().await.map_err(|e| e.to_string());
     }
+    // An older writer may have timestamped the event at delivery instead of close.
+    let recorded: NaiveDateTime = sqlx::query_scalar(
+        "SELECT CAST(created_at AS DATETIME) FROM pos_audit_log
+         WHERE business_id=? AND session_id=? AND history_key=CAST(? AS BINARY)
+           AND branch_id=? AND employee_id=? AND recorded_by_user_id=?
+           AND created_at BETWEEN ? AND NOW()
+           AND action=CAST(? AS BINARY) AND entity_type=CAST(? AS BINARY)
+           AND entity_id=? AND after_state=CAST(? AS JSON) FOR UPDATE",
+    )
+    .bind(business)
+    .bind(session)
+    .bind(&event.key)
+    .bind(branch)
+    .bind(actor)
+    .bind(actor)
+    .bind(occurred)
+    .bind(&event.action)
+    .bind(&event.entity_type)
+    .bind(session)
+    .bind(event.after.to_json())
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| e.to_string())?
+    .ok_or("stored history does not match the close count")?;
+
     let result = sqlx::query(
-        "UPDATE pos_session_close_counts c
-         JOIN pos_audit_log h ON h.business_id=c.business_id AND h.session_id=c.session_id
-         SET c.history_due_at=NULL
-         WHERE c.business_id=? AND c.session_id=? AND c.id=? AND h.history_key=?
-           AND h.branch_id=c.history_branch_id AND h.employee_id=c.history_actor_id
-           AND h.recorded_by_user_id=c.history_actor_id AND h.created_at=c.created_at
-           AND h.action=? AND h.entity_type=? AND h.entity_id=c.session_id AND h.after_state=CAST(? AS JSON)",
+        "UPDATE pos_session_close_counts SET history_due_at=NULL
+         WHERE business_id=? AND session_id=? AND id=? AND history_due_at IS NOT NULL",
     )
     .bind(business)
     .bind(session)
     .bind(id)
-    .bind(&event.key)
-    .bind(&event.action)
-    .bind(&event.entity_type)
-    .bind(event.after.to_json())
     .execute(&mut *tx)
     .await
     .map_err(|e| e.to_string())?;
     if result.rows_affected() != 1 {
-        return Err("stored history does not match the close count".into());
+        return Err("could not clear pending session history".into());
     }
-    tx.commit().await.map_err(|e| e.to_string())
+    tx.commit().await.map_err(|e| e.to_string())?;
+    if recorded > occurred {
+        eprintln!("Preserved later history timestamp for business {business} session {session} count {id}: closed {occurred}, recorded {recorded}");
+    }
+    Ok(())
 }
 
 pub(super) async fn deliver_session(
