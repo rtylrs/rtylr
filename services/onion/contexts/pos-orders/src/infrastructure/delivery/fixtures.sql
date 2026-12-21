@@ -2,6 +2,7 @@ CREATE TABLE pos_orders(business_id BIGINT,id BIGINT PRIMARY KEY);
 INSERT INTO pos_orders VALUES(1,8);
 CREATE TABLE pos_outbox(id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,business_id BIGINT,event_type VARCHAR(64),subject_type VARCHAR(64),subject_id BIGINT,payload JSON,dedupe_key VARCHAR(191),occurred_at TIMESTAMP,relayed_at TIMESTAMP NULL,UNIQUE(business_id,dedupe_key));
 CREATE TABLE platform_events LIKE pos_outbox;
+ALTER TABLE platform_events CHANGE relayed_at dispatched_at TIMESTAMP NULL;
 CREATE TABLE finance_outbox LIKE pos_outbox;
 CREATE TABLE crm_customers(business_id BIGINT,id BIGINT,first_name TEXT,last_name TEXT,email TEXT,address TEXT);
 INSERT INTO crm_customers VALUES(2,42,'Other','Tenant',NULL,NULL);
@@ -22,5 +23,6 @@ CREATE TABLE erp_products(id BIGINT,business_id BIGINT,track_inventory BOOLEAN,s
 INSERT INTO erp_products VALUES(10,1,TRUE,10,2);
 CREATE TABLE stock_levels(owner_id BIGINT,business_id BIGINT,location_id BIGINT,product_id BIGINT,on_hand DECIMAL(14,3),PRIMARY KEY(owner_id,business_id,location_id,product_id));
 INSERT INTO stock_levels VALUES(1,1,5,10,10);
+CREATE TABLE stock_pos_sales(business_id BIGINT,order_id BIGINT,PRIMARY KEY(business_id,order_id));
 CREATE TABLE stock_ledger(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,business_id BIGINT,location_id BIGINT,product_id BIGINT,entry_type TEXT,quantity_change DECIMAL(14,3),quantity_before DECIMAL(14,3),quantity_after DECIMAL(14,3),reference_id BIGINT,reference_type TEXT,transfer_group BIGINT,channel TEXT,note TEXT,employee_id BIGINT,created_by BIGINT);
 CREATE TABLE inventory_cost_layers(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,business_id BIGINT,product_id BIGINT,location_id BIGINT,quantity_remaining DECIMAL(14,3),unit_cost DECIMAL(14,3),reference_id BIGINT,reference_type TEXT,received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
