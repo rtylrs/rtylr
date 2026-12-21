@@ -528,7 +528,17 @@ impl SqlxSessionRepository {
             .begin()
             .await
             .map_err(|error| SessionError::Other(error.to_string()))?;
-        sqlx::query("SELECT id FROM pos_sessions WHERE id = ? AND business_id = ? AND staff_id = ? AND location_id <=> ? FOR SHARE")
+        // Legacy closes have no snapshot. New counts must still belong to this staff and branch.
+        sqlx::query(
+            "SELECT s.id FROM pos_sessions s
+             WHERE s.id = ? AND s.business_id = ? AND s.staff_id = ? AND s.location_id <=> ?
+               AND NOT EXISTS (
+                 SELECT 1 FROM pos_session_close_counts c
+                 WHERE c.business_id = s.business_id AND c.session_id = s.id
+                   AND (c.history_actor_id IS NOT NULL OR c.history_branch_id IS NOT NULL)
+                   AND NOT (c.history_actor_id <=> s.staff_id AND c.history_branch_id <=> s.location_id)
+               ) FOR SHARE",
+        )
             .bind(session.id)
             .bind(session.business_id)
             .bind(session.staff_id)
