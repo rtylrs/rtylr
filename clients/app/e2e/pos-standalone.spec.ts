@@ -56,7 +56,7 @@ for (const isOwner of [true, false]) {
       })
     );
     await page.route('http://localhost:9999/common/oauth/v1/me', (r) =>
-      r.fulfill({ json: { user_id: '1' } })
+      r.fulfill({ json: { user_id: '1', business_id: '1' } })
     );
     await page.route('http://localhost:9999/pos/access/v1/my-locations', (r) =>
       r.fulfill({
@@ -91,6 +91,14 @@ for (const isOwner of [true, false]) {
       })
     );
     let authorized = false;
+    let drawerLookups = 0;
+    await page.route('http://localhost:9999/pos/session/v1/sessions/current**', (route) => {
+      expect(route.request().method()).toBe('GET');
+      if (authorized) drawerLookups++;
+      return route.fulfill({
+        json: { has_open_session: true, session: { id: '42', location_id: '10' } },
+      });
+    });
     await page.route('http://localhost:9999/pos/user/v1/users/verify-pin', (r) => {
       const request = r.request().postDataJSON();
       expect(request).toMatchObject({ location_id: '10', user_id: '1' });
@@ -139,12 +147,15 @@ for (const isOwner of [true, false]) {
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.getByRole('button', { name: /Migration Coffee/ })).toBeVisible();
     expect(authorized).toBe(true);
+    expect(drawerLookups).toBeGreaterThan(0);
     await page.getByRole('button', { name: /Migration Coffee/ }).click();
     await expect(page.getByRole('button', { name: /Charge/ })).toBeEnabled();
     await page.keyboard.press('Control+k');
     await page.keyboard.press('Escape');
+    const beforeReload = drawerLookups;
     await page.reload();
     await expect(page.getByRole('button', { name: /Charge/ })).toBeEnabled();
+    expect(drawerLookups).toBeGreaterThan(beforeReload);
     await expect(page.locator('.portal-shell')).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Tables', exact: true })).toHaveCount(0);
     await page.goto('http://localhost:5178/settings');
