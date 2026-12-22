@@ -119,9 +119,9 @@ describe('cash entries that failed before', () => {
   it('gives an entry without an id no Send button and says what to do instead', async () => {
     queue({}, true);
     render(<OfflineQueueScreen />);
-    await screen.findByText('Cash entries to review');
-    expect(within(notice()).queryByRole('button')).toBeNull();
-    expect(within(notice()).getByText(/Ask a manager to record it in Finance/)).toBeTruthy();
+    expect(await screen.findByText(/A manager must review/)).toBeTruthy();
+    expect(screen.queryByText('Cash entries to review')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
@@ -132,7 +132,7 @@ describe('cash entries that failed before', () => {
   });
 
   it('is written in Arabic and French too', async () => {
-    queue({}, true);
+    queue({ client_entry_id: 'failed-entry' }, true);
     const waiting = queue({ client_entry_id: 'pending-cash' }, false);
     cash.getState().markWaiting(waiting.id, 'Failed to fetch', { failedAttempts: 1 });
     await switchLanguage('ar');
@@ -341,4 +341,22 @@ it('does not discard an unseen order or any reviewed cash after another tab adds
   fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
   expect(useOfflineQueueStore.getState().latest().map(row => row.id).sort()).toEqual([order.id, newer.id].sort());
   expect(cash.getState().latest()).toHaveLength(1);
+});
+
+it('syncs an eligible sale while a different drawer has a held cash entry', async () => {
+  const legacy = queue({ session_id: 11, amount: 941, reason: 'Private' }, true);
+  useOfflineQueueStore.getState().enqueue({
+    sessionId: '10', locationId: '4', notes: 'Eligible sale',
+    items: [{ menuItemId: '1', quantity: 1, unitPrice: 8 }],
+  });
+  render(<OfflineQueueScreen />);
+  const sync = screen.getByRole('button', { name: 'Sync All' });
+  expect(sync).toHaveProperty('disabled', false);
+  expect(screen.queryByText(/941|Private/)).toBeNull();
+  fireEvent.click(sync);
+  await waitFor(() => expect(useOfflineQueueStore.getState().latest()).toEqual([]));
+  expect(server.orders).toEqual(['Eligible sale']);
+  expect(server.log.filter(call => call === 'charge')).toHaveLength(1);
+  expect(server.entries).toHaveLength(0);
+  expect(cash.getState().latest()).toMatchObject([{ id: legacy.id, status: 'failed', retries: 0 }]);
 });
