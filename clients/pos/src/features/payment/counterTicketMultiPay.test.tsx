@@ -254,3 +254,22 @@ it('discards a delayed gift lookup after editing the code and uses only the newl
   fireEvent.click(screen.getByText('Add Payment'));
   expect(screen.getByText(/Gift Card \(GC-B\)/)).toBeTruthy();
 });
+
+it.each(['Cash', 'Gift Card'])('does not add a zero %s row after gift covers the ticket', async (method) => {
+  getOrderDetail.mockResolvedValue({ order: order() });
+  getGiftCardByCode.mockResolvedValue({ giftCard: { code: 'GC-1', currentBalance: 10, isActive: true } });
+  settleGiftPayment.mockResolvedValueOnce({ orderId: '700', message: 'ok' });
+  render(<MultiPayment />);
+  fireEvent.click(await screen.findByText('Gift Card'));
+  fireEvent.change(screen.getByPlaceholderText(/Gift card code/), { target: { value: 'GC-1' } });
+  fireEvent.click(screen.getByText('Verify'));
+  await screen.findByText(/Available balance/);
+  fireEvent.click(screen.getByText('Add Payment'));
+  if (method === 'Cash') fireEvent.click(screen.getByText('Cash'));
+  fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '1' } });
+  fireEvent.click(screen.getByText('Add Payment'));
+  expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(1);
+  fireEvent.click(screen.getByText(/Finalize/));
+  await waitFor(() => expect(settleGiftPayment).toHaveBeenCalledTimes(1));
+  expect(settleGiftPayment.mock.calls[0][0].tenders).toEqual([{ method: 'gift_card', amountCents: '450', code: 'GC-1' }]);
+});
