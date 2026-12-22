@@ -1,3 +1,4 @@
+import { rememberCashAccess } from "../open-session/drawerAccess";
 import type { SessionCash } from "@voxire/voxie/pos/session/v1/types";
 import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
 import { useRegisterSessionStore } from "../../shared/stores/registerSessionStore";
@@ -56,10 +57,11 @@ async function readCash(resolve: () => Promise<number>, origin: string): Promise
   const request = ++latestRead;
   const stop = subscribeCloseIdentity();
   const current = () => origin === closeIdentity() && drawerOwner() && request === latestRead;
-  const recordAccess = (cashReadable: boolean) => {
+  const recordAccess = (cashReadable: boolean, currency?: string) => {
     const drawer = useCashDrawerStore.getState();
-    if (drawer.sessionId && drawer.sessionId === trustedSessionId() && drawer.cashReadable !== cashReadable) {
-      useCashDrawerStore.setState({ cashReadable });
+    if (drawer.sessionId && drawer.sessionId === trustedSessionId() && drawer.scope?.sessionId === drawer.sessionId) {
+      rememberCashAccess(drawer.scope, currency);
+      if (drawer.cashReadable !== cashReadable) useCashDrawerStore.setState({ cashReadable });
     }
   };
   try {
@@ -77,7 +79,7 @@ async function readCash(resolve: () => Promise<number>, origin: string): Promise
     const figures = cashFigures(cash);
     if (activeId === sessionId && figures.currency) {
       useTillCurrencyStore.getState().setDrawerCurrency(figures.currency);
-      recordAccess(true);
+      recordAccess(true, figures.currency);
     }
     return figures;
   } catch (error) {
