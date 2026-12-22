@@ -24,6 +24,7 @@ import {
   closeSessionRequest,
   closeSessionWithFallback,
   CloseIdentityError,
+  hasUnresolvedClose,
   InvalidCountedCashError,
   NoOpenRegisterSessionError,
   resolveOpenSessionId,
@@ -53,6 +54,31 @@ describe("closeSessionWithFallback", () => {
   const payload = { expected: 100, closingFloat: 95, variance: -5 };
   const store = useSessionCloseQueueStore;
   beforeEach(() => store.setState({ queue: [], receipts: [] }));
+
+  it("blocks a conflicting stored payload ID even when its outer ID differs", async () => {
+    const entry = store.getState().enqueue({ ...payload, sessionId: 42 }, { sessionId: 43 });
+    store.getState().markFailed(entry.id, "Refused");
+    await store.persist.rehydrate();
+    const closeSession = vi.fn();
+    await expect(closeSessionWithFallback({ payload, closeSession, resolveSessionId: mockResolveSessionId }))
+      .rejects.toThrow();
+    expect(closeSession).not.toHaveBeenCalled();
+    expect(hasUnresolvedClose(42)).toBe(true);
+    expect(hasUnresolvedClose(43)).toBe(true);
+    expect(hasUnresolvedClose(44)).toBe(false);
+  });
+
+  it("scopes outstanding closes to the device before discovery and excludes receipts", () => {
+    const entry = store.getState().enqueue({ ...payload, sessionId: 42 });
+    expect(hasUnresolvedClose(null)).toBe(true);
+    signInForClose(42, "8", 2);
+    expect(hasUnresolvedClose(null)).toBe(false);
+    signInForClose(42);
+    store.getState().markSynced(entry.id);
+    store.setState({ receipts: [{ id: entry.id, scope: entry.scope!, kind: "replay", countedAt: entry.queuedAt }] });
+    expect(hasUnresolvedClose(42)).toBe(false);
+    expect(hasUnresolvedClose(null)).toBe(false);
+  });
 
   async function timedOutClose() {
     vi.useFakeTimers();

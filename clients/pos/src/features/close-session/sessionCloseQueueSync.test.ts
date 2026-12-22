@@ -1,3 +1,4 @@
+import { hasUnresolvedClose } from './closeSessionWorkflow';
 import { signInForClose } from './closeTestIdentity';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
@@ -180,6 +181,9 @@ describe('receipts for queued closes', () => {
     vi.stubGlobal('fetch', fetch);
     await store.persist.rehydrate();
     expect(store.getState().queue).toMatchObject([{ id: 'older', status: 'failed', legacy: true }]);
+    expect(hasUnresolvedClose(42)).toBe(true);
+    expect(hasUnresolvedClose(null)).toBe(false);
+    expect(hasUnresolvedClose(43)).toBe(false);
     expect(await retrySessionClose(old.id)).toBe(false);
     expect(fetch).not.toHaveBeenCalled();
     expect(localStorage.getItem(key)).toBe(raw);
