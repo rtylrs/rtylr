@@ -26,7 +26,11 @@ export function unsentInOpenSession(): number {
 /** Sends what waits, then reads what the drawer should hold. */
 export async function readCloseFigures(): Promise<CloseFigures> {
   const origin = closeIdentity();
+  const { cashRevision } = useRegisterSessionStore.getState();
   if (hasSomethingToSend()) await sendBeforeClose();
+  if (cashRevision !== useRegisterSessionStore.getState().cashRevision) {
+    return { cash: null, unsent: unsentInOpenSession() };
+  }
   const result = await readSessionCount(origin);
   const cash = result.kind === 'cash' ? result.cash : null;
   return { cash, unsent: unsentInOpenSession() };

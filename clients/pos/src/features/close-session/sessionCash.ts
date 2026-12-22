@@ -56,7 +56,9 @@ export function fetchSessionCashForId(sessionId: number, origin: string): Promis
 async function readCash(resolve: () => Promise<number>, origin: string): Promise<SessionCashFigures> {
   const request = ++latestRead;
   const stop = subscribeCloseIdentity();
-  const current = () => origin === closeIdentity() && drawerOwner() && request === latestRead;
+  const { cashRevision } = useRegisterSessionStore.getState();
+  const current = () => origin === closeIdentity() && drawerOwner() && request === latestRead &&
+    cashRevision === useRegisterSessionStore.getState().cashRevision;
   const recordAccess = (cashReadable: boolean, currency?: string) => {
     const drawer = useCashDrawerStore.getState();
     if (drawer.sessionId && drawer.sessionId === trustedSessionId() && drawer.scope?.sessionId === drawer.sessionId) {

@@ -56,9 +56,10 @@ function blindCount(response: GetSessionCountCurrenciesResponse): SessionCount {
 /** A refusal on the cash route alone can lead to an independently authorized blind count. */
 export async function readSessionCount(origin: string): Promise<SessionCount> {
   const stale = { kind: 'blocked', reason: 'identity' } as const;
-  const session = useRegisterSessionStore.getState().activeSession;
+  const { activeSession: session, cashRevision } = useRegisterSessionStore.getState();
   const operator = activeCloseScope();
   const current = () =>
+    cashRevision === useRegisterSessionStore.getState().cashRevision &&
     origin === closeIdentity() && (operator ? sameCloseOperator(operator) : canCloseWithoutOperator());
   if (!session || !current()) return stale;
   const stop = subscribeCloseIdentity();
