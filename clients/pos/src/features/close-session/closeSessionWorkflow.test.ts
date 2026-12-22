@@ -312,7 +312,7 @@ describe("closeSessionWithFallback", () => {
     });
 
     expect(result).toEqual({ status: "online" });
-    expect(closeSession).toHaveBeenCalledWith({ id: "42", closingFloat: 95 }, "101");
+    expect(closeSession).toHaveBeenCalledWith({ id: "42", closingFloat: 95 }, activeCloseScope(), "verified_current");
   });
 
   it("durably queues the close payload with its session id when the API fails", async () => {

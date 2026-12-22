@@ -19,7 +19,7 @@ const { closeSession, getCurrentSession, navigate, toast } = vi.hoisted(() => ({
 vi.mock('@voxire/api', async (original) => ({
   ...(await original<typeof import('@voxire/api')>()),
   createOneKitClient: () => ({
-    closeSession,
+    boundCloseSession: closeSession,
     getCurrentSession,
   }),
 }));
@@ -82,7 +82,7 @@ describe('verifying and submitting a close', () => {
     let answer!: () => void;
     closeSession.mockImplementation(() => new Promise((resolve, reject) => {
       answer = () => success
-        ? resolve({ replayed: true })
+        ? resolve({ message: 'Session closed successfully', replayed: true })
         : reject(Object.assign(new Error('refused'), { statusCode: 422 }));
     }));
     const view = render(<CloseSessionScreen />);

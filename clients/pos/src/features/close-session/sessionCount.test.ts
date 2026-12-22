@@ -294,7 +294,11 @@ it('verifies the drawer before both count and direct close without replacing the
   expect(await read()).toMatchObject({ kind: 'blind' });
   const closeSession = vi.fn(async () => ({ replayed: true }));
   await expect(closeSessionWithFallback({ payload, closeSession })).resolves.toEqual({ status: 'online' });
-  expect(closeSession).toHaveBeenCalledWith({ id: '5', closingFloat: 70 }, '101');
+  expect(closeSession).toHaveBeenCalledWith(
+    { id: '5', closingFloat: 70 },
+    expect.objectContaining({ businessId: '101', accountId: '7', sessionId: 5, locationId: 4 }),
+    'verified_current'
+  );
   expect(lookup).toHaveBeenCalledTimes(2);
   expect(recent).not.toHaveBeenCalled();
   expect(useRegisterSessionStore.getState()).toBe(register);

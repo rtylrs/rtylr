@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const api = vi.hoisted(() => ({
   getCurrentSession: vi.fn(),
   openSession: vi.fn(),
-  closeSession: vi.fn(),
+  boundCloseSession: vi.fn(),
   listSessions: async () => ({
     sessions: [{ id: '42', staffId: '7', locationId: '4', status: 'open' }],
   }),
@@ -58,7 +58,7 @@ beforeEach(() => {
   useSessionCloseQueueStore.setState({ queue: [], receipts: [] });
   api.getCurrentSession.mockReset();
   api.openSession.mockReset();
-  api.closeSession.mockReset();
+  api.boundCloseSession.mockReset();
   api.getSessionCash.mockReset().mockResolvedValue({ cash: { currency: 'USD', expectedCash: 12 } });
   route.pathname = '/';
   signInForClose(42, '8', 7);
@@ -224,10 +224,10 @@ describe('RegisterSessionGate', () => {
       session: { id: '42', locationId: '4' },
     });
     let accept!: () => void;
-    api.closeSession.mockImplementationOnce(
+    api.boundCloseSession.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
-          accept = () => resolve({ replayed: false });
+          accept = () => resolve({ message: 'Session closed successfully', replayed: false });
         })
     );
     render(
@@ -238,7 +238,7 @@ describe('RegisterSessionGate', () => {
     await screen.findByText('Expected cash in drawer');
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '12' } });
     fireEvent.click(screen.getByRole('button', { name: 'Close Session' }));
-    await waitFor(() => expect(api.closeSession).toHaveBeenCalledOnce());
+    await waitFor(() => expect(api.boundCloseSession).toHaveBeenCalledOnce());
     expect(useSessionCloseQueueStore.getState().queue).toHaveLength(1);
     act(() => {
       window.dispatchEvent(new Event('focus'));
@@ -326,7 +326,7 @@ describe('RegisterSessionGate', () => {
     expect(screen.queryByText(/Variance:/)).toBeNull();
     expect(screen.getByDisplayValue('0')).toBeTruthy();
     expect(screen.getByText('Gross sales')).toBeTruthy();
-    expect(api.closeSession).not.toHaveBeenCalled();
+    expect(api.boundCloseSession).not.toHaveBeenCalled();
     await expect(resolveOpenSessionId()).resolves.toBe(42);
   });
 
@@ -357,7 +357,7 @@ describe('RegisterSessionGate', () => {
     expect(screen.getByDisplayValue('12')).toBeTruthy();
     expect(screen.queryByText('Expected cash in drawer')).toBeNull();
     expect(useCashDrawerStore.getState().cashReadable).toBe(false);
-    expect(api.closeSession).not.toHaveBeenCalled();
+    expect(api.boundCloseSession).not.toHaveBeenCalled();
   });
 
   it.each(['access', 'cash-access'])(

@@ -53,14 +53,8 @@ vi.mock('./closeSessionWorkflow', async () => {
   return {
     ...actual,
     closeSessionWithFallback: vi.fn(
-      async ({
-        closeSession: doClose,
-        payload,
-      }: {
-        closeSession: (p: unknown) => Promise<void>;
-        payload: unknown;
-      }) => {
-        await doClose(payload);
+      async ({ payload }: { payload: unknown }) => {
+        await closeSession(payload);
         return { status: 'online' as const };
       }
     ),
