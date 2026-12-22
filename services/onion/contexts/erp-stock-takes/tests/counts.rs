@@ -28,7 +28,7 @@ async fn fixture() -> sqlx::Result<MySqlPool> {
     sqlx::raw_sql(
         // Its full-text index cannot be copied to a temporary table.
         "CREATE TEMPORARY TABLE test_copy AS SELECT * FROM erp_products LIMIT 0;
-         ALTER TABLE test_copy RENAME TO erp_products;
+         ALTER TABLE test_copy RENAME TO erp_products, ADD PRIMARY KEY (id);
          INSERT INTO erp_products(id,owner_id,business_id,name) VALUES
             (21,1,1,'Milk'),(22,1,1,'Tea'),(23,1,1,'Sugar'),(24,2,2,'Other');
          INSERT INTO stock_locations(id,owner_id,business_id,kind,source_table,source_id,name)
