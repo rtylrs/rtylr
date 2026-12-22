@@ -95,7 +95,7 @@ const INSERT_STAFF: &str = "INSERT INTO hr_staff \
         e.end_date, e.address, e.emergency_contact_name, e.emergency_contact_phone, \
         JSON_ARRAY(), e.notes, NULL, NULL \
  FROM hr_employees e \
-     WHERE e.business_id = ? AND";
+ WHERE e.business_id = ? AND";
 const WITHOUT_STAFF: &str = "AND NOT EXISTS (SELECT 1 FROM hr_staff s \
      WHERE s.business_id = e.business_id AND s.user_id = e.user_id)";
 
@@ -340,6 +340,7 @@ async fn write_member_access(
     Ok(())
 }
 
+/// Nothing here looks for older records: these people are created on the first line.
 async fn write_new_people(
     tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
     business_id: i64,
@@ -417,7 +418,8 @@ async fn write_new_people(
     query.build().execute(&mut **tx).await.map_err(failed)?;
 
     let marks = vec!["?"; user_ids.len()].join(", ");
-    let staff = format!("{INSERT_STAFF} e.user_id IN ({marks}) {WITHOUT_STAFF} ORDER BY e.id");
+    // Checking for existing staff would read and lock the whole business's records.
+    let staff = format!("{INSERT_STAFF} e.user_id IN ({marks}) ORDER BY e.id");
     let mut staff = sqlx::query(&staff).bind("member").bind(business_id);
     for user_id in &user_ids {
         staff = staff.bind(user_id);
