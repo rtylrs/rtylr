@@ -1,3 +1,4 @@
+import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { readableCurrency } from '../open-session/drawerAccess';
 import { createOneKitClient } from '@voxire/api';
 import { DaySummaryServiceClient } from '@voxire/voxie/pos/day_summary/v1/client';
@@ -22,9 +23,12 @@ const daySummaryClient = createOneKitClient(DaySummaryServiceClient, 'pos');
 export function useDaySummary(date?: string, includeDrawer = true) {
   const origin = useCloseIdentity();
   const latest = useRef(0);
+  const revision = useRegisterSessionStore((s) => s.cashRevision);
   const [result, setResult] = useState<{
     origin: string;
+    cashRevision: number;
     summary: VisibleDaySummary | null;
+    businessOnly?: VisibleDaySummary;
     error: string | null;
   }>();
   const base = useTillCurrencyStore((s) => s.base?.code);
@@ -32,6 +36,7 @@ export function useDaySummary(date?: string, includeDrawer = true) {
   const movements = useCashDrawerStore((s) => s.movements);
   const load = useCallback(async () => {
     const request = ++latest.current;
+    const { cashRevision } = useRegisterSessionStore.getState();
     const current = () => request === latest.current && origin === closeIdentity();
     setResult(undefined);
     const requestDate = date?.trim() || localDate();
@@ -59,6 +64,7 @@ export function useDaySummary(date?: string, includeDrawer = true) {
       const error = business.reason;
       setResult({
         origin,
+        cashRevision,
         error: error instanceof Error ? error.message : '',
         summary: local && lostDrawerConnection(error) ? buildLocalDaySummary(local) : null,
       });
@@ -68,10 +74,9 @@ export function useDaySummary(date?: string, includeDrawer = true) {
     const fallback = server
       ? { date: requestDate, openingFloat: server.openingFloat, sessionCash: server }
       : local;
-    const summary = fallback
-      ? normalizeDaySummaryResponse(business.value, fallback)
-      : { ...businessSummary(business.value, requestDate), currency: base ?? currency };
-    setResult({ origin, summary, error: null });
+    const businessOnly = { ...businessSummary(business.value, requestDate), currency: base ?? currency };
+    const summary = fallback ? normalizeDaySummaryResponse(business.value, fallback) : businessOnly;
+    setResult({ origin, cashRevision, summary, businessOnly, error: null });
   }, [base, currency, date, includeDrawer, movements, origin]);
 
   useEffect(() => {
@@ -83,7 +88,7 @@ export function useDaySummary(date?: string, includeDrawer = true) {
 
   const visible = result?.origin === origin ? result : null;
   return {
-    summary: visible?.summary ?? null,
+    summary: visible?.cashRevision === revision ? visible.summary : (visible?.businessOnly ?? null),
     loading: !visible,
     error: visible?.error ?? null,
     reload: load,
