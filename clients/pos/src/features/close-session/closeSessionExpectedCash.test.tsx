@@ -1,5 +1,5 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CloseSessionScreen from './index';
 
@@ -179,6 +179,17 @@ describe('CloseSessionScreen expected cash', () => {
         { currency: 'KWD', counted: 3.075 },
       ],
     });
+  });
+
+  it('revalidates cash access on focus while keeping the typed count', async () => {
+    fetchSessionCash.mockResolvedValue({ currency: 'USD', cashSales: 0, cashRefunds: 0, expectedCash: 117, otherCurrencies: [] });
+    render(<CloseSessionScreen />);
+    await screen.findByText('Expected cash in drawer');
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '111' } });
+    fetchSessionCash.mockResolvedValue(null);
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(screen.queryByText(/Variance:/)).toBeNull();
+    expect(screen.getByDisplayValue('111')).toBeTruthy();
   });
 
   it('hides both the zero confirmation and variance on denied recheck', async () => {
