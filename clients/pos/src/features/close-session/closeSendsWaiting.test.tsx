@@ -61,10 +61,13 @@ beforeEach(() => {
   resetServer();
   clearTestBusinessToken();
   signInForClose(TEST_SESSION_ID, '8', Number(TEST_STAFF_ID));
-  const { listSessions } = fakeTillClient();
-  vi.spyOn(fakeTillClient(), 'listSessions').mockImplementation(async () => {
-    const { sessions } = await listSessions();
-    return { sessions: sessions.map((session) => ({ ...session, locationId: '4' })) };
+  Object.assign(fakeTillClient(), {
+    getCurrentSession: async () => {
+      server.before('sessions', '');
+      return server.open
+        ? { hasOpenSession: true, session: { id: String(TEST_SESSION_ID), locationId: '4' } }
+        : { hasOpenSession: false };
+    },
   });
   cash.setState({ queue: [] });
   useOfflineQueueStore.setState({ queue: [], online: true });

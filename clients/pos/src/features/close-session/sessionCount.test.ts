@@ -1,21 +1,32 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
+import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { useUserStore } from '../../shared/stores/userStore';
 import { clearTestBusinessToken, makeTestJwt } from '../../test/tokenHelper';
 import { closeIdentity } from './closeIdentity';
+import {
+  closeSessionWithFallback,
+  InvalidCurrentSessionError,
+  NoOpenRegisterSessionError,
+} from './closeSessionWorkflow';
 import { useCloseIdentity } from './useCloseIdentity';
 import { readSessionCount } from './sessionCount';
 
 const base = { currency: 'JPY', minor_units: 0 };
 const other = { currency: 'KWD', minor_units: 3 };
 const denied = () => Response.json({ error: 'Forbidden' }, { status: 403 });
-const list = (id = 5) =>
-  Response.json({ sessions: [{ id: String(id), staff_id: '7', status: 'open' }] });
+const current = (id = 5, locationId = useTerminalContextStore.getState().locationId) =>
+  Response.json({
+    has_open_session: true,
+    session: { id: String(id), ...(locationId == null ? {} : { location_id: String(locationId) }) },
+  });
 const currencies = () => Response.json({ base_currency: base, other_currencies: [other] });
+const recent = vi.fn();
 const lookup = vi.fn<() => Promise<Response>>();
 const cash = vi.fn<() => Promise<Response>>();
 const blind = vi.fn<() => Promise<Response>>();
@@ -28,6 +39,8 @@ function employee(id: string) {
     isActive: true,
     employee: {
       id,
+      operatorToken: 'test-operator',
+      operatorTokenExpiresAt: new Date(Date.now() + 3600000).toISOString(),
       posUserId: id,
       name: 'Cashier',
       role: 'cashier',
@@ -53,15 +66,22 @@ beforeEach(() => {
   useUserStore.setState({ userId: '7', businessId: '101' });
   useEmployeeSessionStore.setState({ isActive: false, employee: null });
   useTerminalContextStore.setState({ businessId: null, terminalId: null, locationId: null });
-  useRegisterSessionStore.getState().setActiveSession({ id: 5, openingFloat: 0 });
+  useRegisterSessionStore.getState().setActiveSession({ id: 5, openingFloat: 75 });
+  useCashDrawerStore.setState({ sessionId: 5, openingFloat: 75, movements: [], opened: true });
+  useSessionCloseQueueStore.setState({ queue: [], receipts: [] });
+  recent.mockReset();
   useTillCurrencyStore.setState({ drawerCurrency: 'EUR' });
-  lookup.mockReset().mockImplementation(async () => list());
+  lookup.mockReset().mockImplementation(async () => current());
   cash.mockReset().mockImplementation(async () => denied());
   blind.mockReset().mockImplementation(async () => currencies());
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (init?.method !== 'GET') throw new Error('Unexpected write');
-    if (url.endsWith('/sessions')) return lookup();
+    if (url.endsWith('/pos/session/v1/sessions/current')) return lookup();
+    if (url.endsWith('/sessions')) {
+      recent();
+      return Response.json({ sessions: [] });
+    }
     if (url.endsWith('/sessions/5/cash')) return cash();
     if (url.endsWith('/sessions/5/count-currencies')) return blind();
     throw new Error('Unexpected request');
@@ -116,16 +136,12 @@ it('uses authorized cash figures without asking for blind currencies', async () 
 });
 
 it.each([
-  'forbidden list',
-  'missing session',
   'replacement',
   'network',
   'not found',
   'server error',
 ])('never infers blind access from %s', async (problem) => {
-  if (problem === 'forbidden list') lookup.mockResolvedValueOnce(denied());
-  if (problem === 'missing session') lookup.mockResolvedValueOnce(Response.json({ sessions: [] }));
-  if (problem === 'replacement') lookup.mockResolvedValueOnce(list(6));
+  if (problem === 'replacement') lookup.mockResolvedValueOnce(current(6));
   if (problem === 'network') cash.mockRejectedValueOnce(new TypeError('Failed to fetch'));
   if (problem === 'not found') cash.mockResolvedValueOnce(new Response(null, { status: 404 }));
   if (problem === 'server error') cash.mockResolvedValueOnce(new Response(null, { status: 503 }));
@@ -201,7 +217,7 @@ it('does not authorize a blind read for a new cashier after an old cash refusal'
 it('discards a stale lookup without replacing the active session', async () => {
   lookup.mockImplementationOnce(async () => {
     useRegisterSessionStore.getState().setActiveSession({ id: 6, openingFloat: 0 });
-    return list();
+    return current();
   });
   expect(await read()).toMatchObject({ kind: 'blocked' });
   expect(cash).not.toHaveBeenCalled();
@@ -236,6 +252,7 @@ it('blocks a revoked blind read on confirmation without falling back to cash or 
 
 it.each(['cashier', 'session'])('invalidates a confirmation when the %s changes and returns between reads', async (change) => {
   employee('8');
+  useTerminalContextStore.setState({ businessId: '101', locationId: 4, terminalId: 1 });
   const { result, unmount } = renderHook(useCloseIdentity);
   try {
     const origin = result.current;
@@ -256,4 +273,101 @@ it.each(['cashier', 'session'])('invalidates a confirmation when the %s changes 
   } finally {
     unmount();
   }
+});
+
+const payload = { expected: 75, closingFloat: 70, variance: -5 };
+
+it('verifies the drawer before both count and direct close without replacing the opening float', async () => {
+  employee('8');
+  useTerminalContextStore.setState({ businessId: '101', locationId: 4, terminalId: 1 });
+  const register = useRegisterSessionStore.getState();
+  const drawer = useCashDrawerStore.getState();
+  expect(await read()).toMatchObject({ kind: 'blind' });
+  const closeSession = vi.fn(async () => ({ replayed: true }));
+  await expect(closeSessionWithFallback({ payload, closeSession })).resolves.toEqual({ status: 'online' });
+  expect(closeSession).toHaveBeenCalledWith({ id: '5', closingFloat: 70 }, '101');
+  expect(lookup).toHaveBeenCalledTimes(2);
+  expect(recent).not.toHaveBeenCalled();
+  expect(useRegisterSessionStore.getState()).toBe(register);
+  expect(useCashDrawerStore.getState()).toBe(drawer);
+});
+
+it.each([
+  {},
+  { has_open_session: 'false' },
+  { has_open_session: false, session: { id: '5' } },
+  { has_open_session: false, session: null },
+  { has_open_session: true },
+  { session: { id: '5' } },
+  ...[null, 5, '0', '05', '5.0', '9007199254740993'].map((id) => ({ has_open_session: true, session: { id } })),
+  ...[null, 4, '0', '04', '9007199254740993'].map((location_id) => ({
+    has_open_session: true, session: { id: '5', location_id },
+  })),
+])('never accepts malformed current drawer data %# as a missing drawer', async (body) => {
+  lookup.mockImplementation(async () => Response.json(body));
+  expect(await read()).toEqual({ kind: 'blocked', reason: 'invalid' });
+  const closeSession = vi.fn();
+  await expect(closeSessionWithFallback({ payload, closeSession })).rejects.toBeInstanceOf(
+    InvalidCurrentSessionError
+  );
+  expect(closeSession).not.toHaveBeenCalled();
+  expect(recent).not.toHaveBeenCalled();
+  expect(cash).not.toHaveBeenCalled();
+  expect(blind).not.toHaveBeenCalled();
+  expect(useRegisterSessionStore.getState().status).toBe('open');
+});
+
+it.each([200, 403, 404, 409, 503])('does not infer an open drawer from lookup status %i', async (status) => {
+  lookup.mockImplementation(async () => Response.json({ has_open_session: false }, { status }));
+  const register = useRegisterSessionStore.getState();
+  const closeSession = vi.fn();
+  const reason = status === 200 ? 'none' : status === 503 ? 'unavailable' : 'denied';
+  expect(await read()).toEqual({ kind: 'blocked', reason });
+  const closing = closeSessionWithFallback({ payload, closeSession });
+  if (status === 200) await expect(closing).rejects.toBeInstanceOf(NoOpenRegisterSessionError);
+  else await expect(closing).rejects.toMatchObject({ statusCode: status });
+  expect(recent).not.toHaveBeenCalled();
+  expect(cash).not.toHaveBeenCalled();
+  expect(blind).not.toHaveBeenCalled();
+  expect(closeSession).not.toHaveBeenCalled();
+  expect(useSessionCloseQueueStore.getState().queue).toEqual([]);
+  expect(useRegisterSessionStore.getState()).toBe(register);
+});
+
+it.each([null, 6])('blocks a PIN count at a different stored location %s', async (locationId) => {
+  employee('8');
+  useTerminalContextStore.setState({ businessId: '101', locationId: 4, terminalId: 1 });
+  lookup.mockResolvedValueOnce(current(5, locationId));
+  expect(await read()).toEqual({ kind: 'blocked', reason: 'identity' });
+  expect(cash).not.toHaveBeenCalled();
+  expect(blind).not.toHaveBeenCalled();
+});
+
+it('does not use a device-only count for a located drawer', async () => {
+  lookup.mockResolvedValueOnce(current(5, 4));
+  expect(await read()).toEqual({ kind: 'blocked', reason: 'identity' });
+  expect(cash).not.toHaveBeenCalled();
+  expect(blind).not.toHaveBeenCalled();
+});
+
+it('leaves a replacement drawer untouched if it opens during direct close verification', async () => {
+  const closeSession = vi.fn();
+  const replacement = { id: 6, openingFloat: 35 };
+  lookup.mockImplementationOnce(async () => {
+    useRegisterSessionStore.getState().setActiveSession(replacement);
+    return current(5);
+  });
+  await expect(closeSessionWithFallback({ payload, closeSession })).rejects.toBeInstanceOf(
+    NoOpenRegisterSessionError
+  );
+  expect(useRegisterSessionStore.getState().activeSession).toEqual(replacement);
+  expect(closeSession).not.toHaveBeenCalled();
+  expect(useSessionCloseQueueStore.getState().queue).toEqual([]);
+});
+
+it('requires the operator location and terminal before looking up a PIN count', async () => {
+  employee('8');
+  expect(await read()).toEqual({ kind: 'blocked', reason: 'identity' });
+  expect(lookup).not.toHaveBeenCalled();
+  expect(recent).not.toHaveBeenCalled();
 });

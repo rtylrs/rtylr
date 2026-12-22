@@ -10,10 +10,13 @@ import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
 import { useRegisterSessionStore } from "../../shared/stores/registerSessionStore";
 import { useUserStore } from "../../shared/stores/userStore";
 
-const { mockListSessions } = vi.hoisted(() => ({ mockListSessions: vi.fn() }));
+const { mockListSessions, getCurrentSession } = vi.hoisted(() => ({
+  mockListSessions: vi.fn(),
+  getCurrentSession: vi.fn(),
+}));
 vi.mock("@voxire/api", async (original) => ({
   ...(await original<typeof import("@voxire/api")>()),
-  createOneKitClient: () => ({ listSessions: mockListSessions }),
+  createOneKitClient: () => ({ listSessions: mockListSessions, getCurrentSession }),
 }));
 
 import {
@@ -27,6 +30,7 @@ import {
 
 beforeEach(() => {
   mockListSessions.mockReset();
+  getCurrentSession.mockReset();
   useRegisterSessionStore.setState({ status: "unknown", activeSession: null });
   useCashDrawerStore.setState({
     sessionId: null,
@@ -196,7 +200,7 @@ describe("closeSessionWithFallback", () => {
   it("refuses to turn a reset modern till into a locationless close", async () => {
     useEmployeeSessionStore.getState().endSession();
     useTerminalContextStore.getState().clearTerminalContext();
-    mockListSessions.mockResolvedValue({ sessions: [{ id: '42', locationId: '4', staffId: '1', status: 'open' }] });
+    getCurrentSession.mockResolvedValue({ hasOpenSession: true, session: { id: "42", locationId: "4" } });
     const closeSession = vi.fn();
     await expect(closeSessionWithFallback({ payload, closeSession })).rejects.toThrow(NoOpenRegisterSessionError);
     expect(closeSession).not.toHaveBeenCalled();
@@ -221,7 +225,7 @@ describe("closeSessionWithFallback", () => {
   it.each([true, false])("binds a verified locationless account (success %s)", async (success) => {
     useEmployeeSessionStore.getState().endSession();
     useTerminalContextStore.getState().clearTerminalContext();
-    mockListSessions.mockResolvedValue({ sessions: [{ id: "42", staffId: "1", status: "open" }] });
+    getCurrentSession.mockResolvedValue({ hasOpenSession: true, session: { id: "42" } });
     const result = closeSessionWithFallback({
       payload,
       closeSession: async () => {
@@ -235,8 +239,8 @@ describe("closeSessionWithFallback", () => {
     expect(success ? state.receipts : state.queue).toMatchObject([{ scope: { kind: 'device', accountId: '1' } }]);
   });
 
-  it("preserves an active drawer omitted from the recent sessions page", async () => {
-    mockListSessions.mockResolvedValue({ sessions: [] });
+  it("preserves the local drawer when the server reports no open session", async () => {
+    getCurrentSession.mockResolvedValue({ hasOpenSession: false });
     const closeSession = vi.fn();
     await expect(closeSessionWithFallback({ payload, closeSession })).rejects.toThrow(NoOpenRegisterSessionError);
     expect(closeSession).not.toHaveBeenCalled();
@@ -244,7 +248,7 @@ describe("closeSessionWithFallback", () => {
   });
 
   it("blocks a different server location before posting", async () => {
-    mockListSessions.mockResolvedValue({ sessions: [{ id: "42", staffId: "1", locationId: "5", status: "open" }] });
+    getCurrentSession.mockResolvedValue({ hasOpenSession: true, session: { id: "42", locationId: "5" } });
     const closeSession = vi.fn();
     await expect(closeSessionWithFallback({ payload, closeSession })).rejects.toThrow(NoOpenRegisterSessionError);
     expect(closeSession).not.toHaveBeenCalled();

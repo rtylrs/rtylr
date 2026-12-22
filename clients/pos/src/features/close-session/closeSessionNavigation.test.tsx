@@ -18,8 +18,9 @@ vi.mock('@voxire/api', async (original) => ({
   ...(await original<typeof import('@voxire/api')>()),
   createOneKitClient: () => ({
     closeSession,
-    listSessions: async () => ({
-      sessions: [{ id: '42', staffId: '1', status: 'open', locationId: '4', openingFloat: 100 }],
+    getCurrentSession: async () => ({
+      hasOpenSession: true,
+      session: { id: '42', locationId: '4' },
     }),
   }),
 }));
