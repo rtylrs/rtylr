@@ -56,6 +56,10 @@ async fn adjustments_update_both_ledgers_and_valuation() -> sqlx::Result<()> {
         (count, value, items[0].category_name.as_str()),
         (1, 4., "Uncategorized")
     );
+    let (items, count, value) = store.valuation(1, 100, 5).await?;
+    assert_eq!((items.len(), count, value), (0, 1, 4.));
+    let (items, count, value) = store.valuation(3, 100, 0).await?;
+    assert_eq!((items.len(), count, value), (0, 0, 0.));
     assert_eq!(
         sqlx::query_as::<_, (i64, Option<i64>)>(
             "SELECT created_by,employee_id FROM stock_ledger WHERE channel='erp'"
