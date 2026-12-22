@@ -1,7 +1,9 @@
+import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
+import { useRegisterSessionStore } from "../../shared/stores/registerSessionStore";
 import { createOneKitClient } from "@voxire/api";
 import { SessionServiceClient } from "@voxire/voxie/pos/session/v1/client";
-import { closeIdentity } from "./closeIdentity";
-import { NoOpenRegisterSessionError, resolveOpenSessionId } from "./closeSessionWorkflow";
+import { closeIdentity, drawerOwner, subscribeCloseIdentity, trustedSessionId } from "./closeIdentity";
+import { CloseIdentityError, InvalidCurrentSessionError, lostDrawerConnection, resolveViewedSessionId } from "./closeSessionWorkflow";
 import { useTillCurrencyStore } from "../../shared/stores/tillCurrencyStore";
 
 const sessionClient = createOneKitClient(SessionServiceClient, "pos");
@@ -37,25 +39,54 @@ function amount(value: number | undefined): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-/** Reads the open session's cash from the server. Throws when it cannot. */
-export async function fetchSessionCash(
-  resolveSessionId: () => Promise<number> = resolveOpenSessionId,
+let latestRead = 0;
+
+export function fetchSessionCash(
+  resolveSessionId: () => Promise<number> = resolveViewedSessionId,
 ): Promise<SessionCashFigures> {
-  const sessionId = await resolveSessionId();
-  return fetchSessionCashForId(sessionId);
+  return readCash(resolveSessionId, closeIdentity());
 }
 
-export async function fetchSessionCashForId(
-  sessionId: number,
-  origin?: string,
-): Promise<SessionCashFigures> {
-  const res = await sessionClient.getSessionCash({ id: String(sessionId) });
-  if (origin !== undefined && origin !== closeIdentity()) throw new NoOpenRegisterSessionError();
-  const cash = res.cash;
+export function fetchSessionCashForId(sessionId: number, origin: string): Promise<SessionCashFigures> {
+  return readCash(async () => sessionId, origin);
+}
+
+async function readCash(resolve: () => Promise<number>, origin: string): Promise<SessionCashFigures> {
+  const request = ++latestRead;
+  const stop = subscribeCloseIdentity();
+  const current = () => origin === closeIdentity() && drawerOwner() && request === latestRead;
+  const recordAccess = (cashReadable: boolean) => {
+    const drawer = useCashDrawerStore.getState();
+    if (drawer.sessionId && drawer.sessionId === trustedSessionId() && drawer.cashReadable !== cashReadable) {
+      useCashDrawerStore.setState({ cashReadable });
+    }
+  };
+  try {
+    const sessionId = await resolve();
+    if (!current()) throw new CloseIdentityError();
+    const { cash } = await sessionClient.getSessionCash({ id: String(sessionId) });
+    if (!current()) throw new CloseIdentityError();
+    const activeId = useRegisterSessionStore.getState().activeSession?.id;
+    if (activeId && activeId !== sessionId) throw new CloseIdentityError();
+    if (!cash || !Number.isFinite(cash.expectedCash) || !cash.currency?.trim()) {
+      throw new InvalidCurrentSessionError();
+    }
+    const figures = cashFigures(cash);
+    if (activeId === sessionId && figures.currency) {
+      useTillCurrencyStore.getState().setDrawerCurrency(figures.currency);
+      recordAccess(true);
+    }
+    return figures;
+  } catch (error) {
+    if (current() && !lostDrawerConnection(error)) recordAccess(false);
+    throw error;
+  } finally {
+    stop();
+  }
+}
+
+function cashFigures(cash: NonNullable<Awaited<ReturnType<typeof sessionClient.getSessionCash>>["cash"]>): SessionCashFigures {
   const currency = cash?.currency?.trim().toUpperCase();
-  // Remember the drawer's currency for when the session can no longer be
-  // read: after it closes, or offline. Day Summary shows its amounts in it.
-  if (currency) useTillCurrencyStore.getState().setDrawerCurrency(currency);
   return {
     ...(currency ? { currency } : {}),
     openingFloat: amount(cash?.openingFloat),
