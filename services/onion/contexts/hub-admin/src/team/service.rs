@@ -11,7 +11,7 @@ use crate::authorization::{
     scope_signature, RoleGrant,
 };
 use crate::email;
-use crate::notification::{create_notification, record_team_audit};
+use crate::notification::{create_notifications, record_team_audit, record_team_audits};
 use crate::security_crypto::{hash_password, random_hex, validate_password_strength};
 use crate::team::domain::{
     AccessRequest, AppRoleAssignmentInput, BulkInviteInput, BulkInviteResult, DelegationCurrent,
@@ -270,18 +270,18 @@ impl TeamService {
         access: &EffectiveAccess,
         grants: &[RoleGrant],
     ) -> bool {
-        for grant in grants {
-            let Ok((app_id, permissions)) = self.repo.role_grant(business_id, grant.role_id).await
-            else {
-                return false;
-            };
-            if app_id != grant.app_id
-                || !can_delegate_permissions(Some(access), &app_id, &permissions)
-            {
-                return false;
-            }
-        }
-        true
+        let role_ids: Vec<i64> = grants.iter().map(|grant| grant.role_id).collect();
+        let Ok(known) = self.repo.role_grants(business_id, &role_ids).await else {
+            return false;
+        };
+        grants.iter().all(|grant| {
+            known
+                .get(&grant.role_id)
+                .is_some_and(|(app_id, permissions)| {
+                    *app_id == grant.app_id
+                        && can_delegate_permissions(Some(access), app_id, permissions)
+                })
+        })
     }
 
     async fn enforce_authorization_delegation(
@@ -416,6 +416,14 @@ impl TeamService {
         self.repo.get_staff_user(business_id, user_id).await
     }
 
+    pub async fn existing_member_ids(
+        &self,
+        business_id: i64,
+        user_ids: &[i64],
+    ) -> Result<HashSet<i64>, String> {
+        self.repo.existing_member_ids(business_id, user_ids).await
+    }
+
     pub async fn get_effective_access(
         &self,
         business_id: i64,
@@ -424,13 +432,8 @@ impl TeamService {
         get_effective_access_for_profile(&self.repo.pool, business_id, user_id).await
     }
 
-    pub async fn enqueue_invite_email(
-        &self,
-        actor_id: i64,
-        business_id: i64,
-        to_email: &str,
-        invite_link: &str,
-    ) -> Result<(), String> {
+    /// Names shown in an invitation email: who invited, and to which business.
+    pub async fn invite_sender(&self, actor_id: i64, business_id: i64) -> (String, String) {
         let mut inviter_name = String::new();
         if let Ok(Some((email, full_name, _))) = self.repo.get_user_by_id(actor_id).await {
             inviter_name = full_name.trim().to_string();
@@ -442,11 +445,20 @@ impl TeamService {
         if let Ok(Some((name, _))) = self.repo.get_business_by_id(business_id).await {
             business_name = name.trim().to_string();
         }
+        (inviter_name, business_name)
+    }
+
+    pub async fn enqueue_invite_email(
+        &self,
+        (inviter_name, business_name): &(String, String),
+        to_email: &str,
+        invite_link: &str,
+    ) -> Result<(), String> {
         email::enqueue_invitation(
             &self.repo.pool,
             to_email,
-            &inviter_name,
-            &business_name,
+            inviter_name,
+            business_name,
             invite_link,
         )
         .await
@@ -507,20 +519,18 @@ impl TeamService {
             "{}/team",
             onion_platform::config::HUB_APP_URL.trim_end_matches('/')
         );
-        for user_id in recipients {
-            let _ = create_notification(
-                &self.repo.pool,
-                &self.backplane,
-                owner_id,
-                business_id,
-                user_id,
-                &title,
-                body,
-                "info",
-                &link,
-            )
-            .await;
-        }
+        let _ = create_notifications(
+            &self.repo.pool,
+            &self.backplane,
+            owner_id,
+            business_id,
+            &recipients,
+            &title,
+            body,
+            "info",
+            &link,
+        )
+        .await;
     }
 
     pub async fn request_access(
@@ -750,11 +760,47 @@ impl TeamService {
         }
     }
 
+    async fn authorize_invite(
+        &self,
+        actor_id: i64,
+        business_id: i64,
+        member_type: &str,
+        input: &InviteUserInput,
+    ) -> Result<(), TeamError> {
+        self.require_team_manager(actor_id, business_id).await?;
+        self.enforce_authorization_delegation(
+            actor_id,
+            business_id,
+            &UpdatePermissionsInput {
+                member_type: member_type.to_string(),
+                licensed_app_ids: Some(input.licensed_app_ids.clone()),
+                permission_profile_assignments: Some(input.permission_profile_assignments.clone()),
+                group_ids: Some(input.group_ids.clone()),
+                ..Default::default()
+            },
+            None,
+        )
+        .await
+    }
+
     pub async fn invite_user(
         &self,
         actor_id: i64,
         business_id: i64,
         input: InviteUserInput,
+    ) -> Result<(i64, String), TeamError> {
+        self.invite_one(actor_id, business_id, input, &mut None)
+            .await
+    }
+
+    /// `may_invite` carries the permission check between the people of one bulk
+    /// invite, who all get the same access.
+    async fn invite_one(
+        &self,
+        actor_id: i64,
+        business_id: i64,
+        input: InviteUserInput,
+        may_invite: &mut Option<Result<(), TeamError>>,
     ) -> Result<(i64, String), TeamError> {
         if input.email.is_empty() {
             return Err(TeamError::Other("email is required".into()));
@@ -810,20 +856,15 @@ impl TeamService {
         if !input.password.is_empty() {
             validate_password_strength(&input.password).map_err(TeamError::Other)?;
         }
-        let owner_id = self.require_team_manager(actor_id, business_id).await?;
-        self.enforce_authorization_delegation(
-            actor_id,
-            business_id,
-            &UpdatePermissionsInput {
-                member_type: member_type.clone(),
-                licensed_app_ids: Some(input.licensed_app_ids.clone()),
-                permission_profile_assignments: Some(input.permission_profile_assignments.clone()),
-                group_ids: Some(input.group_ids.clone()),
-                ..Default::default()
-            },
-            None,
-        )
-        .await?;
+        if may_invite.is_none() {
+            *may_invite = Some(
+                self.authorize_invite(actor_id, business_id, &member_type, &input)
+                    .await,
+            );
+        }
+        if let Some(Err(error)) = may_invite {
+            return Err(error.clone());
+        }
         let normalized_email = input.email.trim().to_lowercase();
         let existing = self
             .repo
@@ -913,7 +954,6 @@ impl TeamService {
                 .cleanup_created_invite(created_user, business_id, user_id, TeamError::Other(error))
                 .await);
         }
-        let _ = owner_id;
         let name_parts: Vec<&str> = provisioned_name.split_whitespace().collect();
         let first_name = name_parts.first().copied().unwrap_or("");
         let last_name = if name_parts.len() > 1 {
@@ -983,6 +1023,106 @@ impl TeamService {
         Ok((user_id, token))
     }
 
+    /// Invites everyone on the list who has no account yet, up to 100 at a time.
+    /// Whoever is missing from the result still has to be invited one by one, which
+    /// also finds out who is to blame when a batch is refused.
+    async fn invite_new_people(
+        &self,
+        actor_id: i64,
+        business_id: i64,
+        input: &BulkInviteInput,
+        may_invite: &mut Option<Result<(), TeamError>>,
+    ) -> HashMap<String, (i64, String)> {
+        let mut invited = HashMap::new();
+        let mut seen = HashSet::new();
+        let emails: Vec<String> = input
+            .emails
+            .iter()
+            .map(|email| email.trim().to_lowercase())
+            .filter(|email| !email.is_empty() && seen.insert(email.clone()))
+            .collect();
+        let member_type = match input.member_type.as_str() {
+            "" | "member" => "member",
+            "admin" => "admin",
+            _ => return invited,
+        };
+        if emails.len() < 2 {
+            return invited;
+        }
+        let allowed = self
+            .authorize_invite(
+                actor_id,
+                business_id,
+                member_type,
+                &InviteUserInput {
+                    licensed_app_ids: input.licensed_app_ids.clone(),
+                    permission_profile_assignments: input.permission_profile_assignments.clone(),
+                    group_ids: input.group_ids.clone(),
+                    ..Default::default()
+                },
+            )
+            .await;
+        let refused = allowed.is_err();
+        *may_invite = Some(allowed);
+        if refused {
+            return invited;
+        }
+        for emails in emails.chunks(100) {
+            let Ok(known) = self.repo.known_emails(emails).await else {
+                continue;
+            };
+            let known: HashSet<String> = known.iter().map(|email| email.to_lowercase()).collect();
+            let invites: Vec<(String, String)> = emails
+                .iter()
+                .filter(|email| !known.contains(*email))
+                .map(|email| (email.clone(), random_hex(32)))
+                .collect();
+            if invites.is_empty() {
+                continue;
+            }
+            let expires_at = chrono::Utc::now().naive_utc() + Duration::days(7);
+            let Ok(user_ids) = self
+                .repo
+                .invite_new_people(
+                    business_id,
+                    actor_id,
+                    &invites,
+                    input,
+                    member_type,
+                    expires_at,
+                )
+                .await
+            else {
+                continue;
+            };
+            self.invalidate_member_scopes(business_id, &user_ids).await;
+            let audits: Vec<(i64, String)> = user_ids
+                .iter()
+                .zip(&invites)
+                .map(|(user_id, (email, _))| {
+                    let label = member_label("", email);
+                    (*user_id, format!("Invited {label} as {member_type}"))
+                })
+                .collect();
+            record_team_audits(
+                &self.repo.pool,
+                business_id,
+                actor_id,
+                "member",
+                "member.invited",
+                &audits,
+            )
+            .await;
+            invited.extend(
+                invites
+                    .into_iter()
+                    .zip(user_ids)
+                    .map(|((email, token), user_id)| (email, (user_id, token))),
+            );
+        }
+        invited
+    }
+
     pub async fn bulk_invite(
         &self,
         actor_id: i64,
@@ -990,6 +1130,10 @@ impl TeamService {
         input: BulkInviteInput,
     ) -> Result<Vec<BulkInviteResult>, TeamError> {
         let mut results = Vec::with_capacity(input.emails.len());
+        let mut may_invite = None;
+        let mut invited = self
+            .invite_new_people(actor_id, business_id, &input, &mut may_invite)
+            .await;
         let positive_groups: Vec<i64> = {
             let mut seen = HashSet::new();
             input
@@ -1004,23 +1148,29 @@ impl TeamService {
             if email.is_empty() {
                 continue;
             }
-            match self
-                .invite_user(
-                    actor_id,
-                    business_id,
-                    InviteUserInput {
-                        email: email.clone(),
-                        member_type: input.member_type.clone(),
-                        licensed_app_ids: input.licensed_app_ids.clone(),
-                        permission_profile_assignments: input
-                            .permission_profile_assignments
-                            .clone(),
-                        group_ids: input.group_ids.clone(),
-                        ..Default::default()
-                    },
-                )
-                .await
-            {
+            // A repeated address finds the account made for the first one.
+            let result = match invited.remove(&email) {
+                Some(invite) => Ok(invite),
+                None => {
+                    self.invite_one(
+                        actor_id,
+                        business_id,
+                        InviteUserInput {
+                            email: email.clone(),
+                            member_type: input.member_type.clone(),
+                            licensed_app_ids: input.licensed_app_ids.clone(),
+                            permission_profile_assignments: input
+                                .permission_profile_assignments
+                                .clone(),
+                            group_ids: input.group_ids.clone(),
+                            ..Default::default()
+                        },
+                        &mut may_invite,
+                    )
+                    .await
+                }
+            };
+            match result {
                 Ok((user_id, token)) => results.push(BulkInviteResult {
                     email,
                     user_id,
@@ -1336,15 +1486,8 @@ impl TeamService {
             .await?;
         let member_ids = self
             .repo
-            .get_group_detail(business_id, group_id)
+            .group_member_ids(business_id, group_id)
             .await
-            .map(|detail| {
-                detail
-                    .members
-                    .into_iter()
-                    .map(|member| member.user_id)
-                    .collect::<Vec<_>>()
-            })
             .unwrap_or_default();
         self.invalidate_member_scopes(business_id, &member_ids)
             .await;
@@ -1367,23 +1510,17 @@ impl TeamService {
         business_id: i64,
         group_id: i64,
     ) -> Result<(), TeamError> {
-        if let Ok(group) = self.repo.get_group(business_id, group_id).await {
-            self.enforce_group_membership_delegation(actor_id, business_id, &group)
+        let group = self.repo.get_group(business_id, group_id).await;
+        if let Ok(group) = &group {
+            self.enforce_group_membership_delegation(actor_id, business_id, group)
                 .await?;
         }
         let member_ids = self
             .repo
-            .get_group_detail(business_id, group_id)
+            .group_member_ids(business_id, group_id)
             .await
-            .map(|detail| {
-                detail
-                    .members
-                    .into_iter()
-                    .map(|member| member.user_id)
-                    .collect::<Vec<_>>()
-            })
             .unwrap_or_default();
-        let description = match self.repo.get_group(business_id, group_id).await {
+        let description = match group {
             Ok(group) => format!("Deleted group {}", quote(&group.name)),
             Err(_) => "Deleted a group".to_string(),
         };

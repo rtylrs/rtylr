@@ -224,6 +224,11 @@ jobs:
           cargo test --locked -p onion-organization-subscriptions --lib -- --ignored
           ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-support-tickets --lib -- --ignored
 
+      - name: Hub team access on migrated MySQL
+        env:
+          ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
+        run: cargo test --locked -p onion-hub-admin --lib -- --include-ignored --test-threads=1
+
       - name: Remove MySQL fixtures
         if: always() && steps.mysql.outcome == 'success'
         run: docker rm -f settlement-mysql
