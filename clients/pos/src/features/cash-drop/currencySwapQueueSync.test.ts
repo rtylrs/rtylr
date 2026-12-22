@@ -33,7 +33,7 @@ describe('queued swaps and per-currency closes reach the server whole', () => {
   beforeEach(() => {
     clearTestBusinessToken();
     resetBusinessContextForTests();
-    useCashMovementQueueStore.getState().clear();
+    useCashMovementQueueStore.setState({ queue: [] });
     useSessionCloseQueueStore.getState().clear();
     vi.restoreAllMocks();
     setTestBusinessToken(101);
@@ -42,7 +42,7 @@ describe('queued swaps and per-currency closes reach the server whole', () => {
   afterEach(() => {
     clearTestBusinessToken();
     resetBusinessContextForTests();
-    useCashMovementQueueStore.getState().clear();
+    useCashMovementQueueStore.setState({ queue: [] });
     useSessionCloseQueueStore.getState().clear();
   });
 

@@ -146,7 +146,6 @@ interface CashMovementQueueActions {
   requeueStalled: () => void;
   /** The queue as it is stored now, also when another tab has just changed it. */
   latest: () => QueuedCashMovement[];
-  clear: () => string[];
   setLink: (entry: QueuedCashMovement, link?: LegacyCashLink) => boolean;
   finishLink: (entry: QueuedCashMovement) => boolean;
 }
@@ -262,20 +261,11 @@ export const useCashMovementQueueStore = create<
         if (!entry.legacyLink || !get().latest().includes(entry) || !storedCashMatches(entry)) return false;
         // Store the completion first so a storage failure cannot resurrect a lost row after restart.
         if (!rows.writeFinished([...rows.read().finished, key])) return false;
+        // Rebuild the compatibility list from unfinished rows, including those without a key.
+        const remaining = rows.read();
+        if (!remaining.older) rows.write(remaining, remaining.rows);
         tabs.readLatest();
         return !get().queue.some((item) => item.id === entry.id);
-      },
-      clear: () => {
-        const discarded: string[] = [];
-        set((state) => {
-          const queue = state.queue.filter((item) => {
-            if (!canSendTwice(item) || item.status !== 'pending' || item.retries > 0 || item.legacyLink) return true;
-            if (item.payload.client_entry_id) discarded.push(item.payload.client_entry_id);
-            return false;
-          });
-          return { queue };
-        });
-        return discarded.filter((id) => !get().queue.some((item) => item.payload.client_entry_id === id));
       },
     })),
     {

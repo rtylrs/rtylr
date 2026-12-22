@@ -19,7 +19,7 @@ describe('queued POS records announce their originating business id and never dr
     clearTestBusinessToken();
     resetBusinessContextForTests();
     useOfflineQueueStore.getState().clear();
-    useCashMovementQueueStore.getState().clear();
+    useCashMovementQueueStore.setState({ queue: [] });
     useSessionCloseQueueStore.getState().clear();
     vi.restoreAllMocks();
   });
@@ -28,7 +28,7 @@ describe('queued POS records announce their originating business id and never dr
     clearTestBusinessToken();
     resetBusinessContextForTests();
     useOfflineQueueStore.getState().clear();
-    useCashMovementQueueStore.getState().clear();
+    useCashMovementQueueStore.setState({ queue: [] });
     useSessionCloseQueueStore.getState().clear();
   });
 
