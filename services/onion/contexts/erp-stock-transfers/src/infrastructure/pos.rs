@@ -1,4 +1,6 @@
-use super::{warehouse_location_id, Movement};
+use super::{
+    lock_products, post, post_one, warehouse_location_id, Entry, Movement, Products, References,
+};
 use sqlx::{MySql, MySqlConnection, QueryBuilder};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -253,38 +255,43 @@ pub(super) async fn native_location(
         .bind(b).bind(b).bind(source).bind(branch).fetch_one(conn).await
 }
 
-async fn movement(
+async fn movements(
     conn: &mut MySqlConnection,
     b: i64,
     order: i64,
-    location: i64,
-    product: i64,
-    change: f64,
-) -> Result<(), String> {
-    let (entry_type, note) = if change < 0.0 {
-        ("sale", "order confirmation")
-    } else {
-        ("return", "order cancellation or refund")
-    };
-    let m = Movement {
-        created_by: None,
-        employee: None,
-        business_id: b,
-        location_id: location,
-        product_id: product,
-        entry_type,
-        change,
-        reference_id: Some(order),
-        reference_type: "pos_order",
-        transfer_group: None,
-        channel: "pos",
-        note,
-        allow_negative: true,
-    };
-    single(conn, &m).await.map(|_| ())
-}
-async fn single(conn: &mut MySqlConnection, m: &Movement<'_>) -> Result<i64, String> {
-    super::single_movement(conn, m).await.map(|(_, _, id)| id)
+    products: &Products,
+    changes: &[(i64, i64, f64)],
+    references: References,
+) -> sqlx::Result<()> {
+    let entries = changes
+        .iter()
+        .map(|(location, product, change)| {
+            let (entry_type, note) = if *change < 0.0 {
+                ("sale", "order confirmation")
+            } else {
+                ("return", "order cancellation or refund")
+            };
+            Entry::from(Movement {
+                created_by: None,
+                employee: None,
+                business_id: b,
+                location_id: *location,
+                product_id: *product,
+                entry_type,
+                change: *change,
+                reference_id: Some(order),
+                reference_type: "pos_order",
+                transfer_group: None,
+                channel: "pos",
+                note,
+                allow_negative: true,
+            })
+        })
+        .collect::<Vec<_>>();
+    post(conn, products, &entries, references)
+        .await
+        .map(|_| ())
+        .map_err(sqlx::Error::Protocol)
 }
 
 async fn paid_pending(conn: &mut MySqlConnection, b: i64, order: i64) -> sqlx::Result<bool> {
@@ -356,18 +363,26 @@ async fn apply_stock(
             Err(error) => return Err(error),
         }
     };
+    // The sale's lock covers these rows. Locking them too would, when there are none yet, stop
+    // every other new sale from adding its own.
+    // Callers must not run a plain read earlier in the transaction, or this one could be out of date.
     let original=sqlx::query_as::<_,(i64,i64,f64)>("SELECT CAST(location_id AS SIGNED),CAST(product_id AS SIGNED),CAST(quantity_change AS DOUBLE)
         FROM stock_ledger WHERE owner_id=? AND business_id=? AND reference_type='pos_order' AND reference_id=? AND entry_type='sale'
-        ORDER BY product_id,location_id FOR UPDATE").bind(b).bind(b).bind(order).fetch_all(&mut *conn).await?;
+        ORDER BY product_id,location_id").bind(b).bind(b).bind(order).fetch_all(&mut *conn).await?;
     if !original.is_empty() {
         if refund {
-            for (loc, product, qty) in original {
-                if qty != 0.0 {
-                    movement(conn, b, order, loc, product, qty.abs())
-                        .await
-                        .map_err(sqlx::Error::Protocol)?
-                }
-            }
+            let returns = original
+                .into_iter()
+                .filter(|(_, _, quantity)| *quantity != 0.0)
+                .map(|(location, product, quantity)| (location, product, quantity.abs()))
+                .collect::<Vec<_>>();
+            let products = lock_products(conn, b, returns.iter().map(|line| line.1)).await?;
+            let references = if completed {
+                References::Guarded
+            } else {
+                References::Shared
+            };
+            movements(conn, b, order, &products, &returns, references).await?;
         }
         return Ok(());
     }
@@ -384,25 +399,22 @@ async fn apply_stock(
     }
     let loc = location(conn, b, sale.branch_id).await?;
     let totals = expand(conn, b, sale.items).await?;
-    for (id, qty) in totals {
-        if qty == 0 {
-            continue;
-        }
-        if tracked(conn, b, id).await? {
-            let change = qty as f64 / 1000.0;
-            movement(
-                conn,
-                b,
-                order,
-                loc,
-                id,
-                if refund { change } else { -change },
-            )
-            .await
-            .map_err(sqlx::Error::Protocol)?;
-        }
-    }
-    Ok(())
+    let used = || totals.iter().filter(|(_, quantity)| **quantity != 0);
+    let products = lock_products(conn, b, used().map(|(id, _)| *id)).await?;
+    let changes = used()
+        .filter(|(id, _)| products.tracked(**id))
+        .map(|(id, quantity)| {
+            let change = *quantity as f64 / 1000.0;
+            (loc, *id, if refund { change } else { -change })
+        })
+        .collect::<Vec<_>>();
+    // A refund without a recorded sale has no row to lock.
+    let references = if refund {
+        References::Shared
+    } else {
+        References::Guarded
+    };
+    movements(conn, b, order, &products, &changes, references).await
 }
 
 /// Applies a recorded POS sale or refund fact payload (`{"branch_id":..,
@@ -472,11 +484,6 @@ async fn expand(
     }
     Ok(totals)
 }
-async fn tracked(conn: &mut MySqlConnection, b: i64, id: i64) -> sqlx::Result<bool> {
-    let tracked=sqlx::query_scalar::<_,i64>("SELECT CAST(COALESCE(track_inventory,0) AS SIGNED) FROM erp_products WHERE business_id=? AND id=? FOR UPDATE")
-            .bind(b).bind(id).fetch_optional(&mut *conn).await?;
-    Ok(tracked == Some(1))
-}
 mod manual;
 pub async fn set_menu_total(
     conn: &mut MySqlConnection,
@@ -494,20 +501,20 @@ pub(super) async fn set_total(
     menu: bool,
 ) -> sqlx::Result<()> {
     let loc = location(conn, b, 0).await?;
+    let products = lock_products(conn, b, [product]).await?;
+    if !products.contains(product) {
+        return Err(sqlx::Error::RowNotFound);
+    }
     super::ensure_stock_level_row(conn, b, loc, product)
         .await
         .map_err(sqlx::Error::Protocol)?;
     let levels=sqlx::query_scalar::<_,f64>("SELECT CAST(on_hand AS DOUBLE) FROM stock_levels WHERE owner_id=? AND business_id=? AND product_id=? ORDER BY location_id FOR UPDATE")
         .bind(b).bind(b).bind(product).fetch_all(&mut *conn).await?;
-    sqlx::query("SELECT id FROM erp_products WHERE business_id=? AND id=? FOR UPDATE")
-        .bind(b)
-        .bind(product)
-        .fetch_one(&mut *conn)
-        .await?;
     let change = target - levels.iter().sum::<f64>();
     if change != 0.0 {
-        single(
+        post_one(
             conn,
+            &products,
             &Movement {
                 created_by: None,
                 business_id: b,

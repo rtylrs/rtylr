@@ -127,7 +127,7 @@ jobs:
           cargo test --locked -p onion-erp-stock-transfers -p onion-erp-stock-takes -p onion-erp-suppliers --lib api::list_tests -- --ignored
           cargo test --locked -p onion-organization-console --test resources -- --ignored
           cargo test --locked -p onion-identity --lib access_tests -- --ignored
-          cargo test --locked -p onion-erp-stock-transfers --test paid_stock --test recipe_stock --test batched_reads -- --ignored
+          cargo test --locked -p onion-erp-stock-transfers --test paid_stock --test recipe_stock --test batched_reads --test movements -- --ignored
           cargo test --locked -p onion-erp-stock-takes --test counts -- --ignored
           cargo test --locked -p onion-pos-sessions --lib -- --include-ignored
           cargo test --locked -p onion-pos-orders --lib register_ -- --ignored
@@ -137,6 +137,7 @@ jobs:
           cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::movement_reads register::api::safe_tests register::api::legacy_tests
           cargo test --locked -p onion-booking-appointments -p onion-booking-dashboard --lib _tests -- --ignored --test-threads=1
           cargo test --locked -p onion-store-orders -p onion-store-checkout -p onion-store-products --test lines -- --ignored
+          cargo test --locked -p onion-store-orders --test stock -- --ignored
           cargo test --locked -p onion-api --bin onion-api -- --ignored pos_sessions::tests safe_locations::tests
           cargo test --locked -p onion-api --bin onion-api auth:: -- --include-ignored
       - name: Notification recipients on migrated MySQL
