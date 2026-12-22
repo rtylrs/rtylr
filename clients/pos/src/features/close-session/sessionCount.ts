@@ -13,7 +13,9 @@ import {
   subscribeCloseIdentity,
 } from './closeIdentity';
 import {
+  CloseIdentityError,
   InvalidCurrentSessionError,
+  isCloseAccessError,
   NoOpenRegisterSessionError,
   resolveCloseSessionId,
 } from './closeSessionWorkflow';
@@ -76,10 +78,11 @@ export async function readSessionCount(origin: string): Promise<SessionCount> {
     const response = await sessionClient.getSessionCountCurrencies({ id: String(id) });
     return current() ? blindCount(response) : stale;
   } catch (error) {
-    if (!current() || error instanceof NoOpenRegisterSessionError) return stale;
+    if (!current() || error instanceof CloseIdentityError || error instanceof NoOpenRegisterSessionError) {
+      return stale;
+    }
     if (error instanceof InvalidCurrentSessionError) return { kind: 'blocked', reason: 'invalid' };
-    const denied = error instanceof ApiError && [401, 403, 404, 409].includes(error.statusCode);
-    return { kind: 'blocked', reason: denied ? 'denied' : 'unavailable' };
+    return { kind: 'blocked', reason: isCloseAccessError(error) ? 'denied' : 'unavailable' };
   } finally {
     stop();
   }

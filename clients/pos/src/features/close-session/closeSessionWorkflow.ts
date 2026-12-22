@@ -1,5 +1,5 @@
 import { createOneKitClient, resolveTenantBusinessId } from "@voxire/api";
-import { SessionServiceClient } from "@voxire/voxie/pos/session/v1/client";
+import { ApiError, SessionServiceClient } from "@voxire/voxie/pos/session/v1/client";
 import type { CloseSessionRequest, CloseSessionResponse } from "@voxire/voxie/pos/session/v1/types";
 import { isRetryableTransportError } from "../../shared/utils/errorClassify";
 import { typedDecimals } from "../../shared/utils/decimals";
@@ -123,6 +123,20 @@ export class NoOpenRegisterSessionError extends Error {
   }
 }
 
+export function isCloseAccessError(error: unknown): error is ApiError {
+  return error instanceof ApiError && [401, 403, 404, 409].includes(error.statusCode);
+}
+
+export class CloseIdentityError extends TranslatableError {
+  constructor(readonly cause?: ApiError) {
+    super("Could not verify the drawer identity", "closeSession.closeError");
+  }
+
+  get statusCode() {
+    return this.cause?.statusCode;
+  }
+}
+
 export class InvalidCurrentSessionError extends TranslatableError {
   constructor() {
     super("Invalid current session response", "closeSession.closeError");
@@ -151,10 +165,10 @@ export async function readCurrentSession() {
 
 export async function resolveCloseSessionId(origin: string, locationId: number | null): Promise<number | null> {
   const session = await readCurrentSession();
-  if (origin !== closeIdentity()) throw new NoOpenRegisterSessionError();
+  if (origin !== closeIdentity()) throw new CloseIdentityError();
   if (!session) return null;
   if (session.id !== useRegisterSessionStore.getState().activeSession?.id || session.locationId !== locationId) {
-    throw new NoOpenRegisterSessionError();
+    throw new CloseIdentityError();
   }
   return session.id;
 }
@@ -225,7 +239,7 @@ export async function closeSessionWithFallback({
   const businessId = resolveTenantBusinessId();
   const accountId = useUserStore.getState().userId;
   if (!sessionId || !businessId || !accountId || (!operator && !canCloseWithoutOperator())) {
-    throw new NoOpenRegisterSessionError();
+    throw new CloseIdentityError();
   }
   const store = useSessionCloseQueueStore.getState();
   if (store.latest().some((item) => (item.sessionId ?? item.payload.sessionId) === sessionId)) {
@@ -236,15 +250,21 @@ export async function closeSessionWithFallback({
   const stop = subscribeCloseIdentity();
   try {
     return await submitInCloseTurn(async (): Promise<CloseSessionResult> => {
-      if (!hasTurn() || origin !== closeIdentity()) throw new NoOpenRegisterSessionError();
-      const verified = await withinLimit(resolveSessionId(origin, operator?.locationId ?? null));
+      if (!hasTurn() || origin !== closeIdentity()) throw new CloseIdentityError();
+      const verified = await withinLimit(resolveSessionId(origin, operator?.locationId ?? null))
+        .catch((error: unknown) => {
+          if (isCloseAccessError(error)) throw new CloseIdentityError(error);
+          throw error;
+        });
       // Only the matching server session with no location permits a device-only close.
       const scope: CloseScope = operator ?? {
         kind: 'device', accountId, sessionId, businessId,
         userId: null, posUserId: null, locationId: null, terminalId: null,
       };
       const current = () => origin === closeIdentity() && canRetryClose(scope);
-      if (verified !== sessionId || !current() || isFormMounted?.() === false) throw new NoOpenRegisterSessionError();
+      if (!current() || isFormMounted?.() === false) throw new CloseIdentityError();
+      if (verified === null) throw new NoOpenRegisterSessionError();
+      if (verified !== sessionId) throw new CloseIdentityError();
       if (!hasTurn() || pendingMoneyAtClose(sessionId) !== money) {
         throw new TranslatableError('Pending entries changed', 'closeSession.figuresChanged');
       }
@@ -272,16 +292,16 @@ export async function closeSessionWithFallback({
       try {
         accepted = await withinLimit(submit());
       } catch (error) {
-        if (!current()) throw new NoOpenRegisterSessionError();
+        if (!current()) throw new CloseIdentityError();
         if (!isRetryableTransportError(error)) {
           // Only the original waiting caller can return to the editable count.
           if (isFormMounted?.() && sameAttempt()) store.markSynced(entry.id);
           throw error;
         }
       }
-      if (!current()) throw new NoOpenRegisterSessionError();
+      if (!current()) throw new CloseIdentityError();
       if (accepted) return { status: "online" };
-      if (!sameAttempt()) throw new NoOpenRegisterSessionError();
+      if (!sameAttempt()) throw new CloseIdentityError();
       store.requeueStalled(entry.id);
       return { status: "queued" };
     });
