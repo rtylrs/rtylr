@@ -20,18 +20,17 @@ import {
 } from './closeSessionWorkflow';
 import { useCloseIdentity } from './useCloseIdentity';
 import { closeIdentity } from './closeIdentity';
-import type { SessionCashFigures } from './sessionCash';
+import CountReview from './CountReview';
 import {
-  figuresKey,
+  countKey,
   hasSomethingToSend,
   readCloseFigures,
   unsentInOpenSession,
-  type CloseFigures,
+  type PreparedClose,
 } from './prepareClose';
 import FailedCashEntries from '../offline-queue/FailedCashEntries';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
-import { isoMinorUnits, useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { localDate } from '../day-summary/cashDrawerSummary';
 
 const CloseSessionScreen: React.FC = () => <CloseSessionForm key={useCloseIdentity()} />;
@@ -43,35 +42,41 @@ const CloseSessionForm: React.FC = () => {
   const latest = useRef(0);
   const [reading, setReading] = useState(true);
   const revision = useRegisterSessionStore((s) => s.cashRevision);
+  const [lastBase, setLastBase] = useState<string>();
   const [readingRevision, setReadingRevision] = useState(revision);
-  const [cashReading, setSessionCash] = useState<SessionCashFigures | null>(null);
-  const sessionCash = readingRevision === revision ? cashReading : null;
+  const [prepared, setPrepared] = useState<PreparedClose | null>(null);
+  const count = readingRevision === revision && prepared?.count.kind !== 'blocked' ? prepared?.count : null;
+  const sessionCash = count?.kind === 'cash' ? count.cash : null;
+  const blind = count?.kind === 'blind';
+  const [review, setReview] = useState(false);
   const [unsent, setUnsent] = useState(unsentInOpenSession);
   // What waits is sent before any figure is shown: the server's count leaves
   // it out, and refuses a cash entry once the session is closed.
   const [sending, setSending] = useState(hasSomethingToSend);
   const mountedRef = useRef(true);
-  const readFigures = useCallback(async (): Promise<CloseFigures> => {
+  const readFigures = useCallback(async (drain = true): Promise<PreparedClose | null> => {
     const request = ++latest.current;
     const { cashRevision } = useRegisterSessionStore.getState();
     const origin = closeIdentity();
     setReading(true);
     setSending(hasSomethingToSend());
-    const figures = await readCloseFigures();
+    const figures = await readCloseFigures(drain);
     if (!mountedRef.current || request !== latest.current || origin !== closeIdentity()) {
-      return { cash: null, unsent: 0 };
+      return null;
     }
     setReading(false);
     if (useRegisterSessionStore.getState().cashRevision !== cashRevision) {
       setSending(false);
-      return { cash: null, unsent: 0 };
+      return null;
     }
     setReadingRevision(cashRevision);
-    if (!figures.cash) {
+    if (figures.count.kind === 'blocked') {
+      setReview(false);
       setConfirmZero(false);
       setConfirmUnsent(false);
     }
-    setSessionCash(figures.cash);
+    if (figures.count.kind !== 'blocked') setLastBase(figures.count.baseCurrency.currency);
+    setPrepared(figures);
     setUnsent(figures.unsent);
     setSending(false);
     return figures;
@@ -85,27 +90,26 @@ const CloseSessionForm: React.FC = () => {
     };
   }, [readFigures]);
   const expectedCash = sessionCash?.expectedCash;
-  const tillCurrencies = useTillCurrencyStore((s) => s.currencies);
-  const tillDrawerCurrency = useTillCurrencyStore((s) => s.drawerCurrency);
-  // Every amount of the session's own is in its currency, never assumed to
-  // be dollars.
-  const drawerCurrency = sessionCash?.currency ?? summary?.currency ?? tillDrawerCurrency ?? undefined;
+  const drawerCurrency = count?.baseCurrency.currency;
   const money = (amount: number): string => formatCurrency(amount, drawerCurrency);
-  const [otherCounts, setOtherCounts] = useState<Record<string, string>>({});
-  const otherCurrencies = sessionCash?.otherCurrencies ?? [];
-  const minorUnitsOf = (code: string): number =>
-    tillCurrencies.find((c) => c.code === code)?.minorUnits ?? isoMinorUnits(code);
-  const countInputs = otherCurrencies.map((other) => ({
-    currency: other.currency,
-    minorUnits: minorUnitsOf(other.currency),
-    input: otherCounts[other.currency] ?? '',
+  const [inputs, setInputs] = useState<Record<string, string>>({});
+  const base = drawerCurrency ?? lastBase;
+  const actualCash = base ? inputs[base] ?? '' : '';
+  const edit = (currency: string, value: string) => {
+    setInputs((prev) => ({ ...prev, [currency]: value }));
+    setReview(false);
+    setConfirmUnsent(false);
+    setConfirmZero(false);
+  };
+  const countInputs = (count?.otherCurrencies ?? []).map(other => ({
+    ...other,
+    input: inputs[other.currency] ?? '',
   }));
   const closeDrawer = useCashDrawerStore((s) => s.closeDrawer);
   const activeSession = useRegisterSessionStore((s) => s.activeSession);
   const openedAt = activeSession?.openedAt ? new Date(activeSession.openedAt) : null;
   const openedDate =
     openedAt && !Number.isNaN(openedAt.getTime()) ? localDate(openedAt) : undefined;
-  const [actualCash, setActualCash] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmZero, setConfirmZero] = useState(false);
   const [confirmUnsent, setConfirmUnsent] = useState(false);
@@ -124,13 +128,14 @@ const CloseSessionForm: React.FC = () => {
     if (revision === readingRevision) return;
     setConfirmZero(false);
     setConfirmUnsent(false);
-    setSessionCash(null);
+    setPrepared(null);
+    setReview(false);
   }, [revision, readingRevision]);
 
   const variance = expectedCash == null ? null : Number(actualCash) - expectedCash;
 
-  const close = async () => {
-    if (closingRef.current || expectedCash == null ||
+  const close = async (payload: ReturnType<typeof buildCloseSessionPayload>, money: string) => {
+    if (closingRef.current || !count ||
         revision !== useRegisterSessionStore.getState().cashRevision) return;
     const origin = closeIdentity();
     closingRef.current = true;
@@ -138,17 +143,19 @@ const CloseSessionForm: React.FC = () => {
     setBusy(true);
     try {
       const result = await closeSessionWithFallback({
-        payload: buildCloseSessionPayload({
-          expected: expectedCash,
-          actualInput: actualCash || '0',
-          counts: countInputs,
-        }),
+        payload,
+        verifyCount: async () => {
+          const final = await readCloseFigures(false);
+          return final.money === money && final.count.kind !== 'blocked' &&
+            countKey(final.count) === countKey(count);
+        },
         isFormMounted: () =>
           mountedRef.current && revision === useRegisterSessionStore.getState().cashRevision,
       });
       if (!mountedRef.current || closeIdentity() !== origin) return;
       closeDrawer();
       setConfirmZero(false);
+      setReview(false);
       if (result.status === 'queued') {
         toast.warning(t('closeSession.queuedToast'));
       } else {
@@ -161,7 +168,8 @@ const CloseSessionForm: React.FC = () => {
       if (!mountedRef.current || closeIdentity() !== origin) return;
       if (error instanceof CloseIdentityError || error instanceof InvalidCurrentSessionError ||
           error instanceof NoOpenRegisterSessionError || isCloseAccessError(error)) {
-        setSessionCash(null);
+        setPrepared(null);
+        setReview(false);
         setConfirmZero(false);
         setConfirmUnsent(false);
       }
@@ -171,7 +179,7 @@ const CloseSessionForm: React.FC = () => {
       } else if (error instanceof NoOpenRegisterSessionError) {
         toast.error(t('closeSession.noOpenSession'));
       } else {
-        toast.error(errorText(error, t, 'closeSession.closeError'));
+        toast.error(blind ? t('closeSession.closeError') : errorText(error, t, 'closeSession.closeError'));
       }
     } finally {
       // Released on failure too, so the cashier can retry from a still-open
@@ -189,6 +197,7 @@ const CloseSessionForm: React.FC = () => {
       if (closingRef.current || checking || reading) return;
       setConfirmUnsent(false);
       setConfirmZero(false);
+      setReview(false);
       void readFigures();
     };
     window.addEventListener('focus', recheck);
@@ -205,34 +214,51 @@ const CloseSessionForm: React.FC = () => {
     if (!activeSession || busy || checking || reading || unsentInOpenSession() >= unsent) return;
     setConfirmUnsent(false);
     setConfirmZero(false);
-    void readFigures().then(() => toast.info(t('closeSession.figuresChanged')));
+    setReview(false);
+    void readFigures().then((fresh) => {
+      if (fresh?.cash && sessionCash) toast.info(t('closeSession.figuresChanged'));
+    });
   }, [activeSession, cashQueue, orderQueue, busy, checking, reading, unsent, readFigures, t]);
 
   const verifying = useRef(false);
-  const requestClose = async (confirmed?: 'unsent' | 'zero') => {
-    if (verifying.current || closingRef.current || expectedCash == null) return;
-    const counted = Number(actualCash);
-    if (!Number.isFinite(counted) || counted < 0) {
+  const requestClose = async (confirmed?: 'unsent' | 'zero' | 'review') => {
+    if (verifying.current || closingRef.current || !count || !prepared || reading) return;
+    let payload: ReturnType<typeof buildCloseSessionPayload>;
+    try {
+      payload = buildCloseSessionPayload({
+        expected: expectedCash,
+        actualInput: !blind && !actualCash ? '0' : actualCash,
+        minorUnits: count.baseCurrency.minorUnits,
+        counts: countInputs,
+      });
+    } catch {
       toast.error(t('closeSession.invalidAmount'));
       return;
     }
     verifying.current = true;
     setChecking(true);
     try {
-      const { cash, unsent: left } = await readFigures();
-      if (!mountedRef.current || !cash) return;
-      if (cash.currency !== sessionCash?.currency ||
-          figuresKey(cash.expectedCash, cash.otherCurrencies) !== figuresKey(expectedCash, otherCurrencies)) {
+      // The confirmation covers the exact rows left by the first drain.
+      // Retrying those rows now would replace the snapshot being approved.
+      const fresh = await readFigures(!confirmed || unsent === 0);
+      if (!mountedRef.current || !fresh || fresh.count.kind === 'blocked') return;
+      if (countKey(fresh.count) !== countKey(count) ||
+          (confirmed && fresh.money !== prepared.money)) {
+        setReview(false);
         setConfirmZero(false);
         setConfirmUnsent(false);
-        toast.info(t('closeSession.figuresChanged'));
-      } else if (left > 0 && (!confirmed || left !== unsent)) {
+        if (fresh.cash && sessionCash) toast.info(t('closeSession.figuresChanged'));
+        else toast.error(t('closeSession.closeError'));
+      } else if (fresh.unsent > 0 && (!confirmed || fresh.unsent !== unsent)) {
         setConfirmZero(false);
+        setReview(false);
         setConfirmUnsent(true);
-      } else if (counted === 0 && confirmed !== 'zero') {
+      } else if (blind && confirmed !== 'review') {
+        setReview(true);
+      } else if (!blind && payload.closingFloat === 0 && confirmed !== 'zero') {
         setConfirmZero(true);
       } else {
-        await close();
+        await close(payload, fresh.money);
       }
     } finally {
       verifying.current = false;
@@ -240,23 +266,25 @@ const CloseSessionForm: React.FC = () => {
     }
   };
 
+  const showCash = !reading && !busy && !!sessionCash;
+
   return (
     <ScreenLayout
-      title={t('closeSession.title')}
+      title={<span className="whitespace-normal break-words">{t('closeSession.title')}</span>}
       subtitle={openedDate ? t('closeSession.openedOn', { date: openedDate }) : undefined}
     >
       <div className="p-5 max-w-xl space-y-5">
-        <div className="rounded-xl bg-pos-card border border-pos-border p-4 space-y-2">
+        {(!blind || summary?.currency || sending) && <div className="rounded-xl bg-pos-card border border-pos-border p-4 space-y-2">
           {sending ? (
             <p role="status" className="text-sm text-pos-text">
               {t('closeSession.sendingWaiting')}
             </p>
-          ) : expectedCash != null ? (
+          ) : showCash && expectedCash != null ? (
             <div className="flex justify-between text-sm">
               <span className="text-pos-muted">{t('closeSession.expectedCash')}</span>
               <span className="text-pos-text font-semibold">{money(expectedCash)}</span>
             </div>
-          ) : !reading && (
+          ) : !reading && !count && (
             <div role="alert" className="flex items-center justify-between gap-3 text-pos-text">
               {t('daySummary.loadError')}
               <button className="min-h-11 px-3" type="button" onClick={() => void readFigures()}>
@@ -264,7 +292,7 @@ const CloseSessionForm: React.FC = () => {
               </button>
             </div>
           )}
-          {!sending && sessionCash && (
+          {showCash && sessionCash && (
             <>
               <div className="flex justify-between text-sm">
                 <span className="text-pos-muted">{t('closeSession.cashSales')}</span>
@@ -286,42 +314,46 @@ const CloseSessionForm: React.FC = () => {
               ))}
             </>
           )}
-          {summary && (
+          {summary?.currency && (
             <>
               <div className="flex justify-between text-sm">
                 <span className="text-pos-muted">{t('closeSession.grossSales')}</span>
-                <span className="text-pos-text">{money(summary.grossSales)}</span>
+                <span className="text-pos-text">{formatCurrency(summary.grossSales, summary.currency)}</span>
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-pos-muted">{t('closeSession.tips')}</span>
-                <span className="text-pos-text">{money(summary.tips)}</span>
+                <span className="text-pos-text">{formatCurrency(summary.tips, summary.currency)}</span>
               </div>
             </>
           )}
-        </div>
+        </div>}
         {!sending && unsent > 0 && (
           <p className="rounded-lg bg-amber-500/15 p-3 text-sm text-pos-text">
-            {t('closeSession.unsent', { count: unsent })}
+            {t(blind ? 'closeSession.unsentTitle' : 'closeSession.unsent', { count: unsent })}
           </p>
         )}
         <FailedCashEntries entries={failedEntries} />
         <div>
-          <label className="text-xs text-pos-muted">{t('closeSession.actualCash')}</label>
+          <label htmlFor="count-base" className="text-xs text-pos-muted">
+            {blind ? t('closeSession.countedInCurrency', { currency: base }) : t('closeSession.actualCash')}
+          </label>
           <input
+            id="count-base"
             type="number"
             inputMode="decimal"
+            step={count ? 10 ** -count.baseCurrency.minorUnits : undefined}
             value={actualCash}
-            onChange={(e) => setActualCash(e.target.value)}
-            disabled={busy || checking}
-            placeholder="0.00"
+            onChange={(e) => base && edit(base, e.target.value)}
+            disabled={!count || busy || checking || review}
             className="w-full h-14 mt-1 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text text-xl outline-none focus:border-white/25 disabled:opacity-50"
           />
         </div>
-        {otherCurrencies.length > 0 && (
+        {countInputs.length > 0 && (
           <div className="space-y-3">
             <p className="text-xs text-pos-muted">{t('closeSession.countOthersHint')}</p>
-            {otherCurrencies.map((other) => {
-              const typed = otherCounts[other.currency] ?? '';
+            {countInputs.map((other, index) => {
+              const typed = other.input;
+              const expected = sessionCash?.otherCurrencies[index]?.expectedCash;
               const counted = Number(typed);
               const hasCount = typed.trim() !== '' && Number.isFinite(counted) && counted >= 0;
               return (
@@ -336,19 +368,19 @@ const CloseSessionForm: React.FC = () => {
                     id={`count-${other.currency}`}
                     type="number"
                     inputMode="decimal"
-                    step={10 ** -minorUnitsOf(other.currency)}
+                    step={10 ** -other.minorUnits}
                     value={typed}
-                    disabled={busy || checking}
+                    disabled={busy || checking || review}
                     onChange={(e) =>
-                      setOtherCounts((prev) => ({ ...prev, [other.currency]: e.target.value }))
+                      edit(other.currency, e.target.value)
                     }
                     className="w-full h-12 mt-1 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text text-base outline-none focus:border-white/25 disabled:opacity-50"
                   />
-                  {hasCount && (
+                  {showCash && expected != null && hasCount && (
                     <p className="mt-1 text-xs text-pos-muted">
                       {t('closeSession.varianceInCurrency', {
                         currency: other.currency,
-                        amount: formatCurrency(counted - other.expectedCash, other.currency),
+                        amount: formatCurrency(counted - expected, other.currency),
                       })}
                     </p>
                   )}
@@ -357,7 +389,7 @@ const CloseSessionForm: React.FC = () => {
             })}
           </div>
         )}
-        {!sending && variance != null && Number.isFinite(variance) && (
+        {showCash && variance != null && Number.isFinite(variance) && (
           <div
             className={`rounded-lg p-3 text-sm font-semibold ${
               variance === 0
@@ -372,14 +404,14 @@ const CloseSessionForm: React.FC = () => {
         )}
         <button
           onClick={() => void requestClose()}
-          disabled={busy || reading || checking || expectedCash == null}
+          disabled={busy || reading || checking || !count || review}
           className="w-full h-14 rounded-xl bg-pos-text text-pos-bg font-bold disabled:opacity-50"
         >
           {busy ? t('closeSession.closing') : t('closeSession.submit')}
         </button>
       </div>
       <ConfirmModal
-        open={confirmUnsent && expectedCash != null}
+        open={confirmUnsent && !!count}
         title={t('closeSession.unsentTitle', { count: unsent })}
         message={t('closeSession.unsentMessage')}
         confirmText={t('closeSession.closeAnyway')}
@@ -390,13 +422,21 @@ const CloseSessionForm: React.FC = () => {
           void requestClose('unsent');
         }}
       />
+      {blind && review && (
+        <CountReview
+          counts={[{ ...count.baseCurrency, input: actualCash }, ...countInputs]}
+          pending={busy || checking}
+          onCancel={() => setReview(false)}
+          onConfirm={() => void requestClose('review')}
+        />
+      )}
       {expectedCash != null && <ConfirmModal
         open={confirmZero}
         title={t('closeSession.zeroTitle', { amount: money(0) })}
-        message={t('closeSession.zeroMessage', {
+        message={showCash ? t('closeSession.zeroMessage', {
           zero: money(0),
           expected: money(expectedCash),
-        })}
+        }) : undefined}
         confirmText={busy ? t('closeSession.closing') : t('closeSession.closeAnyway')}
         pending={busy || checking}
         danger

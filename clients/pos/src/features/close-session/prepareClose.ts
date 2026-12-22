@@ -12,12 +12,9 @@ export type ReadyCount = Exclude<SessionCount, { kind: 'blocked' }> & {
   otherCurrencies: CountCurrency[];
 };
 
-export interface CloseFigures {
+export interface PreparedClose {
   cash: SessionCashFigures | null;
   unsent: number;
-}
-
-export interface PreparedClose extends CloseFigures {
   count: ReadyCount | Extract<SessionCount, { kind: 'blocked' }>;
   money: string;
 }
@@ -64,8 +61,4 @@ export function countKey(count: ReadyCount): string {
   const cash = count.kind === 'cash' ? count.cash : null;
   return JSON.stringify([count.kind, count.baseCurrency, count.otherCurrencies,
     cash?.expectedCash, cash?.otherCurrencies.map(item => item.expectedCash)]);
-}
-
-export function figuresKey(expectedCash: number, others: SessionCashFigures['otherCurrencies'] = []): string {
-  return JSON.stringify([expectedCash, ...others.map((other) => [other.currency, other.expectedCash])]);
 }
