@@ -1,3 +1,4 @@
+import { canUseOffline, forgetDrawer, invalidateDrawer } from "../open-session/drawerAccess";
 import { createOneKitClient, resolveTenantBusinessId } from "@voxire/api";
 import { ApiError, SessionServiceClient } from "@voxire/voxie/pos/session/v1/client";
 import type { CloseSessionRequest, CloseSessionResponse } from "@voxire/voxie/pos/session/v1/types";
@@ -164,13 +165,26 @@ export async function readCurrentSession() {
 }
 
 export async function resolveCloseSessionId(origin: string, locationId: number | null): Promise<number | null> {
-  const session = await readCurrentSession();
-  if (origin !== closeIdentity()) throw new CloseIdentityError();
-  if (!session) return null;
-  if (session.id !== useRegisterSessionStore.getState().activeSession?.id || session.locationId !== locationId) {
-    throw new CloseIdentityError();
+  const active = useRegisterSessionStore.getState().activeSession;
+  try {
+    const session = await readCurrentSession();
+    if (origin !== closeIdentity() || active !== useRegisterSessionStore.getState().activeSession) {
+      throw new CloseIdentityError();
+    }
+    if (!session) {
+      invalidateDrawer(origin, active);
+      return null;
+    }
+    if (session.id !== active?.id || session.locationId !== locationId) throw new CloseIdentityError();
+    return session.id;
+  } catch (error) {
+    const status = error && typeof error === "object" && "statusCode" in error ? error.statusCode : null;
+    if (error instanceof CloseIdentityError || error instanceof InvalidCurrentSessionError ||
+        (typeof status === "number" && [401, 403, 404, 409].includes(status))) {
+      invalidateDrawer(origin, active);
+    }
+    throw error;
   }
-  return session.id;
 }
 
 export function lostDrawerConnection(error: unknown): boolean {
@@ -209,6 +223,7 @@ class DrawerVerificationError extends TranslatableError {
 }
 
 export async function resolveOpenSessionId(): Promise<number> {
+  const active = useRegisterSessionStore.getState().activeSession;
   const id = trustedSessionId();
   const owner = drawerOwner();
   if (!id || !owner || hasUnresolvedClose(id)) throw new DrawerVerificationError();
@@ -219,10 +234,13 @@ export async function resolveOpenSessionId(): Promise<number> {
     try {
       verified = await resolveCloseSessionId(origin, owner.locationId);
     } catch (error) {
-      if (!lostDrawerConnection(error)) throw new DrawerVerificationError();
+      if (!lostDrawerConnection(error) || !active?.scope || !canUseOffline(active.scope)) {
+        throw new DrawerVerificationError();
+      }
       verified = id;
     }
-    if (origin !== closeIdentity() || verified !== id || trustedSessionId() !== id || hasUnresolvedClose(id)) {
+    if (active !== useRegisterSessionStore.getState().activeSession ||
+        origin !== closeIdentity() || verified !== id || trustedSessionId() !== id || hasUnresolvedClose(id)) {
       throw new DrawerVerificationError();
     }
     return id;
@@ -304,6 +322,7 @@ export async function closeSessionWithFallback({
       }
       const entry = store.reserve(payload, scope);
       if (!entry) throw new TranslatableError('Could not reserve the close', 'closeSession.closeError');
+      forgetDrawer(scope);
       const request = closeSessionRequest(sessionId, entry.payload);
       const sameAttempt = () => resolveTenantBusinessId() === businessId &&
         store.latest().some((row) => sameQueuedClose(row, entry) && row.retries === entry.retries);
@@ -316,8 +335,7 @@ export async function closeSessionWithFallback({
           }
           throw error;
         });
-        // Day Summary can clear the session before the reply. The durable
-        // receipt uses the original operator and entry, independently of the UI.
+        // The receipt belongs to the original operator even after navigation.
         return store.recordReceipt({
           id: entry.id, scope, countedAt: entry.queuedAt, kind: receiptKind(request, response),
         }, entry);
