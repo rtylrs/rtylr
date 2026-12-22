@@ -1,63 +1,68 @@
 import { createOneKitClient } from '@voxire/api';
 import { DaySummaryServiceClient } from '@voxire/voxie/pos/day_summary/v1/client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
-import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
-import type { DaySummary } from '../../shared/types/pos';
-import { buildLocalDaySummary, localDate, normalizeDaySummaryResponse } from './cashDrawerSummary';
+import { closeIdentity, sameCloseOperator, trustedSessionId } from '../close-session/closeIdentity';
+import { useCloseIdentity } from '../close-session/useCloseIdentity';
+import { lostDrawerConnection } from '../close-session/closeSessionWorkflow';
+import {
+  businessSummary,
+  buildLocalDaySummary,
+  localDate,
+  normalizeDaySummaryResponse,
+  type VisibleDaySummary,
+} from './cashDrawerSummary';
 import { fetchSessionCash } from '../close-session/sessionCash';
 
 const daySummaryClient = createOneKitClient(DaySummaryServiceClient, 'pos');
 
-export function useDaySummary(date?: string) {
-  const [summary, setSummary] = useState<DaySummary | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const drawerOpeningFloat = useCashDrawerStore((s) => s.openingFloat);
+export function useDaySummary(date?: string, includeDrawer = true) {
+  const origin = useCloseIdentity();
+  const latest = useRef(0);
+  const [result, setResult] = useState<{ origin: string; summary: VisibleDaySummary | null; error: string | null }>();
   const movements = useCashDrawerStore((s) => s.movements);
-  const drawerCurrency = useTillCurrencyStore((s) => s.drawerCurrency);
-  const activeSessionOpeningFloat = useRegisterSessionStore((s) => s.activeSession?.openingFloat);
-  const openingFloat =
-    drawerOpeningFloat > 0 ? drawerOpeningFloat : (activeSessionOpeningFloat ?? drawerOpeningFloat);
-
   const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+    const request = ++latest.current;
+    const current = () => request === latest.current && origin === closeIdentity();
+    setResult(undefined);
     const requestDate = date?.trim() || localDate();
-    try {
-      // The session figure is best effort: without it the summary still loads
-      // and expected cash falls back to this device's own drawer, labelled so.
-      const [res, sessionCash] = await Promise.all([
-        daySummaryClient.daySummary({ date: requestDate }),
-        fetchSessionCash().catch(() => null),
-      ]);
-      const mapped = normalizeDaySummaryResponse(res, {
-        date: requestDate,
-        openingFloat,
-        movements,
-        sessionCash,
-        currency: drawerCurrency,
+    const [business, cash] = await Promise.allSettled([
+      daySummaryClient.daySummary({ date: requestDate }),
+      includeDrawer ? fetchSessionCash() : null,
+    ]);
+    if (!current()) return;
+    const drawer = useCashDrawerStore.getState();
+    const offline = cash.status === 'rejected' && lostDrawerConnection(cash.reason);
+    const local = offline && drawer.cashReadable && drawer.opened && drawer.sessionId &&
+      drawer.sessionId === trustedSessionId() && drawer.scope?.sessionId === drawer.sessionId &&
+      sameCloseOperator(drawer.scope) && drawer.openingFloat != null
+      ? { date: requestDate, movements, openingFloat: drawer.openingFloat, currency: useTillCurrencyStore.getState().drawerCurrency }
+      : null;
+    if (business.status === 'rejected') {
+      const error = business.reason;
+      setResult({
+        origin,
+        error: error instanceof Error ? error.message : '',
+        summary: local && lostDrawerConnection(error) ? buildLocalDaySummary(local) : null,
       });
-      setSummary(mapped);
-    } catch (e) {
-      setError(e instanceof Error && e.message ? e.message : 'Failed to load day summary');
-      setSummary(
-        buildLocalDaySummary({
-          date: requestDate,
-          openingFloat,
-          movements,
-          currency: drawerCurrency,
-        })
-      );
-    } finally {
-      setLoading(false);
+      return;
     }
-  }, [date, openingFloat, movements, drawerCurrency]);
+    const server = cash.status === 'fulfilled' ? cash.value : null;
+    const fallback = server
+      ? { date: requestDate, openingFloat: server.openingFloat, sessionCash: server }
+      : local;
+    const summary = fallback
+      ? normalizeDaySummaryResponse(business.value, fallback)
+      : businessSummary(business.value, requestDate);
+    setResult({ origin, summary, error: null });
+  }, [date, includeDrawer, movements, origin]);
 
   useEffect(() => {
     void load();
+    return () => { latest.current++; };
   }, [load]);
 
-  return { summary, loading, error, reload: load };
+  const visible = result?.origin === origin ? result : null;
+  return { summary: visible?.summary ?? null, loading: !visible, error: visible?.error ?? null, reload: load };
 }
