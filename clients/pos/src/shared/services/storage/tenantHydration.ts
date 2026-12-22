@@ -49,10 +49,14 @@ function resetLocationStoresInMemory(): void {
     useHeldOrdersStore.setState({ orders: [] });
     useCashDrawerStore.setState({
       sessionId: null,
+      scope: undefined,
+      cashReadable: false,
+      openedAt: undefined,
       openingFloat: 0,
       movements: [],
       opened: false,
     });
+    useTillCurrencyStore.setState({ drawerCurrency: null });
     useReceiptsStore.setState({ receipts: [] });
   });
 }
@@ -68,7 +72,7 @@ function resetBusinessStoresInMemory(): void {
     useTillCurrencyStore.setState({ base: null, currencies: [], fetchedAt: null });
     useExpenseCategoryStore.setState({ categories: [] });
     useReasonListStore.setState({ businessId: null, lists: {} });
-    useSessionCloseQueueStore.setState({ queue: [], countNotices: [] });
+    useSessionCloseQueueStore.setState({ queue: [], receipts: [] });
   });
 }
 

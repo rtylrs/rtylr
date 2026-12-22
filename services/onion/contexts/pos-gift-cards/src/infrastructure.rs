@@ -186,6 +186,11 @@ async fn lock_paid_order(
     Ok(order_ref)
 }
 
+fn db_error(error: sqlx::Error) -> GiftCardError {
+    eprintln!("gift card settlement failed: {error}");
+    GiftCardError::Other(error.to_string())
+}
+
 async fn lock_gift_card_order(
     tx: &mut MySqlTransaction<'_>,
     business_id: i64,
@@ -193,25 +198,42 @@ async fn lock_gift_card_order(
     amount_cents: i64,
 ) -> Result<String, GiftCardError> {
     let row = sqlx::query(
-        "SELECT CAST(total AS CHAR), status FROM pos_orders \
+        "SELECT CAST(total AS CHAR), status, session_id, payment_status FROM pos_orders \
          WHERE business_id = ? AND id = ? FOR UPDATE",
     )
     .bind(business_id)
     .bind(order_id)
     .fetch_optional(&mut **tx)
     .await
-    .map_err(|error| GiftCardError::Other(error.to_string()))?;
+    .map_err(db_error)?;
     let Some(row) = row else {
         return Err(GiftCardError::InvalidOrder);
     };
-    let total_string = row
-        .try_get::<Option<String>, _>(0)
-        .map_err(|error| GiftCardError::Other(error.to_string()))?;
+    let total_string = row.try_get::<Option<String>, _>(0).map_err(db_error)?;
     let status = row
         .try_get::<Option<String>, _>(1)
-        .map_err(|error| GiftCardError::Other(error.to_string()))?
+        .map_err(db_error)?
         .unwrap_or_default();
-    if matches!(status.as_str(), "cancelled" | "refunded" | "voided") {
+    let session = row.try_get::<Option<i64>, _>(2).map_err(db_error)?;
+    let payment = row.try_get::<Option<String>, _>(3).map_err(db_error)?;
+    if matches!(status.as_str(), "cancelled" | "refunded" | "voided")
+        || (session.is_some_and(|id| id > 0) && payment.as_deref() != Some("paid"))
+        || amount_cents <= 0
+    {
+        return Err(GiftCardError::InvalidOrder);
+    }
+    // Check under the order lock before debiting a second card on an atomic sale.
+    if sqlx::query_scalar::<_, i64>(
+        "SELECT 1 FROM pos_audit_log WHERE business_id=? AND entity_id=?
+            AND entity_type='order' AND action='gift_card.settled' LIMIT 1",
+    )
+    .bind(business_id)
+    .bind(order_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(db_error)?
+    .is_some()
+    {
         return Err(GiftCardError::InvalidOrder);
     }
     let order_total = decimal_to_cents(total_string)?;
@@ -228,11 +250,11 @@ async fn lock_gift_card_order(
     .bind(&order_ref)
     .fetch_one(&mut **tx)
     .await
-    .map_err(|error| GiftCardError::Other(error.to_string()))?;
+    .map_err(db_error)?;
     let redeemed = decimal_to_cents(
         redeemed_row
             .try_get::<Option<String>, _>(0)
-            .map_err(|error| GiftCardError::Other(error.to_string()))?,
+            .map_err(db_error)?,
     )?;
     if redeemed + amount_cents > order_total {
         return Err(GiftCardError::InvalidOrder);
@@ -532,14 +554,17 @@ impl onion_platform::eventbus::EventSubscriber for GiftCardLinkSubscriber {
 }
 
 #[cfg(test)]
-#[tokio::test]
-#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
-async fn stored_cards_can_be_listed_found_and_redeemed() -> sqlx::Result<()> {
+pub(crate) async fn gift_test_pool() -> sqlx::Result<MySqlPool> {
     let pool = sqlx::mysql::MySqlPoolOptions::new()
         .max_connections(1)
         .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
         .await?;
-    for table in ["pos_gift_cards", "pos_gift_card_transactions", "pos_orders"] {
+    for table in [
+        "pos_gift_cards",
+        "pos_gift_card_transactions",
+        "pos_orders",
+        "pos_audit_log",
+    ] {
         sqlx::raw_sql(&format!(
             "CREATE TEMPORARY TABLE test_{table} SELECT * FROM {table} LIMIT 0; \
              ALTER TABLE test_{table} RENAME TO {table};"
@@ -547,6 +572,14 @@ async fn stored_cards_can_be_listed_found_and_redeemed() -> sqlx::Result<()> {
         .execute(&pool)
         .await?;
     }
+    Ok(pool)
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn stored_cards_can_be_listed_found_and_redeemed() -> sqlx::Result<()> {
+    let pool = gift_test_pool().await?;
     sqlx::raw_sql(
         "INSERT INTO pos_gift_cards(id,owner_id,business_id,code,initial_amount,current_balance,is_active,expires_at,created_at) VALUES
          (1,71,71,'OLD',10,10,TRUE,'2020-01-01','2026-01-01'),(2,71,71,'NEW',20,20,TRUE,NULL,'2026-01-02'),

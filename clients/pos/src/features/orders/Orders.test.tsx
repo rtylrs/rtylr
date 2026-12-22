@@ -10,7 +10,7 @@ const getOrderDetailMock = vi.hoisted(() => vi.fn());
 const updateOrderStatusMock = vi.hoisted(() => vi.fn());
 const voidOrderMock = vi.hoisted(() => vi.fn());
 const emailReceiptMock = vi.hoisted(() => vi.fn());
-const resolveOpenSessionIdMock = vi.hoisted(() => vi.fn());
+const resolveViewedSessionIdMock = vi.hoisted(() => vi.fn());
 const flag = vi.hoisted(() => ({ on: false }));
 
 vi.mock('@voxire/config', async (importOriginal) => ({
@@ -26,7 +26,8 @@ vi.mock('../../shared/services/reasons/useReasonList', () => ({
   }),
 }));
 
-vi.mock('@voxire/api', () => ({
+vi.mock('@voxire/api', async (original) => ({
+  ...(await original<typeof import('@voxire/api')>()),
   createOneKitClient: () => ({
     listOrders: listOrdersMock,
     getOrderDetail: getOrderDetailMock,
@@ -37,7 +38,7 @@ vi.mock('@voxire/api', () => ({
 }));
 
 vi.mock('../close-session/closeSessionWorkflow', () => ({
-  resolveOpenSessionId: resolveOpenSessionIdMock,
+  resolveViewedSessionId: resolveViewedSessionIdMock,
 }));
 
 vi.mock('../../layouts/ScreenLayout', () => ({
@@ -118,7 +119,7 @@ describe('POS OrdersScreen', () => {
     updateOrderStatusMock.mockReset();
     voidOrderMock.mockReset();
     emailReceiptMock.mockReset();
-    resolveOpenSessionIdMock.mockReset();
+    resolveViewedSessionIdMock.mockReset();
   });
 
   afterEach(() => {
@@ -425,7 +426,7 @@ describe('POS OrdersScreen', () => {
   });
 
   it('shows incoming online menu orders without an open shift and confirms them to the kitchen', async () => {
-    resolveOpenSessionIdMock.mockRejectedValue(new Error('No open register session'));
+    resolveViewedSessionIdMock.mockRejectedValue(new Error('No open register session'));
     stubOrders([
       order('2', 'pending', '2026-11-26T22:11:06Z', {
         sessionId: '0',
@@ -463,7 +464,7 @@ describe('POS OrdersScreen', () => {
   });
 
   it('scopes by open register session when This Shift is selected', async () => {
-    resolveOpenSessionIdMock.mockResolvedValue(4);
+    resolveViewedSessionIdMock.mockResolvedValue(4);
     stubOrders([]);
 
     renderOrders();

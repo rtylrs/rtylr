@@ -1,4 +1,8 @@
-import { createOneKitClient } from '@voxire/api';
+import { useOrderTrade } from '../orders/useOrderTrade';
+import { DrawerTradeError } from '../close-session/drawerTrade';
+import { errorText } from '../../shared/utils/translatableError';
+import { checkLegacyGift } from './legacyGift';
+import { BUSINESS_ID_HEADER, createOneKitClient } from '@voxire/api';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -14,7 +18,7 @@ import type { Order, OrderItem } from '@voxire/voxie/pos/orders/v1/types';
 import { GiftCardServiceClient } from '@voxire/voxie/pos/gift_card/v1/client';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { OrderPaymentServiceClient } from '@voxire/voxie/pos/orders/payments/v1/client';
-import { finalizeMultiPayment } from './multiPaymentWorkflow';
+import { collapsePayments, finalizeMultiPayment } from './multiPaymentWorkflow';
 import { parseSplitTicketsRouteState } from './splitBillWorkflow';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { useReceiptsStore } from '../../shared/stores/receiptsStore';
@@ -48,6 +52,8 @@ const METHOD_LABEL_KEY: Record<PaymentMethod, string> = {
 const MultiPaymentScreen: React.FC = () => {
   const { t } = useTranslation();
   const { orderId } = useParams<{ orderId: string }>();
+  const trade = useOrderTrade('ticket', orderId);
+  const loadedFor = useRef<() => boolean>(() => false);
   const navigate = useNavigate();
   const location = useLocation();
   const splitQueue = useMemo(
@@ -96,6 +102,7 @@ const MultiPaymentScreen: React.FC = () => {
       const res = await orderClient.getOrderDetail({ orderId: String(id) });
       const order = res.order ?? null;
       if (canApply()) {
+        loadedFor.current = trade.current;
         setOrder(order);
         setOrderError(order ? null : t('payment.multi.emptyResponse'));
       }
@@ -225,23 +232,26 @@ const MultiPaymentScreen: React.FC = () => {
     finalizing.current = true;
     setBusy(true);
     try {
-      await finalizeMultiPayment({
-        orderId,
-        payments,
-        redeemGiftCard: async ({ code, orderId: targetOrderId, amount: redeemAmount }) => {
-          await giftCardClient.redeemGiftCard({
-            code,
-            orderId: targetOrderId,
-            amount: redeemAmount,
-          });
-        },
-        chargeOrder: async ({ idempotencyKey, ...payload }) => {
-          // Required on this route: the server answers 428 without it.
-          await orderPaymentClient.processPayment(payload, {
-            headers: { 'Idempotency-Key': idempotencyKey },
-          });
-        },
+      await trade.run(async ({ businessId, detail, settle }) => {
+        if (!orderId || !order || !loadedFor.current() || order.id !== orderId) throw new DrawerTradeError();
+        const saved = await detail(Number(orderId), order);
+        const gift = payments.some(payment => payment.method === 'gift_card');
+        if (gift) checkLegacyGift(collapsePayments(orderId, payments).paymentMethod, saved, appliedTip);
+        const headers = { [BUSINESS_ID_HEADER]: businessId };
+        await settle(() => finalizeMultiPayment({
+          orderId,
+          payments,
+          redeemGiftCard: async request => {
+            await giftCardClient.redeemGiftCard(request, { headers });
+          },
+          chargeOrder: async ({ idempotencyKey, ...payload }) => {
+            await orderPaymentClient.processPayment(payload, {
+              headers: { ...headers, 'Idempotency-Key': idempotencyKey },
+            });
+          },
+        }));
       });
+      if (!trade.current()) return;
       const nextSplitIndex =
         splitQueue && splitQueue.splitIndex + 1 < splitQueue.splitTickets.length
           ? splitQueue.splitIndex + 1
@@ -292,7 +302,7 @@ const MultiPaymentScreen: React.FC = () => {
         navigate('/receipts');
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('payment.paymentFailed'));
+      if (trade.current()) toast.error(errorText(error, t, 'payment.paymentFailed'));
     } finally {
       setBusy(false);
       finalizing.current = false;

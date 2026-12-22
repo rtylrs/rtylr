@@ -1,4 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import { closeIdentity } from '../close-session/closeIdentity';
+import { useCloseIdentity } from '../close-session/useCloseIdentity';
+import React, { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
@@ -64,7 +66,8 @@ const CurrencyPicker: React.FC<{
 const CurrencySwapForm: React.FC<CurrencySwapFormProps> = ({ currencies, drawerCurrency }) => {
   const { t } = useTranslation();
   const currencySwap = useCashDrawerStore((s) => s.currencySwap);
-  const drawerSessionId = useCashDrawerStore((s) => s.sessionId);
+  const origin = useCloseIdentity();
+  const sending = useRef(false);
   const enqueueMovement = useCashMovementQueueStore((s) => s.enqueue);
   const branchId = useTerminalContextStore((s) => s.locationId);
   const terminalId = useTerminalContextStore((s) => s.terminalId);
@@ -101,7 +104,8 @@ const CurrencySwapForm: React.FC<CurrencySwapFormProps> = ({ currencies, drawerC
   };
 
   const submit = async () => {
-    if (submitting || !out || !into) return;
+    if (sending.current || submitting || !out || !into) return;
+    sending.current = true;
     setSubmitting(true);
     try {
       const result = await processCurrencySwap({
@@ -116,12 +120,14 @@ const CurrencySwapForm: React.FC<CurrencySwapFormProps> = ({ currencies, drawerC
           terminalId,
           employeeId: Number(employee?.id) || null,
           operatorToken: employee?.operatorToken ?? null,
-          activeSessionId: activeSessionId ?? drawerSessionId,
+          activeSessionId,
+          origin,
           resolveSessionId: resolveOpenSessionId,
         },
         syncMovement: syncCashMovementWithApi,
         enqueueMovement,
       });
+      if (origin !== closeIdentity()) return;
       const message = t('cashDrop.recorded.swap', {
         out: formatCurrency(result.outAmount, out.code),
         in: formatCurrency(result.inAmount, into.code),
@@ -135,12 +141,14 @@ const CurrencySwapForm: React.FC<CurrencySwapFormProps> = ({ currencies, drawerC
       setInAmount('');
       setReason('');
     } catch (error) {
+      if (origin !== closeIdentity()) return;
       toast.error(
         error instanceof NoOpenRegisterSessionError
           ? t('closeSession.noOpenSession')
           : errorText(error, t, 'cashDrop.errors.recordFailed')
       );
     } finally {
+      sending.current = false;
       setSubmitting(false);
     }
   };

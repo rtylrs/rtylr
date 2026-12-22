@@ -11,6 +11,7 @@ export type SyncOrder = (entry: OfflineQueuedOrder) => Promise<void>;
 interface SyncQueuedOrdersParams {
   entries: OfflineQueuedOrder[];
   syncOrder: SyncOrder;
+  beforeRetry?: (entry: OfflineQueuedOrder) => boolean;
   retry: (id: string) => void;
   markSynced: (id: string) => void;
   markFailed: (id: string, err: string, unanswered: boolean) => void;
@@ -40,6 +41,7 @@ interface SyncQueuedOrdersResult {
 export async function syncQueuedOrders({
   entries,
   syncOrder,
+  beforeRetry,
   retry,
   markSynced,
   markFailed,
@@ -58,6 +60,10 @@ export async function syncQueuedOrders({
       break;
     }
 
+    if (beforeRetry) {
+      const unchanged = () => !readEntry || JSON.stringify(readEntry(current.id)) === JSON.stringify(current);
+      if (!unchanged() || !beforeRetry(current) || !unchanged() || !hasTurn()) continue;
+    }
     result.attempted += 1;
     retry(current.id);
 

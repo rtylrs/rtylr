@@ -1,3 +1,6 @@
+import { closeIdentity, subscribeCloseIdentity, trustedSessionId } from '../close-session/closeIdentity';
+import { DrawerTradeError } from '../close-session/drawerTrade';
+import { drawerMovement, markDrawerMovement, queuedDrawerId } from '../close-session/drawerMovement';
 import { BUSINESS_ID_HEADER, createOneKitClient, getOneKitErrorMessage } from '@voxire/api';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { OrderPaymentServiceClient } from '@voxire/voxie/pos/orders/payments/v1/client';
@@ -112,10 +115,15 @@ export const replayQueuedOrder: SyncOrder = async (entry) => {
 
   let orderId = live.serverOrderId;
   if (!orderId) {
-    const created =
-      Object.keys(businessHeaders).length > 0
-        ? await orderClient.createOrder(entry.order, { headers: businessHeaders })
-        : await orderClient.createOrder(entry.order);
+    const sessionId = queuedDrawerId(live.sessionId, live.order.sessionId);
+    const revision = sessionId > 0 && entryMatchesActiveBusiness(live.businessId, getActiveDrainBusinessId())
+      ? drawerMovement(sessionId) : null;
+    const identity = closeIdentity();
+    const drawer = trustedSessionId();
+    const stop = subscribeCloseIdentity();
+    const created = await (Object.keys(businessHeaders).length > 0
+      ? orderClient.createOrder(entry.order, { headers: businessHeaders })
+      : orderClient.createOrder(entry.order)).finally(stop);
     const createdId = String(created?.orderId ?? '');
     if (!/^[1-9][0-9]*$/.test(createdId)) {
       throw new Error('Create order did not return an order id');
@@ -127,8 +135,13 @@ export const replayQueuedOrder: SyncOrder = async (entry) => {
     // cleared, and otherwise both charge the order that was stored first.
     const queued = useOfflineQueueStore.getState().latest().find((q) => q.id === entry.id);
     if (!queued) return;
+    if (queued.businessId !== live.businessId || queuedDrawerId(queued.sessionId, queued.order.sessionId) !== sessionId)
+      throw new DrawerTradeError();
     orderId = queued.serverOrderId ?? createdId;
     if (!queued.serverOrderId) useOfflineQueueStore.getState().recordServerOrderId(entry.id, createdId);
+    if (sessionId !== 0 && (!revision || identity !== closeIdentity() || drawer !== trustedSessionId() ||
+        !entryMatchesActiveBusiness(live.businessId, getActiveDrainBusinessId()) ||
+        drawerMovement(sessionId) !== revision)) throw new DrawerTradeError();
   }
 
   try {
@@ -160,9 +173,15 @@ export const replayQueuedOrder: SyncOrder = async (entry) => {
 function sendOrders(entries: OfflineQueuedOrder[], syncOrder: SyncOrder, askFirst = true) {
   const { retry, markSynced, markFailed, markWaiting, latest } = useOfflineQueueStore.getState();
   const gate = createServerGate();
+  const identity = closeIdentity();
   return syncQueuedOrders({
     entries,
     syncOrder,
+    beforeRetry: (entry) => {
+      const sessionId = queuedDrawerId(entry.sessionId, entry.order.sessionId);
+      return entryMatchesActiveBusiness(entry.businessId, getActiveDrainBusinessId()) &&
+        (sessionId === 0 || (identity === closeIdentity() && markDrawerMovement(entry.businessId, sessionId)));
+    },
     retry,
     markSynced,
     markFailed,

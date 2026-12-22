@@ -1,11 +1,9 @@
 import { formatCurrency } from "../../shared/utils/format";
-import { isRetryableTransportError } from "../../shared/utils/errorClassify";
+import { submitCashMovement, type MovementTransport } from './submitCashMovement';
 import type {
   CashMovementPayload,
-  QueuedCashMovement,
-  QueuedCashMovementAction,
 } from "../../shared/stores/cashMovementQueueStore";
-import { NoOpenRegisterSessionError } from "../close-session/closeSessionWorkflow";
+import { DrawerTradeError } from '../close-session/drawerTrade';
 import { TranslatableError } from '../../shared/utils/translatableError';
 import { typedDecimals } from '../../shared/utils/decimals';
 
@@ -58,6 +56,7 @@ interface RecordCashDrawerActionResult {
 }
 
 interface CashMovementContext {
+  origin?: string;
   branchId: number | null;
   terminalId?: number | null;
   employeeId: number | null;
@@ -66,13 +65,6 @@ interface CashMovementContext {
   /** Already-known active register session id so offline queues keep the exact session. */
   activeSessionId?: number | null;
   resolveSessionId: () => Promise<number>;
-}
-
-function positiveSessionId(value: number | null | undefined): number | null {
-  if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
-    return null;
-  }
-  return value;
 }
 
 function requireMovementContext(context: CashMovementContext): {
@@ -88,15 +80,8 @@ function requireMovementContext(context: CashMovementContext): {
   return { branchId: context.branchId, employeeId: context.employeeId };
 }
 
-interface ProcessCashDrawerActionParams extends RecordCashDrawerActionParams {
+interface ProcessCashDrawerActionParams extends RecordCashDrawerActionParams, MovementTransport {
   context: CashMovementContext;
-  syncMovement: (
-    action: QueuedCashMovementAction,
-    payload: CashMovementPayload,
-  ) => Promise<void>;
-  enqueueMovement: (
-    movement: Pick<QueuedCashMovement, "action" | "payload">,
-  ) => QueuedCashMovement | void;
 }
 
 interface ProcessCashDrawerActionResult extends RecordCashDrawerActionResult {
@@ -160,7 +145,7 @@ function applyCashDrawerAction(
   // drawer's own expected cash.
   const foreign: [string] | [] = currency && !currency.isDrawerCurrency ? [currency.code] : [];
   if (action === "float") {
-    drawer.openDrawer(amount);
+    throw new DrawerTradeError();
   } else if (action === "drop") {
     drawer.cashDrop(amount, reason, ...foreign);
   } else if (action === "paid_out" || action === "expense") {
@@ -219,15 +204,7 @@ export async function processCashDrawerAction({
   categoryId,
   clientEntryId: givenClientEntryId,
 }: ProcessCashDrawerActionParams): Promise<ProcessCashDrawerActionResult> {
-  if (action === "float") {
-    const floatResult = recordCashDrawerAction({
-      action,
-      amountInput,
-      reason,
-      drawer,
-    });
-    return { ...floatResult, queued: false };
-  }
+  if (action === "float") throw new DrawerTradeError();
 
   // Validate before syncing or mutating so a rejected movement never leaves an
   // unsynced entry in the local drawer.
@@ -236,11 +213,6 @@ export async function processCashDrawerAction({
     throw new Error("Only cash in can come from the safe.");
   }
   const prepared = prepareCashDrawerAction({ action, amountInput, reason, currency, requireReason });
-  let queued = false;
-
-  let resolvedSessionId: number | null = positiveSessionId(
-    context.activeSessionId,
-  );
   // One id and timestamp per entry: the online attempt and any queued retry
   // carry the same ones, so a request that landed before timing out is not
   // recorded a second time when the queue replays it.
@@ -265,26 +237,9 @@ export async function processCashDrawerAction({
     // the cash moved, however long it waits offline.
     ...currencyFields,
   });
-  try {
-    resolvedSessionId = await context.resolveSessionId();
-    await syncMovement(action, buildPayload(resolvedSessionId));
-  } catch (error) {
-    // A missing session is a permanent local condition, not an offline signal.
-    if (
-      error instanceof NoOpenRegisterSessionError ||
-      !isRetryableTransportError(error)
-    ) {
-      throw error;
-    }
-    // Never enqueue a cash movement without its originating register session id:
-    // re-resolving on replay could attach it to another shift or business.
-    if (resolvedSessionId === null) {
-      throw new NoOpenRegisterSessionError();
-    }
-    enqueueMovement({ action, payload: buildPayload(resolvedSessionId) });
-    queued = true;
-  }
-
-  applyCashDrawerAction(action, prepared.amount, prepared.reason, drawer, currency);
+  const queued = await submitCashMovement(
+    context, action, buildPayload, { syncMovement, enqueueMovement },
+    () => applyCashDrawerAction(action, prepared.amount, prepared.reason, drawer, currency)
+  );
   return { amount: prepared.amount, message: prepared.message, queued };
 }

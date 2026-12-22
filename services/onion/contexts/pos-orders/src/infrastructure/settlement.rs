@@ -80,6 +80,23 @@ pub(super) async fn reverse(
             .try_get::<Option<String>, _>("payment_method")?
             .unwrap_or_default();
         refundable(&before.status, &payment, &method)?;
+        // A primary method cannot tell us how to return a gift-funded split.
+        if sqlx::query_scalar::<_, i64>(
+            "SELECT 1 FROM pos_audit_log WHERE business_id=? AND entity_id=?
+                AND entity_type='order' AND action='gift_card.settled' LIMIT 1",
+        )
+        .bind(business)
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|error| {
+            eprintln!("failed to check gift settlement before refund: {error}");
+            Failure::Internal
+        })?
+        .is_some()
+        {
+            return Err(Failure::GiftRefund);
+        }
         session=sqlx::query_scalar::<_,i64>("SELECT id FROM pos_sessions WHERE business_id=? AND staff_id=? AND status='open' LIMIT 1")
             .bind(business).bind(staff).fetch_optional(&mut *tx).await?.or(row.try_get("session_id")?).filter(|n|*n>0);
         let prior:String=sqlx::query_scalar("SELECT CAST(COALESCE(SUM(amount),0) AS CHAR) FROM pos_refunds WHERE business_id=? AND order_id=?")

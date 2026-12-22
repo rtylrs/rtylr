@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
 import { toast } from "sonner";
-import { createOneKitClient } from "@voxire/api";
+import { BUSINESS_ID_HEADER, createOneKitClient } from "@voxire/api";
 import { FLAG_KEYS, useFeatureFlag } from "@voxire/config";
 import { GiftCardServiceClient } from "@voxire/voxie/pos/gift_card/v1/client";
 import { OrderServiceClient } from "@voxire/voxie/pos/orders/v1/client";
@@ -14,13 +14,16 @@ import POSLayout from "../../layouts/POSLayout";
 import { useCartStore } from "../../shared/stores/cartStore";
 import { useSettingsStore } from "../../shared/stores/settingsStore";
 import { useOfflineQueueStore } from "../../shared/stores/offlineQueueStore";
-import { useTerminalContextStore } from "../../shared/stores/terminalContextStore";
+import { useOrderTrade } from "../orders/useOrderTrade";
+import { errorText } from "../../shared/utils/translatableError";
+import { checkLegacyGift } from "./legacyGift";
 import {
   buildCashTender,
   buildCheckoutOrder,
   buildCreateOrderPayload,
   buildOfflineTender,
   processCheckout,
+  queuesOffline,
   type CheckoutPaymentMethod,
 } from "./checkoutWorkflow";
 import { buildReceiptFromOrder, printedPaymentMethod } from "./receiptArtifact";
@@ -40,7 +43,6 @@ import {
 } from "../rennili/counterTicket";
 import QrPayPanel from "./QrPayPanel";
 import { earnPointsAfterPayment } from "../loyalty/loyaltyWorkflow";
-import { resolveOpenSessionId } from "../close-session/closeSessionWorkflow";
 import {
   buildOrderCompatPayload,
   buildResumeOrderPayload,
@@ -105,7 +107,7 @@ const Payment: React.FC = () => {
   const tableId = useCartStore((s) => s.tableId);
   const notes = useCartStore((s) => s.notes);
   const kitchenNotes = useCartStore((s) => s.kitchenNotes);
-  const locationId = useTerminalContextStore((s) => s.locationId);
+  const trade = useOrderTrade("checkout");
   // Stable local reference for the QR panel - regenerating it per render
   // would change the QR code under the customer's camera.
   const [localOrderRef] = useState(() => `local-${Date.now().toString(36)}`);
@@ -116,7 +118,6 @@ const Payment: React.FC = () => {
   const giftCardsEnabled = useSettingsStore((s) => s.features.giftCards);
   const onAccountEnabled = useFeatureFlag(FLAG_KEYS.APP_POS_REGISTER);
   const enqueueOffline = useOfflineQueueStore((s) => s.enqueue);
-  const setServerOrderId = useCartStore((s) => s.setServerOrderId);
   const addReceipt = useReceiptsStore((s) => s.add);
   const recordCashSale = useCashDrawerStore((s) => s.recordCashSale);
   const recordSaleCash = useCashDrawerStore((s) => s.recordSaleCash);
@@ -312,127 +313,78 @@ const Payment: React.FC = () => {
         createdAt: new Date().toISOString(),
       });
 
-      const sessionId = serverOrderId ? null : await resolveOpenSessionId();
-      const payload = buildCreateOrderPayload({
-        items,
-        method,
-        locationId,
-        sessionId,
-        tableId: tablesEnabled ? tableId : null,
-        orderType,
-        customerId,
-        customerName,
-        notes,
-        kitchenNotes,
-      });
-
-      const result = await processCheckout({
-        order,
-        payload,
-        method,
-        existingOrderId: serverOrderId,
-        persistExistingOrder: serverOrderId
-          ? async () => {
-              await persistResumedOrder(
-                buildResumeOrderPayload({
-                  orderId: serverOrderId,
-                  items,
-                  locationId,
-                  tableId: tablesEnabled ? tableId : null,
-                  orderType,
-                  customerId,
-                  customerName,
-                  notes,
-                  kitchenNotes,
-                }),
-              );
-            }
-          : undefined,
-        createOrder: async (generatedPayload) => {
-          if (requiresCompatOrder(items)) {
-            return createOrderCompat(
-              buildOrderCompatPayload({
-                items,
-                sessionId,
-                locationId,
-                tableId: tablesEnabled ? tableId : null,
-                orderType,
-                customerId,
-                customerName,
-                paymentMethod: method,
-                notes,
-                kitchenNotes,
-              }),
-            );
-          }
-          return orderClient.createOrder(generatedPayload);
-        },
-        redeemGiftCard:
-          method === "gift_card" && verifiedGiftCard
+      const { result, receipt, counterTicketOrderId, posOrderNumber, current } = await trade.run(async ({
+        sessionId, locationId, businessId, settle, write, detail, rememberOrder, check,
+      }) => {
+        if (method === "gift_card") checkLegacyGift(method);
+        const saved = serverOrderId ? await detail(serverOrderId) : undefined;
+        const input = {
+          items, locationId, tableId: tablesEnabled ? tableId : null,
+          orderType, customerId, customerName, notes, kitchenNotes,
+        };
+        const headers = { [BUSINESS_ID_HEADER]: businessId };
+        const checkout = await processCheckout({
+          order,
+          payload: buildCreateOrderPayload({ ...input, method, sessionId: serverOrderId ? null : sessionId }),
+          method,
+          existingOrderId: serverOrderId,
+          persistExistingOrder: serverOrderId
+            ? () => write(options => persistResumedOrder(buildResumeOrderPayload({
+                ...input, orderId: serverOrderId, locationId: Number(saved?.locationId ?? 0),
+              }), options))
+            : undefined,
+          createOrder: generatedPayload => write(options => requiresCompatOrder(items)
+            ? createOrderCompat(buildOrderCompatPayload({ ...input, sessionId, paymentMethod: method }), options)
+            : orderClient.createOrder(generatedPayload, options)),
+          settle,
+          redeemGiftCard: method === "gift_card" && verifiedGiftCard
             ? async (createdOrderId) => {
                 await giftCardClient.redeemGiftCard({
-                  code: verifiedGiftCard.code,
-                  orderId: String(createdOrderId),
-                  amount: grandTotal,
-                });
+                  code: verifiedGiftCard.code, orderId: String(createdOrderId), amount: grandTotal,
+                }, { headers });
               }
             : undefined,
-        chargeOrder: async ({ idempotencyKey, ...chargePayload }) => {
-          // The generated client already accepts per-call RequestOptions, so the
-          // key reaches the wire without a contract change. Without it the
-          // server answers this POST with 428 and the sale never happens.
-          await orderPaymentClient.processPayment(chargePayload, {
-            headers: { "Idempotency-Key": idempotencyKey },
-          });
-        },
-        enqueueOffline: (offlinePayload) => {
-          if (requiresCompatOrder(items)) {
-            throw new Error(t("payment.checkout.comboOffline"));
-          }
-          // Tender and key go in with the entry, in one write, so the drain
-          // can never find a queued sale it cannot charge or cannot key.
-          enqueueOffline(offlinePayload, {
-            tender: buildOfflineTender(method, order, saleCash),
-          });
-        },
-        recordCashSale,
-        saleCash,
-        recordSaleCash: saleCash
-          ? () =>
-              recordSaleCash(
-                order.id,
-                drawerSides(saleCash.tendered, drawerCurrency),
-                drawerSides(saleCash.change, drawerCurrency),
-              )
-          : undefined,
-        onOrderCreated: setServerOrderId,
-      });
+          chargeOrder: async ({ idempotencyKey, ...chargePayload }) => {
+            await orderPaymentClient.processPayment(chargePayload, {
+              headers: { ...headers, "Idempotency-Key": idempotencyKey },
+            });
+          },
+          enqueueOffline: offlinePayload => {
+            if (requiresCompatOrder(items)) throw new Error(t("payment.checkout.comboOffline"));
+            enqueueOffline(offlinePayload, {
+              businessId, sessionId, locationId, tender: buildOfflineTender(method, order, saleCash),
+            });
+          },
+          recordCashSale: (amount, id) => { check(); recordCashSale(amount, id); },
+          saleCash,
+          recordSaleCash: saleCash
+            ? () => {
+                check();
+                recordSaleCash(
+                  order.id,
+                  drawerSides(saleCash.tendered, drawerCurrency),
+                  drawerSides(saleCash.change, drawerCurrency),
+                );
+              }
+            : undefined,
+          onOrderCreated: rememberOrder,
+        });
+        check();
+        const posOrderNumber = checkout.status === "online" ? (checkout.orderNumber ?? cartOrderNumber ?? undefined) : undefined;
+        const counterTicketOrderId = checkout.status === "online" &&
+          isCounterTicketOrder(orderType, tablesEnabled ? tableId : null) ? String(checkout.orderId) : undefined;
+        const receipt = buildReceiptFromOrder({
+          order: { ...order, number: posOrderNumber, notes }, method, printedAt: new Date().toISOString(),
+        });
+        addReceipt({ ...receipt, counterTicketOrderId });
+        check();
+        resetAfterCheckout({ newOrder, clearCart });
+        return { result: checkout, receipt, counterTicketOrderId, posOrderNumber, current: trade.unchangedCart() };
+      }, !serverOrderId && queuesOffline(method));
 
+      if (!current()) return;
       const isCash = method === "cash";
-      // A resumed held order keeps the number it was rung up with.
-      const posOrderNumber =
-        result.status === "online"
-          ? (result.orderNumber ?? cartOrderNumber ?? undefined)
-          : undefined;
-      const counterTicketOrderId =
-        result.status === "online" &&
-        isCounterTicketOrder(orderType, tablesEnabled ? tableId : null)
-          ? String(result.orderId)
-          : undefined;
-      const renniliUrl = counterTicketOrderId
-        ? openCounterTicket(counterTicketOrderId)
-        : Promise.resolve(null);
-
-      const receipt = buildReceiptFromOrder({
-        order: { ...order, number: posOrderNumber, notes },
-        method,
-        printedAt: new Date().toISOString(),
-      });
-      addReceipt({
-        ...receipt,
-        counterTicketOrderId,
-      });
-      resetAfterCheckout({ newOrder, clearCart });
+      const renniliUrl = counterTicketOrderId ? openCounterTicket(counterTicketOrderId) : Promise.resolve(null);
       if (result.status === "queued") {
         toast.warning(t("payment.checkout.savedOffline"));
       }
@@ -445,7 +397,7 @@ const Payment: React.FC = () => {
           totalAmount: grandTotal,
         })
           .then((earn) => {
-            if (earn && earn.earned > 0) {
+            if (current() && earn && earn.earned > 0) {
               toast.success(
                 t("payment.checkout.loyaltyEarned", { count: earn.earned }),
               );
@@ -459,6 +411,8 @@ const Payment: React.FC = () => {
 
       // Print receipt + open drawer via configured hardware
       const fullOrderNumber = posOrderNumber ?? order.id;
+      const ticketUrl = await settleWithin(renniliUrl, RENNILI_PRINT_WAIT_MS);
+      if (!current()) return;
       const hwResult = await printReceiptAndOpenDrawer({
         printer,
         items,
@@ -490,11 +444,11 @@ const Payment: React.FC = () => {
         deliveryAddress: receipt.deliveryAddress,
         businessName: business.name,
         // Never hold the receipt for long: a slow ticket prints without the QR.
-        renniliUrl:
-          (await settleWithin(renniliUrl, RENNILI_PRINT_WAIT_MS)) ?? undefined,
+        renniliUrl: ticketUrl ?? undefined,
         kickDrawer: isCash && cashDrawerEnabled && printer.cashDrawerKick,
       });
 
+      if (!current()) return;
       if (hwResult.kind === "print_failed") {
         toast.warning(
           t("payment.checkout.receiptNotPrinted", { error: hwResult.error }),
@@ -502,7 +456,7 @@ const Payment: React.FC = () => {
         // Still open drawer if printing failed but drawer was requested
         if (isCash && cashDrawerEnabled && printer.cashDrawerKick) {
           const dr = await openDrawer(printer);
-          if (dr.kind === "drawer_failed") {
+          if (current() && dr.kind === "drawer_failed") {
             toast.warning(
               t("payment.checkout.drawerFailed", { error: dr.error }),
             );
@@ -514,8 +468,9 @@ const Payment: React.FC = () => {
         );
       }
 
-      navigate("/receipt");
+      if (current()) navigate("/receipt");
     } catch (error) {
+      if (!trade.current()) return;
       if (error instanceof UnresolvedPriceError) {
         setUnresolvedPriceIds(error.ids);
         const failing = findFailingCartItems(items, error.ids);
@@ -526,11 +481,7 @@ const Payment: React.FC = () => {
             : t("payment.unresolved.toast"),
         );
       } else {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : t("payment.paymentFailed"),
-        );
+        toast.error(errorText(error, t, "payment.paymentFailed"));
       }
     } finally {
       setProcessing(false);
