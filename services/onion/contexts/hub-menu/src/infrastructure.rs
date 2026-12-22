@@ -1665,23 +1665,10 @@ impl GuestCapturer for SqlGuestCapturer {
             return Err("customer contact capture resolved an invalid business owner".to_string());
         }
         let mut tx = self.pool.begin().await.map_err(|error| error.to_string())?;
-        let existing = sqlx::query_scalar::<_, i64>(
-            "SELECT CAST(id AS SIGNED) FROM crm_customers \
-             WHERE business_id = ? AND \
-               ((? <> '' AND LOWER(email) = LOWER(?)) OR (? <> '' AND phone = ?)) \
-             ORDER BY CASE WHEN ? <> '' AND LOWER(email) = LOWER(?) THEN 0 ELSE 1 END \
-             LIMIT 1",
-        )
-        .bind(business_id)
-        .bind(&email)
-        .bind(&email)
-        .bind(phone)
-        .bind(phone)
-        .bind(&email)
-        .bind(&email)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(|error| error.to_string())?;
+        let existing =
+            onion_platform::customers::find_by_contact(&mut tx, business_id, &email, phone)
+                .await
+                .map_err(|error| error.to_string())?;
         let customer_id = if let Some(customer_id) = existing {
             let update_first = if name.is_empty() {
                 ""
