@@ -1,11 +1,12 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { resolveTenantBusinessId } from '@voxire/api';
+import { readTenantItem, resolveTenantBusinessId, writeTenantItem } from '@voxire/api';
 import { shareAcrossTabs, type SharedLists } from '../services/storage/acrossTabs';
-import { posBusinessStorage } from '../services/storage/posTenantStorage';
+import { posBusinessStorage, withPersistenceSuppressed } from '../services/storage/posTenantStorage';
 import { useTerminalContextStore } from './terminalContextStore';
 import { useEmployeeSessionStore } from './employeeSessionStore';
-import { useUserStore } from './userStore';
+import { activeCloseScope, canRetryClose, sameCloseOperator, type CloseScope } from '../../features/close-session/closeIdentity';
+import { storedRows } from '../services/storage/storedRows';
 import type { FailedTries } from '../types/pos';
 import type { SessionClosePayload } from '../../features/close-session/closeSessionWorkflow';
 
@@ -13,15 +14,6 @@ function positiveIntOrNull(value: unknown): number | null {
   const num = Number(value);
   if (!Number.isInteger(num) || num <= 0) return null;
   return num;
-}
-
-function nonEmptyStringOrNull(value: unknown): string | null {
-  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
-    return String(Math.floor(value));
-  }
-  if (typeof value !== 'string') return null;
-  const trimmed = value.trim();
-  return trimmed ? trimmed : null;
 }
 
 export interface QueuedSessionCloseMeta {
@@ -32,6 +24,9 @@ export interface QueuedSessionCloseMeta {
 }
 
 export interface QueuedSessionClose {
+  /** Missing on older closes that must remain available for recovery. */
+  scope?: CloseScope;
+  legacy?: true;
   id: string;
   businessId?: string | null;
   locationId?: number | null;
@@ -73,18 +68,34 @@ interface CloseReplayNotice extends CountedBy {
   replayed: true;
 }
 
+export interface CloseReceipt {
+  id: string;
+  scope: CloseScope;
+  countedAt: string;
+  retries?: number;
+  kind: 'replay' | 'difference' | 'confirmed';
+}
+
 interface SessionCloseQueueState {
   queue: QueuedSessionClose[];
+  receipts: CloseReceipt[];
   countNotices: CloseCountNotice[];
-  // Older tabs render differences on every count notice.
   replayNotices: CloseReplayNotice[];
 }
 
-function hasNotice(state: SessionCloseQueueState, id: string): boolean {
-  return (
-    state.countNotices.some((notice) => notice.id === id) ||
-    state.replayNotices.some((notice) => notice.id === id)
-  );
+export function sameQueuedClose(a: QueuedSessionClose, b: QueuedSessionClose): boolean {
+  return a.id === b.id && a.queuedAt === b.queuedAt &&
+    a.businessId === b.businessId && a.sessionId === b.sessionId &&
+    a.userId === b.userId && a.locationId === b.locationId &&
+    JSON.stringify(a.scope) === JSON.stringify(b.scope) &&
+    JSON.stringify(a.payload) === JSON.stringify(b.payload);
+}
+
+export function canSendClose(entry: QueuedSessionClose): entry is QueuedSessionClose & { scope: CloseScope } {
+  const { scope } = entry;
+  return !!scope && scope.sessionId === entry.sessionId && entry.sessionId === entry.payload.sessionId &&
+    scope.businessId === entry.businessId && scope.userId === entry.userId &&
+    scope.locationId === entry.locationId && canRetryClose(scope);
 }
 
 interface SessionCloseQueueActions {
@@ -101,26 +112,86 @@ interface SessionCloseQueueActions {
   requeueStalled: () => void;
   addCountNotice: (differences: CountDifference[], by?: CountedBy, id?: string) => void;
   addReplayNotice: (by: CountedBy, id?: string) => void;
+  recordReceipt: (receipt: CloseReceipt, entry?: QueuedSessionClose) => boolean;
   dismissCountNotice: (id: string) => void;
   /** The queue as it is stored now, also when another tab has just changed it. */
   latest: () => QueuedSessionClose[];
   clear: () => void;
 }
 
-const STORED_AS = 'pos-session-close-queue';
-const tabs: SharedLists = shareAcrossTabs(
-  posBusinessStorage,
-  STORED_AS,
-  ['queue', 'countNotices', 'replayNotices'],
-  () => useSessionCloseQueueStore
-);
+// Older clients can send or discard any close in the original queue.
+const STORED_AS = 'pos-scoped-session-closes';
+const LEGACY_KEY = 'pos-session-close-queue';
+const legacy = storedRows(posBusinessStorage, LEGACY_KEY, ['queue']);
+
+function legacyCloses(): QueuedSessionClose[] {
+  const businessId = resolveTenantBusinessId();
+  if (!businessId) return [];
+  const unresolved: QueuedSessionClose[] = [];
+  try {
+    const { rows, onlyInList, finished } = legacy.read();
+    for (const [key, text] of new Map([...onlyInList, ...rows])) {
+      if (finished.includes(key)) continue;
+      const item: QueuedSessionClose = JSON.parse(text);
+      if (!item?.id || !item.payload || (item.businessId && item.businessId !== businessId)) {
+        console.warn('Leaving an unrecognized close in its original queue');
+        continue;
+      }
+      unresolved.push({ ...item, scope: undefined, legacy: true, status: 'failed' });
+    }
+  } catch (error) {
+    console.warn('Could not read the legacy session close queue', error);
+    // A malformed list item can prevent the row reader reaching its valid siblings.
+    const raw = readTenantItem(LEGACY_KEY);
+    if (raw) {
+      try {
+        const data: { state?: { queue?: QueuedSessionClose[] } } = JSON.parse(raw);
+        for (const item of data.state?.queue ?? []) {
+          if (item?.id && item.payload && (!item.businessId || item.businessId === businessId)) {
+            unresolved.push({ ...item, scope: undefined, legacy: true, status: 'failed' });
+          }
+        }
+      } catch {
+        console.warn('Leaving unreadable session closes in the original queue for recovery');
+      }
+    }
+  }
+  return unresolved;
+}
+
+// A receipt replaces its queued payload under the very same storage key.
+// Legacy records remain read-only in the original queue.
+function persisted({ queue, receipts }: SessionCloseQueueState) {
+  return { closes: [...receipts, ...queue.filter((entry) => !entry.legacy)] };
+}
+
+function unpack(lists: unknown): SessionCloseQueueState {
+  const state: SessionCloseQueueState = { queue: [], receipts: [], countNotices: [], replayNotices: [] };
+  if (lists && typeof lists === 'object' && 'closes' in lists && Array.isArray(lists.closes)) {
+    for (const row of lists.closes) {
+      if (row?.id && row.payload) state.queue.push(row);
+      else if (row?.id && row.scope && ['replay', 'difference', 'confirmed'].includes(row.kind)) {
+        state.receipts.push(row);
+      }
+    }
+  }
+  const known = new Set(persisted(state).closes.map(({ id }) => id));
+  state.queue.push(...legacyCloses().filter((item) => !known.has(item.id)));
+  return state;
+}
+
+const tabs: SharedLists = shareAcrossTabs(posBusinessStorage, STORED_AS, ['closes'], () => ({
+  getState: () => persisted(useSessionCloseQueueStore.getState()),
+  setState: (lists) => useSessionCloseQueueStore.setState(unpack(lists)),
+}));
 
 export const useSessionCloseQueueStore = create<
   SessionCloseQueueState & SessionCloseQueueActions
 >()(
-  persist(
+  persist<SessionCloseQueueState & SessionCloseQueueActions, [], [], unknown>(
     tabs.onLatest((set, get) => ({
       queue: [],
+      receipts: [],
       countNotices: [],
       replayNotices: [],
       enqueue: (payload, businessIdOrMeta) => {
@@ -129,18 +200,17 @@ export const useSessionCloseQueueStore = create<
             ? businessIdOrMeta
             : { businessId: businessIdOrMeta };
         const { employee } = useEmployeeSessionStore.getState();
-        const userId =
-          meta.userId ??
-          nonEmptyStringOrNull(employee?.id) ??
-          nonEmptyStringOrNull(useUserStore.getState().userId);
+        const userId = meta.userId ?? employee?.id ?? null;
+        const scope = activeCloseScope();
         const queued: QueuedSessionClose = {
-          id: 'sc_' + Math.random().toString(36).slice(2, 10),
+          id: 'sc_' + crypto.randomUUID(),
+          scope: scope && scope.sessionId === payload.sessionId ? scope : undefined,
           businessId: meta.businessId ?? resolveTenantBusinessId(),
           locationId: meta.locationId ?? useTerminalContextStore.getState().locationId,
           sessionId: meta.sessionId ?? positiveIntOrNull(payload.sessionId),
           userId,
           ...(employee && employee.id === userId ? { cashierName: employee.name } : {}),
-          payload,
+          payload: structuredClone(payload),
           queuedAt: new Date().toISOString(),
           retries: 0,
           status: 'pending',
@@ -180,19 +250,43 @@ export const useSessionCloseQueueStore = create<
         })),
       addCountNotice: (differences, by, id = crypto.randomUUID()) =>
         set((state) => {
-          if (hasNotice(state, id)) return state;
+          if (state.countNotices.some((notice) => notice.id === id) || state.replayNotices.some((notice) => notice.id === id)) return state;
           return { countNotices: [...state.countNotices, { id, differences, ...by }] };
         }),
       addReplayNotice: ({ userId, cashierName, countedAt }, id = crypto.randomUUID()) =>
         set((state) => {
-          if (hasNotice(state, id)) return state;
+          if (state.countNotices.some((notice) => notice.id === id) || state.replayNotices.some((notice) => notice.id === id)) return state;
           const notice: CloseReplayNotice = { id, replayed: true, userId, cashierName, countedAt };
           return { replayNotices: [...state.replayNotices, notice] };
         }),
+      recordReceipt: (receipt, entry) => {
+        tabs.readLatest();
+        const { id, scope } = receipt;
+        if (!sameCloseOperator(scope)) return false;
+        const outstanding = get().queue.find((item) => item.id === id);
+        if (entry && (!outstanding || !sameQueuedClose(outstanding, entry) || !canSendClose(entry))) return false;
+        if (!entry && outstanding) return false;
+        if (get().receipts.some((notice) => notice.id === id)) return true;
+
+        // Write and verify the replacement before changing the in-memory queue.
+        // A full store must leave the original payload available for an exact retry.
+        const key = { getScopeParts: () => ['closes', id] };
+        const text = JSON.stringify({ ...receipt, retries: outstanding?.retries });
+        writeTenantItem(STORED_AS, text, key);
+        if (readTenantItem(STORED_AS, key) !== text) return false;
+        tabs.readLatest();
+        set((state) => ({
+          receipts: state.receipts.filter((notice) => notice.kind !== 'confirmed'),
+        }));
+        return true;
+      },
       dismissCountNotice: (id) =>
         set((state) => ({
           countNotices: state.countNotices.filter((notice) => notice.id !== id),
           replayNotices: state.replayNotices.filter((notice) => notice.id !== id),
+          receipts: state.receipts.filter((notice) =>
+            notice.id !== id || !sameCloseOperator(notice.scope) || state.queue.some((entry) => entry.id === id)
+          ),
         })),
       latest: () => {
         tabs.readLatest();
@@ -203,7 +297,17 @@ export const useSessionCloseQueueStore = create<
     {
       name: STORED_AS,
       storage: tabs.storage,
+      partialize: persisted,
+      merge: (lists, state) => ({ ...state, ...unpack(lists) }),
       skipHydration: true,
     }
   )
 );
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (!event.key?.startsWith(LEGACY_KEY + ':')) return;
+    const store = useSessionCloseQueueStore;
+    withPersistenceSuppressed(() => store.setState(unpack(persisted(store.getState()))));
+  });
+}
