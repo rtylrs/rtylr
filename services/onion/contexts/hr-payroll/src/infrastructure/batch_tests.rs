@@ -102,6 +102,57 @@ async fn run_entries_are_saved_together_and_can_be_read_back() {
 
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn payroll_covers_everyone_in_a_large_business() {
+    let repository = repository(&["hr_employees", "hr_shifts", "hr_payroll_records"]).await;
+    let mut staff = QueryBuilder::<MySql>::new(
+        "INSERT INTO hr_employees (owner_id, business_id, first_name, last_name, email, status) ",
+    );
+    staff.push_values(0..5_002, |mut row, n| {
+        row.push("71, 71, 'A', 'B'")
+            .push_bind(format!("{n}@example.test"))
+            .push("'active'");
+    });
+    staff.build().execute(&repository.pool).await.unwrap();
+    let mut shifts = QueryBuilder::<MySql>::new(
+        "INSERT INTO hr_shifts (owner_id, business_id, staff_id, date, start_time, end_time, status, hours_worked) ",
+    );
+    shifts.push_values(1..=201, |mut row, staff_id| {
+        row.push("71, 71")
+            .push_bind(staff_id)
+            .push("'2001-01-05', '09:00', '17:00', 'completed', 8");
+    });
+    shifts.build().execute(&repository.pool).await.unwrap();
+    assert_eq!(
+        repository.list_employee_pay_info(71).await.unwrap().len(),
+        5_002
+    );
+    let day = |day| NaiveDate::from_ymd_opt(2001, 1, day).unwrap();
+    let worked = repository
+        .get_completed_shifts_for_period(71, day(1), day(31))
+        .await
+        .unwrap();
+    assert_eq!(worked.len(), 201);
+    let records: Vec<_> = worked
+        .iter()
+        .map(|summary| PayrollRecordInput {
+            staff_id: summary.staff_id,
+            period_start: day(1),
+            period_end: day(31),
+            period_label: "Jan 2001".to_string(),
+            regular_hours: summary.total_hours,
+            ..Default::default()
+        })
+        .collect();
+    assert_eq!(
+        repository.create_payroll_records(71, &records).await,
+        Ok(201)
+    );
+    let listed = repository.list_payroll_records(71, "Jan 2001").await;
+    assert_eq!(listed.unwrap().len(), 201);
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
 async fn rerunning_payroll_replaces_the_period_or_changes_nothing() {
     let repository = repository(&["hr_payroll_records"]).await;
     let record = |staff_id, net_pay| PayrollRecordInput {

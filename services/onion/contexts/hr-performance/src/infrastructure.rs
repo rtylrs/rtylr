@@ -336,58 +336,34 @@ impl PerformanceRepository for SqlxPerformanceRepository {
     }
 
     async fn open_review_cycle(&self, owner_id: i64, id: i64) -> Result<(), PerformanceError> {
-        let mut tx = self.pool.begin().await.map_err(other)?;
-        let outcome: Result<(), PerformanceError> = async {
-            sqlx::query(
-                "UPDATE hr_performance_review_cycles SET status = 'open' \
-                 WHERE business_id = ? AND id = ?",
-            )
-            .bind(owner_id)
-            .bind(id)
-            .execute(&mut *tx)
+        // This level does not lock the employees while their reviews are added.
+        let mut tx = onion_platform::database::begin_read_committed(&self.pool)
             .await
             .map_err(other)?;
-            let rows = sqlx::query(
-                "SELECT CAST(id AS SIGNED) FROM hr_employees \
-                 WHERE business_id = ? AND status = 'active' ORDER BY id LIMIT 500",
-            )
-            .bind(owner_id)
-            .fetch_all(&mut *tx)
-            .await
-            .map_err(other)?;
-            if rows.is_empty() {
-                return Ok(());
-            }
-            let mut employee_ids = Vec::with_capacity(rows.len());
-            for row in rows {
-                employee_ids.push(row.try_get::<i64, _>(0).map_err(other)?);
-            }
-            let mut insert = QueryBuilder::<MySql>::new(
-                "INSERT INTO hr_performance_reviews \
-                   (owner_id, business_id, employee_id, review_cycle_id, \
-                    reviewer_employee_id, review_type, status) ",
-            );
-            insert.push_values(&employee_ids, |mut review, employee_id| {
-                review
-                    .push_bind(owner_id)
-                    .push_bind(owner_id)
-                    .push_bind(employee_id)
-                    .push_bind(id)
-                    .push_bind(employee_id)
-                    .push("'self'")
-                    .push("'draft'");
-            });
-            insert.build().execute(&mut *tx).await.map_err(other)?;
-            Ok(())
-        }
-        .await;
-        match outcome {
-            Ok(()) => tx.commit().await.map_err(other),
-            Err(error) => {
-                let _ = tx.rollback().await;
-                Err(error)
-            }
-        }
+        sqlx::query(
+            "UPDATE hr_performance_review_cycles SET status = 'open' \
+             WHERE business_id = ? AND id = ?",
+        )
+        .bind(owner_id)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(other)?;
+        sqlx::query(
+            "INSERT INTO hr_performance_reviews \
+               (owner_id, business_id, employee_id, review_cycle_id, \
+                reviewer_employee_id, review_type, status) \
+             SELECT ?, ?, id, ?, id, 'self', 'draft' FROM hr_employees \
+             WHERE business_id = ? AND status = 'active'",
+        )
+        .bind(owner_id)
+        .bind(owner_id)
+        .bind(id)
+        .bind(owner_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(other)?;
+        tx.commit().await.map_err(other)
     }
 
     async fn get_review(
