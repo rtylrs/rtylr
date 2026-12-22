@@ -17,7 +17,7 @@ import type { PaymentEntry, PaymentMethod } from '../../shared/types/pos';
 import type { Order, OrderItem } from '@voxire/voxie/pos/orders/v1/types';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { OrderPaymentServiceClient } from '@voxire/voxie/pos/orders/payments/v1/client';
-import { type GiftScope, captureGiftScope, giftScope, GiftOrderUnconfirmed, hasPendingGift } from './giftSettlement';
+import { type GiftScope, captureGiftScope, giftScope, GiftOrderUnconfirmed, hasPendingGift, priorGift, settleGift } from './giftSettlement';
 import { useGiftVerification } from './useGiftVerification';
 import { finalizeMultiPayment } from './multiPaymentWorkflow';
 import { parseSplitTicketsRouteState } from './splitBillWorkflow';
@@ -237,13 +237,29 @@ const MultiPaymentScreen: React.FC = () => {
         giftScope(loadedScope.current);
       }
       const scope = loadedScope.current;
-      await trade.run(async ({ businessId, detail, settle }) => {
+      const replayed = await trade.run(async ({ businessId, detail, settle, check, sessionId, locationId, write }) => {
         if (!orderId || !order || !loadedFor.current() || order.id !== orderId) throw new DrawerTradeError();
-        await detail(Number(orderId), order);
+        const prior = hasGift && scope
+          ? await priorGift(orderId, scope, sessionId, locationId, recoveringGift,
+              () => write(options => orderClient.getOrderDetail({ orderId }, options)).then(res => res.order))
+          : undefined;
+        if (prior?.replay && scope) {
+          await settleGift(orderId, payments, { scope, drawer: prior.replay, replayOnly: true }, async post => {
+            check();
+            await post();
+          });
+          giftPaid = true;
+          return true;
+        }
+        const saved = await detail(Number(orderId), prior?.order ?? order);
         if (hasGift && scope) giftScope(scope);
         await finalizeMultiPayment({
           orderId,
           payments,
+          gift: hasGift && scope ? {
+            scope,
+            drawer: { sessionId, orderSessionId: saved.sessionId ?? '0', expectedProof: prior?.proof ?? null },
+          } : undefined,
           settle: post => settle(async () => {
             await post();
             giftPaid = hasGift;
@@ -257,6 +273,10 @@ const MultiPaymentScreen: React.FC = () => {
       });
       if (!trade.current() || scope !== loadedScope.current) return;
       if (giftPaid) setOrder((prior) => prior && { ...prior, status: 'paid' });
+      if (replayed) {
+        toast.success(t('payment.multi.paymentComplete'));
+        return;
+      }
       const nextSplitIndex =
         splitQueue && splitQueue.splitIndex + 1 < splitQueue.splitTickets.length
           ? splitQueue.splitIndex + 1

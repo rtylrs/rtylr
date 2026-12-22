@@ -24,7 +24,8 @@ import {
   queuesOffline,
   type CheckoutPaymentMethod,
 } from "./checkoutWorkflow";
-import { giftScope, GiftOrderUnconfirmed, hasPendingGift } from "./giftSettlement";
+import { roundCents } from "../../shared/utils/orderCalc";
+import { giftScope, GiftOrderUnconfirmed, hasPendingGift, priorGift, settleGift } from "./giftSettlement";
 import { useGiftVerification } from "./useGiftVerification";
 import { buildReceiptFromOrder, printedPaymentMethod } from "./receiptArtifact";
 import { useReceiptsStore } from "../../shared/stores/receiptsStore";
@@ -303,11 +304,28 @@ const Payment: React.FC = () => {
       });
 
       const verifiedScope = method === "gift_card" ? giftScope(verifiedGiftCard?.scope) : undefined;
-      const { result, receipt, counterTicketOrderId, posOrderNumber, current } = await trade.run(async ({
+      const completed = await trade.run(async ({
         sessionId, locationId, businessId, settle, write, detail, rememberOrder, check,
       }) => {
         if (verifiedScope) giftScope(verifiedScope);
-        const saved = serverOrderId ? await detail(serverOrderId) : undefined;
+        const prior = verifiedScope && serverOrderId
+          ? await priorGift(String(serverOrderId), verifiedScope, sessionId, locationId, recoveringGift,
+              () => write(options => orderClient.getOrderDetail({ orderId: String(serverOrderId) }, options)).then(res => res.order))
+          : undefined;
+        if (prior?.replay && verifiedScope) {
+          await settleGift(
+            String(serverOrderId),
+            [{ method: "gift_card", amount: roundCents(order.total), reference: verifiedGiftCard?.code }],
+            { scope: verifiedScope, items, drawer: prior.replay, replayOnly: true },
+            async post => {
+              check();
+              if (!gift.isCurrent()) throw new GiftOrderUnconfirmed();
+              await post();
+            },
+          );
+          return null;
+        }
+        const saved = serverOrderId ? await detail(serverOrderId, prior?.order) : undefined;
         const input = {
           items, locationId, tableId: tablesEnabled ? tableId : null,
           orderType, customerId, customerName, notes, kitchenNotes,
@@ -327,6 +345,11 @@ const Payment: React.FC = () => {
             ? createOrderCompat(buildOrderCompatPayload({ ...input, sessionId, paymentMethod: generatedPayload.paymentMethod }), options)
             : orderClient.createOrder(generatedPayload, options)),
           giftCartItems: items,
+          giftDrawer: verifiedScope ? {
+            sessionId,
+            orderSessionId: saved ? (saved.sessionId ?? "0") : String(sessionId),
+            expectedProof: prior?.proof ?? null,
+          } : undefined,
           giftCardCode: verifiedGiftCard?.code,
           verifiedScope,
           settle: (post, kind) => settle(async () => {
@@ -374,6 +397,15 @@ const Payment: React.FC = () => {
         return { result: checkout, receipt, counterTicketOrderId, posOrderNumber, current: trade.unchangedCart() };
       }, !serverOrderId && queuesOffline(method));
 
+      if (!completed) {
+        if (trade.current()) {
+          setPaidGiftOrder(serverOrderId);
+          gift.edit("");
+          toast.success(t("payment.multi.paymentComplete"));
+        }
+        return;
+      }
+      const { result, receipt, counterTicketOrderId, posOrderNumber, current } = completed;
       if (!current()) return;
       const isCash = method === "cash";
       const renniliUrl = counterTicketOrderId ? openCounterTicket(counterTicketOrderId) : Promise.resolve(null);
