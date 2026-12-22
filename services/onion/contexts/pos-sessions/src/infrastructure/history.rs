@@ -1,3 +1,4 @@
+pub mod legacy;
 use super::{close_count_from_row, insert_history_event, SessionHistoryEvent};
 use chrono::NaiveDateTime;
 use sqlx::{Connection, MySqlConnection, Row};

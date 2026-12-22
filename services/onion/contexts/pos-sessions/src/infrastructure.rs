@@ -1,4 +1,5 @@
 mod history;
+pub use history::legacy::{repair_legacy_history, MAX_MANIFEST_BYTES};
 pub use history::repair_due_history;
 
 use onion_platform::auth::PosLocationScope;
