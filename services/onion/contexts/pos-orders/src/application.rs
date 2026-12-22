@@ -140,18 +140,18 @@ impl Orders {
         self.backplane
             .invalidate(&[format!("cache:order:{business}:*")])
             .await;
-        if let Some(session) = session {
-            if self
-                .repository
-                .refresh_sales(business, session)
-                .await
-                .is_err()
-            {
-                eprintln!("payment recorded but session sales refresh failed")
-            }
-        }
+        let refresh = match session {
+            Some(id) => self.repository.refresh_sales(business, id).await,
+            None => Ok(()),
+        };
         self.deliver(business, p.order_id).await;
         observer.changed(business, p.order_id).await;
+        if let Err(error) = refresh {
+            eprintln!("payment recorded but session sales refresh failed");
+            if matches!(request, PaymentRequest::WithGift(_)) {
+                return Err(error);
+            }
+        }
         Ok(())
     }
     async fn commit_public_sale(

@@ -155,12 +155,25 @@ pub(super) async fn settle(
         .try_get::<Option<String>, _>("payment_status")?
         .unwrap_or_default();
     if let PaymentRequest::WithGift(gift) = request {
-        let prior = sqlx::query_scalar::<_,i64>("SELECT 1 FROM pos_audit_log WHERE business_id=? AND history_key=?
-            AND entity_type='order' AND entity_id=? AND action='gift_card.settled' AND recorded_by_user_id=?
-            AND BINARY JSON_UNQUOTE(JSON_EXTRACT(details,'$.fingerprint'))=? LIMIT 1")
-            .bind(business).bind(&gift.history_key).bind(id).bind(recorder).bind(&gift.fingerprint)
-            .fetch_optional(&mut *tx).await.map_err(settlement_failure)?;
-        if prior.is_some() && payment == "paid" {
+        if payment == "paid" {
+            // Use current reads until the session is locked so the aggregate sees competing sales.
+            let prior = sqlx::query_scalar::<_,i64>("SELECT 1 FROM pos_audit_log WHERE business_id=? AND history_key=?
+                AND entity_type='order' AND entity_id=? AND action='gift_card.settled' AND recorded_by_user_id=?
+                AND branch_id=? AND session_id <=> ?
+                AND BINARY JSON_UNQUOTE(JSON_EXTRACT(details,'$.fingerprint'))=? LIMIT 1 FOR SHARE")
+                .bind(business).bind(&gift.history_key).bind(id).bind(recorder)
+                .bind(location).bind(session).bind(&gift.fingerprint)
+                .fetch_optional(&mut *tx).await.map_err(settlement_failure)?;
+            if prior.is_none() {
+                return Err(Failure::Conflict("Order is not unpaid"));
+            }
+            if let Some(session) = session.filter(|s| *s > 0) {
+                let drawer = gift.subtotals.contains_key("cash").then_some(location);
+                if !refresh_in_transaction(&mut tx, business, session, drawer).await? {
+                    return Err(Failure::Conflict("Original register session unavailable"));
+                }
+            }
+            tx.commit().await.map_err(settlement_failure)?;
             return Ok(Settlement::Replay);
         }
         if payment != "unpaid" {
@@ -310,20 +323,31 @@ pub(super) async fn settle(
     Ok(Settlement::Recorded(session.filter(|n| *n > 0)))
 }
 
-/// Recomputes a register session's sales totals from its paid orders.
-///
-/// Only the session row is locked, so refreshes take turns and the last one counts every order
-/// committed before it. Summing inside the `UPDATE` would lock all the session's orders too, and
-/// deadlock with a refund of one of them.
 pub(super) async fn refresh(pool: &MySqlPool, business: i64, session: i64) -> Result<(), Failure> {
     let mut tx = pool.begin().await?;
-    let locked = sqlx::query("SELECT id FROM pos_sessions WHERE business_id=? AND id=? FOR UPDATE")
-        .bind(business)
-        .bind(session)
-        .fetch_optional(&mut *tx)
-        .await?;
-    if locked.is_none() {
-        return Ok(());
+    refresh_in_transaction(&mut tx, business, session, None).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+// Lock the session before the first consistent read. Summing in the UPDATE
+// would lock other orders too and deadlock with concurrent refunds.
+async fn refresh_in_transaction(
+    conn: &mut MySqlConnection,
+    business: i64,
+    session: i64,
+    cash_location: Option<i64>,
+) -> Result<bool, Failure> {
+    let location = sqlx::query_scalar::<_, i64>(
+        "SELECT COALESCE(location_id,0) FROM pos_sessions WHERE business_id=? AND id=? FOR UPDATE",
+    )
+    .bind(business)
+    .bind(session)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(refresh_failure)?;
+    if location.is_none() || cash_location.is_some_and(|expected| location != Some(expected)) {
+        return Ok(false);
     }
     let (sales, cash, card, online, orders): (String, String, String, String, i64) =
         sqlx::query_as(
@@ -340,13 +364,17 @@ pub(super) async fn refresh(pool: &MySqlPool, business: i64, session: i64) -> Re
         )
         .bind(business)
         .bind(session)
-        .fetch_one(&mut *tx)
-        .await?;
+        .fetch_one(&mut *conn)
+        .await.map_err(refresh_failure)?;
     sqlx::query("UPDATE pos_sessions SET total_sales=?,total_cash_sales=?,total_card_sales=?,total_online_sales=?,total_orders=? WHERE business_id=? AND id=?")
         .bind(sales).bind(cash).bind(card).bind(online).bind(orders)
-        .bind(business).bind(session).execute(&mut *tx).await?;
-    tx.commit().await?;
-    Ok(())
+        .bind(business).bind(session).execute(&mut *conn).await.map_err(refresh_failure)?;
+    Ok(true)
+}
+
+fn refresh_failure(error: sqlx::Error) -> Failure {
+    eprintln!("could not refresh POS session sales: {error}");
+    Failure::Internal
 }
 
 #[cfg(test)]
