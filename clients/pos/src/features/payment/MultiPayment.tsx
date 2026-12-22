@@ -13,7 +13,7 @@ import type { PaymentEntry, PaymentMethod } from '../../shared/types/pos';
 import type { Order, OrderItem } from '@voxire/voxie/pos/orders/v1/types';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { OrderPaymentServiceClient } from '@voxire/voxie/pos/orders/payments/v1/client';
-import { type GiftScope, captureGiftScope, giftScope, GiftOrderUnconfirmed, hasPendingGift } from './giftSettlement';
+import { type GiftScope, captureGiftScope, captureTicketCart, giftScope, GiftOrderUnconfirmed, hasPendingGift } from './giftSettlement';
 import { useGiftVerification } from './useGiftVerification';
 import { finalizeMultiPayment } from './multiPaymentWorkflow';
 import { parseSplitTicketsRouteState } from './splitBillWorkflow';
@@ -115,6 +115,7 @@ const MultiPaymentScreen: React.FC = () => {
     void loadOrder(() => active);
     return () => {
       active = false;
+      loadedScope.current = null;
     };
   }, [loadOrder]);
 
@@ -227,6 +228,8 @@ const MultiPaymentScreen: React.FC = () => {
         if (!loadedScope.current) throw new GiftOrderUnconfirmed();
         giftScope(loadedScope.current);
       }
+      const scope = loadedScope.current;
+      const currentCart = hasGift && orderId ? captureTicketCart(orderId) : undefined;
       await finalizeMultiPayment({
         orderId,
         payments,
@@ -237,6 +240,14 @@ const MultiPaymentScreen: React.FC = () => {
           });
         },
       });
+      if (currentCart) {
+        if (scope !== loadedScope.current) return;
+        setOrder((prior) => prior && { ...prior, status: 'paid' });
+        if (!currentCart()) {
+          toast.success(t('payment.multi.paymentComplete'));
+          return;
+        }
+      }
       const nextSplitIndex =
         splitQueue && splitQueue.splitIndex + 1 < splitQueue.splitTickets.length
           ? splitQueue.splitIndex + 1
