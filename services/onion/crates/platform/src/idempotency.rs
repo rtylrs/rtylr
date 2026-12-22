@@ -637,7 +637,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn close_cache_exception_is_specific_to_matched_post_routes() {
+    async fn cache_exceptions_are_specific_to_matched_post_routes() {
         use tower::ServiceExt;
 
         for (method, pattern, path) in [
@@ -660,6 +660,26 @@ mod tests {
                 Method::POST,
                 "/pos/session/v1/sessions/open",
                 "/pos/session/v1/sessions/open",
+            ),
+            (
+                Method::PUT,
+                "/pos/cash/v1/legacy-links",
+                "/pos/cash/v1/legacy-links",
+            ),
+            (
+                Method::PATCH,
+                "/pos/cash/v1/legacy-links/review",
+                "/pos/cash/v1/legacy-links/review",
+            ),
+            (
+                Method::POST,
+                "/pos/cash/v1/legacy-links/{action}",
+                "/pos/cash/v1/legacy-links/review",
+            ),
+            (
+                Method::POST,
+                "/pos/cash/v1/legacy-links/other",
+                "/pos/cash/v1/legacy-links/other",
             ),
         ] {
             let app = axum::Router::new()

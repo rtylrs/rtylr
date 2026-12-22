@@ -5,13 +5,22 @@ use serde_json::{json, Value};
 use sqlx::MySqlPool;
 
 #[test]
-fn only_the_link_post_uses_the_register_device_gate() {
+fn only_exact_link_and_review_posts_use_the_register_device_gate() {
     let route = "/pos/cash/v1/legacy-links";
     assert_eq!(
         feature_permission_for_request(&Method::POST, route),
         Some((APP_POS, "pos:orders:view"))
     );
+    let review = "/pos/cash/v1/legacy-links/review";
+    assert_eq!(
+        feature_permission_for_request(&Method::POST, review),
+        Some((APP_POS, "pos:orders:view"))
+    );
     for (method, path) in [
+        (Method::GET, review),
+        (Method::PUT, review),
+        (Method::POST, "/pos/cash/v1/legacy-links/review/"),
+        (Method::POST, "/pos/cash/v1/legacy-links/review/other"),
         (Method::GET, route),
         (Method::POST, "/pos/cash/v1/legacy-links/"),
         (Method::POST, "/pos/cash/v1/legacy-links/other"),
@@ -64,13 +73,12 @@ async fn send(
     Ok(serde_json::from_slice(&bytes).unwrap())
 }
 
-async fn reassign_terminal(pool: &MySqlPool) -> sqlx::Result<()> {
+async fn manager_roster(pool: &MySqlPool) -> sqlx::Result<()> {
     sqlx::raw_sql(
         "CREATE TEMPORARY TABLE fixture LIKE pos_users;
         ALTER TABLE fixture RENAME TO pos_users;
         INSERT INTO pos_users(id,owner_id,business_id,user_id,location_id,name) VALUES
-          (19,7,1,9,2,'Supervisor'),(20,8,2,9,4,'South'),(21,7,1,9,3,'Mall');
-        UPDATE pos_terminals SET branch_id=3 WHERE business_id=1 AND id=12;",
+          (19,7,1,9,2,'Supervisor'),(20,8,2,9,4,'South'),(21,7,1,9,3,'Mall');",
     )
     .execute(pool)
     .await?;
@@ -79,7 +87,7 @@ async fn reassign_terminal(pool: &MySqlPool) -> sqlx::Result<()> {
 
 async fn fixtures() -> sqlx::Result<MySqlPool> {
     let pool = migrated_pool().await?;
-    reassign_terminal(&pool).await?;
+    manager_roster(&pool).await?;
     sqlx::raw_sql(
         "UPDATE pos_sessions SET terminal_id=12,status='closed' WHERE business_id=1 AND id=22;
         INSERT INTO pos_cash_movements (id,business_id,branch_id,session_id,terminal_id,employee_id,
@@ -104,7 +112,7 @@ async fn locationless_links_require_both_business_wide_grants() -> sqlx::Result<
         submit(&s, owner.clone(), DROP, 2, 12, 25).await,
         StatusCode::OK
     );
-    reassign_terminal(&pool).await?;
+    manager_roster(&pool).await?;
     let posting = || {
         sqlx::query_as::<_, (i64, i64, String, String, Value)>(
             "SELECT m.id,m.branch_id,CAST(m.amount AS CHAR),m.currency,o.payload
@@ -228,7 +236,12 @@ async fn manager_is_verified_independently_of_device_and_queue() -> sqlx::Result
             Err(StatusCode::FORBIDDEN)
         );
     }
-    let device = member("pos:cash:drop", "2", None);
+    let mixed = member("pos:cash:drop", "2", None);
+    assert_eq!(
+        send(&s, mixed, &request(&s)).await,
+        Err(StatusCode::FORBIDDEN)
+    );
+    let device = member("pos:orders:view", "2", None);
     for (index, manager) in [
         member("pos:cash:approve", "2", Some("2")),
         owner,
@@ -364,6 +377,7 @@ async fn competing_links_are_atomic_and_survive_restart() -> sqlx::Result<()> {
 async fn race(admin: MySqlPool, schema: String) -> sqlx::Result<()> {
     for table in [
         "pos_sessions",
+        "pos_terminals",
         "pos_cash_movements",
         "pos_users",
         "pos_audit_log",
@@ -377,6 +391,7 @@ async fn race(admin: MySqlPool, schema: String) -> sqlx::Result<()> {
     let first = connect().await?;
     let second = connect().await?;
     sqlx::raw_sql("INSERT INTO pos_users(id,owner_id,business_id,user_id,location_id,name) VALUES(19,7,1,9,2,'Supervisor');
+        INSERT INTO pos_terminals(id,business_id,branch_id,name) VALUES(12,1,2,'Market');
         INSERT INTO pos_sessions(id,owner_id,business_id,staff_id,location_id) VALUES(22,7,1,7,2),(23,7,1,7,2);
         INSERT INTO pos_cash_movements(id,business_id,branch_id,session_id,terminal_id,employee_id,
             recorded_by_user_id,type,amount,reason,currency) VALUES
@@ -486,6 +501,223 @@ async fn keyed_links_recheck_manager_access_before_acknowledging_a_duplicate() -
         .await?;
         assert_eq!(counts, (0, 2));
         assert_eq!(movements().await?, original);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn terminal_assignment_is_checked_before_both_link_and_duplicate() -> sqlx::Result<()> {
+    let pool = fixtures().await?;
+    let device = actor(1, true, false, None);
+    let s = service(&pool, device.clone());
+    let body = request(&s);
+    for (branch, active, expected) in [
+        (3, true, None),
+        (2, false, None),
+        (2, true, Some(false)),
+        (3, true, None),
+        (2, false, None),
+        (2, true, Some(true)),
+    ] {
+        sqlx::query(
+            "UPDATE pos_terminals SET branch_id=?,is_active=? WHERE business_id=1 AND id=12",
+        )
+        .bind(branch)
+        .bind(active)
+        .execute(&pool)
+        .await?;
+        let result = send(&s, device.clone(), &body).await;
+        match expected {
+            None => assert_eq!(result, Err(StatusCode::CONFLICT)),
+            Some(duplicate) => {
+                let linked: LinkLegacyCashMovementResponse =
+                    serde_json::from_value(result.unwrap()).unwrap();
+                assert_eq!(linked.duplicate, duplicate);
+                assert_eq!(linked.movement_id, 31);
+            }
+        }
+    }
+    let claims: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1")
+        .fetch_one(&pool)
+        .await?;
+    assert_eq!(claims, 2);
+    Ok(())
+}
+
+fn review_request(service: &Register) -> Value {
+    json!({"business_id":"1","branch_id":"2","terminal_id":"12","session_id":"22",
+        "operator_token":service.gate.issue(1,2,9,19,7).unwrap().0})
+}
+
+async fn review(app: &Router, device: AuthUser, input: &Value) -> Response {
+    use tower::ServiceExt;
+    app.clone()
+        .oneshot(
+            axum::http::Request::post("/pos/cash/v1/legacy-links/review")
+                .extension(device)
+                .header("X-Business-Id", "1")
+                .header("Content-Type", "application/json")
+                .header("Idempotency-Key", "cash-review")
+                .body(axum::body::Body::from(input.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn review_binds_manager_and_device_without_returning_or_changing_cash() -> sqlx::Result<()> {
+    use onion_platform::idempotency::{idempotency_middleware, IdempotencyState};
+    let pool = fixtures().await?;
+    let device = member("pos:orders:view", "2", None);
+    for manager in [
+        actor(1, true, false, None),
+        actor(1, false, true, None),
+        member(APPROVE, "2", Some("2")),
+    ] {
+        let s = service(&pool, manager);
+        let input = review_request(&s);
+        let app = router(Arc::into_inner(s).unwrap()).layer(axum::middleware::from_fn_with_state(
+            Arc::new(IdempotencyState::new(None)),
+            idempotency_middleware,
+        ));
+        let response = review(&app, device.clone(), &input).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()["cache-control"], "no-store");
+        let bytes = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap();
+        let data: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            data,
+            json!({"business_id":"1","branch_id":"2","session_id":"22","terminal_id":"12",
+          "device_user_id":"7","manager_user_id":"9","manager_pos_user_id":"19"})
+        );
+        for (change, restore) in [
+            (
+                "UPDATE pos_users SET is_active=0 WHERE business_id=1 AND id=19",
+                "UPDATE pos_users SET is_active=1 WHERE business_id=1 AND id=19",
+            ),
+            (
+                "UPDATE pos_terminals SET branch_id=3 WHERE business_id=1 AND id=12",
+                "UPDATE pos_terminals SET branch_id=2 WHERE business_id=1 AND id=12",
+            ),
+            (
+                "UPDATE pos_sessions SET staff_id=8 WHERE business_id=1 AND id=22",
+                "UPDATE pos_sessions SET staff_id=7 WHERE business_id=1 AND id=22",
+            ),
+            (
+                "UPDATE pos_sessions SET location_id=3 WHERE business_id=1 AND id=22",
+                "UPDATE pos_sessions SET location_id=2 WHERE business_id=1 AND id=22",
+            ),
+        ] {
+            sqlx::query(change).execute(&pool).await?;
+            assert_eq!(
+                review(&app, device.clone(), &input).await.status(),
+                StatusCode::FORBIDDEN
+            );
+            sqlx::query(restore).execute(&pool).await?;
+            assert_eq!(
+                review(&app, device.clone(), &input).await.status(),
+                StatusCode::OK
+            );
+        }
+    }
+    let counts: (i64,i64,i64) = sqlx::query_as("SELECT (SELECT COUNT(*) FROM pos_cash_movements WHERE business_id=1),
+        (SELECT COUNT(*) FROM pos_outbox WHERE business_id=1), (SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1)")
+        .fetch_one(&pool).await?;
+    assert_eq!(counts, (3, 0, 0));
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn review_rejects_scope_mismatches_and_unverified_tills() -> sqlx::Result<()> {
+    let pool = fixtures().await?;
+    let device = actor(1, true, false, None);
+    for manager in [
+        actor(1, false, false, Some("2")),
+        member(APPROVE, "2", None),
+        member(APPROVE, "3", Some("2")),
+        member(APPROVE, "2", Some("3")),
+    ] {
+        let s = service(&pool, manager);
+        let input = review_request(&s);
+        let app = router(Arc::into_inner(s).unwrap());
+        assert_eq!(
+            review(&app, device.clone(), &input).await.status(),
+            StatusCode::FORBIDDEN
+        );
+    }
+    let s = service(&pool, device.clone());
+    let input = review_request(&s);
+    let app = router(Arc::into_inner(s).unwrap());
+    let mixed = member("pos:cash:drop", "2", None);
+    assert_eq!(
+        review(&app, mixed, &input).await.status(),
+        StatusCode::FORBIDDEN
+    );
+    for (key, value) in [
+        ("business_id", "2"),
+        ("branch_id", "3"),
+        ("session_id", "24"),
+        ("terminal_id", "14"),
+        ("session_id", "26"),
+        ("operator_token", "invalid"),
+    ] {
+        let mut invalid = input.clone();
+        invalid[key] = value.into();
+        assert_eq!(
+            review(&app, device.clone(), &invalid).await.status(),
+            StatusCode::FORBIDDEN
+        );
+    }
+    for key in ["business_id", "branch_id", "session_id", "terminal_id"] {
+        let mut invalid = input.clone();
+        invalid[key] = "0".into();
+        assert_eq!(
+            review(&app, device.clone(), &invalid).await.status(),
+            StatusCode::BAD_REQUEST
+        );
+    }
+    sqlx::query(
+        "INSERT INTO pos_terminals(id,business_id,branch_id,name) VALUES(15,1,2,'Other till')",
+    )
+    .execute(&pool)
+    .await?;
+    let mut other = input.clone();
+    other["terminal_id"] = "15".into();
+    assert_eq!(
+        review(&app, device.clone(), &other).await.status(),
+        StatusCode::FORBIDDEN
+    );
+    sqlx::query("UPDATE pos_sessions SET terminal_id=NULL WHERE business_id=1 AND id=22")
+        .execute(&pool)
+        .await?;
+    assert_eq!(
+        review(&app, device.clone(), &other).await.status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        review(&app, device.clone(), &input).await.status(),
+        StatusCode::OK
+    );
+    sqlx::query("UPDATE pos_sessions SET location_id=NULL WHERE business_id=1 AND id=22")
+        .execute(&pool)
+        .await?;
+    for (manager, expected) in [
+        (member(APPROVE, "2", Some("")), StatusCode::FORBIDDEN),
+        (member(APPROVE, "", Some("2")), StatusCode::FORBIDDEN),
+        (member(APPROVE, "", Some("")), StatusCode::OK),
+    ] {
+        let s = service(&pool, manager);
+        let app = router(Arc::into_inner(s).unwrap());
+        assert_eq!(
+            review(&app, device.clone(), &input).await.status(),
+            expected
+        );
     }
     Ok(())
 }
