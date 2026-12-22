@@ -1,8 +1,8 @@
 import { useOrderTrade } from '../orders/useOrderTrade';
 import { DrawerTradeError } from '../close-session/drawerTrade';
 import { errorText } from '../../shared/utils/translatableError';
-import { checkLegacyGift } from './legacyGift';
 import { BUSINESS_ID_HEADER, createOneKitClient } from '@voxire/api';
+
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -15,10 +15,11 @@ import TipSelector from '../../shared/components/TipSelector';
 import { formatCurrency } from '../../shared/utils/format';
 import type { PaymentEntry, PaymentMethod } from '../../shared/types/pos';
 import type { Order, OrderItem } from '@voxire/voxie/pos/orders/v1/types';
-import { GiftCardServiceClient } from '@voxire/voxie/pos/gift_card/v1/client';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { OrderPaymentServiceClient } from '@voxire/voxie/pos/orders/payments/v1/client';
-import { collapsePayments, finalizeMultiPayment } from './multiPaymentWorkflow';
+import { type GiftScope, captureGiftScope, giftScope, GiftOrderUnconfirmed, hasPendingGift, priorGift, settleGift } from './giftSettlement';
+import { useGiftVerification } from './useGiftVerification';
+import { finalizeMultiPayment } from './multiPaymentWorkflow';
 import { parseSplitTicketsRouteState } from './splitBillWorkflow';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { useReceiptsStore } from '../../shared/stores/receiptsStore';
@@ -30,7 +31,6 @@ import type { OrderStatus } from '../../shared/types/pos';
 
 const orderClient = createOneKitClient(OrderServiceClient, 'pos');
 const orderPaymentClient = createOneKitClient(OrderPaymentServiceClient, 'pos');
-const giftCardClient = createOneKitClient(GiftCardServiceClient, 'pos');
 
 function lineTotal(item: OrderItem): number {
   return item.total || (item.unitPrice ?? 0) * (item.quantity ?? 0);
@@ -69,13 +69,9 @@ const MultiPaymentScreen: React.FC = () => {
   const [payments, setPayments] = useState<PaymentEntry[]>([]);
   const [method, setMethod] = useState<PaymentMethod>('cash');
   const [amount, setAmount] = useState('');
-  const [giftCardCode, setGiftCardCode] = useState('');
-  const [verifyingCard, setVerifyingCard] = useState(false);
-  const [verifiedCard, setVerifiedCard] = useState<{
-    code: string;
-    balance: number;
-    active: boolean;
-  } | null>(null);
+  const gift = useGiftVerification();
+  const { code: giftCardCode, checking: verifyingCard, card: verifiedCard } = gift;
+  const loadedScope = useRef<GiftScope | null>(null);
   const [busy, setBusy] = useState(false);
   // Same reason as the checkout screen: `busy` disables the button on the next
   // render only, so a second tap in the same tick would charge twice.
@@ -99,9 +95,11 @@ const MultiPaymentScreen: React.FC = () => {
     }
 
     try {
+      const scope = captureGiftScope();
       const res = await orderClient.getOrderDetail({ orderId: String(id) });
       const order = res.order ?? null;
       if (canApply()) {
+        loadedScope.current = scope;
         loadedFor.current = trade.current;
         setOrder(order);
         setOrderError(order ? null : t('payment.multi.emptyResponse'));
@@ -124,64 +122,65 @@ const MultiPaymentScreen: React.FC = () => {
     void loadOrder(() => active);
     return () => {
       active = false;
+      loadedScope.current = null;
     };
   }, [loadOrder]);
 
   const subtotal = order?.subtotal ?? 0;
   const tax = order?.taxAmount ?? 0;
+  const hasGift = payments.some((p) => p.method === 'gift_card');
+  const recoveringGift = (method === 'gift_card' || hasGift) && hasPendingGift(orderId);
+  const settled = isSettled(order?.status) && !(recoveringGift && hasGift && order?.status === 'paid');
   const appliedTip = tipsEnabled ? tip : 0;
   const total = (order?.total ?? 0) + appliedTip;
   const paid = payments.reduce((sum, p) => sum + p.amount, 0);
   const remaining = useMemo(() => Math.max(0, total - paid), [total, paid]);
 
   const verifyGiftCard = async () => {
-    const code = giftCardCode.trim();
-    if (!code) return;
-    setVerifyingCard(true);
     try {
-      const res = await giftCardClient.getGiftCardByCode({ code });
-      const card = res.giftCard;
-      if (!card) {
-        setVerifiedCard(null);
+      if (!loadedScope.current) throw new GiftOrderUnconfirmed();
+      const next = await gift.verify(loadedScope.current);
+      if (next === undefined) return;
+      if (!next) {
         toast.error(t('payment.giftCard.notFound'));
         return;
       }
-      const next = {
-        code: card.code ?? code,
-        balance: card.currentBalance ?? 0,
-        active: Boolean(card.isActive),
-      };
-      setVerifiedCard(next);
+      if (recoveringGift) return;
       if (!next.active) {
         toast.error(t('payment.giftCard.inactive'));
       } else if (next.balance <= 0) {
         toast.error(t('payment.giftCard.zeroBalance'));
       }
-    } catch {
-      setVerifiedCard(null);
-      toast.error(t('payment.giftCard.notFound'));
-    } finally {
-      setVerifyingCard(false);
+    } catch (error) {
+      toast.error(t(error instanceof GiftOrderUnconfirmed ? 'payment.giftCard.verifyFailed' : 'payment.giftCard.notFound'));
     }
   };
 
   const addPayment = () => {
-    const value = Number(amount || remaining);
-    if (value <= 0) return;
+    const value = Math.min(Number(amount || remaining), remaining);
+    if (!Number.isFinite(value) || value <= 0) return;
     if (method === 'gift_card') {
-      if (!verifiedCard || !verifiedCard.active) {
+      if (appliedTip > 0 || !verifiedCard || !gift.isCurrent() || (!recoveringGift && !verifiedCard.active)) {
         toast.error(t('payment.giftCard.verifyFirst'));
+        return;
+      }
+      try {
+        giftScope(verifiedCard.scope);
+      } catch {
+        gift.edit(giftCardCode);
+        toast.error(t('payment.giftCard.verifyFailed'));
         return;
       }
       const alreadyQueued = payments
         .filter((p) => p.method === 'gift_card' && p.reference === verifiedCard.code)
         .reduce((sum, p) => sum + p.amount, 0);
       const availableOnCard = Math.max(0, verifiedCard.balance - alreadyQueued);
-      if (availableOnCard <= 0) {
+      if (!recoveringGift && availableOnCard <= 0) {
         toast.error(t('payment.giftCard.noBalanceLeft'));
         return;
       }
-      const applied = Math.min(value, remaining, availableOnCard);
+      const applied = recoveringGift ? value : Math.min(value, availableOnCard);
+      if (!Number.isFinite(applied) || applied <= 0) return;
       setPayments((prev) => [
         ...prev,
         {
@@ -200,7 +199,7 @@ const MultiPaymentScreen: React.FC = () => {
       {
         id: 'p_' + Math.random().toString(36).slice(2, 8),
         method,
-        amount: Math.min(value, remaining),
+        amount: value,
         createdAt: new Date().toISOString(),
       },
     ]);
@@ -210,7 +209,7 @@ const MultiPaymentScreen: React.FC = () => {
   const removePayment = (id: string) => setPayments((prev) => prev.filter((p) => p.id !== id));
 
   const finalize = async () => {
-    if (order && isSettled(order.status)) {
+    if (order && settled) {
       const status = order.status ?? '';
       toast.error(
         t('payment.multi.alreadySettled', {
@@ -231,27 +230,53 @@ const MultiPaymentScreen: React.FC = () => {
     if (finalizing.current) return;
     finalizing.current = true;
     setBusy(true);
+    let giftPaid = false;
     try {
-      await trade.run(async ({ businessId, detail, settle }) => {
+      if (hasGift) {
+        if (!loadedScope.current) throw new GiftOrderUnconfirmed();
+        giftScope(loadedScope.current);
+      }
+      const scope = loadedScope.current;
+      const replayed = await trade.run(async ({ businessId, detail, settle, check, sessionId, locationId, write }) => {
         if (!orderId || !order || !loadedFor.current() || order.id !== orderId) throw new DrawerTradeError();
-        const saved = await detail(Number(orderId), order);
-        const gift = payments.some(payment => payment.method === 'gift_card');
-        if (gift) checkLegacyGift(collapsePayments(orderId, payments).paymentMethod, saved, appliedTip);
-        const headers = { [BUSINESS_ID_HEADER]: businessId };
-        await settle(() => finalizeMultiPayment({
+        const prior = hasGift && scope
+          ? await priorGift(orderId, scope, sessionId, locationId, recoveringGift,
+              () => write(options => orderClient.getOrderDetail({ orderId }, options)).then(res => res.order))
+          : undefined;
+        if (prior?.replay && scope) {
+          await settleGift(orderId, payments, { scope, drawer: prior.replay, replayOnly: true }, async post => {
+            check();
+            await post();
+          });
+          giftPaid = true;
+          return true;
+        }
+        const saved = await detail(Number(orderId), prior?.order ?? order);
+        if (hasGift && scope) giftScope(scope);
+        await finalizeMultiPayment({
           orderId,
           payments,
-          redeemGiftCard: async request => {
-            await giftCardClient.redeemGiftCard(request, { headers });
-          },
+          gift: hasGift && scope ? {
+            scope,
+            drawer: { sessionId, orderSessionId: saved.sessionId ?? '0', expectedProof: prior?.proof ?? null },
+          } : undefined,
+          settle: post => settle(async () => {
+            await post();
+            giftPaid = hasGift;
+          }),
           chargeOrder: async ({ idempotencyKey, ...payload }) => {
             await orderPaymentClient.processPayment(payload, {
-              headers: { ...headers, 'Idempotency-Key': idempotencyKey },
+              headers: { [BUSINESS_ID_HEADER]: businessId, 'Idempotency-Key': idempotencyKey },
             });
           },
-        }));
+        });
       });
-      if (!trade.current()) return;
+      if (!trade.current() || scope !== loadedScope.current) return;
+      if (giftPaid) setOrder((prior) => prior && { ...prior, status: 'paid' });
+      if (replayed) {
+        toast.success(t('payment.multi.paymentComplete'));
+        return;
+      }
       const nextSplitIndex =
         splitQueue && splitQueue.splitIndex + 1 < splitQueue.splitTickets.length
           ? splitQueue.splitIndex + 1
@@ -261,8 +286,7 @@ const MultiPaymentScreen: React.FC = () => {
         setPayments([]);
         setAmount('');
         setTip(0);
-        setVerifiedCard(null);
-        setGiftCardCode('');
+        gift.edit('');
         toast.success(
           t('payment.multi.ticketPaidNext', {
             paid: splitQueue.splitIndex + 1,
@@ -292,7 +316,9 @@ const MultiPaymentScreen: React.FC = () => {
           ...buildReceiptFromOrder(order),
           total,
           printedAt,
-          payments,
+          payments: payments.map((entry) =>
+            entry.method === 'gift_card' ? { ...entry, reference: undefined } : entry,
+          ),
           // `order` was read before this payment.
           paymentStatus: 'paid',
           counterTicketOrderId: String(order.id),
@@ -302,7 +328,15 @@ const MultiPaymentScreen: React.FC = () => {
         navigate('/receipts');
       }
     } catch (error) {
-      if (trade.current()) toast.error(errorText(error, t, 'payment.paymentFailed'));
+      if (!trade.current()) return;
+      if (giftPaid) {
+        setOrder((prior) => prior && { ...prior, status: 'paid' });
+        toast.success(t('payment.multi.paymentComplete'));
+        return;
+      }
+      toast.error(error instanceof GiftOrderUnconfirmed
+        ? t('payment.multi.reopenHint')
+        : errorText(error, t, 'payment.paymentFailed'));
     } finally {
       setBusy(false);
       finalizing.current = false;
@@ -387,6 +421,7 @@ const MultiPaymentScreen: React.FC = () => {
                   type="button"
                   onClick={() => {
                     if (idx === splitQueue.splitIndex) return;
+                    gift.edit('');
                     setPayments([]);
                     setAmount('');
                     setTip(0);
@@ -494,12 +529,12 @@ const MultiPaymentScreen: React.FC = () => {
               <span>{formatCurrency(remaining)}</span>
             </div>
           </div>
-          {tipsEnabled && <TipSelector subtotal={subtotal + tax} onTipChange={setTip} />}
+          {tipsEnabled && method !== 'gift_card' && !hasGift && <TipSelector subtotal={subtotal + tax} onTipChange={setTip} />}
         </div>
 
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
-            {(['cash', 'card', 'gift_card', 'other'] as PaymentMethod[]).map((m) => (
+            {(['cash', 'card', 'gift_card', 'other'] as PaymentMethod[]).filter((m) => m !== 'gift_card' || appliedTip === 0).map((m) => (
               <PaymentMethodTile
                 key={m}
                 method={m}
@@ -514,17 +549,15 @@ const MultiPaymentScreen: React.FC = () => {
               <div className="flex gap-2">
                 <input
                   value={giftCardCode}
-                  onChange={(e) => {
-                    setGiftCardCode(e.target.value);
-                    setVerifiedCard(null);
-                  }}
+                  disabled={busy}
+                  onChange={(e) => gift.edit(e.target.value)}
                   placeholder={t('payment.giftCard.codePlaceholder')}
                   className="flex-1 h-11 px-3.5 rounded-lg bg-white/8 border border-pos-border text-sm font-mono text-pos-text outline-none focus:border-white/25"
                 />
                 <button
                   type="button"
                   onClick={() => void verifyGiftCard()}
-                  disabled={verifyingCard || !giftCardCode.trim()}
+                  disabled={busy || verifyingCard || !giftCardCode.trim()}
                   className="h-11 px-4 rounded-lg bg-white/10 hover:bg-white/20 text-pos-text text-xs font-semibold disabled:opacity-50"
                 >
                   {verifyingCard ? t('payment.giftCard.checking') : t('payment.giftCard.verify')}
@@ -585,7 +618,7 @@ const MultiPaymentScreen: React.FC = () => {
           </ul>
           <button
             onClick={finalize}
-            disabled={busy || remaining > 0.001 || isSettled(order.status)}
+            disabled={busy || remaining > 0.001 || settled}
             className="w-full h-14 rounded-xl bg-pos-text text-pos-bg font-bold disabled:opacity-50"
           >
             {busy

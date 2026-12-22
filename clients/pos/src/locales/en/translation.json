@@ -169,7 +169,6 @@
       "completed": "completed"
     },
     "giftCard": {
-      "paymentUnavailable": "Gift card payment is unavailable for this sale. If you already tried it, check History before taking another payment.",
       "checking": "Checking…",
       "verify": "Verify",
       "codeLabel": "Gift card code",
@@ -639,6 +638,7 @@
     "processed": "Refund processed",
     "unconfirmed": "We couldn’t confirm this refund. Check History before issuing another refund.",
     "failed": "Refund failed",
+    "giftCardUnavailable": "This order used a gift card and can’t be refunded here. No money was returned.",
     "errors": {
       "selectOrder": "Select a valid order before refunding.",
       "totalUnknown": "The order total is unknown, so a full refund is not possible.",

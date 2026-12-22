@@ -8,7 +8,7 @@ import React from 'react';
 import { ApiError } from '@voxire/voxie/pos/orders/refunds/v1/client';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { switchLanguage } from '../../test/i18n';
+import i18n, { switchLanguage } from '../../test/i18n';
 import { closeSessionWithFallback } from '../close-session/closeSessionWorkflow';
 import RefundScreen from './index';
 
@@ -18,6 +18,7 @@ const orderClient = vi.hoisted(() => ({ getOrderDetail: vi.fn() }));
 const recordCashRefund = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const params = vi.hoisted(() => ({ orderId: '7' }));
 const flag = vi.hoisted(() => ({ on: false }));
 
 vi.mock('@voxire/config', async (importOriginal) => ({
@@ -45,7 +46,7 @@ vi.mock('@voxire/api', async original => ({
 }));
 
 vi.mock('react-router-dom', () => ({
-  useParams: () => ({ orderId: '7' }),
+  useParams: () => params,
   useNavigate: () => navigate,
 }));
 
@@ -90,7 +91,43 @@ describe('RefundScreen confirm dialog', () => {
   });
 
   afterEach(() => {
+    params.orderId = '7';
     cleanup();
+  });
+
+  it.each([
+    ['en', 'This order used a gift card and can’t be refunded here. No money was returned.'],
+    ['ar', 'لا يمكن استرداد قيمة هذا الطلب هنا لأن الدفع شمل بطاقة هدية. لم يُردّ أي مبلغ.'],
+    ['fr', 'Impossible de rembourser cette commande ici, car une carte cadeau a été utilisée. Aucun montant n’a été remboursé.'],
+  ] as const)('explains a refused gift refund in %s without paying out', async (lang, message) => {
+    await switchLanguage(lang);
+    refundClient.processRefund.mockRejectedValueOnce(
+      new ApiError(409, JSON.stringify({ message: 'Gift card payments cannot be refunded' })),
+    );
+    const { rerender } = render(<RefundScreen />);
+    const issue = await screen.findByRole('button', { name: i18n.t('refund.issueFull') });
+    fireEvent.click(issue);
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('refund.confirm') }));
+    expect((await screen.findByRole('alert')).textContent).toBe(message);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(issue).toHaveProperty('disabled', true);
+    fireEvent.click(issue);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(refundClient.processRefund).toHaveBeenCalledTimes(1);
+    expect(recordCashRefund).not.toHaveBeenCalled();
+    expect(toastMock.success).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+
+    params.orderId = '8';
+    orderClient.getOrderDetail.mockResolvedValueOnce({ order: { id: '8', sessionId: '23', total: 50 } });
+    rerender(<RefundScreen />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    const next = await screen.findByRole('button', { name: i18n.t('refund.issueFull') });
+    expect(next).toHaveProperty('disabled', false);
+    fireEvent.click(next);
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('refund.confirm') }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
+    expect(refundClient.processRefund).toHaveBeenLastCalledWith(expect.objectContaining({ orderId: '8' }), expect.objectContaining({ headers: { 'X-Business-Id': '101' } }));
   });
 
   it('sends one refund when confirm is double-clicked', async () => {
@@ -275,6 +312,7 @@ describe('RefundScreen reason, with the Register on', () => {
   });
 
   afterEach(() => {
+    params.orderId = '7';
     cleanup();
     flag.on = false;
   });

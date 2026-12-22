@@ -1,6 +1,6 @@
 import { useOrderTrade } from '../orders/useOrderTrade';
 import { DrawerTradeError } from '../close-session/drawerTrade';
-import { BUSINESS_ID_HEADER, createOneKitClient } from '@voxire/api';
+import { BUSINESS_ID_HEADER, createOneKitClient, getOneKitErrorMessage } from '@voxire/api';
 import { validateProcessRefundResponse } from '@voxire/voxie/pos/orders/refunds/v1/types';
 import { ApiError, OrderRefundServiceClient, RequestValidationError } from '@voxire/voxie/pos/orders/refunds/v1/client';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
@@ -57,6 +57,8 @@ const RefundScreen: React.FC = () => {
   const [confirm, setConfirm] = useState(false);
   const [unconfirmedOrder, setUnconfirmedOrder] = useState<string>();
   const unconfirmed = !!orderId && unconfirmedOrder === orderId;
+  const [refusedOrderId, setRefusedOrderId] = useState<string>();
+  const giftRefundRefused = !!orderId && refusedOrderId === orderId;
   const [busy, setBusy] = useState(false);
   // A disabled button alone is not enough: two clicks in one tick both read
   // `busy === false`, so the guard is a ref that flips before the first await.
@@ -94,7 +96,7 @@ const RefundScreen: React.FC = () => {
   const submit = async () => {
     // A double refund pays the customer twice, so the second click must be a
     // no-op rather than a second request.
-    if (refundingRef.current || unconfirmed) return;
+    if (refundingRef.current || unconfirmed || giftRefundRefused) return;
     let dispatched = false;
     refundingRef.current = true;
     setBusy(true);
@@ -141,6 +143,10 @@ const RefundScreen: React.FC = () => {
       if (dispatched) {
         setUnconfirmedOrder(orderId);
         setConfirm(false);
+      } else if (trade.current() && error instanceof ApiError && error.statusCode === 409 &&
+          getOneKitErrorMessage(error, '') === 'Gift card payments cannot be refunded') {
+        setConfirm(false);
+        setRefusedOrderId(orderId);
       } else if (trade.current()) {
         toast.error(errorText(error, t, 'refund.failed'));
       }
@@ -248,12 +254,17 @@ const RefundScreen: React.FC = () => {
             </p>
           )}
         </div>
+        {giftRefundRefused && (
+          <p role="alert" className="text-sm font-medium text-destructive">
+            {t('refund.giftCardUnavailable')}
+          </p>
+        )}
         {unconfirmed && (
           <p role="alert" className="text-destructive font-medium">{t('refund.unconfirmed')}</p>
         )}
         <button
           onClick={() => { confirmedFor.current = trade.current; setConfirm(true); }}
-          disabled={unconfirmed || busy || (!fullRefund && !Number(amount)) || (reasonLists && !choiceReady(choice))}
+          disabled={unconfirmed || giftRefundRefused || busy || (!fullRefund && !Number(amount)) || (reasonLists && !choiceReady(choice))}
           className="w-full h-14 rounded-xl bg-destructive text-white font-bold text-base disabled:opacity-50"
         >
           {fullRefund

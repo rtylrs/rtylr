@@ -7,7 +7,6 @@ import { motion } from "motion/react";
 import { toast } from "sonner";
 import { BUSINESS_ID_HEADER, createOneKitClient } from "@voxire/api";
 import { FLAG_KEYS, useFeatureFlag } from "@voxire/config";
-import { GiftCardServiceClient } from "@voxire/voxie/pos/gift_card/v1/client";
 import { OrderServiceClient } from "@voxire/voxie/pos/orders/v1/client";
 import { OrderPaymentServiceClient } from "@voxire/voxie/pos/orders/payments/v1/client";
 import POSLayout from "../../layouts/POSLayout";
@@ -16,7 +15,6 @@ import { useSettingsStore } from "../../shared/stores/settingsStore";
 import { useOfflineQueueStore } from "../../shared/stores/offlineQueueStore";
 import { useOrderTrade } from "../orders/useOrderTrade";
 import { errorText } from "../../shared/utils/translatableError";
-import { checkLegacyGift } from "./legacyGift";
 import {
   buildCashTender,
   buildCheckoutOrder,
@@ -26,6 +24,9 @@ import {
   queuesOffline,
   type CheckoutPaymentMethod,
 } from "./checkoutWorkflow";
+import { roundCents } from "../../shared/utils/orderCalc";
+import { giftScope, GiftOrderUnconfirmed, hasPendingGift, priorGift, settleGift } from "./giftSettlement";
+import { useGiftVerification } from "./useGiftVerification";
 import { buildReceiptFromOrder, printedPaymentMethod } from "./receiptArtifact";
 import { useReceiptsStore } from "../../shared/stores/receiptsStore";
 import { useCashDrawerStore, type SwapSide } from "../../shared/stores/cashDrawerStore";
@@ -59,7 +60,6 @@ import {
 
 const orderClient = createOneKitClient(OrderServiceClient, "pos");
 const orderPaymentClient = createOneKitClient(OrderPaymentServiceClient, "pos");
-const giftCardClient = createOneKitClient(GiftCardServiceClient, "pos");
 
 const RENNILI_PRINT_WAIT_MS = 2500;
 
@@ -123,16 +123,12 @@ const Payment: React.FC = () => {
   const recordSaleCash = useCashDrawerStore((s) => s.recordSaleCash);
   const [method, setMethod] = useState<CheckoutPaymentMethod>("card");
   const [processing, setProcessing] = useState(false);
+  const [paidGiftOrder, setPaidGiftOrder] = useState<number | null>(null);
   const [cashAmount, setCashAmount] = useState("");
   const [cardAttested, setCardAttested] = useState(false);
   const [qrAttested, setQrAttested] = useState(false);
-  const [giftCardCode, setGiftCardCode] = useState("");
-  const [verifyingGiftCard, setVerifyingGiftCard] = useState(false);
-  const [verifiedGiftCard, setVerifiedGiftCard] = useState<{
-    code: string;
-    balance: number;
-    active: boolean;
-  } | null>(null);
+  const gift = useGiftVerification();
+  const { code: giftCardCode, checking: verifyingGiftCard, card: verifiedGiftCard } = gift;
   const [giftCardError, setGiftCardError] = useState<string | null>(null);
   const [unresolvedPriceIds, setUnresolvedPriceIds] =
     useState<UnresolvedPricedItemIds | null>(null);
@@ -212,6 +208,7 @@ const Payment: React.FC = () => {
   }, [refreshTillCurrencies]);
   const serverOrderId = useCartStore((s) => s.serverOrderId);
   const cartOrderNumber = useCartStore((s) => s.orderNumber);
+  const alreadyPaid = paidGiftOrder !== null && paidGiftOrder === serverOrderId;
 
   // There is no card terminal or payment provider wired into this app, so
   // "card" and "qr" are recorded on the operator's word alone. An attestation
@@ -224,11 +221,11 @@ const Payment: React.FC = () => {
 
   const attested =
     method === "card" ? cardAttested : method === "qr" ? qrAttested : false;
+  const recoveringGift = method === "gift_card" && hasPendingGift(serverOrderId);
   const giftCardSatisfied =
     method === "gift_card" &&
     verifiedGiftCard != null &&
-    verifiedGiftCard.active &&
-    verifiedGiftCard.balance + 0.001 >= grandTotal;
+    (recoveringGift || (verifiedGiftCard.active && verifiedGiftCard.balance + 0.001 >= grandTotal));
   // An order on account is owed by its customer, so it needs one.
   const hasCustomer = Boolean(customerId);
   // A fully discounted order owes nothing, so there is nothing to put on account.
@@ -245,21 +242,16 @@ const Payment: React.FC = () => {
           : attested;
 
   const handleVerifyGiftCard = async (): Promise<void> => {
-    const code = giftCardCode.trim();
-    if (!code) return;
-    setVerifyingGiftCard(true);
     setGiftCardError(null);
     try {
-      const res = await giftCardClient.getGiftCardByCode({ code });
-      const card = res.giftCard;
-      if (!card) {
-        setVerifiedGiftCard(null);
+      const verified = await gift.verify();
+      if (verified === undefined) return;
+      if (!verified) {
         setGiftCardError(t("payment.giftCard.notFoundSentence"));
         return;
       }
-      const balance = card.currentBalance ?? 0;
-      const active = Boolean(card.isActive);
-      setVerifiedGiftCard({ code: card.code ?? code, balance, active });
+      const { active, balance } = verified;
+      if (recoveringGift) return;
       if (!active) {
         setGiftCardError(t("payment.giftCard.inactiveSentence"));
       } else if (balance + 0.001 < grandTotal) {
@@ -271,10 +263,7 @@ const Payment: React.FC = () => {
         );
       }
     } catch {
-      setVerifiedGiftCard(null);
       setGiftCardError(t("payment.giftCard.verifyFailed"));
-    } finally {
-      setVerifyingGiftCard(false);
     }
   };
 
@@ -282,7 +271,7 @@ const Payment: React.FC = () => {
     // The disabled button is only one way in; never let an unattested card/QR
     // tender reach the API, which would mark the order paid with no evidence
     // that money moved.
-    if (!tenderSatisfied) {
+    if (!tenderSatisfied || (method === "gift_card" && !gift.isCurrent())) {
       toast.error(
         method === "cash"
           ? t("payment.checkout.cashRequired")
@@ -296,10 +285,11 @@ const Payment: React.FC = () => {
       );
       return;
     }
-    if (chargeInFlight.current) return;
+    if (chargeInFlight.current || alreadyPaid) return;
     chargeInFlight.current = true;
     setProcessing(true);
     setUnresolvedPriceIds(null);
+    let confirmedGift: number | null = null;
     try {
       const order = buildCheckoutOrder({
         id: localOrderRef,
@@ -313,11 +303,29 @@ const Payment: React.FC = () => {
         createdAt: new Date().toISOString(),
       });
 
-      const { result, receipt, counterTicketOrderId, posOrderNumber, current } = await trade.run(async ({
+      const verifiedScope = method === "gift_card" ? giftScope(verifiedGiftCard?.scope) : undefined;
+      const completed = await trade.run(async ({
         sessionId, locationId, businessId, settle, write, detail, rememberOrder, check,
       }) => {
-        if (method === "gift_card") checkLegacyGift(method);
-        const saved = serverOrderId ? await detail(serverOrderId) : undefined;
+        if (verifiedScope) giftScope(verifiedScope);
+        const prior = verifiedScope && serverOrderId
+          ? await priorGift(String(serverOrderId), verifiedScope, sessionId, locationId, recoveringGift,
+              () => write(options => orderClient.getOrderDetail({ orderId: String(serverOrderId) }, options)).then(res => res.order))
+          : undefined;
+        if (prior?.replay && verifiedScope) {
+          await settleGift(
+            String(serverOrderId),
+            [{ method: "gift_card", amount: roundCents(order.total), reference: verifiedGiftCard?.code }],
+            { scope: verifiedScope, items, drawer: prior.replay, replayOnly: true },
+            async post => {
+              check();
+              if (!gift.isCurrent()) throw new GiftOrderUnconfirmed();
+              await post();
+            },
+          );
+          return null;
+        }
+        const saved = serverOrderId ? await detail(serverOrderId, prior?.order) : undefined;
         const input = {
           items, locationId, tableId: tablesEnabled ? tableId : null,
           orderType, customerId, customerName, notes, kitchenNotes,
@@ -334,16 +342,22 @@ const Payment: React.FC = () => {
               }), options))
             : undefined,
           createOrder: generatedPayload => write(options => requiresCompatOrder(items)
-            ? createOrderCompat(buildOrderCompatPayload({ ...input, sessionId, paymentMethod: method }), options)
+            ? createOrderCompat(buildOrderCompatPayload({ ...input, sessionId, paymentMethod: generatedPayload.paymentMethod }), options)
             : orderClient.createOrder(generatedPayload, options)),
-          settle,
-          redeemGiftCard: method === "gift_card" && verifiedGiftCard
-            ? async (createdOrderId) => {
-                await giftCardClient.redeemGiftCard({
-                  code: verifiedGiftCard.code, orderId: String(createdOrderId), amount: grandTotal,
-                }, { headers });
-              }
-            : undefined,
+          giftCartItems: items,
+          giftDrawer: verifiedScope ? {
+            sessionId,
+            orderSessionId: saved ? (saved.sessionId ?? "0") : String(sessionId),
+            expectedProof: prior?.proof ?? null,
+          } : undefined,
+          giftCardCode: verifiedGiftCard?.code,
+          verifiedScope,
+          settle: (post, kind) => settle(async () => {
+            if (verifiedScope && !gift.isCurrent()) throw new GiftOrderUnconfirmed();
+            const id = verifiedScope ? useCartStore.getState().serverOrderId : null;
+            await post();
+            confirmedGift = id;
+          }, kind),
           chargeOrder: async ({ idempotencyKey, ...chargePayload }) => {
             await orderPaymentClient.processPayment(chargePayload, {
               headers: { ...headers, "Idempotency-Key": idempotencyKey },
@@ -369,6 +383,7 @@ const Payment: React.FC = () => {
             : undefined,
           onOrderCreated: rememberOrder,
         });
+        if (verifiedScope && checkout.status === "online") setPaidGiftOrder(checkout.orderId);
         check();
         const posOrderNumber = checkout.status === "online" ? (checkout.orderNumber ?? cartOrderNumber ?? undefined) : undefined;
         const counterTicketOrderId = checkout.status === "online" &&
@@ -382,6 +397,15 @@ const Payment: React.FC = () => {
         return { result: checkout, receipt, counterTicketOrderId, posOrderNumber, current: trade.unchangedCart() };
       }, !serverOrderId && queuesOffline(method));
 
+      if (!completed) {
+        if (trade.current()) {
+          setPaidGiftOrder(serverOrderId);
+          gift.edit("");
+          toast.success(t("payment.multi.paymentComplete"));
+        }
+        return;
+      }
+      const { result, receipt, counterTicketOrderId, posOrderNumber, current } = completed;
       if (!current()) return;
       const isCash = method === "cash";
       const renniliUrl = counterTicketOrderId ? openCounterTicket(counterTicketOrderId) : Promise.resolve(null);
@@ -471,7 +495,15 @@ const Payment: React.FC = () => {
       if (current()) navigate("/receipt");
     } catch (error) {
       if (!trade.current()) return;
-      if (error instanceof UnresolvedPriceError) {
+      if (confirmedGift !== null) {
+        setPaidGiftOrder(confirmedGift);
+        gift.edit("");
+        toast.success(t("payment.multi.paymentComplete"));
+        return;
+      }
+      if (error instanceof GiftOrderUnconfirmed) {
+        toast.error(t("payment.multi.reopenHint"));
+      } else if (error instanceof UnresolvedPriceError) {
         setUnresolvedPriceIds(error.ids);
         const failing = findFailingCartItems(items, error.ids);
         const names = formatFailingItemNames(failing);
@@ -504,10 +536,10 @@ const Payment: React.FC = () => {
   };
 
   useEffect(() => {
-    if (items.length === 0) {
+    if (items.length === 0 && !(paidGiftOrder && chargeInFlight.current)) {
       navigate("/", { replace: true });
     }
-  }, [items.length, navigate]);
+  }, [items.length, navigate, paidGiftOrder]);
 
   if (items.length === 0) return null;
 
@@ -750,9 +782,9 @@ const Payment: React.FC = () => {
                 <input
                   id="checkout-gift-card-code"
                   value={giftCardCode}
+                  disabled={processing}
                   onChange={(e) => {
-                    setGiftCardCode(e.target.value);
-                    setVerifiedGiftCard(null);
+                    gift.edit(e.target.value);
                     setGiftCardError(null);
                   }}
                   placeholder="GC-XXXX-XXXX"
@@ -761,7 +793,7 @@ const Payment: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void handleVerifyGiftCard()}
-                  disabled={verifyingGiftCard || !giftCardCode.trim()}
+                  disabled={processing || verifyingGiftCard || !giftCardCode.trim()}
                   className="px-4 rounded-xl bg-white/10 hover:bg-white/20 text-pos-text text-xs font-semibold disabled:opacity-50"
                 >
                   {verifyingGiftCard
@@ -809,7 +841,7 @@ const Payment: React.FC = () => {
           <button
             className="w-full py-3.5 rounded-xl bg-pos-text text-pos-bg font-bold text-sm hover:opacity-90 disabled:opacity-40 transition-opacity"
             onClick={handleCharge}
-            disabled={processing || !tenderSatisfied}
+            disabled={processing || alreadyPaid || !tenderSatisfied}
           >
             {processing ? (
               <span className="inline-flex items-center gap-2">
