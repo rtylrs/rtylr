@@ -6,6 +6,9 @@ import { closeAllTabs, leaveRoom, shareStorageBetweenTabs } from '../../test/__t
 import type { SharedLists } from '../../shared/services/storage/acrossTabs';
 import type { QueuedCashMovement } from '../../shared/stores/cashMovementQueueStore';
 
+// Capture the browser methods before the shared-storage spies wrap them.
+const store = localStorage.setItem.bind(localStorage);
+const remove = localStorage.removeItem.bind(localStorage);
 const proof = { movementId: '57', currency: 'KWD', evidence: 'Shift slip 731' };
 const payload = {
   branch_id: 4,
@@ -335,7 +338,6 @@ it('cleans up stored evidence and keeps other cash and drawer totals', async () 
 it('removes cash stored only in the compatibility list when individual row writes fail', async () => {
   const a = await openTab();
   const rowKey = 'pos-cash-movement-queue:101:queue:';
-  const store = localStorage.setItem.bind(localStorage);
   const failure = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
     if (key.startsWith(rowKey)) throw new DOMException('Full', 'QuotaExceededError');
     store(key, value);
@@ -440,7 +442,6 @@ it('keeps the failed cash without refused proof even when the original was disca
 it('stops before posting if only the recovery key exceeds the quota', async () => {
   const a = await openTab();
   const entry = a.fail();
-  const store = localStorage.setItem.bind(localStorage);
   const failure = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
     if (key.endsWith(':recovery:' + entry.id)) throw new DOMException('Full', 'QuotaExceededError');
     store(key, value);
@@ -455,7 +456,6 @@ it.each(['queue', 'recovery'])('keeps the proof until cleanup of the %s row succ
   const a = await openTab();
   const entry = a.fail();
   expect(localStorage.getItem('pos-cash-movement-queue:101:queue:' + entry.id)).toContain(entry.id);
-  const remove = localStorage.removeItem.bind(localStorage);
   const failure = vi.spyOn(localStorage, 'removeItem').mockImplementation((key) => {
     if (key.endsWith(':' + row + ':' + entry.id)) throw new DOMException('Unavailable', 'SecurityError');
     remove(key);
@@ -463,10 +463,45 @@ it.each(['queue', 'recovery'])('keeps the proof until cleanup of the %s row succ
   vi.mocked(fetch).mockResolvedValueOnce(reply(entry));
   expect(await a.link(entry, proof)).toBe('storage');
   expect(a.latest().legacyLink?.request.evidence).toBe(proof.evidence);
-  failure.mockImplementation(remove);
+  failure.mockRestore();
   const b = await openTab();
   expect(b.cash.getState().queue).toHaveLength(1);
   vi.mocked(fetch).mockResolvedValueOnce(reply(entry));
   expect(await b.link(b.latest())).toBe('linked');
+  expect((await openTab()).cash.getState().queue).toEqual([]);
+});
+
+it.each([{ amount: 3 }, { client_entry_id: 'replacement' }])(
+  'preserves a replacement with the same queue id and changed payload %j',
+  async (change) => {
+    const a = await openTab();
+    const entry = a.fail();
+    const key = 'pos-cash-movement-queue:101:queue:' + entry.id;
+    const replacement = { ...entry, payload: { ...entry.payload, ...change } };
+    vi.mocked(fetch).mockImplementationOnce(async () => {
+      localStorage.setItem(key, JSON.stringify(replacement));
+      return reply(entry);
+    });
+    expect(await a.link(entry, proof)).toBe('stale');
+    const b = await openTab();
+    expect(b.latest().legacyLink?.request.evidence).toBe(proof.evidence);
+    expect(await b.link(b.latest())).toBe('stale');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(key)).toBe(JSON.stringify(replacement));
+    expect(localStorage.getItem('pos-cash-movement-queue:101:finished') ?? '').not.toContain(entry.id);
+  }
+);
+
+it('accepts the original transaction despite updated delivery metadata and an old cashier token', async () => {
+  const a = await openTab();
+  const entry = a.fail('former-cashier-token');
+  vi.mocked(fetch).mockImplementationOnce(async () => {
+    localStorage.setItem(
+      'pos-cash-movement-queue:101:queue:' + entry.id,
+      JSON.stringify({ ...entry, retries: 7, lastError: 'Another failure' })
+    );
+    return reply(entry);
+  });
+  expect(await a.link(entry, proof)).toBe('linked');
   expect((await openTab()).cash.getState().queue).toEqual([]);
 });
