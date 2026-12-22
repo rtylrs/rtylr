@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -35,7 +36,8 @@ impl PosSettingsService {
             .register_types(business_id)
             .await?
             .unwrap_or_else(default_register_types);
-        ids.retain(|id| known_register_type(id));
+        let mut seen = HashSet::new();
+        ids.retain(|id| known_register_type(id) && seen.insert(id.clone()));
         Ok(ids)
     }
 
