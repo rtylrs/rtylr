@@ -8,7 +8,8 @@ use crate::application::TicketRepository;
 use crate::domain::{Message, MessageInput, Ticket, TicketError, TicketInput, TicketUpdateInput};
 
 const TICKET_COLUMNS: &str = "CAST(id AS SIGNED), CAST(business_id AS SIGNED), customer_name, \
-    customer_email, subject, status, priority, assigned_to, channel, created_at, updated_at";
+    customer_email, subject, status, priority, assigned_to, channel, \
+    CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 #[derive(Clone)]
 pub struct SqlxTicketRepository {
@@ -191,56 +192,29 @@ impl TicketRepository for SqlxTicketRepository {
             page_size
         };
         let offset = i64::from(page - 1) * i64::from(page_size);
-        let (total, rows) = if !status.is_empty() {
-            let total_row = sqlx::query(
-                "SELECT COUNT(*) FROM support_tickets WHERE business_id = ? AND status = ?",
-            )
-            .bind(business_id)
-            .bind(status)
-            .fetch_one(&self.pool)
-            .await
-            .map_err(|error| TicketError::Other(error.to_string()))?;
-            let total = total_row
-                .try_get::<i64, _>(0)
-                .map_err(|e| TicketError::Other(e.to_string()))?;
-            let query = format!(
-                "SELECT {TICKET_COLUMNS} FROM support_tickets \
-                 WHERE business_id = ? AND status = ? \
-                 ORDER BY created_at DESC LIMIT ? OFFSET ?"
-            );
-            let rows = sqlx::query(&query)
-                .bind(business_id)
-                .bind(status)
-                .bind(i64::from(page_size))
-                .bind(offset)
-                .fetch_all(&self.pool)
-                .await
-                .map_err(|error| TicketError::Other(error.to_string()))?;
-            (total, rows)
+        let filter = if status.is_empty() {
+            ""
         } else {
-            let total_row =
-                sqlx::query("SELECT COUNT(*) FROM support_tickets WHERE business_id = ?")
-                    .bind(business_id)
-                    .fetch_one(&self.pool)
-                    .await
-                    .map_err(|error| TicketError::Other(error.to_string()))?;
-            let total = total_row
-                .try_get::<i64, _>(0)
-                .map_err(|e| TicketError::Other(e.to_string()))?;
-            let query = format!(
-                "SELECT {TICKET_COLUMNS} FROM support_tickets \
-                 WHERE business_id = ? \
-                 ORDER BY created_at DESC LIMIT ? OFFSET ?"
-            );
-            let rows = sqlx::query(&query)
-                .bind(business_id)
-                .bind(i64::from(page_size))
+            " AND status = ?"
+        };
+        let count = format!("SELECT COUNT(*) FROM support_tickets WHERE business_id = ?{filter}");
+        let list = format!(
+            "SELECT {TICKET_COLUMNS} FROM support_tickets WHERE business_id = ?{filter} \
+             ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
+        );
+        let mut count = sqlx::query_scalar::<_, i64>(&count).bind(business_id);
+        let mut list = sqlx::query(&list).bind(business_id);
+        if !status.is_empty() {
+            count = count.bind(status);
+            list = list.bind(status);
+        }
+        let (total, rows) = tokio::try_join!(
+            count.fetch_one(&self.pool),
+            list.bind(i64::from(page_size))
                 .bind(offset)
                 .fetch_all(&self.pool)
-                .await
-                .map_err(|error| TicketError::Other(error.to_string()))?;
-            (total, rows)
-        };
+        )
+        .map_err(|error| TicketError::Other(error.to_string()))?;
         let mut items = Vec::with_capacity(rows.len());
         for row in &rows {
             items.push(ticket_from_row(row)?);
@@ -451,4 +425,57 @@ impl TicketRepository for SqlxTicketRepository {
             .map_err(|error| TicketError::Other(error.to_string()))?;
         Ok(id)
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn stored_tickets_can_be_listed_and_opened() -> sqlx::Result<()> {
+    const BUSINESS: i64 = 8_205;
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let clear = || {
+        sqlx::query("DELETE FROM support_tickets WHERE business_id IN (?, 8206)")
+            .bind(BUSINESS)
+            .execute(&pool)
+    };
+    clear().await?;
+    for (business, subject, status, at) in [
+        (BUSINESS, "old", "open", "2026-01-01"),
+        (BUSINESS, "tied first", "closed", "2026-01-02"),
+        (BUSINESS, "tied second", "open", "2026-01-02"),
+        (8_206, "foreign", "open", "2026-01-03"),
+    ] {
+        sqlx::query(
+            "INSERT INTO support_tickets \
+               (business_id, customer_name, customer_email, subject, status, created_at) \
+             VALUES (?, 'A', 'a@example.invalid', ?, ?, ?)",
+        )
+        .bind(business)
+        .bind(subject)
+        .bind(status)
+        .bind(at)
+        .execute(&pool)
+        .await?;
+    }
+    let repository = SqlxTicketRepository::new(pool.clone());
+    for (status, page, size, total, expected) in [
+        ("", 1, 20, 3, vec!["tied second", "tied first", "old"]),
+        ("", 2, 1, 3, vec!["tied first"]),
+        ("open", 1, 20, 2, vec!["tied second", "old"]),
+        ("pending", 1, 20, 0, vec![]),
+    ] {
+        let (tickets, count) = repository.list(BUSINESS, status, page, size).await.unwrap();
+        let subjects: Vec<_> = tickets.iter().map(|t| t.subject.as_str()).collect();
+        assert_eq!((count, subjects), (total, expected), "{status:?} {page}");
+    }
+    let (tickets, _) = repository.list(BUSINESS, "", 1, 20).await.unwrap();
+    let ticket = repository.get_by_id(BUSINESS, tickets[2].id).await.unwrap();
+    assert_eq!(ticket.created_at, tickets[2].created_at);
+    assert!(ticket.created_at.is_some() && ticket.updated_at.is_some());
+    assert!(matches!(
+        repository.get_by_id(8_206, ticket.id).await,
+        Err(TicketError::NotFound)
+    ));
+    clear().await?;
+    Ok(())
 }

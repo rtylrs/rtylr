@@ -18,7 +18,5 @@ onion-finance-reports = { path = "../finance-reports" }
 onion-flow-insights = { path = "../flow-insights" }
 onion-crm-sales = { path = "../crm-sales" }
 sqlx.workspace = true
-voxie-contracts = { path = "../../crates/voxie" }
-
-[dev-dependencies]
 tokio.workspace = true
+voxie-contracts = { path = "../../crates/voxie" }

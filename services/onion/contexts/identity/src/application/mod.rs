@@ -3,15 +3,31 @@ use std::time::Duration;
 
 use onion_platform::auth::{JwtHelper, TokenClaims};
 use onion_platform::authorization::{
-    resolve, EffectiveAccess, ProvisioningState, ProvisioningStatus,
+    resolve, EffectiveAccess, ProvisioningState, ProvisioningStatus, RequestBusiness,
 };
 use onion_platform::backplane::Backplane;
 use onion_platform::config::AUTH_APP_URL;
+use onion_platform::tenant::membership_verified;
 
-use crate::infrastructure::IdentityRepository;
+use crate::infrastructure::{IdentityRepository, UserAccessState, UserAuthRow};
 
 mod auth;
 mod oauth;
+
+/// What one access check read about a request.
+pub struct RequestAccess {
+    pub access: EffectiveAccess,
+    pub provisioning: ProvisioningStatus,
+    pub business: RequestBusiness,
+    membership_active: bool,
+}
+
+impl RequestAccess {
+    /// The same rule as `IdentityService::resolve_business_id`.
+    pub fn membership_verified(&self) -> bool {
+        self.membership_active && self.business.is_active.unwrap_or(true)
+    }
+}
 
 pub struct IdentityService {
     repository: IdentityRepository,
@@ -70,35 +86,19 @@ impl IdentityService {
         };
         let token_epoch = claims.token_epoch;
 
-        let user = self
+        let (user, state) = self
             .repository
-            .get_user_auth(claims.user_id)
+            .get_user_session_state(claims.user_id)
             .await?
             .ok_or_else(|| "invalid credentials".to_string())?;
         if claims.business_id <= 0 {
             claims.business_id = user.business_id;
         }
         claims.is_console_admin = user.is_console_admin;
-        if token_epoch != user.token_epoch || !self.has_active_account_access(&user).await? {
+        if token_epoch != user.token_epoch || !has_active_account_access(&user, &state) {
             return Err("invalid credentials".to_string());
         }
         Ok(claims)
-    }
-
-    async fn has_active_account_access(
-        &self,
-        user: &crate::infrastructure::UserAuthRow,
-    ) -> Result<bool, String> {
-        if user.is_banned {
-            return Ok(false);
-        }
-        if user.is_console_admin {
-            return Ok(true);
-        }
-        let Some(state) = self.repository.get_user_access_state(user.id).await? else {
-            return Ok(false);
-        };
-        Ok(!state.has_permissions || state.has_active_access)
     }
 
     pub async fn effective_access(
@@ -106,38 +106,36 @@ impl IdentityService {
         business_id: i64,
         user_id: i64,
     ) -> Result<EffectiveAccess, String> {
+        self.request_access(business_id, user_id)
+            .await
+            .map(|request| request.access)
+    }
+
+    /// Effective access with the provisioning state and business it was checked
+    /// against. Read fresh every time, so a revoked member loses access on the
+    /// next request.
+    pub async fn request_access(
+        &self,
+        business_id: i64,
+        user_id: i64,
+    ) -> Result<RequestAccess, String> {
         let business_id = if business_id > 0 {
             business_id
         } else {
             self.repository.get_user_business_id(user_id).await?
         };
-        let user = self
+        let member = self
             .repository
-            .get_user_auth(user_id)
+            .get_authorization_snapshot(business_id, user_id)
             .await?
+            .filter(|member| member.provisioning.state == ProvisioningState::Active)
             .ok_or_else(|| "forbidden".to_string())?;
-        let _ = user;
-        if !self.repository.get_business_exists(business_id).await? {
-            return Err("forbidden".to_string());
-        }
-        let business_apps = self.repository.get_business_apps(business_id).await?;
-        self.repository
-            .get_business_subscription_exists(business_id)
-            .await?;
-        let snapshot = self
-            .repository
-            .get_authorization_snapshot(business_id, user_id, &business_apps)
-            .await?
-            .ok_or_else(|| "forbidden".to_string())?;
-        let access = resolve(snapshot);
-        let status = self
-            .repository
-            .get_provisioning_status(business_id, user_id)
-            .await?;
-        match status {
-            Some(status) if status.state == ProvisioningState::Active => Ok(access),
-            _ => Err("forbidden".to_string()),
-        }
+        Ok(RequestAccess {
+            membership_active: member.snapshot.membership_active,
+            access: resolve(member.snapshot),
+            provisioning: member.provisioning,
+            business: member.business,
+        })
     }
 
     pub async fn provisioning_status(
@@ -155,6 +153,9 @@ impl IdentityService {
     }
 
     pub async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        if membership_verified(business_id, user_id) {
+            return Ok(business_id);
+        }
         self.repository
             .resolve_business_id(business_id, user_id)
             .await
@@ -185,4 +186,8 @@ impl IdentityService {
             .business_user_name(business_id, user_id)
             .await
     }
+}
+
+fn has_active_account_access(user: &UserAuthRow, state: &UserAccessState) -> bool {
+    !user.is_banned && (user.is_console_admin || !state.has_permissions || state.has_active_access)
 }

@@ -8,10 +8,10 @@ use onion_platform::tenant::TenantResolver;
 
 use crate::domain::{
     calculate_annual_base_pay, calculate_monthly_base_pay, calculate_overtime_pay,
-    calculate_pay_cents, cents_to_dollars, round_to_cents, EmployeePayInfo,
-    LegacyPayrollRecord, NotificationEvent, OvertimeSummary, PayrollConfigRecord,
-    PayrollEntryRecord, PayrollError, PayrollJournalEntry, PayrollRecordInput, PayrollRunRecord,
-    ShiftSummary, StaffPayRates, TimesheetSummary,
+    calculate_pay_cents, cents_to_dollars, round_to_cents, EmployeePayInfo, LegacyPayrollRecord,
+    NotificationEvent, OvertimeSummary, PayrollConfigRecord, PayrollEntryRecord, PayrollError,
+    PayrollJournalEntry, PayrollRecordInput, PayrollRunRecord, ShiftSummary, StaffPayRates,
+    TimesheetSummary,
 };
 
 #[async_trait]
@@ -54,6 +54,11 @@ pub trait PayrollRepository: Send + Sync {
         business_id: i64,
         run_id: i64,
     ) -> Result<Vec<PayrollEntryRecord>, PayrollError>;
+    async fn list_payroll_entries_by_run(
+        &self,
+        business_id: i64,
+        run_ids: &[i64],
+    ) -> Result<HashMap<i64, Vec<PayrollEntryRecord>>, PayrollError>;
     async fn list_payroll_runs_for_employee(
         &self,
         business_id: i64,
@@ -324,13 +329,13 @@ impl PayrollService {
         Ok((run, entries))
     }
 
-    pub async fn list_payroll_entries(
+    pub async fn list_payroll_entries_by_run(
         &self,
         business_id: i64,
-        run_id: i64,
-    ) -> Result<Vec<PayrollEntryRecord>, PayrollError> {
+        run_ids: &[i64],
+    ) -> Result<HashMap<i64, Vec<PayrollEntryRecord>>, PayrollError> {
         self.repository
-            .list_payroll_entries(business_id, run_id)
+            .list_payroll_entries_by_run(business_id, run_ids)
             .await
     }
 

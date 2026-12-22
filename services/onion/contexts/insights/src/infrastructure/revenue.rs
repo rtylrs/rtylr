@@ -22,12 +22,17 @@ impl Store {
     }
     pub async fn apps(&self, b: i64, now: NaiveDateTime) -> sqlx::Result<GetRevenueByAppResponse> {
         let start = Range::new("month".into(), &now.date().to_string()).start;
-        let pos=sqlx::query_scalar::<_,f64>("SELECT CAST(COALESCE(SUM(net),0) AS DOUBLE) FROM
+        let pos = async {
+            sqlx::query_scalar::<_,f64>("SELECT CAST(COALESCE(SUM(net),0) AS DOUBLE) FROM
             (SELECT GREATEST(o.total-COALESCE(SUM(r.amount),0),0) net FROM pos_orders o
             LEFT JOIN pos_refunds r ON r.order_id=o.id AND r.business_id=o.business_id
             WHERE o.business_id=? AND o.payment_status IN ('paid','refunded') AND o.paid_at BETWEEN ? AND ? GROUP BY o.id,o.total) orders")
-            .bind(b).bind(start).bind(now).fetch_one(&self.0).await?;
-        let finance=sqlx::query_scalar::<_,f64>("SELECT CAST(COALESCE(SUM(total),0) AS DOUBLE) FROM finance_invoices WHERE business_id=? AND status='paid' AND reporting_date BETWEEN ? AND ?").bind(b).bind(start).bind(now).fetch_one(&self.0).await?;
+            .bind(b).bind(start).bind(now).fetch_one(&self.0).await
+        };
+        let finance = async {
+            sqlx::query_scalar::<_,f64>("SELECT CAST(COALESCE(SUM(total),0) AS DOUBLE) FROM finance_invoices WHERE business_id=? AND status='paid' AND reporting_date BETWEEN ? AND ?").bind(b).bind(start).bind(now).fetch_one(&self.0).await
+        };
+        let (pos, finance) = tokio::try_join!(pos, finance)?;
         let total = cents(pos) + cents(finance);
         let apps = [
             ("pos", cents(pos)),
@@ -48,8 +53,8 @@ impl Store {
         .collect();
         Ok(GetRevenueByAppResponse { apps })
     }
-    pub(crate) async fn paid(&self, b: i64, start: NaiveDate, end: NaiveDate) -> sqlx::Result<i64> {
-        sqlx::query_scalar("SELECT CAST(COALESCE(SUM(total),0) AS DOUBLE) FROM finance_invoices WHERE business_id=? AND status='paid' AND COALESCE(paid_date,issue_date) BETWEEN ? AND ?").bind(b).bind(start).bind(end).fetch_one(&self.0).await.map(cents)
+    async fn paid(&self, b: i64, start: NaiveDate, end: NaiveDate) -> sqlx::Result<i64> {
+        sqlx::query_scalar("SELECT CAST(COALESCE(SUM(total),0) AS DOUBLE) FROM finance_invoices WHERE business_id=? AND status='paid' AND reporting_date BETWEEN ? AND ?").bind(b).bind(start).bind(end).fetch_one(&self.0).await.map(cents)
     }
     pub async fn compare(
         &self,
@@ -69,8 +74,8 @@ impl Store {
             let end = r.start - Days::new(1);
             (end - (r.end - r.start), end)
         };
-        let current = self.paid(b, r.start, r.end).await?;
-        let previous = self.paid(b, start, end).await?;
+        let (current, previous) =
+            tokio::try_join!(self.paid(b, r.start, r.end), self.paid(b, start, end))?;
         let change = if previous > 0 {
             (current - previous) as f64 / previous as f64 * 100.
         } else {

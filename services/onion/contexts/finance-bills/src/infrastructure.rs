@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use chrono::{NaiveDate, NaiveDateTime};
 use onion_platform::money;
 use sqlx::mysql::{MySqlPool, MySqlRow};
-use sqlx::Row;
+use sqlx::{MySql, QueryBuilder, Row};
 
 use crate::application::BillRepository;
 use crate::domain::{
@@ -15,7 +15,7 @@ const BILL_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), CAST(supplier_id AS SIGNED), \
     COALESCE(supplier_name, '') AS supplier_name, CAST(purchase_order_id AS SIGNED), \
     CAST(amount AS CHAR), currency, CAST(due_date AS CHAR), status, description, \
-    created_at, updated_at";
+    CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 #[derive(Clone)]
 pub struct SqlxBillRepository {
@@ -200,6 +200,39 @@ impl BillRepository for SqlxBillRepository {
             items.push(bill_from_row(row)?);
         }
         Ok(items)
+    }
+
+    async fn list_filtered(
+        &self,
+        business_id: i64,
+        supplier_id: Option<i64>,
+        purchase_order_id: Option<i64>,
+        limit: i32,
+        offset: i32,
+    ) -> Result<Vec<Bill>, BillError> {
+        let mut query = QueryBuilder::<MySql>::new(format!(
+            "SELECT {BILL_COLUMNS} FROM finance_bills WHERE business_id = "
+        ));
+        query.push_bind(business_id);
+        if let Some(id) = supplier_id {
+            query.push(" AND supplier_id = ").push_bind(id);
+        }
+        if let Some(id) = purchase_order_id {
+            query.push(" AND purchase_order_id = ").push_bind(id);
+        }
+        query
+            .push(" ORDER BY due_date ASC, id ASC LIMIT ")
+            .push_bind(limit)
+            .push(" OFFSET ")
+            .push_bind(offset);
+        query
+            .build()
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|e| BillError::Other(e.to_string()))?
+            .iter()
+            .map(bill_from_row)
+            .collect()
     }
 
     async fn list_by_purchase_order(
