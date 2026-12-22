@@ -240,7 +240,7 @@ it('keeps a tip out of gift payments and a gift payment out of tips', async () =
 it('replays a paid gift ticket after remount, even if the card is now empty', async () => {
   settings.tips = true;
   const code = 'GC-RETRY';
-  getOrderDetail.mockResolvedValueOnce({ order: order() }).mockResolvedValueOnce({
+  getOrderDetail.mockResolvedValueOnce({ order: order() }).mockResolvedValue({
     order: order({ status: 'paid', paymentStatus: 'paid' }),
   });
   const confirm = async (balance: number) => {
@@ -399,3 +399,78 @@ it('keeps a paid ticket settled without navigating over a new linked cart', asyn
     setActiveLocationScope(null);
   }
 });
+
+it('recovers an exact mixed payment from the prior drawer without advancing the split', async () => {
+  const ticket = order({ sessionId: '10', locationId: '1', ownerId: '101' });
+  getOrderDetail.mockResolvedValue({ order: ticket });
+  giftClient.getGiftCardByCode.mockResolvedValue({ giftCard: { code: 'GC-1', currentBalance: 2, isActive: true } });
+  settleGiftPayment.mockRejectedValueOnce(new TypeError('lost reply')).mockResolvedValueOnce({ orderId: '700' });
+  locationState.state = { splitTickets: ['700', '701'], splitIndex: 0 };
+  const attempt = async () => {
+    render(<MultiPayment />);
+    fireEvent.click(await screen.findByText('Gift Card'));
+    fireEvent.change(screen.getByPlaceholderText(/Gift card code/), { target: { value: 'GC-1' } });
+    fireEvent.click(screen.getByText('Verify'));
+    await screen.findByText(/Available balance/);
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '2' } });
+    fireEvent.click(screen.getByText('Add Payment'));
+    fireEvent.click(screen.getByText('Cash'));
+    fireEvent.click(screen.getByText('Add Payment'));
+    fireEvent.click(screen.getByText(/Finalize/));
+  };
+  await attempt();
+  await waitFor(() => expect(toast.error).toHaveBeenCalled());
+  expect(settleGiftPayment).toHaveBeenCalledOnce();
+  const [request, options] = settleGiftPayment.mock.calls[0];
+  cleanup();
+  openTradeDrawer(11);
+  getCurrentSession.mockResolvedValue({ hasOpenSession: true, session: { id: '11', locationId: '1' } });
+  await attempt();
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Payment complete'));
+  expect(getOrderDetail).toHaveBeenCalledTimes(3);
+  expect(settleGiftPayment).toHaveBeenLastCalledWith({ ...request, replayOnly: true }, options);
+  expect(localStorage.getItem('pos-drawer-movement:101:11')).toBeNull();
+  expect(localStorage.getItem('pos-gift-payment:101:700')).toBeNull();
+  expect(giftClient.redeemGiftCard).not.toHaveBeenCalled();
+  expect(processPayment).not.toHaveBeenCalled();
+  expect(addReceipt).not.toHaveBeenCalled();
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['10', 2, 'Cash', false],
+  ['0', 2, 'Cash', false],
+  ['0', 2, 'Card', false],
+  ['0', 3, 'Cash', false],
+  ['0', 2.25, 'Cash', false],
+  ['0', 2, 'Other', false],
+  ['0', 2.25, 'Other', true],
+] as const)('settles session %s with a gift balance of %s alongside %s atomically (other tender first: %s)',
+  async (sessionId, currentBalance, tender, tenderFirst) => {
+    getOrderDetail.mockResolvedValue({ order: order({ sessionId }) });
+    giftClient.getGiftCardByCode.mockResolvedValue({ giftCard: { code: 'GC-1', currentBalance, isActive: true } });
+    settleGiftPayment.mockResolvedValueOnce({ orderId: '700' });
+    render(<MultiPayment />);
+    if (tenderFirst) {
+      fireEvent.click(await screen.findByRole('button', { name: tender }));
+      fireEvent.change(screen.getByRole('spinbutton'), { target: { value: String(4.5 - currentBalance) } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
+    }
+    await addGiftTender();
+    if (!tenderFirst) {
+      fireEvent.click(screen.getByRole('button', { name: tender }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
+    }
+    fireEvent.click(screen.getByRole('button', { name: /Finalize/ }));
+    await waitFor(() => expect(addReceipt).toHaveBeenCalledOnce());
+    const gift = { method: 'gift_card', code: 'GC-1', amountCents: String(currentBalance * 100) };
+    const other = { method: tender.toLowerCase(), amountCents: String(450 - currentBalance * 100) };
+    expect(settleGiftPayment).toHaveBeenCalledOnce();
+    expect(settleGiftPayment).toHaveBeenCalledWith(
+      { orderId: '700', tenders: tenderFirst ? [other, gift] : [gift, other] },
+      { headers: { 'X-Business-Id': '101', 'Idempotency-Key': expect.any(String) } },
+    );
+    expect(giftClient.redeemGiftCard).not.toHaveBeenCalled();
+    expect(processPayment).not.toHaveBeenCalled();
+  }
+);
