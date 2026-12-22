@@ -144,6 +144,9 @@ model CurrencyCount {
 model CloseSessionResponse {
   message: string;
 
+  /** True when the session was already closed and its original counts were retained. */
+  replayed?: boolean;
+
   /** counts is what the close recorded per currency, the session's own first. */
   counts?: CloseCurrencyCount[];
 }
