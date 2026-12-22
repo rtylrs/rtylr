@@ -366,6 +366,21 @@ describe('Register rate review', () => {
     expect(input).toHaveValue('2.5');
   });
 
+  it.each([
+    ['fr', 'Signaler les écarts supérieurs à (%)', 'Enregistrer le seuil', '2,50'],
+    ['ar', 'مراجعة الفروق التي تتجاوز (%)', 'حفظ الحدّ', '٢٫٥٠'],
+  ])('accepts localized review thresholds in %s', async (lang, field, action, value) => {
+    await initTestI18nFrom(locales, lang);
+    signIn({ isAdmin: true });
+    const ui = userEvent.setup();
+    renderPage();
+    const input = await screen.findByLabelText(field);
+    await ui.clear(input);
+    await ui.type(input, value);
+    await ui.click(screen.getByRole('button', { name: action }));
+    expect(client.setCurrencySettings).toHaveBeenCalledWith({ registerRateGapPercent: '2.50' });
+  });
+
   it('lets a POS rate approver with view access read a saved zero but never edit it', async () => {
     signInPosManager('business');
     client.getCurrencySettings.mockResolvedValue({ registerRateGapPercent: '0' });
@@ -407,6 +422,9 @@ describe('Register rate review', () => {
     expect(save()).toBeDisabled();
     expect(input).toHaveAttribute('aria-invalid', 'true');
     await ui.clear(input);
+    expect(save()).toBeDisabled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(input).toHaveAttribute('aria-invalid', 'false');
     await ui.type(input, '0');
     await ui.click(save());
     expect(await screen.findByRole('alert')).toHaveTextContent(
