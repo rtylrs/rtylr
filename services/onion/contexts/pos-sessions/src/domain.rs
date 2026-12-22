@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::NaiveDateTime;
 
@@ -247,8 +247,6 @@ pub struct CloseSessionInput {
     pub staff_id: i64,
     pub closing_float: f64,
     pub counts: Vec<CurrencyCount>,
-    pub expected_cash: i64,
-    pub close_counts: Vec<CloseCount>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -341,15 +339,35 @@ pub fn validate_close_session_input(input: &CloseSessionInput) -> Result<(), Str
     Ok(())
 }
 
-pub fn build_close_counts(
-    cash: &SessionCash,
+impl CloseSessionInput {
+    pub(crate) fn closing_amount(&self) -> Result<CurrencyAmount, SessionError> {
+        CurrencyAmount::from_float64(self.closing_float)
+            .map_err(|error| SessionError::InvalidClose(format!("invalid session close: {error}")))
+    }
+
+    pub(crate) fn validate_retry(&self, stored: &[CloseCount]) -> Result<(), SessionError> {
+        // Close writes the base count first, even when its currency sorts last.
+        let (base, others) = stored.split_first().ok_or(SessionError::SessionNotFound)?;
+        validate_counts(
+            &base.currency,
+            others.iter().map(|count| count.currency.as_str()),
+            self.closing_amount()?,
+            &self.counts,
+        )?;
+        Ok(())
+    }
+}
+
+fn validate_counts<'a>(
+    base: &str,
+    others: impl Iterator<Item = &'a str>,
     closing: CurrencyAmount,
     counts: &[CurrencyCount],
-) -> Result<Vec<CloseCount>, SessionError> {
-    if !closing.fits(minor_units(&cash.currency)) {
+) -> Result<BTreeMap<String, CurrencyAmount>, SessionError> {
+    if !closing.fits(minor_units(base)) {
         return Err(SessionError::InvalidClose(format!(
             "invalid session close: {} count has more decimals than it takes",
-            cash.currency
+            base
         )));
     }
     let mut by_currency: BTreeMap<String, CurrencyAmount> = BTreeMap::new();
@@ -372,18 +390,39 @@ pub fn build_close_counts(
         }
         by_currency.insert(code, count.counted);
     }
+    let accepted: BTreeSet<_> = others.collect();
+    let unknown: Vec<_> = by_currency
+        .keys()
+        .map(String::as_str)
+        .filter(|code| *code == base || !accepted.contains(code))
+        .collect();
+    if !unknown.is_empty() {
+        return Err(SessionError::InvalidClose(format!(
+            "invalid session close: the drawer holds no {}",
+            unknown.join(", ")
+        )));
+    }
+    Ok(by_currency)
+}
+
+pub fn build_close_counts(
+    cash: &SessionCash,
+    closing: CurrencyAmount,
+    counts: &[CurrencyCount],
+) -> Result<Vec<CloseCount>, SessionError> {
+    let mut by_currency = validate_counts(
+        &cash.currency,
+        cash.other_currencies
+            .iter()
+            .map(|other| other.currency.as_str()),
+        closing,
+        counts,
+    )?;
     let own_expected = CurrencyAmount::from_cents(cash.expected_cents());
     let mut result = vec![new_close_count(&cash.currency, own_expected, Some(closing))];
     for other in &cash.other_currencies {
         let counted = by_currency.remove(&other.currency);
         result.push(new_close_count(&other.currency, other.expected(), counted));
-    }
-    if !by_currency.is_empty() {
-        let left: Vec<String> = by_currency.keys().cloned().collect();
-        return Err(SessionError::InvalidClose(format!(
-            "invalid session close: the drawer holds no {}",
-            left.join(", ")
-        )));
     }
     Ok(result)
 }
