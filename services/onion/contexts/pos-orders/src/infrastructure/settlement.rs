@@ -16,12 +16,13 @@ pub(super) async fn lock_cash_session(
     conn: &mut MySqlConnection,
     business: i64,
     session: Option<i64>,
+    sale_location: Option<i64>,
 ) -> Result<(), Failure> {
     let Some(id) = session.filter(|id| *id > 0) else {
         return Ok(());
     };
-    sqlx::query(
-        "SELECT id FROM pos_sessions WHERE business_id=? AND id=? AND status='open' FOR SHARE",
+    let location = sqlx::query_scalar::<_, i64>(
+        "SELECT COALESCE(location_id,0) FROM pos_sessions WHERE business_id=? AND id=? AND status='open' FOR SHARE",
     )
     .bind(business)
     .bind(id)
@@ -32,6 +33,9 @@ pub(super) async fn lock_cash_session(
         Failure::Internal
     })?
     .ok_or(Failure::ClosedSession)?;
+    if sale_location.is_some_and(|expected| expected != location || expected < 0) {
+        return Err(Failure::ClosedSession);
+    }
     Ok(())
 }
 
@@ -135,7 +139,7 @@ pub(super) async fn reverse(
             from_string(&prior).ok_or(Failure::Internal)?,
         )?;
         if method == "cash" {
-            lock_cash_session(&mut tx, business, session).await?;
+            lock_cash_session(&mut tx, business, session, None).await?;
         }
         let result=sqlx::query("INSERT INTO pos_refunds (owner_id,business_id,order_id,session_id,amount,reason,refunded_by)
             VALUES (?,?,?,?,?,NULLIF(?,''),?)").bind(business).bind(business).bind(id).bind(session)

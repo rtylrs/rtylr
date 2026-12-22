@@ -8,7 +8,7 @@ use crate::{
     },
 };
 use axum::routing::post;
-use onion_platform::authorization::APP_POS;
+use onion_platform::{auth::PosLocationScope, authorization::APP_POS};
 use voxie_contracts::contracts::pos::orders::{
     refunds::v1::types::{ProcessRefundRequest, ProcessRefundResponse},
     v1::types::{VoidOrderRequest, VoidOrderResponse},
@@ -60,6 +60,29 @@ pub(super) fn routes() -> Router<Api> {
         )
 }
 
+fn payment_scope(
+    user: &AuthUser,
+    business: i64,
+    permission: &str,
+) -> Result<PosLocationScope, ApiError> {
+    if business <= 0
+        || user.business_id != business
+        || user
+            .effective_access
+            .as_ref()
+            .map(|access| access.business_id)
+            != Some(business)
+        || user
+            .business
+            .as_ref()
+            .is_some_and(|tenant| tenant.id != business)
+    {
+        return Err(ApiError::permission_denied());
+    }
+    user.pos_location_scope(permission)
+        .ok_or_else(ApiError::permission_denied)
+}
+
 async fn gift_payment(
     State(api): State<Api>,
     Extension(user): Extension<AuthUser>,
@@ -94,11 +117,11 @@ async fn gift_payment(
     let mut body: SettleGiftPaymentRequest = contract_body(request).await?;
     body.order_id = ContractChecks::default().positive_path_id("order_id", &path)?;
     let fail = |e| legacy::failure(e, "Failed to settle gift card payment");
-    let scope = |permission: &str| {
-        user.pos_location_scope(permission)
-            .ok_or_else(|| ApiError::permission_denied().into_response())
-    };
-    let scopes = [scope("pos:orders:create")?, scope("pos:gift_cards:manage")?];
+    let scopes = [
+        payment_scope(&user, business, "pos:orders:create").map_err(IntoResponse::into_response)?,
+        payment_scope(&user, business, "pos:gift_cards:manage")
+            .map_err(IntoResponse::into_response)?,
+    ];
     let gift = GiftPayment::from_request(body, user.user_id, &key, scopes).map_err(fail)?;
     api.orders
         .pay(
@@ -156,11 +179,13 @@ async fn payment(
     );
     checks.finish()?;
     let business = api.business(&user, can_edit_items(&user)).await?;
+    let scope =
+        payment_scope(&user, business, "pos:orders:create").map_err(IntoResponse::into_response)?;
     api.orders
         .pay(
             business,
             user.user_id,
-            PaymentRequest::Standard(&p),
+            PaymentRequest::Standard(&p, &scope),
             api.observer.as_ref(),
         )
         .await

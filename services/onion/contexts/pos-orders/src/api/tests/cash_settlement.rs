@@ -125,14 +125,25 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
     let gate = Arc::new(Gate::new("test", Arc::new(NoAccess)));
     let repo = Arc::new(SqlOrders(pool.clone()));
     let app = settlement_app(repo.clone(), gate.clone());
+    let scope = onion_platform::auth::PosLocationScope::BusinessWide;
     let cash = Payment {
         order_id: order(&pool, business, Some(session), false).await?,
         payment_method: "cash".into(),
         amount_paid: Some(20.),
         ..Default::default()
     };
+    sqlx::query("UPDATE pos_sessions SET location_id=1 WHERE business_id=? AND id=?")
+        .bind(business)
+        .bind(session)
+        .execute(&pool)
+        .await?;
+    sqlx::query("UPDATE pos_orders SET location_id=1 WHERE business_id=? AND session_id=?")
+        .bind(business)
+        .bind(session)
+        .execute(&pool)
+        .await?;
     assert!(matches!(
-        repo.pay(business, business, PaymentRequest::Standard(&cash)).await,
+        repo.pay(business, business, PaymentRequest::Standard(&cash, &scope)).await,
         Ok(Settlement::Recorded(Some(id))) if id == session
     ));
     let mut close = pool.begin().await?;
@@ -238,12 +249,12 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
         ..Default::default()
     };
     assert!(matches!(
-        repo.pay(business, business, PaymentRequest::Standard(&p)).await,
+        repo.pay(business, business, PaymentRequest::Standard(&p, &scope)).await,
         Ok(Settlement::Recorded(Some(id))) if id == session
     ));
     p.payment_method = "cash".into();
     assert!(matches!(
-        repo.pay(business, business, PaymentRequest::Standard(&cash))
+        repo.pay(business, business, PaymentRequest::Standard(&cash, &scope))
             .await,
         Err(Failure::Conflict(_))
     ));
@@ -275,7 +286,7 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
         p.order_id = order(&pool, business, missing, false).await?;
         orders.push((business, p.order_id));
         assert!(matches!(
-            repo.pay(business, business, PaymentRequest::Standard(&p))
+            repo.pay(business, business, PaymentRequest::Standard(&p, &scope))
                 .await,
             Ok(Settlement::Recorded(None))
         ));
@@ -304,7 +315,7 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
     p.order_id = order(&pool, business, Some(session), false).await?;
     orders.push((business, p.order_id));
     assert!(matches!(
-        repo.pay(business, business, PaymentRequest::Standard(&p))
+        repo.pay(business, business, PaymentRequest::Standard(&p, &scope))
             .await,
         Err(Failure::ClosedSession)
     ));
@@ -317,8 +328,12 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
     ));
     p.order_id = order(&pool, business + 1, Some(replacement), false).await?;
     assert!(matches!(
-        repo.pay(business + 1, other.user_id, PaymentRequest::Standard(&p))
-            .await,
+        repo.pay(
+            business + 1,
+            other.user_id,
+            PaymentRequest::Standard(&p, &scope)
+        )
+        .await,
         Err(Failure::ClosedSession)
     ));
     orders.extend([
@@ -330,6 +345,7 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
     for (tenant, order_id) in orders {
         for statement in [
             "DELETE FROM pos_refunds WHERE business_id=? AND order_id=?",
+            "DELETE FROM pos_audit_log WHERE business_id=? AND entity_type='order' AND entity_id=?",
             "DELETE FROM pos_outbox WHERE business_id=? AND subject_type='pos_order' AND subject_id=?",
             "DELETE FROM pos_orders WHERE business_id=? AND id=?",
         ] {

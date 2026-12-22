@@ -137,8 +137,9 @@ pub(super) async fn settle(
     let row=sqlx::query("SELECT status,payment_status,CAST(total AS CHAR) total,session_id,table_id,type,staff_id,location_id,
         COALESCE(NULLIF(location_id,0),branch_id,0) branch FROM pos_orders WHERE business_id=? AND id=? FOR UPDATE")
         .bind(business).bind(id).fetch_optional(&mut *tx).await?.ok_or(Failure::Missing("Order not found"))?;
-    if let PaymentRequest::WithGift(gift) = request {
-        gift.authorize(row.try_get("branch")?)?;
+    let location = row.try_get("branch")?;
+    if matches!(request, PaymentRequest::WithGift(_)) {
+        request.authorize(location)?;
     }
     let cash = if p.cash_tendered.is_empty() && p.change_given.is_empty() {
         None
@@ -182,8 +183,11 @@ pub(super) async fn settle(
     if let Some(c) = &cash {
         c.covers(amounts.drawer)?
     }
-    if amounts.drawer > 0.0 {
-        lock_cash_session(&mut tx, business, session).await?;
+    if amounts.drawer > 0.0 && session.is_some_and(|id| id > 0) {
+        if matches!(request, PaymentRequest::Standard(..)) {
+            request.authorize(location)?;
+        }
+        lock_cash_session(&mut tx, business, session, Some(location)).await?;
     }
     if (matches!(request, PaymentRequest::WithGift(_)) || session.is_some_and(|s| s > 0))
         && has_redemption(&mut tx, business, id)

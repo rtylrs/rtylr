@@ -117,16 +117,31 @@ impl Refund {
 }
 #[derive(Clone, Copy)]
 pub enum PaymentRequest<'a> {
-    Standard(&'a super::cash::Payment),
+    Standard(&'a super::cash::Payment, &'a PosLocationScope),
     WithGift(&'a GiftPayment),
 }
 
 impl<'a> PaymentRequest<'a> {
     pub fn payment(self) -> &'a super::cash::Payment {
         match self {
-            Self::Standard(p) => p,
+            Self::Standard(p, _) => p,
             Self::WithGift(gift) => &gift.payment,
         }
+    }
+
+    pub fn authorize(self, location: i64) -> Result<(), Failure> {
+        let scopes = match self {
+            Self::Standard(_, scope) => std::slice::from_ref(scope),
+            Self::WithGift(gift) => gift.scopes.as_slice(),
+        };
+        for scope in scopes {
+            if let PosLocationScope::Restricted(ids) = scope {
+                if location <= 0 || !ids.contains(&location) {
+                    return Err(Failure::Actor(Refusal::Denied));
+                }
+            }
+        }
+        Ok(())
     }
 }
 
@@ -146,17 +161,6 @@ pub struct GiftPayment {
 }
 
 impl GiftPayment {
-    pub fn authorize(&self, location: i64) -> Result<(), Failure> {
-        for scope in &self.scopes {
-            if let PosLocationScope::Restricted(ids) = scope {
-                if location <= 0 || !ids.contains(&location) {
-                    return Err(Failure::Actor(Refusal::Denied));
-                }
-            }
-        }
-        Ok(())
-    }
-
     pub fn from_request(
         request: voxie_contracts::contracts::pos::orders::payments::v2::types::SettleGiftPaymentRequest,
         recorder: i64,
