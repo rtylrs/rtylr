@@ -34,16 +34,21 @@ fn app(pool: &MySqlPool, changes: Arc<Changes>) -> Router {
 }
 
 async fn pay(app: Router, user: AuthUser, id: i64, key: &str, lines: Value) -> StatusCode {
+    send_gift(app, user, id, key, json!({"tenders":lines}))
+        .await
+        .status()
+}
+
+async fn send_gift(app: Router, user: AuthUser, id: i64, key: &str, body: Value) -> Response {
     app.layer(Extension(user))
         .oneshot(
             Request::post(format!("/pos/orders/payments/v2/orders/{id}/payment"))
                 .header("Idempotency-Key", key)
-                .body(Body::from(json!({"tenders":lines}).to_string()))
+                .body(Body::from(body.to_string()))
                 .unwrap(),
         )
         .await
         .unwrap()
-        .status()
 }
 fn gift(code: &str, cents: i64) -> Value {
     json!({"method":"gift_card","amount_cents":cents.to_string(),"code":code})
@@ -910,5 +915,131 @@ async fn gift_closed_drawer_refusal_requires_unambiguous_nonpayment() -> sqlx::R
         .bind(format!("order:{sale}")).bind(b).bind(b).bind(&code).execute(&pool).await?;
     assert!(!release().await);
     assert_eq!(balance(&pool, b, &code).await?, "20.00");
+    cleanup(&pool, b).await
+}
+
+#[tokio::test]
+#[ignore = "requires migrated MySQL"]
+async fn gift_replay_only_confirms_paid_orders_without_starting_payment() -> sqlx::Result<()> {
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let b = i64::try_from(uuid::Uuid::new_v4().as_u128() >> 66).unwrap() + 1000000;
+    let changes = Arc::new(Changes::default());
+    let api = app(&pool, changes.clone());
+    let session = open_session(&pool, b).await?;
+    for (link, initial, count) in [
+        (None, None, 0),
+        (Some(0), Some(false), 1),
+        (Some(session), None, 2),
+    ] {
+        let sale = order(&pool, b, link, false).await?;
+        let code = card(&pool, b, 25).await?;
+        let key = sale.to_string();
+        let send = |retry: Option<bool>, lines: Value| {
+            let mut body = json!({"tenders":lines});
+            if let Some(flag) = retry {
+                body["replay_only"] = json!(flag);
+            }
+            send_gift(api.clone(), cashier(b, "owner"), sale, &key, body)
+        };
+        let lines = json!([gift(&code, 2000)]);
+        let replay = || send(Some(true), lines.clone());
+        let refusal = replay().await;
+        assert_eq!(refusal.status(), StatusCode::CONFLICT);
+        let body: Value =
+            serde_json::from_slice(&to_bytes(refusal.into_body(), 4096).await.unwrap()).unwrap();
+        assert_ne!(body["message"], "gift_payment_drawer_closed");
+        assert_eq!(balance(&pool, b, &code).await?, "25.00");
+        assert_eq!(changes.0.load(Ordering::SeqCst), count);
+        assert_eq!(send(initial, lines.clone()).await.status(), StatusCode::OK);
+        if link == Some(session) {
+            sqlx::query("UPDATE pos_sessions SET status='closed',closed_at=NOW(),location_id=2 WHERE business_id=? AND id=?")
+                .bind(b).bind(session).execute(&pool).await?;
+            assert_eq!(replay().await.status(), StatusCode::CONFLICT);
+            sqlx::query("UPDATE pos_sessions SET location_id=NULL WHERE business_id=? AND id=?")
+                .bind(b)
+                .bind(session)
+                .execute(&pool)
+                .await?;
+            open_session(&pool, b).await?;
+        }
+        let denied = send_gift(
+            api.clone(),
+            gift_cashier(b, None, Some(1)),
+            sale,
+            &key,
+            json!({"tenders":lines,"replay_only":true}),
+        )
+        .await;
+        assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+        assert_eq!(replay().await.status(), StatusCode::OK);
+        assert_eq!(
+            send(Some(false), lines.clone()).await.status(),
+            StatusCode::OK
+        );
+        assert_eq!(send(None, lines.clone()).await.status(), StatusCode::OK);
+        assert_eq!(
+            send(Some(true), json!([gift(&code, 1000), cash(1000)]))
+                .await
+                .status(),
+            StatusCode::CONFLICT
+        );
+        assert_eq!(balance(&pool, b, &code).await?, "5.00");
+        assert_eq!(changes.0.load(Ordering::SeqCst), count + 1);
+    }
+    cleanup(&pool, b).await
+}
+
+#[tokio::test]
+#[ignore = "requires migrated MySQL"]
+async fn noncash_gift_tenders_require_the_original_drawer_even_on_recovery() -> sqlx::Result<()> {
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let b = i64::try_from(uuid::Uuid::new_v4().as_u128() >> 66).unwrap() + 1000000;
+    let changes = Arc::new(Changes::default());
+    let api = app(&pool, changes.clone());
+    let session = open_session(&pool, b).await?;
+    let sale = order(&pool, b, Some(session), false).await?;
+    let code = card(&pool, b, 25).await?;
+    let missing = order(&pool, b, Some(i64::MAX), false).await?;
+    sqlx::query("UPDATE pos_sessions SET location_id=2 WHERE business_id=? AND id=?")
+        .bind(b)
+        .bind(session)
+        .execute(&pool)
+        .await?;
+    for id in [sale, missing] {
+        for replay in [false, true] {
+            let body = json!({"replay_only":replay,"tenders":[gift(&code,2000)]});
+            assert_eq!(
+                send_gift(api.clone(), cashier(b, "admin"), id, "mismatch", body)
+                    .await
+                    .status(),
+                StatusCode::BAD_REQUEST
+            );
+        }
+    }
+    sqlx::query("UPDATE pos_sessions SET location_id=NULL,status='closed',closed_at=NOW() WHERE business_id=? AND id=?")
+        .bind(b).bind(session).execute(&pool).await?;
+    open_session(&pool, b).await?;
+    for lines in [
+        json!([gift(&code, 2000)]),
+        json!([gift(&code,500),{"method":"card","amount_cents":"1500"}]),
+    ] {
+        for replay in [false, true] {
+            let response = send_gift(
+                api.clone(),
+                cashier(b, "admin"),
+                sale,
+                "old",
+                json!({"replay_only":replay,"tenders":lines}),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::CONFLICT);
+            let body: Value =
+                serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap())
+                    .unwrap();
+            assert_eq!(body["message"], "gift_payment_drawer_closed");
+        }
+    }
+    assert_eq!(balance(&pool, b, &code).await?, "25.00");
+    assert_eq!(changes.0.load(Ordering::SeqCst), 0);
     cleanup(&pool, b).await
 }
