@@ -165,3 +165,22 @@ export function canCloseWithoutOperator(): boolean {
   return !employee && !isActive && !locationId && !terminalId &&
     useUserStore.getState().businessId === resolveTenantBusinessId() && hasCloseAccount() && !hasBusinessMismatch();
 }
+
+export function drawerOwner(): Omit<PinCloseScope, 'sessionId'> | Omit<DeviceCloseScope, 'sessionId'> | null {
+  const operator = currentOperator();
+  if (operator) return operator;
+  const { businessId, userId: accountId } = useUserStore.getState();
+  if (!businessId || !accountId || !canCloseWithoutOperator()) return null;
+  return {
+    kind: 'device', businessId, accountId,
+    userId: null, posUserId: null, locationId: null, terminalId: null,
+  };
+}
+
+export function trustedSessionId(): number | null {
+  const { activeSession, status } = useRegisterSessionStore.getState();
+  const scope = activeSession?.scope;
+  return status === 'open' && scope && activeSession.id === scope.sessionId &&
+    Number.isSafeInteger(scope.sessionId) && scope.sessionId > 0 && sameCloseOperator(scope)
+    ? scope.sessionId : null;
+}
