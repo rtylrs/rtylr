@@ -92,7 +92,8 @@ export function subscribeCloseIdentity(notify?: () => void): () => void {
 }
 
 /** The session owner is the device account. The PIN identifies the operator separately. */
-export interface CloseScope {
+export interface PinCloseScope {
+  kind: 'pin';
   businessId: string;
   accountId: string;
   userId: string;
@@ -102,7 +103,20 @@ export interface CloseScope {
   sessionId: number;
 }
 
-function currentOperator(): Omit<CloseScope, 'sessionId'> | null {
+export interface DeviceCloseScope {
+  kind: 'device';
+  businessId: string;
+  accountId: string;
+  sessionId: number;
+  userId: null;
+  posUserId: null;
+  locationId: null;
+  terminalId: null;
+}
+
+export type CloseScope = PinCloseScope | DeviceCloseScope;
+
+function currentOperator(): Omit<PinCloseScope, 'sessionId'> | null {
   const { employee, isActive } = useEmployeeSessionStore.getState();
   const { userId: accountId, businessId } = useUserStore.getState();
   const { locationId, terminalId, businessId: terminalBusiness } = useTerminalContextStore.getState();
@@ -114,10 +128,10 @@ function currentOperator(): Omit<CloseScope, 'sessionId'> | null {
     terminalBusiness !== businessId || !locationId || !terminalId ||
     locationId !== employee.locationId
   ) return null;
-  return { businessId, accountId, userId: employee.id, posUserId: employee.posUserId, locationId, terminalId };
+  return { kind: 'pin', businessId, accountId, userId: employee.id, posUserId: employee.posUserId, locationId, terminalId };
 }
 
-export function activeCloseScope(): CloseScope | null {
+export function activeCloseScope(): PinCloseScope | null {
   const operator = currentOperator();
   const sessionId = useRegisterSessionStore.getState().activeSession?.id;
   if (!operator || !sessionId || !Number.isSafeInteger(sessionId) || sessionId < 1) return null;
@@ -125,6 +139,12 @@ export function activeCloseScope(): CloseScope | null {
 }
 
 export function sameCloseOperator(scope: CloseScope): boolean {
+  if (scope.kind === 'device') {
+    return canCloseWithoutOperator() && scope.accountId === useUserStore.getState().userId &&
+      scope.businessId === resolveTenantBusinessId() && scope.locationId === null &&
+      scope.terminalId === null && scope.userId === null && scope.posUserId === null;
+  }
+  if (scope.kind !== 'pin') return false;
   const active = currentOperator();
   return active !== null &&
     active.businessId === scope.businessId && active.accountId === scope.accountId &&
@@ -135,11 +155,13 @@ export function sameCloseOperator(scope: CloseScope): boolean {
 export function canRetryClose(scope: CloseScope): boolean {
   const active = useRegisterSessionStore.getState().activeSession;
   // A lost response can leave the original session closed on the server at restart.
-  return (!active || active.id === scope.sessionId) && sameCloseOperator(scope);
+  return Number.isSafeInteger(scope.sessionId) && scope.sessionId > 0 &&
+    (!active || active.id === scope.sessionId) && sameCloseOperator(scope);
 }
 
 export function canCloseWithoutOperator(): boolean {
   const { employee, isActive } = useEmployeeSessionStore.getState();
   const { terminalId, locationId } = useTerminalContextStore.getState();
-  return !employee && !isActive && !locationId && !terminalId && hasCloseAccount() && !hasBusinessMismatch();
+  return !employee && !isActive && !locationId && !terminalId &&
+    useUserStore.getState().businessId === resolveTenantBusinessId() && hasCloseAccount() && !hasBusinessMismatch();
 }
