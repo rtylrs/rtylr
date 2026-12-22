@@ -226,13 +226,11 @@ const CloseSessionForm: React.FC = () => {
     }
   };
 
+  // A connection change can arrive while the count waits for the send turn.
+  const [refreshQueued, setRefreshQueued] = useState(false);
   useEffect(() => {
     const recheck = () => {
-      if (closingRef.current || checking || reading) return;
-      setConfirmUnsent(false);
-      setConfirmZero(false);
-      setReview(false);
-      void readFigures();
+      if (!closingRef.current) setRefreshQueued(true);
     };
     window.addEventListener('focus', recheck);
     window.addEventListener('online', recheck);
@@ -242,7 +240,16 @@ const CloseSessionForm: React.FC = () => {
       window.removeEventListener('online', recheck);
       window.removeEventListener('offline', recheck);
     };
-  }, [checking, reading, readFigures]);
+  }, []);
+
+  useEffect(() => {
+    if (!refreshQueued || busy || checking || reading) return;
+    setRefreshQueued(false);
+    setConfirmUnsent(false);
+    setConfirmZero(false);
+    setReview(false);
+    void readFigures();
+  }, [refreshQueued, busy, checking, reading, readFigures]);
 
   // Something left behind was sent meanwhile, by its button or by the till
   // itself: the figures on the screen no longer hold.
