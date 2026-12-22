@@ -87,7 +87,7 @@ impl Register {
         business: i64,
         branch: i64,
         token: &str,
-    ) -> Result<Actor, Refusal> {
+    ) -> Result<(Actor, SessionLocation), Refusal> {
         if token.trim().is_empty() || token.len() > 4096 {
             return Err(Refusal::Invalid);
         }
@@ -108,7 +108,8 @@ impl Register {
         {
             return Err(Refusal::Denied);
         }
-        legacy_access(&manager, branch, &["pos:cash:approve", CASH_VIEW]).ok_or(Refusal::Denied)?;
-        Ok(actor)
+        let policy = legacy_access(&manager, branch, &["pos:cash:approve", CASH_VIEW])
+            .ok_or(Refusal::Denied)?;
+        Ok((actor, policy))
     }
 }

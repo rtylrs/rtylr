@@ -416,10 +416,11 @@ pub(super) async fn link_legacy(
     device: i64,
     manager: &onion_pos_orders::application::resume::Actor,
     link: &super::domain::LegacyLink,
+    policy: SessionLocation,
 ) -> sqlx::Result<Option<bool>> {
     let mut retries = 0;
     loop {
-        let result = link_once(pool, business, device, manager, link).await;
+        let result = link_once(pool, business, device, manager, link, &policy).await;
         let deadlock = result
             .as_ref()
             .err()
@@ -442,13 +443,15 @@ async fn link_once(
     device: i64,
     manager: &onion_pos_orders::application::resume::Actor,
     link: &super::domain::LegacyLink,
+    policy: &SessionLocation,
 ) -> sqlx::Result<Option<bool>> {
     let mut tx = pool.begin().await?;
     let original = sqlx::query_as::<_, (String, String, String, Option<String>)>(
         "SELECT m.type, CAST(m.amount AS CHAR), m.currency, m.reason
          FROM pos_sessions s JOIN pos_cash_movements m
-           ON m.business_id=s.business_id AND m.session_id=s.id AND m.branch_id=s.location_id
-         WHERE s.business_id=? AND s.id=? AND s.staff_id=? AND s.location_id=?
+           ON m.business_id=s.business_id AND m.session_id=s.id
+         WHERE s.business_id=? AND s.id=? AND s.staff_id=? AND m.branch_id=?
+           AND (s.location_id=m.branch_id OR (? AND s.location_id IS NULL))
            AND (s.terminal_id IS NULL OR s.terminal_id=m.terminal_id)
            AND m.id=? AND m.terminal_id=? AND m.recorded_by_user_id=? AND m.employee_id=?
            AND m.client_entry_id IS NULL AND m.swap_key IS NULL AND m.pos_user_id IS NULL
@@ -458,6 +461,7 @@ async fn link_once(
     .bind(link.session)
     .bind(device)
     .bind(link.branch)
+    .bind(matches!(policy, SessionLocation::Optional))
     .bind(link.movement)
     .bind(link.terminal)
     .bind(device)

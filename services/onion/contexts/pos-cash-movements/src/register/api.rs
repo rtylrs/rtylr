@@ -229,7 +229,7 @@ pub(super) async fn link_legacy(
     }
     let token = std::mem::take(&mut input.operator_token);
     let link = domain::LegacyLink::parse(input).ok_or_else(|| failure(Failure::Invalid))?;
-    let manager = service
+    let (manager, policy) = service
         .cash_manager(&device, business, link.branch, &token)
         .await
         .map_err(|reason| {
@@ -246,20 +246,25 @@ pub(super) async fn link_legacy(
                 _ => denied(),
             }
         })?;
-    let duplicate =
-        infrastructure::link_legacy(&service.ledger.0, business, device.user_id, &manager, &link)
-            .await
-            .map_err(|error| {
-                eprintln!(
-                    "Failed to verify legacy cash link for business {business}: {}",
-                    movement_error_detail(&error)
-                );
-                ApiError::internal("Failed to verify cash posting").into_response()
-            })?
-            .ok_or_else(|| {
-                ApiError::new(StatusCode::CONFLICT, "Cash posting could not be verified")
-                    .into_response()
-            })?;
+    let duplicate = infrastructure::link_legacy(
+        &service.ledger.0,
+        business,
+        device.user_id,
+        &manager,
+        &link,
+        policy,
+    )
+    .await
+    .map_err(|error| {
+        eprintln!(
+            "Failed to verify legacy cash link for business {business}: {}",
+            movement_error_detail(&error)
+        );
+        ApiError::internal("Failed to verify cash posting").into_response()
+    })?
+    .ok_or_else(|| {
+        ApiError::new(StatusCode::CONFLICT, "Cash posting could not be verified").into_response()
+    })?;
     Ok(json_response(
         StatusCode::OK,
         &LinkLegacyCashMovementResponse {
