@@ -236,7 +236,7 @@ const MultiPaymentScreen: React.FC = () => {
         if (!orderId || !order || !loadedFor.current() || order.id !== orderId) throw new DrawerTradeError();
         const saved = await detail(Number(orderId), order);
         const gift = payments.some(payment => payment.method === 'gift_card');
-        if (gift) checkLegacyGift(collapsePayments(orderId, payments).paymentMethod, saved);
+        if (gift) checkLegacyGift(collapsePayments(orderId, payments).paymentMethod, saved, appliedTip);
         const headers = { [BUSINESS_ID_HEADER]: businessId };
         await settle(() => finalizeMultiPayment({
           orderId,
