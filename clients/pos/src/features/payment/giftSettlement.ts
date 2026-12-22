@@ -9,6 +9,7 @@ import {
   readTokenFromCookie,
   readTokenUserId,
 } from '@voxire/api';
+import type { Order } from '@voxire/voxie/pos/orders/v1/types';
 import { GiftCardServiceClient } from '@voxire/voxie/pos/gift_card/v1/client';
 import { GiftPaymentServiceClient } from '@voxire/voxie/pos/orders/payments/v2/client';
 import { validateSettleGiftPaymentRequest } from '@voxire/voxie/pos/orders/payments/v2/types';
@@ -142,6 +143,43 @@ export function captureTicketCart(orderId: string) {
   return () => current(Number(orderId));
 }
 
+export interface GiftDrawer {
+  sessionId: number;
+  orderSessionId: string;
+  expectedProof: string | null;
+}
+
+// A later drawer can acknowledge an existing payment, never post against its predecessor.
+export async function priorGift(
+  orderId: string,
+  scope: GiftScope,
+  sessionId: number,
+  locationId: number | null,
+  required: boolean,
+  load: () => Promise<Order | undefined>,
+) {
+  const storage = intentStorage(orderId, scope.business);
+  const proof = storage.getItem(PROOF);
+  if (!proof) {
+    if (required || proof !== null) throw new GiftOrderUnconfirmed();
+    return;
+  }
+  const order = await load();
+  giftScope(scope);
+  if (!order || order.id !== orderId || storage.getItem(PROOF) !== proof) throw new GiftOrderUnconfirmed();
+  const original = order.sessionId ?? '0';
+  if (original === String(sessionId) || original === '0') return { order, proof };
+  if (
+    !/^[1-9]\d*$/.test(original) || !Number.isSafeInteger(Number(original)) ||
+    order.ownerId !== scope.business || !locationId || order.locationId !== String(locationId)
+  ) throw new GiftOrderUnconfirmed();
+  return {
+    order,
+    proof,
+    replay: { sessionId: Number(original), orderSessionId: original, expectedProof: proof },
+  };
+}
+
 type Line = Pick<PaymentEntry, 'method' | 'amount' | 'reference'>;
 
 // The order is already saved. Keep only a scoped proof of the original
@@ -149,7 +187,7 @@ type Line = Pick<PaymentEntry, 'method' | 'amount' | 'reference'>;
 export async function settleGift(
   orderId: string,
   lines: Line[],
-  checkout?: { scope: GiftScope; items?: readonly CartItem[] },
+  checkout?: { scope: GiftScope; items?: readonly CartItem[]; drawer?: GiftDrawer; replayOnly?: boolean },
   settle: (post: () => Promise<void>) => Promise<void> = post => post(),
 ): Promise<void> {
   const scope = giftScope(checkout?.scope);
@@ -174,28 +212,32 @@ export async function settleGift(
     throw new GiftOrderUnconfirmed();
   }
   const saved = storage.getItem(PROOF);
+  const drawer = checkout?.drawer;
+  if ((drawer && saved !== drawer.expectedProof) || (checkout?.replayOnly && (!drawer || !saved))) {
+    throw new GiftOrderUnconfirmed();
+  }
   const idempotencyKey = saved === null ? crypto.randomUUID() : saved.split(':')[0];
   // Only stable identities belong in the recovery proof. A renewed PIN can
   // resume a payment but cannot take over an in-flight confirmation.
   const items = checkout?.items ?? linkedItems(orderId);
   const currentCart = captureTicketCart(orderId);
   if (items !== linkedItems(orderId)) throw new GiftOrderUnconfirmed();
-  const data = JSON.stringify([storageKey, scope.identity, idempotencyKey, request, items]);
+  const data = JSON.stringify([
+    storageKey, scope.identity, idempotencyKey, request, items, drawer?.sessionId, drawer?.orderSessionId,
+  ]);
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data));
   const proof =
     idempotencyKey +
     ':' +
     Array.from(new Uint8Array(digest), (v) => v.toString(16).padStart(2, '0')).join('');
-  await settle(async () => {
+  if (!idempotencyKey || (saved !== null && saved !== proof)) throw new GiftOrderUnconfirmed();
+  const checkAttempt = () => {
     giftScope(scope);
-    if (!currentCart()) throw new GiftOrderUnconfirmed();
-    if (
-      !idempotencyKey ||
-      (saved !== null && saved !== proof) ||
-      storage.getItem(PROOF) !== saved
-    ) {
-      throw new GiftOrderUnconfirmed();
-    }
+    if (!currentCart() || storage.getItem(PROOF) !== saved) throw new GiftOrderUnconfirmed();
+  };
+  checkAttempt();
+  await settle(async () => {
+    checkAttempt();
     if (saved === null) storage.setItem(PROOF, proof);
     if (storage.getItem(PROOF) !== proof) throw new GiftOrderUnconfirmed();
     const clear = () => {
@@ -203,7 +245,7 @@ export async function settleGift(
     };
     try {
       const reply = await createOneKitClient(GiftPaymentServiceClient, 'pos').settleGiftPayment(
-        request,
+        checkout?.replayOnly ? { ...request, replayOnly: true } : request,
         {
           headers: { 'Idempotency-Key': idempotencyKey, [BUSINESS_ID_HEADER]: scope.business },
         },
