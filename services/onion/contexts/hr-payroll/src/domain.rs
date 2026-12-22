@@ -155,6 +155,8 @@ pub enum PayrollError {
     InvalidDateRange,
     PayrollRunNotApproved,
     FinanceIntegrationUnavailable,
+    PayrollAccountUnavailable,
+    PayrollNothingToPost,
     PeriodAlreadyPaid,
     PeriodConflict,
     RecordNotFound,
@@ -209,6 +211,10 @@ impl std::fmt::Display for PayrollError {
             Self::FinanceIntegrationUnavailable => {
                 formatter.write_str("finance integration is unavailable")
             }
+            Self::PayrollAccountUnavailable => {
+                formatter.write_str("a payroll account is missing or inactive")
+            }
+            Self::PayrollNothingToPost => formatter.write_str("payroll run has no pay to post"),
             Self::PeriodAlreadyPaid => formatter.write_str(
                 "payroll for this period has already been paid and cannot be recalculated",
             ),
