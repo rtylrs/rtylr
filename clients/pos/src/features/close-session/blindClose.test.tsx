@@ -1,3 +1,5 @@
+import { getTenantKey } from '@voxire/api';
+import { currencyKey, draftScopeParts } from './draftCurrencies';
 import { submitInCloseTurn } from '../offline-queue/sendQueues';
 import { adoptDrawer } from '../open-session/registerDiscovery';
 import { activeCloseScope } from './closeIdentity';
@@ -372,7 +374,8 @@ it.each(['PIN', 'denied', 'currency', 'precision', 'pending', 'other tab', 'move
     }
     if (change === 'other tab') {
       await saveCloseDraft(scope, [{ ...draft.counts[0], input: '107' }, ...draft.counts.slice(1)], draft.revision);
-      const key = Object.keys(localStorage).find(k => k.startsWith('pos-unsent-drawer-count:'));
+      const key = getTenantKey('pos-unsent-drawer-count', draftScopeParts(scope));
+      if (!key) throw new Error('Missing draft scope');
       fireEvent(window, new StorageEvent('storage', { key }));
     }
     if (change === 'movement') {
@@ -437,7 +440,7 @@ it('hides visible cash after going offline and never saves server amounts', asyn
   await screen.findByText(/Count saved on this device/);
   expect(screen.queryByText(/Expected|Variance|925|755/)).toBeNull();
   expect(readCloseDraft(scope)?.counts).toEqual([{ currency: 'JPY', minorUnits: 0, input: '734' }]);
-  const metadata = Object.keys(localStorage).find(k => k.startsWith('pos-drawer-count-currencies:'));
+  const metadata = currencyKey(scope);
   if (!metadata) throw new Error('Missing currency list');
   expect(JSON.parse(localStorage.getItem(metadata) ?? 'null')).toEqual([{ currency: 'JPY', minorUnits: 0 }]);
   expect(post).not.toHaveBeenCalled();
@@ -553,8 +556,8 @@ it('retains the failed close for review if the refused draft cannot be restored'
 });
 
 it('keeps a replacement count after an older draft is refused', async () => {
-  await savedOffline();
-  const key = Object.keys(localStorage).find(k => k.startsWith('pos-unsent-drawer-count:'));
+  const scope = await savedOffline();
+  const key = getTenantKey('pos-unsent-drawer-count', draftScopeParts(scope));
   if (!key) throw new Error('Missing draft');
   const newer = JSON.stringify({
     revision: 'another-tab',

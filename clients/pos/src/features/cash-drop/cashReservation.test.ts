@@ -29,6 +29,7 @@ const submit = () => processCashDrawerAction({
   syncMovement: send,
 });
 const switchTenant = () => openTradeDrawer(11, '9', 4, 'new-token', 202);
+const storageKeys = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? '');
 const rowPrefix = 'pos-cash-movement-queue:101:queue:';
 let cashDenied = false;
 
@@ -83,8 +84,8 @@ it.each([403, 422, 200, 503])('recovers only an uncertain first attempt on retur
   if (statusCode === 403 || statusCode === 422) await expect(submit()).rejects.toMatchObject({ statusCode });
   else await submit();
   expect(send).toHaveBeenCalledOnce();
-  expect(Object.keys(localStorage).filter(key => key.startsWith('pos-cash-movement-queue:202:queue:'))).toEqual([]);
-  const outcomes = Object.keys(localStorage).filter(key => key.includes(':outcome:'));
+  expect(storageKeys().filter(key => key.startsWith('pos-cash-movement-queue:202:queue:'))).toEqual([]);
+  const outcomes = storageKeys().filter(key => key.includes(':outcome:'));
   expect(outcomes).toHaveLength(1);
   expect(outcomes[0]).toMatch(/^pos-cash-movement-queue:101:outcome:/);
   expect(localStorage.getItem(outcomes[0])).not.toContain(payload.operator_token);
@@ -124,7 +125,7 @@ it('holds an unposted reservation after failed readback and failed cleanup acros
     del.mockRestore();
   }
   expect(send).not.toHaveBeenCalled();
-  const stale = Object.keys(localStorage).find(key => key.startsWith(rowPrefix));
+  const stale = storageKeys().find(key => key.startsWith(rowPrefix));
   if (!stale) throw new Error('Missing unposted record');
   switchTenant();
   cash.setState({ queue: [] });
@@ -216,7 +217,7 @@ it.each([false, true])('keeps a late denial with the initial business after swit
   const { respond, original } = await pendingPost(before);
   if (!before) switchTenant();
   await respond(403);
-  expect(Object.keys(localStorage).filter(key => key.startsWith('pos-cash-movement-queue:202:'))).toEqual([]);
+  expect(storageKeys().filter(key => key.startsWith('pos-cash-movement-queue:202:'))).toEqual([]);
   openTradeDrawer();
   await cash.persist.rehydrate();
   await drain();

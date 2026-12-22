@@ -184,7 +184,8 @@ it.each(['absent', 'unreadable', 'write failure'])('never sends or recovers an u
   await cash.persist.rehydrate();
   cash.getState().requeueStalled();
   expect(cash.getState().latest()).toEqual([]);
-  expect(Object.keys(localStorage).filter(key => key.startsWith(prefix))).toEqual([]);
+  const stored = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+  expect(stored.filter(key => key?.startsWith(prefix))).toEqual([]);
   expect(drawer.getState().movements).toEqual([]);
 });
 
