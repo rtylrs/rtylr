@@ -6,7 +6,7 @@
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { switchLanguage } from '../../test/i18n';
+import i18n, { switchLanguage } from '../../test/i18n';
 import RefundScreen from './index';
 
 const refundClient = vi.hoisted(() => ({ processRefund: vi.fn() }));
@@ -29,7 +29,8 @@ vi.mock('../../shared/services/reasons/useReasonList', () => ({
   }),
 }));
 
-vi.mock('@voxire/api', () => ({
+vi.mock('@voxire/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/api')>()),
   createOneKitClient: (client: { name?: string }) => {
     if (client.name === 'OrderRefundServiceClient') return refundClient;
     if (client.name === 'OrderServiceClient') return orderClient;
@@ -79,6 +80,20 @@ describe('RefundScreen confirm dialog', () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  it('keeps a refused gift refund out of the drawer and receipts', async () => {
+    refundClient.processRefund.mockRejectedValueOnce(
+      Object.assign(new Error('Request failed with status 409'), {
+        statusCode: 409,
+        body: JSON.stringify({ message: 'Gift card payments cannot be refunded' }),
+      }),
+    );
+    fireEvent.click(await openConfirmDialog());
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith(i18n.t('refund.failed')));
+    expect(recordCashRefund).not.toHaveBeenCalled();
+    expect(toastMock.success).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('sends one refund when confirm is double-clicked', async () => {
