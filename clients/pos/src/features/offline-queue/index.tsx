@@ -9,7 +9,7 @@ import ConfirmModal from '../../shared/components/ConfirmModal';
 import { canSendClose } from '../../shared/stores/sessionCloseQueueStore';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
-import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { canSendTwice, useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { activeCloseScope, closeIdentity, ownsCashEntry, trustedSessionId } from '../close-session/closeIdentity';
 import { readSessionCount } from '../close-session/sessionCount';
@@ -19,9 +19,10 @@ import { useOfflineQueue } from './useOfflineQueue';
 import { formatCurrency, formatDate } from '../../shared/utils/format';
 import { builtInReasonKey } from '../../shared/services/reasons/reasonChoice';
 import FailedCashEntries from './FailedCashEntries';
+import LegacyCashReviewPanel from './LegacyCashReviewPanel';
 import NotStoredMark from './NotStoredMark';
 import { oldestFirst } from './queueOrder';
-import { countUnanswered, countWaiting } from './sessionQueue';
+import { countUnanswered, countWaiting, unresolvedLegacyCash } from './sessionQueue';
 import { useQueuedCashText } from './useQueuedCashText';
 
 type QueueStatus = 'pending' | 'syncing' | 'failed';
@@ -106,9 +107,10 @@ const OfflineQueueScreen: React.FC = () => {
     return key ? t(key) : reason;
   };
 
-  const operator = useQueueCashAccess(origin, online, cashMovementQueue.length > 0);
-  const visible = operator ? cashMovementQueue.filter(entry => ownsCashEntry(operator, entry)) : [];
-  const hidden = cashMovementQueue.length - visible.length;
+  const held = cashMovementQueue.filter(entry => !canSendTwice(entry));
+  const operator = useQueueCashAccess(origin, online, cashMovementQueue.length > held.length);
+  const visible = operator ? cashMovementQueue.filter(entry => canSendTwice(entry) && ownsCashEntry(operator, entry)) : [];
+  const hidden = cashMovementQueue.length - held.length - visible.length;
   const unchangedQueues = () => {
     if (origin !== closeIdentity()) return false;
     const latest = useCashMovementQueueStore.getState().latest();
@@ -171,10 +173,17 @@ const OfflineQueueScreen: React.FC = () => {
     }
   };
 
+  const heldForClose = (id: string) => {
+    const session = sessionCloseQueue.find(row => row.id === id)?.payload.sessionId;
+    return !!session && unresolvedLegacyCash(session) > 0;
+  };
+
   const retryClose = async (id: string, anyway = false) => {
     const result = await retrySessionClose(id, anyway);
     if (result.sent) {
       toast.success(t('offlineQueue.entrySynced'));
+    } else if (heldForClose(id)) {
+      toast.error(t('offlineQueue.held.hold'));
     } else if (result.left > 0) {
       setClosingWithout({ id, left: result.left });
     } else {
@@ -209,6 +218,7 @@ const OfflineQueueScreen: React.FC = () => {
             {t('offlineQueue.hiddenCash', { total: hidden })}
           </p>
         )}
+        <LegacyCashReviewPanel key={origin} entries={held} online={online} />
         <FailedCashEntries entries={failedEntries} />
         {totalQueued === 0 ? (
           <EmptyState
@@ -255,6 +265,7 @@ const OfflineQueueScreen: React.FC = () => {
             ))}
             {oldestFirst(sessionCloseQueue).map((q) => {
               const waiting = q.payload.sessionId ? countWaiting(q.payload.sessionId) : 0;
+              const heldCash = q.payload.sessionId ? unresolvedLegacyCash(q.payload.sessionId) : 0;
               const unanswered = q.payload.sessionId ? countUnanswered(q.payload.sessionId) : 0;
               return (
                 <li
@@ -271,12 +282,13 @@ const OfflineQueueScreen: React.FC = () => {
                       })}
                     </div>
                     <NotStoredMark id={q.id} />
-                    {waiting > 0 && (
+                    {heldCash > 0 && <p className="text-xs text-pos-text mt-1">{t('offlineQueue.held.hold')}</p>}
+                    {waiting > heldCash && (
                       <p className="text-xs text-pos-text mt-1">
-                        {t('offlineQueue.closeWaits', { count: waiting })}
+                        {t('offlineQueue.closeWaits', { count: waiting - heldCash })}
                       </p>
                     )}
-                    {unanswered > 0 && (
+                    {unanswered > 0 && !heldCash && (
                       <p className="text-xs text-pos-text mt-1">
                         {t('offlineQueue.closeNeedsYou', { count: unanswered })}
                       </p>
@@ -344,7 +356,7 @@ const OfflineQueueScreen: React.FC = () => {
       </div>
 
       <ConfirmModal
-        open={closingWithout !== null}
+        open={closingWithout !== null && !heldForClose(closingWithout.id)}
         title={t('closeSession.unsentTitle', { count: closingWithout?.left ?? 0 })}
         message={t('closeSession.unsentMessage')}
         confirmText={t('closeSession.closeAnyway')}
