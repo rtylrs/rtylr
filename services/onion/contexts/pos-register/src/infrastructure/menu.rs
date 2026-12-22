@@ -49,55 +49,69 @@ impl Catalog {
         tx.commit().await
     }
     pub async fn menu(&self, b: i64) -> sqlx::Result<Vec<MenuItem>> {
-        // The stock view cannot take the business filter, so it would total every tenant's stock.
+        // Stock is totalled on its own so the products do not wait for it. The stock view cannot take
+        // the business filter, so it would total every tenant's stock.
         let products=sqlx::query("SELECT p.id,p.owner_id,p.category_id,COALESCE(c.name,'Other') category,p.name,p.sku,p.barcode,p.description,
             CAST(COALESCE(p.sale_price,0) AS DOUBLE) price,CAST(COALESCE(p.cost_price,0) AS DOUBLE) cost,CAST(COALESCE(p.tax_rate,0) AS DOUBLE) tax,
-            CAST(COALESCE(t.total_quantity,p.stock_quantity,0) AS DOUBLE) stock,p.track_inventory,p.allow_backorder,p.is_active,
+            CAST(COALESCE(p.stock_quantity,0) AS DOUBLE) stock,p.track_inventory,p.allow_backorder,p.is_active,
             DATE_FORMAT(p.created_at,'%Y-%m-%dT%H:%i:%sZ') created,DATE_FORMAT(p.updated_at,'%Y-%m-%dT%H:%i:%sZ') updated
             FROM erp_products p LEFT JOIN erp_categories c ON c.business_id=p.business_id AND c.id=p.category_id
-            LEFT JOIN (SELECT owner_id,product_id,SUM(on_hand) total_quantity FROM stock_levels WHERE business_id=? GROUP BY owner_id,product_id) t ON t.product_id=p.id
-            WHERE p.business_id=? AND p.is_active=TRUE AND p.is_supply=FALSE ORDER BY c.name,p.name,p.id").bind(b).bind(b).fetch_all(&self.0);
+            WHERE p.business_id=? AND p.is_active=TRUE AND p.is_supply=FALSE ORDER BY c.name,p.name,p.id").bind(b).fetch_all(&self.0);
+        let stock=sqlx::query_as::<_,(i64,f64)>("SELECT product_id,CAST(SUM(on_hand) AS DOUBLE) FROM stock_levels WHERE business_id=? GROUP BY owner_id,product_id ORDER BY owner_id")
+            .bind(b).fetch_all(&self.0);
         let images=sqlx::query_as::<_,(i64,String)>("SELECT product_id,url FROM erp_product_images WHERE business_id=? ORDER BY product_id,is_primary DESC,position,id")
             .bind(b).fetch_all(&self.0);
-        let (rows, images) = tokio::try_join!(products, images)?;
+        let (rows, stock, images) = tokio::try_join!(products, stock, images)?;
         let mut covers = HashMap::with_capacity(images.len());
         for (product, url) in images {
             covers.entry(product).or_insert(url);
         }
-        rows.into_iter()
-            .map(|r| {
-                let text = |key: &str| {
-                    r.try_get::<Option<String>, _>(key)
-                        .map(Option::unwrap_or_default)
-                };
-                let id: i64 = r.try_get("id")?;
-                Ok(MenuItem {
-                    id,
-                    product_id: Some(id),
-                    owner_id: r.try_get("owner_id")?,
-                    category_id: r
-                        .try_get::<Option<i64>, _>("category_id")?
+        let mut totals = HashMap::<i64, Vec<f64>>::with_capacity(stock.len());
+        for (product, total) in stock {
+            totals.entry(product).or_default().push(total);
+        }
+        let mut items = Vec::with_capacity(rows.len());
+        for r in rows {
+            let text = |key: &str| {
+                r.try_get::<Option<String>, _>(key)
+                    .map(Option::unwrap_or_default)
+            };
+            let id: i64 = r.try_get("id")?;
+            let item = MenuItem {
+                id,
+                product_id: Some(id),
+                owner_id: r.try_get("owner_id")?,
+                category_id: r
+                    .try_get::<Option<i64>, _>("category_id")?
+                    .unwrap_or_default(),
+                name: text("name")?,
+                category: text("category")?,
+                sku: text("sku")?,
+                barcode: text("barcode")?,
+                description: text("description")?,
+                image_url: covers.get(&id).cloned().unwrap_or_default(),
+                created_at: text("created")?,
+                updated_at: text("updated")?,
+                sale_price: r.try_get("price")?,
+                unit_cost: Some(r.try_get("cost")?),
+                tax_rate: r.try_get("tax")?,
+                stock: r.try_get("stock")?,
+                track_inventory: Some(
+                    r.try_get::<Option<bool>, _>("track_inventory")?
                         .unwrap_or_default(),
-                    name: text("name")?,
-                    category: text("category")?,
-                    sku: text("sku")?,
-                    barcode: text("barcode")?,
-                    description: text("description")?,
-                    image_url: covers.get(&id).cloned().unwrap_or_default(),
-                    created_at: text("created")?,
-                    updated_at: text("updated")?,
-                    sale_price: r.try_get("price")?,
-                    unit_cost: Some(r.try_get("cost")?),
-                    tax_rate: r.try_get("tax")?,
-                    stock: r.try_get("stock")?,
-                    track_inventory: Some(
-                        r.try_get::<Option<bool>, _>("track_inventory")?
-                            .unwrap_or_default(),
-                    ),
-                    allow_backorder: Some(r.try_get("allow_backorder")?),
-                    is_active: r.try_get("is_active")?,
-                })
-            })
-            .collect()
+                ),
+                allow_backorder: Some(r.try_get("allow_backorder")?),
+                is_active: r.try_get("is_active")?,
+            };
+            // A product stocked under several owners is listed once for each.
+            match totals.get(&id) {
+                Some(totals) => items.extend(totals.iter().map(|&stock| MenuItem {
+                    stock,
+                    ..item.clone()
+                })),
+                None => items.push(item),
+            }
+        }
+        Ok(items)
     }
 }
