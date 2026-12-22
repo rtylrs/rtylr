@@ -667,3 +667,248 @@ async fn gift_refunds_never_pay_out_or_restock_on_any_route() -> sqlx::Result<()
     assert_eq!(changes.0.load(Ordering::SeqCst), 1);
     cleanup(&pool, b).await
 }
+
+async fn payment_response(api: &Router, user: AuthUser, sale: i64, code: Option<&str>) -> Response {
+    let (version, body, key) = match code {
+        Some(code) => (
+            "v2",
+            json!({"tenders":[cash(1000),gift(code,1000)]}),
+            sale.to_string(),
+        ),
+        None => (
+            "v1",
+            json!({"payment_method":"card","amount_paid":20,"cash_amount":5}),
+            uuid::Uuid::new_v4().to_string(),
+        ),
+    };
+    api.clone()
+        .layer(Extension(user))
+        .oneshot(
+            Request::post(format!(
+                "/pos/orders/payments/{version}/orders/{sale}/payment"
+            ))
+            .header("Idempotency-Key", key)
+            .body(Body::from(body.to_string()))
+            .unwrap(),
+        )
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires migrated MySQL"]
+async fn cash_payment_requires_the_order_location_and_its_drawer() -> sqlx::Result<()> {
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let b = i64::try_from(uuid::Uuid::new_v4().as_u128() >> 66).unwrap() + 1000000;
+    let changes = Arc::new(Changes::default());
+    let api = app(&pool, changes.clone());
+    let session = open_session(&pool, b).await?;
+    let foreign = open_session(&pool, b + 1).await?;
+    let card = card(&pool, b, 100).await?;
+    for code in [None, Some(card.as_str())] {
+        let sale = order(&pool, b, Some(session), false).await?;
+        let send = |user| payment_response(&api, user, sale, code);
+        let scoped = gift_cashier(b, Some(1), Some(1));
+        let mut revoked = scoped.clone();
+        revoked.effective_access.as_mut().unwrap().apps[0]
+            .permission_scopes
+            .remove("pos:orders:create");
+        let mut wrong_business = scoped.clone();
+        wrong_business
+            .effective_access
+            .as_mut()
+            .unwrap()
+            .business_id = b + 1;
+        let (one, two) = (Some(1), Some(2));
+        let denied = StatusCode::FORBIDDEN;
+        let invalid = StatusCode::BAD_REQUEST;
+        for (location, branch, drawer, register, user, expected) in [
+            (one, two, two, session, scoped.clone(), invalid),
+            (one, None, None, session, cashier(b, "owner"), invalid),
+            (None, None, one, session, cashier(b, "admin"), invalid),
+            (None, None, None, session, scoped.clone(), denied),
+            (two, one, two, session, scoped.clone(), denied),
+            (one, None, one, session, revoked, denied),
+            (one, None, one, session, wrong_business, denied),
+            (one, None, one, session, cashier(b, "unprivileged"), denied),
+            (one, None, one, foreign, cashier(b, "owner"), invalid),
+            (one, None, one, -1, cashier(b, "admin"), invalid),
+            (Some(0), one, one, session, scoped, StatusCode::OK),
+        ] {
+            sqlx::query("UPDATE pos_orders SET location_id=?,branch_id=?,session_id=? WHERE business_id=? AND id=?")
+                .bind(location).bind(branch).bind(register).bind(b).bind(sale).execute(&pool).await?;
+            sqlx::query("UPDATE pos_sessions SET location_id=? WHERE business_id=? AND id=?")
+                .bind(drawer)
+                .bind(b)
+                .bind(session)
+                .execute(&pool)
+                .await?;
+            assert_eq!(
+                send(user).await.status(),
+                expected,
+                "gift={} order={location:?} branch={branch:?} session={drawer:?}",
+                code.is_some()
+            );
+            if expected != StatusCode::OK {
+                assert_eq!(balance(&pool, b, &card).await?, "100.00");
+                let unpaid:i64=sqlx::query_scalar("SELECT COUNT(*) FROM pos_orders o WHERE business_id=? AND id=? AND payment_status='unpaid'
+                    AND NOT EXISTS (SELECT 1 FROM pos_outbox f WHERE f.business_id=o.business_id AND f.subject_id=o.id)
+                    AND NOT EXISTS (SELECT 1 FROM pos_order_payments p WHERE p.order_id=o.id)")
+                    .bind(b).bind(sale).fetch_one(&pool).await?;
+                assert_eq!(unpaid, 1);
+            }
+        }
+    }
+    assert_eq!(balance(&pool, b, &card).await?, "90.00");
+    assert_eq!(changes.0.load(Ordering::SeqCst), 2);
+    cleanup(&pool, b + 1).await?;
+    cleanup(&pool, b).await
+}
+
+#[tokio::test]
+#[ignore = "requires migrated MySQL"]
+async fn gift_replay_repairs_only_the_original_closed_session_sales() -> sqlx::Result<()> {
+    let pool = sqlx::mysql::MySqlPoolOptions::new()
+        .after_connect(|conn, _| {
+            Box::pin(async move {
+                sqlx::query("SET SESSION innodb_lock_wait_timeout=1")
+                    .execute(conn)
+                    .await?;
+                Ok(())
+            })
+        })
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await?;
+    let b = i64::try_from(uuid::Uuid::new_v4().as_u128() >> 66).unwrap() + 1000000;
+    let changes = Arc::new(Changes::default());
+    let api = app(&pool, changes.clone());
+    let session = open_session(&pool, b).await?;
+    let sale = order(&pool, b, Some(session), false).await?;
+    let card = card(&pool, b, 20).await?;
+    let send = |user| payment_response(&api, user, sale, Some(&card));
+    let user = cashier(b, "admin");
+    // A shared lock permits the debit but blocks the sales refresh after commit.
+    let mut blocker = pool.begin().await?;
+    sqlx::query("SELECT id FROM pos_sessions WHERE business_id=? AND id=? FOR SHARE")
+        .bind(b)
+        .bind(session)
+        .fetch_one(&mut *blocker)
+        .await?;
+    for _ in 0..2 {
+        assert_eq!(
+            send(user.clone()).await.status(),
+            StatusCode::INTERNAL_SERVER_ERROR
+        );
+        assert_eq!(balance(&pool, b, &card).await?, "10.00");
+    }
+    blocker.rollback().await?;
+    sqlx::query(
+        "UPDATE pos_sessions SET status='closed',closed_at=NOW() WHERE business_id=? AND id=?",
+    )
+    .bind(b)
+    .bind(session)
+    .execute(&pool)
+    .await?;
+    let totals = || {
+        sqlx::query_as::<_,(String,String,i32)>("SELECT CAST(total_sales AS CHAR),CAST(total_cash_sales AS CHAR),total_orders FROM pos_sessions WHERE business_id=? AND id=?")
+        .bind(b).bind(session).fetch_one(&pool)
+    };
+    assert_eq!(
+        send(gift_cashier(b, Some(1), None)).await.status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(totals().await?, ("0.00".into(), "0.00".into(), 0));
+    assert_eq!(send(user.clone()).await.status(), StatusCode::OK);
+    assert_eq!(totals().await?, ("20.00".into(), "10.00".into(), 1));
+    sqlx::query("UPDATE pos_sessions SET location_id=1 WHERE business_id=? AND id=?")
+        .bind(b)
+        .bind(session)
+        .execute(&pool)
+        .await?;
+    assert_eq!(send(user.clone()).await.status(), StatusCode::CONFLICT);
+    let replacement = open_session(&pool, b).await?;
+    sqlx::query("UPDATE pos_orders SET session_id=? WHERE business_id=? AND id=?")
+        .bind(replacement)
+        .bind(b)
+        .bind(sale)
+        .execute(&pool)
+        .await?;
+    assert_eq!(send(user).await.status(), StatusCode::CONFLICT);
+    assert_eq!(balance(&pool, b, &card).await?, "10.00");
+    assert_eq!(changes.0.load(Ordering::SeqCst), 1);
+    cleanup(&pool, b).await
+}
+
+#[tokio::test]
+#[ignore = "requires migrated MySQL"]
+async fn gift_closed_drawer_refusal_requires_unambiguous_nonpayment() -> sqlx::Result<()> {
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let b = i64::try_from(uuid::Uuid::new_v4().as_u128() >> 66).unwrap() + 1000000;
+    let api = app(&pool, Arc::default());
+    let session = open_session(&pool, b).await?;
+    let sale = order(&pool, b, Some(session), false).await?;
+    let code = card(&pool, b, 20).await?;
+    let release = || async {
+        let response = payment_response(&api, cashier(b, "owner"), sale, Some(&code)).await;
+        let status = response.status();
+        let body: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
+        status == StatusCode::CONFLICT && body["message"] == "gift_payment_drawer_closed"
+    };
+    for (status, closed, location, definitive) in [
+        (None, true, None, false),
+        (Some("closed"), false, None, false),
+        (Some("closed"), true, Some(1), false),
+        (Some("closed"), true, None, true),
+    ] {
+        sqlx::query("UPDATE pos_sessions SET status=?,closed_at=IF(?,NOW(),NULL),location_id=? WHERE business_id=? AND id=?")
+            .bind(status).bind(closed).bind(location).bind(b).bind(session).execute(&pool).await?;
+        assert_eq!(release().await, definitive);
+    }
+    for field in [
+        "payment_status=NULL",
+        "payment_status='partial'",
+        "payment_status='paid'",
+        "payment_status='unpaid',paid_at=NOW()",
+        "paid_at=NULL,amount_paid=NULL",
+        "amount_paid=2",
+        "amount_paid=0,cash_amount=1",
+        "cash_amount=NULL,total=25",
+    ] {
+        sqlx::query(&format!(
+            "UPDATE pos_orders SET {field} WHERE business_id=? AND id=?"
+        ))
+        .bind(b)
+        .bind(sale)
+        .execute(&pool)
+        .await?;
+        assert!(!release().await, "{field}");
+    }
+    sqlx::query("UPDATE pos_orders SET total=20 WHERE business_id=? AND id=?")
+        .bind(b)
+        .bind(sale)
+        .execute(&pool)
+        .await?;
+    sqlx::query("INSERT INTO pos_audit_log (business_id,branch_id,employee_id,action,entity_type,entity_id,reason,note)
+        VALUES (?,0,?,'gift_card.settled','order',?,'','')")
+        .bind(b).bind(b).bind(sale).execute(&pool).await?;
+    assert!(!release().await);
+    sqlx::query(
+        "DELETE FROM pos_audit_log WHERE business_id=? AND entity_type='order' AND entity_id=?",
+    )
+    .bind(b)
+    .bind(sale)
+    .execute(&pool)
+    .await?;
+    sqlx::query("INSERT INTO pos_order_payments (order_id,method,amount) SELECT id,'card',1 FROM pos_orders WHERE business_id=? AND id=?")
+        .bind(b).bind(sale).execute(&pool).await?;
+    assert!(!release().await);
+    sqlx::query("DELETE p FROM pos_order_payments p JOIN pos_orders o ON o.id=p.order_id WHERE o.business_id=? AND o.id=?")
+        .bind(b).bind(sale).execute(&pool).await?;
+    assert!(release().await);
+    sqlx::query("INSERT INTO pos_gift_card_transactions (gift_card_id,owner_id,business_id,type,order_ref,amount,balance_after,created_by) SELECT id,owner_id,business_id,'redeem',?,1,19,? FROM pos_gift_cards WHERE business_id=? AND code=?")
+        .bind(format!("order:{sale}")).bind(b).bind(b).bind(&code).execute(&pool).await?;
+    assert!(!release().await);
+    assert_eq!(balance(&pool, b, &code).await?, "20.00");
+    cleanup(&pool, b).await
+}
