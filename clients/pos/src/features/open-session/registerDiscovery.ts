@@ -1,3 +1,4 @@
+import { canUseOffline, forgetDrawer, readableCurrency, rememberDrawer } from './drawerAccess';
 import { getActiveLocationScope } from '../../shared/services/storage/posTenantStorage';
 import { getHydratedBusinessId } from '../../shared/services/storage/tenantHydration';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
@@ -12,6 +13,7 @@ import {
 } from '../close-session/closeIdentity';
 import {
   CloseIdentityError,
+  hasUnresolvedClose,
   lostDrawerConnection,
   readCurrentSession,
 } from '../close-session/closeSessionWorkflow';
@@ -31,35 +33,56 @@ export function beginRegisterRequest() {
 }
 
 function sameDrawer(scope: CloseScope | undefined, next: CloseScope) {
-  return scope?.sessionId === next.sessionId && scope.businessId === next.businessId &&
-    scope.accountId === next.accountId && scope.locationId === next.locationId;
+  return (
+    scope?.sessionId === next.sessionId &&
+    scope.businessId === next.businessId &&
+    scope.accountId === next.accountId &&
+    scope.locationId === next.locationId
+  );
 }
 
 /** Only an acknowledged open supplies a new float. Discovery supplies identity alone. */
-export function adoptDrawer(scope: CloseScope, newFloat?: number) {
+export function adoptDrawer(scope: CloseScope, newFloat?: number, offline = false) {
   if (!sameCloseOperator(scope)) throw new CloseIdentityError();
   const id = scope.sessionId;
   const drawer = useCashDrawerStore.getState();
   const active = useRegisterSessionStore.getState().activeSession;
-  const legacy = !drawer.scope && scope.locationId !== null &&
-    getHydratedBusinessId() === scope.businessId && getActiveLocationScope() === scope.locationId;
-  const saved = newFloat == null && drawer.sessionId === id && (legacy || sameDrawer(drawer.scope, scope));
-  const known = active?.id === id && (sameDrawer(active.scope, scope) ||
-    (!active.scope && saved && legacy)) ? active : null;
+  const legacy =
+    !drawer.scope &&
+    scope.locationId !== null &&
+    getHydratedBusinessId() === scope.businessId &&
+    getActiveLocationScope() === scope.locationId;
+  const saved =
+    newFloat == null && drawer.sessionId === id && (legacy || sameDrawer(drawer.scope, scope));
+  const known =
+    active?.id === id && (sameDrawer(active.scope, scope) || (!active.scope && saved && legacy))
+      ? active
+      : null;
   const openingFloat = newFloat ?? (saved ? drawer.openingFloat : null) ?? known?.openingFloat ?? null;
-  const openedAt = newFloat != null ? new Date().toISOString()
-    : (saved ? drawer.openedAt : undefined) ?? known?.openedAt;
+  const openedAt =
+    newFloat != null
+      ? new Date().toISOString()
+      : ((saved ? drawer.openedAt : undefined) ?? known?.openedAt);
   const sameOperator = saved && drawer.scope && sameCloseOperator(drawer.scope);
-  if (!sameOperator) useTillCurrencyStore.setState({ drawerCurrency: null });
+  const outstanding = hasUnresolvedClose(id);
+  if (outstanding) forgetDrawer(scope);
+  else if (!offline) rememberDrawer(scope);
+  const drawerCurrency = sameOperator ? readableCurrency(scope) : null;
+  useTillCurrencyStore.setState({ drawerCurrency });
   useCashDrawerStore.setState({
-    sessionId: id, scope, openingFloat, openedAt, opened: true,
+    sessionId: id,
+    scope,
+    openingFloat,
+    openedAt,
+    opened: !outstanding,
     movements: saved ? drawer.movements : [],
-    cashReadable: Boolean(sameOperator && drawer.cashReadable),
+    cashReadable: Boolean(drawerCurrency && drawer.cashReadable),
   });
   useRegisterSessionStore.getState().setActiveSession({ id, scope, openingFloat, openedAt });
 }
 
 function blockDrawer() {
+  forgetDrawer(useCashDrawerStore.getState().scope);
   useCashDrawerStore.setState({ opened: false, cashReadable: false });
   useRegisterSessionStore.setState({ status: 'unknown', activeSession: null });
 }
@@ -76,6 +99,7 @@ export async function discoverRegister(mounted: () => boolean) {
     if (!drawerOwner()) {
       blockDrawer();
     } else if (!session) {
+      forgetDrawer(useCashDrawerStore.getState().scope);
       useCashDrawerStore.getState().closeDrawer();
       useRegisterSessionStore.getState().setStatus('none');
     } else if (session.locationId === owner.locationId) {
@@ -87,10 +111,17 @@ export async function discoverRegister(mounted: () => boolean) {
     if (!current() || !mounted()) return;
     const { sessionId, scope, opened } = useCashDrawerStore.getState();
     const active = useRegisterSessionStore.getState().activeSession;
-    if (lostDrawerConnection(error) && opened && scope && scope.sessionId === sessionId &&
-        Number.isSafeInteger(sessionId) && scope.sessionId > 0 && sameCloseOperator(scope) &&
-        (!active || active.id === sessionId)) {
-      adoptDrawer(scope);
+    if (
+      lostDrawerConnection(error) &&
+      opened &&
+      scope &&
+      scope.sessionId === sessionId &&
+      Number.isSafeInteger(sessionId) &&
+      scope.sessionId > 0 &&
+      canUseOffline(scope) &&
+      (!active || active.id === sessionId)
+    ) {
+      adoptDrawer(scope, undefined, true);
     } else {
       blockDrawer();
     }
