@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { getTenantKey, resolveTenantBusinessId } from '@voxire/api';
+import { createTenantStateStorage, resolveTenantBusinessId } from '@voxire/api';
 import { shareAcrossTabs, type SharedLists } from '../services/storage/acrossTabs';
 import { posBusinessStorage } from '../services/storage/posTenantStorage';
 import { useTerminalContextStore } from './terminalContextStore';
@@ -246,14 +246,24 @@ export const useCashMovementQueueStore = create<
   )
 );
 
-export function cashReservationKeys(claim: QueuedCashMovement) {
-  if (claim.businessId !== resolveTenantBusinessId() || !claim.staged) return null;
-  const row = getTenantKey(STORED_AS, ['queue', claim.id]);
-  const outcome = getTenantKey(STORED_AS, ['outcome', claim.id]);
-  return row && outcome ? { row, outcome } : null;
+export function cashReservationStorage(claim: QueuedCashMovement) {
+  const businessId = claim.businessId;
+  if (!businessId || businessId !== resolveTenantBusinessId() || !claim.staged) return null;
+  const storage = (list: 'queue' | 'outcome') => createTenantStateStorage({
+    expectedBusinessId: businessId,
+    getScopeParts: () => [list, claim.id],
+    onUnavailable: (): never => { throw new Error('Unavailable cash reservation storage'); },
+  });
+  const row = storage('queue');
+  const outcome = storage('outcome');
+  return {
+    readRow: () => row.getItem(STORED_AS),
+    readOutcome: () => outcome.getItem(STORED_AS),
+    writeOutcome: (text: string) => outcome.setItem(STORED_AS, text),
+    removeOutcome: () => outcome.removeItem(STORED_AS),
+  };
 }
 
 export function storedCashReservation(claim: QueuedCashMovement): boolean {
-  const key = cashReservationKeys(claim)?.row;
-  return !!key && window.localStorage.getItem(key) === JSON.stringify(claim);
+  return cashReservationStorage(claim)?.readRow() === JSON.stringify(claim);
 }

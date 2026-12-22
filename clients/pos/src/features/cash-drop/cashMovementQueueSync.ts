@@ -10,7 +10,7 @@ import type {
 } from '@voxire/voxie/pos/cash/v1/types';
 import {
   canSendTwice,
-  cashReservationKeys,
+  cashReservationStorage,
   storedCashReservation,
   useCashMovementQueueStore,
   type CashMovementPayload,
@@ -235,14 +235,14 @@ async function reviewInterruptedPost(entry: QueuedCashMovement, send: SyncMoveme
   const { payload, action } = entry;
   const origin = closeIdentity();
   const scope = activeCloseScope();
-  const keys = cashReservationKeys(entry);
+  const storage = cashReservationStorage(entry);
   const key = action === 'swap' ? payload.swap?.swap_key : payload.client_entry_id;
-  if (!scope || !keys || entry.status !== 'failed' || !ownsCashEntry(scope, entry) ||
+  if (!scope || !storage || entry.status !== 'failed' || !ownsCashEntry(scope, entry) ||
       entry.staged?.accountId !== scope.accountId || entry.staged.posUserId !== scope.posUserId ||
       typeof key !== 'string' || key.trim().length < 8 || !payload.operator_token ||
       payload.terminal_id !== scope.terminalId) return false;
   const current = () => ownsSendTurn() && origin === closeIdentity() && trustedSessionId() === scope.sessionId &&
-    localStorage.getItem(keys.outcome) === null && storedCashReservation(entry) &&
+    storage.readOutcome() === null && storedCashReservation(entry) &&
     useCashMovementQueueStore.getState().latest().some(row => JSON.stringify(row) === JSON.stringify(entry));
   try {
     if (!current()) return false;

@@ -61,22 +61,30 @@ export function submitCashMovement(
       throw new DrawerTradeError();
     }
 
-    const observe = observeLateCashResult(claim);
+    let answered = false;
     let request: Promise<void> | undefined;
     let queued = false;
     try {
-      request = syncMovement(action, payload, scope.businessId);
+      request = syncMovement(action, payload, scope.businessId).finally(() => { answered = true; });
       await withinLimit(request);
     } catch (error) {
       if (!isRetryableTransportError(error)) {
         await finish(false);
         throw error;
       }
+      if (request && !answered) {
+        observeLateCashResult(claim, request);
+        try {
+          if (ownsSendTurn() && storedCashReservation(claim)) store.finishReservation(claim, 'failed');
+        } catch {
+          // Recovery puts the original staged row on hold when storage becomes readable.
+          console.warn('Could not verify the timed out cash reservation');
+        }
+        return true;
+      }
       queued = true;
     }
-    // An interrupted send stays bound to its original row for idempotent recovery.
     const settled = await finish(queued);
-    if (queued && request) observe(request);
     if (settled) {
       try {
         assertCurrent();
