@@ -1,5 +1,8 @@
 import { getTenantKey, readTenantItem, removeTenantItem, writeTenantItem } from '@voxire/api';
-import { getActiveLocationScope, withPersistenceSuppressed } from '../../shared/services/storage/posTenantStorage';
+import {
+  getActiveLocationScope,
+  withPersistenceSuppressed,
+} from '../../shared/services/storage/posTenantStorage';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import {
   useRegisterSessionStore,
@@ -86,7 +89,10 @@ export function observeDrawerAccess(event: StorageEvent) {
       if (!canUseOffline(scope)) invalidateDrawer(closeIdentity(), active);
     }
     if (event.key === null || event.key === getTenantKey(CASH, [scope.accountId])) {
-      if (!readableCurrency(scope)) useCashDrawerStore.setState({ cashReadable: false });
+      if (!readableCurrency(scope)) {
+        useCashDrawerStore.setState({ cashReadable: false });
+        useRegisterSessionStore.setState((state) => ({ cashRevision: state.cashRevision + 1 }));
+      }
     }
   });
 }

@@ -27,8 +27,16 @@ export function beginRegisterRequest() {
   const owner = drawerOwner();
   const before = useRegisterSessionStore.getState();
   const stop = subscribeCloseIdentity();
-  const current = () =>
-    request === latest && origin === closeIdentity() && before === useRegisterSessionStore.getState();
+  const current = () => {
+    const now = useRegisterSessionStore.getState();
+    return (
+      request === latest &&
+      origin === closeIdentity() &&
+      before.activeSession === now.activeSession &&
+      before.status === now.status &&
+      before.submittingOrigin === now.submittingOrigin
+    );
+  };
   return { owner, current, stop };
 }
 
