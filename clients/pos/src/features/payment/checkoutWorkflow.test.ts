@@ -1,4 +1,5 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { clearTestBusinessToken, setTestBusinessToken } from "../../test/tokenHelper";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import {
   buildCashTender,
   buildCheckoutOrder,
@@ -29,7 +30,10 @@ const items: CartItem[] = [
 
 const basePayload = buildCreateOrderPayload({ items, method: "cash" });
 
+afterEach(clearTestBusinessToken);
+
 beforeEach(() => {
+  setTestBusinessToken(88);
   useOfflineQueueStore.setState({ queue: [], online: true });
 });
 
