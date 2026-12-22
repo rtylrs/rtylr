@@ -72,13 +72,60 @@ async fn register_gift_settlement_blocks_another_debit() -> sqlx::Result<()> {
     }
     assert_eq!(redeem(&service, "cashier", 6).await, StatusCode::OK);
     assert_eq!(redeem(&service, "owner", 7).await, StatusCode::OK);
-    let state: (String, i64) = sqlx::query_as(
+    assert_eq!(card_state(&pool).await?, ("18.00".into(), 2));
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn cash_settlement_refuses_a_drawer_predebit_before_changing_the_card() -> sqlx::Result<()> {
+    let pool = crate::infrastructure::gift_test_pool().await?;
+    sqlx::raw_sql(
+        "INSERT INTO pos_gift_cards(id,owner_id,business_id,code,initial_amount,current_balance,is_active)
+         VALUES (1,71,71,'LOCAL',20,20,TRUE);
+         INSERT INTO pos_orders(id,owner_id,business_id,order_number,status,payment_status,total,session_id) VALUES
+         (5,71,71,'A','pending','unpaid',50,10),(6,71,71,'B','paid','paid',50,10),
+         (7,71,71,'C','pending','unpaid',50,NULL),(8,71,71,'D','pending','unpaid',50,0),
+         (9,72,72,'E','paid','paid',50,10);",
+    ).execute(&pool).await?;
+    let service = Arc::new(GiftCardsService::new(
+        Arc::new(SqlxGiftCardRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    ));
+    assert_eq!(redeem(&service, "member", 5).await, StatusCode::FORBIDDEN);
+    for role in ["cashier", "owner", "admin"] {
+        assert_eq!(
+            redeem(&service, role, 5).await,
+            StatusCode::BAD_REQUEST,
+            "{role}"
+        );
+    }
+    assert_eq!(redeem(&service, "owner", 9).await, StatusCode::BAD_REQUEST);
+    assert_eq!(card_state(&pool).await?, ("20.00".into(), 0));
+    for id in [6, 7, 8] {
+        assert_eq!(
+            redeem(&service, "cashier", id).await,
+            StatusCode::OK,
+            "order {id}"
+        );
+    }
+    assert_eq!(
+        service
+            .get_by_code(71, "LOCAL")
+            .await
+            .unwrap()
+            .current_balance,
+        17.
+    );
+    Ok(())
+}
+
+async fn card_state(pool: &sqlx::MySqlPool) -> sqlx::Result<(String, i64)> {
+    sqlx::query_as(
         "SELECT CAST(current_balance AS CHAR),
             (SELECT COUNT(*) FROM pos_gift_card_transactions WHERE business_id=71 AND gift_card_id=1)
          FROM pos_gift_cards WHERE business_id=71 AND id=1",
     )
-    .fetch_one(&pool)
-    .await?;
-    assert_eq!(state, ("18.00".into(), 2));
-    Ok(())
+    .fetch_one(pool)
+    .await
 }
