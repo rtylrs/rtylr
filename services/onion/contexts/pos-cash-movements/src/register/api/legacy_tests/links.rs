@@ -417,3 +417,75 @@ async fn race(admin: MySqlPool, schema: String) -> sqlx::Result<()> {
     assert_eq!(links, 2);
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn keyed_links_recheck_manager_access_before_acknowledging_a_duplicate() -> sqlx::Result<()> {
+    use onion_platform::idempotency::{
+        idempotency_middleware, IdempotencyState, IDEMPOTENCY_MAX_LEN,
+    };
+    use tower::ServiceExt;
+
+    let pool = fixtures().await?;
+    let service = service(&pool, member(APPROVE, "2", Some("2")));
+    let payload = request(&service).to_string();
+    let device = member("pos:orders:view", "2", None);
+    let app =
+        router(Arc::into_inner(service).unwrap()).layer(axum::middleware::from_fn_with_state(
+            Arc::new(IdempotencyState::new(None)),
+            idempotency_middleware,
+        ));
+    let send_keyed = |key: &str| {
+        app.clone().oneshot(
+            axum::http::Request::post("/pos/cash/v1/legacy-links")
+                .extension(device.clone())
+                .header("X-Business-Id", "1")
+                .header("Content-Type", "application/json")
+                .header("Idempotency-Key", key)
+                .body(axum::body::Body::from(payload.clone()))
+                .unwrap(),
+        )
+    };
+    let long = "x".repeat(IDEMPOTENCY_MAX_LEN + 1);
+    assert_eq!(
+        send_keyed(&long).await.unwrap().status(),
+        StatusCode::BAD_REQUEST
+    );
+    let movements = || {
+        sqlx::query_as::<_, (i64, i64, i64, String, String, String)>(
+            "SELECT business_id,id,session_id,CAST(amount AS CHAR),currency,reason
+             FROM pos_cash_movements WHERE business_id IN (1,2) ORDER BY id LIMIT 5",
+        )
+        .fetch_all(&pool)
+    };
+    let original = movements().await?;
+    assert_eq!(original.len(), 4);
+    for (active, duplicate) in [(true, false), (false, false), (true, true)] {
+        sqlx::query("UPDATE pos_users SET is_active=? WHERE business_id=1 AND id=19")
+            .bind(active)
+            .execute(&pool)
+            .await?;
+        let response = send_keyed("legacy-cash-retry").await.unwrap();
+        if active {
+            assert_eq!(response.status(), StatusCode::OK);
+            let bytes = axum::body::to_bytes(response.into_body(), 4096)
+                .await
+                .unwrap();
+            let linked: LinkLegacyCashMovementResponse = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(linked.movement_id, 31);
+            assert_eq!(linked.queue_id, "cm_a");
+            assert_eq!(linked.duplicate, duplicate);
+        } else {
+            assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        }
+        let counts: (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT COUNT(*) FROM pos_outbox WHERE business_id=1),
+                    (SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1)",
+        )
+        .fetch_one(&pool)
+        .await?;
+        assert_eq!(counts, (0, 2));
+        assert_eq!(movements().await?, original);
+    }
+    Ok(())
+}
