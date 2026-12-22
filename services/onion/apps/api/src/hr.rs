@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -8,7 +7,6 @@ use onion_hr_time_off::domain::{
 };
 use onion_notifications::application::Inbox;
 use onion_notifications::domain::{Event, Resolution};
-use onion_platform::auth::AuthUser;
 use onion_platform::authorization::APP_HR;
 
 use super::IdentityService;
@@ -29,32 +27,16 @@ impl TimeOffNotices {
         business: i64,
         permission: &str,
         user_ids: &[i64],
-    ) -> Vec<i64> {
-        let mut seen = HashSet::new();
-        let mut out = Vec::new();
-        for &user_id in user_ids {
-            if user_id <= 0 || !seen.insert(user_id) {
-                continue;
-            }
-            let Ok(access) = self.identity.effective_access(business, user_id).await else {
-                continue;
-            };
-            let user = AuthUser {
-                user_id,
-                business_id: business,
-                effective_access: Some(access),
-                ..Default::default()
-            };
-            let allowed = if permission.is_empty() {
-                user.has_app_access(APP_HR)
-            } else {
-                user.has_app_permission(APP_HR, permission)
-            };
-            if allowed {
-                out.push(user_id);
-            }
-        }
-        out
+    ) -> Result<Vec<i64>, String> {
+        self.identity
+            .allowed_users(business, user_ids, |user| {
+                if permission.is_empty() {
+                    user.has_app_access(APP_HR)
+                } else {
+                    user.has_app_permission(APP_HR, permission)
+                }
+            })
+            .await
     }
 }
 
@@ -72,7 +54,7 @@ impl TimeOffNotifier for TimeOffNotices {
         }
         let recipients = self
             .keep_with_permission(notice.business_id, "", &notice.recipients)
-            .await;
+            .await?;
         if recipients.is_empty() {
             return Ok(());
         }
@@ -128,8 +110,7 @@ impl TimeOffNotifier for TimeOffNotices {
             .audience(business_id)
             .await
             .map_err(|error| error.to_string())?;
-        Ok(self
-            .keep_with_permission(business_id, APPROVE_PERMISSION, &audience)
-            .await)
+        self.keep_with_permission(business_id, APPROVE_PERMISSION, &audience)
+            .await
     }
 }

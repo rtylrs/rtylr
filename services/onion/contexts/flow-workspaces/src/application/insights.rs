@@ -23,31 +23,14 @@ impl Workspaces {
             }
             *minutes.entry(member.user_id).or_insert(0) += member.minutes;
         }
-        let mut after = 0i64;
-        loop {
-            let task_ids = self
-                .store
-                .list_insight_task_ids(business, workspace, project_ids, after, 500)
-                .await
-                .map_err(|e| e.to_string())?;
-            if task_ids.is_empty() {
-                break;
-            }
-            let rows = self
-                .store
-                .workday_minutes(business, &task_ids)
-                .await
-                .map_err(|e| e.to_string())?;
-            for (user, value) in rows {
-                if user > 0 {
-                    *minutes.entry(user).or_insert(0) += value;
-                }
-            }
-            if let Some(last) = task_ids.last() {
-                after = *last;
-            }
-            if task_ids.len() < 500 {
-                break;
+        for (user, value) in self
+            .store
+            .workday_minutes(business, workspace, project_ids)
+            .await
+            .map_err(|e| e.to_string())?
+        {
+            if user > 0 {
+                *minutes.entry(user).or_insert(0) += value;
             }
         }
         let mut users = minutes.keys().copied().collect::<Vec<_>>();
@@ -61,12 +44,15 @@ impl Workspaces {
             }
         });
         users.truncate(10);
+        let mut people = self
+            .store
+            .contacts(business, users.iter().copied())
+            .await
+            .map_err(|e| e.to_string())?;
         let mut members = Vec::with_capacity(users.len());
         for user in users {
-            let name = self
-                .identity
-                .member_contact(business, user)
-                .await?
+            let name = people
+                .remove(&user)
                 .map(|(name, _)| name)
                 .filter(|name| !name.is_empty())
                 .unwrap_or_else(|| format!("User {user}"));

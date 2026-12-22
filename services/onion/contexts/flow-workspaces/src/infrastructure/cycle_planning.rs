@@ -494,22 +494,8 @@ impl Store {
             .await?;
         match item.kind {
             DecisionKind::Cancel => {
-                let after_id: Option<i64> = sqlx::query_scalar(
-                    "SELECT status_id FROM flow_tasks WHERE id = ? AND business_id = ?",
-                )
-                .bind(item.task_id)
-                .bind(c.business)
-                .fetch_one(&mut *tx)
-                .await?;
-                let after_legacy: String = sqlx::query_scalar(
-                    "SELECT COALESCE(status,'todo') FROM flow_tasks WHERE id = ? AND business_id = ?",
-                )
-                .bind(item.task_id)
-                .bind(c.business)
-                .fetch_one(&mut *tx)
-                .await?;
-                let after_name: String = sqlx::query_scalar(
-                    "SELECT COALESCE(fs.name,'') FROM flow_tasks t LEFT JOIN flow_statuses fs ON fs.id=t.status_id AND fs.project_id=t.project_id WHERE t.id = ? AND t.business_id = ?",
+                let (after_id, after_legacy, after_name) = sqlx::query_as::<_, (Option<i64>, String, String)>(
+                    "SELECT t.status_id,COALESCE(t.status,'todo'),COALESCE(fs.name,'') FROM flow_tasks t LEFT JOIN flow_statuses fs ON fs.id=t.status_id AND fs.project_id=t.project_id WHERE t.id = ? AND t.business_id = ?",
                 )
                 .bind(item.task_id)
                 .bind(c.business)

@@ -20,7 +20,7 @@ impl Catalog {
             return Ok(Vec::new());
         }
         let rows=sqlx::query("SELECT id,entry_type,CAST(quantity_change AS DOUBLE) quantity,reference_id,reference_type,note,employee_id,CAST(created_at AS DATETIME) created_at FROM stock_ledger
-            WHERE business_id=? AND location_id=? AND product_id=? AND channel='pos' ORDER BY created_at DESC,id DESC LIMIT 100")
+            WHERE business_id=? AND location_id=? AND product_id=? AND channel='pos' ORDER BY stock_ledger.created_at DESC, stock_ledger.id DESC LIMIT 100")
             .bind(b).bind(location).bind(product).fetch_all(&mut *conn).await?;
         rows.into_iter()
             .map(|r| {

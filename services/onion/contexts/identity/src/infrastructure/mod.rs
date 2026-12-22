@@ -23,6 +23,7 @@ pub struct UserAuthRow {
 pub use crate::domain::UserAccessState;
 
 mod auth;
+mod batch;
 mod oauth;
 
 #[derive(Clone)]

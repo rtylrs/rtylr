@@ -8,8 +8,17 @@ pub struct Resolution<'a> {
     pub user: Option<i64>,
     pub event: Option<&'a str>,
 }
+/// Several subjects of one kind to resolve, each for everyone or for one user.
+/// `event` limits the ones given for a single user.
+pub struct Resolutions<'a> {
+    pub business: i64,
+    pub app: &'a str,
+    pub subject_type: &'a str,
+    pub subjects: &'a [(i64, Option<i64>)],
+    pub event: &'a str,
+}
 pub mod email;
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Event {
     pub business: i64,
     pub app: String,

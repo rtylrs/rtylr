@@ -17,7 +17,14 @@ pub async fn report(
     let mut daily = HashMap::<String, SalesActivityDay>::new();
     let mut reps = HashMap::<i64, (RepActivity, i64)>::new();
     let calls=sqlx::query_as::<_,(String,i64,i64,i64)>("SELECT DATE_FORMAT(DATE_ADD(occurred_at,INTERVAL CAST(? AS SIGNED) MINUTE),'%Y-%m-%d') local_day,created_by,COUNT(*),COUNT(IF(outcome IN ('connected','callback','meeting_booked','not_interested'),1,NULL)) FROM crm_touchpoints WHERE business_id=? AND type='call' AND occurred_at>=? AND (? IS NULL OR created_by=?) GROUP BY local_day,created_by")
-        .bind(offset.num_minutes()).bind(b).bind(since).bind(rep).bind(rep).fetch_all(pool).await?;
+        .bind(offset.num_minutes()).bind(b).bind(since).bind(rep).bind(rep).fetch_all(pool);
+    let leads=sqlx::query_as::<_,(String,i64)>("SELECT DATE_FORMAT(DATE_ADD(created_at,INTERVAL CAST(? AS SIGNED) MINUTE),'%Y-%m-%d') local_day,COUNT(*) FROM crm_leads WHERE business_id=? AND created_at>=? AND (? IS NULL OR COALESCE(assigned_to,0)=?) GROUP BY local_day")
+        .bind(offset.num_minutes()).bind(b).bind(since).bind(rep).bind(rep).fetch_all(pool);
+    let qualified=sqlx::query_as::<_,(i64,i64)>("SELECT CAST(COALESCE(assigned_to,0) AS SIGNED) rep_id,COUNT(*) FROM crm_leads WHERE business_id=? AND converted_at>=? AND (? IS NULL OR COALESCE(assigned_to,0)=?) GROUP BY rep_id")
+        .bind(b).bind(since).bind(rep).bind(rep).fetch_all(pool);
+    let deals=sqlx::query_as::<_,(String,i64,i64,i64,i64)>("SELECT DATE_FORMAT(DATE_ADD(closed_at,INTERVAL CAST(? AS SIGNED) MINUTE),'%Y-%m-%d') local_day,CAST(COALESCE(assigned_to,0) AS SIGNED) rep_id,COUNT(IF(status='won',1,NULL)),COUNT(IF(status='lost',1,NULL)),CAST(SUM(IF(status='won',value*IF(billing='monthly',12,1)*100,0)) AS SIGNED) FROM crm_deals WHERE business_id=? AND status IN ('won','lost') AND closed_at>=? AND (? IS NULL OR COALESCE(assigned_to,0)=?) GROUP BY local_day,rep_id")
+        .bind(offset.num_minutes()).bind(b).bind(since).bind(rep).bind(rep).fetch_all(pool);
+    let (calls, leads, qualified, deals) = tokio::try_join!(calls, leads, qualified, deals)?;
     for (date, user, n, reached) in calls {
         let day = daily.entry(date).or_default();
         day.calls += n;
@@ -26,18 +33,12 @@ pub async fn report(
         share.calls += n;
         share.reached += reached;
     }
-    let leads=sqlx::query_as::<_,(String,i64)>("SELECT DATE_FORMAT(DATE_ADD(created_at,INTERVAL CAST(? AS SIGNED) MINUTE),'%Y-%m-%d') local_day,COUNT(*) FROM crm_leads WHERE business_id=? AND created_at>=? AND (? IS NULL OR COALESCE(assigned_to,0)=?) GROUP BY local_day")
-        .bind(offset.num_minutes()).bind(b).bind(since).bind(rep).bind(rep).fetch_all(pool).await?;
     for (date, n) in leads {
         daily.entry(date).or_default().leads_added = n;
     }
-    let qualified=sqlx::query_as::<_,(i64,i64)>("SELECT CAST(COALESCE(assigned_to,0) AS SIGNED) rep_id,COUNT(*) FROM crm_leads WHERE business_id=? AND converted_at>=? AND (? IS NULL OR COALESCE(assigned_to,0)=?) GROUP BY rep_id")
-        .bind(b).bind(since).bind(rep).bind(rep).fetch_all(pool).await?;
     for (user, n) in qualified {
         reps.entry(user).or_default().0.leads_qualified = n;
     }
-    let deals=sqlx::query_as::<_,(String,i64,i64,i64,i64)>("SELECT DATE_FORMAT(DATE_ADD(closed_at,INTERVAL CAST(? AS SIGNED) MINUTE),'%Y-%m-%d') local_day,CAST(COALESCE(assigned_to,0) AS SIGNED) rep_id,COUNT(IF(status='won',1,NULL)),COUNT(IF(status='lost',1,NULL)),CAST(SUM(IF(status='won',value*IF(billing='monthly',12,1)*100,0)) AS SIGNED) FROM crm_deals WHERE business_id=? AND status IN ('won','lost') AND closed_at>=? AND (? IS NULL OR COALESCE(assigned_to,0)=?) GROUP BY local_day,rep_id")
-        .bind(offset.num_minutes()).bind(b).bind(since).bind(rep).bind(rep).fetch_all(pool).await?;
     for (date, user, won, lost, value) in deals {
         daily.entry(date).or_default().deals_won += won;
         let (share, amount) = reps.entry(user).or_default();

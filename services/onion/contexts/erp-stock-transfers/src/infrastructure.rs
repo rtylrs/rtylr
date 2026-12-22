@@ -1,9 +1,9 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use async_trait::async_trait;
 use chrono::NaiveDateTime;
 use sqlx::mysql::{MySqlConnection, MySqlPool, MySqlRow};
-use sqlx::Row;
+use sqlx::{MySql, QueryBuilder, Row};
 
 use crate::application::StockTransferRepository;
 use crate::domain::{
@@ -268,7 +268,7 @@ impl StockTransferRepository for SqlxStockTransferRepository {
     ) -> Result<(Vec<StockTransfer>, bool), String> {
         let query = format!(
             "SELECT {TRANSFER_COLUMNS} FROM erp_stock_transfers \
-             WHERE business_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
+             WHERE business_id = ? ORDER BY erp_stock_transfers.created_at DESC, erp_stock_transfers.id DESC LIMIT ? OFFSET ?"
         );
         let rows = sqlx::query(&query)
             .bind(business_id)
@@ -353,14 +353,16 @@ impl StockTransferRepository for SqlxStockTransferRepository {
         .await
         .map_err(|error| error.to_string())?;
         let transfer_id = result.last_insert_id() as i64;
-        for item in &input.items {
-            sqlx::query(
-                "INSERT INTO erp_stock_transfer_items (transfer_id, product_id, quantity) \
-                 VALUES (?, ?, ?)",
+        for batch in input.items.chunks(500) {
+            QueryBuilder::<MySql>::new(
+                "INSERT INTO erp_stock_transfer_items (transfer_id, product_id, quantity) ",
             )
-            .bind(transfer_id)
-            .bind(item.product_id)
-            .bind(format_qty(item.quantity))
+            .push_values(batch, |mut row, item| {
+                row.push_bind(transfer_id)
+                    .push_bind(item.product_id)
+                    .push_bind(format_qty(item.quantity));
+            })
+            .build()
             .execute(&mut *tx)
             .await
             .map_err(|error| error.to_string())?;
@@ -425,16 +427,28 @@ async fn validate_transfer_references(
     for warehouse_id in [input.from_warehouse_id, input.to_warehouse_id] {
         require_warehouse_reference(conn, business_id, warehouse_id).await?;
     }
-    for item in &input.items {
-        let row = sqlx::query(
-            "SELECT CAST(id AS SIGNED) FROM erp_products WHERE business_id = ? AND id = ?",
-        )
-        .bind(business_id)
-        .bind(item.product_id)
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(|error| error.to_string())?;
-        if row.is_none() {
+    let ids = input
+        .items
+        .iter()
+        .map(|item| item.product_id)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
+    for batch in ids.chunks(500) {
+        let mut query =
+            QueryBuilder::<MySql>::new("SELECT COUNT(*) FROM erp_products WHERE business_id = ");
+        query.push_bind(business_id).push(" AND id IN (");
+        let mut list = query.separated(",");
+        for id in batch {
+            list.push_bind(*id);
+        }
+        let found: i64 = query
+            .push(")")
+            .build_query_scalar()
+            .fetch_one(&mut *conn)
+            .await
+            .map_err(|error| error.to_string())?;
+        if found != batch.len() as i64 {
             return Err(STOCK_TRANSFER_REFERENCE_NOT_FOUND.to_string());
         }
     }

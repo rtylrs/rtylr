@@ -61,14 +61,19 @@ impl Store {
         }
         let order = if low { "stock_quantity" } else { "name" };
         let sql=format!("SELECT id,name,sku,unit,CAST(stock_quantity AS DOUBLE),CAST(low_stock_threshold AS DOUBLE),CAST(reorder_quantity AS DOUBLE),CAST(cost_price AS DOUBLE),CAST(sale_price AS DOUBLE),CAST({VALUE} AS DOUBLE),CAST(low_stock_threshold IS NOT NULL AND stock_quantity<=low_stock_threshold AS SIGNED) {filter} ORDER BY {order},id LIMIT ? OFFSET ?");
-        let mut items = Vec::new();
-        for row in sqlx::query(&sql)
-            .bind(b)
-            .bind(limit)
-            .bind(offset)
-            .fetch_all(&self.0)
-            .await?
-        {
+        let totals = format!("SELECT COUNT(*),CAST(COALESCE(SUM({VALUE}),0) AS DOUBLE) {filter}");
+        let (rows, (total, value)) = tokio::try_join!(
+            sqlx::query(&sql)
+                .bind(b)
+                .bind(limit)
+                .bind(offset)
+                .fetch_all(&self.0),
+            sqlx::query_as::<_, (i64, f64)>(&totals)
+                .bind(b)
+                .fetch_one(&self.0),
+        )?;
+        let mut items = Vec::with_capacity(rows.len());
+        for row in rows {
             items.push(InventoryReportItem {
                 product_id: row.try_get(0)?,
                 product_name: row.try_get(1)?,
@@ -83,12 +88,6 @@ impl Store {
                 is_low_stock: row.try_get::<i64, _>(10)? != 0,
             });
         }
-        let (total, value) = sqlx::query_as::<_, (i64, f64)>(&format!(
-            "SELECT COUNT(*),CAST(COALESCE(SUM({VALUE}),0) AS DOUBLE) {filter}"
-        ))
-        .bind(b)
-        .fetch_one(&self.0)
-        .await?;
         Ok((items, total, value))
     }
     pub async fn valuation(
@@ -97,17 +96,20 @@ impl Store {
         limit: i64,
         offset: i64,
     ) -> sqlx::Result<(Vec<ValuationItem>, i64, f64)> {
-        let sql=format!("SELECT category_name,warehouse_name,total_items,CAST(total_value AS DOUBLE) FROM ({GROUPS}) v ORDER BY v.total_value DESC,category_name,warehouse_name LIMIT ? OFFSET ?");
-        let items = sqlx::query_as::<_, (String, String, i64, f64)>(&sql)
+        let sql=format!("SELECT category_name,warehouse_name,total_items,CAST(total_value AS DOUBLE),COUNT(*) OVER(),CAST(SUM(total_value) OVER() AS DOUBLE) FROM ({GROUPS}) v ORDER BY v.total_value DESC,category_name,warehouse_name LIMIT ? OFFSET ?");
+        let rows = sqlx::query_as::<_, (String, String, i64, f64, i64, f64)>(&sql)
             .bind(b)
             .bind(b)
             .bind(limit)
             .bind(offset)
             .fetch_all(&self.0)
-            .await?
+            .await?;
+        // A page past the end has no row to carry the totals.
+        let totals = rows.first().map(|row| (row.4, row.5));
+        let items = rows
             .into_iter()
             .map(
-                |(category_name, warehouse_name, total_items, total_value)| ValuationItem {
+                |(category_name, warehouse_name, total_items, total_value, ..)| ValuationItem {
                     category_name,
                     warehouse_name,
                     total_items,
@@ -116,6 +118,9 @@ impl Store {
                 },
             )
             .collect();
+        if let Some((total, value)) = totals {
+            return Ok((items, total, value));
+        }
         let (total, value) = sqlx::query_as::<_, (i64, f64)>(&format!(
             "SELECT COUNT(*),CAST(COALESCE(SUM(total_value),0) AS DOUBLE) FROM ({GROUPS}) v"
         ))

@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use chrono::NaiveDateTime;
 use onion_platform::backplane::Backplane;
 use onion_platform::json::encode_go_json;
-use sqlx::{MySqlConnection, MySqlPool, Row};
+use sqlx::{MySql, MySqlConnection, MySqlPool, QueryBuilder, Row};
 use voxie_contracts::contracts::pos::menu_item::v1::types::MenuItem;
 
 use crate::application::{
@@ -16,6 +16,9 @@ use crate::domain::{
     CustomerStampProgress, MenuCurrency, MenuError, MenuEventInput, MenuPreset, MenuProfile,
     MenuReview, MenuTranslation, StampCard, TableAction,
 };
+
+/// Rows written by one statement, well under MySQL's 65,535 values.
+const INSERT_BATCH: usize = 500;
 
 impl From<sqlx::Error> for MenuError {
     fn from(error: sqlx::Error) -> Self {
@@ -233,39 +236,44 @@ struct RawBranchItem {
     prep_minutes: Option<i16>,
 }
 
-async fn insert_branch_item(
+async fn insert_branch_items(
     conn: &mut MySqlConnection,
     business_id: i64,
-    item: &RawBranchItem,
+    items: &[RawBranchItem],
 ) -> Result<(), MenuError> {
-    sqlx::query(
-        "INSERT INTO hub_menu_branch_items (\
-            business_id, location_id, menu_item_id, is_visible, price_override, display_order, \
-            featured_badge, dietary_tags, allergens, calories, media_urls, upsell_item_ids, prep_minutes\
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
-         ON DUPLICATE KEY UPDATE \
-            is_visible = VALUES(is_visible), price_override = VALUES(price_override), \
-            display_order = VALUES(display_order), featured_badge = VALUES(featured_badge), \
-            dietary_tags = VALUES(dietary_tags), allergens = VALUES(allergens), \
-            calories = VALUES(calories), media_urls = VALUES(media_urls), \
-            upsell_item_ids = VALUES(upsell_item_ids), prep_minutes = VALUES(prep_minutes), \
-            updated_at = CURRENT_TIMESTAMP",
-    )
-    .bind(business_id)
-    .bind(item.location_id)
-    .bind(item.menu_item_id)
-    .bind(item.is_visible)
-    .bind(item.price_override.as_deref())
-    .bind(item.display_order)
-    .bind(item.featured_badge.as_deref())
-    .bind(item.dietary_tags.as_deref())
-    .bind(item.allergens.as_deref())
-    .bind(item.calories)
-    .bind(item.media_urls.as_deref())
-    .bind(item.upsell_item_ids.as_deref())
-    .bind(item.prep_minutes)
-    .execute(&mut *conn)
-    .await?;
+    for items in items.chunks(INSERT_BATCH) {
+        let mut query = QueryBuilder::<MySql>::new(
+            "INSERT INTO hub_menu_branch_items (\
+                business_id, location_id, menu_item_id, is_visible, price_override, display_order, \
+                featured_badge, dietary_tags, allergens, calories, media_urls, upsell_item_ids, prep_minutes\
+             ) ",
+        );
+        query.push_values(items, |mut row, item| {
+            row.push_bind(business_id)
+                .push_bind(item.location_id)
+                .push_bind(item.menu_item_id)
+                .push_bind(item.is_visible)
+                .push_bind(item.price_override.as_deref())
+                .push_bind(item.display_order)
+                .push_bind(item.featured_badge.as_deref())
+                .push_bind(item.dietary_tags.as_deref())
+                .push_bind(item.allergens.as_deref())
+                .push_bind(item.calories)
+                .push_bind(item.media_urls.as_deref())
+                .push_bind(item.upsell_item_ids.as_deref())
+                .push_bind(item.prep_minutes);
+        });
+        query.push(
+            " ON DUPLICATE KEY UPDATE \
+                is_visible = VALUES(is_visible), price_override = VALUES(price_override), \
+                display_order = VALUES(display_order), featured_badge = VALUES(featured_badge), \
+                dietary_tags = VALUES(dietary_tags), allergens = VALUES(allergens), \
+                calories = VALUES(calories), media_urls = VALUES(media_urls), \
+                upsell_item_ids = VALUES(upsell_item_ids), prep_minutes = VALUES(prep_minutes), \
+                updated_at = CURRENT_TIMESTAMP",
+        );
+        query.build().execute(&mut *conn).await?;
+    }
     Ok(())
 }
 
@@ -309,35 +317,37 @@ async fn insert_currency(
     Ok(())
 }
 
-async fn insert_translation(
+async fn insert_translations(
     conn: &mut MySqlConnection,
-    business_id: i64,
-    location_id: i64,
-    entity_type: &str,
-    entity_id: &str,
-    locale: &str,
-    field: &str,
-    value: &str,
-    source: &str,
+    translations: &[MenuTranslation],
 ) -> Result<(), MenuError> {
-    let source = if source == "ai" { "ai" } else { "manual" };
-    sqlx::query(
-        "INSERT INTO hub_menu_translations (\
-            business_id, location_id, entity_type, entity_id, locale, field, value, source\
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?) \
-         ON DUPLICATE KEY UPDATE \
-            value = VALUES(value), source = VALUES(source), updated_at = CURRENT_TIMESTAMP",
-    )
-    .bind(business_id)
-    .bind(location_id)
-    .bind(entity_type)
-    .bind(entity_id)
-    .bind(locale)
-    .bind(field)
-    .bind(value)
-    .bind(source)
-    .execute(&mut *conn)
-    .await?;
+    for translations in translations.chunks(INSERT_BATCH) {
+        let mut query = QueryBuilder::<MySql>::new(
+            "INSERT INTO hub_menu_translations (\
+                business_id, location_id, entity_type, entity_id, locale, field, value, source\
+             ) ",
+        );
+        query.push_values(translations, |mut row, translation| {
+            let source = if translation.source == "ai" {
+                "ai"
+            } else {
+                "manual"
+            };
+            row.push_bind(translation.business_id)
+                .push_bind(translation.location_id)
+                .push_bind(&translation.entity_type)
+                .push_bind(&translation.entity_id)
+                .push_bind(&translation.locale)
+                .push_bind(&translation.field)
+                .push_bind(&translation.value)
+                .push_bind(source);
+        });
+        query.push(
+            " ON DUPLICATE KEY UPDATE \
+                value = VALUES(value), source = VALUES(source), updated_at = CURRENT_TIMESTAMP",
+        );
+        query.build().execute(&mut *conn).await?;
+    }
     Ok(())
 }
 
@@ -620,9 +630,10 @@ impl MenuRepository for SqlMenuRepository {
             .bind(target_location_id)
             .execute(&mut *tx)
             .await?;
+        let mut items = Vec::with_capacity(source_items.len());
         for row in source_items {
             let featured_badge: Option<String> = row.try_get("featured_badge")?;
-            let item = RawBranchItem {
+            items.push(RawBranchItem {
                 location_id: target_location_id,
                 menu_item_id: row.try_get("menu_item_id")?,
                 is_visible: row.try_get("is_visible")?,
@@ -635,9 +646,9 @@ impl MenuRepository for SqlMenuRepository {
                 media_urls: row.try_get("media_urls")?,
                 upsell_item_ids: row.try_get("upsell_item_ids")?,
                 prep_minutes: row.try_get::<Option<i16>, _>("prep_minutes")?,
-            };
-            insert_branch_item(&mut *tx, business_id, &item).await?;
+            });
         }
+        insert_branch_items(&mut tx, business_id, &items).await?;
 
         let source_currencies = sqlx::query(
             "SELECT code, symbol, CAST(exchange_rate AS CHAR) AS exchange_rate, \
@@ -688,26 +699,23 @@ impl MenuRepository for SqlMenuRepository {
             .bind(target_location_id)
             .execute(&mut *tx)
             .await?;
-        for row in source_translations {
-            let entity_type: String = row.try_get("entity_type")?;
-            let entity_id: String = row.try_get("entity_id")?;
-            let locale: String = row.try_get("locale")?;
-            let field: String = row.try_get("field")?;
-            let value: String = row.try_get("value")?;
-            let source: String = row.try_get("source")?;
-            insert_translation(
-                &mut *tx,
-                business_id,
-                target_location_id,
-                &entity_type,
-                &entity_id,
-                &locale,
-                &field,
-                &value,
-                &source,
-            )
-            .await?;
-        }
+        let translations = source_translations
+            .into_iter()
+            .map(|row| {
+                Ok(MenuTranslation {
+                    business_id,
+                    location_id: target_location_id,
+                    entity_type: row.try_get("entity_type")?,
+                    entity_id: row.try_get("entity_id")?,
+                    locale: row.try_get("locale")?,
+                    field: row.try_get("field")?,
+                    value: row.try_get("value")?,
+                    source: row.try_get("source")?,
+                    ..Default::default()
+                })
+            })
+            .collect::<Result<Vec<_>, sqlx::Error>>()?;
+        insert_translations(&mut tx, &translations).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -954,32 +962,20 @@ impl MenuRepository for SqlMenuRepository {
         Ok(out)
     }
 
-    async fn upsert_menu_translation(
+    async fn upsert_menu_translations(
         &self,
-        translation: &MenuTranslation,
+        translations: &[MenuTranslation],
     ) -> Result<(), MenuError> {
-        let source = if translation.source == "ai" {
-            "ai"
-        } else {
-            "manual"
-        };
-        sqlx::query(
-            "INSERT INTO hub_menu_translations (\
-                business_id, location_id, entity_type, entity_id, locale, field, value, source\
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?) \
-             ON DUPLICATE KEY UPDATE \
-                value = VALUES(value), source = VALUES(source), updated_at = CURRENT_TIMESTAMP",
-        )
-        .bind(translation.business_id)
-        .bind(translation.location_id)
-        .bind(&translation.entity_type)
-        .bind(&translation.entity_id)
-        .bind(&translation.locale)
-        .bind(&translation.field)
-        .bind(&translation.value)
-        .bind(source)
-        .execute(&self.pool)
-        .await?;
+        let mut conn = self.pool.acquire().await?;
+        for batch in translations.chunks(INSERT_BATCH) {
+            if insert_translations(&mut conn, batch).await.is_ok() {
+                continue;
+            }
+            // One was refused. Keep those before it.
+            for translation in batch {
+                insert_translations(&mut conn, std::slice::from_ref(translation)).await?;
+            }
+        }
         Ok(())
     }
 
@@ -1209,7 +1205,7 @@ impl MenuRepository for SqlMenuRepository {
                     COALESCE(note, '') AS note, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hub_menu_table_actions \
              WHERE business_id = ? AND (? = 0 OR location_id = ?) AND (? = '' OR status = ?) \
-             ORDER BY created_at DESC LIMIT 200",
+             ORDER BY hub_menu_table_actions.created_at DESC LIMIT 200",
         )
         .bind(business_id)
         .bind(location_id)
@@ -1244,24 +1240,25 @@ impl MenuRepository for SqlMenuRepository {
         business_id: i64,
         events: &[MenuEventInput],
     ) -> Result<(), MenuError> {
-        for event in events {
-            let item_id = (event.item_id > 0).then_some(event.item_id);
-            sqlx::query(
-                "INSERT INTO hub_menu_events (\
-                    business_id, location_id, table_id, session_id, event_type, item_id, locale, currency\
-                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            )
-            .bind(business_id)
-            .bind(event.location_id)
-            .bind(event.table_id)
-            .bind(&event.session_id)
-            .bind(&event.event_type)
-            .bind(item_id)
-            .bind(optional_text(&event.locale))
-            .bind(optional_text(&event.currency))
-            .execute(&self.pool)
-            .await?;
+        if events.is_empty() {
+            return Ok(());
         }
+        let mut insert = QueryBuilder::<MySql>::new(
+            "INSERT INTO hub_menu_events (\
+                business_id, location_id, table_id, session_id, event_type, item_id, locale, currency\
+             ) ",
+        );
+        insert.push_values(events, |mut row, event| {
+            row.push_bind(business_id)
+                .push_bind(event.location_id)
+                .push_bind(event.table_id)
+                .push_bind(event.session_id.clone())
+                .push_bind(event.event_type.clone())
+                .push_bind((event.item_id > 0).then_some(event.item_id))
+                .push_bind(optional_text(&event.locale))
+                .push_bind(optional_text(&event.currency));
+        });
+        insert.build().execute(&self.pool).await?;
         Ok(())
     }
 
@@ -1332,7 +1329,7 @@ impl MenuRepository for SqlMenuRepository {
                     CAST(status AS CHAR) AS status, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hub_menu_reviews \
              WHERE business_id = ? AND (? = 0 OR location_id = ?) AND (? = '' OR status = ?) \
-             ORDER BY created_at DESC, id DESC LIMIT 200",
+             ORDER BY hub_menu_reviews.created_at DESC, hub_menu_reviews.id DESC LIMIT 200",
         )
         .bind(business_id)
         .bind(location_id)
@@ -1354,7 +1351,7 @@ impl MenuRepository for SqlMenuRepository {
                     CAST(status AS CHAR) AS status, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hub_menu_reviews \
              WHERE business_id = ? AND (location_id = ? OR location_id = 0) AND status = 'approved' \
-             ORDER BY created_at DESC, id DESC LIMIT 100",
+             ORDER BY hub_menu_reviews.created_at DESC, hub_menu_reviews.id DESC LIMIT 100",
         )
         .bind(business_id)
         .bind(location_id)
@@ -1668,23 +1665,10 @@ impl GuestCapturer for SqlGuestCapturer {
             return Err("customer contact capture resolved an invalid business owner".to_string());
         }
         let mut tx = self.pool.begin().await.map_err(|error| error.to_string())?;
-        let existing = sqlx::query_scalar::<_, i64>(
-            "SELECT CAST(id AS SIGNED) FROM crm_customers \
-             WHERE business_id = ? AND \
-               ((? <> '' AND LOWER(email) = LOWER(?)) OR (? <> '' AND phone = ?)) \
-             ORDER BY CASE WHEN ? <> '' AND LOWER(email) = LOWER(?) THEN 0 ELSE 1 END \
-             LIMIT 1",
-        )
-        .bind(business_id)
-        .bind(&email)
-        .bind(&email)
-        .bind(phone)
-        .bind(phone)
-        .bind(&email)
-        .bind(&email)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(|error| error.to_string())?;
+        let existing =
+            onion_platform::customers::find_by_contact(&mut tx, business_id, &email, phone)
+                .await
+                .map_err(|error| error.to_string())?;
         let customer_id = if let Some(customer_id) = existing {
             let update_first = if name.is_empty() {
                 ""
@@ -1777,7 +1761,6 @@ impl EventDispatcher for WebhookEventDispatcher {
         event_type: &str,
         _payload: serde_json::Value,
     ) -> Result<(), String> {
-        let mut tx = self.pool.begin().await.map_err(|error| error.to_string())?;
         let webhook_ids = sqlx::query_scalar::<_, i64>(
             "SELECT CAST(id AS SIGNED) FROM hub_webhooks \
              WHERE business_id = ? AND is_active = TRUE \
@@ -1785,21 +1768,24 @@ impl EventDispatcher for WebhookEventDispatcher {
         )
         .bind(business_id)
         .bind(event_type)
-        .fetch_all(&mut *tx)
+        .fetch_all(&self.pool)
         .await
         .map_err(|error| error.to_string())?;
-        for webhook_id in webhook_ids {
-            sqlx::query(
-                "INSERT INTO webhook_deliveries (business_id, webhook_id, event_id) \
-                 VALUES (?, ?, 0) ON DUPLICATE KEY UPDATE id = id",
-            )
-            .bind(business_id)
-            .bind(webhook_id)
-            .execute(&mut *tx)
+        if webhook_ids.is_empty() {
+            return Ok(());
+        }
+        let mut insert = QueryBuilder::<MySql>::new(
+            "INSERT INTO webhook_deliveries (business_id, webhook_id, event_id) ",
+        );
+        insert.push_values(webhook_ids, |mut row, webhook_id| {
+            row.push_bind(business_id).push_bind(webhook_id).push("0");
+        });
+        insert
+            .push(" ON DUPLICATE KEY UPDATE id = id")
+            .build()
+            .execute(&self.pool)
             .await
             .map_err(|error| error.to_string())?;
-        }
-        tx.commit().await.map_err(|error| error.to_string())?;
         Ok(())
     }
 }

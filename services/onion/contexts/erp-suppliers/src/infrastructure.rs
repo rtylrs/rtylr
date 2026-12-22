@@ -92,7 +92,7 @@ impl SupplierRepository for SqlxSupplierRepository {
     ) -> Result<(Vec<Supplier>, bool), String> {
         let query = format!(
             "SELECT {SUPPLIER_COLUMNS} FROM erp_suppliers \
-             WHERE business_id = ? ORDER BY name ASC LIMIT ? OFFSET ?"
+             WHERE business_id = ? ORDER BY name ASC, id ASC LIMIT ? OFFSET ?"
         );
         let rows = sqlx::query(&query)
             .bind(business_id)
