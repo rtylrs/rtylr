@@ -12,3 +12,6 @@ onion-platform = { path = "../../crates/platform" }
 onion-pos-orders = { path = "../pos-orders" }
 sqlx.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }
+
+[dev-dependencies]
+tokio.workspace = true
