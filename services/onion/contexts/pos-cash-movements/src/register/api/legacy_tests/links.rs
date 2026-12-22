@@ -4,8 +4,10 @@ use onion_platform::feature_access::feature_permission_for_request;
 use serde_json::{json, Value};
 use sqlx::MySqlPool;
 
+mod confirmation;
+
 #[test]
-fn only_exact_link_and_review_posts_use_the_register_device_gate() {
+fn only_exact_cash_link_posts_use_the_register_device_gate() {
     let route = "/pos/cash/v1/legacy-links";
     assert_eq!(
         feature_permission_for_request(&Method::POST, route),
@@ -16,7 +18,15 @@ fn only_exact_link_and_review_posts_use_the_register_device_gate() {
         feature_permission_for_request(&Method::POST, review),
         Some((APP_POS, "pos:orders:view"))
     );
+    assert_eq!(
+        feature_permission_for_request(&Method::POST, confirmation::ROUTE),
+        Some((APP_POS, "pos:orders:view"))
+    );
     for (method, path) in [
+        (Method::GET, confirmation::ROUTE),
+        (Method::PATCH, confirmation::ROUTE),
+        (Method::POST, "/pos/cash/v1/legacy-links/confirm/"),
+        (Method::POST, "/pos/cash/v1/legacy-links/confirm/other"),
         (Method::GET, review),
         (Method::PUT, review),
         (Method::POST, "/pos/cash/v1/legacy-links/review/"),
@@ -551,12 +561,16 @@ fn review_request(service: &Register) -> Value {
 }
 
 async fn review(app: &Router, device: AuthUser, input: &Value) -> Response {
+    query_link(app, device, input, "/pos/cash/v1/legacy-links/review").await
+}
+
+async fn query_link(app: &Router, device: AuthUser, input: &Value, path: &str) -> Response {
     use tower::ServiceExt;
     app.clone()
         .oneshot(
-            axum::http::Request::post("/pos/cash/v1/legacy-links/review")
+            axum::http::Request::post(path)
                 .extension(device)
-                .header("X-Business-Id", "1")
+                .header("X-Business-Id", input["business_id"].as_str().unwrap())
                 .header("Content-Type", "application/json")
                 .header("Idempotency-Key", "cash-review")
                 .body(axum::body::Body::from(input.to_string()))

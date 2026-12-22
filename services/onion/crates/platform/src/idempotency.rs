@@ -682,6 +682,21 @@ mod tests {
                 "/pos/cash/v1/legacy-links/other",
                 "/pos/cash/v1/legacy-links/other",
             ),
+            (
+                Method::PUT,
+                "/pos/cash/v1/legacy-links/confirm",
+                "/pos/cash/v1/legacy-links/confirm",
+            ),
+            (
+                Method::POST,
+                "/pos/cash/v1/legacy-links/{action}",
+                "/pos/cash/v1/legacy-links/confirm",
+            ),
+            (
+                Method::POST,
+                "/pos/cash/v1/legacy-links/confirm/other",
+                "/pos/cash/v1/legacy-links/confirm/other",
+            ),
         ] {
             let app = axum::Router::new()
                 .route(pattern, axum::routing::any(|| async { "saved" }))
