@@ -80,7 +80,7 @@ pub(super) async fn apply(
         .identify(repo, branch)
         .await
         .map_err(Failure::Actor)?;
-    let mut tx = repo.0.begin().await?;
+    let mut tx = onion_platform::database::begin_read_committed(&repo.0).await?;
     let row=sqlx::query("SELECT status,payment_status,COALESCE(location_id,0) location_id,COALESCE(NULLIF(location_id,0),branch_id,0) branch,
         terminal_id,CAST(COALESCE(discount_amount,0) AS CHAR) discount,CAST(COALESCE(total,0) AS CHAR) total
         FROM pos_orders WHERE business_id=? AND id=? FOR UPDATE")

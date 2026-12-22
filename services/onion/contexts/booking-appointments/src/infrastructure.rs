@@ -3,6 +3,7 @@ use chrono::{DateTime, NaiveDateTime, Utc};
 use onion_platform::booking_outbox::{
     format_rfc3339_nano, publish_customer_contact, CustomerContact,
 };
+use onion_platform::database::begin_read_committed;
 use sqlx::mysql::{MySqlPool, MySqlRow, MySqlTransaction};
 use sqlx::Row;
 
@@ -309,9 +310,7 @@ impl AppointmentRepository for SqlxAppointmentRepository {
     ) -> Result<i64, AppointmentError> {
         let start_time = parse_rfc3339(&input.start_time)?;
         let end_time = parse_rfc3339(&input.end_time)?;
-        let mut tx = self
-            .pool
-            .begin()
+        let mut tx = begin_read_committed(&self.pool)
             .await
             .map_err(|error| AppointmentError::Other(error.to_string()))?;
         let mut status = normalize_status(&input.status);
@@ -374,9 +373,7 @@ impl AppointmentRepository for SqlxAppointmentRepository {
     ) -> Result<(), AppointmentError> {
         let start_time = parse_rfc3339(&input.start_time)?;
         let end_time = parse_rfc3339(&input.end_time)?;
-        let mut tx = self
-            .pool
-            .begin()
+        let mut tx = begin_read_committed(&self.pool)
             .await
             .map_err(|error| AppointmentError::Other(error.to_string()))?;
         ensure_schedule_lock(&mut tx, business_id).await?;

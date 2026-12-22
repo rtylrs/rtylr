@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use chrono::NaiveDateTime;
+use onion_platform::database::begin_read_committed;
 use sqlx::mysql::MySqlPool;
 use sqlx::Row;
 
@@ -558,7 +559,7 @@ impl CoreRepository for SqlxCoreRepository {
         employee: &EmployeeRecord,
         leave_type_ids: &[i64],
     ) -> Result<EmployeeRecord, CoreError> {
-        let mut tx = self.pool.begin().await.map_err(other)?;
+        let mut tx = begin_read_committed(&self.pool).await.map_err(other)?;
         let employee_id = match insert_employee(&mut *tx, business_id, employee).await {
             Ok(id) => id,
             Err(error) => {
