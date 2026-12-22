@@ -500,3 +500,266 @@ async fn only_terminated_employees_with_access_left_are_revoked() {
         .unwrap();
     assert!(pending().await.is_empty());
 }
+
+struct SameBusiness;
+
+impl onion_platform::tenant::TenantResolver for SameBusiness {
+    fn resolve_business_id<'a, 'b>(
+        &'a self,
+        business_id: i64,
+        _user_id: i64,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<i64, String>> + Send + 'b>>
+    where
+        'a: 'b,
+        Self: 'b,
+    {
+        Box::pin(async move { Ok(business_id) })
+    }
+}
+
+/// Every record an invite writes for one person, without ids, times and the token.
+async fn invite_records(pool: &MySqlPool, user_id: i64) -> Vec<String> {
+    let mut records = Vec::new();
+    for (table, columns, filter) in [
+        ("users", "business_id, username, password_hash, full_name, onboarded, is_banned, auth_provider", "id = ?"),
+        ("authorization_business_members", "business_id, member_type, status, authorization_version", "user_id = ?"),
+        ("user_group_members", "business_id, group_id, added_by", "user_id = ?"),
+        ("authorization_license_assignments", "business_id, group_id, app_id, source, status, granted_by, revoked_by", "user_id = ?"),
+        ("authorization_role_assignments", "business_id, group_id, app_id, role_id, source, status, is_primary, granted_by, revoked_by", "user_id = ?"),
+        ("authorization_role_assignment_scopes", "scope_type, scope_id", "assignment_id IN (SELECT id FROM authorization_role_assignments WHERE user_id = ?)"),
+        ("authorization_audit_events", "business_id, actor_user_id, action, before_json, after_json, reason, source_client", "target_user_id = ?"),
+        ("user_provisioning_states", "business_id, mode, state, email_verified, password_change_required, mfa_required", "user_id = ?"),
+        ("hr_employees", "owner_id, business_id, last_name, status, employment_type, email = (SELECT email FROM users WHERE id = user_id), first_name = SUBSTRING_INDEX(email, '@', 1)", "user_id = ?"),
+        ("hr_employee_roles", "owner_id, business_id, role_id", "employee_id IN (SELECT id FROM hr_employees WHERE user_id = ?)"),
+        ("hr_staff", "owner_id, business_id, employee_id = (SELECT id FROM hr_employees e WHERE e.user_id = hr_staff.user_id), last_name, role, employment_type, status, apps, start_date = CURDATE(), email = (SELECT email FROM users WHERE id = user_id)", "user_id = ?"),
+        ("invite_tokens", "business_id, LENGTH(token), used_at, expires_at > NOW() + INTERVAL 6 DAY", "user_id = ?"),
+        ("team_outbox", "business_id, event_type, subject_type, JSON_REMOVE(payload, '$.description'), JSON_UNQUOTE(JSON_EXTRACT(payload, '$.description')) = (SELECT CONCAT('Invited ', email, ' as member') FROM users WHERE id = subject_id)", "subject_type = 'member' AND subject_id = ?"),
+    ] {
+        let mut rows: Vec<String> = sqlx::query_scalar(&format!(
+            "SELECT CAST(JSON_ARRAY({columns}) AS CHAR) FROM {table} WHERE {filter}"
+        ))
+        .bind(user_id)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        rows.sort();
+        records.extend(rows.into_iter().map(|row| format!("{table} {row}")));
+    }
+    records
+}
+
+#[tokio::test]
+#[ignore = "requires MySQL"]
+async fn a_bulk_invite_saves_the_same_as_inviting_one_by_one() {
+    use crate::team::domain::{BulkInviteInput, BulkInviteResult, InviteUserInput, TeamError};
+
+    let _guard = ONE_AT_A_TIME.lock().await;
+    let team = team(&[("known", "member", "active")]).await;
+    let business = team.business;
+    let service = crate::team::service::TeamService {
+        repo: team.repo.clone(),
+        backplane: std::sync::Arc::new(onion_platform::backplane::Backplane::from_env().unwrap()),
+        tenant: std::sync::Arc::new(SameBusiness),
+        auth_app_url: String::new(),
+    };
+    insert(
+        &team.pool,
+        &format!("INSERT INTO hr_roles (owner_id, business_id, name, is_system) VALUES ({business}, {business}, 'Employee', TRUE)"),
+    )
+    .await;
+    let group = insert(
+        &team.pool,
+        &format!("INSERT INTO user_groups (business_id, name) VALUES ({business}, 'G')"),
+    )
+    .await;
+    let till = team
+        .role(
+            "pos",
+            "till",
+            None,
+            &team
+                .catalog("pos", 2)
+                .await
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+        )
+        .await;
+    let sales = team
+        .role(
+            "crm",
+            "sales",
+            None,
+            &team
+                .catalog("crm", 1)
+                .await
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+        )
+        .await;
+    let shops = [team.location(business).await, team.location(business).await];
+    let scopes = shops.map(|shop| ("pos_location", shop.to_string()));
+    let assignments = vec![grant("pos", &[till], &scopes), grant("crm", &[sales], &[])];
+    let apps: Vec<String> = ["pos", "crm", "pos"].map(String::from).to_vec();
+    let bulk = |emails: Vec<String>, member_type: &str, groups: Vec<i64>| {
+        let input = BulkInviteInput {
+            emails,
+            member_type: member_type.into(),
+            licensed_app_ids: apps.clone(),
+            permission_profile_assignments: assignments.clone(),
+            group_ids: groups,
+        };
+        let service = service.clone();
+        async move {
+            service
+                .bulk_invite(team.owner, business, input)
+                .await
+                .unwrap()
+        }
+    };
+    let count = |like: String| {
+        let pool = team.pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM users WHERE email LIKE ?")
+                .bind(like)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    let invited = |results: &[BulkInviteResult]| {
+        results
+            .iter()
+            .all(|result| result.status == "invited" && result.token.len() == 64)
+    };
+
+    fn statuses(results: &[BulkInviteResult]) -> Vec<&str> {
+        results
+            .iter()
+            .map(|result| result.status.as_str())
+            .collect()
+    }
+
+    let (alone, _) = service
+        .invite_user(
+            team.owner,
+            business,
+            InviteUserInput {
+                email: format!("alone{business}@example.test"),
+                licensed_app_ids: apps.clone(),
+                permission_profile_assignments: assignments.clone(),
+                group_ids: vec![group],
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let expected = invite_records(&team.pool, alone).await;
+    assert_eq!(expected.len(), 16, "{expected:#?}");
+
+    // New people around someone with an account, a blank and a repeated address.
+    let known: String = sqlx::query_scalar("SELECT email FROM users WHERE id = ?")
+        .bind(team.people["known"])
+        .fetch_one(&team.pool)
+        .await
+        .unwrap();
+    let name = |name: &str| format!("{name}{business}@example.test");
+    let results = bulk(
+        vec![
+            name("a"),
+            known.clone(),
+            " ".into(),
+            name(" B"),
+            name("A"),
+            name("c"),
+        ],
+        "",
+        vec![group],
+    )
+    .await;
+    // Inviting someone again while their first invite is open is refused.
+    assert_eq!(
+        statuses(&results),
+        ["invited", "invited", "invited", "error", "invited"]
+    );
+    let emails: Vec<&str> = results.iter().map(|result| result.email.as_str()).collect();
+    assert_eq!(
+        emails,
+        [&name("a"), &known, &name("b"), &name("a"), &name("c")]
+    );
+    assert_eq!(results[1].user_id, team.people["known"]);
+    assert!(results[3].message.contains("Duplicate entry"));
+    for position in [2, 4] {
+        assert_eq!(
+            invite_records(&team.pool, results[position].user_id).await,
+            expected
+        );
+        let owner: i64 = sqlx::query_scalar("SELECT user_id FROM invite_tokens WHERE token = ?")
+            .bind(&results[position].token)
+            .fetch_one(&team.pool)
+            .await
+            .unwrap();
+        assert_eq!(owner, results[position].user_id);
+    }
+
+    // MySQL treats these two as one address, which refuses the batch, so they go
+    // one by one and only the second is refused.
+    let results = bulk(
+        vec![name("jose"), name("josé"), name("d")],
+        "member",
+        vec![group],
+    )
+    .await;
+    assert_eq!(statuses(&results), ["invited", "error", "invited"]);
+    assert_eq!(
+        invite_records(&team.pool, results[2].user_id).await,
+        expected
+    );
+
+    // One address too long to save fails alone.
+    let results = bulk(
+        vec![name("e"), name(&"x".repeat(330)), name("f")],
+        "member",
+        vec![],
+    )
+    .await;
+    assert_eq!(statuses(&results), ["invited", "error", "invited"]);
+
+    // More than one batch.
+    let results = bulk(
+        (0..101).map(|i| name(&format!("many{i}-"))).collect(),
+        "",
+        vec![],
+    )
+    .await;
+    assert!(invited(&results));
+    assert_eq!(results.len(), 101);
+    assert_eq!(count(format!("many%{business}@example.test")).await, 101);
+
+    // Refused access saves nobody.
+    for (member_type, groups) in [("boss", vec![]), ("member", vec![i64::MAX])] {
+        let results = bulk(vec![name("g"), name("h")], member_type, groups).await;
+        assert!(results
+            .iter()
+            .all(|result| result.status == "error" && result.user_id == 0));
+        assert_eq!(count(format!("_{business}@example.test")).await, 6);
+    }
+    let input = BulkInviteInput {
+        emails: vec![name("g"), name("h")],
+        licensed_app_ids: apps.clone(),
+        ..Default::default()
+    };
+    let results = service
+        .bulk_invite(team.people["known"], business, input)
+        .await
+        .unwrap();
+    assert!(
+        results
+            .iter()
+            .all(|result| result.message == TeamError::Forbidden.to_string()),
+        "{:?}",
+        results[0].message
+    );
+    assert_eq!(count(format!("_{business}@example.test")).await, 6);
+}

@@ -11,7 +11,7 @@ use crate::authorization::{
     scope_signature, RoleGrant,
 };
 use crate::email;
-use crate::notification::{create_notifications, record_team_audit};
+use crate::notification::{create_notifications, record_team_audit, record_team_audits};
 use crate::security_crypto::{hash_password, random_hex, validate_password_strength};
 use crate::team::domain::{
     AccessRequest, AppRoleAssignmentInput, BulkInviteInput, BulkInviteResult, DelegationCurrent,
@@ -1023,6 +1023,106 @@ impl TeamService {
         Ok((user_id, token))
     }
 
+    /// Invites everyone on the list who has no account yet, up to 100 at a time.
+    /// Whoever is missing from the result still has to be invited one by one, which
+    /// also finds out who is to blame when a batch is refused.
+    async fn invite_new_people(
+        &self,
+        actor_id: i64,
+        business_id: i64,
+        input: &BulkInviteInput,
+        may_invite: &mut Option<Result<(), TeamError>>,
+    ) -> HashMap<String, (i64, String)> {
+        let mut invited = HashMap::new();
+        let mut seen = HashSet::new();
+        let emails: Vec<String> = input
+            .emails
+            .iter()
+            .map(|email| email.trim().to_lowercase())
+            .filter(|email| !email.is_empty() && seen.insert(email.clone()))
+            .collect();
+        let member_type = match input.member_type.as_str() {
+            "" | "member" => "member",
+            "admin" => "admin",
+            _ => return invited,
+        };
+        if emails.len() < 2 {
+            return invited;
+        }
+        let allowed = self
+            .authorize_invite(
+                actor_id,
+                business_id,
+                member_type,
+                &InviteUserInput {
+                    licensed_app_ids: input.licensed_app_ids.clone(),
+                    permission_profile_assignments: input.permission_profile_assignments.clone(),
+                    group_ids: input.group_ids.clone(),
+                    ..Default::default()
+                },
+            )
+            .await;
+        let refused = allowed.is_err();
+        *may_invite = Some(allowed);
+        if refused {
+            return invited;
+        }
+        for emails in emails.chunks(100) {
+            let Ok(known) = self.repo.known_emails(emails).await else {
+                continue;
+            };
+            let known: HashSet<String> = known.iter().map(|email| email.to_lowercase()).collect();
+            let invites: Vec<(String, String)> = emails
+                .iter()
+                .filter(|email| !known.contains(*email))
+                .map(|email| (email.clone(), random_hex(32)))
+                .collect();
+            if invites.is_empty() {
+                continue;
+            }
+            let expires_at = chrono::Utc::now().naive_utc() + Duration::days(7);
+            let Ok(user_ids) = self
+                .repo
+                .invite_new_people(
+                    business_id,
+                    actor_id,
+                    &invites,
+                    input,
+                    member_type,
+                    expires_at,
+                )
+                .await
+            else {
+                continue;
+            };
+            self.invalidate_member_scopes(business_id, &user_ids).await;
+            let audits: Vec<(i64, String)> = user_ids
+                .iter()
+                .zip(&invites)
+                .map(|(user_id, (email, _))| {
+                    let label = member_label("", email);
+                    (*user_id, format!("Invited {label} as {member_type}"))
+                })
+                .collect();
+            record_team_audits(
+                &self.repo.pool,
+                business_id,
+                actor_id,
+                "member",
+                "member.invited",
+                &audits,
+            )
+            .await;
+            invited.extend(
+                invites
+                    .into_iter()
+                    .zip(user_ids)
+                    .map(|((email, token), user_id)| (email, (user_id, token))),
+            );
+        }
+        invited
+    }
+
     pub async fn bulk_invite(
         &self,
         actor_id: i64,
@@ -1031,6 +1131,9 @@ impl TeamService {
     ) -> Result<Vec<BulkInviteResult>, TeamError> {
         let mut results = Vec::with_capacity(input.emails.len());
         let mut may_invite = None;
+        let mut invited = self
+            .invite_new_people(actor_id, business_id, &input, &mut may_invite)
+            .await;
         let positive_groups: Vec<i64> = {
             let mut seen = HashSet::new();
             input
@@ -1045,24 +1148,29 @@ impl TeamService {
             if email.is_empty() {
                 continue;
             }
-            match self
-                .invite_one(
-                    actor_id,
-                    business_id,
-                    InviteUserInput {
-                        email: email.clone(),
-                        member_type: input.member_type.clone(),
-                        licensed_app_ids: input.licensed_app_ids.clone(),
-                        permission_profile_assignments: input
-                            .permission_profile_assignments
-                            .clone(),
-                        group_ids: input.group_ids.clone(),
-                        ..Default::default()
-                    },
-                    &mut may_invite,
-                )
-                .await
-            {
+            // A repeated address finds the account made for the first one.
+            let result = match invited.remove(&email) {
+                Some(invite) => Ok(invite),
+                None => {
+                    self.invite_one(
+                        actor_id,
+                        business_id,
+                        InviteUserInput {
+                            email: email.clone(),
+                            member_type: input.member_type.clone(),
+                            licensed_app_ids: input.licensed_app_ids.clone(),
+                            permission_profile_assignments: input
+                                .permission_profile_assignments
+                                .clone(),
+                            group_ids: input.group_ids.clone(),
+                            ..Default::default()
+                        },
+                        &mut may_invite,
+                    )
+                    .await
+                }
+            };
+            match result {
                 Ok((user_id, token)) => results.push(BulkInviteResult {
                     email,
                     user_id,

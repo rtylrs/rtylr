@@ -59,31 +59,45 @@ pub async fn record_team_audit(
     action: &str,
     description: &str,
 ) {
-    if business_id <= 0 || entity_id <= 0 {
+    let entries = [(entity_id, description.to_string())];
+    record_team_audits(pool, business_id, actor_id, entity_type, action, &entries).await;
+}
+
+/// The same action on several entities, given as ids and descriptions.
+pub async fn record_team_audits(
+    pool: &MySqlPool,
+    business_id: i64,
+    actor_id: i64,
+    entity_type: &str,
+    action: &str,
+    entries: &[(i64, String)],
+) {
+    let entries: Vec<_> = entries.iter().filter(|(id, _)| *id > 0).collect();
+    if business_id <= 0 || entries.is_empty() {
         return;
     }
-    let payload = serde_json::json!({
-        "app": "hub",
-        "actor_id": actor_id,
-        "action": action,
-        "description": description,
-        "old_values": null,
-        "new_values": null,
-        "ip_address": "",
-    });
-    let dedupe = format!("mutation:{}", uuid::Uuid::new_v4());
     let now = chrono::Utc::now().naive_utc();
-    let _ = sqlx::query(
-        "INSERT INTO team_outbox (business_id, event_type, subject_type, subject_id, payload, dedupe_key, occurred_at) \
-         VALUES (?, 'entity_mutated', ?, ?, ?, ?, ?) \
-         ON DUPLICATE KEY UPDATE id = id",
-    )
-    .bind(business_id)
-    .bind(entity_type)
-    .bind(entity_id)
-    .bind(payload.to_string())
-    .bind(dedupe)
-    .bind(now)
-    .execute(pool)
-    .await;
+    let mut query = QueryBuilder::<MySql>::new(
+        "INSERT INTO team_outbox (business_id, event_type, subject_type, subject_id, payload, dedupe_key, occurred_at) ",
+    );
+    query.push_values(entries, |mut row, (entity_id, description)| {
+        let payload = serde_json::json!({
+            "app": "hub",
+            "actor_id": actor_id,
+            "action": action,
+            "description": description,
+            "old_values": null,
+            "new_values": null,
+            "ip_address": "",
+        });
+        row.push_bind(business_id)
+            .push("'entity_mutated'")
+            .push_bind(entity_type.to_string())
+            .push_bind(*entity_id)
+            .push_bind(payload.to_string())
+            .push_bind(format!("mutation:{}", uuid::Uuid::new_v4()))
+            .push_bind(now);
+    });
+    query.push(" ON DUPLICATE KEY UPDATE id = id");
+    let _ = query.build().execute(pool).await;
 }
