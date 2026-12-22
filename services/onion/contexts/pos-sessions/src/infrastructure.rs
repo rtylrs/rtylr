@@ -9,7 +9,7 @@ use chrono::NaiveDateTime;
 use sqlx::mysql::{MySqlPool, MySqlTransaction};
 use sqlx::{Connection, Row};
 
-use crate::application::{SessionHistoryEvent, SessionRepository};
+use crate::application::{unique_current, CloseLock, SessionHistoryEvent, SessionRepository};
 use crate::domain::{
     build_close_counts, CloseCount, CloseSessionInput, CurrencyAmount, CurrencyCash,
     CurrentSession, OpenSessionInput, Session, SessionCash, SessionError,
@@ -247,6 +247,31 @@ async fn open_locked(
     Ok(result.last_insert_id() as i64)
 }
 
+async fn open_drawers(
+    conn: &mut sqlx::MySqlConnection,
+    business_id: i64,
+    staff_id: i64,
+    lock: bool,
+) -> Result<Vec<CurrentSession>, SessionError> {
+    let select = "SELECT id, location_id FROM pos_sessions
+        WHERE business_id = ? AND staff_id = ? AND status = 'open' ORDER BY id LIMIT 2";
+    let query = if lock {
+        format!("{select} FOR UPDATE")
+    } else {
+        select.to_owned()
+    };
+    let rows = sqlx::query_as::<_, (i64, Option<i64>)>(&query)
+        .bind(business_id)
+        .bind(staff_id)
+        .fetch_all(conn)
+        .await
+        .map_err(|error| SessionError::Other(error.to_string()))?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, location_id)| CurrentSession { id, location_id })
+        .collect())
+}
+
 #[async_trait]
 impl SessionRepository for SqlxSessionRepository {
     async fn list(
@@ -290,19 +315,12 @@ impl SessionRepository for SqlxSessionRepository {
         business_id: i64,
         staff_id: i64,
     ) -> Result<Vec<CurrentSession>, SessionError> {
-        let rows = sqlx::query_as::<_, (i64, Option<i64>)>(
-            "SELECT id, location_id FROM pos_sessions
-             WHERE business_id = ? AND staff_id = ? AND status = 'open' LIMIT 2",
-        )
-        .bind(business_id)
-        .bind(staff_id)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|error| SessionError::Other(error.to_string()))?;
-        Ok(rows
-            .into_iter()
-            .map(|(id, location_id)| CurrentSession { id, location_id })
-            .collect())
+        let mut conn = self
+            .pool
+            .acquire()
+            .await
+            .map_err(|error| SessionError::Other(error.to_string()))?;
+        open_drawers(&mut conn, business_id, staff_id, false).await
     }
 
     async fn get(&self, business_id: i64, id: i64) -> Result<Session, SessionError> {
@@ -389,6 +407,7 @@ impl SessionRepository for SqlxSessionRepository {
         &self,
         input: &CloseSessionInput,
         location_id: Option<i64>,
+        lock: CloseLock,
     ) -> Result<Vec<CloseCount>, SessionError> {
         let business_id = if input.business_id == 0 {
             input.owner_id
@@ -402,20 +421,30 @@ impl SessionRepository for SqlxSessionRepository {
             .map_err(|error| SessionError::Other(error.to_string()))?;
         // A locking read waits for writers before InnoDB establishes the cash snapshot.
         // Settlement locks orders first, so the following aggregates must stay nonlocking.
-        sqlx::query(
-            "SELECT id FROM pos_sessions
-             WHERE id = ? AND business_id = ? AND staff_id = ? AND location_id <=> ?
-               AND status = 'open' FOR UPDATE",
-        )
-        .bind(input.id)
-        .bind(business_id)
-        .bind(input.staff_id)
-        .bind(location_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(|error| SessionError::Other(error.to_string()))?
-        .ok_or(SessionError::SessionNotFound)?;
-
+        match lock {
+            CloseLock::Current(locations) => {
+                // Lock the open set in one pass before any id lookup or cash snapshot.
+                let rows = open_drawers(&mut tx, business_id, input.staff_id, true).await?;
+                unique_current(&rows, &locations)?
+                    .filter(|row| row.id == input.id && row.location_id == location_id)
+                    .ok_or(SessionError::SessionNotFound)?;
+            }
+            CloseLock::ById => {
+                sqlx::query(
+                    "SELECT id FROM pos_sessions
+                     WHERE id = ? AND business_id = ? AND staff_id = ? AND location_id <=> ?
+                       AND status = 'open' FOR UPDATE",
+                )
+                .bind(input.id)
+                .bind(business_id)
+                .bind(input.staff_id)
+                .bind(location_id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(|error| SessionError::Other(error.to_string()))?
+                .ok_or(SessionError::SessionNotFound)?;
+            }
+        }
         let cash = self.session_cash_on(&mut tx, business_id, input.id).await?;
         let counted = input.closing_amount()?;
         let counts = build_close_counts(&cash, counted, &input.counts)?;

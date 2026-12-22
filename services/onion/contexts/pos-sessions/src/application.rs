@@ -101,6 +101,18 @@ impl SessionHistoryEvent {
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum CloseTarget {
+    Legacy,
+    VerifiedCurrent(Option<i64>),
+    ClosedOnly(Option<i64>),
+}
+
+pub enum CloseLock {
+    ById,
+    Current(PosLocationScope),
+}
+
 #[async_trait]
 pub trait SessionRepository: Send + Sync {
     async fn list(
@@ -119,6 +131,7 @@ pub trait SessionRepository: Send + Sync {
         &self,
         input: &CloseSessionInput,
         location_id: Option<i64>,
+        lock: CloseLock,
     ) -> Result<Vec<CloseCount>, SessionError>;
     async fn close_counts(&self, session: &Session) -> Result<Vec<CloseCount>, SessionError>;
     async fn session_cash(&self, session: &Session) -> Result<SessionCash, SessionError>;
@@ -132,10 +145,32 @@ pub struct SessionsService {
 }
 
 fn can_access_location(user: &AuthUser, permission: &str, location_id: Option<i64>) -> bool {
-    match user.pos_location_scope(permission) {
-        Some(PosLocationScope::BusinessWide) => true,
-        Some(PosLocationScope::Restricted(ids)) => location_id.is_some_and(|id| ids.contains(&id)),
-        None => false,
+    user.pos_location_scope(permission)
+        .is_some_and(|scope| includes_location(&scope, location_id))
+}
+
+fn includes_location(scope: &PosLocationScope, location_id: Option<i64>) -> bool {
+    match scope {
+        PosLocationScope::BusinessWide => true,
+        PosLocationScope::Restricted(ids) => location_id.is_some_and(|id| ids.contains(&id)),
+    }
+}
+
+pub(crate) fn unique_current(
+    sessions: &[CurrentSession],
+    locations: &PosLocationScope,
+) -> Result<Option<CurrentSession>, SessionError> {
+    // Filtering before this check could disguise a denied drawer as an empty till.
+    if sessions
+        .iter()
+        .any(|session| !includes_location(locations, session.location_id))
+    {
+        return Err(SessionError::PermissionDenied);
+    }
+    match sessions {
+        [] => Ok(None),
+        [session] => Ok(Some(*session)),
+        _ => Err(SessionError::MultipleOpenSessions),
     }
 }
 
@@ -177,18 +212,7 @@ impl SessionsService {
             .repository
             .open_for_staff(business_id, user.user_id)
             .await?;
-        // Filtering before this check could disguise a denied drawer as an empty till.
-        if sessions
-            .iter()
-            .any(|session| !can_access_location(user, "pos:orders:create", session.location_id))
-        {
-            return Err(SessionError::PermissionDenied);
-        }
-        match sessions.as_slice() {
-            [] => Ok(None),
-            [session] => Ok(Some(*session)),
-            _ => Err(SessionError::MultipleOpenSessions),
-        }
+        unique_current(&sessions, &locations)
     }
 
     pub async fn get(&self, business_id: i64, id: i64) -> Result<Session, SessionError> {
@@ -258,6 +282,15 @@ impl SessionsService {
         user: &AuthUser,
         input: CloseSessionInput,
     ) -> Result<CloseSessionOutcome, SessionError> {
+        self.close_for(user, input, CloseTarget::Legacy).await
+    }
+
+    pub async fn close_for(
+        &self,
+        user: &AuthUser,
+        input: CloseSessionInput,
+        target: CloseTarget,
+    ) -> Result<CloseSessionOutcome, SessionError> {
         if input.staff_id <= 0 || input.staff_id != user.user_id {
             return Err(SessionError::SessionNotFound);
         }
@@ -268,14 +301,37 @@ impl SessionsService {
             input.business_id
         };
         let session = self.staff_session(business_id, user, input.id).await?;
-        let (counts, replay) = match self.repository.close(&input, session.location_id).await {
-            Ok(counts) => (counts, false),
-            Err(SessionError::SessionNotFound) => {
-                let stored = self.repository.close_counts(&session).await?;
-                input.validate_retry(&stored)?;
-                (stored, true)
+        let lock = match target {
+            CloseTarget::Legacy => Some(CloseLock::ById),
+            CloseTarget::VerifiedCurrent(expected) | CloseTarget::ClosedOnly(expected)
+                if expected != session.location_id =>
+            {
+                return Err(SessionError::SessionNotFound)
             }
-            Err(error) => return Err(error),
+            CloseTarget::VerifiedCurrent(_) => Some(CloseLock::Current(
+                user.pos_location_scope("pos:orders:create")
+                    .ok_or(SessionError::PermissionDenied)?,
+            )),
+            CloseTarget::ClosedOnly(_) => None,
+        };
+        let first_close = match lock {
+            Some(lock) => match self
+                .repository
+                .close(&input, session.location_id, lock)
+                .await
+            {
+                Ok(counts) => Some(counts),
+                Err(SessionError::SessionNotFound) => None,
+                Err(error) => return Err(error),
+            },
+            None => None,
+        };
+        let (counts, replay) = if let Some(counts) = first_close {
+            (counts, false)
+        } else {
+            let stored = self.repository.close_counts(&session).await?;
+            input.validate_retry(&stored)?;
+            (stored, true)
         };
         // The close has committed. Pending rows survive a failed delivery or a process exit.
         if let Err(error) = self.repository.deliver_history(&session, replay).await {

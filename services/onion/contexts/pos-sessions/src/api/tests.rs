@@ -524,7 +524,13 @@ async fn changed_location_invalidates_drawer_close_and_stored_counts() {
         Err(SessionError::SessionNotFound)
     ));
     assert!(matches!(
-        repository.close(&input, original.location_id).await,
+        repository
+            .close(
+                &input,
+                original.location_id,
+                crate::application::CloseLock::ById
+            )
+            .await,
         Err(SessionError::SessionNotFound)
     ));
     let service = SessionsService::new(Arc::new(repository.clone()), Arc::new(Tenant));
@@ -1410,6 +1416,7 @@ async fn worker_recovers_after_commit_before_delivery_and_skips_locationless_cou
                     ..Default::default()
                 },
                 (id == 20).then_some(4),
+                crate::application::CloseLock::ById,
             )
             .await
             .unwrap();
