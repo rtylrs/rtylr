@@ -283,7 +283,12 @@ async fn reverse(
         .reverse(change, api.observer.as_ref())
         .await
         .map_err(|e| {
-            if !approval.is_empty() && !matches!(e, Failure::Actor(_) | Failure::ClosedSession) {
+            if !approval.is_empty()
+                && !matches!(
+                    e,
+                    Failure::Actor(_) | Failure::ClosedSession | Failure::GiftRefund
+                )
+            {
                 ApiError::internal(internal).into_response()
             } else {
                 legacy::failure(e, internal)
