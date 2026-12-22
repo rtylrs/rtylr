@@ -14,6 +14,7 @@ const orderClient = vi.hoisted(() => ({ getOrderDetail: vi.fn() }));
 const recordCashRefund = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const params = vi.hoisted(() => ({ orderId: '7' }));
 const flag = vi.hoisted(() => ({ on: false }));
 
 vi.mock('@voxire/config', async (importOriginal) => ({
@@ -39,7 +40,7 @@ vi.mock('@voxire/api', async (importOriginal) => ({
 }));
 
 vi.mock('react-router-dom', () => ({
-  useParams: () => ({ orderId: '7' }),
+  useParams: () => params,
   useNavigate: () => navigate,
 }));
 
@@ -79,6 +80,7 @@ describe('RefundScreen confirm dialog', () => {
   });
 
   afterEach(() => {
+    params.orderId = '7';
     cleanup();
   });
 
@@ -89,11 +91,29 @@ describe('RefundScreen confirm dialog', () => {
         body: JSON.stringify({ message: 'Gift card payments cannot be refunded' }),
       }),
     );
-    fireEvent.click(await openConfirmDialog());
-    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith(i18n.t('refund.failed')));
+    const { rerender } = render(<RefundScreen />);
+    const issue = await screen.findByRole('button', { name: 'Issue Full Refund' });
+    fireEvent.click(issue);
+    fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(i18n.t('refund.failed'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(issue).toHaveProperty('disabled', true);
+    fireEvent.click(issue);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(refundClient.processRefund).toHaveBeenCalledTimes(1);
     expect(recordCashRefund).not.toHaveBeenCalled();
     expect(toastMock.success).not.toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalled();
+
+    params.orderId = '8';
+    rerender(<RefundScreen />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    const next = await screen.findByRole('button', { name: 'Issue Full Refund' });
+    expect(next).toHaveProperty('disabled', false);
+    fireEvent.click(next);
+    fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
+    expect(refundClient.processRefund).toHaveBeenLastCalledWith(expect.objectContaining({ orderId: '8' }));
   });
 
   it('sends one refund when confirm is double-clicked', async () => {
