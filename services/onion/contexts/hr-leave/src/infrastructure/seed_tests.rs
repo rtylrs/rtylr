@@ -43,7 +43,7 @@ async fn missing_balances_are_added_whatever_other_balances_exist() {
     }
 
     let repository = SqlxLeaveRepository::new(pool.clone());
-    let seed = |employee| repository.seed_missing_leave_balances(BUSINESS, employee, 2001);
+    let seed = |employee| repository.seed_missing_leave_balances(BUSINESS, employee, 0, 2001);
     assert_eq!(seed(omar).await.unwrap(), 0);
     assert_eq!(seed(0).await.unwrap(), 1);
     let added: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM hr_leave_balances WHERE business_id=? AND employee_id=? AND leave_type_id=? AND year=2001")
@@ -68,14 +68,14 @@ async fn missing_balances_are_added_whatever_other_balances_exist() {
     .await;
     assert_eq!(seed(0).await.unwrap(), 3);
     assert_eq!(seed(0).await.unwrap(), 0);
-    let next_year = repository.seed_missing_leave_balances(BUSINESS, 0, 2002);
+    let next_year = repository.seed_missing_leave_balances(BUSINESS, 0, 0, 2002);
     assert_eq!(next_year.await.unwrap(), 9);
     // Without active types or in a business without staff there is nothing to add.
     run(format!(
         "UPDATE hr_leave_types SET is_active=FALSE WHERE business_id={BUSINESS}"
     ))
     .await;
-    let empty = repository.seed_missing_leave_balances(BUSINESS, 0, 2003);
+    let empty = repository.seed_missing_leave_balances(BUSINESS, 0, 0, 2003);
     assert_eq!(empty.await.unwrap(), 0);
     clear().await;
 }
@@ -128,7 +128,7 @@ async fn balances_set_up_at_the_same_moment_do_not_deadlock() {
             let employee = if n % 2 == 0 { 0 } else { employees[n] };
             seeds.spawn(async move {
                 repository
-                    .seed_missing_leave_balances(8814, employee, year)
+                    .seed_missing_leave_balances(8814, employee, 0, year)
                     .await
             });
         }
@@ -138,4 +138,77 @@ async fn balances_set_up_at_the_same_moment_do_not_deadlock() {
         }
         assert_eq!(added, 300, "{year}");
     }
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn everyone_gets_their_days_however_many_balances_there_are() {
+    let pool = MySqlPoolOptions::new()
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        "DELETE FROM hr_leave_balances WHERE business_id = 8815; \
+         DELETE FROM hr_leave_types WHERE business_id = 8815; \
+         DELETE FROM hr_employees WHERE business_id = 8815; \
+         INSERT INTO hr_leave_types (id, owner_id, business_id, name, accrual_rule, accrual_amount) VALUES \
+         (881501, 8815, 8815, 'Unpaid', 'none', 0), (881502, 8815, 8815, 'Family', 'none', 5), \
+         (881503, 8815, 8815, 'Monthly', 'monthly', 1.25), (881504, 8815, 8815, 'Yearly', 'annual', 15);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut employees = QueryBuilder::<sqlx::MySql>::new(
+        "INSERT INTO hr_employees (owner_id, business_id, first_name, last_name, email, status) ",
+    );
+    employees.push_values(0..1_100, |mut row, n| {
+        row.push_bind(8815)
+            .push_bind(8815)
+            .push_bind("A")
+            .push_bind("B")
+            .push_bind(format!("days{n}@example.test"))
+            .push_bind("active");
+    });
+    employees.build().execute(&pool).await.unwrap();
+    let repository = SqlxLeaveRepository::new(pool.clone());
+    let seed = |leave_type| repository.seed_missing_leave_balances(8815, 0, leave_type, 2001);
+    assert_eq!(seed(881503).await.unwrap(), 1_100);
+    assert_eq!(seed(0).await.unwrap(), 3_300);
+    // One person already has the days up to February, another was prepared the year before.
+    sqlx::raw_sql(
+        "UPDATE hr_leave_balances SET entitled_days = 2.5, last_accrual_month = 2 \
+         WHERE business_id = 8815 AND leave_type_id = 881503 ORDER BY employee_id LIMIT 1; \
+         UPDATE hr_leave_balances SET last_accrual_month = -1 \
+         WHERE business_id = 8815 AND leave_type_id = 881504 ORDER BY employee_id LIMIT 1;",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let days = || async {
+        sqlx::query_as::<_, (i64, String, i64)>(
+            "SELECT leave_type_id, CAST(entitled_days AS CHAR), COUNT(*) FROM hr_leave_balances \
+             WHERE business_id = 8815 GROUP BY leave_type_id, entitled_days ORDER BY leave_type_id",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    let expected = |monthly: &str| {
+        [
+            (881501, "0.00".to_string(), 1_100),
+            (881502, "0.00".to_string(), 1_100),
+            (881503, monthly.to_string(), 1_100),
+            (881504, "15.00".to_string(), 1_100),
+        ]
+    };
+    for (month, monthly) in [(3, "3.75"), (3, "3.75"), (4, "5.00")] {
+        crate::application::LeaveService::accrue(&repository, 8815, 0, 0, 2001, month)
+            .await
+            .unwrap();
+        assert_eq!(days().await, expected(monthly), "month {month}");
+    }
+    sqlx::query("DELETE FROM hr_leave_types WHERE business_id = 8815")
+        .execute(&pool)
+        .await
+        .unwrap();
 }
