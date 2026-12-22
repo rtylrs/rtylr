@@ -27,6 +27,14 @@ pub trait BillRepository: Send + Sync {
         limit: i32,
         offset: i32,
     ) -> Result<Vec<Bill>, BillError>;
+    async fn list_filtered(
+        &self,
+        business_id: i64,
+        supplier_id: Option<i64>,
+        purchase_order_id: Option<i64>,
+        limit: i32,
+        offset: i32,
+    ) -> Result<Vec<Bill>, BillError>;
     async fn list_by_purchase_order(
         &self,
         business_id: i64,
@@ -118,55 +126,23 @@ impl BillsService {
         }
 
         let (page, page_size, offset) = normalize_list_page(page, page_size);
-        let mut filtered = Vec::new();
-        let mut scan_offset: i32 = 0;
-        loop {
-            let rows = self
-                .repository
-                .list_paginated(business_id, MAX_LIST_LIMIT, scan_offset)
-                .await?;
-            let row_count = rows.len();
-            for bill in rows {
-                if let Some(supplier_id) = supplier_id {
-                    if bill.supplier_id != supplier_id {
-                        continue;
-                    }
-                }
-                if let Some(purchase_order_id) = purchase_order_id {
-                    if bill.purchase_order_id != Some(purchase_order_id) {
-                        continue;
-                    }
-                }
-                filtered.push(bill);
-            }
-            if row_count < MAX_LIST_LIMIT as usize {
-                break;
-            }
-            if scan_offset > i32::MAX - MAX_LIST_LIMIT {
-                break;
-            }
-            scan_offset += MAX_LIST_LIMIT;
-        }
-
-        let total = filtered.len() as i64;
-        let mut start = i64::from(offset);
-        if start > total {
-            start = total;
-        }
-        let mut end = start + page_size;
-        if end > total {
-            end = total;
-        }
-        let selected = if start == end {
-            Vec::new()
-        } else {
-            filtered[start as usize..end as usize].to_vec()
-        };
+        let mut bills = self
+            .repository
+            .list_filtered(
+                business_id,
+                supplier_id,
+                purchase_order_id,
+                (page_size + 1) as i32,
+                offset,
+            )
+            .await?;
+        let has_more = bills.len() as i64 > page_size;
+        bills.truncate(page_size as usize);
         Ok(BillPage {
-            bills: selected,
+            bills,
             page,
             page_size,
-            has_more: end < total,
+            has_more,
         })
     }
 

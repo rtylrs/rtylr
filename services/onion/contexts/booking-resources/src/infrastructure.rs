@@ -31,7 +31,7 @@ impl ResourceRepository for SqlxResourceRepository {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
                     name, type, capacity, CAST(is_active AS SIGNED), CAST(created_at AS DATETIME) AS created_at \
-             FROM booking_resources WHERE business_id = ? ORDER BY name ASC",
+             FROM booking_resources WHERE business_id = ? ORDER BY name ASC, id ASC",
         )
         .bind(business_id)
         .fetch_all(&self.pool)

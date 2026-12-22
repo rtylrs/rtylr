@@ -88,6 +88,16 @@ pub struct Snapshot {
     pub authorization_version: i64,
 }
 
+/// The business a request runs in, as read by its access check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RequestBusiness {
+    pub id: i64,
+    pub owner_id: i64,
+    /// `None` when the column is NULL, which membership checks treat as active
+    /// and the subscription check does not.
+    pub is_active: Option<bool>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct EffectiveAppAccess {
     pub app_id: String,
