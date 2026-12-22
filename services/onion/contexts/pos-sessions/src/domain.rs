@@ -174,6 +174,7 @@ pub enum SessionError {
     PermissionDenied,
     SessionNotFound,
     SessionAlreadyOpen,
+    MultipleOpenSessions,
     LocationNotFound,
     InvalidClose(String),
     Other(String),
@@ -185,6 +186,7 @@ impl std::fmt::Display for SessionError {
             Self::PermissionDenied => write!(formatter, "session access denied"),
             Self::SessionNotFound => write!(formatter, "session not found"),
             Self::SessionAlreadyOpen => write!(formatter, "an open session already exists"),
+            Self::MultipleOpenSessions => write!(formatter, "multiple open sessions"),
             Self::LocationNotFound => write!(formatter, "location not found"),
             Self::InvalidClose(message) => write!(formatter, "{message}"),
             Self::Other(message) => write!(formatter, "{message}"),
@@ -198,6 +200,12 @@ impl From<String> for SessionError {
     fn from(value: String) -> Self {
         Self::Other(value)
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct CurrentSession {
+    pub id: i64,
+    pub location_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default)]
