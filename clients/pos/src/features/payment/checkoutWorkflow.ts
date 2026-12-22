@@ -5,7 +5,7 @@ import type {
   CreateOrderResponse,
 } from "@voxire/voxie/pos/orders/v1/types";
 import type { ProcessPaymentRequest } from "@voxire/voxie/pos/orders/payments/v1/types";
-import { giftScope, GiftOrderUnconfirmed, pendingGiftForMutation, settleGift } from "./giftSettlement";
+import { type GiftScope, giftScope, GiftOrderUnconfirmed, pendingGiftForMutation, settleGift } from "./giftSettlement";
 import { roundCents } from "../../shared/utils/orderCalc";
 import {
   extractUnresolvedPricedItemIds,
@@ -114,6 +114,7 @@ interface ProcessCheckoutParams {
   existingOrderId?: number | null;
   createOrder: (payload: CreateOrderRequest) => Promise<CreateOrderResponse>;
   giftCardCode?: string;
+  verifiedScope?: GiftScope;
   giftCartItems?: CartItem[];
   verifySavedOrder?: (orderId: number) => Promise<void>;
   chargeOrder: (request: ChargeOrderRequest) => Promise<void>;
@@ -256,6 +257,7 @@ export async function processCheckout({
   existingOrderId,
   createOrder,
   giftCardCode,
+  verifiedScope,
   giftCartItems,
   verifySavedOrder,
   chargeOrder,
@@ -279,7 +281,7 @@ export async function processCheckout({
   // server's fingerprint check could not tell them apart from two real sales.
   const idempotencyKey = crypto.randomUUID();
 
-  const scope = method === "gift_card" ? giftScope() : undefined;
+  const scope = method === "gift_card" ? giftScope(verifiedScope) : undefined;
   if (scope && !giftCardCode?.trim()) throw new GiftOrderUnconfirmed();
   const persistedOrderId = positiveInteger(existingOrderId);
   if (scope && existingOrderId != null && (!persistedOrderId || !Number.isSafeInteger(persistedOrderId))) throw new GiftOrderUnconfirmed();
@@ -313,7 +315,7 @@ export async function processCheckout({
     if (!orderId || orderId <= 0) {
       throw new Error("Payment failed. Please try again.");
     }
-    if (scope && scope !== giftScope()) throw new GiftOrderUnconfirmed();
+    if (scope) giftScope(scope);
     onOrderCreated?.(orderId);
   }
 
@@ -335,6 +337,7 @@ export async function processCheckout({
   }
 
   if (scope) {
+    giftScope(scope);
     await verifySavedOrder?.(orderId);
     await settleGift(
       String(orderId),
