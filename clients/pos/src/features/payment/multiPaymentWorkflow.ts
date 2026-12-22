@@ -2,16 +2,12 @@ import type { PaymentEntry } from '../../shared/types/pos';
 import type { ProcessPaymentRequest } from '@voxire/voxie/pos/orders/payments/v1/types';
 import type { ChargeOrderRequest } from './checkoutWorkflow';
 
-interface RedeemGiftCardTenderParams {
-  code: string;
-  orderId: string;
-  amount: number;
-}
+import { GiftOrderUnconfirmed, hasPendingGift, settleGift } from './giftSettlement';
 
 interface FinalizeMultiPaymentParams {
   orderId: string | undefined;
   payments: PaymentEntry[];
-  redeemGiftCard?: (params: RedeemGiftCardTenderParams) => Promise<void>;
+  redeemGiftCard?: (params: { code: string; orderId: string; amount: number }) => Promise<void>;
   chargeOrder: (request: ChargeOrderRequest) => Promise<void>;
 }
 
@@ -72,24 +68,16 @@ export function collapsePayments(
 export async function finalizeMultiPayment({
   orderId,
   payments,
-  redeemGiftCard,
   chargeOrder,
 }: FinalizeMultiPaymentParams): Promise<void> {
   const parsedOrderId = parseOrderId(orderId);
-  const giftCardEntries = payments.filter((p) => p.method === 'gift_card');
-  if (giftCardEntries.length > 0 && redeemGiftCard) {
-    for (const entry of giftCardEntries) {
-      const code = (entry.reference ?? '').trim();
-      if (!code) {
-        throw new Error('Enter and verify a gift card code for each gift card payment.');
-      }
-      await redeemGiftCard({
-        code,
-        orderId: String(parsedOrderId),
-        amount: entry.amount,
-      });
+  if (payments.some((p) => p.method === 'gift_card')) {
+    if (!Number.isSafeInteger(parsedOrderId) || String(parsedOrderId) !== orderId) {
+      throw new GiftOrderUnconfirmed();
     }
+    return settleGift(orderId, payments);
   }
+  if (hasPendingGift(parsedOrderId)) throw new GiftOrderUnconfirmed();
   // One key per Finalize press, carried by the request so a retry of the same
   // press is deduped while the next sale gets its own.
   await chargeOrder({

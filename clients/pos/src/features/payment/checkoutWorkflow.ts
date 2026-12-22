@@ -5,6 +5,7 @@ import type {
   CreateOrderResponse,
 } from "@voxire/voxie/pos/orders/v1/types";
 import type { ProcessPaymentRequest } from "@voxire/voxie/pos/orders/payments/v1/types";
+import { giftScope, GiftOrderUnconfirmed, hasPendingGift, settleGift } from "./giftSettlement";
 import { roundCents } from "../../shared/utils/orderCalc";
 import {
   extractUnresolvedPricedItemIds,
@@ -113,6 +114,9 @@ interface ProcessCheckoutParams {
   existingOrderId?: number | null;
   createOrder: (payload: CreateOrderRequest) => Promise<CreateOrderResponse>;
   redeemGiftCard?: (orderId: number) => Promise<void>;
+  giftCardCode?: string;
+  giftCartItems?: CartItem[];
+  verifySavedOrder?: (orderId: number) => Promise<void>;
   chargeOrder: (request: ChargeOrderRequest) => Promise<void>;
   persistExistingOrder?: () => Promise<void>;
   enqueueOffline: (payload: CreateOrderRequest) => void;
@@ -230,7 +234,7 @@ export function buildCreateOrderPayload({
     type: orderType ?? "",
     customerId: idString(customerId),
     customerName: customerName ?? "",
-    paymentMethod: method,
+    paymentMethod: method === "gift_card" ? "split" : method,
     notes: notes ?? "",
     kitchenNotes: kitchenNotes ?? "",
     items: items.map((item) => ({
@@ -252,7 +256,9 @@ export async function processCheckout({
   method,
   existingOrderId,
   createOrder,
-  redeemGiftCard,
+  giftCardCode,
+  giftCartItems,
+  verifySavedOrder,
   chargeOrder,
   persistExistingOrder,
   enqueueOffline,
@@ -274,13 +280,17 @@ export async function processCheckout({
   // server's fingerprint check could not tell them apart from two real sales.
   const idempotencyKey = crypto.randomUUID();
 
+  const scope = method === "gift_card" ? giftScope() : undefined;
+  if (scope && !giftCardCode?.trim()) throw new GiftOrderUnconfirmed();
   const persistedOrderId = positiveInteger(existingOrderId);
+  if (scope && existingOrderId != null && (!persistedOrderId || !Number.isSafeInteger(persistedOrderId))) throw new GiftOrderUnconfirmed();
   let orderId = persistedOrderId;
   let orderNumber: string | undefined;
 
   if (!orderId) {
     try {
       const createRes = await createOrder(payload);
+      if (scope && !/^[1-9]\d*$/.test(createRes.orderId ?? "")) throw new GiftOrderUnconfirmed();
       orderId = positiveInteger(createRes.orderId);
       orderNumber = createRes.orderNumber?.trim() || undefined;
     } catch (error) {
@@ -288,6 +298,7 @@ export async function processCheckout({
       if (unresolvedIds) {
         throw new UnresolvedPriceError(unresolvedIds);
       }
+      if (scope) throw new GiftOrderUnconfirmed();
       if (queuesOffline(method) && isRetryableCheckoutFailure(error)) {
         // The caller stores the tender with the entry, in one write, so the
         // drain can never find a queued sale it cannot charge.
@@ -299,16 +310,20 @@ export async function processCheckout({
       }
       throw new Error("Payment failed. Please try again.");
     }
+    if (scope && !Number.isSafeInteger(orderId)) throw new GiftOrderUnconfirmed();
     if (!orderId || orderId <= 0) {
       throw new Error("Payment failed. Please try again.");
     }
+    if (scope && scope !== giftScope()) throw new GiftOrderUnconfirmed();
     onOrderCreated?.(orderId);
   }
 
   // A resumed order already has a server identity. Persist the current cart
   // before charging it; otherwise edits made after resume are silently ignored
   // while the old lines are charged.
-  if (orderId && persistExistingOrder) {
+  const recovering = hasPendingGift(orderId);
+  if (recovering && !scope) throw new GiftOrderUnconfirmed();
+  if (!recovering && persistExistingOrder) {
     try {
       await persistExistingOrder();
     } catch (error) {
@@ -320,24 +335,14 @@ export async function processCheckout({
     }
   }
 
-  // When paying by gift card, redeem the stored value on the server BEFORE
-  // marking the order paid so insufficient balance or concurrent spend fails
-  // closed without settling the order.
-  if (orderId && redeemGiftCard) {
-    try {
-      await redeemGiftCard(orderId);
-    } catch (error) {
-      const apiMsg =
-        error && typeof error === "object"
-          ? (error as { response?: { data?: { message?: string } } }).response?.data?.message
-          : undefined;
-      throw new Error(
-        apiMsg ||
-          (error instanceof Error && error.message
-            ? error.message
-            : "Gift card redemption failed. Please check the card balance."),
-      );
-    }
+  if (scope) {
+    await verifySavedOrder?.(orderId);
+    await settleGift(
+      String(orderId),
+      [{ method: "gift_card", amount: roundCents(order.total), reference: giftCardCode }],
+      { scope, items: giftCartItems ?? [] },
+    );
+    return { status: "online", orderId, orderNumber };
   }
 
   // The order now exists server-side: a charge failure must never enqueue the
