@@ -41,7 +41,7 @@ const queueExpense = (clientEntryId: string | null = 'expense-50') =>
     payload: {
       branch_id: 4,
       session_id: TEST_SESSION_ID,
-      employee_id: 7,
+      employee_id: 8,
       amount: 50,
       currency: 'USD',
       ...(clientEntryId ? { client_entry_id: clientEntryId } : {}),
@@ -130,7 +130,7 @@ describe('closing with entries that were not sent', () => {
       useOfflineQueueStore.getState().enqueue({ sessionId: String(TEST_SESSION_ID), items: [], notes })
     );
     render(<CloseSessionScreen />);
-    expect(await screen.findByText(/3 sales or cash entries of this session are not sent yet/)).toBeTruthy();
+    expect(await screen.findByText('3 pending sync')).toBeTruthy();
     expect(server.log).toEqual([]);
     expect(useOfflineQueueStore.getState().queue.map((sale) => sale.status)).toEqual(sales.map(() => 'pending'));
 
@@ -151,7 +151,7 @@ describe('closing with entries that were not sent', () => {
     };
     useOfflineQueueStore.getState().enqueue({ sessionId: String(TEST_SESSION_ID), items: [] });
     render(<CloseSessionScreen />);
-    await screen.findByText(/1 sale or cash entry of this session is not sent yet/);
+    await screen.findByText('1 pending sync');
 
     down = false;
     fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));

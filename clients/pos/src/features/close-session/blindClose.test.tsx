@@ -1,3 +1,4 @@
+import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -33,6 +34,7 @@ const confirm = () => fireEvent.click(within(screen.getByRole('dialog')).getByRo
 beforeEach(() => {
   vi.clearAllMocks();
   signInForClose(42);
+  useCashMovementQueueStore.setState({ queue: [] });
   useSessionCloseQueueStore.setState({ queue: [], receipts: [] });
   cash.mockImplementation(async () => denied());
   currencies.mockImplementation(async () => blind());
@@ -189,3 +191,37 @@ it.each(['granted', 'denied', 'successor', 'other PIN', 'cash revoked'])(
     expect(useSessionCloseQueueStore.getState().queue).toHaveLength(0);
   }
 );
+
+it('hides other operators and scopes, then removes failed cash details immediately on a delayed refusal', async () => {
+  for (const [employee, business, branch] of [[8,101,4],[7,101,4],[8,202,4],[8,101,5]]) {
+    const entry = useCashMovementQueueStore.getState().enqueue({
+      businessId: String(business),
+      action: 'paid_out',
+      payload: { branch_id: branch, session_id: 42, employee_id: employee, currency: 'JPY', amount: 543,
+        client_entry_id: 'entry-' + [employee, business, branch].join('-') },
+    });
+    useCashMovementQueueStore.getState().markFailed(entry.id, 'private ' + [employee, business, branch].join('-'));
+  }
+  cash.mockResolvedValueOnce(Response.json({ cash: { currency: 'JPY', expected_cash: 755 } }));
+  render(<CloseSessionScreen />);
+  await screen.findByText('Expected cash in drawer');
+  expect(screen.getByText('private 8-101-4')).toBeTruthy();
+  expect(screen.queryByText(/private 7|private 8-202|private 8-101-5/)).toBeNull();
+  let finish!: (response: Response) => void;
+  cash.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  fireEvent(window, new Event('focus'));
+  await waitFor(() => expect(cash).toHaveBeenCalledTimes(2));
+  const hidden = () => {
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+    expect(screen.queryByText(/private|543|Sara/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Offline Queue' })).toBeTruthy();
+  };
+  hidden();
+  await act(async () => finish(denied()));
+  await screen.findByLabelText('Counted in JPY');
+  hidden();
+  currencies.mockResolvedValueOnce(denied());
+  fireEvent(window, new Event('focus'));
+  await screen.findByRole('alert');
+  hidden();
+});
