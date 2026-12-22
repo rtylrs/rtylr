@@ -230,6 +230,31 @@ it('serializes competing tabs and cannot apply an old selection to a new draft',
   expect(b.latest().legacyLink?.request.movementId).toBe('57');
 });
 
+it.each(['pending', 'syncing'] as const)('holds a restored %s posting until manager proof', async (status) => {
+  const a = await openTab();
+  const original = a.cash.getState().enqueue({ action: 'drop', payload });
+  if (status === 'syncing') a.cash.setState({ queue: [{ ...original, status, retries: 1 }] });
+  const b = await openTab();
+  const { useSessionCloseQueueStore: closes } = await import('../../shared/stores/sessionCloseQueueStore');
+  const { sendOneClose, sendWaiting, sendOneEntry } = await import('./sendQueues');
+  const { countWaiting, countUnsent, unresolvedLegacyCash } = await import('./sessionQueue');
+  const close = closes.getState().enqueue({ sessionId: 30, expected: 100, closingFloat: 100, variance: 0 });
+  expect(b.latest().status).toBe(status);
+  expect(countWaiting(30)).toBe(1);
+  expect(unresolvedLegacyCash(30)).toBe(1);
+  expect(await sendOneClose(close.id, true)).toEqual({ sent: false, left: 1 });
+  await sendWaiting();
+  expect(await sendOneEntry(original.id)).toBe(false);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(b.latest()).toMatchObject({ status: 'failed', retries: status === 'pending' ? 0 : 1 });
+  expect(countWaiting(30)).toBe(1);
+  expect(countUnsent(30)).toBe(1);
+  expect(countWaiting(31)).toBe(0);
+  vi.mocked(fetch).mockResolvedValueOnce(reply(original));
+  expect(await b.link(b.latest(), proof)).toBe('linked');
+  expect(countWaiting(30)).toBe(0);
+});
+
 it('holds only the affected queued close even when explicitly retried', async () => {
   const a = await openTab();
   const entry = a.fail();
@@ -477,7 +502,7 @@ it.each([{ amount: 3 }, { client_entry_id: 'replacement' }])(
     const a = await openTab();
     const entry = a.fail();
     const key = 'pos-cash-movement-queue:101:queue:' + entry.id;
-    const replacement = { ...entry, payload: { ...entry.payload, ...change } };
+    const replacement = { ...entry, sessionId: 31, payload: { ...entry.payload, ...change, session_id: 31 } };
     vi.mocked(fetch).mockImplementationOnce(async () => {
       localStorage.setItem(key, JSON.stringify(replacement));
       return reply(entry);
@@ -486,6 +511,13 @@ it.each([{ amount: 3 }, { client_entry_id: 'replacement' }])(
     const b = await openTab();
     expect(b.latest().legacyLink?.request.evidence).toBe(proof.evidence);
     expect(await b.link(b.latest())).toBe('stale');
+    const { countWaiting, countUnsent, unresolvedLegacyCash } = await import('./sessionQueue');
+    for (const id of [30, 31]) {
+      expect(unresolvedLegacyCash(id)).toBe(1);
+      expect(countWaiting(id)).toBe(1);
+      expect(countUnsent(id)).toBe(1);
+    }
+    expect(countWaiting(32)).toBe(0);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem(key)).toBe(JSON.stringify(replacement));
     expect(localStorage.getItem('pos-cash-movement-queue:101:finished') ?? '').not.toContain(entry.id);

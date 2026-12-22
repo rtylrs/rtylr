@@ -70,7 +70,7 @@ afterEach(() => {
 
 describe('cash entries that failed before', () => {
   it('shows the amount, date, type and cashier, also after someone else signs in', () => {
-    queue({ client_entry_id: 'entry-1', currency: 'LBP', amount: 895000, occurred_at: '2026-12-10T08:15:00.000Z' }, true);
+    queue({ client_entry_id: 'entry-01', currency: 'LBP', amount: 895000, occurred_at: '2026-12-10T08:15:00.000Z' }, true);
     signIn('8', 'Fadi');
     render(<OfflineQueueScreen />);
 
@@ -82,7 +82,7 @@ describe('cash entries that failed before', () => {
   });
 
   it('names the cashier of an entry from an older version by number when the name is not known', () => {
-    const entry = queue({ client_entry_id: 'entry-1' }, true);
+    const entry = queue({ client_entry_id: 'entry-01' }, true);
     cash.setState((s) => ({ queue: s.queue.map((q) => (q.id === entry.id ? { ...q, cashierName: undefined } : q)) }));
     signIn('8', 'Fadi');
     render(<OfflineQueueScreen />);
@@ -90,15 +90,15 @@ describe('cash entries that failed before', () => {
   });
 
   it('sends one only when its Send button is pressed', async () => {
-    queue({ client_entry_id: 'entry-1' }, true);
-    queue({ client_entry_id: 'entry-2' }, true);
+    queue({ client_entry_id: 'entry-01' }, true);
+    queue({ client_entry_id: 'entry-02' }, true);
     render(<OfflineQueueScreen />);
     expect(server.entries).toHaveLength(0);
 
     fireEvent.click(within(notice()).getAllByRole('button', { name: 'Send' })[0]);
 
     await waitFor(() => expect(cash.getState().queue).toHaveLength(1));
-    expect(server.entries.map((entry) => entry.clientEntryId)).toEqual(['entry-1']);
+    expect(server.entries.map((entry) => entry.clientEntryId)).toEqual(['entry-01']);
     expect(toastMock.success).toHaveBeenCalledWith('Entry synced');
   });
 
@@ -111,7 +111,7 @@ describe('cash entries that failed before', () => {
   });
 
   it('turns Sync All off when only entries with their own button are left', () => {
-    queue({ client_entry_id: 'entry-1' }, true);
+    queue({ client_entry_id: 'entry-01' }, true);
     render(<OfflineQueueScreen />);
     expect(screen.getByRole('button', { name: 'Sync All' })).toHaveProperty('disabled', true);
   });
@@ -130,8 +130,8 @@ describe('cash entries that failed before', () => {
 
 describe('the queue screen', () => {
   it('discards orders after confirmation and protects pending and failed cash', () => {
-    queue({ client_entry_id: 'entry-1', amount: 12.5 }, false);
-    queue({ client_entry_id: 'entry-2', amount: 50 }, true);
+    queue({ client_entry_id: 'entry-01', amount: 12.5 }, false);
+    queue({ client_entry_id: 'entry-02', amount: 50 }, true);
     useOfflineQueueStore.getState().enqueue({
       sessionId: '10',
       locationId: '4',
@@ -150,8 +150,8 @@ describe('the queue screen', () => {
 
     fireEvent.click(dialog.getByRole('button', { name: 'Discard' }));
     expect(cash.getState().queue).toMatchObject([
-      { status: 'pending', retries: 0, payload: { client_entry_id: 'entry-1' } },
-      { status: 'failed', payload: { client_entry_id: 'entry-2' } },
+      { status: 'pending', retries: 0, payload: { client_entry_id: 'entry-01' } },
+      { status: 'failed', payload: { client_entry_id: 'entry-02' } },
     ]);
     expect(useOfflineQueueStore.getState().queue).toHaveLength(0);
   });
@@ -160,7 +160,7 @@ describe('the queue screen', () => {
     server.before = (call) => {
       if (call === 'entry') throw apiError(500, 'Internal error');
     };
-    queue({ client_entry_id: 'entry-1' }, false);
+    queue({ client_entry_id: 'entry-01' }, false);
     useSessionCloseQueueStore.getState().enqueue({ sessionId: 10, closingFloat: 1, expected: 1, variance: 0 });
     render(<OfflineQueueScreen />);
 
@@ -202,7 +202,7 @@ describe('the queue screen', () => {
     server.before = (call) => {
       if (call === 'entry') throw droppedConnection();
     };
-    queue({ client_entry_id: 'entry-1' }, false);
+    queue({ client_entry_id: 'entry-01' }, false);
     render(<OfflineQueueScreen />);
     fireEvent.click(screen.getByRole('button', { name: 'Sync All' }));
     await waitFor(() =>
