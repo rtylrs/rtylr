@@ -138,10 +138,12 @@ describe('useDaySummary', () => {
   });
 
   it('does not fall back to local amounts after a refusal', async () => {
+    useTillCurrencyStore.setState({ base: { code: 'KWD', minorUnits: 3 } });
     fetchSessionCashMock.mockRejectedValue(Object.assign(new Error('Forbidden'), { statusCode: 403 }));
     daySummaryMock.mockResolvedValue({ totalSales: 25, totalOrders: 1 });
     const { result } = renderHook(() => useDaySummary());
     await waitFor(() => expect(result.current.summary?.grossSales).toBe(25));
+    expect(result.current.summary?.currency).toBe('KWD');
     expect(result.current.summary?.openingFloat).toBeUndefined();
     expect(result.current.summary?.closingCash).toBeUndefined();
     expect(result.current.summary?.cashDrops).toBeUndefined();
