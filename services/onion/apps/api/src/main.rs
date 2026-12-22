@@ -183,7 +183,10 @@ struct AppState {
     database: Database,
 }
 
-struct RegisterSettingsAccess(Arc<onion_pos_register::application::Register>);
+struct RegisterSettingsAccess {
+    orders: onion_pos_orders::application::Orders,
+    gate: Arc<onion_pos_orders::application::resume::Gate>,
+}
 
 #[async_trait::async_trait]
 impl onion_pos_settings::api::RegisterAccess for RegisterSettingsAccess {
@@ -194,8 +197,8 @@ impl onion_pos_settings::api::RegisterAccess for RegisterSettingsAccess {
         request: axum::extract::Request,
     ) -> Result<(), Response> {
         onion_pos_orders::api::register_access(
-            &self.0.orders,
-            &self.0.gate,
+            &self.orders,
+            &self.gate,
             user,
             user.business_id,
             location,
@@ -1219,7 +1222,10 @@ async fn run_server() -> Result<(), String> {
     });
     let pos_settings_router = onion_pos_settings::api::router(
         pos_settings_service,
-        Arc::new(RegisterSettingsAccess(register_catalog.clone())),
+        Arc::new(RegisterSettingsAccess {
+            orders: orders.clone(),
+            gate: gate.clone(),
+        }),
     );
     let public_menu = onion_pos_register::api::public_router(register_catalog.clone());
     let picker_router = onion_pos_register::api::router(register_catalog);

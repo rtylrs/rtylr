@@ -93,15 +93,16 @@ model UpdatePOSSettingsResponse {
 }
 
 model GetRegisterTypesRequest {
-  /** Tills supply their location and the employee's X-POS-Operator-Token. Dash omits both. */
+  /** Send the signed employee token in X-POS-Operator-Token. */
   @query("location_id")
+  @Onkt.required
+  @minValueExclusive(0)
   @encode(string)
-  location_id?: int64;
+  location_id: int64;
 }
 
-/** The complete business selection. An empty array explicitly disables every type. */
+/** Business picker IDs visible to the signed-in employee. */
 model RegisterTypes {
-  /** Picker IDs: expense, paid_out, cash_in, drop, top_up, swap, float, customer_payment, customer_deposit, supplier_payment, bill_payment, staff_cash, owner_draw, driver_handover, delivery_on_account, supplier_return, waste, staff_meal, used_in_service, bank_deposit. */
   @maxItems(20)
   enabled_types: string[];
 }

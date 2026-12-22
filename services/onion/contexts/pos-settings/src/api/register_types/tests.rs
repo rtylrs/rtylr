@@ -78,7 +78,7 @@ async fn call(
         .map(|value| format!("{TOKEN}: {value}\r\n"))
         .collect::<String>();
     let request = format!(
-        "{method} /pos/settings/v1/{path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\
+        "{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\
          {headers}Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
     );
@@ -96,8 +96,8 @@ async fn call(
     serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap()
 }
 
-const TYPES: &str = "register-types";
-const TILL: &str = "register-types?location_id=3";
+const TYPES: &str = "/hub/business/v1/register-types";
+const TILL: &str = "/pos/settings/v1/register-types?location_id=3";
 const EMPTY: &str = r#"{"enabled_types":[]}"#;
 
 #[tokio::test]
@@ -115,11 +115,23 @@ async fn dash_permissions_and_till_credentials_are_separate() {
     }
     call(&service, &owner, TYPES, &["cashier"], None, 403).await;
     call(&service, &owner, TYPES, &["cashier"], Some(EMPTY), 403).await;
-    call(&service, &owner, TILL, &[], Some(EMPTY), 403).await;
+    call(&service, &owner, TILL, &[], Some(EMPTY), 405).await;
+    let scoped = "/hub/business/v1/register-types?location_id=3";
+    call(&service, &owner, scoped, &[], Some(EMPTY), 403).await;
+    call(&service, &owner, scoped, &[], None, 403).await;
     call(
         &service,
         &owner,
-        "register-types?location_id=4",
+        "/pos/settings/v1/register-types",
+        &["cashier"],
+        None,
+        400,
+    )
+    .await;
+    call(
+        &service,
+        &owner,
+        "/pos/settings/v1/register-types?location_id=4",
         &["cashier"],
         None,
         403,
@@ -129,7 +141,7 @@ async fn dash_permissions_and_till_credentials_are_separate() {
     call(
         &service,
         &owner,
-        "register-types?location_id=0",
+        "/pos/settings/v1/register-types?location_id=0",
         &["cashier"],
         None,
         400,
@@ -173,7 +185,7 @@ async fn settings_round_trip_across_legacy_and_till_routes() {
     let saved = call(
         &service,
         &owner,
-        "settings",
+        "/pos/settings/v1/settings",
         &[],
         Some(r#"{"business_profile":"restaurant","receipt_footer":"shop one"}"#),
         200,
@@ -193,7 +205,15 @@ async fn settings_round_trip_across_legacy_and_till_routes() {
         .await,
         subset
     );
-    let legacy = call(&service, &owner, "settings", &[], None, 200).await;
+    let legacy = call(
+        &service,
+        &owner,
+        "/pos/settings/v1/settings",
+        &[],
+        None,
+        200,
+    )
+    .await;
     for field in ["business_profile", "receipt_footer", "features", "theme"] {
         assert_eq!(legacy["settings"][field], saved["settings"][field]);
     }
@@ -201,7 +221,7 @@ async fn settings_round_trip_across_legacy_and_till_routes() {
     call(
         &service,
         &owner,
-        "settings",
+        "/pos/settings/v1/settings",
         &[],
         Some(r#"{"theme":"light","enabled_types":[],"register_types":[]}"#),
         200,
@@ -221,7 +241,15 @@ async fn settings_round_trip_across_legacy_and_till_routes() {
         empty
     );
     assert_eq!(call(&service, &admin, TYPES, &[], None, 200).await, empty);
-    let legacy = call(&service, &admin, "settings", &[], None, 200).await;
+    let legacy = call(
+        &service,
+        &admin,
+        "/pos/settings/v1/settings",
+        &[],
+        None,
+        200,
+    )
+    .await;
     assert_eq!(legacy["settings"]["business_profile"], "retail");
     assert_eq!(legacy["settings"]["features"]["inventory"], true);
     assert_eq!(call(&service, &manage, TYPES, &[], None, 200).await, subset);
@@ -232,7 +260,7 @@ async fn settings_round_trip_across_legacy_and_till_routes() {
     call(
         &service,
         &owner,
-        "settings",
+        "/pos/settings/v1/settings",
         &[],
         Some(r#"{"theme":"dark"}"#),
         200,

@@ -22,9 +22,4 @@ interface SettingsService {
   @get
   @route("/register-types")
   getRegisterTypes(...GetRegisterTypesRequest): RegisterTypes;
-
-  /** Replaces the selection with business settings management access. */
-  @put
-  @route("/register-types")
-  setRegisterTypes(...RegisterTypes): RegisterTypes;
 }

@@ -6,15 +6,16 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
-use onion_platform::http::{contract_body, json_response, onekit_error_response};
-use voxie_contracts::contracts::pos::settings::v1::types::{
-    GetRegisterTypesRequest, RegisterTypes,
+use onion_platform::http::{
+    contract_body, first_query_value, json_response, onekit_error_response,
 };
+use onion_platform::posoperator::HEADER as TOKEN;
+use voxie_contracts::contracts::hub::business::v1::types::RegisterTypes;
+use voxie_contracts::contracts::pos::settings::v1::types::GetRegisterTypesRequest;
 
 use crate::application::PosSettingsService;
 use crate::domain::SettingsError;
 
-const TOKEN: &str = "x-pos-operator-token";
 const MANAGE: &str = "hub:business:settings:manage";
 const VIEW: &str = "hub:business:settings:view";
 
@@ -30,8 +31,11 @@ pub trait RegisterAccess: Send + Sync {
 
 pub(super) fn router(access: Arc<dyn RegisterAccess>) -> Router<Arc<PosSettingsService>> {
     Router::new()
-        .route("/pos/settings/v1/register-types", get(read).put(save))
-        .layer(Extension(access))
+        .route(
+            "/pos/settings/v1/register-types",
+            get(till).layer(Extension(access)),
+        )
+        .route("/hub/business/v1/register-types", get(read).put(save))
 }
 
 fn denied() -> Response {
@@ -54,7 +58,7 @@ fn selection(ids: &[String]) -> Response {
     json_response(StatusCode::OK, &serde_json::json!({"enabled_types": ids}))
 }
 
-async fn read(
+async fn till(
     State(service): State<Arc<PosSettingsService>>,
     Extension(access): Extension<Arc<dyn RegisterAccess>>,
     Extension(user): Extension<AuthUser>,
@@ -62,29 +66,46 @@ async fn read(
     request: Request,
 ) -> Result<Response, Response> {
     let business = super::business_id_from_auth(&user)?;
-    if let Some(location) = query.location_id {
-        if location <= 0 {
-            return Err(onekit_error_response(
-                StatusCode::BAD_REQUEST,
-                "Invalid location_id",
-            ));
-        }
-        // Without an operator token the shared Register gate falls back to the device user.
-        let mut tokens = request.headers().get_all(TOKEN).iter();
-        if !tokens
-            .next()
-            .and_then(|value| value.to_str().ok())
-            .is_some_and(|token| !token.trim().is_empty())
-            || tokens.next().is_some()
-        {
-            return Err(denied());
-        }
-        access.authorize(&user, location, request).await?;
-    } else if request.headers().contains_key(TOKEN)
-        || !(user.has_dashboard_permission(VIEW) || user.has_dashboard_permission(MANAGE))
+    let location = query.location_id;
+    if location <= 0 {
+        return Err(onekit_error_response(
+            StatusCode::BAD_REQUEST,
+            "Invalid location_id",
+        ));
+    }
+    // Without an operator token the shared Register gate falls back to the device user.
+    let mut tokens = request.headers().get_all(TOKEN).iter();
+    if !tokens
+        .next()
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|token| !token.trim().is_empty())
+        || tokens.next().is_some()
     {
         return Err(denied());
     }
+    access.authorize(&user, location, request).await?;
+    let ids = service.register_types(business).await.map_err(failure)?;
+    Ok(selection(&ids))
+}
+
+fn dash_business(user: &AuthUser, request: &Request, write: bool) -> Result<i64, Response> {
+    let business = super::business_id_from_auth(user)?;
+    if request.headers().contains_key(TOKEN)
+        || first_query_value(request.uri().query(), "location_id").is_some()
+        || !(user.has_dashboard_permission(MANAGE)
+            || (!write && user.has_dashboard_permission(VIEW)))
+    {
+        return Err(denied());
+    }
+    Ok(business)
+}
+
+async fn read(
+    State(service): State<Arc<PosSettingsService>>,
+    Extension(user): Extension<AuthUser>,
+    request: Request,
+) -> Result<Response, Response> {
+    let business = dash_business(&user, &request, false)?;
     let ids = service.register_types(business).await.map_err(failure)?;
     Ok(selection(&ids))
 }
@@ -92,16 +113,9 @@ async fn read(
 async fn save(
     State(service): State<Arc<PosSettingsService>>,
     Extension(user): Extension<AuthUser>,
-    Query(query): Query<GetRegisterTypesRequest>,
     request: Request,
 ) -> Result<Response, Response> {
-    let business = super::business_id_from_auth(&user)?;
-    if query.location_id.is_some()
-        || request.headers().contains_key(TOKEN)
-        || !user.has_dashboard_permission(MANAGE)
-    {
-        return Err(denied());
-    }
+    let business = dash_business(&user, &request, true)?;
     // The generated decoder defaults a missing list to [], which would erase a selection.
     let body = contract_body::<serde_json::Value>(request).await?;
     if !body["enabled_types"].is_array() {
