@@ -160,6 +160,7 @@ export async function reviewCloseDraft(scope: CloseScope, draft: CloseDraft) {
             current() &&
             available(scope) &&
             final.count.kind !== 'blocked' &&
+            figures.movement === final.movement &&
             money === final.money &&
             !final.unsent &&
             snapshot === countKey(final.count)

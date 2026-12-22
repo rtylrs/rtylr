@@ -135,7 +135,7 @@ const CloseSessionForm: React.FC = () => {
 
   const variance = expectedCash == null ? null : Number(actualCash) - expectedCash;
 
-  const close = async (payload: ReturnType<typeof buildCloseSessionPayload>, money: string) => {
+  const close = async (payload: ReturnType<typeof buildCloseSessionPayload>, snapshot: PreparedClose) => {
     if (closingRef.current || !count ||
         revision !== useRegisterSessionStore.getState().cashRevision) return;
     const origin = closeIdentity();
@@ -147,7 +147,8 @@ const CloseSessionForm: React.FC = () => {
         payload,
         verifyCount: async () => {
           const final = await readCloseFigures(false);
-          return final.money === money && final.count.kind !== 'blocked' &&
+          return final.money === snapshot.money && final.movement === snapshot.movement &&
+            final.count.kind !== 'blocked' &&
             countKey(final.count) === countKey(count);
         },
         isFormMounted: () =>
@@ -243,7 +244,7 @@ const CloseSessionForm: React.FC = () => {
       // Retrying those rows now would replace the snapshot being approved.
       const fresh = await readFigures(!confirmed || unsent === 0);
       if (!mountedRef.current || !fresh || fresh.count.kind === 'blocked') return;
-      if (countKey(fresh.count) !== countKey(count) ||
+      if (fresh.movement !== prepared.movement || countKey(fresh.count) !== countKey(count) ||
           (confirmed && fresh.money !== prepared.money)) {
         setReview(false);
         setConfirmZero(false);
@@ -259,7 +260,7 @@ const CloseSessionForm: React.FC = () => {
       } else if (!blind && payload.closingFloat === 0 && confirmed !== 'zero') {
         setConfirmZero(true);
       } else {
-        await close(payload, fresh.money);
+        await close(payload, fresh);
       }
     } finally {
       verifying.current = false;

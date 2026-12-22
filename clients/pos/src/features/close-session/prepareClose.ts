@@ -1,3 +1,4 @@
+import { drawerMovement } from './drawerMovement';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { isoMinorUnits, useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
@@ -17,6 +18,7 @@ export interface PreparedClose {
   unsent: number;
   count: ReadyCount | Extract<SessionCount, { kind: 'blocked' }>;
   money: string;
+  movement: string | undefined;
 }
 
 export function hasSomethingToSend(): boolean {
@@ -49,12 +51,14 @@ export async function readCloseFigures(drain = true): Promise<PreparedClose> {
     activeSession === useRegisterSessionStore.getState().activeSession;
   if (drain && hasSomethingToSend()) await sendBeforeClose();
   const pending = () => activeSession ? pendingMoneyAtClose(activeSession.id) : '';
+  const activity = () => activeSession?.scope ? drawerMovement(activeSession.id) : undefined;
+  const movement = current() ? activity() : null;
   const money = pending();
   const result = current() ? await readSessionCount(origin) : null;
-  const count: PreparedClose['count'] = result && current() && money === pending()
+  const count: PreparedClose['count'] = result && current() && movement !== null && movement === activity() && money === pending()
     ? prepareCount(result)
     : { kind: 'blocked', reason: 'identity' };
-  return { count, cash: count.kind === 'cash' ? count.cash : null, unsent: unsentInOpenSession(), money };
+  return { count, movement: movement ?? undefined, cash: count.kind === 'cash' ? count.cash : null, unsent: unsentInOpenSession(), money };
 }
 
 export function countKey(count: ReadyCount): string {
