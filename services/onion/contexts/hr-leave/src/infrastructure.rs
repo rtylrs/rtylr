@@ -200,6 +200,24 @@ fn nullable_float_decimal(value: f64) -> Option<String> {
     }
 }
 
+/// Whether any current employee lacks a balance for an active leave type. It counts
+/// each employee's types in one pass instead of looking every pair up. Only active
+/// types count, so a balance for a disabled or deleted type cannot hide a gap.
+const ANY_MISSING_LEAVE_BALANCE: &str = "SELECT EXISTS( \
+     SELECT 1 FROM hr_employees AS employee \
+     LEFT JOIN ( \
+         SELECT lb.employee_id, COUNT(DISTINCT lb.leave_type_id) AS types \
+         FROM hr_leave_types AS leave_type \
+         STRAIGHT_JOIN hr_leave_balances AS lb \
+           ON lb.business_id = leave_type.business_id \
+          AND lb.leave_type_id = leave_type.id \
+         WHERE leave_type.business_id = ? AND leave_type.is_active = TRUE AND lb.year = ? \
+         GROUP BY lb.employee_id \
+     ) AS held ON held.employee_id = employee.id \
+     WHERE employee.business_id = ? AND employee.status <> 'terminated' \
+       AND COALESCE(held.types, 0) < ( \
+           SELECT COUNT(*) FROM hr_leave_types WHERE business_id = ? AND is_active = TRUE))";
+
 /// The last page already tells how many rows there are, so it needs no count query.
 fn total_from_page(rows: usize, limit: i32, offset: i32) -> Option<i64> {
     let rows = rows as i64;
@@ -1353,7 +1371,15 @@ impl LeaveRepository for SqlxLeaveRepository {
         let employee = nullable_id(employee_id);
         // INSERT ... SELECT locks every row it reads, even when nothing is missing,
         // and this runs each time balances are viewed.
-        let missing: i64 =
+        let missing: i64 = if employee.is_none() {
+            sqlx::query_scalar(ANY_MISSING_LEAVE_BALANCE)
+                .bind(business_id)
+                .bind(year)
+                .bind(business_id)
+                .bind(business_id)
+                .fetch_one(&self.pool)
+                .await
+        } else {
             sqlx::query_scalar(&format!("SELECT EXISTS(SELECT 1 {MISSING_LEAVE_BALANCES})"))
                 .bind(business_id)
                 .bind(employee)
@@ -1361,7 +1387,8 @@ impl LeaveRepository for SqlxLeaveRepository {
                 .bind(year)
                 .fetch_one(&self.pool)
                 .await
-                .map_err(other)?;
+        }
+        .map_err(other)?;
         if missing == 0 {
             return Ok(0);
         }
@@ -1743,3 +1770,6 @@ impl LeaveRepository for SqlxLeaveRepository {
             .unwrap_or(0))
     }
 }
+
+#[cfg(test)]
+mod seed_tests;
