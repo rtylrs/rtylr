@@ -2,9 +2,9 @@ import type { LinkLegacyCashMovementRequest } from '@voxire/voxie/pos/cash/v1/ty
 import { storedRows } from '../services/storage/storedRows';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { resolveTenantBusinessId } from '@voxire/api';
+import { getTenantKey, readTenantItem, resolveTenantBusinessId, writeTenantItem } from '@voxire/api';
 import { shareAcrossTabs, type SharedLists } from '../services/storage/acrossTabs';
-import { posBusinessStorage } from '../services/storage/posTenantStorage';
+import { posBusinessStorage, withPersistenceSuppressed } from '../services/storage/posTenantStorage';
 import { useTerminalContextStore } from './terminalContextStore';
 import { useRegisterSessionStore } from './registerSessionStore';
 import { useEmployeeSessionStore } from './employeeSessionStore';
@@ -152,14 +152,71 @@ interface CashMovementQueueActions {
 
 const STORED_AS = 'pos-cash-movement-queue';
 const rows = storedRows(posBusinessStorage, STORED_AS, ['queue']);
+const recovery = storedRows(posBusinessStorage, STORED_AS, ['recovery']);
+const recoveryScope = (id: string) => ({ getScopeParts: () => ['recovery', id] });
 
-export function storedCashMatches(entry: QueuedCashMovement): boolean {
-  const key = 'queue:' + entry.id;
-  const stored = rows.read();
-  return !stored.finished.includes(key) && stored.rows.get(key) === JSON.stringify(entry);
+// Only an explicit link or acknowledgement can change a recovery row. Older tabs
+// can finish the ordinary queue row while the request is still in flight.
+const originalBySnapshot = new WeakMap<QueuedCashMovement, QueuedCashMovement | undefined>();
+
+function ordinaryCash({ queue }: CashMovementQueueState): CashMovementQueueState {
+  return {
+    queue: queue.flatMap((item) => (originalBySnapshot.has(item) ? (originalBySnapshot.get(item) ?? []) : item)),
+  };
 }
 
-const tabs: SharedLists = shareAcrossTabs(posBusinessStorage, STORED_AS, ['queue'], () => useCashMovementQueueStore);
+function withRecoveredCash(queue: QueuedCashMovement[], shown: QueuedCashMovement[]) {
+  const businessId = resolveTenantBusinessId();
+  if (!businessId) return queue;
+  const snapshots = recovery.read().rows;
+  if (!snapshots.size) return queue;
+  const result = new Map(queue.map((item) => [item.id, item]));
+  const visible = new Map(shown.map((item) => [item.id, item]));
+  for (const [key, text] of snapshots) {
+    const snapshot: QueuedCashMovement = JSON.parse(text);
+    if (
+      key !== 'recovery:' + snapshot.id ||
+      snapshot.businessId !== businessId ||
+      snapshot.status !== 'failed' ||
+      !snapshot.payload ||
+      canSendTwice(snapshot)
+    )
+      continue;
+    const previous = visible.get(snapshot.id);
+    // A manager's selection is tied to this exact object while its proof stays unchanged.
+    const item =
+      previous && originalBySnapshot.has(previous) && JSON.stringify(previous) === text ? previous : snapshot;
+    originalBySnapshot.set(item, result.get(item.id));
+    result.set(item.id, item);
+  }
+  return [...result.values()].sort((a, b) => (a.queuedAt ?? '').localeCompare(b.queuedAt ?? ''));
+}
+
+function showCash({ queue }: Partial<CashMovementQueueState> = {}) {
+  const state = useCashMovementQueueStore.getState();
+  const next = withRecoveredCash(queue ?? ordinaryCash(state).queue, state.queue);
+  if (next.length !== state.queue.length || next.some((item, index) => item !== state.queue[index]))
+    withPersistenceSuppressed(() => useCashMovementQueueStore.setState({ queue: next }));
+}
+
+export function storedCashMatches(entry: QueuedCashMovement): boolean {
+  if (entry.businessId !== resolveTenantBusinessId()) return false;
+  const protectedText = readTenantItem(STORED_AS, recoveryScope(entry.id));
+  if (protectedText !== null || originalBySnapshot.has(entry)) return protectedText === JSON.stringify(entry);
+  return rows.read().rows.get('queue:' + entry.id) === JSON.stringify(entry);
+}
+
+const tabs: SharedLists = shareAcrossTabs(posBusinessStorage, STORED_AS, ['queue'], () => ({
+  getState: () => ordinaryCash(useCashMovementQueueStore.getState()),
+  setState: showCash,
+}));
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    const base = getTenantKey(STORED_AS);
+    if (base && event.key?.startsWith(base + ':recovery:')) showCash();
+  });
+}
 
 export const useCashMovementQueueStore = create<
   CashMovementQueueState & CashMovementQueueActions
@@ -203,7 +260,7 @@ export const useCashMovementQueueStore = create<
       retry: (id) =>
         set((state) => ({
           queue: state.queue.map((item) =>
-            item.id === id
+            item.id === id && !originalBySnapshot.has(item)
               ? { ...item, retries: item.retries + 1, status: 'syncing' as const }
               : item
           ),
@@ -215,13 +272,15 @@ export const useCashMovementQueueStore = create<
       markFailed: (id, error) =>
         set((state) => ({
           queue: state.queue.map((item) =>
-            item.id === id ? { ...item, status: 'failed' as const, lastError: error } : item
+            item.id === id && !originalBySnapshot.has(item)
+              ? { ...item, status: 'failed' as const, lastError: error }
+              : item
           ),
         })),
       markWaiting: (id, error, tries) =>
         set((state) => ({
           queue: state.queue.map((item) =>
-            item.id === id
+            item.id === id && !originalBySnapshot.has(item)
               ? { ...item, status: 'pending' as const, lastError: error, ...tries }
               : item
           ),
@@ -236,41 +295,57 @@ export const useCashMovementQueueStore = create<
         })),
       latest: () => {
         tabs.readLatest();
+        showCash();
         return get().queue;
       },
       setLink: (entry, link) => {
-        const next = { ...entry, legacyLink: link };
-        let changed = false;
-        set((state) => {
-          if (!state.queue.includes(entry) || !storedCashMatches(entry)) return state;
-          changed = true;
-          return {
-            queue: state.queue.map((item) => (item === entry ? next : item)),
-          };
-        });
-        if (!changed) return false;
-        if (storedCashMatches(next)) return true;
-        if (storedCashMatches(entry))
-          set((state) => ({
-            queue: state.queue.map((item) => (item === next ? entry : item)),
-          }));
-        return false;
+        if (!get().latest().includes(entry) || !storedCashMatches(entry)) return false;
+        if (entry.legacyLink && link && JSON.stringify(entry.legacyLink) !== JSON.stringify(link)) return false;
+        const { operator_token, ...payload } = entry.payload;
+        const text = JSON.stringify({ ...entry, payload, legacyLink: link });
+        const key = recoveryScope(entry.id);
+        if (readTenantItem(STORED_AS, key) !== text) writeTenantItem(STORED_AS, text, key);
+        if (readTenantItem(STORED_AS, key) !== text) return false;
+        showCash();
+        return true;
       },
       finishLink: (entry) => {
         const key = 'queue:' + entry.id;
-        if (!entry.legacyLink || !get().latest().includes(entry) || !storedCashMatches(entry)) return false;
+        if (
+          !entry.legacyLink ||
+          !originalBySnapshot.has(entry) ||
+          !get().latest().includes(entry) ||
+          !storedCashMatches(entry)
+        )
+          return false;
         // Store the completion first so a storage failure cannot resurrect a lost row after restart.
         if (!rows.writeFinished([...rows.read().finished, key])) return false;
         // Rebuild the compatibility list from unfinished rows, including those without a key.
         const remaining = rows.read();
         if (!remaining.older) rows.write(remaining, remaining.rows);
         tabs.readLatest();
+        const cleaned = rows.read();
+        if (
+          !cleaned.finished.includes(key) ||
+          cleaned.keys.has(key) ||
+          cleaned.onlyInList.has(key) ||
+          !storedCashMatches(entry)
+        )
+          return false;
+        recovery.removeRow('recovery:' + entry.id);
+        showCash();
         return !get().queue.some((item) => item.id === entry.id);
       },
     })),
     {
       name: STORED_AS,
       storage: tabs.storage,
+      partialize: (state) => ordinaryCash(state),
+      // The shared storage exchanges ordinary rows with this store during getItem.
+      merge: (_, state) => ({
+        ...state,
+        queue: withRecoveredCash(ordinaryCash(state).queue, state.queue),
+      }),
       skipHydration: true,
     }
   )

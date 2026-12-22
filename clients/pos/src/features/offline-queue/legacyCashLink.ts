@@ -153,7 +153,7 @@ export async function linkLegacyCashMovement(
     return await alone<CashLinkResult>(async () => {
       if (!entry.legacyLink && !hasBrowserTurn()) return 'unavailable';
       if (!current(entry, actor)) return 'stale';
-      if (!entry.legacyLink && !cash.getState().setLink(entry, link)) return 'storage';
+      if (!cash.getState().setLink(entry, link)) return 'storage';
       const pending = cash.getState().queue.find((item) => item.id === entry.id);
       if (!pending || JSON.stringify(pending.legacyLink) !== JSON.stringify(link) || !current(pending, actor))
         return 'stale';
