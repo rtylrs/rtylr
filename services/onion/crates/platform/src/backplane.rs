@@ -405,28 +405,50 @@ impl Backplane {
         self.publish_as(topic, kind, entity, 0).await
     }
     pub async fn publish_as(&self, topic: &str, kind: &str, entity: i64, actor_id: i64) {
-        let event = realtime::Event {
-            topic: topic.into(),
-            kind: kind.into(),
-            entity_id: entity,
-            actor_id,
-        };
+        self.publish_all(actor_id, [(topic.into(), kind, entity)])
+            .await
+    }
+    /// Publishes the topic, kind and entity of each event in order, many at a time.
+    pub async fn publish_all(
+        &self,
+        actor_id: i64,
+        events: impl IntoIterator<Item = (String, &str, i64)>,
+    ) {
+        let events: Vec<_> = events
+            .into_iter()
+            .map(|(topic, kind, entity_id)| realtime::Event {
+                topic,
+                kind: kind.into(),
+                entity_id,
+                actor_id,
+            })
+            .collect();
         let Some(node) = self.nodes.first() else {
-            let _ = self.events.send(event);
+            for event in events {
+                let _ = self.events.send(event);
+            }
             return;
         };
-        let result = timeout(Duration::from_secs(3), async {
-            let mut conn = node.connection().await?;
-            redis::cmd("PUBLISH")
-                .arg("wsbus-events")
-                .arg(serde_json::to_string(&event).expect("event fields are JSON scalars"))
-                .query_async::<i64>(&mut conn)
-                .await
-        })
-        .await;
-        if !matches!(result, Ok(Ok(_))) {
-            let _ = self.events.send(event);
-            eprintln!("Redis event publication failed");
+        for events in events.chunks(200) {
+            let result = timeout(Duration::from_secs(3), async {
+                let mut conn = node.connection().await?;
+                let mut pipeline = redis::pipe();
+                for event in events {
+                    pipeline
+                        .cmd("PUBLISH")
+                        .arg("wsbus-events")
+                        .arg(serde_json::to_string(event).expect("event fields are JSON scalars"))
+                        .ignore();
+                }
+                pipeline.query_async::<()>(&mut conn).await
+            })
+            .await;
+            if !matches!(result, Ok(Ok(_))) {
+                for event in events {
+                    let _ = self.events.send(event.clone());
+                }
+                eprintln!("Redis event publication failed");
+            }
         }
     }
 }
