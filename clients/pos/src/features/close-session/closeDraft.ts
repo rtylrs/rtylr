@@ -64,7 +64,10 @@ function checkedCounts(items: unknown): CurrencyCountInput[] {
 }
 
 export function readCloseDraft(scope: CloseScope): CloseDraft | null {
-  if (!available(scope)) return null;
+  return available(scope) ? storedDraft(scope) : null;
+}
+
+function storedDraft(scope: CloseScope): CloseDraft | null {
   const raw = readRaw(scope);
   if (raw === null) return null;
   const row: unknown = JSON.parse(raw);
@@ -95,7 +98,8 @@ export async function saveCloseDraft(
         !hasTurn() ||
         origin !== closeIdentity() ||
         !available(scope) ||
-        (readCloseDraft(scope)?.revision ?? null) !== previous
+        (storedDraft(scope)?.revision ?? null) !== previous ||
+        !available(scope)
       )
         throw new CloseIdentityError();
       const draft = { revision: crypto.randomUUID(), counts };
