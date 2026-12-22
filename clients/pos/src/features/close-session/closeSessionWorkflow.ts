@@ -6,7 +6,8 @@ import { typedDecimals } from "../../shared/utils/decimals";
 import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
 import { useRegisterSessionStore } from "../../shared/stores/registerSessionStore";
 import { useUserStore } from "../../shared/stores/userStore";
-import { closeIdentity } from "./closeIdentity";
+import { activeCloseScope, canCloseWithoutOperator, canRetryClose, closeIdentity, subscribeCloseIdentity } from "./closeIdentity";
+import { bindCloseRequest } from "./closeCounts";
 
 const sessionClient = createOneKitClient(SessionServiceClient, "pos");
 
@@ -46,7 +47,7 @@ interface CloseSessionWithFallbackParams {
   payload: SessionClosePayload;
   closeSession: (payload: CloseSessionRequest) => Promise<void>;
   enqueue: (payload: SessionClosePayload) => unknown;
-  resolveSessionId?: () => Promise<number>;
+  resolveSessionId?: (origin: string, locationId: number | null) => Promise<number>;
 }
 
 type CloseSessionResult = { status: "online" } | { status: "queued" };
@@ -118,7 +119,7 @@ export class NoOpenRegisterSessionError extends Error {
 
 // The backend closes a session by id (/pos/sessions/{id}/close) and has no
 // "current" route, so the open session is resolved from the business-wide list.
-export async function resolveOpenSessionId(origin?: string): Promise<number> {
+export async function resolveOpenSessionId(origin?: string, locationId?: number | null): Promise<number> {
   const res = await sessionClient.listSessions({});
   if (origin !== undefined && origin !== closeIdentity()) throw new NoOpenRegisterSessionError();
   const staffId = positiveInteger(useUserStore.getState().userId);
@@ -130,11 +131,19 @@ export async function resolveOpenSessionId(origin?: string): Promise<number> {
   );
   const sessionId = positiveInteger(open?.id);
   if (staffId == null) throw new NoOpenRegisterSessionError();
-  // Recorded on every lookup so the open-register step appears as soon as any
-  // screen finds the session gone, and clears once one exists again.
+  // A bounded list cannot prove a specific session was closed.
+  if (origin !== undefined && sessionId !== useRegisterSessionStore.getState().activeSession?.id) {
+    throw new NoOpenRegisterSessionError();
+  }
   const { setStatus, setActiveSession } = useRegisterSessionStore.getState();
   if (sessionId == null) {
     setStatus("none");
+    throw new NoOpenRegisterSessionError();
+  }
+  if (
+    (locationId === null && open?.locationId != null) ||
+    (locationId != null && positiveInteger(open?.locationId) !== locationId)
+  ) {
     throw new NoOpenRegisterSessionError();
   }
   const openingFloat =
@@ -170,17 +179,30 @@ export async function closeSessionWithFallback({
   enqueue,
   resolveSessionId = resolveOpenSessionId,
 }: CloseSessionWithFallbackParams): Promise<CloseSessionResult> {
-  // Resolve the session first: "no open session" is a permanent condition
-  // that must surface now instead of becoming an unfixable queue entry.
-  const sessionId = await resolveSessionId();
+  const scope = activeCloseScope();
+  const originalSession = useRegisterSessionStore.getState().activeSession?.id;
+  if (!originalSession || (!scope && !canCloseWithoutOperator())) throw new NoOpenRegisterSessionError();
+  const origin = closeIdentity();
+  const isCurrent = () => origin === closeIdentity() && (scope ? canRetryClose(scope) : canCloseWithoutOperator());
+  const stop = subscribeCloseIdentity();
   try {
-    await closeSession(closeSessionRequest(sessionId, payload));
+    const sessionId = await resolveSessionId(origin, scope?.locationId ?? null);
+    if (sessionId !== originalSession || !isCurrent()) {
+      throw new NoOpenRegisterSessionError();
+    }
+    const request = closeSessionRequest(sessionId, payload);
+    if (scope) bindCloseRequest(request, scope, origin);
+    try {
+      await closeSession(request);
+    } catch (error) {
+      if (!scope || !isRetryableTransportError(error)) throw error;
+      if (!isCurrent()) throw new NoOpenRegisterSessionError();
+      enqueue({ ...payload, sessionId });
+      return { status: "queued" };
+    }
+    if (!isCurrent()) throw new NoOpenRegisterSessionError();
     return { status: "online" };
-  } catch (error) {
-    // Only transport-class failures may be replayed later; server rejections
-    // (4xx) would fail forever as poison entries.
-    if (!isRetryableTransportError(error)) throw error;
-    enqueue({ ...payload, sessionId });
-    return { status: "queued" };
+  } finally {
+    stop();
   }
 }
