@@ -1,7 +1,7 @@
 use super::{expand, location, lock_products, post, Entry, Item, Movement, References};
 use crate::{
     domain::{StockAction, StockChange, INSUFFICIENT_STOCK},
-    infrastructure::{single_movement, transfer_legs},
+    infrastructure::{begin_move, single_movement, transfer_legs},
 };
 use sqlx::MySqlPool;
 
@@ -26,7 +26,8 @@ impl From<String> for StockError {
     }
 }
 pub async fn record(pool: &MySqlPool, b: i64, input: StockChange) -> Result<i64, StockError> {
-    let mut tx = pool.begin().await?;
+    let mut conn = pool.acquire().await?;
+    let mut tx = begin_move(&mut conn).await?;
     let product = input.product;
     let qty = input.quantity;
     let loc = location(&mut tx, b, input.branch).await?;

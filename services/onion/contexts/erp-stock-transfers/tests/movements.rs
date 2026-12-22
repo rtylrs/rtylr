@@ -277,3 +277,61 @@ async fn simultaneous_sales_of_the_same_products_all_count_once() -> sqlx::Resul
     assert_eq!(totals, expected);
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to isolated migrated MySQL"]
+async fn simultaneous_transfers_of_neighbouring_products_do_not_deadlock() -> sqlx::Result<()> {
+    let pool = connect().await?;
+    clean(&pool, 9404).await?;
+    // Transfer 1 moves the odd products and transfer 2 the even ones, from Main to Shop.
+    sqlx::raw_sql(
+        "INSERT INTO erp_warehouses(id,owner_id,business_id,name) VALUES(940401,9404,9404,'Main'),(940402,9404,9404,'Shop');
+         INSERT INTO stock_locations(id,owner_id,business_id,kind,source_table,source_id,name) VALUES
+            (940401,9404,9404,'warehouse','erp_warehouses',940401,'Main'),(940402,9404,9404,'warehouse','erp_warehouses',940402,'Shop');
+         INSERT INTO erp_products(id,owner_id,business_id,name,track_inventory,stock_quantity,cost_price) VALUES
+            (940401,9404,9404,'A',1,5,2),(940402,9404,9404,'B',1,5,2),(940403,9404,9404,'C',1,5,2),
+            (940404,9404,9404,'D',1,5,2),(940405,9404,9404,'E',1,5,2),(940406,9404,9404,'F',1,5,2);
+         INSERT INTO stock_levels(owner_id,business_id,location_id,product_id,on_hand)
+            SELECT 9404,9404,l.id,p.id,IF(l.id=940401,5,0) FROM erp_products p JOIN stock_locations l ON l.business_id=9404 WHERE p.business_id=9404;
+         INSERT INTO inventory_cost_layers(owner_id,business_id,product_id,location_id,quantity_remaining,unit_cost)
+            SELECT 9404,9404,id,940401,5,2 FROM erp_products WHERE business_id=9404 ORDER BY id;
+         INSERT INTO erp_stock_transfers(id,owner_id,business_id,from_warehouse_id,to_warehouse_id,status) VALUES
+            (940401,9404,9404,940401,940402,'in_transit'),(940402,9404,9404,940401,940402,'in_transit');
+         INSERT INTO erp_stock_transfer_items(transfer_id,product_id,quantity) VALUES
+            (940401,940401,3),(940401,940403,3),(940401,940405,3),(940402,940402,3),(940402,940404,3),(940402,940406,3);",
+    )
+    .execute(&pool)
+    .await?;
+    // Holding each transfer's last cost layer makes both wait with their other layers locked.
+    let mut pause = pool.begin().await?;
+    let held: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM inventory_cost_layers WHERE business_id=9404 AND product_id>=940405 FOR UPDATE",
+    )
+    .fetch_all(&mut *pause)
+    .await?;
+    assert_eq!(held.len(), 2);
+    let repository = SqlxStockTransferRepository::new(pool.clone());
+    let release = async {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        pause.rollback().await
+    };
+    let (first, second, released) = tokio::join!(
+        repository.update_stock_transfer_status(9404, 940401, "received"),
+        repository.update_stock_transfer_status(9404, 940402, "received"),
+        release,
+    );
+    released?;
+    assert_eq!((first, second), (Ok(()), Ok(())));
+
+    let mut conn = pool.acquire().await?;
+    let mut stored = layers(&mut conn, 9404).await?;
+    stored.sort();
+    let expected: Vec<_> = [(940401, 2), (940402, 3)]
+        .into_iter()
+        .flat_map(|(place, left)| {
+            (940401..=940406).map(move |product| format!("{place} {product} {left} @ 2"))
+        })
+        .collect();
+    assert_eq!(stored, expected);
+    clean(&pool, 9404).await
+}
