@@ -8,6 +8,9 @@ import {
   type QueuedCashMovement,
 } from '../../shared/stores/cashMovementQueueStore';
 import { pinSignInRemainingMs, useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
+import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
+import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
+import { closeIdentity } from '../close-session/closeIdentity';
 import { useUserStore } from '../../shared/stores/userStore';
 import { REGISTER_ENTRY_TYPE } from '../cash-drop/cashMovementQueueSync';
 import { getActiveDrainBusinessId } from './queueBusinessGuard';
@@ -49,9 +52,13 @@ function deviceAccount(entry: QueuedCashMovement) {
 
 function identity(entry: QueuedCashMovement) {
   const account = deviceAccount(entry);
+  const terminal = useTerminalContextStore.getState();
   const { employee, isActive, loading } = useEmployeeSessionStore.getState();
   if (
     !account ||
+    terminal.businessId !== account.businessId ||
+    terminal.locationId !== entry.locationId ||
+    terminal.terminalId !== entry.payload?.terminal_id ||
     !isActive ||
     loading ||
     !employee ||
@@ -65,15 +72,10 @@ function identity(entry: QueuedCashMovement) {
   return { ...account, employee, token: employee.operatorToken };
 }
 
-function prepare(
-  entry: QueuedCashMovement,
-  proof: CashLinkEvidence | undefined,
-  actor: NonNullable<ReturnType<typeof identity>>
-): LegacyCashLink | null {
+function originalMovement(entry: QueuedCashMovement) {
   const { payload, action, id, queuedAt } = entry;
   const type = action === 'drop' || action === 'paid_in' || action === 'paid_out' ? REGISTER_ENTRY_TYPE[action] : null;
   if (
-    !proof ||
     !type ||
     !payload ||
     entry.status !== 'failed' ||
@@ -95,6 +97,21 @@ function prepare(
     typeof payload.reason !== 'string' ||
     !payload.reason.trim() ||
     [...payload.reason].length > 2000 ||
+    (payload.currency != null && !/^[A-Z]{3}$/.test(payload.currency))
+  ) return null;
+  return { type, reason: payload.reason, terminalId: payload.terminal_id, cashierId: entry.userId };
+}
+
+function prepare(
+  entry: QueuedCashMovement,
+  proof: CashLinkEvidence | undefined,
+  actor: NonNullable<ReturnType<typeof identity>>
+): LegacyCashLink | null {
+  const original = originalMovement(entry);
+  const { payload, id, queuedAt } = entry;
+  if (
+    !original ||
+    !proof ||
     !validId(proof.movementId) ||
     typeof proof.currency !== 'string' ||
     !/^[A-Z]{3}$/.test(proof.currency) ||
@@ -106,7 +123,7 @@ function prepare(
     return null;
   return {
     queuedAt,
-    cashierId: entry.userId,
+    cashierId: original.cashierId,
     deviceId: actor.deviceId,
     managerId: actor.employee.id,
     rosterId: actor.employee.posUserId,
@@ -115,10 +132,10 @@ function prepare(
       businessId: actor.businessId,
       branchId: String(payload.branch_id),
       sessionId: String(payload.session_id),
-      terminalId: String(payload.terminal_id),
-      type,
+      terminalId: String(original.terminalId),
+      type: original.type,
       amount: String(payload.amount),
-      reason: payload.reason,
+      reason: original.reason,
       currency: proof.currency,
       movementId: proof.movementId,
       evidence: proof.evidence,
@@ -138,21 +155,90 @@ function current(entry: QueuedCashMovement, actor: NonNullable<ReturnType<typeof
   return matches.length === 1 && matches[0] === entry && storedCashMatches(entry);
 }
 
+export const isCashReviewManager = (role: string) => ['manager', 'owner', 'admin'].includes(role?.toLowerCase());
+
+export interface LegacyCashReview {
+  entry: QueuedCashMovement;
+  valid: () => boolean;
+  expiresAt: number;
+}
+
+export function validLegacyProof(entry: QueuedCashMovement, proof: CashLinkEvidence): boolean {
+  const actor = identity(entry);
+  return !!actor && !!prepare(entry, proof, actor);
+}
+
+/** Ask only about the till and PIN. No queued details leave the device during review. */
+export async function reviewLegacyCash(selected: QueuedCashMovement): Promise<LegacyCashReview | null> {
+  const actor = identity(selected);
+  const origin = closeIdentity();
+  if (!actor || !isCashReviewManager(actor.employee.role) || selected.staged ||
+      selected.payload.client_entry_id != null || selected.payload.swap) return null;
+  const sameScope = () => origin === closeIdentity() && useOfflineQueueStore.getState().online &&
+    isCashReviewManager(actor.employee.role) && identity(selected)?.employee === actor.employee && actor.employee.operatorToken === actor.token;
+  try {
+    return await alone(async () => {
+      if (!sameScope() || !current(selected, actor)) return null;
+      const store = cash.getState();
+      if (selected.status !== 'failed') store.requeueStalled(actor.businessId, selected.id);
+      const entry = store.latest().find(row => row.id === selected.id);
+      if (!entry || JSON.stringify(entry) !== JSON.stringify({ ...selected, status: 'failed' })) return null;
+      const original = originalMovement(entry);
+      if (!original || !current(entry, actor) || !sameScope()) return null;
+      if (entry.legacyLink &&
+          JSON.stringify(prepare(entry, entry.legacyLink.request, actor)) !== JSON.stringify(entry.legacyLink)) return null;
+      const request = {
+        businessId: actor.businessId,
+        branchId: String(entry.payload.branch_id),
+        terminalId: String(original.terminalId),
+        sessionId: String(entry.payload.session_id),
+        operatorToken: actor.token,
+      };
+      const response = await withinLimit(client.reviewLegacyCashLink(request, {
+        headers: { [BUSINESS_ID_HEADER]: actor.businessId },
+      }));
+      if (
+        response?.businessId !== request.businessId ||
+        response.branchId !== request.branchId ||
+        response.terminalId !== request.terminalId ||
+        response.sessionId !== request.sessionId ||
+        response.deviceUserId !== actor.deviceId ||
+        response.managerUserId !== actor.employee.id ||
+        response.managerPosUserId !== actor.employee.posUserId ||
+        !current(entry, actor)
+      ) return null;
+      const expiresAt = Date.now() + (pinSignInRemainingMs(actor.employee, Date.now()) ?? 0);
+      const valid = () => {
+        try {
+          return Date.now() < expiresAt && sameScope() && cash.getState().queue.includes(entry) &&
+            storedCashMatches(entry);
+        } catch {
+          return false;
+        }
+      };
+      return valid() ? { entry, valid, expiresAt } : null;
+    });
+  } catch {
+    return null;
+  }
+}
+
 /** Only a manager's explicit action can submit or repeat a link. Never replay the underlying cash. */
 export async function linkLegacyCashMovement(
   entry: QueuedCashMovement,
-  proof?: CashLinkEvidence
+  proof?: CashLinkEvidence,
+  stillReviewing?: () => boolean
 ): Promise<CashLinkResult> {
   const actor = identity(entry);
   if (!actor || (entry.legacyLink && proof)) return 'invalid';
-  if (!['manager', 'owner', 'admin'].includes(actor.employee.role?.toLowerCase())) return 'denied';
+  if (!isCashReviewManager(actor.employee.role)) return 'denied';
   if (!entry.legacyLink && !navigator.locks) return 'unavailable';
   const link = prepare(entry, proof ?? entry.legacyLink?.request, actor);
   if (!link || (entry.legacyLink && JSON.stringify(link) !== JSON.stringify(entry.legacyLink))) return 'invalid';
   try {
     return await alone<CashLinkResult>(async () => {
       if (!entry.legacyLink && !hasBrowserTurn()) return 'unavailable';
-      if (!current(entry, actor)) return 'stale';
+      if (!current(entry, actor) || stillReviewing?.() === false) return 'stale';
       if (!cash.getState().setLink(entry, link)) return 'storage';
       const pending = cash.getState().queue.find((item) => item.id === entry.id);
       if (!pending || JSON.stringify(pending.legacyLink) !== JSON.stringify(link) || !current(pending, actor))
