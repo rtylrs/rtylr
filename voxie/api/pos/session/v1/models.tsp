@@ -127,7 +127,7 @@ model CloseSessionRequest {
   id: int64;
 
   /** counts is the cash counted in every other currency the drawer holds. A currency left out is recorded as not counted. */
-  @maxItems(20)
+  @maxItems(200)
   counts?: CurrencyCount[];
 }
 
