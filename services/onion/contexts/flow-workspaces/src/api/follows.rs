@@ -19,13 +19,15 @@ async fn task(s: &Workspaces, u: &AuthUser, raw: &str) -> Result<(Caller, TaskNo
 }
 async fn state(s: &Workspaces, c: Caller, t: TaskNotice) -> Result<Response, Response> {
     let mut result = TaskFollowResponse::default();
-    for user in s
+    let followers = s
         .store
         .task_followers(c.business, &t, false)
         .await
-        .map_err(error)?
-    {
-        if user == t.assignee || s.reader(c, user, t.id).await {
+        .map_err(error)?;
+    let others = followers.iter().copied().filter(|user| *user != t.assignee);
+    let readers = s.readers(c, others, t.id).await;
+    for user in followers {
+        if user == t.assignee || readers.contains(&user) {
             result.followers += 1;
             result.following |= user == c.user;
         }
@@ -61,22 +63,12 @@ pub async fn groups(
 ) -> Result<Response, Response> {
     let (c, t) = task(&s, &u, &raw).await?;
     let mut groups = vec![];
-    let mut access = std::collections::HashMap::new();
-    for (name, users) in s.store.group_members(c.business).await.map_err(error)? {
-        let mut people = 0;
-        for user in users {
-            let allowed = match access.get(&user) {
-                Some(v) => *v,
-                None => {
-                    let v = s.reader(c, user, t.id).await;
-                    access.insert(user, v);
-                    v
-                }
-            };
-            if allowed {
-                people += 1
-            }
-        }
+    let members = s.store.group_members(c.business).await.map_err(error)?;
+    let readers = s
+        .readers(c, members.values().flatten().copied(), t.id)
+        .await;
+    for (name, users) in members {
+        let people = users.iter().filter(|user| readers.contains(user)).count() as i32;
         if people > 0 {
             groups.push(MentionGroup { name, people })
         }

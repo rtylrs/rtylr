@@ -1,15 +1,77 @@
 use super::Store;
 use crate::domain::{Caller, ProjectSetting};
 use serde_json::json;
-use sqlx::Row;
+use sqlx::{MySql, QueryBuilder, Row};
 use voxie_contracts::contracts::flow::project::v2::types::Project;
 const SELECT:&str="SELECT p.id,p.owner_id,p.name,COALESCE(p.description,''),COALESCE(p.icon,''),COALESCE(p.color,''),COALESCE(p.status,'active'),COALESCE(p.visibility,'private'),p.is_personal,p.developer_mode,p.points_scale,
 COALESCE(DATE_FORMAT(p.start_date,'%Y-%m-%d'),''),COALESCE(DATE_FORMAT(p.due_date,'%Y-%m-%d'),''),p.created_by,
 COALESCE(DATE_FORMAT(p.created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z'),COALESCE(DATE_FORMAT(p.updated_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z'),
 DATE_FORMAT(p.archived_at,'%Y-%m-%dT%H:%i:%sZ'),DATE_FORMAT(p.purge_at,'%Y-%m-%dT%H:%i:%sZ'),
-(SELECT COUNT(*) FROM flow_tasks t LEFT JOIN flow_statuses s ON s.id=t.status_id AND s.project_id=t.project_id WHERE t.project_id=p.id AND t.parent_task_id IS NULL AND NOT COALESCE(t.archived,FALSE) AND COALESCE(s.bucket,t.status,'todo')<>'cancelled'),
-(SELECT COUNT(*) FROM flow_tasks t LEFT JOIN flow_statuses s ON s.id=t.status_id AND s.project_id=t.project_id WHERE t.project_id=p.id AND t.parent_task_id IS NULL AND NOT COALESCE(t.archived,FALSE) AND COALESCE(s.bucket,t.status)='done'),
-(SELECT COUNT(*) FROM flow_project_members pm WHERE pm.project_id=p.id) FROM flow_projects p ";
+n.total,n.done,(SELECT COUNT(*) FROM flow_project_members pm WHERE pm.project_id=p.id) FROM (";
+const COUNTS:&str=") p JOIN LATERAL (SELECT COUNT(IF(COALESCE(s.bucket,t.status,'todo')<>'cancelled',1,NULL)) total,COUNT(IF(COALESCE(s.bucket,t.status)='done',1,NULL)) done
+FROM flow_tasks t LEFT JOIN flow_statuses s ON s.id=t.status_id AND s.project_id=t.project_id
+WHERE t.project_id=p.id AND t.parent_task_id IS NULL AND NOT COALESCE(t.archived,FALSE)) n";
+/// Everything a project list needs besides the page itself.
+struct Scope<'a> {
+    c: Caller,
+    archived: bool,
+    managed: &'a [i64],
+    filters: &'a [String; 3],
+}
+impl Scope<'_> {
+    /// Starts from the projects the caller can see instead of testing every project of the business.
+    fn push(&self, q: &mut QueryBuilder<'static, MySql>) {
+        let c = self.c;
+        let people = |q: &mut QueryBuilder<'static, MySql>, me: bool| {
+            q.push(" IN (");
+            let mut list = q.separated(",");
+            for id in me.then_some(&c.user).into_iter().chain(self.managed) {
+                list.push_bind(*id);
+            }
+            q.push(")");
+        };
+        if self.archived && c.team {
+            q.push(" FROM flow_projects p");
+        } else {
+            q.push(" FROM (SELECT id FROM flow_projects WHERE business_id=")
+                .push_bind(c.business)
+                .push(" AND created_by");
+            people(q, true);
+            q.push(" UNION SELECT project_id FROM flow_project_members WHERE user_id");
+            people(q, true);
+            if !self.managed.is_empty() {
+                q.push(" UNION SELECT id FROM flow_projects WHERE business_id=")
+                    .push_bind(c.business)
+                    .push(" AND owner_id");
+                people(q, false);
+            }
+            q.push(") seen JOIN flow_projects p ON p.id=seen.id");
+        }
+        q.push(" WHERE p.business_id=")
+            .push_bind(c.business)
+            .push(if self.archived {
+                " AND p.archived_at IS NOT NULL"
+            } else {
+                " AND NOT p.is_personal AND p.archived_at IS NULL"
+            });
+        let [status, visibility, name] = self.filters;
+        if given(status) {
+            q.push(" AND p.status=").push_bind(status.clone());
+        }
+        if given(visibility) {
+            q.push(" AND p.visibility=").push_bind(visibility.clone());
+        }
+        if given(name) {
+            q.push(" AND p.name LIKE CONCAT('%',")
+                .push_bind(name.clone())
+                .push(",'%')");
+        }
+    }
+}
+/// MySQL compares a value of only spaces as equal to '', so it means "no filter".
+fn given(filter: &str) -> bool {
+    !filter.trim_end_matches(' ').is_empty()
+}
 fn project(r: sqlx::mysql::MySqlRow) -> sqlx::Result<Project> {
     Ok(Project {
         id: r.try_get(0)?,
@@ -148,7 +210,7 @@ impl Store {
         .bind(b)
         .fetch_one(&self.0)
         .await?;
-        let projects=sqlx::query(&format!("{SELECT} WHERE p.workspace_id=? AND p.business_id=? ORDER BY p.created_at DESC,p.id DESC LIMIT ? OFFSET ?"))
+        let projects=sqlx::query(&format!("{SELECT}SELECT * FROM flow_projects WHERE workspace_id=? AND business_id=? ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?{COUNTS} ORDER BY p.created_at DESC,p.id DESC"))
             .bind(w).bind(b).bind(page.limit).bind(page.offset().min(i32::MAX.into())).try_map(project).fetch_all(&self.0).await?;
         Ok((projects, total))
     }
@@ -210,42 +272,32 @@ impl Store {
                 .await
                 .unwrap_or_default()
         };
-        let [status, visibility, q] = filters.unwrap_or_default();
-        let scope=" WHERE p.business_id=? AND ((? AND p.archived_at IS NOT NULL) OR (NOT ? AND NOT p.is_personal AND p.archived_at IS NULL))
-            AND (? OR p.created_by=? OR EXISTS(SELECT 1 FROM flow_project_members pm WHERE pm.project_id=p.id AND pm.user_id=?)
-              OR EXISTS(SELECT 1 FROM JSON_TABLE(?,'$[*]' COLUMNS(uid BIGINT PATH '$')) reports WHERE reports.uid IN (p.created_by,p.owner_id)
-              OR EXISTS(SELECT 1 FROM flow_project_members pm WHERE pm.project_id=p.id AND pm.user_id=reports.uid)))
-            AND (?='' OR p.status=?) AND (?='' OR p.visibility=?) AND (?='' OR p.name LIKE CONCAT('%',?,'%'))";
+        let scope = Scope {
+            c,
+            archived,
+            managed: &managed,
+            filters: &filters.unwrap_or_default(),
+        };
         let order = if archived {
-            "p.purge_at ASC"
+            " ORDER BY p.purge_at ASC,p.id DESC"
         } else {
-            "p.created_at DESC"
+            " ORDER BY p.created_at DESC,p.id DESC"
         };
-        let count = format!("SELECT COUNT(*) FROM flow_projects p{scope}");
-        let rows = format!("{SELECT}{scope} ORDER BY {order},p.id DESC LIMIT ? OFFSET ?");
-        let bind = |sql| {
-            sqlx::query(sql)
-                .bind(c.business)
-                .bind(archived)
-                .bind(archived)
-                .bind(archived && c.team)
-                .bind(c.user)
-                .bind(c.user)
-                .bind(Json(&managed))
-                .bind(&status)
-                .bind(&status)
-                .bind(&visibility)
-                .bind(&visibility)
-                .bind(&q)
-                .bind(&q)
-        };
-        let total = bind(&count).fetch_one(&self.0).await?.try_get(0)?;
-        let mut projects = bind(&rows)
-            .bind(page.limit)
-            .bind(page.offset().min(i32::MAX.into()))
-            .try_map(project)
-            .fetch_all(&self.0)
-            .await?;
+        let mut count = QueryBuilder::new("SELECT COUNT(*)");
+        scope.push(&mut count);
+        let mut rows = QueryBuilder::new(format!("{SELECT}SELECT p.*"));
+        scope.push(&mut rows);
+        rows.push(order)
+            .push(" LIMIT ")
+            .push_bind(page.limit)
+            .push(" OFFSET ")
+            .push_bind(page.offset().min(i32::MAX.into()))
+            .push(COUNTS)
+            .push(order);
+        let (total, mut projects) = tokio::try_join!(
+            count.build_query_scalar().fetch_one(&self.0),
+            rows.build().try_map(project).fetch_all(&self.0),
+        )?;
         if !managed.is_empty() && !projects.is_empty() {
             let ids = projects.iter().map(|p| p.id).collect::<Vec<_>>();
             let direct=sqlx::query_scalar::<_,i64>("SELECT p.id FROM flow_projects p JOIN JSON_TABLE(?,'$[*]' COLUMNS(pid BIGINT PATH '$')) j ON j.pid=p.id WHERE p.business_id=? AND (EXISTS(SELECT 1 FROM flow_project_members WHERE project_id=p.id AND user_id=?) OR EXISTS(SELECT 1 FROM flow_workspace_members WHERE workspace_id=p.workspace_id AND user_id=?))")
@@ -258,12 +310,14 @@ impl Store {
         Ok((projects, total))
     }
     pub async fn project(&self, b: i64, id: i64) -> sqlx::Result<Project> {
-        sqlx::query(&format!("{SELECT} WHERE p.business_id=? AND p.id=?"))
-            .bind(b)
-            .bind(id)
-            .try_map(project)
-            .fetch_one(&self.0)
-            .await
+        sqlx::query(&format!(
+            "{SELECT}SELECT * FROM flow_projects WHERE business_id=? AND id=?{COUNTS}"
+        ))
+        .bind(b)
+        .bind(id)
+        .try_map(project)
+        .fetch_one(&self.0)
+        .await
     }
     pub async fn project_visible(&self, c: Caller, p: &Project) -> sqlx::Result<bool> {
         if c.user == p.owner_id || c.user == p.created_by || (!p.is_personal && c.team) {
@@ -331,5 +385,16 @@ impl Store {
         }
         drop(conn);
         self.project(c.business, p.id).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_filter_of_only_spaces_is_no_filter() {
+        assert!(!super::given(""));
+        assert!(!super::given("  "));
+        assert!(super::given(" launch"));
+        assert!(super::given("launch "));
     }
 }

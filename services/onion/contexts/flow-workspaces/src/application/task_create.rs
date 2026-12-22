@@ -125,8 +125,8 @@ impl Workspaces {
         let task = tasks.first_mut().ok_or(Error::Storage)?;
         if let Some(user) = task.assignee_id {
             let (name, _) = self
-                .identity
-                .member_contact(b, user)
+                .store
+                .contact(b, user)
                 .await
                 .map_err(|_| Error::Storage)?
                 .unwrap_or_default();

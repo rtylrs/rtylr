@@ -169,18 +169,18 @@ pub async fn legacy_workload(
         .team_workload(ws, &page)
         .await
         .map_err(|_| failure("Internal server error"))?;
+    let users = rows.iter().map(|row| row.user_id).collect::<Vec<_>>();
+    let mut people = s
+        .store
+        .contacts(c.business, users.iter().copied())
+        .await
+        .map_err(|_| failure("Internal server error"))?;
+    let mut open = s.store.workload_tasks(ws, &users).await.unwrap_or_default();
     let mut members = Vec::with_capacity(rows.len());
     for row in rows {
-        let (name, _) = s
-            .identity
-            .member_contact(c.business, row.user_id)
-            .await
-            .map_err(|_| failure("Internal server error"))?
-            .unwrap_or_default();
-        let tasks = s
-            .store
-            .workload_tasks(ws, row.user_id)
-            .await
+        let (name, _) = people.remove(&row.user_id).unwrap_or_default();
+        let tasks = open
+            .remove(&row.user_id)
             .unwrap_or_default()
             .into_iter()
             .map(|task| v1::TeamTaskSummary {

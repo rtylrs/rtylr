@@ -86,6 +86,7 @@ pub async fn import(
         .map_err(|e| error(e, "This project cannot take imported tasks"))?;
     let mut errors = vec![];
     let mut rows = vec![];
+    let mut sections = std::collections::HashMap::new();
     for (index, r) in f.rows.into_iter().enumerate() {
         let title = r.title.trim().to_owned();
         let raw = r.priority.unwrap_or_default();
@@ -103,8 +104,15 @@ pub async fn import(
         } else if task_date(&due_date).is_err() {
             Some("Due date must be YYYY-MM-DD".into())
         } else if let Some(section) = r.section_id {
-            (s.store.status_project(c.business, section).await.ok() != Some(p))
-                .then(|| "Section is not a status of this project".into())
+            let project = match sections.get(&section) {
+                Some(project) => *project,
+                None => {
+                    let project = s.store.status_project(c.business, section).await.ok();
+                    sections.insert(section, project);
+                    project
+                }
+            };
+            (project != Some(p)).then(|| "Section is not a status of this project".into())
         } else {
             None
         };

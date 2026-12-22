@@ -1,31 +1,18 @@
 use super::{line, Store, WorkDayLine, LINE};
 use crate::domain::{Caller, DayError, LineChange};
-use sqlx::{MySqlConnection, Row};
+use sqlx::{types::Json, MySqlConnection, Row};
+use std::collections::{HashMap, HashSet};
 
 pub(in crate::infrastructure) async fn readable(
     db: &mut MySqlConnection,
     c: Caller,
-    mut project: i64,
+    project: i64,
     task: Option<i64>,
 ) -> sqlx::Result<bool> {
-    let mut stamped = false;
-    let u = c.user;
     if let Some(id) = task {
-        let Some((p,w,owner,stamp,wb,wo,member))=sqlx::query_as::<_,(i64,i64,i64,i64,i64,Option<i64>,Option<i64>)>("SELECT t.project_id,t.workspace_id,t.owner_id,t.business_id,COALESCE(w.business_id,0),w.owner_id,m.user_id FROM flow_tasks t LEFT JOIN flow_workspaces w ON w.id=t.workspace_id LEFT JOIN flow_workspace_members m ON m.workspace_id=w.id AND m.user_id=? WHERE t.id=? AND t.business_id IN (0,?)").bind(u).bind(id).bind(c.business).fetch_optional(&mut *db).await? else{return Ok(false)};
-        if p == 0 {
-            let tenant = if stamp == 0 { wb } else { stamp };
-            if tenant != c.business && !(tenant == 0 && owner == u) {
-                return Ok(false);
-            }
-            return Ok(if w == 0 {
-                owner == u
-            } else {
-                wo == Some(u) || member.is_some()
-            });
-        }
-        stamped = stamp == c.business;
-        project = p;
+        return Ok(visible_tasks(db, c, &[id]).await?.contains(&id));
     }
+    let u = c.user;
     let Some(r)=sqlx::query("SELECT p.owner_id,p.created_by,p.is_personal,p.workspace_id,
         CAST(IF(p.business_id=0 OR (p.is_personal AND p.business_id=p.owner_id),COALESCE(w.business_id,0),p.business_id) AS SIGNED),w.owner_id,m.user_id,wm.user_id
         FROM flow_projects p LEFT JOIN flow_workspaces w ON w.id=p.workspace_id
@@ -36,13 +23,14 @@ pub(in crate::infrastructure) async fn readable(
     let creator: i64 = r.try_get(1)?;
     let b: i64 = r.try_get(4)?;
     let owns = u == owner || u == creator;
-    if b != c.business && !(b == 0 && (owns || stamped)) {
+    if b != c.business && !(b == 0 && owns) {
         return Ok(false);
     }
     if owns
         || r.try_get::<Option<i64>, _>(6)?.is_some()
         || r.try_get::<Option<i64>, _>(7)?.is_some()
-        || task.is_none() && (c.admin || r.try_get::<Option<i64>, _>(5)? == Some(u))
+        || c.admin
+        || r.try_get::<Option<i64>, _>(5)? == Some(u)
     {
         return Ok(true);
     }
@@ -52,6 +40,80 @@ pub(in crate::infrastructure) async fn readable(
     Ok((b == c.business && c.team)
         || super::super::manages_project(db, c.business, u, owner, creator, project, r.try_get(3)?)
             .await?)
+}
+/// The tasks among `ids` that the caller can open.
+pub(in crate::infrastructure) async fn visible_tasks(
+    db: &mut MySqlConnection,
+    c: Caller,
+    ids: &[i64],
+) -> sqlx::Result<HashSet<i64>> {
+    let mut visible = HashSet::new();
+    if ids.is_empty() {
+        return Ok(visible);
+    }
+    let u = c.user;
+    let rows = sqlx::query("SELECT t.id,t.project_id,t.workspace_id,t.owner_id,t.business_id,COALESCE(tw.business_id,0),tw.owner_id,tm.user_id,
+        p.owner_id,p.created_by,p.is_personal,p.workspace_id,
+        CAST(IF(p.business_id=0 OR (p.is_personal AND p.business_id=p.owner_id),COALESCE(w.business_id,0),p.business_id) AS SIGNED),pm.user_id,wm.user_id
+        FROM JSON_TABLE(?,'$[*]' COLUMNS(tid BIGINT PATH '$')) j JOIN flow_tasks t ON t.id=j.tid AND t.business_id IN (0,?)
+        LEFT JOIN flow_workspaces tw ON tw.id=t.workspace_id
+        LEFT JOIN flow_workspace_members tm ON tm.workspace_id=tw.id AND tm.user_id=?
+        LEFT JOIN flow_projects p ON p.id=t.project_id LEFT JOIN flow_workspaces w ON w.id=p.workspace_id
+        LEFT JOIN flow_project_members pm ON pm.project_id=p.id AND pm.user_id=?
+        LEFT JOIN flow_workspace_members wm ON wm.workspace_id=p.workspace_id AND wm.user_id=?")
+        .bind(Json(ids)).bind(c.business).bind(u).bind(u).bind(u).fetch_all(&mut *db).await?;
+    let mut managed = HashMap::new();
+    for r in rows {
+        let id: i64 = r.try_get(0)?;
+        let project: i64 = r.try_get(1)?;
+        let stamp: i64 = r.try_get(4)?;
+        if project == 0 {
+            let owns = r.try_get::<i64, _>(3)? == u;
+            let tenant = if stamp == 0 { r.try_get(5)? } else { stamp };
+            let member = if r.try_get::<i64, _>(2)? == 0 {
+                owns
+            } else {
+                r.try_get::<Option<i64>, _>(6)? == Some(u)
+                    || r.try_get::<Option<i64>, _>(7)?.is_some()
+            };
+            if member && (tenant == c.business || (tenant == 0 && owns)) {
+                visible.insert(id);
+            }
+            continue;
+        }
+        let Some(owner) = r.try_get::<Option<i64>, _>(8)? else {
+            continue;
+        };
+        let creator: i64 = r.try_get(9)?;
+        let tenant: i64 = r.try_get(12)?;
+        let owns = u == owner || u == creator;
+        if tenant != c.business && !(tenant == 0 && (owns || stamp == c.business)) {
+            continue;
+        }
+        let member = r.try_get::<Option<i64>, _>(13)?.is_some()
+            || r.try_get::<Option<i64>, _>(14)?.is_some();
+        let allowed = if owns || member {
+            true
+        } else if r.try_get::<bool, _>(10)? {
+            false
+        } else if tenant == c.business && c.team {
+            true
+        } else if let Some(known) = managed.get(&project) {
+            *known
+        } else {
+            let workspace = r.try_get(11)?;
+            let manages = super::super::manages_project(
+                &mut *db, c.business, u, owner, creator, project, workspace,
+            )
+            .await?;
+            managed.insert(project, manages);
+            manages
+        };
+        if allowed {
+            visible.insert(id);
+        }
+    }
+    Ok(visible)
 }
 impl Store {
     pub async fn write_line(
