@@ -64,21 +64,128 @@ async fn send(
     Ok(serde_json::from_slice(&bytes).unwrap())
 }
 
+async fn reassign_terminal(pool: &MySqlPool) -> sqlx::Result<()> {
+    sqlx::raw_sql(
+        "CREATE TEMPORARY TABLE fixture LIKE pos_users;
+        ALTER TABLE fixture RENAME TO pos_users;
+        INSERT INTO pos_users(id,owner_id,business_id,user_id,location_id,name) VALUES
+          (19,7,1,9,2,'Supervisor'),(20,8,2,9,4,'South'),(21,7,1,9,3,'Mall');
+        UPDATE pos_terminals SET branch_id=3 WHERE business_id=1 AND id=12;",
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 async fn fixtures() -> sqlx::Result<MySqlPool> {
     let pool = migrated_pool().await?;
-    sqlx::raw_sql("CREATE TEMPORARY TABLE fixture LIKE pos_users;
-        ALTER TABLE fixture RENAME TO pos_users;
-        INSERT INTO pos_users(id,owner_id,business_id,user_id,location_id,name) VALUES(19,7,1,9,2,'Supervisor'),(20,8,2,9,4,'South');
-        UPDATE pos_sessions SET terminal_id=12,status='closed' WHERE business_id=1 AND id=22;
-        UPDATE pos_terminals SET branch_id=3 WHERE business_id=1 AND id=12;
+    reassign_terminal(&pool).await?;
+    sqlx::raw_sql(
+        "UPDATE pos_sessions SET terminal_id=12,status='closed' WHERE business_id=1 AND id=22;
         INSERT INTO pos_cash_movements (id,business_id,branch_id,session_id,terminal_id,employee_id,
           recorded_by_user_id,type,amount,reason,currency,client_entry_id) VALUES
           (31,1,2,22,12,7,7,'drop',1.257,'Deposit','KWD',NULL),
           (32,1,2,22,12,7,7,'drop',1.257,'Deposit','KWD','already-keyed'),
           (33,1,2,22,12,7,7,'drop',1.257,'Deposit','KWD',NULL),
-          (34,2,4,24,14,7,7,'drop',1.257,'Deposit','KWD',NULL);")
-        .execute(&pool).await?;
+          (34,2,4,24,14,7,7,'drop',1.257,'Deposit','KWD',NULL);",
+    )
+    .execute(&pool)
+    .await?;
     Ok(pool)
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn locationless_links_require_both_business_wide_grants() -> sqlx::Result<()> {
+    let pool = migrated_pool().await?;
+    let owner = actor(1, true, false, None);
+    let s = service(&pool, member(APPROVE, "", Some("")));
+    assert_eq!(
+        submit(&s, owner.clone(), DROP, 2, 12, 25).await,
+        StatusCode::OK
+    );
+    reassign_terminal(&pool).await?;
+    let posting = || {
+        sqlx::query_as::<_, (i64, i64, String, String, Value)>(
+            "SELECT m.id,m.branch_id,CAST(m.amount AS CHAR),m.currency,o.payload
+             FROM pos_cash_movements m JOIN pos_outbox o
+               ON o.business_id=m.business_id AND o.subject_id=m.id
+             WHERE m.business_id=1 AND m.session_id=25 LIMIT 1",
+        )
+        .fetch_one(&pool)
+    };
+    let original = posting().await?;
+    let mut body = request(&s);
+    body["movement_id"] = original.0.to_string().into();
+    body["session_id"] = "25".into();
+    body["currency"] = "USD".into();
+    body["amount"] = "1.25".into();
+    body["reason"] = "count_correction".into();
+
+    for manager in [
+        member(APPROVE, "2", Some("")),
+        member(APPROVE, "", Some("2")),
+        member(APPROVE, "2", Some("2")),
+    ] {
+        let restricted = service(&pool, manager);
+        assert_eq!(
+            send(&restricted, owner.clone(), &body).await,
+            Err(StatusCode::CONFLICT)
+        );
+    }
+    let mut moved = body.clone();
+    moved["branch_id"] = "3".into();
+    moved["operator_token"] = s.gate.issue(1, 3, 9, 21, 7).unwrap().0.into();
+    assert_eq!(
+        send(&s, owner.clone(), &moved).await,
+        Err(StatusCode::CONFLICT)
+    );
+    let south = actor(2, true, false, None);
+    let other = service(&pool, south.clone());
+    let mut foreign = body.clone();
+    foreign["business_id"] = "2".into();
+    foreign["branch_id"] = "4".into();
+    foreign["operator_token"] = other.gate.issue(2, 4, 9, 20, 7).unwrap().0.into();
+    assert_eq!(
+        send(&other, south, &foreign).await,
+        Err(StatusCode::CONFLICT)
+    );
+
+    let counts = || {
+        sqlx::query_as::<_, (i64, i64, i64)>(
+            "SELECT (SELECT COUNT(*) FROM pos_cash_movements),(SELECT COUNT(*) FROM pos_outbox),
+                (SELECT COUNT(*) FROM pos_audit_log)",
+        )
+        .fetch_one(&pool)
+    };
+    assert_eq!(counts().await?, (1, 1, 0));
+    for duplicate in [false, true] {
+        let linked: LinkLegacyCashMovementResponse =
+            serde_json::from_value(send(&s, owner.clone(), &body).await.unwrap()).unwrap();
+        assert_eq!(linked.movement_id, original.0);
+        assert_eq!(linked.queue_id, "cm_a");
+        assert_eq!(linked.duplicate, duplicate);
+        assert_eq!(counts().await?, (1, 1, 2));
+    }
+    for manager in [owner.clone(), actor(1, false, true, None)] {
+        let privileged = service(&pool, manager);
+        assert_eq!(
+            send(&privileged, owner.clone(), &body).await.unwrap()["duplicate"],
+            true
+        );
+    }
+    let restricted = service(&pool, member(APPROVE, "", Some("2")));
+    assert_eq!(
+        send(&restricted, owner.clone(), &body).await,
+        Err(StatusCode::CONFLICT)
+    );
+    sqlx::query("UPDATE pos_sessions SET location_id=3 WHERE business_id=1 AND id=25")
+        .execute(&pool)
+        .await?;
+    assert_eq!(send(&s, owner, &body).await, Err(StatusCode::CONFLICT));
+    assert_eq!(counts().await?, (1, 1, 2));
+    assert_eq!(posting().await?, original);
+    Ok(())
 }
 
 #[tokio::test]
