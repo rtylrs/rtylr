@@ -634,6 +634,51 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn close_cache_exception_is_specific_to_matched_post_routes() {
+        use tower::ServiceExt;
+
+        for (method, pattern, path) in [
+            (
+                Method::PUT,
+                "/pos/session/v1/sessions/{id}/close",
+                "/pos/session/v1/sessions/10/close",
+            ),
+            (
+                Method::PATCH,
+                "/pos/session/v1/sessions/{id}/bound-close",
+                "/pos/session/v1/sessions/10/bound-close",
+            ),
+            (
+                Method::POST,
+                "/pos/session/v1/sessions/{id}/{action}",
+                "/pos/session/v1/sessions/10/close",
+            ),
+            (
+                Method::POST,
+                "/pos/session/v1/sessions/open",
+                "/pos/session/v1/sessions/open",
+            ),
+        ] {
+            let app = axum::Router::new()
+                .route(pattern, axum::routing::any(|| async { "saved" }))
+                .layer(axum::middleware::from_fn_with_state(
+                    Arc::new(IdempotencyState::new(None)),
+                    idempotency_middleware,
+                ));
+            for replay in [false, true] {
+                let mut request = post_request(path, Some("key-1"), "same");
+                *request.method_mut() = method.clone();
+                let response = app.clone().oneshot(request).await.unwrap();
+                assert_eq!(response.status(), StatusCode::OK);
+                assert_eq!(
+                    response.headers().contains_key("idempotent-replayed"),
+                    replay
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn local_replays_success_and_rejects_different_body() {
         let state = Arc::new(IdempotencyState::new(None));
         let count = Arc::new(AtomicUsize::new(0));

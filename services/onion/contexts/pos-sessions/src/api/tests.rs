@@ -2368,3 +2368,94 @@ async fn bound_close_requires_the_original_business_staff_location_and_current_g
     assert!(service.get(1, 13).await.unwrap().is_open());
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn keyed_close_rechecks_access_before_replaying_the_recorded_counts() -> sqlx::Result<()> {
+    use onion_platform::idempotency::{
+        idempotency_middleware, IdempotencyState, IDEMPOTENCY_MAX_LEN,
+    };
+    use serde_json::json;
+    use tower::ServiceExt;
+
+    let pool = session_pool().await;
+    let service = Arc::new(SessionsService::new(
+        Arc::new(SqlxSessionRepository::new_with_base_currency(
+            pool.clone(),
+            Arc::new(Tenant),
+        )),
+        Arc::new(Tenant),
+    ));
+    let app = router(service).layer(axum::middleware::from_fn_with_state(
+        Arc::new(IdempotencyState::new(None)),
+        idempotency_middleware,
+    ));
+    for (id, route) in [(10, "close"), (11, "bound-close")] {
+        sqlx::query("INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,opening_cash,status)
+            VALUES (?,7,1,7,4,45,'open')").bind(id).execute(&pool).await?;
+        let uri = format!("/pos/session/v1/sessions/{id}/{route}");
+        let payload = if route == "bound-close" {
+            json!({"mode":"verified_current","expected_staff_id":"7","locationless":false,
+                "expected_location_id":"4","closing_float":42})
+        } else {
+            json!({"closing_float":42})
+        };
+        let send = |user: AuthUser, key: Option<&str>| {
+            let mut req = axum::http::Request::post(&uri)
+                .extension(user)
+                .header("X-Business-Id", "1")
+                .header("Content-Type", "application/json");
+            if let Some(value) = key {
+                req = req.header("Idempotency-Key", value);
+            }
+            app.clone().oneshot(
+                req.body(axum::body::Body::from(payload.to_string()))
+                    .unwrap(),
+            )
+        };
+        let visible = drawer_user(&[4], Some(&[4]));
+        let long = "x".repeat(IDEMPOTENCY_MAX_LEN + 1);
+        assert_eq!(
+            send(visible.clone(), Some(&long)).await.unwrap().status(),
+            StatusCode::BAD_REQUEST
+        );
+        let key = format!("close-{id}");
+        let first = send(visible.clone(), Some(&key)).await.unwrap();
+        assert_eq!(first.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(first.into_body(), 4096).await.unwrap();
+        let original: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            original["counts"][0],
+            json!({"currency":"USD","expected":45,"counted":42,"difference":-3})
+        );
+
+        let blind = send(drawer_user(&[4], None), Some(&key)).await.unwrap();
+        assert_eq!(blind.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(blind.into_body(), 4096).await.unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+            json!({"message":"Session closed successfully","replayed":true}),
+            "{route}"
+        );
+        let revoked = send(drawer_user(&[5], Some(&[4])), Some(&key))
+            .await
+            .unwrap();
+        assert_eq!(revoked.status(), StatusCode::FORBIDDEN);
+        let restored = send(visible, None).await.unwrap();
+        assert_eq!(restored.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(restored.into_body(), 4096)
+            .await
+            .unwrap();
+        let replay: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(replay["replayed"], true);
+        assert_eq!(replay["counts"], original["counts"]);
+    }
+    let events: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log
+        WHERE business_id=1 AND action='session.close.counted'",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(events, 2);
+    Ok(())
+}
