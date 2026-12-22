@@ -1,5 +1,5 @@
 use super::{allocate_invoice_number, publish_contact};
-use chrono::{Datelike, NaiveDate};
+use chrono::{Datelike, Days, NaiveDate};
 use onion_platform::money::{format_cents, from_string};
 use sqlx::{
     mysql::{MySqlPool, MySqlTransaction},
@@ -15,6 +15,8 @@ pub struct Charge {
     #[serde(default)]
     currency: String,
     charged_on: NaiveDate,
+    #[serde(default = "legacy_term_days")]
+    term_days: u16,
     #[serde(default)]
     subtotal: String,
     #[serde(default)]
@@ -26,6 +28,23 @@ pub struct Charge {
     #[serde(default)]
     lines: Vec<Line>,
 }
+
+fn legacy_term_days() -> u16 {
+    30
+}
+
+impl Charge {
+    fn due_date(&self) -> sqlx::Result<NaiveDate> {
+        if self.term_days > 365 || self.charged_on.year() < 1000 {
+            return Err(invalid());
+        }
+        self.charged_on
+            .checked_add_days(Days::new(self.term_days.into()))
+            .filter(|date| date.year() <= 9999)
+            .ok_or_else(invalid)
+    }
+}
+
 #[derive(serde::Deserialize, Default)]
 struct Line {
     #[serde(default)]
@@ -56,6 +75,9 @@ pub async fn invoice(
     order: i64,
     c: Charge,
 ) -> sqlx::Result<()> {
+    let due_date = c.due_date().inspect_err(|error| {
+        eprintln!("Invalid POS invoice terms for business {business}, order {order}: {error}");
+    })?;
     if sqlx::query("SELECT id FROM finance_invoices WHERE business_id=? AND source_type='pos_order' AND source_id=?")
         .bind(business).bind(order).fetch_optional(&mut **tx).await?.is_some(){return Ok(())}
     if c.customer_id <= 0 || from_string(&c.total).unwrap_or_default() <= 0 {
@@ -77,9 +99,9 @@ pub async fn invoice(
     let result=sqlx::query("INSERT INTO finance_invoices
         (owner_id,business_id,invoice_number,client_name,client_email,client_address,customer_id,status,issue_date,due_date,currency,
         subtotal,discount_type,discount_value,discount_amount,tax_rate,tax_amount,total,amount_paid,amount_due,notes,source_type,source_id)
-        VALUES (?,?,?,?,NULLIF(?,''),NULLIF(?,''),?,'sent',?,DATE_ADD(?,INTERVAL 30 DAY),?,?,'fixed',?,?,0,?,?,0,?,?,'pos_order',?)")
+        VALUES (?,?,?,?,NULLIF(?,''),NULLIF(?,''),?,'sent',?,?,?,?,'fixed',?,?,0,?,?,0,?,?,'pos_order',?)")
         .bind(business).bind(business).bind(number).bind(&name).bind(&email).bind(address).bind(c.customer_id)
-        .bind(c.charged_on).bind(c.charged_on).bind(if c.currency.is_empty(){"USD"}else{&c.currency})
+        .bind(c.charged_on).bind(due_date).bind(if c.currency.is_empty(){"USD"}else{&c.currency})
         .bind(amount(&c.subtotal)?).bind(&discount).bind(&discount).bind(amount(&c.tax_amount)?).bind(&total).bind(&total)
         .bind(format!("POS order {}",c.order_number)).bind(order).execute(&mut **tx).await?;
     let invoice = i64::try_from(result.last_insert_id()).map_err(|_| invalid())?;
