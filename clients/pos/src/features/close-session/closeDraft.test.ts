@@ -232,3 +232,44 @@ it('keeps only typed quantities and precision through an uncertain submission', 
   store.getState().markSynced(entry.id);
   expect(readCloseDraft(open())).toBeNull();
 });
+
+it('does not overwrite an earlier draft when a single storage read fails', async () => {
+  const scope = open();
+  const original = await saveCloseDraft(scope, lines, null);
+  const read = localStorage.getItem.bind(localStorage);
+  let refused = false;
+  const blocked = vi.spyOn(localStorage, 'getItem').mockImplementation((key) => {
+    if (!refused && key.startsWith('pos-unsent-drawer-count:')) {
+      refused = true;
+      throw new DOMException('Access denied', 'SecurityError');
+    }
+    return read(key);
+  });
+  try {
+    await expect(saveCloseDraft(scope, second, null)).rejects.toThrow();
+    expect(refused).toBe(true);
+    expect(readCloseDraft(scope)).toEqual(original);
+    expect(post).not.toHaveBeenCalled();
+  } finally {
+    blocked.mockRestore();
+  }
+});
+
+it('releases the reservation without sending if storage refuses draft retirement', async () => {
+  const scope = open();
+  const draft = await saveCloseDraft(scope, lines, null);
+  const review = await reviewCloseDraft(scope, draft);
+  const remove = localStorage.removeItem.bind(localStorage);
+  const blocked = vi.spyOn(localStorage, 'removeItem').mockImplementation((key) => {
+    if (key.startsWith('pos-unsent-drawer-count:')) throw new DOMException('Denied', 'SecurityError');
+    remove(key);
+  });
+  try {
+    await expect(review.confirm(() => true)).rejects.toThrow();
+    expect(readCloseDraft(scope)).toEqual(draft);
+    expect(store.getState().latest()).toHaveLength(0);
+    expect(post).not.toHaveBeenCalled();
+  } finally {
+    blocked.mockRestore();
+  }
+});
