@@ -4,6 +4,9 @@ pub const KIND_VOID: &str = "void";
 pub const KIND_REFUND: &str = "refund";
 pub const KIND_DISCOUNT: &str = "discount";
 pub const KIND_CASH: &str = "cash";
+pub const KIND_WASTE: &str = "waste";
+pub const KIND_STAFF_MEAL: &str = "staff_meal";
+pub const KIND_CORRECTION: &str = "correction";
 
 pub const MAX_REASONS: usize = 50;
 pub const MAX_LABEL_LENGTH: usize = 120;
@@ -97,6 +100,14 @@ fn builtin_codes(kind: &str) -> Option<&'static [&'static str]> {
             "delivery_cost",
             "change_for_till",
             "count_correction",
+        ]),
+        KIND_WASTE => Some(&["expired", "damaged", "made_wrong", "sample"]),
+        KIND_STAFF_MEAL => Some(&["shift_meal", "team_meal"]),
+        KIND_CORRECTION => Some(&[
+            "entered_by_mistake",
+            "duplicate_entry",
+            "wrong_amount",
+            "wrong_item",
         ]),
         _ => None,
     }
