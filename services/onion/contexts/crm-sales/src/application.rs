@@ -217,6 +217,15 @@ pub trait Notices: Send + Sync {
         title: String,
         pipeline: Option<String>,
     ) -> Result<(), String>;
+    /// Tells one rep about each lead they were given. A lead that cannot be
+    /// announced does not stop the rest.
+    async fn leads_assigned(
+        &self,
+        business: i64,
+        actor: i64,
+        user: i64,
+        leads: Vec<(i64, String)>,
+    ) -> Result<(), String>;
     async fn resolve_lead(&self, business: i64, id: i64, user: Option<i64>) -> Result<(), String> {
         self.resolve(business, id, user, false).await
     }
@@ -433,7 +442,7 @@ impl Sales {
                 }
             }
             Bulk::Assign(next) => {
-                for (index, change) in changes.into_iter().enumerate() {
+                for change in &changes {
                     if self
                         .notices
                         .resolve_lead(business, change.id, change.previous)
@@ -442,15 +451,17 @@ impl Sales {
                     {
                         eprintln!("crm sales: failed to resolve lead {}", change.id)
                     }
-                    if let Some(user) = next.filter(|v| *v != actor && index < 200) {
-                        if self
-                            .notices
-                            .assigned(business, actor, change.id, user, change.title, None)
-                            .await
-                            .is_err()
-                        {
-                            eprintln!("crm sales: failed to announce assignment")
-                        }
+                }
+                if let Some(user) = next.filter(|v| *v != actor && !changes.is_empty()) {
+                    let leads = changes.into_iter().take(200);
+                    let leads = leads.map(|c| (c.id, c.title)).collect();
+                    if self
+                        .notices
+                        .leads_assigned(business, actor, user, leads)
+                        .await
+                        .is_err()
+                    {
+                        eprintln!("crm sales: failed to announce assignments")
                     }
                 }
             }
