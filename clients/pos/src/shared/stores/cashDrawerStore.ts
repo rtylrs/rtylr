@@ -28,7 +28,7 @@ interface CashDrawerState {
   scope?: CloseScope;
   openedAt?: string;
   cashReadable?: boolean;
-  openingFloat: number;
+  openingFloat: number | null;
   movements: CashMovement[];
   opened: boolean;
 }
@@ -55,7 +55,7 @@ interface CashDrawerActions {
    */
   recordSaleCash: (orderId: string, tendered: SwapSide[], change: SwapSide[]) => void;
   recordCashRefund: (amount: number, orderId: string) => void;
-  expectedCash: () => number;
+  expectedCash: () => number | null;
 }
 
 function normalizeCashAmount(amount: number): number {
@@ -172,6 +172,7 @@ export const useCashDrawerStore = create<CashDrawerState & CashDrawerActions>()(
       },
       expectedCash: () => {
         const s = get();
+        if (s.openingFloat == null) return null;
         const delta = s.movements.reduce((sum, m) => {
           // Cash in another currency is kept apart from the drawer's own.
           if (m.currency) return sum;

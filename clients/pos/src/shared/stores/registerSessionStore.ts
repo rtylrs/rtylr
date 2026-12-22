@@ -6,7 +6,7 @@ export type RegisterSessionStatus = 'unknown' | 'open' | 'none';
 export interface ActiveRegisterSession {
   id: number;
   scope?: CloseScope;
-  openingFloat: number;
+  openingFloat: number | null;
   openedAt?: string;
 }
 
