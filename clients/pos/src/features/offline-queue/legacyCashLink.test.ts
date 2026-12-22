@@ -330,13 +330,27 @@ it('keeps failed legacy items out of automatic sends and blocks only their own s
   expect(countWaiting(30)).toBe(0);
 });
 
-it('requires a manager on the roster before saving any evidence', async () => {
+it('allows a cashier title only with live review and link approval', async () => {
   const a = await openTab();
   const entry = a.fail();
+  const { reviewLegacyCash } = await import('./legacyCashLink');
   a.signIn('cashier-token', '9', 4, 'cashier');
-  expect(await a.link(entry, proof)).toBe('denied');
-  expect(a.latest().legacyLink).toBeUndefined();
-  expect(fetch).not.toHaveBeenCalled();
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json(grant)).mockResolvedValueOnce(reply(entry));
+  expect((await reviewLegacyCash(entry))?.valid()).toBe(true);
+  expect(await a.link(entry, proof)).toBe('linked');
+  expect(a.latest()).toBeUndefined();
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it('keeps a protected link private after another authorized manager signs in', async () => {
+  const a = await openTab();
+  const entry = a.fail();
+  expect(await a.link(entry, proof)).toBe('uncertain');
+  const { reviewLegacyCash } = await import('./legacyCashLink');
+  a.signIn('other', '11');
+  expect(await reviewLegacyCash(a.latest())).toBeNull();
+  expect(a.latest().legacyLink?.request.evidence).toBe(proof.evidence);
+  expect(fetch).toHaveBeenCalledTimes(1);
 });
 
 it('never starts a new link without a browser lock', async () => {
