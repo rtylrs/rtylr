@@ -33,7 +33,6 @@ export function useOfflineQueue() {
         item.payload.client_entry_id ? [item.payload.client_entry_id] : []
       );
       store.clear();
-      sessionCloseStore.clear();
       cashMovementStore.clear();
       void forgetUnrecordedReceiptPhotos(discardedEntryIds).catch(() => undefined);
     },
