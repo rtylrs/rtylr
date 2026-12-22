@@ -274,7 +274,7 @@ const CloseSessionForm: React.FC = () => {
       subtitle={openedDate ? t('closeSession.openedOn', { date: openedDate }) : undefined}
     >
       <div className="p-5 max-w-xl space-y-5">
-        {(!blind || summary?.currency || sending) && <div className="rounded-xl bg-pos-card border border-pos-border p-4 space-y-2">
+        {(!blind || sending) && <div className="rounded-xl bg-pos-card border border-pos-border p-4 space-y-2">
           {sending ? (
             <p role="status" className="text-sm text-pos-text">
               {t('closeSession.sendingWaiting')}
@@ -314,7 +314,7 @@ const CloseSessionForm: React.FC = () => {
               ))}
             </>
           )}
-          {summary?.currency && (
+          {showCash && summary?.currency && (
             <>
               <div className="flex justify-between text-sm">
                 <span className="text-pos-muted">{t('closeSession.grossSales')}</span>
