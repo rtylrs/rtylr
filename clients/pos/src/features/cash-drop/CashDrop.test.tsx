@@ -77,6 +77,7 @@ describe('CashDropScreen', () => {
     fetchSessionCash.mockRejectedValue(new Error('offline'));
     render(<CashDropScreen />);
 
+    expect(screen.queryByRole('button', { name: /Opening float/i })).toBeNull();
     expect(screen.getByRole('button', { name: 'Cash drop' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Paid out' })).toBeTruthy();
     expect(screen.getByText('None yet')).toBeTruthy();
