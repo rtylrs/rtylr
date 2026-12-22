@@ -130,18 +130,43 @@ describe('employeeSessionStore', () => {
     userClient.verifyPOSUserPIN.mockResolvedValueOnce(verifyResponse());
     const pending = getState().authenticatePin(3, 42, '1234');
     setTestBusinessToken(202);
-    await expect(pending).rejects.toThrow();
-    expect(getState().isActive).toBe(false);
+    await expect(pending).rejects.toMatchObject({ key: 'login.pin.sessionUnavailable' });
+    expect(getState()).toMatchObject({
+      isActive: false,
+      employee: null,
+      loading: false,
+      error: expect.stringMatching(/\S/),
+      errorKey: 'login.pin.sessionUnavailable',
+    });
     expect(localStorage.getItem('employee-session:202')).toBeNull();
   });
 
-  it('does not accept a PIN response after the device account changes in the same business', async () => {
-    userClient.verifyPOSUserPIN.mockResolvedValueOnce(verifyResponse());
-    const pending = getState().authenticatePin(3, 42, '1234');
-    setTestBusinessToken(101, 77);
-    await expect(pending).rejects.toThrow();
-    expect(getState()).toMatchObject({ isActive: false, employee: null, loading: false });
-  });
+  it.each(['success', 'failure'])(
+    'shows a generic refusal after a device account change on PIN %s',
+    async (result) => {
+      if (result === 'failure') {
+        userClient.verifyPOSUserPIN.mockRejectedValueOnce(
+          Object.assign(new Error('Previous account details'), { statusCode: 403 })
+        );
+      } else {
+        userClient.verifyPOSUserPIN.mockResolvedValueOnce(verifyResponse());
+      }
+      const pending = getState().authenticatePin(3, 42, '1234');
+      setTestBusinessToken(101, 77);
+      localStorage.setItem('employee-session:101', 'new account session');
+      await expect(pending).rejects.toMatchObject({ key: 'login.pin.sessionUnavailable' });
+      await expect(pending).rejects.not.toThrow('Previous account details');
+      expect(getState()).toMatchObject({
+        isActive: false,
+        employee: null,
+        loading: false,
+        error: expect.stringMatching(/\S/),
+        errorKey: 'login.pin.sessionUnavailable',
+      });
+      expect(getState().error).not.toContain('Previous account details');
+      expect(localStorage.getItem('employee-session:101')).toBe('new account session');
+    }
+  );
 
   it('keeps a sign-in in progress when clearing an old error', async () => {
     userClient.verifyPOSUserPIN.mockResolvedValueOnce(verifyResponse());
@@ -159,21 +184,34 @@ describe('employeeSessionStore', () => {
     expect(getState()).toMatchObject({ isActive: false, employee: null, loading: false });
   });
 
-  it('does not replace another business’s session with a late response', async () => {
-    let finish = () => {};
-    userClient.verifyPOSUserPIN.mockReturnValueOnce(
-      new Promise((resolve) => {
-        finish = () => resolve(verifyResponse());
-      })
-    );
-    const pending = getState().authenticatePin(3, 42, '1234');
-    setTestBusinessToken(202);
-    userClient.verifyPOSUserPIN.mockResolvedValueOnce(verifyResponse({ user_id: 11 }));
-    await getState().authenticatePin(3, 11, '1234');
-    finish();
-    await expect(pending).rejects.toThrow();
-    expect(getState()).toMatchObject({ isActive: true, employee: { id: '11' } });
-  });
+  it.each(['success', 'failure'])(
+    'does not replace another business’s session on a late PIN %s',
+    async (result) => {
+      let finish = () => {};
+      userClient.verifyPOSUserPIN.mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          finish = () =>
+            result === 'success'
+              ? resolve(verifyResponse())
+              : reject(new Error('Previous account details'));
+        })
+      );
+      const pending = getState().authenticatePin(3, 42, '1234');
+      setTestBusinessToken(202);
+      userClient.verifyPOSUserPIN.mockResolvedValueOnce(verifyResponse({ user_id: 11 }));
+      await getState().authenticatePin(3, 11, '1234');
+      const saved = localStorage.getItem('employee-session:202');
+      finish();
+      await expect(pending).rejects.toMatchObject({ key: 'login.pin.sessionUnavailable' });
+      expect(getState()).toMatchObject({
+        isActive: true,
+        employee: { id: '11' },
+        error: null,
+        errorKey: null,
+      });
+      expect(localStorage.getItem('employee-session:202')).toBe(saved);
+    }
+  );
 
   it('restores a valid offline session only for its business and location', async () => {
     userClient.verifyPOSUserPIN.mockResolvedValueOnce(verifyResponse());
