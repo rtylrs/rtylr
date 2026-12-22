@@ -6,6 +6,7 @@ import { typedDecimals } from "../../shared/utils/decimals";
 import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
 import { useRegisterSessionStore } from "../../shared/stores/registerSessionStore";
 import { useUserStore } from "../../shared/stores/userStore";
+import { closeIdentity } from "./closeIdentity";
 
 const sessionClient = createOneKitClient(SessionServiceClient, "pos");
 
@@ -117,8 +118,9 @@ export class NoOpenRegisterSessionError extends Error {
 
 // The backend closes a session by id (/pos/sessions/{id}/close) and has no
 // "current" route, so the open session is resolved from the business-wide list.
-export async function resolveOpenSessionId(): Promise<number> {
+export async function resolveOpenSessionId(origin?: string): Promise<number> {
   const res = await sessionClient.listSessions({});
+  if (origin !== undefined && origin !== closeIdentity()) throw new NoOpenRegisterSessionError();
   const staffId = positiveInteger(useUserStore.getState().userId);
   const open = (res.sessions ?? []).find(
     (session) =>
