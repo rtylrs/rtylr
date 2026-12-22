@@ -1,4 +1,4 @@
-import type { CloseCurrencyCount, CloseSessionRequest } from '@voxire/voxie/pos/session/v1/types';
+import type { CloseCurrencyCount, CloseSessionRequest, CloseSessionResponse } from '@voxire/voxie/pos/session/v1/types';
 import { useSessionCloseQueueStore, type CountDifference, type CountedBy } from '../../shared/stores/sessionCloseQueueStore';
 
 /** Less than the smallest amount any currency takes. */
@@ -29,4 +29,16 @@ export function noteOtherCount(
 ): void {
   const differences = countDifferences(sent, recorded);
   if (differences.length > 0) useSessionCloseQueueStore.getState().addCountNotice(differences, by);
+}
+
+export function noteCloseReceipt(
+  sent: CloseSessionRequest,
+  receipt: CloseSessionResponse | undefined,
+  by: CountedBy
+): void {
+  if (receipt?.replayed === true && !receipt.counts?.length) {
+    useSessionCloseQueueStore.getState().addReplayNotice(by);
+    return;
+  }
+  noteOtherCount(sent, receipt?.counts, by);
 }
