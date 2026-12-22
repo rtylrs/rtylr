@@ -56,16 +56,18 @@ pub(super) async fn balances(
     pool: &MySqlPool,
     b: i64,
     loc: i64,
-) -> Result<Vec<(String, CurrencyAmount)>, Failure> {
+) -> sqlx::Result<Vec<(String, CurrencyAmount)>> {
     let rows=sqlx::query_as::<_,(String,String)>("SELECT currency,CAST(SUM(IF(to_place='safe' AND to_place_id=?,amount,0))-SUM(IF(from_place='safe' AND from_place_id=?,amount,0)) AS CHAR)
         FROM pos_cash_movements WHERE business_id=? AND ((to_place='safe' AND to_place_id=?) OR (from_place='safe' AND from_place_id=?)) GROUP BY currency ORDER BY currency LIMIT 50")
         .bind(loc).bind(loc).bind(b).bind(loc).bind(loc).fetch_all(pool).await?;
     rows.into_iter()
         .map(|(code, raw)| {
-            Ok((
-                code,
-                CurrencyAmount::parse(&raw).map_err(|_| Failure::Storage)?,
-            ))
+            let balance =
+                CurrencyAmount::parse(&raw).map_err(|error| sqlx::Error::ColumnDecode {
+                    index: "balance".into(),
+                    source: Box::new(error),
+                })?;
+            Ok((code, balance))
         })
         .collect()
 }
