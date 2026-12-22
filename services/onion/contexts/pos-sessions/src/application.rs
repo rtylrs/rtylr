@@ -7,7 +7,7 @@ use onion_platform::booking_outbox::go_json_string;
 
 use crate::domain::{
     validate_close_session_input, validate_open_session_input, CloseCount, CloseSessionInput,
-    CountCurrencies, OpenSessionInput, Session, SessionCash, SessionError,
+    CloseSessionOutcome, CountCurrencies, OpenSessionInput, Session, SessionCash, SessionError,
 };
 
 pub const ACTION_SESSION_CLOSE_COUNTED: &str = "session.close.counted";
@@ -216,7 +216,7 @@ impl SessionsService {
         &self,
         user: &AuthUser,
         input: CloseSessionInput,
-    ) -> Result<Vec<CloseCount>, SessionError> {
+    ) -> Result<CloseSessionOutcome, SessionError> {
         if input.staff_id <= 0 || input.staff_id != user.user_id {
             return Err(SessionError::SessionNotFound);
         }
@@ -247,10 +247,13 @@ impl SessionsService {
                 input.id
             );
         }
-        if can_access_location(user, "pos:cash:view", session.location_id) {
-            Ok(counts)
-        } else {
-            Ok(Vec::new())
-        }
+        Ok(CloseSessionOutcome {
+            replayed: replay,
+            counts: if can_access_location(user, "pos:cash:view", session.location_id) {
+                counts
+            } else {
+                Vec::new()
+            },
+        })
     }
 }

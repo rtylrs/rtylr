@@ -190,12 +190,15 @@ struct JsonCloseSessionResponse {
     message: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     counts: Vec<JsonCloseCurrencyCount>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    replayed: Option<bool>,
 }
 
 impl From<CloseSessionResponse> for JsonCloseSessionResponse {
     fn from(response: CloseSessionResponse) -> Self {
         Self {
             message: response.message,
+            replayed: response.replayed,
             counts: response
                 .counts
                 .into_iter()
@@ -772,7 +775,7 @@ async fn close_session(
         )
         .await
     {
-        Ok(counts) => counts,
+        Ok(outcome) => outcome,
         Err(SessionError::PermissionDenied) => {
             return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED)
         }
@@ -795,7 +798,9 @@ async fn close_session(
     };
     let response = CloseSessionResponse {
         message: "Session closed successfully".to_string(),
+        replayed: recorded.replayed.then_some(true),
         counts: recorded
+            .counts
             .into_iter()
             .map(|count| CloseCurrencyCount {
                 currency: count.currency,
