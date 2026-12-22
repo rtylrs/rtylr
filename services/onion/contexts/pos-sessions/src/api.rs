@@ -16,7 +16,7 @@ use voxie_contracts::contracts::pos::session::v1::types::{
     SessionCash as ContractSessionCash,
 };
 
-use crate::application::SessionsService;
+use crate::application::{CloseTarget, SessionsService};
 use crate::domain::{
     CloseSessionInput, CurrencyAmount, OpenSessionInput, Session, SessionCash, SessionError,
 };
@@ -41,6 +41,10 @@ pub fn router(service: Arc<SessionsService>) -> Router {
         .route(
             "/pos/session/v1/sessions/{id}/close",
             axum::routing::post(close_session),
+        )
+        .route(
+            "/pos/session/v1/sessions/{id}/bound-close",
+            axum::routing::post(bound_close_session),
         )
         .with_state(service)
 }
@@ -754,6 +758,121 @@ async fn get_session_cash(
     json_response(StatusCode::OK, &JsonGetSessionCashResponse::from(response))
 }
 
+// Ordinary serde structs also accept positional arrays. Require named JSON fields.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JsonObject<T> {
+    #[serde(flatten)]
+    value: T,
+}
+
+// The legacy decoder defaults absent counts to zero. A bound submission must
+// distinguish omission of a currency from a deliberate zero count.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BoundCount {
+    currency: String,
+    counted: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BoundCloseBody {
+    #[serde(default, deserialize_with = "supplied_id")]
+    id: Option<String>,
+    mode: String,
+    expected_staff_id: String,
+    locationless: bool,
+    #[serde(default, deserialize_with = "supplied_id")]
+    expected_location_id: Option<String>,
+    closing_float: f64,
+    #[serde(default)]
+    counts: Vec<JsonObject<BoundCount>>,
+}
+
+fn supplied_id<'de, D: serde::Deserializer<'de>>(decoder: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(decoder).map(Some)
+}
+
+fn canonical_id(raw: &str) -> Option<i64> {
+    raw.parse::<i64>()
+        .ok()
+        .filter(|id| *id > 0 && id.to_string() == raw)
+}
+
+async fn bound_close_session(
+    State(service): State<Arc<SessionsService>>,
+    Extension(auth_user): Extension<AuthUser>,
+    Path(raw_id): Path<String>,
+    request: Request,
+) -> Response {
+    let invalid = || onekit_error_response(StatusCode::BAD_REQUEST, "invalid bound close request");
+    let Some(id) = canonical_id(&raw_id) else {
+        return invalid();
+    };
+    let mut headers = request.headers().get_all("x-business-id").iter();
+    let Some(business_id) = headers
+        .next()
+        .and_then(|v| v.to_str().ok())
+        .and_then(canonical_id)
+        .filter(|_| headers.next().is_none())
+    else {
+        return invalid();
+    };
+    let bytes = match read_body_bytes(request).await {
+        Ok(bytes) => bytes,
+        Err(response) => return response,
+    };
+    let Ok(JsonObject { value: body }) =
+        serde_json::from_slice::<JsonObject<BoundCloseBody>>(&bytes)
+    else {
+        return invalid();
+    };
+    if body.id.is_some_and(|value| value != raw_id) {
+        return invalid();
+    }
+    let Some(staff_id) = canonical_id(&body.expected_staff_id) else {
+        return invalid();
+    };
+    if staff_id != auth_user.user_id {
+        return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED);
+    }
+    let location = match (body.locationless, body.expected_location_id) {
+        (true, None) => None,
+        (false, Some(value)) => match canonical_id(&value) {
+            Some(id) => Some(id),
+            None => return invalid(),
+        },
+        _ => return invalid(),
+    };
+    let target = match body.mode.as_str() {
+        "verified_current" => CloseTarget::VerifiedCurrent(location),
+        "closed_only" => CloseTarget::ClosedOnly(location),
+        _ => return invalid(),
+    };
+    let req = CloseSessionRequest {
+        id,
+        closing_float: Some(body.closing_float),
+        counts: body
+            .counts
+            .into_iter()
+            .map(|JsonObject { value: count }| CurrencyCount {
+                currency: count.currency,
+                counted: count.counted,
+            })
+            .collect(),
+    };
+    submit_close(
+        service,
+        auth_user,
+        &req,
+        req.counts.len(),
+        target,
+        Some(business_id),
+    )
+    .await
+}
+
 async fn close_session(
     State(service): State<Arc<SessionsService>>,
     Extension(auth_user): Extension<AuthUser>,
@@ -790,7 +909,27 @@ async fn close_session(
         id,
         counts,
     };
-    let violations = validate_close_request(&req, raw_count_len);
+    submit_close(
+        service,
+        auth_user,
+        &req,
+        raw_count_len,
+        CloseTarget::Legacy,
+        None,
+    )
+    .await
+}
+
+async fn submit_close(
+    service: Arc<SessionsService>,
+    auth_user: AuthUser,
+    req: &CloseSessionRequest,
+    raw_count_len: usize,
+    target: CloseTarget,
+    pinned_business_id: Option<i64>,
+) -> Response {
+    let id = req.id;
+    let violations = validate_close_request(req, raw_count_len);
     if !violations.is_empty() {
         return validation_error_response(violations);
     }
@@ -799,6 +938,9 @@ async fn close_session(
             Ok(id) => id,
             Err(response) => return response,
         };
+    if pinned_business_id.is_some_and(|pinned| pinned != business_id) {
+        return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED);
+    }
     let mut domain_counts = Vec::with_capacity(req.counts.len());
     for count in &req.counts {
         let counted = match CurrencyAmount::from_float64(count.counted) {
@@ -816,7 +958,7 @@ async fn close_session(
         });
     }
     let recorded = match service
-        .close(
+        .close_for(
             &auth_user,
             CloseSessionInput {
                 id: req.id,
@@ -826,6 +968,7 @@ async fn close_session(
                 closing_float: req.closing_float.unwrap_or(0.0),
                 counts: domain_counts,
             },
+            target,
         )
         .await
     {
@@ -838,6 +981,9 @@ async fn close_session(
                 StatusCode::NOT_FOUND,
                 "Session not found or already closed",
             )
+        }
+        Err(SessionError::MultipleOpenSessions) => {
+            return onekit_error_response(StatusCode::CONFLICT, "Multiple open sessions")
         }
         Err(SessionError::InvalidClose(message)) => {
             return onekit_error_response(StatusCode::BAD_REQUEST, &message)
@@ -852,7 +998,10 @@ async fn close_session(
     };
     let response = CloseSessionResponse {
         message: "Session closed successfully".to_string(),
-        replayed: recorded.replayed.then_some(true),
+        replayed: match target {
+            CloseTarget::Legacy => recorded.replayed.then_some(true),
+            _ => Some(recorded.replayed),
+        },
         counts: recorded
             .counts
             .into_iter()
