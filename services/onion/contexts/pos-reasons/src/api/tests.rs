@@ -1,9 +1,8 @@
 use super::*;
-use crate::infrastructure::SqlxReasonRepository;
+use crate::infrastructure::isolated_repository;
 use axum::body::{to_bytes, Body};
 use onion_platform::{authorization::EffectiveAccess, tenant::TenantResolver};
 use serde_json::{json, Value};
-use sqlx::MySqlPool;
 
 struct TestTenant;
 
@@ -50,14 +49,11 @@ async fn list(response: Response) -> ReasonList {
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL with pos_reason_lists and pos_reason_list_items"]
 async fn register_lists_preserve_versions_access_and_business_boundaries() {
-    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
-        .await
-        .unwrap();
     let service = Arc::new(ReasonsService::new(
-        Arc::new(SqlxReasonRepository::new(pool)),
+        Arc::new(isolated_repository().await),
         Arc::new(TestTenant),
     ));
-    let business = chrono::Utc::now().timestamp_micros();
+    let business = 71;
     let owner = caller(
         business,
         1,
