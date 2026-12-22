@@ -1,3 +1,5 @@
+import type { LinkLegacyCashMovementRequest } from '@voxire/voxie/pos/cash/v1/types';
+import { storedRows } from '../services/storage/storedRows';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { resolveTenantBusinessId } from '@voxire/api';
@@ -82,7 +84,17 @@ export interface CashMovementPayload {
   category_id?: string | null;
 }
 
+export interface LegacyCashLink {
+  request: Omit<LinkLegacyCashMovementRequest, 'operatorToken'>;
+  deviceId: string;
+  managerId: string;
+  rosterId: string;
+  cashierId: string;
+  queuedAt: string;
+}
+
 export interface QueuedCashMovement {
+  legacyLink?: LegacyCashLink;
   id: string;
   businessId?: string | null;
   locationId?: number | null;
@@ -134,10 +146,20 @@ interface CashMovementQueueActions {
   requeueStalled: () => void;
   /** The queue as it is stored now, also when another tab has just changed it. */
   latest: () => QueuedCashMovement[];
-  clear: () => void;
+  clear: () => string[];
+  setLink: (entry: QueuedCashMovement, link?: LegacyCashLink) => boolean;
+  finishLink: (entry: QueuedCashMovement) => boolean;
 }
 
 const STORED_AS = 'pos-cash-movement-queue';
+const rows = storedRows(posBusinessStorage, STORED_AS, ['queue']);
+
+export function storedCashMatches(entry: QueuedCashMovement): boolean {
+  const key = 'queue:' + entry.id;
+  const stored = rows.read();
+  return !stored.finished.includes(key) && stored.rows.get(key) === JSON.stringify(entry);
+}
+
 const tabs: SharedLists = shareAcrossTabs(posBusinessStorage, STORED_AS, ['queue'], () => useCashMovementQueueStore);
 
 export const useCashMovementQueueStore = create<
@@ -188,7 +210,9 @@ export const useCashMovementQueueStore = create<
           ),
         })),
       markSynced: (id) =>
-        set((state) => ({ queue: state.queue.filter((item) => item.id !== id) })),
+        set((state) => ({
+          queue: state.queue.filter((item) => item.id !== id || (item.status === 'failed' && !canSendTwice(item))),
+        })),
       markFailed: (id, error) =>
         set((state) => ({
           queue: state.queue.map((item) =>
@@ -215,7 +239,44 @@ export const useCashMovementQueueStore = create<
         tabs.readLatest();
         return get().queue;
       },
-      clear: () => set({ queue: [] }),
+      setLink: (entry, link) => {
+        const next = { ...entry, legacyLink: link };
+        let changed = false;
+        set((state) => {
+          if (!state.queue.includes(entry) || !storedCashMatches(entry)) return state;
+          changed = true;
+          return {
+            queue: state.queue.map((item) => (item === entry ? next : item)),
+          };
+        });
+        if (!changed) return false;
+        if (storedCashMatches(next)) return true;
+        if (storedCashMatches(entry))
+          set((state) => ({
+            queue: state.queue.map((item) => (item === next ? entry : item)),
+          }));
+        return false;
+      },
+      finishLink: (entry) => {
+        const key = 'queue:' + entry.id;
+        if (!entry.legacyLink || !get().latest().includes(entry) || !storedCashMatches(entry)) return false;
+        // Store the completion first so a storage failure cannot resurrect a lost row after restart.
+        if (!rows.writeFinished([...rows.read().finished, key])) return false;
+        tabs.readLatest();
+        return !get().queue.some((item) => item.id === entry.id);
+      },
+      clear: () => {
+        const discarded: string[] = [];
+        set((state) => {
+          const queue = state.queue.filter((item) => {
+            if (!canSendTwice(item) || item.status !== 'pending' || item.retries > 0 || item.legacyLink) return true;
+            if (item.payload.client_entry_id) discarded.push(item.payload.client_entry_id);
+            return false;
+          });
+          return { queue };
+        });
+        return discarded.filter((id) => !get().queue.some((item) => item.payload.client_entry_id === id));
+      },
     })),
     {
       name: STORED_AS,

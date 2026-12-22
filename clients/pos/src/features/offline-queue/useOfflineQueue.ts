@@ -28,13 +28,9 @@ export function useOfflineQueue() {
     // Discarding the orders discards the tenders and keys that would have
     // settled them, in the same write.
     clear: () => {
-      // Photos kept for entries that never reached the server go with them.
-      const discardedEntryIds = useCashMovementQueueStore.getState().queue.flatMap((item) =>
-        item.payload.client_entry_id ? [item.payload.client_entry_id] : []
-      );
       store.clear();
       sessionCloseStore.clear();
-      cashMovementStore.clear();
+      const discardedEntryIds = cashMovementStore.clear();
       void forgetUnrecordedReceiptPhotos(discardedEntryIds).catch(() => undefined);
     },
   };
