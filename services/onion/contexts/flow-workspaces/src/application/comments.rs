@@ -13,16 +13,30 @@ impl Workspaces {
         text: &str,
         sent: &mut HashSet<i64>,
     ) {
-        let lower = text.to_lowercase();
-        let mut tried = HashSet::new();
-        let mut watchers = self
+        let watchers = self
             .store
             .keyword_watchers(c.business)
             .await
             .unwrap_or_default();
-        watchers.retain(|(user, word)| {
-            !sent.contains(user) && contains(&lower, word, false) && tried.insert(*user)
-        });
+        self.keywords_from(c, t, text, sent, &watchers).await
+    }
+    pub(super) async fn keywords_from(
+        &self,
+        c: Caller,
+        t: &TaskNotice,
+        text: &str,
+        sent: &mut HashSet<i64>,
+        watchers: &[(i64, String)],
+    ) {
+        let lower = text.to_lowercase();
+        let mut tried = HashSet::new();
+        let watchers: Vec<_> = watchers
+            .iter()
+            .filter(|(user, word)| {
+                !sent.contains(user) && contains(&lower, word, false) && tried.insert(*user)
+            })
+            .cloned()
+            .collect();
         let readers = self.readers(c, tried, t.id).await;
         for (user, word) in watchers {
             if readers.contains(&user)

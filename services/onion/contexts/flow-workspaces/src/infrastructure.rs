@@ -26,6 +26,8 @@ mod releases;
 mod statuses;
 mod task_create;
 mod task_events;
+mod task_import;
+pub use task_import::{ImportRow, Imported};
 mod task_page;
 mod task_query;
 mod task_templates;

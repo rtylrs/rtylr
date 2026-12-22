@@ -2305,21 +2305,18 @@ async fn github_webhook_persists_delivery_effects_and_releases() -> sqlx::Result
     assert_eq!(surviving_links, 1);
     Ok(())
 }
-#[tokio::test]
-#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
-async fn batched_readers_and_contacts_match_identity_for_each_person() {
-    use crate::{application::Workspaces, domain::Caller};
+/// Flow on a migrated database, with no Redis or GitHub.
+fn workspaces(db: &sqlx::MySqlPool) -> crate::application::Workspaces {
+    use crate::application::Workspaces;
     use onion_identity::{application::IdentityService, infrastructure::IdentityRepository};
-    use std::{collections::HashSet, sync::Arc, time::Duration};
-    let url = std::env::var("ONION_TEST_DATABASE_URL").expect("ONION_TEST_DATABASE_URL");
-    let db = sqlx::MySqlPool::connect(&url).await.unwrap();
+    use std::{sync::Arc, time::Duration};
     let identity = Arc::new(IdentityService::new(
         IdentityRepository::new(db.clone()),
         "test",
         Duration::from_secs(60),
     ));
     let backplane = Arc::new(onion_platform::backplane::Backplane::from_env().unwrap());
-    let s = Workspaces {
+    Workspaces {
         files: onion_cdn::file_links::FileLinks {
             base: "https://files.test".into(),
             secret: String::new(),
@@ -2333,7 +2330,16 @@ async fn batched_readers_and_contacts_match_identity_for_each_person() {
         store: Store(db.clone()),
         backplane,
         github: None,
-    };
+    }
+}
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn batched_readers_and_contacts_match_identity_for_each_person() {
+    use crate::domain::Caller;
+    use std::collections::HashSet;
+    let url = std::env::var("ONION_TEST_DATABASE_URL").expect("ONION_TEST_DATABASE_URL");
+    let db = sqlx::MySqlPool::connect(&url).await.unwrap();
+    let s = workspaces(&db);
     // Business 8801 is owned by 880001. Everyone else has one reason, or none, to see its tasks.
     sqlx::raw_sql("DELETE FROM authorization_business_members WHERE business_id IN (8801,8802);
         DELETE FROM user_provisioning_states WHERE user_id BETWEEN 880001 AND 880020;
@@ -2475,3 +2481,4 @@ async fn batched_readers_and_contacts_match_identity_for_each_person() {
         assert!(!shared(user), "{user} should not see the shared task");
     }
 }
+mod import;

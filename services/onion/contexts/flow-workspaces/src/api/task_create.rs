@@ -1,4 +1,5 @@
 use super::*;
+use crate::infrastructure::ImportRow;
 pub async fn duplicate(
     State(s): State<Arc<Workspaces>>,
     Extension(u): Extension<AuthUser>,
@@ -139,13 +140,16 @@ pub async fn import(
             effort_minutes: r.effort_minutes.filter(|n| *n > 0),
             ..Default::default()
         };
-        let subs = r
+        let subtasks = r
             .subtasks
             .into_iter()
             .map(|s| s.trim().to_owned())
             .filter(|s| !s.is_empty())
             .collect();
-        rows.push((input, subs));
+        rows.push(ImportRow {
+            task: input,
+            subtasks,
+        });
     }
     let task_ids = if errors.is_empty() {
         s.import_rows(c, rows).await.map_err(|n| {
