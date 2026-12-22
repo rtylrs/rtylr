@@ -78,9 +78,10 @@ vi.mock('../orders/orderCompatWorkflow', () => ({
   requiresCompatOrder: () => false,
   persistResumedOrder: vi.fn(() => Promise.resolve()),
 }));
-vi.mock('../../shared/stores/cartStore', () => ({
+vi.mock('../../shared/stores/cartStore', async original => ({
   useCartStore: Object.assign((selector: (s: typeof cart) => unknown) => selector(cart), {
     getState: () => cart,
+    persist: (await original<typeof import('../../shared/stores/cartStore')>()).useCartStore.persist,
   }),
 }));
 vi.mock('../../shared/stores/settingsStore', () => ({

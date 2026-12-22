@@ -1,5 +1,5 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const flag = vi.hoisted(() => ({ onAccount: true }));
@@ -15,6 +15,7 @@ const toastMock = vi.hoisted(() => ({
 }));
 
 const cart = vi.hoisted(() => ({
+  localOrderId: 'sale-101',
   items: [
     {
       id: 'line-1',
@@ -96,9 +97,10 @@ vi.mock('../orders/orderCompatWorkflow', () => ({
   requiresCompatOrder: () => false,
   persistResumedOrder: vi.fn(() => Promise.resolve()),
 }));
-vi.mock('../../shared/stores/cartStore', () => ({
+vi.mock('../../shared/stores/cartStore', async original => ({
   useCartStore: Object.assign((selector: (s: typeof cart) => unknown) => selector(cart), {
     getState: () => cart,
+    persist: (await original<typeof import('../../shared/stores/cartStore')>()).useCartStore.persist,
   }),
 }));
 vi.mock('../../shared/stores/settingsStore', () => ({
@@ -113,6 +115,8 @@ vi.mock('../../shared/stores/receiptsStore', () => ({
   useReceiptsStore: (selector: (s: unknown) => unknown) => selector({ add: vi.fn() }),
 }));
 
+import { saveTestCart } from './checkoutFixture';
+import { setActiveLocationScope } from '../../shared/services/storage/posTenantStorage';
 import { openTradeDrawer, resetTradeDrawer } from '../cash-drop/tradeFixture';
 vi.mock('../close-session/sessionCash', () => ({ fetchSessionCash: async () => undefined }));
 beforeEach(() => {
@@ -120,10 +124,13 @@ beforeEach(() => {
   openTradeDrawer();
   getCurrentSession.mockReset().mockResolvedValue({ hasOpenSession: true, session: { id: '10', locationId: '1' } });
   cart.serverOrderId = null;
-  cart.setServerOrderId.mockImplementation((id: number) => { cart.serverOrderId = id; });
-  cart.newOrder.mockImplementation(() => { cart.serverOrderId = null; });
+  saveTestCart(cart);
+  createOrder.mockReset().mockResolvedValue({ orderId: '500' });
+  processPayment.mockReset().mockResolvedValue({ message: 'Payment processed' });
+  cart.setServerOrderId.mockImplementation((id: number) => { cart.serverOrderId = id; saveTestCart(cart); });
+  cart.newOrder.mockImplementation(() => { cart.serverOrderId = null; saveTestCart(cart); });
 });
-afterEach(() => { cleanup(); resetTradeDrawer(); });
+afterEach(() => { cleanup(); setActiveLocationScope(null); resetTradeDrawer(); });
 
 import Payment from './index';
 
@@ -137,6 +144,33 @@ describe('Payment on account', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+  });
+
+  it.each([
+    ['customerId', 6], ['customerName', 'Jana'], ['tableId', 4], ['tipAmount', 8],
+    ['orderDiscount', { amount: 3 }], ['notes', 'Changed'], ['kitchenNotes', 'Extra'],
+    ['orderType', 'delivery'], ['branchId', 2], ['employeeId', 9], ['terminalId', 4],
+  ] as const)('blocks a prior edit to %s in another tab before creating or charging', async (key, value) => {
+    due.total = 14;
+    render(<Payment />);
+    fireEvent.click(screen.getByRole('button', { name: 'On account' }));
+    saveTestCart({ ...cart, [key]: value });
+    createOrder.mockRejectedValueOnce({ statusCode: 403 });
+    fireEvent.click(confirmButton());
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
+    expect(createOrder).not.toHaveBeenCalled();
+    expect(processPayment).not.toHaveBeenCalled();
+    expect(cart.newOrder).not.toHaveBeenCalled();
+  });
+
+  it('charges the rendered customer when the full checkout still matches', async () => {
+    due.total = 14;
+    render(<Payment />);
+    fireEvent.click(screen.getByRole('button', { name: 'On account' }));
+    fireEvent.click(confirmButton());
+    await waitFor(() => expect(processPayment).toHaveBeenCalledOnce());
+    expect(createOrder.mock.calls[0][0].customerId).toBe('5');
+    expect(processPayment.mock.calls[0][0].paymentMethod).toBe('on_account');
   });
 
   it('refuses an order owing nothing before it reaches the server', () => {

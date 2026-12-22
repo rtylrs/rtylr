@@ -176,34 +176,37 @@ it.each(['drawer', 'location', 'identity', 'closing'])('blocks a conflicting mul
   expect(getOrderDetail).toHaveBeenCalledOnce();
 });
 
-it.each(['10', '0'])('guards a mixed gift tender on session %s with one pinned checkout', async sessionId => {
-  getOrderDetail.mockResolvedValue({ order: order({ sessionId }) });
-  giftClient.getGiftCardByCode.mockResolvedValue({ giftCard: { code: 'GC-1', currentBalance: 2, isActive: true } });
-  giftClient.redeemGiftCard.mockImplementation(async () => { openTradeDrawer(11); });
-  render(<MultiPayment />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Gift Card' }));
-  fireEvent.change(screen.getByPlaceholderText('Gift card code (GC-XXXX-XXXX)'), { target: { value: 'GC-1' } });
-  fireEvent.click(screen.getByText('Verify'));
-  await screen.findByText(/Available balance/);
-  fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Cash' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
-  fireEvent.click(screen.getByRole('button', { name: /Finalize/ }));
-  if (sessionId === '0') {
-    await waitFor(() => expect(processPayment).toHaveBeenCalledOnce());
-    expect(giftClient.redeemGiftCard).toHaveBeenCalledOnce();
-    for (const call of [giftClient.redeemGiftCard, processPayment]) {
-      expect(call.mock.calls[0][1].headers['X-Business-Id']).toBe('101');
+it.each([['10', 2, false], ['0', 2, true], ['0', 3, false], ['0', 2.25, false]] as const)(
+  'guards a mixed gift tender on session %s with a gift balance of %s',
+  async (sessionId, currentBalance, allowed) => {
+    getOrderDetail.mockResolvedValue({ order: order({ sessionId }) });
+    giftClient.getGiftCardByCode.mockResolvedValue({ giftCard: { code: 'GC-1', currentBalance, isActive: true } });
+    giftClient.redeemGiftCard.mockImplementation(async () => { openTradeDrawer(11); });
+    render(<MultiPayment />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Gift Card' }));
+    fireEvent.change(screen.getByPlaceholderText('Gift card code (GC-XXXX-XXXX)'), { target: { value: 'GC-1' } });
+    fireEvent.click(screen.getByText('Verify'));
+    await screen.findByText(/Available balance/);
+    fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cash' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
+    fireEvent.click(screen.getByRole('button', { name: /Finalize/ }));
+    if (allowed) {
+      await waitFor(() => expect(processPayment).toHaveBeenCalledOnce());
+      expect(giftClient.redeemGiftCard).toHaveBeenCalledOnce();
+      for (const call of [giftClient.redeemGiftCard, processPayment]) {
+        expect(call.mock.calls[0][1].headers['X-Business-Id']).toBe('101');
+      }
+      expect(addReceipt).not.toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
+    } else {
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/Gift card payment.*History/)));
+      expect(giftClient.redeemGiftCard).not.toHaveBeenCalled();
+      expect(processPayment).not.toHaveBeenCalled();
     }
-    expect(addReceipt).not.toHaveBeenCalled();
-    expect(navigate).not.toHaveBeenCalled();
-  } else {
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/Gift card payment.*History/)));
-    expect(giftClient.redeemGiftCard).not.toHaveBeenCalled();
-    expect(processPayment).not.toHaveBeenCalled();
+    expect(getOrderDetail).toHaveBeenCalledOnce();
   }
-  expect(getOrderDetail).toHaveBeenCalledOnce();
-});
+);
 
 it('withholds checkout effects when another tab replaces a cart linked to a ticket', async () => {
   const { useCartStore } = await import('../../shared/stores/cartStore');

@@ -71,9 +71,10 @@ vi.mock('../orders/orderCompatWorkflow', () => ({
   requiresCompatOrder: () => false,
   persistResumedOrder: vi.fn(() => Promise.resolve()),
 }));
-vi.mock('../../shared/stores/cartStore', () => ({
+vi.mock('../../shared/stores/cartStore', async original => ({
   useCartStore: Object.assign((selector: (s: typeof cart) => unknown) => selector(cart), {
     getState: () => cart,
+    persist: (await original<typeof import('../../shared/stores/cartStore')>()).useCartStore.persist,
   }),
 }));
 vi.mock('../../shared/stores/settingsStore', () => ({
@@ -105,6 +106,7 @@ import Payment from './index';
 let nextOrderId = 600;
 
 async function payByCard(): Promise<void> {
+  saveTestCart(cart);
   render(<Payment />);
   fireEvent.click(screen.getByText('Tap to attest that you took this card payment yourself'));
   fireEvent.click(await screen.findByRole('button', { name: /Confirm Payment ·/ }));
@@ -125,7 +127,6 @@ beforeEach(() => {
     orderType: 'takeaway',
     tableId: null,
   });
-  saveTestCart(cart);
   // A fresh server id per test: tickets are cached per order for the session.
   nextOrderId += 1;
   createOrder.mockResolvedValue({ orderId: String(nextOrderId), orderNumber: 'ORD-20261201-0042' });

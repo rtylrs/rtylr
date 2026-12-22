@@ -106,9 +106,10 @@ vi.mock('../orders/orderCompatWorkflow', () => ({
   persistResumedOrder: persist,
 }));
 
-vi.mock('../../shared/stores/cartStore', () => ({
+vi.mock('../../shared/stores/cartStore', async original => ({
   useCartStore: Object.assign((selector: (s: typeof cart) => unknown) => selector(cart), {
     getState: () => cart,
+    persist: (await original<typeof import('../../shared/stores/cartStore')>()).useCartStore.persist,
   }),
 }));
 
@@ -427,35 +428,22 @@ it.each(['PIN', 'session', 'tenant'])('does not finish checkout on a replacement
   expect(navigate).not.toHaveBeenCalled();
 });
 
-it.each(['new', 'saved', 'omitted', 'sessionless'])('checks legacy gift eligibility before checkout (%s)', async kind => {
-  if (kind !== 'new') cart.serverOrderId = 500;
+it.each(['new', 'saved'])('blocks single gift before checkout even without a drawer on the order (%s)', async kind => {
+  if (kind === 'saved') cart.serverOrderId = 500;
   saveTestCart(cart);
-  const allowed = kind === 'sessionless';
-  if (allowed || kind === 'omitted') getOrderDetail.mockResolvedValueOnce({
-    order: { id: '500', ...(allowed ? { sessionId: '0' } : {}) },
-  });
-  giftCard.redeemGiftCard.mockImplementationOnce(async () => {
-    openTradeDrawer(11);
-    return {};
-  });
+  getOrderDetail.mockResolvedValueOnce({ order: { id: '500', sessionId: '0' } });
   render(<Payment />);
   selectMethod('Gift Card');
   fireEvent.change(screen.getByLabelText('Gift card code'), { target: { value: 'GC-1' } });
   fireEvent.click(screen.getByText('Verify'));
   await waitFor(() => expect(chargeButton().disabled).toBe(false));
   fireEvent.click(chargeButton());
-  if (allowed) {
-    await waitFor(() => expect(processPayment).toHaveBeenCalledOnce());
-    expect(giftCard.redeemGiftCard).toHaveBeenCalledOnce();
-    expect(cart.newOrder).not.toHaveBeenCalled();
-    expect(navigate).not.toHaveBeenCalled();
-  } else {
-    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith(expect.stringMatching(/Gift card payment.*History/)));
-    expect(createOrder).not.toHaveBeenCalled();
-    expect(persist).not.toHaveBeenCalled();
-    expect(giftCard.redeemGiftCard).not.toHaveBeenCalled();
-    expect(processPayment).not.toHaveBeenCalled();
-  }
+  await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith(expect.stringMatching(/Gift card payment.*History/)));
+  expect(getOrderDetail).not.toHaveBeenCalled();
+  expect(createOrder).not.toHaveBeenCalled();
+  expect(persist).not.toHaveBeenCalled();
+  expect(giftCard.redeemGiftCard).not.toHaveBeenCalled();
+  expect(processPayment).not.toHaveBeenCalled();
 });
 
 it('keeps the acknowledged order when a close starts during creation', async () => {
