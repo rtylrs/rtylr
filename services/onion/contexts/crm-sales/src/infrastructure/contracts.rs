@@ -62,20 +62,16 @@ pub async fn list(
         Some(true) => " AND signed_at IS NOT NULL",
         Some(false) => " AND signed_at IS NULL",
     };
-    let rows = sqlx::query(&format!(
-        "{SELECT}{filter} ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?"
-    ))
-    .bind(b)
-    .bind(limit)
-    .bind(offset)
-    .fetch_all(pool)
-    .await?;
-    let total = sqlx::query_scalar(&format!(
-        "SELECT COUNT(*) FROM crm_contracts WHERE business_id=?{filter}"
-    ))
-    .bind(b)
-    .fetch_one(pool)
-    .await?;
+    let page = format!("{SELECT}{filter} ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?");
+    let count = format!("SELECT COUNT(*) FROM crm_contracts WHERE business_id=?{filter}");
+    let (rows, total) = tokio::try_join!(
+        sqlx::query(&page)
+            .bind(b)
+            .bind(limit)
+            .bind(offset)
+            .fetch_all(pool),
+        sqlx::query_scalar(&count).bind(b).fetch_one(pool)
+    )?;
     Ok(ListContractsResponse {
         contracts: rows.into_iter().map(record).collect::<sqlx::Result<_>>()?,
         total,

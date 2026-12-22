@@ -163,7 +163,7 @@ impl SubscriptionService {
         }
         let addon_periods = self
             .repository
-            .get_addon_periods_for_month(business_id, current_month)
+            .get_addon_periods(business_id, &[current_month])
             .await?;
         for period in addon_periods {
             let item = compute_addon_line_item(&period);
@@ -199,13 +199,22 @@ impl SubscriptionService {
             .repository
             .get_billing_history(business_id, limit)
             .await?;
+        let mut billing_months: Vec<_> = months
+            .iter()
+            .map(|month| domain::first_of_utc_month(month.month))
+            .collect();
+        billing_months.dedup();
+        let addon_periods = self
+            .repository
+            .get_addon_periods(business_id, &billing_months)
+            .await?;
         for month in &mut months {
-            let addon_periods = self
-                .repository
-                .get_addon_periods_for_month(business_id, month.month)
-                .await?;
-            for period in addon_periods {
-                let item = compute_addon_line_item(&period);
+            let billing_month = domain::first_of_utc_month(month.month);
+            for period in addon_periods
+                .iter()
+                .filter(|period| period.billing_month == billing_month)
+            {
+                let item = compute_addon_line_item(period);
                 month.total_cents += item.amount_cents;
                 month.line_items.push(item);
             }

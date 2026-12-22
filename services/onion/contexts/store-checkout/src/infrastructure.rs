@@ -2,8 +2,9 @@ use async_trait::async_trait;
 use chrono::Utc;
 use onion_platform::booking_outbox::{contact_dedupe_key, go_json_string};
 use serde::{Deserialize, Serialize};
-use sqlx::mysql::{MySqlPool, MySqlTransaction};
-use sqlx::Row;
+use sqlx::mysql::{MySqlPool, MySqlRow, MySqlTransaction};
+use sqlx::{MySql, QueryBuilder, Row};
+use std::collections::{BTreeSet, HashMap};
 
 use crate::application::CheckoutRepository;
 use crate::domain::CheckoutCreateInput;
@@ -72,21 +73,48 @@ fn go_float_string(value: f64) -> String {
     }
 }
 
-async fn load_sales_product(
+async fn sales_products(
     tx: &mut MySqlTransaction<'_>,
     business_id: i64,
+    items: &[CheckoutItem],
+) -> Result<HashMap<i64, MySqlRow>, String> {
+    let ids = items
+        .iter()
+        .map(|item| item.product_id)
+        .filter(|id| *id > 0)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
+    let mut products = HashMap::with_capacity(ids.len());
+    for batch in ids.chunks(500) {
+        let mut query = QueryBuilder::<MySql>::new(
+            "SELECT name, CAST(sale_price AS CHAR), CAST(COALESCE(tax_rate, 0) AS CHAR), \
+                    CAST(id AS SIGNED) \
+             FROM erp_products WHERE is_active = TRUE AND business_id = ",
+        );
+        query.push_bind(business_id).push(" AND id IN (");
+        let mut list = query.separated(",");
+        for id in batch {
+            list.push_bind(*id);
+        }
+        let rows = query
+            .push(")")
+            .build()
+            .fetch_all(&mut **tx)
+            .await
+            .map_err(|error| error.to_string())?;
+        for row in rows {
+            products.insert(row.try_get::<i64, _>(3).map_err(|e| e.to_string())?, row);
+        }
+    }
+    Ok(products)
+}
+
+fn sales_product(
+    products: &HashMap<i64, MySqlRow>,
     product_id: i64,
 ) -> Result<(String, String, String), String> {
-    let row = sqlx::query(
-        "SELECT name, CAST(sale_price AS CHAR), CAST(COALESCE(tax_rate, 0) AS CHAR) \
-         FROM erp_products WHERE business_id = ? AND id = ? AND is_active = TRUE",
-    )
-    .bind(business_id)
-    .bind(product_id)
-    .fetch_optional(&mut **tx)
-    .await
-    .map_err(|error| error.to_string())?;
-    let Some(row) = row else {
+    let Some(row) = products.get(&product_id) else {
         return Err(format!(
             "load checkout product {product_id}: sql: no rows in result set"
         ));
@@ -114,6 +142,7 @@ async fn price_checkout_input(
         .map_err(|error| format!("invalid checkout items: {error}"))?;
     let mut subtotal_cents: i64 = 0;
     let mut tax_cents: i64 = 0;
+    let products = sales_products(tx, business_id, &requested).await?;
     let mut priced = Vec::with_capacity(requested.len());
     for item in requested {
         let quantity = if item.quantity == 0 {
@@ -127,7 +156,7 @@ async fn price_checkout_input(
                     .to_string(),
             );
         }
-        let (name, price, tax) = load_sales_product(tx, business_id, item.product_id).await?;
+        let (name, price, tax) = sales_product(&products, item.product_id)?;
         let unit_cents = decimal_cents(&price)?;
         if unit_cents < 0 {
             return Err(format!(

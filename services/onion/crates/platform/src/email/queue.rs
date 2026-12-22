@@ -39,6 +39,31 @@ pub async fn enqueue(pool: &MySqlPool, msg: &Message) -> sqlx::Result<()> {
     Ok(())
 }
 
+/// Queues all of the messages in one statement, or none of them if it fails.
+/// Messages whose `dedupe_key` is already queued are left as they are.
+pub async fn enqueue_all(pool: &MySqlPool, messages: &[Message]) -> sqlx::Result<()> {
+    if messages.is_empty() {
+        return Ok(());
+    }
+    let keys = Keys::load();
+    let filled = |value: &str| (!value.is_empty()).then(|| value.to_owned());
+    let mut query = sqlx::QueryBuilder::<sqlx::MySql>::new("INSERT INTO email_jobs(priority,to_email,subject,html,text_body,from_email,reply_to,dedupe_key) ");
+    query.push_values(messages, |mut row, msg| {
+        row.push_bind(msg.priority.max(1))
+            .push_bind(&msg.to)
+            .push_bind(&msg.subject)
+            .push_bind(keys.seal(&msg.html))
+            .push_bind(filled(&keys.seal(&msg.text)))
+            .push_bind(filled(&msg.from))
+            .push_bind(filled(&msg.reply_to))
+            .push_bind(filled(&msg.dedupe_key));
+    });
+    // Not id=id: MySQL refuses that when one insert mixes new and queued rows.
+    query.push(" ON DUPLICATE KEY UPDATE dedupe_key=email_jobs.dedupe_key");
+    query.build().execute(pool).await?;
+    Ok(())
+}
+
 async fn release(pool: &MySqlPool, token: &str) -> sqlx::Result<()> {
     sqlx::query("UPDATE email_jobs SET status='pending',job_id=NULL,scheduled_at=NOW() WHERE status='processing' AND job_id=?").bind(token).execute(pool).await?;
     Ok(())

@@ -4,7 +4,7 @@ use onion_platform::{
     auth::AuthUser,
     authorization::{APP_MENU, APP_POS},
 };
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 pub fn can_edit_items(user: &AuthUser) -> bool {
     user.has_app_permission(APP_POS, "pos:orders:create") && user.has_any_app_scope(APP_POS)
@@ -47,7 +47,7 @@ pub trait Repository: Send + Sync {
         user: i64,
         sale: &crate::domain::resume::RegisterSale,
         compat: bool,
-    ) -> Result<i64, crate::domain::resume::Failure>;
+    ) -> Result<(i64, String), crate::domain::resume::Failure>;
     async fn resume(
         &self,
         change: resume::Change<'_>,
@@ -59,12 +59,13 @@ pub trait Repository: Send + Sync {
         location: i64,
         table: i64,
     ) -> Result<bool, sqlx::Error>;
-    async fn product(
+    /// `None` when any of the products cannot be sold at the location.
+    async fn products(
         &self,
         business: i64,
         location: i64,
-        id: i64,
-    ) -> Result<Option<checkout::Product>, sqlx::Error>;
+        ids: &[i64],
+    ) -> Result<Option<HashMap<i64, checkout::Product>>, sqlx::Error>;
     async fn payment_redirect(&self, business: i64, location: i64) -> Option<String>;
     async fn after_checkout(&self, sale: &crate::domain::PublicSale<'_>, id: i64);
     async fn insert_public(
@@ -164,17 +165,11 @@ impl Orders {
         sale: &crate::domain::resume::RegisterSale,
         compat: bool,
     ) -> Result<(i64, String), crate::domain::resume::Failure> {
-        let id = self
+        let (id, number) = self
             .repository
             .register_sale(business, user, sale, compat)
             .await?;
         self.created(business, id).await;
-        let number = self
-            .repository
-            .detail(business, id)
-            .await
-            .map(|order| order.order_number)
-            .unwrap_or_default();
         Ok((id, number))
     }
     async fn created(&self, business: i64, id: i64) {

@@ -1,6 +1,7 @@
 use crate::{application::Repository, customer::*, dashboard::*, domain};
 use onion_platform::search::prefix;
 use sqlx::{mysql::MySqlRow, MySql, MySqlPool, QueryBuilder, Row};
+use std::collections::HashSet;
 
 pub struct SqlCustomers(pub MySqlPool);
 mod loyalty;
@@ -479,8 +480,24 @@ impl Repository for SqlCustomers {
         page_size: i64,
     ) -> sqlx::Result<crate::loyalty::ListLoyaltyTransactionsResponse> {
         use crate::loyalty::{ListLoyaltyTransactionsResponse, LoyaltyTransaction};
-        let total=sqlx::query_scalar("SELECT COUNT(*) FROM crm_loyalty_transactions WHERE business_id=? AND (?=0 OR customer_id=?)").bind(b).bind(id).bind(id).fetch_one(&self.0).await?;
-        let rows=sqlx::query("SELECT id,owner_id,customer_id,type,points,balance_before,balance_after,COALESCE(description,'') description,reference_id,COALESCE(reference_type,'') reference_type,COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') stamp FROM crm_loyalty_transactions WHERE business_id=? AND (?=0 OR customer_id=?) ORDER BY created_at DESC LIMIT ? OFFSET ?").bind(b).bind(id).bind(id).bind(page_size).bind((page-1)*page_size).fetch_all(&self.0).await?;
+        // Zero lists every customer. The filter is left out rather than made
+        // conditional so MySQL can use the customer index.
+        let filter = if id == 0 { "" } else { " AND customer_id=?" };
+        let count =
+            format!("SELECT COUNT(*) FROM crm_loyalty_transactions WHERE business_id=?{filter}");
+        let page_sql = format!("SELECT id,owner_id,customer_id,type,points,balance_before,balance_after,COALESCE(description,'') description,reference_id,COALESCE(reference_type,'') reference_type,COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') stamp FROM crm_loyalty_transactions WHERE business_id=?{filter} ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?");
+        let mut count = sqlx::query_scalar(&count).bind(b);
+        let mut rows = sqlx::query(&page_sql).bind(b);
+        if id != 0 {
+            count = count.bind(id);
+            rows = rows.bind(id);
+        }
+        let (total, rows) = tokio::try_join!(
+            count.fetch_one(&self.0),
+            rows.bind(page_size)
+                .bind((page - 1) * page_size)
+                .fetch_all(&self.0)
+        )?;
         let transactions = rows
             .into_iter()
             .map(|r| {
@@ -566,6 +583,64 @@ impl Repository for SqlCustomers {
             .bind(sqlx::types::Json(tags_present.then_some(f.tags))).bind(f.notes).bind(consent_present.then_some(sqlx::types::Json(f.consent))).execute(&self.0).await?;
         i64::try_from(result.last_insert_id()).map_err(|e| sqlx::Error::Decode(Box::new(e)))
     }
+    async fn create_many(
+        &self,
+        b: i64,
+        actor: i64,
+        rows: &[(CreateCustomerRequest, bool)],
+        skip_known: bool,
+    ) -> sqlx::Result<usize> {
+        let mut known = HashSet::new();
+        let emails: Vec<_> = rows
+            .iter()
+            .enumerate()
+            .filter(|(_, (f, _))| skip_known && !f.email.is_empty())
+            .collect();
+        if !emails.is_empty() {
+            let mut q = QueryBuilder::<MySql>::new("");
+            for (n, (position, (f, _))) in emails.into_iter().enumerate() {
+                q.push(if n > 0 { " UNION ALL " } else { "" })
+                    .push("SELECT CAST(")
+                    .push_bind(position as i64)
+                    .push(" AS SIGNED) FROM DUAL WHERE EXISTS(SELECT 1 FROM crm_customers WHERE business_id=")
+                    .push_bind(b)
+                    .push(" AND email=")
+                    .push_bind(&f.email)
+                    .push(")");
+            }
+            known.extend(q.build_query_scalar::<i64>().fetch_all(&self.0).await?);
+        }
+        let new: Vec<_> = rows
+            .iter()
+            .enumerate()
+            .filter(|(position, _)| !known.contains(&(*position as i64)))
+            .map(|(_, row)| row)
+            .collect();
+        if new.is_empty() {
+            return Ok(0);
+        }
+        let mut q = QueryBuilder::<MySql>::new("INSERT INTO crm_customers(owner_id,business_id,first_name,last_name,email,phone,date_of_birth,gender,address,city,country,tags,notes,loyalty_tier,is_active) ");
+        q.push_values(&new, |mut row, (f, tags)| {
+            row.push_bind(actor).push_bind(b).push_bind(&f.first_name);
+            for value in [
+                &f.last_name,
+                &f.email,
+                &f.phone,
+                &f.date_of_birth,
+                &f.gender,
+                &f.address,
+                &f.city,
+                &f.country,
+            ] {
+                row.push_bind((!value.is_empty()).then_some(value));
+            }
+            row.push_bind(sqlx::types::Json(tags.then_some(&f.tags)))
+                .push_bind((!f.notes.is_empty()).then_some(&f.notes))
+                .push("'bronze',TRUE");
+        });
+        q.build().execute(&self.0).await?;
+        Ok(new.len())
+    }
     async fn update(&self, b: i64, c: Customer) -> sqlx::Result<bool> {
         let mut tx = self.0.begin().await?;
         let res=sqlx::query("UPDATE crm_customers SET first_name=?,last_name=NULLIF(?,''),email=NULLIF(?,''),phone=NULLIF(?,''),date_of_birth=?,gender=NULLIF(?,''),address=NULLIF(?,''),city=NULLIF(?,''),country=NULLIF(?,''),tags=?,notes=NULLIF(?,''),consent=?,is_active=? WHERE business_id=? AND id=?")
@@ -616,25 +691,21 @@ impl Repository for SqlCustomers {
         mut f: ListCustomersRequest,
     ) -> sqlx::Result<ListCustomersResponse> {
         let offset = domain::page(&mut f);
-        let total = filter(
+        let mut count = filter(
             "SELECT COUNT(*) FROM crm_customers WHERE business_id=",
             b,
             &f,
-        )
-        .build_query_scalar()
-        .fetch_one(&self.0)
-        .await?;
-        let customers = filter(COLUMNS, b, &f)
-            .push(" ORDER BY created_at DESC LIMIT ")
+        );
+        let mut page = filter(COLUMNS, b, &f);
+        page.push(" ORDER BY created_at DESC,id DESC LIMIT ")
             .push_bind(f.page_size)
             .push(" OFFSET ")
-            .push_bind(offset)
-            .build()
-            .fetch_all(&self.0)
-            .await?
-            .into_iter()
-            .map(record)
-            .collect::<sqlx::Result<_>>()?;
+            .push_bind(offset);
+        let (total, rows) = tokio::try_join!(
+            count.build_query_scalar().fetch_one(&self.0),
+            page.build().fetch_all(&self.0)
+        )?;
+        let customers = rows.into_iter().map(record).collect::<sqlx::Result<_>>()?;
         Ok(ListCustomersResponse {
             customers,
             total,
@@ -661,8 +732,11 @@ impl Repository for SqlCustomers {
         .flatten()
         .unwrap_or_default();
         let (start, end) = domain::month(chrono::Utc::now(), &zone);
-        let (total_customers,new_this_month,active_loyalty_members)=sqlx::query_as("SELECT COUNT(IF(is_active=TRUE,1,NULL)),COUNT(IF(created_at>=? AND created_at<?,1,NULL)),COUNT(IF(is_active=TRUE AND loyalty_points>0,1,NULL)) FROM crm_customers WHERE business_id=?").bind(start).bind(end).bind(b).fetch_one(&self.0).await?;
-        let top_customers=sqlx::query("SELECT id,first_name,last_name,email,CAST(total_spent AS DOUBLE) spent,loyalty_points,loyalty_tier FROM crm_customers WHERE business_id=? AND is_active=TRUE ORDER BY total_spent DESC LIMIT 10").bind(b).fetch_all(&self.0).await?.iter().map(top).collect::<sqlx::Result<_>>()?;
+        let totals=sqlx::query_as("SELECT COUNT(IF(is_active=TRUE,1,NULL)),COUNT(IF(created_at>=? AND created_at<?,1,NULL)),COUNT(IF(is_active=TRUE AND loyalty_points>0,1,NULL)) FROM crm_customers WHERE business_id=?").bind(start).bind(end).bind(b).fetch_one(&self.0);
+        let top_customers=sqlx::query("SELECT id,first_name,last_name,email,CAST(total_spent AS DOUBLE) spent,loyalty_points,loyalty_tier FROM crm_customers WHERE business_id=? AND is_active=TRUE ORDER BY total_spent DESC LIMIT 10").bind(b).fetch_all(&self.0);
+        let ((total_customers, new_this_month, active_loyalty_members), top_customers) =
+            tokio::try_join!(totals, top_customers)?;
+        let top_customers = top_customers.iter().map(top).collect::<sqlx::Result<_>>()?;
         Ok(GetDashboardResponse {
             total_customers,
             new_this_month,

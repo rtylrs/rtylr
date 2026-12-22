@@ -313,10 +313,11 @@ pub trait SubscriptionRepository: Send + Sync {
         business_id: i64,
         month: NaiveDate,
     ) -> Result<Vec<SeatPeriod>, SubscriptionError>;
-    async fn get_addon_periods_for_month(
+    /// Periods for each given month, which must be the first day of the month.
+    async fn get_addon_periods(
         &self,
         business_id: i64,
-        month: NaiveDate,
+        months: &[NaiveDate],
     ) -> Result<Vec<AddonBillingPeriod>, SubscriptionError>;
     async fn reconcile_seat_billing(
         &self,

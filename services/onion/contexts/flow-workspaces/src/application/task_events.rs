@@ -1,31 +1,22 @@
 use super::{Caller, Workspaces};
 use crate::domain::statuses::TaskNotice;
 use onion_notifications::domain::{Event, Resolution};
+use std::collections::{BTreeSet, HashSet};
 impl Workspaces {
-    async fn notify_status(&self, c: Caller, t: &TaskNotice, user: i64, status: Option<&str>) {
-        if user <= 0 || user == c.user {
-            return;
-        }
-        let (event, title) = if status.is_some() {
-            ("flow.task.status_changed", "Task status changed".to_owned())
-        } else {
-            (
-                "flow.task.unblocked",
-                format!("T-{} is no longer blocked", t.id),
-            )
-        };
-        self.notify_task(c, t, user, event, title, status.unwrap_or_default())
-            .await;
-    }
+    /// Tells these users about the task, except the caller. Returns who has a new
+    /// notification in their inbox.
     pub(super) async fn notify_task(
         &self,
         c: Caller,
         t: &TaskNotice,
-        user: i64,
+        users: Vec<i64>,
         event: &str,
         title: String,
         body: &str,
-    ) -> bool {
+    ) -> Vec<i64> {
+        if users.is_empty() {
+            return users;
+        }
         let event = Event {
             needs_action: matches!(event, "flow.task.mentioned" | "flow.task.assigned"),
             business: c.business,
@@ -42,11 +33,11 @@ impl Workspaces {
             color: t.color.clone(),
             ..Default::default()
         };
-        match self.inbox.notify(&event, vec![user]).await {
-            Ok(count) => count > 0,
+        match self.inbox.notify(&event, users).await {
+            Ok(reached) => reached,
             Err(e) => {
                 eprintln!("Flow task notification failed: {e}");
-                false
+                Vec::new()
             }
         }
     }
@@ -78,7 +69,9 @@ impl Workspaces {
                     )
                     .await
             }
-            self.notify_status(c, &t, t.assignee, None).await;
+            let title = format!("T-{id} is no longer blocked");
+            self.notify_task(c, &t, vec![t.assignee], "flow.task.unblocked", title, "")
+                .await;
         }
     }
     pub async fn status_changed(&self, c: Caller, id: i64, status: &str) {
@@ -108,38 +101,74 @@ impl Workspaces {
                 return;
             }
         };
-        for user in followers {
-            if user == c.user {
-                continue;
-            }
-            if user != t.assignee && !self.reader(c, user, id).await {
-                continue;
-            }
-            self.notify_status(c, &t, user, Some(status)).await;
-        }
+        let others = || followers.iter().copied().filter(|user| *user != c.user);
+        let readers = self
+            .readers(c, others().filter(|user| *user != t.assignee), id)
+            .await;
+        let told = others()
+            .filter(|user| *user == t.assignee || readers.contains(user))
+            .collect();
+        self.notify_task(
+            c,
+            &t,
+            told,
+            "flow.task.status_changed",
+            "Task status changed".into(),
+            status,
+        )
+        .await;
     }
-    pub async fn reader(&self, c: Caller, user: i64, id: i64) -> bool {
-        if user == c.user {
-            return self.store.task_visible(c, id).await;
+    /// Which of `users` can open the task.
+    pub async fn readers(
+        &self,
+        c: Caller,
+        users: impl IntoIterator<Item = i64>,
+        id: i64,
+    ) -> HashSet<i64> {
+        let mut users = users.into_iter().collect::<BTreeSet<_>>();
+        let mut readers = HashSet::new();
+        if users.remove(&c.user) && self.store.task_visible(c, id).await {
+            readers.insert(c.user);
         }
-        let Ok(access) = self.identity.effective_access(c.business, user).await else {
-            return false;
-        };
-        let admin = access.is_owner || access.is_admin;
-        let team = admin
-            || access.apps.iter().any(|a| {
-                a.app_id == "flow" && a.permissions.iter().any(|p| p == "flow:team:manage")
-            });
-        self.store
-            .task_visible(
-                Caller {
-                    business: c.business,
-                    user,
-                    admin,
-                    team,
-                },
-                id,
-            )
-            .await
+        if let Ok(others) = self.other_readers(c, users, id).await {
+            readers.extend(others);
+        }
+        readers
+    }
+    async fn other_readers(
+        &self,
+        c: Caller,
+        mut users: BTreeSet<i64>,
+        id: i64,
+    ) -> sqlx::Result<HashSet<i64>> {
+        let active = self.store.contacts(c.business, users.clone()).await?;
+        users.retain(|user| active.contains_key(user));
+        if users.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let audience = self.store.task_audience(c.business, &users, id).await?;
+        let mut readers = audience.readers;
+        for (user, always) in self
+            .store
+            .possible_team_managers(c.business, &audience.team_only)
+            .await?
+        {
+            if always {
+                readers.insert(user);
+                continue;
+            }
+            let Ok(access) = self.identity.effective_access(c.business, user).await else {
+                continue;
+            };
+            if access.is_owner
+                || access.is_admin
+                || access.apps.iter().any(|a| {
+                    a.app_id == "flow" && a.permissions.iter().any(|p| p == "flow:team:manage")
+                })
+            {
+                readers.insert(user);
+            }
+        }
+        Ok(readers)
     }
 }

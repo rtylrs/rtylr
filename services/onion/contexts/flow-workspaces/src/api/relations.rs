@@ -172,25 +172,29 @@ pub async fn list(
         relation: label.into(),
         tasks: vec![],
     });
-    for (e, mut task) in s
+    let fail = |_| failure("Failed to list relations");
+    let mut relations = s.store.relations(c.business, id).await.map_err(fail)?;
+    relations.retain(|(e, _)| e.group(id).is_some());
+    let ids = relations
+        .iter()
+        .map(|(_, task)| task.task_id)
+        .collect::<Vec<_>>();
+    let visible = s.store.visible_tasks(c, &ids).await.unwrap_or_default();
+    relations.retain(|(_, task)| visible.contains(&task.task_id));
+    let people = s
         .store
-        .relations(c.business, id)
+        .contacts(
+            c.business,
+            relations.iter().filter_map(|(_, task)| task.assignee_id),
+        )
         .await
-        .map_err(|_| failure("Failed to list relations"))?
-    {
+        .map_err(fail)?;
+    for (e, mut task) in relations {
         let Some(slot) = e.group(id) else { continue };
-        if !s.store.task_visible(c, task.task_id).await {
-            continue;
-        }
         if let Some(user) = task.assignee_id {
-            let (name, _) = s
-                .identity
-                .member_contact(c.business, user)
-                .await
-                .map_err(|_| failure("Failed to list relations"))?
-                .unwrap_or_default();
-            task.assignee_initials = task_initials(&name);
-            task.assignee_name = name;
+            let name = people.get(&user).map_or("", |(name, _)| name);
+            task.assignee_initials = task_initials(name);
+            task.assignee_name = name.into();
         }
         groups[slot].tasks.push(task);
     }

@@ -32,7 +32,7 @@ impl TrainingRepository for SqlxTrainingRepository {
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
                     name, description, CAST(duration_hours AS CHAR), CAST(is_required AS SIGNED), \
                     CAST(created_at AS DATETIME) AS created_at \
-             FROM hr_training_courses WHERE business_id = ? ORDER BY name ASC",
+             FROM hr_training_courses WHERE business_id = ? ORDER BY name ASC, id ASC",
         )
         .bind(business_id)
         .fetch_all(&self.pool)

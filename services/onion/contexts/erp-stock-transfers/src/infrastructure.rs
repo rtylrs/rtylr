@@ -280,7 +280,7 @@ impl StockTransferRepository for SqlxStockTransferRepository {
     ) -> Result<(Vec<StockTransfer>, bool), String> {
         let query = format!(
             "SELECT {TRANSFER_COLUMNS} FROM erp_stock_transfers \
-             WHERE business_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
+             WHERE business_id = ? ORDER BY erp_stock_transfers.created_at DESC, erp_stock_transfers.id DESC LIMIT ? OFFSET ?"
         );
         let rows = sqlx::query(&query)
             .bind(business_id)
