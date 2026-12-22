@@ -21,7 +21,8 @@ export interface CashLinkEvidence {
   evidence: string;
 }
 
-export type CashLinkResult = 'linked' | 'invalid' | 'stale' | 'storage' | 'denied' | 'conflict' | 'uncertain';
+export type CashLinkResult =
+  'linked' | 'invalid' | 'stale' | 'storage' | 'denied' | 'conflict' | 'uncertain' | 'unavailable';
 
 const client = createOneKitClient(CashServiceClient, 'pos');
 const validId = (id: unknown): id is string =>
@@ -29,11 +30,10 @@ const validId = (id: unknown): id is string =>
 const positive = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 
-function identity(entry: QueuedCashMovement) {
+function deviceAccount(entry: QueuedCashMovement) {
   const deviceId = readTokenUserId(readTokenFromCookie());
   const businessId = getActiveDrainBusinessId();
   const user = useUserStore.getState();
-  const { employee, isActive, loading } = useEmployeeSessionStore.getState();
   if (
     !validId(businessId) ||
     businessId !== entry.businessId ||
@@ -41,7 +41,17 @@ function identity(entry: QueuedCashMovement) {
     !validId(deviceId) ||
     !user.isAuthenticated ||
     user.businessId !== businessId ||
-    user.userId !== deviceId ||
+    user.userId !== deviceId
+  )
+    return null;
+  return { deviceId, businessId };
+}
+
+function identity(entry: QueuedCashMovement) {
+  const account = deviceAccount(entry);
+  const { employee, isActive, loading } = useEmployeeSessionStore.getState();
+  if (
+    !account ||
     !isActive ||
     loading ||
     !employee ||
@@ -52,7 +62,7 @@ function identity(entry: QueuedCashMovement) {
     !pinSignInRemainingMs(employee, Date.now())
   )
     return null;
-  return { deviceId, businessId, employee, token: employee.operatorToken };
+  return { ...account, employee, token: employee.operatorToken };
 }
 
 function prepare(
@@ -135,10 +145,13 @@ export async function linkLegacyCashMovement(
 ): Promise<CashLinkResult> {
   const actor = identity(entry);
   if (!actor || (entry.legacyLink && proof)) return 'invalid';
+  if (!['manager', 'owner', 'admin'].includes(actor.employee.role?.toLowerCase())) return 'denied';
+  if (!entry.legacyLink && !navigator.locks) return 'unavailable';
   const link = prepare(entry, proof ?? entry.legacyLink?.request, actor);
   if (!link || (entry.legacyLink && JSON.stringify(link) !== JSON.stringify(entry.legacyLink))) return 'invalid';
   try {
     return await alone<CashLinkResult>(async () => {
+      if (!entry.legacyLink && !hasBrowserTurn()) return 'unavailable';
       if (!current(entry, actor)) return 'stale';
       if (!entry.legacyLink && !cash.getState().setLink(entry, link)) return 'storage';
       const pending = cash.getState().queue.find((item) => item.id === entry.id);
@@ -153,16 +166,17 @@ export async function linkLegacyCashMovement(
           )
         );
       } catch (error) {
-        if (!current(pending, actor)) return 'stale';
         // A refusal now cannot settle a previous request whose answer was lost.
         if (
           !entry.legacyLink &&
           hasBrowserTurn() &&
           error instanceof ApiError &&
-          [400, 403, 409].includes(error.statusCode)
+          [400, 401, 403, 404, 409, 422].includes(error.statusCode)
         ) {
+          if (deviceAccount(pending)?.deviceId !== actor.deviceId || !cash.getState().latest().includes(pending))
+            return 'stale';
           if (!cash.getState().setLink(pending)) return 'storage';
-          return error.statusCode === 403 ? 'denied' : 'conflict';
+          return [401, 403].includes(error.statusCode) ? 'denied' : 'conflict';
         }
         return 'uncertain';
       }
