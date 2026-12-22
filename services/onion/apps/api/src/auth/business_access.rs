@@ -31,25 +31,65 @@ fn only_bind_a_positive_business_consistent_with_the_claim() {
     }
 }
 
+/// Copies the tables into a scratch database, which the test drops when it passes.
+/// Temporary tables would not do: MySQL cannot read one twice in a query. Tables the
+/// tests only read are views of the originals.
 async fn business_fixture(options: MySqlPoolOptions) -> (sqlx::MySqlPool, IdentityService) {
     let pool = options
         .max_connections(1)
-        .after_connect(|conn, _| Box::pin(async move {
-            for table in [
-                "users", "businesses", "user_provisioning_states",
-                "authorization_business_members", "authorization_roles",
-                "authorization_role_permissions", "authorization_license_assignments",
-                "authorization_role_assignments", "authorization_role_assignment_scopes",
-                "user_group_members", "subscriptions",
-            ] {
-                sqlx::Executor::execute(&mut *conn, format!(
-                    "CREATE TEMPORARY TABLE fixture LIKE {table}; ALTER TABLE fixture RENAME TO {table}"
-                ).as_str()).await?;
-            }
-            Ok(())
-        }))
+        .after_connect(|conn, _| {
+            Box::pin(async move {
+                let (source, scratch): (String, String) =
+                    sqlx::query_as("SELECT DATABASE(), CONCAT('access_', CONNECTION_ID())")
+                        .fetch_one(&mut *conn)
+                        .await?;
+                sqlx::Executor::execute(
+                    &mut *conn,
+                    format!(
+                        "DROP DATABASE IF EXISTS {scratch}; \
+                         CREATE DATABASE {scratch}; USE {scratch}"
+                    )
+                    .as_str(),
+                )
+                .await?;
+                for table in [
+                    "users",
+                    "businesses",
+                    "user_provisioning_states",
+                    "authorization_business_members",
+                    "authorization_roles",
+                    "authorization_role_permissions",
+                    "authorization_license_assignments",
+                    "authorization_role_assignments",
+                    "authorization_role_assignment_scopes",
+                    "user_group_members",
+                    "subscriptions",
+                ] {
+                    sqlx::Executor::execute(
+                        &mut *conn,
+                        format!("CREATE TABLE {table} LIKE `{source}`.{table}").as_str(),
+                    )
+                    .await?;
+                }
+                for table in [
+                    "plans",
+                    "manual_access_grants",
+                    "authorization_permission_catalog",
+                    "user_sessions",
+                    "hr_employees",
+                ] {
+                    sqlx::Executor::execute(
+                        &mut *conn,
+                        format!("CREATE VIEW {table} AS SELECT * FROM `{source}`.{table}").as_str(),
+                    )
+                    .await?;
+                }
+                Ok(())
+            })
+        })
         .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
-        .await.unwrap();
+        .await
+        .unwrap();
     sqlx::raw_sql(
         "INSERT INTO businesses (id,owner_id,name) VALUES (1,7,'First'),(2,9,'Second');
          INSERT INTO users (id,email,password_hash,business_id) VALUES
@@ -73,6 +113,18 @@ async fn business_fixture(options: MySqlPoolOptions) -> (sqlx::MySqlPool, Identi
         Duration::ZERO,
     );
     (pool, identity)
+}
+
+async fn drop_scratch(pool: &sqlx::MySqlPool) {
+    let scratch: String = sqlx::query_scalar("SELECT DATABASE()")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    assert!(scratch.starts_with("access_"));
+    sqlx::raw_sql(&format!("DROP DATABASE {scratch}"))
+        .execute(pool)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -136,6 +188,7 @@ async fn changing_defaults_cannot_redirect_register_access() {
             "user {user_id}"
         );
     }
+    drop_scratch(&pool).await;
 }
 
 #[tokio::test]
@@ -224,4 +277,5 @@ async fn writes_require_a_business_at_validation_and_replay_only_in_that_busines
             assert_eq!(body, business.to_string());
         }
     }
+    drop_scratch(&pool).await;
 }

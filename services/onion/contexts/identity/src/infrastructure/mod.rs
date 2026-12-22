@@ -2,10 +2,11 @@ use std::collections::HashMap;
 
 use chrono::{NaiveDateTime, Utc};
 use onion_platform::authorization::{
-    AssignmentSource, License, ProvisioningState, ProvisioningStatus, Role, RoleAssignment, Scope,
-    Snapshot,
+    AssignmentSource, License, ProvisioningState, ProvisioningStatus, RequestBusiness, Role,
+    RoleAssignment, Scope, Snapshot,
 };
-use sqlx::mysql::MySqlPool;
+use sqlx::mysql::{MySqlPool, MySqlRow};
+use sqlx::types::Json;
 use sqlx::Row;
 
 #[derive(Debug, Clone)]
@@ -154,31 +155,6 @@ impl IdentityRepository {
         found.ok_or_else(|| "no business scope".to_string())
     }
 
-    pub async fn get_business_apps(&self, business_id: i64) -> Result<Vec<String>, String> {
-        let subscribed = sqlx::query_scalar::<_, Option<String>>(
-            "SELECT CAST(p.apps AS CHAR) FROM subscriptions s JOIN plans p ON p.id = s.plan_id WHERE s.business_id = ?",
-        )
-        .bind(business_id)
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(|error| error.to_string())?
-        .flatten();
-        let apps_json = match subscribed {
-            Some(value) => Some(value),
-            None => sqlx::query_scalar::<_, Option<String>>(
-                "SELECT CAST(apps AS CHAR) FROM plans WHERE slug = 'free'",
-            )
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(|error| error.to_string())?
-            .flatten(),
-        };
-        let Some(apps_json) = apps_json else {
-            return Ok(Vec::new());
-        };
-        Ok(serde_json::from_str::<Vec<String>>(&apps_json).unwrap_or_default())
-    }
-
     pub async fn get_provisioning_status(
         &self,
         business_id: i64,
@@ -186,11 +162,11 @@ impl IdentityRepository {
     ) -> Result<Option<ProvisioningStatus>, String> {
         let row = sqlx::query(
             "SELECT provisioning.mode, provisioning.state, \
-                    CAST(provisioning.email_verified AS SIGNED), \
-                    CAST(provisioning.password_change_required AS SIGNED), \
-                    CAST((provisioning.mfa_required OR COALESCE(business.mfa_enforced, FALSE)) AS SIGNED), \
-                    CAST(provisioning.mfa_enrolled AS SIGNED), \
-                    CAST(provisioning.recovery_available AS SIGNED), \
+                    CAST(provisioning.email_verified AS SIGNED) AS email_verified, \
+                    CAST(provisioning.password_change_required AS SIGNED) AS password_change_required, \
+                    CAST((provisioning.mfa_required OR COALESCE(business.mfa_enforced, FALSE)) AS SIGNED) AS mfa_required, \
+                    CAST(provisioning.mfa_enrolled AS SIGNED) AS mfa_enrolled, \
+                    CAST(provisioning.recovery_available AS SIGNED) AS recovery_available, \
                     CAST(provisioning.last_mfa_verified_at AS DATETIME) AS last_mfa_verified_at \
              FROM user_provisioning_states AS provisioning \
              LEFT JOIN businesses AS business ON business.id = CASE WHEN ? > 0 THEN ? ELSE provisioning.business_id END \
@@ -205,35 +181,7 @@ impl IdentityRepository {
         let Some(row) = row else {
             return Ok(None);
         };
-        let mode: String = row.try_get(0).map_err(|e| e.to_string())?;
-        let state: String = row.try_get(1).map_err(|e| e.to_string())?;
-        let email_verified = row.try_get::<i64, _>(2).map_err(|e| e.to_string())? != 0;
-        let password_change_required = row.try_get::<i64, _>(3).map_err(|e| e.to_string())? != 0;
-        let mfa_required = row.try_get::<i64, _>(4).map_err(|e| e.to_string())? != 0;
-        let mfa_enrolled = row.try_get::<i64, _>(5).map_err(|e| e.to_string())? != 0;
-        let recovery_available = row.try_get::<i64, _>(6).map_err(|e| e.to_string())? != 0;
-        let last_mfa_verified: Option<NaiveDateTime> = row.try_get(7).map_err(|e| e.to_string())?;
-        let mfa_verified = if !mfa_required {
-            true
-        } else {
-            mfa_enrolled
-                && last_mfa_verified
-                    .map(|verified| {
-                        let now = Utc::now().naive_utc();
-                        now.signed_duration_since(verified) <= chrono::Duration::minutes(5)
-                    })
-                    .unwrap_or(false)
-        };
-        Ok(Some(ProvisioningStatus {
-            mode,
-            state: ProvisioningState::parse(&state),
-            email_verified,
-            password_change_required,
-            mfa_required,
-            mfa_enrolled,
-            mfa_verified,
-            recovery_available,
-        }))
+        provisioning_status(&row).map(Some)
     }
 
     pub async fn is_mfa_verified(&self, business_id: i64, user_id: i64) -> Result<bool, String> {
@@ -274,56 +222,75 @@ impl IdentityRepository {
         &self,
         business_id: i64,
         user_id: i64,
-    ) -> Result<Option<Snapshot>, String> {
+    ) -> Result<Option<MemberSnapshot>, String> {
         if business_id <= 0 || user_id <= 0 {
             return Ok(None);
         }
 
+        // One row holds the membership, business, plan and provisioning state; the
+        // lists are read alongside it.
         let header = async {
             sqlx::query(
-            "SELECT \
-                CASE WHEN business.owner_id = ? THEN 'active' ELSE COALESCE(member.status, 'active') END, \
-                COALESCE(member.member_type, 'member'), \
-                CAST(COALESCE(member.authorization_version, 1) AS SIGNED), \
-                CAST(business.owner_id = ? AS SIGNED) \
-             FROM businesses AS business \
-             JOIN users AS account ON account.id = ? \
-             LEFT JOIN authorization_business_members AS member \
-               ON member.business_id = business.id AND member.user_id = ? \
-             WHERE business.id = ? AND (business.owner_id = ? OR member.user_id = ?) \
-             LIMIT 1",
-        )
-        .bind(user_id)
-        .bind(user_id)
-        .bind(user_id)
-        .bind(user_id)
-        .bind(business_id)
-        .bind(user_id)
-        .bind(user_id)
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(|error| error.to_string())
+                "SELECT CAST(business.owner_id AS SIGNED) AS owner_id, \
+                        CAST(business.is_active AS SIGNED) AS business_active, \
+                        member.status AS member_status, \
+                        COALESCE(member.member_type, 'member') AS member_type, \
+                        CAST(COALESCE(member.authorization_version, 1) AS SIGNED) AS authorization_version, \
+                        CAST(COALESCE(plan.apps, (SELECT apps FROM plans WHERE slug = 'free')) AS CHAR) AS plan_apps, \
+                        provisioning.mode, provisioning.state, \
+                        CAST(provisioning.email_verified AS SIGNED) AS email_verified, \
+                        CAST(provisioning.password_change_required AS SIGNED) AS password_change_required, \
+                        CAST((provisioning.mfa_required OR COALESCE(business.mfa_enforced, FALSE)) AS SIGNED) AS mfa_required, \
+                        CAST(provisioning.mfa_enrolled AS SIGNED) AS mfa_enrolled, \
+                        CAST(provisioning.recovery_available AS SIGNED) AS recovery_available, \
+                        CAST(provisioning.last_mfa_verified_at AS DATETIME) AS last_mfa_verified_at \
+                 FROM businesses AS business \
+                 JOIN users AS account ON account.id = ? \
+                 JOIN user_provisioning_states AS provisioning ON provisioning.user_id = account.id \
+                 LEFT JOIN authorization_business_members AS member \
+                   ON member.business_id = business.id AND member.user_id = account.id \
+                 LEFT JOIN subscriptions AS subscription ON subscription.business_id = business.id \
+                 LEFT JOIN plans AS plan ON plan.id = subscription.plan_id \
+                 WHERE business.id = ? AND (business.owner_id = account.id OR member.id IS NOT NULL)",
+            )
+            .bind(user_id)
+            .bind(business_id)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(|error| error.to_string())
         };
-        // Independent reads: together they cost one round trip instead of seven.
-        let (row, business_apps, roles, role_permissions, all_permissions, licenses, assignments) =
-            tokio::try_join!(
-                header,
-                self.get_business_apps(business_id),
-                self.load_roles(business_id),
-                self.load_role_permissions(business_id),
-                self.load_permission_catalog(),
-                self.load_licenses(business_id, user_id),
-                self.load_assignments(business_id, user_id),
-            )?;
+        let (row, roles, all_permissions, licenses, assignments) = tokio::try_join!(
+            header,
+            self.load_roles(business_id),
+            self.load_permission_catalog(),
+            self.load_licenses(business_id, user_id),
+            self.load_assignments(business_id, user_id),
+        )?;
         let Some(row) = row else {
             return Ok(None);
         };
-        let status: String = row.try_get(0).map_err(|e| e.to_string())?;
-        let member_type: String = row.try_get(1).map_err(|e| e.to_string())?;
-        let authorization_version: i64 = row.try_get(2).map_err(|e| e.to_string())?;
-        let is_owner = row.try_get::<i64, _>(3).map_err(|e| e.to_string())? != 0;
+        let provisioning = provisioning_status(&row)?;
+        let business = RequestBusiness {
+            id: business_id,
+            owner_id: row.try_get("owner_id").map_err(|e| e.to_string())?,
+            is_active: row
+                .try_get::<Option<i64>, _>("business_active")
+                .map_err(|e| e.to_string())?
+                .map(|value| value != 0),
+        };
+        let is_owner = business.owner_id == user_id;
+        let status: Option<String> = row.try_get("member_status").map_err(|e| e.to_string())?;
+        let membership_active = is_owner || status.is_none_or(|status| status == "active");
+        let member_type: String = row.try_get("member_type").map_err(|e| e.to_string())?;
+        let authorization_version: i64 = row
+            .try_get("authorization_version")
+            .map_err(|e| e.to_string())?;
+        let business_apps = row
+            .try_get::<Option<String>, _>("plan_apps")
+            .map_err(|e| e.to_string())?
+            .and_then(|apps| serde_json::from_str::<Vec<String>>(&apps).ok())
+            .unwrap_or_default();
 
-        let roles = with_permissions(roles, role_permissions);
         let is_admin = member_type == "admin";
 
         let mut dash_permissions: Vec<String> = Vec::new();
@@ -363,11 +330,11 @@ impl IdentityRepository {
             }
         }
 
-        Ok(Some(Snapshot {
+        let snapshot = Snapshot {
             business_id,
             is_owner,
             is_admin,
-            membership_active: status == "active",
+            membership_active,
             subscribed_apps: apps,
             dash_permissions,
             licenses,
@@ -375,6 +342,11 @@ impl IdentityRepository {
             roles,
             all_permissions,
             authorization_version,
+        };
+        Ok(Some(MemberSnapshot {
+            snapshot,
+            provisioning,
+            business,
         }))
     }
 
@@ -418,10 +390,13 @@ impl IdentityRepository {
                 i64,
                 i64,
                 String,
+                Option<Json<Vec<String>>>,
             ),
         >(
             "SELECT id, app_id, role_key, display_name, description, CAST(level AS SIGNED), \
-                    parent_role_id, CAST(is_archived AS SIGNED), CAST(is_system AS SIGNED), assignment_mode \
+                    parent_role_id, CAST(is_archived AS SIGNED), CAST(is_system AS SIGNED), assignment_mode, \
+                    (SELECT JSON_ARRAYAGG(granted.permission_key) FROM authorization_role_permissions granted \
+                     WHERE granted.role_id = authorization_roles.id) \
              FROM authorization_roles \
              WHERE business_id IN (0, ?) AND lifecycle = 'active' \
              ORDER BY business_id, app_id, level, id",
@@ -447,22 +422,9 @@ impl IdentityRepository {
                 is_archived: row.7 != 0,
                 is_system: row.8 != 0,
                 assignment_mode: row.9,
-                permissions: Vec::new(),
+                permissions: row.10.map(|granted| granted.0).unwrap_or_default(),
             })
             .collect())
-    }
-
-    async fn load_role_permissions(&self, business_id: i64) -> Result<Vec<(i64, String)>, String> {
-        sqlx::query_as::<_, (i64, String)>(
-            "SELECT rp.role_id, rp.permission_key \
-             FROM authorization_role_permissions rp \
-             JOIN authorization_roles r ON r.id = rp.role_id \
-             WHERE r.business_id IN (0, ?) AND r.lifecycle = 'active'",
-        )
-        .bind(business_id)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|error| error.to_string())
     }
 
     async fn load_permission_catalog(&self) -> Result<Vec<String>, String> {
@@ -475,11 +437,14 @@ impl IdentityRepository {
         Ok(rows)
     }
 
+    // The hints below keep MySQL from reading the whole business's rows. It misjudges
+    // the group indexes because most rows have no group. Unlike FORCE INDEX, a hint
+    // for an index that does not exist is ignored.
     async fn load_licenses(&self, business_id: i64, user_id: i64) -> Result<Vec<License>, String> {
-        let rows = sqlx::query_as::<
+        let mut rows = sqlx::query_as::<
             _,
             (
-                String,
+                i64,
                 String,
                 String,
                 Option<i64>,
@@ -487,13 +452,18 @@ impl IdentityRepository {
                 Option<NaiveDateTime>,
             ),
         >(
-            "SELECT app_id, source, status, group_id, CAST(granted_at AS DATETIME) AS granted_at, CAST(revoked_at AS DATETIME) AS revoked_at \
-             FROM authorization_license_assignments \
-             WHERE business_id = ? AND status = 'active' \
-               AND (user_id = ? OR group_id IN ( \
-                 SELECT group_id FROM user_group_members \
-                 WHERE business_id = ? AND user_id = ? \
-               ))",
+            "SELECT l.id, l.app_id, l.source, l.group_id, \
+                    CAST(l.granted_at AS DATETIME), CAST(l.revoked_at AS DATETIME) \
+             FROM authorization_license_assignments l \
+             WHERE l.business_id = ? AND l.user_id = ? AND l.status = 'active' \
+             UNION ALL \
+             SELECT /*+ JOIN_ORDER(m, l) INDEX(l idx_auth_license_group) */ \
+                    l.id, l.app_id, l.source, l.group_id, \
+                    CAST(l.granted_at AS DATETIME), CAST(l.revoked_at AS DATETIME) \
+             FROM user_group_members m \
+             JOIN authorization_license_assignments l \
+               ON l.business_id = m.business_id AND l.group_id = m.group_id AND l.status = 'active' \
+             WHERE m.business_id = ? AND m.user_id = ?",
         )
         .bind(business_id)
         .bind(user_id)
@@ -502,19 +472,24 @@ impl IdentityRepository {
         .fetch_all(&self.pool)
         .await
         .map_err(|error| error.to_string())?;
+        // Group licences first, then the person's own, each by app.
+        rows.sort_by(|left, right| {
+            (left.3.is_none(), &left.1, left.0).cmp(&(right.3.is_none(), &right.1, right.0))
+        });
         Ok(rows
             .into_iter()
-            .map(|row| License {
-                app_id: row.0,
-                source: AssignmentSource::parse(&row.1),
-                active: row.2 == "active",
-                group_id: row.3,
-                granted_at: row
-                    .4
-                    .map(format_rfc3339)
-                    .unwrap_or_else(|| "0001-01-01T00:00:00Z".to_string()),
-                revoked_at: row.5.map(format_rfc3339),
-            })
+            .map(
+                |(_, app_id, source, group_id, granted_at, revoked_at)| License {
+                    app_id,
+                    source: AssignmentSource::parse(&source),
+                    active: true,
+                    group_id,
+                    granted_at: granted_at
+                        .map(format_rfc3339)
+                        .unwrap_or_else(|| "0001-01-01T00:00:00Z".to_string()),
+                    revoked_at: revoked_at.map(format_rfc3339),
+                },
+            )
             .collect())
     }
 
@@ -538,14 +513,19 @@ impl IdentityRepository {
         >(
             "SELECT a.id, a.app_id, a.group_id, a.role_id, a.source, CAST(a.is_primary AS SIGNED), \
                     s.scope_type, s.scope_id \
-             FROM authorization_role_assignments a \
+             FROM ( \
+                 SELECT id FROM authorization_role_assignments \
+                 WHERE business_id = ? AND user_id = ? AND status = 'active' \
+                 UNION ALL \
+                 SELECT /*+ JOIN_ORDER(m, g) INDEX(g idx_auth_role_assignment_group) */ g.id \
+                 FROM user_group_members m \
+                 JOIN authorization_role_assignments g \
+                   ON g.business_id = m.business_id AND g.group_id = m.group_id AND g.status = 'active' \
+                 WHERE m.business_id = ? AND m.user_id = ? \
+             ) held \
+             STRAIGHT_JOIN authorization_role_assignments a ON a.id = held.id \
              LEFT JOIN authorization_role_assignment_scopes s ON s.assignment_id = a.id \
-             WHERE a.business_id = ? AND a.status = 'active' \
-               AND (a.user_id = ? OR a.group_id IN ( \
-                 SELECT group_id FROM user_group_members \
-                 WHERE business_id = ? AND user_id = ? \
-               )) \
-             ORDER BY a.id",
+             ORDER BY a.id, s.scope_type, s.scope_id",
         )
         .bind(business_id)
         .bind(user_id)
@@ -599,15 +579,44 @@ impl IdentityRepository {
     }
 }
 
-fn with_permissions(mut roles: Vec<Role>, rows: Vec<(i64, String)>) -> Vec<Role> {
-    let mut by_role: HashMap<i64, Vec<String>> = HashMap::new();
-    for (role_id, permission) in rows {
-        by_role.entry(role_id).or_default().push(permission);
-    }
-    for role in &mut roles {
-        role.permissions = by_role.remove(&role.id).unwrap_or_default();
-    }
-    roles
+#[cfg(test)]
+mod access_tests;
+
+/// A user's access to one business with the state it was read alongside.
+pub struct MemberSnapshot {
+    pub snapshot: Snapshot,
+    pub provisioning: ProvisioningStatus,
+    pub business: RequestBusiness,
+}
+
+fn provisioning_status(row: &MySqlRow) -> Result<ProvisioningStatus, String> {
+    let text = |name: &str| row.try_get::<String, _>(name).map_err(|e| e.to_string());
+    let flag = |name: &str| {
+        row.try_get::<i64, _>(name)
+            .map(|value| value != 0)
+            .map_err(|e| e.to_string())
+    };
+    let last_mfa_verified: Option<NaiveDateTime> = row
+        .try_get("last_mfa_verified_at")
+        .map_err(|e| e.to_string())?;
+    let mfa_required = flag("mfa_required")?;
+    let mfa_enrolled = flag("mfa_enrolled")?;
+    let mfa_verified = !mfa_required
+        || (mfa_enrolled
+            && last_mfa_verified.is_some_and(|verified| {
+                Utc::now().naive_utc().signed_duration_since(verified)
+                    <= chrono::Duration::minutes(5)
+            }));
+    Ok(ProvisioningStatus {
+        mode: text("mode")?,
+        state: ProvisioningState::parse(&text("state")?),
+        email_verified: flag("email_verified")?,
+        password_change_required: flag("password_change_required")?,
+        mfa_required,
+        mfa_enrolled,
+        mfa_verified,
+        recovery_available: flag("recovery_available")?,
+    })
 }
 
 fn format_rfc3339(value: NaiveDateTime) -> String {
