@@ -1,15 +1,43 @@
-import { createOneKitClient, getTenantKey, readTokenFromCookie, readTokenUserId } from '@voxire/api';
+import {
+  BUSINESS_ID_HEADER,
+  resolveTenantBusinessId,
+  createOneKitClient,
+  getTenantKey,
+  readTenantItem,
+  readTokenFromCookie,
+  readTokenUserId,
+} from '@voxire/api';
 import { GiftPaymentServiceClient } from '@voxire/voxie/pos/orders/payments/v2/client';
 import { validateSettleGiftPaymentRequest } from '@voxire/voxie/pos/orders/payments/v2/types';
 import { isRetryableTransportError } from '../../shared/utils/errorClassify';
+import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
+import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
+import type { CartItem } from '../../shared/stores/cartStore';
 import type { PaymentEntry } from '../../shared/types/pos';
 
 export class GiftOrderUnconfirmed extends Error {}
 
 export function giftScope(): string {
-  const scope = getTenantKey('pos-gift-checkout', [readTokenUserId(readTokenFromCookie())]);
-  if (!scope) throw new GiftOrderUnconfirmed();
-  return scope;
+  const business = resolveTenantBusinessId();
+  const user = readTokenUserId(readTokenFromCookie());
+  const terminal = useTerminalContextStore.getState();
+  const { employee, isActive } = useEmployeeSessionStore.getState();
+  if (
+    !business ||
+    !user ||
+    (terminal.businessId && terminal.businessId !== business) ||
+    (employee && (!isActive || employee.locationId !== terminal.locationId))
+  ) {
+    throw new GiftOrderUnconfirmed();
+  }
+  return JSON.stringify([
+    business,
+    user,
+    terminal.locationId,
+    terminal.terminalId,
+    employee?.id,
+    employee?.posUserId,
+  ]);
 }
 
 function intentKey(orderId: string): string | null {
@@ -18,8 +46,7 @@ function intentKey(orderId: string): string | null {
 
 export function hasPendingGift(orderId: string | number | null | undefined): boolean {
   if (!orderId) return false;
-  const key = intentKey(String(orderId));
-  return key !== null && localStorage.getItem(key) !== null;
+  return readTenantItem('pos-gift-payment', { getScopeParts: () => [orderId] }) !== null;
 }
 
 type Line = Pick<PaymentEntry, 'method' | 'amount' | 'reference'>;
@@ -29,18 +56,24 @@ type Line = Pick<PaymentEntry, 'method' | 'amount' | 'reference'>;
 export async function settleGift(
   orderId: string,
   lines: Line[],
-  checkout?: { scope: string; items: readonly unknown[] },
+  checkout?: { scope: string; items: readonly CartItem[] },
 ): Promise<void> {
+  const business = resolveTenantBusinessId();
   const storageKey = intentKey(orderId);
   const scope = giftScope();
-  if (!storageKey || (checkout && checkout.scope !== scope)) throw new GiftOrderUnconfirmed();
+  if (!business || !storageKey || (checkout && checkout.scope !== scope))
+    throw new GiftOrderUnconfirmed();
   const tenders = lines.map(({ method, amount, reference }) => {
     const code = method === 'gift_card' ? reference?.trim() : undefined;
     const cents = Math.round(amount * 100);
     if (
-      method === 'on_account' || (method === 'gift_card' && !code) ||
-      !Number.isSafeInteger(cents) || cents <= 0 || Math.abs(amount * 100 - cents) > 0.00001
-    ) throw new GiftOrderUnconfirmed();
+      method === 'on_account' ||
+      (method === 'gift_card' && !code) ||
+      !Number.isSafeInteger(cents) ||
+      cents <= 0 ||
+      Math.abs(amount * 100 - cents) > 0.00001
+    )
+      throw new GiftOrderUnconfirmed();
     return { method, amountCents: String(cents), code };
   });
   const request = { orderId, tenders };
@@ -51,10 +84,17 @@ export async function settleGift(
   const idempotencyKey = saved === null ? crypto.randomUUID() : saved.split(':')[0];
   const data = JSON.stringify([storageKey, scope, idempotencyKey, request, checkout?.items]);
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data));
-  const proof = idempotencyKey + ':' + Array.from(new Uint8Array(digest), (v) => v.toString(16).padStart(2, '0')).join('');
-  if (!idempotencyKey || (saved !== null && saved !== proof) ||
-      intentKey(orderId) !== storageKey || giftScope() !== scope ||
-      localStorage.getItem(storageKey) !== saved) {
+  const proof =
+    idempotencyKey +
+    ':' +
+    Array.from(new Uint8Array(digest), (v) => v.toString(16).padStart(2, '0')).join('');
+  if (
+    !idempotencyKey ||
+    (saved !== null && saved !== proof) ||
+    intentKey(orderId) !== storageKey ||
+    giftScope() !== scope ||
+    localStorage.getItem(storageKey) !== saved
+  ) {
     throw new GiftOrderUnconfirmed();
   }
   if (saved === null) localStorage.setItem(storageKey, proof);
@@ -63,11 +103,21 @@ export async function settleGift(
     if (localStorage.getItem(storageKey) === proof) localStorage.removeItem(storageKey);
   };
   try {
-    await createOneKitClient(GiftPaymentServiceClient, 'pos').settleGiftPayment(request, {
-      headers: { 'Idempotency-Key': idempotencyKey },
-    });
+    const reply = await createOneKitClient(GiftPaymentServiceClient, 'pos').settleGiftPayment(
+      request,
+      {
+        headers: { 'Idempotency-Key': idempotencyKey, [BUSINESS_ID_HEADER]: business },
+      },
+    );
+    if (
+      reply?.orderId !== orderId ||
+      giftScope() !== scope ||
+      localStorage.getItem(storageKey) !== proof
+    ) {
+      throw new GiftOrderUnconfirmed();
+    }
   } catch (error) {
-    if (saved === null && !isRetryableTransportError(error)) clear();
+    if (saved === null && !isRetryableTransportError(error) && giftScope() === scope) clear();
     throw error;
   }
   clear();
