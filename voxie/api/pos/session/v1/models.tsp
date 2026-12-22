@@ -107,6 +107,30 @@ model CloseSessionRequest {
   counts?: CurrencyCount[];
 }
 
+/** Requires X-Business-Id and the original drawer identity even when replaying a close. */
+model BoundCloseSessionRequest {
+  ...CloseSessionRequest;
+
+  /** verified_current can close the only open drawer. closed_only can only replay a recorded close. */
+  @Onkt.required
+  @pattern("^(verified_current|closed_only)$")
+  mode?: string;
+
+  @Onkt.required
+  @minValueExclusive(0)
+  @encode(string)
+  expected_staff_id?: int64;
+
+  /** True only for a drawer opened without a location. */
+  @Onkt.required
+  locationless?: boolean;
+
+  /** Required exactly when locationless is false. */
+  @minValueExclusive(0)
+  @encode(string)
+  expected_location_id?: int64;
+}
+
 /** CurrencyCount is the cash counted in one currency at close. */
 model CurrencyCount {
   @maxLength(10)
