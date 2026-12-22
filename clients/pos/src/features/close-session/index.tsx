@@ -32,7 +32,8 @@ import {
   type PreparedClose,
 } from './prepareClose';
 import FailedCashEntries from '../offline-queue/FailedCashEntries';
-import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { unresolvedLegacyCash } from '../offline-queue/sessionQueue';
+import { canSendTwice, useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { localDate } from '../day-summary/cashDrawerSummary';
 
@@ -143,9 +144,11 @@ const CloseSessionForm: React.FC = () => {
   const [checking, setChecking] = useState(false);
   const cashQueue = useCashMovementQueueStore((s) => s.queue);
   const orderQueue = useOfflineQueueStore((s) => s.queue);
+  const heldCash = !!activeSession && unresolvedLegacyCash(activeSession.id) > 0;
+  const blocksSubmission = heldCash && !offline && !dirty;
   const operator = activeCloseScope();
   const failedEntries = operator ? cashQueue.filter((entry) =>
-    entry.status === 'failed' && ownsCashEntry(operator, entry)
+    entry.status === 'failed' && canSendTwice(entry) && ownsCashEntry(operator, entry)
   ) : [];
   // Closing twice would open a second register session; a disabled button does
   // not cover two clicks inside one tick, so the latch flips before the await.
@@ -266,6 +269,7 @@ const CloseSessionForm: React.FC = () => {
   const verifying = useRef(false);
   const requestClose = async (confirmed?: 'unsent' | 'zero' | 'review') => {
     if (verifying.current || closingRef.current || !prepared || reading) return;
+    if (blocksSubmission) return;
     if (offline || draft) {
       verifying.current = true;
       setChecking(true);
@@ -405,7 +409,15 @@ const CloseSessionForm: React.FC = () => {
             </>
           )}
         </div>}
-        {!sending && unsent > 0 && (
+        {heldCash && (
+          <div className="rounded-lg border border-pos-border bg-pos-card p-3 text-sm text-pos-text">
+            <p role="status">{t('offlineQueue.held.hold')}</p>
+            <button type="button" className="min-h-11 min-w-11 px-3 underline" onClick={() => navigate('/offline')}>
+              {t('offlineQueue.title')}
+            </button>
+          </div>
+        )}
+        {!heldCash && !sending && unsent > 0 && (
           <div className="rounded-lg bg-amber-500/15 p-3 text-sm text-pos-text">
             <p>{showCash
               ? t('closeSession.unsent', { count: unsent })
@@ -487,7 +499,7 @@ const CloseSessionForm: React.FC = () => {
         )}
         <button
           onClick={() => void requestClose()}
-          disabled={busy || reading || checking || !available || reviewing || (!!draft && !dirty && (offline || unsent > 0))}
+          disabled={busy || reading || checking || !available || reviewing || blocksSubmission || (!!draft && !dirty && (offline || unsent > 0))}
           className="w-full h-14 rounded-xl bg-pos-text text-pos-bg font-bold disabled:opacity-50"
         >
           {busy ? t('closeSession.closing') : dirty ? t('closeSession.draftReplace') :
@@ -495,7 +507,7 @@ const CloseSessionForm: React.FC = () => {
         </button>
       </div>
       <ConfirmModal
-        open={confirmUnsent && !!count}
+        open={confirmUnsent && !!count && !heldCash}
         title={t('closeSession.unsentTitle', { count: unsent })}
         message={t('closeSession.unsentMessage')}
         confirmText={t('closeSession.closeAnyway')}
@@ -506,14 +518,14 @@ const CloseSessionForm: React.FC = () => {
           void requestClose('unsent');
         }}
       />
-      {draftReview && draft && count && (
+      {!heldCash && draftReview && draft && count && (
         <CountReview counts={draftReview.counts} pending={busy || checking}
           message={t('closeSession.draftConfirm')}
           onCancel={reset}
           onConfirm={() => void close(draftReview.confirm)}
         />
       )}
-      {blind && review && (
+      {!heldCash && blind && review && (
         <CountReview
           counts={[{ ...count.baseCurrency, input: actualCash }, ...countInputs]}
           pending={busy || checking}
@@ -522,7 +534,7 @@ const CloseSessionForm: React.FC = () => {
         />
       )}
       {expectedCash != null && <ConfirmModal
-        open={confirmZero}
+        open={confirmZero && !heldCash}
         title={t('closeSession.zeroTitle', { amount: money(0) })}
         message={showCash ? t('closeSession.zeroMessage', {
           zero: money(0),
