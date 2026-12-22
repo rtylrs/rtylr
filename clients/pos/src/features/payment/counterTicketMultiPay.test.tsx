@@ -9,7 +9,7 @@ const getOrderDetail = vi.hoisted(() => vi.fn());
 const processPayment = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
 const addReceipt = vi.hoisted(() => vi.fn());
-const settings = vi.hoisted(() => ({ tables: true }));
+const settings = vi.hoisted(() => ({ tables: true, tips: false }));
 
 const locationState = vi.hoisted(() => ({ state: null as unknown }));
 
@@ -32,7 +32,7 @@ vi.mock('../../layouts/ScreenLayout', () => ({
 }));
 vi.mock('../../shared/stores/settingsStore', () => ({
   useSettingsStore: (selector: (s: Record<string, unknown>) => unknown) =>
-    selector({ features: { tips: false, tables: settings.tables } }),
+    selector({ tipPresets: [0.2], features: { tips: settings.tips, tables: settings.tables } }),
 }));
 vi.mock('../../shared/stores/receiptsStore', () => ({
   useReceiptsStore: (selector: (s: Record<string, unknown>) => unknown) => selector({ add: addReceipt }),
@@ -61,6 +61,14 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); resetTradeDrawer(); });
 
+async function addGiftTender() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Gift Card' }));
+  fireEvent.change(screen.getByPlaceholderText('Gift card code (GC-XXXX-XXXX)'), { target: { value: 'GC-1' } });
+  fireEvent.click(screen.getByText('Verify'));
+  await screen.findByText(/Available balance/);
+  fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
+}
+
 async function payInFull(): Promise<void> {
   render(<MultiPayment />);
   fireEvent.click(await screen.findByRole('button', { name: 'Add Payment' }));
@@ -71,6 +79,7 @@ async function payInFull(): Promise<void> {
 beforeEach(() => {
   vi.clearAllMocks();
   settings.tables = true;
+  settings.tips = false;
   processPayment.mockResolvedValue({ message: 'ok' });
 });
 
@@ -196,11 +205,7 @@ it.each([
       fireEvent.change(screen.getByRole('spinbutton'), { target: { value: String(4.5 - currentBalance) } });
       fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
     }
-    fireEvent.click(await screen.findByRole('button', { name: 'Gift Card' }));
-    fireEvent.change(screen.getByPlaceholderText('Gift card code (GC-XXXX-XXXX)'), { target: { value: 'GC-1' } });
-    fireEvent.click(screen.getByText('Verify'));
-    await screen.findByText(/Available balance/);
-    fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
+    await addGiftTender();
     if (!tenderFirst) {
       fireEvent.click(screen.getByRole('button', { name: tender }));
       fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
@@ -223,6 +228,37 @@ it.each([
     expect(getOrderDetail).toHaveBeenCalledOnce();
   }
 );
+
+it.each(['Cash', 'Card'])('blocks a tipped sessionless gift mix with %s before any debit', async tender => {
+  settings.tips = true;
+  getOrderDetail.mockResolvedValue({ order: order({ sessionId: '0', subtotal: 10, total: 10 }) });
+  giftClient.getGiftCardByCode.mockResolvedValue({ giftCard: { code: 'GC-1', currentBalance: 1, isActive: true } });
+  giftClient.redeemGiftCard.mockResolvedValue({});
+  render(<MultiPayment />);
+  fireEvent.click(await screen.findByRole('button', { name: /20%/ }));
+  await addGiftTender();
+  fireEvent.click(screen.getByRole('button', { name: tender }));
+  expect(screen.getByPlaceholderText('11.00')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
+  fireEvent.click(screen.getByRole('button', { name: /Finalize/ }));
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/Gift card payment.*History/)));
+  expect(giftClient.redeemGiftCard).not.toHaveBeenCalled();
+  expect(processPayment).not.toHaveBeenCalled();
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+it('leaves ordinary tipped checkout available', async () => {
+  settings.tips = true;
+  getOrderDetail.mockResolvedValue({ order: order({ sessionId: '0', subtotal: 10, total: 10 }) });
+  render(<MultiPayment />);
+  fireEvent.click(await screen.findByRole('button', { name: /20%/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Card' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
+  fireEvent.click(screen.getByRole('button', { name: /Finalize/ }));
+  await waitFor(() => expect(processPayment).toHaveBeenCalledOnce());
+  expect(processPayment.mock.calls[0][0]).toMatchObject({ amountPaid: 12, paymentMethod: 'card' });
+  expect(giftClient.redeemGiftCard).not.toHaveBeenCalled();
+});
 
 it('withholds checkout effects when another tab replaces a cart linked to a ticket', async () => {
   const { useCartStore } = await import('../../shared/stores/cartStore');
