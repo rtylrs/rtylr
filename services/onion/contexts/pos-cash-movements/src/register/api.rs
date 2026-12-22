@@ -56,7 +56,7 @@ pub(super) async fn safe(
     }
     let rows = infrastructure::balances(&s.ledger.0, b, loc)
         .await
-        .map_err(|error| failed(format!("{error:?}")))?;
+        .map_err(|error| failed(movement_error_detail(&error)))?;
     let balances = rows
         .into_iter()
         .map(|(currency, value)| SafeBalance {
