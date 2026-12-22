@@ -533,6 +533,16 @@ async fn changed_location_invalidates_drawer_close_and_stored_counts() {
             .await,
         Err(SessionError::SessionNotFound)
     ));
+    assert!(matches!(
+        repository
+            .close(
+                &input,
+                original.location_id,
+                crate::application::CloseLock::Current(PosLocationScope::BusinessWide)
+            )
+            .await,
+        Err(SessionError::SessionNotFound)
+    ));
     let service = SessionsService::new(Arc::new(repository.clone()), Arc::new(Tenant));
     service.close(&drawer_user(&[], None), input).await.unwrap();
     assert!(matches!(
@@ -1984,5 +1994,377 @@ async fn current_session_finds_only_the_authorized_staff_drawer() -> sqlx::Resul
         body(read(drawer_user(&[], None)).await, Status::CONFLICT).await,
         json!({"message":"Multiple open sessions"})
     );
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn bound_close_only_replays_a_closed_drawer_and_preserves_its_successor() -> sqlx::Result<()>
+{
+    use serde_json::json;
+    let pool = session_pool().await;
+    let service = Arc::new(SessionsService::new(
+        Arc::new(SqlxSessionRepository::new_with_base_currency(
+            pool.clone(),
+            Arc::new(Tenant),
+        )),
+        Arc::new(Tenant),
+    ));
+    sqlx::raw_sql(
+        "INSERT INTO pos_locations (id,owner_id,business_id,name,currency)
+          VALUES (4,7,1,'Till','USD'),(5,7,1,'Other','USD');
+         INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,opening_cash,status)
+          VALUES (10,7,1,7,4,45,'open');
+         INSERT INTO pos_cash_movements
+           (business_id,branch_id,session_id,employee_id,type,amount,currency,from_place,to_place,to_place_id)
+          VALUES (1,4,10,7,'cash_in',1.235,'KWD','outside','drawer',10);"
+    ).execute(&pool).await?;
+    let send = |user, id: i64, mode: &str, location: &str, count: f64| {
+        let payload = json!({
+            "mode": mode, "expected_staff_id":"7", "locationless":false,
+            "expected_location_id":location, "closing_float":count,
+            "counts":[{"currency":"KWD","counted":1.235}]
+        });
+        bound_close_session(
+            State(service.clone()),
+            Extension(user),
+            Path(id.to_string()),
+            axum::http::Request::builder()
+                .header("X-Business-Id", "1")
+                .body(axum::body::Body::from(payload.to_string()))
+                .unwrap(),
+        )
+    };
+    let cashier = drawer_user(&[4, 5], Some(&[4, 5]));
+    let replay = send(cashier.clone(), 10, "closed_only", "4", 45.).await;
+    assert_eq!(replay.status(), StatusCode::NOT_FOUND);
+    assert!(service.get(1, 10).await.unwrap().is_open());
+    assert_eq!(
+        send(cashier.clone(), 10, "verified_current", "5", 45.)
+            .await
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+    assert!(service.get(1, 10).await.unwrap().is_open());
+    let lost = send(cashier.clone(), 10, "verified_current", "4", 45.).await;
+    assert_eq!(lost.status(), StatusCode::OK);
+    drop(lost);
+    sqlx::query("INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,opening_cash,status)
+        VALUES (11,7,1,7,4,22,'open')").execute(&pool).await?;
+    let body = |response: Response| async move {
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap();
+        serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()
+    };
+    for count in [45., 30.] {
+        let blind = send(drawer_user(&[4], None), 10, "closed_only", "4", count).await;
+        assert_eq!(
+            body(blind).await,
+            json!({"message":"Session closed successfully","replayed":true})
+        );
+        let visible = body(send(cashier.clone(), 10, "closed_only", "4", count).await).await;
+        assert_eq!(visible["replayed"], true);
+        assert_eq!(visible["counts"][0]["counted"], 45.);
+        assert_eq!(visible["counts"][1]["counted"], 1.235);
+    }
+    assert!(service.get(1, 11).await.unwrap().is_open());
+    let events: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND action='session.close.counted'",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(events, 2);
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn bound_close_rejects_malformed_identity_and_keeps_deliberate_zero() -> sqlx::Result<()> {
+    use serde_json::{json, Value};
+    use StatusCode as Status;
+    let pool = session_pool().await;
+    let service = Arc::new(SessionsService::new(
+        Arc::new(SqlxSessionRepository::new_with_base_currency(
+            pool.clone(),
+            Arc::new(Tenant),
+        )),
+        Arc::new(Tenant),
+    ));
+    sqlx::raw_sql(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,status)
+          VALUES (10,7,1,7,4,'open');
+         INSERT INTO pos_cash_movements
+           (business_id,branch_id,session_id,employee_id,type,amount,currency,from_place,to_place,to_place_id)
+          VALUES (1,4,10,7,'cash_in',1.235,'KWD','outside','drawer',10),
+                 (1,4,10,7,'cash_in',1,'EUR','outside','drawer',10);"
+    ).execute(&pool).await?;
+    let send = |id: &str, headers: &[&str], payload: &Value| {
+        let mut req = axum::http::Request::builder();
+        for header in headers {
+            req = req.header("X-Business-Id", *header);
+        }
+        bound_close_session(
+            State(service.clone()),
+            Extension(drawer_user(&[], Some(&[]))),
+            Path(id.to_owned()),
+            req.body(axum::body::Body::from(payload.to_string()))
+                .unwrap(),
+        )
+    };
+    let valid = json!({
+        "id":"10","mode":"verified_current","expected_staff_id":"7","locationless":false,
+        "expected_location_id":"4","closing_float":0,"counts":[{"currency":"KWD","counted":0}]
+    });
+    for field in [
+        "mode",
+        "expected_staff_id",
+        "locationless",
+        "expected_location_id",
+        "closing_float",
+    ] {
+        let mut body = valid.clone();
+        body.as_object_mut().unwrap().remove(field);
+        assert_eq!(
+            send("10", &["1"], &body).await.status(),
+            Status::BAD_REQUEST,
+            "{field}"
+        );
+    }
+    for (field, bad) in [
+        ("id", json!("11")),
+        ("id", json!(null)),
+        ("id", json!(10)),
+        ("expected_staff_id", json!("07")),
+        ("expected_staff_id", json!(7)),
+        ("mode", json!("legacy")),
+        ("mode", json!("verified_current ")),
+        ("locationless", json!(true)),
+        ("locationless", json!("false")),
+        ("expected_location_id", json!("0")),
+        ("expected_location_id", json!("04")),
+        ("expected_location_id", json!(null)),
+        ("closing_float", json!(null)),
+        ("counts", json!(null)),
+        ("counts", json!([null])),
+        ("counts", json!({})),
+        ("counts", json!([{"currency":"KWD"}])),
+        ("counts", json!([{"counted":0}])),
+        ("counts", json!([{"currency":"KWD","counted":null}])),
+        ("counts", json!([{"currency":"KWD","counted":"0"}])),
+        ("counts", json!([{"currency":"KWD","counted":-1}])),
+        ("counts", json!([{"currency":"KWD","counted":0.0001}])),
+        ("counts", json!([["KWD", 0]])),
+        ("locationId", json!("4")),
+        (
+            "counts",
+            json!([{"currency":"KWD","counted":0,"other":false}]),
+        ),
+    ] {
+        let mut body = valid.clone();
+        body[field] = bad;
+        assert_eq!(
+            send("10", &["1"], &body).await.status(),
+            Status::BAD_REQUEST,
+            "{body}"
+        );
+    }
+    for headers in [&[][..], &["1", "1"], &["01"], &["0"]] {
+        assert_eq!(
+            send("10", headers, &valid).await.status(),
+            Status::BAD_REQUEST
+        );
+    }
+    assert_eq!(
+        send("010", &["1"], &valid).await.status(),
+        Status::BAD_REQUEST
+    );
+    assert_eq!(send("10", &["2"], &valid).await.status(), Status::FORBIDDEN);
+    let mut other = valid.clone();
+    other["expected_staff_id"] = json!("8");
+    assert_eq!(send("10", &["1"], &other).await.status(), Status::FORBIDDEN);
+    assert_eq!(
+        send(
+            "10",
+            &["1"],
+            &json!(["10", "verified_current", "7", false, "4", 0, []])
+        )
+        .await
+        .status(),
+        Status::BAD_REQUEST
+    );
+
+    // Force the final currency insert to fail after the status update and earlier inserts.
+    sqlx::query(
+        "INSERT INTO pos_session_close_counts (business_id,session_id,currency,expected)
+        VALUES (1,10,'KWD',1)",
+    )
+    .execute(&pool)
+    .await?;
+    assert_eq!(
+        send("10", &["1"], &valid).await.status(),
+        Status::INTERNAL_SERVER_ERROR
+    );
+    assert!(service.get(1, 10).await.unwrap().is_open());
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM pos_session_close_counts
+        WHERE business_id=1 AND session_id=10"
+        )
+        .fetch_one(&pool)
+        .await?,
+        1
+    );
+    sqlx::query("DELETE FROM pos_session_close_counts WHERE business_id=1 AND session_id=10 AND currency='KWD'").execute(&pool).await?;
+    let first = send("10", &["1"], &valid).await;
+    assert_eq!(first.status(), Status::OK);
+    let bytes = axum::body::to_bytes(first.into_body(), 4096).await.unwrap();
+    let ack: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(ack["replayed"], false);
+    assert_eq!(ack["counts"][0]["counted"], 0.);
+    assert_eq!(ack["counts"][1], json!({"currency":"EUR","expected":1}));
+    assert_eq!(ack["counts"][2]["counted"], 0.);
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn bound_close_requires_the_original_business_staff_location_and_current_grant(
+) -> sqlx::Result<()> {
+    use serde_json::json;
+    use StatusCode as Status;
+    let pool = session_pool().await;
+    let service = Arc::new(SessionsService::new(
+        Arc::new(SqlxSessionRepository::new_with_base_currency(
+            pool.clone(),
+            Arc::new(Tenant),
+        )),
+        Arc::new(Tenant),
+    ));
+    sqlx::query(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,status)
+          VALUES (10,7,1,7,4,'open'),(11,7,1,7,5,'open'),(12,7,2,7,4,'open'),(13,7,1,8,4,'open')",
+    )
+    .execute(&pool)
+    .await?;
+    let send = |user: AuthUser, id: i64, location: Option<i64>, mode: &str| {
+        let mut payload = json!({
+            "mode":mode,"expected_staff_id":"7","locationless":location.is_none(),"closing_float":0
+        });
+        if let Some(id) = location {
+            payload["expected_location_id"] = json!(id.to_string());
+        }
+        let req = axum::http::Request::builder()
+            .header("X-Business-Id", user.business_id)
+            .body(axum::body::Body::from(payload.to_string()))
+            .unwrap();
+        bound_close_session(
+            State(service.clone()),
+            Extension(user),
+            Path(id.to_string()),
+            req,
+        )
+    };
+    let mut viewer = drawer_user(&[], Some(&[]));
+    viewer.effective_access.as_mut().unwrap().apps[0]
+        .permissions
+        .retain(|p| p != "pos:orders:create");
+    let wide = drawer_user(&[], None);
+    let current = "verified_current";
+    let replay = "closed_only";
+    for mode in [current, replay] {
+        for user in [viewer.clone(), drawer_user(&[5], Some(&[4]))] {
+            assert_eq!(
+                send(user, 10, Some(4), mode).await.status(),
+                Status::FORBIDDEN
+            );
+        }
+        for id in [12, 13] {
+            assert_eq!(
+                send(wide.clone(), id, Some(4), mode).await.status(),
+                Status::NOT_FOUND
+            );
+        }
+    }
+    assert_eq!(
+        send(wide.clone(), 10, Some(4), current).await.status(),
+        Status::CONFLICT
+    );
+    assert_eq!(
+        send(drawer_user(&[4], None), 10, Some(4), current)
+            .await
+            .status(),
+        Status::FORBIDDEN
+    );
+    assert!(service.get(1, 10).await.unwrap().is_open());
+    assert!(service.get(1, 11).await.unwrap().is_open());
+    sqlx::query("UPDATE pos_sessions SET status='closed' WHERE business_id=1 AND id=11")
+        .execute(&pool)
+        .await?;
+    assert_eq!(
+        send(wide.clone(), 11, Some(5), replay).await.status(),
+        Status::NOT_FOUND
+    );
+    assert_eq!(
+        send(wide.clone(), 10, None, current).await.status(),
+        Status::NOT_FOUND
+    );
+    assert_eq!(
+        send(wide.clone(), 10, Some(4), current).await.status(),
+        Status::OK
+    );
+    for (owner, admin) in [(true, false), (false, true)] {
+        let mut user = viewer.clone();
+        let access = user.effective_access.as_mut().unwrap();
+        access.is_owner = owner;
+        access.is_admin = admin;
+        assert_eq!(
+            send(user.clone(), 13, Some(4), current).await.status(),
+            Status::NOT_FOUND
+        );
+        assert_eq!(
+            send(user.clone(), 10, Some(5), replay).await.status(),
+            Status::NOT_FOUND
+        );
+        assert_eq!(send(user, 10, Some(4), replay).await.status(), Status::OK);
+    }
+    assert_eq!(
+        send(viewer, 10, Some(4), replay).await.status(),
+        Status::FORBIDDEN
+    );
+    sqlx::query("UPDATE pos_sessions SET location_id=5 WHERE business_id=1 AND id=10")
+        .execute(&pool)
+        .await?;
+    for location in [4, 5] {
+        assert_eq!(
+            send(wide.clone(), 10, Some(location), replay)
+                .await
+                .status(),
+            Status::NOT_FOUND
+        );
+    }
+    sqlx::query(
+        "INSERT INTO pos_sessions (id,owner_id,business_id,staff_id,location_id,status)
+        VALUES (14,7,1,7,NULL,'open')",
+    )
+    .execute(&pool)
+    .await?;
+    for mode in [current, replay] {
+        assert_eq!(
+            send(wide.clone(), 14, Some(4), mode).await.status(),
+            Status::NOT_FOUND
+        );
+        assert_eq!(
+            send(drawer_user(&[4], None), 14, None, mode).await.status(),
+            Status::FORBIDDEN
+        );
+        assert_eq!(
+            send(wide.clone(), 14, None, mode).await.status(),
+            Status::OK
+        );
+    }
+    assert!(service.get(2, 12).await.unwrap().is_open());
+    assert!(service.get(1, 13).await.unwrap().is_open());
     Ok(())
 }
