@@ -367,8 +367,6 @@ impl IdentityRepository {
         )
         .bind(user_id)
         .bind(business_id)
-        .bind(business_id)
-        .bind(user_id)
         .fetch_optional(&self.pool)
         .await
         .map_err(|error| error.to_string())?
@@ -622,3 +620,6 @@ fn provisioning_status(row: &MySqlRow) -> Result<ProvisioningStatus, String> {
 fn format_rfc3339(value: NaiveDateTime) -> String {
     value.format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
+
+#[cfg(test)]
+mod name_tests;
