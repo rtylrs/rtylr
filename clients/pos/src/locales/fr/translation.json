@@ -40,6 +40,7 @@
       "confirmReset": "Confirmer la réinitialisation",
       "resetSuccess": "Le code PIN de {{name}} a été réinitialisé. Un nouveau code PIN lui sera demandé à la prochaine connexion.",
       "resetError": "Impossible de réinitialiser le code PIN",
+      "sessionUnavailable": "Impossible d’ouvrir votre session. Réessayez de vous connecter.",
       "deviceNoAccess": "Le compte de cet appareil n’a pas accès à cet établissement. Demandez à un responsable de lui donner accès."
     },
     "location": {

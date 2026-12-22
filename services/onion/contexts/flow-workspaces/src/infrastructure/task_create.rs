@@ -4,7 +4,8 @@ use crate::domain::{
     hierarchy::{task_date, Node},
     statuses, Caller,
 };
-use sqlx::{types::Json, Row};
+use onion_platform::database::begin_read_committed;
+use sqlx::{types::Json, QueryBuilder, Row};
 use voxie_contracts::contracts::flow::task::v2::types::{CreateTaskRequest, TaskFieldValueInput};
 impl Store {
     pub(super) async fn grant_assignment(
@@ -39,7 +40,7 @@ impl Store {
         task: i64,
         cycle: i64,
     ) -> sqlx::Result<(String, i64)> {
-        let mut tx = self.0.begin().await?;
+        let mut tx = begin_read_committed(&self.0).await?;
         let result = Self::place_in_cycle(&mut tx, b, p, task, cycle).await?;
         tx.commit().await?;
         Ok(result)
@@ -150,32 +151,14 @@ impl Store {
     ) -> Result<i64, Error> {
         let b = c.business;
         let p = f.project_id;
-        let mut tx = self.0.begin().await?;
+        let mut tx = begin_read_committed(&self.0).await?;
         Self::lock_open_project(&mut tx, b, p).await?;
         if !Self::valid_labels(&mut tx, b, &f.labels.iter().copied().collect()).await? {
             return Err(Error::Invalid("One or more labels were not found".into()));
         }
-        let (parent, epic) = if let Some(id) = f.parent_task_id.filter(|v| *v != 0) {
-            let row=sqlx::query("SELECT project_id,task_type,parent_task_id FROM flow_tasks WHERE business_id=? AND id=? FOR UPDATE").bind(b).bind(id).fetch_optional(&mut *tx).await?.ok_or(Error::Missing)?;
-            let target = Node {
-                id,
-                project: row.try_get(0)?,
-                epic: row.try_get::<&str, _>(1)? == "epic",
-                parent: row.try_get(2)?,
-            };
-            Node {
-                id: 0,
-                project: p,
-                epic: f.task_type == "epic",
-                parent: None,
-            }
-            .place(&target, false)
-            .map_err(|e| match e {
-                statuses::Error::Invalid(v) => Error::Invalid(v.into()),
-                _ => Error::Storage,
-            })?
-        } else {
-            (None, None)
+        let (parent, epic) = match f.parent_task_id.filter(|v| *v != 0) {
+            Some(id) => Self::place_under(&mut tx, b, p, id, f.task_type == "epic").await?,
+            None => (None, None),
         };
         Self::grant_assignment(&mut tx, c, p, f.assignee_id).await?;
         let status = Self::pick_status(&mut tx, b, p, f.section_id, &f.status).await?;
@@ -190,15 +173,166 @@ impl Store {
             &f.status
         };
         let column = status.as_ref().map(|v| v.0);
-        let due = task_date(&f.due_date).map_err(|_| Error::Invalid("Invalid due_date".into()))?;
-        let start =
-            task_date(&f.start_date).map_err(|_| Error::Invalid("Invalid start_date".into()))?;
-        let id=sqlx::query("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,parent_task_id,title,description,priority,assignee_id,reporter_id,due_date,start_date,estimated_hours,labels,section_id,status_id,status,effort_minutes,completed_at,task_type,epic_id,epic_color)
-          VALUES(?,?,?,?,?,?,NULLIF(?,''),?,?,?,?,?,?,?,?,?,?,?,IF(?='done',NOW(),NULL),?,?,NULLIF(?,''))")
-          .bind(p).bind(w).bind(c.user).bind(b).bind(parent).bind(&f.title).bind(&f.description).bind(&f.priority).bind(f.assignee_id).bind(c.user).bind(due).bind(start).bind(f.estimated_hours.map(|v|format!("{v:.2}"))).bind(Json(&f.labels)).bind(column).bind(column).bind(legacy).bind(f.effort_minutes.filter(|v|*v>0)).bind(legacy).bind(&f.task_type).bind(epic).bind(&f.epic_color).execute(&mut *tx).await?.last_insert_id() as i64;
+        let place = Place {
+            workspace: w,
+            parent,
+            epic,
+            column,
+            status: legacy,
+        };
+        let id = Self::insert_rows(&mut tx, c, p, &place, std::slice::from_ref(f)).await?;
         Self::persist_values(&mut tx, b, p, &[id], writes).await?;
         tx.commit().await?;
         if let Err(e)=sqlx::query("INSERT INTO flow_task_activity(task_id,user_id,action,old_value,new_value) VALUES(?,?,'created_task','',?)").bind(id).bind(c.user).bind(&f.title).execute(&self.0).await{eprintln!("Flow task creation history failed: {e}")}
         Ok(id)
     }
+    /// Locks the parent and returns where a new task goes under it, as its parent task and epic.
+    async fn place_under(
+        tx: &mut sqlx::MySqlConnection,
+        b: i64,
+        p: i64,
+        id: i64,
+        epic: bool,
+    ) -> Result<(Option<i64>, Option<i64>), Error> {
+        let row=sqlx::query("SELECT project_id,task_type,parent_task_id FROM flow_tasks WHERE business_id=? AND id=? FOR UPDATE").bind(b).bind(id).fetch_optional(tx).await?.ok_or(Error::Missing)?;
+        let target = Node {
+            id,
+            project: row.try_get(0)?,
+            epic: row.try_get::<&str, _>(1)? == "epic",
+            parent: row.try_get(2)?,
+        };
+        Node {
+            id: 0,
+            project: p,
+            epic: epic,
+            parent: None,
+        }
+        .place(&target, false)
+        .map_err(|e| match e {
+            statuses::Error::Invalid(v) => Error::Invalid(v.into()),
+            _ => Error::Storage,
+        })
+    }
+    /// Creates subtasks of one parent, all or none, and returns their IDs in order.
+    pub async fn insert_subtasks(
+        &self,
+        c: Caller,
+        w: i64,
+        p: i64,
+        parent: i64,
+        tasks: &[CreateTaskRequest],
+        writes: Vec<(&Field, TaskFieldValueInput)>,
+    ) -> Result<Vec<i64>, Error> {
+        let b = c.business;
+        let status = tasks.first().map_or("todo", |f| f.status.as_str());
+        // Copies never choose a column, so they all start in the same one.
+        if tasks
+            .iter()
+            .any(|f| f.status != status || f.section_id.is_some() || f.task_type == "epic")
+        {
+            return Err(Error::Storage);
+        }
+        let mut tx = begin_read_committed(&self.0).await?;
+        Self::lock_open_project(&mut tx, b, p).await?;
+        let labels = tasks.iter().flat_map(|f| f.labels.iter().copied());
+        if !Self::valid_labels(&mut tx, b, &labels.collect()).await? {
+            return Err(Error::Invalid("One or more labels were not found".into()));
+        }
+        let (under, epic) = Self::place_under(&mut tx, b, p, parent, false).await?;
+        let people: std::collections::BTreeSet<_> =
+            tasks.iter().filter_map(|f| f.assignee_id).collect();
+        for user in people {
+            Self::grant_assignment(&mut tx, c, p, Some(user)).await?;
+        }
+        let column = Self::pick_status(&mut tx, b, p, None, status).await?;
+        let place = Place {
+            workspace: w,
+            parent: under,
+            epic,
+            column: column.map(|v| v.0),
+            status,
+        };
+        // MySQL takes 65,535 values in one statement.
+        for tasks in tasks.chunks(2_000) {
+            Self::insert_rows(&mut tx, c, p, &place, tasks).await?;
+        }
+        let ids: Vec<i64> = sqlx::query_scalar(
+            "SELECT id FROM flow_tasks WHERE business_id=? AND (parent_task_id=? OR epic_id=?) ORDER BY id",
+        )
+        .bind(b)
+        .bind(parent)
+        .bind(parent)
+        .fetch_all(&mut *tx)
+        .await?;
+        if ids.len() != tasks.len() {
+            return Err(Error::Storage);
+        }
+        Self::persist_values(&mut tx, b, p, &ids, writes).await?;
+        tx.commit().await?;
+        self.record_created(c, &ids).await;
+        Ok(ids)
+    }
+    /// Returns the ID of the first task.
+    async fn insert_rows(
+        tx: &mut sqlx::MySqlConnection,
+        c: Caller,
+        p: i64,
+        place: &Place<'_>,
+        tasks: &[CreateTaskRequest],
+    ) -> Result<i64, Error> {
+        let mut dates = Vec::with_capacity(tasks.len());
+        for f in tasks {
+            dates.push((
+                task_date(&f.due_date).map_err(|_| Error::Invalid("Invalid due_date".into()))?,
+                task_date(&f.start_date)
+                    .map_err(|_| Error::Invalid("Invalid start_date".into()))?,
+            ));
+        }
+        let mut q = QueryBuilder::new("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,parent_task_id,title,description,priority,assignee_id,reporter_id,due_date,start_date,estimated_hours,labels,section_id,status_id,status,effort_minutes,completed_at,task_type,epic_id,epic_color) ");
+        q.push_values(tasks.iter().zip(dates), |mut row, (f, (due, start))| {
+            row.push_bind(p)
+                .push_bind(place.workspace)
+                .push_bind(c.user)
+                .push_bind(c.business)
+                .push_bind(place.parent)
+                .push_bind(&f.title)
+                .push("NULLIF(")
+                .push_bind_unseparated(&f.description)
+                .push_unseparated(",'')")
+                .push_bind(&f.priority)
+                .push_bind(f.assignee_id)
+                .push_bind(c.user)
+                .push_bind(due)
+                .push_bind(start)
+                .push_bind(f.estimated_hours.map(|v| format!("{v:.2}")))
+                .push_bind(Json(&f.labels))
+                .push_bind(place.column)
+                .push_bind(place.column)
+                .push_bind(place.status)
+                .push_bind(f.effort_minutes.filter(|v| *v > 0))
+                .push("IF(")
+                .push_bind_unseparated(place.status)
+                .push_unseparated("='done',NOW(),NULL)")
+                .push_bind(&f.task_type)
+                .push_bind(place.epic)
+                .push("NULLIF(")
+                .push_bind_unseparated(&f.epic_color)
+                .push_unseparated(",'')");
+        });
+        Ok(q.build().execute(tx).await?.last_insert_id() as i64)
+    }
+    pub(super) async fn record_created(&self, c: Caller, ids: &[i64]) {
+        if let Err(e) = sqlx::query("INSERT INTO flow_task_activity(task_id,user_id,action,old_value,new_value) SELECT t.id,?,'created_task','',t.title FROM JSON_TABLE(?,'$[*]' COLUMNS(id BIGINT PATH '$')) j JOIN flow_tasks t ON t.id=j.id ORDER BY t.id")
+            .bind(c.user).bind(Json(ids)).execute(&self.0).await {
+            eprintln!("Flow task creation history failed: {e}")
+        }
+    }
+}
+/// Where new tasks go, and the status they start with.
+struct Place<'a> {
+    workspace: i64,
+    parent: Option<i64>,
+    epic: Option<i64>,
+    column: Option<i64>,
+    status: &'a str,
 }

@@ -33,8 +33,8 @@ async fn user(pool: &MySqlPool, name: &str) -> i64 {
     .await
 }
 
-/// Saving access locks index gaps next to the newest rows, so tests that run
-/// together would deadlock.
+/// Fixtures and some access changes lock index gaps next to the newest rows, so tests
+/// that run together could deadlock.
 static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 struct Team {
@@ -762,4 +762,93 @@ async fn a_bulk_invite_saves_the_same_as_inviting_one_by_one() {
         results[0].message
     );
     assert_eq!(count(format!("_{business}@example.test")).await, 6);
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+async fn access_saved_at_the_same_moment_does_not_deadlock() {
+    let _guard = ONE_AT_A_TIME.lock().await;
+    const NAMES: [&str; 8] = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    let team = team(&NAMES.map(|name| (name, "member", "active"))).await;
+    let till = team.role("pos", "till", None, &[]).await;
+    let team = std::sync::Arc::new(team);
+    let mut saves = tokio::task::JoinSet::new();
+    for round in 0..5 {
+        for name in NAMES {
+            let team = team.clone();
+            saves.spawn(async move {
+                let access = [grant("pos", &[till], &[])];
+                let group = team
+                    .repo
+                    .create_group(
+                        team.owner,
+                        team.business,
+                        &format!("{name}{round}"),
+                        "",
+                        "",
+                        &["pos".to_string()],
+                        &access,
+                    )
+                    .await?;
+                team.save(name, &["pos"], &access, &[group]).await
+            });
+        }
+        while let Some(saved) = saves.join_next().await {
+            assert_eq!(saved.unwrap(), Ok(()), "round {round}");
+        }
+    }
+    let active: (i64, i64) = sqlx::query_as(
+        "SELECT CAST(SUM(user_id IS NOT NULL) AS SIGNED), CAST(SUM(group_id IS NOT NULL) AS SIGNED) \
+         FROM authorization_license_assignments WHERE business_id = ? AND status = 'active'",
+    )
+    .bind(team.business)
+    .fetch_one(&team.pool)
+    .await
+    .unwrap();
+    assert_eq!(active, (8, 40));
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+async fn people_invited_at_the_same_moment_all_get_their_hr_records() {
+    let _guard = ONE_AT_A_TIME.lock().await;
+    let team = team(&[]).await;
+    insert(
+        &team.pool,
+        &format!(
+            "INSERT INTO hr_roles (owner_id, business_id, name, permissions, is_system) \
+             VALUES ({0}, {0}, 'Employee', '{{}}', TRUE)",
+            team.business
+        ),
+    )
+    .await;
+    let business = team.business;
+    for _ in 0..6 {
+        let mut saves = tokio::task::JoinSet::new();
+        for _ in 0..8 {
+            let person = user(&team.pool, "invited").await;
+            // Twice, as two requests for one person must not add two records.
+            for _ in 0..2 {
+                let repo = TeamRepository::new(team.pool.clone());
+                saves.spawn(async move {
+                    repo.ensure_employee_for_user(business, person, "", "", "i@example.test")
+                        .await?;
+                    repo.ensure_staff_for_user(business, person, "member").await
+                });
+            }
+        }
+        while let Some(saved) = saves.join_next().await {
+            assert_eq!(saved.unwrap(), Ok(()));
+        }
+    }
+    let stored: (i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT COUNT(DISTINCT e.id), COUNT(DISTINCT e.user_id), COUNT(r.id), \
+                (SELECT COUNT(*) FROM hr_staff s WHERE s.business_id = e.business_id) FROM hr_employees e \
+         LEFT JOIN hr_employee_roles r ON r.employee_id = e.id WHERE e.business_id = ? GROUP BY e.business_id",
+    )
+    .bind(business)
+    .fetch_one(&team.pool)
+    .await
+    .unwrap();
+    assert_eq!(stored, (48, 48, 48, 48));
 }

@@ -4,6 +4,7 @@ use crate::domain::{
     hierarchy::task_date,
     Caller,
 };
+use onion_platform::database::begin_read_committed;
 use sqlx::{types::Json, MySqlConnection, QueryBuilder};
 use std::collections::{HashMap, HashSet};
 use voxie_contracts::contracts::flow::task::v2::types::{CreateTaskRequest, TaskFieldValueInput};
@@ -33,7 +34,7 @@ impl Store {
         writes: Vec<(&Field, TaskFieldValueInput)>,
     ) -> Result<Imported, Error> {
         let b = c.business;
-        let mut tx = self.0.begin().await?;
+        let mut tx = begin_read_committed(&self.0).await?;
         Self::lock_open_project(&mut tx, b, p).await?;
         let plain = Self::pick_status(&mut tx, b, p, None, "todo").await?;
         let mut statuses = HashMap::new();
@@ -75,10 +76,7 @@ impl Store {
         if ids.is_empty() {
             return Ok(done);
         }
-        if let Err(e) = sqlx::query("INSERT INTO flow_task_activity(task_id,user_id,action,old_value,new_value) SELECT t.id,?,'created_task','',t.title FROM JSON_TABLE(?,'$[*]' COLUMNS(id BIGINT PATH '$')) j JOIN flow_tasks t ON t.id=j.id ORDER BY t.id")
-            .bind(c.user).bind(Json(&ids)).execute(&self.0).await {
-            eprintln!("Flow task creation history failed: {e}")
-        }
+        self.record_created(c, &ids).await;
         Ok(done)
     }
 }

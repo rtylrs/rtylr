@@ -59,6 +59,24 @@ async fn members(
 }
 
 impl SqlxInbox {
+    /// Resolves notifications by id and returns who they belong to. Updating them through the
+    /// filter that found them would lock rows in an order that differs between requests.
+    async fn resolve_found(&self, open: Vec<(i64, i64)>) -> sqlx::Result<Vec<i64>> {
+        if open.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut query = sqlx::QueryBuilder::<sqlx::MySql>::new("UPDATE hub_notifications SET resolved_at=CURRENT_TIMESTAMP,is_read=TRUE WHERE needs_action=TRUE AND resolved_at IS NULL AND id IN (");
+        let mut ids = query.separated(",");
+        for (id, _) in &open {
+            ids.push_bind(id);
+        }
+        query.push(")");
+        query.build().execute(&self.0).await?;
+        let mut users: Vec<i64> = open.into_iter().map(|(_, user)| user).collect();
+        users.sort_unstable();
+        users.dedup();
+        Ok(users)
+    }
     async fn delivery_settings(
         &self,
         business: i64,
@@ -245,17 +263,9 @@ impl From<sqlx::Error> for InboxError {
 #[async_trait::async_trait]
 impl InboxStore for SqlxInbox {
     async fn resolve(&self, res: &crate::domain::Resolution<'_>) -> sqlx::Result<Vec<i64>> {
-        let mut tx = self.0.begin().await?;
-        let mut users=sqlx::query_scalar::<_,i64>("SELECT user_id FROM hub_notifications WHERE business_id=? AND app=? AND subject_type=? AND subject_id=? AND needs_action=TRUE AND resolved_at IS NULL AND (? IS NULL OR user_id=?) AND (? IS NULL OR event_type=?) FOR UPDATE")
-            .bind(res.business).bind(res.app).bind(res.subject_type).bind(res.id).bind(res.user).bind(res.user).bind(res.event).bind(res.event).fetch_all(&mut *tx).await?;
-        if !users.is_empty() {
-            sqlx::query("UPDATE hub_notifications SET resolved_at=CURRENT_TIMESTAMP,is_read=TRUE WHERE business_id=? AND app=? AND subject_type=? AND subject_id=? AND needs_action=TRUE AND resolved_at IS NULL AND (? IS NULL OR user_id=?) AND (? IS NULL OR event_type=?)")
-                .bind(res.business).bind(res.app).bind(res.subject_type).bind(res.id).bind(res.user).bind(res.user).bind(res.event).bind(res.event).execute(&mut *tx).await?;
-        }
-        tx.commit().await?;
-        users.sort_unstable();
-        users.dedup();
-        Ok(users)
+        let open = sqlx::query_as::<_, (i64, i64)>("SELECT id,user_id FROM hub_notifications WHERE business_id=? AND app=? AND subject_type=? AND subject_id=? AND needs_action=TRUE AND resolved_at IS NULL AND (? IS NULL OR user_id=?) AND (? IS NULL OR event_type=?)")
+            .bind(res.business).bind(res.app).bind(res.subject_type).bind(res.id).bind(res.user).bind(res.user).bind(res.event).bind(res.event).fetch_all(&self.0).await?;
+        self.resolve_found(open).await
     }
     async fn resolve_many(&self, res: &crate::domain::Resolutions<'_>) -> sqlx::Result<Vec<i64>> {
         let mut query = sqlx::QueryBuilder::<sqlx::MySql>::new(
@@ -287,20 +297,7 @@ impl InboxStore for SqlxInbox {
             })
             .map(|(id, _, user, _)| (id, user))
             .collect();
-        if open.is_empty() {
-            return Ok(Vec::new());
-        }
-        let mut query = sqlx::QueryBuilder::<sqlx::MySql>::new("UPDATE hub_notifications SET resolved_at=CURRENT_TIMESTAMP,is_read=TRUE WHERE needs_action=TRUE AND resolved_at IS NULL AND id IN (");
-        let mut ids = query.separated(",");
-        for (id, _) in &open {
-            ids.push_bind(id);
-        }
-        query.push(")");
-        query.build().execute(&self.0).await?;
-        let mut users: Vec<i64> = open.into_iter().map(|(_, user)| user).collect();
-        users.sort_unstable();
-        users.dedup();
-        Ok(users)
+        self.resolve_found(open).await
     }
     async fn routes(
         &self,

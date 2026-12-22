@@ -75,3 +75,40 @@ impl Database {
         )
     }
 }
+
+/// Starts a transaction that locks the rows it touches but not the gaps between them.
+///
+/// MySQL's default level also locks gaps, so two requests adding unrelated rows side by side can
+/// deadlock. Here each statement sees everything committed before it, so lock the row the others
+/// depend on (the order, the project) before reading them. A check that nothing exists yet needs
+/// such a lock or a unique key.
+pub async fn begin_read_committed(
+    pool: &MySqlPool,
+) -> sqlx::Result<sqlx::Transaction<'static, sqlx::MySql>> {
+    pool.begin_with("SET TRANSACTION ISOLATION LEVEL READ COMMITTED; START TRANSACTION")
+        .await
+}
+
+#[cfg(test)]
+mod tests {
+    #[tokio::test]
+    #[ignore = "requires ONION_TEST_DATABASE_URL"]
+    async fn read_committed_applies_to_one_transaction() {
+        let pool = sqlx::mysql::MySqlPoolOptions::new()
+            .max_connections(1)
+            .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+            .await
+            .unwrap();
+        // The performance schema reports the level each open transaction really has.
+        let level = "SELECT isolation_level FROM performance_schema.events_transactions_current t \
+             JOIN performance_schema.threads h USING (thread_id) \
+             WHERE h.processlist_id = CONNECTION_ID() AND t.state = 'ACTIVE'";
+        let mut tx = super::begin_read_committed(&pool).await.unwrap();
+        let used: String = sqlx::query_scalar(level).fetch_one(&mut *tx).await.unwrap();
+        assert_eq!(used, "READ COMMITTED");
+        tx.rollback().await.unwrap();
+        let mut tx = pool.begin().await.unwrap();
+        let used: String = sqlx::query_scalar(level).fetch_one(&mut *tx).await.unwrap();
+        assert_eq!(used, "REPEATABLE READ");
+    }
+}

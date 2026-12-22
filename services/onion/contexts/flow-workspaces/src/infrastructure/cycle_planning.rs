@@ -7,6 +7,7 @@ use crate::domain::{
     Caller,
 };
 use chrono::{NaiveDate, Utc};
+use onion_platform::database::begin_read_committed;
 use sqlx::{MySqlConnection, QueryBuilder, Row};
 use std::collections::{BTreeMap, HashMap};
 use voxie_contracts::contracts::flow::cycle::v2::types as v2;
@@ -212,8 +213,10 @@ async fn place_task(
     before: i64,
     after: i64,
 ) -> Result<i64, Error> {
-    sqlx::query(
-        "DELETE ct FROM flow_cycle_tasks ct
+    // The project is locked, so these stay the task's cycles. Deleting through a join could also
+    // lock the tasks of other cycles.
+    let others: Vec<i64> = sqlx::query_scalar(
+        "SELECT ct.cycle_id FROM flow_cycle_tasks ct
   JOIN flow_cycles cy ON cy.id = ct.cycle_id
  WHERE ct.task_id = ? AND cy.business_id = ? AND ct.cycle_id <> ?
    AND COALESCE(cy.status,'upcoming') <> 'completed'",
@@ -221,8 +224,15 @@ async fn place_task(
     .bind(task)
     .bind(business)
     .bind(cycle)
-    .execute(&mut *tx)
+    .fetch_all(&mut *tx)
     .await?;
+    for other in others {
+        sqlx::query("DELETE FROM flow_cycle_tasks WHERE cycle_id = ? AND task_id = ?")
+            .bind(other)
+            .bind(task)
+            .execute(&mut *tx)
+            .await?;
+    }
     let list = ranked_list(tx, business, project, cycle, task).await?;
     let placement = place_rank(&list, task, before, after, cycle == 0)?;
     write_renumber(tx, project, cycle, task, placement.renumber.as_ref()).await?;
@@ -297,7 +307,7 @@ impl Store {
         Ok(())
     }
     pub async fn delete_cycle(&self, c: Caller, id: i64) -> Result<(), Error> {
-        let mut tx = self.0.begin().await?;
+        let mut tx = begin_read_committed(&self.0).await?;
         lock_cycle(&mut tx, c.business, id).await?;
         for (sql, business) in [
             ("DELETE FROM flow_cycle_tasks WHERE cycle_id = ?", false),
@@ -322,7 +332,7 @@ impl Store {
         length_days: i64,
         goal: Option<String>,
     ) -> Result<v2::Cycle, Error> {
-        let mut tx = self.0.begin().await?;
+        let mut tx = begin_read_committed(&self.0).await?;
         let cycle = lock_cycle(&mut tx, c.business, id).await?;
         if cycle.status != "upcoming" {
             return Err(Error::NotUpcoming);
@@ -376,7 +386,7 @@ impl Store {
         id: i64,
         decisions: Vec<Decision>,
     ) -> Result<v2::Cycle, Error> {
-        let mut tx = self.0.begin().await?;
+        let mut tx = begin_read_committed(&self.0).await?;
         let cycle = lock_cycle(&mut tx, c.business, id).await?;
         if cycle.status == "completed" {
             return Err(Error::Completed);
@@ -550,7 +560,7 @@ impl Store {
         before: i64,
         after: i64,
     ) -> Result<(i64, i64), Error> {
-        let mut tx = self.0.begin().await?;
+        let mut tx = begin_read_committed(&self.0).await?;
         let project: Option<i64> = sqlx::query_scalar(
             "SELECT project_id FROM flow_tasks WHERE id = ? AND business_id = ?",
         )
