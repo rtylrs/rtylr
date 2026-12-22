@@ -110,28 +110,26 @@ const OfflineQueueScreen: React.FC = () => {
 
   return (
     <ScreenLayout
-      title={t('offlineQueue.title')}
+      title={<span className="block whitespace-normal">{t('offlineQueue.title')}</span>}
       subtitle={online ? t('offlineQueue.online') : t('shared.offlineBadge.offline')}
-      actions={
-        <div className="flex gap-2">
+    >
+      <div className="p-5 max-w-4xl space-y-4">
+        <div className="flex flex-wrap justify-end gap-2">
           <button
             onClick={doFlush}
             disabled={!online || !canSyncAll || flushing}
-            className="h-10 px-4 rounded-lg bg-pos-text text-pos-bg font-semibold text-sm disabled:opacity-50"
+            className="min-h-11 min-w-11 px-4 rounded-lg bg-pos-text text-pos-bg font-semibold text-sm disabled:opacity-50"
           >
             {t('offlineQueue.syncAll')}
           </button>
           <button
             onClick={() => setConfirmingClear(true)}
-            disabled={totalQueued === 0}
-            className="h-10 px-4 rounded-lg bg-destructive text-white font-semibold text-sm disabled:opacity-50"
+            disabled={queue.length === 0 && cashMovementQueue.length === 0}
+            className="min-h-11 min-w-11 px-4 rounded-lg bg-destructive text-white font-semibold text-sm disabled:opacity-50"
           >
             {t('offlineQueue.clear')}
           </button>
         </div>
-      }
-    >
-      <div className="p-5 max-w-4xl space-y-4">
         <FailedCashEntries entries={failedEntries} />
         {totalQueued === 0 ? (
           <EmptyState
@@ -194,9 +192,6 @@ const OfflineQueueScreen: React.FC = () => {
                       })}
                     </div>
                     <NotStoredMark id={q.id} />
-                    {q.lastError && (
-                      <div className="text-xs text-destructive mt-1">{q.lastError}</div>
-                    )}
                     {waiting > 0 && (
                       <p className="text-xs text-pos-text mt-1">
                         {t('offlineQueue.closeWaits', { count: waiting })}
@@ -209,15 +204,10 @@ const OfflineQueueScreen: React.FC = () => {
                     )}
                   </div>
                   <div className="flex items-center gap-3">
-                    <div className="text-sm font-bold text-pos-text">
-                      {t('offlineQueue.variance', {
-                        amount: formatCurrency(Number(q.payload.variance ?? 0)),
-                      })}
-                    </div>
                     <button
                       onClick={() => void retryClose(q.id)}
                       disabled={!online}
-                      className="h-10 px-3 rounded-lg bg-white/10 text-pos-text text-xs font-semibold disabled:opacity-50"
+                      className="min-h-11 min-w-11 px-3 rounded-lg bg-white/10 text-pos-text text-xs font-semibold disabled:opacity-50"
                     >
                       {t('offlineQueue.retry')}
                     </button>
@@ -314,9 +304,6 @@ const OfflineQueueScreen: React.FC = () => {
               <bdi className="shrink-0 font-semibold">{amountText(q.payload)}</bdi>
             </li>
           ))}
-          {sessionCloseQueue.length > 0 && (
-            <li>{t('offlineQueue.clearCloses', { count: sessionCloseQueue.length })}</li>
-          )}
         </ul>
       </ConfirmModal>
     </ScreenLayout>
