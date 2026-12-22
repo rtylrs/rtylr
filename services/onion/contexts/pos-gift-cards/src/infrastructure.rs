@@ -38,7 +38,7 @@ impl SqlxGiftCardRepository {
 const GIFT_CARD_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), customer_id, code, CAST(initial_amount AS CHAR), \
     CAST(current_balance AS CHAR), customer_name, customer_email, CAST(is_active AS SIGNED), \
-    expires_at, created_at, updated_at";
+    CAST(expires_at AS DATETIME), CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 fn format_decimal(cents: i64) -> String {
     onion_platform::money::format_cents(cents)
@@ -529,4 +529,30 @@ impl onion_platform::eventbus::EventSubscriber for GiftCardLinkSubscriber {
             .link_customer_to_gift_card(event.business_id, linked.source_id, linked.customer_id)
             .await
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn gift_card_checkout_reads_expiry_and_nullable_timestamps() -> sqlx::Result<()> {
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let mut tx = pool.begin().await?;
+    let id = sqlx::query(
+        "INSERT INTO pos_gift_cards (owner_id,business_id,code,expires_at,updated_at)
+         VALUES (71,71,UUID(),'2030-03-04 00:00:00',NULL)",
+    )
+    .execute(&mut *tx)
+    .await?
+    .last_insert_id();
+    let row = sqlx::query(&format!(
+        "SELECT {GIFT_CARD_COLUMNS} FROM pos_gift_cards WHERE business_id=71 AND id=? FOR UPDATE"
+    ))
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
+    let card = gift_card_from_row(&row).unwrap();
+    assert_eq!(card.expires_at, parse_expires_at("2030-03-04"));
+    assert!(card.created_at.is_some());
+    assert!(card.updated_at.is_none());
+    tx.rollback().await
 }
