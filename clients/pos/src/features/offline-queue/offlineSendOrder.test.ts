@@ -52,7 +52,7 @@ function queueEntry(id: string | null, payload: Partial<CashMovementPayload> = {
       session_id: TEST_SESSION_ID,
       employee_id: 7,
       amount: 50,
-      ...(id ? { client_entry_id: id } : {}),
+      ...(id ? { client_entry_id: `queued-${id}` } : {}),
       ...payload,
     },
   });
@@ -123,7 +123,7 @@ describe.each([
     await send();
 
     const onPinSignIn = send === startAutoSync ? ['photos'] : [];
-    expect(server.log).toEqual([...onPinSignIn, 'order', 'charge', 'entry:entry-1', 'photos', 'close:10']);
+    expect(server.log).toEqual([...onPinSignIn, 'order', 'charge', 'entry:queued-entry-1', 'photos', 'close:10']);
     expect(server.entries).toHaveLength(1);
     expect(server.open).toBe(false);
     expect(cash.getState().queue).toEqual([]);
@@ -137,7 +137,7 @@ describe.each([
 
     await send();
 
-    expect(sent('entry')).toEqual(['entry:older', 'entry:newer']);
+    expect(sent('entry')).toEqual(['entry:queued-older', 'entry:queued-newer']);
   });
 
   it('lets a close count a currency that only a waiting entry brought in', async () => {
@@ -160,7 +160,7 @@ describe.each([
 
     await send();
 
-    expect(sent('entry')).toEqual(['entry:ours']);
+    expect(sent('entry')).toEqual(['entry:queued-ours']);
     expect(cash.getState().queue).toMatchObject([{ businessId: '202', status: 'pending' }]);
   });
 });
@@ -234,13 +234,13 @@ describe('trying again', () => {
     expect(cash.getState().queue).toMatchObject([{ status: 'failed', lastError: 'Not allowed at this location' }]);
   });
 
-  it('never sends an entry without an id twice, because the server would record it twice', async () => {
+  it('holds an entry without an id even when the first response was lost', async () => {
     const cashPickup = vi.fn().mockRejectedValue(droppedConnection());
     Object.assign(fakeTillClient(), { cashPickup });
     queueEntry(null, { amount: 5 });
     await startAutoSync();
     await pass(10 * MINUTE);
-    expect(cashPickup).toHaveBeenCalledTimes(1);
+    expect(cashPickup).not.toHaveBeenCalled();
     expect(cash.getState().queue).toMatchObject([{ status: 'failed' }]);
   });
 
@@ -358,7 +358,7 @@ describe('a close waits for its session', () => {
       await result.current.retrySessionClose(close.id);
     });
 
-    expect(sent('entry').concat(sent('close'))).toEqual(['entry:entry-1', 'close:10']);
+    expect(sent('entry').concat(sent('close'))).toEqual(['entry:queued-entry-1', 'close:10']);
     expect(server.entries).toHaveLength(1);
     expect(server.closes).toHaveLength(1);
   });
@@ -872,7 +872,7 @@ describe('how long an entry is tried', () => {
     queueEntry(null, { amount: 5 });
     await startAutoSync();
     await pass(20 * MINUTE);
-    expect(cash.getState().queue).toMatchObject([{ status: 'pending' }]);
+    expect(cash.getState().queue).toMatchObject([{ status: 'failed', retries: 0 }]);
   });
 });
 

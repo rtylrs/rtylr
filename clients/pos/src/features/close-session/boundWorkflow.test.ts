@@ -5,6 +5,7 @@ import { useSessionCloseQueueStore as store } from '../../shared/stores/sessionC
 import { clearTestBusinessToken } from '../../test/tokenHelper';
 import { closeSessionWithFallback, CloseIdentityError } from './closeSessionWorkflow';
 import { signInForClose } from './closeTestIdentity';
+import { sendOneClose } from '../offline-queue/sendQueues';
 import { retrySessionClose, syncPendingSessionCloses } from './sessionCloseQueueSync';
 
 const payload = {
@@ -292,10 +293,64 @@ it('keeps unrelated staged entries and preserves ordinary cash handling', async 
   stageCash(43);
   stageCash(42, '202');
   cash.getState().enqueue({
-    action: 'paid_out', payload: { branch_id: 4, session_id: 42, employee_id: 8, amount: 4 },
+    action: 'paid_out', payload: { branch_id: 4, session_id: 42, employee_id: 8, amount: 4, client_entry_id: 'ordinary-cash' },
   });
   fetch.mockResolvedValueOnce(current()).mockResolvedValueOnce(ack(false));
   await expect(submit()).resolves.toEqual({ status: 'online' });
   expectBound('verified_current');
   expect(cash.getState().latest()).toHaveLength(3);
+});
+
+it.each(['direct', 'manual', 'automatic', 'retry', 'anyway'])('blocks a first close with unresolved legacy cash (%s)', async mode => {
+  const legacy = cash.getState().enqueue({
+    action: 'paid_out',
+    payload: { branch_id: 4, session_id: 42, employee_id: 8, amount: 4 },
+  });
+  cash.getState().markFailed(legacy.id, 'Failed to fetch');
+  fetch.mockResolvedValueOnce(current()).mockResolvedValueOnce(ack(false));
+  if (mode === 'direct') {
+    await expect(submit()).rejects.toBeInstanceOf(CloseIdentityError);
+    expect(store.getState().latest()).toEqual([]);
+  } else {
+    const entry = enqueue();
+    if (mode === 'manual') expect(await retrySessionClose(entry.id)).toBe(false);
+    else if (mode === 'automatic') expect((await syncPendingSessionCloses()).synced).toBe(0);
+    else expect(await sendOneClose(entry.id, mode === 'anyway')).toEqual({ sent: false, left: 0 });
+    expect(store.getState().latest()).toMatchObject([{ id: entry.id, payload }]);
+  }
+  expect(fetch.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
+  expect(cash.getState().latest()).toMatchObject([{ id: legacy.id, status: 'failed', retries: 0 }]);
+});
+
+it.each([() => current('43'), () => Response.json({ has_open_session: false })])(
+  'allows only a closed snapshot replay after positive drawer discovery with a legacy hold %#',
+  async response => {
+    const legacy = cash.getState().enqueue({
+      action: 'paid_out',
+      payload: { branch_id: 4, session_id: 42, employee_id: 8, amount: 4 },
+    });
+    const entry = enqueue();
+    fetch.mockResolvedValueOnce(response()).mockResolvedValueOnce(ack());
+    expect(await sendOneClose(entry.id, true)).toEqual({ sent: true });
+    expectBound('closed_only');
+    expect(cash.getState().latest()).toEqual([legacy]);
+  }
+);
+
+it.each([
+  () => Response.json({}),
+  () => new Response(null, { status: 403 }),
+  () => current('42', '5'),
+  () => { throw new TypeError('Failed to fetch'); },
+])('keeps held cash when current drawer discovery is inconclusive %#', async response => {
+  const legacy = cash.getState().enqueue({
+    action: 'paid_out',
+    payload: { branch_id: 4, session_id: 42, employee_id: 8, amount: 4 },
+  });
+  const entry = enqueue();
+  fetch.mockImplementationOnce(async () => response()).mockResolvedValueOnce(ack());
+  expect(await retrySessionClose(entry.id)).toBe(false);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(store.getState().latest()).toMatchObject([{ id: entry.id, payload }]);
+  expect(cash.getState().latest()).toEqual([legacy]);
 });

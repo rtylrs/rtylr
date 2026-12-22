@@ -1,7 +1,8 @@
-import type {
-  CashMovementPayload,
-  QueuedCashMovement,
-  QueuedCashMovementAction,
+import {
+  canSendTwice,
+  type CashMovementPayload,
+  type QueuedCashMovement,
+  type QueuedCashMovementAction,
 } from '../../shared/stores/cashMovementQueueStore';
 import { getOneKitErrorMessage } from '@voxire/api';
 import { isRetryableTransportError, isSignedOutError } from '../../shared/utils/errorClassify';
@@ -50,14 +51,12 @@ export async function syncQueuedCashMovements({
 
   for (const entry of entries) {
     const current = readEntry ? readEntry(entry.id) : entry;
-    if (!current || current.status === 'syncing') continue;
+    if (current !== entry || current.status === 'syncing' || !canSendTwice(current)) continue;
 
     if ((gate && !(await gate.isOpen())) || !hasTurn()) break;
 
-    if (beforeRetry) {
-      const unchanged = () => !readEntry || JSON.stringify(readEntry(current.id)) === JSON.stringify(current);
-      if (!unchanged() || !beforeRetry(current) || !unchanged() || !hasTurn()) continue;
-    }
+    const unchanged = () => !readEntry || readEntry(current.id) === current;
+    if (!unchanged() || (beforeRetry && (!beforeRetry(current) || !unchanged() || !hasTurn()))) continue;
     result.attempted += 1;
     retry(current.id);
 

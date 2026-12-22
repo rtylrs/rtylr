@@ -147,3 +147,64 @@ pub fn draft(
         ..Default::default()
     })
 }
+
+pub(super) struct LegacyTill {
+    pub branch: i64,
+    pub session: i64,
+    pub terminal: i64,
+}
+
+impl LegacyTill {
+    pub fn parse(branch: Option<i64>, session: Option<i64>, terminal: Option<i64>) -> Option<Self> {
+        Some(Self {
+            branch: branch.filter(|id| *id > 0)?,
+            session: session.filter(|id| *id > 0)?,
+            terminal: terminal.filter(|id| *id > 0)?,
+        })
+    }
+}
+
+pub(super) struct LegacyLink {
+    pub queue: String,
+    pub till: LegacyTill,
+    pub movement: i64,
+    pub kind: String,
+    pub amount: CurrencyAmount,
+    pub currency: String,
+    pub reason: String,
+    pub evidence: String,
+}
+
+impl LegacyLink {
+    pub fn parse(r: super::LinkLegacyCashMovementRequest) -> Option<Self> {
+        let suffix = r.queue_id.strip_prefix("cm_")?;
+        let amount = CurrencyAmount::parse(&r.amount).ok()?;
+        if suffix.is_empty()
+            || r.queue_id.len() > 64
+            || !suffix
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            || !matches!(r.r#type.as_str(), "drop" | "cash_out" | "cash_in")
+            || r.amount.len() > 24
+            || amount.0 <= 0
+            || r.currency.len() != 3
+            || !r.currency.bytes().all(|b| b.is_ascii_uppercase())
+            || r.reason.trim().is_empty()
+            || r.reason.chars().count() > 2000
+            || r.evidence.trim().is_empty()
+            || r.evidence.chars().count() > 255
+        {
+            return None;
+        }
+        Some(Self {
+            queue: r.queue_id,
+            till: LegacyTill::parse(r.branch_id, r.session_id, r.terminal_id)?,
+            movement: r.movement_id.filter(|id| *id > 0)?,
+            kind: r.r#type,
+            amount,
+            currency: r.currency,
+            reason: r.reason,
+            evidence: r.evidence,
+        })
+    }
+}

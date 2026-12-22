@@ -270,3 +270,16 @@ describe('closing with entries that were not sent', () => {
     });
   });
 });
+
+it('keeps unkeyed cash private and explains the hold instead of offering Close anyway', async () => {
+  const legacy = queueExpense(null);
+  render(<CloseSessionScreen />);
+  await expected();
+  expect(screen.getByText(/A manager must review/)).toBeTruthy();
+  expect(screen.queryByText('Cash entries to review')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Close Session' })).toHaveProperty('disabled', true);
+  expect(screen.queryByRole('button', { name: 'Close anyway' })).toBeNull();
+  expect(cash.getState().latest()).toMatchObject([{ id: legacy.id }]);
+  expect(server.entries).toHaveLength(0);
+  expect(server.closes).toHaveLength(0);
+});

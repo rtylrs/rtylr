@@ -44,6 +44,9 @@ interface Turn {
 
 let held: Turn | null = null;
 
+/** A lease alone cannot prove that another tab did not submit concurrently. */
+export const hasBrowserTurn = (): boolean => held !== null;
+
 // Existing drains can still recover when lease storage is full. New writes cannot.
 export const ownsSendTurn = () => held !== null || (keepsTurn === holdsLease && holdsLease());
 

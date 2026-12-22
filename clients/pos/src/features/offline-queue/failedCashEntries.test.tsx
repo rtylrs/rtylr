@@ -81,7 +81,7 @@ afterEach(() => {
 
 describe('cash entries that failed before', () => {
   it('shows the amount, date, type and cashier after positive drawer verification', async () => {
-    queue({ client_entry_id: 'entry-1', currency: 'LBP', amount: 895000, occurred_at: '2026-12-10T08:15:00.000Z' }, true);
+    queue({ client_entry_id: 'entry-01', currency: 'LBP', amount: 895000, occurred_at: '2026-12-10T08:15:00.000Z' }, true);
     render(<OfflineQueueScreen />);
     await screen.findByText('Cash entries to review');
     const shown = within(notice());
@@ -94,7 +94,7 @@ describe('cash entries that failed before', () => {
   });
 
   it('hides an older entry from a different cashier on the same account', () => {
-    const entry = queue({ client_entry_id: 'entry-1' }, true);
+    const entry = queue({ client_entry_id: 'entry-01' }, true);
     cash.setState((s) => ({ queue: s.queue.map((q) => (q.id === entry.id ? { ...q, cashierName: undefined } : q)) }));
     signIn('8', 'Fadi');
     render(<OfflineQueueScreen />);
@@ -103,8 +103,8 @@ describe('cash entries that failed before', () => {
   });
 
   it('sends one only when its Send button is pressed', async () => {
-    queue({ client_entry_id: 'entry-1' }, true);
-    queue({ client_entry_id: 'entry-2' }, true);
+    queue({ client_entry_id: 'entry-01' }, true);
+    queue({ client_entry_id: 'entry-02' }, true);
     render(<OfflineQueueScreen />);
     expect(server.entries).toHaveLength(0);
 
@@ -112,27 +112,27 @@ describe('cash entries that failed before', () => {
     fireEvent.click(within(notice()).getAllByRole('button', { name: 'Send' })[0]);
 
     await waitFor(() => expect(cash.getState().queue).toHaveLength(1));
-    expect(server.entries.map((entry) => entry.clientEntryId)).toEqual(['entry-1']);
+    expect(server.entries.map((entry) => entry.clientEntryId)).toEqual(['entry-01']);
     expect(toastMock.success).toHaveBeenCalledWith('Entry synced');
   });
 
   it('gives an entry without an id no Send button and says what to do instead', async () => {
     queue({}, true);
     render(<OfflineQueueScreen />);
-    await screen.findByText('Cash entries to review');
-    expect(within(notice()).queryByRole('button')).toBeNull();
-    expect(within(notice()).getByText(/Ask a manager to record it in Finance/)).toBeTruthy();
+    expect(await screen.findByText(/A manager must review/)).toBeTruthy();
+    expect(screen.queryByText('Cash entries to review')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
   it('turns Sync All off when only entries with their own button are left', () => {
-    queue({ client_entry_id: 'entry-1' }, true);
+    queue({ client_entry_id: 'entry-01' }, true);
     render(<OfflineQueueScreen />);
     expect(screen.getByRole('button', { name: 'Sync All' })).toHaveProperty('disabled', true);
   });
 
   it('is written in Arabic and French too', async () => {
-    queue({}, true);
+    queue({ client_entry_id: 'failed-entry' }, true);
     const waiting = queue({ client_entry_id: 'pending-cash' }, false);
     cash.getState().markWaiting(waiting.id, 'Failed to fetch', { failedAttempts: 1 });
     await switchLanguage('ar');
@@ -150,9 +150,9 @@ describe('cash entries that failed before', () => {
 });
 
 describe('the queue screen', () => {
-  it('says what Clear would lose, and deletes it only once confirmed', async () => {
-    queue({ client_entry_id: 'entry-1', amount: 12.5 }, false);
-    queue({ client_entry_id: 'entry-2', amount: 50 }, true);
+  it('discards orders after confirmation and protects pending and failed cash', async () => {
+    queue({ client_entry_id: 'entry-01', amount: 12.5 }, false);
+    queue({ client_entry_id: 'entry-02', amount: 50 }, true);
     useOfflineQueueStore.getState().enqueue({
       sessionId: '10',
       locationId: '4',
@@ -172,7 +172,10 @@ describe('the queue screen', () => {
     expect(cash.getState().queue).toHaveLength(2);
 
     fireEvent.click(dialog.getByRole('button', { name: 'Discard' }));
-    expect(cash.getState().queue).toHaveLength(2);
+    expect(cash.getState().queue).toMatchObject([
+      { status: 'pending', retries: 0, payload: { client_entry_id: 'entry-01' } },
+      { status: 'failed', payload: { client_entry_id: 'entry-02' } },
+    ]);
     expect(useOfflineQueueStore.getState().queue).toHaveLength(0);
     expect(useSessionCloseQueueStore.getState().queue).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Clear sales' }).hasAttribute('disabled')).toBe(true);
@@ -191,7 +194,7 @@ describe('the queue screen', () => {
     server.before = (call) => {
       if (call === 'entry') throw apiError(500, 'Internal error');
     };
-    queue({ client_entry_id: 'entry-1' }, false);
+    queue({ client_entry_id: 'entry-01' }, false);
     useSessionCloseQueueStore.getState().enqueue({ sessionId: 10, closingFloat: 1, expected: 1, variance: 0 });
     render(<OfflineQueueScreen />);
 
@@ -233,7 +236,7 @@ describe('the queue screen', () => {
     server.before = (call) => {
       if (call === 'entry') throw droppedConnection();
     };
-    queue({ client_entry_id: 'entry-1' }, false);
+    queue({ client_entry_id: 'entry-01' }, false);
     render(<OfflineQueueScreen />);
     await screen.findByText('Cash movement · paid out');
     fireEvent.click(screen.getByRole('button', { name: 'Sync All' }));
@@ -338,4 +341,22 @@ it('does not discard an unseen order or any reviewed cash after another tab adds
   fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
   expect(useOfflineQueueStore.getState().latest().map(row => row.id).sort()).toEqual([order.id, newer.id].sort());
   expect(cash.getState().latest()).toHaveLength(1);
+});
+
+it('syncs an eligible sale while a different drawer has a held cash entry', async () => {
+  const legacy = queue({ session_id: 11, amount: 941, reason: 'Private' }, true);
+  useOfflineQueueStore.getState().enqueue({
+    sessionId: '10', locationId: '4', notes: 'Eligible sale',
+    items: [{ menuItemId: '1', quantity: 1, unitPrice: 8 }],
+  });
+  render(<OfflineQueueScreen />);
+  const sync = screen.getByRole('button', { name: 'Sync All' });
+  expect(sync).toHaveProperty('disabled', false);
+  expect(screen.queryByText(/941|Private/)).toBeNull();
+  fireEvent.click(sync);
+  await waitFor(() => expect(useOfflineQueueStore.getState().latest()).toEqual([]));
+  expect(server.orders).toEqual(['Eligible sale']);
+  expect(server.log.filter(call => call === 'charge')).toHaveLength(1);
+  expect(server.entries).toHaveLength(0);
+  expect(cash.getState().latest()).toMatchObject([{ id: legacy.id, status: 'failed', retries: 0 }]);
 });

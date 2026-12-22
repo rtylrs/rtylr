@@ -254,18 +254,26 @@ async fn insert(
             }
         }
     }
-    if let Some(t) = m.terminal_id.filter(|v| *v > 0) {
-        if sqlx::query("SELECT id FROM pos_terminals WHERE business_id=? AND id=?")
-            .bind(b)
-            .bind(t)
-            .fetch_optional(&mut *conn)
-            .await?
-            .is_none()
+    let mut tx = sqlx::Connection::begin(&mut *conn).await?;
+    if let Some(terminal) = m.terminal_id {
+        if sqlx::query(
+            "SELECT id FROM pos_terminals WHERE business_id=? AND id=? AND branch_id=? FOR SHARE",
+        )
+        .bind(b)
+        .bind(terminal)
+        .bind(loc)
+        .fetch_optional(&mut *tx)
+        .await
+        .inspect_err(|error| {
+            eprintln!(
+                "Failed to check terminal {terminal} at branch {loc} for business {b}: {error}"
+            )
+        })?
+        .is_none()
         {
             return Err(Failure::Missing("Terminal not found"));
         }
     }
-    let mut tx = sqlx::Connection::begin(&mut *conn).await?;
     if sqlx::query(
         "SELECT id FROM pos_sessions
          WHERE id=? AND business_id=? AND staff_id=? AND status='open'
@@ -400,4 +408,240 @@ pub async fn swap(
         .ok_or(Failure::Storage)?;
     tx.commit().await?;
     Ok((saved, false))
+}
+
+pub(super) async fn review_till(
+    pool: &MySqlPool,
+    business: i64,
+    device: i64,
+    till: &super::domain::LegacyTill,
+    policy: SessionLocation,
+) -> sqlx::Result<bool> {
+    let mut tx = pool.begin().await?;
+    let allowed = lock_till(&mut tx, business, device, till, &policy).await?;
+    tx.commit().await?;
+    Ok(allowed)
+}
+
+// For sessions without a terminal, only an original device posting can establish it.
+async fn lock_till(
+    conn: &mut MySqlConnection,
+    business: i64,
+    device: i64,
+    till: &super::domain::LegacyTill,
+    policy: &SessionLocation,
+) -> sqlx::Result<bool> {
+    let id = sqlx::query_scalar::<_, i64>(
+        "SELECT s.id FROM pos_terminals t
+         JOIN pos_sessions s ON s.business_id=t.business_id
+         WHERE t.business_id=? AND t.id=? AND t.branch_id=? AND t.is_active=TRUE
+           AND s.id=? AND s.staff_id=?
+           AND (s.location_id=t.branch_id OR (? AND s.location_id IS NULL))
+           AND (s.terminal_id=t.id OR (s.terminal_id IS NULL AND EXISTS (
+             SELECT 1 FROM pos_cash_movements m
+             WHERE m.business_id=s.business_id AND m.session_id=s.id
+               AND m.branch_id=t.branch_id AND m.terminal_id=t.id
+               AND m.recorded_by_user_id=s.staff_id AND m.employee_id=s.staff_id
+               AND m.client_entry_id IS NULL AND m.swap_key IS NULL AND m.pos_user_id IS NULL
+               AND m.payment_method='cash' LIMIT 1
+           ))) FOR SHARE",
+    )
+    .bind(business)
+    .bind(till.terminal)
+    .bind(till.branch)
+    .bind(till.session)
+    .bind(device)
+    .bind(matches!(policy, SessionLocation::Optional))
+    .fetch_optional(conn)
+    .await?;
+    Ok(id.is_some())
+}
+
+pub(super) async fn link_legacy(
+    pool: &MySqlPool,
+    business: i64,
+    device: i64,
+    manager: &onion_pos_orders::application::resume::Actor,
+    link: &super::domain::LegacyLink,
+    policy: SessionLocation,
+) -> sqlx::Result<Option<bool>> {
+    let mut retries = 0;
+    loop {
+        let result = link_once(pool, business, device, manager, link, &policy).await;
+        let deadlock = result
+            .as_ref()
+            .err()
+            .and_then(sqlx::Error::as_database_error)
+            .and_then(|db| db.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>())
+            .is_some_and(|db| db.number() == 1213);
+        if !deadlock || retries == 2 {
+            return result;
+        }
+        retries += 1;
+        eprintln!("Retrying rolled back cash link after deadlock for business {business}");
+        tokio::time::sleep(std::time::Duration::from_millis(5 * retries)).await;
+    }
+}
+
+async fn link_once(
+    pool: &MySqlPool,
+    business: i64,
+    device: i64,
+    manager: &onion_pos_orders::application::resume::Actor,
+    link: &super::domain::LegacyLink,
+    policy: &SessionLocation,
+) -> sqlx::Result<Option<bool>> {
+    let mut tx = pool.begin().await?;
+    if !lock_till(&mut tx, business, device, &link.till, policy).await? {
+        return Ok(None);
+    }
+    let original = sqlx::query_as::<_, (String, String, String, Option<String>)>(
+        "SELECT m.type, CAST(m.amount AS CHAR), m.currency, m.reason
+         FROM pos_cash_movements m
+         WHERE m.business_id=? AND m.session_id=? AND m.branch_id=?
+           AND m.id=? AND m.terminal_id=? AND m.recorded_by_user_id=? AND m.employee_id=?
+           AND m.client_entry_id IS NULL AND m.swap_key IS NULL AND m.pos_user_id IS NULL
+           AND m.payment_method='cash' FOR UPDATE",
+    )
+    .bind(business)
+    .bind(link.till.session)
+    .bind(link.till.branch)
+    .bind(link.movement)
+    .bind(link.till.terminal)
+    .bind(device)
+    .bind(device)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((kind, amount, currency, reason)) = original else {
+        return Ok(None);
+    };
+    let amount = CurrencyAmount::parse(&amount)
+        .map_err(|_| sqlx::Error::Decode("invalid legacy cash amount".into()))?;
+    if kind != link.kind
+        || amount != link.amount
+        || currency != link.currency
+        || reason.as_ref() != Some(&link.reason)
+    {
+        return Ok(None);
+    }
+    let claims = LinkClaims::new(link);
+    // Insert both claims in one statement so a collision cannot leave a partial link.
+    let mut insert = sqlx::QueryBuilder::new(
+        "INSERT INTO pos_audit_log (business_id,branch_id,session_id,terminal_id,
+         recorded_by_user_id,employee_id,pos_user_id,action,entity_type,entity_id,details,history_key) ");
+    insert.push_values(&claims.keys, |mut row, (key, action)| {
+        row.push_bind(business)
+            .push_bind(link.till.branch)
+            .push_bind(link.till.session)
+            .push_bind(link.till.terminal)
+            .push_bind(device)
+            .push_bind(manager.employee)
+            .push_bind(manager.roster)
+            .push_bind(*action)
+            .push_bind("register_entry")
+            .push_bind(link.movement)
+            .push_bind(&claims.details)
+            .push_bind(key);
+    });
+    let duplicate = match insert.build().execute(&mut *tx).await {
+        Ok(_) => false,
+        Err(error)
+            if error
+                .as_database_error()
+                .is_some_and(|db| db.is_unique_violation()) =>
+        {
+            if !claims
+                .matches(&mut tx, business, device, manager, link, policy)
+                .await?
+            {
+                return Ok(None);
+            }
+            true
+        }
+        Err(error) => return Err(error),
+    };
+    tx.commit().await?;
+    Ok(Some(duplicate))
+}
+
+struct LinkClaims {
+    keys: [(String, &'static str); 2],
+    details: serde_json::Value,
+}
+
+impl LinkClaims {
+    fn new(link: &super::domain::LegacyLink) -> Self {
+        let keys = [
+            (
+                format!("cash.legacy.movement:{}", link.movement),
+                "cash.legacy.linked",
+            ),
+            (
+                format!("cash.legacy.queue:{}", link.queue),
+                "device.legacy.linked",
+            ),
+        ];
+        let details = serde_json::json!({
+            "queue_id":link.queue,"movement_id":link.movement,"type":link.kind,
+            "amount":link.amount.format(3),"currency":link.currency,"reason":link.reason,
+            "evidence":link.evidence,
+        });
+
+        Self { keys, details }
+    }
+
+    async fn matches(
+        &self,
+        conn: &mut MySqlConnection,
+        business: i64,
+        device: i64,
+        manager: &onion_pos_orders::application::resume::Actor,
+        link: &super::domain::LegacyLink,
+        policy: &SessionLocation,
+    ) -> sqlx::Result<bool> {
+        let rows = sqlx::query_as::<_, (String, String, serde_json::Value)>(
+            "SELECT a.history_key,a.action,a.details FROM pos_audit_log a
+             JOIN pos_sessions s ON s.business_id=a.business_id AND s.id=a.session_id
+             WHERE a.business_id=? AND a.history_key IN (?,?) AND a.branch_id=? AND a.session_id=?
+               AND a.terminal_id=? AND a.recorded_by_user_id=? AND a.employee_id=? AND a.pos_user_id=?
+               AND a.entity_type='register_entry' AND a.entity_id=? AND a.details IS NOT NULL
+               AND s.staff_id=a.recorded_by_user_id
+               AND (s.terminal_id IS NULL OR s.terminal_id=a.terminal_id)
+               AND (s.location_id=a.branch_id OR (? AND s.location_id IS NULL))
+             LIMIT 2 FOR SHARE",
+        )
+        .bind(business)
+        .bind(&self.keys[0].0)
+        .bind(&self.keys[1].0)
+        .bind(link.till.branch)
+        .bind(link.till.session)
+        .bind(link.till.terminal)
+        .bind(device)
+        .bind(manager.employee)
+        .bind(manager.roster)
+        .bind(link.movement)
+        .bind(matches!(policy, SessionLocation::Optional))
+        .fetch_all(conn)
+        .await?;
+        Ok(self.keys.iter().all(|(key, action)| {
+            rows.iter().any(|(stored, name, data)| {
+                stored == key && name == action && data == &self.details
+            })
+        }))
+    }
+}
+
+// Confirmation checks a committed pair on its original session, even if the terminal has moved.
+pub(super) async fn confirm_legacy(
+    pool: &MySqlPool,
+    business: i64,
+    device: i64,
+    manager: &onion_pos_orders::application::resume::Actor,
+    link: &super::domain::LegacyLink,
+    policy: SessionLocation,
+) -> sqlx::Result<bool> {
+    let mut conn = pool.acquire().await?;
+    LinkClaims::new(link)
+        .matches(&mut conn, business, device, manager, link, &policy)
+        .await
 }

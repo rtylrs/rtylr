@@ -72,7 +72,10 @@ describe('OfflineQueueScreen', () => {
           status: 'pending',
           action: 'paid_out',
           sessionId: 10, locationId: 4, businessId: '101', userId: '7',
-          payload: { session_id: 10, branch_id: 4, employee_id: 7, amount: 4, reason: 'small_purchase', note: 'Milk' },
+          payload: {
+            session_id: 10, branch_id: 4, employee_id: 7, amount: 4, reason: 'small_purchase', note: 'Milk',
+            client_entry_id: 'recorded-cash-1',
+          },
         },
       ],
       totalQueued: 2,

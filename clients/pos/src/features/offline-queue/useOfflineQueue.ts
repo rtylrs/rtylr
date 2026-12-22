@@ -24,8 +24,7 @@ export function useOfflineQueue() {
     retry: sendOneOrder,
     retrySessionClose: sendOneClose,
     retryCashMovement: sendOneEntry,
-    // Discarding the orders discards the tenders and keys that would have
-    // settled them, in the same write.
+    // Cash is queued after a send attempt. Even zero retries can mean a lost reply.
     clear: () => {
       const orders = store.latest();
       if (JSON.stringify(orders) !== JSON.stringify(store.queue)) return;

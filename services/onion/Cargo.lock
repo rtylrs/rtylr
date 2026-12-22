@@ -3586,6 +3586,7 @@ dependencies = [
  "onion-platform",
  "onion-pos-orders",
  "sqlx",
+ "tokio",
  "voxie-contracts",
 ]
 
@@ -3606,6 +3607,7 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tokio",
+ "tower",
  "url",
  "voxie-contracts",
 ]

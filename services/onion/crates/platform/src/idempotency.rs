@@ -386,8 +386,8 @@ pub async fn idempotency_middleware(
         return key_too_long();
     }
 
-    // Drawer closes and gift settlements recheck current grants and use
-    // their own transaction records to handle retries.
+    // These routes recheck current grants. Mutations handle retries with
+    // their own transaction records.
     if method == Method::POST
         && request
             .extensions()
@@ -398,6 +398,9 @@ pub async fn idempotency_middleware(
                     "/pos/session/v1/sessions/{id}/close"
                         | "/pos/session/v1/sessions/{id}/bound-close"
                         | "/pos/orders/payments/v2/orders/{order_id}/payment"
+                        | "/pos/cash/v1/legacy-links"
+                        | "/pos/cash/v1/legacy-links/review"
+                        | "/pos/cash/v1/legacy-links/confirm"
                 )
             })
     {
@@ -635,7 +638,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn close_cache_exception_is_specific_to_matched_post_routes() {
+    async fn cache_exceptions_are_specific_to_matched_post_routes() {
         use tower::ServiceExt;
 
         for (method, pattern, path) in [
@@ -658,6 +661,41 @@ mod tests {
                 Method::POST,
                 "/pos/session/v1/sessions/open",
                 "/pos/session/v1/sessions/open",
+            ),
+            (
+                Method::PUT,
+                "/pos/cash/v1/legacy-links",
+                "/pos/cash/v1/legacy-links",
+            ),
+            (
+                Method::PATCH,
+                "/pos/cash/v1/legacy-links/review",
+                "/pos/cash/v1/legacy-links/review",
+            ),
+            (
+                Method::POST,
+                "/pos/cash/v1/legacy-links/{action}",
+                "/pos/cash/v1/legacy-links/review",
+            ),
+            (
+                Method::POST,
+                "/pos/cash/v1/legacy-links/other",
+                "/pos/cash/v1/legacy-links/other",
+            ),
+            (
+                Method::PUT,
+                "/pos/cash/v1/legacy-links/confirm",
+                "/pos/cash/v1/legacy-links/confirm",
+            ),
+            (
+                Method::POST,
+                "/pos/cash/v1/legacy-links/{action}",
+                "/pos/cash/v1/legacy-links/confirm",
+            ),
+            (
+                Method::POST,
+                "/pos/cash/v1/legacy-links/confirm/other",
+                "/pos/cash/v1/legacy-links/confirm/other",
             ),
         ] {
             let app = axum::Router::new()

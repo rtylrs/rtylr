@@ -86,7 +86,7 @@ export const syncCloseWithApi: SyncClose = async (payload, businessId, entry) =>
     const money = pendingMoneyAtClose(scope.sessionId);
     // An unavailable current drawer can never authorize a first close.
     // The original closed snapshot is independently authorized on the server.
-    const current = await withinLimit(readCurrentSession(), 20_000).catch(() => null);
+    const current = await withinLimit(readCurrentSession(), 20_000).catch(() => undefined);
     if (
       !hasTurn() ||
       !claimed(sent) ||
@@ -102,7 +102,9 @@ export const syncCloseWithApi: SyncClose = async (payload, businessId, entry) =>
       current?.id === scope.sessionId &&
       current.locationId === scope.locationId &&
       canRetryClose(scope);
-    if (verified && stagedCashBlocksClose(scope.businessId, scope.sessionId)) {
+    // A held posting permits only a replay after confirmed absence or a different drawer.
+    const noLongerCurrent = current !== undefined && current?.id !== scope.sessionId;
+    if (!noLongerCurrent && stagedCashBlocksClose(scope.businessId, scope.sessionId)) {
       throw new UnsendableEntryError('The original drawer has unresolved cash entries.');
     }
     const response = await submitBoundClose(

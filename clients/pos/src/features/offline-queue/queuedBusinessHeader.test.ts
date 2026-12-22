@@ -19,7 +19,7 @@ describe('queued POS records announce their originating business id and never dr
     clearTestBusinessToken();
     resetBusinessContextForTests();
     useOfflineQueueStore.getState().clear();
-    useCashMovementQueueStore.getState().clear();
+    useCashMovementQueueStore.setState({ queue: [] });
     useSessionCloseQueueStore.getState().clear();
     vi.restoreAllMocks();
   });
@@ -28,7 +28,7 @@ describe('queued POS records announce their originating business id and never dr
     clearTestBusinessToken();
     resetBusinessContextForTests();
     useOfflineQueueStore.getState().clear();
-    useCashMovementQueueStore.getState().clear();
+    useCashMovementQueueStore.setState({ queue: [] });
     useSessionCloseQueueStore.getState().clear();
   });
 
@@ -59,6 +59,7 @@ describe('queued POS records announce their originating business id and never dr
         employee_id: 1,
         amount: 25,
         reason: 'safe drop',
+        client_entry_id: 'drop-entry-1',
       },
     });
     expect(queuedMovement.businessId).toBe('101');
