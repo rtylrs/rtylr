@@ -6,6 +6,8 @@ import { toast } from 'sonner';
 import ScreenLayout from '../../layouts/ScreenLayout';
 import EmptyState from '../../shared/components/EmptyState';
 import ConfirmModal from '../../shared/components/ConfirmModal';
+import { canSendClose } from '../../shared/stores/sessionCloseQueueStore';
+import { useCloseIdentity } from '../close-session/useCloseIdentity';
 import { useOfflineQueue } from './useOfflineQueue';
 import { formatCurrency, formatDate } from '../../shared/utils/format';
 import { builtInReasonKey } from '../../shared/services/reasons/reasonChoice';
@@ -19,6 +21,7 @@ type QueueStatus = 'pending' | 'syncing' | 'failed';
 
 const OfflineQueueScreen: React.FC = () => {
   const { t, i18n } = useTranslation();
+  useCloseIdentity();
   const { actionLabel, amountText } = useQueuedCashText();
   const {
     queue,
@@ -58,7 +61,7 @@ const OfflineQueueScreen: React.FC = () => {
   const canSyncAll =
     queue.length > 0 ||
     waitingEntries.length > 0 ||
-    sessionCloseQueue.some((q) => q.status !== 'failed');
+    sessionCloseQueue.some((q) => q.status !== 'failed' && canSendClose(q));
 
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [closingWithout, setClosingWithout] = useState<{ id: string; left: number } | null>(null);
@@ -206,7 +209,7 @@ const OfflineQueueScreen: React.FC = () => {
                   <div className="flex items-center gap-3">
                     <button
                       onClick={() => void retryClose(q.id)}
-                      disabled={!online}
+                      disabled={!online || !canSendClose(q)}
                       className="min-h-11 min-w-11 px-3 rounded-lg bg-white/10 text-pos-text text-xs font-semibold disabled:opacity-50"
                     >
                       {t('offlineQueue.retry')}
