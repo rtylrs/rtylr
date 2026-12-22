@@ -24,7 +24,6 @@ import {
 } from "./checkoutWorkflow";
 import { giftScope, GiftOrderUnconfirmed, hasPendingGift } from "./giftSettlement";
 import { useGiftVerification } from "./useGiftVerification";
-import { posLocationStorage } from "../../shared/services/storage/posTenantStorage";
 import { buildReceiptFromOrder, printedPaymentMethod } from "./receiptArtifact";
 import { useReceiptsStore } from "../../shared/stores/receiptsStore";
 import { useCashDrawerStore, type SwapSide } from "../../shared/stores/cashDrawerStore";
@@ -359,13 +358,6 @@ const Payment: React.FC = () => {
         verifiedScope,
         giftCardCode: verifiedGiftCard?.code,
         giftCartItems: items,
-        verifySavedOrder: async (id) => {
-          const saved = await posLocationStorage?.getItem("pos-active-cart");
-          const cart = saved?.state;
-          if (!cart || typeof cart !== "object" || !("serverOrderId" in cart) || cart.serverOrderId !== id) {
-            throw new GiftOrderUnconfirmed();
-          }
-        },
         chargeOrder: async ({ idempotencyKey, ...chargePayload }) => {
           // The generated client already accepts per-call RequestOptions, so the
           // key reaches the wire without a contract change. Without it the

@@ -116,7 +116,6 @@ interface ProcessCheckoutParams {
   giftCardCode?: string;
   verifiedScope?: GiftScope;
   giftCartItems?: CartItem[];
-  verifySavedOrder?: (orderId: number) => Promise<void>;
   chargeOrder: (request: ChargeOrderRequest) => Promise<void>;
   persistExistingOrder?: () => Promise<void>;
   enqueueOffline: (payload: CreateOrderRequest) => void;
@@ -259,7 +258,6 @@ export async function processCheckout({
   giftCardCode,
   verifiedScope,
   giftCartItems,
-  verifySavedOrder,
   chargeOrder,
   persistExistingOrder,
   enqueueOffline,
@@ -338,11 +336,10 @@ export async function processCheckout({
 
   if (scope) {
     giftScope(scope);
-    await verifySavedOrder?.(orderId);
     await settleGift(
       String(orderId),
       [{ method: "gift_card", amount: roundCents(order.total), reference: giftCardCode }],
-      { scope, items: giftCartItems ?? [] },
+      { scope, items: giftCartItems },
     );
     return { status: "online", orderId, orderNumber };
   }
