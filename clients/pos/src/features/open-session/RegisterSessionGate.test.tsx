@@ -1,3 +1,4 @@
+import DaySummaryScreen from '../day-summary';
 import CloseSessionScreen from '../close-session';
 import {
   hydratePosBusinessStores,
@@ -13,7 +14,10 @@ const api = vi.hoisted(() => ({
   getCurrentSession: vi.fn(),
   openSession: vi.fn(),
   closeSession: vi.fn(),
-  getSessionCash: async () => ({ cash: { currency: 'USD', expectedCash: 12 } }),
+  listSessions: async () => ({
+    sessions: [{ id: '42', staffId: '7', locationId: '4', status: 'open' }],
+  }),
+  getSessionCash: vi.fn(),
   daySummary: async () => ({ totalSales: 12 }),
 }));
 const route = vi.hoisted(() => ({ pathname: '/' }));
@@ -54,6 +58,8 @@ beforeEach(() => {
   useSessionCloseQueueStore.setState({ queue: [], receipts: [] });
   api.getCurrentSession.mockReset();
   api.openSession.mockReset();
+  api.closeSession.mockReset();
+  api.getSessionCash.mockReset().mockResolvedValue({ cash: { currency: 'USD', expectedCash: 12 } });
   route.pathname = '/';
   signInForClose(42, '8', 7);
   useCashDrawerStore.setState({
@@ -269,13 +275,99 @@ describe('RegisterSessionGate', () => {
     }
   );
 
+  function revokeCash() {
+    const scope = useCashDrawerStore.getState().scope;
+    if (!scope) throw new Error('Missing verified drawer');
+    rememberCashAccess(scope);
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'pos-drawer-cash-access:101:7' }));
+    });
+  }
+
+  it('removes cash from a mounted Day Summary while keeping business totals and trading access', async () => {
+    route.pathname = '/day-summary';
+    api.getCurrentSession.mockResolvedValue({
+      hasOpenSession: true,
+      session: { id: '42', locationId: '4' },
+    });
+    render(
+      <RegisterSessionGate>
+        <DaySummaryScreen />
+      </RegisterSessionGate>
+    );
+    await screen.findByText('Expected cash, this register');
+    revokeCash();
+    expect(screen.queryByText('Expected cash, this register')).toBeNull();
+    expect(screen.queryByText('Opening float')).toBeNull();
+    expect(screen.getByText('Gross sales')).toBeTruthy();
+    await expect(resolveOpenSessionId()).resolves.toBe(42);
+  });
+
+  it('dismisses a zero confirmation on a cash-only event without dropping the typed count', async () => {
+    route.pathname = '/close-session';
+    api.getCurrentSession.mockResolvedValue({
+      hasOpenSession: true,
+      session: { id: '42', locationId: '4' },
+    });
+    render(
+      <RegisterSessionGate>
+        <CloseSessionScreen />
+      </RegisterSessionGate>
+    );
+    await screen.findByText('Expected cash in drawer');
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close Session' }));
+    await screen.findByRole('dialog');
+    revokeCash();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText('Expected cash in drawer')).toBeNull();
+    expect(screen.queryByText(/Variance:/)).toBeNull();
+    expect(screen.getByDisplayValue('0')).toBeTruthy();
+    expect(screen.getByText('Gross sales')).toBeTruthy();
+    expect(api.closeSession).not.toHaveBeenCalled();
+    await expect(resolveOpenSessionId()).resolves.toBe(42);
+  });
+
+  it('discards an in-flight cash verification if another tab withdraws access', async () => {
+    route.pathname = '/close-session';
+    api.getCurrentSession.mockResolvedValue({
+      hasOpenSession: true,
+      session: { id: '42', locationId: '4' },
+    });
+    render(
+      <RegisterSessionGate>
+        <CloseSessionScreen />
+      </RegisterSessionGate>
+    );
+    await screen.findByText('Expected cash in drawer');
+    let answer!: () => void;
+    api.getSessionCash.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ cash: { currency: 'USD', expectedCash: 12 } });
+        })
+    );
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close Session' }));
+    await waitFor(() => expect(api.getSessionCash).toHaveBeenCalledTimes(2));
+    revokeCash();
+    await act(async () => answer());
+    expect(screen.getByDisplayValue('12')).toBeTruthy();
+    expect(screen.queryByText('Expected cash in drawer')).toBeNull();
+    expect(useCashDrawerStore.getState().cashReadable).toBe(false);
+    expect(api.closeSession).not.toHaveBeenCalled();
+  });
+
   it.each(['access', 'cash-access'])(
     'does not persist stale drawer 42 over drawer 43 while processing a %s change',
     async (change) => {
       await hydratePosBusinessStores('101');
       signInForClose(42, '8', 7);
       await hydratePosLocationStores('101', 4);
-      api.getCurrentSession.mockResolvedValue({ hasOpenSession: true, session: { id: '42', locationId: '4' } });
+      api.getCurrentSession.mockResolvedValue({
+        hasOpenSession: true,
+        session: { id: '42', locationId: '4' },
+      });
       renderGate();
       await screen.findByText('POS screen');
       const stale = useCashDrawerStore.getState();
@@ -285,19 +377,33 @@ describe('RegisterSessionGate', () => {
       rememberDrawer(updated);
       rememberCashAccess(updated, 'KWD');
       useCashDrawerStore.setState({
-        sessionId: 43, scope: updated, openingFloat: 89, movements: [movement], opened: true, cashReadable: true,
+        sessionId: 43,
+        scope: updated,
+        openingFloat: 89,
+        movements: [movement],
+        opened: true,
+        cashReadable: true,
       });
       withPersistenceSuppressed(() => useCashDrawerStore.setState({ ...stale, cashReadable: true }));
       act(() => {
         window.dispatchEvent(new StorageEvent('storage', { key: 'pos-drawer-' + change + ':101:7' }));
       });
       expect(useCashDrawerStore.getState()).toMatchObject({
-        sessionId: 42, opened: change === 'cash-access', cashReadable: false,
+        sessionId: 42,
+        opened: change === 'cash-access',
+        cashReadable: false,
       });
       if (change === 'access') expect(useRegisterSessionStore.getState().status).toBe('unknown');
-      await act(async () => { await useCashDrawerStore.persist.rehydrate(); });
+      await act(async () => {
+        await useCashDrawerStore.persist.rehydrate();
+      });
       expect(useCashDrawerStore.getState()).toMatchObject({
-        sessionId: 43, scope: updated, openingFloat: 89, movements: [movement], opened: true, cashReadable: true,
+        sessionId: 43,
+        scope: updated,
+        openingFloat: 89,
+        movements: [movement],
+        opened: true,
+        cashReadable: true,
       });
     }
   );
