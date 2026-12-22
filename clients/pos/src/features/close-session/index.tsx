@@ -76,6 +76,7 @@ const CloseSessionForm: React.FC = () => {
     void readFigures();
     return () => {
       mountedRef.current = false;
+      if (closingRef.current) useRegisterSessionStore.setState({ submittingOrigin: undefined });
     };
   }, [readFigures]);
   const expectedCash = sessionCash?.expectedCash;
@@ -120,6 +121,7 @@ const CloseSessionForm: React.FC = () => {
     if (closingRef.current || expectedCash == null) return;
     const origin = closeIdentity();
     closingRef.current = true;
+    useRegisterSessionStore.setState({ submittingOrigin: origin });
     setBusy(true);
     try {
       const result = await closeSessionWithFallback({
@@ -162,10 +164,28 @@ const CloseSessionForm: React.FC = () => {
     } finally {
       // Released on failure too, so the cashier can retry from a still-open
       // dialog rather than being stuck on a permanently disabled till.
+      if (useRegisterSessionStore.getState().submittingOrigin === origin) {
+        useRegisterSessionStore.setState({ submittingOrigin: undefined });
+      }
       closingRef.current = false;
       setBusy(false);
     }
   };
+
+  useEffect(() => {
+    const recheck = () => {
+      if (closingRef.current || checking || reading) return;
+      setConfirmUnsent(false);
+      setConfirmZero(false);
+      void readFigures();
+    };
+    window.addEventListener('focus', recheck);
+    window.addEventListener('online', recheck);
+    return () => {
+      window.removeEventListener('focus', recheck);
+      window.removeEventListener('online', recheck);
+    };
+  }, [checking, reading, readFigures]);
 
   // Something left behind was sent meanwhile, by its button or by the till
   // itself: the figures on the screen no longer hold.
