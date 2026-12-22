@@ -581,5 +581,24 @@ mod tests {
             value,
             serde_json::json!({"topic":"user:7","type":"notification.updated","entity_id":7})
         );
+        // More events than fit in one round trip.
+        backplane
+            .publish_all(
+                9,
+                (1..=450).map(|n| (format!("task:{n}"), "task.created", n)),
+            )
+            .await;
+        for n in 1..=450 {
+            let message = timeout(Duration::from_secs(3), receiver.on_message().next())
+                .await
+                .unwrap()
+                .unwrap();
+            let value: serde_json::Value =
+                serde_json::from_slice(message.get_payload_bytes()).unwrap();
+            assert_eq!(
+                value,
+                serde_json::json!({"topic":format!("task:{n}"),"type":"task.created","entity_id":n,"actor_id":9})
+            );
+        }
     }
 }

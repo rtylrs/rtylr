@@ -170,6 +170,47 @@ async fn importing_together_stores_what_creating_one_by_one_stores() {
     }
 }
 
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn a_large_import_keeps_subtasks_under_their_task() {
+    let url = std::env::var("ONION_TEST_DATABASE_URL").expect("ONION_TEST_DATABASE_URL");
+    let db = MySqlPool::connect(&url).await.unwrap();
+    let s = workspaces(&db);
+    people(&db).await;
+    let (project_id, _) = project(&db).await;
+    let mut expected = Vec::new();
+    let rows = (0..450).map(|n| {
+        let task = CreateTaskRequest {
+            project_id,
+            title: format!("Row {n}"),
+            ..Default::default()
+        };
+        expected.push((task.title.clone(), None));
+        let subtasks: Vec<_> = (0..n % 4).map(|k| format!("Row {n} step {k}")).collect();
+        expected.extend(
+            subtasks
+                .iter()
+                .map(|t| (t.clone(), Some(task.title.clone()))),
+        );
+        ImportRow { task, subtasks }
+    });
+    let ids = s.import_rows(CALLER, rows.collect()).await.unwrap();
+    let saved: Vec<(String, Option<String>)> = sqlx::query_as(
+        "SELECT t.title,p.title FROM flow_tasks t LEFT JOIN flow_tasks p ON p.id=t.parent_task_id WHERE t.project_id=? ORDER BY t.id",
+    )
+    .bind(project_id)
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(saved, expected);
+    let last: String = sqlx::query_scalar("SELECT title FROM flow_tasks WHERE id=?")
+        .bind(ids[449])
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!((ids.len(), last.as_str()), (450, "Row 449"));
+}
+
 /// Tasks with subtasks to duplicate. The last subtask's assignee has since lost access.
 async fn original(db: &MySqlPool, p: i64, kind: &str, labels: &str) -> i64 {
     let id = sqlx::query("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,description,priority,assignee_id,reporter_id,status,labels,task_type,epic_color) VALUES(?,0,881001,8811,'Launch','All of it','high',881002,881001,'done',JSON_ARRAY(),?,IF(?='epic','#fff',NULL))")
