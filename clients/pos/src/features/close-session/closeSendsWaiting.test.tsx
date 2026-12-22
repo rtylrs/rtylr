@@ -1,4 +1,5 @@
 import React from 'react';
+import { signInForClose } from './closeTestIdentity';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -10,7 +11,7 @@ import {
   TEST_SESSION_ID,
   TEST_STAFF_ID,
 } from '../../test/fakeTillServer';
-import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
+import { clearTestBusinessToken } from '../../test/tokenHelper';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
@@ -59,10 +60,15 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetServer();
   clearTestBusinessToken();
-  setTestBusinessToken(101);
+  signInForClose(TEST_SESSION_ID, '8', Number(TEST_STAFF_ID));
+  const { listSessions } = fakeTillClient();
+  vi.spyOn(fakeTillClient(), 'listSessions').mockImplementation(async () => {
+    const { sessions } = await listSessions();
+    return { sessions: sessions.map((session) => ({ ...session, locationId: '4' })) };
+  });
   cash.setState({ queue: [] });
   useOfflineQueueStore.setState({ queue: [], online: true });
-  useSessionCloseQueueStore.setState({ queue: [], countNotices: [] });
+  useSessionCloseQueueStore.setState({ queue: [], receipts: [] });
   useUserStore.setState({ userId: TEST_STAFF_ID });
   useRegisterSessionStore.getState().setActiveSession({ id: TEST_SESSION_ID, openingFloat: 200 });
   useCashDrawerStore.setState({ sessionId: TEST_SESSION_ID, openingFloat: 200, movements: [], opened: true });
@@ -70,6 +76,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   clearTestBusinessToken();
 });
 
@@ -213,7 +220,7 @@ describe('closing with entries that were not sent', () => {
     await waitFor(async () => expect(await expected()).toBe('$150.00'));
   });
 
-  it('keeps both counts when the session turns out to be closed with another one', async () => {
+  it('keeps a neutral discrepancy when the session turns out to be closed with another one', async () => {
     render(<CloseSessionScreen />);
     await expected();
     count('180');
@@ -222,8 +229,8 @@ describe('closing with entries that were not sent', () => {
     });
     pressClose();
     await waitFor(() =>
-      expect(useSessionCloseQueueStore.getState().countNotices).toMatchObject([
-        { differences: [{ currency: 'USD', sent: 180, recorded: 90 }] },
+      expect(useSessionCloseQueueStore.getState().receipts).toMatchObject([
+        { kind: 'difference', scope: { userId: '8', locationId: 4 } },
       ])
     );
   });
