@@ -1,7 +1,7 @@
 import type { CreateRegisterEntryRequest } from '@voxire/voxie/pos/cash/v1/types';
 import type { CreateOrderRequest } from '@voxire/voxie/pos/orders/v1/types';
 import type { ProcessPaymentRequest } from '@voxire/voxie/pos/orders/payments/v1/types';
-import type { CloseCurrencyCount, CloseSessionRequest } from '@voxire/voxie/pos/session/v1/types';
+import type { BoundCloseSessionRequest, CloseCurrencyCount, CloseSessionRequest, CloseSessionResponse } from '@voxire/voxie/pos/session/v1/types';
 
 /**
  * The parts of the server the offline queues talk to, kept in memory: one
@@ -114,6 +114,10 @@ const client = {
         : [],
     };
   },
+  getCurrentSession: async () =>
+    server.open
+      ? { hasOpenSession: true, session: { id: String(TEST_SESSION_ID), locationId: '4' } }
+      : { hasOpenSession: false },
   getSessionCash: async () => ({
     cash: {
       currency: 'USD',
@@ -131,6 +135,20 @@ const client = {
       server.entries.push(request);
     }
     return { entry: { id: String(server.entries.length) } };
+  },
+  boundCloseSession: async (request: BoundCloseSessionRequest): Promise<CloseSessionResponse> => {
+    if (request.id !== String(TEST_SESSION_ID) || request.expectedLocationId !== '4' ||
+        request.locationless || (server.open && request.mode !== 'verified_current')) {
+      throw apiError(404, 'Session not found');
+    }
+    const replayed = !server.open;
+    const { counts } = await client.closeSession(request);
+    return {
+      replayed, message: 'Session closed successfully',
+      counts: counts.map(count => count.counted === undefined
+        ? count
+        : { ...count, difference: count.counted - (count.expected ?? 0) }),
+    };
   },
   closeSession: async (request: CloseSessionRequest) => {
     server.log.push(`close:${request.id}`);
