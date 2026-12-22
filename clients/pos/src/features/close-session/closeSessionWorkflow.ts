@@ -1,3 +1,4 @@
+import { stagedCashBlocksClose } from "../../shared/stores/cashMovementQueueStore";
 import { canUseOffline, forgetDrawer, invalidateDrawer } from "../open-session/drawerAccess";
 import { createOneKitClient, resolveTenantBusinessId } from "@voxire/api";
 import { ApiError, SessionServiceClient } from "@voxire/voxie/pos/session/v1/client";
@@ -355,6 +356,7 @@ export async function closeSessionWithFallback({
       if (hasUnresolvedClose(sessionId)) {
         throw new TranslatableError('A close is already outstanding', 'closeSession.closeError');
       }
+      if (stagedCashBlocksClose(businessId, sessionId)) throw new CloseIdentityError();
       const entry = store.reserve(original, scope);
       if (!entry) throw new TranslatableError('Could not reserve the close', 'closeSession.closeError');
       const sameAttempt = (syncing = false) => resolveTenantBusinessId() === businessId &&
@@ -362,7 +364,7 @@ export async function closeSessionWithFallback({
           (!syncing || row.status === 'syncing'));
       const submit = async () => {
         if (!ownsSendTurn() || !current() || !sameAttempt(true) || isFormMounted?.() === false ||
-            retireDraft?.() === false) {
+            stagedCashBlocksClose(businessId, sessionId) || retireDraft?.() === false) {
           if (sameAttempt(true)) store.markSynced(entry.id);
           throw new CloseIdentityError();
         }

@@ -1,3 +1,4 @@
+import { stagedCashBlocksClose } from '../../shared/stores/cashMovementQueueStore';
 import {
   canSendClose,
   sameQueuedClose,
@@ -101,6 +102,9 @@ export const syncCloseWithApi: SyncClose = async (payload, businessId, entry) =>
       current?.id === scope.sessionId &&
       current.locationId === scope.locationId &&
       canRetryClose(scope);
+    if (verified && stagedCashBlocksClose(scope.businessId, scope.sessionId)) {
+      throw new UnsendableEntryError('The original drawer has unresolved cash entries.');
+    }
     const response = await submitBoundClose(
       request,
       scope,
