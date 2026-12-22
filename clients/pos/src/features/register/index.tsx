@@ -196,29 +196,31 @@ const RegisterScreen: React.FC = () => {
           </section>
         )}
 
-        <section aria-labelledby="register-recent-title">
-          <h2 id="register-recent-title" className="text-sm font-bold text-pos-text mb-2">
-            {t('register.recent')}
-          </h2>
-          {movements.length === 0 ? (
-            <p className="text-sm text-pos-muted">{t('register.noEntries')}</p>
-          ) : (
-            <ul className="space-y-1.5">
-              {movements.slice(0, 20).map((m) => (
-                <li
-                  key={m.id}
-                  className="flex items-center justify-between gap-3 p-3 rounded-lg bg-white/5 border border-pos-border text-sm"
-                >
-                  <span className="text-pos-muted">{t(MOVEMENT_LABEL[m.type])}</span>
-                  <span className="text-pos-text font-semibold" dir="ltr">
-                    {m.currency ? formatCurrency(m.amount, m.currency) : money(m.amount)}
-                  </span>
-                  <span className="text-pos-muted text-xs">{formatDate(m.at, i18n.language)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        {cashReadable && (
+          <section aria-labelledby="register-recent-title">
+            <h2 id="register-recent-title" className="text-sm font-bold text-pos-text mb-2">
+              {t('register.recent')}
+            </h2>
+            {movements.length === 0 ? (
+              <p className="text-sm text-pos-muted">{t('register.noEntries')}</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {movements.slice(0, 20).map((m) => (
+                  <li
+                    key={m.id}
+                    className="flex items-center justify-between gap-3 p-3 rounded-lg bg-white/5 border border-pos-border text-sm"
+                  >
+                    <span className="text-pos-muted">{t(MOVEMENT_LABEL[m.type])}</span>
+                    <span className="text-pos-text font-semibold" dir="ltr">
+                      {m.currency ? formatCurrency(m.amount, m.currency) : money(m.amount)}
+                    </span>
+                    <span className="text-pos-muted text-xs">{formatDate(m.at, i18n.language)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
       </div>
     </ScreenLayout>
   );

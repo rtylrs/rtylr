@@ -168,7 +168,7 @@ const CashDropScreen: React.FC = () => {
   };
 
   return (
-    <ScreenLayout title={t('cashDrop.title')}>
+    <ScreenLayout title={<span className="block whitespace-normal">{t('cashDrop.title')}</span>}>
       <div className="p-5 max-w-3xl space-y-5">
         {cashReadable && openingFloat != null && expectedCash != null && (
           <div className="grid grid-cols-2 gap-3">
@@ -256,27 +256,29 @@ const CashDropScreen: React.FC = () => {
           </>
           )}
         </div>
-        <div>
-          <h2 className="text-sm font-bold text-pos-text mb-2">{t('cashDrop.recentMovements')}</h2>
-          {movements.length === 0 ? (
-            <p className="text-xs text-pos-muted">{t('cashDrop.noMovements')}</p>
-          ) : (
-            <ul className="space-y-1.5">
-              {movements.slice(0, 20).map((m) => (
-                <li
-                  key={m.id}
-                  className="flex items-center justify-between p-2 rounded-lg bg-white/5 border border-pos-border text-xs"
-                >
-                  <span className="uppercase text-pos-muted">{movementLabel(m.type)}</span>
-                  <span className="text-pos-text">
-                    {m.currency ? formatCurrency(m.amount, m.currency) : formatCurrency(m.amount)}
-                  </span>
-                  <span className="text-pos-muted">{formatDate(m.at, i18n.language)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        {cashReadable && (
+          <div>
+            <h2 className="text-sm font-bold text-pos-text mb-2">{t('cashDrop.recentMovements')}</h2>
+            {movements.length === 0 ? (
+              <p className="text-xs text-pos-muted">{t('cashDrop.noMovements')}</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {movements.slice(0, 20).map((m) => (
+                  <li
+                    key={m.id}
+                    className="flex items-center justify-between p-2 rounded-lg bg-white/5 border border-pos-border text-xs"
+                  >
+                    <span className="uppercase text-pos-muted">{movementLabel(m.type)}</span>
+                    <span className="text-pos-text">
+                      {m.currency ? formatCurrency(m.amount, m.currency) : formatCurrency(m.amount)}
+                    </span>
+                    <span className="text-pos-muted">{formatDate(m.at, i18n.language)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </div>
     </ScreenLayout>
   );
