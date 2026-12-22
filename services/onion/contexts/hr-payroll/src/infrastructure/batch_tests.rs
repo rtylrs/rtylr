@@ -60,7 +60,7 @@ async fn run_entries_are_saved_together_and_can_be_read_back() {
         Err(PayrollError::PayrollRunAlreadyExists)
     ));
 
-    let (_, empty) = repository
+    let (empty_run, empty) = repository
         .create_payroll_run_with_entries(
             71,
             PayrollRunRecord {
@@ -96,9 +96,10 @@ async fn run_entries_are_saved_together_and_can_be_read_back() {
                 .unwrap()
         }
     };
-    let counted = counts(71, vec![run.id, run.id + 1]).await;
-    assert_eq!(counted.len(), 1);
+    let counted = counts(71, vec![run.id, empty_run.id]).await;
+    assert_eq!(counted.len(), 2);
     assert_eq!(counted[&run.id], stored.len() as i64);
+    assert_eq!(counted[&empty_run.id], 0);
     assert!(counts(72, vec![run.id]).await.is_empty());
     assert!(counts(71, vec![]).await.is_empty());
 

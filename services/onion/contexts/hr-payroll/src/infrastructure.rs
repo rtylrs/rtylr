@@ -511,10 +511,12 @@ impl PayrollRepository for SqlxPayrollRepository {
         if run_ids.is_empty() {
             return Ok(HashMap::new());
         }
+        // Counted run by run: grouping the entries makes MySQL read every run the business has had.
         let placeholders = vec!["?"; run_ids.len()].join(",");
         let query = format!(
-            "SELECT payroll_run_id, COUNT(*) FROM hr_payroll_entries \
-             WHERE business_id = ? AND payroll_run_id IN ({placeholders}) GROUP BY payroll_run_id"
+            "SELECT CAST(r.id AS SIGNED), \
+                    (SELECT COUNT(*) FROM hr_payroll_entries e WHERE e.business_id = r.business_id AND e.payroll_run_id = r.id) \
+             FROM hr_payroll_runs r WHERE r.business_id = ? AND r.id IN ({placeholders})"
         );
         let mut statement = sqlx::query_as::<_, (i64, i64)>(&query).bind(business_id);
         for run_id in run_ids {
