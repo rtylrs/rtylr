@@ -132,10 +132,8 @@ async fn safe_access_rejects_unrelated_grants_and_unavailable_locations() {
     }
 }
 
-#[tokio::test]
-#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
-async fn safe_reads_require_cash_view_at_the_requested_location() -> sqlx::Result<()> {
-    let pool = MySqlPoolOptions::new()
+async fn safe_pool() -> sqlx::Result<sqlx::MySqlPool> {
+    MySqlPoolOptions::new()
         .max_connections(1)
         .after_connect(|conn, _| {
             Box::pin(async move {
@@ -149,7 +147,58 @@ async fn safe_reads_require_cash_view_at_the_requested_location() -> sqlx::Resul
             })
         })
         .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
-        .await?;
+        .await
+}
+
+#[tokio::test]
+async fn safe_balance_read_preserves_pool_failure() {
+    let pool = MySqlPoolOptions::new().connect_lazy_with(Default::default());
+    pool.close().await;
+    let error = infrastructure::balances(&pool, 1, 2).await.unwrap_err();
+    assert!(matches!(error, sqlx::Error::PoolClosed));
+    assert!(movement_error_detail(&error).contains("closed pool"));
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn safe_balance_decode_failure_is_private_and_scoped() -> sqlx::Result<()> {
+    let pool = safe_pool().await?;
+    sqlx::query("INSERT INTO pos_cash_movements
+        (business_id,branch_id,session_id,employee_id,type,amount,currency,from_place,from_place_id,to_place,to_place_id)
+        VALUES (1,3,6,7,'drop',4,'AED','drawer',6,'safe',3),
+               (1,3,6,7,'drop',6000000000000,'USD','drawer',6,'safe',3),
+               (1,3,6,7,'drop',6000000000000,'USD','drawer',6,'safe',3),
+               (2,3,7,8,'drop',8,'USD','drawer',7,'safe',3)")
+        .execute(&pool).await?;
+    let other = infrastructure::balances(&pool, 2, 3).await.unwrap();
+    assert_eq!(other, [("USD".to_owned(), CurrencyAmount(8000))]);
+    let response = safe(
+        State(register(pool.clone())),
+        Extension(actor(1, false, false, Some("3"))),
+        RawQuery(Some("location_id=3".into())),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let body = axum::body::to_bytes(response.into_body(), 4096)
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+        serde_json::json!({"message":"Failed to list safe balances"})
+    );
+    let error = infrastructure::balances(&pool, 1, 3).await.unwrap_err();
+    assert_eq!(
+        movement_error_detail(&error),
+        "cannot decode column balance"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn safe_reads_require_cash_view_at_the_requested_location() -> sqlx::Result<()> {
+    let pool = safe_pool().await?;
     sqlx::query("INSERT INTO pos_cash_movements
         (business_id,branch_id,session_id,employee_id,type,amount,currency,from_place,from_place_id,to_place,to_place_id)
         VALUES (1,3,6,7,'drop',4,'USD','drawer',6,'safe',3),
