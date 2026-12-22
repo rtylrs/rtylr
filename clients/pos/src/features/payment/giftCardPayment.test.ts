@@ -169,3 +169,29 @@ it('keeps render safe and refuses a debit if storage cannot be read', async () =
     read.mockRestore();
   }
 });
+
+it('requires a definite storage read before editing or switching a pending order to another tender', async () => {
+  const persistExistingOrder = vi.fn();
+  const resumed = { ...checkout, existingOrderId: 501, persistExistingOrder };
+  send.mockRejectedValueOnce(new TypeError('lost reply'));
+  await expect(processCheckout(checkout)).rejects.toThrow();
+  const proof = localStorage.getItem('pos-gift-payment:41:501');
+  expect(proof).toBeTruthy();
+  const read = vi.spyOn(localStorage, 'getItem').mockImplementation(() => {
+    throw new Error('storage denied');
+  });
+  try {
+    expect(hasPendingGift(501)).toBe(false);
+    await expect(processCheckout({ ...resumed, method: 'card' })).rejects.toThrow();
+    await expect(processCheckout(resumed)).rejects.toThrow();
+    for (const entries of [payments, payments.slice(1)]) {
+      await expect(finalizeMultiPayment({ orderId: '501', payments: entries, chargeOrder })).rejects.toThrow();
+    }
+    expect(persistExistingOrder).not.toHaveBeenCalled();
+    expect(chargeOrder).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledTimes(1);
+  } finally {
+    read.mockRestore();
+  }
+  expect(localStorage.getItem('pos-gift-payment:41:501')).toBe(proof);
+});

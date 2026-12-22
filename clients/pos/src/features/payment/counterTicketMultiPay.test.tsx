@@ -61,6 +61,7 @@ async function payInFull(): Promise<void> {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  setTestBusinessToken(88);
   settings.tables = true;
   settings.tips = false;
   processPayment.mockResolvedValue({ message: 'ok' });
@@ -166,7 +167,6 @@ it('keeps a tip out of gift payments and a gift payment out of tips', async () =
 
 it('replays a paid gift ticket after remount, even if the card is now empty', async () => {
   settings.tips = true;
-  setTestBusinessToken(88);
   const code = 'GC-RETRY';
   getOrderDetail.mockResolvedValueOnce({ order: order() }).mockResolvedValueOnce({
     order: order({ status: 'paid', paymentStatus: 'paid' }),

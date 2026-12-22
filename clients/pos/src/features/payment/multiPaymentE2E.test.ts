@@ -5,7 +5,8 @@
  * The backend takes a single {payment_method, amount_paid} so the dominant
  * method (cash, $33) is selected and the tendered amounts are charged as-is.
  */
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { finalizeMultiPayment } from './multiPaymentWorkflow';
 import type { ChargeOrderRequest } from './checkoutWorkflow';
 import { printReceiptAndOpenDrawer } from './paymentHardware';
@@ -53,7 +54,10 @@ const printer = {
   networkPort: 9100,
 };
 
+afterEach(clearTestBusinessToken);
+
 beforeEach(() => {
+  setTestBusinessToken(88);
   vi.clearAllMocks();
 });
 
