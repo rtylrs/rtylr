@@ -1,3 +1,4 @@
+import { submitInCloseTurn } from '../offline-queue/sendQueues';
 import { adoptDrawer } from '../open-session/registerDiscovery';
 import { activeCloseScope } from './closeIdentity';
 import { readCloseDraft, saveCloseDraft } from './closeDraft';
@@ -474,4 +475,21 @@ it('keeps an acknowledged validation refusal editable on the same drawer', async
   await screen.findByRole('dialog');
   confirm();
   await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+});
+
+it('checks the restored count when the connection returns during a save', async () => {
+  const { save, scope } = await countOffline();
+  let release!: () => void;
+  const holding = submitInCloseTurn(() => new Promise<void>(resolve => { release = resolve; }));
+  await waitFor(() => expect(release).toBeTypeOf('function'));
+  fireEvent.click(save);
+  expect(save).toHaveProperty('disabled', true);
+  fireEvent(window, new Event('online'));
+  await act(async () => {
+    release();
+    await holding;
+  });
+  await screen.findByRole('button', { name: 'Review saved count' });
+  expect(readCloseDraft(scope)?.counts[1].input).toBe('3.075');
+  expect(post).not.toHaveBeenCalled();
 });
