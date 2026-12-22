@@ -3,10 +3,10 @@ import { ApiError, SessionServiceClient } from "@voxire/voxie/pos/session/v1/cli
 import type { CloseSessionRequest, CloseSessionResponse } from "@voxire/voxie/pos/session/v1/types";
 import { readsAsLostConnection, isRetryableTransportError } from "../../shared/utils/errorClassify";
 import { typedDecimals } from "../../shared/utils/decimals";
-import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
+import { getI18n } from "react-i18next";
 import { useRegisterSessionStore } from "../../shared/stores/registerSessionStore";
 import { useUserStore } from "../../shared/stores/userStore";
-import { drawerOwner, hasCloseAccount, activeCloseScope, canCloseWithoutOperator, canRetryClose, closeIdentity, subscribeCloseIdentity } from "./closeIdentity";
+import { trustedSessionId, drawerOwner, hasCloseAccount, activeCloseScope, canCloseWithoutOperator, canRetryClose, closeIdentity, subscribeCloseIdentity } from "./closeIdentity";
 import { receiptKind } from "./closeCounts";
 import { sameQueuedClose, useSessionCloseQueueStore } from "../../shared/stores/sessionCloseQueueStore";
 import { pendingMoneyAtClose, submitInCloseTurn } from "../offline-queue/sendQueues";
@@ -200,50 +200,35 @@ export async function resolveViewedSessionId(): Promise<number> {
   }
 }
 
-// Legacy callers still hydrate the local register from the recent sessions page.
-export async function resolveOpenSessionId(origin?: string, locationId?: number | null): Promise<number> {
-  const res = await sessionClient.listSessions({});
-  if (origin !== undefined && origin !== closeIdentity()) throw new NoOpenRegisterSessionError();
-  const staffId = positiveInteger(useUserStore.getState().userId);
-  const open = (res.sessions ?? []).find(
-    (session) =>
-      staffId != null &&
-      session.status === "open" &&
-      positiveInteger(session.staffId) === staffId,
-  );
-  const sessionId = positiveInteger(open?.id);
-  if (staffId == null) throw new NoOpenRegisterSessionError();
-  // A bounded list cannot prove a specific session was closed.
-  if (origin !== undefined && sessionId !== useRegisterSessionStore.getState().activeSession?.id) {
-    throw new NoOpenRegisterSessionError();
+// Transaction callers must never treat a refused verification as a dropped connection.
+class DrawerVerificationError extends TranslatableError {
+  readonly statusCode = 409;
+  constructor() {
+    super(getI18n().t("daySummary.loadError"), "daySummary.loadError");
   }
-  const { setStatus, setActiveSession } = useRegisterSessionStore.getState();
-  if (sessionId == null) {
-    setStatus("none");
-    throw new NoOpenRegisterSessionError();
+}
+
+export async function resolveOpenSessionId(): Promise<number> {
+  const id = trustedSessionId();
+  const owner = drawerOwner();
+  if (!id || !owner || hasUnresolvedClose(id)) throw new DrawerVerificationError();
+  const origin = closeIdentity();
+  const stop = subscribeCloseIdentity();
+  try {
+    let verified: number | null;
+    try {
+      verified = await resolveCloseSessionId(origin, owner.locationId);
+    } catch (error) {
+      if (!lostDrawerConnection(error)) throw new DrawerVerificationError();
+      verified = id;
+    }
+    if (origin !== closeIdentity() || verified !== id || trustedSessionId() !== id || hasUnresolvedClose(id)) {
+      throw new DrawerVerificationError();
+    }
+    return id;
+  } finally {
+    stop();
   }
-  if (
-    (locationId === null && open?.locationId != null) ||
-    (locationId != null && positiveInteger(open?.locationId) !== locationId)
-  ) {
-    throw new NoOpenRegisterSessionError();
-  }
-  const openingFloat =
-    typeof open?.openingFloat === "number" && Number.isFinite(open.openingFloat)
-      ? open.openingFloat
-      : 0;
-  setActiveSession({
-    id: sessionId,
-    openingFloat,
-    openedAt: open?.openedAt,
-  });
-  useCashDrawerStore
-    .getState()
-    .syncSession(
-      sessionId,
-      typeof open?.openingFloat === "number" ? open.openingFloat : undefined,
-    );
-  return sessionId;
 }
 
 /** The request a close sends, online or later from the queue. */
@@ -256,11 +241,14 @@ export function closeSessionRequest(sessionId: number, payload: SessionClosePayl
 }
 
 /** Before discovery only a scoped close identifies the device that submitted it. */
-export function hasUnresolvedClose(sessionId: number | null): boolean {
+export function hasUnresolvedClose(
+  sessionId: number | null,
+  queue = useSessionCloseQueueStore.getState().latest(),
+): boolean {
   const business = resolveTenantBusinessId();
   const account = useUserStore.getState().userId;
   if (!business || !account || !hasCloseAccount()) return false;
-  return useSessionCloseQueueStore.getState().latest().some((entry) => {
+  return queue.some((entry) => {
     if (entry.businessId && entry.businessId !== business) return false;
     if (sessionId === null) {
       return entry.scope?.businessId === business && entry.scope.accountId === account;
