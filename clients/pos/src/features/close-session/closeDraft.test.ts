@@ -1,3 +1,4 @@
+import { installFakeLocks, removeFakeLocks } from '../../test/fakeLocks';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
@@ -66,6 +67,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   localStorage.clear();
+});
+
+it('refuses a new draft without positive ownership of the send lease', async () => {
+  const scope = open();
+  removeFakeLocks();
+  const write = localStorage.setItem.bind(localStorage);
+  const denied = vi.spyOn(localStorage, 'setItem').mockImplementation((key, text) => {
+    if (key === 'pos-sending:101') throw new Error('Storage unavailable');
+    write(key, text);
+  });
+  try {
+    await expect(saveCloseDraft(scope, lines, null)).rejects.toThrow();
+    expect(readCloseDraft(scope)).toBeNull();
+    expect(store.getState().latest()).toEqual([]);
+  } finally {
+    denied.mockRestore();
+    installFakeLocks();
+  }
 });
 
 it('restores a never sent count after restart, drains and waits for explicit review', async () => {

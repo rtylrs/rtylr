@@ -1,3 +1,4 @@
+import { installFakeLocks, removeFakeLocks } from "../../test/fakeLocks";
 import { rememberDrawer } from "../open-session/drawerAccess";
 import { activeCloseScope } from "./closeIdentity";
 import { isRetryableTransportError } from "../../shared/utils/errorClassify";
@@ -57,6 +58,34 @@ describe("closeSessionWithFallback", () => {
   const payload = { expected: 100, closingFloat: 95, variance: -5 };
   const store = useSessionCloseQueueStore;
   beforeEach(() => store.setState({ queue: [], receipts: [] }));
+
+  it.each(["absent", "lost"])("requires the send lease for direct close when %s", async fault => {
+    removeFakeLocks();
+    vi.useFakeTimers();
+    const write = localStorage.setItem.bind(localStorage);
+    const denied = vi.spyOn(localStorage, "setItem").mockImplementation((key, text) => {
+      if (fault === "absent" && key === "pos-sending:101") throw new Error("Storage unavailable");
+      write(key, text);
+    });
+    const closeSession = vi.fn(async () => ({ replayed: false }));
+    const verifyCount = vi.fn(async () => {
+      localStorage.removeItem("pos-sending:101");
+      return true;
+    });
+    try {
+      const result = expect(closeSessionWithFallback({
+        payload, closeSession, resolveSessionId: mockResolveSessionId, verifyCount,
+      })).rejects.toThrow();
+      await vi.advanceTimersByTimeAsync(1000);
+      await result;
+      expect(verifyCount).toHaveBeenCalledTimes(fault === "absent" ? 0 : 1);
+      expect(store.getState().latest()).toEqual([]);
+      expect(closeSession).not.toHaveBeenCalled();
+    } finally {
+      denied.mockRestore();
+      installFakeLocks();
+    }
+  });
 
   it("blocks a conflicting stored payload ID even when its outer ID differs", async () => {
     const entry = store.getState().enqueue({ ...payload, sessionId: 42 }, { sessionId: 43 });
