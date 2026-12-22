@@ -2,7 +2,7 @@ import type { PaymentEntry } from '../../shared/types/pos';
 import type { ProcessPaymentRequest } from '@voxire/voxie/pos/orders/payments/v1/types';
 import type { ChargeOrderRequest } from './checkoutWorkflow';
 
-import { GiftOrderUnconfirmed, hasPendingGift, settleGift } from './giftSettlement';
+import { GiftOrderUnconfirmed, pendingGiftForMutation, settleGift } from './giftSettlement';
 
 interface FinalizeMultiPaymentParams {
   orderId: string | undefined;
@@ -76,7 +76,7 @@ export async function finalizeMultiPayment({
     }
     return settleGift(orderId, payments);
   }
-  if (hasPendingGift(parsedOrderId)) throw new GiftOrderUnconfirmed();
+  if (pendingGiftForMutation(parsedOrderId)) throw new GiftOrderUnconfirmed();
   // One key per Finalize press, carried by the request so a retry of the same
   // press is deduped while the next sale gets its own.
   await chargeOrder({

@@ -49,6 +49,18 @@ export function hasPendingGift(orderId: string | number | null | undefined): boo
   return readTenantItem('pos-gift-payment', { getScopeParts: () => [orderId] }) !== null;
 }
 
+// Rendering may tolerate unavailable storage. Mutating a saved order requires
+// proof that an unresolved gift payment will not be overwritten.
+export function pendingGiftForMutation(orderId: string | number): boolean {
+  const key = intentKey(String(orderId));
+  if (!key) throw new GiftOrderUnconfirmed();
+  try {
+    return localStorage.getItem(key) !== null;
+  } catch {
+    throw new GiftOrderUnconfirmed();
+  }
+}
+
 type Line = Pick<PaymentEntry, 'method' | 'amount' | 'reference'>;
 
 // The order is already saved. Keep only a scoped proof of the original

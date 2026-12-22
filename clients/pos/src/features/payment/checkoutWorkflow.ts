@@ -5,7 +5,7 @@ import type {
   CreateOrderResponse,
 } from "@voxire/voxie/pos/orders/v1/types";
 import type { ProcessPaymentRequest } from "@voxire/voxie/pos/orders/payments/v1/types";
-import { giftScope, GiftOrderUnconfirmed, hasPendingGift, settleGift } from "./giftSettlement";
+import { giftScope, GiftOrderUnconfirmed, pendingGiftForMutation, settleGift } from "./giftSettlement";
 import { roundCents } from "../../shared/utils/orderCalc";
 import {
   extractUnresolvedPricedItemIds,
@@ -320,7 +320,7 @@ export async function processCheckout({
   // A resumed order already has a server identity. Persist the current cart
   // before charging it; otherwise edits made after resume are silently ignored
   // while the old lines are charged.
-  const recovering = hasPendingGift(orderId);
+  const recovering = Boolean(persistedOrderId) && pendingGiftForMutation(orderId);
   if (recovering && !scope) throw new GiftOrderUnconfirmed();
   if (!recovering && persistExistingOrder) {
     try {
@@ -344,6 +344,7 @@ export async function processCheckout({
     return { status: "online", orderId, orderNumber };
   }
 
+  if (persistedOrderId && persistExistingOrder && pendingGiftForMutation(orderId)) throw new GiftOrderUnconfirmed();
   // The order now exists server-side: a charge failure must never enqueue the
   // create payload again, or the offline replay would duplicate the order.
   try {
