@@ -239,6 +239,7 @@ function sameMovement(entry: QueuedCashMovement, stored: QueuedCashMovement): bo
 
 export function storedCashMatches(entry: QueuedCashMovement): boolean {
   if (!entry.businessId || entry.businessId !== resolveTenantBusinessId()) return false;
+  if (entry.legacyLink && !originalBySnapshot.has(entry)) return false;
   const protectedText = readTenantItem(STORED_AS, recoveryScope(entry.id, entry.businessId));
   const key = 'queue:' + entry.id;
   const stored = rows.read(true);
