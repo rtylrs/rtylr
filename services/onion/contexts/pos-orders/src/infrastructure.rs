@@ -1,3 +1,4 @@
+use crate::domain::settlement::{PaymentRequest, Settlement};
 use crate::{
     application::Repository,
     domain::{OrderError, Snapshot},
@@ -28,9 +29,9 @@ impl Repository for SqlOrders {
         &self,
         business: i64,
         recorder: i64,
-        p: &crate::domain::cash::Payment,
-    ) -> Result<Option<i64>, crate::domain::resume::Failure> {
-        payment::settle(&self.0, business, recorder, p).await
+        request: PaymentRequest<'_>,
+    ) -> Result<Settlement, crate::domain::resume::Failure> {
+        payment::settle(&self.0, business, recorder, request).await
     }
     async fn refresh_sales(
         &self,

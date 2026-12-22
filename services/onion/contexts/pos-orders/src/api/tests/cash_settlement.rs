@@ -7,7 +7,7 @@ use crate::{
     domain::{
         cash::Payment,
         resume::Failure,
-        settlement::{Refund, Reversal},
+        settlement::{PaymentRequest, Refund, Reversal, Settlement},
     },
     infrastructure::SqlOrders,
 };
@@ -132,8 +132,8 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
         ..Default::default()
     };
     assert!(matches!(
-        repo.pay(business, business, &cash).await,
-        Ok(Some(id)) if id == session
+        repo.pay(business, business, PaymentRequest::Standard(&cash)).await,
+        Ok(Settlement::Recorded(Some(id))) if id == session
     ));
     let mut close = pool.begin().await?;
     let blocker:i64=sqlx::query_scalar("SELECT CAST(CONNECTION_ID() AS SIGNED) FROM pos_sessions WHERE business_id=? AND id=? FOR UPDATE")
@@ -238,12 +238,13 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
         ..Default::default()
     };
     assert!(matches!(
-        repo.pay(business, business, &p).await,
-        Ok(Some(id)) if id == session
+        repo.pay(business, business, PaymentRequest::Standard(&p)).await,
+        Ok(Settlement::Recorded(Some(id))) if id == session
     ));
     p.payment_method = "cash".into();
     assert!(matches!(
-        repo.pay(business, business, &cash).await,
+        repo.pay(business, business, PaymentRequest::Standard(&cash))
+            .await,
         Err(Failure::Conflict(_))
     ));
     let refund_change = |business, user, id| Change {
@@ -273,7 +274,11 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
     for missing in [None, Some(0)] {
         p.order_id = order(&pool, business, missing, false).await?;
         orders.push((business, p.order_id));
-        assert!(matches!(repo.pay(business, business, &p).await, Ok(None)));
+        assert!(matches!(
+            repo.pay(business, business, PaymentRequest::Standard(&p))
+                .await,
+            Ok(Settlement::Recorded(None))
+        ));
         assert!(matches!(
             repo.reverse(refund_change(business, &user, p.order_id))
                 .await,
@@ -299,7 +304,8 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
     p.order_id = order(&pool, business, Some(session), false).await?;
     orders.push((business, p.order_id));
     assert!(matches!(
-        repo.pay(business, business, &p).await,
+        repo.pay(business, business, PaymentRequest::Standard(&p))
+            .await,
         Err(Failure::ClosedSession)
     ));
     let other = cashier(business + 1, "owner");
@@ -311,7 +317,8 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
     ));
     p.order_id = order(&pool, business + 1, Some(replacement), false).await?;
     assert!(matches!(
-        repo.pay(business + 1, other.user_id, &p).await,
+        repo.pay(business + 1, other.user_id, PaymentRequest::Standard(&p))
+            .await,
         Err(Failure::ClosedSession)
     ));
     orders.extend([

@@ -114,6 +114,101 @@ impl Refund {
         Ok((cents, cents == remaining))
     }
 }
+#[derive(Clone, Copy)]
+pub enum PaymentRequest<'a> {
+    Standard(&'a super::cash::Payment),
+    WithGift(&'a GiftPayment),
+}
+
+impl<'a> PaymentRequest<'a> {
+    pub fn payment(self) -> &'a super::cash::Payment {
+        match self {
+            Self::Standard(p) => p,
+            Self::WithGift(gift) => &gift.payment,
+        }
+    }
+}
+
+pub enum Settlement {
+    Recorded(Option<i64>),
+    Replay,
+}
+
+pub struct GiftPayment {
+    pub payment: super::cash::Payment,
+    pub total_cents: i64,
+    pub gifts: Vec<(String, i64)>,
+    pub history_key: String,
+    pub fingerprint: String,
+}
+
+impl GiftPayment {
+    pub fn from_request(
+        request: voxie_contracts::contracts::pos::orders::payments::v2::types::SettleGiftPaymentRequest,
+        recorder: i64,
+        key: &str,
+    ) -> Result<Self, Failure> {
+        use sha2::{Digest, Sha256};
+        let invalid = || Failure::Invalid("Invalid gift card tender");
+        request.validate().map_err(|_| invalid())?;
+        let mut total_cents = 0;
+        let mut gifts = Vec::new();
+        let mut totals = std::collections::HashMap::new();
+        for line in &request.tenders {
+            match line.method.as_str() {
+                "gift_card" => {
+                    let code = line
+                        .code
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .ok_or_else(invalid)?;
+                    gifts.push((code.to_owned(), line.amount_cents));
+                }
+                "card" | "cash" | "other" if line.code.is_none() => {}
+                _ => return Err(invalid()),
+            }
+            total_cents += line.amount_cents;
+            *totals.entry(line.method.as_str()).or_insert(0_i64) += line.amount_cents;
+        }
+        if gifts.is_empty() || total_cents > 9_999_999_999 {
+            return Err(invalid());
+        }
+        let mut method = "split";
+        let mut largest = 0;
+        for line in &request.tenders {
+            let amount = totals[line.method.as_str()];
+            if amount > largest {
+                largest = amount;
+                method = match line.method.as_str() {
+                    "cash" => "cash",
+                    "card" => "card",
+                    _ => "split",
+                };
+            }
+        }
+        let payload = serde_json::to_vec(&(key, &request)).map_err(|error| {
+            eprintln!("cannot encode gift card payment: {error}");
+            Failure::Internal
+        })?;
+        Ok(Self {
+            payment: super::cash::Payment {
+                order_id: request.order_id,
+                payment_method: method.into(),
+                amount_paid: Some(total_cents as f64 / 100.0),
+                cash_amount: Some(totals.get("cash").copied().unwrap_or(0) as f64 / 100.0),
+                ..Default::default()
+            },
+            total_cents,
+            gifts,
+            history_key: format!(
+                "gift_card.settled:{recorder}:{:x}",
+                Sha256::digest(key.as_bytes())
+            ),
+            fingerprint: format!("{:x}", Sha256::digest(payload)),
+        })
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;

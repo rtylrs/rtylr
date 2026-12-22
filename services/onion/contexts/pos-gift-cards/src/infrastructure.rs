@@ -220,9 +220,9 @@ async fn lock_gift_card_order(
         return Err(GiftCardError::InvalidOrder);
     }
     // A paid order may already include gift cards, even when cash was dominant.
-    if sqlx::query("SELECT 1 FROM pos_audit_log WHERE business_id=? AND history_key=? LIMIT 1")
+    if sqlx::query("SELECT 1 FROM pos_audit_log WHERE business_id=? AND entity_type='order' AND entity_id=? AND action='gift_card.settled' LIMIT 1")
         .bind(business_id)
-        .bind(settlement_key(order_id))
+        .bind(order_id)
         .fetch_optional(&mut **tx)
         .await
         .map_err(db_error)?
@@ -456,10 +456,6 @@ impl GiftCardRepository for SqlxGiftCardRepository {
 fn db_error(error: sqlx::Error) -> GiftCardError {
     eprintln!("gift card settlement failed: {error}");
     GiftCardError::Other(error.to_string())
-}
-
-pub fn settlement_key(order_id: i64) -> String {
-    format!("gift_card.settled:{order_id}")
 }
 
 /// The caller holds the order lock until settlement commits.

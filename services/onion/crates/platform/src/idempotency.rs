@@ -386,6 +386,16 @@ pub async fn idempotency_middleware(
         return key_too_long();
     }
 
+    // Gift settlement rechecks both permissions and records its own durable
+    // replay proof in the payment transaction, including on another server.
+    if request
+        .extensions()
+        .get::<axum::extract::MatchedPath>()
+        .is_some_and(|path| path.as_str() == "/pos/orders/payments/v2/orders/{order_id}/payment")
+    {
+        return next.run(request).await;
+    }
+
     let cache_key = build_idempotency_key(&request, &key);
     if let Some(redis) = state.redis.clone() {
         return serve_redis(state, redis, cache_key, request, next).await;

@@ -1,8 +1,12 @@
 use super::settlement::{fact, inventory, lock_cash_session};
 use crate::domain::{
-    cash::{Cash, Payment, Quotes},
+    cash::{Cash, Quotes},
     resume::Failure,
-    settlement::tender,
+    settlement::{tender, PaymentRequest, Settlement},
+};
+use onion_pos_gift_cards::{
+    domain::GiftCardError,
+    infrastructure::{has_redemption, redeem_tenders},
 };
 use serde_json::json;
 use sqlx::{MySqlConnection, MySqlPool, Row};
@@ -105,12 +109,29 @@ async fn charge(conn: &mut MySqlConnection, business: i64, id: i64) -> Result<()
     fact(conn, business, id, "pos_order_charged_to_account", payload).await
 }
 
+fn gift_failure(error: GiftCardError) -> Failure {
+    match error {
+        GiftCardError::InsufficientBalance => Failure::Conflict("Insufficient gift card balance"),
+        GiftCardError::Other(error) => {
+            eprintln!("could not settle gift card: {error}");
+            Failure::Internal
+        }
+        _ => Failure::Invalid("Invalid gift card tender"),
+    }
+}
+
+fn settlement_failure(error: sqlx::Error) -> Failure {
+    eprintln!("could not record gift card payment: {error}");
+    Failure::Internal
+}
+
 pub(super) async fn settle(
     pool: &MySqlPool,
     business: i64,
     recorder: i64,
-    p: &Payment,
-) -> Result<Option<i64>, Failure> {
+    request: PaymentRequest<'_>,
+) -> Result<Settlement, Failure> {
+    let p = request.payment();
     let id = p.order_id;
     let mut tx = pool.begin().await?;
     let row=sqlx::query("SELECT status,payment_status,CAST(total AS CHAR) total,session_id,table_id,type,staff_id,location_id FROM pos_orders WHERE business_id=? AND id=? FOR UPDATE")
@@ -121,14 +142,31 @@ pub(super) async fn settle(
         Some(quotes(&mut tx, business, id).await?.reconcile(p)?)
     };
     let session = row.try_get::<Option<i64>, _>("session_id")?;
-    let total = row
+    let raw_total = row
         .try_get::<Option<String>, _>("total")?
-        .unwrap_or_default()
-        .parse()
         .unwrap_or_default();
+    let total = raw_total.parse().unwrap_or_default();
     let payment = row
         .try_get::<Option<String>, _>("payment_status")?
         .unwrap_or_default();
+    if let PaymentRequest::WithGift(gift) = request {
+        let prior = sqlx::query_scalar::<_,i64>("SELECT 1 FROM pos_audit_log WHERE business_id=? AND history_key=?
+            AND entity_type='order' AND entity_id=? AND action='gift_card.settled' AND recorded_by_user_id=?
+            AND BINARY JSON_UNQUOTE(JSON_EXTRACT(details,'$.fingerprint'))=? LIMIT 1")
+            .bind(business).bind(&gift.history_key).bind(id).bind(recorder).bind(&gift.fingerprint)
+            .fetch_optional(&mut *tx).await.map_err(settlement_failure)?;
+        if prior.is_some() && payment == "paid" {
+            return Ok(Settlement::Replay);
+        }
+        if payment != "unpaid" {
+            return Err(Failure::Conflict("Order is not unpaid"));
+        }
+        if onion_platform::money::from_string(&raw_total) != Some(gift.total_cents) {
+            return Err(Failure::Invalid(
+                "Tenders must exactly cover the order total",
+            ));
+        }
+    }
     let amounts = tender(
         row.try_get("status")?,
         &payment,
@@ -142,6 +180,31 @@ pub(super) async fn settle(
     }
     if amounts.drawer > 0.0 {
         lock_cash_session(&mut tx, business, session).await?;
+    }
+    if (matches!(request, PaymentRequest::WithGift(_)) || session.is_some_and(|s| s > 0))
+        && has_redemption(&mut tx, business, id)
+            .await
+            .map_err(gift_failure)?
+    {
+        return Err(Failure::Conflict(
+            "Existing gift card payment requires reconciliation",
+        ));
+    }
+    if let PaymentRequest::WithGift(gift) = request {
+        redeem_tenders(&mut tx, business, recorder, id, &gift.gifts)
+            .await
+            .map_err(gift_failure)?;
+        sqlx::query("INSERT INTO pos_audit_log (business_id,branch_id,session_id,employee_id,recorded_by_user_id,
+            action,entity_type,entity_id,details,reason,note,after_state,history_key)
+            SELECT business_id,COALESCE(location_id,branch_id,0),session_id,COALESCE(NULLIF(staff_id,0),?),?,
+            'gift_card.settled','order',id,?,'','',?,? FROM pos_orders WHERE business_id=? AND id=?")
+            .bind(recorder).bind(recorder).bind(json!({"fingerprint":gift.fingerprint}).to_string())
+            .bind(json!({"amount_cents":gift.gifts.iter().map(|g|g.1).sum::<i64>()}).to_string())
+            .bind(&gift.history_key).bind(business).bind(id).execute(&mut *tx).await.map_err(|error|{
+                if error.as_database_error().is_some_and(|e|e.is_unique_violation()) {
+                    Failure::Conflict("Payment key already used")
+                } else { settlement_failure(error) }
+            })?;
     }
     let updated=sqlx::query("UPDATE pos_orders SET status='paid',payment_status='paid',payment_method=?,amount_paid=?,change_due=?,cash_amount=?,paid_at=?
         WHERE business_id=? AND id=? AND payment_status<>'paid'")
@@ -209,7 +272,7 @@ pub(super) async fn settle(
             }
         }
     }
-    Ok(session.filter(|n| *n > 0))
+    Ok(Settlement::Recorded(session.filter(|n| *n > 0)))
 }
 
 pub(super) async fn refresh(pool: &MySqlPool, business: i64, session: i64) -> Result<(), Failure> {

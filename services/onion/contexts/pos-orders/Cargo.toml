@@ -9,6 +9,7 @@ publish.workspace = true
 onion-erp-stock-transfers = { path = "../erp-stock-transfers" }
 onion-finance-quotes = { path = "../finance-quotes" }
 num-bigint = "0.4"
+onion-pos-gift-cards = { path = "../pos-gift-cards" }
 onion-pos-sessions = { path = "../pos-sessions" }
 async-trait.workspace = true
 axum.workspace = true

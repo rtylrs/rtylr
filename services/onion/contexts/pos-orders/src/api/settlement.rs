@@ -1,7 +1,11 @@
 use super::*;
 use crate::{
     application::resume::Change,
-    domain::{adjustments::clean_reason, resume::Failure, settlement::Reversal},
+    domain::{
+        adjustments::clean_reason,
+        resume::Failure,
+        settlement::{PaymentRequest, Reversal},
+    },
 };
 use axum::routing::post;
 use onion_platform::authorization::APP_POS;
@@ -27,6 +31,10 @@ pub(super) fn routes() -> Router<Api> {
             post(payment),
         )
         .route(
+            "/pos/orders/payments/v2/orders/{order_id}/payment",
+            post(gift_payment),
+        )
+        .route(
             "/pos/orders/v1/orders/{order_id}/void",
             post(reverse).layer(Extension(Action::Void)),
         )
@@ -50,6 +58,58 @@ pub(super) fn routes() -> Router<Api> {
             "/pos/orders/{id}/refund/override",
             post(reverse).layer(Extension(Action::OverrideRefund)),
         )
+}
+
+async fn gift_payment(
+    State(api): State<Api>,
+    Extension(user): Extension<AuthUser>,
+    Path(path): Path<String>,
+    request: Request,
+) -> Result<Response, Response> {
+    use crate::domain::settlement::GiftPayment;
+    use onion_platform::idempotency::{IDEMPOTENCY_HEADER, IDEMPOTENCY_MAX_LEN};
+    use voxie_contracts::contracts::pos::orders::payments::v2::types::{
+        SettleGiftPaymentRequest, SettleGiftPaymentResponse,
+    };
+    let business = api
+        .business(
+            &user,
+            can_edit_items(&user) && user.has_app_permission(APP_POS, "pos:gift_cards:manage"),
+        )
+        .await?;
+    let key = request
+        .headers()
+        .get(IDEMPOTENCY_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.len() <= IDEMPOTENCY_MAX_LEN)
+        .ok_or_else(|| {
+            ApiError::new(
+                StatusCode::PRECONDITION_REQUIRED,
+                "Idempotency-Key required",
+            )
+            .into_response()
+        })?
+        .to_owned();
+    let mut body: SettleGiftPaymentRequest = contract_body(request).await?;
+    body.order_id = ContractChecks::default().positive_path_id("order_id", &path)?;
+    let fail = |e| legacy::failure(e, "Failed to settle gift card payment");
+    let gift = GiftPayment::from_request(body, user.user_id, &key).map_err(fail)?;
+    api.orders
+        .pay(
+            business,
+            user.user_id,
+            PaymentRequest::WithGift(&gift),
+            api.observer.as_ref(),
+        )
+        .await
+        .map_err(fail)?;
+    Ok(json_response(
+        StatusCode::OK,
+        &SettleGiftPaymentResponse {
+            message: "Payment processed".into(),
+        },
+    ))
 }
 
 async fn payment(
@@ -91,7 +151,12 @@ async fn payment(
     checks.finish()?;
     let business = api.business(&user, can_edit_items(&user)).await?;
     api.orders
-        .pay(business, user.user_id, &p, api.observer.as_ref())
+        .pay(
+            business,
+            user.user_id,
+            PaymentRequest::Standard(&p),
+            api.observer.as_ref(),
+        )
         .await
         .map_err(|e| legacy::failure(e, "Failed to process payment"))?;
     Ok(json_response(

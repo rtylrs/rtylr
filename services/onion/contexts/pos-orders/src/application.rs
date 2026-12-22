@@ -1,3 +1,4 @@
+use crate::domain::settlement::{PaymentRequest, Settlement};
 use crate::domain::{direct_status, OrderError, Snapshot};
 use onion_platform::backplane::Backplane;
 use onion_platform::{
@@ -26,8 +27,8 @@ pub trait Repository: Send + Sync {
         &self,
         business: i64,
         recorder: i64,
-        p: &crate::domain::cash::Payment,
-    ) -> Result<Option<i64>, crate::domain::resume::Failure>;
+        request: PaymentRequest<'_>,
+    ) -> Result<Settlement, crate::domain::resume::Failure>;
     async fn refresh_sales(
         &self,
         business: i64,
@@ -119,10 +120,15 @@ impl Orders {
         &self,
         business: i64,
         recorder: i64,
-        p: &crate::domain::cash::Payment,
+        request: PaymentRequest<'_>,
         observer: &dyn OrderObserver,
     ) -> Result<(), crate::domain::resume::Failure> {
-        let session = self.repository.pay(business, recorder, p).await?;
+        let Settlement::Recorded(session) =
+            self.repository.pay(business, recorder, request).await?
+        else {
+            return Ok(());
+        };
+        let p = request.payment();
         self.backplane
             .publish(
                 &format!("business:{business}"),
