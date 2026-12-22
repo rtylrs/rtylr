@@ -198,10 +198,43 @@ async fn preferences_stay_scoped_and_shared_browsers_change_owner() -> sqlx::Res
         needs_action: true,
         ..Default::default()
     };
-    assert!(!inbox.create_event(&event, 6, true).await?);
-    assert!(!inbox.create_event(&event, 4, true).await?);
-    assert!(inbox.create_event(&event, 5, true).await?);
-    assert!(!inbox.create_event(&event, 5, true).await?);
+    let routes = inbox.routes(&event, &[6, 4, 5], true).await?;
+    assert_eq!(routes.iter().map(|r| r.user).collect::<Vec<_>>(), [5]);
+    assert!(inbox.create_event(&event, &routes[0]).await?);
+    assert!(!inbox.create_event(&event, &routes[0]).await?);
+    sqlx::raw_sql(
+        "INSERT INTO authorization_business_members VALUES(1,7,'active'),(1,8,'active'),(1,9,'active');
+        INSERT INTO hub_notification_mutes(business_id,user_id,app,subject_type,subject_id) VALUES(1,7,'crm','crm_lead',43),(2,8,'crm','crm_lead',43);
+        INSERT INTO hub_notification_defaults VALUES(1,'crm.lead.assigned','push',FALSE,3);
+        INSERT INTO hub_notification_preferences VALUES(1,8,'crm.lead.assigned','push',TRUE),(1,9,'crm.lead.assigned','in_app',FALSE),(1,9,'crm.lead.assigned','email',FALSE),(2,5,'crm.lead.assigned','email',FALSE);
+        INSERT INTO hub_notification_important_people VALUES(1,8,4),(1,9,4),(2,5,4);",
+    )
+    .execute(&pool)
+    .await?;
+    let assigned = crate::domain::Event {
+        event: "crm.lead.assigned".into(),
+        actor: 4,
+        subject_id: 43,
+        dedupe: "assigned-43".into(),
+        ..event
+    };
+    let routes: Vec<_> = inbox
+        .routes(&assigned, &[3, 5, 6, 7, 8, 9], true)
+        .await?
+        .into_iter()
+        .map(|r| {
+            let mode = r.settings.email_mode;
+            (r.user, r.visible, r.email, r.push, r.breakthrough, mode)
+        })
+        .collect();
+    assert_eq!(
+        routes,
+        [
+            (3, true, true, false, false, "digest".to_string()),
+            (5, true, true, false, false, "instant".to_string()),
+            (8, true, true, true, true, "instant".to_string()),
+        ]
+    );
     let route=sqlx::query_as::<_,(i64,bool,bool,bool)>("SELECT owner_id,show_in_app,email_wanted,push_wanted FROM hub_notifications WHERE dedupe_key='capture-42'").fetch_one(&pool).await?;
     assert_eq!(route, (3, true, true, false));
     let mut resolution = crate::domain::Resolution {

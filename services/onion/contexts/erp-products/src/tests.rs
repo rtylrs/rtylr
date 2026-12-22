@@ -79,6 +79,27 @@ async fn product_edits_preserve_omitted_fields_and_sync_explicit_stock() -> sqlx
         Err(Error::Missing)
     ));
     s.modify(1, &u, id, None).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO erp_categories(id,owner_id,business_id,name) VALUES (81,3,3,'Tea'),(82,3,3,'Cake'),(83,4,4,'Foreign');
+         INSERT INTO erp_products(owner_id,business_id,name,category_id,is_active) VALUES
+            (3,3,'a',81,1),(3,3,'b',81,1),(3,3,'c',81,1),(3,3,'d',82,1),(3,3,'e',82,0),
+            (3,3,'f',NULL,1),(3,3,'g',83,1),(3,3,'g',999,1),(3,3,'g',999,1),(4,4,'h',81,1);",
+    )
+    .execute(&pool)
+    .await?;
+    // Products without a category of their own business count together as uncategorized.
+    let top = s.dashboard(3).await?.top_categories;
+    assert_eq!(
+        top.iter()
+            .map(|c| (c.name.as_str(), c.product_count))
+            .collect::<Vec<_>>(),
+        [("Uncategorized", 4), ("Tea", 3), ("Cake", 1)]
+    );
+    let page = s.list(3, "", 0, 2, 7).await?;
+    assert_eq!(
+        (page.products.len(), page.total, page.has_more),
+        (2, 9, false)
+    );
     assert_eq!(
         sqlx::query_scalar::<_, i64>(
             "SELECT COUNT(*) FROM erp_outbox WHERE business_id=1 AND subject_type='product'"

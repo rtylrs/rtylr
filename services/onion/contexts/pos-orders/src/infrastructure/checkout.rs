@@ -1,6 +1,7 @@
 use crate::{application::checkout::Product, domain::PublicSale};
 use serde_json::Value;
-use sqlx::{MySqlPool, Row};
+use sqlx::{mysql::MySqlRow, MySqlPool, Row};
+use std::collections::HashMap;
 
 async fn profile(pool: &MySqlPool, business: i64, location: i64) -> Option<Value> {
     sqlx::query_scalar::<_, Option<String>>(
@@ -87,21 +88,47 @@ pub(super) async fn redirect(pool: &MySqlPool, business: i64, location: i64) -> 
     (url.starts_with("https://") || url.starts_with("http://")).then(|| url.to_owned())
 }
 
-pub(super) async fn product(
+pub(super) async fn products(
     pool: &MySqlPool,
     business: i64,
     location: i64,
-    id: i64,
-) -> sqlx::Result<Option<Product>> {
-    let row=sqlx::query("SELECT p.name,CAST(p.sale_price AS CHAR) price,CAST(COALESCE(p.tax_rate,0) AS CHAR) tax,
-        CAST(COALESCE(s.total_quantity,p.stock_quantity,0) AS CHAR) stock,
-        CAST(COALESCE(p.track_inventory,FALSE) AND NOT p.allow_backorder AS SIGNED) limited,
-        CAST(COALESCE(m.is_visible,TRUE) AS SIGNED) visible, CAST(m.price_override AS CHAR) override_price
-        FROM erp_products p LEFT JOIN product_stock_total s ON s.business_id=p.business_id AND s.product_id=p.id
-        LEFT JOIN hub_menu_branch_items m ON m.business_id=p.business_id AND m.menu_item_id=p.id AND m.location_id IN (0,?)
-        WHERE p.business_id=? AND p.id=? AND p.is_active=TRUE AND p.is_supply=FALSE ORDER BY m.location_id DESC LIMIT 1")
-        .bind(location.max(0)).bind(business).bind(id).fetch_optional(pool).await?;
-    let Some(row) = row else { return Ok(None) };
+    ids: &[i64],
+) -> sqlx::Result<Option<HashMap<i64, Product>>> {
+    let mut found = HashMap::with_capacity(ids.len());
+    for ids in ids.chunks(super::resume::BATCH) {
+        let list = vec!["?"; ids.len()].join(",");
+        let sql = format!("SELECT p.id,p.name,CAST(p.sale_price AS CHAR) price,CAST(COALESCE(p.tax_rate,0) AS CHAR) tax,
+            CAST(COALESCE(s.total_quantity,p.stock_quantity,0) AS CHAR) stock,
+            CAST(COALESCE(p.track_inventory,FALSE) AND NOT p.allow_backorder AS SIGNED) limited,
+            CAST(COALESCE(m.is_visible,TRUE) AS SIGNED) visible, CAST(m.price_override AS CHAR) override_price
+            FROM erp_products p LEFT JOIN (SELECT owner_id,product_id,SUM(on_hand) total_quantity FROM stock_levels
+                WHERE business_id=? AND product_id IN ({list}) GROUP BY owner_id,product_id) s ON s.product_id=p.id
+            LEFT JOIN hub_menu_branch_items m ON m.business_id=p.business_id AND m.menu_item_id=p.id AND m.location_id IN (0,?)
+            WHERE p.business_id=? AND p.id IN ({list}) AND p.is_active=TRUE AND p.is_supply=FALSE ORDER BY m.location_id DESC");
+        let mut query = sqlx::query(&sql).bind(business);
+        for id in ids {
+            query = query.bind(*id);
+        }
+        query = query.bind(location.max(0)).bind(business);
+        for id in ids {
+            query = query.bind(*id);
+        }
+        // The location's own menu settings sort ahead of the shared ones.
+        let mut rows = HashMap::with_capacity(ids.len());
+        for row in query.fetch_all(pool).await? {
+            rows.entry(row.try_get::<i64, _>("id")?).or_insert(row);
+        }
+        for id in ids {
+            let Some(product) = rows.get(id).map(product).transpose()?.flatten() else {
+                return Ok(None);
+            };
+            found.insert(*id, product);
+        }
+    }
+    Ok(Some(found))
+}
+
+fn product(row: &MySqlRow) -> sqlx::Result<Option<Product>> {
     if row.try_get::<i64, _>("visible")? == 0 {
         return Ok(None);
     }

@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use chrono::NaiveDateTime;
 use serde::Deserialize;
 use sqlx::mysql::{MySqlConnection, MySqlPool};
-use sqlx::Row;
+use sqlx::{MySql, QueryBuilder, Row};
 
 use crate::application::StoreProductRepository;
 use crate::domain::{StoreProduct, StoreProductError, StoreProductInput};
@@ -79,24 +79,26 @@ async fn sync_catalog_images(
         .await
         .map_err(StoreProductError::other)?;
 
-    for (position, image) in parse_image_inputs(images_json).into_iter().enumerate() {
-        let url = image.url.trim();
-        if url.is_empty() {
-            continue;
-        }
-        let alt = image.alt.trim();
-        sqlx::query(
+    let images = parse_image_inputs(images_json)
+        .into_iter()
+        .enumerate()
+        .filter(|(_, image)| !image.url.trim().is_empty())
+        .collect::<Vec<_>>();
+    for batch in images.chunks(500) {
+        QueryBuilder::<MySql>::new(
             "INSERT INTO erp_product_images \
-               (owner_id, business_id, product_id, url, alt, position, is_primary) \
-             VALUES (?, ?, ?, ?, ?, ?, ?)",
+               (owner_id, business_id, product_id, url, alt, position, is_primary) ",
         )
-        .bind(owner_id)
-        .bind(business_id)
-        .bind(product_id)
-        .bind(url)
-        .bind(optional(alt))
-        .bind(position as i32)
-        .bind(position == 0)
+        .push_values(batch, |mut row, (position, image)| {
+            row.push_bind(owner_id)
+                .push_bind(business_id)
+                .push_bind(product_id)
+                .push_bind(image.url.trim())
+                .push_bind(optional(image.alt.trim()))
+                .push_bind(*position as i32)
+                .push_bind(*position == 0);
+        })
+        .build()
         .execute(&mut *conn)
         .await
         .map_err(StoreProductError::other)?;

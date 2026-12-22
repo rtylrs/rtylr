@@ -233,6 +233,7 @@ pub struct UserRecord {
     pub token_epoch: i64,
     pub business_id: i64,
     pub onboarded: bool,
+    pub avatar: Option<String>,
 }
 
 #[derive(Debug, Clone)]

@@ -661,6 +661,15 @@ async fn add_group_members(
     if req.user_ids.is_empty() {
         return error(StatusCode::BAD_REQUEST, "user_ids is required");
     }
+    let Ok(known) = service
+        .existing_member_ids(business_id, &req.user_ids)
+        .await
+    else {
+        return error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to validate members",
+        );
+    };
     for user_id in &req.user_ids {
         if *user_id <= 0 {
             return error(
@@ -668,20 +677,11 @@ async fn add_group_members(
                 "user_ids must contain positive ids",
             );
         }
-        match service.get_staff_user(business_id, *user_id).await {
-            Ok(_) => {}
-            Err(TeamError::UserNotFound) => {
-                return error(
-                    StatusCode::BAD_REQUEST,
-                    "user_ids must belong to the current business",
-                )
-            }
-            Err(_) => {
-                return error(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "Failed to validate members",
-                )
-            }
+        if !known.contains(user_id) {
+            return error(
+                StatusCode::BAD_REQUEST,
+                "user_ids must belong to the current business",
+            );
         }
     }
     if let Err(error_value) = service
@@ -1036,8 +1036,9 @@ async fn invite_user(
     let _ = service.record_seat_change(user.business_id).await;
     if password.is_empty() && !token.is_empty() {
         let invite_link = format!("{}/invite/{token}", service.auth_app_url);
+        let sender = service.invite_sender(user.user_id, user.business_id).await;
         let _ = service
-            .enqueue_invite_email(user.user_id, user.business_id, &req.email, &invite_link)
+            .enqueue_invite_email(&sender, &req.email, &invite_link)
             .await;
         return json_response(
             StatusCode::OK,
@@ -1101,13 +1102,14 @@ async fn bulk_invite(
         Ok(results) => results,
         Err(_) => return error(StatusCode::INTERNAL_SERVER_ERROR, "Bulk invite failed"),
     };
+    let sender = service.invite_sender(user.user_id, user.business_id).await;
     let mut payloads = Vec::with_capacity(results.len());
     for result in results {
         let mut message = result.message;
         if result.status == "invited" && !result.token.is_empty() {
             let invite_link = format!("{}/invite/{}", service.auth_app_url, result.token);
             if service
-                .enqueue_invite_email(user.user_id, user.business_id, &result.email, &invite_link)
+                .enqueue_invite_email(&sender, &result.email, &invite_link)
                 .await
                 .is_err()
             {

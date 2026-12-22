@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use chrono::{NaiveDate, NaiveDateTime};
 use sqlx::mysql::MySqlPool;
-use sqlx::Row;
+use sqlx::{QueryBuilder, Row};
 
 use crate::application::OvertimeRepository;
 use crate::domain::{
@@ -15,7 +15,8 @@ const OVERTIME_REQUEST_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIG
     CAST(business_id AS SIGNED), CAST(employee_id AS SIGNED), CAST(date AS CHAR), \
     CAST(planned_extra_minutes AS SIGNED), reason, status, \
     CAST(current_approval_level AS SIGNED), rejection_reason, CAST(approved_by AS SIGNED), \
-    CAST(multiplier_applied AS CHAR), created_at, updated_at";
+    CAST(multiplier_applied AS CHAR), CAST(created_at AS DATETIME), \
+    CAST(updated_at AS DATETIME)";
 
 #[derive(Clone)]
 pub struct SqlxOvertimeRepository {
@@ -166,6 +167,33 @@ impl OvertimeRepository for SqlxOvertimeRepository {
         let employee_id = params.employee_id;
         let status = params.status.as_deref();
 
+        let query = format!(
+            "SELECT {OVERTIME_REQUEST_COLUMNS} FROM hr_overtime_requests \
+             WHERE business_id = ? \
+               AND (? IS NULL OR employee_id = ?) \
+               AND (? IS NULL OR status = ?) \
+             ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
+        );
+        let rows = sqlx::query(&query)
+            .bind(business_id)
+            .bind(employee_id)
+            .bind(employee_id)
+            .bind(status)
+            .bind(status)
+            .bind(params.limit)
+            .bind(params.offset)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|error| OvertimeError::Other(error.to_string()))?;
+        let mut requests = Vec::with_capacity(rows.len());
+        for row in &rows {
+            requests.push(overtime_request_from_row(row)?);
+        }
+        let (limit, offset) = (i64::from(params.limit), i64::from(params.offset));
+        let listed = requests.len() as i64;
+        if listed < limit && (listed > 0 || offset == 0) {
+            return Ok((requests, offset + listed));
+        }
         let count_row = sqlx::query(
             "SELECT COUNT(*) AS total FROM hr_overtime_requests \
              WHERE business_id = ? \
@@ -183,29 +211,6 @@ impl OvertimeRepository for SqlxOvertimeRepository {
         let total = count_row
             .try_get::<i64, _>(0)
             .map_err(|e| OvertimeError::Other(e.to_string()))?;
-
-        let query = format!(
-            "SELECT {OVERTIME_REQUEST_COLUMNS} FROM hr_overtime_requests \
-             WHERE business_id = ? \
-               AND (? IS NULL OR employee_id = ?) \
-               AND (? IS NULL OR status = ?) \
-             ORDER BY created_at DESC LIMIT ? OFFSET ?"
-        );
-        let rows = sqlx::query(&query)
-            .bind(business_id)
-            .bind(employee_id)
-            .bind(employee_id)
-            .bind(status)
-            .bind(status)
-            .bind(params.limit)
-            .bind(params.offset)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(|error| OvertimeError::Other(error.to_string()))?;
-        let mut requests = Vec::with_capacity(rows.len());
-        for row in &rows {
-            requests.push(overtime_request_from_row(row)?);
-        }
         Ok((requests, total))
     }
 
@@ -325,37 +330,54 @@ impl OvertimeRepository for SqlxOvertimeRepository {
         write_result(result)
     }
 
-    async fn create_flagged_overtime_request(
+    async fn create_flagged_overtime_requests(
         &self,
         business_id: i64,
-        employee_id: i64,
         date: &str,
-        extra_minutes: i32,
+        candidates: &[OvertimeDetectionCandidate],
     ) -> Result<(), OvertimeError> {
+        if candidates.is_empty() {
+            return Ok(());
+        }
         let req_date = parse_date(date)?;
-        sqlx::query(
+        let mut query = QueryBuilder::new(
             "INSERT INTO hr_overtime_requests \
                (owner_id, business_id, employee_id, date, planned_extra_minutes, reason, status, \
-                current_approval_level) \
-             SELECT ?, ?, ?, ?, ?, 'auto-detected overtime', 'flagged', 0 \
-             WHERE NOT EXISTS ( \
-               SELECT 1 FROM hr_overtime_requests AS existing \
-               WHERE existing.business_id = ? AND existing.employee_id = ? \
-                 AND existing.date = ? \
-                 AND existing.status IN ('flagged', 'pending', 'approved') \
-             )",
-        )
-        .bind(business_id)
-        .bind(business_id)
-        .bind(employee_id)
-        .bind(req_date)
-        .bind(extra_minutes)
-        .bind(business_id)
-        .bind(employee_id)
-        .bind(req_date)
-        .execute(&self.pool)
-        .await
-        .map_err(|error| OvertimeError::Other(error.to_string()))?;
+                current_approval_level) SELECT ",
+        );
+        query
+            .push_bind(business_id)
+            .push(", ")
+            .push_bind(business_id)
+            .push(", candidate.employee_id, ")
+            .push_bind(req_date)
+            .push(", candidate.extra_minutes, 'auto-detected overtime', 'flagged', 0 FROM (");
+        for (index, candidate) in candidates.iter().enumerate() {
+            if index > 0 {
+                query.push(" UNION ALL ");
+            }
+            query
+                .push("SELECT CAST(")
+                .push_bind(candidate.employee_id)
+                .push(" AS SIGNED) AS employee_id, CAST(")
+                .push_bind(candidate.extra_minutes)
+                .push(" AS SIGNED) AS extra_minutes");
+        }
+        query
+            .push(
+                ") AS candidate WHERE NOT EXISTS ( \
+                   SELECT 1 FROM hr_overtime_requests AS existing \
+                   WHERE existing.business_id = ",
+            )
+            .push_bind(business_id)
+            .push(" AND existing.employee_id = candidate.employee_id AND existing.date = ")
+            .push_bind(req_date)
+            .push(" AND existing.status IN ('flagged', 'pending', 'approved'))");
+        query
+            .build()
+            .execute(&self.pool)
+            .await
+            .map_err(|error| OvertimeError::Other(error.to_string()))?;
         Ok(())
     }
 
