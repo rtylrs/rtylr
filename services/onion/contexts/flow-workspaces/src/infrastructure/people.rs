@@ -181,26 +181,29 @@ impl Store {
         if users.is_empty() {
             return Ok(vec![]);
         }
+        // The joins are in this order because MySQL otherwise reads every assignment in the
+        // business once for each person.
         sqlx::query_as(
             "WITH RECURSIVE granting AS (
                 SELECT r.id FROM authorization_role_permissions rp JOIN authorization_roles r ON r.id=rp.role_id
                 WHERE rp.permission_key='flow:team:manage' AND r.business_id IN (0,?)
                 UNION SELECT r.id FROM authorization_roles r JOIN granting g ON r.parent_role_id=g.id
-            ), assigned AS (
-                SELECT a.user_id,a.group_id FROM authorization_role_assignments a JOIN granting g ON g.id=a.role_id
-                WHERE a.business_id=? AND a.app_id='flow' AND a.status='active'
             )
             SELECT * FROM (SELECT j.uid,(EXISTS(SELECT 1 FROM businesses b WHERE b.id=? AND b.owner_id=j.uid)
                 OR EXISTS(SELECT 1 FROM authorization_business_members m WHERE m.business_id=? AND m.user_id=j.uid AND m.member_type='admin' AND m.status='active')) always
                 FROM JSON_TABLE(?,'$[*]' COLUMNS(uid BIGINT PATH '$')) j) u
-            WHERE u.always OR EXISTS(SELECT 1 FROM assigned a WHERE a.user_id=u.uid)
-            OR EXISTS(SELECT 1 FROM assigned a JOIN user_group_members g ON g.group_id=a.group_id AND g.business_id=? WHERE g.user_id=u.uid)",
+            WHERE u.always OR EXISTS(SELECT 1 FROM authorization_role_assignments a STRAIGHT_JOIN granting r ON r.id=a.role_id
+                WHERE a.business_id=? AND a.user_id=u.uid AND a.app_id='flow' AND a.status='active')
+            OR EXISTS(SELECT 1 FROM user_group_members g
+                STRAIGHT_JOIN authorization_role_assignments a ON a.business_id=g.business_id AND a.group_id=g.group_id AND a.app_id='flow' AND a.status='active'
+                STRAIGHT_JOIN granting r ON r.id=a.role_id
+                WHERE g.business_id=? AND g.user_id=u.uid)",
         )
         .bind(b)
         .bind(b)
         .bind(b)
-        .bind(b)
         .bind(Json(users))
+        .bind(b)
         .bind(b)
         .fetch_all(&self.0)
         .await
