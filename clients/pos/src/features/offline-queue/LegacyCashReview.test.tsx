@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
+import { linkLegacyCashMovement } from './legacyCashLink';
 import { signInForClose } from '../close-session/closeTestIdentity';
 import { hydratePosBusinessStores } from '../../shared/services/storage/tenantHydration';
 import { useCashMovementQueueStore as cash, type QueuedCashMovement } from '../../shared/stores/cashMovementQueueStore';
@@ -142,5 +144,49 @@ it.each([['ar', 'مراجعة الحركة المعلّقة'], ['fr', 'Vérifier
     expect(screen.getByText(language === 'ar' ? /صرف نقدي/ : /sortie de caisse/)).toBeTruthy();
     expect(screen.getByRole('checkbox')).toBeTruthy();
     expect(screen.queryByText(/offlineQueue\./)).toBeNull();
+  }
+);
+
+it('checks a saved link after a till is replaced without revealing any details or repeating the write', async () => {
+  expect(await linkLegacyCashMovement(entry, {
+    movementId: '57', currency: 'KWD', evidence: 'Paper slip',
+  })).toBe('uncertain');
+  useTerminalContextStore.getState().setTerminalContext(4, 8, '101');
+  render(<OfflineQueueScreen />);
+  hidden();
+  expect(screen.queryByRole('button', { name: /Review held entry/ })).toBeNull();
+  expect(request).toHaveBeenCalledTimes(1);
+  const check = screen.getByRole('button', { name: /Check saved link/ });
+  request.mockResolvedValueOnce(new Response(null, { status: 403 }));
+  fireEvent.click(check);
+  fireEvent.click(check);
+  await screen.findByRole('alert');
+  hidden();
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(cash.getState().latest()).toHaveLength(1);
+  request.mockResolvedValueOnce(Response.json({ queue_id: entry.id, movement_id: '57', duplicate: true }));
+  fireEvent.click(check);
+  await waitFor(() => expect(cash.getState().latest()).toHaveLength(0));
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(request.mock.calls.slice(1).every(([url]) => String(url).endsWith('/legacy-links/confirm'))).toBe(true);
+  hidden();
+});
+
+it.each([['ar', 'التحقّق من الربط المحفوظ'], ['fr', 'Vérifier le lien enregistré']] as const)(
+  'offers only a neutral confirmation to the original manager in %s',
+  async (language, label) => {
+    expect(await linkLegacyCashMovement(entry, {
+      movementId: '57', currency: 'KWD', evidence: 'Paper slip',
+    })).toBe('uncertain');
+    useTerminalContextStore.getState().setTerminalContext(4, 8, '101');
+    await switchLanguage(language);
+    render(<OfflineQueueScreen />);
+    expect(screen.getByRole('button', { name: new RegExp(label) })).toBeTruthy();
+    hidden();
+    act(() => signInForClose(10, '8', 5));
+    expect(screen.queryByRole('button', { name: new RegExp(label) })).toBeNull();
+    hidden();
+    expect(request).toHaveBeenCalledTimes(1);
   }
 );
