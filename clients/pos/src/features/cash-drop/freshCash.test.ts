@@ -241,8 +241,6 @@ it('keeps a lost acknowledgment for the original tenant after a switch', async (
   openTradeDrawer(11, '9', 4, 'next-token', 202);
   await vi.advanceTimersByTimeAsync(61000);
   await expect(request).resolves.toMatchObject({ queued: true });
-  release();
-  await vi.advanceTimersByTimeAsync(1000);
   expect(drawer.getState()).toMatchObject({ sessionId: 11, movements: [] });
   expect(localStorage.getItem('pos-cash-movement-queue:202:queue:' + claim.id)).toBeNull();
   expect(localStorage.getItem(key)).toBe(JSON.stringify(claim));
@@ -252,6 +250,10 @@ it('keeps a lost acknowledgment for the original tenant after a switch', async (
     cash.getState().requeueStalled();
     await recoverCashReservations();
   });
-  expect(cash.getState().latest()).toEqual([{ ...claim, staged: undefined, status: 'pending' }]);
+  expect(cash.getState().latest()).toEqual([{ ...claim, status: 'pending' }]);
+  release();
+  await vi.advanceTimersByTimeAsync(1000);
+  await submitInCloseTurn(async () => undefined);
+  expect(cash.getState().latest()).toEqual([]);
   expect(send).toHaveBeenCalledTimes(1);
 });

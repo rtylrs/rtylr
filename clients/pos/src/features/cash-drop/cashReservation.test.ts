@@ -176,3 +176,86 @@ it('holds a crash until a verified operator explicitly sends the exact original'
   expect(retry).toHaveBeenCalledExactlyOnceWith('drop', payload, '101');
   expect(cash.getState().latest()).toEqual([]);
 });
+
+async function pendingPost(switchDuring = false) {
+  vi.useFakeTimers();
+  let answer!: (code: number) => void;
+  send.mockImplementationOnce(() => new Promise<void>((resolve, reject) => {
+    answer = code => code === 200 ? resolve() : reject(Object.assign(new Error('Response'), { statusCode: code }));
+  }));
+  const request = submit();
+  await vi.advanceTimersByTimeAsync(1000);
+  const [original] = cash.getState().latest();
+  if (switchDuring) switchTenant();
+  await vi.advanceTimersByTimeAsync(60000);
+  await expect(request).resolves.toMatchObject({ queued: true });
+  return {
+    original,
+    async respond(code: number) {
+      answer(code);
+      await vi.advanceTimersByTimeAsync(0);
+      await submitInCloseTurn(async () => undefined);
+    },
+  };
+}
+
+it.each([403, 422, 200, 503])('settles a late %s at 61 seconds before automatic recovery', async code => {
+  const { respond, original } = await pendingPost();
+  await respond(code);
+  await cash.persist.rehydrate();
+  await drain();
+  expect(retry).toHaveBeenCalledTimes(code === 503 ? 1 : 0);
+  if (code === 403 || code === 422) {
+    expect(cash.getState().latest()).toEqual([{ ...original, status: 'failed' }]);
+  } else {
+    expect(cash.getState().latest()).toEqual([]);
+  }
+});
+
+it.each([false, true])('keeps a late denial with the initial business after switching before timeout %s', async before => {
+  const { respond, original } = await pendingPost(before);
+  if (!before) switchTenant();
+  await respond(403);
+  expect(Object.keys(localStorage).filter(key => key.startsWith('pos-cash-movement-queue:202:'))).toEqual([]);
+  openTradeDrawer();
+  await cash.persist.rehydrate();
+  await drain();
+  expect(retry).not.toHaveBeenCalled();
+  expect(cash.getState().latest()).toEqual([{ ...original, status: 'failed' }]);
+});
+
+it.each([200, 422])('keeps a later retry intact when the first request returns %s', async code => {
+  const { respond, original } = await pendingPost();
+  cash.getState().retry(original.id);
+  const replacement = structuredClone(cash.getState().latest());
+  await respond(code);
+  expect(cash.getState().latest()).toEqual(replacement);
+  expect(replacement).toMatchObject([{ status: 'syncing', retries: 2 }]);
+});
+
+it('keeps a replacement payload with the same pending id and retry count', async () => {
+  const { respond, original } = await pendingPost();
+  const [pending] = cash.getState().latest();
+  const replacement = { ...pending, payload: { ...pending.payload, amount: 48 } };
+  localStorage.setItem(rowPrefix + original.id, JSON.stringify(replacement));
+  await respond(200);
+  expect(cash.getState().latest()).toEqual([replacement]);
+});
+
+it('holds an exact late refusal even if the original tab cannot store a separate outcome', async () => {
+  const { respond, original } = await pendingPost();
+  const write = localStorage.setItem.bind(localStorage);
+  const put = vi.spyOn(localStorage, 'setItem').mockImplementation((key, text) => {
+    if (key.includes(':outcome:')) throw new Error('Storage full');
+    write(key, text);
+  });
+  try {
+    await respond(403);
+  } finally {
+    put.mockRestore();
+  }
+  await cash.persist.rehydrate();
+  await drain();
+  expect(retry).not.toHaveBeenCalled();
+  expect(cash.getState().latest()).toEqual([{ ...original, status: 'failed' }]);
+});
