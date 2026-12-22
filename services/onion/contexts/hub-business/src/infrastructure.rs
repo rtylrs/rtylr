@@ -248,13 +248,14 @@ impl BusinessRepository for SqlxBusinessRepository {
                     CAST(COALESCE(b.parent_id, 0) AS SIGNED), \
                     CAST(COALESCE(b.is_active, FALSE) AS SIGNED), \
                     CAST(b.owner_id = ? AS SIGNED) \
-             FROM businesses b \
+             FROM ( \
+                 SELECT id FROM businesses WHERE owner_id = ? \
+                 UNION \
+                 SELECT business_id FROM authorization_business_members \
+                 WHERE user_id = ? AND status = 'active' \
+             ) mine \
+             JOIN businesses b ON b.id = mine.id \
              WHERE b.is_active = TRUE \
-               AND (b.owner_id = ? OR EXISTS ( \
-                 SELECT 1 FROM authorization_business_members member \
-                 WHERE member.user_id = ? AND member.business_id = b.id \
-                   AND member.status = 'active' \
-               )) \
              ORDER BY b.id ASC LIMIT 100",
         )
         .bind(user_id)
