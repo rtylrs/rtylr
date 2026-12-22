@@ -1,4 +1,4 @@
-import { createOneKitClient } from '@voxire/api';
+import { createOneKitClient, getOneKitErrorMessage } from '@voxire/api';
 import { OrderRefundServiceClient } from '@voxire/voxie/pos/orders/refunds/v1/client';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import type { Order } from '@voxire/voxie/pos/orders/v1/types';
@@ -107,7 +107,12 @@ const RefundScreen: React.FC = () => {
       setConfirm(false);
       navigate('/receipts');
     } catch (error) {
-      toast.error(errorText(error, t, 'refund.failed'));
+      const giftRefund =
+        error instanceof Error &&
+        'statusCode' in error &&
+        error.statusCode === 409 &&
+        getOneKitErrorMessage(error, '') === 'Gift card payments cannot be refunded';
+      toast.error(giftRefund ? t('refund.failed') : errorText(error, t, 'refund.failed'));
       // Keep the dialog open so the cashier can retry without re-entering
       // the amount; the latch is released below either way.
     } finally {
