@@ -141,21 +141,28 @@ export type CloseRetry = { sent: true } | { sent: false; left: number };
  */
 export async function sendOneClose(id: string, anyway = false): Promise<CloseRetry> {
   const store = useSessionCloseQueueStore.getState();
-  const entry = store.latest().find((row) => row.id === id);
+  const entry = structuredClone(store.latest().find((row) => row.id === id));
   if (!entry || !canSendClose(entry)) return { sent: false, left: 0 };
-  const stillBound = () => canSendClose(entry) && store.latest().some((row) => sameQueuedClose(row, entry));
+  const stopped = (): CloseRetry | null => {
+    if (!hasTurn() || !canSendClose(entry)) return { sent: false, left: 0 };
+    const row = store.latest().find((candidate) => candidate.id === id);
+    if (!row) return { sent: true };
+    return sameQueuedClose(row, entry) && row.retries === entry.retries ? null : { sent: false, left: 0 };
+  };
   return alone(async () => {
-    if (!hasTurn() || !stillBound()) return { sent: false, left: 0 };
+    const before = stopped();
+    if (before) return before;
     const sessionId = entry.scope.sessionId;
     if (sessionId && !anyway) {
       const seen = countUnanswered(sessionId);
       await sendMoney({ byHand: true });
-      if (!hasTurn() || !stillBound()) return { sent: false, left: 0 };
+      const after = stopped();
+      if (after) return after;
       const left = countWaiting(sessionId) + Math.max(0, countUnanswered(sessionId) - seen);
       if (left > 0) return { sent: false, left };
     }
-    if (!hasTurn() || !stillBound()) return { sent: false, left: 0 };
     store.requeueStalled(id);
-    return (await retrySessionClose(id)) ? { sent: true } : { sent: false, left: 0 };
+    if (await retrySessionClose(id)) return { sent: true };
+    return stopped() ?? { sent: false, left: 0 };
   });
 }
