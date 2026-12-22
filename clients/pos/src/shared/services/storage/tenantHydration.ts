@@ -68,7 +68,7 @@ function resetBusinessStoresInMemory(): void {
     useTillCurrencyStore.setState({ base: null, currencies: [], fetchedAt: null });
     useExpenseCategoryStore.setState({ categories: [] });
     useReasonListStore.setState({ businessId: null, lists: {} });
-    useSessionCloseQueueStore.setState({ queue: [], countNotices: [] });
+    useSessionCloseQueueStore.setState({ queue: [], countNotices: [], replayNotices: [] });
   });
 }
 

@@ -63,15 +63,28 @@ export interface CountedBy {
   countedAt?: string;
 }
 
-/** Older notices have differences but no replay flag or operator. */
-export type CloseCountNotice = CountedBy & { id: string } & (
-  | { replayed?: false; differences: CountDifference[] }
-  | { replayed: true }
-);
+export interface CloseCountNotice extends CountedBy {
+  id: string;
+  differences: CountDifference[];
+}
+
+interface CloseReplayNotice extends CountedBy {
+  id: string;
+  replayed: true;
+}
 
 interface SessionCloseQueueState {
   queue: QueuedSessionClose[];
   countNotices: CloseCountNotice[];
+  // Older tabs render differences on every count notice.
+  replayNotices: CloseReplayNotice[];
+}
+
+function hasNotice(state: SessionCloseQueueState, id: string): boolean {
+  return (
+    state.countNotices.some((notice) => notice.id === id) ||
+    state.replayNotices.some((notice) => notice.id === id)
+  );
 }
 
 interface SessionCloseQueueActions {
@@ -86,8 +99,8 @@ interface SessionCloseQueueActions {
   markWaiting: (id: string, error: string, tries: FailedTries) => void;
   /** Reset entries stranded in 'syncing' by a crash back to 'pending'. */
   requeueStalled: () => void;
-  addCountNotice: (differences: CountDifference[], by?: CountedBy) => void;
-  addReplayNotice: (by: CountedBy) => void;
+  addCountNotice: (differences: CountDifference[], by?: CountedBy, id?: string) => void;
+  addReplayNotice: (by: CountedBy, id?: string) => void;
   dismissCountNotice: (id: string) => void;
   /** The queue as it is stored now, also when another tab has just changed it. */
   latest: () => QueuedSessionClose[];
@@ -95,7 +108,12 @@ interface SessionCloseQueueActions {
 }
 
 const STORED_AS = 'pos-session-close-queue';
-const tabs: SharedLists = shareAcrossTabs(posBusinessStorage, STORED_AS, ['queue', 'countNotices'], () => useSessionCloseQueueStore);
+const tabs: SharedLists = shareAcrossTabs(
+  posBusinessStorage,
+  STORED_AS,
+  ['queue', 'countNotices', 'replayNotices'],
+  () => useSessionCloseQueueStore
+);
 
 export const useSessionCloseQueueStore = create<
   SessionCloseQueueState & SessionCloseQueueActions
@@ -104,6 +122,7 @@ export const useSessionCloseQueueStore = create<
     tabs.onLatest((set, get) => ({
       queue: [],
       countNotices: [],
+      replayNotices: [],
       enqueue: (payload, businessIdOrMeta) => {
         const meta: QueuedSessionCloseMeta =
           typeof businessIdOrMeta === 'object' && businessIdOrMeta !== null
@@ -159,19 +178,22 @@ export const useSessionCloseQueueStore = create<
             item.status === 'syncing' ? { ...item, status: 'pending' as const } : item
           ),
         })),
-      addCountNotice: (differences, by) =>
-        set((state) => ({
-          countNotices: [...state.countNotices, { id: crypto.randomUUID(), differences, ...by }],
-        })),
-      addReplayNotice: ({ userId, cashierName, countedAt }) =>
-        set((state) => ({
-          countNotices: [
-            ...state.countNotices,
-            { id: crypto.randomUUID(), replayed: true, userId, cashierName, countedAt },
-          ],
-        })),
+      addCountNotice: (differences, by, id = crypto.randomUUID()) =>
+        set((state) => {
+          if (hasNotice(state, id)) return state;
+          return { countNotices: [...state.countNotices, { id, differences, ...by }] };
+        }),
+      addReplayNotice: ({ userId, cashierName, countedAt }, id = crypto.randomUUID()) =>
+        set((state) => {
+          if (hasNotice(state, id)) return state;
+          const notice: CloseReplayNotice = { id, replayed: true, userId, cashierName, countedAt };
+          return { replayNotices: [...state.replayNotices, notice] };
+        }),
       dismissCountNotice: (id) =>
-        set((state) => ({ countNotices: state.countNotices.filter((notice) => notice.id !== id) })),
+        set((state) => ({
+          countNotices: state.countNotices.filter((notice) => notice.id !== id),
+          replayNotices: state.replayNotices.filter((notice) => notice.id !== id),
+        })),
       latest: () => {
         tabs.readLatest();
         return get().queue;
