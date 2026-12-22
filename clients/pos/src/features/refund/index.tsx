@@ -50,6 +50,8 @@ const RefundScreen: React.FC = () => {
   const [fullRefund, setFullRefund] = useState(true);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [refusedOrderId, setRefusedOrderId] = useState<string | null>(null);
+  const giftRefundRefused = refusedOrderId === orderId;
   // A disabled button alone is not enough: two clicks in one tick both read
   // `busy === false`, so the guard is a ref that flips before the first await.
   const refundingRef = useRef(false);
@@ -62,6 +64,7 @@ const RefundScreen: React.FC = () => {
   const [refundMethod, setRefundMethod] = useState<'cash' | 'other'>('cash');
 
   useEffect(() => {
+    setRefusedOrderId(null);
     const id = Number(orderId);
     if (!orderId || !Number.isInteger(id) || id <= 0) return;
     let active = true;
@@ -86,7 +89,7 @@ const RefundScreen: React.FC = () => {
   const submit = async () => {
     // A double refund pays the customer twice, so the second click must be a
     // no-op rather than a second request.
-    if (refundingRef.current) return;
+    if (refundingRef.current || giftRefundRefused) return;
     refundingRef.current = true;
     setBusy(true);
     try {
@@ -112,9 +115,12 @@ const RefundScreen: React.FC = () => {
         'statusCode' in error &&
         error.statusCode === 409 &&
         getOneKitErrorMessage(error, '') === 'Gift card payments cannot be refunded';
-      toast.error(giftRefund ? t('refund.failed') : errorText(error, t, 'refund.failed'));
-      // Keep the dialog open so the cashier can retry without re-entering
-      // the amount; the latch is released below either way.
+      if (giftRefund && orderId) {
+        setConfirm(false);
+        setRefusedOrderId(orderId);
+      } else {
+        toast.error(errorText(error, t, 'refund.failed'));
+      }
     } finally {
       refundingRef.current = false;
       setBusy(false);
@@ -219,9 +225,14 @@ const RefundScreen: React.FC = () => {
             </p>
           )}
         </div>
+        {giftRefundRefused && (
+          <p role="alert" className="text-sm font-medium text-destructive">
+            {t('refund.failed')}
+          </p>
+        )}
         <button
           onClick={() => setConfirm(true)}
-          disabled={(!fullRefund && !Number(amount)) || (reasonLists && !choiceReady(choice))}
+          disabled={giftRefundRefused || (!fullRefund && !Number(amount)) || (reasonLists && !choiceReady(choice))}
           className="w-full h-14 rounded-xl bg-destructive text-white font-bold text-base disabled:opacity-50"
         >
           {fullRefund
