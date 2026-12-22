@@ -236,10 +236,7 @@ async fn a_gift_attempt_cannot_pay_another_order_or_redeem_again() -> sqlx::Resu
     let second = order(&pool, b, Some(session), false).await?;
     let first_card = card(&pool, b, 20).await?;
     let second_card = card(&pool, b, 20).await?;
-    let mut user = cashier(b, "cashier");
-    user.effective_access.as_mut().unwrap().apps[0]
-        .permissions
-        .push("pos:gift_cards:manage".into());
+    let user = gift_cashier(b, None, None);
     let make = |id, code: &str| {
         pay(
             api.clone(),
@@ -440,6 +437,87 @@ async fn gift_with_cash_serializes_close_and_legacy_redeem() -> sqlx::Result<()>
             Err(GiftCardError::InvalidOrder)
         ));
         assert_eq!(balance(&pool, b, &spare).await?, "20.00");
+    }
+    cleanup(&pool, b).await
+}
+
+fn gift_cashier(b: i64, order: Option<i64>, gift: Option<i64>) -> AuthUser {
+    let mut user = cashier(b, "cashier");
+    let app = &mut user.effective_access.as_mut().unwrap().apps[0];
+    app.permissions.push("pos:gift_cards:manage".into());
+    for (permission, location) in [
+        ("pos:orders:create", order),
+        ("pos:gift_cards:manage", gift),
+    ] {
+        app.permission_scopes.insert(
+            permission.into(),
+            location
+                .into_iter()
+                .map(|id| Scope {
+                    scope_type: "pos_location".into(),
+                    id: id.to_string(),
+                })
+                .collect(),
+        );
+    }
+    user
+}
+
+#[tokio::test]
+#[ignore = "requires migrated MySQL"]
+async fn gift_location_requires_both_grants_on_debit_and_replay() -> sqlx::Result<()> {
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let b = i64::try_from(uuid::Uuid::new_v4().as_u128() >> 66).unwrap() + 1000000;
+    let api = app(&pool, Arc::new(Changes::default()));
+    for (location, branch) in [
+        (Some(1), Some(2)),
+        (None, Some(1)),
+        (Some(0), Some(1)),
+        (None, None),
+    ] {
+        let sale = order(&pool, b, None, false).await?;
+        sqlx::query("UPDATE pos_orders SET location_id=?,branch_id=? WHERE business_id=? AND id=?")
+            .bind(location)
+            .bind(branch)
+            .bind(b)
+            .bind(sale)
+            .execute(&pool)
+            .await?;
+        let code = card(&pool, b, 20).await?;
+        let key = sale.to_string();
+        let send = |user| pay(api.clone(), user, sale, &key, json!([gift(&code, 2000)]));
+        let allowed = branch.map(|_| 1);
+        let denied = if allowed.is_some() { Some(2) } else { Some(1) };
+        for replay in [false, true] {
+            for (orders, gifts) in [
+                (denied, None),
+                (None, denied),
+                (allowed, denied),
+                (denied, allowed),
+            ] {
+                assert_eq!(
+                    send(gift_cashier(b, orders, gifts)).await,
+                    StatusCode::FORBIDDEN
+                );
+            }
+            assert_eq!(
+                balance(&pool, b, &code).await?,
+                if replay { "0.00" } else { "20.00" }
+            );
+            assert_eq!(
+                send(gift_cashier(b, allowed, allowed)).await,
+                StatusCode::OK
+            );
+        }
+        for user in [
+            gift_cashier(b, None, None),
+            gift_cashier(b, allowed, None),
+            gift_cashier(b, None, allowed),
+            cashier(b, "owner"),
+            cashier(b, "admin"),
+        ] {
+            assert_eq!(send(user).await, StatusCode::OK);
+        }
     }
     cleanup(&pool, b).await
 }
