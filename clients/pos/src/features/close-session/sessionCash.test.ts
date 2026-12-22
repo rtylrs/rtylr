@@ -1,3 +1,6 @@
+import { activeCloseScope } from './closeIdentity';
+import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
+import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { signInForClose } from './closeTestIdentity';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
@@ -32,6 +35,17 @@ describe('fetchSessionCash', () => {
     });
     await expect(fetchSessionCash(async () => 7)).rejects.toThrow();
     expect(useTillCurrencyStore.getState().drawerCurrency).toBeNull();
+  });
+
+  it('does not restore cached amounts offline after a cash refusal', async () => {
+    const scope = activeCloseScope() ?? undefined;
+    useRegisterSessionStore.getState().setActiveSession({ id: 7, openingFloat: 90, scope });
+    useCashDrawerStore.setState({ sessionId: 7, opened: true, openingFloat: 90, scope, cashReadable: true });
+    const denial = Object.assign(new Error('Forbidden'), { statusCode: 403 });
+    getSessionCash.mockRejectedValueOnce(denial).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(fetchSessionCash(async () => 7)).rejects.toBe(denial);
+    await expect(fetchSessionCash(async () => 7)).rejects.toThrow('Failed to fetch');
+    expect(useCashDrawerStore.getState().cashReadable).toBe(false);
   });
 
   it('keeps the remembered currency when the read fails', async () => {

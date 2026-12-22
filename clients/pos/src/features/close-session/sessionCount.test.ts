@@ -127,6 +127,14 @@ it('accepts an explicitly empty list of other currencies for a signed-in cashier
   });
 });
 
+it('accepts the server omission of authorized zero amounts', async () => {
+  cash.mockResolvedValueOnce(Response.json({ cash: { currency: 'USD' } }));
+  expect(await read()).toMatchObject({
+    kind: 'cash',
+    cash: { openingFloat: 0, expectedCash: 0, currency: 'USD' },
+  });
+});
+
 it('uses authorized cash figures without asking for blind currencies', async () => {
   cash.mockResolvedValueOnce(Response.json({ cash: { currency: 'KWD', expected_cash: 3.075 } }));
   expect(await read()).toMatchObject({
