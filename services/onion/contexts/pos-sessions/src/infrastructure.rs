@@ -12,8 +12,8 @@ use sqlx::{Connection, Row};
 
 use crate::application::{unique_current, CloseLock, SessionHistoryEvent, SessionRepository};
 use crate::domain::{
-    build_close_counts, CloseCount, CloseSessionInput, CurrencyAmount, CurrencyCash,
-    CurrentSession, OpenSessionInput, Session, SessionCash, SessionError,
+    prepare_close, CloseCount, CloseSessionInput, CurrencyAmount, CurrencyCash, CurrentSession,
+    OpenSessionInput, Session, SessionCash, SessionError,
 };
 
 const CURRENCY_PAGE_SIZE: usize = 50;
@@ -452,17 +452,16 @@ impl SessionRepository for SqlxSessionRepository {
         }
         let cash = self.session_cash_on(&mut tx, business_id, input.id).await?;
         let counted = input.closing_amount()?;
-        let counts = build_close_counts(&cash, counted, &input.counts)?;
-        let closing = counted.to_cents();
-        let expected = cash.expected_cents();
+        let prepared = prepare_close(&cash, counted, &input.counts)?;
+        let counts = prepared.counts;
         let result = sqlx::query(
             "UPDATE pos_sessions SET closing_cash = ?, expected_cash = ?,
                 cash_difference = ?, status = 'closed', closed_at = NOW()
              WHERE id = ? AND business_id = ? AND staff_id = ? AND location_id <=> ? AND status = 'open'",
         )
-        .bind(onion_platform::money::format_cents(closing))
-        .bind(onion_platform::money::format_cents(expected))
-        .bind(onion_platform::money::format_cents(closing - expected))
+        .bind(onion_platform::money::format_cents(prepared.closing_cents))
+        .bind(onion_platform::money::format_cents(prepared.expected_cents))
+        .bind(onion_platform::money::format_cents(prepared.difference_cents))
         .bind(input.id)
         .bind(business_id)
         .bind(input.staff_id)
