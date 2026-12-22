@@ -2,14 +2,17 @@ import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueue
 /**
  * A double-submitted refund pays the customer twice, so the confirm dialog
  * must be idempotent: disabled while in flight, guarded in the handler, and
- * re-armed after a failure so the cashier can retry.
+ * re-armed after a definitive refusal so the cashier can retry.
  */
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ApiError } from '@voxire/voxie/pos/orders/refunds/v1/client';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { switchLanguage } from '../../test/i18n';
+import { closeSessionWithFallback } from '../close-session/closeSessionWorkflow';
 import RefundScreen from './index';
 
+const refundAck = { refundId: '17', message: 'Refund processed' };
 const refundClient = vi.hoisted(() => ({ processRefund: vi.fn() }));
 const orderClient = vi.hoisted(() => ({ getOrderDetail: vi.fn() }));
 const recordCashRefund = vi.hoisted(() => vi.fn());
@@ -83,7 +86,7 @@ describe('RefundScreen confirm dialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     orderClient.getOrderDetail.mockResolvedValue({ order: { id: '7', sessionId: '23', total: 50 } });
-    refundClient.processRefund.mockResolvedValue(undefined);
+    refundClient.processRefund.mockResolvedValue(refundAck);
   });
 
   afterEach(() => {
@@ -95,8 +98,8 @@ describe('RefundScreen confirm dialog', () => {
     let release: (() => void) | undefined;
     refundClient.processRefund.mockImplementation(
       () =>
-        new Promise<void>((resolve) => {
-          release = resolve;
+        new Promise<typeof refundAck>((resolve) => {
+          release = () => resolve(refundAck);
         })
     );
 
@@ -116,8 +119,8 @@ describe('RefundScreen confirm dialog', () => {
     let release: (() => void) | undefined;
     refundClient.processRefund.mockImplementation(
       () =>
-        new Promise<void>((resolve) => {
-          release = resolve;
+        new Promise<typeof refundAck>((resolve) => {
+          release = () => resolve(refundAck);
         })
     );
 
@@ -136,8 +139,8 @@ describe('RefundScreen confirm dialog', () => {
     let release: (() => void) | undefined;
     refundClient.processRefund.mockImplementation(
       () =>
-        new Promise<void>((resolve) => {
-          release = resolve;
+        new Promise<typeof refundAck>((resolve) => {
+          release = () => resolve(refundAck);
         })
     );
 
@@ -156,15 +159,83 @@ describe('RefundScreen confirm dialog', () => {
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
   });
 
-  it('re-enables confirm after a failure so the cashier can retry', async () => {
+  it('keeps a partial refund and its close turn latched beyond a minute', async () => {
+    let release!: () => void;
+    refundClient.processRefund.mockImplementationOnce(() => new Promise(resolve => {
+      release = () => resolve(refundAck);
+    }));
+    render(<RefundScreen />);
+    fireEvent.click(await screen.findByText('Partial Refund'));
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Issue / }));
+    const confirm = await screen.findByRole('button', { name: 'Refund' });
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(confirm);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      expect(refundClient.processRefund).toHaveBeenCalledOnce();
+      const closeSession = vi.fn(async () => ({ message: 'Closed', replayed: false }));
+      const close = closeSessionWithFallback({
+        payload: { sessionId: 10, closingFloat: 0 },
+        resolveSessionId: async () => 10,
+        closeSession,
+      });
+      await act(async () => { await vi.advanceTimersByTimeAsync(61_000); });
+      const disabled = confirm.hasAttribute('disabled');
+      fireEvent.click(confirm);
+      await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+      const closes = closeSession.mock.calls.length;
+      await act(async () => {
+        release();
+        await vi.advanceTimersByTimeAsync(10);
+        await close;
+      });
+      expect({ disabled, closes }).toEqual({ disabled: true, closes: 0 });
+      expect(refundClient.processRefund).toHaveBeenCalledOnce();
+      expect(closeSession).toHaveBeenCalledOnce();
+      expect(recordCashRefund).toHaveBeenCalledWith(5, '7');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([408, 429, 503, 'connection', 'empty', 'zero', 'overflow', 'missing message', 'malformed'] as const)(
+    'requires History review before another refund after %s', async outcome => {
+      if (typeof outcome === 'number') {
+        refundClient.processRefund.mockRejectedValueOnce(new ApiError(outcome, 'Retry later'));
+      } else if (outcome === 'connection') {
+        refundClient.processRefund.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      } else {
+        refundClient.processRefund.mockResolvedValueOnce({
+          empty: {},
+          zero: { ...refundAck, refundId: '0' },
+          overflow: { ...refundAck, refundId: '9223372036854775808' },
+          'missing message': { refundId: '17' },
+          malformed: { ...refundAck, refundId: 17 },
+        }[outcome]);
+      }
+      fireEvent.click(await openConfirmDialog());
+      expect((await screen.findByRole('alert')).textContent).toMatch(/Check History/);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      const issue = screen.getByRole('button', { name: 'Issue Full Refund' });
+      expect(issue).toHaveProperty('disabled', true);
+      fireEvent.click(issue);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(refundClient.processRefund).toHaveBeenCalledOnce();
+      expect(recordCashRefund).not.toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
+    }
+  );
+
+  it('re-enables confirm after a definitive refusal so the cashier can retry', async () => {
     refundClient.processRefund
-      .mockRejectedValueOnce(new Error('Network error'))
-      .mockResolvedValueOnce(undefined);
+      .mockRejectedValueOnce(new ApiError(422, '{"message":"Refused"}'))
+      .mockResolvedValueOnce(refundAck);
 
     const confirm = await openConfirmDialog();
     fireEvent.click(confirm);
 
-    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Network error'));
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Refused'));
     // Dialog stays open and the button is live again.
     expect((confirm as HTMLButtonElement).disabled).toBe(false);
     await waitFor(() => expect(refundClient.processRefund).toHaveBeenCalledTimes(1));
@@ -200,7 +271,7 @@ describe('RefundScreen reason, with the Register on', () => {
     vi.clearAllMocks();
     flag.on = true;
     orderClient.getOrderDetail.mockResolvedValue({ order: { id: '7', sessionId: '23', total: 50 } });
-    refundClient.processRefund.mockResolvedValue(undefined);
+    refundClient.processRefund.mockResolvedValue(refundAck);
   });
 
   afterEach(() => {
@@ -246,6 +317,7 @@ it.each(['closing', 'wrong business', 'changed drawer', 'matching'])('guards his
   } });
   refundClient.processRefund.mockReset().mockImplementationOnce(async () => {
     if (variant === 'changed drawer') openTradeDrawer(11);
+    return refundAck;
   });
   const confirm = await openConfirmDialog();
   if (variant === 'closing') useSessionCloseQueueStore.getState().enqueue({ sessionId: 10, closingFloat: 1 });
@@ -257,7 +329,8 @@ it.each(['closing', 'wrong business', 'changed drawer', 'matching'])('guards his
     expect(localStorage.getItem('pos-drawer-movement:101:10')).toBeTruthy();
     expect(localStorage.getItem('pos-drawer-movement:101:23')).toBeNull();
   } else {
-    await waitFor(() => expect(confirm).toHaveProperty('disabled', false));
+    if (variant === 'changed drawer') await screen.findByRole('alert');
+    else await waitFor(() => expect(confirm).toHaveProperty('disabled', false));
     expect(navigate).not.toHaveBeenCalled();
     expect(recordCashRefund).not.toHaveBeenCalled();
   }
