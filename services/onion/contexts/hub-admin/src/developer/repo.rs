@@ -51,7 +51,7 @@ impl DeveloperRepository {
             "SELECT id, name, key_prefix, CAST(scopes AS CHAR), CAST(last_used_at AS DATETIME) AS last_used_at, CAST(expires_at AS DATETIME) AS expires_at, \
                     CAST(is_active AS SIGNED), CAST(created_at AS DATETIME) AS created_at \
              FROM hub_api_keys WHERE business_id = ? AND is_active = TRUE \
-             ORDER BY created_at DESC",
+             ORDER BY hub_api_keys.created_at DESC",
         )
         .bind(business_id)
         .fetch_all(&self.pool)
@@ -115,7 +115,8 @@ impl DeveloperRepository {
         let rows = sqlx::query(
             "SELECT id, url, CAST(events AS CHAR), CAST(is_active AS SIGNED), CAST(created_at AS DATETIME) AS created_at, \
                     CAST(last_triggered_at AS DATETIME) AS last_triggered_at \
-             FROM hub_webhooks WHERE business_id = ? ORDER BY created_at DESC",
+             FROM hub_webhooks WHERE business_id = ? \
+             ORDER BY hub_webhooks.created_at DESC",
         )
         .bind(business_id)
         .fetch_all(&self.pool)
@@ -269,8 +270,10 @@ impl DeveloperRepository {
             "SELECT CAST(d.id AS SIGNED), d.webhook_id, CAST(d.event_id AS SIGNED), d.status, \
                     CAST(d.attempts AS SIGNED), CAST(d.max_attempts AS SIGNED), \
                     CAST(d.response_status AS SIGNED), d.last_error, CAST(d.next_attempt_at AS DATETIME) AS next_attempt_at, \
-                    CAST(d.delivered_at AS DATETIME) AS delivered_at, CAST(d.created_at AS DATETIME) AS created_at \
+                    CAST(d.delivered_at AS DATETIME) AS delivered_at, CAST(d.created_at AS DATETIME) AS created_at, \
+                    COALESCE(e.event_type, '') \
              FROM webhook_deliveries d \
+             LEFT JOIN platform_events e ON e.id = d.event_id AND e.business_id = d.business_id \
              WHERE d.business_id = ? \
                AND (? = 0 OR d.webhook_id = ?) \
                AND (? = '' OR d.status = ?) \
@@ -288,21 +291,11 @@ impl DeveloperRepository {
         .map_err(|error| error.to_string())?;
         let mut records = Vec::with_capacity(rows.len());
         for row in rows {
-            let event_id: i64 = row.get(2);
-            let event_type = sqlx::query_scalar::<_, String>(
-                "SELECT event_type FROM platform_events WHERE id = ? AND business_id = ?",
-            )
-            .bind(event_id)
-            .bind(business_id)
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(|error| error.to_string())?
-            .unwrap_or_default();
             records.push(WebhookDeliveryRecord {
                 id: row.get(0),
                 webhook_id: row.get(1),
-                event_id,
-                event_type,
+                event_id: row.get(2),
+                event_type: row.get(11),
                 status: row.get(3),
                 attempts: row.get::<Option<i64>, _>(4).unwrap_or(0) as i32,
                 max_attempts: row.get::<Option<i64>, _>(5).unwrap_or(0) as i32,
@@ -314,5 +307,57 @@ impl DeveloperRepository {
             });
         }
         Ok((records, total))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    #[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+    async fn deliveries_show_event_types_of_their_own_business() -> sqlx::Result<()> {
+        let pool = sqlx::mysql::MySqlPoolOptions::new()
+            .max_connections(1)
+            .connect(&std::env::var("ONION_TEST_DATABASE_URL").expect("ONION_TEST_DATABASE_URL"))
+            .await?;
+        sqlx::raw_sql(
+            "CREATE TEMPORARY TABLE deliveries_fixture LIKE webhook_deliveries;
+             ALTER TABLE deliveries_fixture RENAME TO webhook_deliveries;
+             INSERT INTO webhook_deliveries (id, business_id, webhook_id, event_id, status) VALUES
+               (1, 10, 5, 100, 'dead'), (2, 10, 5, 200, 'dead'), (3, 10, 6, 0, 'pending'), (4, 20, 7, 200, 'dead');
+             CREATE TEMPORARY TABLE events_fixture LIKE platform_events;
+             ALTER TABLE events_fixture RENAME TO platform_events;
+             INSERT INTO platform_events
+               (id, business_id, event_type, subject_type, subject_id, payload, dedupe_key) VALUES
+               (100, 10, 'order_created', 'order', 1, '{}', 'a'), (200, 20, 'order_paid', 'order', 2, '{}', 'b');",
+        )
+        .execute(&pool)
+        .await?;
+        let repository = DeveloperRepository::new(pool);
+        let list = |webhook_id, status, limit| {
+            let repository = &repository;
+            async move {
+                let (rows, total) = repository
+                    .list_deliveries(10, webhook_id, status, limit, 0)
+                    .await
+                    .unwrap();
+                let rows: Vec<_> = rows
+                    .into_iter()
+                    .map(|row| (row.id, row.event_id, row.event_type))
+                    .collect();
+                (rows, total)
+            }
+        };
+        let row = |id, event_id, event_type: &str| (id, event_id, event_type.to_string());
+        assert_eq!(
+            list(0, "", 50).await,
+            (
+                vec![row(3, 0, ""), row(2, 200, ""), row(1, 100, "order_created")],
+                3
+            )
+        );
+        assert_eq!(list(5, "dead", 1).await, (vec![row(2, 200, "")], 2));
+        Ok(())
     }
 }

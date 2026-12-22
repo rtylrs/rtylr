@@ -44,6 +44,30 @@ async fn add(
     sqlx::query("INSERT INTO crm_pipeline_stages(business_id,pipeline_id,name,position,probability,kind) VALUES(?,?,?,?,?,?)").bind(b).bind(p).bind(&s.name).bind(index as i32).bind(s.probability).bind(&s.kind).execute(c).await?;
     Ok(())
 }
+/// Adds the stages of a new pipeline, in order.
+async fn add_all(
+    c: &mut MySqlConnection,
+    b: i64,
+    p: i64,
+    stages: &[StageFields],
+) -> sqlx::Result<()> {
+    if stages.is_empty() {
+        return Ok(());
+    }
+    let mut q = sqlx::QueryBuilder::<sqlx::MySql>::new(
+        "INSERT INTO crm_pipeline_stages(business_id,pipeline_id,name,position,probability,kind) ",
+    );
+    q.push_values(stages.iter().enumerate(), |mut row, (index, s)| {
+        row.push_bind(b)
+            .push_bind(p)
+            .push_bind(&s.name)
+            .push_bind(index as i32)
+            .push_bind(s.probability)
+            .push_bind(&s.kind);
+    });
+    q.build().execute(c).await?;
+    Ok(())
+}
 pub async fn list(pool: &MySqlPool, b: i64) -> Result<Vec<Pipeline>, SalesError> {
     let mut tx = pool.begin().await?;
     let existing = load(&mut tx, b).await?;
@@ -58,9 +82,7 @@ pub async fn list(pool: &MySqlPool, b: i64) -> Result<Vec<Pipeline>, SalesError>
             .last_insert_id()
             .try_into()
             .map_err(|_| SalesError::Storage)?;
-        for (i, s) in p.stages.iter().enumerate() {
-            add(&mut tx, b, id, i, s).await?;
-        }
+        add_all(&mut tx, b, id, &p.stages).await?;
     }
     tx.commit().await?;
     Ok(load(&mut *pool.acquire().await?, b).await?)
@@ -92,6 +114,7 @@ pub async fn save(
             .execute(&mut *tx)
             .await?;
         let existing=sqlx::query_as::<_,(i64,String)>("SELECT id,kind FROM crm_pipeline_stages WHERE business_id=? AND pipeline_id=? FOR UPDATE").bind(b).bind(id).fetch_all(&mut *tx).await?;
+        let mut kept = Vec::new();
         for (i, s) in p.stages.iter().enumerate() {
             if let Some(stage) = s.id {
                 let (_, kind) = existing
@@ -101,10 +124,16 @@ pub async fn save(
                 if kind != &s.kind {
                     return Err(SalesError::Invalid("a stage's kind cannot change".into()));
                 }
-                sqlx::query("UPDATE crm_pipeline_stages SET name=?,position=?,probability=? WHERE id=? AND business_id=? AND pipeline_id=?").bind(&s.name).bind(i as i32).bind(s.probability).bind(stage).bind(b).bind(id).execute(&mut *tx).await?;
-            } else {
-                add(&mut tx, b, id, i, s).await?;
+                kept.retain(|k: &serde_json::Value| k["id"] != stage);
+                kept.push(serde_json::json!({"id":stage,"name":s.name,"position":i,"probability":s.probability}));
             }
+        }
+        if !kept.is_empty() {
+            sqlx::query("UPDATE crm_pipeline_stages s JOIN JSON_TABLE(?,'$[*]' COLUMNS(id BIGINT PATH '$.id',name TEXT PATH '$.name',position INT PATH '$.position',probability INT PATH '$.probability')) j ON j.id=s.id SET s.name=j.name,s.position=j.position,s.probability=j.probability WHERE s.business_id=? AND s.pipeline_id=?")
+                .bind(sqlx::types::Json(kept)).bind(b).bind(id).execute(&mut *tx).await?;
+        }
+        for (i, s) in p.stages.iter().enumerate().filter(|(_, s)| s.id.is_none()) {
+            add(&mut tx, b, id, i, s).await?;
         }
         for (stage, _) in existing {
             if p.stages.iter().any(|s| s.id == Some(stage)) {
@@ -147,9 +176,7 @@ pub async fn save(
             .last_insert_id()
             .try_into()
             .map_err(|_| SalesError::Storage)?;
-        for (i, s) in p.stages.iter().enumerate() {
-            add(&mut tx, b, id, i, s).await?;
-        }
+        add_all(&mut tx, b, id, &p.stages).await?;
         id
     };
     let saved = load(&mut tx, b)
@@ -192,4 +219,73 @@ pub async fn delete(pool: &MySqlPool, b: i64, id: i64) -> Result<(), SalesError>
     .await?;
     tx.commit().await?;
     Ok(())
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn saving_stages_keeps_their_ids_and_applies_the_new_order() -> sqlx::Result<()> {
+    const BUSINESS: i64 = 8_303;
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let clear = || async {
+        for table in ["crm_pipeline_stages", "crm_pipelines"] {
+            sqlx::query(&format!("DELETE FROM {table} WHERE business_id=?"))
+                .bind(BUSINESS)
+                .execute(&pool)
+                .await?;
+        }
+        sqlx::Result::Ok(())
+    };
+    clear().await?;
+    let stage = |id, name: &str, probability, kind: &str| StageFields {
+        id,
+        name: name.into(),
+        probability,
+        kind: kind.into(),
+    };
+    let fields = |stages| PipelineFields {
+        name: "Sales".into(),
+        stages,
+    };
+    let created = fields(vec![
+        stage(None, "New", 10, "open"),
+        stage(None, "Old", 20, "open"),
+        stage(None, "Won", 100, "won"),
+        stage(None, "Lost", 0, "lost"),
+    ]);
+    let other = save(&pool, BUSINESS, None, created.clone()).await.unwrap();
+    let before = save(&pool, BUSINESS, None, created).await.unwrap();
+    let ids: Vec<_> = before.stages.iter().map(|s| s.id).collect();
+    let after = fields(vec![
+        stage(None, "First", 5, "open"),
+        stage(Some(ids[0]), "Caf\u{e9} \"meeting\"", 35, "open"),
+        stage(Some(ids[3]), "Lost", 0, "lost"),
+        stage(Some(ids[2]), "Won", 100, "won"),
+    ]);
+    let saved = save(&pool, BUSINESS, Some(before.id), after).await.unwrap();
+    let shown: Vec<_> = saved
+        .stages
+        .iter()
+        .map(|s| (s.name.as_str(), s.position, s.probability))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("First", 0, 5),
+            ("Caf\u{e9} \"meeting\"", 1, 35),
+            ("Lost", 2, 0),
+            ("Won", 3, 100)
+        ]
+    );
+    let kept: Vec<_> = saved.stages[1..].iter().map(|s| s.id).collect();
+    assert_eq!(kept, [ids[0], ids[3], ids[2]]);
+    let borrowed = fields(vec![stage(Some(other.stages[0].id), "Taken", 1, "open")]);
+    assert!(matches!(
+        save(&pool, BUSINESS, Some(before.id), borrowed).await,
+        Err(SalesError::MissingStage)
+    ));
+    let untouched = list(&pool, BUSINESS).await.unwrap();
+    assert_eq!(untouched[0].stages, other.stages);
+    assert_eq!(untouched[1].stages, saved.stages);
+    clear().await
 }

@@ -166,9 +166,13 @@ impl CampaignRepository for SqlxCampaignRepository {
                 }
             }
         }
-        let total = count_query.fetch_one(&self.pool).await?.try_get(0)?;
+        let (total, rows) = tokio::try_join!(
+            count_query.fetch_one(&self.pool),
+            list_query.fetch_all(&self.pool)
+        )?;
+        let total = total.try_get(0)?;
         let mut members = Vec::new();
-        for r in list_query.fetch_all(&self.pool).await? {
+        for r in rows {
             members.push(Member {
                 id: r.try_get(0)?,
                 first: r.try_get::<Option<String>, _>(1)?.unwrap_or_default(),
@@ -221,8 +225,11 @@ impl CampaignRepository for SqlxCampaignRepository {
         sqlx::query("UPDATE crm_campaigns SET status='draft',sent_at=NULL WHERE business_id=? AND id=? AND status='sent'").bind(b).bind(id).execute(&self.pool).await?;
         Ok(())
     }
-    async fn enqueue(&self, message: &onion_platform::email::queue::Message) -> sqlx::Result<()> {
-        onion_platform::email::queue::enqueue(&self.pool, message).await
+    async fn enqueue(
+        &self,
+        messages: &[onion_platform::email::queue::Message],
+    ) -> sqlx::Result<()> {
+        onion_platform::email::queue::enqueue_all(&self.pool, messages).await
     }
     async fn record(&self, b: i64, id: i64, total: i64, queued: &[i64]) -> sqlx::Result<()> {
         let mut tx = self.pool.begin().await?;
@@ -258,7 +265,7 @@ impl CampaignRepository for SqlxCampaignRepository {
     async fn list(&self, business_id: i64) -> Result<Vec<Campaign>, CampaignError> {
         let query = format!(
             "SELECT {CAMPAIGN_COLUMNS} FROM crm_campaigns WHERE business_id = ? \
-             ORDER BY created_at DESC LIMIT 100"
+             ORDER BY created_at DESC, id DESC LIMIT 100"
         );
         fetch_campaigns(&self.pool, &query, business_id).await
     }
@@ -270,7 +277,7 @@ impl CampaignRepository for SqlxCampaignRepository {
     ) -> Result<Vec<Campaign>, CampaignError> {
         let query = format!(
             "SELECT {CAMPAIGN_COLUMNS} FROM crm_campaigns \
-             WHERE business_id = ? AND status = ? ORDER BY created_at DESC LIMIT 100"
+             WHERE business_id = ? AND status = ? ORDER BY created_at DESC, id DESC LIMIT 100"
         );
         let rows = sqlx::query(&query)
             .bind(business_id)
@@ -293,7 +300,7 @@ impl CampaignRepository for SqlxCampaignRepository {
     ) -> Result<Vec<Campaign>, CampaignError> {
         let query = format!(
             "SELECT {CAMPAIGN_COLUMNS} FROM crm_campaigns WHERE business_id = ? \
-             ORDER BY created_at DESC LIMIT ? OFFSET ?"
+             ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
         );
         let rows = sqlx::query(&query)
             .bind(business_id)
