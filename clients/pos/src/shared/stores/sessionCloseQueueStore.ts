@@ -58,16 +58,6 @@ export interface CountedBy {
   countedAt?: string;
 }
 
-export interface CloseCountNotice extends CountedBy {
-  id: string;
-  differences: CountDifference[];
-}
-
-interface CloseReplayNotice extends CountedBy {
-  id: string;
-  replayed: true;
-}
-
 export interface CloseReceipt {
   id: string;
   scope: CloseScope;
@@ -79,8 +69,6 @@ export interface CloseReceipt {
 interface SessionCloseQueueState {
   queue: QueuedSessionClose[];
   receipts: CloseReceipt[];
-  countNotices: CloseCountNotice[];
-  replayNotices: CloseReplayNotice[];
 }
 
 export function sameQueuedClose(a: QueuedSessionClose, b: QueuedSessionClose): boolean {
@@ -110,8 +98,6 @@ interface SessionCloseQueueActions {
   markWaiting: (id: string, error: string, tries: FailedTries) => void;
   /** Reset entries stranded in 'syncing' by a crash back to 'pending'. */
   requeueStalled: () => void;
-  addCountNotice: (differences: CountDifference[], by?: CountedBy, id?: string) => void;
-  addReplayNotice: (by: CountedBy, id?: string) => void;
   recordReceipt: (receipt: CloseReceipt, entry?: QueuedSessionClose) => boolean;
   dismissCountNotice: (id: string) => void;
   /** The queue as it is stored now, also when another tab has just changed it. */
@@ -166,7 +152,7 @@ function persisted({ queue, receipts }: SessionCloseQueueState) {
 }
 
 function unpack(lists: unknown): SessionCloseQueueState {
-  const state: SessionCloseQueueState = { queue: [], receipts: [], countNotices: [], replayNotices: [] };
+  const state: SessionCloseQueueState = { queue: [], receipts: [] };
   if (lists && typeof lists === 'object' && 'closes' in lists && Array.isArray(lists.closes)) {
     for (const row of lists.closes) {
       if (row?.id && row.payload) state.queue.push(row);
@@ -192,8 +178,6 @@ export const useSessionCloseQueueStore = create<
     tabs.onLatest((set, get) => ({
       queue: [],
       receipts: [],
-      countNotices: [],
-      replayNotices: [],
       enqueue: (payload, businessIdOrMeta) => {
         const meta: QueuedSessionCloseMeta =
           typeof businessIdOrMeta === 'object' && businessIdOrMeta !== null
@@ -248,17 +232,6 @@ export const useSessionCloseQueueStore = create<
             item.status === 'syncing' ? { ...item, status: 'pending' as const } : item
           ),
         })),
-      addCountNotice: (differences, by, id = crypto.randomUUID()) =>
-        set((state) => {
-          if (state.countNotices.some((notice) => notice.id === id) || state.replayNotices.some((notice) => notice.id === id)) return state;
-          return { countNotices: [...state.countNotices, { id, differences, ...by }] };
-        }),
-      addReplayNotice: ({ userId, cashierName, countedAt }, id = crypto.randomUUID()) =>
-        set((state) => {
-          if (state.countNotices.some((notice) => notice.id === id) || state.replayNotices.some((notice) => notice.id === id)) return state;
-          const notice: CloseReplayNotice = { id, replayed: true, userId, cashierName, countedAt };
-          return { replayNotices: [...state.replayNotices, notice] };
-        }),
       recordReceipt: (receipt, entry) => {
         tabs.readLatest();
         const { id, scope } = receipt;
@@ -282,8 +255,6 @@ export const useSessionCloseQueueStore = create<
       },
       dismissCountNotice: (id) =>
         set((state) => ({
-          countNotices: state.countNotices.filter((notice) => notice.id !== id),
-          replayNotices: state.replayNotices.filter((notice) => notice.id !== id),
           receipts: state.receipts.filter((notice) =>
             notice.id !== id || !sameCloseOperator(notice.scope) || state.queue.some((entry) => entry.id === id)
           ),
