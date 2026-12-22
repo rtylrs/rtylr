@@ -55,7 +55,7 @@ const signIn = (id: string, name: string) =>
     },
   });
 
-const notice = () => screen.getByRole('region', { name: 'Cash entries that were not sent' });
+const notice = () => screen.getByRole('region', { name: 'Cash entries to review' });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -83,7 +83,7 @@ describe('cash entries that failed before', () => {
   it('shows the amount, date, type and cashier after positive drawer verification', async () => {
     queue({ client_entry_id: 'entry-1', currency: 'LBP', amount: 895000, occurred_at: '2026-12-10T08:15:00.000Z' }, true);
     render(<OfflineQueueScreen />);
-    await screen.findByText('Cash entries that were not sent');
+    await screen.findByText('Cash entries to review');
     const shown = within(notice());
     expect(shown.getByText('Cash movement · paid out')).toBeTruthy();
     expect(shown.getByText(/LBP\s?895,000/)).toBeTruthy();
@@ -97,7 +97,7 @@ describe('cash entries that failed before', () => {
     signIn('8', 'Fadi');
     render(<OfflineQueueScreen />);
     expect(screen.queryByText('Staff member 7')).toBeNull();
-    expect(screen.getByText('1 pending sync')).toBeTruthy();
+    expect(screen.getByText(/Hidden cash entries.*1/)).toBeTruthy();
   });
 
   it('sends one only when its Send button is pressed', async () => {
@@ -106,7 +106,7 @@ describe('cash entries that failed before', () => {
     render(<OfflineQueueScreen />);
     expect(server.entries).toHaveLength(0);
 
-    await screen.findByText('Cash entries that were not sent');
+    await screen.findByText('Cash entries to review');
     fireEvent.click(within(notice()).getAllByRole('button', { name: 'Send' })[0]);
 
     await waitFor(() => expect(cash.getState().queue).toHaveLength(1));
@@ -117,7 +117,7 @@ describe('cash entries that failed before', () => {
   it('gives an entry without an id no Send button and says what to do instead', async () => {
     queue({}, true);
     render(<OfflineQueueScreen />);
-    await screen.findByText('Cash entries that were not sent');
+    await screen.findByText('Cash entries to review');
     expect(within(notice()).queryByRole('button')).toBeNull();
     expect(within(notice()).getByText(/Ask a manager to record it in Finance/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
@@ -133,11 +133,11 @@ describe('cash entries that failed before', () => {
     queue({}, true);
     await switchLanguage('ar');
     const { unmount } = render(<OfflineQueueScreen />);
-    expect(await screen.findByText('حركات نقدية لم تُرسل')).toBeTruthy();
+    expect(await screen.findByText('حركات نقدية للمراجعة')).toBeTruthy();
     unmount();
     await switchLanguage('fr');
     render(<OfflineQueueScreen />);
-    expect(await screen.findByText('Mouvements d’espèces non envoyés')).toBeTruthy();
+    expect(await screen.findByText('Mouvements d’espèces à vérifier')).toBeTruthy();
   });
 });
 
@@ -153,10 +153,11 @@ describe('the queue screen', () => {
     useSessionCloseQueueStore.getState().enqueue({ sessionId: 10, closingFloat: 1, expected: 1, variance: 0 });
     render(<OfflineQueueScreen />);
 
-    await screen.findByText('Cash entries that were not sent');
-    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await screen.findByText('Cash entries to review');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear sales' }));
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByText('1 sale, $8.00')).toBeTruthy();
+    expect(dialog.getByText(/Cash entries and session closes stay in the queue/)).toBeTruthy();
     expect(dialog.queryByText('$12.50')).toBeNull();
     expect(dialog.queryByText('$50.00')).toBeNull();
     expect(dialog.queryByText('1 session close')).toBeNull();
@@ -166,7 +167,7 @@ describe('the queue screen', () => {
     expect(cash.getState().queue).toHaveLength(2);
     expect(useOfflineQueueStore.getState().queue).toHaveLength(0);
     expect(useSessionCloseQueueStore.getState().queue).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Clear' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Clear sales' }).hasAttribute('disabled')).toBe(true);
   });
 
   it('keeps protected closes out of bulk clear and hides variance and server details', () => {
@@ -174,7 +175,7 @@ describe('the queue screen', () => {
     useSessionCloseQueueStore.getState().markFailed(close.id, 'Recorded 11, received 89');
     signIn('8', 'Fadi');
     render(<OfflineQueueScreen />);
-    expect(screen.getByRole('button', { name: 'Clear' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Clear sales' }).hasAttribute('disabled')).toBe(true);
     expect(screen.queryByText(/Recorded 11|78.00/)).toBeNull();
   });
 
@@ -248,10 +249,10 @@ describe('cash access in recovery', () => {
     render(<OfflineQueueScreen />);
     expect(screen.queryByText(/987|654|private|Rana|Failed to fetch/)).toBeNull();
     await waitFor(() => expect(currencies).toHaveBeenCalledOnce());
-    expect(screen.getByText('2 pending sync')).toBeTruthy();
+    expect(screen.getByText(/Hidden cash entries.*2/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Retry|Send/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Sync All' })).toHaveProperty('disabled', true);
-    expect(screen.getByRole('button', { name: 'Clear' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Clear sales' })).toHaveProperty('disabled', true);
     expect(cash.getState().queue).toHaveLength(2);
   });
 
@@ -260,11 +261,11 @@ describe('cash access in recovery', () => {
     queue({ client_entry_id: 'previous-2', amount: 654 }, true);
     render(<OfflineQueueScreen />);
     await screen.findByText('private note');
-    expect(screen.getByRole('button', { name: 'Clear' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Clear sales' })).toHaveProperty('disabled', true);
     act(() => signIn('8', 'Fadi'));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByText(/987|654|private|Rana|Failed to fetch/)).toBeNull();
-    expect(screen.getByText('2 pending sync')).toBeTruthy();
+    expect(screen.getByText(/Hidden cash entries.*2/)).toBeTruthy();
     expect(cash.getState().queue).toHaveLength(2);
   });
 
@@ -272,7 +273,7 @@ describe('cash access in recovery', () => {
     queue({ client_entry_id: 'previous-1', note: 'private note' }, false);
     render(<OfflineQueueScreen />);
     await screen.findByText('private note');
-    expect(screen.getByRole('button', { name: 'Clear' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Clear sales' })).toHaveProperty('disabled', true);
     const scope = activeCloseScope();
     if (!scope) throw new Error('Missing PIN fixture');
     rememberCashAccess(scope);
@@ -293,8 +294,8 @@ it('keeps authorized row actions while guarding mixed business and branch rows f
   render(<OfflineQueueScreen />);
   await screen.findByText('$123.00');
   expect(screen.queryByText(/456|789|foreign note/)).toBeNull();
-  expect(screen.getByText('2 pending sync')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Clear' })).toHaveProperty('disabled', true);
+  expect(screen.getByText(/Hidden cash entries.*2/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Clear sales' })).toHaveProperty('disabled', true);
   expect(screen.getByRole('button', { name: 'Sync All' })).toHaveProperty('disabled', true);
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
   await waitFor(() => expect(server.entries.map(e => e.clientEntryId)).toEqual(['visible-entry']));
@@ -315,7 +316,7 @@ it('hides previous details during revalidation and keeps them hidden on a later 
   await act(async () => refuse());
   act(() => useOfflineQueueStore.setState({ online: false }));
   expect(screen.queryByText('private note')).toBeNull();
-  expect(screen.getByText('1 pending sync')).toBeTruthy();
+  expect(screen.getByText(/Hidden cash entries.*1/)).toBeTruthy();
 });
 
 it('does not discard an unseen order or any reviewed cash after another tab adds a sale', async () => {
@@ -323,7 +324,7 @@ it('does not discard an unseen order or any reviewed cash after another tab adds
   const order = useOfflineQueueStore.getState().enqueue({ sessionId: '10', items: [] });
   render(<OfflineQueueScreen />);
   await screen.findByText('$123.00');
-  fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Clear sales' }));
   const newer = { ...order, id: 'newer-sale', order: { ...order.order, notes: 'Other tab' } };
   localStorage.setItem('pos-offline-queue:101:queue:newer-sale', JSON.stringify(newer));
   fireEvent.click(screen.getByRole('button', { name: 'Discard' }));

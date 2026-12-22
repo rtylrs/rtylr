@@ -219,7 +219,7 @@ it('returns a localized failure on a stalled verification without a late reserva
   vi.useFakeTimers();
   let release!: () => void;
   resolve.mockImplementationOnce(() => new Promise<number>(done => { release = () => done(10); }));
-  const result = expect(submit()).rejects.toMatchObject({ statusCode: 409, key: 'daySummary.loadError' });
+  const result = expect(submit()).rejects.toMatchObject({ statusCode: 409, key: 'closeSession.verifyDrawer' });
   await vi.advanceTimersByTimeAsync(61000);
   await result;
   release();
