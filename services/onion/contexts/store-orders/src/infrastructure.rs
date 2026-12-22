@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use chrono::{NaiveDateTime, Utc};
 use onion_erp_stock_transfers::domain::INSUFFICIENT_STOCK;
 use onion_erp_stock_transfers::infrastructure::{
-    apply_store_order_stock_movement, settings_default_location_id,
+    apply_store_order_stock, settings_default_location_id,
 };
 use onion_platform::booking_outbox::format_rfc3339_nano;
 use onion_platform::json::encode_go_json;
@@ -304,29 +304,32 @@ fn validate_order_status_transition(current: &str, next: &str) -> Result<(), Sto
     Ok(())
 }
 
-async fn product_tracks_inventory(
+/// Whether each active product of the business tracks its stock. Others are left out.
+async fn tracked_products(
     conn: &mut MySqlConnection,
     business_id: i64,
-    product_id: i64,
-) -> Result<bool, StoreOrderError> {
-    let row = sqlx::query(
-        "SELECT CAST(track_inventory AS SIGNED) FROM erp_products \
-         WHERE business_id = ? AND id = ? AND is_active = TRUE",
-    )
-    .bind(business_id)
-    .bind(product_id)
-    .fetch_optional(&mut *conn)
-    .await
-    .map_err(StoreOrderError::other)?;
-    let Some(row) = row else {
-        return Err(StoreOrderError::other(format!(
-            "store order product {product_id} not found for business {business_id}"
-        )));
-    };
-    let tracked = row
-        .try_get::<Option<i64>, _>(0)
-        .map_err(StoreOrderError::other)?;
-    Ok(tracked.map(|value| value != 0).unwrap_or(true))
+    products: impl Iterator<Item = i64>,
+) -> Result<HashMap<i64, bool>, StoreOrderError> {
+    let mut query = QueryBuilder::<MySql>::new(
+        "SELECT id, CAST(COALESCE(track_inventory, 1) AS SIGNED) FROM erp_products \
+         WHERE business_id = ",
+    );
+    query
+        .push_bind(business_id)
+        .push(" AND is_active = TRUE AND id IN (");
+    let mut ids = query.separated(",");
+    for id in products {
+        ids.push_bind(id);
+    }
+    query.push(")");
+    Ok(query
+        .build_query_as::<(i64, i64)>()
+        .fetch_all(conn)
+        .await
+        .map_err(StoreOrderError::other)?
+        .into_iter()
+        .map(|(id, tracked)| (id, tracked != 0))
+        .collect())
 }
 
 async fn catalog_products(
@@ -700,34 +703,45 @@ impl StoreOrderRepository for SqlxStoreOrderRepository {
                     *quantities.entry(product_id).or_insert(0.0) += f64::from(quantity);
                 }
             }
-            for (product_id, quantity) in quantities {
-                if !product_tracks_inventory(&mut *tx, business_id, product_id).await? {
-                    continue;
-                }
-                let (entry_type, change, note) = if entry_kind == "return" {
-                    ("return", quantity, "store order cancellation/refund")
+            let tracked = if quantities.is_empty() {
+                HashMap::new()
+            } else {
+                tracked_products(&mut tx, business_id, quantities.keys().copied()).await?
+            };
+            // Products before a missing one still move first, so a shortage there is reported.
+            let missing = quantities.keys().find(|id| !tracked.contains_key(id));
+            let (entry_type, sign, note) = if entry_kind == "return" {
+                ("return", 1.0, "store order cancellation/refund")
+            } else {
+                ("sale", -1.0, "store order confirmation")
+            };
+            let changes = quantities
+                .iter()
+                .take_while(|(id, _)| Some(*id) != missing)
+                .filter(|(id, _)| tracked[id])
+                .map(|(id, quantity)| (*id, sign * quantity))
+                .collect::<Vec<_>>();
+            apply_store_order_stock(
+                &mut tx,
+                business_id,
+                location_id,
+                id,
+                entry_type,
+                note,
+                &changes,
+            )
+            .await
+            .map_err(|error| {
+                if error == INSUFFICIENT_STOCK {
+                    StoreOrderError::InsufficientStock
                 } else {
-                    ("sale", -quantity, "store order confirmation")
-                };
-                if let Err(error) = apply_store_order_stock_movement(
-                    &mut *tx,
-                    business_id,
-                    location_id,
-                    product_id,
-                    entry_type,
-                    change,
-                    id,
-                    note,
-                )
-                .await
-                {
-                    if error == INSUFFICIENT_STOCK {
-                        return Err(StoreOrderError::InsufficientStock);
-                    }
-                    return Err(StoreOrderError::other(format!(
-                        "apply store order stock movement: {error}"
-                    )));
+                    StoreOrderError::other(format!("apply store order stock movement: {error}"))
                 }
+            })?;
+            if let Some(product_id) = missing {
+                return Err(StoreOrderError::other(format!(
+                    "store order product {product_id} not found for business {business_id}"
+                )));
             }
         }
 

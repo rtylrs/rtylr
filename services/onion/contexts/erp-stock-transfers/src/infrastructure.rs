@@ -602,33 +602,44 @@ pub async fn settings_default_location_id(
         .map_err(|error| format!("stock_core: create default location: {error}"))
 }
 
-pub async fn apply_store_order_stock_movement(
+/// Moves the products of a store order together. The caller holds the order's row lock.
+pub async fn apply_store_order_stock(
     conn: &mut MySqlConnection,
     business_id: i64,
     location_id: i64,
-    product_id: i64,
-    entry_type: &str,
-    change: f64,
     order_id: i64,
+    entry_type: &str,
     note: &str,
+    changes: &[(i64, f64)],
 ) -> Result<(), String> {
-    let movement = Movement {
-        created_by: None,
-        employee: None,
-        business_id,
-        location_id,
-        product_id,
-        entry_type,
-        change,
-        reference_id: Some(order_id),
-        reference_type: "store_order",
-        transfer_group: None,
-        channel: "erp",
-        note,
-        allow_negative: false,
-    };
-    single_movement(conn, &movement).await.map(|_| ())
+    let products = lock_products(conn, business_id, changes.iter().map(|(id, _)| *id))
+        .await
+        .map_err(|error| format!("stock_core: lock products: {error}"))?;
+    let entries = changes
+        .iter()
+        .map(|&(product_id, change)| {
+            Entry::from(Movement {
+                created_by: None,
+                employee: None,
+                business_id,
+                location_id,
+                product_id,
+                entry_type,
+                change,
+                reference_id: Some(order_id),
+                reference_type: "store_order",
+                transfer_group: None,
+                channel: "erp",
+                note,
+                allow_negative: false,
+            })
+        })
+        .collect::<Vec<_>>();
+    post(conn, &products, &entries, References::Guarded)
+        .await
+        .map(|_| ())
 }
+
 async fn single_movement(conn: &mut MySqlConnection, m: &Movement<'_>) -> Result<Posted, String> {
     let products = lock_products(conn, m.business_id, [m.product_id])
         .await
