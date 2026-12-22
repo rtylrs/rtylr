@@ -254,3 +254,6 @@ async fn verify_existing(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
