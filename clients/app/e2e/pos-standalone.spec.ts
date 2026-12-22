@@ -1,5 +1,39 @@
-import { test, expect } from './fixtures';
+import { test, expect, type Page } from './fixtures';
 import { stubPortalSession } from './portal-session';
+
+function operatorSession() {
+  return {
+    operatorToken: 'synthetic-till-operator',
+    operatorTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+  };
+}
+
+async function restoreTillSession(page: Page): Promise<void> {
+  await page.addInitScript((operator) => {
+    localStorage.setItem(
+      'pos-terminal-context:1',
+      JSON.stringify({ state: { businessId: '1', locationId: 10, terminalId: 20 }, version: 0 })
+    );
+    localStorage.setItem(
+      'employee-session:1',
+      JSON.stringify({
+        state: {
+          isActive: true,
+          employee: {
+            id: '1',
+            posUserId: '11',
+            locationId: 10,
+            name: 'Sam Cashier',
+            role: 'cashier',
+            capabilities: {},
+            ...operator,
+          },
+        },
+        version: 0,
+      })
+    );
+  }, operatorSession());
+}
 
 for (const isOwner of [true, false]) {
   test(`Standalone POS ${isOwner ? 'owner' : 'member'} requires terminal and PIN, then preserves the cart on navigation`, async ({
@@ -63,10 +97,13 @@ for (const isOwner of [true, false]) {
       if (request.pin !== '2468')
         return r.fulfill({ status: 401, json: { message: 'Incorrect PIN' } });
       authorized = true;
+      const operator = operatorSession();
       return r.fulfill({
         json: {
           user_id: '1',
           pos_user_id: '11',
+          operator_token: operator.operatorToken,
+          operator_token_expires_at: operator.operatorTokenExpiresAt,
           display_name: 'Sam Cashier',
           location_id: '10',
           role: 'cashier',
@@ -123,29 +160,7 @@ test('direct POS settings load the saved configuration before saving', async ({
   await page.route('http://localhost:9999/common/oauth/v1/me', (r) =>
     r.fulfill({ json: { user_id: '1' } })
   );
-  await page.addInitScript(() => {
-    localStorage.setItem(
-      'pos-terminal-context:1',
-      JSON.stringify({ state: { businessId: '1', locationId: 10, terminalId: 20 }, version: 0 })
-    );
-    localStorage.setItem(
-      'employee-session:1',
-      JSON.stringify({
-        state: {
-          isActive: true,
-          employee: {
-            id: '1',
-            posUserId: '11',
-            locationId: 10,
-            name: 'Sam Cashier',
-            role: 'cashier',
-            capabilities: {},
-          },
-        },
-        version: 0,
-      })
-    );
-  });
+  await restoreTillSession(page);
   await page.route('http://localhost:9999/pos/settings/v1/settings', (route) => {
     if (route.request().method() === 'PUT') {
       expect(route.request().postDataJSON()).toMatchObject({
@@ -185,29 +200,7 @@ test('POS settings failures show an error and retry without exposing defaults', 
   await page.route('http://localhost:9999/common/oauth/v1/me', (r) =>
     r.fulfill({ json: { user_id: '1' } })
   );
-  await page.addInitScript(() => {
-    localStorage.setItem(
-      'pos-terminal-context:1',
-      JSON.stringify({ state: { businessId: '1', locationId: 10, terminalId: 20 }, version: 0 })
-    );
-    localStorage.setItem(
-      'employee-session:1',
-      JSON.stringify({
-        state: {
-          isActive: true,
-          employee: {
-            id: '1',
-            posUserId: '11',
-            locationId: 10,
-            name: 'Sam Cashier',
-            role: 'cashier',
-            capabilities: {},
-          },
-        },
-        version: 0,
-      })
-    );
-  });
+  await restoreTillSession(page);
   let fail = true;
   await page.route('http://localhost:9999/pos/settings/v1/settings', (r) =>
     fail

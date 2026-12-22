@@ -54,7 +54,7 @@ impl CalendarRepository for SqlxCalendarRepository {
                     status, CAST(business_id AS SIGNED) \
              FROM booking_appointments \
              WHERE business_id = ? AND start_time >= ? AND start_time < ? \
-             ORDER BY start_time ASC LIMIT 100",
+             ORDER BY start_time ASC, id ASC LIMIT 100",
         )
         .bind(business_id)
         .bind(from_time)

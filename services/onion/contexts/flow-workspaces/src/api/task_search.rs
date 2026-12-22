@@ -126,26 +126,13 @@ pub(super) async fn identify(
     b: i64,
     tasks: &mut [v2::FlowTask],
     extra: impl IntoIterator<Item = i64>,
-) -> Result<std::collections::HashMap<i64, (String, String)>, String> {
-    let users = tasks
-        .iter()
-        .filter_map(|t| t.assignee_id)
-        .chain(extra)
-        .filter(|u| *u > 0)
-        .collect::<std::collections::BTreeSet<_>>();
-    let mut names = std::collections::HashMap::new();
-    for user in users {
-        names.insert(
-            user,
-            s.identity
-                .member_contact(b, user)
-                .await?
-                .unwrap_or_default(),
-        );
-    }
+) -> sqlx::Result<std::collections::HashMap<i64, (String, String)>> {
+    let users = tasks.iter().filter_map(|t| t.assignee_id).chain(extra);
+    let names = s.store.contacts(b, users).await?;
     for task in tasks {
-        if let Some((name, _)) = task.assignee_id.and_then(|id| names.get(&id)) {
-            task.assignee_name.clone_from(name);
+        if let Some(id) = task.assignee_id.filter(|id| *id > 0) {
+            let name = names.get(&id).map_or("", |(name, _)| name);
+            task.assignee_name = name.into();
             task.assignee_initials = crate::domain::task_initials(name);
         }
     }

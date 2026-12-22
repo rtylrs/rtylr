@@ -10,7 +10,7 @@ const VARIANT_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), CAST(product_id AS SIGNED), name, sku, barcode, \
     CAST(cost_price AS CHAR), CAST(sale_price AS CHAR), CAST(stock_quantity AS CHAR), \
     CAST(COALESCE(attributes, '[]') AS CHAR), CAST(is_active AS SIGNED), \
-    created_at, updated_at";
+    CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 #[derive(Clone)]
 pub struct SqlxVariantRepository {
@@ -60,12 +60,15 @@ impl SqlxVariantRepository {
         if product_id > 0 {
             query_builder = query_builder.bind(product_id);
         }
-        let rows = query_builder
-            .bind(limit + 1)
-            .bind(offset)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(|error| VariantError::Other(error.to_string()))?;
+        let rows = async {
+            query_builder
+                .bind(limit + 1)
+                .bind(offset)
+                .fetch_all(&self.pool)
+                .await
+                .map_err(|error| VariantError::Other(error.to_string()))
+        };
+        let (rows, total) = tokio::try_join!(rows, self.count_variants(business_id, product_id))?;
 
         let has_more = rows.len() as i64 > limit;
         let row_count = limit.clamp(0, rows.len() as i64) as usize;
@@ -73,7 +76,6 @@ impl SqlxVariantRepository {
         for row in rows.iter().take(row_count) {
             variants.push(variant_from_row(row)?);
         }
-        let total = self.count_variants(business_id, product_id).await?;
         Ok((variants, has_more, total))
     }
 

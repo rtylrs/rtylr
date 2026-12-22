@@ -4,8 +4,8 @@ use crate::domain::{
     Caller,
 };
 use serde_json::{json, Value};
-use sqlx::{types::Json, MySqlConnection, Row};
-use std::collections::HashMap;
+use sqlx::{types::Json, MySqlConnection, QueryBuilder, Row};
+use std::collections::{BTreeMap, HashMap};
 use voxie_contracts::contracts::flow::task::v2::types::{TaskFieldValue, TaskFieldValueInput};
 
 async fn load(
@@ -47,7 +47,7 @@ impl Store {
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(Error::Denied)?;
-        Self::persist_values(&mut tx, b, p, id, writes).await?;
+        Self::persist_values(&mut tx, b, p, &[id], writes).await?;
         let mut values = Self::read_values(&mut tx, b, &[id]).await?;
         tx.commit().await?;
         Ok(values.remove(&id).unwrap_or_default())
@@ -56,26 +56,71 @@ impl Store {
         tx: &mut MySqlConnection,
         b: i64,
         p: i64,
-        id: i64,
+        tasks: &[i64],
         writes: Vec<(&Field, TaskFieldValueInput)>,
     ) -> Result<(), Error> {
-        for (f, input) in writes {
-            sqlx::query("SELECT id FROM flow_custom_fields WHERE business_id=? AND project_id=? AND id=? FOR SHARE").bind(b).bind(p).bind(f.id).fetch_optional(&mut *tx).await?.ok_or(Error::Missing)?;
-            if input.value.is_empty() && input.values.is_empty() {
-                sqlx::query("DELETE FROM flow_task_field_values WHERE business_id=? AND task_id=? AND field_id=?").bind(b).bind(id).bind(f.id).execute(&mut *tx).await?;
-                continue;
+        // The last value sent for a field wins.
+        let writes = writes
+            .into_iter()
+            .map(|(f, input)| (f.id, (f, input)))
+            .collect::<BTreeMap<_, _>>();
+        if writes.is_empty() || tasks.is_empty() {
+            return Ok(());
+        }
+        let ids = Json(writes.keys().copied().collect::<Vec<_>>());
+        let locked = sqlx::query("SELECT f.id FROM JSON_TABLE(?,'$[*]' COLUMNS(fid BIGINT PATH '$')) j STRAIGHT_JOIN flow_custom_fields f ON f.id=j.fid WHERE f.business_id=? AND f.project_id=? FOR SHARE OF f")
+            .bind(&ids).bind(b).bind(p).fetch_all(&mut *tx).await?;
+        if locked.len() != writes.len() {
+            return Err(Error::Missing);
+        }
+        let (cleared, kept): (Vec<_>, Vec<_>) = writes
+            .into_values()
+            .partition(|(_, input)| input.value.is_empty() && input.values.is_empty());
+        if !cleared.is_empty() {
+            let mut q = QueryBuilder::new("DELETE FROM flow_task_field_values WHERE business_id=");
+            q.push_bind(b).push(" AND task_id IN (");
+            let mut list = q.separated(",");
+            for id in tasks {
+                list.push_bind(*id);
             }
-            let (mut text, mut number, mut date, mut json) = (None, None, None, None);
-            match f.r#type.as_str() {
-                "number" => number = Some(input.value.as_str()),
-                "checkbox" => number = Some(if input.value == "true" { "1" } else { "0" }),
-                "date" => date = Some(input.value.as_str()),
-                "multi_select" | "person" => json = Some(Json(input.values)),
-                _ => text = Some(input.value.as_str()),
+            q.push(") AND field_id IN (");
+            let mut list = q.separated(",");
+            for (f, _) in &cleared {
+                list.push_bind(f.id);
             }
-            sqlx::query("INSERT INTO flow_task_field_values(business_id,task_id,field_id,value_text,value_number,value_date,value_json) VALUES(?,?,?,?,?,?,?)
-               ON DUPLICATE KEY UPDATE value_text=VALUES(value_text),value_number=VALUES(value_number),value_date=VALUES(value_date),value_json=VALUES(value_json)")
-                .bind(b).bind(id).bind(f.id).bind(text).bind(number).bind(date).bind(json).execute(&mut *tx).await?;
+            q.push(")");
+            q.build().execute(&mut *tx).await?;
+        }
+        if kept.is_empty() {
+            return Ok(());
+        }
+        // MySQL takes 65,535 values in one statement.
+        for chunk in tasks.chunks((65_535 / 7 / kept.len()).max(1)) {
+            let mut q = QueryBuilder::new("INSERT INTO flow_task_field_values(business_id,task_id,field_id,value_text,value_number,value_date,value_json) ");
+            let values = chunk
+                .iter()
+                .flat_map(|id| kept.iter().map(move |value| (id, value)));
+            q.push_values(values, |mut row, (id, (f, input))| {
+                let (mut text, mut number, mut date, mut json) = (None, None, None, None);
+                match f.r#type.as_str() {
+                    "number" => number = Some(input.value.clone()),
+                    "checkbox" => {
+                        number = Some(if input.value == "true" { "1" } else { "0" }.to_owned())
+                    }
+                    "date" => date = Some(input.value.clone()),
+                    "multi_select" | "person" => json = Some(Json(input.values.clone())),
+                    _ => text = Some(input.value.clone()),
+                }
+                row.push_bind(b)
+                    .push_bind(*id)
+                    .push_bind(f.id)
+                    .push_bind(text)
+                    .push_bind(number)
+                    .push_bind(date)
+                    .push_bind(json);
+            });
+            q.push(" ON DUPLICATE KEY UPDATE value_text=VALUES(value_text),value_number=VALUES(value_number),value_date=VALUES(value_date),value_json=VALUES(value_json)");
+            q.build().execute(&mut *tx).await?;
         }
         Ok(())
     }
@@ -108,6 +153,14 @@ impl Store {
                 );
         }
         Ok(values)
+    }
+    pub(super) async fn field_values(
+        &self,
+        b: i64,
+        ids: &[i64],
+    ) -> sqlx::Result<HashMap<i64, HashMap<String, TaskFieldValue>>> {
+        let mut db = self.0.acquire().await?;
+        Self::read_values(&mut db, b, ids).await
     }
     pub async fn sees_project(&self, c: Caller, p: i64) -> bool {
         let Ok(mut db) = self.0.acquire().await else {
@@ -201,9 +254,8 @@ impl Store {
         {
             return Err(Error::Invalid("The new order must list every field in this project exactly once. Reload and try again.".into()));
         }
-        for (i, id) in ids.iter().enumerate() {
-            sqlx::query("UPDATE flow_custom_fields SET sort_order=? WHERE id=? AND business_id=? AND project_id=?").bind(i as i32*10).bind(id).bind(b).bind(p).execute(&mut *tx).await?;
-        }
+        sqlx::query("UPDATE flow_custom_fields f JOIN JSON_TABLE(?,'$[*]' COLUMNS(pos FOR ORDINALITY,fid BIGINT PATH '$')) j ON j.fid=f.id SET f.sort_order=(j.pos-1)*10 WHERE f.business_id=? AND f.project_id=?")
+            .bind(Json(ids)).bind(b).bind(p).execute(&mut *tx).await?;
         let rows = load(&mut tx, b, Some(p), None, false).await?;
         tx.commit().await?;
         Ok(rows)

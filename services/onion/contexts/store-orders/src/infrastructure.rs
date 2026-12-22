@@ -2,14 +2,15 @@ use async_trait::async_trait;
 use chrono::{NaiveDateTime, Utc};
 use onion_erp_stock_transfers::domain::INSUFFICIENT_STOCK;
 use onion_erp_stock_transfers::infrastructure::{
-    apply_store_order_stock_movement, settings_default_location_id,
+    apply_store_order_stock, settings_default_location_id,
 };
 use onion_platform::booking_outbox::format_rfc3339_nano;
 use onion_platform::json::encode_go_json;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use sqlx::mysql::{MySqlConnection, MySqlPool};
-use sqlx::Row;
+use sqlx::mysql::{MySqlConnection, MySqlPool, MySqlRow};
+use sqlx::{MySql, QueryBuilder, Row};
+use std::collections::{BTreeSet, HashMap};
 
 use crate::application::StoreOrderRepository;
 use crate::domain::{
@@ -251,7 +252,8 @@ const ORDER_COLUMNS: &str = "CAST(id AS SIGNED) AS id, CAST(owner_id AS SIGNED) 
     CAST(business_id AS SIGNED) AS business_id, customer_email, customer_name, customer_phone, \
     status, CAST(subtotal AS CHAR) AS subtotal, CAST(tax AS CHAR) AS tax, \
     CAST(shipping_cost AS CHAR) AS shipping_cost, CAST(total AS CHAR) AS total, \
-    CAST(shipping_address AS CHAR) AS shipping_address, notes, created_at, updated_at";
+    CAST(shipping_address AS CHAR) AS shipping_address, notes, \
+    CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at";
 
 fn stock_movement_for_transition(current: &str, next: &str) -> Option<&'static str> {
     if next == "confirmed"
@@ -302,29 +304,73 @@ fn validate_order_status_transition(current: &str, next: &str) -> Result<(), Sto
     Ok(())
 }
 
-async fn product_tracks_inventory(
+/// Whether each active product of the business tracks its stock. Others are left out.
+async fn tracked_products(
     conn: &mut MySqlConnection,
     business_id: i64,
-    product_id: i64,
-) -> Result<bool, StoreOrderError> {
-    let row = sqlx::query(
-        "SELECT CAST(track_inventory AS SIGNED) FROM erp_products \
-         WHERE business_id = ? AND id = ? AND is_active = TRUE",
-    )
-    .bind(business_id)
-    .bind(product_id)
-    .fetch_optional(&mut *conn)
-    .await
-    .map_err(StoreOrderError::other)?;
-    let Some(row) = row else {
-        return Err(StoreOrderError::other(format!(
-            "store order product {product_id} not found for business {business_id}"
-        )));
-    };
-    let tracked = row
-        .try_get::<Option<i64>, _>(0)
-        .map_err(StoreOrderError::other)?;
-    Ok(tracked.map(|value| value != 0).unwrap_or(true))
+    products: impl Iterator<Item = i64>,
+) -> Result<HashMap<i64, bool>, StoreOrderError> {
+    let mut query = QueryBuilder::<MySql>::new(
+        "SELECT id, CAST(COALESCE(track_inventory, 1) AS SIGNED) FROM erp_products \
+         WHERE business_id = ",
+    );
+    query
+        .push_bind(business_id)
+        .push(" AND is_active = TRUE AND id IN (");
+    let mut ids = query.separated(",");
+    for id in products {
+        ids.push_bind(id);
+    }
+    query.push(")");
+    Ok(query
+        .build_query_as::<(i64, i64)>()
+        .fetch_all(conn)
+        .await
+        .map_err(StoreOrderError::other)?
+        .into_iter()
+        .map(|(id, tracked)| (id, tracked != 0))
+        .collect())
+}
+
+async fn catalog_products(
+    conn: &mut MySqlConnection,
+    business_id: i64,
+    items: &[StoreOrderItemInput],
+) -> Result<HashMap<i64, MySqlRow>, StoreOrderError> {
+    let ids = items
+        .iter()
+        .map(|item| item.product_id)
+        .filter(|id| *id > 0)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
+    let mut products = HashMap::with_capacity(ids.len());
+    for batch in ids.chunks(500) {
+        let mut query = QueryBuilder::<MySql>::new(
+            "SELECT CAST(id AS SIGNED) AS id, name, CAST(sale_price AS CHAR) AS sale_price, \
+                    CAST(tax_rate AS CHAR) AS tax_rate, \
+                    CAST(COALESCE(is_supply, FALSE) AS SIGNED) AS is_supply \
+             FROM erp_products WHERE is_active = TRUE AND business_id = ",
+        );
+        query.push_bind(business_id).push(" AND id IN (");
+        let mut list = query.separated(",");
+        for id in batch {
+            list.push_bind(*id);
+        }
+        let rows = query
+            .push(")")
+            .build()
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(StoreOrderError::other)?;
+        for row in rows {
+            let id = row
+                .try_get::<i64, _>("id")
+                .map_err(StoreOrderError::other)?;
+            products.insert(id, row);
+        }
+    }
+    Ok(products)
 }
 
 async fn price_order_input(
@@ -349,6 +395,7 @@ async fn price_order_input(
             _ => return Err(StoreOrderError::InvalidAmount),
         }
     }
+    let products = catalog_products(conn, business_id, &input.items).await?;
     let mut priced_items = Vec::with_capacity(input.items.len());
     for requested in &input.items {
         if requested.product_id <= 0 {
@@ -358,18 +405,7 @@ async fn price_order_input(
         if requested.quantity <= 0 {
             return Err(StoreOrderError::InvalidAmount);
         }
-        let row = sqlx::query(
-            "SELECT name, CAST(sale_price AS CHAR) AS sale_price, \
-                    CAST(tax_rate AS CHAR) AS tax_rate, \
-                    CAST(COALESCE(is_supply, FALSE) AS SIGNED) AS is_supply \
-             FROM erp_products WHERE business_id = ? AND id = ? AND is_active = TRUE",
-        )
-        .bind(business_id)
-        .bind(requested.product_id)
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(StoreOrderError::other)?;
-        let Some(row) = row else {
+        let Some(row) = products.get(&requested.product_id) else {
             return Err(StoreOrderError::other(format!(
                 "store order product {} is unavailable",
                 requested.product_id
@@ -456,7 +492,7 @@ impl StoreOrderRepository for SqlxStoreOrderRepository {
     ) -> Result<Vec<StoreOrder>, StoreOrderError> {
         let query = format!(
             "SELECT {ORDER_COLUMNS} FROM store_orders \
-             WHERE business_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
+             WHERE business_id = ? ORDER BY store_orders.created_at DESC, store_orders.id DESC LIMIT ? OFFSET ?"
         );
         let rows = sqlx::query(&query)
             .bind(business_id)
@@ -554,22 +590,20 @@ impl StoreOrderRepository for SqlxStoreOrderRepository {
         .await
         .map_err(StoreOrderError::other)?;
         let id = result.last_insert_id() as i64;
-        for item in &input.items {
-            sqlx::query(
+        for batch in input.items.chunks(500) {
+            QueryBuilder::<MySql>::new(
                 "INSERT INTO store_order_items \
-                   (order_id, product_id, name, quantity, price, total) \
-                 VALUES (?, ?, ?, ?, ?, ?)",
+                   (order_id, product_id, name, quantity, price, total) ",
             )
-            .bind(id)
-            .bind(if item.product_id != 0 {
-                Some(item.product_id)
-            } else {
-                None
+            .push_values(batch, |mut row, item| {
+                row.push_bind(id)
+                    .push_bind((item.product_id != 0).then_some(item.product_id))
+                    .push_bind(&item.name)
+                    .push_bind(item.quantity as i32)
+                    .push_bind(format_price(item.price))
+                    .push_bind(format_price(item.total));
             })
-            .bind(&item.name)
-            .bind(item.quantity as i32)
-            .bind(format_price(item.price))
-            .bind(format_price(item.total))
+            .build()
             .execute(&mut *tx)
             .await
             .map_err(StoreOrderError::other)?;
@@ -669,34 +703,45 @@ impl StoreOrderRepository for SqlxStoreOrderRepository {
                     *quantities.entry(product_id).or_insert(0.0) += f64::from(quantity);
                 }
             }
-            for (product_id, quantity) in quantities {
-                if !product_tracks_inventory(&mut *tx, business_id, product_id).await? {
-                    continue;
-                }
-                let (entry_type, change, note) = if entry_kind == "return" {
-                    ("return", quantity, "store order cancellation/refund")
+            let tracked = if quantities.is_empty() {
+                HashMap::new()
+            } else {
+                tracked_products(&mut tx, business_id, quantities.keys().copied()).await?
+            };
+            // Products before a missing one still move first, so a shortage there is reported.
+            let missing = quantities.keys().find(|id| !tracked.contains_key(id));
+            let (entry_type, sign, note) = if entry_kind == "return" {
+                ("return", 1.0, "store order cancellation/refund")
+            } else {
+                ("sale", -1.0, "store order confirmation")
+            };
+            let changes = quantities
+                .iter()
+                .take_while(|(id, _)| Some(*id) != missing)
+                .filter(|(id, _)| tracked[id])
+                .map(|(id, quantity)| (*id, sign * quantity))
+                .collect::<Vec<_>>();
+            apply_store_order_stock(
+                &mut tx,
+                business_id,
+                location_id,
+                id,
+                entry_type,
+                note,
+                &changes,
+            )
+            .await
+            .map_err(|error| {
+                if error == INSUFFICIENT_STOCK {
+                    StoreOrderError::InsufficientStock
                 } else {
-                    ("sale", -quantity, "store order confirmation")
-                };
-                if let Err(error) = apply_store_order_stock_movement(
-                    &mut *tx,
-                    business_id,
-                    location_id,
-                    product_id,
-                    entry_type,
-                    change,
-                    id,
-                    note,
-                )
-                .await
-                {
-                    if error == INSUFFICIENT_STOCK {
-                        return Err(StoreOrderError::InsufficientStock);
-                    }
-                    return Err(StoreOrderError::other(format!(
-                        "apply store order stock movement: {error}"
-                    )));
+                    StoreOrderError::other(format!("apply store order stock movement: {error}"))
                 }
+            })?;
+            if let Some(product_id) = missing {
+                return Err(StoreOrderError::other(format!(
+                    "store order product {product_id} not found for business {business_id}"
+                )));
             }
         }
 

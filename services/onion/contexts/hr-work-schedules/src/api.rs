@@ -212,13 +212,17 @@ async fn list_work_schedules(
             )
         }
     };
-    let total = match service.count(business_id).await {
-        Ok(total) => total,
-        Err(_) => {
-            return onekit_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Failed to list work schedules",
-            )
+    let total = if offset == 0 && schedules.len() < limit as usize {
+        schedules.len() as i64
+    } else {
+        match service.count(business_id).await {
+            Ok(total) => total,
+            Err(_) => {
+                return onekit_error_response(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Failed to list work schedules",
+                )
+            }
         }
     };
     json_response(

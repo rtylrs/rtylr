@@ -48,9 +48,18 @@ impl Store {
         let Some(found) = flow.project(b, user, id, bypass).await? else {
             return Ok(None);
         };
-        let stats = flow.progress(b, id).await?;
-        let (all_time_minutes, current, prior_minutes) =
-            flow.project_time(b, id, windows(now)).await?;
+        let reports = onion_finance_reports::infrastructure::Store(self.0.clone());
+        let (stats, (all_time_minutes, current, prior_minutes), totals) = tokio::try_join!(
+            flow.progress(b, id),
+            flow.project_time(b, id, windows(now)),
+            async {
+                Ok(if finance {
+                    Some(reports.project_invoices(b, id).await?)
+                } else {
+                    None
+                })
+            },
+        )?;
         let hours = ProjectHoursLogged {
             all_time_minutes,
             prior_minutes,
@@ -76,22 +85,18 @@ impl Store {
                 assignee_name: t.assignee.and(t.name),
             })
             .collect();
-        let invoices = if finance {
-            let (invoice_count, invoiced, paid, outstanding, overdue, overdue_count) =
-                onion_finance_reports::infrastructure::Store(self.0.clone())
-                    .project_invoices(b, id)
-                    .await?;
-            Some(Box::new(ProjectInvoices {
-                invoice_count,
-                invoiced,
-                paid,
-                outstanding,
-                overdue,
-                overdue_count,
-            }))
-        } else {
-            None
-        };
+        let invoices = totals.map(
+            |(invoice_count, invoiced, paid, outstanding, overdue, overdue_count)| {
+                Box::new(ProjectInvoices {
+                    invoice_count,
+                    invoiced,
+                    paid,
+                    outstanding,
+                    overdue,
+                    overdue_count,
+                })
+            },
+        );
         Ok(Some(GetProjectDashboardResponse {
             project: Some(Box::new(project(found))),
             progress: Some(Box::new(progress)),
@@ -107,8 +112,10 @@ impl Store {
         now: NaiveDateTime,
     ) -> sqlx::Result<GetDashboardSummaryResponse> {
         let [(start, end), (a, z)] = windows(now);
-        let (r, o, c, e) = self.dashboard_totals(b, start, end).await?;
-        let (rp, op, cp, ep) = self.dashboard_totals(b, a, z).await?;
+        let ((r, o, c, e), (rp, op, cp, ep)) = tokio::try_join!(
+            self.dashboard_totals(b, start, end),
+            self.dashboard_totals(b, a, z),
+        )?;
         let margin = |revenue: i64, expense: i64| {
             if revenue > 0 {
                 (revenue - expense) as f64 / revenue as f64 * 100.
@@ -133,11 +140,15 @@ impl Store {
     pub async fn sales(&self, b: i64, now: NaiveDateTime) -> sqlx::Result<GetSalesSummaryResponse> {
         let [(start, end), (a, z)] = windows(now);
         let sales = onion_crm_sales::infrastructure::SqlSales(self.0.clone());
-        let (open_deal_count, open_pipeline_value) = sales.pipeline_total(b).await?;
-        let (_, won) = sales.won_between(b, start, end).await?;
-        let (_, prior) = sales.won_between(b, a, z).await?;
-        let (recent_won_deal_count, _) = sales.won_between(b, a, end).await?;
-        let (active_contract_count, mrr, previous) = sales.recurring_revenue(b, start, end).await?;
+        let (
+            (open_deal_count, open_pipeline_value),
+            (won, prior, recent_won_deal_count),
+            (active_contract_count, mrr, previous),
+        ) = tokio::try_join!(
+            sales.pipeline_total(b),
+            sales.won_windows(b, [(start, end), (a, z)]),
+            sales.recurring_revenue(b, start, end),
+        )?;
         Ok(GetSalesSummaryResponse {
             open_pipeline_value,
             open_deal_count,
@@ -196,8 +207,8 @@ impl Store {
     pub async fn hours(&self, b: i64, now: NaiveDateTime) -> sqlx::Result<GetHoursSummaryResponse> {
         let [(start, end), (a, z)] = windows(now);
         let flow = Reader(&self.0);
-        let current = flow.logged(b, start, end).await?;
-        let prior_minutes = flow.logged(b, a, z).await?.iter().map(|v| v.minutes).sum();
+        let current = flow.logged(b, [(start, end), (a, z)]).await?;
+        let prior_minutes = current.iter().map(|v| v.prior_minutes).sum();
         let logged = metric(current.iter().map(|v| v.minutes).sum(), prior_minutes);
         let projects = current
             .into_iter()

@@ -1,8 +1,12 @@
 use super::*;
-const MANAGED:&str="WITH managed AS (
-    SELECT s.user_id FROM hr_staff s LEFT JOIN hr_departments d ON d.business_id=s.business_id AND d.id=s.department_id
-    JOIN hr_staff m ON m.business_id=s.business_id AND (m.id=d.manager_staff_id OR (m.id=s.manager_staff_id AND m.id<>s.id))
-    WHERE s.business_id=? AND m.user_id=? AND s.user_id<>m.user_id AND s.status<>'terminated'
+/// Everyone who reports to a user, directly or through a department the user manages.
+/// Starts from the manager so it never reads the whole staff list.
+pub const MANAGED:&str="WITH manager AS (SELECT id,business_id,user_id FROM hr_staff WHERE business_id=? AND user_id=?), managed AS (
+    SELECT s.user_id FROM manager m JOIN hr_staff s ON s.business_id=m.business_id AND s.manager_staff_id=m.id
+    WHERE s.id<>m.id AND s.user_id<>m.user_id AND s.status<>'terminated'
+    UNION SELECT s.user_id FROM manager m JOIN hr_departments d ON d.business_id=m.business_id AND d.manager_staff_id=m.id
+    JOIN hr_staff s ON s.business_id=d.business_id AND s.department_id=d.id
+    WHERE s.user_id<>m.user_id AND s.status<>'terminated'
 )";
 type ProjectRow = (i64, String, String, String);
 fn project((id, name, status, visibility): ProjectRow) -> DashboardProject {
@@ -23,21 +27,26 @@ impl Reader<'_> {
     }
     pub async fn projects(&self, b: i64, user: i64) -> sqlx::Result<Vec<DashboardProject>> {
         // Flow's sidebar and Insights' public list each have their own 500-project cap.
-        let sql=format!("{MANAGED}, available AS (
+        // Resolve the team and its memberships once, not once per project.
+        let sql=format!("{MANAGED}, team AS (SELECT DISTINCT user_id FROM managed),
+        team_projects AS (SELECT DISTINCT pm.project_id FROM flow_projects p
+            JOIN flow_project_members pm ON pm.project_id=p.id JOIN team ON team.user_id=pm.user_id WHERE p.business_id=?),
+        available AS (
             SELECT p.id,p.name,COALESCE(p.status,'active') status,p.visibility,CAST(p.created_at AS DATETIME) AS created_at,p.owner_id,p.created_by,
             EXISTS(SELECT 1 FROM flow_project_members pm WHERE pm.project_id=p.id AND pm.user_id=?) member_of
             FROM flow_projects p WHERE p.business_id=? AND p.is_personal=FALSE AND p.archived_at IS NULL
         ), direct AS (SELECT id FROM available WHERE status<>'archived' AND
             (visibility='public' OR owner_id=? OR created_by=? OR member_of) ORDER BY name,id LIMIT 500),
         sidebar AS (SELECT p.id FROM available p WHERE p.created_by=? OR member_of OR
-            EXISTS(SELECT 1 FROM managed m WHERE m.user_id IN (p.created_by,p.owner_id) OR EXISTS(
-                SELECT 1 FROM flow_project_members pm WHERE pm.project_id=p.id AND pm.user_id=m.user_id))
+            p.created_by IN (SELECT user_id FROM team) OR p.owner_id IN (SELECT user_id FROM team) OR
+            p.id IN (SELECT project_id FROM team_projects)
             ORDER BY p.created_at DESC,p.id DESC LIMIT 500)
         SELECT id,name,status,visibility FROM available WHERE status<>'archived' AND
             (id IN (SELECT id FROM direct) OR id IN (SELECT id FROM sidebar)) ORDER BY name,id");
         let rows = sqlx::query_as::<_, ProjectRow>(&sql)
             .bind(b)
             .bind(user)
+            .bind(b)
             .bind(user)
             .bind(b)
             .bind(user)

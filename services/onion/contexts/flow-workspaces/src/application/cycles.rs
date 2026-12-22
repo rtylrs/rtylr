@@ -40,18 +40,11 @@ impl Workspaces {
                 order.push(load.user_id);
             }
         }
-        let mut names = HashMap::new();
-        for id in &order {
-            let (name, _) = self
-                .identity
-                .member_contact(c.business, *id)
-                .await
-                .map_err(|_| Error::Storage)?
-                .unwrap_or_default();
-            if !name.is_empty() {
-                names.insert(*id, name);
-            }
-        }
+        let mut names = self
+            .store
+            .contacts(c.business, order.iter().copied())
+            .await
+            .map_err(|_| Error::Storage)?;
         let range = match (data.start_date, data.end_date) {
             (Some(start), Some(end)) if !zero_date(start) && !zero_date(end) => Some((start, end)),
             _ => None,
@@ -86,7 +79,7 @@ impl Workspaces {
                     committed,
                     CycleMemberCapacity {
                         user_id: id,
-                        name: names.get(&id).cloned().unwrap_or_default(),
+                        name: names.remove(&id).unwrap_or_default().0,
                         working_days: clamp(working_days.len() as i64),
                         leave_days: clamp(leave_days),
                         available_minutes: clamp(available),

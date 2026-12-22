@@ -614,8 +614,8 @@ async fn profile(
     c.finish()?;
     let b = business(&s, &u).await?;
     let (name, email) = s
-        .identity
-        .member_contact(b, user_id)
+        .store
+        .contact(b, user_id)
         .await
         .map_err(|_| failure("Failed to load profile"))?
         .ok_or_else(|| onekit_error_response(StatusCode::NOT_FOUND, "Profile not found"))?;

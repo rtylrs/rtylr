@@ -1,6 +1,8 @@
+use std::collections::{HashMap, HashSet};
+
 use chrono::{Duration as ChronoDuration, NaiveDateTime, Utc};
 use sqlx::mysql::MySqlRow;
-use sqlx::{MySqlPool, Row};
+use sqlx::{MySql, MySqlPool, QueryBuilder, Row};
 
 use crate::domain::*;
 
@@ -55,6 +57,13 @@ fn optional_schema_error(error: &sqlx::Error) -> bool {
     } else {
         false
     }
+}
+
+/// The total when this page is the last one, so no separate count is needed.
+fn total_from_page(rows: usize, limit: i32, offset: i32) -> Option<i64> {
+    let rows = rows as i64;
+    let complete = rows < i64::from(limit) && (rows > 0 || offset <= 0);
+    complete.then_some(i64::from(offset.max(0)) + rows)
 }
 
 impl Repository {
@@ -288,12 +297,6 @@ impl Repository {
         limit: i32,
         offset: i32,
     ) -> AppResult<OpeningPage> {
-        let total = sqlx::query_scalar::<_, i64>(
-            "SELECT CAST(COUNT(*) AS SIGNED) FROM careers WHERE owner_id = ?",
-        )
-        .bind(owner_id)
-        .fetch_one(&self.pool)
-        .await?;
         let rows = sqlx::query(
             "SELECT c.id, COALESCE(c.slug, ''), c.title, COALESCE(c.department, ''), \
                     COALESCE(c.location, ''), COALESCE(c.employment_type, ''), \
@@ -302,12 +305,13 @@ impl Repository {
                     COALESCE(c.salary_currency, 'USD'), c.is_active, \
                     CAST(COALESCE(SUM(CASE WHEN a.status = 'new' THEN 1 ELSE 0 END), 0) AS SIGNED), \
                     CAST(COALESCE(COUNT(a.id), 0) AS SIGNED) \
-             FROM careers c LEFT JOIN voxire_career_applications a ON a.job_id = c.id \
-             WHERE c.owner_id = ? \
+             FROM (SELECT * FROM careers WHERE owner_id = ? \
+                   ORDER BY is_active DESC, created_at DESC, id DESC LIMIT ? OFFSET ?) c \
+             LEFT JOIN voxire_career_applications a ON a.job_id = c.id \
              GROUP BY c.id, c.slug, c.title, c.department, c.location, c.employment_type, \
                 c.work_mode, c.seniority, c.details, c.salary_min, c.salary_max, \
                 c.salary_currency, c.is_active, c.created_at \
-             ORDER BY c.is_active DESC, c.created_at DESC, c.id DESC LIMIT ? OFFSET ?",
+             ORDER BY c.is_active DESC, c.created_at DESC, c.id DESC",
         )
         .bind(owner_id)
         .bind(limit)
@@ -318,6 +322,17 @@ impl Repository {
             .into_iter()
             .map(|row| opening_from_row(&row))
             .collect::<AppResult<Vec<_>>>()?;
+        let total = match total_from_page(openings.len(), limit, offset) {
+            Some(total) => total,
+            None => {
+                sqlx::query_scalar::<_, i64>(
+                    "SELECT CAST(COUNT(*) AS SIGNED) FROM careers WHERE owner_id = ?",
+                )
+                .bind(owner_id)
+                .fetch_one(&self.pool)
+                .await?
+            }
+        };
         Ok(OpeningPage {
             openings,
             total,
@@ -362,12 +377,16 @@ impl Repository {
         exclude_id: i64,
     ) -> AppResult<String> {
         let base = slugify_career_title(title);
+        let mut taken = HashSet::new();
         for index in 0..1000 {
             let slug = if index == 0 {
                 base.clone()
             } else {
                 format!("{base}-{}", index + 1)
             };
+            if taken.contains(&slug) {
+                continue;
+            }
             let count = if exclude_id > 0 {
                 sqlx::query_scalar::<_, i64>(
                     "SELECT CAST(COUNT(*) AS SIGNED) FROM careers WHERE owner_id = ? AND slug = ? AND id <> ?",
@@ -388,6 +407,19 @@ impl Repository {
             };
             if count == 0 {
                 return Ok(slug);
+            }
+            if index == 0 {
+                // Slugs only hold letters, digits and dashes, so there is nothing to escape.
+                taken = sqlx::query_scalar::<_, String>(
+                    "SELECT slug FROM careers WHERE owner_id = ? AND id <> ? AND slug LIKE ?",
+                )
+                .bind(owner_id)
+                .bind(exclude_id)
+                .bind(format!("{base}-%"))
+                .fetch_all(&self.pool)
+                .await?
+                .into_iter()
+                .collect();
             }
         }
         Err(AppError::Other(format!(
@@ -501,21 +533,12 @@ impl Repository {
             args.extend(search_args);
         }
         let where_sql = where_parts.join(" AND ");
-        let count_sql = format!(
-            "SELECT CAST(COUNT(*) AS SIGNED) FROM voxire_career_applications WHERE {where_sql}"
-        );
-        let mut count_query = sqlx::query_scalar::<_, i64>(&count_sql)
-            .bind(filter.job_id)
-            .bind(owner_id);
-        for value in &args {
-            count_query = count_query.bind(value.as_str());
-        }
-        let total = count_query.fetch_one(&self.pool).await?;
-
         let order = match filter.sort.as_str() {
-            "salary_asc" => "salary_expectation IS NULL, salary_expectation ASC, created_at DESC",
-            "salary_desc" => "salary_expectation DESC, created_at DESC",
-            _ => "created_at DESC",
+            "salary_asc" => {
+                "salary_expectation IS NULL, salary_expectation ASC, created_at DESC, id DESC"
+            }
+            "salary_desc" => "salary_expectation DESC, created_at DESC, id DESC",
+            _ => "created_at DESC, id DESC",
         };
         let limit = if filter.limit <= 0 {
             20
@@ -545,6 +568,21 @@ impl Repository {
             .bind(filter.offset)
             .fetch_all(&self.pool)
             .await?;
+        let total = match total_from_page(rows.len(), limit, filter.offset) {
+            Some(total) => total,
+            None => {
+                let count_sql = format!(
+                    "SELECT CAST(COUNT(*) AS SIGNED) FROM voxire_career_applications WHERE {where_sql}"
+                );
+                let mut count_query = sqlx::query_scalar::<_, i64>(&count_sql)
+                    .bind(filter.job_id)
+                    .bind(owner_id);
+                for value in &args {
+                    count_query = count_query.bind(value.as_str());
+                }
+                count_query.fetch_one(&self.pool).await?
+            }
+        };
         let mut apps = Vec::with_capacity(rows.len());
         for row in rows {
             let salary: f64 = row.try_get(6)?;
@@ -798,15 +836,6 @@ impl Repository {
         owner_id: i64,
         filter: &CandidateFilter,
     ) -> AppResult<(Vec<Candidate>, i64)> {
-        let (where_sql, args) = candidate_filter_where(filter);
-        let count_sql = format!(
-            "SELECT CAST(COUNT(*) AS SIGNED) FROM ({CANDIDATE_UNION}) candidates WHERE {where_sql}"
-        );
-        let mut count_query = sqlx::query_scalar::<_, i64>(&count_sql).bind(owner_id);
-        for value in &args {
-            count_query = count_query.bind(value.as_str());
-        }
-        let total = count_query.fetch_one(&self.pool).await?;
         let limit = if filter.limit <= 0 {
             50
         } else if filter.limit > 200 {
@@ -815,23 +844,28 @@ impl Repository {
             filter.limit
         };
         let offset = filter.offset.max(0);
-        let list_sql = format!(
+        // Pick the page from small columns first: CV text is large and only the page needs it.
+        let keys = self
+            .candidate_page_keys(owner_id, filter, limit, offset)
+            .await?;
+        let total = match total_from_page(keys.len(), limit, offset) {
+            Some(total) => total,
+            None => self.count_candidates(owner_id, filter).await?,
+        };
+        if keys.is_empty() {
+            return Ok((Vec::new(), total));
+        }
+        let mut list = QueryBuilder::<MySql>::new(
             "SELECT source, id, application_id, job_id, opening_title, name, email, phone, location, \
                     track, current_role, desired_roles, status, cv_processing_status, cv_processing_error, \
                     cv_summary, cv_extracted_text, cv_profile_json, CAST(created_at AS DATETIME), \
-                    CAST(cv_processed_at AS DATETIME) \
-             FROM ({CANDIDATE_UNION}) candidates WHERE {where_sql} \
-             ORDER BY created_at DESC LIMIT ? OFFSET ?"
+                    CAST(cv_processed_at AS DATETIME) FROM (",
         );
-        let mut list_query = sqlx::query(&list_sql).bind(owner_id);
-        for value in &args {
-            list_query = list_query.bind(value.as_str());
-        }
-        let rows = list_query
-            .bind(limit)
-            .bind(offset)
-            .fetch_all(&self.pool)
-            .await?;
+        push_with_owner(&mut list, CANDIDATE_UNION, owner_id);
+        list.push(") candidates WHERE ");
+        push_source_keys(&mut list, &keys);
+        list.push(" ORDER BY candidates.created_at DESC, source, id DESC");
+        let rows = list.build().fetch_all(&self.pool).await?;
         let mut candidates = Vec::with_capacity(rows.len());
         for row in rows {
             let cv_summary: String = row.try_get(15)?;
@@ -866,12 +900,55 @@ impl Repository {
         Ok((candidates, total))
     }
 
+    async fn candidate_page_keys(
+        &self,
+        owner_id: i64,
+        filter: &CandidateFilter,
+        limit: i32,
+        offset: i32,
+    ) -> AppResult<Vec<(String, i64)>> {
+        let mut query = QueryBuilder::<MySql>::new("SELECT source, id FROM (");
+        if let Some(branches) = CandidateBranches::from_filter(filter) {
+            // Each side only needs its own newest rows to fill the page.
+            branches.push(&mut query, owner_id, |query, alias| {
+                query
+                    .push(format!(
+                        " ORDER BY {alias}.created_at DESC, {alias}.id DESC LIMIT "
+                    ))
+                    .push_bind(i64::from(limit) + i64::from(offset));
+            });
+            query.push(") candidates");
+        } else {
+            push_with_owner(&mut query, CANDIDATE_UNION, owner_id);
+            query.push(") candidates WHERE ");
+            push_candidate_filter(&mut query, filter);
+        }
+        query
+            .push(" ORDER BY created_at DESC, source, id DESC LIMIT ")
+            .push_bind(limit)
+            .push(" OFFSET ")
+            .push_bind(offset);
+        Ok(query.build_query_as().fetch_all(&self.pool).await?)
+    }
+
+    async fn count_candidates(&self, owner_id: i64, filter: &CandidateFilter) -> AppResult<i64> {
+        let mut query = QueryBuilder::<MySql>::new("SELECT CAST(COUNT(*) AS SIGNED) FROM (");
+        if let Some(branches) = CandidateBranches::from_filter(filter) {
+            branches.push(&mut query, owner_id, |_, _| {});
+            query.push(") candidates");
+        } else {
+            push_with_owner(&mut query, CANDIDATE_UNION, owner_id);
+            query.push(") candidates WHERE ");
+            push_candidate_filter(&mut query, filter);
+        }
+        Ok(query.build_query_scalar().fetch_one(&self.pool).await?)
+    }
+
     pub async fn list_cv_jobs(
         &self,
         owner_id: i64,
         filter: &CandidateFilter,
     ) -> AppResult<Vec<CVJob>> {
-        let (where_sql, args) = candidate_filter_where(filter);
         let limit = if filter.limit <= 0 {
             100
         } else if filter.limit > 250 {
@@ -879,49 +956,36 @@ impl Repository {
         } else {
             filter.limit
         };
-        let sql = format!(
+        let order = " ORDER BY \
+             CASE cv_processing_status WHEN 'error' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END, \
+             cv_jobs.created_at ASC, source, id";
+        let mut query = QueryBuilder::<MySql>::new("SELECT source, id FROM (");
+        if let Some(branches) = CandidateBranches::from_filter(filter) {
+            branches.push(&mut query, owner_id, |query, alias| {
+                query.push(format!(" AND {alias}.cv_key <> ''"));
+            });
+            query.push(") cv_jobs");
+        } else {
+            push_with_owner(&mut query, CV_JOB_UNION, owner_id);
+            query.push(") cv_jobs WHERE ");
+            push_candidate_filter(&mut query, filter);
+            query.push(" AND cv_key <> ''");
+        }
+        query.push(order).push(" LIMIT ").push_bind(limit);
+        let keys: Vec<(String, i64)> = query.build_query_as().fetch_all(&self.pool).await?;
+        if keys.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut list = QueryBuilder::<MySql>::new(
             "SELECT source, id, name, email, role, cv_key, cv_processing_status, \
                     cv_processing_error, cv_summary, cv_profile_json, CAST(created_at AS DATETIME), \
-                    CAST(cv_processed_at AS DATETIME) \
-             FROM ( \
-                SELECT 'career' AS source, a.id, a.name, a.email, COALESCE(c.title, '') AS role, \
-                       COALESCE(a.cv_key, '') AS cv_key, \
-                       COALESCE(a.cv_processing_status, 'pending') AS cv_processing_status, \
-                       COALESCE(a.cv_processing_error, '') AS cv_processing_error, \
-                       COALESCE(a.cv_summary, '') AS cv_summary, \
-                       COALESCE(a.cv_profile_json, '') AS cv_profile_json, \
-                       CAST(a.created_at AS DATETIME) AS created_at, CAST(a.cv_processed_at AS DATETIME) AS cv_processed_at, \
-                       COALESCE(a.cv_extracted_text, '') AS cv_extracted_text, \
-                       COALESCE(a.phone, '') AS phone, COALESCE(a.location, '') AS location, \
-                       COALESCE(a.status, 'new') AS status, COALESCE(c.title, '') AS opening_title, \
-                       '' AS track, '' AS current_role, '' AS desired_roles \
-                  FROM voxire_career_applications a LEFT JOIN careers c ON c.id = a.job_id \
-                 WHERE c.owner_id = ? \
-                UNION ALL \
-                SELECT 'talent' AS source, t.id, t.full_name AS name, t.email, \
-                       COALESCE(NULLIF(t.current_role, ''), NULLIF(t.track, ''), 'Talent pool') AS role, \
-                       COALESCE(t.cv_key, '') AS cv_key, \
-                       COALESCE(t.cv_processing_status, 'pending') AS cv_processing_status, \
-                       COALESCE(t.cv_processing_error, '') AS cv_processing_error, \
-                       COALESCE(t.cv_summary, '') AS cv_summary, \
-                       COALESCE(t.cv_profile_json, '') AS cv_profile_json, \
-                       CAST(t.created_at AS DATETIME) AS created_at, CAST(t.cv_processed_at AS DATETIME) AS cv_processed_at, \
-                       COALESCE(t.cv_extracted_text, '') AS cv_extracted_text, \
-                       COALESCE(t.phone, '') AS phone, \
-                       COALESCE(t.country_of_residence, '') AS location, \
-                       COALESCE(t.status, 'new') AS status, 'Talent pool' AS opening_title, \
-                       COALESCE(t.track, '') AS track, COALESCE(t.current_role, '') AS current_role, \
-                       COALESCE(t.desired_roles, '') AS desired_roles \
-                  FROM voxhire_talent_applications t \
-             ) cv_jobs WHERE {where_sql} AND cv_key <> '' \
-             ORDER BY CASE cv_processing_status WHEN 'error' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END, \
-                      created_at ASC LIMIT ?"
+                    CAST(cv_processed_at AS DATETIME) FROM (",
         );
-        let mut query = sqlx::query(&sql).bind(owner_id);
-        for value in &args {
-            query = query.bind(value.as_str());
-        }
-        let rows = query.bind(limit).fetch_all(&self.pool).await?;
+        push_with_owner(&mut list, CV_JOB_UNION, owner_id);
+        list.push(") cv_jobs WHERE ");
+        push_source_keys(&mut list, &keys);
+        list.push(order);
+        let rows = list.build().fetch_all(&self.pool).await?;
         let mut jobs = Vec::with_capacity(rows.len());
         for row in rows {
             let profile: String = row.try_get(9)?;
@@ -1127,17 +1191,29 @@ impl Repository {
     // ── shortlists ────────────────────────────────────────────────────
 
     pub async fn list_shortlists(&self, owner_id: i64, job_id: i64) -> AppResult<Vec<Shortlist>> {
+        self.find_shortlists(owner_id, job_id, None).await
+    }
+
+    async fn find_shortlists(
+        &self,
+        owner_id: i64,
+        job_id: i64,
+        shortlist_id: Option<i64>,
+    ) -> AppResult<Vec<Shortlist>> {
         let job_filter = if job_id > 0 { Some(job_id) } else { None };
         let rows = sqlx::query(
             "SELECT s.id, s.job_id, COALESCE(c.title, ''), s.name, s.status, \
                     COALESCE(s.notes, ''), CAST(s.created_at AS DATETIME), CAST(s.updated_at AS DATETIME) \
              FROM voxhire_shortlists s \
              JOIN careers c ON c.id = s.job_id AND c.owner_id = ? \
-             WHERE (? IS NULL OR s.job_id = ?) ORDER BY s.updated_at DESC",
+             WHERE (? IS NULL OR s.job_id = ?) AND (? IS NULL OR s.id = ?) \
+             ORDER BY s.updated_at DESC, s.id",
         )
         .bind(owner_id)
         .bind(job_filter)
         .bind(job_filter)
+        .bind(shortlist_id)
+        .bind(shortlist_id)
         .fetch_all(&self.pool)
         .await?;
         let mut shortlists = Vec::with_capacity(rows.len());
@@ -1145,7 +1221,6 @@ impl Repository {
             let id: i64 = row.try_get(0)?;
             let created_at: Option<NaiveDateTime> = row.try_get(6)?;
             let updated_at: Option<NaiveDateTime> = row.try_get(7)?;
-            let items = self.list_shortlist_items(owner_id, id).await?;
             shortlists.push(Shortlist {
                 id,
                 job_id: row.try_get(1)?,
@@ -1153,10 +1228,15 @@ impl Repository {
                 name: row.try_get(3)?,
                 status: row.try_get(4)?,
                 notes: row.try_get(5)?,
-                items,
+                items: Vec::new(),
                 created_at: time_or_zero(created_at),
                 updated_at: time_or_zero(updated_at),
             });
+        }
+        let ids: Vec<i64> = shortlists.iter().map(|shortlist| shortlist.id).collect();
+        let mut items = self.list_shortlist_items(owner_id, &ids).await?;
+        for shortlist in &mut shortlists {
+            shortlist.items = items.remove(&shortlist.id).unwrap_or_default();
         }
         Ok(shortlists)
     }
@@ -1164,25 +1244,33 @@ impl Repository {
     async fn list_shortlist_items(
         &self,
         owner_id: i64,
-        shortlist_id: i64,
-    ) -> AppResult<Vec<ShortlistItem>> {
-        let rows = sqlx::query(
-            "SELECT i.id, i.shortlist_id, i.application_id, a.name, a.email, \
-                    COALESCE(a.status, 'new'), i.sort_order, COALESCE(i.notes, ''), \
-                    COALESCE(a.cv_profile_json, ''), CAST(i.created_at AS DATETIME) \
-             FROM voxhire_shortlist_items i \
-             JOIN voxhire_shortlists s ON s.id = i.shortlist_id \
-             JOIN careers c ON c.id = s.job_id AND c.owner_id = ? \
-             JOIN voxire_career_applications a ON a.id = i.application_id \
-             WHERE i.shortlist_id = ? ORDER BY i.sort_order ASC, i.created_at ASC",
-        )
-        .bind(owner_id)
-        .bind(shortlist_id)
-        .fetch_all(&self.pool)
-        .await?;
-        rows.into_iter()
-            .map(|row| shortlist_item_from_row(&row))
-            .collect()
+        shortlist_ids: &[i64],
+    ) -> AppResult<HashMap<i64, Vec<ShortlistItem>>> {
+        let mut items: HashMap<i64, Vec<ShortlistItem>> = HashMap::new();
+        for chunk in shortlist_ids.chunks(1000) {
+            let mut query = QueryBuilder::<MySql>::new(
+                "SELECT i.id, i.shortlist_id, i.application_id, a.name, a.email, \
+                        COALESCE(a.status, 'new'), i.sort_order, COALESCE(i.notes, ''), \
+                        COALESCE(a.cv_profile_json, ''), CAST(i.created_at AS DATETIME) \
+                 FROM voxhire_shortlist_items i \
+                 JOIN voxhire_shortlists s ON s.id = i.shortlist_id \
+                 JOIN careers c ON c.id = s.job_id AND c.owner_id = ",
+            );
+            query.push_bind(owner_id).push(
+                " JOIN voxire_career_applications a ON a.id = i.application_id \
+                 WHERE i.shortlist_id IN (",
+            );
+            let mut ids = query.separated(", ");
+            for id in chunk {
+                ids.push_bind(*id);
+            }
+            query.push(") ORDER BY i.sort_order ASC, i.created_at ASC, i.id ASC");
+            for row in query.build().fetch_all(&self.pool).await? {
+                let item = shortlist_item_from_row(&row)?;
+                items.entry(item.shortlist_id).or_default().push(item);
+            }
+        }
+        Ok(items)
     }
 
     pub async fn create_shortlist(
@@ -1210,10 +1298,9 @@ impl Repository {
         .execute(&self.pool)
         .await?;
         let id = result.last_insert_id() as i64;
-        let lists = self.list_shortlists(owner_id, input.job_id).await?;
-        lists
-            .into_iter()
-            .find(|shortlist| shortlist.id == id)
+        self.find_shortlists(owner_id, input.job_id, Some(id))
+            .await?
+            .pop()
             .ok_or(AppError::ApplicationNotFound)
     }
 
@@ -1322,10 +1409,23 @@ impl Repository {
     // ── analytics ─────────────────────────────────────────────────────
 
     pub async fn get_analytics(&self, owner_id: i64) -> AppResult<Analytics> {
-        let mut analytics = Analytics::default();
-        self.load_analytics_totals(owner_id, &mut analytics.totals)
-            .await?;
+        let mut totals = AnalyticsTotals::default();
+        let ((), breakdowns, recent) = tokio::try_join!(
+            self.load_analytics_totals(owner_id, &mut totals),
+            self.analytics_breakdowns(owner_id),
+            self.analytics_recent(owner_id),
+        )?;
+        Ok(Analytics {
+            totals,
+            recent_days: recent.recent_days,
+            top_openings: recent.top_openings,
+            recent_activity: recent.recent_activity,
+            ..breakdowns
+        })
+    }
 
+    async fn analytics_breakdowns(&self, owner_id: i64) -> AppResult<Analytics> {
+        let mut analytics = Analytics::default();
         let status_rows = sqlx::query(
             "SELECT LOWER(COALESCE(NULLIF(a.status, ''), 'new')) AS bucket, CAST(COUNT(*) AS SIGNED) \
              FROM voxire_career_applications a \
@@ -1431,7 +1531,11 @@ impl Repository {
                 count: row.try_get(1)?,
             });
         }
+        Ok(analytics)
+    }
 
+    async fn analytics_recent(&self, owner_id: i64) -> AppResult<Analytics> {
+        let mut analytics = Analytics::default();
         let app_days = sqlx::query(
             "SELECT DATE_FORMAT(a.created_at, '%Y-%m-%d') AS day, CAST(COUNT(*) AS SIGNED) \
              FROM voxire_career_applications a \
@@ -1441,7 +1545,7 @@ impl Repository {
         .bind(owner_id)
         .fetch_all(&self.pool)
         .await?;
-        let mut app_map = std::collections::HashMap::new();
+        let mut app_map = HashMap::new();
         for row in app_days {
             app_map.insert(row.try_get::<String, _>(0)?, row.try_get::<i64, _>(1)?);
         }
@@ -1452,7 +1556,7 @@ impl Repository {
         )
         .fetch_all(&self.pool)
         .await?;
-        let mut lead_map = std::collections::HashMap::new();
+        let mut lead_map = HashMap::new();
         for row in lead_days {
             lead_map.insert(row.try_get::<String, _>(0)?, row.try_get::<i64, _>(1)?);
         }
@@ -1495,15 +1599,17 @@ impl Repository {
 
         let activity_rows = sqlx::query(
             "SELECT kind, id, primary_text, secondary_text, meta, CAST(created_at AS DATETIME) AS created_at FROM ( \
-                SELECT 'application' AS kind, a.id AS id, c.title AS primary_text, \
+                (SELECT 'application' AS kind, a.id AS id, c.title AS primary_text, \
                        a.name AS secondary_text, COALESCE(a.status, 'new') AS meta, \
                        CAST(a.created_at AS DATETIME) AS created_at \
                   FROM voxire_career_applications a \
                   JOIN careers c ON c.id = a.job_id AND c.owner_id = ? \
+                 ORDER BY a.created_at DESC, a.id DESC LIMIT 10) \
                 UNION ALL \
-                SELECT 'lead' AS kind, id, company_name AS primary_text, COALESCE(role, '') AS secondary_text, \
+                (SELECT 'lead' AS kind, id, company_name AS primary_text, COALESCE(role, '') AS secondary_text, \
                        COALESCE(timeline, '') AS meta, CAST(created_at AS DATETIME) AS created_at \
                   FROM voxhire_company_leads \
+                 ORDER BY voxhire_company_leads.created_at DESC, id DESC LIMIT 10) \
              ) recent ORDER BY created_at DESC, id DESC LIMIT 10",
         )
         .bind(owner_id)
@@ -1740,29 +1846,151 @@ const CANDIDATE_UNION: &str = "SELECT 'career' AS source, a.id, a.id AS applicat
     COALESCE(t.cv_profile_json, '') AS cv_profile_json, CAST(t.created_at AS DATETIME) AS created_at, CAST(t.cv_processed_at AS DATETIME) AS cv_processed_at \
     FROM voxhire_talent_applications t";
 
-fn candidate_filter_where(filter: &CandidateFilter) -> (String, Vec<String>) {
-    let mut clauses = vec!["1=1".to_string()];
-    let mut args = Vec::new();
+const CV_JOB_UNION: &str = "SELECT 'career' AS source, a.id, a.name, a.email, COALESCE(c.title, '') AS role, \
+           COALESCE(a.cv_key, '') AS cv_key, \
+           COALESCE(a.cv_processing_status, 'pending') AS cv_processing_status, \
+           COALESCE(a.cv_processing_error, '') AS cv_processing_error, \
+           COALESCE(a.cv_summary, '') AS cv_summary, \
+           COALESCE(a.cv_profile_json, '') AS cv_profile_json, \
+           CAST(a.created_at AS DATETIME) AS created_at, CAST(a.cv_processed_at AS DATETIME) AS cv_processed_at, \
+           COALESCE(a.cv_extracted_text, '') AS cv_extracted_text, \
+           COALESCE(a.phone, '') AS phone, COALESCE(a.location, '') AS location, \
+           COALESCE(a.status, 'new') AS status, COALESCE(c.title, '') AS opening_title, \
+           '' AS track, '' AS current_role, '' AS desired_roles \
+      FROM voxire_career_applications a LEFT JOIN careers c ON c.id = a.job_id \
+     WHERE c.owner_id = ? \
+    UNION ALL \
+    SELECT 'talent' AS source, t.id, t.full_name AS name, t.email, \
+           COALESCE(NULLIF(t.current_role, ''), NULLIF(t.track, ''), 'Talent pool') AS role, \
+           COALESCE(t.cv_key, '') AS cv_key, \
+           COALESCE(t.cv_processing_status, 'pending') AS cv_processing_status, \
+           COALESCE(t.cv_processing_error, '') AS cv_processing_error, \
+           COALESCE(t.cv_summary, '') AS cv_summary, \
+           COALESCE(t.cv_profile_json, '') AS cv_profile_json, \
+           CAST(t.created_at AS DATETIME) AS created_at, CAST(t.cv_processed_at AS DATETIME) AS cv_processed_at, \
+           COALESCE(t.cv_extracted_text, '') AS cv_extracted_text, \
+           COALESCE(t.phone, '') AS phone, \
+           COALESCE(t.country_of_residence, '') AS location, \
+           COALESCE(t.status, 'new') AS status, 'Talent pool' AS opening_title, \
+           COALESCE(t.track, '') AS track, COALESCE(t.current_role, '') AS current_role, \
+           COALESCE(t.desired_roles, '') AS desired_roles \
+      FROM voxhire_talent_applications t";
+
+/// The sides of the candidate list to read when there is no search text, which is the only
+/// filter that needs the CV columns.
+struct CandidateBranches<'a> {
+    career: bool,
+    talent: bool,
+    cv_status: Option<&'a str>,
+}
+
+impl<'a> CandidateBranches<'a> {
+    fn from_filter(filter: &'a CandidateFilter) -> Option<Self> {
+        if !filter.query.trim().is_empty() {
+            return None;
+        }
+        let (career, talent) = match filter.source.trim() {
+            "" | "all" => (true, true),
+            "career" => (true, false),
+            "talent" => (false, true),
+            _ => return None,
+        };
+        let cv_status = filter.cv_status.trim();
+        Some(Self {
+            career,
+            talent,
+            cv_status: (!cv_status.is_empty() && cv_status != "all").then_some(cv_status),
+        })
+    }
+
+    fn push(
+        &self,
+        query: &mut QueryBuilder<'a, MySql>,
+        owner_id: i64,
+        tail: impl Fn(&mut QueryBuilder<'a, MySql>, &str),
+    ) {
+        if self.career {
+            query
+                .push(
+                    "(SELECT 'career' AS source, a.id, a.created_at, \
+                        COALESCE(a.cv_processing_status, 'pending') AS cv_processing_status \
+                     FROM voxire_career_applications a JOIN careers c ON c.id = a.job_id \
+                     WHERE c.owner_id = ",
+                )
+                .push_bind(owner_id);
+            self.push_cv_status(query, "a");
+            tail(query, "a");
+            query.push(")");
+        }
+        if self.career && self.talent {
+            query.push(" UNION ALL ");
+        }
+        if self.talent {
+            query.push(
+                "(SELECT 'talent' AS source, t.id, t.created_at, \
+                    COALESCE(t.cv_processing_status, 'pending') AS cv_processing_status \
+                 FROM voxhire_talent_applications t WHERE TRUE",
+            );
+            self.push_cv_status(query, "t");
+            tail(query, "t");
+            query.push(")");
+        }
+    }
+
+    fn push_cv_status(&self, query: &mut QueryBuilder<'a, MySql>, alias: &str) {
+        if let Some(status) = self.cv_status {
+            query
+                .push(format!(
+                    " AND COALESCE({alias}.cv_processing_status, 'pending') = "
+                ))
+                .push_bind(status);
+        }
+    }
+}
+
+fn push_with_owner(query: &mut QueryBuilder<'_, MySql>, sql: &str, owner_id: i64) {
+    let (before, after) = sql.split_once('?').unwrap_or((sql, ""));
+    query.push(before).push_bind(owner_id).push(after);
+}
+
+fn push_source_keys(query: &mut QueryBuilder<'_, MySql>, keys: &[(String, i64)]) {
+    query.push("(FALSE");
+    for source in ["career", "talent"] {
+        let mut found = keys.iter().filter(|key| key.0 == source).peekable();
+        if found.peek().is_none() {
+            continue;
+        }
+        query.push(format!(" OR (source = '{source}' AND id IN ("));
+        let mut ids = query.separated(", ");
+        for (_, id) in found {
+            ids.push_bind(*id);
+        }
+        query.push("))");
+    }
+    query.push(")");
+}
+
+fn push_candidate_filter<'a>(query: &mut QueryBuilder<'a, MySql>, filter: &'a CandidateFilter) {
+    query.push("TRUE");
     let source = filter.source.trim();
     if !source.is_empty() && source != "all" {
-        clauses.push("source = ?".into());
-        args.push(source.to_string());
+        query.push(" AND source = ").push_bind(source);
     }
     let cv_status = filter.cv_status.trim();
     if !cv_status.is_empty() && cv_status != "all" {
-        clauses.push("cv_processing_status = ?".into());
-        args.push(cv_status.to_string());
+        query
+            .push(" AND cv_processing_status = ")
+            .push_bind(cv_status);
     }
-    let query = filter.query.trim();
-    if !query.is_empty() {
-        for term in search_terms(query) {
-            clauses.push(
-                "LOWER(CONCAT_WS(' ', name, email, phone, location, opening_title, track, current_role, desired_roles, status, cv_summary, cv_extracted_text, cv_profile_json)) LIKE ?".into(),
-            );
-            args.push(format!("%{}%", term.to_lowercase()));
-        }
+    for term in search_terms(filter.query.trim()) {
+        query
+            .push(
+                " AND LOWER(CONCAT_WS(' ', name, email, phone, location, opening_title, track, \
+                 current_role, desired_roles, status, cv_summary, cv_extracted_text, \
+                 cv_profile_json)) LIKE ",
+            )
+            .push_bind(format!("%{}%", term.to_lowercase()));
     }
-    (clauses.join(" AND "), args)
 }
 
 fn application_search_like(pattern: &str) -> (String, Vec<String>) {
@@ -2081,3 +2309,6 @@ impl Repository {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod admin_list_tests;

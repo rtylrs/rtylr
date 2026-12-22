@@ -53,16 +53,18 @@ impl Store {
         };
         let legacy = w.is_some();
         let rows=sqlx::query("SELECT m.id,m.project_id,m.name,COALESCE(m.description,''),COALESCE(m.status,IF(?,'','upcoming')),
-        IF(?,m.due_date,m.target_date),p.name,COALESCE(p.color,''),
+        IF(?,m.due_date,m.target_date),m.project_name,COALESCE(m.color,''),
         COUNT(IF(?,mt.task_id,t.id)),COUNT(IF(t.status='done',1,NULL)),COUNT(IF(t.status NOT IN ('done','cancelled') AND t.due_date<CURDATE(),1,NULL))
+        FROM (SELECT m.*,p.name project_name,p.color,ROW_NUMBER() OVER(ORDER BY IF(?,m.due_date,NULL),IF(?,NULL,m.created_at) DESC,m.id) seq
         FROM flow_milestones m LEFT JOIN flow_projects p ON p.id=m.project_id
-        LEFT JOIN flow_milestone_tasks mt ON mt.milestone_id=m.id
-        LEFT JOIN flow_tasks t ON t.id=mt.task_id AND (? OR COALESCE(t.archived,0)=0)
         WHERE (? IS NULL OR m.project_id=?) AND
         (m.workspace_id=? OR (? IS NULL AND m.business_id=? AND (? IS NOT NULL OR p.archived_at IS NULL)
         AND (? OR ? IN (p.created_by,p.owner_id) OR EXISTS(SELECT 1 FROM flow_project_members pm WHERE pm.project_id=p.id AND pm.user_id=?))))
-        GROUP BY m.id ORDER BY IF(?,m.due_date,NULL),IF(?,NULL,m.created_at) DESC LIMIT ? OFFSET ?")
-        .bind(legacy).bind(legacy).bind(legacy).bind(legacy).bind(p).bind(p).bind(w).bind(w).bind(c.business).bind(p).bind(all).bind(c.user).bind(c.user).bind(legacy).bind(legacy).bind(page.limit).bind(page.offset().min(i32::MAX.into()))
+        ORDER BY seq LIMIT ? OFFSET ?) m
+        LEFT JOIN flow_milestone_tasks mt ON mt.milestone_id=m.id
+        LEFT JOIN flow_tasks t ON t.id=mt.task_id AND (? OR COALESCE(t.archived,0)=0)
+        GROUP BY m.id ORDER BY MIN(m.seq)")
+        .bind(legacy).bind(legacy).bind(legacy).bind(legacy).bind(legacy).bind(p).bind(p).bind(w).bind(w).bind(c.business).bind(p).bind(all).bind(c.user).bind(c.user).bind(page.limit).bind(page.offset().min(i32::MAX.into())).bind(legacy)
         .try_map(|r:sqlx::mysql::MySqlRow|{
             let name:Option<String>=r.try_get(6)?;
             let project=if legacy&&name.is_none(){None}else{Some(Box::new(MilestoneProject{name:name.unwrap_or_default(),color:r.try_get(7)?}))};

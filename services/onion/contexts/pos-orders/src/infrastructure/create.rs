@@ -1,6 +1,6 @@
 use crate::domain::resume::{Failure, RegisterSale};
 use crate::domain::PublicSale;
-use sqlx::{MySqlConnection, MySqlPool};
+use sqlx::{MySql, MySqlConnection, MySqlPool, QueryBuilder};
 
 pub(super) async fn register(
     pool: &MySqlPool,
@@ -8,7 +8,7 @@ pub(super) async fn register(
     staff: i64,
     sale: &RegisterSale,
     compat: bool,
-) -> Result<i64, Failure> {
+) -> Result<(i64, String), Failure> {
     let mut edit = sale.edit.clone();
     let mut tx = pool.begin().await?;
     if compat {
@@ -57,7 +57,7 @@ pub(super) async fn register(
     super::resume::insert_lines(&mut tx, id, &edit).await?;
     if edit.table_id>0&&sqlx::query("UPDATE pos_tables SET status='occupied',current_session_order_id=? WHERE business_id=? AND id=?")
         .bind(id).bind(business).bind(edit.table_id).execute(&mut *tx).await?.rows_affected()==0{return Err(Failure::Missing("Table not found"))}
-    let mut payload = serde_json::json!({"order_id":id,"order_number":number,"order_type":edit.r#type,"item_count":edit.items.len()});
+    let mut payload = serde_json::json!({"order_id":id,"order_number":&number,"order_type":edit.r#type,"item_count":edit.items.len()});
     if edit.customer_id > 0 {
         payload["customer_id"] = edit.customer_id.into()
     }
@@ -66,7 +66,7 @@ pub(super) async fn register(
         .bind(business).bind(id).bind(payload.to_string()).bind(format!("order_created:order:{id}")).bind(chrono::Utc::now().naive_utc())
         .execute(&mut *tx).await?;
     tx.commit().await?;
-    Ok(id)
+    Ok((id, number))
 }
 
 pub(super) async fn allocate(conn: &mut MySqlConnection, business: i64) -> sqlx::Result<String> {
@@ -130,12 +130,20 @@ pub(super) async fn insert_public(
         .bind(optional(&notes)).execute(&mut *tx).await?;
     let id = i64::try_from(result.last_insert_id())
         .map_err(|_| sqlx::Error::Protocol("order id overflow".into()))?;
-    for line in &sale.lines {
-        sqlx::query("INSERT INTO pos_order_items (order_id,menu_item_id,name,quantity,unit_price,total,notes,status,created_at)
-            VALUES (?,?,?,?,?,?,?,'pending',NOW())")
-            .bind(id).bind(line.menu_item_id).bind(&line.name).bind(format!("{:.3}",line.quantity))
-            .bind(format!("{:.2}",line.price)).bind(format!("{:.2}",line.price*line.quantity)).bind(optional(&line.notes))
-            .execute(&mut *tx).await?;
+    for lines in sale.lines.chunks(super::resume::BATCH) {
+        let mut insert = QueryBuilder::<MySql>::new("INSERT INTO pos_order_items (order_id,menu_item_id,name,quantity,unit_price,total,notes,status,created_at) ");
+        insert.push_values(lines, |mut row, line| {
+            row.push_bind(id)
+                .push_bind(line.menu_item_id)
+                .push_bind(&line.name)
+                .push_bind(format!("{:.3}", line.quantity))
+                .push_bind(format!("{:.2}", line.price))
+                .push_bind(format!("{:.2}", line.price * line.quantity))
+                .push_bind(optional(&line.notes))
+                .push("'pending'")
+                .push("NOW()");
+        });
+        insert.build().execute(&mut *tx).await?;
     }
     tx.commit().await?;
     Ok((id, number))

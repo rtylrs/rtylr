@@ -217,9 +217,24 @@ pub trait Notices: Send + Sync {
         title: String,
         pipeline: Option<String>,
     ) -> Result<(), String>;
+    /// Tells one rep about each lead they were given. A lead that cannot be
+    /// announced does not stop the rest.
+    async fn leads_assigned(
+        &self,
+        business: i64,
+        actor: i64,
+        user: i64,
+        leads: Vec<(i64, String)>,
+    ) -> Result<(), String>;
     async fn resolve_lead(&self, business: i64, id: i64, user: Option<i64>) -> Result<(), String> {
         self.resolve(business, id, user, false).await
     }
+    /// `resolve_lead` for many leads at once.
+    async fn resolve_leads(
+        &self,
+        business: i64,
+        leads: &[(i64, Option<i64>)],
+    ) -> Result<(), String>;
     async fn captured(
         &self,
         business: i64,
@@ -426,31 +441,26 @@ impl Sales {
         let (count, changes) = self.repo.bulk(business, &req.ids, &change).await?;
         match change {
             Bulk::Status(status, _) if status == "disqualified" => {
-                for id in req.ids {
-                    if self.notices.resolve_lead(business, id, None).await.is_err() {
-                        eprintln!("crm sales: failed to resolve disqualified lead {id}")
-                    }
+                let leads: Vec<_> = req.ids.iter().map(|id| (*id, None)).collect();
+                if self.notices.resolve_leads(business, &leads).await.is_err() {
+                    eprintln!("crm sales: failed to resolve disqualified leads")
                 }
             }
             Bulk::Assign(next) => {
-                for (index, change) in changes.into_iter().enumerate() {
+                let leads: Vec<_> = changes.iter().map(|c| (c.id, c.previous)).collect();
+                if self.notices.resolve_leads(business, &leads).await.is_err() {
+                    eprintln!("crm sales: failed to resolve reassigned leads")
+                }
+                if let Some(user) = next.filter(|v| *v != actor && !changes.is_empty()) {
+                    let leads = changes.into_iter().take(200);
+                    let leads = leads.map(|c| (c.id, c.title)).collect();
                     if self
                         .notices
-                        .resolve_lead(business, change.id, change.previous)
+                        .leads_assigned(business, actor, user, leads)
                         .await
                         .is_err()
                     {
-                        eprintln!("crm sales: failed to resolve lead {}", change.id)
-                    }
-                    if let Some(user) = next.filter(|v| *v != actor && index < 200) {
-                        if self
-                            .notices
-                            .assigned(business, actor, change.id, user, change.title, None)
-                            .await
-                            .is_err()
-                        {
-                            eprintln!("crm sales: failed to announce assignment")
-                        }
+                        eprintln!("crm sales: failed to announce assignments")
                     }
                 }
             }
@@ -520,10 +530,9 @@ impl Sales {
             ));
         }
         let count = self.repo.remove(business, ids, single).await?;
-        for &id in ids {
-            if self.notices.resolve_lead(business, id, None).await.is_err() {
-                eprintln!("crm sales: failed to clear lead notification {id}")
-            }
+        let leads: Vec<_> = ids.iter().map(|id| (*id, None)).collect();
+        if self.notices.resolve_leads(business, &leads).await.is_err() {
+            eprintln!("crm sales: failed to clear notifications of deleted leads")
         }
         Ok(count)
     }
