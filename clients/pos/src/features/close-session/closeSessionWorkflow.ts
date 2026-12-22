@@ -1,13 +1,14 @@
 import { canUseOffline, forgetDrawer, invalidateDrawer } from "../open-session/drawerAccess";
 import { createOneKitClient, resolveTenantBusinessId } from "@voxire/api";
 import { ApiError, SessionServiceClient } from "@voxire/voxie/pos/session/v1/client";
-import type { CloseSessionRequest, CloseSessionResponse } from "@voxire/voxie/pos/session/v1/types";
-import { readsAsLostConnection, isRetryableTransportError } from "../../shared/utils/errorClassify";
+import type { CloseSessionRequest } from "@voxire/voxie/pos/session/v1/types";
+import { readsAsLostConnection, isRetryableTransportError, UnsendableEntryError } from "../../shared/utils/errorClassify";
 import { typedDecimals } from "../../shared/utils/decimals";
 import { getI18n } from "react-i18next";
 import { useRegisterSessionStore } from "../../shared/stores/registerSessionStore";
 import { useUserStore } from "../../shared/stores/userStore";
 import { trustedSessionId, drawerOwner, hasCloseAccount, activeCloseScope, canCloseWithoutOperator, canRetryClose, closeIdentity, subscribeCloseIdentity } from "./closeIdentity";
+import { submitBoundClose } from "./boundClose";
 import { receiptKind } from "./closeCounts";
 import { sameQueuedClose, useSessionCloseQueueStore } from "../../shared/stores/sessionCloseQueueStore";
 import { pendingMoneyAtClose, submitInCloseTurn } from "../offline-queue/sendQueues";
@@ -52,7 +53,7 @@ interface BuildCloseSessionPayloadParams {
 
 interface CloseSessionWithFallbackParams {
   payload: SessionClosePayload;
-  closeSession: (payload: CloseSessionRequest, businessId: string) => Promise<CloseSessionResponse>;
+  closeSession?: typeof submitBoundClose;
   isFormMounted?: () => boolean;
   resolveSessionId?: (origin: string, locationId: number | null) => Promise<number | null>;
 }
@@ -251,7 +252,17 @@ export async function resolveOpenSessionId(): Promise<number> {
 
 /** The request a close sends, online or later from the queue. */
 export function closeSessionRequest(sessionId: number, payload: SessionClosePayload): CloseSessionRequest {
-  const request: CloseSessionRequest = { id: String(sessionId), closingFloat: payload.closingFloat };
+  const { closingFloat, counts } = payload;
+  if (!Number.isSafeInteger(sessionId) || sessionId < 1 ||
+      (payload.sessionId !== undefined && payload.sessionId !== sessionId) ||
+      !Number.isFinite(closingFloat) || closingFloat < 0 ||
+      (counts !== undefined && (!Array.isArray(counts) || Array.from(counts).some((item) =>
+        !item || typeof item.currency !== "string" || !item.currency.trim() ||
+        !Number.isFinite(item.counted) || item.counted < 0
+      )))) {
+    throw new UnsendableEntryError("Invalid saved drawer count.");
+  }
+  const request: CloseSessionRequest = { id: String(sessionId), closingFloat };
   if (payload.counts && payload.counts.length > 0) {
     request.counts = payload.counts.map((count) => ({ currency: count.currency, counted: count.counted }));
   }
@@ -279,17 +290,20 @@ export function hasUnresolvedClose(
 
 export async function closeSessionWithFallback({
   payload,
-  closeSession,
+  closeSession = submitBoundClose,
   isFormMounted,
   resolveSessionId = resolveCloseSessionId,
 }: CloseSessionWithFallbackParams): Promise<CloseSessionResult> {
   const operator = activeCloseScope();
-  const sessionId = useRegisterSessionStore.getState().activeSession?.id;
+  const active = useRegisterSessionStore.getState().activeSession;
+  const sessionId = active?.id;
   const businessId = resolveTenantBusinessId();
   const accountId = useUserStore.getState().userId;
   if (!sessionId || !businessId || !accountId || (!operator && !canCloseWithoutOperator())) {
     throw new CloseIdentityError();
   }
+  const original = structuredClone(payload);
+  const request = closeSessionRequest(sessionId, original);
   const store = useSessionCloseQueueStore.getState();
   if (hasUnresolvedClose(sessionId)) {
     throw new TranslatableError('A close is already outstanding', 'closeSession.closeError');
@@ -310,7 +324,8 @@ export async function closeSessionWithFallback({
         kind: 'device', accountId, sessionId, businessId,
         userId: null, posUserId: null, locationId: null, terminalId: null,
       };
-      const current = () => origin === closeIdentity() && canRetryClose(scope);
+      const current = () => origin === closeIdentity() && canRetryClose(scope) &&
+        active === useRegisterSessionStore.getState().activeSession;
       if (!current() || isFormMounted?.() === false) throw new CloseIdentityError();
       if (verified === null) throw new NoOpenRegisterSessionError();
       if (verified !== sessionId) throw new CloseIdentityError();
@@ -320,14 +335,18 @@ export async function closeSessionWithFallback({
       if (hasUnresolvedClose(sessionId)) {
         throw new TranslatableError('A close is already outstanding', 'closeSession.closeError');
       }
-      const entry = store.reserve(payload, scope);
+      const entry = store.reserve(original, scope);
       if (!entry) throw new TranslatableError('Could not reserve the close', 'closeSession.closeError');
       forgetDrawer(scope);
-      const request = closeSessionRequest(sessionId, entry.payload);
-      const sameAttempt = () => resolveTenantBusinessId() === businessId &&
-        store.latest().some((row) => sameQueuedClose(row, entry) && row.retries === entry.retries);
+      const sameAttempt = (syncing = false) => resolveTenantBusinessId() === businessId &&
+        store.latest().some((row) => sameQueuedClose(row, entry) && row.retries === entry.retries &&
+          (!syncing || row.status === 'syncing'));
       const submit = async () => {
-        const response = await closeSession(request, businessId).catch((error: unknown) => {
+        if (!hasTurn() || !current() || !sameAttempt(true) || isFormMounted?.() === false) {
+          if (sameAttempt(true)) store.markSynced(entry.id);
+          throw new CloseIdentityError();
+        }
+        const response = await closeSession(request, scope, "verified_current").catch((error: unknown) => {
           // A refusal may arrive after the cashier has left. Preserve that count
           // for review, without scheduling an automatic resend.
           if (!isRetryableTransportError(error) && sameAttempt()) {
@@ -344,17 +363,19 @@ export async function closeSessionWithFallback({
       try {
         accepted = await withinLimit(submit());
       } catch (error) {
-        if (!current()) throw new CloseIdentityError();
         if (!isRetryableTransportError(error)) {
-          // Only the original waiting caller can return to the editable count.
-          if (isFormMounted?.() && sameAttempt()) store.markSynced(entry.id);
+          if (!current()) throw new CloseIdentityError();
+          // Only a definitive first validation failure can return to editing.
+          if (error && typeof error === "object" && "statusCode" in error &&
+              (error.statusCode === 400 || error.statusCode === 422) &&
+              isFormMounted?.() && sameAttempt()) store.markSynced(entry.id);
           throw error;
         }
       }
+      if (!accepted && sameAttempt()) store.requeueStalled(entry.id);
       if (!current()) throw new CloseIdentityError();
       if (accepted) return { status: "online" };
       if (!sameAttempt()) throw new CloseIdentityError();
-      store.requeueStalled(entry.id);
       return { status: "queued" };
     });
   } finally {

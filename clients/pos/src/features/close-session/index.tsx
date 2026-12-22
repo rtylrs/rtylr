@@ -1,5 +1,3 @@
-import { BUSINESS_ID_HEADER, createOneKitClient } from '@voxire/api';
-import { SessionServiceClient } from '@voxire/voxie/pos/session/v1/client';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -35,8 +33,6 @@ import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueue
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { isoMinorUnits, useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { localDate } from '../day-summary/cashDrawerSummary';
-
-const sessionClient = createOneKitClient(SessionServiceClient, 'pos');
 
 const CloseSessionScreen: React.FC = () => <CloseSessionForm key={useCloseIdentity()} />;
 
@@ -149,8 +145,6 @@ const CloseSessionForm: React.FC = () => {
         }),
         isFormMounted: () =>
           mountedRef.current && revision === useRegisterSessionStore.getState().cashRevision,
-        closeSession: (request, businessId) =>
-          sessionClient.closeSession(request, { headers: { [BUSINESS_ID_HEADER]: businessId } }),
       });
       if (!mountedRef.current || closeIdentity() !== origin) return;
       closeDrawer();
