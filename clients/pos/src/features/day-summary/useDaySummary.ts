@@ -2,6 +2,7 @@ import { createOneKitClient } from '@voxire/api';
 import { DaySummaryServiceClient } from '@voxire/voxie/pos/day_summary/v1/client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
+import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { closeIdentity, sameCloseOperator, trustedSessionId } from '../close-session/closeIdentity';
 import { useCloseIdentity } from '../close-session/useCloseIdentity';
@@ -21,6 +22,8 @@ export function useDaySummary(date?: string, includeDrawer = true) {
   const origin = useCloseIdentity();
   const latest = useRef(0);
   const [result, setResult] = useState<{ origin: string; summary: VisibleDaySummary | null; error: string | null }>();
+  const base = useTillCurrencyStore((s) => s.base?.code);
+  const currency = useSettingsStore((s) => s.currency);
   const movements = useCashDrawerStore((s) => s.movements);
   const load = useCallback(async () => {
     const request = ++latest.current;
@@ -54,9 +57,9 @@ export function useDaySummary(date?: string, includeDrawer = true) {
       : local;
     const summary = fallback
       ? normalizeDaySummaryResponse(business.value, fallback)
-      : businessSummary(business.value, requestDate);
+      : { ...businessSummary(business.value, requestDate), currency: base ?? currency };
     setResult({ origin, summary, error: null });
-  }, [date, includeDrawer, movements, origin]);
+  }, [base, currency, date, includeDrawer, movements, origin]);
 
   useEffect(() => {
     void load();
