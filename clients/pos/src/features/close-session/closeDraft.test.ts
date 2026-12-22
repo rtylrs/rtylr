@@ -1,0 +1,234 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
+import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
+import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { clearTestBusinessToken } from '../../test/tokenHelper';
+import { forgetDrawer, rememberDrawer } from '../open-session/drawerAccess';
+import { activeCloseScope } from './closeIdentity';
+import { signInForClose } from './closeTestIdentity';
+import { readCloseDraft, reviewCloseDraft, saveCloseDraft } from './closeDraft';
+
+const lines = [
+  { currency: 'JPY', minorUnits: 0, input: '0' },
+  { currency: 'KWD', minorUnits: 3, input: '1.234' },
+  { currency: 'EUR', minorUnits: 2, input: '' },
+];
+const second = [{ ...lines[0], input: '99' }, ...lines.slice(1)];
+const post = vi.fn();
+const metadata = vi.fn<() => Promise<Response>>();
+const cash = vi.fn<() => Promise<Response>>();
+const currencies = () =>
+  Response.json({
+    base_currency: { currency: 'JPY', minor_units: 0 },
+    other_currencies: [
+      { currency: 'KWD', minor_units: 3 },
+      { currency: 'EUR', minor_units: 2 },
+    ],
+  });
+const denied = () => Response.json({ error: 'Forbidden' }, { status: 403 });
+const store = useSessionCloseQueueStore;
+
+function open(id = 42, employee = '8', account = 1, business = 101) {
+  clearTestBusinessToken();
+  signInForClose(id, employee, account, business);
+  const scope = activeCloseScope();
+  if (!scope) throw new Error('Missing test identity');
+  useRegisterSessionStore.getState().setActiveSession({ id, scope, openingFloat: 100 });
+  rememberDrawer(scope);
+  return scope;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  cash.mockImplementation(async () => denied());
+  metadata.mockImplementation(async () => currencies());
+  store.setState({ queue: [], receipts: [] });
+  useCashMovementQueueStore.setState({ queue: [] });
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith('/sessions/current'))
+      return Response.json({
+        has_open_session: true,
+        session: { id: '42', location_id: '4' },
+      });
+    if (url.endsWith('/42/cash')) return cash();
+    if (url.endsWith('/42/count-currencies')) return metadata();
+    if (url.endsWith('/42/bound-close') && typeof init?.body === 'string') {
+      post(JSON.parse(init.body));
+      return Response.json({ message: 'Closed', replayed: false });
+    }
+    throw new Error('Unexpected request');
+  });
+});
+
+afterEach(() => {
+  clearTestBusinessToken();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+
+it('restores a never sent count after restart, drains and waits for explicit review', async () => {
+  const scope = open();
+  const draft = await saveCloseDraft(scope, lines, null);
+  expect(readCloseDraft(open())).toEqual(draft);
+  expect(store.getState().latest()).toEqual([]);
+  expect(cash).not.toHaveBeenCalled();
+  const review = await reviewCloseDraft(scope, draft);
+  expect(review.count.kind).toBe('blind');
+  expect(review.counts).toEqual(lines);
+  expect(post).not.toHaveBeenCalled();
+  expect(readCloseDraft(scope)).toEqual(draft);
+  await review.confirm(() => true);
+  expect(post).toHaveBeenCalledWith(
+    expect.objectContaining({
+      closing_float: 0,
+      counts: [{ currency: 'KWD', counted: 1.234 }],
+    }),
+  );
+  expect(readCloseDraft(open())).toBeNull();
+});
+
+it.each(['PIN', 'session', 'account', 'business', 'access'] as const)(
+  'isolates a saved count on %s change',
+  async (change) => {
+    const scope = open();
+    const draft = await saveCloseDraft(scope, lines, null);
+    const other = open(
+      change === 'session' ? 43 : 42,
+      change === 'PIN' ? '9' : '8',
+      change === 'account' ? 2 : 1,
+      change === 'business' ? 202 : 101,
+    );
+    if (change === 'access') forgetDrawer(other);
+    expect(readCloseDraft(scope)).toBeNull();
+    expect(readCloseDraft(other)).toBeNull();
+    await expect(reviewCloseDraft(scope, draft)).rejects.toThrow();
+    expect(post).not.toHaveBeenCalled();
+    expect(readCloseDraft(open())).toEqual(draft);
+  },
+);
+
+it('refuses a silent storage failure', async () => {
+  const scope = open();
+  const refused = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw new Error('Quota exceeded');
+  });
+  await expect(saveCloseDraft(scope, lines, null)).rejects.toThrow();
+  refused.mockRestore();
+  expect(readCloseDraft(scope)).toBeNull();
+  expect(store.getState().latest()).toEqual([]);
+});
+
+it('keeps a concurrent tab edit and refuses stale saves and confirmations', async () => {
+  const scope = open();
+  const draft = await saveCloseDraft(scope, lines, null);
+  const review = await reviewCloseDraft(scope, draft);
+  const results = await Promise.allSettled([
+    saveCloseDraft(scope, second, draft.revision),
+    saveCloseDraft(scope, lines, draft.revision),
+  ]);
+  expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected']);
+  await expect(review.confirm(() => true)).rejects.toThrow();
+  expect(readCloseDraft(scope)?.counts).toEqual(second);
+  expect(post).not.toHaveBeenCalled();
+});
+
+it.each([
+  'identity',
+  'precision',
+  'currency',
+  'grant',
+  'revision',
+  'view',
+  'disconnected',
+  'money',
+  'unmounted',
+])('keeps an unsent draft separate when the review changes (%s)', async (change) => {
+  const scope = open();
+  const draft = await saveCloseDraft(scope, lines, null);
+  const review = await reviewCloseDraft(scope, draft);
+  if (change === 'identity') open(43);
+  if (change === 'precision' || change === 'currency')
+    metadata.mockResolvedValueOnce(
+      Response.json({
+        base_currency: { currency: 'JPY', minor_units: 0 },
+        other_currencies: [
+          { currency: 'KWD', minor_units: change === 'precision' ? 2 : 3 },
+          { currency: change === 'currency' ? 'USD' : 'EUR', minor_units: 2 },
+        ],
+      }),
+    );
+  if (change === 'grant') metadata.mockResolvedValueOnce(denied());
+  if (change === 'revision') useRegisterSessionStore.setState((s) => ({ cashRevision: s.cashRevision + 1 }));
+  if (change === 'view') cash.mockResolvedValueOnce(Response.json({ cash: { currency: 'JPY' } }));
+  if (change === 'disconnected') cash.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  if (change === 'money') {
+    const entry = useCashMovementQueueStore.getState().enqueue({
+      action: 'paid_out',
+      payload: { branch_id: 4, session_id: 42, employee_id: 8, currency: 'JPY', amount: 7 },
+    });
+    useCashMovementQueueStore.getState().markFailed(entry.id, 'Failed to fetch');
+  }
+  await expect(review.confirm(() => change !== 'unmounted')).rejects.toThrow();
+  expect(post).not.toHaveBeenCalled();
+  expect(readCloseDraft(open())).toEqual(draft);
+  expect(store.getState().latest()).toEqual([]);
+});
+
+it('never replaces an uncertain close or sends its draft', async () => {
+  const scope = open();
+  const draft = await saveCloseDraft(scope, lines, null);
+  store.getState().reserve({ closingFloat: 12 }, scope);
+  expect(readCloseDraft(scope)).toBeNull();
+  await expect(saveCloseDraft(scope, second, draft.revision)).rejects.toThrow();
+  await expect(reviewCloseDraft(scope, draft)).rejects.toThrow();
+  expect(post).not.toHaveBeenCalled();
+  expect(store.getState().latest()).toHaveLength(1);
+});
+
+it('keeps the draft when durable reservation is refused and does not dispatch', async () => {
+  const scope = open();
+  const draft = await saveCloseDraft(scope, lines, null);
+  const review = await reviewCloseDraft(scope, draft);
+  const write = localStorage.setItem.bind(localStorage);
+  const refuse = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+    if (key.includes(':closes:')) throw new Error('Quota exceeded');
+    write(key, value);
+  });
+  await expect(review.confirm(() => true)).rejects.toThrow();
+  refuse.mockRestore();
+  expect(post).not.toHaveBeenCalled();
+  expect(readCloseDraft(scope)).toEqual(draft);
+  expect(store.getState().latest()).toEqual([]);
+});
+
+it('rejects malformed saved quantities, omitted base and duplicate entries', async () => {
+  const scope = open();
+  for (const invalid of [
+    [{ ...lines[0], input: '' }],
+    [{ ...lines[0], input: '0.01' }],
+    [...lines, lines[0]],
+    [{ ...lines[1], input: '2.0009' }],
+  ])
+    await expect(saveCloseDraft(scope, invalid, null)).rejects.toThrow();
+  expect(readCloseDraft(scope)).toBeNull();
+});
+
+it('keeps only typed quantities and precision through an uncertain submission', async () => {
+  const scope = open();
+  const draft = await saveCloseDraft(scope, lines, null);
+  const review = await reviewCloseDraft(scope, draft);
+  post.mockImplementationOnce(() => {
+    throw new TypeError('Failed to fetch');
+  });
+  await expect(review.confirm(() => true)).resolves.toEqual({ status: 'queued' });
+  const [entry] = store.getState().latest();
+  expect(entry.payload).toEqual({
+    sessionId: 42,
+    closingFloat: 0,
+    counts: [{ currency: 'KWD', counted: 1.234 }],
+  });
+  store.getState().markSynced(entry.id);
+  expect(readCloseDraft(open())).toBeNull();
+});
