@@ -3,30 +3,20 @@ use crate::domain::statuses::TaskNotice;
 use onion_notifications::domain::{Event, Resolution};
 use std::collections::{BTreeSet, HashSet};
 impl Workspaces {
-    async fn notify_status(&self, c: Caller, t: &TaskNotice, user: i64, status: Option<&str>) {
-        if user <= 0 || user == c.user {
-            return;
-        }
-        let (event, title) = if status.is_some() {
-            ("flow.task.status_changed", "Task status changed".to_owned())
-        } else {
-            (
-                "flow.task.unblocked",
-                format!("T-{} is no longer blocked", t.id),
-            )
-        };
-        self.notify_task(c, t, user, event, title, status.unwrap_or_default())
-            .await;
-    }
+    /// Tells these users about the task, except the caller. Returns who has a new
+    /// notification in their inbox.
     pub(super) async fn notify_task(
         &self,
         c: Caller,
         t: &TaskNotice,
-        user: i64,
+        users: Vec<i64>,
         event: &str,
         title: String,
         body: &str,
-    ) -> bool {
+    ) -> Vec<i64> {
+        if users.is_empty() {
+            return users;
+        }
         let event = Event {
             needs_action: matches!(event, "flow.task.mentioned" | "flow.task.assigned"),
             business: c.business,
@@ -43,11 +33,11 @@ impl Workspaces {
             color: t.color.clone(),
             ..Default::default()
         };
-        match self.inbox.notify(&event, vec![user]).await {
-            Ok(count) => count > 0,
+        match self.inbox.notify(&event, users).await {
+            Ok(reached) => reached,
             Err(e) => {
                 eprintln!("Flow task notification failed: {e}");
-                false
+                Vec::new()
             }
         }
     }
@@ -79,7 +69,9 @@ impl Workspaces {
                     )
                     .await
             }
-            self.notify_status(c, &t, t.assignee, None).await;
+            let title = format!("T-{id} is no longer blocked");
+            self.notify_task(c, &t, vec![t.assignee], "flow.task.unblocked", title, "")
+                .await;
         }
     }
     pub async fn status_changed(&self, c: Caller, id: i64, status: &str) {
@@ -113,12 +105,18 @@ impl Workspaces {
         let readers = self
             .readers(c, others().filter(|user| *user != t.assignee), id)
             .await;
-        for user in others() {
-            if user != t.assignee && !readers.contains(&user) {
-                continue;
-            }
-            self.notify_status(c, &t, user, Some(status)).await;
-        }
+        let told = others()
+            .filter(|user| *user == t.assignee || readers.contains(user))
+            .collect();
+        self.notify_task(
+            c,
+            &t,
+            told,
+            "flow.task.status_changed",
+            "Task status changed".into(),
+            status,
+        )
+        .await;
     }
     /// Which of `users` can open the task.
     pub async fn readers(
