@@ -9,7 +9,7 @@ import { retryOfflineOrder, syncPendingOfflineOrders } from './offlineQueueSync'
 import { getActiveDrainBusinessId } from './queueBusinessGuard';
 import { withinLimit } from './sendLimit';
 import { hasTurn, inTurn } from './tabTurn';
-import { countUnanswered, countWaiting } from './sessionQueue';
+import { countUnanswered, countWaiting, unresolvedLegacyCash } from './sessionQueue';
 
 /**
  * Everything the till sends from its queues goes through here, one at a time
@@ -31,7 +31,7 @@ interface PassResult extends SendResult {
 }
 
 /** Runs `send` alone: no other send of this tab, and none of another one. */
-const alone = <T>(send: () => Promise<T>): Promise<T> => runNextDrain(ALL_QUEUES, () => inTurn(send));
+export const alone = <T>(send: () => Promise<T>): Promise<T> => runNextDrain(ALL_QUEUES, () => inTurn(send));
 
 /** Whether this tab is sending, or waits for its turn to. */
 export const isSending = (): boolean => isDraining(ALL_QUEUES);
@@ -66,6 +66,7 @@ async function sendInOrder(sales: WhichSales): Promise<PassResult> {
   if (!getActiveDrainBusinessId()) return { ...total(), photosWaiting: false };
   const money = await sendMoney(sales);
   const photos = hasTurn() ? await step(() => withinLimit(syncPendingReceiptPhotos())) : null;
+  useCashMovementQueueStore.getState().latest();
   const closes = await step(() => syncPendingSessionCloses());
   return { ...total(money, closes), photosWaiting: photos ? Boolean(photos.tryAgain) : true };
 }
@@ -122,7 +123,7 @@ export type CloseRetry = { sent: true } | { sent: false; left: number };
  * Sends one close, after what still waits in its session. When something is
  * left that the cashier has not decided about, the close stays and `left` says
  * how many: entries still waiting, and sales that got no answer just now.
- * `anyway` sends it without them, so nothing can hold a register open for good.
+ * `anyway` cannot bypass an unresolved legacy cash posting.
  */
 export function sendOneClose(id: string, anyway = false): Promise<CloseRetry> {
   return alone(async () => {
@@ -134,6 +135,9 @@ export function sendOneClose(id: string, anyway = false): Promise<CloseRetry> {
       const left = countWaiting(sessionId) + Math.max(0, countUnanswered(sessionId) - seen);
       if (left > 0) return { sent: false, left };
     }
+    useCashMovementQueueStore.getState().latest();
+    const unresolved = sessionId ? unresolvedLegacyCash(sessionId) : 0;
+    if (unresolved) return { sent: false, left: unresolved };
     return (await retrySessionClose(id)) ? { sent: true } : { sent: false, left: 0 };
   });
 }

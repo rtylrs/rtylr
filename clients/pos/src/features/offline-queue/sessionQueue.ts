@@ -1,4 +1,4 @@
-import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { canSendTwice, useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
 import { readsAsLostConnection } from '../../shared/utils/errorClassify';
@@ -21,9 +21,25 @@ function queuedMoney(): { sessionId: number; status: Status; unanswered?: boolea
   return [...orders, ...entries].filter((entry) => entryMatchesActiveBusiness(entry.businessId, businessId));
 }
 
-/** Sales and cash entries of a session that will still be sent. A refused one will not. */
+export function unresolvedLegacyCash(sessionId: number): number {
+  const business = getActiveDrainBusinessId();
+  return useCashMovementQueueStore
+    .getState()
+    .queue.filter(
+      (entry) =>
+        entryMatchesActiveBusiness(entry.businessId, business) &&
+        (entry.payload.session_id === sessionId || entry.sessionId === sessionId) &&
+        entry.status === 'failed' &&
+        !canSendTwice(entry)
+    ).length;
+}
+
+/** A legacy refusal does not prove that an earlier attempt failed. */
 export function countWaiting(sessionId: number): number {
-  return queuedMoney().filter((item) => item.sessionId === sessionId && item.status !== 'failed').length;
+  return (
+    unresolvedLegacyCash(sessionId) +
+    queuedMoney().filter((item) => item.sessionId === sessionId && item.status !== 'failed').length
+  );
 }
 
 /**
