@@ -19,7 +19,7 @@ import {
   NoOpenRegisterSessionError,
 } from './closeSessionWorkflow';
 import { useCloseIdentity } from './useCloseIdentity';
-import { closeIdentity } from './closeIdentity';
+import { activeCloseScope, closeIdentity, ownsCashEntry } from './closeIdentity';
 import CountReview from './CountReview';
 import {
   countKey,
@@ -117,9 +117,10 @@ const CloseSessionForm: React.FC = () => {
   const [checking, setChecking] = useState(false);
   const cashQueue = useCashMovementQueueStore((s) => s.queue);
   const orderQueue = useOfflineQueueStore((s) => s.queue);
-  const failedEntries = cashQueue.filter(
-    (entry) => entry.status === 'failed' && entry.payload.session_id === activeSession?.id
-  );
+  const operator = activeCloseScope();
+  const failedEntries = operator ? cashQueue.filter((entry) =>
+    entry.status === 'failed' && ownsCashEntry(operator, entry)
+  ) : [];
   // Closing twice would open a second register session; a disabled button does
   // not cover two clicks inside one tick, so the latch flips before the await.
   const closingRef = useRef(false);
@@ -266,7 +267,7 @@ const CloseSessionForm: React.FC = () => {
     }
   };
 
-  const showCash = !reading && !busy && !!sessionCash;
+  const showCash = !reading && !busy && !checking && !!sessionCash;
 
   return (
     <ScreenLayout
@@ -328,11 +329,16 @@ const CloseSessionForm: React.FC = () => {
           )}
         </div>}
         {!sending && unsent > 0 && (
-          <p className="rounded-lg bg-amber-500/15 p-3 text-sm text-pos-text">
-            {t(blind ? 'closeSession.unsentTitle' : 'closeSession.unsent', { count: unsent })}
-          </p>
+          <div className="rounded-lg bg-amber-500/15 p-3 text-sm text-pos-text">
+            <p>{showCash
+              ? t('closeSession.unsent', { count: unsent })
+              : t('shared.offlineBadge.pendingSync', { total: unsent })}</p>
+            <button type="button" className="min-h-11 px-3 underline" onClick={() => navigate('/offline')}>
+              {t('offlineQueue.title')}
+            </button>
+          </div>
         )}
-        <FailedCashEntries entries={failedEntries} />
+        {showCash && <FailedCashEntries entries={failedEntries} />}
         <div>
           <label htmlFor="count-base" className="text-xs text-pos-muted">
             {blind ? t('closeSession.countedInCurrency', { currency: base }) : t('closeSession.actualCash')}

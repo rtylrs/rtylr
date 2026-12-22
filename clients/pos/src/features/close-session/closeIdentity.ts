@@ -1,3 +1,4 @@
+import type { QueuedCashMovement } from '../../shared/stores/cashMovementQueueStore';
 import {
   hasBusinessMismatch,
   onBusinessMismatch,
@@ -183,4 +184,12 @@ export function trustedSessionId(): number | null {
   return status === 'open' && scope && activeSession.id === scope.sessionId &&
     Number.isSafeInteger(scope.sessionId) && scope.sessionId > 0 && sameCloseOperator(scope)
     ? scope.sessionId : null;
+}
+
+export function ownsCashEntry(operator: PinCloseScope, entry: QueuedCashMovement): boolean {
+  return entry.businessId === operator.businessId &&
+    entry.locationId === operator.locationId && entry.payload.branch_id === operator.locationId &&
+    entry.sessionId === operator.sessionId && entry.payload.session_id === operator.sessionId &&
+    entry.userId === operator.userId && String(entry.payload.employee_id) === operator.userId &&
+    (entry.payload.terminal_id == null || entry.payload.terminal_id === operator.terminalId);
 }
