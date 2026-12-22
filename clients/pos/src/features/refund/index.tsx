@@ -1,7 +1,8 @@
 import { useOrderTrade } from '../orders/useOrderTrade';
 import { DrawerTradeError } from '../close-session/drawerTrade';
 import { BUSINESS_ID_HEADER, createOneKitClient } from '@voxire/api';
-import { OrderRefundServiceClient } from '@voxire/voxie/pos/orders/refunds/v1/client';
+import { validateProcessRefundResponse } from '@voxire/voxie/pos/orders/refunds/v1/types';
+import { ApiError, OrderRefundServiceClient, RequestValidationError } from '@voxire/voxie/pos/orders/refunds/v1/client';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import type { Order } from '@voxire/voxie/pos/orders/v1/types';
 import React, { useEffect, useRef, useState } from 'react';
@@ -24,6 +25,7 @@ import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useReceiptsStore } from '../../shared/stores/receiptsStore';
 import { formatCurrency } from '../../shared/utils/format';
 import { processRefund } from './refundWorkflow';
+import { isRetryableTransportError } from '../../shared/utils/errorClassify';
 import { errorText } from '../../shared/utils/translatableError';
 
 const orderRefundClient = createOneKitClient(OrderRefundServiceClient, 'pos');
@@ -53,6 +55,8 @@ const RefundScreen: React.FC = () => {
   const [choice, setChoice] = useState<ReasonChoice>(NO_CHOICE);
   const [fullRefund, setFullRefund] = useState(true);
   const [confirm, setConfirm] = useState(false);
+  const [unconfirmedOrder, setUnconfirmedOrder] = useState<string>();
+  const unconfirmed = !!orderId && unconfirmedOrder === orderId;
   const [busy, setBusy] = useState(false);
   // A disabled button alone is not enough: two clicks in one tick both read
   // `busy === false`, so the guard is a ref that flips before the first await.
@@ -90,7 +94,8 @@ const RefundScreen: React.FC = () => {
   const submit = async () => {
     // A double refund pays the customer twice, so the second click must be a
     // no-op rather than a second request.
-    if (refundingRef.current) return;
+    if (refundingRef.current || unconfirmed) return;
+    let dispatched = false;
     refundingRef.current = true;
     setBusy(true);
     try {
@@ -106,7 +111,22 @@ const RefundScreen: React.FC = () => {
           receipt,
           refundMethod,
           refundOrder: payload => settle(async () => {
-            await orderRefundClient.processRefund(payload, { headers: { [BUSINESS_ID_HEADER]: businessId } });
+            dispatched = true;
+            try {
+              const response = await orderRefundClient.processRefund(payload, {
+                headers: { [BUSINESS_ID_HEADER]: businessId },
+              });
+              if (validateProcessRefundResponse(response).length || !response.refundId ||
+                  !/^[1-9]\d{0,18}$/.test(response.refundId) ||
+                  BigInt(response.refundId) > 9223372036854775807n || !response.message?.trim()) {
+                throw new Error('Invalid refund acknowledgement');
+              }
+            } catch (error) {
+              if (error instanceof RequestValidationError ||
+                  (error instanceof ApiError && error.statusCode >= 400 && error.statusCode < 500 &&
+                    !isRetryableTransportError(error))) dispatched = false;
+              throw error;
+            }
           }),
           recordCashRefund: (value, id) => { check(); recordCashRefund(value, id); },
         });
@@ -117,9 +137,13 @@ const RefundScreen: React.FC = () => {
       setConfirm(false);
       navigate('/receipts');
     } catch (error) {
-      if (trade.current()) toast.error(errorText(error, t, 'refund.failed'));
-      // Keep the dialog open so the cashier can retry without re-entering
-      // the amount; the latch is released below either way.
+      // Refunds have no replay key. A lost acknowledgement can still mean money moved.
+      if (dispatched) {
+        setUnconfirmedOrder(orderId);
+        setConfirm(false);
+      } else if (trade.current()) {
+        toast.error(errorText(error, t, 'refund.failed'));
+      }
     } finally {
       refundingRef.current = false;
       setBusy(false);
@@ -224,9 +248,12 @@ const RefundScreen: React.FC = () => {
             </p>
           )}
         </div>
+        {unconfirmed && (
+          <p role="alert" className="text-destructive font-medium">{t('refund.unconfirmed')}</p>
+        )}
         <button
           onClick={() => { confirmedFor.current = trade.current; setConfirm(true); }}
-          disabled={(!fullRefund && !Number(amount)) || (reasonLists && !choiceReady(choice))}
+          disabled={unconfirmed || busy || (!fullRefund && !Number(amount)) || (reasonLists && !choiceReady(choice))}
           className="w-full h-14 rounded-xl bg-destructive text-white font-bold text-base disabled:opacity-50"
         >
           {fullRefund
