@@ -57,6 +57,10 @@ const INVALID_EMPLOYEE_ERROR = 'Employee login returned invalid employee data';
 const BLANK_PIN_ERROR = 'Enter your employee PIN';
 const DEVICE_NO_ACCESS_ERROR = "This device's account has no access to this location";
 
+function sessionUnavailable(): TranslatableError {
+  return new TranslatableError(INVALID_EMPLOYEE_ERROR, 'login.pin.sessionUnavailable');
+}
+
 function isForbidden(error: unknown): boolean {
   return (
     error !== null && typeof error === 'object' && 'statusCode' in error && error.statusCode === 403
@@ -178,16 +182,23 @@ export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSes
             employee.locationId !== locationId ||
             accountChanged()
           ) {
-            throw new TranslatableError(INVALID_EMPLOYEE_ERROR, 'login.pin.sessionUnavailable');
+            throw sessionUnavailable();
           }
           set({ employee, isActive: true, loading: false, error: null });
         } catch (err) {
-          if (get() !== pending) throw err;
+          if (get() !== pending) throw sessionUnavailable();
           if (accountChanged()) {
+            const refusal = sessionUnavailable();
             withPersistenceSuppressed(() =>
-              set({ loading: false, employee: null, isActive: false })
+              set({
+                loading: false,
+                employee: null,
+                isActive: false,
+                error: refusal.message,
+                errorKey: refusal.key,
+              })
             );
-            throw err;
+            throw refusal;
           }
           // A wrong PIN is a 401. A 403 is about the device's own account, so
           // trying the PIN again would never help.
