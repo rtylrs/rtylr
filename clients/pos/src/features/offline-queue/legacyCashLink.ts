@@ -155,7 +155,7 @@ function current(entry: QueuedCashMovement, actor: NonNullable<ReturnType<typeof
   return matches.length === 1 && matches[0] === entry && storedCashMatches(entry);
 }
 
-export const isCashReviewManager = (role: string) => ['manager', 'owner', 'admin'].includes(role?.toLowerCase());
+export const canRequestCashReview = (entry: QueuedCashMovement) => !!identity(entry);
 
 export interface LegacyCashReview {
   entry: QueuedCashMovement;
@@ -172,10 +172,10 @@ export function validLegacyProof(entry: QueuedCashMovement, proof: CashLinkEvide
 export async function reviewLegacyCash(selected: QueuedCashMovement): Promise<LegacyCashReview | null> {
   const actor = identity(selected);
   const origin = closeIdentity();
-  if (!actor || !isCashReviewManager(actor.employee.role) || selected.staged ||
+  if (!actor || selected.staged ||
       selected.payload.client_entry_id != null || selected.payload.swap) return null;
   const sameScope = () => origin === closeIdentity() && useOfflineQueueStore.getState().online &&
-    isCashReviewManager(actor.employee.role) && identity(selected)?.employee === actor.employee && actor.employee.operatorToken === actor.token;
+    identity(selected)?.employee === actor.employee && actor.employee.operatorToken === actor.token;
   try {
     return await alone(async () => {
       if (!sameScope() || !current(selected, actor)) return null;
@@ -231,7 +231,6 @@ export async function linkLegacyCashMovement(
 ): Promise<CashLinkResult> {
   const actor = identity(entry);
   if (!actor || (entry.legacyLink && proof)) return 'invalid';
-  if (!isCashReviewManager(actor.employee.role)) return 'denied';
   if (!entry.legacyLink && !navigator.locks) return 'unavailable';
   const link = prepare(entry, proof ?? entry.legacyLink?.request, actor);
   if (!link || (entry.legacyLink && JSON.stringify(link) !== JSON.stringify(entry.legacyLink))) return 'invalid';
