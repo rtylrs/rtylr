@@ -1,5 +1,6 @@
 import type { CloseCurrencyCount, CloseSessionRequest, CloseSessionResponse } from '@voxire/voxie/pos/session/v1/types';
-import { useSessionCloseQueueStore, type CountDifference, type CountedBy } from '../../shared/stores/sessionCloseQueueStore';
+import { closeIdentity, type CloseScope } from './closeIdentity';
+import { useSessionCloseQueueStore, type CountDifference, type CountedBy, type CloseReceipt } from '../../shared/stores/sessionCloseQueueStore';
 
 /** Less than the smallest amount any currency takes. */
 const SAME_AMOUNT = 0.0005;
@@ -18,29 +19,34 @@ export function countDifferences(sent: CloseSessionRequest, recorded: CloseCurre
     .filter((count) => !isSame(count.sent, count.recorded));
 }
 
-/**
- * The server answers a close it already has with the counts it stored first,
- * so another count would disappear without a word. Keeps both, with who counted.
- */
+export function receiptKind(
+  sent: CloseSessionRequest,
+  receipt: CloseSessionResponse | undefined
+): CloseReceipt['kind'] {
+  if (receipt?.replayed === true && !receipt.counts?.length) return 'replay';
+  return countDifferences(sent, receipt?.counts ?? []).length ? 'difference' : 'confirmed';
+}
+
+// The callback receives the request by reference. The operator at response
+// time is not necessarily the one who submitted it.
+const submissions = new WeakMap<CloseSessionRequest, { scope: CloseScope; origin: string }>();
+
+export function bindCloseRequest(request: CloseSessionRequest, scope: CloseScope, origin: string): void {
+  submissions.set(request, { scope, origin });
+}
+
 export function noteOtherCount(
   sent: CloseSessionRequest,
   recorded: CloseCurrencyCount[] = [],
-  by?: CountedBy,
-  entryId?: string
+  _by?: CountedBy
 ): void {
-  const differences = countDifferences(sent, recorded);
-  if (differences.length > 0) useSessionCloseQueueStore.getState().addCountNotice(differences, by, entryId);
-}
-
-export function noteCloseReceipt(
-  sent: CloseSessionRequest,
-  receipt: CloseSessionResponse | undefined,
-  by: CountedBy,
-  entryId?: string
-): void {
-  if (receipt?.replayed === true && !receipt.counts?.length) {
-    useSessionCloseQueueStore.getState().addReplayNotice(by, entryId);
-    return;
-  }
-  noteOtherCount(sent, receipt?.counts, by, entryId);
+  const submitted = submissions.get(sent);
+  submissions.delete(sent);
+  if (!submitted || submitted.origin !== closeIdentity() || !countDifferences(sent, recorded).length) return;
+  useSessionCloseQueueStore.getState().recordReceipt({
+    id: crypto.randomUUID(),
+    kind: 'difference',
+    countedAt: new Date().toISOString(),
+    scope: submitted.scope,
+  });
 }

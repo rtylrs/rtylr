@@ -1,11 +1,13 @@
 import { BUSINESS_ID_HEADER, createOneKitClient } from '@voxire/api';
 import { SessionServiceClient } from '@voxire/voxie/pos/session/v1/client';
 import {
+  canSendClose,
+  sameQueuedClose,
   useSessionCloseQueueStore,
   type QueuedSessionClose,
 } from '../../shared/stores/sessionCloseQueueStore';
 import { UnsendableEntryError } from '../../shared/utils/errorClassify';
-import { noteCloseReceipt } from './closeCounts';
+import { receiptKind } from './closeCounts';
 import { closeSessionRequest, type SessionClosePayload } from './closeSessionWorkflow';
 import { syncQueuedSessionCloses } from './syncSessionCloseQueue';
 import { runExclusiveDrain } from '../offline-queue/drainGuard';
@@ -35,26 +37,24 @@ export const syncCloseWithApi: SyncClose = async (payload, businessId, entry) =>
   ) {
     throw new UnsendableEntryError('Queued session close is missing its originating register session ID.');
   }
-  const sessionId = payload.sessionId;
-  const opts = businessId ? { headers: { [BUSINESS_ID_HEADER]: businessId } } : undefined;
-  const request = closeSessionRequest(sessionId, payload);
-  const response = opts
-    ? await sessionClient.closeSession(request, opts)
-    : await sessionClient.closeSession(request);
-  // After a switch to another business this close is still unsent in its own,
-  // so it goes again there and the same counts come back.
-  if (businessId && businessId !== getActiveDrainBusinessId()) return;
-  // A timed-out request may finish after a retry or even after dismissal.
-  if (entry) {
-    const active = useSessionCloseQueueStore.getState().latest().find((item) => item.id === entry.id);
-    if (active?.status !== 'syncing' || active.retries !== entry.retries + 1) return;
-  }
-  const by = {
-    userId: entry?.userId,
-    cashierName: entry?.cashierName,
-    countedAt: entry?.queuedAt,
-  };
-  noteCloseReceipt(request, response, by, entry?.id);
+  if (
+    !entry || !canSendClose(entry) || entry.businessId !== businessId ||
+    JSON.stringify(payload) !== JSON.stringify(entry.payload) ||
+    !useSessionCloseQueueStore.getState().latest().some((row) => sameQueuedClose(row, entry))
+  ) throw new UnsendableEntryError('Queued close does not match the original register session.');
+
+  const sent = structuredClone(entry);
+  const request = closeSessionRequest(payload.sessionId, payload);
+  const response = await sessionClient.closeSession(request, {
+    headers: { [BUSINESS_ID_HEADER]: entry.scope.businessId },
+  });
+  const accepted = useSessionCloseQueueStore.getState().recordReceipt({
+    id: sent.id,
+    scope: sent.scope,
+    kind: receiptKind(request, response),
+    countedAt: sent.queuedAt,
+  }, sent);
+  if (!accepted) throw new UnsendableEntryError('Could not confirm the queued close on this till.');
 };
 
 /** A close goes after every sale and cash entry of its session that can still be sent. */
@@ -69,15 +69,23 @@ function needsCashier({ payload }: QueuedSessionClose): boolean {
 
 function sendCloses(entries: QueuedSessionClose[], syncClose: SyncClose) {
   const { retry, markSynced, markFailed, markWaiting, latest } = useSessionCloseQueueStore.getState();
+  const original = new Map(entries.map((entry) => [entry.id, structuredClone(entry)]));
+  const current = (id: string) => {
+    const sent = original.get(id);
+    return sent && latest().find((row) => sameQueuedClose(row, sent) && canSendClose(row));
+  };
   return syncQueuedSessionCloses({
     entries,
     syncClose,
     retry,
-    markSynced,
-    markFailed,
-    // A session closes once, so a second send never closes another one.
-    keepWaiting: createRetryRule({ canSendTwice: () => true, markWaiting, gate: createServerGate() }),
-    readEntry: (entryId) => latest().find((q) => q.id === entryId),
+    markSynced: (id) => { if (current(id)) markSynced(id); },
+    markFailed: (id, message) => { if (current(id)) markFailed(id, message); },
+    keepWaiting: createRetryRule({
+      canSendTwice: () => true,
+      markWaiting: (id, message, tries) => { if (current(id)) markWaiting(id, message, tries); },
+      gate: createServerGate(),
+    }),
+    readEntry: current,
   });
 }
 
