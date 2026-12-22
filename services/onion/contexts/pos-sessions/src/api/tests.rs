@@ -128,7 +128,9 @@ async fn session_timestamps_survive_cash_close_and_retry() {
         )
         .await
         .unwrap();
-    for counts in [closed, retry] {
+    assert!(!closed.replayed);
+    assert!(retry.replayed);
+    for counts in [closed.counts, retry.counts] {
         assert_eq!(counts.len(), 2);
         assert_eq!(counts[0].currency, "EUR");
         assert_eq!(counts[0].counted, Some(CurrencyAmount(12340)));
@@ -381,14 +383,17 @@ async fn drawer_and_close_enforce_current_grants_at_the_stored_location() {
             Path(id.to_string()),
         )
     };
-    let close = |user, id: i64| {
+    let submit = |user, id: i64, amount: i64| {
         close_session(
             State(service.clone()),
             Extension(user),
             Path(id.to_string()),
-            Request::new(axum::body::Body::from(r#"{"closing_float":5}"#)),
+            Request::new(axum::body::Body::from(
+                serde_json::json!({"closing_float":amount}).to_string(),
+            )),
         )
     };
+    let close = |user, id| submit(user, id, 5);
     let allowed = drawer_user(&[4], Some(&[4]));
     let reassigned = drawer_user(&[5], Some(&[4]));
     let mut no_create = allowed.clone();
@@ -425,23 +430,34 @@ async fn drawer_and_close_enforce_current_grants_at_the_stored_location() {
         response_body(close(drawer_user(&[4], None), 10).await).await,
         blind
     );
-    let events: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND session_id=10
-         AND branch_id=4 AND employee_id=7
-         AND after_state=JSON_OBJECT('currency','USD','expected','8.00','counted','5.00','difference','-3.00')",
-    ).fetch_one(&pool).await.unwrap();
-    assert_eq!(events, 1);
+    let original_event = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT id FROM pos_audit_log WHERE business_id=1 AND session_id=10
+             AND branch_id=4 AND employee_id=7
+             AND after_state=JSON_OBJECT('currency','USD','expected','8.00','counted','5.00','difference','-3.00')
+             LIMIT 1",
+        ).fetch_one(&pool).await.unwrap()
+    };
+    let event_id = original_event().await;
     assert_eq!(close(reassigned, 10).await.status(), Status::FORBIDDEN);
     let saved = response_body(close(allowed, 10).await).await;
+    assert_eq!(saved["replayed"], true);
     assert_eq!(
         saved["counts"],
         serde_json::json!([{
             "currency":"USD", "expected":8, "counted":5, "difference":-3
         }])
     );
+    let replay = serde_json::json!({"message": "Session closed successfully", "replayed": true});
     for user in [drawer_user(&[4], None), drawer_user(&[4], Some(&[5]))] {
-        assert_eq!(response_body(close(user, 10).await).await, blind);
+        for amount in [5, 8, 12] {
+            assert_eq!(
+                response_body(submit(user.clone(), 10, amount).await).await,
+                replay
+            );
+        }
     }
+    assert_eq!(original_event().await, event_id);
     assert_eq!(state().await, (1, 1, 1));
     assert_eq!(
         read(drawer_user(&[], Some(&[4])), 11).await.status(),
@@ -628,7 +644,7 @@ async fn close_with_writer(admin: sqlx::MySqlPool, schema: String) -> sqlx::Resu
     .await
     .expect("close must not wait for the order lock")
     .unwrap();
-    assert_eq!(saved[0].expected, CurrencyAmount::from_cents(1600));
+    assert_eq!(saved.counts[0].expected, CurrencyAmount::from_cents(1600));
     settlement.rollback().await?;
 
     close_before_writer(&pool, &service, &input).await?;
@@ -655,7 +671,7 @@ async fn close_with_writer(admin: sqlx::MySqlPool, schema: String) -> sqlx::Resu
         wait = wait_for_lock(&mut writer, Some(blocker), "pos_sessions", "X%") => { wait?; }
     }
     writer.commit().await?;
-    let counts = close.await.unwrap();
+    let counts = close.await.unwrap().counts;
     assert_eq!(counts.len(), 3);
     for (currency, expected) in [("EUR", 17000), ("USD", -4000), ("KWD", 1235)] {
         let count = counts.iter().find(|c| c.currency == currency).unwrap();
@@ -732,7 +748,7 @@ async fn close_before_writer(
     gate.rollback().await?;
     let (closed, open_session) = tokio::join!(close, shared);
     assert_eq!(
-        closed.unwrap()[0].expected,
+        closed.unwrap().counts[0].expected,
         CurrencyAmount::from_cents(1600)
     );
     assert_eq!(open_session?, None);
@@ -866,7 +882,8 @@ async fn close_retry_validates_only_against_authorized_stored_currencies() -> sq
             },
         )
         .await
-        .unwrap();
+        .unwrap()
+        .counts;
     assert_eq!(saved.len(), 2);
     assert_eq!(saved[0].currency, "EUR");
     assert_eq!(saved[0].counted, Some(CurrencyAmount(12000)));
@@ -929,7 +946,8 @@ async fn close_retry_accepts_a_currency_on_the_second_page() -> sqlx::Result<()>
             },
         )
         .await
-        .unwrap();
+        .unwrap()
+        .counts;
     assert_eq!(saved.len(), 51);
     assert_eq!(saved[50].currency, "KWD");
     assert_eq!(saved[50].counted, Some(CurrencyAmount(1000)));
@@ -1024,7 +1042,8 @@ async fn history_failure_keeps_the_close_and_worker_retries_original_counts() {
     let counts = service
         .close(&drawer_user(&[], Some(&[])), input.clone())
         .await
-        .unwrap();
+        .unwrap()
+        .counts;
     assert_eq!(counts.len(), 2);
     assert_eq!(counts[0].difference, Some(CurrencyAmount(-340)));
     assert!(service.get(1, 10).await.unwrap().is_closed());
@@ -1051,7 +1070,7 @@ async fn history_failure_keeps_the_close_and_worker_retries_original_counts() {
         .close(&drawer_user(&[], Some(&[])), input.clone())
         .await
         .unwrap();
-    assert_eq!(pending_retry[0].counted, Some(CurrencyAmount(12000)));
+    assert_eq!(pending_retry.counts[0].counted, Some(CurrencyAmount(12000)));
     sqlx::query("ALTER TABLE pos_audit_log DROP CHECK reject_eur")
         .execute(&pool)
         .await
@@ -1069,7 +1088,7 @@ async fn history_failure_keeps_the_close_and_worker_retries_original_counts() {
         )
         .await
         .unwrap();
-    assert_eq!(retry[0].counted, Some(CurrencyAmount(12000)));
+    assert_eq!(retry.counts[0].counted, Some(CurrencyAmount(12000)));
     let saved: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM pos_audit_log h JOIN pos_session_close_counts c
          ON h.session_id=c.session_id AND h.business_id=c.business_id

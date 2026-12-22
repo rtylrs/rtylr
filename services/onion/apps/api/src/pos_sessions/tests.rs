@@ -97,7 +97,7 @@ async fn session_currency_follows_location_then_active_business() {
             closing_float: counted,
             ..Default::default()
         };
-        let counts = sessions.close(&admin(1, 7), input).await.unwrap();
+        let counts = sessions.close(&admin(1, 7), input).await.unwrap().counts;
         assert_eq!(counts.len(), 1);
         assert_eq!(counts[0].currency, "LBP");
         assert_eq!(counts[0].expected, CurrencyAmount(400_000_000));
