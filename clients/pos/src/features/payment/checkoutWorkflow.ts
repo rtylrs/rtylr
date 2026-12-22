@@ -5,7 +5,7 @@ import type {
   CreateOrderResponse,
 } from "@voxire/voxie/pos/orders/v1/types";
 import type { ProcessPaymentRequest } from "@voxire/voxie/pos/orders/payments/v1/types";
-import { type GiftScope, giftScope, GiftOrderUnconfirmed, pendingGiftForMutation, settleGift } from "./giftSettlement";
+import { type GiftScope, captureGiftCart, giftScope, GiftOrderUnconfirmed, pendingGiftForMutation, settleGift } from "./giftSettlement";
 import { roundCents } from "../../shared/utils/orderCalc";
 import {
   extractUnresolvedPricedItemIds,
@@ -281,8 +281,10 @@ export async function processCheckout({
 
   const scope = method === "gift_card" ? giftScope(verifiedScope) : undefined;
   if (scope && !giftCardCode?.trim()) throw new GiftOrderUnconfirmed();
+  const sameCart = scope && giftCartItems ? captureGiftCart(giftCartItems) : undefined;
   const persistedOrderId = positiveInteger(existingOrderId);
   if (scope && existingOrderId != null && (!persistedOrderId || !Number.isSafeInteger(persistedOrderId))) throw new GiftOrderUnconfirmed();
+  if (sameCart && !sameCart(persistedOrderId ?? null)) throw new GiftOrderUnconfirmed();
   let orderId = persistedOrderId;
   let orderNumber: string | undefined;
 
@@ -314,6 +316,7 @@ export async function processCheckout({
       throw new Error("Payment failed. Please try again.");
     }
     if (scope) giftScope(scope);
+    if (sameCart && !sameCart(null)) throw new GiftOrderUnconfirmed();
     onOrderCreated?.(orderId);
   }
 
@@ -336,6 +339,7 @@ export async function processCheckout({
 
   if (scope) {
     giftScope(scope);
+    if (sameCart && !sameCart(orderId)) throw new GiftOrderUnconfirmed();
     await settleGift(
       String(orderId),
       [{ method: "gift_card", amount: roundCents(order.total), reference: giftCardCode }],
