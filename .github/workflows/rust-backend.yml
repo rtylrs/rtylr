@@ -115,7 +115,7 @@ jobs:
           cargo test --locked -p onion-erp-stock-transfers --test paid_stock --test recipe_stock -- --ignored
           cargo test --locked -p onion-identity --lib access_tests -- --ignored
           cargo test --locked -p onion-pos-sessions --lib -- --include-ignored
-          cargo test --locked -p onion-pos-orders --lib register_quotes -- --ignored
+          cargo test --locked -p onion-pos-orders --lib register_ -- --ignored
           cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::movement_reads register::api::safe_tests register::api::legacy_tests
           cargo test --locked -p onion-api --bin onion-api -- --ignored pos_sessions::tests safe_locations::tests
           cargo test --locked -p onion-api --bin onion-api auth:: -- --include-ignored
