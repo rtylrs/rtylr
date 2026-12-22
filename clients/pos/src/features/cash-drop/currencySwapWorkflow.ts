@@ -1,17 +1,15 @@
-import { isRetryableTransportError } from '../../shared/utils/errorClassify';
+import { submitCashMovement, type MovementTransport } from './submitCashMovement';
 import { TranslatableError } from '../../shared/utils/translatableError';
 import { typedDecimals } from '../../shared/utils/decimals';
 import type {
   CashMovementPayload,
   CurrencySwapPayload,
-  QueuedCashMovement,
-  QueuedCashMovementAction,
 } from '../../shared/stores/cashMovementQueueStore';
 import type { SwapSide } from '../../shared/stores/cashDrawerStore';
-import { NoOpenRegisterSessionError } from '../close-session/closeSessionWorkflow';
 import type { EntryCurrency } from './cashDrawerWorkflow';
 
 interface SwapContext {
+  origin?: string;
   branchId: number | null;
   terminalId?: number | null;
   employeeId: number | null;
@@ -20,7 +18,7 @@ interface SwapContext {
   resolveSessionId: () => Promise<number>;
 }
 
-export interface ProcessCurrencySwapParams {
+export interface ProcessCurrencySwapParams extends MovementTransport {
   out: EntryCurrency;
   outAmountInput: string;
   into: EntryCurrency;
@@ -28,8 +26,6 @@ export interface ProcessCurrencySwapParams {
   reason: string;
   drawer: { currencySwap: (out: SwapSide, into: SwapSide, reason?: string) => void };
   context: SwapContext;
-  syncMovement: (action: QueuedCashMovementAction, payload: CashMovementPayload) => Promise<void>;
-  enqueueMovement: (movement: Pick<QueuedCashMovement, 'action' | 'payload'>) => QueuedCashMovement | void;
 }
 
 export interface ProcessCurrencySwapResult {
@@ -124,28 +120,13 @@ export async function processCurrencySwap({
     swap,
   });
 
-  let sessionId: number | null =
-    typeof context.activeSessionId === 'number' && Number.isInteger(context.activeSessionId) && context.activeSessionId > 0
-      ? context.activeSessionId
-      : null;
-  let queued = false;
-  try {
-    sessionId = await context.resolveSessionId();
-    await syncMovement('swap', buildPayload(sessionId));
-  } catch (error) {
-    if (error instanceof NoOpenRegisterSessionError || !isRetryableTransportError(error)) {
-      throw error;
-    }
-    // A queued swap always keeps the session it was made in.
-    if (sessionId === null) throw new NoOpenRegisterSessionError();
-    enqueueMovement({ action: 'swap', payload: buildPayload(sessionId) });
-    queued = true;
-  }
-
-  drawer.currencySwap(
-    { amount: outAmount, ...(out.isDrawerCurrency ? {} : { currency: out.code }) },
-    { amount: inAmount, ...(into.isDrawerCurrency ? {} : { currency: into.code }) },
-    trimmedReason || undefined
+  const queued = await submitCashMovement(
+    context, 'swap', buildPayload, { syncMovement, enqueueMovement },
+    () => drawer.currencySwap(
+      { amount: outAmount, ...(out.isDrawerCurrency ? {} : { currency: out.code }) },
+      { amount: inAmount, ...(into.isDrawerCurrency ? {} : { currency: into.code }) },
+      trimmedReason || undefined
+    )
   );
   return { outAmount, inAmount, queued };
 }

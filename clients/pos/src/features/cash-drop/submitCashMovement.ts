@@ -1,0 +1,79 @@
+import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
+import {
+  storedCashReservation,
+  useCashMovementQueueStore,
+  type CashMovementPayload,
+  type QueuedCashMovement,
+  type QueuedCashMovementAction,
+} from '../../shared/stores/cashMovementQueueStore';
+import { isRetryableTransportError } from '../../shared/utils/errorClassify';
+import { closeIdentity } from '../close-session/closeIdentity';
+import { DrawerTradeError, withDrawerTrade } from '../close-session/drawerTrade';
+import { withinLimit } from '../offline-queue/sendLimit';
+import { ownsSendTurn } from '../offline-queue/tabTurn';
+
+interface Posting {
+  origin?: string;
+  activeSessionId?: number | null;
+  resolveSessionId: () => Promise<number>;
+}
+
+export interface MovementTransport {
+  syncMovement: (action: QueuedCashMovementAction, payload: CashMovementPayload, businessId: string) => Promise<void>;
+  enqueueMovement: (
+    movement: Pick<QueuedCashMovement, 'action' | 'payload'> & { reserve: true; businessId: string }
+  ) => QueuedCashMovement | void;
+}
+
+export function submitCashMovement(
+  context: Posting,
+  action: QueuedCashMovementAction,
+  payloadFor: (id: number) => CashMovementPayload,
+  { syncMovement, enqueueMovement }: MovementTransport,
+  apply: () => void
+) {
+  const { origin = closeIdentity(), activeSessionId, resolveSessionId } = context;
+  return withDrawerTrade(origin, activeSessionId, resolveSessionId, async ({ scope, assertCurrent }) => {
+    const payload = payloadFor(scope.sessionId);
+    const key = action === 'swap' ? payload.swap?.swap_key : payload.client_entry_id;
+    const operator = () => useEmployeeSessionStore.getState().employee?.operatorToken;
+    if (!key || key.trim().length < 8 || scope.kind !== 'pin' || payload.branch_id !== scope.locationId ||
+        payload.terminal_id !== scope.terminalId || String(payload.employee_id) !== scope.userId ||
+        !payload.operator_token || payload.operator_token !== operator()) throw new DrawerTradeError();
+    assertCurrent();
+    const store = useCashMovementQueueStore.getState();
+    const entry = enqueueMovement({ action, payload, businessId: scope.businessId, reserve: true });
+    if (!entry) throw new DrawerTradeError();
+    const claim = structuredClone(entry);
+    try {
+      if (!storedCashReservation(claim) || operator() !== payload.operator_token ||
+          claim.action !== action || claim.businessId !== scope.businessId ||
+          JSON.stringify(claim.payload) !== JSON.stringify(payload)) throw new DrawerTradeError();
+      assertCurrent();
+    } catch {
+      store.finishReservation(claim, false);
+      throw new DrawerTradeError();
+    }
+
+    let queued = false;
+    try {
+      await withinLimit(syncMovement(action, payload, scope.businessId));
+    } catch (error) {
+      if (!isRetryableTransportError(error)) {
+        if (ownsSendTurn()) store.finishReservation(claim, false);
+        throw error;
+      }
+      queued = true;
+    }
+    // An interrupted send stays bound to its original row for idempotent recovery.
+    if (ownsSendTurn() && store.finishReservation(claim, queued)) {
+      try {
+        assertCurrent();
+      } catch {
+        return queued;
+      }
+      apply();
+    }
+    return queued;
+  });
+}
