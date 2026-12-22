@@ -1,6 +1,7 @@
 import { createOneKitClient } from "@voxire/api";
 import { SessionServiceClient } from "@voxire/voxie/pos/session/v1/client";
-import { resolveOpenSessionId } from "./closeSessionWorkflow";
+import { closeIdentity } from "./closeIdentity";
+import { NoOpenRegisterSessionError, resolveOpenSessionId } from "./closeSessionWorkflow";
 import { useTillCurrencyStore } from "../../shared/stores/tillCurrencyStore";
 
 const sessionClient = createOneKitClient(SessionServiceClient, "pos");
@@ -41,7 +42,15 @@ export async function fetchSessionCash(
   resolveSessionId: () => Promise<number> = resolveOpenSessionId,
 ): Promise<SessionCashFigures> {
   const sessionId = await resolveSessionId();
+  return fetchSessionCashForId(sessionId);
+}
+
+export async function fetchSessionCashForId(
+  sessionId: number,
+  origin?: string,
+): Promise<SessionCashFigures> {
   const res = await sessionClient.getSessionCash({ id: String(sessionId) });
+  if (origin !== undefined && origin !== closeIdentity()) throw new NoOpenRegisterSessionError();
   const cash = res.cash;
   const currency = cash?.currency?.trim().toUpperCase();
   // Remember the drawer's currency for when the session can no longer be
