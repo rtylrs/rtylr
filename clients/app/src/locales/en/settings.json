@@ -142,7 +142,7 @@
     "overrideCleared": "{{code}} uses the automatic rate again"
   },
   "reasons": {
-    "description": "The reasons a cashier picks from when voiding, refunding or discounting an order, or recording cash at the Register. Each pick is kept on its History line.",
+    "description": "Choose and order the reasons for each action at the till.",
     "loading": "Loading reasons",
     "loadFailed": "These reasons could not be loaded.",
     "retry": "Try again",
@@ -163,6 +163,18 @@
       "cash": {
         "title": "Cash in and Other payout",
         "description": "Offered when a cashier records Cash in or Other payout at the Register."
+      },
+      "waste": {
+        "title": "Waste",
+        "description": "Why an item was taken out of stock."
+      },
+      "staff_meal": {
+        "title": "Staff meals",
+        "description": "Why a meal was provided to staff."
+      },
+      "correction": {
+        "title": "Edits and undos",
+        "description": "Why a Register entry was changed or undone."
       }
     },
     "other": "Other",
@@ -211,6 +223,22 @@
         "delivery_cost": "Delivery or transport",
         "change_for_till": "Change for the till",
         "count_correction": "Correcting a count"
+      },
+      "waste": {
+        "expired": "Expired",
+        "damaged": "Damaged",
+        "made_wrong": "Made incorrectly",
+        "sample": "Sample"
+      },
+      "staff_meal": {
+        "shift_meal": "Shift meal",
+        "team_meal": "Team meal"
+      },
+      "correction": {
+        "entered_by_mistake": "Entered by mistake",
+        "duplicate_entry": "Duplicate entry",
+        "wrong_amount": "Wrong amount",
+        "wrong_item": "Wrong item"
       }
     }
   },
