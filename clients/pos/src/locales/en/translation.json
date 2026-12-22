@@ -169,7 +169,6 @@
       "completed": "completed"
     },
     "giftCard": {
-      "paymentUnavailable": "Gift card payment is unavailable for this sale. If you already tried it, check History before taking another payment.",
       "checking": "Checking…",
       "verify": "Verify",
       "codeLabel": "Gift card code",
