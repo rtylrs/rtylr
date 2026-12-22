@@ -1392,6 +1392,13 @@ impl LeaveRepository for SqlxLeaveRepository {
         if missing == 0 {
             return Ok(0);
         }
+        // This level does not lock the gaps between the balances it reads, where two seeds
+        // could deadlock. The unique key keeps them from adding the same balance twice.
+        let mut tx = self
+            .pool
+            .begin_with("SET TRANSACTION ISOLATION LEVEL READ COMMITTED; START TRANSACTION")
+            .await
+            .map_err(other)?;
         let result = sqlx::query(&format!(
             "INSERT IGNORE {LEAVE_BALANCE_SEED} {MISSING_LEAVE_BALANCES}"
         ))
@@ -1400,9 +1407,10 @@ impl LeaveRepository for SqlxLeaveRepository {
         .bind(employee)
         .bind(employee)
         .bind(year)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
         .map_err(other)?;
+        tx.commit().await.map_err(other)?;
         Ok(result.rows_affected() as i64)
     }
 
