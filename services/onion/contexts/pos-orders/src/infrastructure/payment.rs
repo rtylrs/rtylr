@@ -513,3 +513,6 @@ async fn register_quotes_are_scoped_to_active_business_currencies() -> sqlx::Res
     assert!(!other.accepted.contains_key("KWD"));
     tx.rollback().await
 }
+
+#[cfg(test)]
+mod tab_terms;
