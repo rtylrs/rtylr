@@ -150,28 +150,18 @@ impl onion_crm_sales::application::Notices for Notices {
         title: String,
         source: String,
     ) -> Result<(), String> {
-        let mut managers = Vec::new();
-        for user in self
+        let audience = self
             .inbox
             .audience(business)
             .await
-            .map_err(|e| e.to_string())?
-        {
-            let Ok(access) = self.identity.effective_access(business, user).await else {
-                continue;
-            };
-            let account = AuthUser {
-                user_id: user,
-                business_id: business,
-                effective_access: Some(access),
-                ..Default::default()
-            };
-            if account.has_app_access(APP_CRM)
-                && account.has_app_permission(APP_CRM, "crm:customers:edit")
-            {
-                managers.push(user)
-            }
-        }
+            .map_err(|e| e.to_string())?;
+        let managers = self
+            .identity
+            .allowed_users(business, &audience, |account| {
+                account.has_app_access(APP_CRM)
+                    && account.has_app_permission(APP_CRM, "crm:customers:edit")
+            })
+            .await?;
         self.inbox
             .notify(
                 &Event {

@@ -63,18 +63,27 @@ async fn replay_and_invalid_plans_do_not_queue_extra_mail() -> sqlx::Result<()> 
 }
 
 pub async fn dispatch(pool: &MySqlPool, b: i64, event: u64, kind: &str) -> sqlx::Result<()> {
-    let mut tx = pool.begin().await?;
     let ids = sqlx::query_scalar::<_, i64>(
         "SELECT id FROM crm_automations WHERE business_id=? AND trigger_type=? AND is_active=TRUE",
     )
     .bind(b)
     .bind(kind)
-    .fetch_all(&mut *tx)
+    .fetch_all(pool)
     .await?;
-    for id in ids {
-        sqlx::query("INSERT INTO automation_runs(business_id,automation_id,event_id) VALUES(?,?,?) ON DUPLICATE KEY UPDATE id=id").bind(b).bind(id).bind(event).execute(&mut *tx).await?;
+    if ids.is_empty() {
+        return Ok(());
     }
-    tx.commit().await
+    sqlx::QueryBuilder::<sqlx::MySql>::new(
+        "INSERT INTO automation_runs(business_id,automation_id,event_id) ",
+    )
+    .push_values(ids, |mut row, id| {
+        row.push_bind(b).push_bind(id).push_bind(event);
+    })
+    .push(" ON DUPLICATE KEY UPDATE id=id")
+    .build()
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 enum Failure {

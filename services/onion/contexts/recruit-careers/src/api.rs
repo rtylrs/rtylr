@@ -1132,31 +1132,21 @@ async fn export_submissions(
     let status = query_string(&values, &["status"]);
     let mut body = String::new();
     body.push_str("id,career_id,candidate_name,email,phone,resume_url,status,created_at\n");
-    let mut offset: i32 = 0;
-    loop {
-        let page = service
-            .list_submissions_page(business_id, &status, 200, offset)
-            .await
-            .map_err(|_| internal("Failed to export submissions"))?;
-        for submission in &page {
-            body.push_str(&csv_row(&[
-                submission.id.to_string(),
-                submission.career_id.to_string(),
-                submission.candidate_name.clone(),
-                submission.email.clone(),
-                submission.phone.clone(),
-                submission.resume_url.clone(),
-                submission.status.clone(),
-                format_time_seconds(submission.created_at),
-            ]));
-        }
-        if page.len() < 200 {
-            break;
-        }
-        offset = match offset.checked_add(200) {
-            Some(value) => value,
-            None => break,
-        };
+    let submissions = service
+        .list_submissions_for_export(business_id, &status)
+        .await
+        .map_err(|_| internal("Failed to export submissions"))?;
+    for submission in submissions {
+        body.push_str(&csv_row(&[
+            submission.id.to_string(),
+            submission.career_id.to_string(),
+            submission.candidate_name,
+            submission.email,
+            submission.phone,
+            submission.resume_url,
+            submission.status,
+            format_time_seconds(submission.created_at),
+        ]));
     }
     Ok(json_response(
         StatusCode::OK,
