@@ -6,11 +6,12 @@ import type { CurrencyCountInput } from './closeSessionWorkflow';
 interface Props {
   counts: CurrencyCountInput[];
   pending: boolean;
+  message?: string;
   onCancel: () => void;
   onConfirm: () => void;
 }
 
-export default function CountReview({ counts, pending, onCancel, onConfirm }: Props) {
+export default function CountReview({ counts, pending, message, onCancel, onConfirm }: Props) {
   const { t } = useTranslation();
   const list = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
@@ -34,7 +35,7 @@ export default function CountReview({ counts, pending, onCancel, onConfirm }: Pr
     };
   }, [pending, onCancel]);
   return (
-    <ConfirmModal open title={t('closeSession.title')} pending={pending} onCancel={onCancel} onConfirm={onConfirm}>
+    <ConfirmModal open message={message} title={t('closeSession.title')} pending={pending} onCancel={onCancel} onConfirm={onConfirm}>
       <ul ref={list} tabIndex={-1} className="space-y-3 text-pos-text">
         {counts.map(({ currency, minorUnits, input }) => (
           <li key={currency} className="flex flex-wrap justify-between gap-2">

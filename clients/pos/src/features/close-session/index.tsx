@@ -1,3 +1,6 @@
+import { observeDrawerMovement } from './drawerMovement';
+import { canCloseWithoutDraft } from './closeDraft';
+import { useDraftCount } from './useDraftCount';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -45,7 +48,21 @@ const CloseSessionForm: React.FC = () => {
   const [lastBase, setLastBase] = useState<string>();
   const [readingRevision, setReadingRevision] = useState(revision);
   const [prepared, setPrepared] = useState<PreparedClose | null>(null);
+  const invalidate = useCallback(() => {
+    latest.current++;
+    setReading(false);
+    setSending(false);
+    setPrepared(null);
+    setReview(false);
+    setConfirmZero(false);
+    setConfirmUnsent(false);
+  }, []);
+  const { context, inputs, setInputs, reset, load, review: draftReview, error, actOnDraft } = useDraftCount(invalidate);
   const count = readingRevision === revision && prepared?.count.kind !== 'blocked' ? prepared?.count : null;
+  const offline = readingRevision === revision && prepared?.count.kind === 'blocked' &&
+    prepared.count.reason === 'offline' && context?.offline;
+  const available = !!count || offline;
+  const draft = available ? context?.draft : null;
   const sessionCash = count?.kind === 'cash' ? count.cash : null;
   const blind = count?.kind === 'blind';
   const [review, setReview] = useState(false);
@@ -59,6 +76,7 @@ const CloseSessionForm: React.FC = () => {
     const { cashRevision } = useRegisterSessionStore.getState();
     const origin = closeIdentity();
     setReading(true);
+    reset();
     setSending(hasSomethingToSend());
     const figures = await readCloseFigures(drain);
     if (!mountedRef.current || request !== latest.current || origin !== closeIdentity()) {
@@ -76,11 +94,15 @@ const CloseSessionForm: React.FC = () => {
       setConfirmUnsent(false);
     }
     if (figures.count.kind !== 'blocked') setLastBase(figures.count.baseCurrency.currency);
+    if (!load(figures.count)) {
+      invalidate();
+      return null;
+    }
     setPrepared(figures);
     setUnsent(figures.unsent);
     setSending(false);
     return figures;
-  }, []);
+  }, [load, reset, invalidate]);
   useEffect(() => {
     mountedRef.current = true;
     void readFigures();
@@ -90,21 +112,25 @@ const CloseSessionForm: React.FC = () => {
     };
   }, [readFigures]);
   const expectedCash = sessionCash?.expectedCash;
-  const drawerCurrency = count?.baseCurrency.currency;
+  const baseCurrency = count?.baseCurrency ?? (offline ? context?.currencies[0] : undefined);
+  const drawerCurrency = baseCurrency?.currency;
   const money = (amount: number): string => formatCurrency(amount, drawerCurrency);
-  const [inputs, setInputs] = useState<Record<string, string>>({});
   const base = drawerCurrency ?? lastBase;
-  const actualCash = base ? inputs[base] ?? '' : '';
+  const actualCash = base && (available || !context?.draft) ? inputs[base] ?? '' : '';
   const edit = (currency: string, value: string) => {
+    reset();
     setInputs((prev) => ({ ...prev, [currency]: value }));
     setReview(false);
     setConfirmUnsent(false);
     setConfirmZero(false);
   };
-  const countInputs = (count?.otherCurrencies ?? []).map(other => ({
+  const others = count?.otherCurrencies ?? (offline ? context?.currencies.slice(1) : []);
+  const countInputs = (others ?? []).map(other => ({
     ...other,
     input: inputs[other.currency] ?? '',
   }));
+  const lines = baseCurrency ? [{ ...baseCurrency, input: actualCash }, ...countInputs] : [];
+  const dirty = !!draft && JSON.stringify(lines) !== JSON.stringify(draft.counts);
   const closeDrawer = useCashDrawerStore((s) => s.closeDrawer);
   const activeSession = useRegisterSessionStore((s) => s.activeSession);
   const openedAt = activeSession?.openedAt ? new Date(activeSession.openedAt) : null;
@@ -127,15 +153,29 @@ const CloseSessionForm: React.FC = () => {
 
   useEffect(() => {
     if (revision === readingRevision) return;
-    setConfirmZero(false);
-    setConfirmUnsent(false);
-    setPrepared(null);
-    setReview(false);
-  }, [revision, readingRevision]);
+    reset();
+    invalidate();
+  }, [revision, readingRevision, reset, invalidate]);
+
+  useEffect(() => {
+    if (!activeSession?.scope) return;
+    return observeDrawerMovement(activeSession.id, () => {
+      if (reading || closingRef.current) return;
+      reset();
+      invalidate();
+    });
+  }, [activeSession, reset, invalidate, reading]);
+
+  useEffect(() => {
+    if (draftReview && !busy && unsentInOpenSession() > 0) {
+      reset();
+      void readFigures();
+    }
+  }, [draftReview, cashQueue, orderQueue, busy, reset, readFigures]);
 
   const variance = expectedCash == null ? null : Number(actualCash) - expectedCash;
 
-  const close = async (payload: ReturnType<typeof buildCloseSessionPayload>, snapshot: PreparedClose) => {
+  const close = async (send: (mounted: () => boolean) => ReturnType<typeof closeSessionWithFallback>) => {
     if (closingRef.current || !count ||
         revision !== useRegisterSessionStore.getState().cashRevision) return;
     const origin = closeIdentity();
@@ -143,17 +183,8 @@ const CloseSessionForm: React.FC = () => {
     useRegisterSessionStore.setState({ submittingOrigin: origin });
     setBusy(true);
     try {
-      const result = await closeSessionWithFallback({
-        payload,
-        verifyCount: async () => {
-          const final = await readCloseFigures(false);
-          return final.money === snapshot.money && final.movement === snapshot.movement &&
-            final.count.kind !== 'blocked' &&
-            countKey(final.count) === countKey(count);
-        },
-        isFormMounted: () =>
-          mountedRef.current && revision === useRegisterSessionStore.getState().cashRevision,
-      });
+      const result = await send(() =>
+        mountedRef.current && revision === useRegisterSessionStore.getState().cashRevision);
       if (!mountedRef.current || closeIdentity() !== origin) return;
       closeDrawer();
       setConfirmZero(false);
@@ -168,7 +199,8 @@ const CloseSessionForm: React.FC = () => {
       navigate('/day-summary');
     } catch (error) {
       if (!mountedRef.current || closeIdentity() !== origin) return;
-      if (error instanceof CloseIdentityError || error instanceof InvalidCurrentSessionError ||
+      reset();
+      if (draftReview || error instanceof CloseIdentityError || error instanceof InvalidCurrentSessionError ||
           error instanceof NoOpenRegisterSessionError || isCloseAccessError(error)) {
         setPrepared(null);
         setReview(false);
@@ -181,7 +213,7 @@ const CloseSessionForm: React.FC = () => {
       } else if (error instanceof NoOpenRegisterSessionError) {
         toast.error(t('closeSession.noOpenSession'));
       } else {
-        toast.error(blind ? t('closeSession.closeError') : errorText(error, t, 'closeSession.closeError'));
+        toast.error(blind || draftReview ? t('closeSession.closeError') : errorText(error, t, 'closeSession.closeError'));
       }
     } finally {
       // Released on failure too, so the cashier can retry from a still-open
@@ -204,9 +236,11 @@ const CloseSessionForm: React.FC = () => {
     };
     window.addEventListener('focus', recheck);
     window.addEventListener('online', recheck);
+    window.addEventListener('offline', recheck);
     return () => {
       window.removeEventListener('focus', recheck);
       window.removeEventListener('online', recheck);
+      window.removeEventListener('offline', recheck);
     };
   }, [checking, reading, readFigures]);
 
@@ -224,7 +258,19 @@ const CloseSessionForm: React.FC = () => {
 
   const verifying = useRef(false);
   const requestClose = async (confirmed?: 'unsent' | 'zero' | 'review') => {
-    if (verifying.current || closingRef.current || !count || !prepared || reading) return;
+    if (verifying.current || closingRef.current || !prepared || reading) return;
+    if (offline || draft) {
+      verifying.current = true;
+      setChecking(true);
+      try {
+        await actOnDraft(lines, prepared);
+      } finally {
+        verifying.current = false;
+        setChecking(false);
+      }
+      return;
+    }
+    if (!count) return;
     let payload: ReturnType<typeof buildCloseSessionPayload>;
     try {
       payload = buildCloseSessionPayload({
@@ -245,6 +291,7 @@ const CloseSessionForm: React.FC = () => {
       const fresh = await readFigures(!confirmed || unsent === 0);
       if (!mountedRef.current || !fresh || fresh.count.kind === 'blocked') return;
       if (fresh.movement !== prepared.movement || countKey(fresh.count) !== countKey(count) ||
+          !canCloseWithoutDraft(activeSession?.scope) ||
           (confirmed && fresh.money !== prepared.money)) {
         setReview(false);
         setConfirmZero(false);
@@ -260,7 +307,16 @@ const CloseSessionForm: React.FC = () => {
       } else if (!blind && payload.closingFloat === 0 && confirmed !== 'zero') {
         setConfirmZero(true);
       } else {
-        await close(payload, fresh);
+        await close(isFormMounted => closeSessionWithFallback({
+          payload,
+          isFormMounted,
+          verifyCount: async () => {
+            const final = await readCloseFigures(false);
+            return final.money === fresh.money && final.movement === fresh.movement &&
+              final.count.kind !== 'blocked' && countKey(final.count) === countKey(count) &&
+              canCloseWithoutDraft(activeSession?.scope);
+          },
+        }));
       }
     } finally {
       verifying.current = false;
@@ -268,6 +324,7 @@ const CloseSessionForm: React.FC = () => {
     }
   };
 
+  const reviewing = !!draftReview || review;
   const showCash = !reading && !busy && !checking && !!sessionCash;
 
   return (
@@ -276,7 +333,19 @@ const CloseSessionForm: React.FC = () => {
       subtitle={openedDate ? t('closeSession.openedOn', { date: openedDate }) : undefined}
     >
       <div className="p-5 max-w-xl space-y-5">
-        {(!blind || sending) && <div className="rounded-xl bg-pos-card border border-pos-border p-4 space-y-2">
+        {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
+        {(offline || draft) && (
+          <div className="rounded-xl bg-pos-card border border-pos-border p-4 text-sm text-pos-text space-y-2">
+            <p role="status">
+              {context?.changed ? t('closeSession.draftCurrenciesChanged') :
+                offline ? t(draft && !dirty ? 'closeSession.draftSaved' : 'closeSession.draftOffline') :
+                t('closeSession.draftRestored')}
+            </p>
+            {offline && <button type="button" disabled={reading || checking} className="min-h-11 underline"
+              onClick={() => void readFigures()}>{t('offlineQueue.retry')}</button>}
+          </div>
+        )}
+        {((!blind && !offline) || sending) && <div className="rounded-xl bg-pos-card border border-pos-border p-4 space-y-2">
           {sending ? (
             <p role="status" className="text-sm text-pos-text">
               {t('closeSession.sendingWaiting')}
@@ -286,9 +355,9 @@ const CloseSessionForm: React.FC = () => {
               <span className="text-pos-muted">{t('closeSession.expectedCash')}</span>
               <span className="text-pos-text font-semibold">{money(expectedCash)}</span>
             </div>
-          ) : !reading && !count && (
-            <div role="alert" className="flex items-center justify-between gap-3 text-pos-text">
-              {t('daySummary.loadError')}
+          ) : !reading && !available && (
+            <div role={error ? undefined : "alert"} className="flex items-center justify-between gap-3 text-pos-text">
+              {t('closeSession.verifyDrawer')}
               <button className="min-h-11 px-3" type="button" onClick={() => void readFigures()}>
                 {t('offlineQueue.retry')}
               </button>
@@ -342,16 +411,16 @@ const CloseSessionForm: React.FC = () => {
         {showCash && <FailedCashEntries entries={failedEntries} />}
         <div>
           <label htmlFor="count-base" className="text-xs text-pos-muted">
-            {blind ? t('closeSession.countedInCurrency', { currency: base }) : t('closeSession.actualCash')}
+            {blind || offline || draft ? t('closeSession.countedInCurrency', { currency: base }) : t('closeSession.actualCash')}
           </label>
           <input
             id="count-base"
             type="number"
             inputMode="decimal"
-            step={count ? 10 ** -count.baseCurrency.minorUnits : undefined}
+            step={baseCurrency ? 10 ** -baseCurrency.minorUnits : undefined}
             value={actualCash}
             onChange={(e) => base && edit(base, e.target.value)}
-            disabled={!count || busy || checking || review}
+            disabled={!available || busy || reading || checking || reviewing}
             className="w-full h-14 mt-1 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text text-xl outline-none focus:border-white/25 disabled:opacity-50"
           />
         </div>
@@ -377,7 +446,7 @@ const CloseSessionForm: React.FC = () => {
                     inputMode="decimal"
                     step={10 ** -other.minorUnits}
                     value={typed}
-                    disabled={busy || checking || review}
+                    disabled={busy || reading || checking || reviewing}
                     onChange={(e) =>
                       edit(other.currency, e.target.value)
                     }
@@ -411,10 +480,11 @@ const CloseSessionForm: React.FC = () => {
         )}
         <button
           onClick={() => void requestClose()}
-          disabled={busy || reading || checking || !count || review}
+          disabled={busy || reading || checking || !available || reviewing || (!!draft && !dirty && (offline || unsent > 0))}
           className="w-full h-14 rounded-xl bg-pos-text text-pos-bg font-bold disabled:opacity-50"
         >
-          {busy ? t('closeSession.closing') : t('closeSession.submit')}
+          {busy ? t('closeSession.closing') : dirty ? t('closeSession.draftReplace') :
+            offline ? t('closeSession.draftSave') : draft ? t('closeSession.draftReview') : t('closeSession.submit')}
         </button>
       </div>
       <ConfirmModal
@@ -429,6 +499,13 @@ const CloseSessionForm: React.FC = () => {
           void requestClose('unsent');
         }}
       />
+      {draftReview && draft && count && (
+        <CountReview counts={draftReview.counts} pending={busy || checking}
+          message={t('closeSession.draftConfirm')}
+          onCancel={reset}
+          onConfirm={() => void close(draftReview.confirm)}
+        />
+      )}
       {blind && review && (
         <CountReview
           counts={[{ ...count.baseCurrency, input: actualCash }, ...countInputs]}
