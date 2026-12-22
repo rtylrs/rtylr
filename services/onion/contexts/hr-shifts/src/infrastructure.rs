@@ -227,6 +227,13 @@ fn is_duplicate(error: &sqlx::Error) -> bool {
     error.to_string().contains("Duplicate entry")
 }
 
+/// The total when this page is the last one, so the count query can be skipped.
+fn total_from_page(rows: usize, limit: i32, offset: i32) -> Option<i64> {
+    let rows = rows as i64;
+    let is_last = rows < i64::from(limit) && (rows > 0 || offset == 0);
+    is_last.then(|| i64::from(offset) + rows)
+}
+
 #[async_trait]
 impl ShiftRepository for SqlxShiftRepository {
     async fn list_shifts(
@@ -238,28 +245,6 @@ impl ShiftRepository for SqlxShiftRepository {
         let date_filter = parse_optional_date(&params.date);
         let location_filter = optional_id(params.location_id);
         let kind_filter = optional_text(&params.kind);
-        let count = sqlx::query(
-            "SELECT COUNT(*) FROM hr_shifts WHERE business_id = ? \
-               AND (? IS NULL OR staff_id = ?) \
-               AND (? IS NULL OR date = ?) \
-               AND (? IS NULL OR location_id = ?) \
-               AND (? IS NULL OR (? = 'template' AND staff_id IS NULL) \
-                    OR (? = 'attendance' AND staff_id IS NOT NULL))",
-        )
-        .bind(business_id)
-        .bind(staff_filter)
-        .bind(staff_filter)
-        .bind(date_filter)
-        .bind(date_filter)
-        .bind(location_filter)
-        .bind(location_filter)
-        .bind(kind_filter)
-        .bind(kind_filter)
-        .bind(kind_filter)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(other)?;
-        let total = count.try_get::<i64, _>(0).map_err(other)?;
         let query = format!(
             "SELECT {SHIFT_COLUMNS} FROM hr_shifts WHERE business_id = ? \
                AND (? IS NULL OR staff_id = ?) \
@@ -289,6 +274,31 @@ impl ShiftRepository for SqlxShiftRepository {
         for row in rows {
             items.push(shift_from_row(&row)?);
         }
+        if let Some(total) = total_from_page(items.len(), params.limit, params.offset) {
+            return Ok((items, total));
+        }
+        let count = sqlx::query(
+            "SELECT COUNT(*) FROM hr_shifts WHERE business_id = ? \
+               AND (? IS NULL OR staff_id = ?) \
+               AND (? IS NULL OR date = ?) \
+               AND (? IS NULL OR location_id = ?) \
+               AND (? IS NULL OR (? = 'template' AND staff_id IS NULL) \
+                    OR (? = 'attendance' AND staff_id IS NOT NULL))",
+        )
+        .bind(business_id)
+        .bind(staff_filter)
+        .bind(staff_filter)
+        .bind(date_filter)
+        .bind(date_filter)
+        .bind(location_filter)
+        .bind(location_filter)
+        .bind(kind_filter)
+        .bind(kind_filter)
+        .bind(kind_filter)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(other)?;
+        let total = count.try_get::<i64, _>(0).map_err(other)?;
         Ok((items, total))
     }
 
@@ -651,26 +661,6 @@ impl ShiftRepository for SqlxShiftRepository {
         let day_filter = params.day_of_week.map(i64::from);
         let date_from = parse_optional_date(&params.date_from);
         let date_to = parse_optional_date(&params.date_to);
-        let count = sqlx::query(
-            "SELECT COUNT(*) FROM hr_staff_availability WHERE business_id = ? \
-               AND (? IS NULL OR staff_id = ?) \
-               AND (? IS NULL OR day_of_week = ?) \
-               AND (? IS NULL OR specific_date IS NULL OR specific_date >= ?) \
-               AND (? IS NULL OR specific_date IS NULL OR specific_date <= ?)",
-        )
-        .bind(business_id)
-        .bind(staff_filter)
-        .bind(staff_filter)
-        .bind(day_filter)
-        .bind(day_filter)
-        .bind(date_from)
-        .bind(date_from)
-        .bind(date_to)
-        .bind(date_to)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(other)?;
-        let total = count.try_get::<i64, _>(0).map_err(other)?;
         let query = format!(
             "SELECT {AVAILABILITY_COLUMNS} FROM hr_staff_availability WHERE business_id = ? \
                AND (? IS NULL OR staff_id = ?) \
@@ -699,6 +689,29 @@ impl ShiftRepository for SqlxShiftRepository {
         for row in rows {
             items.push(availability_from_row(&row)?);
         }
+        if let Some(total) = total_from_page(items.len(), params.limit, params.offset) {
+            return Ok((items, total));
+        }
+        let count = sqlx::query(
+            "SELECT COUNT(*) FROM hr_staff_availability WHERE business_id = ? \
+               AND (? IS NULL OR staff_id = ?) \
+               AND (? IS NULL OR day_of_week = ?) \
+               AND (? IS NULL OR specific_date IS NULL OR specific_date >= ?) \
+               AND (? IS NULL OR specific_date IS NULL OR specific_date <= ?)",
+        )
+        .bind(business_id)
+        .bind(staff_filter)
+        .bind(staff_filter)
+        .bind(day_filter)
+        .bind(day_filter)
+        .bind(date_from)
+        .bind(date_from)
+        .bind(date_to)
+        .bind(date_to)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(other)?;
+        let total = count.try_get::<i64, _>(0).map_err(other)?;
         Ok((items, total))
     }
 

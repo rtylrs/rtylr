@@ -1,4 +1,4 @@
-CREATE TABLE finance_invoices(id BIGINT,business_id BIGINT,customer_id BIGINT,invoice_number TEXT,issue_date DATE,created_at TIMESTAMP,currency CHAR(3),status VARCHAR(30),source_type TEXT,source_id BIGINT,total DECIMAL(15,2),amount_due DECIMAL(15,2));
+CREATE TABLE finance_invoices(id BIGINT PRIMARY KEY,business_id BIGINT,customer_id BIGINT,invoice_number TEXT,issue_date DATE,created_at TIMESTAMP,currency CHAR(3),status VARCHAR(30),source_type TEXT,source_id BIGINT,total DECIMAL(15,2),amount_due DECIMAL(15,2));
 CREATE TABLE finance_payments(id BIGINT,business_id BIGINT,invoice_id BIGINT,reference TEXT,method TEXT,payment_date DATE,amount DECIMAL(15,2),created_at TIMESTAMP);
 CREATE TABLE pos_orders(id BIGINT,business_id BIGINT,order_number TEXT);
 CREATE TABLE pos_cash_movements(id BIGINT,business_id BIGINT,occurred_at DATETIME,type TEXT,payment_method TEXT);

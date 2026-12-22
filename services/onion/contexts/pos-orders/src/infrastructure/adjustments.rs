@@ -6,7 +6,7 @@ use crate::{
         resume::Failure,
     },
 };
-use sqlx::{MySqlConnection, Row};
+use sqlx::{MySql, MySqlConnection, QueryBuilder, Row};
 
 async fn totals(conn: &mut MySqlConnection, id: i64) -> sqlx::Result<(String, String)> {
     sqlx::query_as("SELECT CAST(COALESCE(SUM(unit_price*quantity-COALESCE(discount_amount,0)),0) AS CHAR),
@@ -15,7 +15,7 @@ async fn totals(conn: &mut MySqlConnection, id: i64) -> sqlx::Result<(String, St
         .bind(id).fetch_one(conn).await
 }
 
-async fn split(
+pub(super) async fn split(
     conn: &mut MySqlConnection,
     business: i64,
     id: i64,
@@ -35,17 +35,21 @@ async fn split(
         if child <= 0 {
             return Err(Failure::Internal);
         }
-        for item in group {
-            let moved =
-                sqlx::query("UPDATE pos_order_items SET order_id=? WHERE id=? AND order_id=?")
-                    .bind(child)
-                    .bind(item)
-                    .bind(id)
-                    .execute(&mut *conn)
-                    .await?;
-            if moved.rows_affected() != 1 {
-                return Err(Failure::Internal);
+        let mut moved = 0;
+        for items in group.chunks(resume::BATCH) {
+            let mut update = QueryBuilder::<MySql>::new("UPDATE pos_order_items SET order_id=");
+            update.push_bind(child);
+            update.push(" WHERE order_id=").push_bind(id);
+            update.push(" AND id IN (");
+            let mut ids = update.separated(",");
+            for item in items {
+                ids.push_bind(*item);
             }
+            update.push(")");
+            moved += update.build().execute(&mut *conn).await?.rows_affected();
+        }
+        if moved != group.len() as u64 {
+            return Err(Failure::Internal);
         }
         let (subtotal, tax) = totals(conn, child).await?;
         sqlx::query("UPDATE pos_orders SET subtotal=?,tax_amount=?,total=GREATEST(?+?-discount_amount,0) WHERE id=? AND business_id=?")

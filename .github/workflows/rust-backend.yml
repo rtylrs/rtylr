@@ -78,6 +78,8 @@ jobs:
         run: cargo test --locked -p onion-pos-users --lib
       - name: POS audit boundaries
         run: cargo test --locked -p onion-pos-audit --lib
+      - name: Check who can read customer details
+        run: cargo test --locked -p onion-support-tickets -p onion-booking-appointments -p onion-store-orders --lib only_business_admins
       - name: POS statement reconciliation
         run: cargo test --locked -p onion-pos-store-credit --lib
       - name: Register entry validation and attribution
@@ -105,8 +107,13 @@ jobs:
           MYSQL_PWD=fixture mysql -h127.0.0.1 -P33306 -uroot -e 'CREATE DATABASE readregression'
           env -i PATH="$PATH" DATABASE_URL="$ONION_TEST_DATABASE_URL" bash scripts/migrate.sh
           cargo test --locked -p onion-hr-core -p onion-hr-attendance -p onion-hr-leave -p onion-hr-shifts -p onion-flow-notifications --lib -- --include-ignored
+          cargo test --locked -p onion-hr-overtime -p onion-hr-time-off -p onion-hr-time --lib _tests -- --ignored --test-threads=1
           cargo test --locked -p onion-notifications --lib infrastructure::page::tests -- --ignored
+          cargo test --locked -p onion-identity --lib infrastructure::name_tests -- --ignored
+          cargo test --locked -p onion-hr-dashboard -p onion-hr-payroll --lib _tests -- --ignored --test-threads=1
           cargo test --locked -p onion-platform --lib subscription::tests::reads_trial_deadlines_and_enforces_them_per_business -- --ignored --exact
+          cargo test --locked -p onion-pos-access -p onion-pos-gift-cards -p onion-pos-receipts --lib -- --ignored
+          cargo test --locked -p onion-platform --lib customers::tests -- --ignored
           cargo test --locked -p onion-platform --lib database::tests -- --ignored
       - name: Activity and webhook lists on migrated MySQL
         env:
@@ -119,24 +126,41 @@ jobs:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
         run: |
           cargo test --locked -p onion-erp-stock-transfers -p onion-erp-stock-takes -p onion-erp-suppliers --lib api::list_tests -- --ignored
-          cargo test --locked -p onion-erp-stock-transfers --test paid_stock --test recipe_stock -- --ignored
+          cargo test --locked -p onion-organization-console --test resources -- --ignored
+          cargo test --locked -p onion-identity --lib access_tests -- --ignored
+          cargo test --locked -p onion-erp-stock-transfers --test paid_stock --test recipe_stock --test batched_reads --test movements -- --ignored
+          cargo test --locked -p onion-erp-stock-takes --test counts -- --ignored
           cargo test --locked -p onion-pos-sessions --lib -- --include-ignored
-          cargo test --locked -p onion-pos-orders --lib register_quotes -- --ignored
+          cargo test --locked -p onion-pos-orders --lib register_ -- --ignored
+          cargo test --locked -p onion-pos-orders --lib -- --ignored register_quotes batch_tests
+          cargo test --locked -p onion-erp-variants --test list -- --ignored
           cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::movement_reads register::api::safe_tests register::api::legacy_tests
+          cargo test --locked -p onion-booking-appointments -p onion-booking-dashboard --lib _tests -- --ignored --test-threads=1
+          cargo test --locked -p onion-store-orders -p onion-store-checkout -p onion-store-products --test lines -- --ignored
+          cargo test --locked -p onion-store-orders --test stock -- --ignored
           cargo test --locked -p onion-api --bin onion-api -- --ignored pos_sessions::tests safe_locations::tests
           cargo test --locked -p onion-api --bin onion-api auth:: -- --include-ignored
+      - name: Notification recipients on migrated MySQL
+        env:
+          ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
+        run: |
+          cargo test --locked -p onion-api --bin onion-api notification_recipients:: -- --include-ignored
       - name: POS settlement delivery and replay
         run: |
           cargo test --locked -p onion-pos-orders --lib delivery::tests -- --ignored
+          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-hr-onboarding -p onion-hr-performance --lib _tests -- --ignored --test-threads=1
           cargo test --locked -p onion-pos-users --lib pin_lifecycle -- --ignored
+          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-recruit-careers -p onion-recruit-voxhire --lib _tests -- --ignored --test-threads=1
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE tills'
           cargo test --locked -p onion-pos-cash-movements --lib register::tests -- --ignored
+          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-hub-menu --lib write_tests -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE eventbus; CREATE DATABASE webhooks'
           cargo test --locked -p onion-platform --lib eventbus::tests -- --include-ignored
           cargo test --locked -p onion-webhooks --lib -- --include-ignored
           cargo test --locked -p onion-caret --lib
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE pickers; CREATE DATABASE stocktest'
-          cargo test --locked -p onion-pos-register --lib -- --ignored
+          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-pos-register --lib -- --ignored
+          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-pos-reasons --lib -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE notifications; CREATE DATABASE mailqueue'
           cargo test --locked -p onion-notifications --lib infrastructure::tests -- --ignored
           cargo test --locked -p onion-platform --lib email::queue::tests -- --ignored
@@ -173,6 +197,7 @@ jobs:
             docker exec -i settlement-mysql mysql -uroot -pfixture accounts < "internal/modules/finance/sql/schema/finance/$schema.sql"
           done
           cargo test --locked -p onion-finance-accounts --lib -- --include-ignored
+          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-finance-accounts -p onion-finance-quotes --test posting --test payment -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE reports'
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE flowreports'
           docker exec -i settlement-mysql mysql -uroot -pfixture reports < internal/modules/finance/sql/schema/finance/schema.sql
@@ -201,6 +226,11 @@ jobs:
           docker exec -i settlement-mysql mysql -uroot -pfixture invoices < internal/modules/hr/sql/schema/hr_time/schema.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture invoices < internal/platform/emailqueue/sql/schema/shared/email_jobs.sql
           cargo test --locked -p onion-finance-invoices --lib -- --include-ignored
+          docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE quotes'
+          for schema in finance/sql/schema/finance/schema finance/internal/invoicenumber/sql/migration_20261004_invoice_sequences finance/internal/outbox/sql/migration_20261004_outbox crm/sql/schema/crm/schema; do
+            docker exec -i settlement-mysql mysql -uroot -pfixture quotes < "internal/modules/$schema.sql"
+          done
+          cargo test --locked -p onion-finance-bills -p onion-finance-quotes --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE statements'
           cargo test --locked -p onion-pos-store-credit --lib -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE subscriptions'
@@ -208,6 +238,7 @@ jobs:
             docker exec -i settlement-mysql mysql -uroot -pfixture subscriptions < "internal/modules/organization/sql/schema/shared/$schema.sql"
           done
           cargo test --locked -p onion-organization-subscriptions --lib -- --ignored
+          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-support-tickets --lib -- --ignored
 
       - name: Hub team access on migrated MySQL
         env:

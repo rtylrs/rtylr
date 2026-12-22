@@ -3,6 +3,7 @@ use chrono::NaiveDateTime;
 use sqlx::mysql::MySqlPool;
 
 use crate::application::DashboardRepository;
+use crate::domain::DashboardTotals;
 
 #[derive(Clone)]
 pub struct SqlxBookingDashboardRepository {
@@ -64,89 +65,44 @@ fn parse_money_cents(raw: &str) -> i64 {
 
 #[async_trait]
 impl DashboardRepository for SqlxBookingDashboardRepository {
-    async fn count_appointments_today(
+    async fn totals(
         &self,
         business_id: i64,
-        start: NaiveDateTime,
-        end: NaiveDateTime,
-    ) -> Result<i64, String> {
-        let count = sqlx::query_scalar::<_, i64>(
-            "SELECT CAST(COUNT(*) AS SIGNED) AS cnt \
-             FROM booking_appointments \
-             WHERE business_id = ? AND start_time >= ? AND start_time < ?",
-        )
-        .bind(business_id)
-        .bind(start)
-        .bind(end)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(|error| error.to_string())?;
-        Ok(count)
-    }
-
-    async fn count_upcoming_appointments(
-        &self,
-        business_id: i64,
-        start: NaiveDateTime,
-    ) -> Result<i64, String> {
-        let count = sqlx::query_scalar::<_, i64>(
-            "SELECT CAST(COUNT(*) AS SIGNED) AS cnt \
-             FROM booking_appointments \
-             WHERE business_id = ? AND start_time >= ? AND status IN ('pending', 'confirmed')",
-        )
-        .bind(business_id)
-        .bind(start)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(|error| error.to_string())?;
-        Ok(count)
-    }
-
-    async fn count_month_totals(
-        &self,
-        business_id: i64,
-        start: NaiveDateTime,
-    ) -> Result<(i64, i64), String> {
-        let total = sqlx::query_scalar::<_, i64>(
-            "SELECT CAST(COUNT(*) AS SIGNED) AS cnt \
-             FROM booking_appointments WHERE business_id = ? AND start_time >= ?",
-        )
-        .bind(business_id)
-        .bind(start)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(|error| error.to_string())?;
-        let cancelled = sqlx::query_scalar::<_, i64>(
-            "SELECT CAST(COUNT(*) AS SIGNED) AS cnt \
-             FROM booking_appointments \
-             WHERE business_id = ? AND start_time >= ? AND status = 'cancelled'",
-        )
-        .bind(business_id)
-        .bind(start)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(|error| error.to_string())?;
-        Ok((total, cancelled))
-    }
-
-    async fn sum_month_revenue(
-        &self,
-        business_id: i64,
-        start: NaiveDateTime,
-    ) -> Result<f64, String> {
-        let raw = sqlx::query_scalar::<_, Option<String>>(
-            "SELECT CAST(COALESCE(SUM(bs.price), 0) AS CHAR) AS revenue \
-             FROM booking_appointments ba \
-             JOIN booking_services bs ON ba.service_id = bs.id \
-             WHERE ba.business_id = ? AND ba.start_time >= ? \
-               AND ba.status IN ('completed', 'confirmed')",
-        )
-        .bind(business_id)
-        .bind(start)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(|error| error.to_string())?;
-        let cents = parse_money_cents(raw.as_deref().unwrap_or("0"));
-        Ok(cents as f64 / 100.0)
+        start_of_month: NaiveDateTime,
+        start_of_day: NaiveDateTime,
+        end_of_day: NaiveDateTime,
+    ) -> Result<DashboardTotals, String> {
+        // Today and everything after it fall inside "since the start of the month".
+        let (today, upcoming, month, month_cancelled, revenue) =
+            sqlx::query_as::<_, (i64, i64, i64, i64, String)>(
+                "SELECT CAST(COUNT(CASE WHEN ba.start_time >= ? AND ba.start_time < ? THEN 1 END) AS SIGNED), \
+                        CAST(COUNT(CASE WHEN ba.start_time >= ? \
+                              AND ba.status IN ('pending', 'confirmed') THEN 1 END) AS SIGNED), \
+                        CAST(COUNT(*) AS SIGNED), \
+                        CAST(COUNT(CASE WHEN ba.status = 'cancelled' THEN 1 END) AS SIGNED), \
+                        CAST(COALESCE(SUM(bs.price), 0) AS CHAR) \
+                 FROM booking_appointments ba \
+                 LEFT JOIN booking_services bs ON bs.id = ba.service_id \
+                       AND ba.status IN ('completed', 'confirmed') \
+                 WHERE ba.business_id = ? AND ba.start_time >= ?",
+            )
+            .bind(start_of_day)
+            .bind(end_of_day)
+            .bind(end_of_day)
+            .bind(business_id)
+            .bind(start_of_month)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(|error| error.to_string())?;
+        Ok(DashboardTotals {
+            today,
+            upcoming,
+            month,
+            month_cancelled,
+            month_revenue: parse_money_cents(&revenue) as f64 / 100.0,
+        })
     }
 }
+
+#[cfg(test)]
+mod totals_tests;

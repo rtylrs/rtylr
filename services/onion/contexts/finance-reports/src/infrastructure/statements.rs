@@ -15,19 +15,24 @@ impl Store {
         let Some(code) = self.currency(b).await? else {
             return Ok(result);
         };
-        let (cash,receivable,payable,net)=sqlx::query_as::<_,(f64,f64,f64,f64)>("SELECT
+        let totals = async {
+            sqlx::query_as::<_,(f64,f64,f64,f64)>("SELECT
         (SELECT CAST(COALESCE(SUM(balance),0) AS DOUBLE) FROM finance_bank_accounts WHERE business_id=? AND COALESCE(NULLIF(currency,''),'USD')=?),
         (SELECT CAST(COALESCE(SUM(amount_due),0) AS DOUBLE) FROM finance_invoices WHERE business_id=? AND COALESCE(NULLIF(currency,''),'USD')=? AND status NOT IN ('paid','cancelled','void')),
         (SELECT CAST(COALESCE(SUM(amount),0) AS DOUBLE) FROM finance_bills WHERE business_id=? AND COALESCE(NULLIF(currency,''),'USD')=? AND status IN ('pending','overdue')),
         (SELECT CAST(COALESCE(SUM(l.credit-l.debit),0) AS DOUBLE) FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id=l.entry_id JOIN finance_accounts a ON a.id=l.account_id AND a.business_id=e.business_id WHERE e.business_id=? AND e.status='posted' AND e.date<=? AND a.type IN ('revenue','expense') AND COALESCE(NULLIF(a.currency,''),'USD')=? AND a.is_active)")
-        .bind(b).bind(&code).bind(b).bind(&code).bind(b).bind(&code).bind(b).bind(date).bind(&code).fetch_one(&self.0).await?;
+        .bind(b).bind(&code).bind(b).bind(&code).bind(b).bind(&code).bind(b).bind(date).bind(&code).fetch_one(&self.0).await
+        };
+        let lines = async {
+            sqlx::query_as::<_,(i64,String,String,String,f64)>("SELECT a.id,COALESCE(a.code,''),a.name,a.type,CAST(COALESCE(a.balance,0)+IF(a.type='asset',1,-1)*(COALESCE(p.debit,0)-COALESCE(p.credit,0)) AS DOUBLE)
+        FROM finance_accounts a LEFT JOIN (SELECT l.account_id,SUM(l.debit) debit,SUM(l.credit) credit FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id=l.entry_id WHERE e.business_id=? AND e.status='posted' AND e.date<=? GROUP BY l.account_id) p ON p.account_id=a.id WHERE a.business_id=? AND a.type IN ('asset','liability','equity') AND COALESCE(NULLIF(a.currency,''),'USD')=? AND a.is_active ORDER BY a.type,a.code,a.name,a.id").bind(b).bind(date).bind(b).bind(&code).fetch_all(&self.0).await
+        };
+        let ((cash, receivable, payable, net), rows) = tokio::try_join!(totals, lines)?;
         result.cash_balance = cash;
         result.accounts_receivable = receivable;
         result.accounts_payable = payable;
         result.net_income = net;
         result.total_equity = net;
-        let rows=sqlx::query_as::<_,(i64,String,String,String,f64)>("SELECT a.id,COALESCE(a.code,''),a.name,a.type,CAST(COALESCE(a.balance,0)+IF(a.type='asset',1,-1)*(COALESCE(p.debit,0)-COALESCE(p.credit,0)) AS DOUBLE)
-        FROM finance_accounts a LEFT JOIN (SELECT l.account_id,SUM(l.debit) debit,SUM(l.credit) credit FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id=l.entry_id WHERE e.business_id=? AND e.status='posted' AND e.date<=? GROUP BY l.account_id) p ON p.account_id=a.id WHERE a.business_id=? AND a.type IN ('asset','liability','equity') AND COALESCE(NULLIF(a.currency,''),'USD')=? AND a.is_active ORDER BY a.type,a.code,a.name").bind(b).bind(date).bind(b).bind(code).fetch_all(&self.0).await?;
         for (account_id, code, name, kind, amount) in rows {
             if amount == 0. {
                 continue;

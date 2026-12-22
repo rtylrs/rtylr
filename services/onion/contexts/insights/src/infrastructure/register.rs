@@ -16,9 +16,12 @@ impl Store {
         w: Window,
         p: Ranking,
     ) -> sqlx::Result<GetDrawerDifferencesReportResponse> {
-        let open=sqlx::query_scalar("SELECT COUNT(*) FROM pos_sessions WHERE business_id=? AND (status='open' OR closed_at IS NULL) AND opened_at>=? AND opened_at<? AND (? IS NULL OR location_id=?)").bind(b).bind(w.start).bind(w.end).bind(w.location).bind(w.location).fetch_one(&self.0).await?;
+        let open = async {
+            sqlx::query_scalar("SELECT COUNT(*) FROM pos_sessions WHERE business_id=? AND (status='open' OR closed_at IS NULL) AND opened_at>=? AND opened_at<? AND (? IS NULL OR location_id=?)").bind(b).bind(w.start).bind(w.end).bind(w.location).bind(w.location).fetch_one(&self.0).await
+        };
         // A close-count row suppresses the legacy session total even when it was left uncounted.
-        let rows=sqlx::query("SELECT s.id,pu.id,pu.user_id,COALESCE(pu.name,''),u.id,COALESCE(NULLIF(TRIM(u.full_name),''),TRIM(u.email),''),
+        let rows = async {
+            sqlx::query("SELECT s.id,pu.id,pu.user_id,COALESCE(pu.name,''),u.id,COALESCE(NULLIF(TRIM(u.full_name),''),TRIM(u.email),''),
             UPPER(COALESCE(NULLIF(TRIM(cc.currency),''),NULLIF(TRIM(l.currency),''),?)),cc.session_id,
             CAST(CAST(CASE WHEN cc.session_id IS NULL THEN COALESCE(s.cash_difference,s.closing_cash-s.expected_cash)
                 WHEN cc.counted IS NOT NULL THEN COALESCE(cc.difference,cc.counted-cc.expected) END AS DECIMAL(19,3)) AS CHAR)
@@ -29,7 +32,9 @@ impl Store {
             LEFT JOIN users u ON u.id=IF(pu.id IS NULL,s.staff_id,pu.user_id) AND
                 (b.owner_id=u.id OR u.business_id=b.id OR EXISTS(SELECT 1 FROM authorization_business_members m WHERE m.business_id=b.id AND m.user_id=u.id))
             WHERE s.business_id=? AND s.status='closed' AND s.closed_at>=? AND s.closed_at<? AND (? IS NULL OR s.location_id=?)
-            ORDER BY cc.session_id IS NULL,s.id,7").bind(&w.base).bind(b).bind(w.start).bind(w.end).bind(w.location).bind(w.location).fetch_all(&self.0).await?;
+            ORDER BY cc.session_id IS NULL,s.id,7").bind(&w.base).bind(b).bind(w.start).bind(w.end).bind(w.location).bind(w.location).fetch_all(&self.0).await
+        };
+        let (open, rows) = tokio::try_join!(open, rows)?;
         let mut result = crate::domain::register::Drawers::default();
         for r in rows {
             let pos = r.try_get::<Option<i64>, _>(1)?;
@@ -71,9 +76,18 @@ impl Store {
     ) -> sqlx::Result<ListRegisterLocationsResponse> {
         let count = sqlx::query_scalar("SELECT COUNT(*) FROM pos_locations WHERE business_id=?")
             .bind(b)
-            .fetch_one(&self.0)
-            .await?;
-        let locations=sqlx::query_as::<_,(i64,String,i64,String)>("SELECT id,name,CAST(COALESCE(is_active,1) AS SIGNED),COALESCE(currency,'') FROM pos_locations WHERE business_id=? ORDER BY name,id LIMIT ? OFFSET ?").bind(b).bind(p.limit).bind(p.offset()).fetch_all(&self.0).await?.into_iter().map(|(id,name,active,currency)|RegisterLocation{id,name,is_active:active!=0,currency}).collect();
+            .fetch_one(&self.0);
+        let locations=sqlx::query_as::<_,(i64,String,i64,String)>("SELECT id,name,CAST(COALESCE(is_active,1) AS SIGNED),COALESCE(currency,'') FROM pos_locations WHERE business_id=? ORDER BY name,id LIMIT ? OFFSET ?").bind(b).bind(p.limit).bind(p.offset()).fetch_all(&self.0);
+        let (count, locations) = tokio::try_join!(count, locations)?;
+        let locations = locations
+            .into_iter()
+            .map(|(id, name, active, currency)| RegisterLocation {
+                id,
+                name,
+                is_active: active != 0,
+                currency,
+            })
+            .collect();
         Ok(ListRegisterLocationsResponse {
             locations,
             pagination: Some(Box::new(p.pagination(count))),
@@ -112,7 +126,7 @@ impl Store {
             CAST(CAST(COALESCE(SUM(m.base_amount),0) AS DECIMAL(19,3)) AS CHAR)
             FROM pos_cash_movements m LEFT JOIN pos_locations l ON l.business_id=m.business_id AND l.id=m.branch_id {join}
             WHERE m.business_id=? AND (? IS NULL OR m.branch_id=?)
-            AND COALESCE(m.occurred_at,m.created_at)>=? AND COALESCE(m.occurred_at,m.created_at)<?
+            AND ((m.occurred_at>=? AND m.occurred_at<?) OR (m.occurred_at IS NULL AND m.created_at>=? AND m.created_at<?))
             AND (m.to_place='outside' OR (m.to_place='' AND m.type='cash_out'))
             AND m.type NOT IN ('drop','cash_in','swap_out','swap_in','customer_payment','customer_deposit','adjustment')
             AND m.review_status NOT IN ('voided','rejected') GROUP BY k,label,curr,bc");
@@ -120,6 +134,8 @@ impl Store {
             .bind(b)
             .bind(w.location)
             .bind(w.location)
+            .bind(w.start)
+            .bind(w.end)
             .bind(w.start)
             .bind(w.end)
             .fetch_all(&self.0)

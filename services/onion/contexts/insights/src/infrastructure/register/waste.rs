@@ -1,7 +1,7 @@
 use super::{Store, Window};
 use crate::domain::register::waste::{combine, Event, Valued};
 use chrono::NaiveDateTime;
-use onion_erp_stock_transfers::infrastructure::pos::lookup_location;
+use onion_erp_stock_transfers::infrastructure::pos::lookup_locations;
 use sqlx::QueryBuilder;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -40,20 +40,18 @@ impl Store {
             };
             displays.insert(id, display.unwrap_or_else(|| (format!("stock:{id}"), name)));
         }
-        let mut preferred = BTreeMap::new();
         let mut legacy = vec![];
         let movements=sqlx::query_as::<_,(i64,i64,i64,i64,NaiveDateTime)>("SELECT id,branch_id,product_id,CAST(TRUNCATE(ABS(quantity)*1000,0) AS SIGNED),CAST(created_at AS DATETIME(6)) FROM pos_stock_movements WHERE business_id=? AND type='waste' AND created_at>=? AND created_at<? AND (? IS NULL OR branch_id=?) ORDER BY id")
             .bind(b).bind(w.start).bind(w.end).bind(w.location).bind(w.location).fetch_all(&mut *tx).await?;
-        for branch in movements
+        let used = movements
             .iter()
             .map(|m| m.1)
             .chain(w.location)
+            .filter(|branch| names.contains_key(branch))
             .collect::<BTreeSet<_>>()
-        {
-            if names.contains_key(&branch) {
-                preferred.insert(branch, lookup_location(&mut tx, b, branch).await?);
-            }
-        }
+            .into_iter()
+            .collect::<Vec<_>>();
+        let preferred = lookup_locations(&mut tx, b, &used).await?;
         for (id, branch, product, quantity, time) in movements {
             let alternate = direct.get(&branch).copied().unwrap_or_default();
             let location = preferred

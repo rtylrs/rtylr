@@ -14,7 +14,5 @@ onion-identity = { path = "../identity" }
 onion-finance-quotes = { path = "../finance-quotes" }
 chrono.workspace = true
 sqlx.workspace = true
-voxie-contracts = { path = "../../crates/voxie" }
-
-[dev-dependencies]
 tokio.workspace = true
+voxie-contracts = { path = "../../crates/voxie" }

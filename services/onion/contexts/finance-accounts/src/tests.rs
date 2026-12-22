@@ -166,3 +166,37 @@ async fn concurrent_postings_preserve_precision_and_tenant_boundaries() -> sqlx:
     assert!(s.chart(1).await?.iter().any(|n| n.id == id));
     Ok(())
 }
+#[tokio::test]
+#[ignore = "isolated Finance schema"]
+async fn drafts_keep_every_line_in_order() -> sqlx::Result<()> {
+    use crate::domain::Posting;
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/accounts").await?);
+    sqlx::query("INSERT INTO finance_accounts(id,owner_id,business_id,name,type) VALUES(9001,90,90,'Cash','asset'),(9002,90,90,'Sales','revenue'),(9003,91,91,'Other','asset')").execute(&s.0).await?;
+    let line = |account, debit, credit| Posting {
+        account,
+        debit,
+        credit,
+    };
+    let lines = [line(9002, 0, 1050), line(9001, 1000, 0), line(9001, 50, 0)];
+    let id = s.draft(90, 90, "2026-01-02", "Sale", &lines).await?;
+    let entry = s.entries(90, Some(id), 1, 0).await?.remove(0);
+    assert_eq!(
+        entry
+            .lines
+            .iter()
+            .map(|l| (l.account_id, l.debit, l.credit))
+            .collect::<Vec<_>>(),
+        [(9002, 0., 10.5), (9001, 10., 0.), (9001, 0.5, 0.)]
+    );
+    assert!(s
+        .draft(
+            90,
+            90,
+            "2026-01-02",
+            "Sale",
+            &[line(9001, 1, 0), line(9003, 0, 1)]
+        )
+        .await
+        .is_err());
+    Ok(())
+}

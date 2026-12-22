@@ -19,10 +19,10 @@ CREATE TABLE erp_recipes(id BIGINT,business_id BIGINT,product_id BIGINT,version 
 INSERT INTO erp_recipes VALUES(7,1,9,1);
 CREATE TABLE erp_recipe_lines(business_id BIGINT,recipe_id BIGINT,ingredient_product_id BIGINT,quantity DECIMAL(14,3),position INT);
 INSERT INTO erp_recipe_lines VALUES(1,7,10,1.5,1);
-CREATE TABLE erp_products(id BIGINT,business_id BIGINT,track_inventory BOOLEAN,stock_quantity DECIMAL(14,3),cost_price DECIMAL(14,3));
+CREATE TABLE erp_products(id BIGINT PRIMARY KEY,business_id BIGINT,track_inventory BOOLEAN,stock_quantity DECIMAL(14,3),cost_price DECIMAL(14,3));
 INSERT INTO erp_products VALUES(10,1,TRUE,10,2);
-CREATE TABLE stock_levels(owner_id BIGINT,business_id BIGINT,location_id BIGINT,product_id BIGINT,on_hand DECIMAL(14,3),PRIMARY KEY(owner_id,business_id,location_id,product_id));
-INSERT INTO stock_levels VALUES(1,1,5,10,10);
+CREATE TABLE stock_levels(owner_id BIGINT,business_id BIGINT,location_id BIGINT,product_id BIGINT,on_hand DECIMAL(14,3),id BIGINT PRIMARY KEY AUTO_INCREMENT,UNIQUE KEY uq_level(owner_id,location_id,product_id));
+INSERT INTO stock_levels(owner_id,business_id,location_id,product_id,on_hand) VALUES(1,1,5,10,10);
 CREATE TABLE stock_pos_sales(business_id BIGINT,order_id BIGINT,PRIMARY KEY(business_id,order_id));
 CREATE TABLE stock_ledger(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,business_id BIGINT,location_id BIGINT,product_id BIGINT,entry_type TEXT,quantity_change DECIMAL(14,3),quantity_before DECIMAL(14,3),quantity_after DECIMAL(14,3),reference_id BIGINT,reference_type TEXT,transfer_group BIGINT,channel TEXT,note TEXT,employee_id BIGINT,created_by BIGINT);
-CREATE TABLE inventory_cost_layers(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,business_id BIGINT,product_id BIGINT,location_id BIGINT,quantity_remaining DECIMAL(14,3),unit_cost DECIMAL(14,3),reference_id BIGINT,reference_type TEXT,received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE inventory_cost_layers(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,business_id BIGINT,product_id BIGINT,location_id BIGINT,quantity_remaining DECIMAL(14,3),unit_cost DECIMAL(14,3),reference_id BIGINT,reference_type TEXT,received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,KEY idx_cost_layers_owner_product_location(owner_id,product_id,location_id));
