@@ -227,7 +227,7 @@ const RefundScreen: React.FC = () => {
         </div>
         {giftRefundRefused && (
           <p role="alert" className="text-sm font-medium text-destructive">
-            {t('refund.failed')}
+            {t('refund.giftCardUnavailable')}
           </p>
         )}
         <button
