@@ -1,4 +1,6 @@
 import React from 'react';
+import { signInForClose } from '../../../features/close-session/closeTestIdentity';
+import { retrySessionClose } from '../../../features/close-session/sessionCloseQueueSync';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -13,6 +15,7 @@ import {
   hydratePosLocationStores,
   resetPosHydrationStateForTests,
 } from './tenantHydration';
+import { useUserStore } from '../../stores/userStore';
 import { useCartStore } from '../../stores/cartStore';
 import { useHeldOrdersStore } from '../../stores/heldOrdersStore';
 import { useCashDrawerStore } from '../../stores/cashDrawerStore';
@@ -46,6 +49,7 @@ describe('POS tenant and location state isolation (two businesses)', () => {
     clearTestBusinessToken();
     resetBusinessContextForTests();
     resetPosHydrationStateForTests();
+    useUserStore.setState({ userId: null, businessId: null });
     useCartStore.getState().clearCart();
     useHeldOrdersStore.setState({ orders: [] });
     useCashDrawerStore.setState({ sessionId: null, openingFloat: 0, movements: [], opened: false });
@@ -55,7 +59,7 @@ describe('POS tenant and location state isolation (two businesses)', () => {
     useTerminalContextStore.setState({ businessId: null, locationId: null, terminalId: null });
     useOfflineQueueStore.setState({ queue: [], online: true });
     useCashMovementQueueStore.setState({ queue: [] });
-    useSessionCloseQueueStore.setState({ queue: [], countNotices: [], replayNotices: [] });
+    useSessionCloseQueueStore.setState({ queue: [], receipts: [] });
     useRegisterSessionStore.setState({ status: 'unknown', activeSession: null });
     useEmployeeSessionStore.setState({ employee: null, isActive: false, loading: false, error: null });
     vi.restoreAllMocks();
@@ -158,48 +162,32 @@ describe('POS tenant and location state isolation (two businesses)', () => {
     expect(useExpenseCategoryStore.getState().categories).toEqual([{ id: '31', name: 'Cleaning A' }]);
   });
 
-  it('isolates blind replay receipts across business changes and delayed responses', async () => {
+  it('isolates queued closes, receipts and late answers by business', async () => {
     const store = useSessionCloseQueueStore;
     setTestBusinessToken(101);
     await hydratePosBusinessStores('101');
-    store.getState().addReplayNotice({ userId: '8' });
-
+    signInForClose(77);
+    const payload = { sessionId: 77, closingFloat: 150, expected: 150, variance: 0 };
+    const first = store.getState().enqueue(payload);
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ replayed: true }));
+    expect(await retrySessionClose(first.id)).toBe(true);
+    const late = store.getState().enqueue(payload);
+    let release!: (response: Response) => void;
+    fetch.mockImplementationOnce(() => new Promise<Response>((resolve) => { release = resolve; }));
+    const pending = retrySessionClose(late.id);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     setTestBusinessToken(102);
     await hydratePosBusinessStores('102');
-    expect(store.getState().replayNotices).toEqual([]);
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ replayed: true }));
-    await syncCloseWithApi({ sessionId: 77, closingFloat: 150, expected: 150, variance: 0 }, '101');
-    expect(store.getState().replayNotices).toEqual([]);
-    store.getState().addReplayNotice({ userId: '9' });
+    signInForClose(77, '8', 1, 102);
+    release(Response.json({ replayed: true }));
+    expect(await pending).toBe(false);
+    expect(store.getState().receipts).toEqual([]);
+    expect(store.getState().queue).toEqual([]);
 
     setTestBusinessToken(101);
     await hydratePosBusinessStores('101');
-    expect(store.getState().replayNotices).toMatchObject([{ userId: '8' }]);
-  });
-
-  it('keeps the notice of another count to the business that closed', async () => {
-    const notices = () => useSessionCloseQueueStore.getState().countNotices;
-    setTestBusinessToken(101);
-    await hydratePosBusinessStores('101');
-    useSessionCloseQueueStore.getState().addCountNotice([{ currency: 'USD', sent: 150, recorded: 90 }]);
-
-    setTestBusinessToken(102);
-    await hydratePosBusinessStores('102');
-    expect(notices()).toEqual([]);
-
-    // The answer to a close of the first business comes after the switch.
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(JSON.stringify({ counts: [{ currency: 'USD', expected: 150, counted: 90 }] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    );
-    await syncCloseWithApi({ sessionId: 77, closingFloat: 150, expected: 150, variance: 0 }, '101');
-    expect(notices()).toEqual([]);
-
-    setTestBusinessToken(101);
-    await hydratePosBusinessStores('101');
-    expect(notices()).toHaveLength(1);
+    expect(store.getState().receipts).toMatchObject([{ id: first.id }]);
+    expect(store.getState().queue).toMatchObject([{ id: late.id }]);
   });
 
   it('keeps the reason lists of each business to itself and reads them back offline', async () => {
