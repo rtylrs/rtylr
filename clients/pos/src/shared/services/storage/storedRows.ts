@@ -71,10 +71,20 @@ export function storedRows<K extends string>(whole: typeof posBusinessStorage, n
     return rows;
   };
 
-  const readList = (): { texts: Texts; loose: Set<string>; marked: boolean } | null => {
-    const value = parse<{ state?: Partial<Record<K, Row[]>>; rows?: boolean; loose?: true | number[] }>(
-      readTenantItem(name)
-    );
+  // Fresh postings need positive evidence of an empty queue. A read error
+  // must not look like an absent row, even if normal recovery can continue.
+  const readItem = (strict: boolean, scope?: { getScopeParts: () => string[] }) => {
+    if (!strict) return readTenantItem(name, scope);
+    const key = getTenantKey(name, scope?.getScopeParts());
+    if (!key) throw new Error('Missing queue scope');
+    return window.localStorage.getItem(key);
+  };
+
+  const readList = (strict: boolean): { texts: Texts; loose: Set<string>; marked: boolean } | null => {
+    const raw = readItem(strict);
+    const value = parse<{ state?: Partial<Record<K, Row[]>>; rows?: boolean; loose?: true | number[] }>(raw);
+    if (strict && raw !== null && lists.some(list => !Array.isArray(value?.state?.[list]) ||
+        value?.state?.[list]?.some(row => !row?.id))) throw new Error('Invalid stored queue');
     if (!value?.state) return null;
     const { state, loose } = value;
     const texts: Texts = new Map(
@@ -88,7 +98,7 @@ export function storedRows<K extends string>(whole: typeof posBusinessStorage, n
     };
   };
 
-  const read = (): Stored => {
+  const read = (strict = false): Stored => {
     const prefix = `${getTenantKey(name)}:`;
     const keys = new Set<string>();
     const own: Texts = new Map();
@@ -97,12 +107,19 @@ export function storedRows<K extends string>(whole: typeof posBusinessStorage, n
       const row = key.startsWith(prefix) ? key.slice(prefix.length) : '';
       if (!lists.some((list) => row.startsWith(`${list}:`))) continue;
       keys.add(row);
-      const text = readTenantItem(name, scopeOf(row));
-      if (text && parse<Row>(text)?.id) own.set(row, text);
+      const text = readItem(strict, scopeOf(row));
+      const id = parse<Row>(text)?.id;
+      if (strict && (!id || row.slice(row.indexOf(':') + 1) !== id)) throw new Error('Invalid queue row');
+      if (text && id) own.set(row, text);
     }
 
-    const list = readList();
-    const finished = parse<string[]>(readTenantItem(name, FINISHED)) ?? [];
+    const list = readList(strict);
+    const rawFinished = readItem(strict, FINISHED);
+    const done = parse<string[]>(rawFinished);
+    if (strict && rawFinished !== null && (!Array.isArray(done) || done.some(id => typeof id !== 'string'))) {
+      throw new Error('Invalid completed queue rows');
+    }
+    const finished = done ?? [];
     const rows: Texts = new Map();
     const onlyInList: Texts = new Map();
     for (const [row, text] of list?.texts ?? []) {

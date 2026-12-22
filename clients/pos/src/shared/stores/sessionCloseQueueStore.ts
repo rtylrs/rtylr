@@ -111,7 +111,27 @@ interface SessionCloseQueueActions {
 // Older clients can send or discard any close in the original queue.
 const STORED_AS = 'pos-scoped-session-closes';
 const LEGACY_KEY = 'pos-session-close-queue';
+const scoped = storedRows(posBusinessStorage, STORED_AS, ['closes']);
 const legacy = storedRows(posBusinessStorage, LEGACY_KEY, ['queue']);
+
+/** Read-only proof before a new posting. Never repair or overwrite recovery rows here. */
+export function outstandingClosesForTrade() {
+  const outstanding = [...useSessionCloseQueueStore.getState().queue];
+  for (const source of [scoped, legacy]) {
+    const { rows, onlyInList, finished } = source.read(true);
+    for (const [key, text] of new Map([...onlyInList, ...rows])) {
+      if (finished.includes(key)) continue;
+      const item: QueuedSessionClose | CloseReceipt = JSON.parse(text);
+      if (item?.id && 'payload' in item && item.payload) {
+        outstanding.push(item);
+      } else if (!item?.id || !('kind' in item) || !item.scope ||
+          !['confirmed', 'difference', 'replay'].includes(item.kind)) {
+        throw new Error('Invalid drawer close record');
+      }
+    }
+  }
+  return outstanding;
+}
 
 function legacyCloses(): QueuedSessionClose[] {
   const businessId = resolveTenantBusinessId();
