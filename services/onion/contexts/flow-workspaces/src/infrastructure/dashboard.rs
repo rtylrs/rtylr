@@ -16,16 +16,25 @@ impl Store {
         page: &super::Page,
     ) -> sqlx::Result<(Vec<i64>, i64)> {
         let cutoff = (Utc::now() - Days::new(14)).naive_utc();
-        let total = sqlx::query_scalar(&format!("SELECT COUNT(*){ASSIGNED}"))
+        let count = format!("SELECT COUNT(*){ASSIGNED}");
+        let total = sqlx::query_scalar(&count)
             .bind(b)
             .bind(user)
             .bind(None::<i64>)
             .bind(None::<i64>)
             .bind(cutoff)
-            .fetch_one(&self.0)
-            .await?;
-        let ids=sqlx::query_scalar(&format!("SELECT t.id{ASSIGNED} ORDER BY t.due_date IS NULL,t.due_date,t.created_at DESC LIMIT ? OFFSET ?"))
-            .bind(b).bind(user).bind(None::<i64>).bind(None::<i64>).bind(cutoff).bind(page.limit).bind(page.offset()).fetch_all(&self.0).await?;
+            .fetch_one(&self.0);
+        let page_sql = format!("SELECT t.id{ASSIGNED} ORDER BY t.due_date IS NULL,t.due_date,t.created_at DESC LIMIT ? OFFSET ?");
+        let ids = sqlx::query_scalar(&page_sql)
+            .bind(b)
+            .bind(user)
+            .bind(None::<i64>)
+            .bind(None::<i64>)
+            .bind(cutoff)
+            .bind(page.limit)
+            .bind(page.offset())
+            .fetch_all(&self.0);
+        let (total, ids) = tokio::try_join!(total, ids)?;
         Ok((ids, total))
     }
     pub async fn dashboard(
@@ -67,7 +76,8 @@ impl Store {
         offset: i64,
     ) -> sqlx::Result<(Vec<Task>, i64)> {
         let cutoff = (Utc::now() - Days::new(14)).naive_utc();
-        let total = sqlx::query_scalar(&format!("SELECT COUNT(*){ASSIGNED}"))
+        let count = format!("SELECT COUNT(*){ASSIGNED}");
+        let total = sqlx::query_scalar(&count)
             .bind(b)
             .bind(user)
             .bind(w)

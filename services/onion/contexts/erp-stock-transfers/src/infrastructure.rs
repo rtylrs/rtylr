@@ -3,7 +3,7 @@ use std::collections::{BTreeSet, HashMap};
 use async_trait::async_trait;
 use chrono::NaiveDateTime;
 use sqlx::mysql::{MySqlConnection, MySqlPool, MySqlRow};
-use sqlx::{MySql, QueryBuilder, Row};
+use sqlx::{Connection, MySql, QueryBuilder, Row, Transaction};
 
 use crate::application::StockTransferRepository;
 use crate::domain::{
@@ -36,7 +36,14 @@ impl SqlxStockTransferRepository {
     }
 
     async fn receive_transfer(&self, business_id: i64, id: i64) -> Result<(), String> {
-        let mut tx = self.pool.begin().await.map_err(|error| error.to_string())?;
+        let mut conn = self
+            .pool
+            .acquire()
+            .await
+            .map_err(|error| error.to_string())?;
+        let mut tx = begin_move(&mut conn)
+            .await
+            .map_err(|error| error.to_string())?;
         let row = sqlx::query(
             "SELECT CAST(from_warehouse_id AS SIGNED), CAST(to_warehouse_id AS SIGNED), status \
              FROM erp_stock_transfers \
@@ -273,7 +280,7 @@ impl StockTransferRepository for SqlxStockTransferRepository {
     ) -> Result<(Vec<StockTransfer>, bool), String> {
         let query = format!(
             "SELECT {TRANSFER_COLUMNS} FROM erp_stock_transfers \
-             WHERE business_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
+             WHERE business_id = ? ORDER BY erp_stock_transfers.created_at DESC, erp_stock_transfers.id DESC LIMIT ? OFFSET ?"
         );
         let rows = sqlx::query(&query)
             .bind(business_id)
@@ -458,6 +465,18 @@ async fn validate_transfer_references(
         }
     }
     Ok(())
+}
+
+/// Starts a transaction that moves stock between two places.
+///
+/// It uses up cost layers in one place and adds them in the other. By default MySQL also locks the
+/// gaps around the layers it reads, so two moves could each wait to add layers in the other's gap.
+/// The product locks already keep other movements of the same products out.
+async fn begin_move(conn: &mut MySqlConnection) -> sqlx::Result<Transaction<'_, MySql>> {
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+        .execute(&mut *conn)
+        .await?;
+    conn.begin().await
 }
 
 async fn require_warehouse_reference(

@@ -1,5 +1,7 @@
 mod auth;
 mod hr;
+#[cfg(test)]
+mod notification_recipients;
 mod pos_sessions;
 mod probe;
 mod safe_locations;
@@ -359,10 +361,7 @@ async fn run_server() -> Result<(), String> {
         pool: state.database.pool().clone(),
         identity: identity_service.clone(),
     });
-    let activity_repo = Arc::new(
-        SqlxActivityRepository::new(state.database.pool().clone())
-            .with_actor_names(identity_adapter.clone()),
-    );
+    let activity_repo = Arc::new(SqlxActivityRepository::new(state.database.pool().clone()));
     let activity_service = Arc::new(ActivityService::new(
         activity_repo,
         identity_adapter.clone(),

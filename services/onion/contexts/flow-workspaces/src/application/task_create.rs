@@ -1,5 +1,7 @@
 use super::{Caller, Workspaces};
-use crate::domain::{fields::Error, hierarchy::prepare};
+use crate::domain::{fields::Error, hierarchy::prepare, statuses::TaskNotice};
+use crate::infrastructure::{ImportRow, Imported};
+use std::collections::{hash_map::Entry, BTreeSet, HashMap, HashSet};
 use voxie_contracts::contracts::flow::task::v2::types::{CreateTaskRequest, FlowTask};
 impl Workspaces {
     pub async fn duplicate_task(
@@ -25,7 +27,7 @@ impl Workspaces {
         if src.parent_task_id.is_none() {
             for child in source.iter().skip(1) {
                 if let Err(e) = self
-                    .create_task(c, w, copy_input(child, keep, Some(copied.id)))
+                    .add_task(c, w, copy_input(child, keep, Some(copied.id)))
                     .await
                 {
                     eprintln!("Flow duplicate subtask failed: {e:?}")
@@ -63,41 +65,120 @@ impl Workspaces {
         self.field_writes(c, &fields, vec![], true).await?;
         Ok(())
     }
+    /// Creates the tasks in order. If one fails, the tasks before it stay and
+    /// their count is returned.
     pub async fn import_rows(
         &self,
         c: Caller,
-        rows: Vec<(CreateTaskRequest, Vec<String>)>,
+        mut rows: Vec<ImportRow>,
     ) -> Result<Vec<i64>, usize> {
-        let mut ids = Vec::new();
-        for (input, subs) in rows {
-            let project_id = input.project_id;
-            let task = self.create_task(c, 0, input).await.map_err(|_| ids.len())?;
-            ids.push(task.id);
-            self.task_event(c, project_id, task.id, "task.created")
-                .await;
-            for title in subs {
-                self.create_task(
-                    c,
-                    0,
-                    CreateTaskRequest {
-                        project_id,
-                        title,
-                        parent_task_id: Some(task.id),
-                        ..Default::default()
-                    },
-                )
-                .await
-                .map_err(|_| ids.len())?;
+        let b = c.business;
+        let Some(p) = rows.first().map(|row| row.task.project_id) else {
+            return Ok(vec![]);
+        };
+        let fields = self.store.fields(c, p).await.map_err(|_| 0usize)?;
+        let writes = self
+            .field_writes(c, &fields, vec![], true)
+            .await
+            .map_err(|_| 0usize)?;
+        let mut allowed = HashMap::from([(c.user, true)]);
+        let mut refused = false;
+        for index in 0..rows.len() {
+            let Some(user) = rows[index].task.assignee_id.filter(|v| *v > 0) else {
+                continue;
+            };
+            if let Entry::Vacant(known) = allowed.entry(user) {
+                known.insert(self.identity.effective_access(b, user).await.is_ok());
+            }
+            if !allowed[&user] {
+                rows.truncate(index);
+                refused = true;
+                break;
             }
         }
+        let result = self.store.import_tasks(c, p, &rows, writes).await;
+        self.invalidate(b).await;
+        let done = result.map_err(|_| 0usize)?;
+        let assignees: BTreeSet<_> = done.parents.iter().map(|(_, user)| *user).collect();
+        let keys: Vec<_> = assignees
+            .into_iter()
+            .filter(|user| *user > 0)
+            .map(|user| format!("cache:user:{user}:*"))
+            .collect();
+        if !keys.is_empty() {
+            self.backplane.invalidate(&keys).await;
+        }
+        self.announce_import(c, p, &rows, &done).await;
+        let ids: Vec<_> = done.parents.iter().map(|(id, _)| *id).collect();
+        if refused || done.stopped {
+            return Err(ids.len());
+        }
         Ok(ids)
+    }
+    async fn announce_import(&self, c: Caller, p: i64, rows: &[ImportRow], done: &Imported) {
+        let Some((first, _)) = done.parents.first() else {
+            return;
+        };
+        let project = self.store.task_notice(c.business, *first).await;
+        let muted = self.store.muted_members(c.business, p).await;
+        let watchers = self
+            .store
+            .keyword_watchers(c.business)
+            .await
+            .unwrap_or_default();
+        let parents = done.parents.iter().zip(rows);
+        let parents = parents.map(|((id, assignee), row)| (*id, *assignee, &row.task.title));
+        let subtasks = done.subtasks.iter().map(|(id, title)| (*id, 0, title));
+        let mut tasks: Vec<_> = parents.chain(subtasks).collect();
+        tasks.sort_unstable_by_key(|(id, _, _)| *id);
+        if let Ok(project) = project {
+            for (id, assignee, title) in tasks {
+                let notice = TaskNotice {
+                    id,
+                    project: p,
+                    assignee,
+                    reporter: c.user,
+                    title: title.clone(),
+                    context: project.context.clone(),
+                    color: project.color.clone(),
+                };
+                if let Ok(muted) = &muted {
+                    let mut sent: HashSet<_> = muted.iter().copied().collect();
+                    sent.extend([c.user, assignee]);
+                    self.keywords_from(c, &notice, title, &mut sent, &watchers)
+                        .await;
+                }
+                self.assignment(c, &notice, 0).await;
+            }
+        }
+        for (id, _) in &done.parents {
+            self.task_event(c, p, *id, "task.created").await;
+        }
     }
     pub async fn create_task(
         &self,
         c: Caller,
         w: i64,
-        mut f: CreateTaskRequest,
+        f: CreateTaskRequest,
     ) -> Result<FlowTask, Error> {
+        let b = c.business;
+        let id = self.add_task(c, w, f).await?;
+        let mut tasks = self.store.detail_tasks(b, c.user, id).await?;
+        let task = tasks.first_mut().ok_or(Error::Storage)?;
+        if let Some(user) = task.assignee_id {
+            let (name, _) = self
+                .store
+                .contact(b, user)
+                .await
+                .map_err(|_| Error::Storage)?
+                .unwrap_or_default();
+            task.assignee_initials = crate::domain::task_initials(&name);
+            task.assignee_name = name;
+        }
+        Ok(tasks.remove(0))
+    }
+    /// Creates the task, tells the people concerned and returns its ID.
+    async fn add_task(&self, c: Caller, w: i64, mut f: CreateTaskRequest) -> Result<i64, Error> {
         let b = c.business;
         if f.project_id == 0 {
             f.project_id = self.my_board(c).await?.0
@@ -121,18 +202,6 @@ impl Workspaces {
                 .invalidate(&[format!("cache:user:{user}:*")])
                 .await;
         }
-        let mut tasks = self.store.detail_tasks(b, c.user, id).await?;
-        let task = tasks.first_mut().ok_or(Error::Storage)?;
-        if let Some(user) = task.assignee_id {
-            let (name, _) = self
-                .identity
-                .member_contact(b, user)
-                .await
-                .map_err(|_| Error::Storage)?
-                .unwrap_or_default();
-            task.assignee_initials = crate::domain::task_initials(&name);
-            task.assignee_name = name;
-        }
         if let Ok(t) = self.store.task_notice(b, id).await {
             if let Ok(muted) = self.store.muted_members(b, t.project).await {
                 let mut sent = muted.into_iter().collect::<std::collections::HashSet<_>>();
@@ -141,6 +210,6 @@ impl Workspaces {
             }
             self.assignment(c, &t, 0).await;
         }
-        Ok(tasks.remove(0))
+        Ok(id)
     }
 }

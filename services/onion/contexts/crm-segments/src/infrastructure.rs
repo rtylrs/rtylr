@@ -432,7 +432,7 @@ impl SegmentRepository for SqlxSegmentRepository {
     async fn list(&self, business_id: i64) -> Result<Vec<Segment>, SegmentError> {
         let query = format!(
             "SELECT {SEGMENT_COLUMNS} FROM crm_segments WHERE business_id = ? \
-             ORDER BY created_at DESC LIMIT 100"
+             ORDER BY created_at DESC, id DESC LIMIT 100"
         );
         let rows = sqlx::query(&query)
             .bind(business_id)
@@ -537,7 +537,7 @@ impl SegmentRepository for SqlxSegmentRepository {
         }
 
         let count_sql = format!("SELECT COUNT(*) FROM crm_customers WHERE {where_clause}");
-        let mut count_query = sqlx::query(&count_sql);
+        let mut count_query = sqlx::query_scalar::<_, i64>(&count_sql);
         for arg in &args {
             count_query = match arg {
                 RuleArg::Int(value) => count_query.bind(*value),
@@ -545,14 +545,6 @@ impl SegmentRepository for SqlxSegmentRepository {
                 RuleArg::Bool(value) => count_query.bind(*value),
             };
         }
-        let count_row = count_query
-            .fetch_one(&self.pool)
-            .await
-            .map_err(|error| SegmentError::Other(error.to_string()))?;
-        let total = count_row
-            .try_get::<i64, _>(0)
-            .map_err(|e| SegmentError::Other(e.to_string()))?;
-
         let list_sql = format!(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), first_name, last_name, email, phone, \
                     CAST(date_of_birth AS CHAR), gender, address, city, country, \
@@ -560,7 +552,7 @@ impl SegmentRepository for SqlxSegmentRepository {
                     CAST(visit_count AS SIGNED), CAST(last_visit_at AS DATETIME), loyalty_tier, \
                     CAST(tags AS CHAR), notes, CAST(is_active AS SIGNED), CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME), consent \
              FROM crm_customers WHERE {where_clause} \
-             ORDER BY created_at DESC LIMIT ? OFFSET ?"
+             ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
         );
         let mut list_query = sqlx::query(&list_sql);
         for arg in &args {
@@ -570,12 +562,14 @@ impl SegmentRepository for SqlxSegmentRepository {
                 RuleArg::Bool(value) => list_query.bind(*value),
             };
         }
-        let rows = list_query
-            .bind(page_size)
-            .bind(offset)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(|error| SegmentError::Other(error.to_string()))?;
+        let (total, rows) = tokio::try_join!(
+            count_query.fetch_one(&self.pool),
+            list_query
+                .bind(page_size)
+                .bind(offset)
+                .fetch_all(&self.pool)
+        )
+        .map_err(|error| SegmentError::Other(error.to_string()))?;
         let mut customers = Vec::with_capacity(rows.len());
         for row in &rows {
             customers.push(customer_from_row(row)?);

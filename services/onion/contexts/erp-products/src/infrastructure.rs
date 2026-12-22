@@ -102,20 +102,22 @@ impl Store {
         let mut q = QueryBuilder::new(BASE);
         q.push(",(SELECT url FROM erp_product_images img WHERE img.business_id=p.business_id AND img.product_id=p.id ORDER BY is_primary DESC,position,id LIMIT 1) image_url");
         filters(&mut q, b, search, category);
-        q.push(" ORDER BY p.name LIMIT ")
+        q.push(" ORDER BY p.name,p.id LIMIT ")
             .push_bind(page_size + 1)
             .push(" OFFSET ")
             .push_bind((page - 1) * page_size);
-        let mut rows = q.build().fetch_all(&self.0).await?;
+        let mut count = QueryBuilder::new("SELECT COUNT(*)");
+        filters(&mut count, b, search, category);
+        let (mut rows, total) = tokio::try_join!(
+            q.build().fetch_all(&self.0),
+            count.build_query_scalar().fetch_one(&self.0),
+        )?;
         let has_more = rows.len() > page_size as usize;
         rows.truncate(page_size as usize);
         let products = rows
             .into_iter()
             .map(|r| product(r, true))
             .collect::<sqlx::Result<_>>()?;
-        let mut count = QueryBuilder::new("SELECT COUNT(*)");
-        filters(&mut count, b, search, category);
-        let total = count.build_query_scalar().fetch_one(&self.0).await?;
         Ok(ListProductsResponse {
             products,
             has_more,
@@ -156,7 +158,7 @@ impl Store {
         let tail = if reorder {
             "id LIMIT 101"
         } else {
-            "stock_quantity LIMIT 5"
+            "stock_quantity,id LIMIT 5"
         };
         let sql=format!("SELECT id,name,COALESCE(sku,''),CAST(stock_quantity AS DOUBLE),CAST(low_stock_threshold AS DOUBLE),CAST(COALESCE(reorder_quantity,0) AS DOUBLE) FROM erp_products WHERE business_id=? AND is_active AND track_inventory AND stock_quantity<=low_stock_threshold ORDER BY stock_quantity-low_stock_threshold,{tail}");
         let rows = sqlx::query_as::<_, (i64, String, String, f64, f64, f64)>(&sql)
@@ -193,17 +195,43 @@ impl Store {
         })
     }
     pub async fn dashboard(&self, b: i64) -> sqlx::Result<GetDashboardResponse> {
-        let (products,low,value,pending,suppliers)=sqlx::query_as::<_,(i64,i64,f64,i64,i64)>("SELECT COUNT(*),COUNT(IF(track_inventory AND stock_quantity<=low_stock_threshold,1,NULL)),CAST(COALESCE(SUM(IF(track_inventory,stock_quantity*cost_price,0)),0) AS DOUBLE),
+        let totals = async {
+            sqlx::query_as::<_,(i64,i64,f64,i64,i64)>("SELECT COUNT(*),COUNT(IF(track_inventory AND stock_quantity<=low_stock_threshold,1,NULL)),CAST(COALESCE(SUM(IF(track_inventory,stock_quantity*cost_price,0)),0) AS DOUBLE),
         (SELECT COUNT(*) FROM erp_purchase_orders WHERE business_id=? AND status IN ('draft','sent','partial')),
-        (SELECT COUNT(*) FROM erp_suppliers WHERE business_id=? AND is_active) FROM erp_products WHERE business_id=? AND is_active").bind(b).bind(b).bind(b).fetch_one(&self.0).await?;
-        let low_stock_items = self
-            .low(b, false)
-            .await?
+        (SELECT COUNT(*) FROM erp_suppliers WHERE business_id=? AND is_active) FROM erp_products WHERE business_id=? AND is_active").bind(b).bind(b).bind(b).fetch_one(&self.0).await
+        };
+        let orders = async {
+            sqlx::query_as::<_,(i64,String,String,String,f64,String)>("SELECT po.id,po.po_number,COALESCE(s.name,'Unknown'),COALESCE(po.status,''),CAST(COALESCE(po.total,0) AS DOUBLE),COALESCE(DATE_FORMAT(po.created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') FROM erp_purchase_orders po LEFT JOIN erp_suppliers s ON s.id=po.supplier_id AND s.business_id=po.business_id WHERE po.business_id=? ORDER BY po.created_at DESC,po.id DESC LIMIT 5").bind(b).fetch_all(&self.0).await
+        };
+        // Count per category first, so each category is looked up once and not once per product.
+        let categories = async {
+            sqlx::query_as::<_,(String,i64)>("SELECT COALESCE(c.name,'Uncategorized'),CAST(SUM(p.n) AS SIGNED) n
+            FROM (SELECT category_id,COUNT(*) n FROM erp_products WHERE business_id=? AND is_active GROUP BY category_id) p
+            LEFT JOIN erp_categories c ON c.id=p.category_id AND c.business_id=? GROUP BY c.id,c.name ORDER BY n DESC,c.id LIMIT 5").bind(b).bind(b).fetch_all(&self.0).await
+        };
+        let ((products, low, value, pending, suppliers), low_stock, orders, categories) =
+            tokio::try_join!(totals, self.low(b, false), orders, categories)?;
+        let low_stock_items = low_stock.into_iter().map(|(i, _)| i).collect();
+        let recent_orders = orders
             .into_iter()
-            .map(|(i, _)| i)
+            .map(
+                |(id, po_number, supplier_name, status, total, created_at)| DashboardRecentOrder {
+                    id,
+                    po_number,
+                    supplier_name,
+                    status,
+                    total,
+                    created_at,
+                },
+            )
             .collect();
-        let recent_orders=sqlx::query_as::<_,(i64,String,String,String,f64,String)>("SELECT po.id,po.po_number,COALESCE(s.name,'Unknown'),COALESCE(po.status,''),CAST(COALESCE(po.total,0) AS DOUBLE),COALESCE(DATE_FORMAT(po.created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') FROM erp_purchase_orders po LEFT JOIN erp_suppliers s ON s.id=po.supplier_id AND s.business_id=po.business_id WHERE po.business_id=? ORDER BY po.created_at DESC LIMIT 5").bind(b).fetch_all(&self.0).await?.into_iter().map(|(id,po_number,supplier_name,status,total,created_at)|DashboardRecentOrder{id,po_number,supplier_name,status,total,created_at}).collect();
-        let top_categories=sqlx::query_as::<_,(String,i64)>("SELECT COALESCE(c.name,'Uncategorized'),COUNT(p.id) n FROM erp_products p LEFT JOIN erp_categories c ON c.id=p.category_id AND c.business_id=p.business_id WHERE p.business_id=? AND p.is_active GROUP BY c.id,c.name ORDER BY n DESC LIMIT 5").bind(b).fetch_all(&self.0).await?.into_iter().map(|(name,n)|DashboardTopCategory{name,product_count:n as i32}).collect();
+        let top_categories = categories
+            .into_iter()
+            .map(|(name, n)| DashboardTopCategory {
+                name,
+                product_count: n as i32,
+            })
+            .collect();
         Ok(GetDashboardResponse {
             total_products: products as i32,
             low_stock_count: low as i32,

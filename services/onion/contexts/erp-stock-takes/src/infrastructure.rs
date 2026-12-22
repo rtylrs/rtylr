@@ -38,7 +38,7 @@ impl SqlxStockTakeRepository {
                     CAST(completed_at AS DATETIME) AS completed_at, CAST(created_at AS DATETIME) AS created_at \
              FROM erp_stock_takes \
              WHERE business_id = ? \
-             ORDER BY created_at DESC, id DESC \
+             ORDER BY erp_stock_takes.created_at DESC, erp_stock_takes.id DESC \
              LIMIT ? OFFSET ?",
         )
         .bind(business_id)

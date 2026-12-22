@@ -19,8 +19,8 @@ pub async fn assigned_v2(
         .map_err(|_| fail())?;
     if !tasks.is_empty() {
         let (name, _) = s
-            .identity
-            .member_contact(c.business, c.user)
+            .store
+            .contact(c.business, c.user)
             .await
             .map_err(|_| fail())?
             .unwrap_or_default();
@@ -64,15 +64,11 @@ pub async fn assigned(
         &GetMyTasksResponse { tasks, pagination },
     ))
 }
-async fn identify(s: &Workspaces, b: i64, user: i64, tasks: &mut [Task]) -> Result<(), String> {
+async fn identify(s: &Workspaces, b: i64, user: i64, tasks: &mut [Task]) -> sqlx::Result<()> {
     if tasks.is_empty() {
         return Ok(());
     }
-    let (name, _) = s
-        .identity
-        .member_contact(b, user)
-        .await?
-        .unwrap_or_default();
+    let (name, _) = s.store.contact(b, user).await?.unwrap_or_default();
     let initials = crate::domain::task_initials(&name);
     for t in tasks {
         t.assignee_name.clone_from(&name);

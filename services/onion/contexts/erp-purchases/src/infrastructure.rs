@@ -5,7 +5,8 @@ use crate::{
 use onion_erp_stock_transfers::infrastructure::adjustment;
 use onion_platform::erp_outbox::Mutation;
 use serde_json::{json, Value};
-use sqlx::{mysql::MySqlRow, MySqlConnection, MySqlPool, Row};
+use sqlx::{mysql::MySqlRow, MySql, MySqlConnection, MySqlPool, QueryBuilder, Row};
+use std::collections::BTreeSet;
 pub struct Store(pub MySqlPool);
 const SELECT:&str="SELECT id,owner_id,supplier_id,po_number,CAST(status AS CHAR),CAST(subtotal AS DOUBLE),CAST(tax_amount AS DOUBLE),CAST(total AS DOUBLE),
  DATE_FORMAT(expected_delivery,'%Y-%m-%d'),DATE_FORMAT(received_at,'%Y-%m-%dT%H:%i:%sZ'),notes,created_by,
@@ -96,8 +97,9 @@ impl Store {
         size: i32,
     ) -> sqlx::Result<ListPurchaseOrdersResponse> {
         let offset = (page - 1).wrapping_mul(size);
-        let sql =
-            format!("{SELECT} AND (?='' OR status=?) ORDER BY created_at DESC LIMIT ? OFFSET ?");
+        let sql = format!(
+            "{SELECT} AND (?='' OR status=?) ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?"
+        );
         let mut rows = sqlx::query(&sql)
             .bind(b)
             .bind(status)
@@ -129,24 +131,52 @@ impl Store {
             .fetch_optional(&mut *tx)
             .await?
             .ok_or(Error::Reference)?;
+        let products = f
+            .items
+            .iter()
+            .map(|line| line.product_id)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>();
+        for batch in products.chunks(500) {
+            let mut query =
+                QueryBuilder::<MySql>::new("SELECT COUNT(*) FROM erp_products WHERE business_id=");
+            query.push_bind(b).push(" AND id IN (");
+            let mut ids = query.separated(",");
+            for id in batch {
+                ids.push_bind(*id);
+            }
+            let found: i64 = query
+                .push(")")
+                .build_query_scalar()
+                .fetch_one(&mut *tx)
+                .await?;
+            if found != batch.len() as i64 {
+                return Err(Error::Reference);
+            }
+        }
         let mut subtotal = 0.;
         let mut items = Vec::new();
         for line in &f.items {
-            sqlx::query("SELECT id FROM erp_products WHERE business_id=? AND id=?")
-                .bind(b)
-                .bind(line.product_id)
-                .fetch_optional(&mut *tx)
-                .await?
-                .ok_or(Error::Reference)?;
             subtotal += line.quantity_ordered * line.unit_cost;
             items.push(json!({"product_id":line.product_id,"quantity_ordered":line.quantity_ordered,"unit_cost":line.unit_cost}));
         }
         let result=sqlx::query("INSERT INTO erp_purchase_orders(owner_id,business_id,supplier_id,po_number,status,subtotal,tax_amount,total,expected_delivery,notes,created_by) VALUES(?,?,?,?,'draft',?,?,?,?,NULLIF(?,''),?)")
         .bind(a.id).bind(b).bind(f.supplier_id).bind(&f.po_number).bind(format!("{subtotal:.2}")).bind(format!("{:.2}",f.tax_amount)).bind(format!("{:.2}",subtotal+f.tax_amount)).bind(&f.expected_delivery).bind(&f.notes).bind(a.id).execute(&mut *tx).await?;
         let id = i64::try_from(result.last_insert_id()).map_err(|_| Error::Storage)?;
-        for line in f.items {
-            sqlx::query("INSERT INTO erp_purchase_order_items(purchase_order_id,product_id,quantity_ordered,quantity_received,unit_cost,total_cost) VALUES(?,?,?,0,?,?)")
-            .bind(id).bind(line.product_id).bind(line.quantity_ordered.to_string()).bind(line.unit_cost.to_string()).bind((line.quantity_ordered*line.unit_cost).to_string()).execute(&mut *tx).await?;
+        for batch in f.items.chunks(500) {
+            QueryBuilder::<MySql>::new("INSERT INTO erp_purchase_order_items(purchase_order_id,product_id,quantity_ordered,quantity_received,unit_cost,total_cost) ")
+                .push_values(batch, |mut row, line| {
+                    row.push_bind(id)
+                        .push_bind(line.product_id)
+                        .push_bind(line.quantity_ordered.to_string())
+                        .push("0")
+                        .push_bind(line.unit_cost.to_string())
+                        .push_bind((line.quantity_ordered * line.unit_cost).to_string());
+                })
+                .build()
+                .execute(&mut *tx)
+                .await?;
         }
         audit(&mut tx,a,id,"created",Value::Null,json!({"supplier_id":f.supplier_id,"po_number":f.po_number,"tax_amount":f.tax_amount,"expected_delivery":f.expected_delivery,"notes":f.notes,"items":items})).await?;
         tx.commit().await?;
@@ -175,8 +205,26 @@ impl Store {
                 adjustment::receiving_location(&mut tx, b, f.warehouse_id.unwrap_or_default())
                     .await?;
             let plan = domain::plan(&po.items, &f.items)?;
-            for (line, qty) in plan.updates {
-                sqlx::query("UPDATE erp_purchase_order_items SET quantity_received=? WHERE purchase_order_id=? AND id=?").bind(qty.to_string()).bind(id).bind(line).execute(&mut *tx).await?;
+            for batch in plan.updates.chunks(200) {
+                let mut query = QueryBuilder::<MySql>::new(
+                    "UPDATE erp_purchase_order_items SET quantity_received=CASE id",
+                );
+                for (line, qty) in batch {
+                    query
+                        .push(" WHEN ")
+                        .push_bind(*line)
+                        .push(" THEN ")
+                        .push_bind(qty.to_string());
+                }
+                query
+                    .push(" END WHERE purchase_order_id=")
+                    .push_bind(id)
+                    .push(" AND id IN (");
+                let mut ids = query.separated(",");
+                for (line, _) in batch {
+                    ids.push_bind(*line);
+                }
+                query.push(")").build().execute(&mut *tx).await?;
             }
             adjustment::receive(&mut tx, b, location, id, plan.lines.into_values()).await?;
             (plan.status, "received", snapshot(b, &po))

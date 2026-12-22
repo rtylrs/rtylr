@@ -1,7 +1,7 @@
 //! Webhook event fan-out, delivery queue and dead-delivery notifications.
 
 use onion_platform::eventbus::{Event, EventSubscriber};
-use sqlx::MySqlPool;
+use sqlx::{MySql, MySqlPool, QueryBuilder};
 use std::sync::Arc;
 
 pub mod notifier;
@@ -20,7 +20,6 @@ pub const NOTIFY_DEAD_DEFAULT_SCHEDULE: &str = "0 * * * *";
 /// business. The unique target key makes retries after a partial fan-out
 /// harmless.
 pub async fn dispatch_event(pool: &MySqlPool, event: &Event) -> Result<(), String> {
-    let mut tx = pool.begin().await.map_err(|error| error.to_string())?;
     let webhook_ids = sqlx::query_scalar::<_, i64>(
         "SELECT id FROM hub_webhooks \
          WHERE business_id = ? AND is_active = TRUE \
@@ -28,22 +27,27 @@ pub async fn dispatch_event(pool: &MySqlPool, event: &Event) -> Result<(), Strin
     )
     .bind(event.business_id)
     .bind(&event.event_type)
-    .fetch_all(&mut *tx)
+    .fetch_all(pool)
     .await
     .map_err(|error| error.to_string())?;
-    for webhook_id in webhook_ids {
-        sqlx::query(
-            "INSERT INTO webhook_deliveries (business_id, webhook_id, event_id) \
-             VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE id = id",
-        )
-        .bind(event.business_id)
-        .bind(webhook_id)
-        .bind(event.id)
-        .execute(&mut *tx)
+    if webhook_ids.is_empty() {
+        return Ok(());
+    }
+    let mut insert = QueryBuilder::<MySql>::new(
+        "INSERT INTO webhook_deliveries (business_id, webhook_id, event_id) ",
+    );
+    insert.push_values(webhook_ids, |mut row, webhook_id| {
+        row.push_bind(event.business_id)
+            .push_bind(webhook_id)
+            .push_bind(event.id);
+    });
+    insert
+        .push(" ON DUPLICATE KEY UPDATE id = id")
+        .build()
+        .execute(pool)
         .await
         .map_err(|error| error.to_string())?;
-    }
-    tx.commit().await.map_err(|error| error.to_string())
+    Ok(())
 }
 
 pub struct WebhooksSubscriber {

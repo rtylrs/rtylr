@@ -83,6 +83,8 @@ impl Store {
         Ok((rows, total))
     }
     pub async fn epic_rollups(&self, b: i64, p: i64) -> sqlx::Result<Vec<EpicRollup>> {
+        // Most tasks have no epic or parent, so MySQL misjudges those indexes and rereads the
+        // whole business for every epic unless told to use them.
         sqlx::query("WITH epics AS (
           SELECT id,title,epic_color,status,sort_order,CAST(created_at AS DATETIME) AS created_at FROM flow_tasks
           WHERE project_id=? AND business_id=? AND task_type='epic' AND NOT COALESCE(archived,FALSE)
@@ -91,12 +93,12 @@ impl Store {
           SELECT e.id epic,c.id task,COALESCE(c.effort_minutes,ROUND(c.estimated_hours*60),0) estimate,
           COALESCE(s.bucket,CASE COALESCE(c.status,'todo') WHEN 'todo' THEN 'backlog' WHEN 'backlog' THEN 'backlog'
           WHEN 'in_progress' THEN 'active' WHEN 'in_review' THEN 'active' WHEN 'done' THEN 'done' WHEN 'cancelled' THEN 'cancelled' END) bucket
-          FROM epics e LEFT JOIN flow_tasks c ON c.epic_id=e.id AND c.business_id=? AND c.parent_task_id IS NULL AND NOT COALESCE(c.archived,FALSE)
+          FROM epics e LEFT JOIN flow_tasks c FORCE INDEX (idx_flow_tasks_epic) ON c.epic_id=e.id AND c.business_id=? AND c.parent_task_id IS NULL AND NOT COALESCE(c.archived,FALSE)
           LEFT JOIN flow_statuses s ON s.id=c.status_id AND s.business_id=c.business_id
         ), logged AS (
           SELECT x.epic,SUM(l.duration_minutes) minutes FROM (
             SELECT epic,task FROM children UNION ALL SELECT c.epic,t.id FROM children c
-            JOIN flow_tasks t ON t.parent_task_id=c.task AND t.business_id=? AND NOT COALESCE(t.archived,FALSE)
+            JOIN flow_tasks t FORCE INDEX (idx_flow_tasks_parent) ON t.parent_task_id=c.task AND t.business_id=? AND NOT COALESCE(t.archived,FALSE)
           ) x JOIN flow_time_logs l ON l.task_id=x.task GROUP BY x.epic
         )
         SELECT e.id,e.title,COALESCE(e.epic_color,''),COALESCE(e.status,'todo'),COUNT(c.task),

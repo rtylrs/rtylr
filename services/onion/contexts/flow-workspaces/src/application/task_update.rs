@@ -34,33 +34,32 @@ impl Workspaces {
             return;
         }
         self.store
-            .auto_follow(c.business, t.id, t.assignee, "assignee")
+            .auto_follow(c.business, t.id, &[t.assignee], "assignee")
             .await;
         if previous > 0 {
-            for user in self
+            let mut followers = self
                 .store
                 .task_followers(c.business, t, true)
                 .await
-                .unwrap_or_default()
-            {
-                if user != c.user && user != t.assignee && self.reader(c, user, t.id).await {
-                    self.notify_task(
-                        c,
-                        t,
-                        user,
-                        "flow.task.reassigned",
-                        "Task reassigned".into(),
-                        "",
-                    )
-                    .await;
-                }
-            }
+                .unwrap_or_default();
+            followers.retain(|user| *user != c.user && *user != t.assignee);
+            let readers = self.readers(c, followers.iter().copied(), t.id).await;
+            followers.retain(|user| readers.contains(user));
+            self.notify_task(
+                c,
+                t,
+                followers,
+                "flow.task.reassigned",
+                "Task reassigned".into(),
+                "",
+            )
+            .await;
         }
         if t.assignee != c.user {
             self.notify_task(
                 c,
                 t,
-                t.assignee,
+                vec![t.assignee],
                 "flow.task.assigned",
                 "Assigned to you".into(),
                 "",
@@ -159,24 +158,23 @@ impl Workspaces {
                     .flatten()
                     .map(|v| v.to_string());
                 if value != old.due_date {
-                    for user in self
+                    let mut followers = self
                         .store
                         .task_followers(b, &t, true)
                         .await
-                        .unwrap_or_default()
-                    {
-                        if user != c.user && self.reader(c, user, id).await {
-                            self.notify_task(
-                                c,
-                                &t,
-                                user,
-                                "flow.task.due_changed",
-                                "Due date changed".into(),
-                                value.as_deref().unwrap_or_default(),
-                            )
-                            .await;
-                        }
-                    }
+                        .unwrap_or_default();
+                    followers.retain(|user| *user != c.user);
+                    let readers = self.readers(c, followers.iter().copied(), id).await;
+                    followers.retain(|user| readers.contains(user));
+                    self.notify_task(
+                        c,
+                        &t,
+                        followers,
+                        "flow.task.due_changed",
+                        "Due date changed".into(),
+                        value.as_deref().unwrap_or_default(),
+                    )
+                    .await;
                 }
             }
             self.assignment(c, &t, previous).await;

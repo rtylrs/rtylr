@@ -293,9 +293,15 @@ async fn prepare_levels(
         .filter(|key| !present.contains(key))
         .collect::<Vec<_>>();
     if !missing.is_empty() {
-        let mut query = QueryBuilder::<MySql>::new(
-            "INSERT INTO stock_levels(owner_id,business_id,location_id,product_id,on_hand) ",
-        );
+        let counted = entries.iter().any(|entry| entry.counted.is_some());
+        // Updating duplicates locks the end of the table, where two requests that both add rows
+        // would block each other. `lock_levels` reports any row that is still missing.
+        let mut query = QueryBuilder::<MySql>::new(if counted {
+            "INSERT INTO "
+        } else {
+            "INSERT IGNORE INTO "
+        });
+        query.push("stock_levels(owner_id,business_id,location_id,product_id,on_hand) ");
         query.push_values(missing, |mut row, (location, product)| {
             row.push_bind(business)
                 .push_bind(business)
@@ -303,12 +309,10 @@ async fn prepare_levels(
                 .push_bind(product)
                 .push("0");
         });
-        query.push(" ON DUPLICATE KEY UPDATE ");
-        if entries.iter().any(|entry| entry.counted.is_some()) {
-            query.push("business_id=VALUES(business_id),");
+        if counted {
+            query.push(" ON DUPLICATE KEY UPDATE business_id=VALUES(business_id),on_hand=on_hand");
         }
         query
-            .push("on_hand=on_hand")
             .build()
             .execute(&mut *conn)
             .await
