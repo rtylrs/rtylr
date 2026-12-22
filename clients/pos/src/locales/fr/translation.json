@@ -171,7 +171,6 @@
       "completed": "terminée"
     },
     "giftCard": {
-      "paymentUnavailable": "Le paiement par carte cadeau est indisponible pour cette vente. Si vous avez déjà essayé, consultez l’historique avant d’encaisser un autre paiement.",
       "checking": "Vérification…",
       "verify": "Vérifier",
       "codeLabel": "Code de la carte cadeau",
