@@ -5,8 +5,18 @@ import type {
   SessionCountCurrency,
 } from '@voxire/voxie/pos/session/v1/types';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
-import { closeIdentity, hasCloseAccount, subscribeCloseIdentity } from './closeIdentity';
-import { resolveOpenSessionId } from './closeSessionWorkflow';
+import {
+  activeCloseScope,
+  canCloseWithoutOperator,
+  closeIdentity,
+  sameCloseOperator,
+  subscribeCloseIdentity,
+} from './closeIdentity';
+import {
+  InvalidCurrentSessionError,
+  NoOpenRegisterSessionError,
+  resolveCloseSessionId,
+} from './closeSessionWorkflow';
 import { fetchSessionCashForId, type SessionCashFigures } from './sessionCash';
 
 const sessionClient = createOneKitClient(SessionServiceClient, 'pos');
@@ -16,7 +26,7 @@ type CountCurrency = { currency: string; minorUnits: number };
 export type SessionCount =
   | { kind: 'cash'; cash: SessionCashFigures }
   | { kind: 'blind'; baseCurrency: CountCurrency; otherCurrencies: CountCurrency[] }
-  | { kind: 'blocked'; reason: 'identity' | 'invalid' | 'unavailable' | 'denied' };
+  | { kind: 'blocked'; reason: 'none' | 'identity' | 'invalid' | 'unavailable' | 'denied' };
 
 function countCurrency(item: SessionCountCurrency | undefined): CountCurrency | null {
   const { currency, minorUnits } = item ?? {};
@@ -45,25 +55,30 @@ function blindCount(response: GetSessionCountCurrenciesResponse): SessionCount {
 export async function readSessionCount(origin: string): Promise<SessionCount> {
   const stale = { kind: 'blocked', reason: 'identity' } as const;
   const session = useRegisterSessionStore.getState().activeSession;
-  if (!session || !hasCloseAccount() || origin !== closeIdentity()) return stale;
+  const operator = activeCloseScope();
+  const current = () =>
+    origin === closeIdentity() && (operator ? sameCloseOperator(operator) : canCloseWithoutOperator());
+  if (!session || !current()) return stale;
   const stop = subscribeCloseIdentity();
   try {
-    const id = await resolveOpenSessionId(origin);
-    if (origin !== closeIdentity() || id !== session.id) return stale;
+    const id = await resolveCloseSessionId(origin, operator?.locationId ?? null);
+    if (!current()) return stale;
+    if (id === null) return { kind: 'blocked', reason: 'none' };
     try {
       const cash = await fetchSessionCashForId(id, origin);
-      if (origin !== closeIdentity()) return stale;
+      if (!current()) return stale;
       if (!cash.currency) return { kind: 'blocked', reason: 'invalid' };
       return { kind: 'cash', cash };
     } catch (error) {
       if (!(error instanceof ApiError && error.statusCode === 403)) throw error;
     }
-    if (origin !== closeIdentity()) return stale;
+    if (!current()) return stale;
     const response = await sessionClient.getSessionCountCurrencies({ id: String(id) });
-    return origin === closeIdentity() ? blindCount(response) : stale;
+    return current() ? blindCount(response) : stale;
   } catch (error) {
-    if (origin !== closeIdentity()) return stale;
-    const denied = error instanceof ApiError && [401, 403, 404].includes(error.statusCode);
+    if (!current() || error instanceof NoOpenRegisterSessionError) return stale;
+    if (error instanceof InvalidCurrentSessionError) return { kind: 'blocked', reason: 'invalid' };
+    const denied = error instanceof ApiError && [401, 403, 404, 409].includes(error.statusCode);
     return { kind: 'blocked', reason: denied ? 'denied' : 'unavailable' };
   } finally {
     stop();

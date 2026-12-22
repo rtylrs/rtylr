@@ -53,7 +53,7 @@ interface CloseSessionWithFallbackParams {
   payload: SessionClosePayload;
   closeSession: (payload: CloseSessionRequest, businessId: string) => Promise<CloseSessionResponse>;
   isFormMounted?: () => boolean;
-  resolveSessionId?: (origin: string, locationId: number | null) => Promise<number>;
+  resolveSessionId?: (origin: string, locationId: number | null) => Promise<number | null>;
 }
 
 type CloseSessionResult = { status: "online" } | { status: "queued" };
@@ -123,8 +123,43 @@ export class NoOpenRegisterSessionError extends Error {
   }
 }
 
-// The backend closes a session by id (/pos/sessions/{id}/close) and has no
-// "current" route, so the open session is resolved from the business-wide list.
+export class InvalidCurrentSessionError extends TranslatableError {
+  constructor() {
+    super("Invalid current session response", "closeSession.closeError");
+  }
+}
+
+function drawerId(value: unknown): number {
+  const id = typeof value === "string" ? positiveInteger(value) : undefined;
+  if (id === undefined || !Number.isSafeInteger(id) || value !== String(id)) {
+    throw new InvalidCurrentSessionError();
+  }
+  return id;
+}
+
+/** Only an explicit absence is empty. Discovery never changes the active drawer. */
+export async function readCurrentSession() {
+  const response = await sessionClient.getCurrentSession({});
+  if (response?.hasOpenSession === false && response.session === undefined) return null;
+  if (response?.hasOpenSession !== true || !response.session) throw new InvalidCurrentSessionError();
+  const { id, locationId } = response.session;
+  return {
+    id: drawerId(id),
+    locationId: locationId === undefined ? null : drawerId(locationId),
+  };
+}
+
+export async function resolveCloseSessionId(origin: string, locationId: number | null): Promise<number | null> {
+  const session = await readCurrentSession();
+  if (origin !== closeIdentity()) throw new NoOpenRegisterSessionError();
+  if (!session) return null;
+  if (session.id !== useRegisterSessionStore.getState().activeSession?.id || session.locationId !== locationId) {
+    throw new NoOpenRegisterSessionError();
+  }
+  return session.id;
+}
+
+// Legacy callers still hydrate the local register from the recent sessions page.
 export async function resolveOpenSessionId(origin?: string, locationId?: number | null): Promise<number> {
   const res = await sessionClient.listSessions({});
   if (origin !== undefined && origin !== closeIdentity()) throw new NoOpenRegisterSessionError();
@@ -183,7 +218,7 @@ export async function closeSessionWithFallback({
   payload,
   closeSession,
   isFormMounted,
-  resolveSessionId = resolveOpenSessionId,
+  resolveSessionId = resolveCloseSessionId,
 }: CloseSessionWithFallbackParams): Promise<CloseSessionResult> {
   const operator = activeCloseScope();
   const sessionId = useRegisterSessionStore.getState().activeSession?.id;
