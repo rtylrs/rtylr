@@ -1,3 +1,7 @@
+import { signInForClose } from './closeTestIdentity';
+import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
+import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
+import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { storedRows } from '../../shared/services/storage/storedRows';
 import { SEND_LIMIT_MS } from '../offline-queue/sendLimit';
 import { posBusinessStorage, withPersistenceSuppressed } from '../../shared/services/storage/posTenantStorage';
@@ -8,11 +12,12 @@ import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHe
 
 beforeEach(() => {
   clearTestBusinessToken();
-  setTestBusinessToken(101);
-  useSessionCloseQueueStore.setState({ queue: [], countNotices: [], replayNotices: [] });
+  signInForClose(42);
+  useSessionCloseQueueStore.setState({ queue: [], receipts: [] });
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   clearTestBusinessToken();
@@ -88,13 +93,110 @@ describe('receipts for queued closes', () => {
     { userId: '8' }
   );
 
+  const switches = {
+    account: () => setTestBusinessToken(101, 99),
+    business: () => setTestBusinessToken(202),
+    operator: () => signInForClose(42, '9'),
+    terminal: () => useTerminalContextStore.getState().setTerminalContext(4, 99),
+    location: () => useTerminalContextStore.getState().setTerminalContext(5, 2),
+    session: () => useRegisterSessionStore.getState().setActiveSession({ id: 43, openingFloat: 0 }),
+    logout: () => useEmployeeSessionStore.getState().endSession(),
+    expired: () => {
+      const { employee } = useEmployeeSessionStore.getState();
+      if (employee) useEmployeeSessionStore.setState({ employee: { ...employee, operatorTokenExpiresAt: new Date(0).toISOString() } });
+    },
+  };
+
+  it.each(Object.entries(switches))('requires the original %s before sending and on return', async (_, change) => {
+    const entry = enqueue();
+    const fetch = vi.fn(async () => {
+      change();
+      return Response.json({ replayed: true });
+    });
+    vi.stubGlobal('fetch', fetch);
+    change();
+    expect(await retrySessionClose(entry.id)).toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
+    signInForClose(42);
+    expect(await retrySessionClose(entry.id)).toBe(false);
+    expect(fetch).toHaveBeenCalledOnce();
+    signInForClose(42);
+    expect(store.getState().latest()).toMatchObject([{ id: entry.id }]);
+    expect(store.getState().receipts).toEqual([]);
+  });
+
+  it.each(['removed', 'replaced'])('ignores a reply when the close was %s', async (change) => {
+    const entry = enqueue();
+    vi.stubGlobal('fetch', async () => {
+      const replacement = { ...entry, payload: { ...entry.payload, closingFloat: 33 } };
+      store.setState({ queue: change === 'removed' ? [] : [replacement] });
+      return Response.json({ replayed: true });
+    });
+    expect(await retrySessionClose(entry.id)).toBe(false);
+    await store.persist.rehydrate();
+    expect(store.getState().receipts).toEqual([]);
+    expect(store.getState().queue.map((row) => row.payload.closingFloat)).toEqual(change === 'removed' ? [] : [33]);
+  });
+
+  it('retains the original if storage refuses the receipt and retries the exact session after restart', async () => {
+    const entry = enqueue();
+    const write = localStorage.setItem.bind(localStorage);
+    const refused = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+      if (value.includes('"kind":"replay"')) throw new DOMException('Storage full', 'QuotaExceededError');
+      write(key, value);
+    });
+    vi.stubGlobal('fetch', async () => Response.json({ replayed: true }));
+    expect(await retrySessionClose(entry.id)).toBe(false);
+    refused.mockRestore();
+    withPersistenceSuppressed(() => store.setState({ queue: [], receipts: [] }));
+    useRegisterSessionStore.getState().setStatus('none');
+    await store.persist.rehydrate();
+    expect(store.getState().queue).toMatchObject([{ id: entry.id, payload: entry.payload }]);
+    expect(await retrySessionClose(entry.id)).toBe(true);
+    expect(store.getState().queue).toEqual([]);
+    expect(store.getState().receipts).toMatchObject([{ id: entry.id, kind: 'replay' }]);
+  });
+
+  it('survives interruption between the verified receipt and refreshing the list', async () => {
+    const entry = enqueue();
+    const key = 'pos-scoped-session-closes:101';
+    const before = localStorage.getItem(key);
+    if (!before) throw new Error('Missing close list');
+    vi.stubGlobal('fetch', async () => Response.json({ replayed: true }));
+    expect(await retrySessionClose(entry.id)).toBe(true);
+    localStorage.setItem(key, before);
+    withPersistenceSuppressed(() => store.setState({ queue: [], receipts: [] }));
+    await store.persist.rehydrate();
+    expect(store.getState().queue).toEqual([]);
+    expect(store.getState().receipts).toMatchObject([{ id: entry.id, kind: 'replay' }]);
+  });
+
+  it('leaves legacy closes for recovery without borrowing a current operator', async () => {
+    const key = 'pos-session-close-queue:101';
+    const old = { id: 'older', payload: { sessionId: 42, closingFloat: 88 }, queuedAt: new Date().toISOString() };
+    const raw = JSON.stringify({ state: { queue: [old, { id: 'bad' }] } });
+    localStorage.setItem(key, raw);
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    await store.persist.rehydrate();
+    expect(store.getState().queue).toMatchObject([{ id: 'older', status: 'failed', legacy: true }]);
+    expect(await retrySessionClose(old.id)).toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(localStorage.getItem(key)).toBe(raw);
+    localStorage.removeItem(key);
+    await store.persist.rehydrate();
+    expect(store.getState().queue).toEqual([]);
+  });
+
   it('lets an older tab render differences and rewrite its lists without losing a blind replay', async () => {
     const entry = enqueue();
-    store.getState().addCountNotice([{ currency: 'KWD', sent: 3.075, recorded: null }]);
+    const older = storedRows(posBusinessStorage, 'pos-session-close-queue', ['queue', 'countNotices']);
+    expect(older.read().rows.size).toBe(0);
+    const old = { id: 'prior', differences: [{ currency: 'KWD', sent: 3.075, recorded: null }] };
+    older.write(older.read(), new Map([['countNotices:prior', JSON.stringify(old)]]));
     vi.stubGlobal('fetch', async () => Response.json({ replayed: true }));
     expect(await retrySessionClose(entry.id)).toBe(true);
 
-    const older = storedRows(posBusinessStorage, 'pos-session-close-queue', ['queue', 'countNotices']);
     const snapshot = older.read();
     const rendered = [...snapshot.rows.values()].flatMap((text) => {
       const notice: { differences: { sent: number }[] } = JSON.parse(text);
@@ -102,10 +204,43 @@ describe('receipts for queued closes', () => {
     });
     expect(rendered).toEqual([3.075]);
     older.write(snapshot, snapshot.rows);
-    withPersistenceSuppressed(() => store.setState({ countNotices: [], replayNotices: [] }));
+    withPersistenceSuppressed(() => store.setState({ receipts: [] }));
     await store.persist.rehydrate();
-    expect(store.getState().countNotices).toHaveLength(1);
-    expect(store.getState().replayNotices).toMatchObject([{ id: entry.id, userId: '8' }]);
+    expect(store.getState().receipts).toMatchObject([{ id: entry.id, scope: { userId: '8' } }]);
+  });
+
+  it.each(['pending', 'failed', 'retrying'])('keeps an authorized late reply while %s', async (outcome) => {
+    vi.useFakeTimers();
+    const entry = enqueue();
+    let release!: () => void;
+    const delayed = new Promise<void>((resolve) => { release = resolve; });
+    let rejectRetry!: () => void;
+    const second = new Promise<void>((resolve) => { rejectRetry = resolve; });
+    const fetch = vi.fn()
+      .mockImplementationOnce(async () => {
+        await delayed;
+        return Response.json({ replayed: true });
+      })
+      .mockResolvedValueOnce(Response.json({ sessions: [] }))
+      .mockImplementationOnce(async () => {
+        if (outcome === 'retrying') await second;
+        return Response.json({ error: 'Denied' }, { status: 403 });
+      });
+    vi.stubGlobal('fetch', fetch);
+    const first = retrySessionClose(entry.id);
+    await vi.advanceTimersByTimeAsync(SEND_LIMIT_MS);
+    expect(await first).toBe(false);
+    const retry = outcome === 'pending' ? null : retrySessionClose(entry.id);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getState().queue[0]?.status).toBe(outcome === 'retrying' ? 'syncing' : outcome);
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getState().receipts).toMatchObject([{ id: entry.id, scope: { userId: '8' } }]);
+    rejectRetry();
+    await retry;
+    await store.persist.rehydrate();
+    expect(store.getState().queue).toEqual([]);
+    expect(store.getState().receipts).toHaveLength(1);
   });
 
   it.each([
@@ -134,7 +269,7 @@ describe('receipts for queued closes', () => {
     await vi.advanceTimersByTimeAsync(SEND_LIMIT_MS);
     expect(await first).toBe(false);
     expect(await retrySessionClose(entry.id)).toBe(true);
-    const notices = () => [...store.getState().countNotices, ...store.getState().replayNotices];
+    const notices = () => store.getState().receipts;
     expect(notices()).toMatchObject([{ id: entry.id }]);
     if (dismissed) store.getState().dismissCountNotice(entry.id);
     release();
@@ -144,26 +279,16 @@ describe('receipts for queued closes', () => {
     expect(notices()).toHaveLength(dismissed ? 0 : 1);
   });
 
-  it('keeps one receipt when the same queued close is recorded again from stale state', () => {
-    const entry = enqueue();
-    const by = { userId: entry.userId, countedAt: entry.queuedAt };
-    store.getState().addReplayNotice(by, entry.id);
-    withPersistenceSuppressed(() => store.setState({ replayNotices: [] }));
-    store.getState().addReplayNotice(by, entry.id);
-    expect(store.getState().replayNotices).toMatchObject([{ id: entry.id }]);
-  });
-
   it('keeps a blind replay for the original operator without amounts after rehydration', async () => {
     const entry = enqueue();
     vi.stubGlobal('fetch', async () => Response.json({ replayed: true }));
     expect(await retrySessionClose(entry.id)).toBe(true);
     expect(store.getState().queue).toEqual([]);
-    withPersistenceSuppressed(() => store.setState({ replayNotices: [] }));
-    expect(store.getState().replayNotices).toEqual([]);
+    withPersistenceSuppressed(() => store.setState({ receipts: [] }));
+    expect(store.getState().receipts).toEqual([]);
     await store.persist.rehydrate();
-    expect(store.getState().countNotices).toEqual([]);
-    expect(store.getState().replayNotices).toEqual([
-      { id: entry.id, replayed: true, userId: '8', countedAt: entry.queuedAt },
+    expect(store.getState().receipts).toEqual([
+      { id: entry.id, kind: 'replay', scope: entry.scope, countedAt: entry.queuedAt, retries: 1 },
     ]);
   });
 
@@ -172,19 +297,18 @@ describe('receipts for queued closes', () => {
       const entry = enqueue();
       vi.stubGlobal('fetch', async () => Response.json(receipt));
       expect(await retrySessionClose(entry.id)).toBe(true);
-      expect(store.getState().countNotices).toEqual([]);
-      expect(store.getState().replayNotices).toEqual([]);
+      expect(store.getState().receipts).toEqual([]);
     }
   );
 
-  it('preserves visible differences on replay', async () => {
+  it('keeps only a neutral receipt for a discrepancy', async () => {
     const entry = enqueue();
     vi.stubGlobal('fetch', async () => Response.json({
       replayed: true, counts: [{ currency: 'USD', counted: 90 }],
     }));
     expect(await retrySessionClose(entry.id)).toBe(true);
-    expect(store.getState().countNotices).toMatchObject([
-      { userId: '8', differences: [{ currency: 'USD', sent: 95, recorded: 90 }] },
+    expect(store.getState().receipts).toEqual([
+      { id: entry.id, kind: 'difference', scope: entry.scope, countedAt: entry.queuedAt, retries: 1 },
     ]);
   });
 });
