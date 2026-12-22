@@ -63,12 +63,11 @@ export interface CountedBy {
   countedAt?: string;
 }
 
-/** A close the server had already recorded with another count. Kept until somebody dismisses it.
- *  One from an older version has no person. */
-export interface CloseCountNotice extends CountedBy {
-  id: string;
-  differences: CountDifference[];
-}
+/** Older notices have differences but no replay flag or operator. */
+export type CloseCountNotice = CountedBy & { id: string } & (
+  | { replayed?: false; differences: CountDifference[] }
+  | { replayed: true }
+);
 
 interface SessionCloseQueueState {
   queue: QueuedSessionClose[];
@@ -88,6 +87,7 @@ interface SessionCloseQueueActions {
   /** Reset entries stranded in 'syncing' by a crash back to 'pending'. */
   requeueStalled: () => void;
   addCountNotice: (differences: CountDifference[], by?: CountedBy) => void;
+  addReplayNotice: (by: CountedBy) => void;
   dismissCountNotice: (id: string) => void;
   /** The queue as it is stored now, also when another tab has just changed it. */
   latest: () => QueuedSessionClose[];
@@ -162,6 +162,13 @@ export const useSessionCloseQueueStore = create<
       addCountNotice: (differences, by) =>
         set((state) => ({
           countNotices: [...state.countNotices, { id: crypto.randomUUID(), differences, ...by }],
+        })),
+      addReplayNotice: ({ userId, cashierName, countedAt }) =>
+        set((state) => ({
+          countNotices: [
+            ...state.countNotices,
+            { id: crypto.randomUUID(), replayed: true, userId, cashierName, countedAt },
+          ],
         })),
       dismissCountNotice: (id) =>
         set((state) => ({ countNotices: state.countNotices.filter((notice) => notice.id !== id) })),

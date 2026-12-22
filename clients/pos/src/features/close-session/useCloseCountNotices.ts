@@ -43,13 +43,15 @@ export function useCloseCountNotices(): void {
           amount === null ? t('closeSession.notCounted', { currency }) : isolated(formatCurrency(amount, currency))
         )
         .join(' · ');
-    const describe = ({ differences, cashierName, countedAt }: CloseCountNotice): string => {
+    const describe = ({ differences, cashierName, countedAt }: Extract<CloseCountNotice, { replayed?: false }>): string => {
       const counts = { recorded: list(differences, 'recorded'), sent: list(differences, 'sent') };
       if (!cashierName || !countedAt) return t('closeSession.otherCount', counts);
       const when = isolated(countedWhen(countedAt, i18n.language));
       return t('closeSession.otherCountBy', { ...counts, name: isolated(cashierName), when });
     };
     for (const notice of notices.filter((each) => isFor(each, employee))) {
+      // A blind replay says nothing about whether the two counts differed.
+      if (notice.replayed) continue;
       toast.warning(t('closeSession.otherCountTitle'), {
         id: notice.id,
         description: describe(notice),
