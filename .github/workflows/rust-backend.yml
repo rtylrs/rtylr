@@ -78,6 +78,8 @@ jobs:
         run: cargo test --locked -p onion-pos-users --lib
       - name: POS audit boundaries
         run: cargo test --locked -p onion-pos-audit --lib
+      - name: Check who can read customer details
+        run: cargo test --locked -p onion-support-tickets --lib only_business_admins
       - name: POS statement reconciliation
         run: cargo test --locked -p onion-pos-store-credit --lib
       - name: Register entry validation and attribution
@@ -216,6 +218,7 @@ jobs:
             docker exec -i settlement-mysql mysql -uroot -pfixture subscriptions < "internal/modules/organization/sql/schema/shared/$schema.sql"
           done
           cargo test --locked -p onion-organization-subscriptions --lib -- --ignored
+          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-support-tickets --lib -- --ignored
 
       - name: Remove MySQL fixtures
         if: always() && steps.mysql.outcome == 'success'

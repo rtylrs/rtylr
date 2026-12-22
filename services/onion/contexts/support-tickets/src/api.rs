@@ -21,6 +21,7 @@ use crate::domain::{
 };
 
 const MAX_REQUEST_BODY_BYTES: usize = 4 << 20;
+const PERMISSION_DENIED: &str = "You don't have permission to access this resource";
 
 pub fn router(service: Arc<SupportTicketsService>) -> Router {
     Router::new()
@@ -80,6 +81,9 @@ async fn list_tickets(
     Extension(auth_user): Extension<AuthUser>,
     RawQuery(raw_query): RawQuery,
 ) -> Response {
+    if !auth_user.is_business_admin() {
+        return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED);
+    }
     let status = first_query_value(raw_query.as_deref(), "status").unwrap_or_default();
     let mut page = match parse_query_i32(raw_query.as_deref(), "page") {
         Ok(value) => value,
@@ -123,6 +127,9 @@ async fn get_ticket(
     Extension(auth_user): Extension<AuthUser>,
     RawQuery(raw_query): RawQuery,
 ) -> Response {
+    if !auth_user.is_business_admin() {
+        return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED);
+    }
     let id = match parse_query_i64(raw_query.as_deref(), "id") {
         Ok(value) => value,
         Err(response) => return response,
@@ -276,4 +283,53 @@ async fn update_ticket(
             message: "Support ticket updated".to_string(),
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::infrastructure::SqlxTicketRepository;
+    use onion_platform::authorization::EffectiveAccess;
+
+    #[tokio::test]
+    async fn only_business_admins_can_read_customer_details() {
+        // Nothing listens here, so a request that gets past the access check fails with a 500.
+        let pool = sqlx::mysql::MySqlPoolOptions::new()
+            .acquire_timeout(std::time::Duration::from_millis(200))
+            .connect_lazy("mysql://root@127.0.0.1:1/none")
+            .unwrap();
+        let service = Arc::new(SupportTicketsService::new(Arc::new(
+            SqlxTicketRepository::new(pool),
+        )));
+        for (is_admin, expected) in [
+            (false, StatusCode::FORBIDDEN),
+            (true, StatusCode::INTERNAL_SERVER_ERROR),
+        ] {
+            let user = AuthUser {
+                user_id: 1,
+                business_id: 1,
+                effective_access: Some(EffectiveAccess {
+                    is_admin,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            for response in [
+                list_tickets(
+                    State(service.clone()),
+                    Extension(user.clone()),
+                    RawQuery(None),
+                )
+                .await,
+                get_ticket(
+                    State(service.clone()),
+                    Extension(user.clone()),
+                    RawQuery(Some("id=1".to_string())),
+                )
+                .await,
+            ] {
+                assert_eq!(response.status(), expected);
+            }
+        }
+    }
 }
