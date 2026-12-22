@@ -34,6 +34,8 @@ async function openTab() {
   const { useOfflineQueueStore } = await import('../../shared/stores/offlineQueueStore');
   const { useSessionCloseQueueStore } = await import('../../shared/stores/sessionCloseQueueStore');
   const { useOfflineQueue } = await import('./useOfflineQueue');
+  const { signInForClose } = await import('../close-session/closeTestIdentity');
+  const { retrySessionClose } = await import('../close-session/sessionCloseQueueSync');
   const { useOfflineQueueAutoSync } = await import('./useOfflineQueueAutoSync');
   await useOfflineQueueStore.persist.rehydrate();
   await useSessionCloseQueueStore.persist.rehydrate();
@@ -48,6 +50,8 @@ async function openTab() {
     queue: () => useOfflineQueueStore.getState().queue,
     markSynced: useOfflineQueueStore.getState().markSynced,
     closes: useSessionCloseQueueStore,
+    signInForClose,
+    retrySessionClose,
     till: () => till.result.current,
     startSending: () => renderHook(() => useOfflineQueueAutoSync()),
   };
@@ -152,12 +156,20 @@ describe('two open tabs of one till', () => {
   it('dismisses a count notice in both', async () => {
     const a = await openTab();
     const b = await openTab();
-    a.closes.getState().addCountNotice([{ currency: 'USD', sent: 1, recorded: 2 }]);
+    a.signInForClose(TEST_SESSION_ID);
+    b.signInForClose(TEST_SESSION_ID);
+    const entry = a.closes.getState().enqueue({ sessionId: TEST_SESSION_ID, closingFloat: 1, expected: 2, variance: -1 });
+    server.closes.push({ id: String(TEST_SESSION_ID), closingFloat: 2 });
+    server.open = false;
+    expect(await a.retrySessionClose(entry.id)).toBe(true);
     await pass(0);
-    const [notice] = b.closes.getState().countNotices;
-    b.closes.getState().dismissCountNotice(notice.id);
+    expect(b.closes.getState().receipts).toMatchObject([{ id: entry.id, kind: 'difference' }]);
+    b.closes.getState().dismissCountNotice(entry.id);
     await pass(0);
-    expect(a.closes.getState().countNotices).toEqual([]);
+    expect(a.closes.getState().receipts).toEqual([]);
+    const restarted = await openTab();
+    expect(restarted.closes.getState().receipts).toEqual([]);
+    expect(restarted.closes.getState().queue).toEqual([]);
   });
 
   describe.each([
