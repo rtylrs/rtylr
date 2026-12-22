@@ -1,4 +1,4 @@
-import { readTenantItem, removeTenantItem, writeTenantItem } from '@voxire/api';
+import { getTenantKey } from '@voxire/api';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { submitInCloseTurn } from '../offline-queue/sendQueues';
 import { hasTurn } from '../offline-queue/tabTurn';
@@ -25,12 +25,17 @@ export interface CloseDraft {
 
 function key(scope: CloseScope) {
   const { accountId, sessionId, userId, posUserId, terminalId, locationId } = scope;
-  return {
-    getScopeParts: () =>
-      scope.kind === 'device'
-        ? [accountId, sessionId, 'device']
-        : [accountId, sessionId, 'pin', userId, posUserId, terminalId, locationId],
-  };
+  const parts = scope.kind === 'device'
+    ? [accountId, sessionId, 'device']
+    : [accountId, sessionId, 'pin', userId, posUserId, terminalId, locationId];
+  const name = getTenantKey(DRAFT, parts);
+  if (!name) throw new CloseIdentityError();
+  return name;
+}
+
+// A failed read must not be treated as permission to replace an absent draft.
+function readRaw(scope: CloseScope) {
+  return window.localStorage.getItem(key(scope));
 }
 
 function available(scope: CloseScope) {
@@ -60,7 +65,7 @@ function checkedCounts(items: unknown): CurrencyCountInput[] {
 
 export function readCloseDraft(scope: CloseScope): CloseDraft | null {
   if (!available(scope)) return null;
-  const raw = readTenantItem(DRAFT, key(scope));
+  const raw = readRaw(scope);
   if (raw === null) return null;
   const row: unknown = JSON.parse(raw);
   if (
@@ -95,8 +100,8 @@ export async function saveCloseDraft(
         throw new CloseIdentityError();
       const draft = { revision: crypto.randomUUID(), counts };
       const raw = JSON.stringify(draft);
-      writeTenantItem(DRAFT, raw, key(scope));
-      if (readTenantItem(DRAFT, key(scope)) !== raw) throw new CloseIdentityError();
+      window.localStorage.setItem(key(scope), raw);
+      if (readRaw(scope) !== raw) throw new CloseIdentityError();
       return draft;
     });
   } finally {
@@ -114,7 +119,7 @@ export async function reviewCloseDraft(scope: CloseScope, draft: CloseDraft) {
     origin === closeIdentity() &&
     activeSession === useRegisterSessionStore.getState().activeSession &&
     cashRevision === useRegisterSessionStore.getState().cashRevision &&
-    readTenantItem(DRAFT, key(scope)) === raw;
+    readRaw(scope) === raw;
   if (!available(scope) || !current()) throw new CloseIdentityError();
   const figures = await readCloseFigures();
   const { count, money } = figures;
@@ -157,9 +162,14 @@ export async function reviewCloseDraft(scope: CloseScope, draft: CloseDraft) {
           );
         },
         retireDraft: () => {
-          if (!hasTurn() || !current()) return false;
-          removeTenantItem(DRAFT, key(scope));
-          return readTenantItem(DRAFT, key(scope)) === null;
+          try {
+            if (!hasTurn() || !current()) return false;
+            window.localStorage.removeItem(key(scope));
+            return true;
+          } catch {
+            // No request was dispatched. Release the reservation and leave the draft for review.
+            return false;
+          }
         },
       });
     },
