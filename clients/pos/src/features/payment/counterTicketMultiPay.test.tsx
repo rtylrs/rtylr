@@ -1,5 +1,8 @@
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useCartStore } from '../../shared/stores/cartStore';
+import { posLocationStorage, setActiveLocationScope } from '../../shared/services/storage/posTenantStorage';
+import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -272,4 +275,59 @@ it.each(['Cash', 'Gift Card'])('does not add a zero %s row after gift covers the
   fireEvent.click(screen.getByText(/Finalize/));
   await waitFor(() => expect(settleGiftPayment).toHaveBeenCalledTimes(1));
   expect(settleGiftPayment.mock.calls[0][0].tenders).toEqual([{ method: 'gift_card', amountCents: '450', code: 'GC-1' }]);
+});
+
+it('does not navigate or create a receipt in another screen after a late gift reply', async () => {
+  getOrderDetail.mockResolvedValue({ order: order() });
+  getGiftCardByCode.mockResolvedValue({ giftCard: { code: 'GC-1', currentBalance: 10, isActive: true } });
+  let finish: (() => void) | undefined;
+  const response = new Promise<{ orderId: string }>((resolve) => {
+    finish = () => resolve({ orderId: '700' });
+  });
+  settleGiftPayment.mockReturnValueOnce(response);
+  render(<MultiPayment />);
+  fireEvent.click(await screen.findByText('Gift Card'));
+  fireEvent.change(screen.getByPlaceholderText(/Gift card code/), { target: { value: 'GC-1' } });
+  fireEvent.click(screen.getByText('Verify'));
+  await screen.findByText(/Available balance/);
+  fireEvent.click(screen.getByText('Add Payment'));
+  fireEvent.click(screen.getByText(/Finalize/));
+  await waitFor(() => expect(settleGiftPayment).toHaveBeenCalledTimes(1));
+  cleanup();
+  await act(async () => {
+    finish?.();
+    await response;
+  });
+  expect(navigate).not.toHaveBeenCalled();
+  expect(addReceipt).not.toHaveBeenCalled();
+});
+
+it('keeps a paid ticket settled without navigating over a new linked cart', async () => {
+  useTerminalContextStore.getState().setTerminalContext(1, 2, '88');
+  useCartStore.getState().newOrder();
+  useCartStore.getState().addItem({ productId: 1, name: 'Flat white', unitPrice: 4.5 });
+  useCartStore.getState().setServerOrderId(700);
+  try {
+    getOrderDetail.mockResolvedValue({ order: order() });
+    getGiftCardByCode.mockResolvedValue({ giftCard: { code: 'GC-1', currentBalance: 10, isActive: true } });
+    settleGiftPayment.mockImplementationOnce(async () => {
+      posLocationStorage?.setItem('pos-active-cart', { state: { localOrderId: 'another', items: [], serverOrderId: null } });
+      return { orderId: '700' };
+    });
+    render(<MultiPayment />);
+    fireEvent.click(await screen.findByText('Gift Card'));
+    fireEvent.change(screen.getByPlaceholderText(/Gift card code/), { target: { value: 'GC-1' } });
+    fireEvent.click(screen.getByText('Verify'));
+    await screen.findByText(/Available balance/);
+    fireEvent.click(screen.getByText('Add Payment'));
+    fireEvent.click(screen.getByText(/Finalize/));
+    await waitFor(() => expect(settleGiftPayment).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole('button', { name: /Finalize/ }).hasAttribute('disabled')).toBe(true));
+    expect(navigate).not.toHaveBeenCalled();
+    expect(addReceipt).not.toHaveBeenCalled();
+  } finally {
+    useCartStore.getState().clearCart();
+    useTerminalContextStore.getState().clearTerminalContext();
+    setActiveLocationScope(null);
+  }
 });
