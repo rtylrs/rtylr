@@ -1,5 +1,6 @@
 use super::{validate_assignee, SalesError};
 use crate::domain::work::{next, Change};
+use onion_platform::database::begin_read_committed;
 use sqlx::{MySqlConnection, MySqlPool, Row};
 use voxie_contracts::contracts::crm::sales::v1::types::{
     Activity, LogActivityRequest, LogActivityResponse, SalesTask, SalesTaskFields,
@@ -16,6 +17,14 @@ pub(super) async fn refresh(
         ("crm_deals", "deal_id", deal),
     ] {
         if let Some(id) = id {
+            // Refreshes of one record take turns, so the last one sees every other task change.
+            sqlx::query(&format!(
+                "SELECT id FROM {table} WHERE business_id=? AND id=? FOR UPDATE"
+            ))
+            .bind(b)
+            .bind(id)
+            .fetch_optional(&mut *c)
+            .await?;
             sqlx::query(&format!("UPDATE {table} SET next_follow_up=(SELECT MIN(due_date) FROM crm_tasks WHERE business_id=? AND {key}=? AND completed_at IS NULL) WHERE business_id=? AND id=?"))
                 .bind(b).bind(id).bind(b).bind(id).execute(&mut *c).await?;
         }
@@ -175,7 +184,7 @@ pub async fn task(
     actor: i64,
     change: Change,
 ) -> Result<Option<SalesTask>, SalesError> {
-    let mut tx = pool.begin().await?;
+    let mut tx = begin_read_committed(pool).await?;
     if let Change::Create(t) | Change::Edit(_, t) = &change {
         validate_assignee(&mut tx, b, t.assigned_to).await?;
     }

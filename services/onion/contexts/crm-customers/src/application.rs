@@ -1,6 +1,10 @@
 use crate::{customer::*, dashboard::GetDashboardResponse};
 use onion_platform::{backplane::Backplane, tenant::TenantResolver};
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
+
+/// Customers stored per statement during an import.
+const IMPORT_BATCH: usize = 200;
+
 #[async_trait::async_trait]
 pub trait Repository: Send + Sync {
     async fn members(
@@ -69,6 +73,15 @@ pub trait Repository: Send + Sync {
         tags_present: bool,
         consent_present: bool,
     ) -> sqlx::Result<i64>;
+    /// Stores all the customers or none, and returns how many were added.
+    /// `skip_known` leaves out those whose email the business already has.
+    async fn create_many(
+        &self,
+        b: i64,
+        actor: i64,
+        rows: &[(CreateCustomerRequest, bool)],
+        skip_known: bool,
+    ) -> sqlx::Result<usize>;
     async fn update(&self, b: i64, c: Customer) -> sqlx::Result<bool>;
     async fn delete(&self, b: i64, id: i64) -> sqlx::Result<bool>;
     async fn list(&self, b: i64, f: ListCustomersRequest) -> sqlx::Result<ListCustomersResponse>;
@@ -138,25 +151,82 @@ impl Customers {
         if items.is_empty() {
             return (0, 0);
         }
-        let (mut imported, mut failed) = (0, 0);
-        for (item, tags) in items {
-            if dedupe && !item.email.is_empty() {
-                match self.repo.email_exists(b, &item.email).await {
-                    Ok(true) => continue,
-                    Ok(false) => {}
-                    Err(_) => {
-                        failed += 1;
-                        continue;
-                    }
-                }
+        let mut counts = (0, 0);
+        let mut batch: Vec<(CreateCustomerRequest, bool)> = Vec::new();
+        let mut emails = HashSet::new();
+        for row in items {
+            let email = &row.0.email;
+            // MySQL compares emails ignoring case and accents. Lowercasing
+            // covers plain ASCII; any other email is checked by itself, after
+            // the rows before it are stored.
+            if dedupe
+                && !email.is_empty()
+                && (!email.bytes().all(|c| c.is_ascii_graphic())
+                    || !emails.insert(email.to_ascii_lowercase()))
+            {
+                self.import_batch(b, actor, &mut batch, dedupe, &mut counts)
+                    .await;
+                emails.clear();
+                self.import_one(b, actor, row, dedupe, &mut counts).await;
+                continue;
             }
-            match self.repo.create(b, actor, item, tags, false).await {
-                Ok(_) => imported += 1,
-                Err(_) => failed += 1,
+            batch.push(row);
+            if batch.len() == IMPORT_BATCH {
+                self.import_batch(b, actor, &mut batch, dedupe, &mut counts)
+                    .await;
+                emails.clear();
             }
         }
+        self.import_batch(b, actor, &mut batch, dedupe, &mut counts)
+            .await;
         self.invalidate(b).await;
-        (imported, failed)
+        counts
+    }
+    /// Stores the rows together. If that fails, each row is tried by itself so
+    /// one bad row does not stop the others.
+    async fn import_batch(
+        &self,
+        b: i64,
+        actor: i64,
+        batch: &mut Vec<(CreateCustomerRequest, bool)>,
+        dedupe: bool,
+        counts: &mut (usize, usize),
+    ) {
+        if batch.is_empty() {
+            return;
+        }
+        let rows = std::mem::take(batch);
+        match self.repo.create_many(b, actor, &rows, dedupe).await {
+            Ok(created) => counts.0 += created,
+            Err(_) => {
+                for row in rows {
+                    self.import_one(b, actor, row, dedupe, counts).await;
+                }
+            }
+        }
+    }
+    async fn import_one(
+        &self,
+        b: i64,
+        actor: i64,
+        (item, tags): (CreateCustomerRequest, bool),
+        dedupe: bool,
+        (imported, failed): &mut (usize, usize),
+    ) {
+        if dedupe && !item.email.is_empty() {
+            match self.repo.email_exists(b, &item.email).await {
+                Ok(true) => return,
+                Ok(false) => {}
+                Err(_) => {
+                    *failed += 1;
+                    return;
+                }
+            }
+        }
+        match self.repo.create(b, actor, item, tags, false).await {
+            Ok(_) => *imported += 1,
+            Err(_) => *failed += 1,
+        }
     }
     pub async fn history(
         &self,
@@ -214,3 +284,6 @@ pub struct Customers {
     pub tenant: Arc<dyn TenantResolver>,
     pub backplane: Arc<Backplane>,
 }
+
+#[cfg(test)]
+mod import_tests;

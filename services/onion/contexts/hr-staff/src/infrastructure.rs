@@ -1,5 +1,6 @@
 use async_trait::async_trait;
 use chrono::{NaiveDate, NaiveDateTime};
+use onion_platform::database::begin_read_committed;
 use sqlx::mysql::{MySqlPool, MySqlRow};
 use sqlx::Row;
 
@@ -258,7 +259,7 @@ impl StaffRepository for SqlxStaffRepository {
         } else {
             input.apps.clone()
         };
-        let mut transaction = self.pool.begin().await.map_err(other)?;
+        let mut transaction = begin_read_committed(&self.pool).await.map_err(other)?;
         let result = sqlx::query(
             "INSERT INTO hr_staff \
              (owner_id, business_id, user_id, department_id, manager_staff_id, first_name, last_name, email, phone, role, \

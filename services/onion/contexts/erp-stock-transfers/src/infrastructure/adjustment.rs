@@ -1,6 +1,9 @@
+use super::batch::BATCH;
 use super::{
-    native_location, single_movement, warehouse_location_id, Movement, INSUFFICIENT_STOCK,
+    format_qty, lock_products, native_location, post, single_movement, warehouse_location_id, Cost,
+    Entry, Movement, References, INSUFFICIENT_STOCK,
 };
+use sqlx::{MySql, QueryBuilder};
 #[derive(Debug)]
 pub enum Error {
     Product,
@@ -12,6 +15,13 @@ pub enum Error {
 impl From<sqlx::Error> for Error {
     fn from(_: sqlx::Error) -> Self {
         Self::Storage
+    }
+}
+fn movement_error(error: String) -> Error {
+    if error == INSUFFICIENT_STOCK {
+        Error::Insufficient
+    } else {
+        Error::Storage
     }
 }
 pub async fn adjust(
@@ -72,14 +82,8 @@ pub async fn adjust(
         note,
         allow_negative: false,
     };
-    let (before, after, _) = single_movement(&mut tx, &m).await.map_err(|e| {
-        if e == INSUFFICIENT_STOCK {
-            Error::Insufficient
-        } else {
-            Error::Storage
-        }
-    })?;
-    sqlx::query("INSERT INTO erp_inventory_transactions(owner_id,business_id,product_id,type,quantity_change,quantity_before,quantity_after,notes) VALUES(?,?,?,?,?,?,?,NULLIF(?,''))").bind(b).bind(b).bind(product).bind(kind).bind(change.to_string()).bind(before.to_string()).bind(after.to_string()).bind(note).execute(&mut *tx).await?;
+    let line = single_movement(&mut tx, &m).await.map_err(movement_error)?;
+    sqlx::query("INSERT INTO erp_inventory_transactions(owner_id,business_id,product_id,type,quantity_change,quantity_before,quantity_after,notes) VALUES(?,?,?,?,?,?,?,NULLIF(?,''))").bind(b).bind(b).bind(product).bind(kind).bind(change.to_string()).bind(line.before.to_string()).bind(line.after.to_string()).bind(note).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(())
 }
@@ -113,49 +117,121 @@ pub async fn receive(
     po: i64,
     items: impl IntoIterator<Item = ReceiptLine>,
 ) -> Result<(), Error> {
-    let mut items = items.into_iter().peekable();
-    if items.peek().is_none() {
+    let items = items.into_iter().collect::<Vec<_>>();
+    if items.is_empty() {
         return Ok(());
     }
     let id=sqlx::query("INSERT INTO erp_purchase_order_receipts(owner_id,business_id,purchase_order_id,received_by) VALUES(?,?,?,?)").bind(b).bind(b).bind(po).bind(b).execute(&mut *conn).await?.last_insert_id();
     let reference_id = Some(i64::try_from(id).map_err(|_| Error::Storage)?);
     let note = format!("received from purchase order {po}");
-    for line in items {
-        let m = Movement {
-            created_by: Some(b),
-            employee: None,
-            business_id: b,
-            location_id,
-            product_id: line.product,
-            entry_type: "purchase",
-            change: line.quantity,
-            reference_id,
-            reference_type: "purchase_order_receipt",
-            transfer_group: None,
-            channel: "erp",
-            note: &note,
-            allow_negative: false,
-        };
-        let (before, after, _, applied) =
-            super::apply_movement_level_tx(conn, &m)
-                .await
-                .map_err(|e| {
-                    if e == INSUFFICIENT_STOCK {
-                        Error::Insufficient
-                    } else {
-                        Error::Storage
-                    }
-                })?;
-        if applied {
-            let quantity = super::inbound_layer_quantity(before, after);
-            if quantity > 0. {
-                super::insert_cost_layer(conn, &m, m.reference_type, quantity, line.cost)
-                    .await
-                    .map_err(|_| Error::Storage)?;
-            }
-        }
-        sqlx::query("INSERT INTO erp_inventory_transactions(owner_id,business_id,product_id,type,quantity_change,quantity_before,quantity_after,reference_id,reference_type,created_by,notes) VALUES(?,?,?,'purchase',?,?,?,?,'purchase_order',?,?)")
-        .bind(b).bind(b).bind(line.product).bind(line.quantity.to_string()).bind(before.to_string()).bind(after.to_string()).bind(po).bind(b).bind(&note).execute(&mut *conn).await?;
+    let products = lock_products(conn, b, items.iter().map(|line| line.product)).await?;
+    let entries = items
+        .iter()
+        .map(|line| Entry {
+            movement: Movement {
+                created_by: Some(b),
+                employee: None,
+                business_id: b,
+                location_id,
+                product_id: line.product,
+                entry_type: "purchase",
+                change: line.quantity,
+                reference_id,
+                reference_type: "purchase_order_receipt",
+                transfer_group: None,
+                channel: "erp",
+                note: &note,
+                allow_negative: false,
+            },
+            cost: Cost::Unit(line.cost),
+            counted: None,
+        })
+        .collect::<Vec<_>>();
+    let posted = post(conn, &products, &entries, References::Guarded)
+        .await
+        .map_err(movement_error)?;
+    let lines = items.iter().zip(posted).collect::<Vec<_>>();
+    for batch in lines.chunks(BATCH) {
+        QueryBuilder::<MySql>::new("INSERT INTO erp_inventory_transactions(owner_id,business_id,product_id,type,quantity_change,quantity_before,quantity_after,reference_id,reference_type,created_by,notes) ")
+            .push_values(batch, |mut row, (line, posted)| {
+                row.push_bind(b)
+                    .push_bind(b)
+                    .push_bind(line.product)
+                    .push("'purchase'")
+                    .push_bind(line.quantity.to_string())
+                    .push_bind(posted.before.to_string())
+                    .push_bind(posted.after.to_string())
+                    .push_bind(po)
+                    .push("'purchase_order'")
+                    .push_bind(b)
+                    .push_bind(&note);
+            })
+            .build()
+            .execute(&mut *conn)
+            .await?;
+    }
+    Ok(())
+}
+/// Sets each product's level to its counted quantity and records the differences.
+/// The caller holds the stock take's row lock.
+pub async fn reconcile(
+    conn: &mut sqlx::MySqlConnection,
+    b: i64,
+    location_id: i64,
+    stock_take: i64,
+    counts: &[(i64, f64)],
+) -> Result<(), String> {
+    let note = format!("stock take {stock_take} reconciliation");
+    let products = lock_products(conn, b, counts.iter().map(|(product, _)| *product))
+        .await
+        .map_err(|error| format!("stock_core: lock products: {error}"))?;
+    let entries = counts
+        .iter()
+        .map(|(product, counted)| Entry {
+            movement: Movement {
+                created_by: Some(b),
+                employee: None,
+                business_id: b,
+                location_id,
+                product_id: *product,
+                entry_type: "count",
+                change: 0.0,
+                reference_id: Some(stock_take),
+                reference_type: "stock_take",
+                transfer_group: None,
+                channel: "erp",
+                note: &note,
+                allow_negative: false,
+            },
+            cost: Cost::Product,
+            counted: Some(*counted),
+        })
+        .collect::<Vec<_>>();
+    let posted = post(conn, &products, &entries, References::Guarded).await?;
+    let changed = counts
+        .iter()
+        .zip(posted)
+        .filter(|(_, line)| line.change != 0.0)
+        .collect::<Vec<_>>();
+    for batch in changed.chunks(BATCH) {
+        QueryBuilder::<MySql>::new("INSERT INTO erp_inventory_transactions(owner_id,business_id,product_id,type,quantity_change,quantity_before,quantity_after,reference_id,reference_type,created_by,notes) ")
+            .push_values(batch, |mut row, ((product, _), line)| {
+                row.push_bind(b)
+                    .push_bind(b)
+                    .push_bind(*product)
+                    .push("'adjustment'")
+                    .push_bind(format_qty(line.change))
+                    .push_bind(format_qty(line.before))
+                    .push_bind(format_qty(line.after))
+                    .push_bind(stock_take)
+                    .push("'stock_take'")
+                    .push_bind(b)
+                    .push_bind(&note);
+            })
+            .build()
+            .execute(&mut *conn)
+            .await
+            .map_err(|error| error.to_string())?;
     }
     Ok(())
 }

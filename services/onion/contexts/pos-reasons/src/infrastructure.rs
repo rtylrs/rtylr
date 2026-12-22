@@ -207,22 +207,33 @@ impl ReasonRepository for SqlxReasonRepository {
 }
 
 #[cfg(test)]
-#[tokio::test]
-#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
-async fn saved_reasons_keep_their_order_and_blank_fields() {
+pub(crate) async fn isolated_repository() -> SqlxReasonRepository {
     let pool = sqlx::mysql::MySqlPoolOptions::new()
         .max_connections(1)
+        .after_connect(|conn, _| {
+            Box::pin(async move {
+                sqlx::Executor::execute(
+                    conn,
+                    "CREATE TEMPORARY TABLE test_lists LIKE pos_reason_lists;
+                     ALTER TABLE test_lists RENAME TO pos_reason_lists;
+                     CREATE TEMPORARY TABLE test_items LIKE pos_reason_list_items;
+                     ALTER TABLE test_items RENAME TO pos_reason_list_items;",
+                )
+                .await?;
+                Ok(())
+            })
+        })
         .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
         .await
         .unwrap();
-    sqlx::raw_sql(
-        "CREATE TEMPORARY TABLE test_lists LIKE pos_reason_lists; ALTER TABLE test_lists RENAME TO pos_reason_lists;
-         CREATE TEMPORARY TABLE test_items LIKE pos_reason_list_items; ALTER TABLE test_items RENAME TO pos_reason_list_items;",
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
-    let repository = SqlxReasonRepository::new(pool);
+    SqlxReasonRepository::new(pool)
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn saved_reasons_keep_their_order_and_blank_fields() {
+    let repository = isolated_repository().await;
     let input = |base_version, reasons| SaveInput {
         business_id: 71,
         user_id: 9,

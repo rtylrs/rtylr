@@ -408,56 +408,37 @@ GROUP BY tl.user_id",
             .collect();
         Ok(snapshot)
     }
-    pub async fn list_insight_task_ids(
+    /// Work-day minutes per person, on tasks of the workspace or of the given projects.
+    pub async fn workday_minutes(
         &self,
         business: i64,
         workspace: Option<i64>,
         project_ids: &[i64],
-        after: i64,
-        limit: i32,
-    ) -> sqlx::Result<Vec<i64>> {
-        if let Some(workspace) = workspace {
-            return sqlx::query_scalar(
-                "SELECT id FROM flow_tasks WHERE workspace_id = ? AND id > ? ORDER BY id ASC LIMIT ?",
-            )
-            .bind(workspace)
-            .bind(after)
-            .bind(limit)
-            .fetch_all(&self.0)
-            .await;
-        }
-        if project_ids.is_empty() {
-            return Ok(vec![]);
-        }
-        sqlx::query_scalar(
-            "SELECT t.id FROM flow_tasks t WHERE t.business_id = ? AND t.project_id IN (SELECT cid FROM JSON_TABLE(?,'$[*]' COLUMNS(cid BIGINT PATH '$')) j) AND t.id > ? ORDER BY t.id ASC LIMIT ?",
-        )
-        .bind(business)
-        .bind(Json(project_ids.to_vec()))
-        .bind(after)
-        .bind(limit)
-        .fetch_all(&self.0)
-        .await
-    }
-    pub async fn workday_minutes(
-        &self,
-        business: i64,
-        task_ids: &[i64],
     ) -> sqlx::Result<Vec<(i64, i64)>> {
-        if task_ids.is_empty() {
+        let scope = if workspace.is_some() {
+            "t.workspace_id = ?"
+        } else if project_ids.is_empty() {
+            return Ok(vec![]);
+        } else {
+            "t.business_id = ? AND t.project_id IN (SELECT cid FROM JSON_TABLE(?,'$[*]' COLUMNS(cid BIGINT PATH '$')) j)"
+        };
+        let sql = format!(
+            "SELECT e.employee_id, CAST(COALESCE(SUM(e.duration_minutes), 0) AS SIGNED)
+FROM hr_time_entries e
+JOIN flow_tasks t ON t.id = e.task_id
+WHERE e.business_id = ? AND e.source = 'flow' AND {scope}
+GROUP BY e.employee_id"
+        );
+        let mut query = sqlx::query_as::<_, (i64, i64)>(&sql)
+            .bind(business)
+            .bind(workspace.unwrap_or(business));
+        if workspace.is_none() {
+            query = query.bind(Json(project_ids));
+        }
+        let rows = query.fetch_all(&self.0).await?;
+        if rows.is_empty() {
             return Ok(vec![]);
         }
-        let rows = sqlx::query_as::<_, (i64, i64)>(
-            "SELECT employee_id, CAST(COALESCE(SUM(duration_minutes), 0) AS SIGNED)
-FROM hr_time_entries
-WHERE business_id = ? AND source = 'flow' AND task_id IS NOT NULL
-  AND task_id IN (SELECT tid FROM JSON_TABLE(?,'$[*]' COLUMNS(tid BIGINT PATH '$')) j)
-GROUP BY employee_id",
-        )
-        .bind(business)
-        .bind(Json(task_ids.to_vec()))
-        .fetch_all(&self.0)
-        .await?;
         let employees = rows
             .iter()
             .map(|(employee, _)| *employee)
@@ -548,30 +529,38 @@ LIMIT ? OFFSET ?",
             total,
         ))
     }
+    /// Up to ten open tasks for each person, keyed by assignee.
     pub async fn workload_tasks(
         &self,
         workspace: i64,
-        user: i64,
-    ) -> sqlx::Result<Vec<WorkloadTask>> {
-        sqlx::query(
-            "SELECT id, title, COALESCE(status,''), COALESCE(priority,''), COALESCE(DATE_FORMAT(due_date,'%Y-%m-%d'), '')
-FROM flow_tasks
-WHERE workspace_id = ? AND assignee_id = ? AND status NOT IN ('done', 'cancelled') AND parent_task_id IS NULL
-ORDER BY priority DESC, due_date ASC
-LIMIT 10",
+        users: &[i64],
+    ) -> sqlx::Result<HashMap<i64, Vec<WorkloadTask>>> {
+        let mut tasks = HashMap::<i64, Vec<WorkloadTask>>::new();
+        if users.is_empty() {
+            return Ok(tasks);
+        }
+        let rows = sqlx::query(
+            "SELECT id, title, COALESCE(status,''), COALESCE(priority,''), COALESCE(DATE_FORMAT(due_date,'%Y-%m-%d'), ''), assignee_id
+FROM (SELECT t.id, t.title, t.status, t.priority, t.due_date, t.assignee_id,
+  ROW_NUMBER() OVER (PARTITION BY t.assignee_id ORDER BY t.priority DESC, t.due_date ASC, t.id ASC) AS seq
+  FROM flow_tasks t JOIN JSON_TABLE(?,'$[*]' COLUMNS(uid BIGINT PATH '$')) j ON j.uid = t.assignee_id
+  WHERE t.workspace_id = ? AND t.status NOT IN ('done', 'cancelled') AND t.parent_task_id IS NULL) ranked
+WHERE seq <= 10
+ORDER BY assignee_id, seq",
         )
+        .bind(Json(users))
         .bind(workspace)
-        .bind(user)
-        .try_map(|r: sqlx::mysql::MySqlRow| {
-            Ok(WorkloadTask {
+        .fetch_all(&self.0)
+        .await?;
+        for r in rows {
+            tasks.entry(r.try_get(5)?).or_default().push(WorkloadTask {
                 id: r.try_get(0)?,
                 title: r.try_get(1)?,
                 status: r.try_get(2)?,
                 priority: r.try_get(3)?,
                 due_date: r.try_get(4)?,
-            })
-        })
-        .fetch_all(&self.0)
-        .await
+            });
+        }
+        Ok(tasks)
     }
 }

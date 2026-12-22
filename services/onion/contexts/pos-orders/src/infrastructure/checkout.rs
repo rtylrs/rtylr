@@ -229,9 +229,8 @@ async fn contact(
             .fetch_one(pool)
             .await?;
     let mut tx = pool.begin().await?;
-    let existing=sqlx::query_scalar::<_,i64>("SELECT id FROM crm_customers WHERE business_id=? AND
-        ((?<>'' AND LOWER(email)=?) OR (?<>'' AND phone=?)) ORDER BY CASE WHEN ?<>'' AND LOWER(email)=? THEN 0 ELSE 1 END LIMIT 1")
-        .bind(business).bind(&email).bind(&email).bind(phone).bind(phone).bind(&email).bind(&email).fetch_optional(&mut *tx).await?;
+    let existing =
+        onion_platform::customers::find_by_contact(&mut tx, business, &email, phone).await?;
     if let Some(id) = existing {
         sqlx::query("UPDATE crm_customers SET first_name=COALESCE(NULLIF(?,''),first_name),last_name=COALESCE(NULLIF(?,''),last_name),
             email=COALESCE(NULLIF(?,''),email),phone=COALESCE(NULLIF(?,''),phone),total_spent=total_spent+?,visit_count=visit_count+1,
