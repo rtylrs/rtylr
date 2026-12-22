@@ -81,6 +81,8 @@ async fn cleanup(pool: &MySqlPool, b: i64) -> sqlx::Result<()> {
         .execute(&mut *conn)
         .await?;
     let mut tx = conn.begin().await?;
+    sqlx::query("DELETE p FROM pos_order_payments p JOIN pos_orders o ON o.id=p.order_id WHERE o.business_id=?")
+        .bind(b).execute(&mut *tx).await?;
     for table in [
         "pos_gift_card_transactions",
         "pos_gift_cards",
@@ -519,5 +521,79 @@ async fn gift_location_requires_both_grants_on_debit_and_replay() -> sqlx::Resul
             assert_eq!(send(user).await, StatusCode::OK);
         }
     }
+    cleanup(&pool, b).await
+}
+
+#[tokio::test]
+#[ignore = "requires migrated MySQL"]
+async fn gift_sales_count_exact_card_subtotals_and_preserve_legacy_orders() -> sqlx::Result<()> {
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let b = i64::try_from(uuid::Uuid::new_v4().as_u128() >> 66).unwrap() + 1000000;
+    let api = app(&pool, Arc::new(Changes::default()));
+    let session = open_session(&pool, b).await?;
+    let code = card(&pool, b, 40).await?;
+    let legacy = order(&pool, b, Some(session), true).await?;
+    sqlx::query("UPDATE pos_orders SET payment_method='card' WHERE business_id=? AND id=?")
+        .bind(b)
+        .bind(legacy)
+        .execute(&pool)
+        .await?;
+    let stale = order(&pool, b, Some(session), false).await?;
+    sqlx::query("INSERT INTO pos_order_payments(order_id,method,amount) SELECT id,'card',3 FROM pos_orders WHERE business_id=? AND id IN (?,?)")
+        .bind(b).bind(legacy).bind(stale).execute(&pool).await?;
+    let credit = |cents: i64| json!({"method":"card","amount_cents":cents.to_string()});
+    for ((lines, (sales, cash, card)), count) in [
+        (
+            json!([credit(1000), credit(500), gift(&code, 500)]),
+            ("40.00", "0.00", "35.00"),
+        ),
+        (
+            json!([gift(&code, 1500), credit(500)]),
+            ("60.00", "0.00", "40.00"),
+        ),
+        (
+            json!([cash(1200), gift(&code, 550), credit(250)]),
+            ("80.00", "12.00", "42.50"),
+        ),
+    ]
+    .into_iter()
+    .zip(2..)
+    {
+        let sale = order(&pool, b, Some(session), false).await?;
+        assert_eq!(
+            pay(
+                api.clone(),
+                cashier(b, "owner"),
+                sale,
+                &sale.to_string(),
+                lines
+            )
+            .await,
+            StatusCode::OK
+        );
+        let actual:(String,String,String,i32)=sqlx::query_as("SELECT CAST(total_sales AS CHAR),CAST(total_cash_sales AS CHAR),CAST(total_card_sales AS CHAR),total_orders FROM pos_sessions WHERE business_id=? AND id=?")
+            .bind(b).bind(session).fetch_one(&pool).await?;
+        assert_eq!(actual, (sales.into(), cash.into(), card.into(), count));
+    }
+    assert_eq!(
+        pay(
+            api,
+            cashier(b, "owner"),
+            stale,
+            "stale",
+            json!([gift(&code, 500), cash(1500)])
+        )
+        .await,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(balance(&pool, b, &code).await?, "14.50");
+    let rows: (i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT COUNT(*),COUNT(reference),COUNT(card_last4),COUNT(gift_card_code)
+        FROM pos_order_payments p JOIN pos_orders o ON o.id=p.order_id WHERE o.business_id=?",
+    )
+    .bind(b)
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(rows, (9, 0, 0, 0));
     cleanup(&pool, b).await
 }
