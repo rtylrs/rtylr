@@ -300,10 +300,12 @@ impl RefreshStore for SqlxRefreshStore {
         limit: i64,
     ) -> Result<Vec<i64>, CurrencyError> {
         sqlx::query_scalar::<_, i64>(
-            "SELECT DISTINCT CAST(business_id AS SIGNED) \
-             FROM business_currencies \
-             WHERE removed_at IS NULL AND business_id > ? \
-             ORDER BY business_id LIMIT ?",
+            // MySQL refuses to order DISTINCT rows by a column that is only selected inside CAST.
+            "SELECT DISTINCT c.business_id \
+             FROM business_currencies c \
+             JOIN businesses b ON b.id = c.business_id AND b.is_active = TRUE \
+             WHERE c.removed_at IS NULL AND c.business_id > ? \
+             ORDER BY c.business_id LIMIT ?",
         )
         .bind(after_id)
         .bind(limit)
