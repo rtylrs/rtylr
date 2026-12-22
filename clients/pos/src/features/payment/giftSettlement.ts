@@ -108,25 +108,38 @@ function linkedItems(orderId: string): readonly CartItem[] | undefined {
   return serverOrderId === Number(orderId) ? items : undefined;
 }
 
-function verifyGiftCart(orderId: string, snapshot: string | undefined): void {
-  if (JSON.stringify(linkedItems(orderId)) !== snapshot) throw new GiftOrderUnconfirmed();
-  if (snapshot === undefined) return;
-  if (getActiveLocationScope() !== useTerminalContextStore.getState().locationId) {
-    throw new GiftOrderUnconfirmed();
-  }
-  const saved = posLocationStorage?.getItem('pos-active-cart');
-  const cart = saved && 'state' in saved ? saved.state : null;
-  if (
-    !cart ||
-    typeof cart !== 'object' ||
-    !('serverOrderId' in cart) ||
-    cart.serverOrderId !== Number(orderId) ||
-    !('items' in cart) ||
-    !Array.isArray(cart.items) ||
-    JSON.stringify(cart.items) !== snapshot
-  ) {
-    throw new GiftOrderUnconfirmed();
-  }
+// An acknowledged order belongs only to the original cart. A different tab
+// can replace the stored cart without changing the current tab's store.
+export function captureGiftCart(items: readonly CartItem[], localId = useCartStore.getState().localOrderId) {
+  const snapshot = JSON.stringify(items);
+  return (serverId: number | null): boolean => {
+    const live = useCartStore.getState();
+    if (
+      live.items !== items ||
+      JSON.stringify(live.items) !== snapshot ||
+      live.localOrderId !== localId ||
+      live.serverOrderId !== serverId ||
+      getActiveLocationScope() !== useTerminalContextStore.getState().locationId
+    ) return false;
+    try {
+      const saved = posLocationStorage?.getItem('pos-active-cart');
+      const cart = saved && 'state' in saved ? saved.state : null;
+      return !!cart &&
+        typeof cart === 'object' &&
+        'localOrderId' in cart && cart.localOrderId === localId &&
+        'serverOrderId' in cart && cart.serverOrderId === serverId &&
+        'items' in cart && Array.isArray(cart.items) && JSON.stringify(cart.items) === snapshot;
+    } catch {
+      return false;
+    }
+  };
+}
+
+export function captureTicketCart(orderId: string) {
+  const items = linkedItems(orderId);
+  if (!items) return () => linkedItems(orderId) === undefined;
+  const current = captureGiftCart(items);
+  return () => current(Number(orderId));
 }
 
 type Line = Pick<PaymentEntry, 'method' | 'amount' | 'reference'>;
@@ -164,7 +177,8 @@ export async function settleGift(
   // Only stable identities belong in the recovery proof. A renewed PIN can
   // resume a payment but cannot take over an in-flight confirmation.
   const items = checkout?.items ?? linkedItems(orderId);
-  const snapshot = JSON.stringify(items);
+  const currentCart = captureTicketCart(orderId);
+  if (items !== linkedItems(orderId)) throw new GiftOrderUnconfirmed();
   const data = JSON.stringify([storageKey, scope.identity, idempotencyKey, request, items]);
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data));
   const proof =
@@ -172,7 +186,7 @@ export async function settleGift(
     ':' +
     Array.from(new Uint8Array(digest), (v) => v.toString(16).padStart(2, '0')).join('');
   giftScope(scope);
-  verifyGiftCart(orderId, snapshot);
+  if (!currentCart()) throw new GiftOrderUnconfirmed();
   if (
     !idempotencyKey ||
     (saved !== null && saved !== proof) ||
