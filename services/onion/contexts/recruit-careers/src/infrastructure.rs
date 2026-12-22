@@ -1,7 +1,9 @@
+use std::collections::BTreeMap;
+
 use chrono::NaiveDateTime;
 use serde_json::Value;
 use sqlx::mysql::MySqlRow;
-use sqlx::{MySql, MySqlPool, Row, Transaction};
+use sqlx::{MySql, MySqlPool, QueryBuilder, Row, Transaction};
 
 use crate::domain::*;
 
@@ -59,14 +61,15 @@ impl Repository {
                     CAST(COALESCE(salary_min, 0) AS CHAR), CAST(COALESCE(salary_max, 0) AS CHAR), COALESCE(salary_currency, ''), \
                     COALESCE(is_published, false), is_active, CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME) \
              FROM careers WHERE business_id = ? AND is_active = true AND is_published = true \
-             ORDER BY created_at DESC LIMIT 100"
+             ORDER BY created_at DESC, id DESC LIMIT 100"
         } else {
             "SELECT id, owner_id, business_id, COALESCE(slug, ''), title, \
                     COALESCE(department, ''), COALESCE(location, ''), COALESCE(employment_type, ''), \
                     COALESCE(work_mode, ''), COALESCE(seniority, ''), details, COALESCE(requirements, ''), \
                     CAST(COALESCE(salary_min, 0) AS CHAR), CAST(COALESCE(salary_max, 0) AS CHAR), COALESCE(salary_currency, ''), \
                     COALESCE(is_published, false), is_active, CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME) \
-             FROM careers WHERE business_id = ? AND is_active = true ORDER BY created_at DESC"
+             FROM careers WHERE business_id = ? AND is_active = true \
+             ORDER BY created_at DESC, id DESC"
         };
         let rows = sqlx::query(sql)
             .bind(business_id)
@@ -368,7 +371,7 @@ impl Repository {
                         s.status, COALESCE(CAST(s.answers_json AS CHAR), ''), CAST(s.created_at AS DATETIME), \
                         CAST(s.updated_at AS DATETIME), COALESCE(c.title, '') \
                  FROM careers_submissions s LEFT JOIN careers c ON c.id = s.career_id \
-                 WHERE s.business_id = ? AND s.status = ? ORDER BY s.created_at DESC LIMIT 100",
+                 WHERE s.business_id = ? AND s.status = ? ORDER BY s.created_at DESC, s.id DESC LIMIT 100",
             )
             .bind(business_id)
             .bind(status)
@@ -381,7 +384,7 @@ impl Repository {
                         s.status, COALESCE(CAST(s.answers_json AS CHAR), ''), CAST(s.created_at AS DATETIME), \
                         CAST(s.updated_at AS DATETIME), COALESCE(c.title, '') \
                  FROM careers_submissions s LEFT JOIN careers c ON c.id = s.career_id \
-                 WHERE s.business_id = ? ORDER BY s.created_at DESC LIMIT 100",
+                 WHERE s.business_id = ? ORDER BY s.created_at DESC, s.id DESC LIMIT 100",
             )
             .bind(business_id)
             .fetch_all(&self.pool)
@@ -429,6 +432,40 @@ impl Repository {
             .await?
         };
         rows.into_iter().map(submission_from_row).collect()
+    }
+
+    /// Every submission in one read, so rows arriving mid-export can't shift or repeat others.
+    pub async fn list_submissions_for_export(
+        &self,
+        business_id: i64,
+        status: &str,
+    ) -> AppResult<Vec<Submission>> {
+        let mut query = QueryBuilder::<MySql>::new(
+            "SELECT id, career_id, candidate_name, email, COALESCE(phone, ''), \
+                    COALESCE(resume_url, ''), status, CAST(created_at AS DATETIME) \
+             FROM careers_submissions WHERE business_id = ",
+        );
+        query.push_bind(business_id);
+        if !status.is_empty() {
+            query.push(" AND status = ").push_bind(status);
+        }
+        query.push(" ORDER BY careers_submissions.created_at DESC, id DESC");
+        let rows = query.build().fetch_all(&self.pool).await?;
+        rows.into_iter()
+            .map(|row| {
+                Ok(Submission {
+                    id: row.try_get(0)?,
+                    career_id: row.try_get(1)?,
+                    candidate_name: row.try_get(2)?,
+                    email: row.try_get(3)?,
+                    phone: row.try_get(4)?,
+                    resume_url: row.try_get(5)?,
+                    status: row.try_get(6)?,
+                    created_at: time_or_zero(row.try_get::<Option<NaiveDateTime>, _>(7)?),
+                    ..Default::default()
+                })
+            })
+            .collect()
     }
 
     pub async fn get_submission_resume_url(
@@ -653,18 +690,31 @@ impl Repository {
     }
 
     pub async fn reorder_sections(&self, business_id: i64, ordered_ids: &[i64]) -> AppResult<()> {
-        let mut tx = self.pool.begin().await?;
-        for (index, id) in ordered_ids.iter().enumerate() {
-            sqlx::query(
-                "UPDATE careers_sections SET position = ? WHERE id = ? AND business_id = ?",
-            )
-            .bind(index as i32)
-            .bind(*id)
-            .bind(business_id)
-            .execute(&mut *tx)
-            .await?;
+        // An id listed twice keeps its last position.
+        let positions: BTreeMap<i64, i32> = ordered_ids
+            .iter()
+            .enumerate()
+            .map(|(index, id)| (*id, index as i32))
+            .collect();
+        if positions.is_empty() {
+            return Ok(());
         }
-        tx.commit().await?;
+        let mut update =
+            QueryBuilder::<MySql>::new("UPDATE careers_sections SET position = CASE id");
+        for (id, position) in &positions {
+            update.push(" WHEN ").push_bind(*id);
+            update.push(" THEN ").push_bind(*position);
+        }
+        update
+            .push(" ELSE position END WHERE business_id = ")
+            .push_bind(business_id)
+            .push(" AND id IN (");
+        let mut ids = update.separated(", ");
+        for id in positions.keys() {
+            ids.push_bind(*id);
+        }
+        update.push(")");
+        update.build().execute(&self.pool).await?;
         Ok(())
     }
 
@@ -901,3 +951,6 @@ fn section_from_row(row: MySqlRow) -> AppResult<Section> {
         updated_at: time_or_zero(row.try_get::<Option<NaiveDateTime>, _>(11)?),
     })
 }
+
+#[cfg(test)]
+mod submission_tests;
