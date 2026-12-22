@@ -195,6 +195,25 @@ impl SqlxRefreshStore {
         Self { pool }
     }
 
+    /// Whether an accepted currency has no automatic rate, or one older than a day.
+    pub async fn overdue(&self) -> Result<bool, CurrencyError> {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT EXISTS( \
+               SELECT 1 FROM business_currencies c \
+               JOIN businesses b ON b.id = c.business_id AND b.is_active = TRUE \
+               LEFT JOIN business_exchange_rates r \
+                 ON r.business_id = c.business_id AND r.code = c.code \
+               WHERE c.removed_at IS NULL \
+                 AND c.code <> COALESCE(NULLIF(UPPER(TRIM(b.currency)), ''), 'USD') \
+                 AND (r.auto_rate_at IS NULL OR r.auto_rate_at < ?))",
+        )
+        .bind(now_truncated() - chrono::Duration::days(1))
+        .fetch_one(&self.pool)
+        .await
+        .map(|overdue| overdue == 1)
+        .map_err(other)
+    }
+
     async fn ensure_exchange_rate(
         &self,
         business_id: i64,
