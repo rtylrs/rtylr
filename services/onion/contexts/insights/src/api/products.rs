@@ -60,16 +60,9 @@ pub async fn margins(
     Extension(u): Extension<AuthUser>,
 ) -> Result<Response, Response> {
     let b = business(&s, &u, VIEW).await?;
-    let buckets = s
-        .store
-        .buckets(b)
-        .await
-        .map_err(|_| failure("Failed to load product margins"))?;
-    let products = s
-        .store
-        .margins(b)
-        .await
-        .map_err(|_| failure("Failed to load product margin rows"))?;
+    let (buckets, products) = tokio::join!(s.store.buckets(b), s.store.margins(b));
+    let buckets = buckets.map_err(|_| failure("Failed to load product margins"))?;
+    let products = products.map_err(|_| failure("Failed to load product margin rows"))?;
     Ok(json_response(
         StatusCode::OK,
         &GetProductMarginsResponse { buckets, products },
