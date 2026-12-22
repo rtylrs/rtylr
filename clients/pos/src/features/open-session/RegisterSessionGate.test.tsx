@@ -325,7 +325,9 @@ describe('RegisterSessionGate', () => {
     expect(screen.queryByText('Expected cash in drawer')).toBeNull();
     expect(screen.queryByText(/Variance:/)).toBeNull();
     expect(screen.getByDisplayValue('0')).toBeTruthy();
-    expect(screen.getByText('Gross sales')).toBeTruthy();
+    expect(screen.queryByText('Gross sales')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Close Session' })).toHaveProperty('disabled', true);
     expect(api.boundCloseSession).not.toHaveBeenCalled();
     await expect(resolveOpenSessionId()).resolves.toBe(42);
   });
