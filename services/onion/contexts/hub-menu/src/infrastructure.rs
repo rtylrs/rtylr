@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use chrono::NaiveDateTime;
 use onion_platform::backplane::Backplane;
 use onion_platform::json::encode_go_json;
-use sqlx::{MySqlConnection, MySqlPool, Row};
+use sqlx::{MySql, MySqlConnection, MySqlPool, QueryBuilder, Row};
 use voxie_contracts::contracts::pos::menu_item::v1::types::MenuItem;
 
 use crate::application::{
@@ -1209,7 +1209,7 @@ impl MenuRepository for SqlMenuRepository {
                     COALESCE(note, '') AS note, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hub_menu_table_actions \
              WHERE business_id = ? AND (? = 0 OR location_id = ?) AND (? = '' OR status = ?) \
-             ORDER BY created_at DESC LIMIT 200",
+             ORDER BY hub_menu_table_actions.created_at DESC LIMIT 200",
         )
         .bind(business_id)
         .bind(location_id)
@@ -1244,24 +1244,25 @@ impl MenuRepository for SqlMenuRepository {
         business_id: i64,
         events: &[MenuEventInput],
     ) -> Result<(), MenuError> {
-        for event in events {
-            let item_id = (event.item_id > 0).then_some(event.item_id);
-            sqlx::query(
-                "INSERT INTO hub_menu_events (\
-                    business_id, location_id, table_id, session_id, event_type, item_id, locale, currency\
-                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            )
-            .bind(business_id)
-            .bind(event.location_id)
-            .bind(event.table_id)
-            .bind(&event.session_id)
-            .bind(&event.event_type)
-            .bind(item_id)
-            .bind(optional_text(&event.locale))
-            .bind(optional_text(&event.currency))
-            .execute(&self.pool)
-            .await?;
+        if events.is_empty() {
+            return Ok(());
         }
+        let mut insert = QueryBuilder::<MySql>::new(
+            "INSERT INTO hub_menu_events (\
+                business_id, location_id, table_id, session_id, event_type, item_id, locale, currency\
+             ) ",
+        );
+        insert.push_values(events, |mut row, event| {
+            row.push_bind(business_id)
+                .push_bind(event.location_id)
+                .push_bind(event.table_id)
+                .push_bind(event.session_id.clone())
+                .push_bind(event.event_type.clone())
+                .push_bind((event.item_id > 0).then_some(event.item_id))
+                .push_bind(optional_text(&event.locale))
+                .push_bind(optional_text(&event.currency));
+        });
+        insert.build().execute(&self.pool).await?;
         Ok(())
     }
 
@@ -1332,7 +1333,7 @@ impl MenuRepository for SqlMenuRepository {
                     CAST(status AS CHAR) AS status, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hub_menu_reviews \
              WHERE business_id = ? AND (? = 0 OR location_id = ?) AND (? = '' OR status = ?) \
-             ORDER BY created_at DESC, id DESC LIMIT 200",
+             ORDER BY hub_menu_reviews.created_at DESC, hub_menu_reviews.id DESC LIMIT 200",
         )
         .bind(business_id)
         .bind(location_id)
@@ -1354,7 +1355,7 @@ impl MenuRepository for SqlMenuRepository {
                     CAST(status AS CHAR) AS status, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hub_menu_reviews \
              WHERE business_id = ? AND (location_id = ? OR location_id = 0) AND status = 'approved' \
-             ORDER BY created_at DESC, id DESC LIMIT 100",
+             ORDER BY hub_menu_reviews.created_at DESC, hub_menu_reviews.id DESC LIMIT 100",
         )
         .bind(business_id)
         .bind(location_id)
@@ -1777,7 +1778,6 @@ impl EventDispatcher for WebhookEventDispatcher {
         event_type: &str,
         _payload: serde_json::Value,
     ) -> Result<(), String> {
-        let mut tx = self.pool.begin().await.map_err(|error| error.to_string())?;
         let webhook_ids = sqlx::query_scalar::<_, i64>(
             "SELECT CAST(id AS SIGNED) FROM hub_webhooks \
              WHERE business_id = ? AND is_active = TRUE \
@@ -1785,21 +1785,24 @@ impl EventDispatcher for WebhookEventDispatcher {
         )
         .bind(business_id)
         .bind(event_type)
-        .fetch_all(&mut *tx)
+        .fetch_all(&self.pool)
         .await
         .map_err(|error| error.to_string())?;
-        for webhook_id in webhook_ids {
-            sqlx::query(
-                "INSERT INTO webhook_deliveries (business_id, webhook_id, event_id) \
-                 VALUES (?, ?, 0) ON DUPLICATE KEY UPDATE id = id",
-            )
-            .bind(business_id)
-            .bind(webhook_id)
-            .execute(&mut *tx)
+        if webhook_ids.is_empty() {
+            return Ok(());
+        }
+        let mut insert = QueryBuilder::<MySql>::new(
+            "INSERT INTO webhook_deliveries (business_id, webhook_id, event_id) ",
+        );
+        insert.push_values(webhook_ids, |mut row, webhook_id| {
+            row.push_bind(business_id).push_bind(webhook_id).push("0");
+        });
+        insert
+            .push(" ON DUPLICATE KEY UPDATE id = id")
+            .build()
+            .execute(&self.pool)
             .await
             .map_err(|error| error.to_string())?;
-        }
-        tx.commit().await.map_err(|error| error.to_string())?;
         Ok(())
     }
 }

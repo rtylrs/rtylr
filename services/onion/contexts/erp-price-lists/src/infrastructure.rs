@@ -23,7 +23,7 @@ impl PriceListRepository for SqlxPriceListRepository {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
                     name, currency, CAST(is_default AS SIGNED), CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
-             FROM erp_price_lists WHERE business_id = ? ORDER BY name ASC",
+             FROM erp_price_lists WHERE business_id = ? ORDER BY name ASC, id ASC",
         )
         .bind(business_id)
         .fetch_all(&self.pool)

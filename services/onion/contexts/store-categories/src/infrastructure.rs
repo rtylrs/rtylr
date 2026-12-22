@@ -81,8 +81,9 @@ const SELECT_COLUMNS: &str = "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED
 #[async_trait]
 impl StoreCategoryRepository for SqlxCategoryRepository {
     async fn list(&self, business_id: i64) -> Result<Vec<StoreCategory>, StoreCategoryError> {
-        let query =
-            format!("{SELECT_COLUMNS} WHERE business_id = ? ORDER BY sort_order ASC LIMIT 200");
+        let query = format!(
+            "{SELECT_COLUMNS} WHERE business_id = ? ORDER BY sort_order ASC, id ASC LIMIT 200"
+        );
         let rows = sqlx::query(&query)
             .bind(business_id)
             .fetch_all(&self.pool)

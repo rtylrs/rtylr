@@ -213,7 +213,7 @@ impl BenefitRepository for SqlxBenefitRepository {
                     CAST(enrolled_at AS DATETIME) AS enrolled_at, CAST(cancelled_at AS DATETIME) AS cancelled_at \
              FROM hr_benefit_enrollments \
              WHERE business_id = ? AND employee_id = ? \
-             ORDER BY enrolled_at DESC, id DESC LIMIT ? OFFSET ?",
+             ORDER BY hr_benefit_enrollments.enrolled_at DESC, hr_benefit_enrollments.id DESC LIMIT ? OFFSET ?",
         )
         .bind(business_id)
         .bind(employee_id)

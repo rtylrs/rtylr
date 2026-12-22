@@ -188,18 +188,17 @@ impl SubscriptionRepository for MockRepo {
             .collect())
     }
 
-    async fn get_addon_periods_for_month(
+    async fn get_addon_periods(
         &self,
         business_id: i64,
-        month: NaiveDate,
+        months: &[NaiveDate],
     ) -> Result<Vec<AddonBillingPeriod>, SubscriptionError> {
         let _ = business_id;
         let state = self.lock();
-        let target = first_of_utc_month(month);
         Ok(state
             .addon_periods
             .iter()
-            .filter(|period| period.billing_month == target)
+            .filter(|period| months.contains(&period.billing_month))
             .cloned()
             .collect())
     }

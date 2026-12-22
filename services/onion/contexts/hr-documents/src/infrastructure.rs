@@ -90,6 +90,13 @@ fn document_from_row(row: &sqlx::mysql::MySqlRow) -> Result<Document, DocumentEr
     })
 }
 
+/// The total when this page is the last one, so the count query can be skipped.
+fn total_from_page(rows: usize, limit: i32, offset: i32) -> Option<i64> {
+    let rows = rows as i64;
+    let is_last = rows < i64::from(limit) && (rows > 0 || offset == 0);
+    is_last.then(|| i64::from(offset) + rows)
+}
+
 #[async_trait]
 impl DocumentRepository for SqlxDocumentRepository {
     async fn list_paginated(
@@ -103,7 +110,7 @@ impl DocumentRepository for SqlxDocumentRepository {
                     staff_id, name, type, file_url, CAST(expiry_date AS CHAR), \
                     CAST(created_at AS DATETIME) \
              FROM hr_documents WHERE business_id = ? \
-             ORDER BY created_at DESC LIMIT ? OFFSET ?",
+             ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
         )
         .bind(business_id)
         .bind(limit)
@@ -187,21 +194,10 @@ impl DocumentRepository for SqlxDocumentRepository {
         limit: i32,
         offset: i32,
     ) -> Result<(Vec<LegacyDocumentRecord>, i64), LegacyDocumentError> {
-        let total_row = sqlx::query(
-            "SELECT COUNT(*) FROM hr_employee_documents \
-             WHERE business_id = ? AND (? = 0 OR employee_id = ?)",
-        )
-        .bind(business_id)
-        .bind(employee_id)
-        .bind(employee_id)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(legacy_other)?;
-        let total = total_row.try_get::<i64, _>(0).map_err(legacy_other)?;
         let rows = sqlx::query(&format!(
             "SELECT {LEGACY_DOCUMENT_COLUMNS} FROM hr_employee_documents \
              WHERE business_id = ? AND (? = 0 OR employee_id = ?) \
-             ORDER BY created_at DESC LIMIT ? OFFSET ?"
+             ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
         ))
         .bind(business_id)
         .bind(employee_id)
@@ -217,6 +213,20 @@ impl DocumentRepository for SqlxDocumentRepository {
         }
         self.populate_legacy_employee_names(business_id, &mut records)
             .await?;
+        if let Some(total) = total_from_page(records.len(), limit, offset) {
+            return Ok((records, total));
+        }
+        let total_row = sqlx::query(
+            "SELECT COUNT(*) FROM hr_employee_documents \
+             WHERE business_id = ? AND (? = 0 OR employee_id = ?)",
+        )
+        .bind(business_id)
+        .bind(employee_id)
+        .bind(employee_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(legacy_other)?;
+        let total = total_row.try_get::<i64, _>(0).map_err(legacy_other)?;
         Ok((records, total))
     }
 
@@ -231,20 +241,10 @@ impl DocumentRepository for SqlxDocumentRepository {
             .date_naive()
             .checked_add_signed(chrono::Duration::days(i64::from(days)))
             .unwrap_or(chrono::NaiveDate::MAX);
-        let total_row = sqlx::query(
-            "SELECT COUNT(*) FROM hr_employee_documents \
-             WHERE business_id = ? AND expiry_date IS NOT NULL AND expiry_date <= ?",
-        )
-        .bind(business_id)
-        .bind(cutoff)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(legacy_other)?;
-        let total = total_row.try_get::<i64, _>(0).map_err(legacy_other)?;
         let rows = sqlx::query(&format!(
             "SELECT {LEGACY_DOCUMENT_COLUMNS} FROM hr_employee_documents \
              WHERE business_id = ? AND expiry_date IS NOT NULL AND expiry_date <= ? \
-             ORDER BY expiry_date ASC LIMIT ? OFFSET ?"
+             ORDER BY expiry_date ASC, id ASC LIMIT ? OFFSET ?"
         ))
         .bind(business_id)
         .bind(cutoff)
@@ -259,6 +259,19 @@ impl DocumentRepository for SqlxDocumentRepository {
         }
         self.populate_legacy_employee_names(business_id, &mut records)
             .await?;
+        if let Some(total) = total_from_page(records.len(), limit, offset) {
+            return Ok((records, total));
+        }
+        let total_row = sqlx::query(
+            "SELECT COUNT(*) FROM hr_employee_documents \
+             WHERE business_id = ? AND expiry_date IS NOT NULL AND expiry_date <= ?",
+        )
+        .bind(business_id)
+        .bind(cutoff)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(legacy_other)?;
+        let total = total_row.try_get::<i64, _>(0).map_err(legacy_other)?;
         Ok((records, total))
     }
 

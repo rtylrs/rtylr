@@ -18,9 +18,11 @@ impl Store {
         sqlx::query_scalar("SELECT COUNT(*) FROM hr_employees WHERE business_id=? AND (start_date IS NULL OR start_date<=?) AND (end_date IS NULL OR end_date>?)").bind(b).bind(day).bind(day).fetch_one(&self.0).await
     }
     pub async fn headcount(&self, b: i64, r: Range) -> sqlx::Result<GetHeadcountMetricsResponse> {
-        let prior = self.employees(b, r.start - Days::new(1)).await?;
-        let current = self.employees(b, r.end).await?;
-        let (hired,left)=sqlx::query_as::<_,(i64,i64)>("SELECT COUNT(IF(start_date BETWEEN ? AND ?,1,NULL)),COUNT(IF(end_date BETWEEN ? AND ?,1,NULL)) FROM hr_employees WHERE business_id=?").bind(r.start).bind(r.end).bind(r.start).bind(r.end).bind(b).fetch_one(&self.0).await?;
+        let before = r.start - Days::new(1);
+        let (prior,current,hired,left)=sqlx::query_as::<_,(i64,i64,i64,i64)>("SELECT
+            COUNT(IF((start_date IS NULL OR start_date<=?) AND (end_date IS NULL OR end_date>?),1,NULL)),
+            COUNT(IF((start_date IS NULL OR start_date<=?) AND (end_date IS NULL OR end_date>?),1,NULL)),
+            COUNT(IF(start_date BETWEEN ? AND ?,1,NULL)),COUNT(IF(end_date BETWEEN ? AND ?,1,NULL)) FROM hr_employees WHERE business_id=?").bind(before).bind(before).bind(r.end).bind(r.end).bind(r.start).bind(r.end).bind(r.start).bind(r.end).bind(b).fetch_one(&self.0).await?;
         let metrics = HeadcountMetrics {
             current: current as i32,
             hired_this_period: hired as i32,
@@ -66,10 +68,12 @@ impl Store {
         })
     }
     pub async fn utilization(&self, b: i64, r: Range) -> sqlx::Result<GetUtilizationResponse> {
-        let active = self.employees(b, r.end).await?;
-        let hours=sqlx::query_scalar::<_,f64>("SELECT CAST(COALESCE(SUM(TIME_TO_SEC(STR_TO_DATE(s.end_time,'%H:%i'))-TIME_TO_SEC(STR_TO_DATE(s.start_time,'%H:%i')))/3600,0) AS DOUBLE)
+        let hours = async {
+            sqlx::query_scalar::<_,f64>("SELECT CAST(COALESCE(SUM(TIME_TO_SEC(STR_TO_DATE(s.end_time,'%H:%i'))-TIME_TO_SEC(STR_TO_DATE(s.start_time,'%H:%i')))/3600,0) AS DOUBLE)
             FROM hr_shift_assignments a JOIN hr_shifts s ON s.id=a.shift_id AND s.business_id=a.business_id
-            WHERE a.business_id=? AND a.status<>'cancelled' AND a.date BETWEEN ? AND ?").bind(b).bind(r.start).bind(r.end).fetch_one(&self.0).await?;
+            WHERE a.business_id=? AND a.status<>'cancelled' AND a.date BETWEEN ? AND ?").bind(b).bind(r.start).bind(r.end).fetch_one(&self.0).await
+        };
+        let (active, hours) = tokio::try_join!(self.employees(b, r.end), hours)?;
         let workdays = r
             .start
             .iter_days()

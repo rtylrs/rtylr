@@ -3,7 +3,10 @@ use crate::{
     domain::{OrderError, Snapshot},
 };
 use sqlx::MySqlPool;
+use std::collections::HashMap;
 mod adjustments;
+#[cfg(test)]
+mod batch_tests;
 mod checkout;
 pub use checkout::menu_addons;
 mod create;
@@ -57,7 +60,7 @@ impl Repository for SqlOrders {
         user: i64,
         sale: &crate::domain::resume::RegisterSale,
         compat: bool,
-    ) -> Result<i64, crate::domain::resume::Failure> {
+    ) -> Result<(i64, String), crate::domain::resume::Failure> {
         use crate::domain::resume::Failure;
         for _ in 0..5 {
             match create::register(&self.0, business, user, sale, compat).await {
@@ -85,13 +88,13 @@ impl Repository for SqlOrders {
     ) -> sqlx::Result<bool> {
         checkout::allowed(&self.0, business, location, table).await
     }
-    async fn product(
+    async fn products(
         &self,
         business: i64,
         location: i64,
-        id: i64,
-    ) -> sqlx::Result<Option<crate::application::checkout::Product>> {
-        checkout::product(&self.0, business, location, id).await
+        ids: &[i64],
+    ) -> sqlx::Result<Option<HashMap<i64, crate::application::checkout::Product>>> {
+        checkout::products(&self.0, business, location, ids).await
     }
     async fn payment_redirect(&self, business: i64, location: i64) -> Option<String> {
         checkout::redirect(&self.0, business, location).await

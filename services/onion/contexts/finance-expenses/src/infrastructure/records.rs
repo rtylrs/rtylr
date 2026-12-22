@@ -80,8 +80,9 @@ async fn write(
 }
 impl Store {
     pub async fn list(&self, b: i64, limit: i64, offset: i64) -> sqlx::Result<Vec<Expense>> {
+        // Qualified: the formatted expense_date alias cannot use the date index.
         sqlx::query(&format!(
-            "{SELECT} ORDER BY expense_date DESC,id DESC LIMIT ? OFFSET ?"
+            "{SELECT} ORDER BY finance_expenses.expense_date DESC,id DESC LIMIT ? OFFSET ?"
         ))
         .bind(b)
         .bind(limit)
