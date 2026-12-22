@@ -386,6 +386,23 @@ pub async fn idempotency_middleware(
         return key_too_long();
     }
 
+    // Drawer retries check current grants and project the stored close for this
+    // caller. A cached body could include amounts they can no longer see.
+    if method == Method::POST
+        && request
+            .extensions()
+            .get::<axum::extract::MatchedPath>()
+            .is_some_and(|path| {
+                matches!(
+                    path.as_str(),
+                    "/pos/session/v1/sessions/{id}/close"
+                        | "/pos/session/v1/sessions/{id}/bound-close"
+                )
+            })
+    {
+        return next.run(request).await;
+    }
+
     let cache_key = build_idempotency_key(&request, &key);
     if let Some(redis) = state.redis.clone() {
         return serve_redis(state, redis, cache_key, request, next).await;
