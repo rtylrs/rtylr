@@ -1,3 +1,4 @@
+import { signInForClose } from '../close-session/closeTestIdentity';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BUSINESS_ID_HEADER, resetBusinessContextForTests } from '@voxire/api';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
@@ -85,6 +86,7 @@ describe('queued swaps and per-currency closes reach the server whole', () => {
   });
 
   it('replays a queued close with the count of each other currency', async () => {
+    signInForClose(50);
     useSessionCloseQueueStore.getState().enqueue({
       sessionId: 50,
       closingFloat: 79.5,

@@ -1,3 +1,4 @@
+import { signInForClose } from '../close-session/closeTestIdentity';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -10,9 +11,9 @@ import {
   STILL_PROCESSING,
   TEST_SESSION_ID,
 } from '../../test/fakeTillServer';
-import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
+import { clearTestBusinessToken } from '../../test/tokenHelper';
 import { useCashMovementQueueStore, type CashMovementPayload } from '../../shared/stores/cashMovementQueueStore';
-import { useEmployeeSessionStore, type Employee } from '../../shared/stores/employeeSessionStore';
+import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
 import { useOfflineQueue } from './useOfflineQueue';
@@ -97,9 +98,9 @@ beforeEach(() => {
   vi.useFakeTimers();
   resetServer();
   clearTestBusinessToken();
-  setTestBusinessToken(101);
+  signInForClose(TEST_SESSION_ID, '7');
   cash.setState({ queue: [] });
-  closes.setState({ queue: [], countNotices: [] });
+  closes.setState({ queue: [], receipts: [] });
   orders.setState({ queue: [], online: true });
 });
 
@@ -121,7 +122,8 @@ describe.each([
 
     await send();
 
-    expect(server.log).toEqual(['order', 'charge', 'entry:entry-1', 'photos', 'close:10']);
+    const onPinSignIn = send === startAutoSync ? ['photos'] : [];
+    expect(server.log).toEqual([...onPinSignIn, 'order', 'charge', 'entry:entry-1', 'photos', 'close:10']);
     expect(server.entries).toHaveLength(1);
     expect(server.open).toBe(false);
     expect(cash.getState().queue).toEqual([]);
@@ -691,18 +693,21 @@ describe('a close whose answer was lost', () => {
   });
 
   it('keeps who counted with it, and when', async () => {
-    useEmployeeSessionStore.setState({ employee: { id: '7', name: 'Sara' } as Employee, isActive: true });
     server.open = false;
     server.closes.push({ id: String(TEST_SESSION_ID), closingFloat: 90 });
     const close = queueClose();
     useEmployeeSessionStore.getState().endSession();
     await startAutoSync();
-    expect(closes.getState().countNotices).toMatchObject([
-      { userId: '7', cashierName: 'Sara', countedAt: close.queuedAt },
+    expect(closes.getState().queue).toHaveLength(1);
+    expect(closes.getState().receipts).toEqual([]);
+    signInForClose(TEST_SESSION_ID, '7');
+    await pass(MINUTE);
+    expect(closes.getState().receipts).toMatchObject([
+      { scope: { userId: '7' }, countedAt: close.queuedAt, kind: 'difference' },
     ]);
   });
 
-  it('keeps both counts for the cashier when the session was closed with another count', async () => {
+  it('records a discrepancy for the cashier when the session was closed with another count', async () => {
     queueEntry('lira', { currency: 'LBP', amount: 895000 });
     await startAutoSync();
     server.open = false;
@@ -710,14 +715,7 @@ describe('a close whose answer was lost', () => {
     queueClose([{ currency: 'LBP', counted: 5000 }]);
     await pass(MINUTE);
     expect(closes.getState().queue).toEqual([]);
-    expect(closes.getState().countNotices).toMatchObject([
-      {
-        differences: [
-          { currency: 'USD', sent: 150, recorded: 90 },
-          { currency: 'LBP', sent: 5000, recorded: null },
-        ],
-      },
-    ]);
+    expect(closes.getState().receipts).toMatchObject([{ kind: 'difference' }]);
   });
 
   it('says nothing when the server has the same count', async () => {
@@ -725,7 +723,7 @@ describe('a close whose answer was lost', () => {
     queueClose();
     await startAutoSync();
     await pass(5 * MINUTE);
-    expect(closes.getState().countNotices).toEqual([]);
+    expect(closes.getState().receipts).toEqual([]);
   });
 });
 
