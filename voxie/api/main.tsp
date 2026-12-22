@@ -322,6 +322,8 @@ import "./pos/orders/items/v1/models.tsp";
 import "./pos/orders/items/v1/service.tsp";
 import "./pos/orders/payments/v1/models.tsp";
 import "./pos/orders/payments/v1/service.tsp";
+import "./pos/orders/payments/v2/models.tsp";
+import "./pos/orders/payments/v2/service.tsp";
 import "./pos/orders/refunds/v1/models.tsp";
 import "./pos/orders/refunds/v1/service.tsp";
 import "./pos/orders/splits/v1/models.tsp";
