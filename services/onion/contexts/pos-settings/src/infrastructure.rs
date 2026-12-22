@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use chrono::NaiveDateTime;
 use sqlx::mysql::MySqlPool;
+use sqlx::types::Json;
 use sqlx::Row;
 
 use crate::application::SettingsRepository;
@@ -59,6 +60,36 @@ fn decode_features(raw: Option<String>, profile: &str) -> FeatureSettings {
 
 #[async_trait]
 impl SettingsRepository for SqlxSettingsRepository {
+    async fn register_types(&self, business_id: i64) -> Result<Option<Vec<String>>, SettingsError> {
+        let row = sqlx::query_scalar::<_, Option<Json<Vec<String>>>>(
+            "SELECT register_types FROM pos_business_settings WHERE business_id = ? LIMIT 1",
+        )
+        .bind(business_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|error| SettingsError::Other(error.to_string()))?;
+        Ok(row.flatten().map(|Json(ids)| ids))
+    }
+
+    async fn save_register_types(
+        &self,
+        business_id: i64,
+        ids: &[String],
+    ) -> Result<(), SettingsError> {
+        sqlx::query(
+            "INSERT INTO pos_business_settings (business_id, features, register_types) \
+             VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE register_types = ?",
+        )
+        .bind(business_id)
+        .bind(Json(default_features("retail")))
+        .bind(Json(ids))
+        .bind(Json(ids))
+        .execute(&self.pool)
+        .await
+        .map_err(|error| SettingsError::Other(error.to_string()))?;
+        Ok(())
+    }
+
     async fn get_settings(&self, business_id: i64) -> Result<Settings, SettingsError> {
         let row = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(business_id AS SIGNED), business_profile, theme, \
@@ -135,4 +166,24 @@ impl SettingsRepository for SqlxSettingsRepository {
         .map_err(|error| SettingsError::Other(error.to_string()))?;
         Ok(())
     }
+}
+
+#[cfg(test)]
+pub(crate) async fn settings_test_pool() -> MySqlPool {
+    sqlx::mysql::MySqlPoolOptions::new()
+        .max_connections(1)
+        .after_connect(|conn, _| {
+            Box::pin(async move {
+                sqlx::Executor::execute(
+                    conn,
+                    "CREATE TEMPORARY TABLE fixture LIKE pos_business_settings;
+                     ALTER TABLE fixture RENAME TO pos_business_settings;",
+                )
+                .await?;
+                Ok(())
+            })
+        })
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap()
 }

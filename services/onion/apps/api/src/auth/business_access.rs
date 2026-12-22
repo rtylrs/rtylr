@@ -1,3 +1,5 @@
+mod register_types;
+
 use super::*;
 use onion_identity::infrastructure::IdentityRepository;
 use sqlx::mysql::MySqlPoolOptions;
@@ -64,6 +66,8 @@ async fn business_fixture(options: MySqlPoolOptions) -> (sqlx::MySqlPool, Identi
                     "authorization_role_assignment_scopes",
                     "user_group_members",
                     "subscriptions",
+                    "pos_users",
+                    "pos_business_settings",
                 ] {
                     sqlx::Executor::execute(
                         &mut *conn,

@@ -1,3 +1,6 @@
+mod register_types;
+pub use register_types::RegisterAccess;
+
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
@@ -19,12 +22,13 @@ use crate::domain::{
 
 const MAX_REQUEST_BODY_BYTES: usize = 4 << 20;
 
-pub fn router(service: Arc<PosSettingsService>) -> Router {
+pub fn router(service: Arc<PosSettingsService>, access: Arc<dyn RegisterAccess>) -> Router {
     Router::new()
         .route(
             "/pos/settings/v1/settings",
             get(get_pos_settings).put(update_pos_settings),
         )
+        .merge(register_types::router(access))
         .with_state(service)
 }
 
