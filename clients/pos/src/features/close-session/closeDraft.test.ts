@@ -273,3 +273,23 @@ it('releases the reservation without sending if storage refuses draft retirement
     blocked.mockRestore();
   }
 });
+
+it.each([false, true])('does not save on a second denied access proof read (prior draft %s)', async prior => {
+  const scope = open();
+  const original = prior ? await saveCloseDraft(scope, lines, null) : null;
+  const read = localStorage.getItem.bind(localStorage);
+  let proofs = 0;
+  const blocked = vi.spyOn(localStorage, 'getItem').mockImplementation((key) => {
+    if (key.startsWith('pos-drawer-access:') && ++proofs === 2) {
+      throw new DOMException('Access denied', 'SecurityError');
+    }
+    return read(key);
+  });
+  try {
+    await expect(saveCloseDraft(scope, second, original?.revision ?? null)).rejects.toThrow();
+    expect(proofs).toBe(2);
+    expect(readCloseDraft(scope)).toEqual(original);
+  } finally {
+    blocked.mockRestore();
+  }
+});
