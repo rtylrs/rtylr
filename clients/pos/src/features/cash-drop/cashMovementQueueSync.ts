@@ -1,4 +1,4 @@
-import { markDrawerMovement } from '../close-session/drawerMovement';
+import { markDrawerMovement, queuedDrawerId } from '../close-session/drawerMovement';
 import { BUSINESS_ID_HEADER, createOneKitClient } from '@voxire/api';
 import { CashServiceClient } from '@voxire/voxie/pos/cash/v1/client';
 import type {
@@ -187,11 +187,14 @@ export const syncCashMovementWithApi: SyncMovement = async (action, payload, bus
 function sendEntries(entries: QueuedCashMovement[], syncMovement: SyncMovement, askFirst = true) {
   const { retry, markSynced, markFailed, markWaiting, latest } = useCashMovementQueueStore.getState();
   const gate = createServerGate();
+  const identity = closeIdentity();
   return syncQueuedCashMovements({
     entries,
-    syncMovement: (action, payload, businessId) => {
-      markDrawerMovement(businessId, payload.session_id);
-      return syncMovement(action, payload, businessId);
+    syncMovement,
+    beforeRetry: (entry) => {
+      const sessionId = queuedDrawerId(entry.sessionId, entry.payload.session_id);
+      return entryMatchesActiveBusiness(entry.businessId, getActiveDrainBusinessId()) &&
+        (sessionId === 0 || (identity === closeIdentity() && markDrawerMovement(entry.businessId, sessionId)));
     },
     retry,
     markSynced,

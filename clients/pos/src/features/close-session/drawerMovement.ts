@@ -24,7 +24,16 @@ export function markDrawerMovement(businessId: string | null | undefined, sessio
     return false;
   const recorded = replaceRevision(sessionId);
   window.dispatchEvent(new CustomEvent(MOVEMENT, { detail: getTenantKey(MOVEMENT, [sessionId]) }));
-  return !!recorded;
+  return recorded !== null && businessId === resolveTenantBusinessId() &&
+    readTenantItem(MOVEMENT, options(sessionId)) === recorded;
+}
+
+// Older queues may only have the drawer recorded on the request.
+export function queuedDrawerId(recorded: number | null | undefined, payload: number | string | null | undefined) {
+  const requested = Number(payload ?? 0);
+  if (!Number.isSafeInteger(requested) || requested < 0 || (recorded && requested && recorded !== requested))
+    return NaN;
+  return recorded || requested;
 }
 
 export function observeDrawerMovement(sessionId: number, changed: () => void) {
