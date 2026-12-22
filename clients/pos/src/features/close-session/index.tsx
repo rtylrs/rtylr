@@ -46,7 +46,10 @@ const CloseSessionForm: React.FC = () => {
   const { summary } = useDaySummary(undefined, false);
   const latest = useRef(0);
   const [reading, setReading] = useState(true);
-  const [sessionCash, setSessionCash] = useState<SessionCashFigures | null>(null);
+  const revision = useRegisterSessionStore((s) => s.cashRevision);
+  const [readingRevision, setReadingRevision] = useState(revision);
+  const [cashReading, setSessionCash] = useState<SessionCashFigures | null>(null);
+  const sessionCash = readingRevision === revision ? cashReading : null;
   const [unsent, setUnsent] = useState(unsentInOpenSession);
   // What waits is sent before any figure is shown: the server's count leaves
   // it out, and refuses a cash entry once the session is closed.
@@ -54,6 +57,7 @@ const CloseSessionForm: React.FC = () => {
   const mountedRef = useRef(true);
   const readFigures = useCallback(async (): Promise<CloseFigures> => {
     const request = ++latest.current;
+    const { cashRevision } = useRegisterSessionStore.getState();
     const origin = closeIdentity();
     setReading(true);
     setSending(hasSomethingToSend());
@@ -62,6 +66,11 @@ const CloseSessionForm: React.FC = () => {
       return { cash: null, unsent: 0 };
     }
     setReading(false);
+    if (useRegisterSessionStore.getState().cashRevision !== cashRevision) {
+      setSending(false);
+      return { cash: null, unsent: 0 };
+    }
+    setReadingRevision(cashRevision);
     if (!figures.cash) {
       setConfirmZero(false);
       setConfirmUnsent(false);
@@ -84,7 +93,7 @@ const CloseSessionForm: React.FC = () => {
   const tillDrawerCurrency = useTillCurrencyStore((s) => s.drawerCurrency);
   // Every amount of the session's own is in its currency, never assumed to
   // be dollars.
-  const drawerCurrency = sessionCash?.currency ?? tillDrawerCurrency ?? undefined;
+  const drawerCurrency = sessionCash?.currency ?? summary?.currency ?? tillDrawerCurrency ?? undefined;
   const money = (amount: number): string => formatCurrency(amount, drawerCurrency);
   const [otherCounts, setOtherCounts] = useState<Record<string, string>>({});
   const otherCurrencies = sessionCash?.otherCurrencies ?? [];
@@ -115,10 +124,18 @@ const CloseSessionForm: React.FC = () => {
   // not cover two clicks inside one tick, so the latch flips before the await.
   const closingRef = useRef(false);
 
+  useEffect(() => {
+    if (revision === readingRevision) return;
+    setConfirmZero(false);
+    setConfirmUnsent(false);
+    setSessionCash(null);
+  }, [revision, readingRevision]);
+
   const variance = expectedCash == null ? null : Number(actualCash) - expectedCash;
 
   const close = async () => {
-    if (closingRef.current || expectedCash == null) return;
+    if (closingRef.current || expectedCash == null ||
+        revision !== useRegisterSessionStore.getState().cashRevision) return;
     const origin = closeIdentity();
     closingRef.current = true;
     useRegisterSessionStore.setState({ submittingOrigin: origin });
@@ -130,7 +147,8 @@ const CloseSessionForm: React.FC = () => {
           actualInput: actualCash || '0',
           counts: countInputs,
         }),
-        isFormMounted: () => mountedRef.current,
+        isFormMounted: () =>
+          mountedRef.current && revision === useRegisterSessionStore.getState().cashRevision,
         closeSession: (request, businessId) =>
           sessionClient.closeSession(request, { headers: { [BUSINESS_ID_HEADER]: businessId } }),
       });
@@ -367,7 +385,7 @@ const CloseSessionForm: React.FC = () => {
         </button>
       </div>
       <ConfirmModal
-        open={confirmUnsent}
+        open={confirmUnsent && expectedCash != null}
         title={t('closeSession.unsentTitle', { count: unsent })}
         message={t('closeSession.unsentMessage')}
         confirmText={t('closeSession.closeAnyway')}
