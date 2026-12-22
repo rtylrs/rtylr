@@ -7,7 +7,8 @@ use onion_platform::booking_outbox::go_json_string;
 
 use crate::domain::{
     validate_close_session_input, validate_open_session_input, CloseCount, CloseSessionInput,
-    CloseSessionOutcome, CountCurrencies, OpenSessionInput, Session, SessionCash, SessionError,
+    CloseSessionOutcome, CountCurrencies, CurrentSession, OpenSessionInput, Session, SessionCash,
+    SessionError,
 };
 
 pub const ACTION_SESSION_CLOSE_COUNTED: &str = "session.close.counted";
@@ -107,6 +108,11 @@ pub trait SessionRepository: Send + Sync {
         business_id: i64,
         locations: PosLocationScope,
     ) -> Result<Vec<Session>, SessionError>;
+    async fn open_for_staff(
+        &self,
+        business_id: i64,
+        staff_id: i64,
+    ) -> Result<Vec<CurrentSession>, SessionError>;
     async fn get(&self, business_id: i64, id: i64) -> Result<Session, SessionError>;
     async fn open(&self, input: &OpenSessionInput) -> Result<i64, SessionError>;
     async fn close(
@@ -148,6 +154,41 @@ impl SessionsService {
         locations: PosLocationScope,
     ) -> Result<Vec<Session>, SessionError> {
         self.repository.list(business_id, locations).await
+    }
+
+    pub async fn current(
+        &self,
+        business_id: i64,
+        user: &AuthUser,
+    ) -> Result<Option<CurrentSession>, SessionError> {
+        if business_id <= 0
+            || (user.business_id > 0 && user.business_id != business_id)
+            || user.user_id <= 0
+        {
+            return Err(SessionError::PermissionDenied);
+        }
+        let locations = user
+            .pos_location_scope("pos:orders:create")
+            .ok_or(SessionError::PermissionDenied)?;
+        if matches!(&locations, PosLocationScope::Restricted(ids) if ids.is_empty()) {
+            return Err(SessionError::PermissionDenied);
+        }
+        let sessions = self
+            .repository
+            .open_for_staff(business_id, user.user_id)
+            .await?;
+        // Filtering before this check could disguise a denied drawer as an empty till.
+        if sessions
+            .iter()
+            .any(|session| !can_access_location(user, "pos:orders:create", session.location_id))
+        {
+            return Err(SessionError::PermissionDenied);
+        }
+        match sessions.as_slice() {
+            [] => Ok(None),
+            [session] => Ok(Some(*session)),
+            _ => Err(SessionError::MultipleOpenSessions),
+        }
     }
 
     pub async fn get(&self, business_id: i64, id: i64) -> Result<Session, SessionError> {

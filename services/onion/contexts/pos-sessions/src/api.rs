@@ -10,7 +10,7 @@ use onion_platform::authorization::APP_POS;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use serde::{Deserialize, Serialize};
 use voxie_contracts::contracts::pos::session::v1::types::{
-    CloseCurrencyCount, CloseSessionRequest, CloseSessionResponse, CurrencyCount,
+    CloseCurrencyCount, CloseSessionRequest, CloseSessionResponse, CurrencyCount, CurrentSession,
     DrawerCurrencyCash, GetSessionCashRequest, GetSessionCashResponse, ListSessionsResponse,
     OpenSessionRequest, OpenSessionResponse, Session as ContractSession,
     SessionCash as ContractSessionCash,
@@ -28,6 +28,7 @@ const PERMISSION_DENIED: &str = "You don't have permission to access this resour
 pub fn router(service: Arc<SessionsService>) -> Router {
     Router::new()
         .route("/pos/session/v1/sessions", get(list_sessions))
+        .route("/pos/session/v1/sessions/current", get(get_current_session))
         .route(
             "/pos/session/v1/sessions/open",
             axum::routing::post(open_session),
@@ -489,7 +490,60 @@ async fn require_session_permission(
     service
         .resolve_business_id(auth_user.business_id, auth_user.user_id)
         .await
-        .map_err(|_| onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED))
+        .map_err(|error| {
+            eprintln!("Failed to resolve business for session permission {permission}: {error}");
+            onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED)
+        })
+}
+
+// The generated serializer omits false. A missing flag cannot establish an empty till.
+#[derive(Serialize)]
+struct JsonCurrentSessionResponse {
+    has_open_session: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    session: Option<CurrentSession>,
+}
+
+async fn get_current_session(
+    State(service): State<Arc<SessionsService>>,
+    Extension(auth_user): Extension<AuthUser>,
+) -> Response {
+    let business_id =
+        match require_session_permission(&service, &auth_user, "pos:orders:create").await {
+            Ok(id) => id,
+            Err(response) => return response,
+        };
+    let session = match service.current(business_id, &auth_user).await {
+        Ok(session) => session,
+        Err(SessionError::PermissionDenied) => {
+            return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED)
+        }
+        Err(SessionError::MultipleOpenSessions) => {
+            return onekit_error_response(StatusCode::CONFLICT, "Multiple open sessions")
+        }
+        Err(error) => {
+            eprintln!("Failed to load current session for business {business_id}: {error}");
+            return onekit_error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to load current session",
+            );
+        }
+    };
+    let mut response = json_response(
+        StatusCode::OK,
+        &JsonCurrentSessionResponse {
+            has_open_session: session.is_some(),
+            session: session.map(|row| CurrentSession {
+                id: row.id,
+                location_id: row.location_id,
+            }),
+        },
+    );
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("private, no-store"),
+    );
+    response
 }
 
 async fn list_sessions(

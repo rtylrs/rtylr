@@ -12,7 +12,7 @@ use sqlx::{Connection, Row};
 use crate::application::{SessionHistoryEvent, SessionRepository};
 use crate::domain::{
     build_close_counts, CloseCount, CloseSessionInput, CurrencyAmount, CurrencyCash,
-    OpenSessionInput, Session, SessionCash, SessionError,
+    CurrentSession, OpenSessionInput, Session, SessionCash, SessionError,
 };
 
 const CURRENCY_PAGE_SIZE: usize = 50;
@@ -283,6 +283,26 @@ impl SessionRepository for SqlxSessionRepository {
             sessions.push(session_from_row(row)?);
         }
         Ok(sessions)
+    }
+
+    async fn open_for_staff(
+        &self,
+        business_id: i64,
+        staff_id: i64,
+    ) -> Result<Vec<CurrentSession>, SessionError> {
+        let rows = sqlx::query_as::<_, (i64, Option<i64>)>(
+            "SELECT id, location_id FROM pos_sessions
+             WHERE business_id = ? AND staff_id = ? AND status = 'open' LIMIT 2",
+        )
+        .bind(business_id)
+        .bind(staff_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|error| SessionError::Other(error.to_string()))?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, location_id)| CurrentSession { id, location_id })
+            .collect())
     }
 
     async fn get(&self, business_id: i64, id: i64) -> Result<Session, SessionError> {

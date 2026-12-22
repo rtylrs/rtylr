@@ -13,6 +13,11 @@ interface SessionService {
   @route("/sessions")
   listSessions(...ListSessionsRequest): ListSessionsResponse;
 
+  /** Returns the authenticated staff member's open drawer identity without balances. */
+  @get
+  @route("/sessions/current")
+  getCurrentSession(...GetCurrentSessionRequest): GetCurrentSessionResponse;
+
   /** Opens a new register session. */
   @post
   @route("/sessions/open")
