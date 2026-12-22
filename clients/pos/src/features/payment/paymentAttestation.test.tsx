@@ -12,8 +12,12 @@
  */
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const getGiftCardByCode = vi.hoisted(() => vi.fn());
+const settleGiftPayment = vi.hoisted(() => vi.fn());
+const combo = vi.hoisted(() => ({ enabled: false, create: vi.fn() }));
 const createOrder = vi.hoisted(() => vi.fn());
 const processPayment = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
@@ -47,11 +51,13 @@ const cart = vi.hoisted(() => ({
   setServerOrderId: vi.fn(),
 }));
 
-vi.mock('@voxire/api', () => ({
+vi.mock('@voxire/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/api')>()),
   createOneKitClient: (client: { name?: string }) =>
     client.name === 'OrderPaymentServiceClient'
       ? { processPayment }
-      : { createOrder },
+      : client.name === 'GiftCardServiceClient' ? { getGiftCardByCode }
+      : client.name === 'GiftPaymentServiceClient' ? { settleGiftPayment } : { createOrder },
 }));
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => navigate }));
@@ -91,10 +97,10 @@ vi.mock('../close-session/closeSessionWorkflow', () => ({
 }));
 
 vi.mock('../orders/orderCompatWorkflow', () => ({
-  buildOrderCompatPayload: vi.fn(),
+  buildOrderCompatPayload: (payload: unknown) => payload,
   buildResumeOrderPayload: vi.fn(),
-  createOrderCompat: vi.fn(),
-  requiresCompatOrder: () => false,
+  createOrderCompat: combo.create,
+  requiresCompatOrder: () => combo.enabled,
   persistResumedOrder: vi.fn(() => Promise.resolve()),
 }));
 
@@ -107,7 +113,7 @@ vi.mock('../../shared/stores/settingsStore', () => ({
     selector({
       printer: { name: 'Default', copies: 1, cashDrawerKick: false, drawerPin: 2 },
       business: { name: 'Test Cafe' },
-      features: { tables: false, cashDrawer: false, tips: true },
+      features: { tables: false, cashDrawer: false, tips: true, giftCards: true },
     }),
 }));
 
@@ -117,8 +123,10 @@ vi.mock('../../shared/stores/offlineQueueStore', () => ({
 }));
 
 vi.mock('../../shared/stores/terminalContextStore', () => ({
-  useTerminalContextStore: (selector: (s: Record<string, unknown>) => unknown) =>
-    selector({ locationId: 1 }),
+  useTerminalContextStore: Object.assign(
+    (selector: (s: Record<string, unknown>) => unknown) => selector({ locationId: 1 }),
+    { getState: () => ({ locationId: 1, terminalId: 3, businessId: '88' }) },
+  ),
 }));
 
 vi.mock('../../shared/stores/receiptsStore', () => ({
@@ -173,7 +181,11 @@ beforeEach(() => {
   printReceipt.mockResolvedValue({ kind: 'ok' });
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  clearTestBusinessToken();
+  combo.enabled = false;
+});
 
 describe('card/QR payment requires an explicit operator attestation', () => {
   it('keeps Charge disabled for a card tender until the operator attests', async () => {
@@ -329,4 +341,32 @@ describe('a tip can never be charged as change', () => {
       { headers: { 'Idempotency-Key': expect.any(String) } },
     );
   });
+});
+
+it.each([
+  { compat: false, lost: true },
+  { compat: false, lost: false },
+  { compat: true, lost: true },
+  { compat: true, lost: false },
+])('stops before settlement if creation is uncertain (combo $compat, lost reply $lost)', async ({ compat, lost }) => {
+  setTestBusinessToken(88);
+  combo.enabled = compat;
+  const create = compat ? combo.create : createOrder;
+  if (lost) create.mockRejectedValueOnce(new TypeError('lost reply'));
+  else create.mockResolvedValueOnce({ orderId: '1.2' });
+  getGiftCardByCode.mockResolvedValue({ giftCard: { code: 'GC-1', isActive: true, currentBalance: 50 } });
+  render(<Payment />);
+  selectMethod('Gift Card');
+  fireEvent.change(screen.getByLabelText('Gift card code'), { target: { value: 'GC-1' } });
+  fireEvent.click(screen.getByText('Verify'));
+  await waitFor(() => expect(chargeButton().disabled).toBe(false));
+  fireEvent.click(chargeButton());
+  await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Go back and reopen it from the order list.'));
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({ paymentMethod: 'split' }));
+  expect(settleGiftPayment).not.toHaveBeenCalled();
+  expect(processPayment).not.toHaveBeenCalled();
+  expect(enqueue).not.toHaveBeenCalled();
+  expect(recordCashSale).not.toHaveBeenCalled();
+  expect(addReceipt).not.toHaveBeenCalled();
 });

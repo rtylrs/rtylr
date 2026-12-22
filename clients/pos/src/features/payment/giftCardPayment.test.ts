@@ -1,75 +1,171 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BUSINESS_ID_HEADER } from '@voxire/api';
+import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
+import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
+import { hasPendingGift } from './giftSettlement';
+import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 import { finalizeMultiPayment } from './multiPaymentWorkflow';
 import { buildCheckoutOrder, buildCreateOrderPayload, processCheckout } from './checkoutWorkflow';
 
-describe('gift card tender redemption in POS payment flows', () => {
-  it('redeems gift card entries on the server before charging in finalizeMultiPayment', async () => {
-    const events: string[] = [];
-    const redeemGiftCard = vi.fn(async () => {
-      events.push('redeem');
-    });
-    const chargeOrder = vi.fn(async () => {
-      events.push('charge');
-    });
+const send = vi.fn(
+  async (_input: RequestInfo | URL, _init?: RequestInit) =>
+    new Response(
+      JSON.stringify({
+        order_id: String(_input).split('/').slice(-2)[0],
+        message: 'Payment processed',
+      }),
+      { status: 200 },
+    ),
+);
+const chargeOrder = vi.fn(async () => undefined);
+const payments = [
+  {
+    id: 'p1',
+    method: 'gift_card' as const,
+    amount: 15.01,
+    reference: 'GC-PRIVATE-1',
+    createdAt: '',
+  },
+  { id: 'p2', method: 'cash' as const, amount: 9.99, createdAt: '' },
+];
+const order = buildCheckoutOrder({
+  id: 'local-1',
+  items: [],
+  subtotal: 10,
+  tax: 0,
+  total: 10,
+  createdAt: '',
+});
+const createOrder = vi.fn(async () => ({ orderId: '501' }));
+const enqueueOffline = vi.fn();
+const checkout = {
+  order,
+  payload: buildCreateOrderPayload({ items: [], method: 'gift_card' }),
+  method: 'gift_card' as const,
+  giftCardCode: 'GC-PRIVATE-2',
+  createOrder,
+  chargeOrder,
+  enqueueOffline,
+  recordCashSale: vi.fn(),
+};
 
-    await finalizeMultiPayment({
-      orderId: '88',
-      payments: [
-        { id: 'p1', method: 'gift_card', amount: 15, reference: 'GC-SPLIT-1', createdAt: '' },
-        { id: 'p2', method: 'cash', amount: 10, createdAt: '' },
-      ],
-      redeemGiftCard,
-      chargeOrder,
-    });
+beforeEach(() => {
+  vi.clearAllMocks();
+  setTestBusinessToken(41, 2);
+  useTerminalContextStore.getState().setTerminalContext(1, 3, '41');
+  vi.stubGlobal('fetch', send);
+});
 
-    expect(redeemGiftCard).toHaveBeenCalledWith({
-      code: 'GC-SPLIT-1',
-      orderId: '88',
-      amount: 15,
-    });
-    expect(events).toEqual(['redeem', 'charge']);
-  });
+afterEach(() => {
+  vi.unstubAllGlobals();
+  useEmployeeSessionStore.getState().endSession();
+  useTerminalContextStore.getState().clearTerminalContext();
+  clearTestBusinessToken();
+  localStorage.clear();
+});
 
-  it('aborts checkout before marking the order paid if gift card redemption fails', async () => {
-    const chargeOrder = vi.fn(async () => undefined);
-    const item = {
-      lineId: '1::',
-      id: '1::',
-      productId: 1,
-      name: 'Espresso',
-      unitPrice: 10,
-      price: 10,
-      quantity: 1,
-      modifiers: [],
-      discountPct: 0,
-      discountAmount: 0,
-      taxRate: 0,
-      status: 'pending' as const,
-      notes: '',
-    };
+const key = (i: number) => new Headers(send.mock.calls[i][1]?.headers).get('Idempotency-Key');
 
-    await expect(
-      processCheckout({
-        order: buildCheckoutOrder({
-          id: 'local-1',
-          items: [item],
-          subtotal: 10,
-          tax: 0,
-          total: 10,
-          createdAt: '2026-11-27T12:00:00Z',
-        }),
-        payload: buildCreateOrderPayload({ items: [item], method: 'gift_card' }),
-        method: 'gift_card',
-        createOrder: vi.fn(async () => ({ orderId: '501' })),
-        redeemGiftCard: vi.fn(async () => {
-          throw new Error('Insufficient gift card balance');
-        }),
-        chargeOrder,
-        enqueueOffline: vi.fn(),
-        recordCashSale: vi.fn(),
-      })
-    ).rejects.toThrow('Insufficient gift card balance');
-
+describe('gift card payments', () => {
+  it('sends one atomic payment with cash and gift amounts in cents', async () => {
+    await finalizeMultiPayment({ orderId: '88', payments, chargeOrder });
     expect(chargeOrder).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(String(send.mock.calls[0][0])).toContain('/pos/orders/payments/v2/orders/88/payment');
+    expect(JSON.parse(String(send.mock.calls[0][1]?.body))).toEqual({
+      order_id: '88',
+      tenders: [
+        { method: 'gift_card', amount_cents: '1501', code: 'GC-PRIVATE-1' },
+        { method: 'cash', amount_cents: '999' },
+      ],
+    });
+    expect(new Headers(send.mock.calls[0][1]?.headers).get(BUSINESS_ID_HEADER)).toBe('41');
+    expect(key(0)).toBeTruthy();
   });
+
+  it('fails closed against an older server without redeeming or queueing', async () => {
+    send.mockResolvedValueOnce(new Response('{}', { status: 404 }));
+    await expect(processCheckout(checkout)).rejects.toThrow();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(createOrder).toHaveBeenCalledWith(expect.objectContaining({ paymentMethod: 'split' }));
+    expect(chargeOrder).not.toHaveBeenCalled();
+    expect(enqueueOffline).not.toHaveBeenCalled();
+  });
+
+  it('reuses the original key after a lost response without editing or recreating the order', async () => {
+    send.mockRejectedValueOnce(new TypeError('network unavailable'));
+    await expect(processCheckout(checkout)).rejects.toThrow();
+    expect(hasPendingGift(501)).toBe(true);
+    expect(localStorage.getItem('pos-gift-payment:41:501')).not.toContain('GC-PRIVATE');
+    const persistExistingOrder = vi.fn();
+    const resumed = { ...checkout, existingOrderId: 501, persistExistingOrder };
+    const changed = { ...resumed, giftCardCode: 'different' };
+    await expect(processCheckout(changed)).rejects.toThrow();
+    setTestBusinessToken(41, 3);
+    await expect(processCheckout(resumed)).rejects.toThrow();
+    setTestBusinessToken(41, 2);
+    await processCheckout(resumed);
+    expect(persistExistingOrder).not.toHaveBeenCalled();
+    expect(createOrder).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(key(0)).toBeTruthy();
+    expect(key(0)).toEqual(key(1));
+    expect(send.mock.calls[0][1]?.body).toEqual(send.mock.calls[1][1]?.body);
+  });
+});
+
+it.each([200, 503])('retains exact proof for an unconfirmed response (%i)', async (status) => {
+  send.mockResolvedValueOnce(new Response('{"order_id":"999"}', { status }));
+  const attempt = () => finalizeMultiPayment({ orderId: '88', payments, chargeOrder });
+  await expect(attempt()).rejects.toThrow();
+  expect(hasPendingGift('88')).toBe(true);
+  await attempt();
+  expect(key(0)).toBe(key(1));
+  expect(hasPendingGift('88')).toBe(false);
+});
+
+it('leaves recovery to the original cashier if a PIN changes during the request', async () => {
+  send.mockImplementationOnce(async () => {
+    useEmployeeSessionStore.setState({
+      isActive: true,
+      employee: {
+        id: '12',
+        posUserId: '45',
+        locationId: 1,
+        name: 'Sam',
+        role: 'cashier',
+        capabilities: {
+          canVoid: false,
+          canRefund: false,
+          canOpenDrawer: false,
+          canApplyDiscount: false,
+          maxDiscountPct: 0,
+        },
+      },
+    });
+    return new Response('{"order_id":"88"}', { status: 200 });
+  });
+  const attempt = () => finalizeMultiPayment({ orderId: '88', payments, chargeOrder });
+  await expect(attempt()).rejects.toThrow();
+  await expect(attempt()).rejects.toThrow();
+  useEmployeeSessionStore.getState().endSession();
+  useTerminalContextStore.getState().setTerminalContext(1, 4, '41');
+  await expect(attempt()).rejects.toThrow();
+  useTerminalContextStore.getState().setTerminalContext(1, 3, '41');
+  await attempt();
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(key(0)).toBe(key(1));
+});
+
+it('keeps render safe and refuses a debit if storage cannot be read', async () => {
+  const read = vi.spyOn(localStorage, 'getItem').mockImplementation(() => {
+    throw new Error('storage denied');
+  });
+  try {
+    expect(hasPendingGift('88')).toBe(false);
+    await expect(finalizeMultiPayment({ orderId: '88', payments, chargeOrder })).rejects.toThrow();
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    read.mockRestore();
+  }
 });

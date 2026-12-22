@@ -1,18 +1,24 @@
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const getOrderDetail = vi.hoisted(() => vi.fn());
 const processPayment = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
 const addReceipt = vi.hoisted(() => vi.fn());
-const settings = vi.hoisted(() => ({ tables: true }));
+const settings = vi.hoisted(() => ({ tables: true, tips: false }));
+const getGiftCardByCode = vi.hoisted(() => vi.fn());
+const settleGiftPayment = vi.hoisted(() => vi.fn());
 
 const locationState = vi.hoisted(() => ({ state: null as unknown }));
 
-vi.mock('@voxire/api', () => ({
+vi.mock('@voxire/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/api')>()),
   createOneKitClient: (client: { name?: string }) =>
-    client.name === 'OrderPaymentServiceClient' ? { processPayment } : { getOrderDetail },
+    client.name === 'OrderPaymentServiceClient' ? { processPayment } :
+      client.name === 'GiftPaymentServiceClient' ? { settleGiftPayment } :
+      client.name === 'GiftCardServiceClient' ? { getGiftCardByCode } : { getOrderDetail },
 }));
 vi.mock('react-router-dom', () => ({
   useNavigate: () => navigate,
@@ -25,7 +31,7 @@ vi.mock('../../layouts/ScreenLayout', () => ({
 }));
 vi.mock('../../shared/stores/settingsStore', () => ({
   useSettingsStore: (selector: (s: Record<string, unknown>) => unknown) =>
-    selector({ features: { tips: false, tables: settings.tables } }),
+    selector({ features: settings, tipPresets: [0, 0.1] }),
 }));
 vi.mock('../../shared/stores/receiptsStore', () => ({
   useReceiptsStore: (selector: (s: Record<string, unknown>) => unknown) => selector({ add: addReceipt }),
@@ -56,11 +62,13 @@ async function payInFull(): Promise<void> {
 beforeEach(() => {
   vi.clearAllMocks();
   settings.tables = true;
+  settings.tips = false;
   processPayment.mockResolvedValue({ message: 'ok' });
 });
 
 afterEach(() => {
   cleanup();
+  clearTestBusinessToken();
   locationState.state = null;
 });
 
@@ -143,4 +151,46 @@ describe('Rennili after a multi-pay or split ticket payment', () => {
       });
     });
   });
+});
+
+it('keeps a tip out of gift payments and a gift payment out of tips', async () => {
+  settings.tips = true;
+  getOrderDetail.mockResolvedValue({ order: order() });
+  render(<MultiPayment />);
+  fireEvent.click(await screen.findByText('10%'));
+  expect(screen.queryByText('Gift Card')).toBeNull();
+  fireEvent.click(screen.getByText('0%'));
+  fireEvent.click(screen.getByText('Gift Card'));
+  expect(screen.queryByText('10%')).toBeNull();
+});
+
+it('replays a paid gift ticket after remount, even if the card is now empty', async () => {
+  settings.tips = true;
+  setTestBusinessToken(88);
+  const code = 'GC-RETRY';
+  getOrderDetail.mockResolvedValueOnce({ order: order() }).mockResolvedValueOnce({
+    order: order({ status: 'paid', paymentStatus: 'paid' }),
+  });
+  const confirm = async (balance: number) => {
+    getGiftCardByCode.mockResolvedValue({ giftCard: { code, currentBalance: balance, isActive: true } });
+    render(<MultiPayment />);
+    fireEvent.click(await screen.findByText('Gift Card'));
+    fireEvent.change(screen.getByPlaceholderText(/Gift card code/), { target: { value: code } });
+    fireEvent.click(screen.getByText('Verify'));
+    await screen.findByText(/Available balance/);
+    fireEvent.click(screen.getByText('Add Payment'));
+    fireEvent.click(screen.getByText('Cash'));
+    expect(screen.queryByText('10%')).toBeNull();
+    fireEvent.click(screen.getByText(/Finalize/));
+  };
+  settleGiftPayment.mockRejectedValueOnce(new TypeError('lost reply')).mockResolvedValueOnce({ orderId: '700', message: 'ok' });
+  await confirm(4.5);
+  await waitFor(() => expect(settleGiftPayment).toHaveBeenCalledTimes(1));
+  cleanup();
+  await confirm(0);
+  await waitFor(() => expect(settleGiftPayment).toHaveBeenCalledTimes(2));
+  expect(settleGiftPayment.mock.calls[1]).toEqual(settleGiftPayment.mock.calls[0]);
+  expect(processPayment).not.toHaveBeenCalled();
+  expect(addReceipt).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(addReceipt.mock.calls[0])).not.toContain(code);
 });
