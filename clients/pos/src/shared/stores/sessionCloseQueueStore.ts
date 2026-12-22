@@ -17,6 +17,7 @@ function positiveIntOrNull(value: unknown): number | null {
 }
 
 export interface QueuedSessionCloseMeta {
+  reservation?: CloseScope;
   businessId?: string | null;
   locationId?: number | null;
   sessionId?: number | null;
@@ -91,13 +92,14 @@ interface SessionCloseQueueActions {
     payload: SessionClosePayload,
     businessIdOrMeta?: string | null | QueuedSessionCloseMeta
   ) => QueuedSessionClose;
+  reserve: (payload: SessionClosePayload, scope: CloseScope) => QueuedSessionClose | null;
   retry: (id: string) => void;
   markSynced: (id: string) => void;
   markFailed: (id: string, error: string) => void;
   /** Keep an entry that could not be sent in line for another try. */
   markWaiting: (id: string, error: string, tries: FailedTries) => void;
   /** Reset entries stranded in 'syncing' by a crash back to 'pending'. */
-  requeueStalled: () => void;
+  requeueStalled: (id?: string) => void;
   recordReceipt: (receipt: CloseReceipt, entry?: QueuedSessionClose) => boolean;
   dismissCountNotice: (id: string) => void;
   /** The queue as it is stored now, also when another tab has just changed it. */
@@ -185,7 +187,7 @@ export const useSessionCloseQueueStore = create<
             : { businessId: businessIdOrMeta };
         const { employee } = useEmployeeSessionStore.getState();
         const userId = meta.userId ?? employee?.id ?? null;
-        const scope = activeCloseScope();
+        const scope = meta.reservation ?? activeCloseScope();
         const queued: QueuedSessionClose = {
           id: 'sc_' + crypto.randomUUID(),
           scope: scope && scope.sessionId === payload.sessionId ? scope : undefined,
@@ -196,11 +198,23 @@ export const useSessionCloseQueueStore = create<
           ...(employee && employee.id === userId ? { cashierName: employee.name } : {}),
           payload: structuredClone(payload),
           queuedAt: new Date().toISOString(),
-          retries: 0,
-          status: 'pending',
+          retries: meta.reservation ? 1 : 0,
+          status: meta.reservation ? 'syncing' : 'pending',
         };
         set((state) => ({ queue: [...state.queue, queued] }));
         return queued;
+      },
+      reserve: (payload, scope) => {
+        const open = get().latest();
+        if (!canRetryClose(scope) || open.some((item) =>
+          (item.sessionId ?? item.payload.sessionId) === scope.sessionId
+        )) return null;
+        const entry = get().enqueue({ ...payload, sessionId: scope.sessionId }, { reservation: scope });
+        const key = { getScopeParts: () => ['closes', entry.id] };
+        if (readTenantItem(STORED_AS, key) === JSON.stringify(entry)) return structuredClone(entry);
+        // No request has been submitted. A failed reservation is not a retry.
+        get().markSynced(entry.id);
+        return null;
       },
       retry: (id) =>
         set((state) => ({
@@ -226,16 +240,16 @@ export const useSessionCloseQueueStore = create<
               : item
           ),
         })),
-      requeueStalled: () =>
+      requeueStalled: (id) =>
         set((state) => ({
           queue: state.queue.map((item) =>
-            item.status === 'syncing' ? { ...item, status: 'pending' as const } : item
+            item.status === 'syncing' && (!id || id === item.id) ? { ...item, status: 'pending' as const } : item
           ),
         })),
       recordReceipt: (receipt, entry) => {
-        tabs.readLatest();
         const { id, scope } = receipt;
         if (!sameCloseOperator(scope)) return false;
+        tabs.readLatest();
         const outstanding = get().queue.find((item) => item.id === id);
         if (entry && (!outstanding || !sameQueuedClose(outstanding, entry) || !canSendClose(entry))) return false;
         if (!entry && outstanding) return false;
