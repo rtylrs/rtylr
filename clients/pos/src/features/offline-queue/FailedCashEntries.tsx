@@ -74,7 +74,7 @@ const FailedCashEntries: React.FC<{ entries: QueuedCashMovement[] }> = ({ entrie
               <NotStoredMark id={entry.id} />
               {entry.lastError && (
                 <div className="text-xs text-destructive mt-1 break-words">
-                  <bdi>{entry.lastError}</bdi>
+                  {t('offlineQueue.status.failed')}
                 </div>
               )}
               {!canSendTwice(entry) && (

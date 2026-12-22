@@ -322,7 +322,7 @@ const OfflineQueueScreen: React.FC = () => {
                   )}
                   <NotStoredMark id={q.id} />
                   {q.lastError && (
-                    <div className="text-xs text-destructive mt-1">{q.lastError}</div>
+                    <div className="text-xs text-destructive mt-1">{t('offlineQueue.retryFailed')}</div>
                   )}
                 </div>
                 <div className="flex items-center gap-3">
