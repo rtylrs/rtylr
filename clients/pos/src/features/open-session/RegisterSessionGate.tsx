@@ -1,3 +1,4 @@
+import { forgetDrawer, observeDrawerAccess } from './drawerAccess';
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -56,7 +57,9 @@ const RegisterForOperator: React.FC<React.PropsWithChildren> = ({ children }) =>
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (outstanding) {
+    const drawer = useCashDrawerStore.getState();
+    if (outstanding && drawer.sessionId && hasUnresolvedClose(drawer.sessionId, queue)) {
+      forgetDrawer(drawer.scope);
       useCashDrawerStore.setState({ opened: false, cashReadable: false });
     }
     if (wasOutstanding.current && !outstanding) {
@@ -64,10 +67,10 @@ const RegisterForOperator: React.FC<React.PropsWithChildren> = ({ children }) =>
       setAttempt((n) => n + 1);
     }
     wasOutstanding.current = outstanding;
-  }, [outstanding, active]);
+  }, [outstanding, active, queue]);
 
   useEffect(() => {
-    form.current = pathname === '/close-session' && !checking && !outstanding && !!trustedSessionId();
+    form.current = pathname === '/close-session' && !checking && !outstanding && !!active;
   }, [pathname, checking, outstanding, active]);
 
   useEffect(() => {
@@ -82,10 +85,12 @@ const RegisterForOperator: React.FC<React.PropsWithChildren> = ({ children }) =>
       if (form.current || (id && hasUnresolvedClose(id))) return;
       void check();
     };
+    window.addEventListener('storage', observeDrawerAccess);
     window.addEventListener('online', recheck);
     window.addEventListener('focus', recheck);
     return () => {
       mounted = false;
+      window.removeEventListener('storage', observeDrawerAccess);
       window.removeEventListener('online', recheck);
       window.removeEventListener('focus', recheck);
     };
@@ -102,7 +107,11 @@ const RegisterForOperator: React.FC<React.PropsWithChildren> = ({ children }) =>
     );
   }
 
-  if (active && trustedSessionId() === active.id && !outstanding) {
+  if (
+    active &&
+    (trustedSessionId() === active.id || (pathname === '/close-session' && form.current)) &&
+    !outstanding
+  ) {
     return <>{children}</>;
   }
   if (status === 'none' && drawerOwner() && !outstanding) {
