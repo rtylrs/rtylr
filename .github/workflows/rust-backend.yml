@@ -107,6 +107,12 @@ jobs:
           cargo test --locked -p onion-hr-core -p onion-hr-attendance -p onion-hr-leave -p onion-hr-shifts -p onion-flow-notifications --lib -- --include-ignored
           cargo test --locked -p onion-notifications --lib infrastructure::page::tests -- --ignored
           cargo test --locked -p onion-platform --lib subscription::tests::reads_trial_deadlines_and_enforces_them_per_business -- --ignored --exact
+      - name: Activity and webhook lists on migrated MySQL
+        env:
+          ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
+        run: |
+          cargo test --locked -p onion-activity --lib -- --ignored
+          cargo test --locked -p onion-hub-admin --lib developer -- --ignored
       - name: Register and stock regressions on migrated MySQL
         env:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
