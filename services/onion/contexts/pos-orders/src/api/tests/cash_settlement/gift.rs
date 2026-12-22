@@ -597,3 +597,73 @@ async fn gift_sales_count_exact_card_subtotals_and_preserve_legacy_orders() -> s
     assert_eq!(rows, (9, 0, 0, 0));
     cleanup(&pool, b).await
 }
+
+#[tokio::test]
+#[ignore = "requires migrated MySQL"]
+async fn gift_refunds_never_pay_out_or_restock_on_any_route() -> sqlx::Result<()> {
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let b = i64::try_from(uuid::Uuid::new_v4().as_u128() >> 66).unwrap() + 1000000;
+    let changes = Arc::new(Changes::default());
+    let api = app(&pool, changes.clone());
+    let session = open_session(&pool, b).await?;
+    let sale = order(&pool, b, Some(session), false).await?;
+    let code = card(&pool, b, 20).await?;
+    assert_eq!(
+        pay(
+            api.clone(),
+            cashier(b, "owner"),
+            sale,
+            "payment",
+            json!([cash(1500), gift(&code, 500)])
+        )
+        .await,
+        StatusCode::OK
+    );
+    for path in [
+        format!("/pos/orders/refunds/v1/orders/{sale}/refund"),
+        format!("/pos/orders/{sale}/refund/approve"),
+        format!("/pos/orders/{sale}/refund/override"),
+    ] {
+        for amount in [5, 20] {
+            let response = api
+                .clone()
+                .layer(Extension(cashier(b, "owner")))
+                .oneshot(
+                    Request::post(&path)
+                        .header("Idempotency-Key", uuid::Uuid::new_v4().to_string())
+                        .body(Body::from(
+                            json!({"reason":"returned","amount":amount}).to_string(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::CONFLICT);
+            let bytes = axum::body::to_bytes(response.into_body(), 4096)
+                .await
+                .unwrap();
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(body["message"], "Gift card payments cannot be refunded");
+        }
+    }
+    let state: (String, String, String, i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT o.status,o.payment_status,CAST(s.total_refunds AS CHAR),
+      (SELECT COUNT(*) FROM pos_refunds WHERE business_id=o.business_id),
+      (SELECT COUNT(*) FROM pos_audit_log WHERE business_id=o.business_id),
+      (SELECT COUNT(*) FROM pos_outbox WHERE business_id=o.business_id),
+      (SELECT COUNT(*) FROM pos_gift_card_transactions WHERE business_id=o.business_id)
+      FROM pos_orders o JOIN pos_sessions s ON s.business_id=o.business_id AND s.id=o.session_id
+      WHERE o.business_id=? AND o.id=?",
+    )
+    .bind(b)
+    .bind(sale)
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(
+        state,
+        ("paid".into(), "paid".into(), "0.00".into(), 0, 1, 1, 1)
+    );
+    assert_eq!(balance(&pool, b, &code).await?, "15.00");
+    assert_eq!(changes.0.load(Ordering::SeqCst), 1);
+    cleanup(&pool, b).await
+}
