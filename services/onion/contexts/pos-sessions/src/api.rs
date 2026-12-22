@@ -22,6 +22,7 @@ use crate::domain::{
 };
 
 const MAX_REQUEST_BODY_BYTES: usize = 8 << 20;
+const MAX_CLOSE_COUNTS: usize = 200;
 const PERMISSION_DENIED: &str = "You don't have permission to access this resource";
 
 pub fn router(service: Arc<SessionsService>) -> Router {
@@ -443,8 +444,8 @@ fn validate_close_request(req: &CloseSessionRequest, raw_count_len: usize) -> Ve
     if req.id <= 0 {
         violations.push("id must be greater than 0".to_string());
     }
-    if raw_count_len > 20 {
-        violations.push("counts must have at most 20 items".to_string());
+    if raw_count_len > MAX_CLOSE_COUNTS {
+        violations.push(format!("counts must have at most {MAX_CLOSE_COUNTS} items"));
     }
     for count in &req.counts {
         let mut item_violations = Vec::new();
