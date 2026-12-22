@@ -18,7 +18,11 @@ function captureRequests(): SeenRequest[] {
   const seen: SeenRequest[] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const headers = new Headers(init?.headers);
-    const answer = new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    const answer = String(input).endsWith('/sessions/current')
+      ? Response.json({ has_open_session: true, session: { id: '50', location_id: '4' } })
+      : String(input).endsWith('/sessions/50/bound-close')
+        ? Response.json({ message: 'Session closed successfully', replayed: false })
+        : Response.json({});
     if ((init?.method ?? 'GET') === 'GET') return answer;
     seen.push({
       url: String(input),
@@ -102,7 +106,9 @@ describe('queued swaps and per-currency closes reach the server whole', () => {
     expect(await syncPendingSessionCloses()).toEqual({ attempted: 1, synced: 1, failed: 0 });
 
     expect(seen).toHaveLength(1);
+    expect(seen[0].url).toMatch(/\/sessions\/50\/bound-close$/);
     expect(seen[0].body).toMatchObject({
+      mode: 'verified_current',
       closing_float: 79.5,
       counts: [
         { currency: 'LBP', counted: 890000 },

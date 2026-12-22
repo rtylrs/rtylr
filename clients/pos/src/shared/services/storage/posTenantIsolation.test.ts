@@ -194,17 +194,22 @@ describe('POS tenant and location state isolation (two businesses)', () => {
     signInForClose(77);
     const payload = { sessionId: 77, closingFloat: 150, expected: 150, variance: 0 };
     const first = store.getState().enqueue(payload);
-    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ replayed: true }));
+    const current = () => Response.json({ has_open_session: false });
+    const replay = () => Response.json({ message: 'Session closed successfully', replayed: true });
+    const fetch = vi.spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new Error('Unexpected request'))
+      .mockResolvedValueOnce(current())
+      .mockResolvedValueOnce(replay());
     expect(await retrySessionClose(first.id)).toBe(true);
     const late = store.getState().enqueue(payload);
     let release!: (response: Response) => void;
-    fetch.mockImplementationOnce(() => new Promise<Response>((resolve) => { release = resolve; }));
+    fetch.mockResolvedValueOnce(current()).mockImplementationOnce(() => new Promise<Response>((resolve) => { release = resolve; }));
     const pending = retrySessionClose(late.id);
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
     setTestBusinessToken(102);
     await hydratePosBusinessStores('102');
     signInForClose(77, '8', 1, 102);
-    release(Response.json({ replayed: true }));
+    release(replay());
     expect(await pending).toBe(false);
     expect(store.getState().receipts).toEqual([]);
     expect(store.getState().queue).toEqual([]);
