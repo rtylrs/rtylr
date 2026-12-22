@@ -28,6 +28,7 @@ import {
   InvalidCountedCashError,
   NoOpenRegisterSessionError,
   resolveOpenSessionId,
+  resolveViewedSessionId,
 } from "./closeSessionWorkflow";
 
 beforeEach(() => {
@@ -362,6 +363,28 @@ describe("closeSessionWithFallback", () => {
     ).rejects.toThrow("unexpected status 422");
     expect(store.getState().queue).toEqual([]);
   });
+});
+
+describe("drawer reads", () => {
+  const own = { id: "42", staffId: "1", locationId: "4", status: "open" };
+  it("uses positive evidence for view access without changing drawer state", async () => {
+    signInForClose(42);
+    useRegisterSessionStore.setState({ activeSession: null, status: "unknown" });
+    mockListSessions.mockResolvedValue({ sessions: [{ ...own, staffId: "8" }, own] });
+    await expect(resolveViewedSessionId()).resolves.toBe(42);
+    expect(getCurrentSession).not.toHaveBeenCalled();
+    expect(useRegisterSessionStore.getState().status).toBe("unknown");
+    expect(useCashDrawerStore.getState().sessionId).toBeNull();
+  });
+
+  it.each([[], [{ ...own, id: "43" }], [{ ...own, locationId: "3" }], [own, own]].map(sessions => ({ sessions })))(
+    "never substitutes a missing, ambiguous or different drawer %j", async (response) => {
+      signInForClose(42);
+      mockListSessions.mockResolvedValue(response);
+      await expect(resolveViewedSessionId()).rejects.toThrow();
+      expect(useRegisterSessionStore.getState().activeSession?.id).toBe(42);
+    }
+  );
 });
 
 describe("resolveOpenSessionId", () => {
