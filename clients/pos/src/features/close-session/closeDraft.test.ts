@@ -1,3 +1,9 @@
+import { processCashDrawerAction } from '../cash-drop/cashDrawerWorkflow';
+import { submitInCloseTurn } from '../offline-queue/sendQueues';
+import { syncPendingCashMovements } from '../cash-drop/cashMovementQueueSync';
+import { syncPendingOfflineOrders } from '../offline-queue/offlineQueueSync';
+import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
+import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { installFakeLocks, removeFakeLocks } from '../../test/fakeLocks';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
@@ -45,8 +51,10 @@ beforeEach(() => {
   metadata.mockImplementation(async () => currencies());
   store.setState({ queue: [], receipts: [] });
   useCashMovementQueueStore.setState({ queue: [] });
+  useOfflineQueueStore.setState({ queue: [], online: true });
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    if (url.endsWith('/sessions')) return Response.json({ sessions: [] });
     if (url.endsWith('/sessions/current'))
       return Response.json({
         has_open_session: true,
@@ -312,3 +320,45 @@ it.each([false, true])('does not save on a second denied access proof read (prio
     blocked.mockRestore();
   }
 });
+
+it.each(['movement', 'cash retry', 'sale retry', 'different session'])(
+  'rechecks a reviewed blind count after a completed %s leaves no queued rows', async change => {
+    const scope = open();
+    useCashDrawerStore.setState({ opened: true, sessionId: 42, scope });
+    const draft = await saveCloseDraft(scope, lines, null);
+    const review = await reviewCloseDraft(scope, draft);
+    const send = vi.fn(async () => undefined);
+    if (change === 'movement') {
+      await processCashDrawerAction({
+        action: 'drop', amountInput: '5', reason: 'safe', drawer: useCashDrawerStore.getState(),
+        context: {
+          employeeId: 8, operatorToken: 'test-operator', branchId: 4, terminalId: 2,
+          activeSessionId: 42, resolveSessionId: async () => 42,
+        },
+        syncMovement: send,
+        enqueueMovement: useCashMovementQueueStore.getState().enqueue,
+      });
+    } else if (change === 'sale retry') {
+      useOfflineQueueStore.getState().enqueue({ sessionId: '42', items: [] });
+      await submitInCloseTurn(() => syncPendingOfflineOrders(send));
+    } else {
+      useCashMovementQueueStore.getState().enqueue({
+        action: 'paid_out',
+        payload: { branch_id: 4, session_id: change === 'cash retry' ? 42 : 43,
+          employee_id: 9, amount: 5, client_entry_id: 'first-payment' },
+      });
+      await submitInCloseTurn(() => syncPendingCashMovements(send));
+    }
+    expect(send).toHaveBeenCalledOnce();
+    expect(useOfflineQueueStore.getState().latest()).toHaveLength(0);
+    expect(useCashMovementQueueStore.getState().latest()).toHaveLength(0);
+    if (change === 'different session') {
+      await review.confirm(() => true);
+      expect(post).toHaveBeenCalledOnce();
+    } else {
+      await expect(review.confirm(() => true)).rejects.toThrow();
+      expect(post).not.toHaveBeenCalled();
+      expect(readCloseDraft(scope)).toEqual(draft);
+    }
+  }
+);
