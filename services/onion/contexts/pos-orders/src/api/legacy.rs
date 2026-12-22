@@ -194,6 +194,10 @@ pub(super) fn failure(err: crate::domain::resume::Failure, internal: &str) -> Re
         Failure::Cash(msg) => ApiError::bad_request(&format!("Invalid cash line: {msg}")),
         Failure::Conflict(msg) => ApiError::new(StatusCode::CONFLICT, msg),
         Failure::SessionCheck => ApiError::bad_request("Could not verify the register session"),
+        Failure::GiftRefund => ApiError::new(
+            StatusCode::CONFLICT,
+            "Gift card payments cannot be refunded",
+        ),
         Failure::ClosedSession => {
             ApiError::bad_request("The register session is not open for this cashier")
         }

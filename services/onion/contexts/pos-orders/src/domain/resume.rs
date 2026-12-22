@@ -120,6 +120,7 @@ pub enum Failure {
     Conflict(&'static str),
     SessionCheck,
     ClosedSession,
+    GiftRefund,
     Duplicate,
     Missing(&'static str),
     Locked,
