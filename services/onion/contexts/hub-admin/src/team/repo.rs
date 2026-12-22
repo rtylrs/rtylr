@@ -1,3 +1,4 @@
+use onion_platform::database::begin_read_committed;
 use std::collections::{HashMap, HashSet};
 
 use chrono::{Datelike, NaiveDateTime};
@@ -177,12 +178,17 @@ async fn clear_member_access(
         .execute(&mut **tx)
         .await
         .map_err(|error| error.to_string())?;
-    for table in [
-        "authorization_license_assignments",
-        "authorization_role_assignments",
+    // Left to itself MySQL also reads the index of everyone outside a group, and locks other
+    // people's rows.
+    for (table, by_user) in [
+        ("authorization_license_assignments", "idx_auth_license_user"),
+        (
+            "authorization_role_assignments",
+            "idx_auth_role_assignment_user",
+        ),
     ] {
         sqlx::query(&format!(
-            "UPDATE {table} SET status = 'revoked', revoked_by = ?, revoked_at = NOW() \
+            "UPDATE {table} FORCE INDEX ({by_user}) SET status = 'revoked', revoked_by = ?, revoked_at = NOW() \
              WHERE business_id = ? AND user_id = ? AND group_id IS NULL AND status = 'active'"
         ))
         .bind(actor_id)
@@ -690,10 +696,14 @@ impl TeamRepository {
         let last_name = last_name.trim();
         let email = email.trim();
         let first_name = employee_first_name(first_name, last_name, email);
+        let mut tx = begin_read_committed(&self.pool)
+            .await
+            .map_err(|error| error.to_string())?;
         sqlx::query(
             "INSERT INTO hr_employees (owner_id, business_id, user_id, first_name, last_name, email, status) \
              SELECT ?, ?, ?, ?, ?, ?, 'active' \
-             WHERE NOT EXISTS (SELECT 1 FROM hr_employees e WHERE e.user_id = ?)",
+             WHERE NOT EXISTS (SELECT 1 FROM hr_employees e WHERE e.user_id = ?) \
+             ON DUPLICATE KEY UPDATE id = hr_employees.id",
         )
         .bind(business_id)
         .bind(business_id)
@@ -702,7 +712,7 @@ impl TeamRepository {
         .bind(last_name)
         .bind(email)
         .bind(user_id)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
         .map_err(|error| error.to_string())?;
         let employee_id = sqlx::query_scalar::<_, i64>(
@@ -711,11 +721,11 @@ impl TeamRepository {
         )
         .bind(business_id)
         .bind(user_id)
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await
         .map_err(|error| error.to_string())?;
         let Some(employee_id) = employee_id else {
-            return Ok(());
+            return tx.commit().await.map_err(|error| error.to_string());
         };
         sqlx::query(
             "INSERT IGNORE INTO hr_employee_roles (owner_id, business_id, employee_id, role_id) \
@@ -728,10 +738,10 @@ impl TeamRepository {
         )
         .bind(business_id)
         .bind(employee_id)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
         .map_err(|error| error.to_string())?;
-        Ok(())
+        tx.commit().await.map_err(|error| error.to_string())
     }
 
     pub async fn ensure_staff_for_user(
@@ -744,6 +754,16 @@ impl TeamRepository {
             return Err("staff provisioning requires positive business and user IDs".into());
         }
         let role = if role.is_empty() { "member" } else { role };
+        let mut tx = begin_read_committed(&self.pool)
+            .await
+            .map_err(|error| error.to_string())?;
+        // No unique key stops a second record, so requests for one person take turns.
+        sqlx::query("SELECT id FROM hr_employees WHERE business_id = ? AND user_id = ? FOR UPDATE")
+            .bind(business_id)
+            .bind(user_id)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(|error| error.to_string())?;
         sqlx::query(
             "UPDATE hr_staff s \
              JOIN hr_employees e ON e.business_id = s.business_id AND e.user_id = s.user_id \
@@ -752,17 +772,17 @@ impl TeamRepository {
         )
         .bind(business_id)
         .bind(user_id)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
         .map_err(|error| error.to_string())?;
         sqlx::query(&format!("{INSERT_STAFF} e.user_id = ? {WITHOUT_STAFF}"))
             .bind(role)
             .bind(business_id)
             .bind(user_id)
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await
             .map_err(|error| error.to_string())?;
-        Ok(())
+        tx.commit().await.map_err(|error| error.to_string())
     }
 
     pub async fn delete_provisioned_member(
@@ -1278,7 +1298,9 @@ impl TeamRepository {
         if actor_id <= 0 || business_id <= 0 {
             return Err("actor and business are required".into());
         }
-        let mut tx = self.pool.begin().await.map_err(|e| e.to_string())?;
+        let mut tx = begin_read_committed(&self.pool)
+            .await
+            .map_err(|e| e.to_string())?;
         let result = sqlx::query(
             "INSERT INTO user_groups (business_id, name, description, color) VALUES (?, ?, ?, ?)",
         )
@@ -1319,9 +1341,7 @@ impl TeamRepository {
         apps: &[String],
         assignments: &[AppRoleAssignmentInput],
     ) -> Result<(), TeamError> {
-        let mut tx = self
-            .pool
-            .begin()
+        let mut tx = begin_read_committed(&self.pool)
             .await
             .map_err(|e| TeamError::Other(e.to_string()))?;
         let result = sqlx::query(
@@ -1713,9 +1733,7 @@ impl TeamRepository {
             ));
         }
         let access = check_member_access(apps, member_type, member_status, assignments, group_ids)?;
-        let mut tx = self
-            .pool
-            .begin()
+        let mut tx = begin_read_committed(&self.pool)
             .await
             .map_err(|e| TeamError::Other(e.to_string()))?;
         if let Err(error) =
@@ -1770,9 +1788,7 @@ impl TeamRepository {
             &input.permission_profile_assignments,
             &input.group_ids,
         )?;
-        let mut tx = self
-            .pool
-            .begin()
+        let mut tx = begin_read_committed(&self.pool)
             .await
             .map_err(|error| TeamError::Other(error.to_string()))?;
         let user_ids =

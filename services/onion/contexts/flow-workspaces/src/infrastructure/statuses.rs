@@ -6,6 +6,7 @@ use crate::{
     },
     status::{Status, StatusTemplateItem as Item},
 };
+use onion_platform::database::begin_read_committed;
 use sqlx::{types::Json, MySqlConnection, QueryBuilder, Row};
 mod columns;
 mod transitions;
@@ -119,7 +120,7 @@ impl Store {
         default: bool,
     ) -> Result<Status, Error> {
         let b = c.business;
-        let mut tx = self.0.begin().await?;
+        let mut tx = begin_read_committed(&self.0).await?;
         if let Some(id) = id {
             p = sqlx::query_scalar(
                 "SELECT project_id FROM flow_statuses WHERE business_id=? AND id=?",
@@ -167,7 +168,7 @@ impl Store {
         Ok(saved)
     }
     pub async fn reorder(&self, c: Caller, p: i64, ids: &[i64]) -> Result<Vec<Status>, Error> {
-        let mut tx = self.0.begin().await?;
+        let mut tx = begin_read_committed(&self.0).await?;
         project_admin(&mut tx, c, p).await?;
         let mut current = list(&mut tx, c.business, p)
             .await?

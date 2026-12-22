@@ -4,6 +4,7 @@ use crate::domain::{
     hierarchy::{task_date, Node},
     statuses, Caller,
 };
+use onion_platform::database::begin_read_committed;
 use sqlx::{types::Json, QueryBuilder, Row};
 use voxie_contracts::contracts::flow::task::v2::types::{CreateTaskRequest, TaskFieldValueInput};
 impl Store {
@@ -39,7 +40,7 @@ impl Store {
         task: i64,
         cycle: i64,
     ) -> sqlx::Result<(String, i64)> {
-        let mut tx = self.0.begin().await?;
+        let mut tx = begin_read_committed(&self.0).await?;
         let result = Self::place_in_cycle(&mut tx, b, p, task, cycle).await?;
         tx.commit().await?;
         Ok(result)
@@ -150,7 +151,7 @@ impl Store {
     ) -> Result<i64, Error> {
         let b = c.business;
         let p = f.project_id;
-        let mut tx = self.0.begin().await?;
+        let mut tx = begin_read_committed(&self.0).await?;
         Self::lock_open_project(&mut tx, b, p).await?;
         if !Self::valid_labels(&mut tx, b, &f.labels.iter().copied().collect()).await? {
             return Err(Error::Invalid("One or more labels were not found".into()));
@@ -231,7 +232,7 @@ impl Store {
         {
             return Err(Error::Storage);
         }
-        let mut tx = self.0.begin().await?;
+        let mut tx = begin_read_committed(&self.0).await?;
         Self::lock_open_project(&mut tx, b, p).await?;
         let labels = tasks.iter().flat_map(|f| f.labels.iter().copied());
         if !Self::valid_labels(&mut tx, b, &labels.collect()).await? {
