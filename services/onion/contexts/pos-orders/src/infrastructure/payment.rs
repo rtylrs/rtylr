@@ -1,4 +1,4 @@
-use super::settlement::{fact, inventory, lock_cash_session};
+use super::settlement::{fact, inventory, lock_cash_session, Drawer};
 use crate::domain::{
     cash::{Cash, Quotes},
     resume::Failure,
@@ -135,6 +135,7 @@ pub(super) async fn settle(
     let id = p.order_id;
     let mut tx = pool.begin().await?;
     let row=sqlx::query("SELECT status,payment_status,CAST(total AS CHAR) total,session_id,table_id,type,staff_id,location_id,
+        IF(paid_at IS NULL AND amount_paid=0 AND change_due=0 AND COALESCE(cash_amount,0)=0,1,0) untouched,
         COALESCE(NULLIF(location_id,0),branch_id,0) branch FROM pos_orders WHERE business_id=? AND id=? FOR UPDATE")
         .bind(business).bind(id).fetch_optional(&mut *tx).await?.ok_or(Failure::Missing("Order not found"))?;
     let location = row.try_get("branch")?;
@@ -196,11 +197,16 @@ pub(super) async fn settle(
     if let Some(c) = &cash {
         c.covers(amounts.drawer)?
     }
-    if amounts.drawer > 0.0 && session.is_some_and(|id| id > 0) {
+    let drawer = if let Some(target) = session.filter(|id| *id != 0 && amounts.drawer > 0.0) {
         if matches!(request, PaymentRequest::Standard(..)) {
             request.authorize(location)?;
         }
-        lock_cash_session(&mut tx, business, session, Some(location)).await?;
+        Some(lock_cash_session(&mut tx, business, target, Some(location)).await?)
+    } else {
+        None
+    };
+    if matches!(drawer, Some(Drawer::Closed)) && matches!(request, PaymentRequest::Standard(..)) {
+        return Err(Failure::ClosedSession);
     }
     if (matches!(request, PaymentRequest::WithGift(_)) || session.is_some_and(|s| s > 0))
         && has_redemption(&mut tx, business, id)
@@ -213,18 +219,30 @@ pub(super) async fn settle(
     }
     if let PaymentRequest::WithGift(gift) = request {
         if sqlx::query_scalar::<_, i64>(
-            "SELECT 1 FROM pos_orders o JOIN pos_order_payments p ON p.order_id=o.id
-             WHERE o.business_id=? AND o.id=? LIMIT 1",
+            "SELECT 1 FROM pos_orders o WHERE o.business_id=? AND o.id=? AND (
+             EXISTS (SELECT 1 FROM pos_order_payments p WHERE p.order_id=o.id)
+             OR EXISTS (SELECT 1 FROM pos_audit_log a WHERE a.business_id=o.business_id AND a.history_key=?)
+             OR EXISTS (SELECT 1 FROM pos_audit_log a WHERE a.business_id=o.business_id
+                 AND a.entity_type='order' AND a.entity_id=o.id AND a.action='gift_card.settled')) LIMIT 1",
         )
         .bind(business)
         .bind(id)
+        .bind(&gift.history_key)
         .fetch_optional(&mut *tx)
-        .await?
+        .await
+        .map_err(settlement_failure)?
         .is_some()
         {
             return Err(Failure::Conflict(
                 "Existing payment requires reconciliation",
             ));
+        }
+        if matches!(drawer, Some(Drawer::Closed)) {
+            // Only this refusal lets a till release an uncertain gift attempt.
+            if row.try_get::<bool, _>("untouched")? {
+                return Err(Failure::Conflict("gift_payment_drawer_closed"));
+            }
+            return Err(Failure::ClosedSession);
         }
         for (method, cents) in &gift.subtotals {
             sqlx::query(
