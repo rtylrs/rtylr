@@ -53,6 +53,9 @@ pub(super) async fn list(
         .collect()
 }
 
+#[cfg(test)]
+pub(super) mod safe_snapshot;
+
 struct SafeConnection {
     conn: sqlx::pool::PoolConnection<sqlx::MySql>,
     isolation_pending: bool,
