@@ -84,7 +84,12 @@ describe('RefundScreen confirm dialog', () => {
     cleanup();
   });
 
-  it('keeps a refused gift refund out of the drawer and receipts', async () => {
+  it.each([
+    ['en', 'This order used a gift card and can’t be refunded here. No money was returned.'],
+    ['ar', 'لا يمكن استرداد قيمة هذا الطلب هنا لأن الدفع شمل بطاقة هدية. لم يُردّ أي مبلغ.'],
+    ['fr', 'Impossible de rembourser cette commande ici, car une carte cadeau a été utilisée. Aucun montant n’a été remboursé.'],
+  ] as const)('explains a refused gift refund in %s without paying out', async (lang, message) => {
+    await switchLanguage(lang);
     refundClient.processRefund.mockRejectedValueOnce(
       Object.assign(new Error('Request failed with status 409'), {
         statusCode: 409,
@@ -92,10 +97,10 @@ describe('RefundScreen confirm dialog', () => {
       }),
     );
     const { rerender } = render(<RefundScreen />);
-    const issue = await screen.findByRole('button', { name: 'Issue Full Refund' });
+    const issue = await screen.findByRole('button', { name: i18n.t('refund.issueFull') });
     fireEvent.click(issue);
-    fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
-    expect((await screen.findByRole('alert')).textContent).toBe(i18n.t('refund.failed'));
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('refund.confirm') }));
+    expect((await screen.findByRole('alert')).textContent).toBe(message);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(issue).toHaveProperty('disabled', true);
     fireEvent.click(issue);
@@ -108,10 +113,10 @@ describe('RefundScreen confirm dialog', () => {
     params.orderId = '8';
     rerender(<RefundScreen />);
     expect(screen.queryByRole('alert')).toBeNull();
-    const next = await screen.findByRole('button', { name: 'Issue Full Refund' });
+    const next = await screen.findByRole('button', { name: i18n.t('refund.issueFull') });
     expect(next).toHaveProperty('disabled', false);
     fireEvent.click(next);
-    fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('refund.confirm') }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
     expect(refundClient.processRefund).toHaveBeenLastCalledWith(expect.objectContaining({ orderId: '8' }));
   });
