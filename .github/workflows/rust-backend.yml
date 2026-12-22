@@ -201,6 +201,7 @@ jobs:
             docker exec -i settlement-mysql mysql -uroot -pfixture subscriptions < "internal/modules/organization/sql/schema/shared/$schema.sql"
           done
           cargo test --locked -p onion-organization-subscriptions --lib -- --ignored
+          cargo test --locked -p onion-organization-console --test resources -- --ignored
 
       - name: Remove MySQL fixtures
         if: always() && steps.mysql.outcome == 'success'
