@@ -168,10 +168,18 @@ export async function readCurrentSession() {
   };
 }
 
+// Discovery can verify the same drawer again while an older lookup is in flight.
+let discoveryVersion = 0;
+export function recordDrawerDiscovery() {
+  discoveryVersion++;
+}
+
 export async function resolveCloseSessionId(origin: string, locationId: number | null): Promise<number | null> {
   const active = useRegisterSessionStore.getState().activeSession;
+  const version = discoveryVersion;
   try {
     const session = await readCurrentSession();
+    if (version !== discoveryVersion) throw new CloseIdentityError();
     if (origin !== closeIdentity() || active !== useRegisterSessionStore.getState().activeSession) {
       throw new CloseIdentityError();
     }
@@ -182,6 +190,7 @@ export async function resolveCloseSessionId(origin: string, locationId: number |
     if (session.id !== active?.id || session.locationId !== locationId) throw new CloseIdentityError();
     return session.id;
   } catch (error) {
+    if (version !== discoveryVersion) throw new CloseIdentityError();
     const status = error && typeof error === "object" && "statusCode" in error ? error.statusCode : null;
     if (error instanceof CloseIdentityError || error instanceof InvalidCurrentSessionError ||
         (typeof status === "number" && [401, 403, 404, 409].includes(status))) {

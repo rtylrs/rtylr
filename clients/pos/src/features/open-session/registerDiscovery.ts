@@ -16,6 +16,7 @@ import {
   hasUnresolvedClose,
   lostDrawerConnection,
   readCurrentSession,
+  recordDrawerDiscovery,
 } from '../close-session/closeSessionWorkflow';
 
 let latest = 0;
@@ -74,7 +75,10 @@ export function adoptDrawer(scope: CloseScope, newFloat?: number, offline = fals
   const sameOperator = saved && drawer.scope && sameCloseOperator(drawer.scope);
   const outstanding = hasUnresolvedClose(id);
   if (outstanding) forgetDrawer(scope);
-  else if (!offline) rememberDrawer(scope);
+  else if (!offline) {
+    rememberDrawer(scope);
+    recordDrawerDiscovery();
+  }
   const drawerCurrency = sameOperator ? readableCurrency(scope) : null;
   useTillCurrencyStore.setState({ drawerCurrency });
   useCashDrawerStore.setState({
@@ -86,6 +90,17 @@ export function adoptDrawer(scope: CloseScope, newFloat?: number, offline = fals
     movements: saved ? drawer.movements : [],
     cashReadable: Boolean(drawerCurrency && drawer.cashReadable),
   });
+  // A focus check on the same open drawer must not interrupt a pending order.
+  if (
+    !outstanding &&
+    sameOperator &&
+    drawer.opened &&
+    useRegisterSessionStore.getState().status === 'open' &&
+    known?.scope &&
+    sameCloseOperator(known.scope) &&
+    known.openingFloat === openingFloat &&
+    known.openedAt === openedAt
+  ) return;
   useRegisterSessionStore.getState().setActiveSession({ id, scope, openingFloat, openedAt });
 }
 
