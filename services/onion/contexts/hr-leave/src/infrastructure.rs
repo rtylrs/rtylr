@@ -87,6 +87,33 @@ async fn lock_balance_employees(
     Ok(())
 }
 
+async fn balances_missing(
+    conn: &mut sqlx::MySqlConnection,
+    business_id: i64,
+    employee: Option<i64>,
+    year: i32,
+) -> Result<bool, LeaveError> {
+    let missing: i64 = if employee.is_none() {
+        sqlx::query_scalar(ANY_MISSING_LEAVE_BALANCE)
+            .bind(business_id)
+            .bind(year)
+            .bind(business_id)
+            .bind(business_id)
+            .fetch_one(conn)
+            .await
+    } else {
+        sqlx::query_scalar(&format!("SELECT EXISTS(SELECT 1 {MISSING_LEAVE_BALANCES})"))
+            .bind(business_id)
+            .bind(employee)
+            .bind(employee)
+            .bind(year)
+            .fetch_one(conn)
+            .await
+    }
+    .map_err(other)?;
+    Ok(missing != 0)
+}
+
 async fn prepare_future_year(
     tx: &mut MySqlTransaction<'_>,
     business_id: i64,
@@ -1371,34 +1398,20 @@ impl LeaveRepository for SqlxLeaveRepository {
         let employee = nullable_id(employee_id);
         // INSERT ... SELECT locks every row it reads, even when nothing is missing,
         // and this runs each time balances are viewed.
-        let missing: i64 = if employee.is_none() {
-            sqlx::query_scalar(ANY_MISSING_LEAVE_BALANCE)
-                .bind(business_id)
-                .bind(year)
-                .bind(business_id)
-                .bind(business_id)
-                .fetch_one(&self.pool)
-                .await
-        } else {
-            sqlx::query_scalar(&format!("SELECT EXISTS(SELECT 1 {MISSING_LEAVE_BALANCES})"))
-                .bind(business_id)
-                .bind(employee)
-                .bind(employee)
-                .bind(year)
-                .fetch_one(&self.pool)
-                .await
-        }
-        .map_err(other)?;
-        if missing == 0 {
+        let mut conn = self.pool.acquire().await.map_err(other)?;
+        if !balances_missing(&mut conn, business_id, employee, year).await? {
             return Ok(0);
         }
-        // Requests adding the same balances take turns, and the later ones find nothing missing.
-        // This level lets them see what was added while they waited, and does not lock the gaps
-        // between the balances it reads.
+        drop(conn);
+        // Requests adding the same balances take turns. This level lets the later ones see what
+        // was added while they waited, and does not lock the gaps between the balances it reads.
         let mut tx = onion_platform::database::begin_read_committed(&self.pool)
             .await
             .map_err(other)?;
         lock_balance_employees(&mut tx, business_id, employee).await?;
+        if !balances_missing(&mut tx, business_id, employee, year).await? {
+            return Ok(0);
+        }
         let result = sqlx::query(&format!(
             "INSERT IGNORE {LEAVE_BALANCE_SEED} {MISSING_LEAVE_BALANCES}"
         ))
