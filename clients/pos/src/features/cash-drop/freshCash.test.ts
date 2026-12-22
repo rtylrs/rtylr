@@ -251,7 +251,7 @@ it('keeps a lost acknowledgment for the original tenant after a switch', async (
     cash.getState().requeueStalled();
     await recoverCashReservations();
   });
-  expect(cash.getState().latest()).toEqual([{ ...claim, status: 'pending' }]);
+  expect(cash.getState().latest()).toEqual([{ ...claim, status: 'failed' }]);
   release();
   await vi.advanceTimersByTimeAsync(1000);
   await submitInCloseTurn(async () => undefined);

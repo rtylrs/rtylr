@@ -70,13 +70,18 @@ it('never automatically retries a refused first post after losing the fallback l
     vi.useRealTimers();
     installFakeLocks();
   }
+  const outcomes = storageKeys().filter(key => key.includes(':outcome:'));
+  expect(outcomes).toHaveLength(1);
+  expect(outcomes[0]).toMatch(/^pos-cash-movement-queue:101:outcome:/);
+  expect(localStorage.getItem(outcomes[0])).not.toContain(payload.operator_token);
   await cash.persist.rehydrate();
   await drain();
   expect(retry).not.toHaveBeenCalled();
   expect(cash.getState().latest()).toEqual([]);
+  expect(localStorage.getItem(outcomes[0])).toBeNull();
 });
 
-it.each([403, 422, 200, 503])('recovers only an uncertain first attempt on returning after %s', async statusCode => {
+it.each([403, 422, 200, 503])('holds a first attempt for review on returning after %s under a different business', async statusCode => {
   send.mockImplementationOnce(async () => {
     switchTenant();
     if (statusCode !== 200) throw Object.assign(new Error('Response'), { statusCode });
@@ -85,18 +90,13 @@ it.each([403, 422, 200, 503])('recovers only an uncertain first attempt on retur
   else await submit();
   expect(send).toHaveBeenCalledOnce();
   expect(storageKeys().filter(key => key.startsWith('pos-cash-movement-queue:202:queue:'))).toEqual([]);
-  const outcomes = storageKeys().filter(key => key.includes(':outcome:'));
-  expect(outcomes).toHaveLength(1);
-  expect(outcomes[0]).toMatch(/^pos-cash-movement-queue:101:outcome:/);
-  expect(localStorage.getItem(outcomes[0])).not.toContain(payload.operator_token);
+  expect(storageKeys().filter(key => key.includes(':outcome:'))).toEqual([]);
   openTradeDrawer();
   await cash.persist.rehydrate();
   const [original] = cash.getState().latest();
   await drain();
-  expect(retry).toHaveBeenCalledTimes(statusCode === 503 ? 1 : 0);
-  if (statusCode === 503) expect(retry).toHaveBeenCalledWith('drop', original.payload, '101');
-  expect(localStorage.getItem(outcomes[0])).toBeNull();
-  expect(cash.getState().latest()).toEqual([]);
+  expect(retry).not.toHaveBeenCalled();
+  expect(cash.getState().latest()).toEqual([{ ...original, status: 'failed' }]);
 });
 
 it('holds an unposted reservation after failed readback and failed cleanup across restart', async () => {
@@ -200,6 +200,18 @@ async function pendingPost(switchDuring = false) {
   };
 }
 
+it('retains an unanswered post for explicit review through reload until the actual response arrives', async () => {
+  const { respond, original } = await pendingPost();
+  await cash.persist.rehydrate();
+  await drain();
+  expect(retry).not.toHaveBeenCalled();
+  expect(cash.getState().latest()).toEqual([{ ...original, status: 'failed' }]);
+  await respond(503);
+  await drain();
+  expect(retry).toHaveBeenCalledExactlyOnceWith('drop', original.payload, '101');
+  expect(cash.getState().latest()).toEqual([]);
+});
+
 it.each([403, 422, 200, 503])('settles a late %s at 61 seconds before automatic recovery', async code => {
   const { respond, original } = await pendingPost();
   await respond(code);
@@ -217,6 +229,7 @@ it.each([false, true])('keeps a late denial with the initial business after swit
   const { respond, original } = await pendingPost(before);
   if (!before) switchTenant();
   await respond(403);
+  expect(storageKeys().filter(key => key.includes(':outcome:'))).toEqual([]);
   expect(storageKeys().filter(key => key.startsWith('pos-cash-movement-queue:202:'))).toEqual([]);
   openTradeDrawer();
   await cash.persist.rehydrate();
@@ -259,4 +272,28 @@ it('holds an exact late refusal even if the original tab cannot store a separate
   await drain();
   expect(retry).not.toHaveBeenCalled();
   expect(cash.getState().latest()).toEqual([{ ...original, status: 'failed' }]);
+});
+
+it('holds an unresolved post when storage becomes unreadable at the timeout', async () => {
+  vi.useFakeTimers();
+  send.mockImplementationOnce(() => new Promise(() => undefined));
+  const request = submit();
+  await vi.advanceTimersByTimeAsync(1000);
+  const [claim] = cash.getState().latest();
+  const read = localStorage.getItem.bind(localStorage);
+  const denied = vi.spyOn(localStorage, 'getItem').mockImplementation(key => {
+    if (key.startsWith(rowPrefix)) throw new Error('Read denied');
+    return read(key);
+  });
+  try {
+    const result = expect(request).resolves.toMatchObject({ queued: true });
+    await vi.advanceTimersByTimeAsync(60000);
+    await result;
+  } finally {
+    denied.mockRestore();
+  }
+  await cash.persist.rehydrate();
+  await drain();
+  expect(retry).not.toHaveBeenCalled();
+  expect(cash.getState().latest()).toEqual([{ ...claim, status: 'failed' }]);
 });
