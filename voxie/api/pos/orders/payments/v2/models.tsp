@@ -34,5 +34,9 @@ model SettleGiftPaymentRequest {
 }
 
 model SettleGiftPaymentResponse {
+  @Onkt.required
+  @encode(string)
+  order_id: int64;
+
   message: string;
 }

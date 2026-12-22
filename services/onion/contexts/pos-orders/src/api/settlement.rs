@@ -107,6 +107,7 @@ async fn gift_payment(
     Ok(json_response(
         StatusCode::OK,
         &SettleGiftPaymentResponse {
+            order_id: gift.payment.order_id,
             message: "Payment processed".into(),
         },
     ))
