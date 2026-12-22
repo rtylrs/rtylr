@@ -1,5 +1,9 @@
-import type { OpenSessionRequest } from '@voxire/voxie/pos/session/v1/types';
-import { positiveInteger } from '../close-session/closeSessionWorkflow';
+import type { OpenSessionRequest, OpenSessionResponse } from '@voxire/voxie/pos/session/v1/types';
+import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
+import {
+  CloseIdentityError, hasUnresolvedClose, lostDrawerConnection, positiveInteger, readCurrentSession,
+} from '../close-session/closeSessionWorkflow';
+import { adoptDrawer, beginRegisterRequest } from './registerDiscovery';
 
 // The message stays English for logs; `key` is what the screen shows.
 export class OpenRegisterInputError extends Error {
@@ -14,11 +18,8 @@ export class OpenRegisterInputError extends Error {
 
 interface OpenRegisterSessionParams {
   floatInput: string;
-  locationId: number | null;
-  staffId: string | null;
-  openSession: (payload: OpenSessionRequest) => Promise<unknown>;
-  resolveSessionId: () => Promise<number>;
-  openDrawer: (openingFloat: number) => void;
+  openSession: (payload: OpenSessionRequest) => Promise<OpenSessionResponse>;
+  mounted?: () => boolean;
 }
 
 export type OpenRegisterSessionResult =
@@ -41,41 +42,48 @@ export function parseOpeningFloat(input: string): number {
 
 export async function openRegisterSession({
   floatInput,
-  locationId,
-  staffId,
   openSession,
-  resolveSessionId,
-  openDrawer,
+  mounted = () => true,
 }: OpenRegisterSessionParams): Promise<OpenRegisterSessionResult> {
   const openingFloat = parseOpeningFloat(floatInput);
-  const location = positiveInteger(locationId);
-  const staff = positiveInteger(staffId);
-  if (location == null || staff == null) {
-    throw new OpenRegisterInputError(
-      'Select a location and sign in before opening the register.',
-      'openSession.errors.notSignedIn'
-    );
-  }
-
+  const { owner, current, stop } = beginRegisterRequest();
+  const verify = () => {
+    if (!mounted() || !current() || useRegisterSessionStore.getState().status !== 'none' ||
+        hasUnresolvedClose(null)) throw new CloseIdentityError();
+  };
   try {
-    await openSession({
-      locationId: String(location),
-      staffId: String(staff),
-      openingFloat,
-    });
-  } catch (error) {
-    // The server allows one open session per staff member. If one is already
-    // there the register is usable, and the local drawer keeps its movements.
-    try {
-      await resolveSessionId();
-    } catch {
-      throw error;
+    if (!owner?.locationId || !positiveInteger(owner.accountId)) {
+      throw new OpenRegisterInputError(
+        'Select a location and sign in before opening the register.',
+        'openSession.errors.notSignedIn'
+      );
     }
+    verify();
+    let response: OpenSessionResponse | undefined;
+    try {
+      response = await openSession({
+        locationId: String(owner.locationId),
+        staffId: owner.accountId,
+        openingFloat,
+      });
+    } catch (error) {
+      const conflict = error && typeof error === 'object' && 'statusCode' in error && error.statusCode === 409;
+      if (!conflict && !lostDrawerConnection(error)) throw error;
+    }
+    verify();
+    const id = positiveInteger(response?.sessionId);
+    if (id && Number.isSafeInteger(id) && response?.sessionId === String(id)) {
+      adoptDrawer({ ...owner, sessionId: id }, openingFloat);
+      return { status: 'opened', openingFloat };
+    }
+    const recovered = await readCurrentSession();
+    verify();
+    if (!recovered || recovered.locationId !== owner.locationId) throw new CloseIdentityError();
+    adoptDrawer({ ...owner, sessionId: recovered.id });
     return { status: 'already_open' };
+  } finally {
+    stop();
   }
-
-  openDrawer(openingFloat);
-  return { status: 'opened', openingFloat };
 }
 
 /** The translation key for why the register did not open. */
