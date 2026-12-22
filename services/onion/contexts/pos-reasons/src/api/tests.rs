@@ -102,14 +102,19 @@ async fn register_lists_preserve_versions_access_and_business_boundaries() {
         };
         let defaults = list(read(&member).await).await;
         assert!(defaults.reasons.iter().any(|reason| reason.code == code));
-        let edit = json!({"base_version": 0, "reasons": []});
+        let edit = json!({
+            "base_version": 0,
+            "reasons": [{"label": "  اختبار  "}, {"code": code}]
+        });
         assert_eq!(
             save(&service, &member, kind, edit.clone()).await.status(),
             StatusCode::FORBIDDEN
         );
         let saved = list(save(&service, manager, kind, edit.clone()).await).await;
         assert_eq!(saved.version, 1);
-        assert!(saved.reasons.is_empty());
+        assert_eq!(saved.reasons.len(), 2);
+        assert_eq!(saved.reasons[0].label, "اختبار");
+        assert_eq!(saved.reasons[1].code, code);
         assert!(saved.built_in.iter().any(|reason| reason == code));
         assert_eq!(list(read(&member).await).await, saved);
         assert_eq!(list(read(&other).await).await, defaults);
@@ -117,6 +122,12 @@ async fn register_lists_preserve_versions_access_and_business_boundaries() {
             save(&service, manager, kind, edit).await.status(),
             StatusCode::CONFLICT
         );
+
+        let clear = json!({"base_version": saved.version, "reasons": []});
+        let cleared = list(save(&service, manager, kind, clear).await).await;
+        assert_eq!(cleared.version, 2);
+        assert!(cleared.reasons.is_empty());
+        assert_eq!(list(read(&member).await).await, cleared);
     }
 }
 
