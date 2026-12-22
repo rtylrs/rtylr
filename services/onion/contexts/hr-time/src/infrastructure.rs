@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use chrono::NaiveDate;
 use sqlx::mysql::MySqlPool;
-use sqlx::Row;
+use sqlx::{QueryBuilder, Row};
 
 use crate::application::TimeRepository;
 use crate::domain::{
@@ -64,6 +64,13 @@ fn parse_optional_filter_date(value: &Option<String>) -> Result<Option<NaiveDate
             .map(Some)
             .ok_or_else(|| TimeError::Other(format!("invalid date {text:?}"))),
     }
+}
+
+/// The last page already tells how many rows there are, so it needs no count query.
+fn total_from_page(rows: usize, limit: i32, offset: i32) -> Option<i64> {
+    let rows = rows as i64;
+    let is_last = rows < i64::from(limit) && (rows > 0 || offset == 0);
+    is_last.then(|| i64::from(offset) + rows)
 }
 
 fn time_entry_from_row(row: &sqlx::mysql::MySqlRow) -> Result<TimeEntryRecord, TimeError> {
@@ -183,6 +190,42 @@ impl TimeRepository for SqlxTimeRepository {
     ) -> Result<(Vec<TimeEntryRecord>, i64), TimeError> {
         let from_date = parse_optional_filter_date(&params.from_date)?;
         let to_date = parse_optional_filter_date(&params.to_date)?;
+        let query = format!(
+            "SELECT {TIME_ENTRY_COLUMNS} FROM hr_time_entries WHERE business_id = ? \
+               AND (? IS NULL OR employee_id = ?) \
+               AND (? IS NULL OR date >= ?) \
+               AND (? IS NULL OR date <= ?) \
+               AND (? IS NULL OR project_id = ?) \
+               AND (? IS NULL OR is_billable = ?) \
+               AND (? IS NULL OR status = ?) \
+             ORDER BY date DESC, created_at DESC, id DESC LIMIT ? OFFSET ?"
+        );
+        let rows = sqlx::query(&query)
+            .bind(business_id)
+            .bind(params.employee_id)
+            .bind(params.employee_id)
+            .bind(from_date)
+            .bind(from_date)
+            .bind(to_date)
+            .bind(to_date)
+            .bind(params.project_id)
+            .bind(params.project_id)
+            .bind(params.is_billable)
+            .bind(params.is_billable)
+            .bind(params.status.as_deref())
+            .bind(params.status.as_deref())
+            .bind(params.limit)
+            .bind(params.offset)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(other)?;
+        let mut items = Vec::with_capacity(rows.len());
+        for row in rows {
+            items.push(time_entry_from_row(&row)?);
+        }
+        if let Some(total) = total_from_page(items.len(), params.limit, params.offset) {
+            return Ok((items, total));
+        }
         let count = sqlx::query(
             "SELECT COUNT(*) FROM hr_time_entries WHERE business_id = ? \
                AND (? IS NULL OR employee_id = ?) \
@@ -209,40 +252,41 @@ impl TimeRepository for SqlxTimeRepository {
         .await
         .map_err(other)?;
         let total = count.try_get::<i64, _>(0).map_err(other)?;
-        let query = format!(
-            "SELECT {TIME_ENTRY_COLUMNS} FROM hr_time_entries WHERE business_id = ? \
-               AND (? IS NULL OR employee_id = ?) \
-               AND (? IS NULL OR date >= ?) \
-               AND (? IS NULL OR date <= ?) \
-               AND (? IS NULL OR project_id = ?) \
-               AND (? IS NULL OR is_billable = ?) \
-               AND (? IS NULL OR status = ?) \
-             ORDER BY date DESC, created_at DESC LIMIT ? OFFSET ?"
-        );
-        let rows = sqlx::query(&query)
-            .bind(business_id)
-            .bind(params.employee_id)
-            .bind(params.employee_id)
-            .bind(from_date)
-            .bind(from_date)
-            .bind(to_date)
-            .bind(to_date)
-            .bind(params.project_id)
-            .bind(params.project_id)
-            .bind(params.is_billable)
-            .bind(params.is_billable)
-            .bind(params.status.as_deref())
-            .bind(params.status.as_deref())
-            .bind(params.limit)
-            .bind(params.offset)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(other)?;
-        let mut items = Vec::with_capacity(rows.len());
-        for row in rows {
-            items.push(time_entry_from_row(&row)?);
-        }
         Ok((items, total))
+    }
+
+    async fn list_time_entries_in_periods(
+        &self,
+        business_id: i64,
+        timesheets: &[TimesheetRecord],
+    ) -> Result<Vec<TimeEntryRecord>, TimeError> {
+        if timesheets.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut query = QueryBuilder::new(format!(
+            "SELECT {TIME_ENTRY_COLUMNS} FROM hr_time_entries WHERE business_id = "
+        ));
+        query.push_bind(business_id).push(" AND (");
+        for (index, timesheet) in timesheets.iter().enumerate() {
+            let start = parse_date_strict(&timesheet.period_start)
+                .ok_or_else(|| TimeError::Other("invalid period_start".to_string()))?;
+            let end = parse_date_strict(&timesheet.period_end)
+                .ok_or_else(|| TimeError::Other("invalid period_end".to_string()))?;
+            if index > 0 {
+                query.push(" OR ");
+            }
+            query
+                .push("(employee_id = ")
+                .push_bind(timesheet.employee_id)
+                .push(" AND date BETWEEN ")
+                .push_bind(start)
+                .push(" AND ")
+                .push_bind(end)
+                .push(")");
+        }
+        query.push(") ORDER BY date DESC, created_at DESC, id DESC");
+        let rows = query.build().fetch_all(&self.pool).await.map_err(other)?;
+        rows.iter().map(time_entry_from_row).collect()
     }
 
     async fn get_time_entry(
@@ -443,25 +487,11 @@ impl TimeRepository for SqlxTimeRepository {
         business_id: i64,
         params: &ListTimesheetsParams,
     ) -> Result<(Vec<TimesheetRecord>, i64), TimeError> {
-        let count = sqlx::query(
-            "SELECT COUNT(*) FROM hr_timesheets WHERE business_id = ? \
-               AND (? IS NULL OR employee_id = ?) \
-               AND (? IS NULL OR status = ?)",
-        )
-        .bind(business_id)
-        .bind(params.employee_id)
-        .bind(params.employee_id)
-        .bind(params.status.as_deref())
-        .bind(params.status.as_deref())
-        .fetch_one(&self.pool)
-        .await
-        .map_err(other)?;
-        let total = count.try_get::<i64, _>(0).map_err(other)?;
         let query = format!(
             "SELECT {TIMESHEET_COLUMNS} FROM hr_timesheets WHERE business_id = ? \
                AND (? IS NULL OR employee_id = ?) \
                AND (? IS NULL OR status = ?) \
-             ORDER BY period_start DESC LIMIT ? OFFSET ?"
+             ORDER BY period_start DESC, period_end DESC, id DESC LIMIT ? OFFSET ?"
         );
         let rows = sqlx::query(&query)
             .bind(business_id)
@@ -478,6 +508,23 @@ impl TimeRepository for SqlxTimeRepository {
         for row in rows {
             items.push(timesheet_from_row(&row)?);
         }
+        if let Some(total) = total_from_page(items.len(), params.limit, params.offset) {
+            return Ok((items, total));
+        }
+        let count = sqlx::query(
+            "SELECT COUNT(*) FROM hr_timesheets WHERE business_id = ? \
+               AND (? IS NULL OR employee_id = ?) \
+               AND (? IS NULL OR status = ?)",
+        )
+        .bind(business_id)
+        .bind(params.employee_id)
+        .bind(params.employee_id)
+        .bind(params.status.as_deref())
+        .bind(params.status.as_deref())
+        .fetch_one(&self.pool)
+        .await
+        .map_err(other)?;
+        let total = count.try_get::<i64, _>(0).map_err(other)?;
         Ok((items, total))
     }
 
@@ -698,38 +745,22 @@ impl TimeRepository for SqlxTimeRepository {
         if entry_ids.is_empty() {
             return Ok(0);
         }
-        let mut tx = self.pool.begin().await.map_err(other)?;
-        let outcome: Result<i64, TimeError> = async {
-            let mut marked = 0i64;
-            for entry_id in entry_ids {
-                let result = sqlx::query(
-                    "UPDATE hr_time_entries \
-                     SET billable_invoice_id = ?, updated_at = NOW() \
-                     WHERE business_id = ? AND id = ? \
-                       AND is_billable = TRUE AND status = 'approved' \
-                       AND billable_invoice_id IS NULL",
-                )
-                .bind(invoice_id)
-                .bind(business_id)
-                .bind(entry_id)
-                .execute(&mut *tx)
-                .await
-                .map_err(other)?;
-                marked += result.rows_affected() as i64;
-            }
-            Ok(marked)
+        let mut query = QueryBuilder::new("UPDATE hr_time_entries SET billable_invoice_id = ");
+        query
+            .push_bind(invoice_id)
+            .push(", updated_at = NOW() WHERE business_id = ")
+            .push_bind(business_id)
+            .push(
+                " AND is_billable = TRUE AND status = 'approved' \
+                 AND billable_invoice_id IS NULL AND id IN (",
+            );
+        let mut ids = query.separated(", ");
+        for entry_id in entry_ids {
+            ids.push_bind(*entry_id);
         }
-        .await;
-        match outcome {
-            Ok(marked) => {
-                tx.commit().await.map_err(other)?;
-                Ok(marked)
-            }
-            Err(error) => {
-                let _ = tx.rollback().await;
-                Err(error)
-            }
-        }
+        query.push(")");
+        let result = query.build().execute(&self.pool).await.map_err(other)?;
+        Ok(result.rows_affected() as i64)
     }
 
     async fn employee_id_by_user_id(

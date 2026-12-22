@@ -25,7 +25,7 @@ impl UserRepository for SqlxUserRepository {
                     CAST(COALESCE(is_banned, FALSE) AS SIGNED), \
                     CAST(COALESCE(token_epoch, 0) AS SIGNED), \
                     CAST(COALESCE(business_id, 0) AS SIGNED), \
-                    CAST(COALESCE(onboarded, FALSE) AS SIGNED) \
+                    CAST(COALESCE(onboarded, FALSE) AS SIGNED), avatar \
              FROM users WHERE id = ?",
         )
         .bind(user_id)
@@ -45,6 +45,7 @@ impl UserRepository for SqlxUserRepository {
             token_epoch: row.try_get::<i64, _>(6).map_err(|e| e.to_string())?,
             business_id: row.try_get::<i64, _>(7).map_err(|e| e.to_string())?,
             onboarded: row.try_get::<i64, _>(8).map_err(|e| e.to_string())? != 0,
+            avatar: row.try_get(9).map_err(|e| e.to_string())?,
         }))
     }
 
@@ -248,14 +249,14 @@ impl UserRepository for SqlxUserRepository {
     ) -> Result<Vec<(i64, String)>, String> {
         let rows = sqlx::query_as::<_, (i64, Option<String>)>(
             "SELECT CAST(u.id AS SIGNED), u.avatar \
-             FROM users AS u \
-             WHERE u.avatar IS NOT NULL \
-               AND u.id IN ( \
-                 SELECT business.owner_id FROM businesses AS business WHERE business.id = ? \
+             FROM ( \
+                 SELECT business.owner_id AS user_id FROM businesses AS business WHERE business.id = ? \
                  UNION \
                  SELECT member.user_id FROM authorization_business_members AS member \
                  WHERE member.business_id = ? AND member.status = 'active' \
-               )",
+             ) AS people \
+             JOIN users AS u ON u.id = people.user_id \
+             WHERE u.avatar IS NOT NULL",
         )
         .bind(business_id)
         .bind(business_id)

@@ -332,11 +332,16 @@ pub async fn subscription_enforcement_middleware(
     if business_id <= 0 {
         return subscription_error(StatusCode::FORBIDDEN, "No active business for this session");
     }
-    match state
-        .business_reader
-        .active_business_owner(business_id)
-        .await
-    {
+    let owner = match auth_user.business.filter(|b| b.id == business_id) {
+        Some(business) => Ok((business.is_active == Some(true)).then_some(business.owner_id)),
+        None => {
+            state
+                .business_reader
+                .active_business_owner(business_id)
+                .await
+        }
+    };
+    match owner {
         Ok(Some(owner_id)) if owner_id > 0 => {}
         Ok(_) => {
             return subscription_error(StatusCode::FORBIDDEN, "No active business for this session")

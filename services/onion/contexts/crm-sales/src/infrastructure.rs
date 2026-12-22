@@ -68,37 +68,15 @@ use voxie_contracts::contracts::crm::sales::v1::types::{
     ImportLeadRowResult, LeadImport, UndoLeadImportResponse,
 };
 use voxie_contracts::contracts::crm::sales::v1::types::{Pipeline, PipelineFields};
-async fn write(
-    conn: &mut sqlx::MySqlConnection,
-    business: i64,
-    actor: i64,
-    id: Option<i64>,
-    lead: &Lead,
-    batch: Option<i64>,
-) -> sqlx::Result<i64> {
-    let mut q = sqlx::QueryBuilder::<sqlx::MySql>::new(if id.is_some() {
-        "UPDATE crm_leads SET "
-    } else {
-        "INSERT INTO crm_leads SET "
-    });
-    if id.is_none() {
-        if let Some(batch) = batch {
-            q.push("import_batch_id=").push_bind(batch).push(",");
-        }
-        q.push("business_id=")
-            .push_bind(business)
-            .push(",owner_id=")
-            .push_bind(actor)
-            .push(",");
-    }
-    let phone = digits(&lead.phone);
-    for (key, value) in [
+/// Text columns stored as NULL when empty.
+fn texts<'a>(lead: &'a Lead, phone: &'a String) -> [(&'static str, &'a String); 14] {
+    [
         ("first_name", &lead.first),
         ("last_name", &lead.last),
         ("job_title", &lead.job_title),
         ("email", &lead.email),
         ("phone", &lead.phone),
-        ("phone_digits", &phone),
+        ("phone_digits", phone),
         ("website", &lead.website),
         ("linkedin", &lead.linkedin),
         ("industry", &lead.industry),
@@ -107,7 +85,29 @@ async fn write(
         ("country", &lead.country),
         ("disqualify_reason", &lead.reason),
         ("notes", &lead.notes),
-    ] {
+    ]
+}
+async fn write(
+    conn: &mut sqlx::MySqlConnection,
+    business: i64,
+    actor: i64,
+    id: Option<i64>,
+    lead: &Lead,
+) -> sqlx::Result<i64> {
+    let mut q = sqlx::QueryBuilder::<sqlx::MySql>::new(if id.is_some() {
+        "UPDATE crm_leads SET "
+    } else {
+        "INSERT INTO crm_leads SET "
+    });
+    if id.is_none() {
+        q.push("business_id=")
+            .push_bind(business)
+            .push(",owner_id=")
+            .push_bind(actor)
+            .push(",");
+    }
+    let phone = digits(&lead.phone);
+    for (key, value) in texts(lead, &phone) {
         q.push(key)
             .push("=")
             .push_bind((!value.is_empty()).then_some(value.clone()))
@@ -211,6 +211,24 @@ mod tests {
             .execute(&pool)
             .await?;
         sqlx::query("INSERT INTO crm_touchpoints(id,business_id,lead_id,deal_id,type,outcome,notes,created_by) VALUES (1,1,?,NULL,'call','',NULL,10),(2,1,NULL,8,'stage_change','','legacy',10),(3,2,NULL,8,'note','','private',20)").bind(id).execute(&pool).await?;
+        // An activity on both the lead and its deal is listed once, across pages.
+        sqlx::query("INSERT INTO crm_touchpoints(id,business_id,lead_id,deal_id,type,outcome,created_by) VALUES (4,1,?,8,'call','',10)").bind(id).execute(&pool).await?;
+        let mut seen = Vec::new();
+        let mut cursor = String::new();
+        loop {
+            let page = repo.timeline(1, true, 8, cursor, 2).await.unwrap();
+            assert!(page.activities.len() <= 2);
+            seen.extend(page.activities.iter().map(|a| a.id));
+            cursor = page.next_cursor;
+            if cursor.is_empty() {
+                break;
+            }
+        }
+        seen.sort_unstable();
+        assert_eq!(seen, [1, 2, 4]);
+        sqlx::query("DELETE FROM crm_touchpoints WHERE id=4")
+            .execute(&pool)
+            .await?;
         sqlx::query("CREATE TABLE crm_contracts(id BIGINT AUTO_INCREMENT PRIMARY KEY,owner_id BIGINT,business_id BIGINT,lead_id BIGINT,deal_id BIGINT,plan TEXT,mrr DECIMAL(10,2),seats INT,value DECIMAL(12,2),billing ENUM('one_time','monthly','yearly'),start_date DATE,end_date DATE,customer_id BIGINT,signed_at DATE,signed_by_name TEXT,closed_by BIGINT,notes TEXT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)").execute(&pool).await?;
         use crate::domain::contracts::Terms;
         use voxie_contracts::contracts::crm::sales::v1::types::CreateContractRequest;
@@ -959,8 +977,15 @@ impl Repository for SqlSales {
         };
         let cursor = Cursor::decode(&cursor, "activity")?;
         let time = cursor.as_ref().map(Cursor::at).transpose()?;
-        let rows=sqlx::query("SELECT *,CAST(occurred_at AS DATETIME(6)) occurred FROM crm_touchpoints WHERE business_id=? AND (lead_id=? OR deal_id=?) AND (? IS NULL OR (occurred_at,id)<(?,?)) ORDER BY occurred_at DESC,id DESC LIMIT ?")
-            .bind(business).bind(lead).bind(deal).bind(time).bind(time).bind(cursor.map(|c|c.id)).bind(limit+1).fetch_all(&self.0).await?;
+        let before = cursor.map(|c| c.id);
+        // Each side reads its own index in order; an OR would read every activity in the business.
+        let rows=sqlx::query("SELECT t.*,CAST(t.occurred_at AS DATETIME(6)) occurred FROM (
+            (SELECT id FROM crm_touchpoints WHERE business_id=? AND lead_id=? AND (? IS NULL OR (occurred_at,id)<(?,?)) ORDER BY occurred_at DESC,id DESC LIMIT ?)
+            UNION (SELECT id FROM crm_touchpoints WHERE business_id=? AND deal_id=? AND (? IS NULL OR (occurred_at,id)<(?,?)) ORDER BY occurred_at DESC,id DESC LIMIT ?)
+            ) page JOIN crm_touchpoints t ON t.id=page.id ORDER BY t.occurred_at DESC,t.id DESC LIMIT ?")
+            .bind(business).bind(lead).bind(time).bind(time).bind(before).bind(limit+1)
+            .bind(business).bind(deal).bind(time).bind(time).bind(before).bind(limit+1)
+            .bind(limit+1).fetch_all(&self.0).await?;
         let mut page = ListActivitiesResponse::default();
         let more = rows.len() > limit as usize;
         for row in rows.into_iter().take(limit as usize) {
@@ -1117,7 +1142,7 @@ impl Repository for SqlSales {
         } else {
             None
         };
-        let id = write(&mut tx, business, actor, id, &lead, None).await?;
+        let id = write(&mut tx, business, actor, id, &lead).await?;
         tx.commit().await?;
         Ok((
             previous,
@@ -1187,17 +1212,23 @@ impl Repository for SqlSales {
             .transpose()
     }
     async fn facets(&self, business: i64) -> sqlx::Result<ListLeadFacetsResponse> {
-        let mut facets = ListLeadFacetsResponse::default();
-        for (column, values) in [
-            ("source", &mut facets.sources),
-            ("industry", &mut facets.industries),
-            ("size", &mut facets.sizes),
-            ("country", &mut facets.countries),
-            ("city", &mut facets.cities),
-        ] {
-            *values=sqlx::query_scalar(&format!("SELECT DISTINCT {column} FROM crm_leads WHERE business_id=? AND {column}<>'' ORDER BY {column} LIMIT 500")).bind(business).fetch_all(&self.0).await?;
-        }
-        Ok(facets)
+        let values = |column: &'static str| async move {
+            sqlx::query_scalar(&format!("SELECT DISTINCT {column} FROM crm_leads WHERE business_id=? AND {column}<>'' ORDER BY {column} LIMIT 500")).bind(business).fetch_all(&self.0).await
+        };
+        let (sources, industries, sizes, countries, cities) = tokio::try_join!(
+            values("source"),
+            values("industry"),
+            values("size"),
+            values("country"),
+            values("city"),
+        )?;
+        Ok(ListLeadFacetsResponse {
+            sources,
+            industries,
+            sizes,
+            countries,
+            cities,
+        })
     }
     async fn reps(&self, business: i64) -> sqlx::Result<Vec<(i64, String)>> {
         Ok(active_users(&self.0, business)
@@ -1268,7 +1299,7 @@ impl Repository for SqlSales {
                 return Ok(None);
             }
         }
-        let id = write(&mut tx, business, owner, None, &lead, None).await?;
+        let id = write(&mut tx, business, owner, None, &lead).await?;
         tx.commit().await?;
         Ok(Some((business, id, lead)))
     }

@@ -357,45 +357,47 @@ impl SubscriptionRepository for SqlxSubscriptionRepository {
         Ok(periods)
     }
 
-    async fn get_addon_periods_for_month(
+    async fn get_addon_periods(
         &self,
         business_id: i64,
-        month: NaiveDate,
+        months: &[NaiveDate],
     ) -> Result<Vec<AddonBillingPeriod>, SubscriptionError> {
-        if business_id <= 0 {
+        if business_id <= 0 || months.is_empty() {
             return Ok(Vec::new());
         }
-        let billing_month = domain::first_of_utc_month(month);
-        let billing_month_at = billing_month.and_hms_opt(0, 0, 0).unwrap_or_default();
-        let first_next_month = domain::first_of_next_utc_month(billing_month);
-        let first_next_at = first_next_month.and_hms_opt(0, 0, 0).unwrap_or_default();
+        let month_rows = vec![
+                "SELECT CAST(? AS DATETIME) AS starts_at, CAST(? AS DATETIME) AS ends_at";
+                months.len()
+            ]
+        .join(" UNION ALL ");
         let grant_predicate = "mag.business_id = ba.business_id \
             AND mag.addon_id = ba.addon_id \
             AND mag.revoked_at IS NULL \
-            AND mag.created_at < ? \
-            AND (mag.expires_at IS NULL OR mag.expires_at >= ?)";
+            AND mag.created_at < month.ends_at \
+            AND (mag.expires_at IS NULL OR mag.expires_at >= month.starts_at)";
         let sql = format!(
             "SELECT ba.addon_id, a.name, CAST(a.price AS CHAR), CAST(ba.enabled_at AS DATETIME), \
              CAST(ba.disabled_at AS DATETIME), \
              CASE WHEN EXISTS (SELECT 1 FROM manual_addon_grants mag WHERE {grant_predicate}) THEN 1 ELSE 0 END AS is_granted, \
              (SELECT CAST(mag.expires_at AS DATETIME) FROM manual_addon_grants mag WHERE {grant_predicate} \
-              ORDER BY mag.created_at DESC LIMIT 1) AS grant_expires_at \
-             FROM business_addons ba \
+              ORDER BY mag.created_at DESC LIMIT 1) AS grant_expires_at, \
+             month.starts_at, month.ends_at \
+             FROM ({month_rows}) month \
+             JOIN business_addons ba ON ba.enabled_at < month.ends_at \
+               AND (ba.disabled_at IS NULL OR ba.disabled_at >= month.starts_at) \
              JOIN addons a ON a.id = ba.addon_id \
              WHERE ba.business_id = ? AND a.is_free = false \
                AND a.price > 0 \
-               AND ba.enabled_at < ? \
-               AND (ba.disabled_at IS NULL OR ba.disabled_at >= ?) \
-             ORDER BY ba.enabled_at ASC, ba.addon_id ASC"
+             ORDER BY month.starts_at ASC, ba.enabled_at ASC, ba.addon_id ASC"
         );
-        let rows = sqlx::query(&sql)
-            .bind(first_next_at)
-            .bind(billing_month_at)
-            .bind(first_next_at)
-            .bind(billing_month_at)
+        let mut query = sqlx::query(&sql);
+        for month in months {
+            for day in [*month, domain::first_of_next_utc_month(*month)] {
+                query = query.bind(day.and_hms_opt(0, 0, 0).unwrap_or_default());
+            }
+        }
+        let rows = query
             .bind(business_id)
-            .bind(first_next_at)
-            .bind(billing_month_at)
             .fetch_all(&self.pool)
             .await
             .map_err(db_error)?;
@@ -408,19 +410,21 @@ impl SubscriptionRepository for SqlxSubscriptionRepository {
             let disabled_at: Option<NaiveDateTime> = row.try_get(4).map_err(db_error)?;
             let is_granted: i64 = row.try_get(5).map_err(db_error)?;
             let grant_expires_at: Option<NaiveDateTime> = row.try_get(6).map_err(db_error)?;
-            let start = if enabled_at < billing_month_at {
-                billing_month_at
+            let starts_at: NaiveDateTime = row.try_get(7).map_err(db_error)?;
+            let ends_at: NaiveDateTime = row.try_get(8).map_err(db_error)?;
+            let start = if enabled_at < starts_at {
+                starts_at
             } else {
                 enabled_at
             };
-            let end = disabled_at.filter(|disabled| *disabled < first_next_at);
+            let end = disabled_at.filter(|disabled| *disabled < ends_at);
             periods.push(AddonBillingPeriod {
                 addon_id,
                 name,
                 price_cents: money::from_string(&price).unwrap_or(0),
                 period_start: start,
                 period_end: end,
-                billing_month,
+                billing_month: starts_at.date(),
                 is_granted: is_granted != 0,
                 grant_expires_at,
             });

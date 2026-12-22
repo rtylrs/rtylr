@@ -593,7 +593,7 @@ impl CaretRepository for SqlxCaretRepository {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), session_id, CAST(user_id AS SIGNED), role, content, \
                     COALESCE(tokens_used, 0), COALESCE(CAST(metadata AS CHAR), ''), CAST(created_at AS DATETIME) AS created_at \
-             FROM conversation_messages WHERE session_id = ? ORDER BY created_at ASC",
+             FROM conversation_messages WHERE session_id = ? ORDER BY conversation_messages.created_at ASC",
         )
         .bind(session_id)
         .fetch_all(&self.pool)

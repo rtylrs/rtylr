@@ -45,7 +45,8 @@ impl WaitlistRepository for SqlxWaitlistRepository {
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
                     service_id, customer_name, customer_email, customer_phone, \
                     CAST(preferred_date AS CHAR), CAST(preferred_time AS CHAR), status, CAST(created_at AS DATETIME) AS created_at \
-             FROM booking_waitlist WHERE business_id = ? ORDER BY created_at DESC LIMIT 100",
+             FROM booking_waitlist WHERE business_id = ? \
+             ORDER BY booking_waitlist.created_at DESC, id DESC LIMIT 100",
         )
         .bind(business_id)
         .fetch_all(&self.pool)

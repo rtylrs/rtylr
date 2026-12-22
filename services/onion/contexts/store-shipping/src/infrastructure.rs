@@ -29,7 +29,7 @@ impl ShippingMethodRepository for SqlxShippingMethodRepository {
                     name, CAST(price AS CHAR), CAST(estimated_days AS SIGNED), \
                     CAST(is_active AS SIGNED), CAST(created_at AS DATETIME) AS created_at \
              FROM store_shipping_methods WHERE business_id = ? \
-             ORDER BY name ASC LIMIT 200",
+             ORDER BY name ASC, id ASC LIMIT 200",
         )
         .bind(business_id)
         .fetch_all(&self.pool)

@@ -10,15 +10,43 @@ use voxie_contracts::contracts::hub::notification::v1::types::{
     ListMutesResponse, NotificationLevel, RemoveMuteRequest,
 };
 
+pub struct Route {
+    pub user: i64,
+    pub owner: i64,
+    pub visible: bool,
+    pub email: bool,
+    pub push: bool,
+    pub breakthrough: bool,
+    pub settings: DeliverySettings,
+}
+
 #[async_trait::async_trait]
 pub trait InboxStore: Send + Sync {
     async fn resolve(&self, res: &crate::domain::Resolution<'_>) -> sqlx::Result<Vec<i64>>;
-    async fn create_event(
+    async fn resolve_many(&self, res: &crate::domain::Resolutions<'_>) -> sqlx::Result<Vec<i64>>;
+    /// How each user should be told about the event. Users outside the business,
+    /// and those who muted the subject or turned every channel off, are left out.
+    async fn routes(
         &self,
         event: &crate::domain::Event,
-        user: i64,
+        users: &[i64],
         push: bool,
-    ) -> sqlx::Result<bool>;
+    ) -> sqlx::Result<Vec<Route>>;
+    async fn create_event(&self, event: &crate::domain::Event, route: &Route)
+        -> sqlx::Result<bool>;
+    /// Which of these subjects the user muted.
+    async fn muted_subjects(
+        &self,
+        user: i64,
+        event: &crate::domain::Event,
+        subjects: &[i64],
+    ) -> sqlx::Result<Vec<i64>>;
+    /// Saves all of them or none.
+    async fn create_events(
+        &self,
+        events: &[&crate::domain::Event],
+        route: &Route,
+    ) -> sqlx::Result<()>;
     async fn link(
         &self,
         token: &str,
@@ -78,6 +106,78 @@ impl Inbox {
         }
         Ok(())
     }
+    /// Like `resolve` for many subjects, telling each affected user once.
+    pub async fn resolve_many(&self, res: crate::domain::Resolutions<'_>) -> Result<(), String> {
+        if res.business <= 0 || res.app.is_empty() || res.subject_type.is_empty() {
+            return Err("notifications: business, app and subject are required to resolve".into());
+        }
+        if res.subjects.is_empty() {
+            return Ok(());
+        }
+        let users = self.store.resolve_many(&res).await;
+        for user in users.map_err(|e| e.to_string())? {
+            self.invalidate(res.business, user).await;
+            self.backplane.notification_updated(user).await;
+        }
+        Ok(())
+    }
+    /// Tells one user about several subjects at once. The events may only differ in
+    /// their subject, title and link, and all of them are saved or none.
+    pub async fn notify_each(
+        &self,
+        events: &[crate::domain::Event],
+        user: i64,
+    ) -> Result<(), String> {
+        let Some(first) = events.first() else {
+            return Ok(());
+        };
+        if events.iter().any(|event| {
+            event.business <= 0
+                || event.app.is_empty()
+                || event.event.is_empty()
+                || event.title.is_empty()
+                || event.subject_id <= 0
+                || (event.business, event.actor) != (first.business, first.actor)
+                || (&event.app, &event.event, &event.subject_type)
+                    != (&first.app, &first.event, &first.subject_type)
+        }) {
+            return Err("notifications: only subjects of one kind can be sent together".into());
+        }
+        if user <= 0 || user == first.actor {
+            return Ok(());
+        }
+        let push = !onion_platform::webpush::public_key().is_empty();
+        // Without a subject this leaves out nobody for muting one of them.
+        let any = crate::domain::Event {
+            subject_id: 0,
+            ..first.clone()
+        };
+        let routes = self.store.routes(&any, &[user], push).await;
+        let Some(route) = routes.map_err(|e| e.to_string())?.pop() else {
+            return Ok(());
+        };
+        let subjects: Vec<i64> = events.iter().map(|event| event.subject_id).collect();
+        let muted = self.store.muted_subjects(user, first, &subjects).await;
+        let muted = muted.map_err(|e| e.to_string())?;
+        let events: Vec<_> = events
+            .iter()
+            .filter(|event| !muted.contains(&event.subject_id))
+            .collect();
+        if events.is_empty() {
+            return Ok(());
+        }
+        self.store
+            .create_events(&events, &route)
+            .await
+            .map_err(|e| e.to_string())?;
+        if route.visible {
+            self.invalidate(first.business, user).await;
+            self.backplane
+                .publish(&format!("user:{user}"), "notification.created", user)
+                .await;
+        }
+        Ok(())
+    }
     pub async fn audience(&self, business: i64) -> sqlx::Result<Vec<i64>> {
         Ok(self
             .store
@@ -103,13 +203,20 @@ impl Inbox {
         let mut seen = std::collections::HashSet::new();
         let mut created = 0;
         let push = !onion_platform::webpush::public_key().is_empty();
-        for user in recipients {
-            if user <= 0 || user == event.actor || !seen.insert(user) {
-                continue;
-            }
+        let recipients: Vec<i64> = recipients
+            .into_iter()
+            .filter(|user| *user > 0 && *user != event.actor && seen.insert(*user))
+            .collect();
+        let routes = self
+            .store
+            .routes(event, &recipients, push)
+            .await
+            .map_err(|e| e.to_string())?;
+        for route in routes {
+            let user = route.user;
             if self
                 .store
-                .create_event(event, user, push)
+                .create_event(event, &route)
                 .await
                 .map_err(|e| e.to_string())?
             {

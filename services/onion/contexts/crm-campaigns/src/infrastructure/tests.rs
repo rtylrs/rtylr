@@ -48,13 +48,36 @@ async fn consent_claim_and_delivery() -> sqlx::Result<()> {
         &token,
     );
     assert!(msg.html.contains("Hi A &amp; B"));
-    repo.enqueue(&msg).await?;
-    repo.enqueue(&msg).await?;
+    let messages = [msg];
+    repo.enqueue(&messages).await?;
+    repo.enqueue(&messages).await?;
     assert_eq!(
         sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM email_jobs")
             .fetch_one(&pool)
             .await?,
         1
+    );
+    // One refused message queues none of its batch.
+    sqlx::raw_sql("ALTER TABLE email_jobs MODIFY subject VARCHAR(20)")
+        .execute(&pool)
+        .await?;
+    let message = |subject: &str| onion_platform::email::queue::Message {
+        to: "x@example.invalid".into(),
+        subject: subject.into(),
+        dedupe_key: subject.into(),
+        ..Default::default()
+    };
+    assert!(repo
+        .enqueue(&[message("short"), message(&"long".repeat(9))])
+        .await
+        .is_err());
+    repo.enqueue(&[message("one"), message("two"), message("one")])
+        .await?;
+    assert_eq!(
+        sqlx::query_scalar::<_, String>("SELECT subject FROM email_jobs WHERE id>1 ORDER BY id")
+            .fetch_all(&pool)
+            .await?,
+        ["one", "two"]
     );
     repo.record(7, 10, 4, &[1]).await?;
     assert_eq!(

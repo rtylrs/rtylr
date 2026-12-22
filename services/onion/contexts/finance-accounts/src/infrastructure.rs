@@ -9,7 +9,7 @@ pub mod register;
 impl Store {
     pub async fn list(&self, b: i64, limit: i64, offset: i64) -> sqlx::Result<Vec<Account>> {
         sqlx::query("SELECT a.id,a.owner_id,a.name,COALESCE(a.code,'') code,a.type,COALESCE(a.currency,'') currency,CAST(COALESCE(a.balance,0) AS DOUBLE) opening,a.is_active,COALESCE(DATE_FORMAT(a.created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') created,CAST(COALESCE(p.debit,0)-COALESCE(p.credit,0) AS DOUBLE) net
-        FROM finance_accounts a LEFT JOIN (SELECT l.account_id,SUM(CAST(l.debit AS DECIMAL(18,3))) debit,SUM(CAST(l.credit AS DECIMAL(18,3))) credit FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id=l.entry_id WHERE e.business_id=? AND e.status='posted' GROUP BY l.account_id) p ON p.account_id=a.id WHERE a.business_id=? ORDER BY a.type,a.code,a.name LIMIT ? OFFSET ?")
+        FROM finance_accounts a LEFT JOIN (SELECT l.account_id,SUM(CAST(l.debit AS DECIMAL(18,3))) debit,SUM(CAST(l.credit AS DECIMAL(18,3))) credit FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id=l.entry_id WHERE e.business_id=? AND e.status='posted' GROUP BY l.account_id) p ON p.account_id=a.id WHERE a.business_id=? ORDER BY a.type,a.code,a.name,a.id LIMIT ? OFFSET ?")
         .bind(b).bind(b).bind(limit).bind(offset).fetch_all(&self.0).await?.into_iter().map(|r|{
             let kind:String=r.try_get("type")?;
             let balance=r.try_get("opening")?;
@@ -17,7 +17,7 @@ impl Store {
         }).collect()
     }
     pub async fn chart(&self, b: i64) -> sqlx::Result<Vec<ChartOfAccountsNode>> {
-        let rows=sqlx::query_as::<_,(i64,String,Option<String>,Option<i64>,String)>("SELECT id,name,code,parent_id,type FROM finance_accounts WHERE business_id=? ORDER BY type,code,name LIMIT 1000").bind(b).fetch_all(&self.0).await?;
+        let rows=sqlx::query_as::<_,(i64,String,Option<String>,Option<i64>,String)>("SELECT id,name,code,parent_id,type FROM finance_accounts WHERE business_id=? ORDER BY type,code,name,id LIMIT 1000").bind(b).fetch_all(&self.0).await?;
         Ok(domain::tree(
             rows.into_iter()
                 .map(|(id, name, code, parent, kind)| {

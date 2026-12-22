@@ -328,9 +328,11 @@
   opacity: 0.75;
 }
 
-/* Sized to be read from arm's length, and to shrink for a twelve-character number. */
-/* Sized by the label's length so it fits one line even in wide letters ("WM"
-   run near 0.95em each). A name too long for that wraps between its words. */
+/* Size the waiting label against the card's content width, including its desktop cap. */
+.pager-code-card--order {
+  container-type: inline-size;
+}
+
 .pager-order-number {
   max-width: 100%;
   font-size: clamp(28px, min(33cqi, 92cqi / var(--pager-label-chars, 3)), 168px);
