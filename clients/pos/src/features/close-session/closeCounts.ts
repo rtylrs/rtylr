@@ -25,20 +25,22 @@ export function countDifferences(sent: CloseSessionRequest, recorded: CloseCurre
 export function noteOtherCount(
   sent: CloseSessionRequest,
   recorded: CloseCurrencyCount[] = [],
-  by?: CountedBy
+  by?: CountedBy,
+  entryId?: string
 ): void {
   const differences = countDifferences(sent, recorded);
-  if (differences.length > 0) useSessionCloseQueueStore.getState().addCountNotice(differences, by);
+  if (differences.length > 0) useSessionCloseQueueStore.getState().addCountNotice(differences, by, entryId);
 }
 
 export function noteCloseReceipt(
   sent: CloseSessionRequest,
   receipt: CloseSessionResponse | undefined,
-  by: CountedBy
+  by: CountedBy,
+  entryId?: string
 ): void {
   if (receipt?.replayed === true && !receipt.counts?.length) {
-    useSessionCloseQueueStore.getState().addReplayNotice(by);
+    useSessionCloseQueueStore.getState().addReplayNotice(by, entryId);
     return;
   }
-  noteOtherCount(sent, receipt?.counts, by);
+  noteOtherCount(sent, receipt?.counts, by, entryId);
 }
