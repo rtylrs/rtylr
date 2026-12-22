@@ -99,6 +99,8 @@ export interface QueuedCashMovement {
   failedAttempts?: number;
   failingSince?: string;
   status: 'pending' | 'syncing' | 'failed';
+  /** The first post has no durable outcome yet. Never automatically send it. */
+  staged?: { accountId: string | null; posUserId: string | null };
 }
 
 /**
@@ -175,6 +177,10 @@ export const useCashMovementQueueStore = create<
           action,
           payload: structuredClone(payload),
           queuedAt: new Date().toISOString(),
+          ...(reserve ? { staged: {
+            accountId: useUserStore.getState().userId,
+            posUserId: employee?.posUserId ?? null,
+          } } : {}),
           retries: reserve ? 1 : 0,
           status: reserve ? 'syncing' : 'pending',
         };
@@ -183,13 +189,13 @@ export const useCashMovementQueueStore = create<
       },
       finishReservation: (claim, pending) => {
         let matched = false;
-        if (claim.businessId !== resolveTenantBusinessId() || claim.status !== 'syncing') return false;
+        if (claim.businessId !== resolveTenantBusinessId() || !claim.staged) return false;
         set(state => {
           const current = state.queue.find(row => row.id === claim.id);
-          if (JSON.stringify(current) !== JSON.stringify(claim)) return state;
+          if (!current || JSON.stringify(current) !== JSON.stringify(claim)) return state;
           matched = true;
           return { queue: pending
-            ? state.queue.map(row => row === current ? { ...row, status: 'pending' as const } : row)
+            ? state.queue.map(row => row === current ? { ...row, staged: undefined, status: 'pending' as const } : row)
             : state.queue.filter(row => row !== current) };
         });
         return matched;
@@ -221,9 +227,9 @@ export const useCashMovementQueueStore = create<
       requeueStalled: () =>
         set((state) => ({
           queue: state.queue.map((item) =>
-            item.status !== 'syncing'
+            item.status !== 'syncing' || (item.staged && item.businessId !== resolveTenantBusinessId())
               ? item
-              : { ...item, status: canSendTwice(item) ? ('pending' as const) : ('failed' as const) }
+              : { ...item, status: !item.staged && canSendTwice(item) ? ('pending' as const) : ('failed' as const) }
           ),
         })),
       latest: () => {
@@ -240,9 +246,14 @@ export const useCashMovementQueueStore = create<
   )
 );
 
+export function cashReservationKeys(claim: QueuedCashMovement) {
+  if (claim.businessId !== resolveTenantBusinessId() || !claim.staged) return null;
+  const row = getTenantKey(STORED_AS, ['queue', claim.id]);
+  const outcome = getTenantKey(STORED_AS, ['outcome', claim.id]);
+  return row && outcome ? { row, outcome } : null;
+}
 
 export function storedCashReservation(claim: QueuedCashMovement): boolean {
-  if (claim.businessId !== resolveTenantBusinessId() || claim.status !== 'syncing') return false;
-  const key = getTenantKey(STORED_AS, ['queue', claim.id]);
+  const key = cashReservationKeys(claim)?.row;
   return !!key && window.localStorage.getItem(key) === JSON.stringify(claim);
 }
