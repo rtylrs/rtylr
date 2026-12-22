@@ -9,6 +9,8 @@ import type {
 } from '@voxire/voxie/pos/cash/v1/types';
 import {
   canSendTwice,
+  cashReservationKeys,
+  storedCashReservation,
   useCashMovementQueueStore,
   type CashMovementPayload,
   type CurrencySwapPayload,
@@ -24,6 +26,12 @@ import {
   entryMatchesActiveBusiness,
   getActiveDrainBusinessId,
 } from '../offline-queue/queueBusinessGuard';
+import { captureCashReservation, recoverCashReservations } from './cashReservation';
+import { ownsSendTurn } from '../offline-queue/tabTurn';
+import { withinLimit } from '../offline-queue/sendLimit';
+import { activeCloseScope, closeIdentity, ownsCashEntry, trustedSessionId } from '../close-session/closeIdentity';
+import { readSessionCount } from '../close-session/sessionCount';
+import { readableCurrency } from '../open-session/drawerAccess';
 import { receiptEntryRecorded } from '../register/receipt/receiptPhotoQueue';
 
 type SyncMovement = (
@@ -186,28 +194,60 @@ function sendEntries(entries: QueuedCashMovement[], syncMovement: SyncMovement, 
     markFailed,
     keepWaiting: createRetryRule<QueuedCashMovement>({ canSendTwice, markWaiting, gate }),
     gate: askFirst ? gate : undefined,
-    readEntry: (entryId) => latest().find((q) => q.id === entryId),
+    readEntry: (entryId) => latest().find((q) => q.id === entryId && !q.staged),
   });
 }
 
 export async function syncPendingCashMovements(
   syncMovement: SyncMovement = syncCashMovementWithApi
 ): Promise<{ attempted: number; synced: number; failed: number }> {
-  return runExclusiveDrain('cash-movements', () => {
+  return runExclusiveDrain('cash-movements', async () => {
     const activeBusinessId = getActiveDrainBusinessId();
     if (!activeBusinessId) {
-      return Promise.resolve({ attempted: 0, synced: 0, failed: 0 });
+      return { attempted: 0, synced: 0, failed: 0 };
     }
     // Recover entries stranded in 'syncing' by a crash before filtering.
-    useCashMovementQueueStore.getState().requeueStalled();
+    const store = useCashMovementQueueStore.getState();
+    store.requeueStalled();
+    const holds = useCashMovementQueueStore.getState().queue;
+    if (holds.some(entry => entry.staged && entry.businessId === activeBusinessId)) {
+      await recoverCashReservations();
+    }
+    if (getActiveDrainBusinessId() !== activeBusinessId) return { attempted: 0, synced: 0, failed: 0 };
     const pending = useCashMovementQueueStore
       .getState()
       .queue.filter(
         (entry) =>
-          entry.status === 'pending' && entryMatchesActiveBusiness(entry.businessId, activeBusinessId)
+          !entry.staged && entry.status === 'pending' && entryMatchesActiveBusiness(entry.businessId, activeBusinessId)
       );
     return sendEntries(oldestFirst(pending), syncMovement);
   });
+}
+
+async function reviewInterruptedPost(entry: QueuedCashMovement, send: SyncMovement): Promise<boolean> {
+  const { payload, action } = entry;
+  const origin = closeIdentity();
+  const scope = activeCloseScope();
+  const keys = cashReservationKeys(entry);
+  const key = action === 'swap' ? payload.swap?.swap_key : payload.client_entry_id;
+  if (!scope || !keys || entry.status !== 'failed' || !ownsCashEntry(scope, entry) ||
+      entry.staged?.accountId !== scope.accountId || entry.staged.posUserId !== scope.posUserId ||
+      typeof key !== 'string' || key.trim().length < 8 || !payload.operator_token ||
+      payload.terminal_id !== scope.terminalId) return false;
+  const current = () => ownsSendTurn() && origin === closeIdentity() && trustedSessionId() === scope.sessionId &&
+    localStorage.getItem(keys.outcome) === null && storedCashReservation(entry) &&
+    useCashMovementQueueStore.getState().latest().some(row => JSON.stringify(row) === JSON.stringify(entry));
+  try {
+    if (!current()) return false;
+    const count = await withinLimit(readSessionCount(origin));
+    if (count.kind !== 'cash' || !readableCurrency(scope) || !current()) return false;
+    const finish = captureCashReservation(entry);
+    await withinLimit(send(action, payload, scope.businessId));
+    return await finish(false);
+  } catch {
+    // An explicit retry with no confirmation stays on hold for the same operator.
+    return false;
+  }
 }
 
 /** Sends one entry without asking first whether the server answers: somebody pressed its button. */
@@ -219,6 +259,7 @@ export async function retryCashMovement(
   if (!activeBusinessId) return false;
   const entry = useCashMovementQueueStore.getState().latest().find((item) => item.id === id);
   if (!entry || !entryMatchesActiveBusiness(entry.businessId, activeBusinessId)) return false;
+  if (entry.staged) return reviewInterruptedPost(entry, syncMovement);
   // Sent twice, it would be recorded twice.
   if (entry.status === 'failed' && !canSendTwice(entry)) return false;
 
