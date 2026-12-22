@@ -1,12 +1,12 @@
 import { createOneKitClient, resolveTenantBusinessId } from "@voxire/api";
 import { ApiError, SessionServiceClient } from "@voxire/voxie/pos/session/v1/client";
 import type { CloseSessionRequest, CloseSessionResponse } from "@voxire/voxie/pos/session/v1/types";
-import { isRetryableTransportError } from "../../shared/utils/errorClassify";
+import { readsAsLostConnection, isRetryableTransportError } from "../../shared/utils/errorClassify";
 import { typedDecimals } from "../../shared/utils/decimals";
 import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
 import { useRegisterSessionStore } from "../../shared/stores/registerSessionStore";
 import { useUserStore } from "../../shared/stores/userStore";
-import { hasCloseAccount, activeCloseScope, canCloseWithoutOperator, canRetryClose, closeIdentity, subscribeCloseIdentity } from "./closeIdentity";
+import { drawerOwner, hasCloseAccount, activeCloseScope, canCloseWithoutOperator, canRetryClose, closeIdentity, subscribeCloseIdentity } from "./closeIdentity";
 import { receiptKind } from "./closeCounts";
 import { sameQueuedClose, useSessionCloseQueueStore } from "../../shared/stores/sessionCloseQueueStore";
 import { pendingMoneyAtClose, submitInCloseTurn } from "../offline-queue/sendQueues";
@@ -171,6 +171,33 @@ export async function resolveCloseSessionId(origin: string, locationId: number |
     throw new CloseIdentityError();
   }
   return session.id;
+}
+
+export function lostDrawerConnection(error: unknown): boolean {
+  return error instanceof Error && !("statusCode" in error) &&
+    (error.name === "TimeoutError" || readsAsLostConnection(error.message));
+}
+
+/** A recent row can confirm a read, but absence from this page proves nothing. */
+export async function resolveViewedSessionId(): Promise<number> {
+  const owner = drawerOwner();
+  if (!owner) throw new CloseIdentityError();
+  const origin = closeIdentity();
+  const stop = subscribeCloseIdentity();
+  try {
+    const { sessions } = await sessionClient.listSessions({});
+    const own = sessions?.filter(row => row.status === "open" && row.staffId === owner.accountId);
+    if (origin !== closeIdentity() || !drawerOwner() || own?.length !== 1) throw new CloseIdentityError();
+    const { activeSession, status } = useRegisterSessionStore.getState();
+    const id = drawerId(own[0].id);
+    const location = own[0].locationId === undefined ? null : drawerId(own[0].locationId);
+    if (location !== owner.locationId || (activeSession && activeSession.id !== id) || status === "none") {
+      throw new CloseIdentityError();
+    }
+    return id;
+  } finally {
+    stop();
+  }
 }
 
 // Legacy callers still hydrate the local register from the recent sessions page.
