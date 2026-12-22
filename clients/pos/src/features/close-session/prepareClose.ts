@@ -2,7 +2,9 @@ import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { sendBeforeClose } from '../offline-queue/sendQueues';
 import { countUnsent, hasWaitingMoney } from '../offline-queue/sessionQueue';
-import { fetchSessionCash, type SessionCashFigures } from './sessionCash';
+import { closeIdentity } from './closeIdentity';
+import { readSessionCount } from './sessionCount';
+import type { SessionCashFigures } from './sessionCash';
 
 export interface CloseFigures {
   /** Null when the server could not be read. */
@@ -23,8 +25,10 @@ export function unsentInOpenSession(): number {
 
 /** Sends what waits, then reads what the drawer should hold. */
 export async function readCloseFigures(): Promise<CloseFigures> {
+  const origin = closeIdentity();
   if (hasSomethingToSend()) await sendBeforeClose();
-  const cash = await fetchSessionCash().catch(() => null);
+  const result = await readSessionCount(origin);
+  const cash = result.kind === 'cash' ? result.cash : null;
   return { cash, unsent: unsentInOpenSession() };
 }
 
