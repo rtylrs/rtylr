@@ -332,8 +332,10 @@ export async function closeSessionWithFallback({
       if (!current() || isFormMounted?.() === false) throw new CloseIdentityError();
       if (verified === null) throw new NoOpenRegisterSessionError();
       if (verified !== sessionId) throw new CloseIdentityError();
-      if (verifyCount && (!hasTurn() || !await withinLimit(verifyCount()) ||
-          !current() || isFormMounted?.() === false)) throw new CloseIdentityError();
+      if (verifyCount) {
+        const valid = hasTurn() && await withinLimit(verifyCount()).catch(() => false);
+        if (!valid || !current() || isFormMounted?.() === false) throw new CloseIdentityError();
+      }
       if (!hasTurn() || pendingMoneyAtClose(sessionId) !== money) {
         throw new TranslatableError('Pending entries changed', 'closeSession.figuresChanged');
       }
