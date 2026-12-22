@@ -1,4 +1,6 @@
-import { createOneKitClient } from '@voxire/api';
+import { useOrderTrade } from '../orders/useOrderTrade';
+import { DrawerTradeError } from '../close-session/drawerTrade';
+import { BUSINESS_ID_HEADER, createOneKitClient } from '@voxire/api';
 import { OrderRefundServiceClient } from '@voxire/voxie/pos/orders/refunds/v1/client';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import type { Order } from '@voxire/voxie/pos/orders/v1/types';
@@ -41,6 +43,8 @@ const REASONS = [
 const RefundScreen: React.FC = () => {
   const { t } = useTranslation();
   const { orderId } = useParams<{ orderId: string }>();
+  const trade = useOrderTrade('refund', orderId);
+  const confirmedFor = useRef<() => boolean>(() => false);
   const navigate = useNavigate();
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState<string>(REASONS[0].value);
@@ -90,24 +94,30 @@ const RefundScreen: React.FC = () => {
     refundingRef.current = true;
     setBusy(true);
     try {
-      await processRefund({
-        orderId,
-        fullRefund,
-        amountInput: amount,
-        ...(reasonLists ? choicePayload(choice) : { reason }),
-        orderTotal: order?.total,
-        receipt,
-        refundMethod,
-        refundOrder: async (payload) => {
-          await orderRefundClient.processRefund(payload);
-        },
-        recordCashRefund,
+      await trade.run(async ({ businessId, settle, check }) => {
+        if (!confirmedFor.current() || (order && (order.id !== orderId ||
+            (order.ownerId !== undefined && order.ownerId !== businessId)))) throw new DrawerTradeError();
+        await processRefund({
+          orderId,
+          fullRefund,
+          amountInput: amount,
+          ...(reasonLists ? choicePayload(choice) : { reason }),
+          orderTotal: order?.total,
+          receipt,
+          refundMethod,
+          refundOrder: payload => settle(async () => {
+            await orderRefundClient.processRefund(payload, { headers: { [BUSINESS_ID_HEADER]: businessId } });
+          }),
+          recordCashRefund: (value, id) => { check(); recordCashRefund(value, id); },
+        });
+        check();
       });
+      if (!trade.current()) return;
       toast.success(t('refund.processed'));
       setConfirm(false);
       navigate('/receipts');
     } catch (error) {
-      toast.error(errorText(error, t, 'refund.failed'));
+      if (trade.current()) toast.error(errorText(error, t, 'refund.failed'));
       // Keep the dialog open so the cashier can retry without re-entering
       // the amount; the latch is released below either way.
     } finally {
@@ -215,7 +225,7 @@ const RefundScreen: React.FC = () => {
           )}
         </div>
         <button
-          onClick={() => setConfirm(true)}
+          onClick={() => { confirmedFor.current = trade.current; setConfirm(true); }}
           disabled={(!fullRefund && !Number(amount)) || (reasonLists && !choiceReady(choice))}
           className="w-full h-14 rounded-xl bg-destructive text-white font-bold text-base disabled:opacity-50"
         >
