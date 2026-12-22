@@ -291,7 +291,7 @@ pub(super) async fn review_legacy(
     {
         return Err(denied());
     }
-    let mut response = json_response(
+    let response = json_response(
         StatusCode::OK,
         &ReviewLegacyCashLinkResponse {
             business_id: business,
@@ -303,11 +303,15 @@ pub(super) async fn review_legacy(
             manager_pos_user_id,
         },
     );
+    Ok(no_store(response))
+}
+
+fn no_store(mut response: Response) -> Response {
     response.headers_mut().insert(
         axum::http::header::CACHE_CONTROL,
         axum::http::HeaderValue::from_static("no-store"),
     );
-    Ok(response)
+    response
 }
 
 pub(super) async fn link_legacy(
@@ -315,27 +319,47 @@ pub(super) async fn link_legacy(
     Extension(device): Extension<AuthUser>,
     request: Request,
 ) -> Result<Response, Response> {
+    cash_link(&service, &device, request, LinkAction::Link).await
+}
+
+pub(super) async fn confirm_legacy(
+    State(service): State<Arc<Register>>,
+    Extension(device): Extension<AuthUser>,
+    request: Request,
+) -> Response {
+    let result = cash_link(&service, &device, request, LinkAction::Confirm).await;
+    no_store(result.unwrap_or_else(|error| error))
+}
+
+enum LinkAction {
+    Link,
+    Confirm,
+}
+
+async fn cash_link(
+    service: &Register,
+    device: &AuthUser,
+    request: Request,
+    action: LinkAction,
+) -> Result<Response, Response> {
     let mut input: LinkLegacyCashMovementRequest = contract_body(request).await?;
     let expected_business = input.business_id;
     let token = std::mem::take(&mut input.operator_token);
     let link = domain::LegacyLink::parse(input).ok_or_else(|| failure(Failure::Invalid))?;
-    let (business, manager, policy) = authorize_legacy(
-        &service,
-        &device,
-        expected_business,
-        link.till.branch,
-        &token,
-    )
-    .await?;
-    let duplicate = infrastructure::link_legacy(
-        &service.ledger.0,
-        business,
-        device.user_id,
-        &manager,
-        &link,
-        policy,
-    )
-    .await
+    let (business, manager, policy) =
+        authorize_legacy(service, device, expected_business, link.till.branch, &token).await?;
+    let pool = &service.ledger.0;
+    let duplicate = match action {
+        LinkAction::Link => {
+            infrastructure::link_legacy(pool, business, device.user_id, &manager, &link, policy)
+                .await
+        }
+        LinkAction::Confirm => {
+            infrastructure::confirm_legacy(pool, business, device.user_id, &manager, &link, policy)
+                .await
+                .map(|matched| matched.then_some(true))
+        }
+    }
     .map_err(|error| {
         eprintln!(
             "Failed to verify legacy cash link for business {business}: {}",

@@ -20,7 +20,9 @@ pub fn feature_permission_for_request(
     if method == Method::POST
         && matches!(
             path,
-            "/pos/cash/v1/legacy-links" | "/pos/cash/v1/legacy-links/review"
+            "/pos/cash/v1/legacy-links"
+                | "/pos/cash/v1/legacy-links/review"
+                | "/pos/cash/v1/legacy-links/confirm"
         )
     {
         return Some((APP_POS, "pos:orders:view"));

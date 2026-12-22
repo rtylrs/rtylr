@@ -524,26 +524,12 @@ async fn link_once(
     {
         return Ok(None);
     }
-    let keys = [
-        (
-            format!("cash.legacy.movement:{}", link.movement),
-            "cash.legacy.linked",
-        ),
-        (
-            format!("cash.legacy.queue:{}", link.queue),
-            "device.legacy.linked",
-        ),
-    ];
-    let details = serde_json::json!({
-        "queue_id":link.queue,"movement_id":link.movement,"type":link.kind,
-        "amount":link.amount.format(3),"currency":link.currency,"reason":link.reason,
-        "evidence":link.evidence,
-    });
+    let claims = LinkClaims::new(link);
     // Insert both claims in one statement so a collision cannot leave a partial link.
     let mut insert = sqlx::QueryBuilder::new(
         "INSERT INTO pos_audit_log (business_id,branch_id,session_id,terminal_id,
          recorded_by_user_id,employee_id,pos_user_id,action,entity_type,entity_id,details,history_key) ");
-    insert.push_values(&keys, |mut row, (key, action)| {
+    insert.push_values(&claims.keys, |mut row, (key, action)| {
         row.push_bind(business)
             .push_bind(link.till.branch)
             .push_bind(link.till.session)
@@ -554,7 +540,7 @@ async fn link_once(
             .push_bind(*action)
             .push_bind("register_entry")
             .push_bind(link.movement)
-            .push_bind(&details)
+            .push_bind(&claims.details)
             .push_bind(key);
     });
     let duplicate = match insert.build().execute(&mut *tx).await {
@@ -564,29 +550,10 @@ async fn link_once(
                 .as_database_error()
                 .is_some_and(|db| db.is_unique_violation()) =>
         {
-            let rows = sqlx::query_as::<_, (String, String, serde_json::Value)>(
-                "SELECT history_key,action,details FROM pos_audit_log
-                 WHERE business_id=? AND history_key IN (?,?) AND branch_id=? AND session_id=?
-                   AND terminal_id=? AND recorded_by_user_id=? AND employee_id=? AND pos_user_id=?
-                   AND entity_type='register_entry' AND entity_id=?
-                 LIMIT 2 FOR SHARE",
-            )
-            .bind(business)
-            .bind(&keys[0].0)
-            .bind(&keys[1].0)
-            .bind(link.till.branch)
-            .bind(link.till.session)
-            .bind(link.till.terminal)
-            .bind(device)
-            .bind(manager.employee)
-            .bind(manager.roster)
-            .bind(link.movement)
-            .fetch_all(&mut *tx)
-            .await?;
-            if !keys.iter().all(|(key, action)| {
-                rows.iter()
-                    .any(|(stored, name, data)| stored == key && name == action && data == &details)
-            }) {
+            if !claims
+                .matches(&mut tx, business, device, manager, link, policy)
+                .await?
+            {
                 return Ok(None);
             }
             true
@@ -595,4 +562,86 @@ async fn link_once(
     };
     tx.commit().await?;
     Ok(Some(duplicate))
+}
+
+struct LinkClaims {
+    keys: [(String, &'static str); 2],
+    details: serde_json::Value,
+}
+
+impl LinkClaims {
+    fn new(link: &super::domain::LegacyLink) -> Self {
+        let keys = [
+            (
+                format!("cash.legacy.movement:{}", link.movement),
+                "cash.legacy.linked",
+            ),
+            (
+                format!("cash.legacy.queue:{}", link.queue),
+                "device.legacy.linked",
+            ),
+        ];
+        let details = serde_json::json!({
+            "queue_id":link.queue,"movement_id":link.movement,"type":link.kind,
+            "amount":link.amount.format(3),"currency":link.currency,"reason":link.reason,
+            "evidence":link.evidence,
+        });
+
+        Self { keys, details }
+    }
+
+    async fn matches(
+        &self,
+        conn: &mut MySqlConnection,
+        business: i64,
+        device: i64,
+        manager: &onion_pos_orders::application::resume::Actor,
+        link: &super::domain::LegacyLink,
+        policy: &SessionLocation,
+    ) -> sqlx::Result<bool> {
+        let rows = sqlx::query_as::<_, (String, String, serde_json::Value)>(
+            "SELECT a.history_key,a.action,a.details FROM pos_audit_log a
+             JOIN pos_sessions s ON s.business_id=a.business_id AND s.id=a.session_id
+             WHERE a.business_id=? AND a.history_key IN (?,?) AND a.branch_id=? AND a.session_id=?
+               AND a.terminal_id=? AND a.recorded_by_user_id=? AND a.employee_id=? AND a.pos_user_id=?
+               AND a.entity_type='register_entry' AND a.entity_id=? AND a.details IS NOT NULL
+               AND s.staff_id=a.recorded_by_user_id
+               AND (s.terminal_id IS NULL OR s.terminal_id=a.terminal_id)
+               AND (s.location_id=a.branch_id OR (? AND s.location_id IS NULL))
+             LIMIT 2 FOR SHARE",
+        )
+        .bind(business)
+        .bind(&self.keys[0].0)
+        .bind(&self.keys[1].0)
+        .bind(link.till.branch)
+        .bind(link.till.session)
+        .bind(link.till.terminal)
+        .bind(device)
+        .bind(manager.employee)
+        .bind(manager.roster)
+        .bind(link.movement)
+        .bind(matches!(policy, SessionLocation::Optional))
+        .fetch_all(conn)
+        .await?;
+        Ok(self.keys.iter().all(|(key, action)| {
+            rows.iter().any(|(stored, name, data)| {
+                stored == key && name == action && data == &self.details
+            })
+        }))
+    }
+}
+
+// Confirmation checks a committed pair on its original session, even if the terminal has moved.
+pub(super) async fn confirm_legacy(
+    pool: &MySqlPool,
+    business: i64,
+    device: i64,
+    manager: &onion_pos_orders::application::resume::Actor,
+    link: &super::domain::LegacyLink,
+    policy: SessionLocation,
+) -> sqlx::Result<bool> {
+    let mut conn = pool.acquire().await?;
+    LinkClaims::new(link)
+        .matches(&mut conn, business, device, manager, link, &policy)
+        .await
 }

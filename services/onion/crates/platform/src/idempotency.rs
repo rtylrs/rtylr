@@ -400,6 +400,7 @@ pub async fn idempotency_middleware(
                         | "/pos/orders/payments/v2/orders/{order_id}/payment"
                         | "/pos/cash/v1/legacy-links"
                         | "/pos/cash/v1/legacy-links/review"
+                        | "/pos/cash/v1/legacy-links/confirm"
                 )
             })
     {

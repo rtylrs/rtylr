@@ -55,6 +55,10 @@ pub fn router(service: Register) -> Router {
         .route("/pos/cash/v1/movements", axum::routing::get(api::movements))
         .route("/pos/cash/v1/legacy-links", post(api::link_legacy))
         .route("/pos/cash/v1/legacy-links/review", post(api::review_legacy))
+        .route(
+            "/pos/cash/v1/legacy-links/confirm",
+            post(api::confirm_legacy),
+        )
         .route("/pos/cash/v1/drop", post(api::drop_cash))
         .route("/pos/cash/v1/pickup", post(api::pickup))
         .route("/pos/cash/v1/adjust", post(api::adjust))
