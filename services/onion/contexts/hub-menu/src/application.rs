@@ -93,8 +93,10 @@ pub trait MenuRepository: Send + Sync {
         location_id: i64,
         locale: &str,
     ) -> Result<Vec<MenuTranslation>, MenuError>;
-    async fn upsert_menu_translation(&self, translation: &MenuTranslation)
-        -> Result<(), MenuError>;
+    async fn upsert_menu_translations(
+        &self,
+        translations: &[MenuTranslation],
+    ) -> Result<(), MenuError>;
 
     async fn list_menu_currencies(
         &self,
@@ -218,6 +220,34 @@ pub trait TenantValidator: Send + Sync {
     async fn validate_location(&self, business_id: i64, location_id: i64) -> Result<(), String>;
     async fn validate_table(&self, business_id: i64, table_id: i64) -> Result<(), String>;
     async fn validate_menu_item(&self, business_id: i64, menu_item_id: i64) -> Result<(), String>;
+}
+
+/// Trims and checks a translation before it is stored.
+fn clean_translation(
+    business_id: i64,
+    mut translation: MenuTranslation,
+) -> Result<MenuTranslation, MenuError> {
+    translation.entity_type = translation.entity_type.trim().to_lowercase();
+    translation.entity_id = translation.entity_id.trim().to_string();
+    translation.locale = normalize_locale(&translation.locale);
+    translation.field = translation.field.trim().to_lowercase();
+    translation.value = translation.value.trim().to_string();
+    translation.location_id = translation.location_id.max(0);
+    if translation.entity_type.is_empty()
+        || translation.entity_id.is_empty()
+        || translation.locale.is_empty()
+        || translation.field.is_empty()
+        || translation.value.is_empty()
+    {
+        return Err(MenuError::translation_invalid(
+            "entity_type, entity_id, locale, field, and value are required",
+        ));
+    }
+    if translation.source != "ai" {
+        translation.source = "manual".to_string();
+    }
+    translation.business_id = business_id;
+    Ok(translation)
 }
 
 pub struct HubMenuService {
@@ -670,36 +700,17 @@ impl HubMenuService {
     pub async fn upsert_menu_translation(
         &self,
         business_id: i64,
-        mut translation: MenuTranslation,
+        translation: MenuTranslation,
     ) -> Result<MenuTranslation, MenuError> {
-        translation.entity_type = translation.entity_type.trim().to_lowercase();
-        translation.entity_id = translation.entity_id.trim().to_string();
-        translation.locale = normalize_locale(&translation.locale);
-        translation.field = translation.field.trim().to_lowercase();
-        translation.value = translation.value.trim().to_string();
-        if translation.location_id < 0 {
-            translation.location_id = 0;
-        }
-        self.validate_location(business_id, translation.location_id)
+        self.validate_location(business_id, translation.location_id.max(0))
             .await?;
-        if translation.entity_type.is_empty()
-            || translation.entity_id.is_empty()
-            || translation.locale.is_empty()
-            || translation.field.is_empty()
-            || translation.value.is_empty()
-        {
-            return Err(MenuError::translation_invalid(
-                "entity_type, entity_id, locale, field, and value are required",
-            ));
-        }
-        if translation.source != "ai" {
-            translation.source = "manual".to_string();
-        }
-        translation.business_id = business_id;
-        self.repo.upsert_menu_translation(&translation).await?;
+        let mut stored = clean_translation(business_id, translation)?;
+        self.repo
+            .upsert_menu_translations(std::slice::from_ref(&stored))
+            .await?;
         self.invalidate_public_menu_cache(business_id).await;
-        translation.updated_at = Some(Utc::now().naive_utc());
-        Ok(translation)
+        stored.updated_at = Some(Utc::now().naive_utc());
+        Ok(stored)
     }
 
     pub async fn translate_menu(
@@ -772,6 +783,8 @@ impl HubMenuService {
                     .map_err(MenuError::storage)?,
                 None => texts,
             };
+            let mut batch = Vec::with_capacity(pending.len());
+            let mut refused = None;
             for (index, entry) in pending.iter().enumerate() {
                 let mut value = entry.source_text.clone();
                 if let Some(translated) = translated_texts.get(index) {
@@ -780,24 +793,36 @@ impl HubMenuService {
                         value = trimmed.to_string();
                     }
                 }
-                let stored = self
-                    .upsert_menu_translation(
-                        business_id,
-                        MenuTranslation {
-                            location_id,
-                            entity_type: entry.entity_type.clone(),
-                            entity_id: entry.entity_id.clone(),
-                            locale: locale.clone(),
-                            field: entry.field.clone(),
-                            value,
-                            source: "ai".to_string(),
-                            ..Default::default()
-                        },
-                    )
-                    .await?;
-                results.push(stored);
-                translated_count += 1;
+                let translation = MenuTranslation {
+                    location_id,
+                    entity_type: entry.entity_type.clone(),
+                    entity_id: entry.entity_id.clone(),
+                    locale: locale.clone(),
+                    field: entry.field.clone(),
+                    value,
+                    source: "ai".to_string(),
+                    ..Default::default()
+                };
+                match clean_translation(business_id, translation) {
+                    Ok(translation) => batch.push(translation),
+                    Err(error) => {
+                        refused = Some(error);
+                        break;
+                    }
+                }
             }
+            let saved = self.repo.upsert_menu_translations(&batch).await;
+            self.invalidate_public_menu_cache(business_id).await;
+            saved?;
+            if let Some(error) = refused {
+                return Err(error);
+            }
+            translated_count += batch.len() as i32;
+            let now = Some(Utc::now().naive_utc());
+            results.extend(batch.into_iter().map(|translation| MenuTranslation {
+                updated_at: now,
+                ..translation
+            }));
         }
         Ok((translated_count, skipped_manual, results))
     }
@@ -1651,9 +1676,9 @@ mod tests {
                 .cloned()
                 .collect())
         }
-        async fn upsert_menu_translation(
+        async fn upsert_menu_translations(
             &self,
-            _translation: &MenuTranslation,
+            _translations: &[MenuTranslation],
         ) -> Result<(), MenuError> {
             Ok(())
         }
