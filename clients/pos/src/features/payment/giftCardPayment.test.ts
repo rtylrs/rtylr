@@ -372,3 +372,16 @@ it('does not clear a replacement proof when an earlier retry returns its closed 
   await expect(attempt()).rejects.toThrow();
   expect(localStorage.getItem('pos-gift-payment:41:88')).toBe('replacement');
 });
+
+it('keeps another cart with identical items from taking over a resumed gift order during save', async () => {
+  const { items } = linkedOrder();
+  await expect(processCheckout({
+    ...checkout,
+    existingOrderId: 501,
+    giftCartItems: items,
+    persistExistingOrder: async () => {
+      useCartStore.setState({ localOrderId: 'different-cart' });
+    },
+  })).rejects.toThrow();
+  expect(send).not.toHaveBeenCalled();
+});
