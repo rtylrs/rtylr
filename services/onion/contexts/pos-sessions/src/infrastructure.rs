@@ -65,6 +65,7 @@ async fn insert_history_event(
     tx: &mut MySqlTransaction<'_>,
     event: &SessionHistoryEvent,
     occurred: NaiveDateTime,
+    allow_duplicate: bool,
 ) -> Result<(), String> {
     event.validate()?;
     let after = event.after.to_json();
@@ -73,28 +74,31 @@ async fn insert_history_event(
     } else {
         None
     };
-    sqlx::query(
+    let mut statement = String::from(
         "INSERT INTO pos_audit_log \
            (business_id, branch_id, terminal_id, session_id, employee_id, pos_user_id, \
             recorded_by_user_id, action, entity_type, entity_id, details, reason, note, \
             before_state, after_state, corrects_id, history_key, ip_address, created_at) \
-         VALUES (?, ?, NULL, ?, ?, NULL, ?, ?, ?, ?, '{}', '', '', NULL, ?, NULL, ?, NULL, ?) \
-         ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)",
-    )
-    .bind(event.business_id)
-    .bind(event.branch_id)
-    .bind(event.session_id)
-    .bind(event.employee_id)
-    .bind(recorded_by)
-    .bind(&event.action)
-    .bind(&event.entity_type)
-    .bind(event.entity_id)
-    .bind(after)
-    .bind(&event.key)
-    .bind(occurred)
-    .execute(&mut **tx)
-    .await
-    .map_err(|error| error.to_string())?;
+         VALUES (?, ?, NULL, ?, ?, NULL, ?, ?, ?, ?, '{}', '', '', NULL, ?, NULL, ?, NULL, ?)",
+    );
+    if allow_duplicate {
+        statement.push_str(" ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)");
+    }
+    sqlx::query(&statement)
+        .bind(event.business_id)
+        .bind(event.branch_id)
+        .bind(event.session_id)
+        .bind(event.employee_id)
+        .bind(recorded_by)
+        .bind(&event.action)
+        .bind(&event.entity_type)
+        .bind(event.entity_id)
+        .bind(after)
+        .bind(&event.key)
+        .bind(occurred)
+        .execute(&mut **tx)
+        .await
+        .map_err(|error| error.to_string())?;
     Ok(())
 }
 

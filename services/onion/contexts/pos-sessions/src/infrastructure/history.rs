@@ -168,33 +168,8 @@ async fn deliver(
     let count = close_count_from_row(&row).map_err(|e| e.to_string())?;
     let event = SessionHistoryEvent::close_count(business, branch, session, actor, &count);
     let legacy: bool = row.try_get(8).map_err(|e| e.to_string())?;
-    insert_history_event(&mut tx, &event, occurred).await?;
-    // An older writer may have timestamped the event at delivery instead of close.
-    let recorded: NaiveDateTime = sqlx::query_scalar(
-        "SELECT CAST(created_at AS DATETIME) FROM pos_audit_log
-         WHERE business_id=? AND session_id=? AND history_key=CAST(? AS BINARY)
-           AND branch_id=? AND employee_id=? AND recorded_by_user_id=?
-           AND created_at BETWEEN ? AND NOW()
-           AND action=CAST(? AS BINARY) AND entity_type=CAST(? AS BINARY)
-           AND entity_id=? AND (after_state=CAST(? AS JSON) OR (? AND after_state IS NULL))
-         FOR UPDATE",
-    )
-    .bind(business)
-    .bind(session)
-    .bind(&event.key)
-    .bind(branch)
-    .bind(actor)
-    .bind(actor)
-    .bind(occurred)
-    .bind(&event.action)
-    .bind(&event.entity_type)
-    .bind(session)
-    .bind(event.after.to_json())
-    .bind(legacy)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(|e| e.to_string())?
-    .ok_or("history conflict: incomplete or mismatched close event")?;
+    insert_history_event(&mut tx, &event, occurred, true).await?;
+    let recorded = verify_event(&mut tx, &event, occurred, legacy).await?;
 
     if legacy {
         return tx.commit().await.map_err(|e| e.to_string());
@@ -218,6 +193,40 @@ async fn deliver(
         eprintln!("Preserved later history timestamp for business {business} session {session} count {id}: closed {occurred}, recorded {recorded}");
     }
     Ok(())
+}
+
+async fn verify_event(
+    conn: &mut MySqlConnection,
+    event: &SessionHistoryEvent,
+    occurred: NaiveDateTime,
+    legacy: bool,
+) -> Result<NaiveDateTime, String> {
+    // An older writer may have timestamped the event at delivery instead of close.
+    sqlx::query_scalar(
+        "SELECT CAST(created_at AS DATETIME) FROM pos_audit_log
+         WHERE business_id=? AND session_id=? AND history_key=CAST(? AS BINARY)
+           AND branch_id=? AND employee_id=? AND recorded_by_user_id=?
+           AND created_at BETWEEN ? AND NOW()
+           AND action=CAST(? AS BINARY) AND entity_type=CAST(? AS BINARY)
+           AND entity_id=? AND (after_state=CAST(? AS JSON) OR (? AND after_state IS NULL))
+         FOR SHARE",
+    )
+    .bind(event.business_id)
+    .bind(event.session_id)
+    .bind(&event.key)
+    .bind(event.branch_id)
+    .bind(event.employee_id)
+    .bind(event.recorded_by_user_id)
+    .bind(occurred)
+    .bind(&event.action)
+    .bind(&event.entity_type)
+    .bind(event.entity_id)
+    .bind(event.after.to_json())
+    .bind(legacy)
+    .fetch_optional(conn)
+    .await
+    .map_err(|e| e.to_string())?
+    .ok_or_else(|| "history conflict: incomplete or mismatched close event".into())
 }
 
 pub(super) async fn deliver_session(
