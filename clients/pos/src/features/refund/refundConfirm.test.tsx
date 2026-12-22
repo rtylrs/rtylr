@@ -1,3 +1,4 @@
+import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
 /**
  * A double-submitted refund pays the customer twice, so the confirm dialog
  * must be idempotent: disabled while in flight, guarded in the handler, and
@@ -29,8 +30,11 @@ vi.mock('../../shared/services/reasons/useReasonList', () => ({
   }),
 }));
 
-vi.mock('@voxire/api', () => ({
+const getCurrentSession = vi.hoisted(() => vi.fn());
+vi.mock('@voxire/api', async original => ({
+  ...(await original<typeof import('@voxire/api')>()),
   createOneKitClient: (client: { name?: string }) => {
+    if (client.name === 'SessionServiceClient') return { getCurrentSession };
     if (client.name === 'OrderRefundServiceClient') return refundClient;
     if (client.name === 'OrderServiceClient') return orderClient;
     return {};
@@ -59,10 +63,15 @@ vi.mock('../../shared/stores/receiptsStore', () => ({
     selector({ byOrder: () => undefined }),
 }));
 
-vi.mock('../../shared/stores/cashDrawerStore', () => ({
-  useCashDrawerStore: (selector: (s: { recordCashRefund: () => void }) => unknown) =>
-    selector({ recordCashRefund }),
-}));
+import { openTradeDrawer, resetTradeDrawer } from '../cash-drop/tradeFixture';
+import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
+beforeEach(() => {
+  resetTradeDrawer();
+  openTradeDrawer();
+  getCurrentSession.mockReset().mockResolvedValue({ hasOpenSession: true, session: { id: '10', locationId: '1' } });
+  useCashDrawerStore.setState({ recordCashRefund });
+});
+afterEach(() => { cleanup(); resetTradeDrawer(); });
 
 async function openConfirmDialog() {
   render(<RefundScreen />);
@@ -73,7 +82,7 @@ async function openConfirmDialog() {
 describe('RefundScreen confirm dialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    orderClient.getOrderDetail.mockResolvedValue({ order: { total: 50 } });
+    orderClient.getOrderDetail.mockResolvedValue({ order: { id: '7', sessionId: '23', total: 50 } });
     refundClient.processRefund.mockResolvedValue(undefined);
   });
 
@@ -96,8 +105,9 @@ describe('RefundScreen confirm dialog', () => {
     fireEvent.click(confirm);
     fireEvent.click(confirm);
 
-    expect(refundClient.processRefund).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(refundClient.processRefund).toHaveBeenCalledTimes(1));
 
+    await waitFor(() => expect(release).toBeTypeOf('function'));
     release?.();
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
   });
@@ -117,6 +127,7 @@ describe('RefundScreen confirm dialog', () => {
     await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(true));
     expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true);
 
+    await waitFor(() => expect(release).toBeTypeOf('function'));
     release?.();
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
   });
@@ -140,6 +151,7 @@ describe('RefundScreen confirm dialog', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.getByRole('dialog')).toBeTruthy();
 
+    await waitFor(() => expect(release).toBeTypeOf('function'));
     release?.();
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
   });
@@ -155,7 +167,7 @@ describe('RefundScreen confirm dialog', () => {
     await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Network error'));
     // Dialog stays open and the button is live again.
     expect((confirm as HTMLButtonElement).disabled).toBe(false);
-    expect(refundClient.processRefund).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(refundClient.processRefund).toHaveBeenCalledTimes(1));
 
     fireEvent.click(confirm);
 
@@ -176,7 +188,7 @@ describe('RefundScreen confirm dialog', () => {
 
     await waitFor(() =>
       expect(refundClient.processRefund).toHaveBeenCalledWith(
-        expect.objectContaining({ reason: 'Wrong item' })
+        expect.objectContaining({ reason: 'Wrong item' }), { headers: { 'X-Business-Id': '101' } }
       )
     );
     expect(toastMock.success).toHaveBeenCalledWith('تم الاسترداد');
@@ -187,7 +199,7 @@ describe('RefundScreen reason, with the Register on', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     flag.on = true;
-    orderClient.getOrderDetail.mockResolvedValue({ order: { total: 50 } });
+    orderClient.getOrderDetail.mockResolvedValue({ order: { id: '7', sessionId: '23', total: 50 } });
     refundClient.processRefund.mockResolvedValue(undefined);
   });
 
@@ -212,7 +224,7 @@ describe('RefundScreen reason, with the Register on', () => {
       amount: 50,
       reason: 'Cold coffee',
       note: 'Table 4',
-    });
+    }, { headers: { 'X-Business-Id': '101' } });
   });
 
   it('holds the refund until Other has a note', async () => {
@@ -225,4 +237,29 @@ describe('RefundScreen reason, with the Register on', () => {
     fireEvent.change(screen.getByLabelText('Note (required)'), { target: { value: 'Card declined twice' } });
     expect(issue).toHaveProperty('disabled', false);
   });
+});
+
+it.each(['closing', 'wrong business', 'changed drawer', 'matching'])('guards historical refund under the current payout drawer (%s)', async variant => {
+  vi.clearAllMocks();
+  orderClient.getOrderDetail.mockResolvedValue({ order: {
+    id: '7', sessionId: '23', total: 50, ownerId: variant === 'wrong business' ? '202' : '101',
+  } });
+  refundClient.processRefund.mockReset().mockImplementationOnce(async () => {
+    if (variant === 'changed drawer') openTradeDrawer(11);
+  });
+  const confirm = await openConfirmDialog();
+  if (variant === 'closing') useSessionCloseQueueStore.getState().enqueue({ sessionId: 10, closingFloat: 1 });
+  fireEvent.click(confirm);
+  await waitFor(() => expect(refundClient.processRefund.mock.calls.length + toastMock.error.mock.calls.length).toBeGreaterThan(0));
+  if (variant === 'matching') {
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
+    expect(recordCashRefund).toHaveBeenCalledWith(50, '7');
+    expect(localStorage.getItem('pos-drawer-movement:101:10')).toBeTruthy();
+    expect(localStorage.getItem('pos-drawer-movement:101:23')).toBeNull();
+  } else {
+    await waitFor(() => expect(confirm).toHaveProperty('disabled', false));
+    expect(navigate).not.toHaveBeenCalled();
+    expect(recordCashRefund).not.toHaveBeenCalled();
+  }
+  expect(refundClient.processRefund).toHaveBeenCalledTimes(['matching','changed drawer'].includes(variant) ? 1 : 0);
 });
