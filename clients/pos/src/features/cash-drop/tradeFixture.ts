@@ -7,9 +7,9 @@ import { activeCloseScope } from '../close-session/closeIdentity';
 import { signInForClose } from '../close-session/closeTestIdentity';
 import { adoptDrawer } from '../open-session/registerDiscovery';
 
-export function openTradeDrawer(id = 10, employee = '3', branch = 1, token = 'signed.employee.token', business = 101) {
+export function openTradeDrawer(id = 10, employee = '3', branch = 1, token = 'signed.employee.token', business = 101, account = 1) {
   clearTestBusinessToken();
-  signInForClose(id, employee, 1, business);
+  signInForClose(id, employee, account, business);
   useTerminalContextStore.getState().setTerminalContext(branch, 2, String(business));
   useEmployeeSessionStore.setState(({ employee }) => ({
     employee: employee && { ...employee, locationId: branch, operatorToken: token },

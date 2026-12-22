@@ -3,6 +3,7 @@ import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
+import { recoverCashReservations } from './cashReservation';
 import { submitInCloseTurn } from '../offline-queue/sendQueues';
 import { processCashDrawerAction } from './cashDrawerWorkflow';
 import { processCurrencySwap } from './currencySwapWorkflow';
@@ -247,7 +248,10 @@ it('keeps a lost acknowledgment for the original tenant after a switch', async (
   expect(localStorage.getItem(key)).toBe(JSON.stringify(claim));
   openTradeDrawer();
   await cash.persist.rehydrate();
-  cash.getState().requeueStalled();
-  expect(cash.getState().latest()).toEqual([{ ...claim, status: 'pending' }]);
+  await submitInCloseTurn(async () => {
+    cash.getState().requeueStalled();
+    await recoverCashReservations();
+  });
+  expect(cash.getState().latest()).toEqual([{ ...claim, staged: undefined, status: 'pending' }]);
   expect(send).toHaveBeenCalledTimes(1);
 });

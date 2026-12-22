@@ -1,0 +1,178 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { activeCloseScope } from '../close-session/closeIdentity';
+import { adoptDrawer } from '../open-session/registerDiscovery';
+import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
+import { installFakeLocks, removeFakeLocks } from '../../test/fakeLocks';
+import { submitInCloseTurn } from '../offline-queue/sendQueues';
+import { retryCashMovement, syncPendingCashMovements } from './cashMovementQueueSync';
+import { processCashDrawerAction } from './cashDrawerWorkflow';
+import { openTradeDrawer, resetTradeDrawer } from './tradeFixture';
+
+const cash = useCashMovementQueueStore;
+const payload = {
+  branch_id: 1, terminal_id: 2, session_id: 10, employee_id: 3, amount: 6,
+  client_entry_id: 'entry-1234', operator_token: 'signed.employee.token', reason: 'Safe',
+};
+const send = vi.fn<() => Promise<void>>();
+const retry = vi.fn<() => Promise<void>>();
+const drain = () => submitInCloseTurn(() => syncPendingCashMovements(retry));
+const manual = (id: string) => submitInCloseTurn(() => retryCashMovement(id, retry));
+const submit = () => processCashDrawerAction({
+  action: 'drop', amountInput: '6', reason: 'Safe',
+  drawer: { cashDrop: vi.fn(), paidIn: vi.fn(), paidOut: vi.fn(), openDrawer: vi.fn() },
+  context: {
+    branchId: 1, employeeId: 3, terminalId: 2, activeSessionId: 10,
+    operatorToken: payload.operator_token, resolveSessionId: async () => 10,
+  },
+  enqueueMovement: cash.getState().enqueue,
+  syncMovement: send,
+});
+const switchTenant = () => openTradeDrawer(11, '9', 4, 'new-token', 202);
+const rowPrefix = 'pos-cash-movement-queue:101:queue:';
+let cashDenied = false;
+
+beforeEach(() => {
+  resetTradeDrawer();
+  openTradeDrawer();
+  cashDenied = false;
+  send.mockReset().mockResolvedValue(undefined);
+  retry.mockReset().mockResolvedValue(undefined);
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith('/sessions/current'))
+      return Response.json({ has_open_session: true, session: { id: '10', location_id: '1' } });
+    if (url.endsWith('/10/cash'))
+      return cashDenied ? Response.json({}, { status: 403 }) : Response.json({ cash: { currency: 'USD' } });
+    return Response.json({});
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  resetTradeDrawer();
+});
+
+it('never automatically retries a refused first post after losing the fallback lease', async () => {
+  removeFakeLocks();
+  vi.useFakeTimers();
+  try {
+    send.mockImplementationOnce(async () => {
+      localStorage.removeItem('pos-sending:101');
+      throw Object.assign(new Error('Refused'), { statusCode: 422 });
+    });
+    const rejected = expect(submit()).rejects.toMatchObject({ statusCode: 422 });
+    await vi.advanceTimersByTimeAsync(1000);
+    await rejected;
+  } finally {
+    vi.useRealTimers();
+    installFakeLocks();
+  }
+  await cash.persist.rehydrate();
+  await drain();
+  expect(retry).not.toHaveBeenCalled();
+  expect(cash.getState().latest()).toEqual([]);
+});
+
+it.each([403, 422, 200, 503])('recovers only an uncertain first attempt on returning after %s', async statusCode => {
+  send.mockImplementationOnce(async () => {
+    switchTenant();
+    if (statusCode !== 200) throw Object.assign(new Error('Response'), { statusCode });
+  });
+  if (statusCode === 403 || statusCode === 422) await expect(submit()).rejects.toMatchObject({ statusCode });
+  else await submit();
+  expect(send).toHaveBeenCalledOnce();
+  expect(Object.keys(localStorage).filter(key => key.startsWith('pos-cash-movement-queue:202:queue:'))).toEqual([]);
+  const outcomes = Object.keys(localStorage).filter(key => key.includes(':outcome:'));
+  expect(outcomes).toHaveLength(1);
+  expect(outcomes[0]).toMatch(/^pos-cash-movement-queue:101:outcome:/);
+  expect(localStorage.getItem(outcomes[0])).not.toContain(payload.operator_token);
+  openTradeDrawer();
+  await cash.persist.rehydrate();
+  const [original] = cash.getState().latest();
+  await drain();
+  expect(retry).toHaveBeenCalledTimes(statusCode === 503 ? 1 : 0);
+  if (statusCode === 503) expect(retry).toHaveBeenCalledWith('drop', original.payload, '101');
+  expect(localStorage.getItem(outcomes[0])).toBeNull();
+  expect(cash.getState().latest()).toEqual([]);
+});
+
+it('holds an unposted reservation after failed readback and failed cleanup across restart', async () => {
+  const write = localStorage.setItem.bind(localStorage);
+  const read = localStorage.getItem.bind(localStorage);
+  const remove = localStorage.removeItem.bind(localStorage);
+  let blocked = false;
+  const get = vi.spyOn(localStorage, 'getItem').mockImplementation(key => {
+    if (blocked && key.startsWith(rowPrefix)) throw new Error('No read');
+    return read(key);
+  });
+  const put = vi.spyOn(localStorage, 'setItem').mockImplementation((key, text) => {
+    if (blocked) throw new Error('No write');
+    write(key, text);
+    if (key.startsWith(rowPrefix)) blocked = true;
+  });
+  const del = vi.spyOn(localStorage, 'removeItem').mockImplementation(key => {
+    if (blocked) throw new Error('No cleanup');
+    remove(key);
+  });
+  try {
+    await expect(submit()).rejects.toThrow();
+  } finally {
+    get.mockRestore();
+    put.mockRestore();
+    del.mockRestore();
+  }
+  expect(send).not.toHaveBeenCalled();
+  const stale = Object.keys(localStorage).find(key => key.startsWith(rowPrefix));
+  if (!stale) throw new Error('Missing unposted record');
+  switchTenant();
+  cash.setState({ queue: [] });
+  openTradeDrawer();
+  await cash.persist.rehydrate();
+  await drain();
+  expect(retry).not.toHaveBeenCalled();
+  expect(cash.getState().latest()).toMatchObject([{ status: 'failed', payload: { amount: 6 } }]);
+});
+
+it('preserves an edited row even with the same id when a stale outcome arrives', async () => {
+  send.mockImplementationOnce(async () => {
+    switchTenant();
+    throw Object.assign(new Error('Refused'), { statusCode: 403 });
+  });
+  await expect(submit()).rejects.toThrow();
+  const [claim] = cash.getState().queue;
+  const replacement = { ...claim, payload: { ...claim.payload, amount: 44 } };
+  localStorage.setItem(rowPrefix + claim.id, JSON.stringify(replacement));
+  openTradeDrawer();
+  await cash.persist.rehydrate();
+  await drain();
+  expect(retry).not.toHaveBeenCalled();
+  expect(cash.getState().latest()).toMatchObject([{ id: claim.id, payload: { amount: 44 } }]);
+});
+
+it('holds a crash until a verified operator explicitly sends the exact original', async () => {
+  const entry = cash.getState().enqueue({ action: 'drop', payload, reserve: true });
+  await cash.persist.rehydrate();
+  await drain();
+  expect(retry).not.toHaveBeenCalled();
+  expect(cash.getState().queue).toMatchObject([{ id: entry.id, status: 'failed' }]);
+  openTradeDrawer(10, '8');
+  expect(await manual(entry.id)).toBe(false);
+  openTradeDrawer();
+  useEmployeeSessionStore.setState(({ employee }) => ({ employee: employee && { ...employee, posUserId: '72' } }));
+  const newOperator = activeCloseScope();
+  if (!newOperator) throw new Error('Missing operator');
+  adoptDrawer(newOperator, 100);
+  expect(await manual(entry.id)).toBe(false);
+  openTradeDrawer(10, '3', 1, 'signed.employee.token', 101, 2);
+  expect(await manual(entry.id)).toBe(false);
+  openTradeDrawer();
+  cashDenied = true;
+  expect(await manual(entry.id)).toBe(false);
+  expect(retry).not.toHaveBeenCalled();
+  cashDenied = false;
+  expect(await manual(entry.id)).toBe(true);
+  expect(retry).toHaveBeenCalledExactlyOnceWith('drop', payload, '101');
+  expect(cash.getState().latest()).toEqual([]);
+});
