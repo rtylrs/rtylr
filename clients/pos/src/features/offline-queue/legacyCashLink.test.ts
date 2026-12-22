@@ -663,3 +663,106 @@ it('withdraws a late grant after a terminal change and never requests one from a
   expect(await reviewLegacyCash(entry)).toBeNull();
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+async function savedLinkAtReplacementTill() {
+  const a = await openTab();
+  expect(await a.link(a.fail(), proof)).toBe('uncertain');
+  const saved = a.latest();
+  const { useTerminalContextStore: till } = await import('../../shared/stores/terminalContextStore');
+  till.getState().setTerminalContext(4, 8, '101');
+  const { confirmSavedCashLink, reviewLegacyCash } = await import('./legacyCashLink');
+  const acknowledgment = { queue_id: saved.id, movement_id: '57', duplicate: true };
+  return { ...a, saved, till, confirmSavedCashLink, reviewLegacyCash, acknowledgment };
+}
+
+it('checks the saved link from a replacement till without reopening or repeating the original movement', async () => {
+  const a = await savedLinkAtReplacementTill();
+  expect(await a.reviewLegacyCash(a.saved)).toBeNull();
+  expect(await a.link(a.saved)).toBe('invalid');
+  expect(fetch).toHaveBeenCalledTimes(1);
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json(a.acknowledgment));
+  expect(await a.confirmSavedCashLink(a.saved)).toBe(true);
+  expect(a.latest()).toBeUndefined();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  const [[, link], [url, confirm]] = vi.mocked(fetch).mock.calls;
+  expect(String(url)).toMatch(/\/pos\/cash\/v1\/legacy-links\/confirm$/);
+  expect(confirm?.method).toBe('POST');
+  expect(new Headers(confirm?.headers).get(BUSINESS_ID_HEADER)).toBe('101');
+  expect(confirm?.body).toBe(link?.body);
+  expect(JSON.parse(String(confirm?.body)).terminal_id).toBe('3');
+});
+
+it.each([
+  { queue_id: 'cm_wrong' }, { movement_id: '999' }, { duplicate: false }, { duplicate: 'true' },
+  { duplicate: undefined },
+])('keeps the journal after an invalid confirmation %j', async change => {
+  const a = await savedLinkAtReplacementTill();
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ...a.acknowledgment, ...change }));
+  expect(await a.confirmSavedCashLink(a.saved)).toBe(false);
+  expect(a.latest()).toEqual(a.saved);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it.each([403, 409, 500, 'lost'])('never repeats a failed confirmation %s by itself', async status => {
+  const a = await savedLinkAtReplacementTill();
+  if (status !== 'lost') vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: Number(status) }));
+  expect(await a.confirmSavedCashLink(a.saved)).toBe(false);
+  expect((await openTab()).latest()).toEqual(a.saved);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it.each(['business', 'manager', 'roster', 'branch', 'terminal', 'device', 'journal'])(
+  'rejects a changed %s while checking an exact duplicate',
+  async field => {
+    const a = await savedLinkAtReplacementTill();
+    const { useEmployeeSessionStore: staff } = await import('../../shared/stores/employeeSessionStore');
+    vi.mocked(fetch).mockImplementationOnce(async () => {
+      if (field === 'business') setTestBusinessToken(202, 5);
+      if (field === 'device') setTestBusinessToken(101, 6);
+      if (field === 'manager') a.signIn('another', '11');
+      if (field === 'roster') {
+        const employee = staff.getState().employee;
+        if (employee) staff.setState({ employee: { ...employee, posUserId: '90' } });
+      }
+      if (field === 'branch') a.till.getState().setTerminalContext(9, 8, '101');
+      if (field === 'terminal') a.till.getState().setTerminalContext(4, 9, '101');
+      if (field === 'journal') {
+        const changed = { ...a.saved, lastError: 'Different snapshot' };
+        localStorage.setItem('pos-cash-movement-queue:101:recovery:' + a.saved.id, JSON.stringify(changed));
+      }
+      return Response.json(a.acknowledgment);
+    });
+    expect(await a.confirmSavedCashLink(a.saved)).toBe(false);
+    setTestBusinessToken(101, 5);
+    expect(a.latest().legacyLink).toEqual(a.saved.legacyLink);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  }
+);
+
+it('never submits a confirmation for a different operator, branch, business, or device account', async () => {
+  const a = await savedLinkAtReplacementTill();
+  a.signIn('other', '11');
+  expect(await a.confirmSavedCashLink(a.saved)).toBe(false);
+  a.signIn('renewed');
+  a.till.getState().setTerminalContext(5, 9, '101');
+  expect(await a.confirmSavedCashLink(a.saved)).toBe(false);
+  a.till.getState().setTerminalContext(4, 8, '101');
+  setTestBusinessToken(202, 5);
+  expect(await a.confirmSavedCashLink(a.saved)).toBe(false);
+  setTestBusinessToken(101, 6);
+  expect(await a.confirmSavedCashLink(a.saved)).toBe(false);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it('does not trust proof copied to an ordinary row after its independent journal is lost', async () => {
+  const a = await savedLinkAtReplacementTill();
+  localStorage.removeItem('pos-cash-movement-queue:101:recovery:' + a.saved.id);
+  localStorage.setItem('pos-cash-movement-queue:101:queue:' + a.saved.id, JSON.stringify(a.saved));
+  const b = await openTab();
+  const { confirmSavedCashLink, reviewLegacyCash } = await import('./legacyCashLink');
+  expect(await b.link(b.latest())).toBe('stale');
+  expect(await reviewLegacyCash(b.latest())).toBeNull();
+  expect(await confirmSavedCashLink(b.latest())).toBe(false);
+  expect(b.latest()).toEqual(a.saved);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
