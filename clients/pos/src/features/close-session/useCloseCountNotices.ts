@@ -12,7 +12,7 @@ export function useCloseCountNotices() {
   const receipts = useSessionCloseQueueStore((state) => state.receipts);
   const dismiss = useSessionCloseQueueStore((state) => state.dismissCountNotice);
   const visible = useMemo(
-    () => receipts.filter((receipt) => receipt.kind === 'difference' && sameCloseOperator(receipt.scope)),
+    () => receipts.filter((receipt) => receipt.kind === 'difference' && receipt.scope.kind === 'pin' && sameCloseOperator(receipt.scope)),
     [identity, receipts]
   );
 
