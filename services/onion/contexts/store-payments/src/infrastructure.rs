@@ -33,7 +33,7 @@ impl PaymentMethodRepository for SqlxPaymentMethodRepository {
                     provider, COALESCE(CAST(config AS CHAR), '{}'), CAST(is_active AS SIGNED), \
                     CAST(created_at AS DATETIME) AS created_at \
              FROM store_payment_methods WHERE business_id = ? \
-             ORDER BY provider ASC LIMIT 200",
+             ORDER BY provider ASC, id ASC LIMIT 200",
         )
         .bind(business_id)
         .fetch_all(&self.pool)

@@ -79,7 +79,7 @@ jobs:
       - name: POS audit boundaries
         run: cargo test --locked -p onion-pos-audit --lib
       - name: Check who can read customer details
-        run: cargo test --locked -p onion-support-tickets -p onion-booking-appointments --lib only_business_admins
+        run: cargo test --locked -p onion-support-tickets -p onion-booking-appointments -p onion-store-orders --lib only_business_admins
       - name: POS statement reconciliation
         run: cargo test --locked -p onion-pos-store-credit --lib
       - name: Register entry validation and attribution
@@ -128,6 +128,7 @@ jobs:
           cargo test --locked -p onion-erp-variants --test list -- --ignored
           cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::movement_reads register::api::safe_tests register::api::legacy_tests
           cargo test --locked -p onion-booking-appointments -p onion-booking-dashboard --lib _tests -- --ignored --test-threads=1
+          cargo test --locked -p onion-store-orders -p onion-store-checkout -p onion-store-products --test lines -- --ignored
           cargo test --locked -p onion-api --bin onion-api -- --ignored pos_sessions::tests safe_locations::tests
           cargo test --locked -p onion-api --bin onion-api auth:: -- --include-ignored
       - name: POS settlement delivery and replay
