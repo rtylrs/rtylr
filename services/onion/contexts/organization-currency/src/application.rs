@@ -101,6 +101,18 @@ impl Refresher {
         }
     }
 
+    /// Stores the current rate of one currency, for a business that just accepted it.
+    pub async fn fill(
+        &self,
+        business_id: i64,
+        base: &str,
+        code: &str,
+    ) -> Result<(), CurrencyError> {
+        let rates = self.source.latest(base).await?;
+        self.store_rate(business_id, code, &rates).await?;
+        Ok(())
+    }
+
     async fn refresh_business(
         &self,
         business_id: i64,
