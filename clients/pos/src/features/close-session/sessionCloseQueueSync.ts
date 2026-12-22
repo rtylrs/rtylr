@@ -1,14 +1,27 @@
-import { BUSINESS_ID_HEADER, createOneKitClient } from '@voxire/api';
-import { SessionServiceClient } from '@voxire/voxie/pos/session/v1/client';
 import {
   canSendClose,
   sameQueuedClose,
   useSessionCloseQueueStore,
   type QueuedSessionClose,
 } from '../../shared/stores/sessionCloseQueueStore';
-import { UnsendableEntryError } from '../../shared/utils/errorClassify';
+import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
+import { isRetryableTransportError, UnsendableEntryError } from '../../shared/utils/errorClassify';
 import { receiptKind } from './closeCounts';
-import { closeSessionRequest, type SessionClosePayload } from './closeSessionWorkflow';
+import { submitBoundClose } from './boundClose';
+import {
+  canRetryClose,
+  closeIdentity,
+  sameCloseOperator,
+  subscribeCloseIdentity,
+} from './closeIdentity';
+import { hasTurn } from '../offline-queue/tabTurn';
+import { pendingMoneyAtClose } from '../offline-queue/sendQueues';
+import { withinLimit } from '../offline-queue/sendLimit';
+import {
+  closeSessionRequest,
+  readCurrentSession,
+  type SessionClosePayload,
+} from './closeSessionWorkflow';
 import { syncQueuedSessionCloses } from './syncSessionCloseQueue';
 import { runExclusiveDrain } from '../offline-queue/drainGuard';
 import { oldestFirst } from '../offline-queue/queueOrder';
@@ -25,36 +38,90 @@ type SyncClose = (
   entry?: QueuedSessionClose
 ) => Promise<void>;
 
-const sessionClient = createOneKitClient(SessionServiceClient, 'pos');
+// The drain receives the row before claiming it. A later attempt may finish
+// the same immutable submission, but a stale failure cannot release its claim.
+function claimed(entry: QueuedSessionClose): boolean {
+  return (
+    entry.businessId === getActiveDrainBusinessId() &&
+    useSessionCloseQueueStore
+      .getState()
+      .latest()
+      .some(
+        (row) =>
+          row.status === 'syncing' &&
+          row.retries === entry.retries + 1 &&
+          sameQueuedClose(row, entry)
+      )
+  );
+}
 
 export const syncCloseWithApi: SyncClose = async (payload, businessId, entry) => {
-  // Never resolve and close whatever session happens to be open when a queued
-  // close lacks its originating session id.
   if (
     payload.sessionId == null ||
-    !Number.isInteger(payload.sessionId) ||
-    payload.sessionId <= 0
+    !Number.isSafeInteger(payload.sessionId) ||
+    payload.sessionId < 1
   ) {
-    throw new UnsendableEntryError('Queued session close is missing its originating register session ID.');
+    throw new UnsendableEntryError(
+      'Queued session close is missing its originating register session ID.'
+    );
   }
   if (
-    !entry || !canSendClose(entry) || entry.businessId !== businessId ||
+    !entry ||
+    !canSendClose(entry) ||
+    entry.businessId !== businessId ||
     JSON.stringify(payload) !== JSON.stringify(entry.payload) ||
-    !useSessionCloseQueueStore.getState().latest().some((row) => sameQueuedClose(row, entry))
-  ) throw new UnsendableEntryError('Queued close does not match the original register session.');
-
+    !claimed(entry)
+  ) {
+    throw new UnsendableEntryError('Queued close does not match the original register session.');
+  }
   const sent = structuredClone(entry);
-  const request = closeSessionRequest(payload.sessionId, payload);
-  const response = await sessionClient.closeSession(request, {
-    headers: { [BUSINESS_ID_HEADER]: entry.scope.businessId },
-  });
-  const accepted = useSessionCloseQueueStore.getState().recordReceipt({
-    id: sent.id,
-    scope: sent.scope,
-    kind: receiptKind(request, response),
-    countedAt: sent.queuedAt,
-  }, sent);
-  if (!accepted) throw new UnsendableEntryError('Could not confirm the queued close on this till.');
+  const { scope } = sent;
+  const request = closeSessionRequest(scope.sessionId, sent.payload);
+  const store = useSessionCloseQueueStore.getState();
+  const active = useRegisterSessionStore.getState().activeSession;
+  const origin = closeIdentity();
+  const stop = subscribeCloseIdentity();
+  try {
+    const money = pendingMoneyAtClose(scope.sessionId);
+    // An unavailable current drawer can never authorize a first close.
+    // The original closed snapshot is independently authorized on the server.
+    const current = await withinLimit(readCurrentSession(), 20_000).catch(() => null);
+    if (
+      !hasTurn() ||
+      !claimed(sent) ||
+      !canSendClose(sent) ||
+      origin !== closeIdentity() ||
+      active !== useRegisterSessionStore.getState().activeSession ||
+      money !== pendingMoneyAtClose(scope.sessionId)
+    ) {
+      if (claimed(sent)) store.requeueStalled(sent.id);
+      throw new UnsendableEntryError('The original close attempt is no longer current.');
+    }
+    const verified =
+      current?.id === scope.sessionId &&
+      current.locationId === scope.locationId &&
+      canRetryClose(scope);
+    const response = await submitBoundClose(
+      request,
+      scope,
+      verified ? 'verified_current' : 'closed_only'
+    );
+    const accepted = store.recordReceipt(
+      {
+        id: sent.id,
+        scope,
+        kind: receiptKind(request, response),
+        countedAt: sent.queuedAt,
+      },
+      sent
+    );
+    if (!accepted) {
+      if (claimed(sent) && !sameCloseOperator(scope)) store.requeueStalled(sent.id);
+      throw new UnsendableEntryError('Could not confirm the queued close on this till.');
+    }
+  } finally {
+    stop();
+  }
 };
 
 /** A close goes after every sale and cash entry of its session that can still be sent. */
@@ -68,23 +135,47 @@ function needsCashier({ payload }: QueuedSessionClose): boolean {
 }
 
 function sendCloses(entries: QueuedSessionClose[], syncClose: SyncClose) {
-  const { retry, markSynced, markFailed, markWaiting, latest } = useSessionCloseQueueStore.getState();
+  const { retry, markSynced, markFailed, markWaiting, latest } =
+    useSessionCloseQueueStore.getState();
   const original = new Map(entries.map((entry) => [entry.id, structuredClone(entry)]));
   const current = (id: string) => {
     const sent = original.get(id);
-    return sent && latest().find((row) => sameQueuedClose(row, sent) && canSendClose(row));
+    return (
+      sent &&
+      latest().find(
+        (row) => row.retries === sent.retries && sameQueuedClose(row, sent) && canSendClose(row)
+      )
+    );
   };
+  const belongsToAttempt = (id: string) => {
+    const sent = original.get(id);
+    return sent && claimed(sent);
+  };
+  const wait = createRetryRule<QueuedSessionClose>({
+    canSendTwice: () => true,
+    markWaiting: (id, message, tries) => {
+      if (belongsToAttempt(id)) markWaiting(id, message, tries);
+    },
+    gate: createServerGate(),
+  });
   return syncQueuedSessionCloses({
     entries,
     syncClose,
     retry,
-    markSynced: (id) => { if (current(id)) markSynced(id); },
-    markFailed: (id, message) => { if (current(id)) markFailed(id, message); },
-    keepWaiting: createRetryRule({
-      canSendTwice: () => true,
-      markWaiting: (id, message, tries) => { if (current(id)) markWaiting(id, message, tries); },
-      gate: createServerGate(),
-    }),
+    markSynced: (id) => {
+      if (belongsToAttempt(id)) markSynced(id);
+    },
+    markFailed: (id, message) => {
+      if (belongsToAttempt(id)) markFailed(id, message);
+    },
+    keepWaiting: async (entry, error, message) => {
+      if (!claimed(entry)) return true;
+      if (!canSendClose(entry) && isRetryableTransportError(error)) {
+        useSessionCloseQueueStore.getState().requeueStalled(entry.id);
+        return true;
+      }
+      return wait(entry, error, message);
+    },
     readEntry: current,
   });
 }
@@ -97,15 +188,22 @@ export async function syncPendingSessionCloses(
     if (!activeBusinessId) {
       return Promise.resolve({ attempted: 0, synced: 0, failed: 0 });
     }
-    // Recover entries stranded in 'syncing' by a crash before filtering.
-    useSessionCloseQueueStore.getState().requeueStalled();
+    // Only the original operator may recover an interrupted claim.
+    const store = useSessionCloseQueueStore.getState();
+    for (const entry of store.latest()) {
+      if (entry.status === 'syncing' && canSendClose(entry)) store.requeueStalled(entry.id);
+    }
     const pending = useSessionCloseQueueStore
       .getState()
       .queue.filter(
         (entry) =>
-          entry.status === 'pending' && entryMatchesActiveBusiness(entry.businessId, activeBusinessId)
+          entry.status === 'pending' &&
+          entryMatchesActiveBusiness(entry.businessId, activeBusinessId)
       );
-    return sendCloses(oldestFirst(pending.filter((entry) => !isHeld(entry) && !needsCashier(entry))), syncClose);
+    return sendCloses(
+      oldestFirst(pending.filter((entry) => !isHeld(entry) && !needsCashier(entry))),
+      syncClose
+    );
   });
 }
 
@@ -116,7 +214,10 @@ export async function retrySessionClose(
 ): Promise<boolean> {
   const activeBusinessId = getActiveDrainBusinessId();
   if (!activeBusinessId) return false;
-  const entry = useSessionCloseQueueStore.getState().latest().find((item) => item.id === id);
+  const entry = useSessionCloseQueueStore
+    .getState()
+    .latest()
+    .find((item) => item.id === id);
   if (!entry || !entryMatchesActiveBusiness(entry.businessId, activeBusinessId)) return false;
 
   const result = await sendCloses([entry], syncClose);

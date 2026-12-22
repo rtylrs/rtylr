@@ -82,9 +82,10 @@ export function sameQueuedClose(a: QueuedSessionClose, b: QueuedSessionClose): b
 
 export function canSendClose(entry: QueuedSessionClose): entry is QueuedSessionClose & { scope: CloseScope } {
   const { scope } = entry;
-  return !!scope && scope.sessionId === entry.sessionId && entry.sessionId === entry.payload.sessionId &&
+  return !entry.legacy && !!scope && Number.isSafeInteger(scope.sessionId) && scope.sessionId > 0 &&
+    scope.sessionId === entry.sessionId && entry.sessionId === entry.payload.sessionId &&
     scope.businessId === entry.businessId && scope.userId === entry.userId &&
-    scope.locationId === entry.locationId && canRetryClose(scope);
+    scope.locationId === entry.locationId && sameCloseOperator(scope);
 }
 
 interface SessionCloseQueueActions {
@@ -251,7 +252,8 @@ export const useSessionCloseQueueStore = create<
         if (!sameCloseOperator(scope)) return false;
         tabs.readLatest();
         const outstanding = get().queue.find((item) => item.id === id);
-        if (entry && (!outstanding || !sameQueuedClose(outstanding, entry) || !canSendClose(entry))) return false;
+        if (entry && (!outstanding || !sameQueuedClose(outstanding, entry) || !canSendClose(entry) ||
+            receipt.countedAt !== entry.queuedAt || JSON.stringify(scope) !== JSON.stringify(entry.scope))) return false;
         if (!entry && outstanding) return false;
         if (get().receipts.some((notice) => notice.id === id)) return true;
 
