@@ -500,7 +500,7 @@ impl OvertimeRepository for SqlxOvertimeRepository {
         offset: i32,
     ) -> Result<Vec<i64>, OvertimeError> {
         let rows = sqlx::query(
-            "SELECT DISTINCT CAST(business_id AS SIGNED) FROM hr_overtime_config \
+            "SELECT DISTINCT business_id FROM hr_overtime_config \
              WHERE auto_detect_enabled = TRUE \
              ORDER BY business_id ASC LIMIT ? OFFSET ?",
         )
