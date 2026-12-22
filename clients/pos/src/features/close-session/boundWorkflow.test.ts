@@ -1,3 +1,4 @@
+import { useCashMovementQueueStore as cash } from '../../shared/stores/cashMovementQueueStore';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { useSessionCloseQueueStore as store } from '../../shared/stores/sessionCloseQueueStore';
@@ -25,6 +26,7 @@ beforeEach(() => {
   clearTestBusinessToken();
   signInForClose(42);
   store.setState({ queue: [], receipts: [] });
+  cash.setState({ queue: [] });
   vi.stubGlobal('fetch', fetch.mockReset());
 });
 
@@ -231,3 +233,69 @@ it.each(['transport', 'denial', 'ack'])(
     expect(store.getState().receipts).toEqual([]);
   }
 );
+
+function stageCash(sessionId = 42, businessId = '101', payloadId = sessionId) {
+  const claim = cash.getState().enqueue({
+    action: 'paid_out', businessId, sessionId, reserve: true,
+    payload: {
+      session_id: payloadId, branch_id: 4, employee_id: 8, amount: 4, client_entry_id: 'not-yet-settled',
+    },
+  });
+  cash.getState().requeueStalled();
+  return claim;
+}
+
+it.each(['direct', 'automatic', 'manual'])('cannot close past a staged cash hold (%s)', async mode => {
+  stageCash();
+  await cash.persist.rehydrate();
+  fetch.mockResolvedValueOnce(current()).mockResolvedValueOnce(ack(false));
+  if (mode === 'direct') {
+    await expect(submit()).rejects.toThrow();
+    expect(store.getState().latest()).toEqual([]);
+  } else {
+    const entry = enqueue();
+    if (mode === 'manual') expect(await retrySessionClose(entry.id)).toBe(false);
+    else expect((await syncPendingSessionCloses()).synced).toBe(0);
+    expect(store.getState().latest()).toMatchObject([{ id: entry.id, payload }]);
+  }
+  expect(fetch.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
+  expect(cash.getState().latest()).toMatchObject([{ status: 'failed', retries: 1 }]);
+});
+
+it.each(['direct', 'manual'])('rechecks the exact staged cash payload after the last lookup (%s)', async mode => {
+  const entry = stageCash(43, '101', 42);
+  const key = 'pos-cash-movement-queue:101:queue:' + entry.id;
+  const row = localStorage.getItem(key);
+  if (!row) throw new Error('Missing staged row');
+  const legacy = { ...JSON.parse(row), staged: undefined };
+  localStorage.setItem(key, JSON.stringify(legacy));
+  cash.getState().latest();
+  fetch.mockImplementationOnce(async () => {
+    localStorage.setItem(key, row);
+    return current();
+  }).mockResolvedValueOnce(ack(false));
+  if (mode === 'direct') await expect(submit()).rejects.toThrow();
+  else expect(await retrySessionClose(enqueue().id)).toBe(false);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it('allows an exact closed snapshot replay even with a staged cash hold', async () => {
+  stageCash();
+  const entry = enqueue();
+  fetch.mockResolvedValueOnce(current('43')).mockResolvedValueOnce(ack());
+  expect(await retrySessionClose(entry.id)).toBe(true);
+  expectBound('closed_only');
+  expect(cash.getState().latest()).toHaveLength(1);
+});
+
+it('keeps unrelated staged entries and preserves ordinary cash handling', async () => {
+  stageCash(43);
+  stageCash(42, '202');
+  cash.getState().enqueue({
+    action: 'paid_out', payload: { branch_id: 4, session_id: 42, employee_id: 8, amount: 4 },
+  });
+  fetch.mockResolvedValueOnce(current()).mockResolvedValueOnce(ack(false));
+  await expect(submit()).resolves.toEqual({ status: 'online' });
+  expectBound('verified_current');
+  expect(cash.getState().latest()).toHaveLength(3);
+});
