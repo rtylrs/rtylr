@@ -12,7 +12,7 @@ import { submitBoundClose } from "./boundClose";
 import { receiptKind } from "./closeCounts";
 import { sameQueuedClose, useSessionCloseQueueStore } from "../../shared/stores/sessionCloseQueueStore";
 import { pendingMoneyAtClose, submitInCloseTurn } from "../offline-queue/sendQueues";
-import { hasTurn } from "../offline-queue/tabTurn";
+import { ownsSendTurn } from "../offline-queue/tabTurn";
 import { withinLimit } from "../offline-queue/sendLimit";
 import { TranslatableError } from "../../shared/utils/translatableError";
 import type { CloseScope } from "./closeIdentity";
@@ -318,7 +318,7 @@ export async function closeSessionWithFallback({
   const stop = subscribeCloseIdentity();
   try {
     return await submitInCloseTurn(async (): Promise<CloseSessionResult> => {
-      if (!hasTurn() || origin !== closeIdentity()) throw new CloseIdentityError();
+      if (!ownsSendTurn() || origin !== closeIdentity()) throw new CloseIdentityError();
       const verified = await withinLimit(resolveSessionId(origin, operator?.locationId ?? null))
         .catch((error: unknown) => {
           if (isCloseAccessError(error)) throw new CloseIdentityError(error);
@@ -335,10 +335,10 @@ export async function closeSessionWithFallback({
       if (verified === null) throw new NoOpenRegisterSessionError();
       if (verified !== sessionId) throw new CloseIdentityError();
       if (verifyCount) {
-        const valid = hasTurn() && await withinLimit(verifyCount()).catch(() => false);
+        const valid = ownsSendTurn() && await withinLimit(verifyCount()).catch(() => false);
         if (!valid || !current() || isFormMounted?.() === false) throw new CloseIdentityError();
       }
-      if (!hasTurn() || pendingMoneyAtClose(sessionId) !== money) {
+      if (!ownsSendTurn() || pendingMoneyAtClose(sessionId) !== money) {
         throw new TranslatableError('Pending entries changed', 'closeSession.figuresChanged');
       }
       if (hasUnresolvedClose(sessionId)) {
@@ -350,7 +350,7 @@ export async function closeSessionWithFallback({
         store.latest().some((row) => sameQueuedClose(row, entry) && row.retries === entry.retries &&
           (!syncing || row.status === 'syncing'));
       const submit = async () => {
-        if (!hasTurn() || !current() || !sameAttempt(true) || isFormMounted?.() === false ||
+        if (!ownsSendTurn() || !current() || !sameAttempt(true) || isFormMounted?.() === false ||
             retireDraft?.() === false) {
           if (sameAttempt(true)) store.markSynced(entry.id);
           throw new CloseIdentityError();

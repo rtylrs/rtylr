@@ -1,7 +1,7 @@
 import { getTenantKey } from '@voxire/api';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { submitInCloseTurn } from '../offline-queue/sendQueues';
-import { hasTurn } from '../offline-queue/tabTurn';
+import { ownsSendTurn } from '../offline-queue/tabTurn';
 import { canUseOffline } from '../open-session/drawerAccess';
 import { closeIdentity, subscribeCloseIdentity, trustedSessionId, type CloseScope } from './closeIdentity';
 import {
@@ -95,7 +95,7 @@ export async function saveCloseDraft(
   try {
     return await submitInCloseTurn(async () => {
       if (
-        !hasTurn() ||
+        !ownsSendTurn() ||
         origin !== closeIdentity() ||
         !available(scope) ||
         (storedDraft(scope)?.revision ?? null) !== previous ||
@@ -167,7 +167,7 @@ export async function reviewCloseDraft(scope: CloseScope, draft: CloseDraft) {
         },
         retireDraft: () => {
           try {
-            if (!hasTurn() || !current()) return false;
+            if (!ownsSendTurn() || !current()) return false;
             window.localStorage.removeItem(key(scope));
             return true;
           } catch {
