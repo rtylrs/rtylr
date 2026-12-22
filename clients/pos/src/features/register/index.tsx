@@ -1,3 +1,4 @@
+import { useCloseIdentity } from '../close-session/useCloseIdentity';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Banknote, HandCoins, ReceiptText, Vault } from 'lucide-react';
@@ -68,7 +69,9 @@ const MOVEMENT_LABEL: Record<CashMovement['type'], string> = {
   swap_in: 'register.movements.swapIn',
 };
 
-const RegisterScreen: React.FC = () => {
+const RegisterScreen: React.FC = () => <RegisterForDrawer key={useCloseIdentity()} />;
+
+const RegisterForDrawer: React.FC = () => {
   const { t, i18n } = useTranslation();
   const movements = useCashDrawerStore((s) => s.movements);
   const cashReadable = useCashDrawerStore((s) => s.cashReadable);

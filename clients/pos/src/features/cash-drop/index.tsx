@@ -1,4 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { closeIdentity } from '../close-session/closeIdentity';
+import { useCloseIdentity } from '../close-session/useCloseIdentity';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import ScreenLayout from '../../layouts/ScreenLayout';
@@ -28,9 +30,11 @@ type CashScreenAction = Exclude<CashDrawerAction, 'expense'>;
 type ScreenAction = CashScreenAction | 'swap';
 type MovementType = ScreenAction | 'sale' | 'change' | 'refund' | 'swap_out' | 'swap_in';
 
-const ACTIONS: readonly CashScreenAction[] = ['float', 'drop', 'paid_out', 'paid_in'];
+const ACTIONS: readonly CashScreenAction[] = ['drop', 'paid_out', 'paid_in'];
 
-const CashDropScreen: React.FC = () => {
+const CashDropScreen: React.FC = () => <CashDropForm key={useCloseIdentity()} />;
+
+const CashDropForm: React.FC = () => {
   const { t, i18n } = useTranslation();
   const movements = useCashDrawerStore((s) => s.movements);
   const cashReadable = useCashDrawerStore((s) => s.cashReadable);
@@ -46,7 +50,8 @@ const CashDropScreen: React.FC = () => {
   const terminalId = useTerminalContextStore((s) => s.terminalId);
   const employee = useEmployeeSessionStore((s) => s.employee);
   const activeSessionId = useRegisterSessionStore((s) => s.activeSession?.id ?? null);
-  const drawerSessionId = useCashDrawerStore((s) => s.sessionId);
+  const origin = useCloseIdentity();
+  const sending = useRef(false);
   const [action, setAction] = useState<ScreenAction>('drop');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
@@ -131,8 +136,9 @@ const CashDropScreen: React.FC = () => {
   };
 
   const submit = async () => {
-    if (submitting || action === 'swap') return;
+    if (sending.current || submitting || action === 'swap') return;
     const recorded: CashDrawerAction = action;
+    sending.current = true;
     setSubmitting(true);
     try {
       const result = await processCashDrawerAction({
@@ -145,13 +151,15 @@ const CashDropScreen: React.FC = () => {
           terminalId,
           employeeId: Number(employee?.id) || null,
           operatorToken: employee?.operatorToken ?? null,
-          activeSessionId: activeSessionId ?? drawerSessionId,
+          activeSessionId,
+          origin,
           resolveSessionId: resolveOpenSessionId,
         },
         syncMovement: syncCashMovementWithApi,
         enqueueMovement,
         currency: entryCurrency,
       });
+      if (origin !== closeIdentity()) return;
       const message = successMessage(recorded, result.amount);
       if (result.queued) {
         toast.warning(t('cashDrop.queued', { message }));
@@ -161,8 +169,9 @@ const CashDropScreen: React.FC = () => {
       setAmount('');
       setReason('');
     } catch (error) {
-      toast.error(errorMessage(error));
+      if (origin === closeIdentity()) toast.error(errorMessage(error));
     } finally {
+      sending.current = false;
       setSubmitting(false);
     }
   };
