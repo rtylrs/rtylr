@@ -1,4 +1,4 @@
-use crate::domain::{encode, Filter};
+use crate::domain::{encode, history_event, Filter};
 use sqlx::{MySqlPool, QueryBuilder, Row};
 use voxie_contracts::contracts::pos::audit::v1::types::{AuditLog, ListAuditResponse};
 
@@ -83,7 +83,7 @@ impl Logs {
                 row.try_get::<Option<String>, _>(k)
                     .map(|s| s.filter(|v| !v.is_empty()))
             };
-            logs.push(AuditLog {
+            logs.push(history_event(AuditLog {
                 id,
                 business_id: b,
                 branch_id: row.try_get("branch_id")?,
@@ -104,7 +104,7 @@ impl Logs {
                 corrects_id: row.try_get("corrects_id")?,
                 ip_address: row.try_get("ip_address")?,
                 created_at: at.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
-            });
+            }));
         }
         Ok(ListAuditResponse {
             logs,
