@@ -12,6 +12,7 @@ export interface ActiveRegisterSession {
 
 interface RegisterSessionState {
   status: RegisterSessionStatus;
+  submittingOrigin?: string;
   activeSession: ActiveRegisterSession | null;
   setStatus: (status: RegisterSessionStatus) => void;
   setActiveSession: (session: ActiveRegisterSession | null) => void;
