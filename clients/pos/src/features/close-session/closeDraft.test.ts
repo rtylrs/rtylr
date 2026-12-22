@@ -1,3 +1,4 @@
+import { cacheCountCurrencies, offlineCurrencies } from './draftCurrencies';
 import { processCashDrawerAction } from '../cash-drop/cashDrawerWorkflow';
 import { submitInCloseTurn } from '../offline-queue/sendQueues';
 import { syncPendingCashMovements } from '../cash-drop/cashMovementQueueSync';
@@ -484,4 +485,26 @@ it.each(['revision', 'PIN', 'session'])('retains the server order without chargi
   expect(create).toHaveBeenCalledOnce();
   expect(charge).toHaveBeenCalledOnce();
   expect(orders.latest()).toEqual([]);
+});
+
+it('never writes a draft to another business if the tenant changes just before persistence', async () => {
+  const original = open();
+  const id = crypto.randomUUID();
+  vi.spyOn(crypto, 'randomUUID').mockImplementationOnce(() => {
+    open(42, '8', 1, 202);
+    return id;
+  });
+  await expect(saveCloseDraft(original, lines, null)).rejects.toThrow();
+  expect(readCloseDraft(open(42, '8', 1, 202))).toBeNull();
+  expect(readCloseDraft(open())).toBeNull();
+});
+
+it('keeps currency metadata pinned to the verified business after a switch', () => {
+  const original = open();
+  const successor = open(42, '8', 1, 202);
+  const current = [{ currency: 'USD', minorUnits: 2 }];
+  cacheCountCurrencies(successor, current);
+  expect(offlineCurrencies(original)).toBeNull();
+  cacheCountCurrencies(original, lines);
+  expect(offlineCurrencies(successor)).toEqual(current);
 });
