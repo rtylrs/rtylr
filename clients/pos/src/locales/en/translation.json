@@ -169,6 +169,7 @@
       "completed": "completed"
     },
     "giftCard": {
+      "drawerUnavailable": "Gift card payment is unavailable for this drawer. If you already tried it, check History before taking another payment.",
       "checking": "Checking…",
       "verify": "Verify",
       "codeLabel": "Gift card code",
