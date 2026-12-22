@@ -187,12 +187,14 @@ pub async fn leads(pool: &MySqlPool, b: i64, f: Filter) -> Result<ListLeadsRespo
             " DESC,id DESC LIMIT "
         })
         .push_bind(r.limit + 1);
-    let mut rows = q.build().fetch_all(pool).await?;
     let mut count = Query::new("SELECT COUNT(*) FROM crm_leads WHERE business_id=");
     count.push_bind(b);
     set(&mut count, "status", &f.statuses);
     filter(&mut count, &f);
-    let total = count.build_query_scalar::<i64>().fetch_one(pool).await?;
+    let (mut rows, total) = tokio::try_join!(
+        q.build().fetch_all(pool),
+        count.build_query_scalar::<i64>().fetch_one(pool)
+    )?;
     let more = rows.len() > r.limit as usize;
     rows.truncate(r.limit as usize);
     let leads = rows
@@ -248,12 +250,23 @@ pub async fn stats(
         .push(",1,NULL)) FROM crm_leads WHERE business_id=")
         .push_bind(b);
     filter(&mut q, &f);
-    let rows = q
-        .push(" GROUP BY status")
-        .build_query_as::<(String, i64, i64, i64, i64)>()
-        .fetch_all(pool)
-        .await?;
-    let mut out = GetLeadStatsResponse::default();
+    let mut calls=Query::new("SELECT COUNT(*),COUNT(IF(outcome IN ('connected','callback','meeting_booked','not_interested'),1,NULL)) FROM crm_touchpoints WHERE business_id=");
+    calls
+        .push_bind(b)
+        .push(" AND type='call' AND occurred_at>=")
+        .push_bind(start);
+    reps(&mut calls, &f, true);
+    let (rows, (calls_today, connected_today)) = tokio::try_join!(
+        q.push(" GROUP BY status")
+            .build_query_as::<(String, i64, i64, i64, i64)>()
+            .fetch_all(pool),
+        calls.build_query_as::<(i64, i64)>().fetch_one(pool)
+    )?;
+    let mut out = GetLeadStatsResponse {
+        calls_today,
+        connected_today,
+        ..Default::default()
+    };
     for status in STATUSES {
         let mut count = 0;
         if let Some((_, n, overdue, today, converted)) = rows.iter().find(|row| row.0 == status) {
@@ -269,13 +282,5 @@ pub async fn stats(
             count,
         });
     }
-    let mut calls=Query::new("SELECT COUNT(*),COUNT(IF(outcome IN ('connected','callback','meeting_booked','not_interested'),1,NULL)) FROM crm_touchpoints WHERE business_id=");
-    calls
-        .push_bind(b)
-        .push(" AND type='call' AND occurred_at>=")
-        .push_bind(start);
-    reps(&mut calls, &f, true);
-    (out.calls_today, out.connected_today) =
-        calls.build_query_as::<(i64, i64)>().fetch_one(pool).await?;
     Ok(out)
 }

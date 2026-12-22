@@ -1,5 +1,5 @@
 use onion_platform::tenant::TenantResolver;
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -10,15 +10,16 @@ use onion_platform::authorization::APP_HR;
 use crate::domain::{
     apply_leave_type_patch, format_leave_days, leave_day_allocations, parse_leave_date,
     remaining_balance, total_allocated_days, validate_date_range, validate_leave_type,
-    ApprovalChainInfo, EmployeeRef, LeaveBalanceError, LeaveBalanceRecord, LeaveCalendarParams,
-    LeaveDayAllocation, LeaveError, LeaveRequestRecord, LeaveTypePatch, LeaveTypeRecord,
-    ListLeaveRequestsParams, ListLeaveTypesParams, ACCRUAL_RULE_ANNUAL, ACCRUAL_RULE_MONTHLY,
-    ACCRUAL_RULE_NONE, DASH_PERMISSION_APPROVE_TIME_OFF, LEAVE_NOTICE_APPROVED,
-    LEAVE_NOTICE_REJECTED, LEAVE_NOTICE_REQUESTED, LEAVE_STATUS_APPROVED, LEAVE_STATUS_CANCELED,
-    LEAVE_STATUS_PENDING, PERMISSION_APPROVE_TIME_OFF,
+    ApprovalChainInfo, ApprovalLevelInfo, EmployeeRef, LeaveBalanceError, LeaveBalanceRecord,
+    LeaveCalendarParams, LeaveDayAllocation, LeaveError, LeaveRequestRecord, LeaveTypePatch,
+    LeaveTypeRecord, ListLeaveRequestsParams, ListLeaveTypesParams,
+    DASH_PERMISSION_APPROVE_TIME_OFF, LEAVE_NOTICE_APPROVED, LEAVE_NOTICE_REJECTED,
+    LEAVE_NOTICE_REQUESTED, LEAVE_STATUS_APPROVED, LEAVE_STATUS_CANCELED, LEAVE_STATUS_PENDING,
+    PERMISSION_APPROVE_TIME_OFF,
 };
 
-const MAX_LEAVE_APPROVER_SCAN: usize = 500;
+const MAX_LEAVE_APPROVER_SCAN: i64 = 500;
+pub const MAX_LISTED_LEAVE_BALANCES: usize = 500;
 
 #[async_trait]
 pub trait LeaveRepository: Send + Sync {
@@ -190,25 +191,21 @@ pub trait LeaveRepository: Send + Sync {
         year: i32,
     ) -> Result<(), LeaveError>;
 
+    /// Zero for `employee_id` or `leave_type_id` means all of them.
     async fn seed_missing_leave_balances(
         &self,
         business_id: i64,
         employee_id: i64,
-        year: i32,
-    ) -> Result<i64, LeaveError>;
-    async fn list_balances_for_accrual(
-        &self,
-        owner_id: i64,
-        year: i32,
-        current_month: i32,
-    ) -> Result<Vec<LeaveBalanceRecord>, LeaveError>;
-    async fn add_to_entitled_days(
-        &self,
-        owner_id: i64,
-        employee_id: i64,
         leave_type_id: i64,
         year: i32,
-        days: f64,
+    ) -> Result<i64, LeaveError>;
+    /// Adds the days this leave type owes up to `month`. Zero for `employee_id` means everyone.
+    async fn grant_accrued_days(
+        &self,
+        business_id: i64,
+        employee_id: i64,
+        leave_type: &LeaveTypeRecord,
+        year: i32,
         month: i32,
     ) -> Result<(), LeaveError>;
     async fn apply_year_end_carryover(
@@ -240,7 +237,22 @@ pub trait LeaveRepository: Send + Sync {
         employee_id: i64,
         role_id: i64,
     ) -> Result<bool, LeaveError>;
-    async fn active_employees(&self, owner_id: i64) -> Result<Vec<EmployeeRef>, LeaveError>;
+    async fn roles_with_permission(
+        &self,
+        owner_id: i64,
+        permission_key: &str,
+    ) -> Result<Vec<i64>, LeaveError>;
+    async fn employees_with_roles(
+        &self,
+        owner_id: i64,
+        employee_ids: &[i64],
+        role_ids: &[i64],
+    ) -> Result<HashSet<i64>, LeaveError>;
+    async fn active_employees(
+        &self,
+        owner_id: i64,
+        limit: i64,
+    ) -> Result<Vec<EmployeeRef>, LeaveError>;
     async fn employee_user_id(&self, owner_id: i64, employee_id: i64) -> Result<i64, LeaveError>;
 }
 
@@ -333,7 +345,9 @@ impl LeaveService {
             .repository
             .create_leave_type(business_id, &leave_type)
             .await?;
-        let _ = self.ensure_leave_balances(business_id, 0).await;
+        let _ = self
+            .refresh_leave_entitlements(business_id, created.id)
+            .await;
         Ok(created)
     }
 
@@ -401,7 +415,9 @@ impl LeaveService {
             || patch.accrual_amount.is_some()
             || patch.is_active.is_some()
         {
-            let _ = self.refresh_leave_entitlements(business_id).await;
+            let _ = self
+                .refresh_leave_entitlements(business_id, leave_type_id)
+                .await;
         }
         self.repository
             .get_leave_type(business_id, leave_type_id)
@@ -720,6 +736,10 @@ impl LeaveService {
             .repository
             .list_leave_balances(business_id, scoped_employee_id, year)
             .await?;
+        if items.len() < MAX_LISTED_LEAVE_BALANCES {
+            let total = items.len() as i64;
+            return Ok((items, total));
+        }
         let total = self
             .repository
             .count_leave_balances(business_id, scoped_employee_id, year)
@@ -767,7 +787,7 @@ impl LeaveService {
         let mut errors = Vec::new();
         for owner_id in owner_ids {
             if let Err(error) =
-                Self::accrue_for_owner(repository, owner_id, current_year, current_month).await
+                Self::accrue(repository, owner_id, 0, 0, current_year, current_month).await
             {
                 errors.push(format!(
                     "leave accrual failed for owner {owner_id}: {error}"
@@ -935,22 +955,14 @@ impl LeaveService {
         owner_id: i64,
         employee_id: i64,
         current_level: i32,
-        levels: &[crate::domain::ApprovalLevelInfo],
+        levels: &[ApprovalLevelInfo],
     ) -> Result<bool, LeaveError> {
         if levels.is_empty() {
             return Ok(true);
         }
-        let target_level = current_level.wrapping_add(1);
-        let mut level_index = levels
-            .iter()
-            .position(|level| level.level_order == target_level);
-        if level_index.is_none() && current_level >= 0 && (current_level as usize) < levels.len() {
-            level_index = Some(current_level as usize);
-        }
-        let Some(index) = level_index else {
+        let Some(level) = approval_level(current_level, levels) else {
             return Ok(false);
         };
-        let level = &levels[index];
         if level.approver_employee_id > 0 && level.approver_employee_id == employee_id {
             return Ok(true);
         }
@@ -1030,129 +1042,74 @@ impl LeaveService {
         let year = now.year();
         let seeded = self
             .repository
-            .seed_missing_leave_balances(business_id, employee_id, year)
+            .seed_missing_leave_balances(business_id, employee_id, 0, year)
             .await?;
         if seeded == 0 {
             return Ok(());
         }
-        Self::accrue_for_owner(
+        Self::accrue(
             self.repository.as_ref(),
             business_id,
+            employee_id,
+            0,
             year,
             now.month() as i32,
         )
         .await
     }
 
-    async fn refresh_leave_entitlements(&self, business_id: i64) -> Result<(), LeaveError> {
+    /// Gives everyone a balance of one leave type, with the days it has granted so far.
+    async fn refresh_leave_entitlements(
+        &self,
+        business_id: i64,
+        leave_type_id: i64,
+    ) -> Result<(), LeaveError> {
         let now = Utc::now();
         let year = now.year();
-        let _ = self
-            .repository
-            .seed_missing_leave_balances(business_id, 0, year)
+        self.repository
+            .seed_missing_leave_balances(business_id, 0, leave_type_id, year)
             .await?;
-        Self::accrue_for_owner(
+        Self::accrue(
             self.repository.as_ref(),
             business_id,
+            0,
+            leave_type_id,
             year,
             now.month() as i32,
         )
         .await
     }
 
-    async fn accrue_for_owner(
+    /// Zero for `employee_id` or `leave_type_id` means all of them.
+    pub(crate) async fn accrue(
         repository: &dyn LeaveRepository,
-        owner_id: i64,
+        business_id: i64,
+        employee_id: i64,
+        leave_type_id: i64,
         year: i32,
         month: i32,
     ) -> Result<(), LeaveError> {
         if month == 1 {
             repository
-                .apply_year_end_carryover(owner_id, year - 1, year)
+                .apply_year_end_carryover(business_id, year - 1, year)
                 .await?;
         }
         let leave_types = repository
-            .list_all_active_leave_types_for_owner(owner_id)
+            .list_all_active_leave_types_for_owner(business_id)
             .await?;
-        let balances = repository
-            .list_balances_for_accrual(owner_id, year, month)
-            .await?;
-        let mut balances_by_type: HashMap<i64, Vec<LeaveBalanceRecord>> = HashMap::new();
-        for balance in balances {
-            balances_by_type
-                .entry(balance.leave_type_id)
-                .or_default()
-                .push(balance);
-        }
         let mut errors = Vec::new();
-        for leave_type in leave_types {
-            if leave_type.accrual_rule.is_empty()
-                || leave_type.accrual_rule == ACCRUAL_RULE_NONE
-                || leave_type.accrual_amount <= 0.0
+        for leave_type in leave_types
+            .iter()
+            .filter(|leave_type| leave_type_id == 0 || leave_type.id == leave_type_id)
+        {
+            if let Err(error) = repository
+                .grant_accrued_days(business_id, employee_id, leave_type, year, month)
+                .await
             {
-                continue;
-            }
-            match leave_type.accrual_rule.as_str() {
-                ACCRUAL_RULE_MONTHLY => {
-                    let Some(type_balances) = balances_by_type.get(&leave_type.id) else {
-                        continue;
-                    };
-                    for balance in type_balances {
-                        let last_month = if balance.last_accrual_month < 0 {
-                            0
-                        } else {
-                            balance.last_accrual_month
-                        };
-                        let months_owed = month - last_month;
-                        if months_owed <= 0 {
-                            continue;
-                        }
-                        let amount = months_owed as f64 * leave_type.accrual_amount;
-                        if let Err(error) = repository
-                            .add_to_entitled_days(
-                                owner_id,
-                                balance.employee_id,
-                                leave_type.id,
-                                year,
-                                amount,
-                                month,
-                            )
-                            .await
-                        {
-                            errors.push(format!(
-                                "add entitled days for owner {owner_id}, employee {}, leave type {}: {error}",
-                                balance.employee_id, leave_type.id
-                            ));
-                        }
-                    }
-                }
-                ACCRUAL_RULE_ANNUAL => {
-                    let Some(type_balances) = balances_by_type.get(&leave_type.id) else {
-                        continue;
-                    };
-                    for balance in type_balances {
-                        if balance.last_accrual_month > 0 {
-                            continue;
-                        }
-                        if let Err(error) = repository
-                            .add_to_entitled_days(
-                                owner_id,
-                                balance.employee_id,
-                                leave_type.id,
-                                year,
-                                leave_type.accrual_amount,
-                                12,
-                            )
-                            .await
-                        {
-                            errors.push(format!(
-                                "add annual entitled days for owner {owner_id}, employee {}, leave type {}: {error}",
-                                balance.employee_id, leave_type.id
-                            ));
-                        }
-                    }
-                }
-                _ => {}
+                errors.push(format!(
+                    "grant leave days for business {business_id}, leave type {}: {error}",
+                    leave_type.id
+                ));
             }
         }
         if errors.is_empty() {
@@ -1175,47 +1132,57 @@ impl LeaveService {
                 _ => return Vec::new(),
             }
         }
-        let mut employees = match self.repository.active_employees(owner_id).await {
-            Ok(employees) => employees,
-            Err(_) => return Vec::new(),
+        let level = if levels.is_empty() {
+            None
+        } else {
+            match approval_level(request.current_approval_level, &levels) {
+                Some(level) => Some(level),
+                None => return Vec::new(),
+            }
         };
-        if employees.len() > MAX_LEAVE_APPROVER_SCAN {
-            employees.truncate(MAX_LEAVE_APPROVER_SCAN);
-        }
-        let mut approvers = Vec::new();
-        for employee in employees {
-            if employee.id == request.employee_id || employee.user_id <= 0 {
-                continue;
-            }
-            let allowed = match self
+        let Ok(employees) = self
+            .repository
+            .active_employees(owner_id, MAX_LEAVE_APPROVER_SCAN)
+            .await
+        else {
+            return Vec::new();
+        };
+        let employee_ids: Vec<i64> = employees.iter().map(|employee| employee.id).collect();
+        let Ok(permitted_roles) = self
+            .repository
+            .roles_with_permission(owner_id, PERMISSION_APPROVE_TIME_OFF)
+            .await
+        else {
+            return Vec::new();
+        };
+        let Ok(permitted) = self
+            .repository
+            .employees_with_roles(owner_id, &employee_ids, &permitted_roles)
+            .await
+        else {
+            return Vec::new();
+        };
+        let mut level_role_holders = HashSet::new();
+        if let Some(level) = level.filter(|level| level.approver_role_id > 0) {
+            level_role_holders = self
                 .repository
-                .has_permission(owner_id, employee.id, PERMISSION_APPROVE_TIME_OFF)
+                .employees_with_roles(owner_id, &employee_ids, &[level.approver_role_id])
                 .await
-            {
-                Ok(allowed) => allowed,
-                Err(_) => continue,
-            };
-            if !allowed {
-                continue;
-            }
-            let matched = match self
-                .approver_matches_chain(
-                    owner_id,
-                    employee.id,
-                    request.current_approval_level,
-                    &levels,
-                )
-                .await
-            {
-                Ok(matched) => matched,
-                Err(_) => continue,
-            };
-            if !matched {
-                continue;
-            }
-            approvers.push(employee.user_id);
+                .unwrap_or_default();
         }
-        approvers
+        employees
+            .into_iter()
+            .filter(|employee| {
+                employee.id != request.employee_id
+                    && employee.user_id > 0
+                    && permitted.contains(&employee.id)
+                    && level.is_none_or(|level| {
+                        level.approver_employee_id == employee.id
+                            || level_role_holders.contains(&employee.id)
+                    })
+            })
+            .map(|employee| employee.user_id)
+            .collect()
     }
 
     async fn employee_user(&self, owner_id: i64, employee_id: i64) -> i64 {
@@ -1313,6 +1280,14 @@ impl LeaveService {
             let _ = notifier.notify(notice).await;
         }
     }
+}
+
+fn approval_level(current_level: i32, levels: &[ApprovalLevelInfo]) -> Option<&ApprovalLevelInfo> {
+    let target_level = current_level.wrapping_add(1);
+    levels
+        .iter()
+        .find(|level| level.level_order == target_level)
+        .or_else(|| levels.get(usize::try_from(current_level).ok()?))
 }
 
 pub fn has_dash_leave_approve_permission(auth_user: &AuthUser) -> bool {

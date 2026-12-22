@@ -1,5 +1,5 @@
 mod lines;
-pub(super) use lines::readable;
+pub(super) use lines::{readable, visible_tasks};
 mod team;
 use super::Store;
 use crate::{

@@ -1,10 +1,12 @@
 use async_trait::async_trait;
 use chrono::NaiveDateTime;
 use sqlx::mysql::MySqlPool;
-use sqlx::Row;
+use sqlx::{MySql, QueryBuilder, Row};
 
 use crate::application::DashboardRepository;
 use crate::domain::{DashboardStats, DashboardWidget, DashboardWidgetInput};
+
+const INSERT_CHUNK_ROWS: usize = 500;
 
 #[derive(Clone)]
 pub struct SqlxHrDashboardRepository {
@@ -15,48 +17,29 @@ impl SqlxHrDashboardRepository {
     pub fn new(pool: MySqlPool) -> Self {
         Self { pool }
     }
-
-    async fn count(&self, query: &str, business_id: i64) -> Result<i64, String> {
-        let row = sqlx::query(query)
-            .bind(business_id)
-            .fetch_one(&self.pool)
-            .await
-            .map_err(|error| error.to_string())?;
-        row.try_get::<i64, _>(0).map_err(|error| error.to_string())
-    }
 }
 
 #[async_trait]
 impl DashboardRepository for SqlxHrDashboardRepository {
     async fn load_stats(&self, business_id: i64) -> Result<DashboardStats, String> {
-        let total_staff = self
-            .count(
-                "SELECT COUNT(*) FROM hr_staff WHERE business_id = ? AND status = 'active'",
-                business_id,
-            )
-            .await?;
-        let on_shift_today = self
-            .count(
-                "SELECT COUNT(*) FROM hr_shifts \
+        let (total_staff, on_shift_today, pending_time_off, payroll_draft) = sqlx::query_as(
+            "SELECT \
+               (SELECT COUNT(*) FROM hr_staff WHERE business_id = ? AND status = 'active'), \
+               (SELECT COUNT(*) FROM hr_shifts \
                  WHERE business_id = ? AND date = CURDATE() \
-                   AND status IN ('scheduled','in_progress')",
-                business_id,
-            )
-            .await?;
-        let pending_time_off = self
-            .count(
-                "SELECT COUNT(*) FROM hr_time_off_requests \
-                 WHERE business_id = ? AND status = 'pending'",
-                business_id,
-            )
-            .await?;
-        let payroll_draft = self
-            .count(
-                "SELECT COUNT(*) FROM hr_payroll_records \
-                 WHERE business_id = ? AND status = 'draft'",
-                business_id,
-            )
-            .await?;
+                   AND status IN ('scheduled','in_progress')), \
+               (SELECT COUNT(*) FROM hr_time_off_requests \
+                 WHERE business_id = ? AND status = 'pending'), \
+               (SELECT COUNT(*) FROM hr_payroll_records \
+                 WHERE business_id = ? AND status = 'draft')",
+        )
+        .bind(business_id)
+        .bind(business_id)
+        .bind(business_id)
+        .bind(business_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|error| error.to_string())?;
         Ok(DashboardStats {
             total_staff,
             on_shift_today,
@@ -130,6 +113,7 @@ impl DashboardRepository for SqlxHrDashboardRepository {
             .execute(&mut *tx)
             .await
             .map_err(|error| error.to_string())?;
+        let mut configs = Vec::with_capacity(widgets.len());
         for widget in widgets {
             let config = if widget.config.is_empty() {
                 "null".to_string()
@@ -138,26 +122,35 @@ impl DashboardRepository for SqlxHrDashboardRepository {
             };
             serde_json::from_str::<serde_json::Value>(&config)
                 .map_err(|error| error.to_string())?;
-            sqlx::query(
+            configs.push((widget, config));
+        }
+        for chunk in configs.chunks(INSERT_CHUNK_ROWS) {
+            let mut insert = QueryBuilder::<MySql>::new(
                 "INSERT INTO hr_dashboard_widgets \
                    (owner_id, business_id, role_id, widget_type, position_x, position_y, \
-                    width, height, config) \
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            )
-            .bind(widget.owner_id)
-            .bind(business_id)
-            .bind(widget.role_id)
-            .bind(&widget.widget_type)
-            .bind(widget.position_x)
-            .bind(widget.position_y)
-            .bind(widget.width)
-            .bind(widget.height)
-            .bind(&config)
-            .execute(&mut *tx)
-            .await
-            .map_err(|error| error.to_string())?;
+                    width, height, config) ",
+            );
+            insert.push_values(chunk, |mut row, (widget, config)| {
+                row.push_bind(widget.owner_id)
+                    .push_bind(business_id)
+                    .push_bind(widget.role_id)
+                    .push_bind(&widget.widget_type)
+                    .push_bind(widget.position_x)
+                    .push_bind(widget.position_y)
+                    .push_bind(widget.width)
+                    .push_bind(widget.height)
+                    .push_bind(config);
+            });
+            insert
+                .build()
+                .execute(&mut *tx)
+                .await
+                .map_err(|error| error.to_string())?;
         }
         tx.commit().await.map_err(|error| error.to_string())?;
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod widget_tests;

@@ -2,7 +2,7 @@ import type { LinkLegacyCashMovementRequest } from '@voxire/voxie/pos/cash/v1/ty
 import { storedRows } from '../services/storage/storedRows';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { getTenantKey, readTenantItem, resolveTenantBusinessId, writeTenantItem } from '@voxire/api';
+import { createTenantStateStorage, getTenantKey, readTenantItem, resolveTenantBusinessId, writeTenantItem } from '@voxire/api';
 import { shareAcrossTabs, type SharedLists } from '../services/storage/acrossTabs';
 import { posBusinessStorage, withPersistenceSuppressed } from '../services/storage/posTenantStorage';
 import { useTerminalContextStore } from './terminalContextStore';
@@ -111,6 +111,8 @@ export interface QueuedCashMovement {
   failedAttempts?: number;
   failingSince?: string;
   status: 'pending' | 'syncing' | 'failed';
+  /** Original operator, retained through the first timeout until a retry actually starts. */
+  staged?: { accountId: string | null; posUserId: string | null };
 }
 
 /**
@@ -134,8 +136,10 @@ interface CashMovementQueueActions {
       locationId?: number | null;
       sessionId?: number | null;
       userId?: string | null;
+      reserve?: boolean;
     }
   ) => QueuedCashMovement;
+  finishReservation: (claim: QueuedCashMovement, next: 'pending' | 'failed' | 'retired') => boolean;
   retry: (id: string) => void;
   markSynced: (id: string) => void;
   markFailed: (id: string, error: string) => void;
@@ -152,7 +156,11 @@ interface CashMovementQueueActions {
 const STORED_AS = 'pos-cash-movement-queue';
 const rows = storedRows(posBusinessStorage, STORED_AS, ['queue']);
 const recovery = storedRows(posBusinessStorage, STORED_AS, ['recovery']);
-const recoveryScope = (id: string) => ({ getScopeParts: () => ['recovery', id] });
+const recoveryScope = (id: string, expectedBusinessId: string) => ({
+  expectedBusinessId,
+  getScopeParts: () => ['recovery', id],
+  onUnavailable: (): never => { throw new Error('Unavailable cash recovery storage'); },
+});
 
 // Only an explicit link or acknowledgement can change a recovery row. Older tabs
 // can finish the ordinary queue row while the request is still in flight.
@@ -230,10 +238,10 @@ function sameMovement(entry: QueuedCashMovement, stored: QueuedCashMovement): bo
 }
 
 export function storedCashMatches(entry: QueuedCashMovement): boolean {
-  if (entry.businessId !== resolveTenantBusinessId()) return false;
-  const protectedText = readTenantItem(STORED_AS, recoveryScope(entry.id));
+  if (!entry.businessId || entry.businessId !== resolveTenantBusinessId()) return false;
+  const protectedText = readTenantItem(STORED_AS, recoveryScope(entry.id, entry.businessId));
   const key = 'queue:' + entry.id;
-  const stored = rows.read();
+  const stored = rows.read(true);
   const ordinary = stored.rows.get(key);
   if (protectedText === null && !originalBySnapshot.has(entry)) return ordinary === JSON.stringify(entry);
   if (protectedText !== JSON.stringify(entry)) return false;
@@ -261,7 +269,7 @@ export const useCashMovementQueueStore = create<
   persist(
     tabs.onLatest((set, get) => ({
       queue: [],
-      enqueue: ({ action, payload, businessId, locationId, sessionId, userId }) => {
+      enqueue: ({ action, payload, businessId, locationId, sessionId, userId, reserve }) => {
         const resolvedLocationId =
           locationId ??
           positiveIntOrNull(payload.branch_id) ??
@@ -279,26 +287,43 @@ export const useCashMovementQueueStore = create<
           nonEmptyStringOrNull(useUserStore.getState().userId);
 
         const queued: QueuedCashMovement = {
-          id: 'cm_' + Math.random().toString(36).slice(2, 10),
+          id: 'cm_' + crypto.randomUUID(),
           businessId: businessId ?? resolveTenantBusinessId(),
           locationId: resolvedLocationId,
           sessionId: resolvedSessionId,
           userId: resolvedUserId,
           ...(employee && employee.id === resolvedUserId ? { cashierName: employee.name } : {}),
           action,
-          payload,
+          payload: structuredClone(payload),
           queuedAt: new Date().toISOString(),
-          retries: 0,
-          status: 'pending',
+          ...(reserve ? { staged: {
+            accountId: useUserStore.getState().userId,
+            posUserId: employee?.posUserId ?? null,
+          } } : {}),
+          retries: reserve ? 1 : 0,
+          status: reserve ? 'syncing' : 'pending',
         };
         set((state) => ({ queue: [...state.queue, queued] }));
         return queued;
       },
+      finishReservation: (claim, next) => {
+        let matched = false;
+        if (claim.businessId !== resolveTenantBusinessId() || !claim.staged) return false;
+        set(state => {
+          const current = state.queue.find(row => row.id === claim.id);
+          if (!current || JSON.stringify(current) !== JSON.stringify(claim)) return state;
+          matched = true;
+          return { queue: next === 'retired'
+            ? state.queue.filter(row => row !== current)
+            : state.queue.map(row => row === current ? { ...row, status: next } : row) };
+        });
+        return matched;
+      },
       retry: (id) =>
         set((state) => ({
           queue: state.queue.map((item) =>
-            item.id === id && !originalBySnapshot.has(item)
-              ? { ...item, retries: item.retries + 1, status: 'syncing' as const }
+            item.id === id && canSendTwice(item) && !originalBySnapshot.has(item)
+              ? { ...item, staged: undefined, retries: item.retries + 1, status: 'syncing' as const }
               : item
           ),
         })),
@@ -327,7 +352,7 @@ export const useCashMovementQueueStore = create<
           queue: state.queue.map((item) => {
             if (onlyId && item.id !== onlyId) return item;
             if (!businessId || item.businessId?.trim() !== businessId || item.status === 'failed') return item;
-            if (!canSendTwice(item)) return { ...item, status: 'failed' as const };
+            if (!canSendTwice(item) || (item.staged && item.status === 'syncing')) return { ...item, status: 'failed' as const };
             return item.status === 'syncing' ? { ...item, status: 'pending' as const } : item;
           }),
         })),
@@ -337,11 +362,11 @@ export const useCashMovementQueueStore = create<
         return get().queue;
       },
       setLink: (entry, link) => {
-        if (!get().latest().includes(entry) || !storedCashMatches(entry)) return false;
+        if (!entry.businessId || !get().latest().includes(entry) || !storedCashMatches(entry)) return false;
         if (entry.legacyLink && link && JSON.stringify(entry.legacyLink) !== JSON.stringify(link)) return false;
         const { operator_token, ...payload } = entry.payload;
         const text = JSON.stringify({ ...entry, payload, legacyLink: link });
-        const key = recoveryScope(entry.id);
+        const key = recoveryScope(entry.id, entry.businessId);
         if (readTenantItem(STORED_AS, key) !== text) writeTenantItem(STORED_AS, text, key);
         if (readTenantItem(STORED_AS, key) !== text) return false;
         showCash();
@@ -357,12 +382,12 @@ export const useCashMovementQueueStore = create<
         )
           return false;
         // Store the completion first so a storage failure cannot resurrect a lost row after restart.
-        if (!rows.writeFinished([...rows.read().finished, key])) return false;
+        if (!rows.writeFinished([...rows.read(true).finished, key])) return false;
         // Rebuild the compatibility list from unfinished rows, including those without a key.
-        const remaining = rows.read();
+        const remaining = rows.read(true);
         if (!remaining.older) rows.write(remaining, remaining.rows);
         tabs.readLatest();
-        const cleaned = rows.read();
+        const cleaned = rows.read(true);
         if (
           !cleaned.finished.includes(key) ||
           cleaned.keys.has(key) ||
@@ -388,3 +413,55 @@ export const useCashMovementQueueStore = create<
     }
   )
 );
+
+export function cashReservationStorage(claim: QueuedCashMovement) {
+  const businessId = claim.businessId;
+  if (!businessId || businessId !== resolveTenantBusinessId() || !claim.staged) return null;
+  const storage = (list: 'queue' | 'outcome') => createTenantStateStorage({
+    expectedBusinessId: businessId,
+    getScopeParts: () => [list, claim.id],
+    onUnavailable: (): never => { throw new Error('Unavailable cash reservation storage'); },
+  });
+  const row = storage('queue');
+  const outcome = storage('outcome');
+  return {
+    readRow: () => row.getItem(STORED_AS),
+    readOutcome: () => outcome.getItem(STORED_AS),
+    writeOutcome: (text: string) => outcome.setItem(STORED_AS, text),
+    removeOutcome: () => outcome.removeItem(STORED_AS),
+  };
+}
+
+export function storedCashReservation(claim: QueuedCashMovement): boolean {
+  return cashReservationStorage(claim)?.readRow() === JSON.stringify(claim);
+}
+
+// An interrupted first post or an old entry with no retry key may already be on the server.
+export function stagedCashBlocksClose(businessId: string, sessionId: number): boolean {
+  if (businessId !== resolveTenantBusinessId()) return true;
+  try {
+    const { rows: stored, onlyInList, finished } = rows.read(true);
+    const protectedKeys = recovery.read().keys;
+    const matches = (entry: QueuedCashMovement) =>
+      entry.businessId?.trim() === businessId &&
+      (entry.staged || protectedKeys.has('recovery:' + entry.id) || !canSendTwice(entry)) &&
+      cashSessionIds(entry).has(sessionId);
+    for (const [key, text] of new Map([...onlyInList, ...stored])) {
+      if (!finished.includes(key) && matches(JSON.parse(text))) return true;
+    }
+    // Recovery uses separate keys beside a queue-only compatibility list.
+    // An older tab can remove the ordinary row while its proof is still pending.
+    for (const key of protectedKeys) {
+      const id = key.slice('recovery:'.length);
+      const text = readTenantItem(STORED_AS, recoveryScope(id, businessId));
+      if (!text) return true;
+      const snapshot: QueuedCashMovement = JSON.parse(text);
+      if (snapshot.id !== id || snapshot.businessId !== businessId || snapshot.status !== 'failed' ||
+          !snapshot.payload || canSendTwice(snapshot) || matches(snapshot)) return true;
+    }
+    return useCashMovementQueueStore.getState().queue.some(matches);
+  } catch {
+    console.warn('Could not check unresolved cash reservations before closing');
+    return true;
+  }
+}

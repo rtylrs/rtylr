@@ -1,6 +1,7 @@
-import { createOneKitClient } from '@voxire/api';
-import { SessionServiceClient } from '@voxire/voxie/pos/session/v1/client';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { observeDrawerMovement } from './drawerMovement';
+import { canCloseWithoutDraft } from './closeDraft';
+import { useDraftCount } from './useDraftCount';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -10,90 +11,131 @@ import { formatCurrency } from '../../shared/utils/format';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { useDaySummary } from '../day-summary/useDaySummary';
-import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
+import { errorText } from '../../shared/utils/translatableError';
 import {
   buildCloseSessionPayload,
   closeSessionWithFallback,
+  CloseIdentityError,
   InvalidCountedCashError,
+  InvalidCurrentSessionError,
+  isCloseAccessError,
   NoOpenRegisterSessionError,
 } from './closeSessionWorkflow';
-import type { SessionCashFigures } from './sessionCash';
+import { useCloseIdentity } from './useCloseIdentity';
+import { activeCloseScope, closeIdentity, ownsCashEntry } from './closeIdentity';
+import CountReview from './CountReview';
 import {
-  figuresKey,
+  countKey,
   hasSomethingToSend,
   readCloseFigures,
   unsentInOpenSession,
-  type CloseFigures,
+  type PreparedClose,
 } from './prepareClose';
-import { noteOtherCount } from './closeCounts';
 import FailedCashEntries from '../offline-queue/FailedCashEntries';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
-import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
-import { isoMinorUnits, useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { localDate } from '../day-summary/cashDrawerSummary';
 
-const sessionClient = createOneKitClient(SessionServiceClient, 'pos');
+const CloseSessionScreen: React.FC = () => <CloseSessionForm key={useCloseIdentity()} />;
 
-const CloseSessionScreen: React.FC = () => {
+const CloseSessionForm: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { summary } = useDaySummary();
-  const movements = useCashDrawerStore((s) => s.movements);
-  const openingFloat = useCashDrawerStore((s) => s.openingFloat);
-  const expectedCashFn = useCashDrawerStore((s) => s.expectedCash);
-  const deviceExpectedCash = useMemo(
-    () => expectedCashFn(),
-    [expectedCashFn, movements, openingFloat]
-  );
-  // The server's figure for this session is the one Day Summary shows and the
-  // one the close records. The device's own count is only a fallback offline.
-  const [sessionCash, setSessionCash] = useState<SessionCashFigures | null>(null);
+  const { summary } = useDaySummary(undefined, false);
+  const latest = useRef(0);
+  const [reading, setReading] = useState(true);
+  const revision = useRegisterSessionStore((s) => s.cashRevision);
+  const [lastBase, setLastBase] = useState<string>();
+  const [readingRevision, setReadingRevision] = useState(revision);
+  const [prepared, setPrepared] = useState<PreparedClose | null>(null);
+  const invalidate = useCallback(() => {
+    latest.current++;
+    setReading(false);
+    setSending(false);
+    setPrepared(null);
+    setReview(false);
+    setConfirmZero(false);
+    setConfirmUnsent(false);
+  }, []);
+  const { context, inputs, setInputs, reset, load, review: draftReview, error, actOnDraft } = useDraftCount(invalidate);
+  const count = readingRevision === revision && prepared?.count.kind !== 'blocked' ? prepared?.count : null;
+  const offline = readingRevision === revision && prepared?.count.kind === 'blocked' &&
+    prepared.count.reason === 'offline' && context?.offline;
+  const available = !!count || offline;
+  const draft = available ? context?.draft : null;
+  const sessionCash = count?.kind === 'cash' ? count.cash : null;
+  const blind = count?.kind === 'blind';
+  const [review, setReview] = useState(false);
   const [unsent, setUnsent] = useState(unsentInOpenSession);
   // What waits is sent before any figure is shown: the server's count leaves
   // it out, and refuses a cash entry once the session is closed.
   const [sending, setSending] = useState(hasSomethingToSend);
   const mountedRef = useRef(true);
-  const readFigures = useCallback(async (): Promise<CloseFigures> => {
+  const readFigures = useCallback(async (drain = true): Promise<PreparedClose | null> => {
+    const request = ++latest.current;
+    const { cashRevision } = useRegisterSessionStore.getState();
+    const origin = closeIdentity();
+    setReading(true);
+    reset();
     setSending(hasSomethingToSend());
-    const figures = await readCloseFigures();
-    if (mountedRef.current) {
-      setSessionCash(figures.cash);
-      setUnsent(figures.unsent);
-      setSending(false);
+    const figures = await readCloseFigures(drain);
+    if (!mountedRef.current || request !== latest.current || origin !== closeIdentity()) {
+      return null;
     }
+    setReading(false);
+    if (useRegisterSessionStore.getState().cashRevision !== cashRevision) {
+      setSending(false);
+      return null;
+    }
+    setReadingRevision(cashRevision);
+    if (figures.count.kind === 'blocked') {
+      setReview(false);
+      setConfirmZero(false);
+      setConfirmUnsent(false);
+    }
+    if (figures.count.kind !== 'blocked') setLastBase(figures.count.baseCurrency.currency);
+    if (!load(figures.count)) {
+      invalidate();
+      return null;
+    }
+    setPrepared(figures);
+    setUnsent(figures.unsent);
+    setSending(false);
     return figures;
-  }, []);
+  }, [load, reset, invalidate]);
   useEffect(() => {
     mountedRef.current = true;
     void readFigures();
     return () => {
       mountedRef.current = false;
+      if (closingRef.current) useRegisterSessionStore.setState({ submittingOrigin: undefined });
     };
   }, [readFigures]);
-  const expectedCash = sessionCash ? sessionCash.expectedCash : deviceExpectedCash;
-  const tillCurrencies = useTillCurrencyStore((s) => s.currencies);
-  const tillDrawerCurrency = useTillCurrencyStore((s) => s.drawerCurrency);
-  // Every amount of the session's own is in its currency, never assumed to
-  // be dollars.
-  const drawerCurrency = sessionCash?.currency ?? tillDrawerCurrency ?? undefined;
+  const expectedCash = sessionCash?.expectedCash;
+  const baseCurrency = count?.baseCurrency ?? (offline ? context?.currencies[0] : undefined);
+  const drawerCurrency = baseCurrency?.currency;
   const money = (amount: number): string => formatCurrency(amount, drawerCurrency);
-  const [otherCounts, setOtherCounts] = useState<Record<string, string>>({});
-  const otherCurrencies = sessionCash?.otherCurrencies ?? [];
-  const minorUnitsOf = (code: string): number =>
-    tillCurrencies.find((c) => c.code === code)?.minorUnits ?? isoMinorUnits(code);
-  const countInputs = otherCurrencies.map((other) => ({
-    currency: other.currency,
-    minorUnits: minorUnitsOf(other.currency),
-    input: otherCounts[other.currency] ?? '',
+  const base = drawerCurrency ?? lastBase;
+  const actualCash = base && (available || !context?.draft) ? inputs[base] ?? '' : '';
+  const edit = (currency: string, value: string) => {
+    reset();
+    setInputs((prev) => ({ ...prev, [currency]: value }));
+    setReview(false);
+    setConfirmUnsent(false);
+    setConfirmZero(false);
+  };
+  const others = count?.otherCurrencies ?? (offline ? context?.currencies.slice(1) : []);
+  const countInputs = (others ?? []).map(other => ({
+    ...other,
+    input: inputs[other.currency] ?? '',
   }));
+  const lines = baseCurrency ? [{ ...baseCurrency, input: actualCash }, ...countInputs] : [];
+  const dirty = !!draft && JSON.stringify(lines) !== JSON.stringify(draft.counts);
   const closeDrawer = useCashDrawerStore((s) => s.closeDrawer);
   const activeSession = useRegisterSessionStore((s) => s.activeSession);
-  const enqueueSessionClose = useSessionCloseQueueStore((s) => s.enqueue);
   const openedAt = activeSession?.openedAt ? new Date(activeSession.openedAt) : null;
   const openedDate =
     openedAt && !Number.isNaN(openedAt.getTime()) ? localDate(openedAt) : undefined;
-  const [actualCash, setActualCash] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmZero, setConfirmZero] = useState(false);
   const [confirmUnsent, setConfirmUnsent] = useState(false);
@@ -101,47 +143,52 @@ const CloseSessionScreen: React.FC = () => {
   const [checking, setChecking] = useState(false);
   const cashQueue = useCashMovementQueueStore((s) => s.queue);
   const orderQueue = useOfflineQueueStore((s) => s.queue);
-  const failedEntries = cashQueue.filter(
-    (entry) => entry.status === 'failed' && entry.payload.session_id === activeSession?.id
-  );
+  const operator = activeCloseScope();
+  const failedEntries = operator ? cashQueue.filter((entry) =>
+    entry.status === 'failed' && ownsCashEntry(operator, entry)
+  ) : [];
   // Closing twice would open a second register session; a disabled button does
   // not cover two clicks inside one tick, so the latch flips before the await.
   const closingRef = useRef(false);
 
-  let variance = 0;
-  try {
-    variance = buildCloseSessionPayload({
-      expected: expectedCash,
-      actualInput: actualCash || '0',
-    }).variance;
-  } catch {
-    variance = -expectedCash;
-  }
+  useEffect(() => {
+    if (revision === readingRevision) return;
+    reset();
+    invalidate();
+  }, [revision, readingRevision, reset, invalidate]);
 
-  const close = async () => {
-    if (closingRef.current) return;
+  useEffect(() => {
+    if (!activeSession?.scope) return;
+    return observeDrawerMovement(activeSession.id, () => {
+      if (reading || closingRef.current) return;
+      reset();
+      invalidate();
+    });
+  }, [activeSession, reset, invalidate, reading]);
+
+  useEffect(() => {
+    if (draftReview && !busy && unsentInOpenSession() > 0) {
+      reset();
+      void readFigures();
+    }
+  }, [draftReview, cashQueue, orderQueue, busy, reset, readFigures]);
+
+  const variance = expectedCash == null ? null : Number(actualCash) - expectedCash;
+
+  const close = async (send: (mounted: () => boolean) => ReturnType<typeof closeSessionWithFallback>) => {
+    if (closingRef.current || !count ||
+        revision !== useRegisterSessionStore.getState().cashRevision) return;
+    const origin = closeIdentity();
     closingRef.current = true;
+    useRegisterSessionStore.setState({ submittingOrigin: origin });
     setBusy(true);
     try {
-      const result = await closeSessionWithFallback({
-        payload: buildCloseSessionPayload({
-          expected: expectedCash,
-          actualInput: actualCash || '0',
-          counts: countInputs,
-        }),
-        closeSession: async (payload) => {
-          const response = await sessionClient.closeSession(payload);
-          const { employee } = useEmployeeSessionStore.getState();
-          noteOtherCount(payload, response?.counts, {
-            userId: employee?.id,
-            cashierName: employee?.name,
-            countedAt: new Date().toISOString(),
-          });
-        },
-        enqueue: enqueueSessionClose,
-      });
+      const result = await send(() =>
+        mountedRef.current && revision === useRegisterSessionStore.getState().cashRevision);
+      if (!mountedRef.current || closeIdentity() !== origin) return;
       closeDrawer();
       setConfirmZero(false);
+      setReview(false);
       if (result.status === 'queued') {
         toast.warning(t('closeSession.queuedToast'));
       } else {
@@ -151,93 +198,179 @@ const CloseSessionScreen: React.FC = () => {
       }
       navigate('/day-summary');
     } catch (error) {
+      if (!mountedRef.current || closeIdentity() !== origin) return;
+      reset();
+      if (draftReview || error instanceof CloseIdentityError || error instanceof InvalidCurrentSessionError ||
+          error instanceof NoOpenRegisterSessionError || isCloseAccessError(error)) {
+        setPrepared(null);
+        setReview(false);
+        setConfirmZero(false);
+        setConfirmUnsent(false);
+      }
       // Our own errors are translated; a server's message is shown as sent.
       if (error instanceof InvalidCountedCashError) {
         toast.error(t('closeSession.invalidAmount'));
       } else if (error instanceof NoOpenRegisterSessionError) {
         toast.error(t('closeSession.noOpenSession'));
       } else {
-        toast.error(error instanceof Error ? error.message : t('closeSession.closeError'));
+        toast.error(blind || draftReview ? t('closeSession.closeError') : errorText(error, t, 'closeSession.closeError'));
       }
     } finally {
       // Released on failure too, so the cashier can retry from a still-open
       // dialog rather than being stuck on a permanently disabled till.
+      if (useRegisterSessionStore.getState().submittingOrigin === origin) {
+        useRegisterSessionStore.setState({ submittingOrigin: undefined });
+      }
       closingRef.current = false;
       setBusy(false);
     }
   };
 
+  // A connection change can arrive while the count waits for the send turn.
+  const [refreshQueued, setRefreshQueued] = useState(false);
+  useEffect(() => {
+    const recheck = () => {
+      if (!closingRef.current) setRefreshQueued(true);
+    };
+    window.addEventListener('focus', recheck);
+    window.addEventListener('online', recheck);
+    window.addEventListener('offline', recheck);
+    return () => {
+      window.removeEventListener('focus', recheck);
+      window.removeEventListener('online', recheck);
+      window.removeEventListener('offline', recheck);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!refreshQueued || busy || checking || reading) return;
+    setRefreshQueued(false);
+    setConfirmUnsent(false);
+    setConfirmZero(false);
+    setReview(false);
+    void readFigures();
+  }, [refreshQueued, busy, checking, reading, readFigures]);
+
   // Something left behind was sent meanwhile, by its button or by the till
   // itself: the figures on the screen no longer hold.
   useEffect(() => {
-    if (!activeSession || busy || sending || unsentInOpenSession() >= unsent) return;
+    if (!activeSession || busy || checking || reading || unsentInOpenSession() >= unsent) return;
     setConfirmUnsent(false);
     setConfirmZero(false);
-    void readFigures().then(() => toast.info(t('closeSession.figuresChanged')));
-  }, [activeSession, cashQueue, orderQueue, busy, sending, unsent, readFigures, t]);
+    setReview(false);
+    void readFigures().then((fresh) => {
+      if (fresh?.cash && sessionCash) toast.info(t('closeSession.figuresChanged'));
+    });
+  }, [activeSession, cashQueue, orderQueue, busy, checking, reading, unsent, readFigures, t]);
 
-  // An empty input coerces to $0, so it must be an explicit confirmation —
-  // never a silent default.
-  const confirmCount = () => {
-    if (Number(actualCash) === 0) {
-      setConfirmZero(true);
+  const verifying = useRef(false);
+  const requestClose = async (confirmed?: 'unsent' | 'zero' | 'review') => {
+    if (verifying.current || closingRef.current || !prepared || reading) return;
+    if (offline || draft) {
+      verifying.current = true;
+      setChecking(true);
+      try {
+        await actOnDraft(lines, prepared);
+      } finally {
+        verifying.current = false;
+        setChecking(false);
+      }
       return;
     }
-    void close();
-  };
-
-  // Tries once more to send what is left. New figures are shown before
-  // anything is closed, so the cashier always confirms what is on the screen.
-  const sendLeftBehind = async () => {
-    const shown = figuresKey(expectedCash, otherCurrencies);
-    setChecking(true);
-    const { cash, unsent: left } = await readFigures();
-    if (!mountedRef.current) return;
-    setChecking(false);
-    if (figuresKey(cash?.expectedCash ?? deviceExpectedCash, cash?.otherCurrencies) !== shown) {
-      toast.info(t('closeSession.figuresChanged'));
-    } else if (left > 0) {
-      setConfirmUnsent(true);
-    } else {
-      confirmCount();
-    }
-  };
-
-  const requestClose = () => {
-    const counted = Number(actualCash);
-    if (!Number.isFinite(counted) || counted < 0) {
+    if (!count) return;
+    let payload: ReturnType<typeof buildCloseSessionPayload>;
+    try {
+      payload = buildCloseSessionPayload({
+        expected: expectedCash,
+        actualInput: !blind && !actualCash ? '0' : actualCash,
+        minorUnits: count.baseCurrency.minorUnits,
+        counts: countInputs,
+      });
+    } catch {
       toast.error(t('closeSession.invalidAmount'));
       return;
     }
-    if (unsent > 0 || unsentInOpenSession() > 0 || hasSomethingToSend()) {
-      void sendLeftBehind();
-      return;
+    verifying.current = true;
+    setChecking(true);
+    try {
+      // The confirmation covers the exact rows left by the first drain.
+      // Retrying those rows now would replace the snapshot being approved.
+      const fresh = await readFigures(!confirmed || unsent === 0);
+      if (!mountedRef.current || !fresh || fresh.count.kind === 'blocked') return;
+      if (fresh.movement !== prepared.movement || countKey(fresh.count) !== countKey(count) ||
+          !canCloseWithoutDraft(activeSession?.scope) ||
+          (confirmed && fresh.money !== prepared.money)) {
+        setReview(false);
+        setConfirmZero(false);
+        setConfirmUnsent(false);
+        if (fresh.cash && sessionCash) toast.info(t('closeSession.figuresChanged'));
+        else toast.error(t('closeSession.closeError'));
+      } else if (fresh.unsent > 0 && (!confirmed || fresh.unsent !== unsent)) {
+        setConfirmZero(false);
+        setReview(false);
+        setConfirmUnsent(true);
+      } else if (blind && confirmed !== 'review') {
+        setReview(true);
+      } else if (!blind && payload.closingFloat === 0 && confirmed !== 'zero') {
+        setConfirmZero(true);
+      } else {
+        await close(isFormMounted => closeSessionWithFallback({
+          payload,
+          isFormMounted,
+          verifyCount: async () => {
+            const final = await readCloseFigures(false);
+            return final.money === fresh.money && final.movement === fresh.movement &&
+              final.count.kind !== 'blocked' && countKey(final.count) === countKey(count) &&
+              canCloseWithoutDraft(activeSession?.scope);
+          },
+        }));
+      }
+    } finally {
+      verifying.current = false;
+      setChecking(false);
     }
-    confirmCount();
   };
+
+  const reviewing = !!draftReview || review;
+  const showCash = !reading && !busy && !checking && !!sessionCash;
 
   return (
     <ScreenLayout
-      title={t('closeSession.title')}
+      title={<span className="whitespace-normal break-words">{t('closeSession.title')}</span>}
       subtitle={openedDate ? t('closeSession.openedOn', { date: openedDate }) : undefined}
     >
       <div className="p-5 max-w-xl space-y-5">
-        <div className="rounded-xl bg-pos-card border border-pos-border p-4 space-y-2">
+        {error && <p role="alert" className="text-sm text-destructive">{t(error)}</p>}
+        {(offline || draft) && (
+          <div className="rounded-xl bg-pos-card border border-pos-border p-4 text-sm text-pos-text space-y-2">
+            <p role="status">
+              {context?.changed ? t('closeSession.draftCurrenciesChanged') :
+                offline ? t(draft && !dirty ? 'closeSession.draftSaved' : 'closeSession.draftOffline') :
+                t('closeSession.draftRestored')}
+            </p>
+            {offline && <button type="button" disabled={reading || checking} className="min-h-11 underline"
+              onClick={() => void readFigures()}>{t('offlineQueue.retry')}</button>}
+          </div>
+        )}
+        {((!blind && !offline) || sending) && <div className="rounded-xl bg-pos-card border border-pos-border p-4 space-y-2">
           {sending ? (
             <p role="status" className="text-sm text-pos-text">
               {t('closeSession.sendingWaiting')}
             </p>
-          ) : (
+          ) : showCash && expectedCash != null ? (
             <div className="flex justify-between text-sm">
-              <span className="text-pos-muted">
-                {sessionCash
-                  ? t('closeSession.expectedCash')
-                  : t('closeSession.expectedCashOffline')}
-              </span>
+              <span className="text-pos-muted">{t('closeSession.expectedCash')}</span>
               <span className="text-pos-text font-semibold">{money(expectedCash)}</span>
             </div>
+          ) : !reading && !available && (
+            <div role={error ? undefined : "alert"} className="flex items-center justify-between gap-3 text-pos-text">
+              {t('closeSession.verifyDrawer')}
+              <button className="min-h-11 px-3" type="button" onClick={() => void readFigures()}>
+                {t('offlineQueue.retry')}
+              </button>
+            </div>
           )}
-          {!sending && sessionCash && (
+          {showCash && sessionCash && (
             <>
               <div className="flex justify-between text-sm">
                 <span className="text-pos-muted">{t('closeSession.cashSales')}</span>
@@ -259,42 +392,51 @@ const CloseSessionScreen: React.FC = () => {
               ))}
             </>
           )}
-          {summary && (
+          {showCash && summary?.currency && (
             <>
               <div className="flex justify-between text-sm">
                 <span className="text-pos-muted">{t('closeSession.grossSales')}</span>
-                <span className="text-pos-text">{money(summary.grossSales)}</span>
+                <span className="text-pos-text">{formatCurrency(summary.grossSales, summary.currency)}</span>
               </div>
               <div className="flex justify-between text-sm">
                 <span className="text-pos-muted">{t('closeSession.tips')}</span>
-                <span className="text-pos-text">{money(summary.tips)}</span>
+                <span className="text-pos-text">{formatCurrency(summary.tips, summary.currency)}</span>
               </div>
             </>
           )}
-        </div>
+        </div>}
         {!sending && unsent > 0 && (
-          <p className="rounded-lg bg-amber-500/15 p-3 text-sm text-pos-text">
-            {t('closeSession.unsent', { count: unsent })}
-          </p>
+          <div className="rounded-lg bg-amber-500/15 p-3 text-sm text-pos-text">
+            <p>{showCash
+              ? t('closeSession.unsent', { count: unsent })
+              : t('shared.offlineBadge.pendingSync', { total: unsent })}</p>
+            <button type="button" className="min-h-11 px-3 underline" onClick={() => navigate('/offline')}>
+              {t('offlineQueue.title')}
+            </button>
+          </div>
         )}
-        <FailedCashEntries entries={failedEntries} />
+        {showCash && <FailedCashEntries entries={failedEntries} />}
         <div>
-          <label className="text-xs text-pos-muted">{t('closeSession.actualCash')}</label>
+          <label htmlFor="count-base" className="text-xs text-pos-muted">
+            {blind || offline || draft ? t('closeSession.countedInCurrency', { currency: base }) : t('closeSession.actualCash')}
+          </label>
           <input
+            id="count-base"
             type="number"
             inputMode="decimal"
+            step={baseCurrency ? 10 ** -baseCurrency.minorUnits : undefined}
             value={actualCash}
-            onChange={(e) => setActualCash(e.target.value)}
-            disabled={busy || checking}
-            placeholder="0.00"
+            onChange={(e) => base && edit(base, e.target.value)}
+            disabled={!available || busy || reading || checking || reviewing}
             className="w-full h-14 mt-1 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text text-xl outline-none focus:border-white/25 disabled:opacity-50"
           />
         </div>
-        {otherCurrencies.length > 0 && (
+        {countInputs.length > 0 && (
           <div className="space-y-3">
             <p className="text-xs text-pos-muted">{t('closeSession.countOthersHint')}</p>
-            {otherCurrencies.map((other) => {
-              const typed = otherCounts[other.currency] ?? '';
+            {countInputs.map((other, index) => {
+              const typed = other.input;
+              const expected = sessionCash?.otherCurrencies[index]?.expectedCash;
               const counted = Number(typed);
               const hasCount = typed.trim() !== '' && Number.isFinite(counted) && counted >= 0;
               return (
@@ -309,19 +451,19 @@ const CloseSessionScreen: React.FC = () => {
                     id={`count-${other.currency}`}
                     type="number"
                     inputMode="decimal"
-                    step={10 ** -minorUnitsOf(other.currency)}
+                    step={10 ** -other.minorUnits}
                     value={typed}
-                    disabled={busy || checking}
+                    disabled={busy || reading || checking || reviewing}
                     onChange={(e) =>
-                      setOtherCounts((prev) => ({ ...prev, [other.currency]: e.target.value }))
+                      edit(other.currency, e.target.value)
                     }
                     className="w-full h-12 mt-1 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text text-base outline-none focus:border-white/25 disabled:opacity-50"
                   />
-                  {hasCount && (
+                  {showCash && expected != null && hasCount && (
                     <p className="mt-1 text-xs text-pos-muted">
                       {t('closeSession.varianceInCurrency', {
                         currency: other.currency,
-                        amount: formatCurrency(counted - other.expectedCash, other.currency),
+                        amount: formatCurrency(counted - expected, other.currency),
                       })}
                     </p>
                   )}
@@ -330,7 +472,7 @@ const CloseSessionScreen: React.FC = () => {
             })}
           </div>
         )}
-        {!sending && (
+        {showCash && variance != null && Number.isFinite(variance) && (
           <div
             className={`rounded-lg p-3 text-sm font-semibold ${
               variance === 0
@@ -344,15 +486,16 @@ const CloseSessionScreen: React.FC = () => {
           </div>
         )}
         <button
-          onClick={requestClose}
-          disabled={busy || sending || checking}
+          onClick={() => void requestClose()}
+          disabled={busy || reading || checking || !available || reviewing || (!!draft && !dirty && (offline || unsent > 0))}
           className="w-full h-14 rounded-xl bg-pos-text text-pos-bg font-bold disabled:opacity-50"
         >
-          {busy ? t('closeSession.closing') : t('closeSession.submit')}
+          {busy ? t('closeSession.closing') : dirty ? t('closeSession.draftReplace') :
+            offline ? t('closeSession.draftSave') : draft ? t('closeSession.draftReview') : t('closeSession.submit')}
         </button>
       </div>
       <ConfirmModal
-        open={confirmUnsent}
+        open={confirmUnsent && !!count}
         title={t('closeSession.unsentTitle', { count: unsent })}
         message={t('closeSession.unsentMessage')}
         confirmText={t('closeSession.closeAnyway')}
@@ -360,29 +503,44 @@ const CloseSessionScreen: React.FC = () => {
         onCancel={() => setConfirmUnsent(false)}
         onConfirm={() => {
           setConfirmUnsent(false);
-          confirmCount();
+          void requestClose('unsent');
         }}
       />
-      <ConfirmModal
+      {draftReview && draft && count && (
+        <CountReview counts={draftReview.counts} pending={busy || checking}
+          message={t('closeSession.draftConfirm')}
+          onCancel={reset}
+          onConfirm={() => void close(draftReview.confirm)}
+        />
+      )}
+      {blind && review && (
+        <CountReview
+          counts={[{ ...count.baseCurrency, input: actualCash }, ...countInputs]}
+          pending={busy || checking}
+          onCancel={() => setReview(false)}
+          onConfirm={() => void requestClose('review')}
+        />
+      )}
+      {expectedCash != null && <ConfirmModal
         open={confirmZero}
         title={t('closeSession.zeroTitle', { amount: money(0) })}
-        message={t('closeSession.zeroMessage', {
+        message={showCash ? t('closeSession.zeroMessage', {
           zero: money(0),
           expected: money(expectedCash),
-        })}
+        }) : undefined}
         confirmText={busy ? t('closeSession.closing') : t('closeSession.closeAnyway')}
-        pending={busy}
+        pending={busy || checking}
         danger
         onCancel={() => {
-          if (closingRef.current) return;
+          if (closingRef.current || verifying.current) return;
           setConfirmZero(false);
         }}
         onConfirm={() => {
           // The dialog stays open (disabled) until the request settles, so a
           // failure leaves it in place to retry from.
-          void close();
+          void requestClose('zero');
         }}
-      />
+      />}
     </ScreenLayout>
   );
 };

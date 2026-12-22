@@ -23,6 +23,8 @@ async function openTab(businessId = '101') {
   const { useCashMovementQueueStore: cash } = await import('../../shared/stores/cashMovementQueueStore');
   const { useEmployeeSessionStore: staff } = await import('../../shared/stores/employeeSessionStore');
   const { useUserStore } = await import('../../shared/stores/userStore');
+  const { useTerminalContextStore } = await import('../../shared/stores/terminalContextStore');
+  const { useRegisterSessionStore } = await import('../../shared/stores/registerSessionStore');
   const { hydratePosBusinessStores } = await import('../../shared/services/storage/tenantHydration');
   const { linkLegacyCashMovement: link } = await import('./legacyCashLink');
   await hydratePosBusinessStores(businessId);
@@ -52,14 +54,31 @@ async function openTab(businessId = '101') {
       },
     });
   }
+  const openSession = (id: number) =>
+    useRegisterSessionStore.getState().setActiveSession({ id, openingFloat: 100 });
+  useTerminalContextStore.getState().setTerminalContext(4, 3, businessId);
+  openSession(30);
   signIn('synthetic-token');
   const latest = () => cash.getState().latest()[0];
-  function fail(operator_token?: string) {
-    const entry = cash.getState().enqueue({ action: 'drop', payload: { ...payload, operator_token } });
-    cash.getState().markFailed(entry.id, 'Failed to fetch');
+  function restore(status: QueuedCashMovement['status'], operator_token?: string) {
+    const entry: QueuedCashMovement = {
+      id: 'cm_a2e31dr5',
+      businessId,
+      locationId: 4,
+      sessionId: 30,
+      userId: '7',
+      action: 'drop',
+      payload: { ...payload, operator_token },
+      queuedAt: '2026-12-09T00:00:00.000Z',
+      retries: status === 'syncing' ? 1 : 0,
+      status,
+      ...(status === 'failed' ? { lastError: 'Failed to fetch' } : {}),
+    };
+    cash.setState(({ queue }) => ({ queue: [...queue, entry] }));
     return latest();
   }
-  return { link, cash, fail, latest, signIn };
+  const fail = (token?: string) => restore('failed', token);
+  return { link, cash, fail, latest, signIn, restore, openSession };
 }
 
 async function olderDiscard(id: string) {
@@ -232,8 +251,7 @@ it('serializes competing tabs and cannot apply an old selection to a new draft',
 
 it.each(['pending', 'syncing'] as const)('holds a restored %s posting until manager proof', async (status) => {
   const a = await openTab();
-  const original = a.cash.getState().enqueue({ action: 'drop', payload });
-  if (status === 'syncing') a.cash.setState({ queue: [{ ...original, status, retries: 1 }] });
+  const original = a.restore(status);
   const b = await openTab();
   const { useSessionCloseQueueStore: closes } = await import('../../shared/stores/sessionCloseQueueStore');
   const { sendOneClose, sendWaiting, sendOneEntry } = await import('./sendQueues');
@@ -242,10 +260,11 @@ it.each(['pending', 'syncing'] as const)('holds a restored %s posting until mana
   expect(b.latest().status).toBe(status);
   expect(countWaiting(30)).toBe(1);
   expect(unresolvedLegacyCash(30)).toBe(1);
-  expect(await sendOneClose(close.id, true)).toEqual({ sent: false, left: 1 });
+  expect(await sendOneClose(close.id, true)).toEqual({ sent: false, left: 0 });
   await sendWaiting();
   expect(await sendOneEntry(original.id)).toBe(false);
-  expect(fetch).not.toHaveBeenCalled();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/sessions\/current$/), expect.objectContaining({ method: 'GET' }));
   expect(b.latest()).toMatchObject({ status: 'failed', retries: status === 'pending' ? 0 : 1 });
   expect(countWaiting(30)).toBe(1);
   expect(countUnsent(30)).toBe(1);
@@ -265,8 +284,9 @@ it('holds only the affected queued close even when explicitly retried', async ()
   expect(countWaiting(30)).toBe(1);
   expect(countWaiting(31)).toBe(0);
   expect(countUnsent(30)).toBe(1);
-  expect(await sendOneClose(close.id, true)).toEqual({ sent: false, left: 1 });
-  expect(fetch).not.toHaveBeenCalled();
+  expect(await sendOneClose(close.id, true)).toEqual({ sent: false, left: 0 });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/sessions\/current$/), expect.objectContaining({ method: 'GET' }));
   vi.mocked(fetch).mockResolvedValueOnce(reply(entry));
   expect(await a.link(entry, proof)).toBe('linked');
   expect(countWaiting(30)).toBe(0);
@@ -294,8 +314,10 @@ it('keeps failed legacy items out of automatic sends and blocks only their own s
   const { useSessionCloseQueueStore: closes } = await import('../../shared/stores/sessionCloseQueueStore');
   const { syncPendingSessionCloses } = await import('../close-session/sessionCloseQueueSync');
   const { syncPendingCashMovements } = await import('../cash-drop/cashMovementQueueSync');
-  for (const sessionId of [30, 31])
+  for (const sessionId of [30, 31]) {
+    a.openSession(sessionId);
     closes.getState().enqueue({ sessionId, expected: 100, closingFloat: 100, variance: 0 });
+  }
   const send = vi.fn(async () => undefined);
   await syncPendingCashMovements(send);
   expect(send).not.toHaveBeenCalled();
@@ -521,6 +543,12 @@ it.each([{ amount: 3 }, { client_entry_id: 'replacement' }])(
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem(key)).toBe(JSON.stringify(replacement));
     expect(localStorage.getItem('pos-cash-movement-queue:101:finished') ?? '').not.toContain(entry.id);
+    const { stagedCashBlocksClose } = await import('../../shared/stores/cashMovementQueueStore');
+    const { withPersistenceSuppressed } = await import('../../shared/services/storage/posTenantStorage');
+    withPersistenceSuppressed(() => b.cash.setState({ queue: [] }));
+    expect(stagedCashBlocksClose('101', 30)).toBe(true);
+    expect(stagedCashBlocksClose('101', 31)).toBe(true);
+    expect(stagedCashBlocksClose('101', 32)).toBe(false);
   }
 );
 
@@ -536,4 +564,37 @@ it('accepts the original transaction despite updated delivery metadata and an ol
   });
   expect(await a.link(entry, proof)).toBe('linked');
   expect((await openTab()).cash.getState().queue).toEqual([]);
+});
+
+it('never retries or removes a movement without an entry key even with a modern queue id', async () => {
+  const a = await openTab();
+  const entry = a.cash.getState().enqueue({ action: 'drop', payload });
+  const { sendOneEntry } = await import('./sendQueues');
+  expect(await sendOneEntry(entry.id)).toBe(false);
+  a.cash.getState().retry(entry.id);
+  a.cash.getState().markSynced(entry.id);
+  expect(await a.link(a.latest(), proof)).toBe('invalid');
+  expect(fetch).not.toHaveBeenCalled();
+  expect((await openTab()).latest()).toEqual({ ...entry, status: 'failed' });
+});
+
+it('checks the independent recovery row before closing even when ordinary storage has been cleared', async () => {
+  const a = await openTab();
+  const entry = a.fail();
+  const discard = await olderDiscard(entry.id);
+  expect(await a.link(entry, proof)).toBe('uncertain');
+  discard();
+  const { stagedCashBlocksClose } = await import('../../shared/stores/cashMovementQueueStore');
+  const key = 'pos-cash-movement-queue:101:recovery:' + entry.id;
+  const text = localStorage.getItem(key);
+  expect(text).toContain(proof.evidence);
+  a.cash.setState({ queue: [] });
+  expect(stagedCashBlocksClose('101', 30)).toBe(true);
+  expect(stagedCashBlocksClose('101', 31)).toBe(false);
+  const get = localStorage.getItem.bind(localStorage);
+  vi.spyOn(localStorage, 'getItem').mockImplementation((name) => {
+    if (name === key) throw new DOMException('Unavailable', 'SecurityError');
+    return get(name);
+  });
+  expect(stagedCashBlocksClose('101', 30)).toBe(true);
 });

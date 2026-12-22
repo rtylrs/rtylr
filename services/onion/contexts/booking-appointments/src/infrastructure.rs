@@ -3,6 +3,7 @@ use chrono::{DateTime, NaiveDateTime, Utc};
 use onion_platform::booking_outbox::{
     format_rfc3339_nano, publish_customer_contact, CustomerContact,
 };
+use onion_platform::database::begin_read_committed;
 use sqlx::mysql::{MySqlPool, MySqlRow, MySqlTransaction};
 use sqlx::Row;
 
@@ -16,7 +17,8 @@ const SUBJECT_TYPE: &str = "booking_appointment";
 
 const APPOINTMENT_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), service_id, resource_id, staff_id, customer_name, \
-    customer_email, customer_phone, start_time, end_time, status, notes, created_at, updated_at";
+    customer_email, customer_phone, start_time, end_time, status, notes, \
+    CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 #[derive(Clone)]
 pub struct SqlxAppointmentRepository {
@@ -309,9 +311,7 @@ impl AppointmentRepository for SqlxAppointmentRepository {
     ) -> Result<i64, AppointmentError> {
         let start_time = parse_rfc3339(&input.start_time)?;
         let end_time = parse_rfc3339(&input.end_time)?;
-        let mut tx = self
-            .pool
-            .begin()
+        let mut tx = begin_read_committed(&self.pool)
             .await
             .map_err(|error| AppointmentError::Other(error.to_string()))?;
         let mut status = normalize_status(&input.status);
@@ -374,9 +374,7 @@ impl AppointmentRepository for SqlxAppointmentRepository {
     ) -> Result<(), AppointmentError> {
         let start_time = parse_rfc3339(&input.start_time)?;
         let end_time = parse_rfc3339(&input.end_time)?;
-        let mut tx = self
-            .pool
-            .begin()
+        let mut tx = begin_read_committed(&self.pool)
             .await
             .map_err(|error| AppointmentError::Other(error.to_string()))?;
         ensure_schedule_lock(&mut tx, business_id).await?;
@@ -464,3 +462,6 @@ impl AppointmentRepository for SqlxAppointmentRepository {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod appointment_tests;

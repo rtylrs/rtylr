@@ -57,11 +57,32 @@ pub(super) async fn deliver(pool: &MySqlPool, b: i64, order: i64) -> sqlx::Resul
     if b <= 0 || order <= 0 {
         return Err(sqlx::Error::Protocol("invalid POS settlement scope".into()));
     }
-    let stock = match apply(pool, b, order, PAID).await {
-        Ok(()) => apply(pool, b, order, RETURN).await,
-        Err(e) => Err(e),
+    // Most orders have one fact to deliver, so only open a transaction for those that are waiting.
+    // Each is checked again under the order's lock.
+    let key = |kind| format!("{kind}:pos_order:{order}");
+    let pending = sqlx::query_scalar::<_, String>(
+        "SELECT event_type FROM pos_outbox WHERE business_id=? AND dedupe_key IN (?,?,?)
+         AND subject_type='pos_order' AND subject_id=? AND relayed_at IS NULL",
+    )
+    .bind(b)
+    .bind(key(PAID))
+    .bind(key(RETURN))
+    .bind(key(ACCOUNT))
+    .bind(order)
+    .fetch_all(pool)
+    .await?;
+    let waiting = |kind| pending.iter().any(|pending| pending == kind);
+    let mut stock = Ok(());
+    for kind in [PAID, RETURN] {
+        if stock.is_ok() && waiting(kind) {
+            stock = apply(pool, b, order, kind).await;
+        }
+    }
+    let finance = if waiting(ACCOUNT) {
+        apply(pool, b, order, ACCOUNT).await
+    } else {
+        Ok(())
     };
-    let finance = apply(pool, b, order, ACCOUNT).await;
     stock.and(finance)
 }
 

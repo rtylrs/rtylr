@@ -26,8 +26,11 @@ export function useOfflineQueue() {
     retryCashMovement: sendOneEntry,
     // Cash is queued after a send attempt. Even zero retries can mean a lost reply.
     clear: () => {
-      store.clear();
-      sessionCloseStore.clear();
+      const orders = store.latest();
+      if (JSON.stringify(orders) !== JSON.stringify(store.queue)) return;
+      // Keep any later changes and leave cash, receipt photos and closes in recovery.
+      const reviewed = new Set(orders);
+      useOfflineQueueStore.setState(state => ({ queue: state.queue.filter(row => !reviewed.has(row)) }));
     },
   };
 }

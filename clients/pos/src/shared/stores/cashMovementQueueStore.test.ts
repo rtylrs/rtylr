@@ -31,7 +31,7 @@ describe('cashMovementQueueStore', () => {
   it('marks a cash movement as syncing when retried', () => {
     const queued = getState().enqueue({
       action: 'paid_out',
-      payload: { branch_id: 1, session_id: 0, employee_id: 1, amount: 10, reason: 'Petty cash' },
+      payload: { branch_id: 1, session_id: 0, employee_id: 1, amount: 10, reason: 'Petty cash', client_entry_id: 'entry-21' },
     });
 
     getState().retry(queued.id);

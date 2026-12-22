@@ -38,7 +38,7 @@ impl SqlxGiftCardRepository {
 const GIFT_CARD_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), customer_id, code, CAST(initial_amount AS CHAR), \
     CAST(current_balance AS CHAR), customer_name, customer_email, CAST(is_active AS SIGNED), \
-    expires_at, created_at, updated_at";
+    CAST(expires_at AS DATETIME), CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 fn format_decimal(cents: i64) -> String {
     onion_platform::money::format_cents(cents)
@@ -186,6 +186,11 @@ async fn lock_paid_order(
     Ok(order_ref)
 }
 
+fn db_error(error: sqlx::Error) -> GiftCardError {
+    eprintln!("gift card settlement failed: {error}");
+    GiftCardError::Other(error.to_string())
+}
+
 async fn lock_gift_card_order(
     tx: &mut MySqlTransaction<'_>,
     business_id: i64,
@@ -193,25 +198,42 @@ async fn lock_gift_card_order(
     amount_cents: i64,
 ) -> Result<String, GiftCardError> {
     let row = sqlx::query(
-        "SELECT CAST(total AS CHAR), status FROM pos_orders \
+        "SELECT CAST(total AS CHAR), status, session_id, payment_status FROM pos_orders \
          WHERE business_id = ? AND id = ? FOR UPDATE",
     )
     .bind(business_id)
     .bind(order_id)
     .fetch_optional(&mut **tx)
     .await
-    .map_err(|error| GiftCardError::Other(error.to_string()))?;
+    .map_err(db_error)?;
     let Some(row) = row else {
         return Err(GiftCardError::InvalidOrder);
     };
-    let total_string = row
-        .try_get::<Option<String>, _>(0)
-        .map_err(|error| GiftCardError::Other(error.to_string()))?;
+    let total_string = row.try_get::<Option<String>, _>(0).map_err(db_error)?;
     let status = row
         .try_get::<Option<String>, _>(1)
-        .map_err(|error| GiftCardError::Other(error.to_string()))?
+        .map_err(db_error)?
         .unwrap_or_default();
-    if matches!(status.as_str(), "cancelled" | "refunded" | "voided") {
+    let session = row.try_get::<Option<i64>, _>(2).map_err(db_error)?;
+    let payment = row.try_get::<Option<String>, _>(3).map_err(db_error)?;
+    if matches!(status.as_str(), "cancelled" | "refunded" | "voided")
+        || (session.is_some_and(|id| id > 0) && payment.as_deref() != Some("paid"))
+        || amount_cents <= 0
+    {
+        return Err(GiftCardError::InvalidOrder);
+    }
+    // Check under the order lock before debiting a second card on an atomic sale.
+    if sqlx::query_scalar::<_, i64>(
+        "SELECT 1 FROM pos_audit_log WHERE business_id=? AND entity_id=?
+            AND entity_type='order' AND action='gift_card.settled' LIMIT 1",
+    )
+    .bind(business_id)
+    .bind(order_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(db_error)?
+    .is_some()
+    {
         return Err(GiftCardError::InvalidOrder);
     }
     let order_total = decimal_to_cents(total_string)?;
@@ -228,11 +250,11 @@ async fn lock_gift_card_order(
     .bind(&order_ref)
     .fetch_one(&mut **tx)
     .await
-    .map_err(|error| GiftCardError::Other(error.to_string()))?;
+    .map_err(db_error)?;
     let redeemed = decimal_to_cents(
         redeemed_row
             .try_get::<Option<String>, _>(0)
-            .map_err(|error| GiftCardError::Other(error.to_string()))?,
+            .map_err(db_error)?,
     )?;
     if redeemed + amount_cents > order_total {
         return Err(GiftCardError::InvalidOrder);
@@ -422,48 +444,130 @@ impl GiftCardRepository for SqlxGiftCardRepository {
             .map_err(|error| GiftCardError::Other(error.to_string()))?;
         let order_ref =
             lock_gift_card_order(&mut tx, business_id, input.order_id, amount_cents).await?;
-        let query = format!(
-            "SELECT {GIFT_CARD_COLUMNS} FROM pos_gift_cards \
-             WHERE business_id = ? AND code = ? FOR UPDATE"
-        );
-        let row = sqlx::query(&query)
-            .bind(business_id)
-            .bind(&input.code)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(|error| GiftCardError::Other(error.to_string()))?;
-        let Some(row) = row else {
-            return Err(GiftCardError::NotFound);
-        };
-        let mut card = gift_card_from_row(&row)?;
-        if !card.is_active {
-            return Err(GiftCardError::Inactive);
-        }
-        if let Some(expires_at) = card.expires_at {
-            let valid_through = expires_at + Duration::days(1);
-            if Utc::now().naive_utc() >= valid_through {
-                return Err(GiftCardError::Expired);
-            }
-        }
-        let balance_cents = decimal_to_cents(
-            row.try_get::<Option<String>, _>(6)
-                .map_err(|error| GiftCardError::Other(error.to_string()))?,
-        )?;
-        if balance_cents < amount_cents {
-            return Err(GiftCardError::InsufficientBalance);
-        }
-        let new_balance_cents = balance_cents - amount_cents;
-        let new_balance = format_decimal(new_balance_cents);
-        sqlx::query(
-            "UPDATE pos_gift_cards SET current_balance = ? WHERE id = ? AND business_id = ?",
+        let card = debit(
+            &mut tx,
+            business_id,
+            actor_id,
+            &order_ref,
+            &input.code,
+            amount_cents,
+            None,
         )
+        .await?;
+        tx.commit().await.map_err(db_error)?;
+        Ok(card)
+    }
+}
+
+/// The caller holds the order lock until settlement commits.
+pub async fn has_redemption(
+    tx: &mut MySqlTransaction<'_>,
+    business_id: i64,
+    order_id: i64,
+) -> Result<bool, GiftCardError> {
+    Ok(sqlx::query(
+        "SELECT 1 FROM pos_gift_card_transactions
+        WHERE business_id=? AND type='redeem' AND order_ref=? LIMIT 1",
+    )
+    .bind(business_id)
+    .bind(format!("order:{order_id}"))
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(db_error)?
+    .is_some())
+}
+
+pub async fn redeem_tenders(
+    tx: &mut MySqlTransaction<'_>,
+    business_id: i64,
+    actor_id: i64,
+    order_id: i64,
+    gifts: &[(String, i64)],
+) -> Result<(), GiftCardError> {
+    // Resolve using MySQL's collation before locking, so aliases share one debit.
+    let mut cards = std::collections::BTreeMap::new();
+    for (code, amount) in gifts {
+        if *amount <= 0 {
+            return Err(GiftCardError::InvalidTender);
+        }
+        let id: i64 =
+            sqlx::query_scalar("SELECT id FROM pos_gift_cards WHERE business_id=? AND code=?")
+                .bind(business_id)
+                .bind(code)
+                .fetch_optional(&mut **tx)
+                .await
+                .map_err(db_error)?
+                .ok_or(GiftCardError::NotFound)?;
+        let (_, cents) = cards.entry(id).or_insert((code, 0_i64));
+        *cents = cents
+            .checked_add(*amount)
+            .ok_or(GiftCardError::InvalidTender)?;
+    }
+    let order_ref = format!("order:{order_id}");
+    for (id, (code, amount)) in cards {
+        debit(
+            tx,
+            business_id,
+            actor_id,
+            &order_ref,
+            code,
+            amount,
+            Some(id),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+async fn debit(
+    tx: &mut MySqlTransaction<'_>,
+    business_id: i64,
+    actor_id: i64,
+    order_ref: &str,
+    code: &str,
+    amount_cents: i64,
+    expected_id: Option<i64>,
+) -> Result<GiftCard, GiftCardError> {
+    let query = format!(
+        "SELECT {GIFT_CARD_COLUMNS} FROM pos_gift_cards \
+             WHERE business_id = ? AND code = ? FOR UPDATE"
+    );
+    let row = sqlx::query(&query)
+        .bind(business_id)
+        .bind(code)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(db_error)?;
+    let Some(row) = row else {
+        return Err(GiftCardError::NotFound);
+    };
+    let mut card = gift_card_from_row(&row)?;
+    if expected_id.is_some_and(|id| id != card.id) {
+        return Err(GiftCardError::InvalidTender);
+    }
+    if !card.is_active {
+        return Err(GiftCardError::Inactive);
+    }
+    if let Some(expires_at) = card.expires_at {
+        let valid_through = expires_at + Duration::days(1);
+        if Utc::now().naive_utc() >= valid_through {
+            return Err(GiftCardError::Expired);
+        }
+    }
+    let balance_cents = decimal_to_cents(row.try_get::<Option<String>, _>(6).map_err(db_error)?)?;
+    if balance_cents < amount_cents {
+        return Err(GiftCardError::InsufficientBalance);
+    }
+    let new_balance_cents = balance_cents - amount_cents;
+    let new_balance = format_decimal(new_balance_cents);
+    sqlx::query("UPDATE pos_gift_cards SET current_balance = ? WHERE id = ? AND business_id = ?")
         .bind(&new_balance)
         .bind(card.id)
         .bind(business_id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await
-        .map_err(|error| GiftCardError::Other(error.to_string()))?;
-        sqlx::query(
+        .map_err(db_error)?;
+    sqlx::query(
             "INSERT INTO pos_gift_card_transactions \
                (gift_card_id, owner_id, business_id, type, order_ref, amount, balance_after, created_by) \
              VALUES (?, ?, ?, 'redeem', ?, ?, ?, ?)",
@@ -475,15 +579,11 @@ impl GiftCardRepository for SqlxGiftCardRepository {
         .bind(format_decimal(amount_cents))
         .bind(&new_balance)
         .bind(actor_id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await
-        .map_err(|error| GiftCardError::Other(error.to_string()))?;
-        tx.commit()
-            .await
-            .map_err(|error| GiftCardError::Other(error.to_string()))?;
-        card.current_balance = new_balance_cents as f64 / 100.0;
-        Ok(card)
-    }
+        .map_err(db_error)?;
+    card.current_balance = new_balance_cents as f64 / 100.0;
+    Ok(card)
 }
 
 #[derive(serde::Deserialize, Default)]
@@ -529,4 +629,146 @@ impl onion_platform::eventbus::EventSubscriber for GiftCardLinkSubscriber {
             .link_customer_to_gift_card(event.business_id, linked.source_id, linked.customer_id)
             .await
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn gift_card_checkout_reads_expiry_and_nullable_timestamps() -> sqlx::Result<()> {
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let mut tx = pool.begin().await?;
+    let id = sqlx::query(
+        "INSERT INTO pos_gift_cards (owner_id,business_id,code,expires_at,updated_at)
+         VALUES (71,71,UUID(),'2030-03-04 00:00:00',NULL)",
+    )
+    .execute(&mut *tx)
+    .await?
+    .last_insert_id();
+    let row = sqlx::query(&format!(
+        "SELECT {GIFT_CARD_COLUMNS} FROM pos_gift_cards WHERE business_id=71 AND id=? FOR UPDATE"
+    ))
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
+    let card = gift_card_from_row(&row).unwrap();
+    assert_eq!(card.expires_at, parse_expires_at("2030-03-04"));
+    assert!(card.created_at.is_some());
+    assert!(card.updated_at.is_none());
+    tx.rollback().await
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn cash_settlement_blocks_legacy_predebit_but_allows_paid_orders() -> sqlx::Result<()> {
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let repo = SqlxGiftCardRepository::new(pool.clone());
+    let code: String = sqlx::query_scalar("SELECT UUID()").fetch_one(&pool).await?;
+    let card = sqlx::query(
+        "INSERT INTO pos_gift_cards(owner_id,business_id,code,current_balance) VALUES(71,71,?,10)",
+    )
+    .bind(&code)
+    .execute(&pool)
+    .await?
+    .last_insert_id();
+    let id = sqlx::query("INSERT INTO pos_orders(owner_id,business_id,session_id,order_number,status,total) VALUES(71,71,10,UUID(),'pending',10)")
+        .execute(&pool).await?.last_insert_id();
+    let input = RedeemInput {
+        order_id: id.try_into().unwrap(),
+        amount: 3.5,
+        code,
+    };
+    let blocked = repo.redeem_for_order(71, 71, &input).await;
+    sqlx::query(
+        "UPDATE pos_orders SET payment_status='paid',status='paid' WHERE business_id=71 AND id=?",
+    )
+    .bind(id)
+    .execute(&pool)
+    .await?;
+    let paid = repo.redeem_for_order(71, 71, &input).await;
+    sqlx::query("DELETE FROM pos_gift_card_transactions WHERE business_id=71 AND gift_card_id=?")
+        .bind(card)
+        .execute(&pool)
+        .await?;
+    sqlx::query("DELETE FROM pos_gift_cards WHERE business_id=71 AND id=?")
+        .bind(card)
+        .execute(&pool)
+        .await?;
+    sqlx::query("DELETE FROM pos_orders WHERE business_id=71 AND id=?")
+        .bind(id)
+        .execute(&pool)
+        .await?;
+    assert!(matches!(blocked, Err(GiftCardError::InvalidOrder)));
+    assert_eq!(paid.unwrap().current_balance, 6.5);
+    Ok(())
+}
+
+#[cfg(test)]
+pub(crate) async fn gift_test_pool() -> sqlx::Result<MySqlPool> {
+    let pool = sqlx::mysql::MySqlPoolOptions::new()
+        .max_connections(1)
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await?;
+    for table in [
+        "pos_gift_cards",
+        "pos_gift_card_transactions",
+        "pos_orders",
+        "pos_audit_log",
+    ] {
+        sqlx::raw_sql(&format!(
+            "CREATE TEMPORARY TABLE test_{table} SELECT * FROM {table} LIMIT 0; \
+             ALTER TABLE test_{table} RENAME TO {table};"
+        ))
+        .execute(&pool)
+        .await?;
+    }
+    Ok(pool)
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn stored_cards_can_be_listed_found_and_redeemed() -> sqlx::Result<()> {
+    let pool = gift_test_pool().await?;
+    sqlx::raw_sql(
+        "INSERT INTO pos_gift_cards(id,owner_id,business_id,code,initial_amount,current_balance,is_active,expires_at,created_at) VALUES
+         (1,71,71,'OLD',10,10,TRUE,'2020-01-01','2026-01-01'),(2,71,71,'NEW',20,20,TRUE,NULL,'2026-01-02'),
+         (3,72,72,'FOREIGN',30,30,TRUE,NULL,'2026-01-03');
+         INSERT INTO pos_orders(id,owner_id,business_id,order_number,status,total) VALUES(5,71,71,'A','pending',50);",
+    )
+    .execute(&pool)
+    .await?;
+    let repository = SqlxGiftCardRepository::new(pool);
+    let cards = repository.list(71).await.unwrap();
+    assert_eq!(cards.iter().map(|c| c.id).collect::<Vec<_>>(), [2, 1]);
+    assert!(cards[0].created_at.is_some() && cards[1].expires_at.is_some());
+    assert!(matches!(
+        repository.get_by_code(71, "FOREIGN").await,
+        Err(GiftCardError::NotFound)
+    ));
+    let redeem = |code: &str, amount| RedeemInput {
+        order_id: 5,
+        code: code.into(),
+        amount,
+    };
+    let card = repository
+        .redeem_for_order(71, 9, &redeem("NEW", 7.5))
+        .await
+        .unwrap();
+    assert_eq!(card.current_balance, 12.5);
+    let stored = repository.get_by_code(71, "NEW").await.unwrap();
+    assert_eq!(stored.current_balance, 12.5);
+    assert!(matches!(
+        repository
+            .redeem_for_order(71, 9, &redeem("NEW", 12.51))
+            .await,
+        Err(GiftCardError::InsufficientBalance)
+    ));
+    assert!(matches!(
+        repository
+            .redeem_for_order(71, 9, &redeem("OLD", 1.0))
+            .await,
+        Err(GiftCardError::Expired)
+    ));
+    Ok(())
 }

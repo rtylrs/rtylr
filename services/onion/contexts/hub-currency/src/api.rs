@@ -20,6 +20,7 @@ use crate::domain::{
 };
 
 const PERMISSION_DENIED: &str = "You don't have permission to access this resource";
+const VIEW_PERMISSION: &str = "hub:business:settings:view";
 const MANAGE_PERMISSION: &str = "hub:business:settings:manage";
 const RATE_OVERRIDE_PERMISSION: &str = "pos:cash:approve";
 const POS_APP: &str = "pos";
@@ -37,6 +38,10 @@ pub fn router(service: Arc<CurrencyService>) -> Router {
         .route(
             "/hub/currency/v1/currencies/{code}",
             delete(remove_currency),
+        )
+        .route(
+            "/hub/currency/v1/settings",
+            get(get_currency_settings).put(set_currency_settings),
         )
         .route("/hub/currency/v1/rates", get(list_exchange_rates))
         .route("/hub/currency/v1/rates/{code}", put(set_exchange_rate))
@@ -132,7 +137,71 @@ async fn caller_business(
     service
         .resolve_business_id(auth_user.business_id, auth_user.user_id)
         .await
-        .map_err(|_| permission_denied())
+        .map_err(|error| {
+            eprintln!(
+                "Failed to resolve currency business {}: {error}",
+                auth_user.business_id
+            );
+            permission_denied()
+        })
+}
+
+fn settings_response(business_id: i64, result: Result<String, CurrencyError>) -> Response {
+    match result {
+        Ok(register_rate_gap_percent) => json_response(
+            StatusCode::OK,
+            &dto::CurrencySettings {
+                register_rate_gap_percent,
+            },
+        ),
+        Err(error) => {
+            eprintln!("Currency settings failed for business {business_id}: {error}");
+            onekit_error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to access currency settings",
+            )
+        }
+    }
+}
+
+async fn get_currency_settings(
+    State(service): State<Arc<CurrencyService>>,
+    Extension(user): Extension<AuthUser>,
+) -> Response {
+    let permission = if user.has_dashboard_permission(MANAGE_PERMISSION) {
+        MANAGE_PERMISSION
+    } else {
+        VIEW_PERMISSION
+    };
+    let business_id = match caller_business(&service, &user, Some(permission), false).await {
+        Ok(id) => id,
+        Err(response) => return response,
+    };
+    settings_response(business_id, service.rate_gap_percent(business_id).await)
+}
+
+async fn set_currency_settings(
+    State(service): State<Arc<CurrencyService>>,
+    Extension(user): Extension<AuthUser>,
+    request: Request,
+) -> Response {
+    let business_id = match caller_business(&service, &user, Some(MANAGE_PERMISSION), false).await {
+        Ok(id) => id,
+        Err(response) => return response,
+    };
+    let req: dto::SetCurrencySettingsRequest = match contract_body(request).await {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    if let Err(error) = req.validate() {
+        return validation_error_response(vec![error.to_string()]);
+    }
+    settings_response(
+        business_id,
+        service
+            .set_rate_gap_percent(business_id, user.user_id, &req.register_rate_gap_percent)
+            .await,
+    )
 }
 
 async fn list_currencies(
@@ -423,3 +492,6 @@ async fn list_exchange_rate_changes(
         ),
     }
 }
+
+#[cfg(test)]
+mod settings_tests;

@@ -40,8 +40,7 @@ vi.mock('@voxire/api', async (importOriginal) => ({
 
 import RegisterScreen from './index';
 import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
-import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
-import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
+import { openTradeDrawer, resetTradeDrawer } from '../cash-drop/tradeFixture';
 import { useExpenseCategoryStore } from '../../shared/stores/expenseCategoryStore';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
@@ -78,16 +77,15 @@ describe('Register expense', () => {
       ],
       refresh: refreshCategories,
     });
-    useTerminalContextStore.setState({ locationId: 4, terminalId: 2 });
-    useEmployeeSessionStore.setState({
-      employee: { id: '7', name: 'Fadi', operatorToken: 'signed.employee.token' } as never,
-    });
+    resetTradeDrawer();
+    openTradeDrawer(10, '7', 4);
     useCashDrawerStore.setState({ sessionId: 10, movements: [], openingFloat: 100 });
     useCashMovementQueueStore.setState({ queue: [] });
   });
 
   afterEach(async () => {
     cleanup();
+    resetTradeDrawer();
     vi.clearAllMocks();
     await switchLanguage('en');
   });

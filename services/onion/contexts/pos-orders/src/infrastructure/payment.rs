@@ -1,8 +1,12 @@
-use super::settlement::{fact, inventory};
+use super::settlement::{fact, inventory, lock_cash_session, Drawer};
 use crate::domain::{
-    cash::{Cash, Payment, Quotes},
+    cash::{Cash, Quotes},
     resume::Failure,
-    settlement::tender,
+    settlement::{tender, PaymentRequest, Settlement},
+};
+use onion_pos_gift_cards::{
+    domain::GiftCardError,
+    infrastructure::{has_redemption, redeem_tenders},
 };
 use serde_json::json;
 use sqlx::{MySqlConnection, MySqlPool, Row};
@@ -105,30 +109,82 @@ async fn charge(conn: &mut MySqlConnection, business: i64, id: i64) -> Result<()
     fact(conn, business, id, "pos_order_charged_to_account", payload).await
 }
 
+fn gift_failure(error: GiftCardError) -> Failure {
+    match error {
+        GiftCardError::InsufficientBalance => Failure::Conflict("Insufficient gift card balance"),
+        GiftCardError::Other(error) => {
+            eprintln!("could not settle gift card: {error}");
+            Failure::Internal
+        }
+        _ => Failure::Invalid("Invalid gift card tender"),
+    }
+}
+
+fn settlement_failure(error: sqlx::Error) -> Failure {
+    eprintln!("could not record gift card payment: {error}");
+    Failure::Internal
+}
+
 pub(super) async fn settle(
     pool: &MySqlPool,
     business: i64,
     recorder: i64,
-    p: &Payment,
-) -> Result<Option<i64>, Failure> {
+    request: PaymentRequest<'_>,
+) -> Result<Settlement, Failure> {
+    let p = request.payment();
     let id = p.order_id;
     let mut tx = pool.begin().await?;
-    let row=sqlx::query("SELECT status,payment_status,CAST(total AS CHAR) total,session_id,table_id,type,staff_id,location_id FROM pos_orders WHERE business_id=? AND id=? FOR UPDATE")
+    let row=sqlx::query("SELECT status,payment_status,CAST(total AS CHAR) total,session_id,table_id,type,staff_id,location_id,
+        IF(paid_at IS NULL AND amount_paid=0 AND change_due=0 AND COALESCE(cash_amount,0)=0,1,0) untouched,
+        COALESCE(NULLIF(location_id,0),branch_id,0) branch FROM pos_orders WHERE business_id=? AND id=? FOR UPDATE")
         .bind(business).bind(id).fetch_optional(&mut *tx).await?.ok_or(Failure::Missing("Order not found"))?;
+    let location = row.try_get("branch")?;
+    if matches!(request, PaymentRequest::WithGift(_)) {
+        request.authorize(location)?;
+    }
     let cash = if p.cash_tendered.is_empty() && p.change_given.is_empty() {
         None
     } else {
         Some(quotes(&mut tx, business, id).await?.reconcile(p)?)
     };
     let session = row.try_get::<Option<i64>, _>("session_id")?;
-    let total = row
+    let raw_total = row
         .try_get::<Option<String>, _>("total")?
-        .unwrap_or_default()
-        .parse()
         .unwrap_or_default();
+    let total = raw_total.parse().unwrap_or_default();
     let payment = row
         .try_get::<Option<String>, _>("payment_status")?
         .unwrap_or_default();
+    if let PaymentRequest::WithGift(gift) = request {
+        if payment == "paid" {
+            // Use current reads until the session is locked so the aggregate sees competing sales.
+            let prior = sqlx::query_scalar::<_,i64>("SELECT 1 FROM pos_audit_log WHERE business_id=? AND history_key=?
+                AND entity_type='order' AND entity_id=? AND action='gift_card.settled' AND recorded_by_user_id=?
+                AND branch_id=? AND session_id <=> ?
+                AND BINARY JSON_UNQUOTE(JSON_EXTRACT(details,'$.fingerprint'))=? LIMIT 1 FOR SHARE")
+                .bind(business).bind(&gift.history_key).bind(id).bind(recorder)
+                .bind(location).bind(session).bind(&gift.fingerprint)
+                .fetch_optional(&mut *tx).await.map_err(settlement_failure)?;
+            if prior.is_none() {
+                return Err(Failure::Conflict("Order is not unpaid"));
+            }
+            if let Some(session) = session.filter(|s| *s > 0) {
+                if !refresh_in_transaction(&mut tx, business, session, Some(location)).await? {
+                    return Err(Failure::Conflict("Original register session unavailable"));
+                }
+            }
+            tx.commit().await.map_err(settlement_failure)?;
+            return Ok(Settlement::Replay);
+        }
+        if payment != "unpaid" {
+            return Err(Failure::Conflict("Order is not unpaid"));
+        }
+        if onion_platform::money::from_string(&raw_total) != Some(gift.total_cents) {
+            return Err(Failure::Invalid(
+                "Tenders must exactly cover the order total",
+            ));
+        }
+    }
     let amounts = tender(
         row.try_get("status")?,
         &payment,
@@ -139,6 +195,85 @@ pub(super) async fn settle(
     )?;
     if let Some(c) = &cash {
         c.covers(amounts.drawer)?
+    }
+    let needs_drawer = amounts.drawer > 0.0 || matches!(request, PaymentRequest::WithGift(_));
+    let drawer = if let Some(target) = session.filter(|id| *id != 0 && needs_drawer) {
+        if matches!(request, PaymentRequest::Standard(..)) {
+            request.authorize(location)?;
+        }
+        Some(lock_cash_session(&mut tx, business, target, Some(location)).await?)
+    } else {
+        None
+    };
+    if matches!(drawer, Some(Drawer::Closed)) && matches!(request, PaymentRequest::Standard(..)) {
+        return Err(Failure::ClosedSession);
+    }
+    if (matches!(request, PaymentRequest::WithGift(_)) || session.is_some_and(|s| s > 0))
+        && has_redemption(&mut tx, business, id)
+            .await
+            .map_err(gift_failure)?
+    {
+        return Err(Failure::Conflict(
+            "Existing gift card payment requires reconciliation",
+        ));
+    }
+    if let PaymentRequest::WithGift(gift) = request {
+        if sqlx::query_scalar::<_, i64>(
+            "SELECT 1 FROM pos_orders o WHERE o.business_id=? AND o.id=? AND (
+             EXISTS (SELECT 1 FROM pos_order_payments p WHERE p.order_id=o.id)
+             OR EXISTS (SELECT 1 FROM pos_audit_log a WHERE a.business_id=o.business_id AND a.history_key=?)
+             OR EXISTS (SELECT 1 FROM pos_audit_log a WHERE a.business_id=o.business_id
+                 AND a.entity_type='order' AND a.entity_id=o.id AND a.action='gift_card.settled')) LIMIT 1",
+        )
+        .bind(business)
+        .bind(id)
+        .bind(&gift.history_key)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(settlement_failure)?
+        .is_some()
+        {
+            return Err(Failure::Conflict(
+                "Existing payment requires reconciliation",
+            ));
+        }
+        if matches!(drawer, Some(Drawer::Closed)) {
+            // Only this refusal lets a till release an uncertain gift attempt.
+            if row.try_get::<bool, _>("untouched")? {
+                return Err(Failure::Conflict("gift_payment_drawer_closed"));
+            }
+            return Err(Failure::ClosedSession);
+        }
+        if gift.replay_only {
+            return Err(Failure::Conflict("No matching gift card settlement"));
+        }
+        for (method, cents) in &gift.subtotals {
+            sqlx::query(
+                "INSERT INTO pos_order_payments (order_id,method,amount)
+                SELECT id,?,? FROM pos_orders WHERE business_id=? AND id=?",
+            )
+            .bind(method)
+            .bind(onion_platform::money::format_cents(*cents))
+            .bind(business)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(settlement_failure)?;
+        }
+        redeem_tenders(&mut tx, business, recorder, id, &gift.gifts)
+            .await
+            .map_err(gift_failure)?;
+        sqlx::query("INSERT INTO pos_audit_log (business_id,branch_id,session_id,employee_id,recorded_by_user_id,
+            action,entity_type,entity_id,details,reason,note,after_state,history_key)
+            SELECT business_id,COALESCE(NULLIF(location_id,0),branch_id,0),session_id,COALESCE(NULLIF(staff_id,0),?),?,
+            'gift_card.settled','order',id,?,'','',?,? FROM pos_orders WHERE business_id=? AND id=?")
+            .bind(recorder).bind(recorder).bind(json!({"fingerprint":gift.fingerprint}).to_string())
+            .bind(json!({"amount_cents":gift.gifts.iter().map(|g|g.1).sum::<i64>()}).to_string())
+            .bind(&gift.history_key).bind(business).bind(id).execute(&mut *tx).await.map_err(|error|{
+                if error.as_database_error().is_some_and(|e|e.is_unique_violation()) {
+                    Failure::Conflict("Payment key already used")
+                } else { settlement_failure(error) }
+            })?;
     }
     let updated=sqlx::query("UPDATE pos_orders SET status='paid',payment_status='paid',payment_method=?,amount_paid=?,change_due=?,cash_amount=?,paid_at=?
         WHERE business_id=? AND id=? AND payment_status<>'paid'")
@@ -206,16 +341,125 @@ pub(super) async fn settle(
             }
         }
     }
-    Ok(session.filter(|n| *n > 0))
+    Ok(Settlement::Recorded(session.filter(|n| *n > 0)))
 }
 
 pub(super) async fn refresh(pool: &MySqlPool, business: i64, session: i64) -> Result<(), Failure> {
-    sqlx::query("UPDATE pos_sessions s JOIN (
-        SELECT COALESCE(SUM(total),0) sales,COALESCE(SUM(COALESCE(cash_amount,IF(payment_method='cash',total,0))),0) cash,
-        COALESCE(SUM(IF(payment_method='card',total,0)),0) card,COALESCE(SUM(IF(payment_method='online',total,0)),0) online_sales,COUNT(*) orders_count
-        FROM pos_orders WHERE business_id=? AND session_id=? AND payment_status='paid') t ON TRUE
-        SET s.total_sales=t.sales,s.total_cash_sales=t.cash,s.total_card_sales=t.card,s.total_online_sales=t.online_sales,s.total_orders=t.orders_count
-        WHERE s.business_id=? AND s.id=?").bind(business).bind(session).bind(business).bind(session).execute(pool).await?;
+    let mut tx = pool.begin().await?;
+    refresh_in_transaction(&mut tx, business, session, None).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+// Lock the session before the first consistent read. Summing in the UPDATE
+// would lock other orders too and deadlock with concurrent refunds.
+async fn refresh_in_transaction(
+    conn: &mut MySqlConnection,
+    business: i64,
+    session: i64,
+    sale_location: Option<i64>,
+) -> Result<bool, Failure> {
+    let location = sqlx::query_scalar::<_, i64>(
+        "SELECT COALESCE(location_id,0) FROM pos_sessions WHERE business_id=? AND id=? FOR UPDATE",
+    )
+    .bind(business)
+    .bind(session)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(refresh_failure)?;
+    if location.is_none() || sale_location.is_some_and(|expected| location != Some(expected)) {
+        return Ok(false);
+    }
+    let (sales, cash, card, online, orders): (String, String, String, String, i64) =
+        sqlx::query_as(
+            "SELECT CAST(COALESCE(SUM(total),0) AS CHAR),
+            CAST(COALESCE(SUM(COALESCE(cash_amount,IF(payment_method='cash',total,0))),0) AS CHAR),
+            CAST(COALESCE(SUM(COALESCE(
+                (SELECT SUM(IF(p.method='card',p.amount,0)) FROM pos_order_payments p
+                 WHERE p.order_id=o.id AND EXISTS (
+                     SELECT 1 FROM pos_audit_log a WHERE a.business_id=o.business_id
+                       AND a.entity_id=o.id AND a.entity_type='order' AND a.action='gift_card.settled'
+                 )), IF(payment_method='card',total,0))),0) AS CHAR),
+            CAST(COALESCE(SUM(IF(payment_method='online',total,0)),0) AS CHAR),COUNT(*)
+         FROM pos_orders o WHERE business_id=? AND session_id=? AND payment_status='paid'",
+        )
+        .bind(business)
+        .bind(session)
+        .fetch_one(&mut *conn)
+        .await.map_err(refresh_failure)?;
+    sqlx::query("UPDATE pos_sessions SET total_sales=?,total_cash_sales=?,total_card_sales=?,total_online_sales=?,total_orders=? WHERE business_id=? AND id=?")
+        .bind(sales).bind(cash).bind(card).bind(online).bind(orders)
+        .bind(business).bind(session).execute(&mut *conn).await.map_err(refresh_failure)?;
+    Ok(true)
+}
+
+fn refresh_failure(error: sqlx::Error) -> Failure {
+    eprintln!("could not refresh POS session sales: {error}");
+    Failure::Internal
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn register_totals_do_not_wait_for_a_refund_in_progress() -> sqlx::Result<()> {
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let clean = "DELETE FROM pos_orders WHERE business_id=8103; DELETE FROM pos_sessions WHERE business_id=8103;";
+    sqlx::raw_sql(clean).execute(&pool).await?;
+    sqlx::raw_sql(
+        "INSERT INTO pos_sessions(id,owner_id,business_id,staff_id,status) VALUES (810301,8103,8103,1,'open');
+         INSERT INTO pos_orders(id,owner_id,business_id,session_id,order_number,status,payment_status,payment_method,total,cash_amount) VALUES
+            (810301,8103,8103,810301,'A','paid','paid','cash',10,NULL),(810302,8103,8103,810301,'B','paid','paid','card',7.5,NULL),
+            (810303,8103,8103,810301,'C','paid','paid','split',9,4),(810304,8103,8103,810301,'D','paid','paid','online',3.25,NULL),
+            (810305,8103,8103,810301,'E','pending','unpaid',NULL,50,NULL);",
+    )
+    .execute(&pool)
+    .await?;
+    let totals = || async {
+        sqlx::query_as::<_, (String, String, String, String, i64)>(
+            "SELECT CAST(total_sales AS CHAR),CAST(total_cash_sales AS CHAR),CAST(total_card_sales AS CHAR),
+                CAST(total_online_sales AS CHAR),CAST(total_orders AS SIGNED) FROM pos_sessions WHERE id=810301",
+        )
+        .fetch_one(&pool)
+        .await
+    };
+    let text = |s: &str| s.to_owned();
+
+    let mut refund = pool.begin().await?;
+    sqlx::query("SELECT id FROM pos_orders WHERE business_id=8103 AND id=810301 FOR UPDATE")
+        .fetch_one(&mut *refund)
+        .await?;
+    let first = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        refresh(&pool, 8103, 810301),
+    )
+    .await;
+    assert!(
+        matches!(first, Ok(Ok(()))),
+        "the refresh waited for the refund"
+    );
+    let (sales, cash, card, online, orders) = totals().await?;
+    assert_eq!(
+        [sales, cash, card, online].map(|v| v.trim_end_matches('0').to_owned()),
+        ["29.75", "14.", "7.5", "3.25"].map(text)
+    );
+    assert_eq!(orders, 4);
+
+    sqlx::query("UPDATE pos_orders SET status='refunded',payment_status='refunded' WHERE business_id=8103 AND id=810301")
+        .execute(&mut *refund)
+        .await?;
+    refund.commit().await?;
+    assert!(refresh(&pool, 8103, 810301).await.is_ok());
+    let (sales, cash, _, _, orders) = totals().await?;
+    assert_eq!(
+        [sales, cash].map(|v| v.trim_end_matches('0').to_owned()),
+        ["19.75", "4."].map(text)
+    );
+    assert_eq!(orders, 3);
+    assert!(
+        refresh(&pool, 8103, 1).await.is_ok(),
+        "a missing session is ignored"
+    );
+    sqlx::raw_sql(clean).execute(&pool).await?;
     Ok(())
 }
 

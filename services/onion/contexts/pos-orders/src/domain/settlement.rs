@@ -1,4 +1,5 @@
-use super::resume::Failure;
+use super::resume::{Failure, Refusal};
+use onion_platform::auth::PosLocationScope;
 
 pub struct Tender {
     pub paid: f64,
@@ -112,6 +113,125 @@ impl Refund {
             return Err(Failure::Invalid("Refund exceeds order total"));
         }
         Ok((cents, cents == remaining))
+    }
+}
+#[derive(Clone, Copy)]
+pub enum PaymentRequest<'a> {
+    Standard(&'a super::cash::Payment, &'a PosLocationScope),
+    WithGift(&'a GiftPayment),
+}
+
+impl<'a> PaymentRequest<'a> {
+    pub fn payment(self) -> &'a super::cash::Payment {
+        match self {
+            Self::Standard(p, _) => p,
+            Self::WithGift(gift) => &gift.payment,
+        }
+    }
+
+    pub fn authorize(self, location: i64) -> Result<(), Failure> {
+        let scopes = match self {
+            Self::Standard(_, scope) => std::slice::from_ref(scope),
+            Self::WithGift(gift) => gift.scopes.as_slice(),
+        };
+        for scope in scopes {
+            if let PosLocationScope::Restricted(ids) = scope {
+                if location <= 0 || !ids.contains(&location) {
+                    return Err(Failure::Actor(Refusal::Denied));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+pub enum Settlement {
+    Recorded(Option<i64>),
+    Replay,
+}
+
+pub struct GiftPayment {
+    scopes: [PosLocationScope; 2],
+    pub payment: super::cash::Payment,
+    pub total_cents: i64,
+    pub subtotals: std::collections::BTreeMap<String, i64>,
+    pub gifts: Vec<(String, i64)>,
+    pub history_key: String,
+    pub fingerprint: String,
+    pub replay_only: bool,
+}
+
+impl GiftPayment {
+    pub fn from_request(
+        mut request: voxie_contracts::contracts::pos::orders::payments::v2::types::SettleGiftPaymentRequest,
+        recorder: i64,
+        key: &str,
+        scopes: [PosLocationScope; 2],
+    ) -> Result<Self, Failure> {
+        use sha2::{Digest, Sha256};
+        let invalid = || Failure::Invalid("Invalid gift card tender");
+        request.validate().map_err(|_| invalid())?;
+        let mut total_cents = 0;
+        let mut gifts = Vec::new();
+        let mut totals = std::collections::BTreeMap::new();
+        for line in &request.tenders {
+            match line.method.as_str() {
+                "gift_card" => {
+                    let code = line
+                        .code
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .ok_or_else(invalid)?;
+                    gifts.push((code.to_owned(), line.amount_cents));
+                }
+                "card" | "cash" | "other" if line.code.is_none() => {}
+                _ => return Err(invalid()),
+            }
+            total_cents += line.amount_cents;
+            *totals.entry(line.method.clone()).or_insert(0_i64) += line.amount_cents;
+        }
+        if gifts.is_empty() || total_cents > 9_999_999_999 {
+            return Err(invalid());
+        }
+        let mut method = "split";
+        let mut largest = 0;
+        for line in &request.tenders {
+            let amount = totals[line.method.as_str()];
+            if amount > largest {
+                largest = amount;
+                method = match line.method.as_str() {
+                    "cash" => "cash",
+                    "card" => "card",
+                    _ => "split",
+                };
+            }
+        }
+        // Recovery changes the allowed operation, never the original tender proof.
+        let replay_only = request.replay_only.take().unwrap_or(false);
+        let payload = serde_json::to_vec(&(key, &request)).map_err(|error| {
+            eprintln!("cannot encode gift card payment: {error}");
+            Failure::Internal
+        })?;
+        Ok(Self {
+            scopes,
+            payment: super::cash::Payment {
+                order_id: request.order_id,
+                payment_method: method.into(),
+                amount_paid: Some(total_cents as f64 / 100.0),
+                cash_amount: Some(totals.get("cash").copied().unwrap_or(0) as f64 / 100.0),
+                ..Default::default()
+            },
+            total_cents,
+            subtotals: totals,
+            gifts,
+            history_key: format!(
+                "gift_card.settled:{recorder}:{:x}",
+                Sha256::digest(key.as_bytes())
+            ),
+            fingerprint: format!("{:x}", Sha256::digest(payload)),
+            replay_only,
+        })
     }
 }
 #[cfg(test)]

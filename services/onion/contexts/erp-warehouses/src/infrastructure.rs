@@ -36,7 +36,7 @@ fn optional_i64(value: i64) -> Option<i64> {
 const WAREHOUSE_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
      CAST(business_id AS SIGNED), name, address, city, country, manager_name, \
      CAST(capacity AS SIGNED), CAST(is_default AS SIGNED), CAST(is_active AS SIGNED), \
-     created_at, updated_at";
+     CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 fn warehouse_from_row(row: &MySqlRow) -> Result<Warehouse, String> {
     Ok(Warehouse {
@@ -88,7 +88,7 @@ impl WarehouseRepository for SqlxWarehouseRepository {
     async fn list_warehouses(&self, business_id: i64) -> Result<Vec<Warehouse>, String> {
         let query = format!(
             "SELECT {WAREHOUSE_COLUMNS} FROM erp_warehouses \
-             WHERE business_id = ? ORDER BY name ASC"
+             WHERE business_id = ? ORDER BY name ASC, id ASC"
         );
         let rows = sqlx::query(&query)
             .bind(business_id)

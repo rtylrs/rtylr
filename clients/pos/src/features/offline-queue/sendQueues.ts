@@ -1,6 +1,6 @@
-import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { cashSessionIds, useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
-import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
+import { canSendClose, sameQueuedClose, useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
 import { retryCashMovement, syncPendingCashMovements } from '../cash-drop/cashMovementQueueSync';
 import { retrySessionClose, syncPendingSessionCloses } from '../close-session/sessionCloseQueueSync';
 import { syncPendingReceiptPhotos } from '../register/receipt/receiptPhotoQueue';
@@ -32,6 +32,21 @@ interface PassResult extends SendResult {
 
 /** Runs `send` alone: no other send of this tab, and none of another one. */
 export const alone = <T>(send: () => Promise<T>): Promise<T> => runNextDrain(ALL_QUEUES, () => inTurn(send));
+
+// Direct close shares the same turn as the offline queues. Do not nest a drain inside it.
+export const submitInCloseTurn = <T>(submit: () => Promise<T>): Promise<T> => alone(submit);
+
+export function pendingMoneyAtClose(sessionId: number): string {
+  const business = getActiveDrainBusinessId();
+  return JSON.stringify([
+    ...useOfflineQueueStore.getState().latest().filter((row) =>
+      row.businessId === business && Number(row.sessionId ?? row.order.sessionId) === sessionId
+    ),
+    ...useCashMovementQueueStore.getState().latest().filter((row) =>
+      row.businessId === business && cashSessionIds(row).has(sessionId)
+    ),
+  ].map(({ id, retries, status }) => [id, retries, status]));
+}
 
 /** Whether this tab is sending, or waits for its turn to. */
 export const isSending = (): boolean => isDraining(ALL_QUEUES);
@@ -125,19 +140,32 @@ export type CloseRetry = { sent: true } | { sent: false; left: number };
  * how many: entries still waiting, and sales that got no answer just now.
  * `anyway` cannot bypass an unresolved legacy cash posting.
  */
-export function sendOneClose(id: string, anyway = false): Promise<CloseRetry> {
+export async function sendOneClose(id: string, anyway = false): Promise<CloseRetry> {
+  const store = useSessionCloseQueueStore.getState();
+  const entry = structuredClone(store.latest().find((row) => row.id === id));
+  if (!entry || !canSendClose(entry)) return { sent: false, left: 0 };
+  const stopped = (): CloseRetry | null => {
+    if (!hasTurn() || !canSendClose(entry)) return { sent: false, left: 0 };
+    const row = store.latest().find((candidate) => candidate.id === id);
+    if (!row) return { sent: true };
+    return sameQueuedClose(row, entry) && row.retries === entry.retries ? null : { sent: false, left: 0 };
+  };
   return alone(async () => {
-    if (isGone(useSessionCloseQueueStore, id)) return { sent: true };
-    const sessionId = useSessionCloseQueueStore.getState().queue.find((item) => item.id === id)?.payload.sessionId;
+    const before = stopped();
+    if (before) return before;
+    const sessionId = entry.scope.sessionId;
     if (sessionId && !anyway) {
       const seen = countUnanswered(sessionId);
       await sendMoney({ byHand: true });
-      const left = countWaiting(sessionId) + Math.max(0, countUnanswered(sessionId) - seen);
+      const after = stopped();
+      if (after) return after;
+      // A held entry is never optional. Only server discovery can authorize a closed snapshot replay.
+      const optional = countWaiting(sessionId) - unresolvedLegacyCash(sessionId);
+      const left = optional + Math.max(0, countUnanswered(sessionId) - seen);
       if (left > 0) return { sent: false, left };
     }
-    useCashMovementQueueStore.getState().latest();
-    const unresolved = sessionId ? unresolvedLegacyCash(sessionId) : 0;
-    if (unresolved) return { sent: false, left: unresolved };
-    return (await retrySessionClose(id)) ? { sent: true } : { sent: false, left: 0 };
+    store.requeueStalled(id);
+    if (await retrySessionClose(id)) return { sent: true };
+    return stopped() ?? { sent: false, left: 0 };
   });
 }

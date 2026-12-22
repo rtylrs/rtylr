@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use chrono::NaiveDate;
 use sqlx::mysql::MySqlPool;
-use sqlx::Row;
+use sqlx::{MySql, QueryBuilder, Row};
 
 use crate::application::PerformanceRepository;
 use crate::domain::{
@@ -188,6 +188,13 @@ fn goal_from_row(row: &sqlx::mysql::MySqlRow) -> Result<ReviewGoalRecord, Perfor
     })
 }
 
+/// The total when this page is the last one, so the count query can be skipped.
+fn total_from_page(rows: usize, limit: i32, offset: i32) -> Option<i64> {
+    let rows = rows as i64;
+    let is_last = rows < i64::from(limit) && (rows > 0 || offset == 0);
+    is_last.then(|| i64::from(offset) + rows)
+}
+
 #[async_trait]
 impl PerformanceRepository for SqlxPerformanceRepository {
     async fn get_config(
@@ -303,7 +310,7 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         let (limit, offset) = normalize_list_page(limit, offset);
         let rows = sqlx::query(&format!(
             "SELECT {CYCLE_COLUMNS} FROM hr_performance_review_cycles \
-             WHERE business_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?"
+             WHERE business_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
         ))
         .bind(owner_id)
         .bind(limit)
@@ -311,6 +318,13 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         .fetch_all(&self.pool)
         .await
         .map_err(other)?;
+        let mut items = Vec::with_capacity(rows.len());
+        for row in rows {
+            items.push(cycle_from_row(&row)?);
+        }
+        if let Some(total) = total_from_page(items.len(), limit, offset) {
+            return Ok((items, total));
+        }
         let total_row =
             sqlx::query("SELECT COUNT(*) FROM hr_performance_review_cycles WHERE business_id = ?")
                 .bind(owner_id)
@@ -318,60 +332,38 @@ impl PerformanceRepository for SqlxPerformanceRepository {
                 .await
                 .map_err(other)?;
         let total = total_row.try_get::<i64, _>(0).map_err(other)?;
-        let mut items = Vec::with_capacity(rows.len());
-        for row in rows {
-            items.push(cycle_from_row(&row)?);
-        }
         Ok((items, total))
     }
 
     async fn open_review_cycle(&self, owner_id: i64, id: i64) -> Result<(), PerformanceError> {
-        let mut tx = self.pool.begin().await.map_err(other)?;
-        let outcome: Result<(), PerformanceError> = async {
-            sqlx::query(
-                "UPDATE hr_performance_review_cycles SET status = 'open' \
-                 WHERE business_id = ? AND id = ?",
-            )
-            .bind(owner_id)
-            .bind(id)
-            .execute(&mut *tx)
+        // This level does not lock the employees while their reviews are added.
+        let mut tx = onion_platform::database::begin_read_committed(&self.pool)
             .await
             .map_err(other)?;
-            let rows = sqlx::query(
-                "SELECT CAST(id AS SIGNED) FROM hr_employees \
-                 WHERE business_id = ? AND status = 'active' ORDER BY id LIMIT 500",
-            )
-            .bind(owner_id)
-            .fetch_all(&mut *tx)
-            .await
-            .map_err(other)?;
-            for row in rows {
-                let employee_id = row.try_get::<i64, _>(0).map_err(other)?;
-                sqlx::query(
-                    "INSERT INTO hr_performance_reviews \
-                       (owner_id, business_id, employee_id, review_cycle_id, \
-                        reviewer_employee_id, review_type, status) \
-                     VALUES (?, ?, ?, ?, ?, 'self', 'draft')",
-                )
-                .bind(owner_id)
-                .bind(owner_id)
-                .bind(employee_id)
-                .bind(id)
-                .bind(employee_id)
-                .execute(&mut *tx)
-                .await
-                .map_err(other)?;
-            }
-            Ok(())
-        }
-        .await;
-        match outcome {
-            Ok(()) => tx.commit().await.map_err(other),
-            Err(error) => {
-                let _ = tx.rollback().await;
-                Err(error)
-            }
-        }
+        sqlx::query(
+            "UPDATE hr_performance_review_cycles SET status = 'open' \
+             WHERE business_id = ? AND id = ?",
+        )
+        .bind(owner_id)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(other)?;
+        sqlx::query(
+            "INSERT INTO hr_performance_reviews \
+               (owner_id, business_id, employee_id, review_cycle_id, \
+                reviewer_employee_id, review_type, status) \
+             SELECT ?, ?, id, ?, id, 'self', 'draft' FROM hr_employees \
+             WHERE business_id = ? AND status = 'active'",
+        )
+        .bind(owner_id)
+        .bind(owner_id)
+        .bind(id)
+        .bind(owner_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(other)?;
+        tx.commit().await.map_err(other)
     }
 
     async fn get_review(
@@ -404,7 +396,7 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         let rows = sqlx::query(&format!(
             "SELECT {REVIEW_COLUMNS} FROM hr_performance_reviews \
              WHERE business_id = ? AND review_cycle_id = ? \
-             ORDER BY created_at DESC LIMIT ? OFFSET ?"
+             ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
         ))
         .bind(owner_id)
         .bind(cycle_id)
@@ -413,6 +405,13 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         .fetch_all(&self.pool)
         .await
         .map_err(other)?;
+        let mut items = Vec::with_capacity(rows.len());
+        for row in rows {
+            items.push(review_from_row(&row)?);
+        }
+        if let Some(total) = total_from_page(items.len(), limit, offset) {
+            return Ok((items, total));
+        }
         let total_row = sqlx::query(
             "SELECT COUNT(*) FROM hr_performance_reviews \
              WHERE business_id = ? AND review_cycle_id = ?",
@@ -423,10 +422,6 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         .await
         .map_err(other)?;
         let total = total_row.try_get::<i64, _>(0).map_err(other)?;
-        let mut items = Vec::with_capacity(rows.len());
-        for row in rows {
-            items.push(review_from_row(&row)?);
-        }
         Ok((items, total))
     }
 
@@ -441,7 +436,7 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         let rows = sqlx::query(&format!(
             "SELECT {REVIEW_COLUMNS} FROM hr_performance_reviews \
              WHERE business_id = ? AND review_cycle_id = ? AND employee_id = ? \
-             ORDER BY created_at DESC LIMIT ? OFFSET ?"
+             ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
         ))
         .bind(owner_id)
         .bind(cycle_id)
@@ -451,6 +446,13 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         .fetch_all(&self.pool)
         .await
         .map_err(other)?;
+        let mut items = Vec::with_capacity(rows.len());
+        for row in rows {
+            items.push(review_from_row(&row)?);
+        }
+        if let Some(total) = total_from_page(items.len(), limit, offset) {
+            return Ok((items, total));
+        }
         let total_row = sqlx::query(
             "SELECT COUNT(*) FROM hr_performance_reviews \
              WHERE business_id = ? AND review_cycle_id = ? AND employee_id = ?",
@@ -462,10 +464,6 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         .await
         .map_err(other)?;
         let total = total_row.try_get::<i64, _>(0).map_err(other)?;
-        let mut items = Vec::with_capacity(rows.len());
-        for row in rows {
-            items.push(review_from_row(&row)?);
-        }
         Ok((items, total))
     }
 
@@ -605,7 +603,7 @@ impl PerformanceRepository for SqlxPerformanceRepository {
              WHERE business_id = ? \
                AND (? = 0 OR employee_id = ?) \
                AND (? = 0 OR review_cycle_id = ?) \
-             ORDER BY created_at ASC LIMIT ? OFFSET ?"
+             ORDER BY created_at ASC, id ASC LIMIT ? OFFSET ?"
         ))
         .bind(owner_id)
         .bind(employee_id)
@@ -617,6 +615,13 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         .fetch_all(&self.pool)
         .await
         .map_err(other)?;
+        let mut items = Vec::with_capacity(rows.len());
+        for row in rows {
+            items.push(goal_from_row(&row)?);
+        }
+        if let Some(total) = total_from_page(items.len(), limit, offset) {
+            return Ok((items, total));
+        }
         let total_row = sqlx::query(
             "SELECT COUNT(*) FROM hr_performance_review_goals \
              WHERE business_id = ? \
@@ -632,10 +637,6 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         .await
         .map_err(other)?;
         let total = total_row.try_get::<i64, _>(0).map_err(other)?;
-        let mut items = Vec::with_capacity(rows.len());
-        for row in rows {
-            items.push(goal_from_row(&row)?);
-        }
         Ok((items, total))
     }
 
@@ -683,3 +684,6 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         row.try_get::<i64, _>(0).map_err(other)
     }
 }
+
+#[cfg(test)]
+mod cycle_tests;

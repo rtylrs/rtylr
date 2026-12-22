@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use chrono::{NaiveDate, NaiveDateTime};
 use sqlx::mysql::{MySqlPool, MySqlRow};
-use sqlx::Row;
+use sqlx::{MySql, QueryBuilder, Row};
 
 use crate::application::{FinanceJournalPoster, PayrollRepository};
 use crate::domain::{
@@ -11,6 +11,8 @@ use crate::domain::{
     PayrollError, PayrollJournalEntry, PayrollRecordInput, PayrollRunRecord, ShiftSummary,
     StaffPayRates, TimesheetSummary,
 };
+
+const INSERT_CHUNK_ROWS: usize = 500;
 
 #[derive(Clone)]
 pub struct SqlxPayrollRepository {
@@ -137,8 +139,9 @@ fn config_from_row(row: &MySqlRow) -> Result<PayrollConfigRecord, PayrollError> 
 
 const RUN_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), CAST(period_start AS CHAR), CAST(period_end AS CHAR), \
-    status, CAST(created_by AS SIGNED), CAST(approved_by AS SIGNED), exported_at, \
-    CAST(total_gross AS CHAR), CAST(total_net AS CHAR), created_at, updated_at";
+    status, CAST(created_by AS SIGNED), CAST(approved_by AS SIGNED), CAST(exported_at AS DATETIME), \
+    CAST(total_gross AS CHAR), CAST(total_net AS CHAR), CAST(created_at AS DATETIME), \
+    CAST(updated_at AS DATETIME)";
 
 fn run_from_row(row: &MySqlRow) -> Result<PayrollRunRecord, PayrollError> {
     Ok(PayrollRunRecord {
@@ -185,7 +188,8 @@ const ENTRY_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(payroll_run_id AS SIGNED), CAST(employee_id AS SIGNED), \
     CAST(hours_worked AS DOUBLE), CAST(overtime_hours AS DOUBLE), \
     CAST(base_pay AS CHAR), CAST(overtime_pay AS CHAR), CAST(bonuses AS CHAR), \
-    CAST(deductions AS CHAR), CAST(net_pay AS CHAR), created_at, updated_at";
+    CAST(deductions AS CHAR), CAST(net_pay AS CHAR), CAST(created_at AS DATETIME), \
+    CAST(updated_at AS DATETIME)";
 
 fn entry_from_row(row: &MySqlRow) -> Result<PayrollEntryRecord, PayrollError> {
     Ok(PayrollEntryRecord {
@@ -220,6 +224,13 @@ fn entry_from_row(row: &MySqlRow) -> Result<PayrollEntryRecord, PayrollError> {
         created_at: row.try_get::<Option<NaiveDateTime>, _>(11).map_err(other)?,
         updated_at: row.try_get::<Option<NaiveDateTime>, _>(12).map_err(other)?,
     })
+}
+
+/// The total when this page is the last one, so the count query can be skipped.
+fn total_from_page(rows: usize, limit: i32, offset: i32) -> Option<i64> {
+    let rows = rows as i64;
+    let is_last = rows < i64::from(limit) && (rows > 0 || offset == 0);
+    is_last.then(|| i64::from(offset) + rows)
 }
 
 #[async_trait]
@@ -292,15 +303,9 @@ impl PayrollRepository for SqlxPayrollRepository {
         limit: i32,
         offset: i32,
     ) -> Result<(Vec<PayrollRunRecord>, i64), PayrollError> {
-        let total: i64 =
-            sqlx::query_scalar("SELECT COUNT(*) FROM hr_payroll_runs WHERE business_id = ?")
-                .bind(business_id)
-                .fetch_one(&self.pool)
-                .await
-                .map_err(other)?;
         let query = format!(
             "SELECT {RUN_COLUMNS} FROM hr_payroll_runs WHERE business_id = ? \
-             ORDER BY created_at DESC LIMIT ? OFFSET ?"
+             ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
         );
         let rows = sqlx::query(&query)
             .bind(business_id)
@@ -313,6 +318,15 @@ impl PayrollRepository for SqlxPayrollRepository {
         for row in rows {
             runs.push(run_from_row(&row)?);
         }
+        if let Some(total) = total_from_page(runs.len(), limit, offset) {
+            return Ok((runs, total));
+        }
+        let total: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM hr_payroll_runs WHERE business_id = ?")
+                .bind(business_id)
+                .fetch_one(&self.pool)
+                .await
+                .map_err(other)?;
         Ok((runs, total))
     }
 
@@ -392,30 +406,50 @@ impl PayrollRepository for SqlxPayrollRepository {
         run.id = run_id;
         run.owner_id = business_id;
         run.business_id = business_id;
-        for entry in entries.iter_mut() {
-            let entry_result = sqlx::query(
+        for chunk in entries.chunks(INSERT_CHUNK_ROWS) {
+            let mut insert = QueryBuilder::<MySql>::new(
                 "INSERT INTO hr_payroll_entries \
                  (owner_id, business_id, payroll_run_id, employee_id, hours_worked, overtime_hours, \
-                  base_pay, overtime_pay, bonuses, deductions, net_pay) \
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                  base_pay, overtime_pay, bonuses, deductions, net_pay) ",
+            );
+            insert.push_values(chunk, |mut row, entry| {
+                row.push_bind(business_id)
+                    .push_bind(business_id)
+                    .push_bind(run_id)
+                    .push_bind(entry.employee_id)
+                    .push_bind(format!("{:.2}", entry.hours_worked))
+                    .push_bind(format!("{:.2}", entry.overtime_hours))
+                    .push_bind(cents_decimal(entry.base_pay_cents))
+                    .push_bind(cents_decimal(entry.overtime_pay_cents))
+                    .push_bind(cents_decimal(entry.bonuses_cents))
+                    .push_bind(cents_decimal(entry.deductions_cents))
+                    .push_bind(cents_decimal(entry.net_pay_cents));
+            });
+            insert
+                .build()
+                .execute(&mut *transaction)
+                .await
+                .map_err(other)?;
+        }
+        if !entries.is_empty() {
+            let ids: HashMap<i64, i64> = sqlx::query_as::<_, (i64, i64)>(
+                "SELECT CAST(employee_id AS SIGNED), CAST(id AS SIGNED) FROM hr_payroll_entries \
+                 WHERE business_id = ? AND payroll_run_id = ?",
             )
             .bind(business_id)
-            .bind(business_id)
             .bind(run_id)
-            .bind(entry.employee_id)
-            .bind(format!("{:.2}", entry.hours_worked))
-            .bind(format!("{:.2}", entry.overtime_hours))
-            .bind(cents_decimal(entry.base_pay_cents))
-            .bind(cents_decimal(entry.overtime_pay_cents))
-            .bind(cents_decimal(entry.bonuses_cents))
-            .bind(cents_decimal(entry.deductions_cents))
-            .bind(cents_decimal(entry.net_pay_cents))
-            .execute(&mut *transaction)
+            .fetch_all(&mut *transaction)
             .await
-            .map_err(other)?;
-            entry.id = entry_result.last_insert_id() as i64;
-            entry.owner_id = business_id;
-            entry.payroll_run_id = run_id;
+            .map_err(other)?
+            .into_iter()
+            .collect();
+            for entry in entries.iter_mut() {
+                entry.id = *ids
+                    .get(&entry.employee_id)
+                    .ok_or_else(|| other("payroll entry was not saved"))?;
+                entry.owner_id = business_id;
+                entry.payroll_run_id = run_id;
+            }
         }
         transaction.commit().await.map_err(other)?;
         Ok((run, entries))
@@ -428,7 +462,7 @@ impl PayrollRepository for SqlxPayrollRepository {
     ) -> Result<Vec<PayrollEntryRecord>, PayrollError> {
         let query = format!(
             "SELECT {ENTRY_COLUMNS} FROM hr_payroll_entries \
-             WHERE business_id = ? AND payroll_run_id = ? ORDER BY employee_id LIMIT 5001"
+             WHERE business_id = ? AND payroll_run_id = ? ORDER BY employee_id"
         );
         let rows = sqlx::query(&query)
             .bind(business_id)
@@ -443,6 +477,32 @@ impl PayrollRepository for SqlxPayrollRepository {
         Ok(entries)
     }
 
+    async fn list_payroll_entries_by_run(
+        &self,
+        business_id: i64,
+        run_ids: &[i64],
+    ) -> Result<HashMap<i64, Vec<PayrollEntryRecord>>, PayrollError> {
+        let mut entries: HashMap<i64, Vec<PayrollEntryRecord>> = HashMap::new();
+        if run_ids.is_empty() {
+            return Ok(entries);
+        }
+        let placeholders = vec!["?"; run_ids.len()].join(",");
+        let query = format!(
+            "SELECT {ENTRY_COLUMNS} FROM hr_payroll_entries \
+             WHERE business_id = ? AND payroll_run_id IN ({placeholders}) \
+             ORDER BY payroll_run_id, employee_id"
+        );
+        let mut statement = sqlx::query(&query).bind(business_id);
+        for run_id in run_ids {
+            statement = statement.bind(*run_id);
+        }
+        for row in statement.fetch_all(&self.pool).await.map_err(other)? {
+            let entry = entry_from_row(&row)?;
+            entries.entry(entry.payroll_run_id).or_default().push(entry);
+        }
+        Ok(entries)
+    }
+
     async fn list_payroll_runs_for_employee(
         &self,
         business_id: i64,
@@ -450,6 +510,32 @@ impl PayrollRepository for SqlxPayrollRepository {
         limit: i32,
         offset: i32,
     ) -> Result<(Vec<PayrollRunRecord>, i64), PayrollError> {
+        let rows = sqlx::query(
+            "SELECT CAST(r.id AS SIGNED), CAST(r.owner_id AS SIGNED), CAST(r.business_id AS SIGNED), \
+                    CAST(r.period_start AS CHAR), CAST(r.period_end AS CHAR), r.status, \
+                    CAST(r.created_by AS SIGNED), CAST(r.approved_by AS SIGNED), CAST(r.exported_at AS DATETIME) AS exported_at, \
+                    CAST(r.total_gross AS CHAR), CAST(r.total_net AS CHAR), CAST(r.created_at AS DATETIME) AS created_at, CAST(r.updated_at AS DATETIME) AS updated_at \
+             FROM hr_payroll_runs r \
+             JOIN hr_payroll_entries e ON e.payroll_run_id = r.id AND e.business_id = r.business_id \
+             WHERE r.business_id = ? AND e.employee_id = ? AND r.status IN (?, ?) \
+             ORDER BY r.created_at DESC, r.id DESC LIMIT ? OFFSET ?",
+        )
+        .bind(business_id)
+        .bind(employee_id)
+        .bind("approved")
+        .bind("exported")
+        .bind(limit as i64)
+        .bind(offset as i64)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(other)?;
+        let mut runs = Vec::with_capacity(rows.len());
+        for row in rows {
+            runs.push(run_from_row(&row)?);
+        }
+        if let Some(total) = total_from_page(runs.len(), limit, offset) {
+            return Ok((runs, total));
+        }
         let total: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM hr_payroll_runs r \
              JOIN hr_payroll_entries e ON e.payroll_run_id = r.id AND e.business_id = r.business_id \
@@ -462,40 +548,6 @@ impl PayrollRepository for SqlxPayrollRepository {
         .fetch_one(&self.pool)
         .await
         .map_err(other)?;
-        let query = format!(
-            "SELECT r.id AS run_id, r.owner_id, r.business_id, r.period_start, r.period_end, \
-                    r.status, r.created_by, r.approved_by, CAST(r.exported_at AS DATETIME) AS exported_at, r.total_gross, r.total_net, \
-                    CAST(r.created_at AS DATETIME) AS created_at, CAST(r.updated_at AS DATETIME) AS updated_at \
-             FROM hr_payroll_runs r \
-             JOIN hr_payroll_entries e ON e.payroll_run_id = r.id AND e.business_id = r.business_id \
-             WHERE r.business_id = ? AND e.employee_id = ? AND r.status IN (?, ?) \
-             ORDER BY r.created_at DESC LIMIT ? OFFSET ?"
-        );
-        let _ = RUN_COLUMNS;
-        let rows = sqlx::query(
-            "SELECT CAST(r.id AS SIGNED), CAST(r.owner_id AS SIGNED), CAST(r.business_id AS SIGNED), \
-                    CAST(r.period_start AS CHAR), CAST(r.period_end AS CHAR), r.status, \
-                    CAST(r.created_by AS SIGNED), CAST(r.approved_by AS SIGNED), CAST(r.exported_at AS DATETIME) AS exported_at, \
-                    CAST(r.total_gross AS CHAR), CAST(r.total_net AS CHAR), CAST(r.created_at AS DATETIME) AS created_at, CAST(r.updated_at AS DATETIME) AS updated_at \
-             FROM hr_payroll_runs r \
-             JOIN hr_payroll_entries e ON e.payroll_run_id = r.id AND e.business_id = r.business_id \
-             WHERE r.business_id = ? AND e.employee_id = ? AND r.status IN (?, ?) \
-             ORDER BY r.created_at DESC LIMIT ? OFFSET ?",
-        )
-        .bind(business_id)
-        .bind(employee_id)
-        .bind("approved")
-        .bind("exported")
-        .bind(limit as i64)
-        .bind(offset as i64)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(other)?;
-        let _ = query;
-        let mut runs = Vec::with_capacity(rows.len());
-        for row in rows {
-            runs.push(run_from_row(&row)?);
-        }
         Ok((runs, total))
     }
 
@@ -648,7 +700,7 @@ impl PayrollRepository for SqlxPayrollRepository {
              FROM hr_timesheets t \
              WHERE t.business_id = ? AND t.status IN ('approved', 'locked') \
                AND t.period_start <= ? AND t.period_end >= ? \
-             GROUP BY t.employee_id ORDER BY t.employee_id LIMIT 5001",
+             GROUP BY t.employee_id",
         )
         .bind(period_end)
         .bind(period_start)
@@ -684,7 +736,7 @@ impl PayrollRepository for SqlxPayrollRepository {
                     CAST(COALESCE(SUM(CASE WHEN multiplier_applied IS NULL THEN planned_extra_minutes ELSE 0 END), 0) AS DOUBLE) \
              FROM hr_overtime_requests \
              WHERE business_id = ? AND status = 'approved' AND date >= ? AND date <= ? \
-             GROUP BY employee_id ORDER BY employee_id LIMIT 5001",
+             GROUP BY employee_id",
         )
         .bind(business_id)
         .bind(period_start)
@@ -720,7 +772,7 @@ impl PayrollRepository for SqlxPayrollRepository {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(salary AS CHAR), CAST(hourly_rate AS CHAR) \
              FROM hr_employees WHERE business_id = ? AND status = 'active' \
-             ORDER BY id LIMIT 5001",
+             ORDER BY id",
         )
         .bind(business_id)
         .fetch_all(&self.pool)
@@ -780,7 +832,7 @@ impl PayrollRepository for SqlxPayrollRepository {
                     FROM hr_payroll_records WHERE business_id = ?";
         let rows = if period_label.is_empty() {
             sqlx::query(&format!(
-                "{base} ORDER BY period_start DESC, staff_id ASC LIMIT 200"
+                "{base} ORDER BY period_start DESC, staff_id ASC, id ASC LIMIT 200"
             ))
             .bind(business_id)
             .fetch_all(&self.pool)
@@ -788,7 +840,7 @@ impl PayrollRepository for SqlxPayrollRepository {
             .map_err(other)?
         } else {
             sqlx::query(&format!(
-                "{base} AND period_label = ? ORDER BY period_start DESC, staff_id ASC LIMIT 200"
+                "{base} AND period_label = ? ORDER BY period_start DESC, staff_id ASC, id ASC"
             ))
             .bind(business_id)
             .bind(period_label)
@@ -884,7 +936,7 @@ impl PayrollRepository for SqlxPayrollRepository {
                     CAST(COALESCE(SUM(overtime_hours), 0) AS DOUBLE) \
              FROM hr_shifts \
              WHERE business_id = ? AND status = 'completed' AND date >= ? AND date <= ? \
-             GROUP BY staff_id LIMIT 200",
+             GROUP BY staff_id ORDER BY staff_id",
         )
         .bind(business_id)
         .bind(&from)
@@ -1020,27 +1072,26 @@ impl PayrollRepository for SqlxPayrollRepository {
         .execute(&mut *transaction)
         .await
         .map_err(other)?;
-        for record in records {
-            let result = sqlx::query(
+        for chunk in records.chunks(INSERT_CHUNK_ROWS) {
+            let mut insert = QueryBuilder::<MySql>::new(
                 "INSERT INTO hr_payroll_records \
                  (owner_id, business_id, staff_id, period_start, period_end, period_label, \
-                  regular_hours, overtime_hours, base_pay, overtime_pay, net_pay) \
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            )
-            .bind(business_id)
-            .bind(business_id)
-            .bind(record.staff_id)
-            .bind(record.period_start.format("%Y-%m-%d").to_string())
-            .bind(record.period_end.format("%Y-%m-%d").to_string())
-            .bind(&record.period_label)
-            .bind(format!("{}", record.regular_hours))
-            .bind(format!("{}", record.overtime_hours))
-            .bind(format!("{:.2}", record.base_pay))
-            .bind(format!("{:.2}", record.overtime_pay))
-            .bind(format!("{:.2}", record.net_pay))
-            .execute(&mut *transaction)
-            .await;
-            match result {
+                  regular_hours, overtime_hours, base_pay, overtime_pay, net_pay) ",
+            );
+            insert.push_values(chunk, |mut row, record| {
+                row.push_bind(business_id)
+                    .push_bind(business_id)
+                    .push_bind(record.staff_id)
+                    .push_bind(&period_start)
+                    .push_bind(&period_end)
+                    .push_bind(&record.period_label)
+                    .push_bind(format!("{}", record.regular_hours))
+                    .push_bind(format!("{}", record.overtime_hours))
+                    .push_bind(format!("{:.2}", record.base_pay))
+                    .push_bind(format!("{:.2}", record.overtime_pay))
+                    .push_bind(format!("{:.2}", record.net_pay));
+            });
+            match insert.build().execute(&mut *transaction).await {
                 Ok(_) => {}
                 Err(error) if is_duplicate_key(&error) => return Err(PayrollError::PeriodConflict),
                 Err(error) => return Err(other(error)),
@@ -1147,19 +1198,120 @@ impl PayrollRepository for SqlxPayrollRepository {
     }
 }
 
+/// The accounts a payroll entry posts to. Any that were never set are looked up by name, or
+/// created the first time they are needed.
+async fn payroll_accounts(
+    transaction: &mut sqlx::Transaction<'_, MySql>,
+    owner_id: i64,
+    business_id: i64,
+    with_deductions: bool,
+) -> Result<[i64; 3], PayrollError> {
+    // Holds the business's row until commit, so two exports cannot both create the accounts.
+    sqlx::query(
+        "INSERT INTO finance_payroll_account_mappings \
+         (business_id, expense_account_id, payable_account_id) VALUES (?, 0, 0) \
+         ON DUPLICATE KEY UPDATE business_id = VALUES(business_id)",
+    )
+    .bind(business_id)
+    .execute(&mut **transaction)
+    .await
+    .map_err(other)?;
+    let (expense, payable, deductions): (i64, i64, i64) = sqlx::query_as(
+        "SELECT expense_account_id, payable_account_id, COALESCE(deductions_payable_account_id, 0) \
+         FROM finance_payroll_account_mappings WHERE business_id = ? FOR UPDATE",
+    )
+    .bind(business_id)
+    .fetch_one(&mut **transaction)
+    .await
+    .map_err(other)?;
+    let mut ids = [expense, payable, deductions];
+    let wanted = [
+        ("Payroll Expense", "6100", "expense"),
+        ("Payroll Payable", "2100", "liability"),
+        ("Payroll Deductions Payable", "2110", "liability"),
+    ];
+    let used = if with_deductions { 3 } else { 2 };
+    let mut changed = false;
+    for (id, (name, code, kind)) in ids.iter_mut().zip(wanted).take(used) {
+        if *id > 0 {
+            lock_payroll_account(transaction, business_id, *id, kind).await?;
+        } else {
+            *id = find_or_create_account(transaction, owner_id, business_id, name, code, kind)
+                .await
+                .map_err(other)?;
+            changed = true;
+        }
+    }
+    if changed {
+        sqlx::query(
+            "UPDATE finance_payroll_account_mappings SET expense_account_id = ?, \
+             payable_account_id = ?, deductions_payable_account_id = NULLIF(?, 0) \
+             WHERE business_id = ?",
+        )
+        .bind(ids[0])
+        .bind(ids[1])
+        .bind(ids[2])
+        .bind(business_id)
+        .execute(&mut **transaction)
+        .await
+        .map_err(other)?;
+    }
+    Ok(ids)
+}
+
+async fn find_or_create_account(
+    transaction: &mut sqlx::Transaction<'_, MySql>,
+    owner_id: i64,
+    business_id: i64,
+    name: &str,
+    code: &str,
+    kind: &str,
+) -> sqlx::Result<i64> {
+    let found = sqlx::query_scalar(
+        "SELECT id FROM finance_accounts \
+         WHERE business_id = ? AND name = ? AND type = ? AND is_active = TRUE \
+         ORDER BY id LIMIT 1",
+    )
+    .bind(business_id)
+    .bind(name)
+    .bind(kind)
+    .fetch_optional(&mut **transaction)
+    .await?;
+    if let Some(id) = found {
+        return Ok(id);
+    }
+    let code_taken: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM finance_accounts WHERE business_id = ? AND code = ?)",
+    )
+    .bind(business_id)
+    .bind(code)
+    .fetch_one(&mut **transaction)
+    .await?;
+    let created = sqlx::query(
+        "INSERT INTO finance_accounts \
+         (owner_id, business_id, name, code, type, currency, balance, is_active) \
+         VALUES (?, ?, ?, ?, ?, \
+         COALESCE((SELECT NULLIF(currency, '') FROM businesses WHERE id = ?), 'USD'), 0, TRUE)",
+    )
+    .bind(owner_id)
+    .bind(business_id)
+    .bind(name)
+    .bind((!code_taken).then_some(code))
+    .bind(kind)
+    .bind(business_id)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(created.last_insert_id() as i64)
+}
+
 async fn lock_payroll_account(
-    transaction: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    transaction: &mut sqlx::Transaction<'_, MySql>,
     business_id: i64,
     account_id: i64,
     account_type: &str,
-) -> Result<i64, PayrollError> {
-    if account_id <= 0 {
-        return Err(PayrollError::Other(
-            "payroll accounts are not configured".to_string(),
-        ));
-    }
-    let row = sqlx::query(
-        "SELECT CAST(id AS SIGNED) FROM finance_accounts \
+) -> Result<(), PayrollError> {
+    sqlx::query(
+        "SELECT id FROM finance_accounts \
          WHERE id = ? AND business_id = ? AND type = ? AND is_active = TRUE FOR UPDATE",
     )
     .bind(account_id)
@@ -1167,13 +1319,9 @@ async fn lock_payroll_account(
     .bind(account_type)
     .fetch_optional(&mut **transaction)
     .await
-    .map_err(other)?;
-    match row {
-        Some(row) => row.try_get::<i64, _>(0).map_err(other),
-        None => Err(PayrollError::Other(
-            "payroll accounts are not configured".to_string(),
-        )),
-    }
+    .map_err(other)?
+    .map(|_| ())
+    .ok_or(PayrollError::PayrollAccountUnavailable)
 }
 
 fn facility_from_float64(value: f64) -> Result<i64, PayrollError> {
@@ -1193,15 +1341,12 @@ impl FinanceJournalPoster for SqlxPayrollRepository {
                 "payroll journal owner, business, and run IDs must be positive".to_string(),
             ));
         }
-        if input.total_gross <= 0.0 {
-            return Err(PayrollError::Other(
-                "payroll journal gross total must be positive".to_string(),
-            ));
+        if input.total_gross <= 0.0 || input.total_net <= 0.0 {
+            return Err(PayrollError::PayrollNothingToPost);
         }
-        if input.total_net <= 0.0 || input.total_net > input.total_gross {
+        if input.total_net > input.total_gross {
             return Err(PayrollError::Other(
-                "payroll journal net total must be positive and no greater than gross total"
-                    .to_string(),
+                "payroll journal net total must be no greater than gross total".to_string(),
             ));
         }
         if NaiveDate::parse_from_str(&input.period_start, "%Y-%m-%d").is_err() {
@@ -1214,7 +1359,9 @@ impl FinanceJournalPoster for SqlxPayrollRepository {
                 "payroll journal period end must be in YYYY-MM-DD format".to_string(),
             ));
         }
-        let mut transaction = self.pool.begin().await.map_err(other)?;
+        let mut transaction = onion_platform::database::begin_read_committed(&self.pool)
+            .await
+            .map_err(other)?;
         let existing = sqlx::query(
             "SELECT CAST(id AS SIGNED), status FROM finance_journal_entries \
              WHERE business_id = ? AND source_type = 'payroll_run' AND source_id = ? FOR UPDATE",
@@ -1244,55 +1391,6 @@ impl FinanceJournalPoster for SqlxPayrollRepository {
             transaction.commit().await.map_err(other)?;
             return Ok(());
         }
-        let mapping = sqlx::query(
-            "SELECT CAST(business_id AS SIGNED), CAST(expense_account_id AS SIGNED), \
-                    CAST(payable_account_id AS SIGNED), CAST(deductions_payable_account_id AS SIGNED) \
-             FROM finance_payroll_account_mappings WHERE business_id = ? LIMIT 1",
-        )
-        .bind(input.business_id)
-        .fetch_optional(&mut *transaction)
-        .await
-        .map_err(other)?;
-        let Some(mapping) = mapping else {
-            return Err(PayrollError::Other(
-                "payroll accounts are not configured".to_string(),
-            ));
-        };
-        let mapping_business = mapping
-            .try_get::<Option<i64>, _>(0)
-            .map_err(other)?
-            .unwrap_or(0);
-        if mapping_business != input.business_id {
-            return Err(PayrollError::Other(
-                "payroll accounts are not configured".to_string(),
-            ));
-        }
-        let expense_account_id = mapping
-            .try_get::<Option<i64>, _>(1)
-            .map_err(other)?
-            .unwrap_or(0);
-        let payable_account_id = mapping
-            .try_get::<Option<i64>, _>(2)
-            .map_err(other)?
-            .unwrap_or(0);
-        let deductions_account_id = mapping
-            .try_get::<Option<i64>, _>(3)
-            .map_err(other)?
-            .unwrap_or(0);
-        let expense = lock_payroll_account(
-            &mut transaction,
-            input.business_id,
-            expense_account_id,
-            "expense",
-        )
-        .await?;
-        let payable = lock_payroll_account(
-            &mut transaction,
-            input.business_id,
-            payable_account_id,
-            "liability",
-        )
-        .await?;
         let gross = facility_from_float64(input.total_gross)
             .map_err(|error| PayrollError::Other(format!("payroll gross: {error}")))?;
         let net = facility_from_float64(input.total_net)
@@ -1305,6 +1403,13 @@ impl FinanceJournalPoster for SqlxPayrollRepository {
                 cents_decimal(net)
             )));
         }
+        let [expense, payable, deductions_account] = payroll_accounts(
+            &mut transaction,
+            input.owner_id,
+            input.business_id,
+            deductions > 0,
+        )
+        .await?;
         let description = format!(
             "Payroll {}: {} to {}",
             input.run_id, input.period_start, input.period_end
@@ -1344,13 +1449,6 @@ impl FinanceJournalPoster for SqlxPayrollRepository {
         .await
         .map_err(other)?;
         if deductions > 0 {
-            let deductions_account = lock_payroll_account(
-                &mut transaction,
-                input.business_id,
-                deductions_account_id,
-                "liability",
-            )
-            .await?;
             sqlx::query(
                 "INSERT INTO finance_journal_lines (entry_id, account_id, debit, credit) \
                  VALUES (?, ?, '0', ?)",
@@ -1366,3 +1464,6 @@ impl FinanceJournalPoster for SqlxPayrollRepository {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod batch_tests;

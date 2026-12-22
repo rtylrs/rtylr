@@ -1,4 +1,4 @@
-use onion_platform::auth::PosLocationScope;
+use onion_platform::auth::{AuthUser, PosLocationScope};
 use onion_platform::tenant::TenantResolver;
 use std::sync::Arc;
 
@@ -7,7 +7,8 @@ use onion_platform::booking_outbox::go_json_string;
 
 use crate::domain::{
     validate_close_session_input, validate_open_session_input, CloseCount, CloseSessionInput,
-    OpenSessionInput, Session, SessionCash, SessionError,
+    CloseSessionOutcome, CountCurrencies, CurrentSession, OpenSessionInput, Session, SessionCash,
+    SessionError,
 };
 
 pub const ACTION_SESSION_CLOSE_COUNTED: &str = "session.close.counted";
@@ -100,6 +101,18 @@ impl SessionHistoryEvent {
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum CloseTarget {
+    Legacy,
+    VerifiedCurrent(Option<i64>),
+    ClosedOnly(Option<i64>),
+}
+
+pub enum CloseLock {
+    ById,
+    Current(PosLocationScope),
+}
+
 #[async_trait]
 pub trait SessionRepository: Send + Sync {
     async fn list(
@@ -107,33 +120,58 @@ pub trait SessionRepository: Send + Sync {
         business_id: i64,
         locations: PosLocationScope,
     ) -> Result<Vec<Session>, SessionError>;
+    async fn open_for_staff(
+        &self,
+        business_id: i64,
+        staff_id: i64,
+    ) -> Result<Vec<CurrentSession>, SessionError>;
     async fn get(&self, business_id: i64, id: i64) -> Result<Session, SessionError>;
     async fn open(&self, input: &OpenSessionInput) -> Result<i64, SessionError>;
-    async fn close(&self, input: &CloseSessionInput) -> Result<Vec<CloseCount>, SessionError>;
-    async fn close_counts(
+    async fn close(
         &self,
-        business_id: i64,
-        session_id: i64,
-        staff_id: i64,
+        input: &CloseSessionInput,
+        location_id: Option<i64>,
+        lock: CloseLock,
     ) -> Result<Vec<CloseCount>, SessionError>;
-    async fn session_cash(
-        &self,
-        business_id: i64,
-        session_id: i64,
-    ) -> Result<SessionCash, SessionError>;
+    async fn close_counts(&self, session: &Session) -> Result<Vec<CloseCount>, SessionError>;
+    async fn session_cash(&self, session: &Session) -> Result<SessionCash, SessionError>;
 
-    async fn deliver_history(
-        &self,
-        business_id: i64,
-        session_id: i64,
-        staff_id: i64,
-        replay: bool,
-    ) -> Result<(), String>;
+    async fn deliver_history(&self, session: &Session, replay: bool) -> Result<(), String>;
 }
 
 pub struct SessionsService {
     repository: Arc<dyn SessionRepository>,
     tenant: Arc<dyn TenantResolver>,
+}
+
+fn can_access_location(user: &AuthUser, permission: &str, location_id: Option<i64>) -> bool {
+    user.pos_location_scope(permission)
+        .is_some_and(|scope| includes_location(&scope, location_id))
+}
+
+fn includes_location(scope: &PosLocationScope, location_id: Option<i64>) -> bool {
+    match scope {
+        PosLocationScope::BusinessWide => true,
+        PosLocationScope::Restricted(ids) => location_id.is_some_and(|id| ids.contains(&id)),
+    }
+}
+
+pub(crate) fn unique_current(
+    sessions: &[CurrentSession],
+    locations: &PosLocationScope,
+) -> Result<Option<CurrentSession>, SessionError> {
+    // Filtering before this check could disguise a denied drawer as an empty till.
+    if sessions
+        .iter()
+        .any(|session| !includes_location(locations, session.location_id))
+    {
+        return Err(SessionError::PermissionDenied);
+    }
+    match sessions {
+        [] => Ok(None),
+        [session] => Ok(Some(*session)),
+        _ => Err(SessionError::MultipleOpenSessions),
+    }
 }
 
 impl SessionsService {
@@ -153,6 +191,30 @@ impl SessionsService {
         self.repository.list(business_id, locations).await
     }
 
+    pub async fn current(
+        &self,
+        business_id: i64,
+        user: &AuthUser,
+    ) -> Result<Option<CurrentSession>, SessionError> {
+        if business_id <= 0
+            || (user.business_id > 0 && user.business_id != business_id)
+            || user.user_id <= 0
+        {
+            return Err(SessionError::PermissionDenied);
+        }
+        let locations = user
+            .pos_location_scope("pos:orders:create")
+            .ok_or(SessionError::PermissionDenied)?;
+        if matches!(&locations, PosLocationScope::Restricted(ids) if ids.is_empty()) {
+            return Err(SessionError::PermissionDenied);
+        }
+        let sessions = self
+            .repository
+            .open_for_staff(business_id, user.user_id)
+            .await?;
+        unique_current(&sessions, &locations)
+    }
+
     pub async fn get(&self, business_id: i64, id: i64) -> Result<Session, SessionError> {
         self.repository.get(business_id, id).await
     }
@@ -162,21 +224,74 @@ impl SessionsService {
         self.repository.open(&input).await
     }
 
+    async fn staff_session(
+        &self,
+        business_id: i64,
+        user: &AuthUser,
+        session_id: i64,
+    ) -> Result<Session, SessionError> {
+        let session = self.repository.get(business_id, session_id).await?;
+        if (user.business_id > 0 && user.business_id != business_id)
+            || user.user_id <= 0
+            || session.staff_id != Some(user.user_id)
+        {
+            return Err(SessionError::SessionNotFound);
+        }
+        if !can_access_location(user, "pos:orders:create", session.location_id) {
+            return Err(SessionError::PermissionDenied);
+        }
+        Ok(session)
+    }
+
     pub async fn cash(
         &self,
         business_id: i64,
-        staff_id: i64,
+        user: &AuthUser,
         session_id: i64,
     ) -> Result<SessionCash, SessionError> {
-        let session = self.repository.get(business_id, session_id).await?;
-        if staff_id != 0 && session.staff_id != Some(staff_id) {
-            return Err(SessionError::SessionNotFound);
+        let session = self.staff_session(business_id, user, session_id).await?;
+        if !can_access_location(user, "pos:cash:view", session.location_id) {
+            return Err(SessionError::PermissionDenied);
         }
-        self.repository.session_cash(business_id, session_id).await
+        self.repository.session_cash(&session).await
     }
 
-    pub async fn close(&self, input: CloseSessionInput) -> Result<Vec<CloseCount>, SessionError> {
-        if input.staff_id <= 0 {
+    pub async fn count_currencies(
+        &self,
+        business_id: i64,
+        user: &AuthUser,
+        session_id: i64,
+    ) -> Result<CountCurrencies, SessionError> {
+        let session = self.staff_session(business_id, user, session_id).await?;
+        if !session.is_open() {
+            return Err(SessionError::SessionNotFound);
+        }
+        let cash = self.repository.session_cash(&session).await?;
+        Ok(CountCurrencies {
+            base_currency: cash.currency,
+            other_currencies: cash
+                .other_currencies
+                .into_iter()
+                .map(|entry| entry.currency)
+                .collect(),
+        })
+    }
+
+    pub async fn close(
+        &self,
+        user: &AuthUser,
+        input: CloseSessionInput,
+    ) -> Result<CloseSessionOutcome, SessionError> {
+        self.close_for(user, input, CloseTarget::Legacy).await
+    }
+
+    pub async fn close_for(
+        &self,
+        user: &AuthUser,
+        input: CloseSessionInput,
+        target: CloseTarget,
+    ) -> Result<CloseSessionOutcome, SessionError> {
+        if input.staff_id <= 0 || input.staff_id != user.user_id {
             return Err(SessionError::SessionNotFound);
         }
         validate_close_session_input(&input).map_err(SessionError::Other)?;
@@ -185,24 +300,41 @@ impl SessionsService {
         } else {
             input.business_id
         };
-        let (counts, replay) = match self.repository.close(&input).await {
-            Ok(counts) => (counts, false),
-            Err(SessionError::SessionNotFound) => {
-                let stored = self
-                    .repository
-                    .close_counts(business_id, input.id, input.staff_id)
-                    .await?;
-                input.validate_retry(&stored)?;
-                (stored, true)
+        let session = self.staff_session(business_id, user, input.id).await?;
+        let lock = match target {
+            CloseTarget::Legacy => Some(CloseLock::ById),
+            CloseTarget::VerifiedCurrent(expected) | CloseTarget::ClosedOnly(expected)
+                if expected != session.location_id =>
+            {
+                return Err(SessionError::SessionNotFound)
             }
-            Err(error) => return Err(error),
+            CloseTarget::VerifiedCurrent(_) => Some(CloseLock::Current(
+                user.pos_location_scope("pos:orders:create")
+                    .ok_or(SessionError::PermissionDenied)?,
+            )),
+            CloseTarget::ClosedOnly(_) => None,
+        };
+        let first_close = match lock {
+            Some(lock) => match self
+                .repository
+                .close(&input, session.location_id, lock)
+                .await
+            {
+                Ok(counts) => Some(counts),
+                Err(SessionError::SessionNotFound) => None,
+                Err(error) => return Err(error),
+            },
+            None => None,
+        };
+        let (counts, replay) = if let Some(counts) = first_close {
+            (counts, false)
+        } else {
+            let stored = self.repository.close_counts(&session).await?;
+            input.validate_retry(&stored)?;
+            (stored, true)
         };
         // The close has committed. Pending rows survive a failed delivery or a process exit.
-        if let Err(error) = self
-            .repository
-            .deliver_history(business_id, input.id, input.staff_id, replay)
-            .await
-        {
+        if let Err(error) = self.repository.deliver_history(&session, replay).await {
             // Legacy repairs have no durable retry marker.
             if replay {
                 return Err(SessionError::Other(error));
@@ -212,6 +344,13 @@ impl SessionsService {
                 input.id
             );
         }
-        Ok(counts)
+        Ok(CloseSessionOutcome {
+            replayed: replay,
+            counts: if can_access_location(user, "pos:cash:view", session.location_id) {
+                counts
+            } else {
+                Vec::new()
+            },
+        })
     }
 }

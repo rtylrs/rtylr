@@ -1,3 +1,4 @@
+import { markDrawerMovement, queuedDrawerId } from '../close-session/drawerMovement';
 import { BUSINESS_ID_HEADER, createOneKitClient } from '@voxire/api';
 import { CashServiceClient } from '@voxire/voxie/pos/cash/v1/client';
 import type {
@@ -6,6 +7,8 @@ import type {
 } from '@voxire/voxie/pos/cash/v1/types';
 import {
   canSendTwice,
+  cashReservationStorage,
+  storedCashReservation,
   useCashMovementQueueStore,
   type CashMovementPayload,
   type CurrencySwapPayload,
@@ -21,6 +24,12 @@ import {
   entryMatchesActiveBusiness,
   getActiveDrainBusinessId,
 } from '../offline-queue/queueBusinessGuard';
+import { canDispatchCash, captureCashReservation, recoverCashReservations } from './cashReservation';
+import { ownsSendTurn } from '../offline-queue/tabTurn';
+import { withinLimit } from '../offline-queue/sendLimit';
+import { activeCloseScope, closeIdentity, ownsCashEntry, trustedSessionId } from '../close-session/closeIdentity';
+import { readSessionCount } from '../close-session/sessionCount';
+import { readableCurrency } from '../open-session/drawerAccess';
 import { receiptEntryRecorded } from '../register/receipt/receiptPhotoQueue';
 
 type SyncMovement = (
@@ -130,9 +139,15 @@ export const syncCashMovementWithApi: SyncMovement = async (action, payload, bus
 function sendEntries(entries: QueuedCashMovement[], syncMovement: SyncMovement, askFirst = true) {
   const { retry, markSynced, markFailed, markWaiting, latest } = useCashMovementQueueStore.getState();
   const gate = createServerGate();
+  const identity = closeIdentity();
   return syncQueuedCashMovements({
     entries,
     syncMovement,
+    beforeRetry: (entry) => {
+      const sessionId = queuedDrawerId(entry.sessionId, entry.payload.session_id);
+      return entryMatchesActiveBusiness(entry.businessId, getActiveDrainBusinessId()) &&
+        (sessionId === 0 || (identity === closeIdentity() && markDrawerMovement(entry.businessId, sessionId)));
+    },
     retry,
     markSynced,
     markFailed,
@@ -140,7 +155,7 @@ function sendEntries(entries: QueuedCashMovement[], syncMovement: SyncMovement, 
     gate: askFirst ? gate : undefined,
     readEntry: (entryId) => {
       const entry = latest().find((q) => q.id === entryId);
-      if (entry && entryMatchesActiveBusiness(entry.businessId, getActiveDrainBusinessId())) return entry;
+      if (entry && canDispatchCash(entry) && entryMatchesActiveBusiness(entry.businessId, getActiveDrainBusinessId())) return entry;
     },
   });
 }
@@ -148,21 +163,54 @@ function sendEntries(entries: QueuedCashMovement[], syncMovement: SyncMovement, 
 export async function syncPendingCashMovements(
   syncMovement: SyncMovement = syncCashMovementWithApi
 ): Promise<{ attempted: number; synced: number; failed: number }> {
-  return runExclusiveDrain('cash-movements', () => {
+  return runExclusiveDrain('cash-movements', async () => {
     const activeBusinessId = getActiveDrainBusinessId();
     if (!activeBusinessId) {
-      return Promise.resolve({ attempted: 0, synced: 0, failed: 0 });
+      return { attempted: 0, synced: 0, failed: 0 };
     }
     // Recover entries stranded in 'syncing' by a crash before filtering.
-    useCashMovementQueueStore.getState().requeueStalled(activeBusinessId);
+    const store = useCashMovementQueueStore.getState();
+    store.requeueStalled(activeBusinessId);
+    const holds = useCashMovementQueueStore.getState().queue;
+    if (holds.some(entry => entry.staged && entry.businessId === activeBusinessId)) {
+      await recoverCashReservations();
+    }
+    if (getActiveDrainBusinessId() !== activeBusinessId) return { attempted: 0, synced: 0, failed: 0 };
     const pending = useCashMovementQueueStore
       .getState()
       .queue.filter(
         (entry) =>
-          entry.status === 'pending' && entryMatchesActiveBusiness(entry.businessId, activeBusinessId)
+          entry.status === 'pending' && entryMatchesActiveBusiness(entry.businessId, activeBusinessId) && canDispatchCash(entry)
       );
     return sendEntries(oldestFirst(pending), syncMovement);
   });
+}
+
+async function reviewInterruptedPost(entry: QueuedCashMovement, send: SyncMovement): Promise<boolean> {
+  const { payload, action } = entry;
+  const origin = closeIdentity();
+  const scope = activeCloseScope();
+  const storage = cashReservationStorage(entry);
+  const key = action === 'swap' ? payload.swap?.swap_key : payload.client_entry_id;
+  if (!scope || !storage || entry.status !== 'failed' || !ownsCashEntry(scope, entry) ||
+      entry.staged?.accountId !== scope.accountId || entry.staged.posUserId !== scope.posUserId ||
+      typeof key !== 'string' || key.trim().length < 8 || !payload.operator_token ||
+      payload.terminal_id !== scope.terminalId) return false;
+  const current = () => ownsSendTurn() && origin === closeIdentity() && trustedSessionId() === scope.sessionId &&
+    storage.readOutcome() === null && storedCashReservation(entry) &&
+    useCashMovementQueueStore.getState().latest().some(row => JSON.stringify(row) === JSON.stringify(entry));
+  try {
+    if (!current()) return false;
+    const count = await withinLimit(readSessionCount(origin));
+    if (count.kind !== 'cash' || !readableCurrency(scope) || !current()) return false;
+    const finish = captureCashReservation(entry);
+    if (!markDrawerMovement(scope.businessId, scope.sessionId) || !current()) return false;
+    await withinLimit(send(action, payload, scope.businessId));
+    return await finish(false);
+  } catch {
+    // An explicit retry with no confirmation stays on hold for the same operator.
+    return false;
+  }
 }
 
 /** Sends one entry without asking first whether the server answers: somebody pressed its button. */
@@ -178,6 +226,8 @@ export async function retryCashMovement(
     if (entry.status !== 'failed') useCashMovementQueueStore.getState().requeueStalled(activeBusinessId, id);
     return false;
   }
+  if (entry.staged && entry.status === 'failed') return reviewInterruptedPost(entry, syncMovement);
+  if (!canDispatchCash(entry)) return false;
 
   const result = await sendEntries([entry], syncMovement, false);
   return result.synced === 1;

@@ -10,8 +10,8 @@ import { formatCurrency } from '../../shared/utils/format';
 import { parseLocalizedAmount, sanitiseAmountInput } from '../../shared/utils/amount';
 import { useCartStore } from '../../shared/stores/cartStore';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
-import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
-import { resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
+import { DrawerTradeError } from '../close-session/drawerTrade';
+import { useOrderTrade } from '../orders/useOrderTrade';
 import {
   buildOrderCompatPayload,
   buildResumeOrderPayload,
@@ -36,13 +36,16 @@ type SplitMode = 'seat' | 'amount' | 'items';
 
 const SplitBillScreen: React.FC = () => {
   const { orderId } = useParams<{ orderId: string }>();
+  return <SplitTicket key={orderId} orderId={orderId} />;
+};
+
+const SplitTicket: React.FC<{ orderId?: string }> = ({ orderId }) => {
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
   const locale = i18n?.resolvedLanguage || i18n?.language || 'en';
   const items = useCartStore((s) => s.items);
   const total = useCartStore((s) => s.total());
   const serverOrderId = useCartStore((s) => s.serverOrderId);
-  const setServerOrderId = useCartStore((s) => s.setServerOrderId);
   const clearCart = useCartStore((s) => s.clearCart);
   const newOrder = useCartStore((s) => s.newOrder);
   const removeItem = useCartStore((s) => s.removeItem);
@@ -52,7 +55,7 @@ const SplitBillScreen: React.FC = () => {
   const tableId = useCartStore((s) => s.tableId);
   const notes = useCartStore((s) => s.notes);
   const kitchenNotes = useCartStore((s) => s.kitchenNotes);
-  const locationId = useTerminalContextStore((s) => s.locationId);
+  const trade = useOrderTrade();
   const tablesEnabled = useSettingsStore((s) => s.features.tables);
   const [mode, setMode] = useState<SplitMode>('seat');
   const [seats, setSeats] = useState(2);
@@ -119,6 +122,7 @@ const SplitBillScreen: React.FC = () => {
   };
 
   const confirm = async (): Promise<void> => {
+    if (confirming) return;
     if (mode !== 'seat') {
       toast.error(t('payment.split.onlySeat'));
       return;
@@ -126,77 +130,53 @@ const SplitBillScreen: React.FC = () => {
     setConfirming(true);
     setUnresolvedPriceIds(null);
     try {
-      const effectiveTableId = tablesEnabled ? tableId : null;
-      const result = await confirmSplitBillOrder({
-        routeOrderId: orderId,
-        serverOrderId,
-        seats,
-        items,
-        assignments,
-        onOrderCreated: setServerOrderId,
-        createOrder: async () => {
-          const sessionId = await resolveOpenSessionId();
-          if (requiresCompatOrder(items)) {
-            return createOrderCompat(
-              buildOrderCompatPayload({
-                items,
-                sessionId,
-                locationId,
-                tableId: effectiveTableId,
-                orderType,
-                customerId,
-                customerName,
-                paymentMethod: 'cash',
-                notes,
-                kitchenNotes,
-              }),
-            );
-          }
-          return orderClient.createOrder(
-            buildCreateOrderPayload({
-              items,
-              method: 'cash',
-              locationId,
-              sessionId,
-              tableId: effectiveTableId,
-              orderType,
-              customerId,
-              customerName,
-              notes,
-              kitchenNotes,
-            }),
-          );
-        },
-        persistExistingOrder: async (existingId) => {
-          await persistResumedOrder(
-            buildResumeOrderPayload({
-              orderId: existingId,
-              items,
-              locationId,
-              tableId: effectiveTableId,
-              orderType,
-              customerId,
-              customerName,
-              notes,
-              kitchenNotes,
-            }),
-          );
-        },
-        getOrderDetail: (persistedId) =>
-          orderClient.getOrderDetail({ orderId: String(persistedId) }),
-        splitOrder: (payload) => orderSplitClient.splitOrder(payload),
-      });
+      await trade.run(async ({ sessionId, locationId, check, detail, write, rememberOrder }) => {
+        if (orderId && orderId !== 'current' &&
+            (!/^[1-9]\d*$/.test(orderId) || !Number.isSafeInteger(Number(orderId)) ||
+              (serverOrderId && String(serverOrderId) !== orderId))) throw new DrawerTradeError();
+        const input = {
+          items, locationId, tableId: tablesEnabled ? tableId : null,
+          orderType, customerId, customerName, notes, kitchenNotes,
+        };
+        let checkedId: number | undefined;
+        const result = await confirmSplitBillOrder({
+          routeOrderId: orderId,
+          serverOrderId,
+          seats,
+          items,
+          assignments,
+          onOrderCreated: rememberOrder,
+          createOrder: () => write(options => requiresCompatOrder(items)
+            ? createOrderCompat(buildOrderCompatPayload({ ...input, sessionId, paymentMethod: 'cash' }), options)
+            : orderClient.createOrder(buildCreateOrderPayload({ ...input, sessionId, method: 'cash' }), options)),
+          persistExistingOrder: async existingId => {
+            const saved = await detail(existingId);
+            const payload = buildResumeOrderPayload({
+              ...input, orderId: existingId, locationId: Number(saved.locationId ?? 0),
+            });
+            await write(options => persistResumedOrder(payload, options));
+          },
+          getOrderDetail: async id => {
+            const order = await detail(id);
+            checkedId = id;
+            return { order };
+          },
+          splitOrder: async payload => {
+            const id = Number(payload.orderId);
+            if (checkedId !== id) await detail(id);
+            return write(options => orderSplitClient.splitOrder(payload, options));
+          },
+        });
 
-      resetAfterCheckout({ newOrder, clearCart });
-      const ticketCount = result.splitOrderIds.length;
-      toast.success(t('payment.split.done', { count: ticketCount }));
-      navigate(`/payment/${result.splitOrderIds[0]}`, {
-        state: {
-          splitTickets: result.splitOrderIds,
-          splitIndex: 0,
-        },
+        check();
+        resetAfterCheckout({ newOrder, clearCart });
+        toast.success(t('payment.split.done', { count: result.splitOrderIds.length }));
+        navigate(`/payment/${result.splitOrderIds[0]}`, {
+          state: { splitTickets: result.splitOrderIds, splitIndex: 0 },
+        });
       });
     } catch (error) {
+      if (!trade.current()) return;
       if (error instanceof UnresolvedPriceError) {
         setUnresolvedPriceIds(error.ids);
         const failing = findFailingCartItems(items, error.ids);
@@ -207,7 +187,7 @@ const SplitBillScreen: React.FC = () => {
             : t('payment.unresolved.toast'),
         );
       } else {
-        toast.error(error instanceof Error ? error.message : t('payment.split.failed'));
+        toast.error(t('payment.split.failed'));
       }
     } finally {
       setConfirming(false);
@@ -259,6 +239,7 @@ const SplitBillScreen: React.FC = () => {
           {(['seat', 'amount', 'items'] as SplitMode[]).map((m) => (
             <button
               key={m}
+              disabled={confirming}
               onClick={() => setMode(m)}
               className={`h-11 px-5 rounded-lg text-sm font-semibold ${
                 mode === m
@@ -276,6 +257,7 @@ const SplitBillScreen: React.FC = () => {
             <div className="flex items-center gap-1">
               <button
                 className="w-9 h-9 rounded-lg bg-white/10 text-pos-text"
+                disabled={confirming}
                 onClick={() => setSplitCount(Math.max(2, seats - 1))}
               >
                 −
@@ -283,6 +265,7 @@ const SplitBillScreen: React.FC = () => {
               <span className="w-9 text-center text-base font-bold text-pos-text">{seats}</span>
               <button
                 className="w-9 h-9 rounded-lg bg-white/10 text-pos-text"
+                disabled={confirming}
                 onClick={() => setSplitCount(seats + 1)}
               >
                 +
@@ -309,6 +292,7 @@ const SplitBillScreen: React.FC = () => {
                     </div>
                   </div>
                   <select
+                    disabled={confirming}
                     value={assignments[it.id] ?? 0}
                     onChange={(e) =>
                       setAssignments((prev) => ({ ...prev, [it.id]: Number(e.target.value) }))

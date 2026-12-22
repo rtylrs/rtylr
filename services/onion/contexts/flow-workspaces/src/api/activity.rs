@@ -32,24 +32,20 @@ pub async fn list<const V2: bool>(
         .task_history(c.business, id)
         .await
         .map_err(|_| failure("Failed to get task activity"))?;
-    let mut names = std::collections::HashMap::new();
+    let people = s
+        .store
+        .contacts(c.business, activity.iter().map(|a| a.user_id))
+        .await
+        .map_err(|_| failure("Failed to get task activity"))?;
     for a in &mut activity {
         if a.user_id <= 0 {
             continue;
         }
-        let name = match names.entry(a.user_id) {
-            std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
-            std::collections::hash_map::Entry::Vacant(e) => {
-                let (name, email) = s
-                    .identity
-                    .member_contact(c.business, a.user_id)
-                    .await
-                    .map_err(|_| failure("Failed to get task activity"))?
-                    .unwrap_or_default();
-                e.insert(if name.is_empty() { email } else { name })
-            }
-        };
-        a.actor_name.clone_from(name);
+        let name = people
+            .get(&a.user_id)
+            .map(|(name, email)| if name.is_empty() { email } else { name })
+            .map_or("", String::as_str);
+        a.actor_name = name.into();
         a.actor_initials = task_initials(name);
     }
     Ok(json_response(

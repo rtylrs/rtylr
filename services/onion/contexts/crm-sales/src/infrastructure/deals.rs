@@ -149,20 +149,21 @@ pub async fn list(
             " DESC,id DESC LIMIT "
         })
         .push_bind(f.limit + 1);
-    let mut rows = q.build().fetch_all(pool).await?;
+    let total = async {
+        if column {
+            return Ok(0);
+        }
+        let mut count = Query::new("SELECT COUNT(*) FROM crm_deals WHERE business_id=");
+        filter(&mut count);
+        count.build_query_scalar::<i64>().fetch_one(pool).await
+    };
+    let (mut rows, total) = tokio::try_join!(q.build().fetch_all(pool), total)?;
     let more = rows.len() > f.limit as usize;
     rows.truncate(f.limit as usize);
     let deals = rows
         .into_iter()
         .map(record)
         .collect::<sqlx::Result<Vec<_>>>()?;
-    let total = if column {
-        0
-    } else {
-        let mut count = Query::new("SELECT COUNT(*) FROM crm_deals WHERE business_id=");
-        filter(&mut count);
-        count.build_query_scalar::<i64>().fetch_one(pool).await?
-    };
     let mut next_cursor = String::new();
     if let Some(last) = deals.last().filter(|_| more) {
         let v = match f.sort.as_str() {

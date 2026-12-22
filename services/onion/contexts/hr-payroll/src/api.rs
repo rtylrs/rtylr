@@ -230,15 +230,6 @@ fn entry_payload(entry: &PayrollEntryRecord) -> PayrollEntryPayload {
     }
 }
 
-async fn load_run_payload_with_entries(
-    service: &PayrollService,
-    business_id: i64,
-    run: PayrollRunRecord,
-) -> Result<PayrollRunPayload, PayrollError> {
-    let entries = service.list_payroll_entries(business_id, run.id).await?;
-    Ok(run_payload(&run, &entries))
-}
-
 #[derive(Serialize)]
 struct LegacyPayrollConfigResponse {
     id: i64,
@@ -440,19 +431,23 @@ async fn list_payroll_runs(
             )
         }
     };
-    let mut payloads = Vec::with_capacity(runs.len());
-    for run in runs {
-        let payload = match load_run_payload_with_entries(&service, business_id, run).await {
-            Ok(payload) => payload,
-            Err(_) => {
-                return onekit_error_response(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "Failed to list payroll runs",
-                )
-            }
-        };
-        payloads.push(payload);
-    }
+    let run_ids: Vec<i64> = runs.iter().map(|run| run.id).collect();
+    let entries = match service
+        .list_payroll_entries_by_run(business_id, &run_ids)
+        .await
+    {
+        Ok(value) => value,
+        Err(_) => {
+            return onekit_error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to list payroll runs",
+            )
+        }
+    };
+    let payloads = runs
+        .iter()
+        .map(|run| run_payload(run, entries.get(&run.id).map_or(&[][..], Vec::as_slice)))
+        .collect();
     json_response(
         StatusCode::OK,
         &LegacyListPayrollRunsResponse {
@@ -784,6 +779,14 @@ fn map_export_error(error: PayrollError) -> Response {
         PayrollError::FinanceIntegrationUnavailable => onekit_error_response(
             StatusCode::SERVICE_UNAVAILABLE,
             "Finance integration is unavailable",
+        ),
+        PayrollError::PayrollAccountUnavailable => onekit_error_response(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "A payroll account is missing or inactive in Finance",
+        ),
+        PayrollError::PayrollNothingToPost => onekit_error_response(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Payroll run has no pay to post",
         ),
         _ => onekit_error_response(
             StatusCode::INTERNAL_SERVER_ERROR,

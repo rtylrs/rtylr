@@ -194,8 +194,8 @@ async fn dashboard_compares_equal_elapsed_time_and_annualizes_monthly_deals() ->
         INSERT INTO crm_deals VALUES(1,'monthly',8,'open',NULL),(1,'monthly',1,'won','2024-02-05'),(1,'yearly',6,'won','2024-01-03'),(1,'monthly',9,'won','2024-01-29'),(2,'monthly',8,'open',NULL);
         CREATE TEMPORARY TABLE crm_contracts(business_id BIGINT,billing VARCHAR(12),value DECIMAL(14,2),mrr DECIMAL(14,2),signed_at DATE,start_date DATE,end_date DATE);
         INSERT INTO crm_contracts VALUES(1,'yearly',120,0,'2024-01-03',NULL,NULL),(1,'monthly',12,10,'2024-02-01',NULL,NULL),(1,'monthly',17,0,NULL,NULL,NULL);
-        CREATE TEMPORARY TABLE finance_invoices(business_id BIGINT,status VARCHAR(12),total DECIMAL(14,2),paid_date DATE,issue_date DATE);
-        INSERT INTO finance_invoices VALUES(1,'paid',20,'2024-02-08',NULL),(1,'paid',10,NULL,'2024-01-02');
+        CREATE TEMPORARY TABLE finance_invoices(business_id BIGINT,status VARCHAR(12),total DECIMAL(14,2),paid_date DATE,issue_date DATE,reporting_date DATE GENERATED ALWAYS AS (COALESCE(paid_date,issue_date)) STORED);
+        INSERT INTO finance_invoices(business_id,status,total,paid_date,issue_date) VALUES(1,'paid',20,'2024-02-08',NULL),(1,'paid',10,NULL,'2024-01-02');
         CREATE TEMPORARY TABLE finance_expenses(business_id BIGINT,status VARCHAR(12),amount DECIMAL(14,3),expense_date DATE);
         INSERT INTO finance_expenses VALUES(1,'approved',5,'2024-02-01'),(1,'approved',5,'2024-01-01'),(1,'pending',20,'2024-02-02');
         CREATE TEMPORARY TABLE pos_orders(business_id BIGINT,created_at DATETIME);
@@ -275,6 +275,19 @@ async fn delivery_includes_private_time_without_exposing_project_names() -> sqlx
     let now = "2024-02-15T10:00:00".parse().unwrap();
     assert_eq!(s.projects(1, 9).await?.projects.len(), 1);
     assert_eq!(s.projects(1, 8).await?.projects.len(), 2);
+    sqlx::raw_sql("INSERT INTO flow_projects(id,business_id,name,visibility,status,created_at,owner_id,created_by) VALUES
+        (3,1,'Report is a member','private','active',NOW(),20,20),(4,1,'Report owns','private','active',NOW(),7,20),
+        (5,1,'Unrelated','private','active',NOW(),20,20),(6,1,'Own membership','private','active',NOW(),20,20),
+        (7,2,'Other tenant','private','active',NOW(),20,20),(8,1,'Archived','private','archived',NOW(),7,7);
+        INSERT INTO flow_project_members VALUES(3,7),(5,30),(6,8),(7,7),(7,8)").execute(&s.0).await?;
+    let ids =
+        |r: voxie_contracts::contracts::insights::dashboard::v1::types::ListProjectsResponse| {
+            r.projects.iter().map(|p| p.project_id).collect::<Vec<_>>()
+        };
+    // The manager sees what their report created, owns or belongs to, plus their own memberships.
+    assert_eq!(ids(s.projects(1, 8).await?), [6, 2, 3, 4, 1]);
+    assert_eq!(ids(s.projects(1, 7).await?), [2, 3, 4, 1]);
+    assert_eq!(ids(s.projects(1, 9).await?), [1]);
     assert!(s
         .project_dashboard(1, 9, 2, false, true, now)
         .await?

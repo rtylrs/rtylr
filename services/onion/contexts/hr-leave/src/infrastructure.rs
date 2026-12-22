@@ -1,15 +1,16 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
 use chrono::{NaiveDate, NaiveDateTime};
 use sqlx::mysql::{MySqlPool, MySqlRow, MySqlTransaction};
-use sqlx::Row;
+use sqlx::{QueryBuilder, Row};
 
-use crate::application::LeaveRepository;
+use crate::application::{LeaveRepository, MAX_LISTED_LEAVE_BALANCES};
 use crate::domain::{
     yearly_allowance, ApprovalChainInfo, ApprovalLevelInfo, EmployeeRef, LeaveBalanceError,
     LeaveBalanceRecord, LeaveDayAllocation, LeaveError, LeaveRequestRecord, LeaveTypePatch,
-    LeaveTypeRecord, ListLeaveRequestsParams, ListLeaveTypesParams,
+    LeaveTypeRecord, ListLeaveRequestsParams, ListLeaveTypesParams, ACCRUAL_RULE_ANNUAL,
+    ACCRUAL_RULE_MONTHLY,
 };
 
 const LEAVE_TYPE_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
@@ -38,14 +39,16 @@ const EMPLOYEE_NAME_COLUMN: &str =
 
 const LEAVE_BALANCE_SEED: &str = "INTO hr_leave_balances \
        (owner_id, business_id, employee_id, leave_type_id, year, carryover_applied) \
-     SELECT employee.business_id, employee.business_id, employee.id, leave_type.id, ?, FALSE \
-     FROM hr_employees AS employee \
+     SELECT employee.business_id, employee.business_id, employee.id, leave_type.id, ?, FALSE";
+
+const MISSING_LEAVE_BALANCES: &str = "FROM hr_employees AS employee \
      JOIN hr_leave_types AS leave_type \
        ON leave_type.business_id = employee.business_id \
       AND leave_type.is_active = TRUE \
      WHERE employee.business_id = ? \
        AND employee.status <> 'terminated' \
        AND (? IS NULL OR employee.id = ?) \
+       AND (? IS NULL OR leave_type.id = ?) \
        AND NOT EXISTS ( \
            SELECT 1 \
            FROM hr_leave_balances AS existing \
@@ -86,6 +89,36 @@ async fn lock_balance_employees(
     Ok(())
 }
 
+async fn balances_missing(
+    conn: &mut sqlx::MySqlConnection,
+    business_id: i64,
+    employee: Option<i64>,
+    leave_type: Option<i64>,
+    year: i32,
+) -> Result<bool, LeaveError> {
+    let missing: i64 = if employee.is_none() && leave_type.is_none() {
+        sqlx::query_scalar(ANY_MISSING_LEAVE_BALANCE)
+            .bind(business_id)
+            .bind(year)
+            .bind(business_id)
+            .bind(business_id)
+            .fetch_one(conn)
+            .await
+    } else {
+        sqlx::query_scalar(&format!("SELECT EXISTS(SELECT 1 {MISSING_LEAVE_BALANCES})"))
+            .bind(business_id)
+            .bind(employee)
+            .bind(employee)
+            .bind(leave_type)
+            .bind(leave_type)
+            .bind(year)
+            .fetch_one(conn)
+            .await
+    }
+    .map_err(other)?;
+    Ok(missing != 0)
+}
+
 async fn prepare_future_year(
     tx: &mut MySqlTransaction<'_>,
     business_id: i64,
@@ -96,15 +129,15 @@ async fn prepare_future_year(
     let employee = nullable_id(employee_id);
     lock_balance_employees(tx, business_id, employee).await?;
     sqlx::query(&format!(
-        "INSERT {LEAVE_BALANCE_SEED} AND (? IS NULL OR leave_type.id = ?)"
+        "INSERT {LEAVE_BALANCE_SEED} {MISSING_LEAVE_BALANCES}"
     ))
     .bind(year)
     .bind(business_id)
     .bind(employee)
     .bind(employee)
+    .bind(selected_type)
+    .bind(selected_type)
     .bind(year)
-    .bind(selected_type)
-    .bind(selected_type)
     .execute(&mut **tx)
     .await
     .map_err(other)?;
@@ -196,6 +229,36 @@ fn nullable_float_decimal(value: f64) -> Option<String> {
     } else {
         Some(format!("{value:.2}"))
     }
+}
+
+/// Whether any current employee lacks a balance for an active leave type. It counts
+/// each employee's types in one pass instead of looking every pair up. Only active
+/// types count, so a balance for a disabled or deleted type cannot hide a gap.
+const ANY_MISSING_LEAVE_BALANCE: &str = "SELECT EXISTS( \
+     SELECT 1 FROM hr_employees AS employee \
+     LEFT JOIN ( \
+         SELECT lb.employee_id, COUNT(DISTINCT lb.leave_type_id) AS types \
+         FROM hr_leave_types AS leave_type \
+         STRAIGHT_JOIN hr_leave_balances AS lb \
+           ON lb.business_id = leave_type.business_id \
+          AND lb.leave_type_id = leave_type.id \
+         WHERE leave_type.business_id = ? AND leave_type.is_active = TRUE AND lb.year = ? \
+         GROUP BY lb.employee_id \
+     ) AS held ON held.employee_id = employee.id \
+     WHERE employee.business_id = ? AND employee.status <> 'terminated' \
+       AND COALESCE(held.types, 0) < ( \
+           SELECT COUNT(*) FROM hr_leave_types WHERE business_id = ? AND is_active = TRUE))";
+
+/// The last page already tells how many rows there are, so it needs no count query.
+fn total_from_page(rows: usize, limit: i32, offset: i32) -> Option<i64> {
+    let rows = rows as i64;
+    let is_last = rows < i64::from(limit) && (rows > 0 || offset == 0);
+    is_last.then(|| i64::from(offset) + rows)
+}
+
+fn grants_permission(raw_permissions: &str, permission_key: &str) -> bool {
+    serde_json::from_str::<HashMap<String, bool>>(raw_permissions)
+        .is_ok_and(|permissions| permissions.get(permission_key).copied().unwrap_or(false))
 }
 
 fn bool_from_row(row: &MySqlRow, index: usize) -> Result<bool, LeaveError> {
@@ -587,28 +650,6 @@ impl LeaveRepository for SqlxLeaveRepository {
         let employee_id = nullable_id(params.employee_id);
         let status = optional_text(&params.status);
 
-        let total_row = sqlx::query(
-            "SELECT COUNT(*) AS total FROM hr_leave_requests \
-             WHERE business_id = ? \
-               AND (? IS NULL OR employee_id = ?) \
-               AND (? IS NULL OR status = ?) \
-               AND (? IS NULL OR end_date >= ?) \
-               AND (? IS NULL OR start_date <= ?)",
-        )
-        .bind(owner_id)
-        .bind(employee_id)
-        .bind(employee_id)
-        .bind(status)
-        .bind(status)
-        .bind(from_date)
-        .bind(from_date)
-        .bind(to_date)
-        .bind(to_date)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(other)?;
-        let total = total_row.try_get::<i64, _>(0).map_err(other)?;
-
         let query = format!(
             "SELECT {LEAVE_REQUEST_COLUMNS}, {EMPLOYEE_NAME_COLUMN} AS employee_name \
              FROM hr_leave_requests AS lr \
@@ -641,6 +682,31 @@ impl LeaveRepository for SqlxLeaveRepository {
         for row in &rows {
             requests.push(leave_request_from_row(row, Some(14))?);
         }
+        if let Some(total) = total_from_page(rows.len(), params.limit, params.offset) {
+            return Ok((requests, total));
+        }
+
+        let total_row = sqlx::query(
+            "SELECT COUNT(*) AS total FROM hr_leave_requests \
+             WHERE business_id = ? \
+               AND (? IS NULL OR employee_id = ?) \
+               AND (? IS NULL OR status = ?) \
+               AND (? IS NULL OR end_date >= ?) \
+               AND (? IS NULL OR start_date <= ?)",
+        )
+        .bind(owner_id)
+        .bind(employee_id)
+        .bind(employee_id)
+        .bind(status)
+        .bind(status)
+        .bind(from_date)
+        .bind(from_date)
+        .bind(to_date)
+        .bind(to_date)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(other)?;
+        let total = total_row.try_get::<i64, _>(0).map_err(other)?;
         Ok((requests, total))
     }
 
@@ -1129,7 +1195,8 @@ impl LeaveRepository for SqlxLeaveRepository {
              WHERE lb.business_id = ? \
                AND (? IS NULL OR lb.employee_id = ?) \
                AND lb.year = ? \
-             ORDER BY lb.leave_type_id ASC LIMIT 500"
+             ORDER BY lb.leave_type_id ASC, lb.employee_id ASC, lb.id ASC \
+             LIMIT {MAX_LISTED_LEAVE_BALANCES}"
         );
         let rows = sqlx::query(&query)
             .bind(owner_id)
@@ -1330,72 +1397,88 @@ impl LeaveRepository for SqlxLeaveRepository {
         &self,
         business_id: i64,
         employee_id: i64,
+        leave_type_id: i64,
         year: i32,
     ) -> Result<i64, LeaveError> {
         let employee = nullable_id(employee_id);
-        let result = sqlx::query(&format!("INSERT IGNORE {LEAVE_BALANCE_SEED}"))
-            .bind(year)
-            .bind(business_id)
-            .bind(employee)
-            .bind(employee)
-            .bind(year)
-            .execute(&self.pool)
+        let leave_type = nullable_id(leave_type_id);
+        // INSERT ... SELECT locks every row it reads, even when nothing is missing,
+        // and this runs each time balances are viewed.
+        let mut conn = self.pool.acquire().await.map_err(other)?;
+        if !balances_missing(&mut conn, business_id, employee, leave_type, year).await? {
+            return Ok(0);
+        }
+        drop(conn);
+        // Requests adding the same balances take turns. This level lets the later ones see what
+        // was added while they waited, and does not lock the gaps between the balances it reads.
+        let mut tx = onion_platform::database::begin_read_committed(&self.pool)
             .await
             .map_err(other)?;
+        lock_balance_employees(&mut tx, business_id, employee).await?;
+        if !balances_missing(&mut tx, business_id, employee, leave_type, year).await? {
+            return Ok(0);
+        }
+        let result = sqlx::query(&format!(
+            "INSERT IGNORE {LEAVE_BALANCE_SEED} {MISSING_LEAVE_BALANCES}"
+        ))
+        .bind(year)
+        .bind(business_id)
+        .bind(employee)
+        .bind(employee)
+        .bind(leave_type)
+        .bind(leave_type)
+        .bind(year)
+        .execute(&mut *tx)
+        .await
+        .map_err(other)?;
+        tx.commit().await.map_err(other)?;
         Ok(result.rows_affected() as i64)
     }
 
-    async fn list_balances_for_accrual(
+    async fn grant_accrued_days(
         &self,
-        owner_id: i64,
-        year: i32,
-        current_month: i32,
-    ) -> Result<Vec<LeaveBalanceRecord>, LeaveError> {
-        let query = format!(
-            "SELECT {LEAVE_BALANCE_COLUMNS} FROM hr_leave_balances AS lb \
-             WHERE lb.business_id = ? AND lb.year = ? AND lb.last_accrual_month < ? \
-             LIMIT 2000"
-        );
-        let rows = sqlx::query(&query)
-            .bind(owner_id)
-            .bind(year)
-            .bind(current_month)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(other)?;
-        let mut balances = Vec::with_capacity(rows.len());
-        for row in &rows {
-            balances.push(leave_balance_from_row(row, None)?);
-        }
-        Ok(balances)
-    }
-
-    async fn add_to_entitled_days(
-        &self,
-        owner_id: i64,
+        business_id: i64,
         employee_id: i64,
-        leave_type_id: i64,
+        leave_type: &LeaveTypeRecord,
         year: i32,
-        days: f64,
         month: i32,
     ) -> Result<(), LeaveError> {
-        sqlx::query(
-            "UPDATE hr_leave_balances \
-             SET entitled_days = entitled_days + ?, last_accrual_month = ?, updated_at = NOW() \
-             WHERE business_id = ? AND employee_id = ? AND leave_type_id = ? AND year = ? \
-               AND last_accrual_month < ?",
-        )
-        .bind(float_decimal(days))
-        .bind(month)
-        .bind(owner_id)
-        .bind(employee_id)
-        .bind(leave_type_id)
-        .bind(year)
-        .bind(month)
-        .execute(&self.pool)
-        .await
-        .map_err(other)?;
-        Ok(())
+        let monthly = leave_type.accrual_rule == ACCRUAL_RULE_MONTHLY;
+        if leave_type.accrual_amount <= 0.0
+            || !(monthly || leave_type.accrual_rule == ACCRUAL_RULE_ANNUAL)
+        {
+            return Ok(());
+        }
+        let mut query =
+            QueryBuilder::new("UPDATE hr_leave_balances SET entitled_days = entitled_days + ");
+        query.push_bind(float_decimal(leave_type.accrual_amount));
+        if monthly {
+            // MySQL sets columns left to right, so this still reads the old month. It is negative
+            // for a balance prepared before its year began.
+            query
+                .push(" * (")
+                .push_bind(month)
+                .push(" - GREATEST(last_accrual_month, 0))");
+        }
+        query
+            .push(", last_accrual_month = ")
+            .push_bind(if monthly { month } else { 12 })
+            .push(", updated_at = NOW() WHERE business_id = ")
+            .push_bind(business_id)
+            .push(" AND year = ")
+            .push_bind(year)
+            .push(" AND leave_type_id = ")
+            .push_bind(leave_type.id)
+            .push(" AND last_accrual_month < ")
+            .push_bind(if monthly { month } else { 1 });
+        if let Some(employee) = nullable_id(employee_id) {
+            query.push(" AND employee_id = ").push_bind(employee);
+        }
+        let mut tx = onion_platform::database::begin_read_committed(&self.pool)
+            .await
+            .map_err(other)?;
+        query.build().execute(&mut *tx).await.map_err(other)?;
+        tx.commit().await.map_err(other)
     }
 
     async fn apply_year_end_carryover(
@@ -1580,13 +1663,63 @@ impl LeaveRepository for SqlxLeaveRepository {
                 .try_get::<Option<String>, _>(0)
                 .map_err(other)?
                 .unwrap_or_default();
-            if let Ok(permissions) = serde_json::from_str::<HashMap<String, bool>>(&raw) {
-                if permissions.get(permission_key).copied().unwrap_or(false) {
-                    return Ok(true);
-                }
+            if grants_permission(&raw, permission_key) {
+                return Ok(true);
             }
         }
         Ok(false)
+    }
+
+    async fn roles_with_permission(
+        &self,
+        owner_id: i64,
+        permission_key: &str,
+    ) -> Result<Vec<i64>, LeaveError> {
+        let rows: Vec<(i64, Option<String>)> = sqlx::query_as(
+            "SELECT CAST(id AS SIGNED), CAST(permissions AS CHAR) FROM hr_roles \
+             WHERE business_id = ?",
+        )
+        .bind(owner_id)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(other)?;
+        Ok(rows
+            .into_iter()
+            .filter(|(_, raw)| grants_permission(raw.as_deref().unwrap_or(""), permission_key))
+            .map(|(id, _)| id)
+            .collect())
+    }
+
+    async fn employees_with_roles(
+        &self,
+        owner_id: i64,
+        employee_ids: &[i64],
+        role_ids: &[i64],
+    ) -> Result<HashSet<i64>, LeaveError> {
+        if employee_ids.is_empty() || role_ids.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let mut query = QueryBuilder::new(
+            "SELECT DISTINCT CAST(employee_id AS SIGNED) FROM hr_employee_roles \
+             WHERE business_id = ",
+        );
+        query.push_bind(owner_id).push(" AND employee_id IN (");
+        let mut ids = query.separated(", ");
+        for employee_id in employee_ids {
+            ids.push_bind(*employee_id);
+        }
+        query.push(") AND role_id IN (");
+        let mut ids = query.separated(", ");
+        for role_id in role_ids {
+            ids.push_bind(*role_id);
+        }
+        query.push(")");
+        let holders: Vec<i64> = query
+            .build_query_scalar()
+            .fetch_all(&self.pool)
+            .await
+            .map_err(other)?;
+        Ok(holders.into_iter().collect())
     }
 
     async fn has_role(
@@ -1608,52 +1741,28 @@ impl LeaveRepository for SqlxLeaveRepository {
         Ok(row.try_get::<i64, _>(0).map_err(other)? > 0)
     }
 
-    async fn active_employees(&self, owner_id: i64) -> Result<Vec<EmployeeRef>, LeaveError> {
-        const PAGE_SIZE: i64 = 100;
-        const MAX_PAGES: i64 = 50;
-        let total_row =
-            sqlx::query("SELECT COUNT(*) AS total FROM hr_employees WHERE business_id = ?")
-                .bind(owner_id)
-                .fetch_one(&self.pool)
-                .await
-                .map_err(other)?;
-        let total = total_row.try_get::<i64, _>(0).map_err(other)?;
-        let mut all = Vec::new();
-        for page in 0..MAX_PAGES {
-            let offset = page * PAGE_SIZE;
-            let rows = sqlx::query(
-                "SELECT CAST(id AS SIGNED), CAST(user_id AS SIGNED), status \
-                 FROM hr_employees WHERE business_id = ? \
-                 ORDER BY created_at DESC LIMIT ? OFFSET ?",
-            )
-            .bind(owner_id)
-            .bind(PAGE_SIZE)
-            .bind(offset)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(other)?;
-            let count = rows.len();
-            for row in &rows {
-                let status = row
-                    .try_get::<Option<String>, _>(2)
-                    .map_err(other)?
-                    .unwrap_or_default();
-                if status != "active" && status != "probation" {
-                    continue;
-                }
-                all.push(EmployeeRef {
-                    id: row.try_get::<i64, _>(0).map_err(other)?,
-                    user_id: row
-                        .try_get::<Option<i64>, _>(1)
-                        .map_err(other)?
-                        .unwrap_or(0),
-                });
-            }
-            if (page + 1) * PAGE_SIZE >= total || count == 0 {
-                break;
-            }
-        }
-        Ok(all)
+    async fn active_employees(
+        &self,
+        owner_id: i64,
+        limit: i64,
+    ) -> Result<Vec<EmployeeRef>, LeaveError> {
+        let rows: Vec<(i64, Option<i64>)> = sqlx::query_as(
+            "SELECT CAST(id AS SIGNED), CAST(user_id AS SIGNED) \
+             FROM hr_employees WHERE business_id = ? AND status IN ('active', 'probation') \
+             ORDER BY created_at DESC, id DESC LIMIT ?",
+        )
+        .bind(owner_id)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(other)?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, user_id)| EmployeeRef {
+                id,
+                user_id: user_id.unwrap_or(0),
+            })
+            .collect())
     }
 
     async fn employee_user_id(&self, owner_id: i64, employee_id: i64) -> Result<i64, LeaveError> {
@@ -1675,3 +1784,6 @@ impl LeaveRepository for SqlxLeaveRepository {
             .unwrap_or(0))
     }
 }
+
+#[cfg(test)]
+mod seed_tests;

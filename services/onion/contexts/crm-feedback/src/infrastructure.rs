@@ -71,15 +71,6 @@ impl FeedbackRepository for SqlxFeedbackRepository {
         let mut count_query =
             QueryBuilder::<MySql>::new("SELECT COUNT(*) FROM crm_feedback WHERE ");
         push_filters(&mut count_query, "", business_id, filters);
-        let count_row = count_query
-            .build()
-            .fetch_one(&self.pool)
-            .await
-            .map_err(|error| error.to_string())?;
-        let total = count_row
-            .try_get::<i64, _>(0)
-            .map_err(|error| error.to_string())?;
-
         let mut list_query = QueryBuilder::<MySql>::new(
             "SELECT f.id, f.owner_id, f.business_id, f.customer_id, \
                     COALESCE(TRIM(CONCAT_WS(' ', c.first_name, c.last_name)), ''), \
@@ -89,15 +80,17 @@ impl FeedbackRepository for SqlxFeedbackRepository {
              WHERE ",
         );
         push_filters(&mut list_query, "f.", business_id, filters);
-        list_query.push(" ORDER BY f.created_at DESC LIMIT ");
+        list_query.push(" ORDER BY f.created_at DESC, f.id DESC LIMIT ");
         list_query.push_bind(page_size);
         list_query.push(" OFFSET ");
         list_query.push_bind(offset);
-        let rows = list_query
-            .build()
-            .fetch_all(&self.pool)
-            .await
-            .map_err(|error| error.to_string())?;
+        let (total, rows) = tokio::try_join!(
+            count_query
+                .build_query_scalar::<i64>()
+                .fetch_one(&self.pool),
+            list_query.build().fetch_all(&self.pool)
+        )
+        .map_err(|error| error.to_string())?;
 
         let mut items = Vec::with_capacity(rows.len());
         for row in rows {

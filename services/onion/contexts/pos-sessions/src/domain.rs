@@ -171,8 +171,10 @@ pub fn minor_units(code: &str) -> i32 {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionError {
+    PermissionDenied,
     SessionNotFound,
     SessionAlreadyOpen,
+    MultipleOpenSessions,
     LocationNotFound,
     InvalidClose(String),
     Other(String),
@@ -181,8 +183,10 @@ pub enum SessionError {
 impl std::fmt::Display for SessionError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::PermissionDenied => write!(formatter, "session access denied"),
             Self::SessionNotFound => write!(formatter, "session not found"),
             Self::SessionAlreadyOpen => write!(formatter, "an open session already exists"),
+            Self::MultipleOpenSessions => write!(formatter, "multiple open sessions"),
             Self::LocationNotFound => write!(formatter, "location not found"),
             Self::InvalidClose(message) => write!(formatter, "{message}"),
             Self::Other(message) => write!(formatter, "{message}"),
@@ -196,6 +200,12 @@ impl From<String> for SessionError {
     fn from(value: String) -> Self {
         Self::Other(value)
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct CurrentSession {
+    pub id: i64,
+    pub location_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -249,6 +259,12 @@ pub struct CloseSessionInput {
     pub counts: Vec<CurrencyCount>,
 }
 
+#[derive(Debug)]
+pub struct CloseSessionOutcome {
+    pub replayed: bool,
+    pub counts: Vec<CloseCount>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct CloseCount {
     pub currency: String,
@@ -269,6 +285,11 @@ impl CurrencyCash {
     pub fn expected(&self) -> CurrencyAmount {
         CurrencyAmount(self.cash_in.0 - self.cash_out.0)
     }
+}
+
+pub struct CountCurrencies {
+    pub base_currency: String,
+    pub other_currencies: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

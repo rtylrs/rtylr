@@ -2607,6 +2607,7 @@ dependencies = [
  "async-trait",
  "axum",
  "chrono",
+ "onion-erp-stock-transfers",
  "onion-platform",
  "serde",
  "serde_json",
@@ -3775,6 +3776,7 @@ dependencies = [
  "onion-erp-stock-transfers",
  "onion-finance-quotes",
  "onion-platform",
+ "onion-pos-gift-cards",
  "onion-pos-sessions",
  "serde",
  "serde_json",
@@ -3844,6 +3846,7 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tokio",
+ "tower",
  "voxie-contracts",
 ]
 

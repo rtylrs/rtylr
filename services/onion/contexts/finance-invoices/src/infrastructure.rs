@@ -32,8 +32,9 @@ impl Store {
         &self,
         today: chrono::NaiveDate,
     ) -> sqlx::Result<Vec<crate::domain::Candidate>> {
-        sqlx::query("SELECT id,business_id,invoice_number,client_name,COALESCE(currency,''),CAST(amount_due AS DOUBLE),due_date,created_by,overdue_notice_stage FROM finance_invoices WHERE status IN ('sent','viewed','partial','overdue') AND amount_due>0 AND due_date BETWEEN DATE_SUB(?,INTERVAL 32 DAY) AND DATE_SUB(?,INTERVAL 1 DAY) AND overdue_notice_stage<3 ORDER BY business_id,id LIMIT 1000")
-            .bind(today).bind(today).fetch_all(&self.0).await?.into_iter().map(|r|Ok(crate::domain::Candidate{id:r.try_get(0)?,business:r.try_get(1)?,number:r.try_get(2)?,client:r.try_get(3)?,currency:r.try_get(4)?,amount:r.try_get(5)?,due:r.try_get(6)?,creator:r.try_get(7)?,previous:r.try_get(8)?})).collect()
+        // The same days as `Candidate::stage`, so invoices already notified do not come back.
+        sqlx::query("SELECT id,business_id,invoice_number,client_name,COALESCE(currency,''),CAST(amount_due AS DOUBLE),due_date,created_by,overdue_notice_stage FROM finance_invoices WHERE status IN ('sent','viewed','partial','overdue') AND amount_due>0 AND overdue_notice_stage<CASE WHEN DATEDIFF(?,due_date) BETWEEN 1 AND 3 THEN 1 WHEN DATEDIFF(?,due_date) BETWEEN 7 AND 9 THEN 2 WHEN DATEDIFF(?,due_date) BETWEEN 30 AND 32 THEN 3 ELSE 0 END ORDER BY business_id,id")
+            .bind(today).bind(today).bind(today).fetch_all(&self.0).await?.into_iter().map(|r|Ok(crate::domain::Candidate{id:r.try_get(0)?,business:r.try_get(1)?,number:r.try_get(2)?,client:r.try_get(3)?,currency:r.try_get(4)?,amount:r.try_get(5)?,due:r.try_get(6)?,creator:r.try_get(7)?,previous:r.try_get(8)?})).collect()
     }
     pub async fn claim(&self, b: i64, id: i64, stage: i8) -> sqlx::Result<bool> {
         Ok(sqlx::query("UPDATE finance_invoices SET overdue_notice_stage=?,updated_at=updated_at WHERE business_id=? AND id=? AND overdue_notice_stage<?").bind(stage).bind(b).bind(id).bind(stage).execute(&self.0).await?.rows_affected()==1)
@@ -215,7 +216,19 @@ impl Store {
     }
     pub async fn billable(&self, b: i64, p: Page) -> sqlx::Result<ListBillableTimeEntriesResponse> {
         let filter="FROM hr_time_entries WHERE business_id=? AND is_billable=TRUE AND status='approved' AND billable_invoice_id IS NULL";
-        let rows=sqlx::query(&format!("SELECT id,employee_id,project_id,task_id,DATE_FORMAT(date,'%Y-%m-%d'),CAST(duration_minutes AS SIGNED),COALESCE(description,''),COALESCE(source,'') {filter} ORDER BY date,id LIMIT ? OFFSET ?")).bind(b).bind(p.limit+1).bind(p.offset).fetch_all(&self.0).await?;
+        let page=format!("SELECT id,employee_id,project_id,task_id,DATE_FORMAT(date,'%Y-%m-%d'),CAST(duration_minutes AS SIGNED),COALESCE(description,''),COALESCE(source,'') {filter} ORDER BY date,id LIMIT ? OFFSET ?");
+        let summary =
+            format!("SELECT COUNT(*),CAST(COALESCE(SUM(duration_minutes),0) AS SIGNED) {filter}");
+        let (rows, (total, total_minutes)) = tokio::try_join!(
+            sqlx::query(&page)
+                .bind(b)
+                .bind(p.limit + 1)
+                .bind(p.offset)
+                .fetch_all(&self.0),
+            sqlx::query_as::<_, (i64, i64)>(&summary)
+                .bind(b)
+                .fetch_one(&self.0),
+        )?;
         let mut entries = rows
             .into_iter()
             .map(|r| {
@@ -233,12 +246,6 @@ impl Store {
                 })
             })
             .collect::<sqlx::Result<Vec<_>>>()?;
-        let (total, total_minutes) = sqlx::query_as(&format!(
-            "SELECT COUNT(*),CAST(COALESCE(SUM(duration_minutes),0) AS SIGNED) {filter}"
-        ))
-        .bind(b)
-        .fetch_one(&self.0)
-        .await?;
         let has_more = p.trim(&mut entries);
         Ok(ListBillableTimeEntriesResponse {
             entries,
@@ -257,7 +264,42 @@ impl Store {
         COALESCE(notes,'') notes,COALESCE(terms,'') terms,COALESCE(DATE_FORMAT(updated_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') updated
         FROM finance_invoices WHERE business_id=? AND id=?")).bind(b).bind(id).fetch_one(&self.0).await?;
         let v = summary(&r)?;
-        let items=sqlx::query("SELECT description,CAST(quantity AS DOUBLE),COALESCE(unit,''),CAST(unit_price AS DOUBLE),CAST(COALESCE(tax_rate,0) AS DOUBLE),CAST(COALESCE(discount_pct,0) AS DOUBLE),CAST(COALESCE(sort_order,0) AS SIGNED),CAST(total AS DOUBLE) FROM finance_invoice_items WHERE invoice_id=? ORDER BY sort_order,id LIMIT 500").bind(id).fetch_all(&self.0).await?.into_iter().map(|r|Ok(InvoiceItem{description:r.try_get(0)?,quantity:r.try_get(1)?,unit:r.try_get(2)?,unit_price:r.try_get(3)?,tax_rate:r.try_get(4)?,discount_pct:r.try_get(5)?,sort_order:r.try_get(6)?,total:r.try_get(7)?})).collect::<sqlx::Result<_>>()?;
+        let items = async {
+            sqlx::query("SELECT description,CAST(quantity AS DOUBLE),COALESCE(unit,''),CAST(unit_price AS DOUBLE),CAST(COALESCE(tax_rate,0) AS DOUBLE),CAST(COALESCE(discount_pct,0) AS DOUBLE),CAST(COALESCE(sort_order,0) AS SIGNED),CAST(total AS DOUBLE) FROM finance_invoice_items WHERE invoice_id=? ORDER BY sort_order,id LIMIT 500").bind(id).fetch_all(&self.0).await
+        };
+        let payments = async {
+            sqlx::query("SELECT id,CAST(amount AS DOUBLE),COALESCE(currency,''),DATE_FORMAT(payment_date,'%Y-%m-%d'),COALESCE(method,''),COALESCE(reference,''),COALESCE(notes,'') FROM finance_payments WHERE business_id=? AND invoice_id=? ORDER BY payment_date,id LIMIT 500").bind(b).bind(id).fetch_all(&self.0).await
+        };
+        let (items, payments) = tokio::try_join!(items, payments)?;
+        let items = items
+            .into_iter()
+            .map(|r| {
+                Ok(InvoiceItem {
+                    description: r.try_get(0)?,
+                    quantity: r.try_get(1)?,
+                    unit: r.try_get(2)?,
+                    unit_price: r.try_get(3)?,
+                    tax_rate: r.try_get(4)?,
+                    discount_pct: r.try_get(5)?,
+                    sort_order: r.try_get(6)?,
+                    total: r.try_get(7)?,
+                })
+            })
+            .collect::<sqlx::Result<_>>()?;
+        let payments = payments
+            .into_iter()
+            .map(|r| {
+                Ok(Payment {
+                    id: r.try_get(0)?,
+                    amount: r.try_get(1)?,
+                    currency: r.try_get(2)?,
+                    payment_date: r.try_get(3)?,
+                    method: r.try_get(4)?,
+                    reference: r.try_get(5)?,
+                    notes: r.try_get(6)?,
+                })
+            })
+            .collect::<sqlx::Result<_>>()?;
         let invoice = InvoiceDetail {
             id,
             owner_id: r.try_get("owner_id")?,
@@ -288,7 +330,6 @@ impl Store {
             updated_at: r.try_get("updated")?,
             items,
         };
-        let payments=sqlx::query("SELECT id,CAST(amount AS DOUBLE),COALESCE(currency,''),DATE_FORMAT(payment_date,'%Y-%m-%d'),COALESCE(method,''),COALESCE(reference,''),COALESCE(notes,'') FROM finance_payments WHERE business_id=? AND invoice_id=? ORDER BY payment_date,id LIMIT 500").bind(b).bind(id).fetch_all(&self.0).await?.into_iter().map(|r|Ok(Payment{id:r.try_get(0)?,amount:r.try_get(1)?,currency:r.try_get(2)?,payment_date:r.try_get(3)?,method:r.try_get(4)?,reference:r.try_get(5)?,notes:r.try_get(6)?})).collect::<sqlx::Result<_>>()?;
         Ok(GetInvoiceResponse {
             invoice: Some(Box::new(invoice)),
             payments,

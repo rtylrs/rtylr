@@ -96,13 +96,13 @@ pub async fn list<const V2: bool>(
         .await
         .map_err(|_| fail())?
         .ok_or_else(denied)?;
+    let people = s
+        .store
+        .contacts(c.business, members.iter().map(|m| m.user_id))
+        .await
+        .map_err(|_| fail())?;
     for m in &mut members {
-        (m.name, m.email) = s
-            .identity
-            .member_contact(c.business, m.user_id)
-            .await
-            .map_err(|_| fail())?
-            .unwrap_or_default();
+        (m.name, m.email) = people.get(&m.user_id).cloned().unwrap_or_default();
     }
     let pagination = Some(Box::new(page.response(total, members.len())));
     Ok(json_response(

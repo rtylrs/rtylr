@@ -110,7 +110,8 @@ describe('queued POS records announce their originating business id and never dr
       syncCloseWithApi(queuedClose.payload, queuedClose.businessId)
     ).rejects.toThrow();
 
-    expect(seenHeaders).toHaveLength(3);
+    expect(seenHeaders).toHaveLength(2);
+    expect(seenHeaders.some(({ url }) => url.includes('/sessions/'))).toBe(false);
     for (const call of seenHeaders) {
       expect(call.businessId).toBe('101');
     }

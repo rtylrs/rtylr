@@ -4,10 +4,10 @@ use voxie_contracts::contracts::flow::task::v2::types::{
     AddCommentRequest, AddCommentResponse, DeleteCommentResponse, TaskComment,
     UpdateCommentRequest, UpdateCommentResponse,
 };
-async fn actor(s: &Workspaces, c: Caller, comment: &mut TaskComment) -> Result<(), String> {
+async fn actor(s: &Workspaces, c: Caller, comment: &mut TaskComment) -> sqlx::Result<()> {
     let (name, email) = s
-        .identity
-        .member_contact(c.business, c.user)
+        .store
+        .contact(c.business, c.user)
         .await?
         .unwrap_or_default();
     comment.actor_name = if name.is_empty() { email } else { name };

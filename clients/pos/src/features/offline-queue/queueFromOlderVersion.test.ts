@@ -1,3 +1,4 @@
+import { signInForClose } from '../close-session/closeTestIdentity';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetServer, server } from '../../test/fakeTillServer';
 import { openOlderTab } from '../../test/olderTill';
@@ -91,6 +92,7 @@ describe('a queue written by the version before this one', () => {
     };
     localStorage.setItem('pos-offline-queue:101', JSON.stringify({ state: { queue: [sale] }, version: 0 }));
     await orders.persist.rehydrate();
+    signInForClose(10);
     useSessionCloseQueueStore.getState().enqueue({ sessionId: 10, closingFloat: 1, expected: 1, variance: 0 });
 
     await sendWaiting();

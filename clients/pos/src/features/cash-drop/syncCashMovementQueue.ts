@@ -17,6 +17,7 @@ interface SyncQueuedCashMovementsParams {
     payload: CashMovementPayload,
     businessId?: string | null
   ) => Promise<void>;
+  beforeRetry?: (entry: QueuedCashMovement) => boolean;
   retry: (id: string) => void;
   markSynced: (id: string) => void;
   markFailed: (id: string, error: string) => void;
@@ -38,6 +39,7 @@ interface SyncQueuedCashMovementsResult {
 export async function syncQueuedCashMovements({
   entries,
   syncMovement,
+  beforeRetry,
   retry,
   markSynced,
   markFailed,
@@ -53,7 +55,8 @@ export async function syncQueuedCashMovements({
 
     if ((gate && !(await gate.isOpen())) || !hasTurn()) break;
 
-    if (readEntry && readEntry(entry.id) !== current) continue;
+    const unchanged = () => !readEntry || readEntry(current.id) === current;
+    if (!unchanged() || (beforeRetry && (!beforeRetry(current) || !unchanged() || !hasTurn()))) continue;
     result.attempted += 1;
     retry(current.id);
 

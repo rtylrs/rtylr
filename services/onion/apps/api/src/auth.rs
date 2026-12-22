@@ -16,6 +16,7 @@ use onion_platform::feature_access::{
     alternate_feature_permissions, feature_permission_for_request,
 };
 use onion_platform::http::{json_response, onekit_error_response};
+use onion_platform::tenant::with_verified_membership;
 
 const BUSINESS_MISMATCH_CODE: &str = "business_mismatch";
 const BUSINESS_MISMATCH_MESSAGE: &str =
@@ -285,19 +286,22 @@ pub async fn auth_middleware(
         return business_mismatch_response();
     }
 
-    match identity
-        .effective_access(auth_user.business_id, auth_user.user_id)
+    let (status, membership_verified) = match identity
+        .request_access(auth_user.business_id, auth_user.user_id)
         .await
     {
-        Ok(access) => {
-            if !bind_business_access(&mut auth_user, access) {
+        Ok(request_access) => {
+            let verified = request_access.membership_verified();
+            if !bind_business_access(&mut auth_user, request_access.access) {
                 return business_mismatch_response();
             }
+            auth_user.business = Some(request_access.business);
+            (request_access.provisioning, verified)
         }
         Err(_) => {
             return onekit_error_response(StatusCode::UNAUTHORIZED, "Authorization unavailable")
         }
-    }
+    };
 
     if !has_cross_app_read_access(request.method(), &path, &auth_user)
         && !is_self_service_account_path(request.method(), &path)
@@ -323,58 +327,32 @@ pub async fn auth_middleware(
         }
     }
 
-    match identity
-        .provisioning_status(auth_user.business_id, auth_user.user_id)
-        .await
-    {
-        Ok(status) => {
-            if let Some(status) = status.as_ref() {
-                if !is_provisioning_path(&path) {
-                    if !status.email_verified {
-                        return onekit_error_response(
-                            StatusCode::UNAUTHORIZED,
-                            "Email verification required",
-                        );
-                    }
-                    if status.password_change_required {
-                        return onekit_error_response(
-                            StatusCode::UNAUTHORIZED,
-                            "Account activation required",
-                        );
-                    }
-                    if status.mfa_required {
-                        if !status.mfa_enrolled && !is_mfa_path(&path, false) {
-                            return onekit_error_response(
-                                StatusCode::UNAUTHORIZED,
-                                "MFA enrollment required",
-                            );
-                        }
-                        if status.mfa_enrolled && !is_mfa_path(&path, true) {
-                            match identity
-                                .is_mfa_verified(auth_user.business_id, auth_user.user_id)
-                                .await
-                            {
-                                Ok(true) => {}
-                                _ => {
-                                    return onekit_error_response(
-                                        StatusCode::UNAUTHORIZED,
-                                        "MFA verification required",
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            auth_user.provisioning_status = status;
-        }
-        Err(_) => {
-            return onekit_error_response(StatusCode::UNAUTHORIZED, "Authorization unavailable")
+    if !is_provisioning_path(&path) {
+        let denied = if !status.email_verified {
+            Some("Email verification required")
+        } else if status.password_change_required {
+            Some("Account activation required")
+        } else if !status.mfa_required {
+            None
+        } else if !status.mfa_enrolled {
+            (!is_mfa_path(&path, false)).then_some("MFA enrollment required")
+        } else {
+            (!status.mfa_verified && !is_mfa_path(&path, true))
+                .then_some("MFA verification required")
+        };
+        if let Some(message) = denied {
+            return onekit_error_response(StatusCode::UNAUTHORIZED, message);
         }
     }
+    auth_user.provisioning_status = Some(status);
 
+    let (business_id, user_id) = (auth_user.business_id, auth_user.user_id);
     request.extensions_mut().insert(auth_user);
-    next.run(request).await
+    if membership_verified {
+        with_verified_membership(business_id, user_id, next.run(request)).await
+    } else {
+        next.run(request).await
+    }
 }
 
 #[cfg(test)]
