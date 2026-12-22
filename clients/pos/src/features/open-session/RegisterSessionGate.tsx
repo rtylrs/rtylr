@@ -128,7 +128,7 @@ const RegisterForOperator: React.FC<React.PropsWithChildren> = ({ children }) =>
       <NotStoredBanner />
       <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-pos-bg text-pos-text">
         <h1 className="text-lg font-bold">{t('register.title')}</h1>
-        <p role="alert">{t(outstanding ? 'offlineQueue.sessionCloseEntry' : 'daySummary.loadError')}</p>
+        <p role="alert">{t(outstanding ? 'offlineQueue.sessionCloseEntry' : 'closeSession.verifyDrawer')}</p>
         <button
           type="button"
           className="min-h-11 px-4 rounded-lg bg-pos-text text-pos-bg"

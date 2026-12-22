@@ -206,7 +206,7 @@ const OfflineQueueScreen: React.FC = () => {
         </div>
         {hidden > 0 && (
           <p role="status" className="text-sm text-pos-muted">
-            {t('shared.offlineBadge.pendingSync', { total: hidden })}
+            {t('offlineQueue.hiddenCash', { total: hidden })}
           </p>
         )}
         <FailedCashEntries entries={failedEntries} />

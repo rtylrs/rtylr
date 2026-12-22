@@ -231,7 +231,7 @@ export async function resolveViewedSessionId(): Promise<number> {
 class DrawerVerificationError extends TranslatableError {
   readonly statusCode = 409;
   constructor() {
-    super(getI18n().t("daySummary.loadError"), "daySummary.loadError");
+    super(getI18n().t("closeSession.verifyDrawer"), "closeSession.verifyDrawer");
   }
 }
 

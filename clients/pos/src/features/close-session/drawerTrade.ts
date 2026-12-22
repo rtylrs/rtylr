@@ -12,7 +12,7 @@ import { hasUnresolvedClose, NoOpenRegisterSessionError } from './closeSessionWo
 export class DrawerTradeError extends TranslatableError {
   readonly statusCode = 409;
   constructor() {
-    super('Could not verify drawer for posting', 'daySummary.loadError');
+    super('Could not verify drawer for posting', 'closeSession.verifyDrawer');
   }
 }
 
