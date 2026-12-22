@@ -410,6 +410,53 @@ pub async fn swap(
     Ok((saved, false))
 }
 
+pub(super) async fn review_till(
+    pool: &MySqlPool,
+    business: i64,
+    device: i64,
+    till: &super::domain::LegacyTill,
+    policy: SessionLocation,
+) -> sqlx::Result<bool> {
+    let mut tx = pool.begin().await?;
+    let allowed = lock_till(&mut tx, business, device, till, &policy).await?;
+    tx.commit().await?;
+    Ok(allowed)
+}
+
+// For sessions without a terminal, only an original device posting can establish it.
+async fn lock_till(
+    conn: &mut MySqlConnection,
+    business: i64,
+    device: i64,
+    till: &super::domain::LegacyTill,
+    policy: &SessionLocation,
+) -> sqlx::Result<bool> {
+    let id = sqlx::query_scalar::<_, i64>(
+        "SELECT s.id FROM pos_terminals t
+         JOIN pos_sessions s ON s.business_id=t.business_id
+         WHERE t.business_id=? AND t.id=? AND t.branch_id=? AND t.is_active=TRUE
+           AND s.id=? AND s.staff_id=?
+           AND (s.location_id=t.branch_id OR (? AND s.location_id IS NULL))
+           AND (s.terminal_id=t.id OR (s.terminal_id IS NULL AND EXISTS (
+             SELECT 1 FROM pos_cash_movements m
+             WHERE m.business_id=s.business_id AND m.session_id=s.id
+               AND m.branch_id=t.branch_id AND m.terminal_id=t.id
+               AND m.recorded_by_user_id=s.staff_id AND m.employee_id=s.staff_id
+               AND m.client_entry_id IS NULL AND m.swap_key IS NULL AND m.pos_user_id IS NULL
+               AND m.payment_method='cash' LIMIT 1
+           ))) FOR SHARE",
+    )
+    .bind(business)
+    .bind(till.terminal)
+    .bind(till.branch)
+    .bind(till.session)
+    .bind(device)
+    .bind(matches!(policy, SessionLocation::Optional))
+    .fetch_optional(conn)
+    .await?;
+    Ok(id.is_some())
+}
+
 pub(super) async fn link_legacy(
     pool: &MySqlPool,
     business: i64,
@@ -436,7 +483,6 @@ pub(super) async fn link_legacy(
     }
 }
 
-// Some older sessions have no terminal. The posting itself must always identify it.
 async fn link_once(
     pool: &MySqlPool,
     business: i64,
@@ -446,24 +492,22 @@ async fn link_once(
     policy: &SessionLocation,
 ) -> sqlx::Result<Option<bool>> {
     let mut tx = pool.begin().await?;
+    if !lock_till(&mut tx, business, device, &link.till, policy).await? {
+        return Ok(None);
+    }
     let original = sqlx::query_as::<_, (String, String, String, Option<String>)>(
         "SELECT m.type, CAST(m.amount AS CHAR), m.currency, m.reason
-         FROM pos_sessions s JOIN pos_cash_movements m
-           ON m.business_id=s.business_id AND m.session_id=s.id
-         WHERE s.business_id=? AND s.id=? AND s.staff_id=? AND m.branch_id=?
-           AND (s.location_id=m.branch_id OR (? AND s.location_id IS NULL))
-           AND (s.terminal_id IS NULL OR s.terminal_id=m.terminal_id)
+         FROM pos_cash_movements m
+         WHERE m.business_id=? AND m.session_id=? AND m.branch_id=?
            AND m.id=? AND m.terminal_id=? AND m.recorded_by_user_id=? AND m.employee_id=?
            AND m.client_entry_id IS NULL AND m.swap_key IS NULL AND m.pos_user_id IS NULL
            AND m.payment_method='cash' FOR UPDATE",
     )
     .bind(business)
-    .bind(link.session)
-    .bind(device)
-    .bind(link.branch)
-    .bind(matches!(policy, SessionLocation::Optional))
+    .bind(link.till.session)
+    .bind(link.till.branch)
     .bind(link.movement)
-    .bind(link.terminal)
+    .bind(link.till.terminal)
     .bind(device)
     .bind(device)
     .fetch_optional(&mut *tx)
@@ -501,9 +545,9 @@ async fn link_once(
          recorded_by_user_id,employee_id,pos_user_id,action,entity_type,entity_id,details,history_key) ");
     insert.push_values(&keys, |mut row, (key, action)| {
         row.push_bind(business)
-            .push_bind(link.branch)
-            .push_bind(link.session)
-            .push_bind(link.terminal)
+            .push_bind(link.till.branch)
+            .push_bind(link.till.session)
+            .push_bind(link.till.terminal)
             .push_bind(device)
             .push_bind(manager.employee)
             .push_bind(manager.roster)
@@ -530,9 +574,9 @@ async fn link_once(
             .bind(business)
             .bind(&keys[0].0)
             .bind(&keys[1].0)
-            .bind(link.branch)
-            .bind(link.session)
-            .bind(link.terminal)
+            .bind(link.till.branch)
+            .bind(link.till.session)
+            .bind(link.till.terminal)
             .bind(device)
             .bind(manager.employee)
             .bind(manager.roster)

@@ -148,11 +148,25 @@ pub fn draft(
     })
 }
 
-pub(super) struct LegacyLink {
-    pub queue: String,
+pub(super) struct LegacyTill {
     pub branch: i64,
     pub session: i64,
     pub terminal: i64,
+}
+
+impl LegacyTill {
+    pub fn parse(branch: Option<i64>, session: Option<i64>, terminal: Option<i64>) -> Option<Self> {
+        Some(Self {
+            branch: branch.filter(|id| *id > 0)?,
+            session: session.filter(|id| *id > 0)?,
+            terminal: terminal.filter(|id| *id > 0)?,
+        })
+    }
+}
+
+pub(super) struct LegacyLink {
+    pub queue: String,
+    pub till: LegacyTill,
     pub movement: i64,
     pub kind: String,
     pub amount: CurrencyAmount,
@@ -184,9 +198,7 @@ impl LegacyLink {
         }
         Some(Self {
             queue: r.queue_id,
-            branch: r.branch_id.filter(|id| *id > 0)?,
-            session: r.session_id.filter(|id| *id > 0)?,
-            terminal: r.terminal_id.filter(|id| *id > 0)?,
+            till: LegacyTill::parse(r.branch_id, r.session_id, r.terminal_id)?,
             movement: r.movement_id.filter(|id| *id > 0)?,
             kind: r.r#type,
             amount,

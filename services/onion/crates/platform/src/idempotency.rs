@@ -386,8 +386,8 @@ pub async fn idempotency_middleware(
         return key_too_long();
     }
 
-    // Drawer closes, gift settlements and cash links recheck current grants
-    // and use their own transaction records to handle retries.
+    // These routes recheck current grants. Mutations handle retries with
+    // their own transaction records.
     if method == Method::POST
         && request
             .extensions()
@@ -399,6 +399,7 @@ pub async fn idempotency_middleware(
                         | "/pos/session/v1/sessions/{id}/bound-close"
                         | "/pos/orders/payments/v2/orders/{order_id}/payment"
                         | "/pos/cash/v1/legacy-links"
+                        | "/pos/cash/v1/legacy-links/review"
                 )
             })
     {

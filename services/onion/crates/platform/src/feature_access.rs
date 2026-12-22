@@ -17,7 +17,12 @@ pub fn feature_permission_for_request(
     path: &str,
 ) -> Option<(&'static str, &'static str)> {
     // This device gate is followed by a mandatory manager PIN and branch checks.
-    if method == Method::POST && path == "/pos/cash/v1/legacy-links" {
+    if method == Method::POST
+        && matches!(
+            path,
+            "/pos/cash/v1/legacy-links" | "/pos/cash/v1/legacy-links/review"
+        )
+    {
         return Some((APP_POS, "pos:orders:view"));
     }
     let (is_get, path) = normalized(method, path);
