@@ -46,21 +46,26 @@ impl Store {
         sqlx::query_scalar("SELECT user_id FROM hub_notification_levels WHERE business_id=? AND app='flow' AND scope_type='project' AND scope_id=? AND level='mute' ORDER BY user_id LIMIT 5000").bind(b).bind(p).fetch_all(&self.0).await
     }
     pub async fn auto_follow(&self, b: i64, task: i64, users: &[i64], reason: &str) {
-        if users.is_empty() {
-            return;
-        }
-        let mut q = sqlx::QueryBuilder::new("INSERT INTO hub_notification_follows(business_id,app,subject_type,subject_id,user_id,following,reason) ");
-        q.push_values(users, |mut row, user| {
-            row.push_bind(b)
-                .push("'flow','task'")
-                .push_bind(task)
-                .push_bind(user)
-                .push("TRUE")
-                .push_bind(reason);
-        });
-        q.push(" ON DUPLICATE KEY UPDATE user_id=hub_notification_follows.user_id");
-        if let Err(e) = q.build().execute(&self.0).await {
-            eprintln!("Flow follow failed: {e}")
+        let follows: Vec<_> = users.iter().map(|user| (task, *user)).collect();
+        self.follow(b, &follows, reason).await
+    }
+    /// Makes each user follow the task beside them, unless they already chose.
+    pub async fn follow(&self, b: i64, follows: &[(i64, i64)], reason: &str) {
+        // MySQL takes 65,535 values in one statement.
+        for follows in follows.chunks(10_000) {
+            let mut q = sqlx::QueryBuilder::new("INSERT INTO hub_notification_follows(business_id,app,subject_type,subject_id,user_id,following,reason) ");
+            q.push_values(follows, |mut row, (task, user)| {
+                row.push_bind(b)
+                    .push("'flow','task'")
+                    .push_bind(task)
+                    .push_bind(user)
+                    .push("TRUE")
+                    .push_bind(reason);
+            });
+            q.push(" ON DUPLICATE KEY UPDATE user_id=hub_notification_follows.user_id");
+            if let Err(e) = q.build().execute(&self.0).await {
+                eprintln!("Flow follow failed: {e}")
+            }
         }
     }
     pub async fn change_comment(

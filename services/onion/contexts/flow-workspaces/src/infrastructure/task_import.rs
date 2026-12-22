@@ -75,10 +75,7 @@ impl Store {
         if ids.is_empty() {
             return Ok(done);
         }
-        if let Err(e) = sqlx::query("INSERT INTO flow_task_activity(task_id,user_id,action,old_value,new_value) SELECT t.id,?,'created_task','',t.title FROM JSON_TABLE(?,'$[*]' COLUMNS(id BIGINT PATH '$')) j JOIN flow_tasks t ON t.id=j.id ORDER BY t.id")
-            .bind(c.user).bind(Json(&ids)).execute(&self.0).await {
-            eprintln!("Flow task creation history failed: {e}")
-        }
+        self.record_created(c, &ids).await;
         Ok(done)
     }
 }
