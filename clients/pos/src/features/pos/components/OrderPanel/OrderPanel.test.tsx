@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useCartStore } from '../../../../shared/stores/cartStore';
 import { useSessionCloseQueueStore } from '../../../../shared/stores/sessionCloseQueueStore';
 import { openTradeDrawer, resetTradeDrawer } from '../../../cash-drop/tradeFixture';
+import RegisterSessionGate from '../../../open-session/RegisterSessionGate';
 import OrderPanel from './index';
 
 const navigate = vi.hoisted(() => vi.fn());
@@ -11,7 +12,7 @@ const success = vi.hoisted(() => vi.fn());
 const failure = vi.hoisted(() => vi.fn());
 const put = vi.hoisted(() => vi.fn());
 const post = vi.hoisted(() => vi.fn());
-vi.mock('react-router-dom', () => ({ useNavigate: () => navigate }));
+vi.mock('react-router-dom', () => ({ useNavigate: () => navigate, useLocation: () => ({ pathname: '/' }) }));
 vi.mock('sonner', () => ({ toast: { success, error: failure } }));
 vi.mock('../../../../shared/components/OfflineBadge', () => ({ default: () => null }));
 vi.mock('@voxire/api', async original => ({
@@ -114,4 +115,25 @@ it('never clears a successor cart or navigates on a late success', async () => {
   expect(navigate).not.toHaveBeenCalled();
   expect(success).not.toHaveBeenCalled();
   expect(failure).not.toHaveBeenCalled();
+});
+
+it.each(['10', '11'])('handles focus during order creation when discovery returns drawer %s', async id => {
+  let finish!: () => void;
+  create.mockImplementationOnce(() => new Promise<Response>(done => {
+    finish = () => done(Response.json({ order_id: '78' }));
+  }));
+  render(<RegisterSessionGate><OrderPanel /></RegisterSessionGate>);
+  fireEvent.click(await screen.findByRole('button', { name: /Complete Order/ }));
+  await waitFor(() => expect(create).toHaveBeenCalledOnce());
+  current.mockResolvedValueOnce(Response.json({ has_open_session: true, session: { id, location_id: '1' } }));
+  await act(async () => { fireEvent(window, new Event('focus')); });
+  expect(current).toHaveBeenCalledTimes(3);
+  await act(async () => { finish(); });
+  if (id === '10') {
+    expect(navigate).toHaveBeenCalledWith('/orders');
+    expect(cart.getState().items).toHaveLength(0);
+  } else {
+    expect(navigate).not.toHaveBeenCalled();
+    expect(cart.getState().items).toHaveLength(1);
+  }
 });

@@ -77,6 +77,7 @@ vi.mock('../orders/orderCompatWorkflow', () => ({
 
 import { openTradeDrawer, resetTradeDrawer } from '../cash-drop/tradeFixture';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
+import { discoverRegister } from '../open-session/registerDiscovery';
 import SplitBillScreen from './SplitBill';
 import { switchLanguage } from '../../test/i18n';
 
@@ -257,6 +258,22 @@ describe('SplitBill new order confirm flow', () => {
     expect(cartState.setServerOrderId).toHaveBeenCalledWith(300);
     expect(cartState.newOrder).not.toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('keeps the acknowledged order through online rediscovery during create', async () => {
+    let resolve!: () => void;
+    createOrder.mockImplementationOnce(() => new Promise(done => {
+      resolve = () => done({ orderId: '300' });
+    }));
+    confirm();
+    await waitFor(() => expect(createOrder).toHaveBeenCalledOnce());
+    await act(async () => {
+      await discoverRegister(() => true);
+      resolve();
+    });
+    expect(cartState.setServerOrderId).toHaveBeenCalledWith(300);
+    expect(splitOrder).toHaveBeenCalledOnce();
+    expect(cartState.newOrder).toHaveBeenCalledOnce();
   });
 
   it('keeps a confirmed order id after detail timeout and never continues on late items', async () => {
