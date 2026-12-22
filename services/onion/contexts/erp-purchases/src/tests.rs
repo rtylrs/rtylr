@@ -116,5 +116,37 @@ async fn partial_receipts_are_cumulative_and_audited() -> sqlx::Result<()> {
         .await?,
         14.
     );
+    let mut second = CreatePurchaseOrderRequest {
+        supplier_id: Some(2),
+        po_number: "PO2".into(),
+        expected_delivery: "2027-01-01".into(),
+        items: vec![line(2.), line(4.)],
+        ..Default::default()
+    };
+    second.items[1].product_id = Some(999);
+    assert!(matches!(
+        store.create(&actor, second.clone()).await,
+        Err(Error::Reference)
+    ));
+    second.items[1].product_id = Some(10);
+    let id = store.create(&actor, second).await.unwrap();
+    let items = store.get(1, id).await.unwrap().items;
+    assert_eq!((items[0].total_cost, items[1].total_cost), (4., 8.));
+    let received = |id, quantity_received| PurchaseOrderItem {
+        id,
+        quantity_received,
+        ..Default::default()
+    };
+    let body = UpdatePurchaseOrderStatusBody {
+        status: "received".into(),
+        warehouse_id: Some(4),
+        items: vec![received(items[1].id, 1.5), received(items[0].id, 0.5)],
+    };
+    store.change(&actor, id, body, false).await.unwrap();
+    let items = store.get(1, id).await.unwrap().items;
+    assert_eq!(
+        (items[0].quantity_received, items[1].quantity_received),
+        (0.5, 1.5)
+    );
     Ok(())
 }

@@ -24,7 +24,7 @@ impl ReminderRepository for SqlxReminderRepository {
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
                     appointment_id, type, CAST(scheduled_at AS DATETIME) AS scheduled_at, CAST(sent_at AS DATETIME) AS sent_at, CAST(created_at AS DATETIME) AS created_at \
              FROM booking_reminders WHERE business_id = ? \
-             ORDER BY scheduled_at DESC LIMIT 100",
+             ORDER BY booking_reminders.scheduled_at DESC, id DESC LIMIT 100",
         )
         .bind(business_id)
         .fetch_all(&self.pool)

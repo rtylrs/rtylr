@@ -1,9 +1,10 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use chrono::NaiveDateTime;
 use sqlx::mysql::MySqlPool;
-use sqlx::Row;
+use sqlx::{MySql, QueryBuilder, Row};
 
 use crate::application::MemberLocationRepository;
 use crate::domain::{MemberLocation, MyLocation, RosterEntry};
@@ -33,32 +34,44 @@ impl SqlxMemberLocationRepository {
         self
     }
 
-    async fn business_user_name(&self, business_id: i64, user_id: i64) -> Result<String, String> {
+    /// Users outside the business have no entry.
+    async fn business_user_names(
+        &self,
+        business_id: i64,
+        user_ids: &[i64],
+    ) -> Result<HashMap<i64, String>, String> {
+        let mut names = HashMap::with_capacity(user_ids.len());
         if let Some(reader) = &self.identity_reader {
-            return reader.business_user_name(business_id, user_id).await;
+            for id in user_ids {
+                names.insert(*id, reader.business_user_name(business_id, *id).await?);
+            }
+            return Ok(names);
         }
-        let row = sqlx::query(
-            "SELECT u.full_name FROM users u \
-             WHERE u.id = ? AND EXISTS ( \
-               SELECT 1 FROM businesses b WHERE b.id = ? \
-                 AND (b.owner_id = u.id OR EXISTS ( \
+        for ids in user_ids.chunks(500) {
+            let mut query = QueryBuilder::<MySql>::new(
+                "SELECT CAST(u.id AS SIGNED), u.full_name FROM businesses b \
+                 JOIN users u ON b.owner_id = u.id OR EXISTS ( \
                    SELECT 1 FROM authorization_business_members m \
                    WHERE m.business_id = b.id AND m.user_id = u.id \
-                 )) \
-             ) LIMIT 1",
-        )
-        .bind(user_id)
-        .bind(business_id)
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(|error| error.to_string())?;
-        match row {
-            Some(row) => Ok(row
-                .try_get::<Option<String>, _>(0)
-                .map_err(|error| error.to_string())?
-                .unwrap_or_default()),
-            None => Ok(String::new()),
+                 ) WHERE b.id = ",
+            );
+            query.push_bind(business_id).push(" AND u.id IN (");
+            let mut list = query.separated(",");
+            for id in ids {
+                list.push_bind(*id);
+            }
+            query.push(")");
+            let rows = query
+                .build_query_as::<(i64, Option<String>)>()
+                .fetch_all(&self.pool)
+                .await
+                .map_err(|error| error.to_string())?;
+            names.extend(
+                rows.into_iter()
+                    .map(|(id, name)| (id, name.unwrap_or_default())),
+            );
         }
+        Ok(names)
     }
 
     async fn is_business_user(&self, business_id: i64, user_id: i64) -> Result<bool, String> {
@@ -272,14 +285,18 @@ impl MemberLocationRepository for SqlxMemberLocationRepository {
                 .try_get::<Option<String>, _>(3)
                 .map_err(|e| e.to_string())?
                 .unwrap_or_default();
-            let name = self.business_user_name(business_id, user_id).await?;
             out.push(RosterEntry {
                 user_id,
-                name,
+                name: String::new(),
                 has_pin,
                 is_manager: can_manage_pos_users,
                 pos_role,
             });
+        }
+        let ids: Vec<i64> = out.iter().map(|entry| entry.user_id).collect();
+        let names = self.business_user_names(business_id, &ids).await?;
+        for entry in &mut out {
+            entry.name = names.get(&entry.user_id).cloned().unwrap_or_default();
         }
         out.sort_by(|left, right| left.name.to_lowercase().cmp(&right.name.to_lowercase()));
         Ok(out)
@@ -374,4 +391,48 @@ impl MemberLocationRepository for SqlxMemberLocationRepository {
             .map_err(|error| error.to_string())?;
         Ok(())
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn roster_names_only_people_in_the_business() -> sqlx::Result<()> {
+    let pool = sqlx::mysql::MySqlPoolOptions::new()
+        .max_connections(1)
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await?;
+    for table in [
+        "users",
+        "businesses",
+        "authorization_business_members",
+        "pos_member_locations",
+        "pos_users",
+    ] {
+        sqlx::raw_sql(&format!(
+            "CREATE TEMPORARY TABLE test_{table} SELECT * FROM {table} LIMIT 0; \
+             ALTER TABLE test_{table} RENAME TO {table};"
+        ))
+        .execute(&pool)
+        .await?;
+    }
+    sqlx::raw_sql(
+        "SET SESSION sql_mode='';
+         INSERT INTO users(id,full_name) VALUES(1,'Owner'),(2,'amal'),(3,'Outsider'),(4,'Zed');
+         INSERT INTO businesses(id,owner_id,is_active) VALUES(71,1,TRUE),(72,3,TRUE);
+         INSERT INTO authorization_business_members(business_id,user_id) VALUES(71,2),(71,4),(72,4);
+         INSERT INTO pos_member_locations(id,business_id,user_id,location_id) VALUES
+         (1,71,4,5),(2,71,1,5),(3,71,3,5),(4,71,2,5),(5,71,2,6);",
+    )
+    .execute(&pool)
+    .await?;
+    let roster = SqlxMemberLocationRepository::new(pool)
+        .get_location_roster(71, 5)
+        .await
+        .unwrap();
+    let people: Vec<_> = roster
+        .iter()
+        .map(|entry| (entry.user_id, entry.name.as_str()))
+        .collect();
+    assert_eq!(people, [(3, ""), (2, "amal"), (1, "Owner"), (4, "Zed")]);
+    Ok(())
 }

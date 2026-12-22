@@ -1209,7 +1209,7 @@ impl MenuRepository for SqlMenuRepository {
                     COALESCE(note, '') AS note, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hub_menu_table_actions \
              WHERE business_id = ? AND (? = 0 OR location_id = ?) AND (? = '' OR status = ?) \
-             ORDER BY created_at DESC LIMIT 200",
+             ORDER BY hub_menu_table_actions.created_at DESC LIMIT 200",
         )
         .bind(business_id)
         .bind(location_id)
@@ -1333,7 +1333,7 @@ impl MenuRepository for SqlMenuRepository {
                     CAST(status AS CHAR) AS status, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hub_menu_reviews \
              WHERE business_id = ? AND (? = 0 OR location_id = ?) AND (? = '' OR status = ?) \
-             ORDER BY created_at DESC, id DESC LIMIT 200",
+             ORDER BY hub_menu_reviews.created_at DESC, hub_menu_reviews.id DESC LIMIT 200",
         )
         .bind(business_id)
         .bind(location_id)
@@ -1355,7 +1355,7 @@ impl MenuRepository for SqlMenuRepository {
                     CAST(status AS CHAR) AS status, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM hub_menu_reviews \
              WHERE business_id = ? AND (location_id = ? OR location_id = 0) AND status = 'approved' \
-             ORDER BY created_at DESC, id DESC LIMIT 100",
+             ORDER BY hub_menu_reviews.created_at DESC, hub_menu_reviews.id DESC LIMIT 100",
         )
         .bind(business_id)
         .bind(location_id)
