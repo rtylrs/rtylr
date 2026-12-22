@@ -186,6 +186,11 @@ async fn lock_paid_order(
     Ok(order_ref)
 }
 
+fn db_error(error: sqlx::Error) -> GiftCardError {
+    eprintln!("gift card settlement failed: {error}");
+    GiftCardError::Other(error.to_string())
+}
+
 async fn lock_gift_card_order(
     tx: &mut MySqlTransaction<'_>,
     business_id: i64,
@@ -193,25 +198,28 @@ async fn lock_gift_card_order(
     amount_cents: i64,
 ) -> Result<String, GiftCardError> {
     let row = sqlx::query(
-        "SELECT CAST(total AS CHAR), status FROM pos_orders \
+        "SELECT CAST(total AS CHAR), status, session_id, payment_status FROM pos_orders \
          WHERE business_id = ? AND id = ? FOR UPDATE",
     )
     .bind(business_id)
     .bind(order_id)
     .fetch_optional(&mut **tx)
     .await
-    .map_err(|error| GiftCardError::Other(error.to_string()))?;
+    .map_err(db_error)?;
     let Some(row) = row else {
         return Err(GiftCardError::InvalidOrder);
     };
-    let total_string = row
-        .try_get::<Option<String>, _>(0)
-        .map_err(|error| GiftCardError::Other(error.to_string()))?;
+    let total_string = row.try_get::<Option<String>, _>(0).map_err(db_error)?;
     let status = row
         .try_get::<Option<String>, _>(1)
-        .map_err(|error| GiftCardError::Other(error.to_string()))?
+        .map_err(db_error)?
         .unwrap_or_default();
-    if matches!(status.as_str(), "cancelled" | "refunded" | "voided") {
+    let session = row.try_get::<Option<i64>, _>(2).map_err(db_error)?;
+    let payment = row.try_get::<Option<String>, _>(3).map_err(db_error)?;
+    if matches!(status.as_str(), "cancelled" | "refunded" | "voided")
+        || (session.is_some_and(|id| id > 0) && payment.as_deref() != Some("paid"))
+        || amount_cents <= 0
+    {
         return Err(GiftCardError::InvalidOrder);
     }
     // Check under the order lock before debiting a second card on an atomic sale.
@@ -223,10 +231,7 @@ async fn lock_gift_card_order(
     .bind(order_id)
     .fetch_optional(&mut **tx)
     .await
-    .map_err(|error| {
-        eprintln!("failed to check gift settlement before redemption: {error}");
-        GiftCardError::Other(error.to_string())
-    })?
+    .map_err(db_error)?
     .is_some()
     {
         return Err(GiftCardError::InvalidOrder);
@@ -245,11 +250,11 @@ async fn lock_gift_card_order(
     .bind(&order_ref)
     .fetch_one(&mut **tx)
     .await
-    .map_err(|error| GiftCardError::Other(error.to_string()))?;
+    .map_err(db_error)?;
     let redeemed = decimal_to_cents(
         redeemed_row
             .try_get::<Option<String>, _>(0)
-            .map_err(|error| GiftCardError::Other(error.to_string()))?,
+            .map_err(db_error)?,
     )?;
     if redeemed + amount_cents > order_total {
         return Err(GiftCardError::InvalidOrder);
