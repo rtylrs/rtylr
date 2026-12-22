@@ -36,6 +36,8 @@ async function openTab() {
   const { useOfflineQueue } = await import('./useOfflineQueue');
   const { signInForClose } = await import('../close-session/closeTestIdentity');
   const { retrySessionClose } = await import('../close-session/sessionCloseQueueSync');
+  const { closeSessionWithFallback } = await import('../close-session/closeSessionWorkflow');
+  const { sendOneClose } = await import('./sendQueues');
   const { useOfflineQueueAutoSync } = await import('./useOfflineQueueAutoSync');
   await useOfflineQueueStore.persist.rehydrate();
   await useSessionCloseQueueStore.persist.rehydrate();
@@ -52,6 +54,8 @@ async function openTab() {
     closes: useSessionCloseQueueStore,
     signInForClose,
     retrySessionClose,
+    closeSessionWithFallback,
+    sendOneClose,
     till: () => till.result.current,
     startSending: () => renderHook(() => useOfflineQueueAutoSync()),
   };
@@ -177,6 +181,71 @@ describe('two open tabs of one till', () => {
     ['in a browser without it', removeFakeLocks],
   ])('%s', (_name, setLocks) => {
     beforeEach(setLocks);
+
+    it('reserves a suspended direct close across tabs and reload, then settles it once', async () => {
+      const a = await openTab();
+      a.signInForClose(TEST_SESSION_ID);
+      let release!: () => void;
+      const delayed = new Promise<void>((resolve) => { release = resolve; });
+      const closeSession = vi.fn(async () => {
+        await delayed;
+        return { replayed: true };
+      });
+      const request = {
+        payload: { closingFloat: 60, expected: 80, variance: -20 },
+        resolveSessionId: async () => TEST_SESSION_ID,
+        closeSession,
+      };
+      const sending = a.closeSessionWithFallback(request);
+      await pass(1000);
+      expect(closeSession).toHaveBeenCalledOnce();
+      const b = await openTab();
+      b.signInForClose(TEST_SESSION_ID);
+      expect(b.closes.getState().queue).toMatchObject([{ status: 'syncing' }]);
+      await expect(b.closeSessionWithFallback(request)).rejects.toThrow();
+      const [entry] = b.closes.getState().queue;
+      const retry = b.sendOneClose(entry.id);
+      await pass(1000);
+      expect(server.closes).toHaveLength(0);
+      release();
+      await pass(3000);
+      await sending;
+      await retry;
+      expect(server.closes).toHaveLength(0);
+      expect(closeSession).toHaveBeenCalledOnce();
+      const restarted = await openTab();
+      expect(restarted.closes.getState().queue).toEqual([]);
+      expect(restarted.closes.getState().receipts).toMatchObject([{ id: entry.id, kind: 'replay' }]);
+    });
+
+    it('blocks manual retry before touching the original session money for a different operator', async () => {
+      const a = await openTab();
+      a.signInForClose(TEST_SESSION_ID);
+      const entry = a.closes.getState().enqueue({ sessionId: TEST_SESSION_ID, closingFloat: 5, expected: 5, variance: 0 });
+      a.sale('waiting');
+      const b = await openTab();
+      b.signInForClose(TEST_SESSION_ID, '9');
+      expect(await b.sendOneClose(entry.id)).toEqual({ sent: false, left: 0 });
+      expect(server.log).toEqual([]);
+      expect(b.sales()).toEqual(['waiting']);
+      expect(b.closes.getState().queue).toHaveLength(1);
+    });
+
+    it('recovers a stranded syncing attempt only for the original operator', async () => {
+      const a = await openTab();
+      a.signInForClose(TEST_SESSION_ID);
+      const entry = a.closes.getState().enqueue({ sessionId: TEST_SESSION_ID, closingFloat: 5, expected: 5, variance: 0 });
+      a.closes.getState().retry(entry.id);
+      a.signInForClose(TEST_SESSION_ID, '9');
+      expect(await a.sendOneClose(entry.id)).toEqual({ sent: false, left: 0 });
+      expect(server.log).toEqual([]);
+      a.signInForClose(TEST_SESSION_ID);
+      const retry = a.sendOneClose(entry.id);
+      await pass(2000);
+      expect(await retry).toEqual({ sent: true });
+      expect(server.closes).toHaveLength(1);
+      expect(a.closes.getState().queue).toEqual([]);
+    });
 
     it('sends every sale once when both wake up together', async () => {
       const a = await openTab();
