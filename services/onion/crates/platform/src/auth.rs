@@ -4,7 +4,9 @@ use jsonwebtoken::{Algorithm, DecodingKey, Validation};
 use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
 
-use crate::authorization::{EffectiveAccess, ProvisioningState, ProvisioningStatus, APP_POS};
+use crate::authorization::{
+    EffectiveAccess, ProvisioningState, ProvisioningStatus, RequestBusiness, APP_POS,
+};
 
 pub const PRODUCT_PLATFORM_HEADER: &str = "X-Product-Platform";
 pub const PRODUCT_PLATFORM_RTYLR: &str = "rtylr";
@@ -28,6 +30,7 @@ pub struct AuthUser {
     pub oauth_scopes: Vec<String>,
     pub effective_access: Option<EffectiveAccess>,
     pub provisioning_status: Option<ProvisioningStatus>,
+    pub business: Option<RequestBusiness>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

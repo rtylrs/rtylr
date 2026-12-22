@@ -3,15 +3,31 @@ use std::time::Duration;
 
 use onion_platform::auth::{JwtHelper, TokenClaims};
 use onion_platform::authorization::{
-    resolve, EffectiveAccess, ProvisioningState, ProvisioningStatus,
+    resolve, EffectiveAccess, ProvisioningState, ProvisioningStatus, RequestBusiness,
 };
 use onion_platform::backplane::Backplane;
 use onion_platform::config::AUTH_APP_URL;
+use onion_platform::tenant::membership_verified;
 
 use crate::infrastructure::{IdentityRepository, UserAccessState, UserAuthRow};
 
 mod auth;
 mod oauth;
+
+/// What one access check read about a request.
+pub struct RequestAccess {
+    pub access: EffectiveAccess,
+    pub provisioning: ProvisioningStatus,
+    pub business: RequestBusiness,
+    membership_active: bool,
+}
+
+impl RequestAccess {
+    /// The same rule as `IdentityService::resolve_business_id`.
+    pub fn membership_verified(&self) -> bool {
+        self.membership_active && self.business.is_active.unwrap_or(true)
+    }
+}
 
 pub struct IdentityService {
     repository: IdentityRepository,
@@ -92,34 +108,34 @@ impl IdentityService {
     ) -> Result<EffectiveAccess, String> {
         self.request_access(business_id, user_id)
             .await
-            .map(|(access, _)| access)
+            .map(|request| request.access)
     }
 
-    /// Effective access with the provisioning state it was checked against.
-    /// Read fresh every time, so a revoked member loses access on the next request.
+    /// Effective access with the provisioning state and business it was checked
+    /// against. Read fresh every time, so a revoked member loses access on the
+    /// next request.
     pub async fn request_access(
         &self,
         business_id: i64,
         user_id: i64,
-    ) -> Result<(EffectiveAccess, ProvisioningStatus), String> {
+    ) -> Result<RequestAccess, String> {
         let business_id = if business_id > 0 {
             business_id
         } else {
             self.repository.get_user_business_id(user_id).await?
         };
-        let (snapshot, status) = tokio::try_join!(
-            self.repository
-                .get_authorization_snapshot(business_id, user_id),
-            self.repository
-                .get_provisioning_status(business_id, user_id),
-        )?;
-        let snapshot = snapshot.ok_or_else(|| "forbidden".to_string())?;
-        match status {
-            Some(status) if status.state == ProvisioningState::Active => {
-                Ok((resolve(snapshot), status))
-            }
-            _ => Err("forbidden".to_string()),
-        }
+        let member = self
+            .repository
+            .get_authorization_snapshot(business_id, user_id)
+            .await?
+            .filter(|member| member.provisioning.state == ProvisioningState::Active)
+            .ok_or_else(|| "forbidden".to_string())?;
+        Ok(RequestAccess {
+            membership_active: member.snapshot.membership_active,
+            access: resolve(member.snapshot),
+            provisioning: member.provisioning,
+            business: member.business,
+        })
     }
 
     pub async fn provisioning_status(
@@ -137,6 +153,9 @@ impl IdentityService {
     }
 
     pub async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
+        if membership_verified(business_id, user_id) {
+            return Ok(business_id);
+        }
         self.repository
             .resolve_business_id(business_id, user_id)
             .await

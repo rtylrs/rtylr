@@ -16,6 +16,7 @@ use onion_platform::feature_access::{
     alternate_feature_permissions, feature_permission_for_request,
 };
 use onion_platform::http::{json_response, onekit_error_response};
+use onion_platform::tenant::with_verified_membership;
 
 const BUSINESS_MISMATCH_CODE: &str = "business_mismatch";
 const BUSINESS_MISMATCH_MESSAGE: &str =
@@ -285,15 +286,17 @@ pub async fn auth_middleware(
         return business_mismatch_response();
     }
 
-    let status = match identity
+    let (status, membership_verified) = match identity
         .request_access(auth_user.business_id, auth_user.user_id)
         .await
     {
-        Ok((access, status)) => {
-            if !bind_business_access(&mut auth_user, access) {
+        Ok(request_access) => {
+            let verified = request_access.membership_verified();
+            if !bind_business_access(&mut auth_user, request_access.access) {
                 return business_mismatch_response();
             }
-            status
+            auth_user.business = Some(request_access.business);
+            (request_access.provisioning, verified)
         }
         Err(_) => {
             return onekit_error_response(StatusCode::UNAUTHORIZED, "Authorization unavailable")
@@ -343,8 +346,13 @@ pub async fn auth_middleware(
     }
     auth_user.provisioning_status = Some(status);
 
+    let (business_id, user_id) = (auth_user.business_id, auth_user.user_id);
     request.extensions_mut().insert(auth_user);
-    next.run(request).await
+    if membership_verified {
+        with_verified_membership(business_id, user_id, next.run(request)).await
+    } else {
+        next.run(request).await
+    }
 }
 
 #[cfg(test)]
