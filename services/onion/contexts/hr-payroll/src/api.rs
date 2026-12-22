@@ -207,6 +207,7 @@ fn run_payload(run: &PayrollRunRecord, entries: &[PayrollEntryRecord]) -> Payrol
         total_gross: cents_to_dollars(run.total_gross_cents),
         total_net: cents_to_dollars(run.total_net_cents),
         entries: entries.iter().map(entry_payload).collect(),
+        employee_count: None,
         created_at: unix_time_or_go_zero(run.created_at),
         updated_at: unix_time_or_go_zero(run.updated_at),
     }
@@ -432,22 +433,38 @@ async fn list_payroll_runs(
         }
     };
     let run_ids: Vec<i64> = runs.iter().map(|run| run.id).collect();
-    let entries = match service
-        .list_payroll_entries_by_run(business_id, &run_ids)
-        .await
-    {
-        Ok(value) => value,
-        Err(_) => {
-            return onekit_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Failed to list payroll runs",
-            )
-        }
+    // The payroll page shows how many people a run pays, not what each of them earns.
+    let summary = first_query_value(raw_query.as_deref(), "summary").as_deref() == Some("true");
+    let payloads = if summary {
+        service
+            .count_payroll_entries_by_run(business_id, &run_ids)
+            .await
+            .map(|counts| {
+                runs.iter()
+                    .map(|run| PayrollRunPayload {
+                        employee_count: Some(counts.get(&run.id).copied().unwrap_or(0)),
+                        ..run_payload(run, &[])
+                    })
+                    .collect()
+            })
+    } else {
+        service
+            .list_payroll_entries_by_run(business_id, &run_ids)
+            .await
+            .map(|entries| {
+                runs.iter()
+                    .map(|run| {
+                        run_payload(run, entries.get(&run.id).map_or(&[][..], Vec::as_slice))
+                    })
+                    .collect()
+            })
     };
-    let payloads = runs
-        .iter()
-        .map(|run| run_payload(run, entries.get(&run.id).map_or(&[][..], Vec::as_slice)))
-        .collect();
+    let Ok(payloads) = payloads else {
+        return onekit_error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to list payroll runs",
+        );
+    };
     json_response(
         StatusCode::OK,
         &LegacyListPayrollRunsResponse {

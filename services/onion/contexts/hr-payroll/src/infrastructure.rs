@@ -503,6 +503,27 @@ impl PayrollRepository for SqlxPayrollRepository {
         Ok(entries)
     }
 
+    async fn count_payroll_entries_by_run(
+        &self,
+        business_id: i64,
+        run_ids: &[i64],
+    ) -> Result<HashMap<i64, i64>, PayrollError> {
+        if run_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let placeholders = vec!["?"; run_ids.len()].join(",");
+        let query = format!(
+            "SELECT payroll_run_id, COUNT(*) FROM hr_payroll_entries \
+             WHERE business_id = ? AND payroll_run_id IN ({placeholders}) GROUP BY payroll_run_id"
+        );
+        let mut statement = sqlx::query_as::<_, (i64, i64)>(&query).bind(business_id);
+        for run_id in run_ids {
+            statement = statement.bind(*run_id);
+        }
+        let counts = statement.fetch_all(&self.pool).await.map_err(other)?;
+        Ok(counts.into_iter().collect())
+    }
+
     async fn list_payroll_runs_for_employee(
         &self,
         business_id: i64,
