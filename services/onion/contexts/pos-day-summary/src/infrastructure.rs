@@ -62,11 +62,15 @@ impl DaySummaryRepository for SqlxDaySummaryRepository {
         .bind(end)
         .fetch_one(&self.pool);
         let breakdown = sqlx::query(
-            "SELECT payment_method, CAST(COALESCE(SUM(total), 0) AS CHAR) \
-             FROM pos_orders \
-             WHERE business_id = ? AND payment_status = 'paid' \
-               AND paid_at >= ? AND paid_at < ? \
-             GROUP BY payment_method LIMIT 200",
+            "SELECT COALESCE(p.method,o.payment_method), CAST(COALESCE(SUM(COALESCE(p.amount,o.total)), 0) AS CHAR)
+             FROM pos_orders o
+             LEFT JOIN pos_order_payments p ON p.order_id=o.id AND EXISTS (
+                 SELECT 1 FROM pos_audit_log a WHERE a.business_id=o.business_id
+                   AND a.entity_id=o.id AND a.entity_type='order' AND a.action='gift_card.settled'
+             )
+             WHERE o.business_id = ? AND o.payment_status = 'paid'
+               AND o.paid_at >= ? AND o.paid_at < ?
+             GROUP BY COALESCE(p.method,o.payment_method) LIMIT 200",
         )
         .bind(business_id)
         .bind(start)
@@ -111,4 +115,71 @@ impl DaySummaryRepository for SqlxDaySummaryRepository {
         summary.payment_breakdown = breakdown;
         Ok(summary)
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires migrated MySQL"]
+async fn gift_breakdown_preserves_paid_orders_and_legacy_totals() -> sqlx::Result<()> {
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let (b, other): (i64, i64) =
+        sqlx::query_as("SELECT CAST(UUID_SHORT() AS SIGNED),CAST(UUID_SHORT() AS SIGNED)")
+            .fetch_one(&pool)
+            .await?;
+    for (business, method, gift, cash, card) in [
+        (b, "cash", 500, 1500, 0),
+        (b, "card", 500, 0, 1500),
+        (b, "split", 1500, 200, 300),
+        (b, "card", 0, 0, 300),
+        (other, "cash", 500, 1500, 0),
+    ] {
+        let id=sqlx::query("INSERT INTO pos_orders(owner_id,business_id,order_number,status,total,payment_status,payment_method,paid_at)
+            VALUES (?,?,UUID(),'paid',20,'paid',?,'2026-03-02 12:00:00')").bind(business).bind(business).bind(method).execute(&pool).await?.last_insert_id();
+        for (name, cents) in [("cash", cash), ("card", card), ("gift_card", gift)] {
+            if cents > 0 {
+                sqlx::query(
+                    "INSERT INTO pos_order_payments(order_id,method,amount)
+                    SELECT id,?,? FROM pos_orders WHERE business_id=? AND id=?",
+                )
+                .bind(name)
+                .bind(onion_platform::money::format_cents(cents))
+                .bind(business)
+                .bind(id)
+                .execute(&pool)
+                .await?;
+            }
+        }
+        // Another tenant's marker must not switch the legacy order to itemized reporting.
+        let marker = if gift > 0 { business } else { other };
+        sqlx::query(
+            "INSERT INTO pos_audit_log (business_id,branch_id,employee_id,recorded_by_user_id,
+            action,entity_type,entity_id,details,reason,note,after_state,history_key)
+            VALUES (?,1,1,1,'gift_card.settled','order',?,'{}','','','{}',UUID())",
+        )
+        .bind(marker)
+        .bind(id)
+        .execute(&pool)
+        .await?;
+    }
+    let day = SqlxDaySummaryRepository::new(pool.clone())
+        .get_day_summary(b, "2026-03-02")
+        .await
+        .unwrap();
+    assert_eq!((day.total_orders, day.total_sales), (4, 80.0));
+    assert_eq!(
+        day.payment_breakdown,
+        HashMap::from([
+            ("cash".into(), 17.0),
+            ("card".into(), 38.0),
+            ("gift_card".into(), 25.0)
+        ])
+    );
+    for statement in [
+        "DELETE p FROM pos_order_payments p JOIN pos_orders o ON o.id=p.order_id WHERE o.business_id IN (?,?)",
+        "DELETE FROM pos_audit_log WHERE business_id IN (?,?)",
+        "DELETE FROM pos_orders WHERE business_id IN (?,?)"
+    ] {
+        sqlx::query(statement).bind(b).bind(other).execute(&pool).await?;
+    }
+    Ok(())
 }

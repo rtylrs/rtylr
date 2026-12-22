@@ -10,6 +10,42 @@ use onion_platform::money::{format_cents, from_string};
 use serde_json::{json, Value};
 use sqlx::{MySqlConnection, Row};
 
+pub(super) enum Drawer {
+    Open,
+    Closed,
+}
+
+// Lock the chosen drawer after the order until commit, even if a refund
+// selected its target from an earlier consistent read.
+pub(super) async fn lock_cash_session(
+    conn: &mut MySqlConnection,
+    business: i64,
+    id: i64,
+    sale_location: Option<i64>,
+) -> Result<Drawer, Failure> {
+    let (location, status, closed) = sqlx::query_as::<_, (i64, Option<String>, bool)>(
+        "SELECT COALESCE(location_id,0),status,closed_at IS NOT NULL
+         FROM pos_sessions WHERE business_id=? AND id=? FOR SHARE",
+    )
+    .bind(business)
+    .bind(id)
+    .fetch_optional(conn)
+    .await
+    .map_err(|error| {
+        eprintln!("failed to lock POS settlement session: {error}");
+        Failure::Internal
+    })?
+    .ok_or(Failure::ClosedSession)?;
+    if sale_location.is_some_and(|expected| expected != location || expected < 0) {
+        return Err(Failure::ClosedSession);
+    }
+    match (status.as_deref(), closed) {
+        (Some("open"), false) => Ok(Drawer::Open),
+        (Some("closed"), true) => Ok(Drawer::Closed),
+        _ => Err(Failure::ClosedSession),
+    }
+}
+
 pub(super) async fn fact(
     conn: &mut MySqlConnection,
     business: i64,
@@ -113,6 +149,14 @@ pub(super) async fn reverse(
             cents("change_due")?,
             from_string(&prior).ok_or(Failure::Internal)?,
         )?;
+        if let Some(target) = session.filter(|_| method == "cash") {
+            if matches!(
+                lock_cash_session(&mut tx, business, target, None).await?,
+                Drawer::Closed
+            ) {
+                return Err(Failure::ClosedSession);
+            }
+        }
         let result=sqlx::query("INSERT INTO pos_refunds (owner_id,business_id,order_id,session_id,amount,reason,refunded_by)
             VALUES (?,?,?,?,?,NULLIF(?,''),?)").bind(business).bind(business).bind(id).bind(session)
             .bind(format_cents(amount)).bind(&change.edit.reason).bind(staff).execute(&mut *tx).await?;

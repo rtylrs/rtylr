@@ -386,8 +386,8 @@ pub async fn idempotency_middleware(
         return key_too_long();
     }
 
-    // Drawer retries check current grants and project the stored close for this
-    // caller. A cached body could include amounts they can no longer see.
+    // Drawer closes and gift settlements recheck current grants and use
+    // their own transaction records to handle retries.
     if method == Method::POST
         && request
             .extensions()
@@ -397,6 +397,7 @@ pub async fn idempotency_middleware(
                     path.as_str(),
                     "/pos/session/v1/sessions/{id}/close"
                         | "/pos/session/v1/sessions/{id}/bound-close"
+                        | "/pos/orders/payments/v2/orders/{order_id}/payment"
                 )
             })
     {

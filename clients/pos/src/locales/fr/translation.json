@@ -171,7 +171,6 @@
       "completed": "terminée"
     },
     "giftCard": {
-      "paymentUnavailable": "Le paiement par carte cadeau est indisponible pour cette vente. Si vous avez déjà essayé, consultez l’historique avant d’encaisser un autre paiement.",
       "checking": "Vérification…",
       "verify": "Vérifier",
       "codeLabel": "Code de la carte cadeau",
@@ -651,6 +650,7 @@
     "processed": "Remboursement effectué",
     "unconfirmed": "Impossible de confirmer ce remboursement. Consultez l’historique avant d’effectuer un autre remboursement.",
     "failed": "Échec du remboursement",
+    "giftCardUnavailable": "Impossible de rembourser cette commande ici, car une carte cadeau a été utilisée. Aucun montant n’a été remboursé.",
     "errors": {
       "selectOrder": "Sélectionnez une commande valide avant de rembourser.",
       "totalUnknown": "Le total de la commande est inconnu : impossible de calculer un remboursement total.",

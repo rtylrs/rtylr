@@ -437,7 +437,7 @@ async fn a_payment_does_not_wait_for_stock_but_still_takes_it() -> sqlx::Result<
         INSERT INTO stock_locations(id,owner_id,business_id,name,source_table,source_id) VALUES (82050002,8205,8205,'Branch','pos_locations',82050001);
         INSERT INTO erp_products(id,owner_id,business_id,name,sale_price,is_active,track_inventory,stock_quantity) VALUES (82050003,8205,8205,'Tea',5,TRUE,TRUE,10);
         INSERT INTO stock_levels(owner_id,business_id,location_id,product_id,on_hand) VALUES (8205,8205,82050002,82050003,10);
-        INSERT INTO pos_sessions(id,owner_id,business_id,staff_id,status) VALUES (82050004,8205,8205,1,'open');
+        INSERT INTO pos_sessions(id,owner_id,business_id,staff_id,location_id,status) VALUES (82050004,8205,8205,1,82050001,'open');
         INSERT INTO pos_orders(id,owner_id,business_id,session_id,location_id,order_number,status,payment_status,total) VALUES (82051001,8205,8205,82050004,82050001,'A','pending','unpaid',10);
         INSERT INTO pos_order_items(order_id,menu_item_id,name,quantity,unit_price,total) VALUES (82051001,82050003,'Tea',2,5,10);")
         .execute(&pool).await?;
@@ -452,6 +452,9 @@ async fn a_payment_does_not_wait_for_stock_but_still_takes_it() -> sqlx::Result<
         ..Default::default()
     };
 
+    let scope = onion_platform::auth::PosLocationScope::Restricted(vec![82_050_001]);
+    let request = crate::domain::settlement::PaymentRequest::Standard(&payment, &scope);
+
     // Someone is changing the product, so its stock cannot be taken yet.
     let mut busy = pool.begin().await?;
     sqlx::query("SELECT id FROM erp_products WHERE id=82050003 FOR UPDATE")
@@ -459,7 +462,7 @@ async fn a_payment_does_not_wait_for_stock_but_still_takes_it() -> sqlx::Result<
         .await?;
     let paid = tokio::time::timeout(
         Duration::from_secs(5),
-        orders.pay(8205, 1, &payment, &NoTickets),
+        orders.pay(8205, 1, request, &NoTickets),
     )
     .await;
     assert!(matches!(paid, Ok(Ok(()))), "the payment waited for stock");
@@ -489,7 +492,7 @@ async fn a_payment_does_not_wait_for_stock_but_still_takes_it() -> sqlx::Result<
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert_eq!(stock().await?, 8);
-    assert!(orders.pay(8205, 1, &payment, &NoTickets).await.is_err());
+    assert!(orders.pay(8205, 1, request, &NoTickets).await.is_err());
     // Doing the work again, as the worker may, takes nothing more.
     super::delivery::deliver(&pool, 8205, 82_051_001).await?;
     assert_eq!(stock().await?, 8);

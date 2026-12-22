@@ -3777,6 +3777,7 @@ dependencies = [
  "onion-erp-stock-transfers",
  "onion-finance-quotes",
  "onion-platform",
+ "onion-pos-gift-cards",
  "onion-pos-sessions",
  "serde",
  "serde_json",
