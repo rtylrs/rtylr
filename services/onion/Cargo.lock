@@ -2607,6 +2607,7 @@ dependencies = [
  "async-trait",
  "axum",
  "chrono",
+ "onion-erp-stock-transfers",
  "onion-platform",
  "serde",
  "serde_json",

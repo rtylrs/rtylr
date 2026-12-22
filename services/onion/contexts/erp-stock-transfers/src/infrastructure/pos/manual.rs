@@ -1,7 +1,7 @@
-use super::{expand, location, single, tracked, Item, Movement};
+use super::{expand, location, lock_products, post, Entry, Item, Movement, References};
 use crate::{
     domain::{StockAction, StockChange, INSUFFICIENT_STOCK},
-    infrastructure::transfer_tx,
+    infrastructure::{single_movement, transfer_legs},
 };
 use sqlx::MySqlPool;
 
@@ -77,23 +77,36 @@ pub async fn record(pool: &MySqlPool, b: i64, input: StockChange) -> Result<i64,
                 reference_type: "pos_stock_transfer",
                 ..movement(product, "transfer_in", qty)
             };
-            let (out_id, in_id) = transfer_tx(&mut tx, &out, &inbound).await?;
+            let legs = transfer_legs(out, inbound)?;
+            let products = lock_products(&mut tx, b, [product]).await?;
+            let posted = post(&mut tx, &products, &legs, References::Guarded).await?;
+            let (out_id, in_id) = (posted[0].id, posted[1].id);
             sqlx::query("UPDATE stock_ledger SET transfer_group=?,reference_id=IF(id=?, ?,reference_id) WHERE business_id=? AND id IN (?,?)")
                 .bind(out_id).bind(in_id).bind(out_id).bind(b).bind(out_id).bind(in_id).execute(&mut *tx).await?;
             in_id
         }
         StockAction::Waste => {
-            let mut last = 0;
-            for (id, quantity) in waste.ok_or(StockError::Storage)? {
-                if quantity > 0 && tracked(&mut tx, b, id).await? {
-                    last = single(&mut tx, &movement(id, "waste", -(quantity as f64) / 1000.0))
-                        .await?;
-                }
-            }
-            last
+            let mut used = waste.ok_or(StockError::Storage)?;
+            used.retain(|_, quantity| *quantity > 0);
+            let products = lock_products(&mut tx, b, used.keys().copied()).await?;
+            let entries = used
+                .into_iter()
+                .filter(|(id, _)| products.tracked(*id))
+                .map(|(id, quantity)| movement(id, "waste", -(quantity as f64) / 1000.0).into())
+                .collect::<Vec<Entry<'_>>>();
+            let posted = post(&mut tx, &products, &entries, References::Guarded).await?;
+            posted.last().map_or(0, |line| line.id)
         }
-        StockAction::Receive => single(&mut tx, &movement(product, "purchase", qty)).await?,
-        StockAction::Adjust => single(&mut tx, &movement(product, "adjustment", qty)).await?,
+        StockAction::Receive => {
+            single_movement(&mut tx, &movement(product, "purchase", qty))
+                .await?
+                .id
+        }
+        StockAction::Adjust => {
+            single_movement(&mut tx, &movement(product, "adjustment", qty))
+                .await?
+                .id
+        }
     };
     tx.commit().await?;
     Ok(id)
