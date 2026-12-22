@@ -5,11 +5,13 @@ use super::{
 use onion_platform::authorization::Scope;
 use sqlx::mysql::MySqlPoolOptions;
 
+mod links;
+
 const DROP: &str = "pos:cash:drop";
 const PICKUP: &str = "pos:cash:pickup";
 const APPROVE: &str = "pos:cash:approve";
 
-pub(super) fn member(permission: &str, location: &str, view: Option<&str>) -> AuthUser {
+fn member(permission: &str, location: &str, view: Option<&str>) -> AuthUser {
     let mut user = actor(1, false, false, view);
     let app = &mut user.effective_access.as_mut().unwrap().apps[0];
     app.permissions.push(permission.into());
@@ -80,7 +82,7 @@ async fn action_and_view_grants_must_cover_the_submitted_branch() {
     }
 }
 
-pub(super) async fn migrated_pool() -> sqlx::Result<sqlx::MySqlPool> {
+async fn migrated_pool() -> sqlx::Result<sqlx::MySqlPool> {
     MySqlPoolOptions::new()
         .max_connections(1)
         .after_connect(|conn, _| {

@@ -1,6 +1,8 @@
 use super::*;
 use axum::http::Method;
 use onion_platform::feature_access::feature_permission_for_request;
+use serde_json::{json, Value};
+use sqlx::MySqlPool;
 
 #[test]
 fn only_the_link_post_uses_the_register_device_gate() {
@@ -22,13 +24,6 @@ fn only_the_link_post_uses_the_register_device_gate() {
         );
     }
 }
-
-use super::{
-    legacy_tests::{member, migrated_pool},
-    safe_tests::{actor, register},
-};
-use serde_json::{json, Value};
-use sqlx::MySqlPool;
 
 struct Manager(AuthUser);
 
