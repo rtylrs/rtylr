@@ -1,11 +1,13 @@
-import { BUSINESS_ID_HEADER, createOneKitClient } from '@voxire/api';
+import { BUSINESS_ID_HEADER, createOneKitClient, readTenantItem } from '@voxire/api';
 import { OrderServiceClient, type RequestOptions } from '@voxire/voxie/pos/orders/v1/client';
 import type { Order } from '@voxire/voxie/pos/orders/v1/types';
 import { useEffect, useRef } from 'react';
+import { getActiveLocationScope } from '../../shared/services/storage/posTenantStorage';
 import { useCartStore } from '../../shared/stores/cartStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
-import { closeIdentity } from '../close-session/closeIdentity';
-import { resolveCloseSessionId } from '../close-session/closeSessionWorkflow';
+import { closeIdentity, trustedSessionId } from '../close-session/closeIdentity';
+import { markDrawerMovement } from '../close-session/drawerMovement';
+import { resolveCloseSessionId, resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
 import { DrawerTradeError, withDrawerTrade } from '../close-session/drawerTrade';
 import { useCloseIdentity } from '../close-session/useCloseIdentity';
 import { withinLimit } from '../offline-queue/sendLimit';
@@ -15,6 +17,8 @@ type Send<T> = (options: RequestOptions) => Promise<T>;
 
 interface OrderTrade {
   sessionId: number;
+  businessId: string;
+  settle: <T>(send: () => Promise<T>, mode?: 'offline' | 'legacyGift') => Promise<T>;
   locationId: number | null;
   check: () => void;
   detail: (id: number, known?: Order) => Promise<Order>;
@@ -25,32 +29,68 @@ interface OrderTrade {
 const matches = (id: string | undefined, expected: number | null) =>
   id === undefined || id === '0' || (expected !== null && id === String(expected));
 
-/** A split shares one turn through creation, line lookup and ticket mutation. */
-export function useOrderTrade() {
+function cartSnapshot(businessId: string, locationId: number | null, cart: ReturnType<typeof useCartStore.getState>) {
+  if (getActiveLocationScope() !== locationId) throw new DrawerTradeError();
+  if (!locationId) return null;
+  try {
+    const raw = readTenantItem('pos-active-cart', {
+      expectedBusinessId: businessId,
+      getScopeParts: () => [locationId],
+      onUnavailable: () => { throw new DrawerTradeError(); },
+    });
+    if (raw === null) throw new DrawerTradeError();
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || !('state' in parsed)) throw new DrawerTradeError();
+    const saved = parsed.state;
+    if (saved && typeof saved === 'object' && 'items' in saved && 'serverOrderId' in saved &&
+        'localOrderId' in saved && saved.localOrderId === cart.localOrderId &&
+        saved.serverOrderId === cart.serverOrderId && JSON.stringify(saved.items) === JSON.stringify(cart.items)) return raw;
+  } catch {
+    // Unreadable or malformed storage cannot prove this cart is still current.
+  }
+  throw new DrawerTradeError();
+}
+
+/** A persisted ticket or refund is independent of the till's live cart. */
+export function useOrderTrade(mode: 'cart' | 'checkout' | 'ticket' | 'refund' = 'cart', ticketId?: string) {
   const origin = useCloseIdentity();
+  const linked = () => mode === 'checkout' || (mode === 'ticket' && ticketId != null &&
+    useCartStore.getState().serverOrderId === Number(ticketId));
+  const renderedCart = linked() ? useCartStore.getState() : null;
   const active = useRegisterSessionStore(state => state.activeSession);
   const mounted = useRef(false);
+  const route = useRef(ticketId);
+  route.current = ticketId;
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
-  const current = () => mounted.current && origin === closeIdentity() &&
+  const current = () => mounted.current && route.current === ticketId && origin === closeIdentity() &&
     active === useRegisterSessionStore.getState().activeSession;
 
-  const run = async <T>(operation: (trade: OrderTrade) => Promise<T>) => {
+  const run = async <T>(operation: (trade: OrderTrade) => Promise<T>, allowOffline = false) => {
     if (!active?.scope || !current()) throw new DrawerTradeError();
-    const { sessionId, locationId } = active.scope;
-    let cart = useCartStore.getState();
-    const verify = async () => {
-      if (!current() || cart !== useCartStore.getState()) throw new DrawerTradeError();
-      if (await resolveCloseSessionId(origin, locationId) !== sessionId) throw new DrawerTradeError();
+    const { sessionId, locationId, businessId } = active.scope;
+    let cart = renderedCart ?? useCartStore.getState();
+    const readCart = () => renderedCart ? cartSnapshot(businessId, locationId, cart) : null;
+    let snapshot = readCart();
+    const checkOwner = () => {
+      if (!current() || linked() !== !!renderedCart || (renderedCart && trustedSessionId() !== sessionId)) {
+        throw new DrawerTradeError();
+      }
+      if ((mode === 'cart' || renderedCart) && (cart !== useCartStore.getState() ||
+          (cart.branchId && cart.branchId !== locationId) || readCart() !== snapshot)) throw new DrawerTradeError();
+    };
+    const verify = async (offline = false) => {
+      checkOwner();
+      const id = offline ? await resolveOpenSessionId() : await resolveCloseSessionId(origin, locationId);
+      if (id !== sessionId) throw new DrawerTradeError();
       return sessionId;
     };
-    return withDrawerTrade(origin, sessionId, verify, async ({ scope, assertCurrent }) => {
+    return withDrawerTrade(origin, sessionId, () => verify(allowOffline), async ({ scope, assertCurrent }) => {
       const check = () => {
         assertCurrent();
-        if (!current() || cart !== useCartStore.getState() ||
-            (cart.branchId && cart.branchId !== locationId)) throw new DrawerTradeError();
+        checkOwner();
       };
       let verified = true;
       const request = async <R>(send: Send<R>) => {
@@ -62,8 +102,9 @@ export function useOrderTrade() {
             headers: { [BUSINESS_ID_HEADER]: scope.businessId },
             signal: controller.signal,
           }));
-          assertCurrent();
-          if (!current()) throw new DrawerTradeError();
+          // Retain a confirmed checkout ID even if a close now prevents the charge.
+          if (mode === 'checkout') checkOwner();
+          else check();
           return result;
         } catch (error) {
           controller.abort();
@@ -72,7 +113,18 @@ export function useOrderTrade() {
         }
       };
       return operation({
-        sessionId, locationId, check,
+        sessionId, locationId, businessId, check,
+        async settle(send, kind) {
+          check();
+          if (!verified) await withinLimit(verify(kind === 'offline')).catch(() => { throw new DrawerTradeError(); });
+          check();
+          if (!markDrawerMovement(businessId, sessionId)) throw new DrawerTradeError();
+          check();
+          // A legacy gift debit and its charge must stay together until the server answers.
+          const result = kind === 'legacyGift' ? await send() : await withinLimit(send());
+          check();
+          return result;
+        },
         async detail(id, known) {
           check();
           if (!Number.isSafeInteger(id) || id < 1) throw new DrawerTradeError();
@@ -91,14 +143,28 @@ export function useOrderTrade() {
           return request(send);
         },
         rememberOrder(id) {
-          check();
+          if (mode === 'checkout') checkOwner();
+          else check();
           if (!Number.isSafeInteger(id) || id < 1) throw new DrawerTradeError();
           cart.setServerOrderId(id);
           cart = useCartStore.getState();
           if (cart.serverOrderId !== id) throw new DrawerTradeError();
+          snapshot = readCart();
         },
       });
     });
   };
-  return { current, run };
+  const unchangedCart = () => {
+    const cart = useCartStore.getState();
+    return () => {
+      if (!active?.scope || !current() || cart !== useCartStore.getState()) return false;
+      try {
+        cartSnapshot(active.scope.businessId, active.scope.locationId, cart);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+  };
+  return { current, run, unchangedCart };
 }
