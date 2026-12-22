@@ -62,11 +62,15 @@ impl DaySummaryRepository for SqlxDaySummaryRepository {
         .bind(end)
         .fetch_one(&self.pool);
         let breakdown = sqlx::query(
-            "SELECT payment_method, CAST(COALESCE(SUM(total), 0) AS CHAR) \
-             FROM pos_orders \
-             WHERE business_id = ? AND payment_status = 'paid' \
-               AND paid_at >= ? AND paid_at < ? \
-             GROUP BY payment_method LIMIT 200",
+            "SELECT COALESCE(p.method,o.payment_method), CAST(COALESCE(SUM(COALESCE(p.amount,o.total)), 0) AS CHAR)
+             FROM pos_orders o
+             LEFT JOIN pos_order_payments p ON p.order_id=o.id AND EXISTS (
+                 SELECT 1 FROM pos_audit_log a WHERE a.business_id=o.business_id
+                   AND a.entity_id=o.id AND a.entity_type='order' AND a.action='gift_card.settled'
+             )
+             WHERE o.business_id = ? AND o.payment_status = 'paid'
+               AND o.paid_at >= ? AND o.paid_at < ?
+             GROUP BY COALESCE(p.method,o.payment_method) LIMIT 200",
         )
         .bind(business_id)
         .bind(start)
