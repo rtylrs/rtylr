@@ -739,11 +739,22 @@ impl CoreRepository for SqlxCoreRepository {
     }
 
     async fn seed_default_roles(&self, business_id: i64) -> Result<(), CoreError> {
+        let roles = default_roles();
+        // Every new employee gets here. Adding roles that exist still locks the end of the table.
+        let existing: Vec<String> =
+            sqlx::query_scalar("SELECT name FROM hr_roles WHERE owner_id = ?")
+                .bind(business_id)
+                .fetch_all(&self.pool)
+                .await
+                .map_err(other)?;
+        if roles.iter().all(|role| existing.contains(&role.name)) {
+            return Ok(());
+        }
         let mut insert = QueryBuilder::<MySql>::new(
             "INSERT IGNORE INTO hr_roles \
              (owner_id, business_id, name, description, permissions, is_system) ",
         );
-        insert.push_values(default_roles(), |mut row, role| {
+        insert.push_values(roles, |mut row, role| {
             row.push_bind(business_id)
                 .push_bind(business_id)
                 .push_bind(role.name)
