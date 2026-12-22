@@ -113,7 +113,6 @@ interface ProcessCheckoutParams {
   method: CheckoutPaymentMethod;
   existingOrderId?: number | null;
   createOrder: (payload: CreateOrderRequest) => Promise<CreateOrderResponse>;
-  redeemGiftCard?: (orderId: number) => Promise<void>;
   giftCardCode?: string;
   giftCartItems?: CartItem[];
   verifySavedOrder?: (orderId: number) => Promise<void>;

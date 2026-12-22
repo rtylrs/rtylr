@@ -7,7 +7,6 @@ import { GiftOrderUnconfirmed, hasPendingGift, settleGift } from './giftSettleme
 interface FinalizeMultiPaymentParams {
   orderId: string | undefined;
   payments: PaymentEntry[];
-  redeemGiftCard?: (params: { code: string; orderId: string; amount: number }) => Promise<void>;
   chargeOrder: (request: ChargeOrderRequest) => Promise<void>;
 }
 
