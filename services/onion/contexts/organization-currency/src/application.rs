@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -31,14 +31,16 @@ pub trait RefreshStore: Send + Sync {
     ) -> Result<bool, CurrencyError>;
 }
 
+type Rates = Arc<HashMap<String, String>>;
+
+/// Counts currencies, except for `businesses`. A currency the source does not
+/// publish, or that was removed meanwhile, is skipped rather than failed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RefreshResult {
     pub businesses: usize,
-    pub stored: usize,
-    pub updated: usize,
+    pub written: usize,
+    pub unchanged: usize,
     pub skipped: usize,
-    pub refused_bases: usize,
-    pub skipped_businesses: usize,
     pub failures: usize,
 }
 
@@ -47,186 +49,135 @@ pub struct Refresher {
     source: Arc<dyn RateSource>,
 }
 
-struct RunState {
-    published: HashMap<String, Arc<HashMap<String, String>>>,
-    refused: HashSet<String>,
-    failed: HashSet<String>,
-    missing: HashSet<String>,
-    result: RefreshResult,
-}
-
-impl RunState {
-    fn new() -> Self {
-        Self {
-            published: HashMap::new(),
-            refused: HashSet::new(),
-            failed: HashSet::new(),
-            missing: HashSet::new(),
-            result: RefreshResult::default(),
-        }
-    }
-}
-
 impl Refresher {
     pub fn new(store: Arc<dyn RefreshStore>, source: Arc<dyn RateSource>) -> Self {
         Self { store, source }
     }
 
     pub async fn run(&self) -> Result<(), CurrencyError> {
-        let result = self.refresh().await?;
+        let result = self.refresh().await;
+        eprintln!(
+            "Exchange rate refresh finished businesses={} written={} unchanged={} skipped={} failures={}",
+            result.businesses, result.written, result.unchanged, result.skipped, result.failures
+        );
         if result.failures > 0 {
-            eprintln!(
-                "Exchange rate refresh finished with failures businesses={} stored={} updated={} skipped={} refused_bases={} skipped_businesses={} failures={}",
-                result.businesses,
-                result.stored,
-                result.updated,
-                result.skipped,
-                result.refused_bases,
-                result.skipped_businesses,
-                result.failures
-            );
             return Err(CurrencyError::Other(format!(
                 "exchange rate refresh: {} failures",
                 result.failures
             )));
         }
-        eprintln!(
-            "Exchange rate refresh finished businesses={} stored={} updated={} skipped={} refused_bases={} skipped_businesses={} failures={}",
-            result.businesses,
-            result.stored,
-            result.updated,
-            result.skipped,
-            result.refused_bases,
-            result.skipped_businesses,
-            result.failures
-        );
         Ok(())
     }
 
-    pub async fn refresh(&self) -> Result<RefreshResult, CurrencyError> {
-        let mut state = RunState::new();
+    pub async fn refresh(&self) -> RefreshResult {
+        let mut result = RefreshResult::default();
+        // Each base is fetched once per run, and one that failed is not retried.
+        let mut published = HashMap::new();
         let mut after = 0i64;
         loop {
-            let ids = self
+            let ids = match self
                 .store
                 .businesses_accepting_currencies(after, REFRESH_PAGE as i64)
                 .await
-                .map_err(|error| CurrencyError::Other(format!("list businesses: {error}")))?;
-            for business_id in &ids {
-                state.result.businesses += 1;
-                self.refresh_business(*business_id, &mut state).await;
-            }
-            if ids.len() < REFRESH_PAGE {
-                return Ok(state.result);
-            }
-            let Some(last) = ids.last() else {
-                return Ok(state.result);
+            {
+                Ok(ids) => ids,
+                Err(error) => {
+                    eprintln!(
+                        "Exchange rate refresh could not list businesses after_id={after} error={error}"
+                    );
+                    result.failures += 1;
+                    return result;
+                }
             };
-            after = *last;
+            for business_id in &ids {
+                result.businesses += 1;
+                self.refresh_business(*business_id, &mut published, &mut result)
+                    .await;
+            }
+            match ids.last() {
+                Some(last) if ids.len() == REFRESH_PAGE => after = *last,
+                _ => return result,
+            }
         }
     }
 
-    async fn refresh_business(&self, business_id: i64, state: &mut RunState) {
+    async fn refresh_business(
+        &self,
+        business_id: i64,
+        published: &mut HashMap<String, Result<Rates, CurrencyError>>,
+        result: &mut RefreshResult,
+    ) {
         let accepted = match self.store.accepted_currencies(business_id).await {
             Ok(accepted) => accepted,
             Err(error) => {
                 eprintln!(
                     "Exchange rate refresh could not read a business's currencies business_id={business_id} error={error}"
                 );
-                state.result.failures += 1;
+                result.failures += 1;
                 return;
             }
         };
-        let Some(first) = accepted.first() else {
+        let Some((base, others)) = accepted.split_first() else {
             eprintln!(
                 "Exchange rate refresh could not read a business's currencies business_id={business_id} error=no base currency"
             );
-            state.result.failures += 1;
+            result.failures += 1;
             return;
         };
-        let base = first.code.clone();
-        let Some(rates) = self.rates_for(&base, state).await else {
-            return;
-        };
-        for currency in accepted.iter().skip(1) {
-            let raw = rates.get(&currency.code);
-            let rate = match raw {
-                Some(raw) => round_rate(raw),
-                None => Err(CurrencyError::InvalidRate),
+        let base = base.code.as_str();
+        for currency in others {
+            let code = currency.code.as_str();
+            let stored = match self.rates_for(base, published).await {
+                Ok(rates) => self.store_rate(business_id, code, &rates).await,
+                Err(error) => Err(error),
             };
-            let Ok(rate) = rate else {
-                state.result.skipped += 1;
-                let key = format!("{base}/{}", currency.code);
-                if state.missing.insert(key) {
-                    eprintln!(
-                        "Exchange rate source has no usable rate base={base} code={} rate={}",
-                        currency.code,
-                        raw.map(String::as_str).unwrap_or("")
-                    );
-                }
-                continue;
-            };
-            match self
-                .store
-                .set_auto_rate(business_id, &currency.code, &rate)
-                .await
-            {
+            let error = match stored {
                 Ok(changed) => {
-                    state.result.stored += 1;
                     if changed {
-                        state.result.updated += 1;
+                        result.written += 1;
+                    } else {
+                        result.unchanged += 1;
                     }
+                    continue;
                 }
-                Err(CurrencyError::NotAccepted) => {}
-                Err(error) => {
-                    eprintln!(
-                        "Exchange rate refresh could not store a rate business_id={business_id} code={} error={error}",
-                        currency.code
-                    );
-                    state.result.failures += 1;
-                }
-            }
+                Err(error) => error,
+            };
+            let outcome = if matches!(error, CurrencyError::Other(_)) {
+                result.failures += 1;
+                "failed for"
+            } else {
+                result.skipped += 1;
+                "skipped"
+            };
+            eprintln!(
+                "Exchange rate refresh {outcome} a currency business_id={business_id} code={code} base={base} error={error}"
+            );
         }
+    }
+
+    async fn store_rate(
+        &self,
+        business_id: i64,
+        code: &str,
+        rates: &HashMap<String, String>,
+    ) -> Result<bool, CurrencyError> {
+        let raw = rates.get(code).ok_or(CurrencyError::NotPublished)?;
+        self.store
+            .set_auto_rate(business_id, code, &round_rate(raw)?)
+            .await
     }
 
     async fn rates_for(
         &self,
         base: &str,
-        state: &mut RunState,
-    ) -> Option<Arc<HashMap<String, String>>> {
-        if let Some(rates) = state.published.get(base) {
-            return Some(Arc::clone(rates));
+        published: &mut HashMap<String, Result<Rates, CurrencyError>>,
+    ) -> Result<Rates, CurrencyError> {
+        if let Some(rates) = published.get(base) {
+            return rates.clone();
         }
-        if state.refused.contains(base) {
-            state.result.skipped_businesses += 1;
-            return None;
-        }
-        if state.failed.contains(base) {
-            return None;
-        }
-        match self.source.latest(base).await {
-            Ok(rates) => {
-                let rates = Arc::new(rates);
-                state.published.insert(base.to_string(), Arc::clone(&rates));
-                Some(rates)
-            }
-            Err(CurrencyError::BaseRefused(_)) => {
-                state.refused.insert(base.to_string());
-                state.result.refused_bases += 1;
-                state.result.skipped_businesses += 1;
-                eprintln!(
-                    "Exchange rate source does not publish this base currency base={base} error={}",
-                    CurrencyError::BaseRefused(base.to_string())
-                );
-                None
-            }
-            Err(error) => {
-                state.failed.insert(base.to_string());
-                state.result.failures += 1;
-                eprintln!("Exchange rate source failed base={base} error={error}");
-                None
-            }
-        }
+        let rates = self.source.latest(base).await.map(Arc::new);
+        published.insert(base.to_string(), rates.clone());
+        rates
     }
 }
 
@@ -415,7 +366,7 @@ mod tests {
             &[],
         );
         let refresher = Refresher::new(store.clone(), source.clone());
-        let result = refresher.refresh().await.unwrap();
+        let result = refresher.refresh().await;
         let expected = HashMap::from([
             ("1/LBP".to_string(), "89500".to_string()),
             ("1/KWD".to_string(), "0.307531".to_string()),
@@ -431,11 +382,9 @@ mod tests {
             result,
             RefreshResult {
                 businesses: 3,
-                stored: 5,
-                updated: 4,
+                written: 4,
+                unchanged: 1,
                 skipped: 1,
-                refused_bases: 0,
-                skipped_businesses: 0,
                 failures: 0,
             }
         );
@@ -450,7 +399,7 @@ mod tests {
         let source = source(vec![("USD", vec![("LBP", "89500")])], &[], &[]);
         let store = store(rows, &[], &[]);
         let refresher = Refresher::new(store.clone(), source);
-        let result = refresher.refresh().await.unwrap();
+        let result = refresher.refresh().await;
         assert_eq!(result.businesses, total);
         assert_eq!(store.stored.lock().unwrap().len(), total);
         assert_eq!(*store.pages.lock().unwrap(), 3);
@@ -481,23 +430,35 @@ mod tests {
                 .map(String::as_str),
             Some("89500")
         );
-        let result = refresher.refresh().await.unwrap();
-        assert_eq!(result.failures, 1);
+        let result = refresher.refresh().await;
+        assert_eq!(
+            result,
+            RefreshResult {
+                businesses: 4,
+                written: 1,
+                unchanged: 0,
+                skipped: 1,
+                failures: 2,
+            }
+        );
     }
 
     #[tokio::test]
     async fn a_base_the_source_refuses_is_skipped_without_failing_the_run() {
         let source = source(vec![("USD", vec![("LBP", "89500")])], &[], &["XYZ"]);
         let store = store(
-            vec![(1, vec!["XYZ"]), (2, vec!["XYZ"]), (3, vec!["USD", "LBP"])],
+            vec![
+                (1, vec!["XYZ", "USD"]),
+                (2, vec!["XYZ", "USD"]),
+                (3, vec!["USD", "LBP"]),
+            ],
             &[],
             &[],
         );
         let refresher = Refresher::new(store.clone(), source.clone());
         refresher.run().await.unwrap();
-        let result = refresher.refresh().await.unwrap();
-        assert_eq!(result.refused_bases, 1);
-        assert_eq!(result.skipped_businesses, 2);
+        let result = refresher.refresh().await;
+        assert_eq!(result.skipped, 2);
         assert_eq!(result.failures, 0);
         assert_eq!(calls(&source, "XYZ"), 2);
         assert_eq!(
@@ -523,9 +484,9 @@ mod tests {
             .collect();
         let store = store(rows, &[], &[]);
         let refresher = Refresher::new(store, source);
-        let result = refresher.refresh().await.unwrap();
+        let result = refresher.refresh().await;
         assert_eq!(result.skipped, 10);
-        assert_eq!(result.stored, 5);
+        assert_eq!(result.written, 5);
         assert_eq!(result.failures, 0);
     }
 }
