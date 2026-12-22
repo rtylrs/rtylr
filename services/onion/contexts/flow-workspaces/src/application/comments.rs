@@ -38,14 +38,17 @@ impl Workspaces {
             .cloned()
             .collect();
         let readers = self.readers(c, tried, t.id).await;
+        let mut words = std::collections::BTreeMap::<_, Vec<_>>::new();
         for (user, word) in watchers {
-            if readers.contains(&user)
-                && self
-                    .notify_task(c, t, user, "flow.task.keyword", word, text)
-                    .await
-            {
-                sent.insert(user);
+            if readers.contains(&user) {
+                words.entry(word).or_default().push(user);
             }
+        }
+        for (word, users) in words {
+            sent.extend(
+                self.notify_task(c, t, users, "flow.task.keyword", word, text)
+                    .await,
+            );
         }
     }
     pub async fn announce_comment(&self, c: Caller, t: &TaskNotice, text: &str) {
@@ -118,22 +121,21 @@ impl Workspaces {
             .filter(|user| !sent.contains(user))
             .collect::<Vec<_>>();
         let readers = self.readers(c, addressed.iter().copied(), t.id).await;
-        for user in addressed {
-            if readers.contains(&user)
-                && self
-                    .notify_task(
-                        c,
-                        t,
-                        user,
-                        "flow.task.mentioned",
-                        "You were mentioned in a task".into(),
-                        text,
-                    )
-                    .await
-            {
-                sent.insert(user);
-            }
-        }
+        let addressed = addressed
+            .into_iter()
+            .filter(|user| readers.contains(user))
+            .collect();
+        sent.extend(
+            self.notify_task(
+                c,
+                t,
+                addressed,
+                "flow.task.mentioned",
+                "You were mentioned in a task".into(),
+                text,
+            )
+            .await,
+        );
         self.keywords(c, t, text, &mut sent).await;
         let waiting = || {
             followers
@@ -144,18 +146,17 @@ impl Workspaces {
         let readers = self
             .readers(c, waiting().filter(|user| *user != t.assignee), t.id)
             .await;
-        for user in waiting() {
-            if user == t.assignee || readers.contains(&user) {
-                self.notify_task(
-                    c,
-                    t,
-                    user,
-                    "flow.task.commented",
-                    "New comment on your task".into(),
-                    text,
-                )
-                .await;
-            }
-        }
+        let waiting = waiting()
+            .filter(|user| *user == t.assignee || readers.contains(user))
+            .collect();
+        self.notify_task(
+            c,
+            t,
+            waiting,
+            "flow.task.commented",
+            "New comment on your task".into(),
+            text,
+        )
+        .await;
     }
 }

@@ -313,6 +313,42 @@ async fn preferences_stay_scoped_and_shared_browsers_change_owner() -> sqlx::Res
     }
     assert_eq!(rows().await?, one_by_one);
 
+    // One event for everyone, and again when MySQL refuses one person's row.
+    for refused in ["", "7"] {
+        if !refused.is_empty() {
+            sqlx::raw_sql("DELETE FROM hub_notifications; ALTER TABLE hub_notifications ADD CONSTRAINT refuse CHECK (user_id<>7)").execute(&pool).await?;
+        }
+        let mut results = Vec::new();
+        for together in [false, true] {
+            sqlx::raw_sql("DELETE FROM hub_notifications")
+                .execute(&pool)
+                .await?;
+            let mut reached = Vec::new();
+            for event in &events {
+                if together {
+                    reached.push(shared.notify(event, users.to_vec()).await.unwrap());
+                    continue;
+                }
+                let mut told = Vec::new();
+                for user in users {
+                    told.extend(shared.notify(event, vec![user]).await.unwrap_or_default());
+                }
+                reached.push(told);
+            }
+            results.push((rows().await?, reached));
+        }
+        assert_eq!(results[0], results[1]);
+        assert_eq!(results[0].0 == one_by_one, refused.is_empty());
+        assert_eq!(results[1].1[0].contains(&7), refused.is_empty());
+    }
+    sqlx::raw_sql("DELETE FROM hub_notifications; ALTER TABLE hub_notifications DROP CHECK refuse")
+        .execute(&pool)
+        .await?;
+    for event in &events {
+        shared.notify(event, users.to_vec()).await.unwrap();
+    }
+    assert_eq!(rows().await?, one_by_one);
+
     let mut mixed = events.clone();
     mixed[1].event = "crm.lead.captured".into();
     assert!(shared.notify_each(&mixed, 5).await.is_err());

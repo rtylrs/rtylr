@@ -112,35 +112,34 @@ impl SqlxInbox {
             )
             .collect())
     }
-    async fn insert_events(
-        &self,
-        events: &[&crate::domain::Event],
-        route: &Route,
+    async fn insert_events<'a>(
+        executor: impl sqlx::MySqlExecutor<'_>,
+        rows: impl IntoIterator<Item = (&'a crate::domain::Event, &'a Route)>,
     ) -> sqlx::Result<sqlx::mysql::MySqlQueryResult> {
         use crate::domain::schedule::hold_until;
-        let &Route {
-            user,
-            owner,
-            visible,
-            email,
-            push,
-            breakthrough: through,
-            ref settings,
-        } = route;
         let now = Utc::now();
-        let due = |minutes| {
-            let at = now + chrono::TimeDelta::minutes(minutes);
-            (if through {
-                at
-            } else {
-                hold_until(settings, at)
-            })
-            .naive_utc()
-        };
-        let email_due = (email && settings.email_mode != "digest").then(|| due(5));
-        let push_due = push.then(|| due(1));
         let mut query = sqlx::QueryBuilder::<sqlx::MySql>::new("INSERT INTO hub_notifications(owner_id,business_id,user_id,app,event_type,title,body,type,actor_id,subject_type,subject_id,subject_title,context_label,context_color,dedupe_key,link,needs_action,show_in_app,email_wanted,email_due_at,push_wanted,push_due_at,breakthrough) ");
-        query.push_values(events, |mut row, e| {
+        query.push_values(rows, |mut row, (e, route)| {
+            let &Route {
+                user,
+                owner,
+                visible,
+                email,
+                push,
+                breakthrough: through,
+                ref settings,
+            } = route;
+            let due = |minutes| {
+                let at = now + chrono::TimeDelta::minutes(minutes);
+                (if through {
+                    at
+                } else {
+                    hold_until(settings, at)
+                })
+                .naive_utc()
+            };
+            let email_due = (email && settings.email_mode != "digest").then(|| due(5));
+            let push_due = push.then(|| due(1));
             let kind = match e.event.as_str() {
                 "flow.task.status_changed" | "flow.task.unblocked" => "status_change",
                 "flow.task.mentioned" => "mention",
@@ -179,7 +178,7 @@ impl SqlxInbox {
                 .push_bind(through);
         });
         query.push(" ON DUPLICATE KEY UPDATE id=id");
-        query.build().execute(&self.0).await
+        query.build().execute(executor).await
     }
     async fn own_delivery_settings(&self, r: Recipient) -> sqlx::Result<DeliverySettings> {
         Ok(self
@@ -412,8 +411,16 @@ impl InboxStore for SqlxInbox {
             .collect())
     }
     async fn create_event(&self, e: &crate::domain::Event, route: &Route) -> sqlx::Result<bool> {
-        let inserted = self.insert_events(&[e], route).await?;
+        let inserted = Self::insert_events(&self.0, [(e, route)]).await?;
         Ok(route.visible && inserted.last_insert_id() > 0)
+    }
+    async fn create_for_all(&self, e: &crate::domain::Event, routes: &[Route]) -> sqlx::Result<()> {
+        // Keeps each statement well under MySQL's limit of 65,535 values.
+        let mut tx = self.0.begin().await?;
+        for routes in routes.chunks(500) {
+            Self::insert_events(&mut *tx, routes.iter().map(|route| (e, route))).await?;
+        }
+        tx.commit().await
     }
     async fn muted_subjects(
         &self,
@@ -448,7 +455,9 @@ impl InboxStore for SqlxInbox {
         events: &[&crate::domain::Event],
         route: &Route,
     ) -> sqlx::Result<()> {
-        self.insert_events(events, route).await.map(|_| ())
+        Self::insert_events(&self.0, events.iter().map(|event| (*event, route)))
+            .await
+            .map(|_| ())
     }
     async fn link(
         &self,

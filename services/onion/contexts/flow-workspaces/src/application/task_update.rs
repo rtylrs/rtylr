@@ -44,25 +44,22 @@ impl Workspaces {
                 .unwrap_or_default();
             followers.retain(|user| *user != c.user && *user != t.assignee);
             let readers = self.readers(c, followers.iter().copied(), t.id).await;
-            for user in followers {
-                if readers.contains(&user) {
-                    self.notify_task(
-                        c,
-                        t,
-                        user,
-                        "flow.task.reassigned",
-                        "Task reassigned".into(),
-                        "",
-                    )
-                    .await;
-                }
-            }
+            followers.retain(|user| readers.contains(user));
+            self.notify_task(
+                c,
+                t,
+                followers,
+                "flow.task.reassigned",
+                "Task reassigned".into(),
+                "",
+            )
+            .await;
         }
         if t.assignee != c.user {
             self.notify_task(
                 c,
                 t,
-                t.assignee,
+                vec![t.assignee],
                 "flow.task.assigned",
                 "Assigned to you".into(),
                 "",
@@ -168,19 +165,16 @@ impl Workspaces {
                         .unwrap_or_default();
                     followers.retain(|user| *user != c.user);
                     let readers = self.readers(c, followers.iter().copied(), id).await;
-                    for user in followers {
-                        if readers.contains(&user) {
-                            self.notify_task(
-                                c,
-                                &t,
-                                user,
-                                "flow.task.due_changed",
-                                "Due date changed".into(),
-                                value.as_deref().unwrap_or_default(),
-                            )
-                            .await;
-                        }
-                    }
+                    followers.retain(|user| readers.contains(user));
+                    self.notify_task(
+                        c,
+                        &t,
+                        followers,
+                        "flow.task.due_changed",
+                        "Due date changed".into(),
+                        value.as_deref().unwrap_or_default(),
+                    )
+                    .await;
                 }
             }
             self.assignment(c, &t, previous).await;

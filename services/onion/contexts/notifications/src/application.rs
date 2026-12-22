@@ -34,6 +34,12 @@ pub trait InboxStore: Send + Sync {
     ) -> sqlx::Result<Vec<Route>>;
     async fn create_event(&self, event: &crate::domain::Event, route: &Route)
         -> sqlx::Result<bool>;
+    /// Tells everyone about one event, saving all of the notifications or none.
+    async fn create_for_all(
+        &self,
+        event: &crate::domain::Event,
+        routes: &[Route],
+    ) -> sqlx::Result<()>;
     /// Which of these subjects the user muted.
     async fn muted_subjects(
         &self,
@@ -188,11 +194,12 @@ impl Inbox {
             .map(|p| p.0)
             .collect())
     }
+    /// Returns who has a new notification in their inbox.
     pub async fn notify(
         &self,
         event: &crate::domain::Event,
         recipients: Vec<i64>,
-    ) -> Result<usize, String> {
+    ) -> Result<Vec<i64>, String> {
         if event.business <= 0
             || event.app.is_empty()
             || event.event.is_empty()
@@ -201,7 +208,6 @@ impl Inbox {
             return Err("notifications: business, app, event type and title are required".into());
         }
         let mut seen = std::collections::HashSet::new();
-        let mut created = 0;
         let push = !onion_platform::webpush::public_key().is_empty();
         let recipients: Vec<i64> = recipients
             .into_iter()
@@ -212,22 +218,50 @@ impl Inbox {
             .routes(event, &recipients, push)
             .await
             .map_err(|e| e.to_string())?;
+        // An event with a dedupe key may already have reached some of them, which only
+        // separate inserts can tell. They also keep one refused row from stopping the rest.
+        let together = routes.len() > 1
+            && event.dedupe.is_empty()
+            && match self.store.create_for_all(event, &routes).await {
+                Ok(()) => true,
+                Err(error) => {
+                    eprintln!("notifications: batch failed, sending one by one: {error}");
+                    false
+                }
+            };
+        let mut reached = Vec::new();
+        let mut failed = None;
         for route in routes {
             let user = route.user;
-            if self
-                .store
-                .create_event(event, &route)
-                .await
-                .map_err(|e| e.to_string())?
-            {
-                created += 1;
-                self.invalidate(event.business, user).await;
-                self.backplane
-                    .publish(&format!("user:{user}"), "notification.created", user)
-                    .await;
+            let created = if together {
+                Ok(route.visible)
+            } else {
+                self.store.create_event(event, &route).await
+            };
+            match created {
+                Ok(true) => {}
+                Ok(false) => continue,
+                // The dedupe key makes it safe for the caller to try again.
+                Err(error) if !event.dedupe.is_empty() => return Err(error.to_string()),
+                Err(error) => {
+                    failed.get_or_insert(error);
+                    continue;
+                }
             }
+            reached.push(user);
+            self.invalidate(event.business, user).await;
+            self.backplane
+                .publish(&format!("user:{user}"), "notification.created", user)
+                .await;
         }
-        Ok(created)
+        match failed {
+            Some(error) if reached.is_empty() => Err(error.to_string()),
+            Some(error) => {
+                eprintln!("notifications: some people were not told: {error}");
+                Ok(reached)
+            }
+            None => Ok(reached),
+        }
     }
     async fn invalidate(&self, business: i64, user: i64) {
         self.backplane
