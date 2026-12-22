@@ -150,7 +150,7 @@ function RateGapCard({
   const saved = settings.data?.registerRateGapPercent;
   const value = canManage && draft !== null ? draft : saved ? formatRate(saved, locale) : '';
   const normalized = normalizeRateGap(value, locale);
-  const invalid = draft !== null && !normalized;
+  const invalid = draft !== null && draft.trim() !== '' && normalized === null;
   const canSave =
     canManage &&
     !save.isPending &&
