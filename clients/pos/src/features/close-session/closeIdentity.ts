@@ -1,10 +1,11 @@
 import {
+  hasBusinessMismatch,
   onBusinessMismatch,
   readTokenFromCookie,
   readTokenUserId,
   resolveTenantBusinessId,
 } from '@voxire/api';
-import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
+import { pinSignInRemainingMs, useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { useUserStore } from '../../shared/stores/userStore';
@@ -16,7 +17,7 @@ let revision = 0;
 // the same person must not discard a count in progress.
 export function closeIdentity(): string {
   const { userId, businessId } = useUserStore.getState();
-  const { employee } = useEmployeeSessionStore.getState();
+  const { employee, isActive } = useEmployeeSessionStore.getState();
   const terminal = useTerminalContextStore.getState();
   const identity = JSON.stringify([
     resolveTenantBusinessId(),
@@ -26,6 +27,10 @@ export function closeIdentity(): string {
     terminal.businessId,
     terminal.locationId,
     terminal.terminalId,
+    isActive,
+    hasBusinessMismatch(),
+    Boolean(employee?.operatorToken),
+    employee?.operatorTokenExpiresAt,
     employee?.id,
     employee?.posUserId,
     employee?.locationId,
@@ -84,4 +89,57 @@ export function subscribeCloseIdentity(notify?: () => void): () => void {
     window.removeEventListener('focus', refresh);
     document.removeEventListener('visibilitychange', refresh);
   };
+}
+
+/** The session owner is the device account. The PIN identifies the operator separately. */
+export interface CloseScope {
+  businessId: string;
+  accountId: string;
+  userId: string;
+  posUserId: string;
+  locationId: number;
+  terminalId: number;
+  sessionId: number;
+}
+
+function currentOperator(): Omit<CloseScope, 'sessionId'> | null {
+  const { employee, isActive } = useEmployeeSessionStore.getState();
+  const { userId: accountId, businessId } = useUserStore.getState();
+  const { locationId, terminalId, businessId: terminalBusiness } = useTerminalContextStore.getState();
+  if (
+    !businessId || !accountId || !hasCloseAccount() || hasBusinessMismatch() ||
+    !isActive || !employee?.operatorToken || !/^[1-9]\d*$/.test(employee.id) ||
+    !/^[1-9]\d*$/.test(employee.posUserId) ||
+    (pinSignInRemainingMs(employee, Date.now()) ?? 0) <= 0 ||
+    terminalBusiness !== businessId || !locationId || !terminalId ||
+    locationId !== employee.locationId
+  ) return null;
+  return { businessId, accountId, userId: employee.id, posUserId: employee.posUserId, locationId, terminalId };
+}
+
+export function activeCloseScope(): CloseScope | null {
+  const operator = currentOperator();
+  const sessionId = useRegisterSessionStore.getState().activeSession?.id;
+  if (!operator || !sessionId || !Number.isSafeInteger(sessionId) || sessionId < 1) return null;
+  return { ...operator, sessionId };
+}
+
+export function sameCloseOperator(scope: CloseScope): boolean {
+  const active = currentOperator();
+  return active !== null &&
+    active.businessId === scope.businessId && active.accountId === scope.accountId &&
+    active.userId === scope.userId && active.posUserId === scope.posUserId &&
+    active.locationId === scope.locationId && active.terminalId === scope.terminalId;
+}
+
+export function canRetryClose(scope: CloseScope): boolean {
+  const active = useRegisterSessionStore.getState().activeSession;
+  // A lost response can leave the original session closed on the server at restart.
+  return (!active || active.id === scope.sessionId) && sameCloseOperator(scope);
+}
+
+export function canCloseWithoutOperator(): boolean {
+  const { employee, isActive } = useEmployeeSessionStore.getState();
+  const { terminalId, locationId } = useTerminalContextStore.getState();
+  return !employee && !isActive && !locationId && !terminalId && hasCloseAccount() && !hasBusinessMismatch();
 }
