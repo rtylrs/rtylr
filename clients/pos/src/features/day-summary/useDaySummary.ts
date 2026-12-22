@@ -1,3 +1,4 @@
+import { readableCurrency } from '../open-session/drawerAccess';
 import { createOneKitClient } from '@voxire/api';
 import { DaySummaryServiceClient } from '@voxire/voxie/pos/day_summary/v1/client';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -21,7 +22,11 @@ const daySummaryClient = createOneKitClient(DaySummaryServiceClient, 'pos');
 export function useDaySummary(date?: string, includeDrawer = true) {
   const origin = useCloseIdentity();
   const latest = useRef(0);
-  const [result, setResult] = useState<{ origin: string; summary: VisibleDaySummary | null; error: string | null }>();
+  const [result, setResult] = useState<{
+    origin: string;
+    summary: VisibleDaySummary | null;
+    error: string | null;
+  }>();
   const base = useTillCurrencyStore((s) => s.base?.code);
   const currency = useSettingsStore((s) => s.currency);
   const movements = useCashDrawerStore((s) => s.movements);
@@ -37,11 +42,19 @@ export function useDaySummary(date?: string, includeDrawer = true) {
     if (!current()) return;
     const drawer = useCashDrawerStore.getState();
     const offline = cash.status === 'rejected' && lostDrawerConnection(cash.reason);
-    const local = offline && drawer.cashReadable && drawer.opened && drawer.sessionId &&
-      drawer.sessionId === trustedSessionId() && drawer.scope?.sessionId === drawer.sessionId &&
-      sameCloseOperator(drawer.scope) && drawer.openingFloat != null
-      ? { date: requestDate, movements, openingFloat: drawer.openingFloat, currency: useTillCurrencyStore.getState().drawerCurrency }
-      : null;
+    const verifiedCurrency = drawer.scope && readableCurrency(drawer.scope);
+    const local =
+      offline &&
+      verifiedCurrency &&
+      drawer.cashReadable &&
+      drawer.opened &&
+      drawer.sessionId &&
+      drawer.sessionId === trustedSessionId() &&
+      drawer.scope?.sessionId === drawer.sessionId &&
+      sameCloseOperator(drawer.scope) &&
+      drawer.openingFloat != null
+        ? { date: requestDate, movements, openingFloat: drawer.openingFloat, currency: verifiedCurrency }
+        : null;
     if (business.status === 'rejected') {
       const error = business.reason;
       setResult({
@@ -63,9 +76,16 @@ export function useDaySummary(date?: string, includeDrawer = true) {
 
   useEffect(() => {
     void load();
-    return () => { latest.current++; };
+    return () => {
+      latest.current++;
+    };
   }, [load]);
 
   const visible = result?.origin === origin ? result : null;
-  return { summary: visible?.summary ?? null, loading: !visible, error: visible?.error ?? null, reload: load };
+  return {
+    summary: visible?.summary ?? null,
+    loading: !visible,
+    error: visible?.error ?? null,
+    reload: load,
+  };
 }
