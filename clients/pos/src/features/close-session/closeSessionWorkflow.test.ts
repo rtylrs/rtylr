@@ -1,8 +1,11 @@
 import { useEmployeeSessionStore } from "../../shared/stores/employeeSessionStore";
 import { useTerminalContextStore } from "../../shared/stores/terminalContextStore";
 import { useSessionCloseQueueStore } from "../../shared/stores/sessionCloseQueueStore";
+import { useOfflineQueueStore } from "../../shared/stores/offlineQueueStore";
+import { SEND_LIMIT_MS } from "../offline-queue/sendLimit";
+import { syncPendingSessionCloses } from "./sessionCloseQueueSync";
 import { signInForClose } from "./closeTestIdentity";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
 import { useRegisterSessionStore } from "../../shared/stores/registerSessionStore";
 import { useUserStore } from "../../shared/stores/userStore";
@@ -37,9 +40,183 @@ const mockResolveSessionId = async (): Promise<number> => 42;
 
 describe("closeSessionWithFallback", () => {
   beforeEach(() => signInForClose(42));
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    useOfflineQueueStore.setState({ queue: [] });
+  });
   const payload = { expected: 100, closingFloat: 95, variance: -5 };
   const store = useSessionCloseQueueStore;
   beforeEach(() => store.setState({ queue: [], receipts: [] }));
+
+  async function timedOutClose() {
+    vi.useFakeTimers();
+    let accept!: () => void;
+    let refuse!: () => void;
+    const delayed = new Promise<{ replayed: true }>((resolve, reject) => {
+      accept = () => resolve({ replayed: true });
+      refuse = () => reject(Object.assign(new Error("refused"), { statusCode: 403 }));
+    });
+    const closeSession = vi.fn(() => delayed);
+    const result = closeSessionWithFallback({ payload, closeSession, resolveSessionId: mockResolveSessionId });
+    await vi.advanceTimersByTimeAsync(SEND_LIMIT_MS + 1_000);
+    expect(await result).toEqual({ status: "queued" });
+    expect(closeSession).toHaveBeenCalledOnce();
+    return { accept, refuse, entry: store.getState().queue[0] };
+  }
+
+  it("retains an exact failed close when a definitive rejection arrives after timeout", async () => {
+    const { refuse, entry } = await timedOutClose();
+    refuse();
+    await vi.advanceTimersByTimeAsync(0);
+    await store.persist.rehydrate();
+    expect(store.getState().queue).toMatchObject([{ ...entry, status: "failed" }]);
+    const resend = vi.fn();
+    await syncPendingSessionCloses(resend);
+    expect(resend).not.toHaveBeenCalled();
+  });
+
+  it("keeps a verified late success after Day Summary clears the session", async () => {
+    const { accept, entry } = await timedOutClose();
+    useRegisterSessionStore.getState().setStatus("none");
+    accept();
+    await vi.advanceTimersByTimeAsync(0);
+    await store.persist.rehydrate();
+    expect(store.getState().queue).toEqual([]);
+    expect(store.getState().receipts).toMatchObject([{ id: entry.id, kind: "replay" }]);
+    expect(useRegisterSessionStore.getState().status).toBe("none");
+  });
+
+  it("keeps the receipt when the first attempt is refused after a successful retry", async () => {
+    const { refuse, entry } = await timedOutClose();
+    if (!entry.scope) throw new Error("Missing original scope");
+    store.getState().retry(entry.id);
+    expect(store.getState().recordReceipt({
+      id: entry.id, scope: entry.scope, kind: "replay", countedAt: entry.queuedAt,
+    }, entry)).toBe(true);
+    refuse();
+    await vi.advanceTimersByTimeAsync(0);
+    await store.persist.rehydrate();
+    expect(store.getState().queue).toEqual([]);
+    expect(store.getState().receipts).toMatchObject([{ id: entry.id, kind: "replay" }]);
+  });
+
+  it("does not mutate a replacement after a stale refusal", async () => {
+    const { refuse, entry } = await timedOutClose();
+    const replacement = { ...entry, payload: { ...entry.payload, closingFloat: 77 } };
+    store.setState({ queue: [replacement] });
+    refuse();
+    await vi.advanceTimersByTimeAsync(0);
+    await store.persist.rehydrate();
+    expect(store.getState().queue).toEqual([replacement]);
+  });
+
+  it.each([true, false])("leaves both tenants untouched when a reply arrives in a different business (success %s)", async (success) => {
+    const { accept, refuse, entry } = await timedOutClose();
+    const key = (business: number) => `pos-scoped-session-closes:${business}:closes:${entry.id}`;
+    const original = localStorage.getItem(key(101));
+    expect(original).toBe(JSON.stringify(entry));
+    signInForClose(42, "8", 1, 202);
+    const other = JSON.stringify({ ...entry, businessId: "202" });
+    localStorage.setItem(key(202), other);
+    if (success) accept();
+    else refuse();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(localStorage.getItem(key(101))).toEqual(original);
+    expect(localStorage.getItem(key(202))).toEqual(other);
+    signInForClose(42);
+  });
+
+  it("keeps the original refused count for review if the PIN changed during POST", async () => {
+    await expect(closeSessionWithFallback({
+      payload, resolveSessionId: mockResolveSessionId,
+      closeSession: async () => {
+        signInForClose(42, "10");
+        throw Object.assign(new Error("refused"), { statusCode: 422 });
+      },
+    })).rejects.toThrow(NoOpenRegisterSessionError);
+    await store.persist.rehydrate();
+    expect(store.getState().queue).toMatchObject([{ scope: { userId: "8" }, payload, status: "failed" }]);
+  });
+
+  it("stops a close when sales arrive during verification", async () => {
+    const closeSession = vi.fn();
+    await expect(closeSessionWithFallback({
+      payload, closeSession,
+      resolveSessionId: async () => {
+        useOfflineQueueStore.getState().enqueue({ sessionId: "42", items: [] });
+        return 42;
+      },
+    })).rejects.toThrow();
+    expect(closeSession).not.toHaveBeenCalled();
+    expect(store.getState().queue).toEqual([]);
+  });
+
+  it("stops if a competing close appears during verification", async () => {
+    const closeSession = vi.fn();
+    await expect(closeSessionWithFallback({
+      payload, closeSession,
+      resolveSessionId: async () => {
+        store.getState().enqueue({ ...payload, sessionId: 42, closingFloat: 30 });
+        return 42;
+      },
+    })).rejects.toThrow();
+    expect(closeSession).not.toHaveBeenCalled();
+    expect(store.getState().queue).toMatchObject([{ payload: { closingFloat: 30 } }]);
+  });
+
+  it("does not POST if storage refuses a reservation", async () => {
+    const write = localStorage.setItem.bind(localStorage);
+    const refused = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+      if (key.startsWith('pos-scoped-session-closes:')) throw new DOMException('Storage full', 'QuotaExceededError');
+      write(key, value);
+    });
+    const closeSession = vi.fn();
+    await expect(closeSessionWithFallback({ payload, closeSession, resolveSessionId: mockResolveSessionId })).rejects.toThrow();
+    refused.mockRestore();
+    expect(closeSession).not.toHaveBeenCalled();
+    expect(store.getState().queue).toEqual([]);
+  });
+
+  it("retains the exact request if the receipt cannot be stored", async () => {
+    const write = localStorage.setItem.bind(localStorage);
+    const refused = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+      if (value.includes('"kind":"replay"')) throw new DOMException('Storage full', 'QuotaExceededError');
+      write(key, value);
+    });
+    const closeSession = vi.fn(async () => ({ replayed: true }));
+    expect(await closeSessionWithFallback({ payload, closeSession, resolveSessionId: mockResolveSessionId }))
+      .toEqual({ status: 'queued' });
+    refused.mockRestore();
+    await store.persist.rehydrate();
+    expect(store.getState().queue).toMatchObject([{ payload: { ...payload, sessionId: 42 }, status: 'pending' }]);
+    expect(store.getState().receipts).toEqual([]);
+  });
+
+  it("refuses to turn a reset modern till into a locationless close", async () => {
+    useEmployeeSessionStore.getState().endSession();
+    useTerminalContextStore.getState().clearTerminalContext();
+    mockListSessions.mockResolvedValue({ sessions: [{ id: '42', locationId: '4', staffId: '1', status: 'open' }] });
+    const closeSession = vi.fn();
+    await expect(closeSessionWithFallback({ payload, closeSession })).rejects.toThrow(NoOpenRegisterSessionError);
+    expect(closeSession).not.toHaveBeenCalled();
+  });
+
+  it("persists before POST and retains a blind replay on reload", async () => {
+    let reserved = false;
+    const result = await closeSessionWithFallback({
+      payload, resolveSessionId: mockResolveSessionId,
+      closeSession: async () => {
+        await store.persist.rehydrate();
+        reserved = store.getState().queue[0]?.status === "syncing";
+        return { replayed: true };
+      },
+    });
+    expect(reserved).toBe(true);
+    expect(result.status).toBe("online");
+    expect(store.getState().queue).toEqual([]);
+    expect(store.getState().receipts).toMatchObject([{ kind: "replay", scope: { userId: "8" } }]);
+  });
 
   it.each([true, false])("binds a verified locationless account (success %s)", async (success) => {
     useEmployeeSessionStore.getState().endSession();
