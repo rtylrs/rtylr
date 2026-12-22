@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -11,12 +12,14 @@ use sqlx::MySqlPool;
 
 struct Source {
     up: bool,
+    calls: Arc<AtomicUsize>,
 }
 
 #[async_trait]
 impl RateSource for Source {
     async fn latest(&self, base: &str) -> Result<HashMap<String, String>, CurrencyError> {
         assert_eq!(base, "USD");
+        self.calls.fetch_add(1, Ordering::Relaxed);
         if !self.up {
             return Err(CurrencyError::Other("source down".to_string()));
         }
@@ -33,10 +36,10 @@ impl TenantResolver for Tenant {
     }
 }
 
-fn refresher(pool: &MySqlPool, up: bool) -> Refresher {
+fn refresher(pool: &MySqlPool, up: bool, calls: Arc<AtomicUsize>) -> Refresher {
     Refresher::new(
         Arc::new(SqlxRefreshStore::new(pool.clone())),
-        Arc::new(Source { up }),
+        Arc::new(Source { up, calls }),
     )
 }
 
@@ -72,17 +75,21 @@ async fn add_lbp(up: bool) -> [(String, &'static str); 2] {
         "INSERT INTO businesses (id, name, owner_id, currency) VALUES (1, 'Cafe', 1, 'USD')",
     )
     .await;
+    let calls = Arc::new(AtomicUsize::new(0));
     let service = CurrencyService::new(
         Arc::new(SqlxCurrencyRepository::new(pool.clone())),
         Arc::new(Tenant),
-        refresher(&pool, up),
+        refresher(&pool, up, calls.clone()),
     );
 
     let added = service.add(1, 1, "LBP").await.unwrap();
     assert_eq!(added.code, "LBP");
     let shown = shown_rate(&service).await;
-    refresher(&pool, true).run().await.unwrap();
+    refresher(&pool, true, Arc::default()).run().await.unwrap();
     let after_refresh = shown_rate(&service).await;
+    // The currency has its rate now, so adding it again asks for nothing.
+    service.add(1, 1, "LBP").await.unwrap();
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
 
     execute(&admin, &format!("DROP DATABASE {schema}")).await;
     [shown, after_refresh]
