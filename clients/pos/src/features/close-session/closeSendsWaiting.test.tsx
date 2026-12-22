@@ -160,7 +160,8 @@ describe('closing with entries that were not sent', () => {
     pressClose();
     expect(screen.getByRole('spinbutton')).toHaveProperty('disabled', true);
     await waitFor(() => expect(server.closes).toMatchObject([{ closingFloat: 200 }]));
-    await waitFor(() => expect(screen.getByRole('spinbutton')).toHaveProperty('disabled', false));
+    await waitFor(() => expect(useRegisterSessionStore.getState().status).toBe('none'));
+    expect(screen.queryByDisplayValue('200')).toBeNull();
   });
 
   it('asks before it closes without a sale that got no answer', async () => {

@@ -80,6 +80,7 @@ describe('CloseSessionScreen expected cash', () => {
 
   it("shows the session's expected cash from the server", async () => {
     fetchSessionCash.mockResolvedValue({
+      currency: 'USD',
       openingFloat: 100,
       cashSales: 20,
       cashRefunds: 2.5,
