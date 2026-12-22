@@ -512,7 +512,11 @@ impl Worker {
         mut stop: tokio::sync::watch::Receiver<bool>,
     ) -> Result<(), String> {
         if matches!(job, Job::CurrencyRefresh) {
-            self.catch_up_exchange_rates().await;
+            tokio::select! {
+                biased;
+                _=stop.changed()=>return Ok(()),
+                _=self.catch_up_exchange_rates()=>{}
+            }
         }
         loop {
             let now = Local::now();
