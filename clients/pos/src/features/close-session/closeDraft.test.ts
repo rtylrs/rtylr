@@ -362,3 +362,126 @@ it.each(['movement', 'cash retry', 'sale retry', 'different session'])(
     }
   }
 );
+
+it.each(['sale', 'cash'])(
+  'retains a queued %s when neither updating nor removing the reviewed revision works', async kind => {
+    const scope = open();
+    const draft = await saveCloseDraft(scope, lines, null);
+    const review = await reviewCloseDraft(scope, draft);
+    const send = vi.fn(async () => undefined);
+    const sale = kind === 'sale';
+    const queue = () => sale ? useOfflineQueueStore.getState().latest() : useCashMovementQueueStore.getState().latest();
+    const drain = () => submitInCloseTurn(() => sale ? syncPendingOfflineOrders(send) : syncPendingCashMovements(send));
+    if (sale) {
+      useOfflineQueueStore.getState().enqueue({ sessionId: '42', items: [] });
+    } else {
+      useCashMovementQueueStore.getState().enqueue({
+        action: 'paid_out',
+        payload: { branch_id: 4, session_id: 42, employee_id: 9, amount: 5, client_entry_id: 'reviewed-drawer' },
+      });
+    }
+    const original = structuredClone(queue());
+    const key = 'pos-drawer-movement:101:42';
+    const revision = localStorage.getItem(key);
+    expect(revision).toBeTruthy();
+    const write = localStorage.setItem.bind(localStorage);
+    const remove = localStorage.removeItem.bind(localStorage);
+    const put = vi.spyOn(localStorage, 'setItem').mockImplementation((name, text) => {
+      if (name === key) throw new Error('Storage full');
+      write(name, text);
+    });
+    const del = vi.spyOn(localStorage, 'removeItem').mockImplementation(name => {
+      if (name === key) throw new Error('Removal blocked');
+      remove(name);
+    });
+    try {
+      expect(await drain()).toMatchObject({ attempted: 0, synced: 0, failed: 0 });
+      expect(send).not.toHaveBeenCalled();
+      expect(localStorage.getItem(key)).toBe(revision);
+      expect(queue()).toEqual(original);
+      await expect(review.confirm(() => true)).rejects.toThrow();
+      expect(post).not.toHaveBeenCalled();
+      expect(readCloseDraft(scope)).toEqual(draft);
+    } finally {
+      put.mockRestore();
+      del.mockRestore();
+    }
+    expect(await drain()).toMatchObject({ attempted: 1, synced: 1 });
+    expect(send).toHaveBeenCalledOnce();
+    expect(queue()).toHaveLength(0);
+    expect(localStorage.getItem(key)).not.toBe(revision);
+  }
+);
+
+it('still sends sessionless sales while the reviewed drawer cannot record activity', async () => {
+  const scope = open();
+  const draft = await saveCloseDraft(scope, lines, null);
+  const review = await reviewCloseDraft(scope, draft);
+  const send = vi.fn(async () => undefined);
+  useOfflineQueueStore.getState().enqueue({ sessionId: '0', items: [] }, { sessionId: 0 });
+  const write = localStorage.setItem.bind(localStorage);
+  const put = vi.spyOn(localStorage, 'setItem').mockImplementation((name, text) => {
+    if (name.startsWith('pos-drawer-movement:')) throw new Error('Storage full');
+    write(name, text);
+  });
+  try {
+    await submitInCloseTurn(() => syncPendingOfflineOrders(send));
+    expect(send).toHaveBeenCalledOnce();
+    await review.confirm(() => true);
+    expect(post).toHaveBeenCalledOnce();
+  } finally {
+    put.mockRestore();
+  }
+});
+
+it.each(['sale', 'cash'])('does not claim a %s after a business change during the server probe', async kind => {
+  open();
+  const send = vi.fn(async () => undefined);
+  const orders = useOfflineQueueStore.getState();
+  const movements = useCashMovementQueueStore.getState();
+  if (kind === 'sale') orders.enqueue({ sessionId: '42', items: [] });
+  else movements.enqueue({
+    action: 'paid_out',
+    payload: { branch_id: 4, session_id: 42, employee_id: 9, amount: 5, client_entry_id: 'probe-change' },
+  });
+  vi.stubGlobal('fetch', async () => {
+    open(42, '8', 1, 202);
+    return Response.json({ sessions: [] });
+  });
+  await submitInCloseTurn(() => kind === 'sale' ? syncPendingOfflineOrders(send) : syncPendingCashMovements(send));
+  expect(send).not.toHaveBeenCalled();
+  open();
+  expect(kind === 'sale' ? orders.latest() : movements.latest()).toMatchObject([{ status: 'pending', retries: 0 }]);
+});
+
+it.each(['revision', 'PIN', 'session'])('retains the server order without charging after a %s change during creation', async change => {
+  open();
+  const orders = useOfflineQueueStore.getState();
+  const order = orders.enqueue({ sessionId: '42', items: [{ menuItemId: '7', name: 'Coffee', quantity: 1, unitPrice: 10 }] }, {
+    tender: { paymentMethod: 'cash', localOrderId: 'original', amountPaid: 10 },
+  });
+  const create = vi.fn();
+  const charge = vi.fn();
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith('/sessions')) return Response.json({ sessions: [] });
+    if (url.endsWith('/orders')) {
+      create();
+      if (change === 'revision') localStorage.setItem('pos-drawer-movement:101:42', 'another-tab');
+      else if (change === 'PIN') open(42, '9');
+      else open(43);
+      return Response.json({ order_id: '7' });
+    }
+    charge();
+    return Response.json({});
+  });
+  await submitInCloseTurn(() => syncPendingOfflineOrders());
+  expect(create).toHaveBeenCalledOnce();
+  expect(charge).not.toHaveBeenCalled();
+  expect(orders.latest()).toMatchObject([{ id: order.id, serverOrderId: '7' }]);
+  open();
+  await submitInCloseTurn(() => syncPendingOfflineOrders(undefined, { includeFailed: true }));
+  expect(create).toHaveBeenCalledOnce();
+  expect(charge).toHaveBeenCalledOnce();
+  expect(orders.latest()).toEqual([]);
+});
