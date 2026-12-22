@@ -1,13 +1,19 @@
-import { createOneKitClient } from "@voxire/api";
+import { createOneKitClient, resolveTenantBusinessId } from "@voxire/api";
 import { SessionServiceClient } from "@voxire/voxie/pos/session/v1/client";
-import type { CloseSessionRequest } from "@voxire/voxie/pos/session/v1/types";
+import type { CloseSessionRequest, CloseSessionResponse } from "@voxire/voxie/pos/session/v1/types";
 import { isRetryableTransportError } from "../../shared/utils/errorClassify";
 import { typedDecimals } from "../../shared/utils/decimals";
 import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
 import { useRegisterSessionStore } from "../../shared/stores/registerSessionStore";
 import { useUserStore } from "../../shared/stores/userStore";
 import { activeCloseScope, canCloseWithoutOperator, canRetryClose, closeIdentity, subscribeCloseIdentity } from "./closeIdentity";
-import { bindCloseRequest } from "./closeCounts";
+import { receiptKind } from "./closeCounts";
+import { sameQueuedClose, useSessionCloseQueueStore } from "../../shared/stores/sessionCloseQueueStore";
+import { pendingMoneyAtClose, submitInCloseTurn } from "../offline-queue/sendQueues";
+import { hasTurn } from "../offline-queue/tabTurn";
+import { withinLimit } from "../offline-queue/sendLimit";
+import { TranslatableError } from "../../shared/utils/translatableError";
+import type { CloseScope } from "./closeIdentity";
 
 const sessionClient = createOneKitClient(SessionServiceClient, "pos");
 
@@ -45,8 +51,7 @@ interface BuildCloseSessionPayloadParams {
 
 interface CloseSessionWithFallbackParams {
   payload: SessionClosePayload;
-  closeSession: (payload: CloseSessionRequest) => Promise<void>;
-  enqueue: (payload: SessionClosePayload) => unknown;
+  closeSession: (payload: CloseSessionRequest, businessId: string) => Promise<CloseSessionResponse>;
   resolveSessionId?: (origin: string, locationId: number | null) => Promise<number>;
 }
 
@@ -176,32 +181,73 @@ export function closeSessionRequest(sessionId: number, payload: SessionClosePayl
 export async function closeSessionWithFallback({
   payload,
   closeSession,
-  enqueue,
   resolveSessionId = resolveOpenSessionId,
 }: CloseSessionWithFallbackParams): Promise<CloseSessionResult> {
-  const scope = activeCloseScope();
-  const originalSession = useRegisterSessionStore.getState().activeSession?.id;
-  if (!originalSession || (!scope && !canCloseWithoutOperator())) throw new NoOpenRegisterSessionError();
+  const operator = activeCloseScope();
+  const sessionId = useRegisterSessionStore.getState().activeSession?.id;
+  const businessId = resolveTenantBusinessId();
+  const accountId = useUserStore.getState().userId;
+  if (!sessionId || !businessId || !accountId || (!operator && !canCloseWithoutOperator())) {
+    throw new NoOpenRegisterSessionError();
+  }
+  const store = useSessionCloseQueueStore.getState();
+  if (store.latest().some((item) => (item.sessionId ?? item.payload.sessionId) === sessionId)) {
+    throw new TranslatableError('A close is already outstanding', 'closeSession.closeError');
+  }
   const origin = closeIdentity();
-  const isCurrent = () => origin === closeIdentity() && (scope ? canRetryClose(scope) : canCloseWithoutOperator());
+  const money = pendingMoneyAtClose(sessionId);
   const stop = subscribeCloseIdentity();
   try {
-    const sessionId = await resolveSessionId(origin, scope?.locationId ?? null);
-    if (sessionId !== originalSession || !isCurrent()) {
-      throw new NoOpenRegisterSessionError();
-    }
-    const request = closeSessionRequest(sessionId, payload);
-    if (scope) bindCloseRequest(request, scope, origin);
-    try {
-      await closeSession(request);
-    } catch (error) {
-      if (!scope || !isRetryableTransportError(error)) throw error;
-      if (!isCurrent()) throw new NoOpenRegisterSessionError();
-      enqueue({ ...payload, sessionId });
+    return await submitInCloseTurn(async (): Promise<CloseSessionResult> => {
+      if (!hasTurn() || origin !== closeIdentity()) throw new NoOpenRegisterSessionError();
+      const verified = await withinLimit(resolveSessionId(origin, operator?.locationId ?? null));
+      // Only the matching server session with no location permits a device-only close.
+      const scope: CloseScope = operator ?? {
+        kind: 'device', accountId, sessionId, businessId,
+        userId: null, posUserId: null, locationId: null, terminalId: null,
+      };
+      const current = () => origin === closeIdentity() && canRetryClose(scope);
+      if (verified !== sessionId || !current()) throw new NoOpenRegisterSessionError();
+      if (!hasTurn() || pendingMoneyAtClose(sessionId) !== money) {
+        throw new TranslatableError('Pending entries changed', 'closeSession.figuresChanged');
+      }
+      const entry = store.reserve(payload, scope);
+      if (!entry) throw new TranslatableError('Could not reserve the close', 'closeSession.closeError');
+      const request = closeSessionRequest(sessionId, entry.payload);
+      const sameAttempt = () => resolveTenantBusinessId() === businessId &&
+        store.latest().some((row) => sameQueuedClose(row, entry) && row.retries === entry.retries);
+      const submit = async () => {
+        const response = await closeSession(request, businessId).catch((error: unknown) => {
+          // A refusal may arrive after the cashier has left. Preserve that count
+          // for review, without scheduling an automatic resend.
+          if (!isRetryableTransportError(error) && sameAttempt()) {
+            store.markFailed(entry.id, 'Close refused');
+          }
+          throw error;
+        });
+        // Day Summary can clear the session before the reply. The durable
+        // receipt uses the original operator and entry, independently of the UI.
+        return store.recordReceipt({
+          id: entry.id, scope, countedAt: entry.queuedAt, kind: receiptKind(request, response),
+        }, entry);
+      };
+      let accepted = false;
+      try {
+        accepted = await withinLimit(submit());
+      } catch (error) {
+        if (!current()) throw new NoOpenRegisterSessionError();
+        if (!isRetryableTransportError(error)) {
+          // Only the original waiting caller can return to the editable count.
+          if (sameAttempt()) store.markSynced(entry.id);
+          throw error;
+        }
+      }
+      if (!current()) throw new NoOpenRegisterSessionError();
+      if (accepted) return { status: "online" };
+      if (!sameAttempt()) throw new NoOpenRegisterSessionError();
+      store.requeueStalled(entry.id);
       return { status: "queued" };
-    }
-    if (!isCurrent()) throw new NoOpenRegisterSessionError();
-    return { status: "online" };
+    });
   } finally {
     stop();
   }

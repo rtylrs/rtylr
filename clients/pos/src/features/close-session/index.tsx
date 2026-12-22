@@ -1,4 +1,4 @@
-import { createOneKitClient } from '@voxire/api';
+import { BUSINESS_ID_HEADER, createOneKitClient } from '@voxire/api';
 import { SessionServiceClient } from '@voxire/voxie/pos/session/v1/client';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,13 +10,14 @@ import { formatCurrency } from '../../shared/utils/format';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { useDaySummary } from '../day-summary/useDaySummary';
-import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
+import { errorText } from '../../shared/utils/translatableError';
 import {
   buildCloseSessionPayload,
   closeSessionWithFallback,
   InvalidCountedCashError,
   NoOpenRegisterSessionError,
 } from './closeSessionWorkflow';
+import { closeIdentity } from './closeIdentity';
 import type { SessionCashFigures } from './sessionCash';
 import {
   figuresKey,
@@ -25,10 +26,8 @@ import {
   unsentInOpenSession,
   type CloseFigures,
 } from './prepareClose';
-import { noteOtherCount } from './closeCounts';
 import FailedCashEntries from '../offline-queue/FailedCashEntries';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
-import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { isoMinorUnits, useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { localDate } from '../day-summary/cashDrawerSummary';
@@ -89,7 +88,6 @@ const CloseSessionScreen: React.FC = () => {
   }));
   const closeDrawer = useCashDrawerStore((s) => s.closeDrawer);
   const activeSession = useRegisterSessionStore((s) => s.activeSession);
-  const enqueueSessionClose = useSessionCloseQueueStore((s) => s.enqueue);
   const openedAt = activeSession?.openedAt ? new Date(activeSession.openedAt) : null;
   const openedDate =
     openedAt && !Number.isNaN(openedAt.getTime()) ? localDate(openedAt) : undefined;
@@ -120,6 +118,7 @@ const CloseSessionScreen: React.FC = () => {
 
   const close = async () => {
     if (closingRef.current) return;
+    const origin = closeIdentity();
     closingRef.current = true;
     setBusy(true);
     try {
@@ -129,17 +128,10 @@ const CloseSessionScreen: React.FC = () => {
           actualInput: actualCash || '0',
           counts: countInputs,
         }),
-        closeSession: async (payload) => {
-          const response = await sessionClient.closeSession(payload);
-          const { employee } = useEmployeeSessionStore.getState();
-          noteOtherCount(payload, response?.counts, {
-            userId: employee?.id,
-            cashierName: employee?.name,
-            countedAt: new Date().toISOString(),
-          });
-        },
-        enqueue: enqueueSessionClose,
+        closeSession: (request, businessId) =>
+          sessionClient.closeSession(request, { headers: { [BUSINESS_ID_HEADER]: businessId } }),
       });
+      if (!mountedRef.current || closeIdentity() !== origin) return;
       closeDrawer();
       setConfirmZero(false);
       if (result.status === 'queued') {
@@ -151,13 +143,14 @@ const CloseSessionScreen: React.FC = () => {
       }
       navigate('/day-summary');
     } catch (error) {
+      if (!mountedRef.current || closeIdentity() !== origin) return;
       // Our own errors are translated; a server's message is shown as sent.
       if (error instanceof InvalidCountedCashError) {
         toast.error(t('closeSession.invalidAmount'));
       } else if (error instanceof NoOpenRegisterSessionError) {
         toast.error(t('closeSession.noOpenSession'));
       } else {
-        toast.error(error instanceof Error ? error.message : t('closeSession.closeError'));
+        toast.error(errorText(error, t, 'closeSession.closeError'));
       }
     } finally {
       // Released on failure too, so the cashier can retry from a still-open

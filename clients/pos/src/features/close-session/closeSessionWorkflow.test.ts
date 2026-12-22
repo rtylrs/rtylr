@@ -1,7 +1,6 @@
 import { useEmployeeSessionStore } from "../../shared/stores/employeeSessionStore";
 import { useTerminalContextStore } from "../../shared/stores/terminalContextStore";
 import { useSessionCloseQueueStore } from "../../shared/stores/sessionCloseQueueStore";
-import { noteOtherCount } from "./closeCounts";
 import { signInForClose } from "./closeTestIdentity";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
@@ -39,29 +38,30 @@ const mockResolveSessionId = async (): Promise<number> => 42;
 describe("closeSessionWithFallback", () => {
   beforeEach(() => signInForClose(42));
   const payload = { expected: 100, closingFloat: 95, variance: -5 };
+  const store = useSessionCloseQueueStore;
+  beforeEach(() => store.setState({ queue: [], receipts: [] }));
 
-  it.each([true, false])("keeps a locationless account online only (success %s)", async (success) => {
+  it.each([true, false])("binds a verified locationless account (success %s)", async (success) => {
     useEmployeeSessionStore.getState().endSession();
     useTerminalContextStore.getState().clearTerminalContext();
     mockListSessions.mockResolvedValue({ sessions: [{ id: "42", staffId: "1", status: "open" }] });
-    const enqueue = vi.fn();
     const result = closeSessionWithFallback({
-      payload, enqueue,
-      closeSession: async (sent) => {
+      payload,
+      closeSession: async () => {
         if (!success) throw new Error("offline");
-        noteOtherCount(sent, [{ currency: "USD", counted: 5 }]);
+        return { replayed: true };
       },
     });
     if (success) await expect(result).resolves.toEqual({ status: "online" });
-    else await expect(result).rejects.toThrow("offline");
-    expect(enqueue).not.toHaveBeenCalled();
-    expect(useSessionCloseQueueStore.getState().receipts).toEqual([]);
+    else await expect(result).resolves.toEqual({ status: 'queued' });
+    const state = store.getState();
+    expect(success ? state.receipts : state.queue).toMatchObject([{ scope: { kind: 'device', accountId: '1' } }]);
   });
 
   it("preserves an active drawer omitted from the recent sessions page", async () => {
     mockListSessions.mockResolvedValue({ sessions: [] });
     const closeSession = vi.fn();
-    await expect(closeSessionWithFallback({ payload, closeSession, enqueue: vi.fn() })).rejects.toThrow(NoOpenRegisterSessionError);
+    await expect(closeSessionWithFallback({ payload, closeSession })).rejects.toThrow(NoOpenRegisterSessionError);
     expect(closeSession).not.toHaveBeenCalled();
     expect(useRegisterSessionStore.getState().activeSession?.id).toBe(42);
   });
@@ -69,28 +69,26 @@ describe("closeSessionWithFallback", () => {
   it("blocks a different server location before posting", async () => {
     mockListSessions.mockResolvedValue({ sessions: [{ id: "42", staffId: "1", locationId: "5", status: "open" }] });
     const closeSession = vi.fn();
-    await expect(closeSessionWithFallback({ payload, closeSession, enqueue: vi.fn() })).rejects.toThrow(NoOpenRegisterSessionError);
+    await expect(closeSessionWithFallback({ payload, closeSession })).rejects.toThrow(NoOpenRegisterSessionError);
     expect(closeSession).not.toHaveBeenCalled();
   });
 
   it.each([true, false])("never assigns an in-flight close to a replacement PIN (success %s)", async (success) => {
-    const enqueue = vi.fn();
     const result = closeSessionWithFallback({
-      payload, enqueue, resolveSessionId: mockResolveSessionId,
-      closeSession: async (sent) => {
+      payload, resolveSessionId: mockResolveSessionId,
+      closeSession: async () => {
         signInForClose(42, "10");
         if (!success) throw new Error("offline");
-        noteOtherCount(sent, [{ currency: "USD", counted: 5 }], { userId: "10" });
+        return { replayed: true };
       },
     });
     await expect(result).rejects.toThrow(NoOpenRegisterSessionError);
-    expect(enqueue).not.toHaveBeenCalled();
+    expect(store.getState().queue).toMatchObject([{ scope: { userId: "8" } }]);
     expect(useSessionCloseQueueStore.getState().receipts).toEqual([]);
   });
 
   it("closes online without queueing when the API succeeds", async () => {
-    const closeSession = vi.fn(async () => undefined);
-    const enqueue = vi.fn();
+    const closeSession = vi.fn(async () => ({}));
 
     const payload = buildCloseSessionPayload({
       expected: 100,
@@ -99,13 +97,11 @@ describe("closeSessionWithFallback", () => {
     const result = await closeSessionWithFallback({
       payload,
       closeSession,
-      enqueue,
       resolveSessionId: mockResolveSessionId,
     });
 
     expect(result).toEqual({ status: "online" });
-    expect(closeSession).toHaveBeenCalledWith({ id: "42", closingFloat: 95 });
-    expect(enqueue).not.toHaveBeenCalled();
+    expect(closeSession).toHaveBeenCalledWith({ id: "42", closingFloat: 95 }, "101");
   });
 
   it("durably queues the close payload with its session id when the API fails", async () => {
@@ -116,42 +112,35 @@ describe("closeSessionWithFallback", () => {
     const closeSession = vi.fn(async () => {
       throw new Error("offline");
     });
-    const enqueue = vi.fn();
 
     const result = await closeSessionWithFallback({
       payload,
       closeSession,
-      enqueue,
       resolveSessionId: mockResolveSessionId,
     });
 
     expect(result).toEqual({ status: "queued" });
-    expect(enqueue).toHaveBeenCalledWith({ ...payload, sessionId: 42 });
+    expect(store.getState().queue).toMatchObject([{ payload: { ...payload, sessionId: 42 }, status: "pending" }]);
   });
 
   it("does not queue when no open session exists (permanent condition)", async () => {
-    const closeSession = vi.fn(async () => undefined);
-    const enqueue = vi.fn();
+    const closeSession = vi.fn(async () => ({}));
 
     await expect(
       closeSessionWithFallback({
         payload: buildCloseSessionPayload({ expected: 100, actualInput: "95" }),
         closeSession,
-        enqueue,
         resolveSessionId: async () => {
           throw new Error("No open register session found.");
         },
       }),
     ).rejects.toThrow("No open register session found.");
-
-    expect(enqueue).not.toHaveBeenCalled();
   });
 
   it("rethrows permanent server rejections instead of queueing them", async () => {
     const rejection = Object.assign(new Error("unexpected status 422"), {
       statusCode: 422,
     });
-    const enqueue = vi.fn();
 
     await expect(
       closeSessionWithFallback({
@@ -159,12 +148,10 @@ describe("closeSessionWithFallback", () => {
         closeSession: vi.fn(async () => {
           throw rejection;
         }),
-        enqueue,
         resolveSessionId: mockResolveSessionId,
       }),
     ).rejects.toThrow("unexpected status 422");
-
-    expect(enqueue).not.toHaveBeenCalled();
+    expect(store.getState().queue).toEqual([]);
   });
 });
 

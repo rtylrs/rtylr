@@ -1,6 +1,5 @@
 import type { CloseCurrencyCount, CloseSessionRequest, CloseSessionResponse } from '@voxire/voxie/pos/session/v1/types';
-import { closeIdentity, type CloseScope } from './closeIdentity';
-import { useSessionCloseQueueStore, type CountDifference, type CountedBy, type CloseReceipt } from '../../shared/stores/sessionCloseQueueStore';
+import type { CountDifference, CloseReceipt } from '../../shared/stores/sessionCloseQueueStore';
 
 /** Less than the smallest amount any currency takes. */
 const SAME_AMOUNT = 0.0005;
@@ -25,28 +24,4 @@ export function receiptKind(
 ): CloseReceipt['kind'] {
   if (receipt?.replayed === true && !receipt.counts?.length) return 'replay';
   return countDifferences(sent, receipt?.counts ?? []).length ? 'difference' : 'confirmed';
-}
-
-// The callback receives the request by reference. The operator at response
-// time is not necessarily the one who submitted it.
-const submissions = new WeakMap<CloseSessionRequest, { scope: CloseScope; origin: string }>();
-
-export function bindCloseRequest(request: CloseSessionRequest, scope: CloseScope, origin: string): void {
-  submissions.set(request, { scope, origin });
-}
-
-export function noteOtherCount(
-  sent: CloseSessionRequest,
-  recorded: CloseCurrencyCount[] = [],
-  _by?: CountedBy
-): void {
-  const submitted = submissions.get(sent);
-  submissions.delete(sent);
-  if (!submitted || submitted.origin !== closeIdentity() || !countDifferences(sent, recorded).length) return;
-  useSessionCloseQueueStore.getState().recordReceipt({
-    id: crypto.randomUUID(),
-    kind: 'difference',
-    countedAt: new Date().toISOString(),
-    scope: submitted.scope,
-  });
 }
