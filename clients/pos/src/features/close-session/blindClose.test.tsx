@@ -493,3 +493,83 @@ it('checks the restored count when the connection returns during a save', async 
   expect(readCloseDraft(scope)?.counts[1].input).toBe('3.075');
   expect(post).not.toHaveBeenCalled();
 });
+
+it.each([400, 422])('restores a refused draft for fresh review and correction after HTTP %s', async code => {
+  const scope = await savedOffline();
+  const draft = readCloseDraft(scope);
+  fireEvent(window, new Event('online'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Review saved count' }));
+  await screen.findByRole('dialog');
+  post.mockReturnValueOnce(Response.json({ error: 'Rejected' }, { status: code }));
+  confirm();
+  await waitFor(() => expect(toast.error).toHaveBeenCalled());
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(useSessionCloseQueueStore.getState().latest()).toHaveLength(0);
+  expect(post).toHaveBeenCalledTimes(1);
+  if (code === 400) {
+    cleanup();
+    verifiedDrawer();
+    expect(readCloseDraft(scope)).toEqual(draft);
+    render(<CloseSessionScreen />);
+  } else {
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  }
+  await screen.findByRole('button', { name: 'Review saved count' });
+  expect(screen.getByDisplayValue('0')).toBeTruthy();
+  expect(screen.getByDisplayValue('3.075')).toBeTruthy();
+  expect(screen.getByLabelText('Counted in EUR')).toHaveProperty('value', '');
+  enter('KWD', '3.050');
+  fireEvent.click(screen.getByRole('button', { name: 'Replace saved count' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Review saved count' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  expect(dialog.getByText('3.050')).toBeTruthy();
+  expect(post).toHaveBeenCalledTimes(1);
+  confirm();
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+  expect(post.mock.calls[1][0]).toMatchObject({ closing_float: 0, counts: [{ currency: 'KWD', counted: 3.05 }] });
+});
+
+it('retains the failed close for review if the refused draft cannot be restored', async () => {
+  await savedOffline();
+  fireEvent(window, new Event('online'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Review saved count' }));
+  await screen.findByRole('dialog');
+  post.mockReturnValueOnce(Response.json({ error: 'Rejected' }, { status: 422 }));
+  const original = localStorage.setItem.bind(localStorage);
+  const write = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+    if (key.startsWith('pos-unsent-drawer-count:')) throw new Error('Quota exceeded');
+    original(key, value);
+  });
+  try {
+    confirm();
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(useSessionCloseQueueStore.getState().latest()).toMatchObject([{
+      status: 'failed', payload: { closingFloat: 0, counts: [{ currency: 'KWD', counted: 3.075 }] },
+    }]);
+    expect(post).toHaveBeenCalledOnce();
+  } finally {
+    write.mockRestore();
+  }
+});
+
+it('keeps a replacement count after an older draft is refused', async () => {
+  await savedOffline();
+  const key = Object.keys(localStorage).find(k => k.startsWith('pos-unsent-drawer-count:'));
+  if (!key) throw new Error('Missing draft');
+  const newer = JSON.stringify({
+    revision: 'another-tab',
+    counts: [{ currency: 'JPY', minorUnits: 0, input: '431' }],
+  });
+  fireEvent(window, new Event('online'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Review saved count' }));
+  await screen.findByRole('dialog');
+  post.mockImplementationOnce(() => {
+    localStorage.setItem(key, newer);
+    return Response.json({ error: 'Rejected' }, { status: 400 });
+  });
+  confirm();
+  await waitFor(() => expect(toast.error).toHaveBeenCalled());
+  expect(localStorage.getItem(key)).toBe(newer);
+  expect(useSessionCloseQueueStore.getState().latest()).toMatchObject([{ status: 'failed' }]);
+  expect(post).toHaveBeenCalledOnce();
+});
