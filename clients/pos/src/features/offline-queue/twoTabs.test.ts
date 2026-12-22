@@ -210,7 +210,7 @@ describe('two open tabs of one till', () => {
       release();
       await pass(3000);
       await sending;
-      await retry;
+      expect(await retry).toEqual({ sent: true });
       expect(server.closes).toHaveLength(0);
       expect(closeSession).toHaveBeenCalledOnce();
       const restarted = await openTab();

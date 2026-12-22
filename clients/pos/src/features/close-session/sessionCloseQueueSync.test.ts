@@ -94,13 +94,19 @@ describe('receipts for queued closes', () => {
     { userId: '8' }
   );
 
+  const current = () => Response.json({
+    has_open_session: true, session: { id: '42', location_id: '4' },
+  });
+  const replay = { message: 'Session closed successfully', replayed: true };
+  const reply = (body: object) => async (url: RequestInfo | URL) =>
+    String(url).endsWith('/current') ? current() : Response.json(body);
+
   const switches = {
     account: () => setTestBusinessToken(101, 99),
     business: () => setTestBusinessToken(202),
     operator: () => signInForClose(42, '9'),
     terminal: () => useTerminalContextStore.getState().setTerminalContext(4, 99),
     location: () => useTerminalContextStore.getState().setTerminalContext(5, 2),
-    session: () => useRegisterSessionStore.getState().setActiveSession({ id: 43, openingFloat: 0 }),
     logout: () => useEmployeeSessionStore.getState().endSession(),
     expired: () => {
       const { employee } = useEmployeeSessionStore.getState();
@@ -110,9 +116,10 @@ describe('receipts for queued closes', () => {
 
   it.each(Object.entries(switches))('requires the original %s before sending and on return', async (_, change) => {
     const entry = enqueue();
-    const fetch = vi.fn(async () => {
+    const fetch = vi.fn(async (url: RequestInfo | URL) => {
+      if (String(url).endsWith('/current')) return current();
       change();
-      return Response.json({ replayed: true });
+      return Response.json(replay);
     });
     vi.stubGlobal('fetch', fetch);
     change();
@@ -120,7 +127,7 @@ describe('receipts for queued closes', () => {
     expect(fetch).not.toHaveBeenCalled();
     signInForClose(42);
     expect(await retrySessionClose(entry.id)).toBe(false);
-    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch).toHaveBeenCalledTimes(2);
     signInForClose(42);
     expect(store.getState().latest()).toMatchObject([{ id: entry.id }]);
     expect(store.getState().receipts).toEqual([]);
@@ -128,10 +135,11 @@ describe('receipts for queued closes', () => {
 
   it.each(['removed', 'replaced'])('ignores a reply when the close was %s', async (change) => {
     const entry = enqueue();
-    vi.stubGlobal('fetch', async () => {
+    vi.stubGlobal('fetch', async (url: RequestInfo | URL) => {
+      if (String(url).endsWith('/current')) return current();
       const replacement = { ...entry, payload: { ...entry.payload, closingFloat: 33 } };
       store.setState({ queue: change === 'removed' ? [] : [replacement] });
-      return Response.json({ replayed: true });
+      return Response.json(replay);
     });
     expect(await retrySessionClose(entry.id)).toBe(false);
     await store.persist.rehydrate();
@@ -146,7 +154,7 @@ describe('receipts for queued closes', () => {
       if (value.includes('"kind":"replay"')) throw new DOMException('Storage full', 'QuotaExceededError');
       write(key, value);
     });
-    vi.stubGlobal('fetch', async () => Response.json({ replayed: true }));
+    vi.stubGlobal('fetch', reply(replay));
     expect(await retrySessionClose(entry.id)).toBe(false);
     refused.mockRestore();
     withPersistenceSuppressed(() => store.setState({ queue: [], receipts: [] }));
@@ -163,7 +171,7 @@ describe('receipts for queued closes', () => {
     const key = 'pos-scoped-session-closes:101';
     const before = localStorage.getItem(key);
     if (!before) throw new Error('Missing close list');
-    vi.stubGlobal('fetch', async () => Response.json({ replayed: true }));
+    vi.stubGlobal('fetch', reply(replay));
     expect(await retrySessionClose(entry.id)).toBe(true);
     localStorage.setItem(key, before);
     withPersistenceSuppressed(() => store.setState({ queue: [], receipts: [] }));
@@ -198,7 +206,7 @@ describe('receipts for queued closes', () => {
     expect(older.read().rows.size).toBe(0);
     const old = { id: 'prior', differences: [{ currency: 'KWD', sent: 3.075, recorded: null }] };
     older.write(older.read(), new Map([['countNotices:prior', JSON.stringify(old)]]));
-    vi.stubGlobal('fetch', async () => Response.json({ replayed: true }));
+    vi.stubGlobal('fetch', reply(replay));
     expect(await retrySessionClose(entry.id)).toBe(true);
 
     const snapshot = older.read();
@@ -221,11 +229,13 @@ describe('receipts for queued closes', () => {
     let rejectRetry!: () => void;
     const second = new Promise<void>((resolve) => { rejectRetry = resolve; });
     const fetch = vi.fn()
+      .mockResolvedValueOnce(current())
       .mockImplementationOnce(async () => {
         await delayed;
-        return Response.json({ replayed: true });
+        return Response.json(replay);
       })
       .mockResolvedValueOnce(Response.json({ sessions: [] }))
+      .mockResolvedValueOnce(current())
       .mockImplementationOnce(async () => {
         if (outcome === 'retrying') await second;
         return Response.json({ error: 'Denied' }, { status: 403 });
@@ -259,13 +269,15 @@ describe('receipts for queued closes', () => {
     const delayed = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const receipt = blind ? { replayed: true } : { replayed: true, counts: [{ currency: 'USD', counted: 90 }] };
+    const receipt = blind ? replay : { ...replay, counts: [{ currency: 'USD', counted: 90, difference: -10 }] };
     const fetch = vi.fn()
+      .mockResolvedValueOnce(current())
       .mockImplementationOnce(async () => {
         await delayed;
         return Response.json(receipt);
       })
       .mockResolvedValueOnce(Response.json({ sessions: [] }))
+      .mockResolvedValueOnce(current())
       .mockResolvedValueOnce(Response.json(receipt));
     vi.stubGlobal('fetch', fetch);
 
@@ -285,7 +297,7 @@ describe('receipts for queued closes', () => {
 
   it('keeps a blind replay for the original operator without amounts after rehydration', async () => {
     const entry = enqueue();
-    vi.stubGlobal('fetch', async () => Response.json({ replayed: true }));
+    vi.stubGlobal('fetch', reply(replay));
     expect(await retrySessionClose(entry.id)).toBe(true);
     expect(store.getState().queue).toEqual([]);
     withPersistenceSuppressed(() => store.setState({ receipts: [] }));
@@ -296,10 +308,10 @@ describe('receipts for queued closes', () => {
     ]);
   });
 
-  it.each([{}, { replayed: false }, { replayed: true, counts: [{ currency: 'USD', counted: 95 }] }])(
+  it.each([{ ...replay, replayed: false }, { ...replay, counts: [{ currency: 'USD', counted: 95, difference: -5 }] }])(
     'keeps first receipts and matching visible counts silent for %j', async (receipt) => {
       const entry = enqueue();
-      vi.stubGlobal('fetch', async () => Response.json(receipt));
+      vi.stubGlobal('fetch', reply(receipt));
       expect(await retrySessionClose(entry.id)).toBe(true);
       expect(store.getState().receipts).toEqual([]);
     }
@@ -307,8 +319,8 @@ describe('receipts for queued closes', () => {
 
   it('keeps only a neutral receipt for a discrepancy', async () => {
     const entry = enqueue();
-    vi.stubGlobal('fetch', async () => Response.json({
-      replayed: true, counts: [{ currency: 'USD', counted: 90 }],
+    vi.stubGlobal('fetch', reply({
+      ...replay, counts: [{ currency: 'USD', counted: 90, difference: -10 }],
     }));
     expect(await retrySessionClose(entry.id)).toBe(true);
     expect(store.getState().receipts).toEqual([
