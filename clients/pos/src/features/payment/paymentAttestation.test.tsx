@@ -15,6 +15,7 @@ import { setTestBusinessToken } from '../../test/tokenHelper';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { closeSessionWithFallback } from '../close-session/closeSessionWorkflow';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
 const getOrderDetail = vi.hoisted(() => vi.fn());
 const persist = vi.hoisted(() => vi.fn(async () => undefined));
@@ -716,4 +717,123 @@ it('resets the matching gift cart and opens its receipt when no other cart inter
   expect(cart.setServerOrderId).toHaveBeenCalledWith(500);
   expect(cart.newOrder).toHaveBeenCalledTimes(1);
   expect(addReceipt).toHaveBeenCalledTimes(1);
+});
+
+it.each(['recover', 'wrong session', 'successor', 'sessionless', 'wrong location', 'wrong tenant', 'wrong order', 'lost proof', 'altered cart'] as const)(
+  'limits a gift replay to the specific prior drawer (%s)',
+  async kind => {
+    settleGiftPayment.mockRejectedValueOnce(new TypeError('lost reply')).mockResolvedValueOnce({ orderId: '500' });
+    await confirmGift();
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
+    expect(settleGiftPayment).toHaveBeenCalledOnce();
+    const [request, options] = settleGiftPayment.mock.calls[0];
+    cleanup();
+    openTradeDrawer(11);
+    getCurrentSession.mockResolvedValue({ hasOpenSession: true, session: { id: '11', locationId: '1' } });
+    getOrderDetail.mockImplementationOnce(async () => {
+      if (kind === 'lost proof') localStorage.removeItem('pos-gift-payment:101:500');
+      return {
+        order: {
+          id: kind === 'wrong order' ? '501' : '500',
+          ownerId: kind === 'wrong tenant' ? '102' : '101',
+          sessionId: kind === 'wrong session' ? '9' : kind === 'successor' ? '11' : kind === 'sessionless' ? '0' : '10',
+          locationId: kind === 'wrong location' ? '2' : '1',
+        },
+      };
+    });
+    if (kind === 'altered cart') {
+      cart.items = [{ ...burger, notes: 'Omit pickles' }];
+      saveTestCart(cart);
+    }
+    toastMock.error.mockClear();
+    await confirmGift(0);
+    await waitFor(() => expect(kind === 'recover' ? toastMock.success : toastMock.error).toHaveBeenCalled());
+    if (kind === 'recover') {
+      expect(settleGiftPayment).toHaveBeenLastCalledWith({ ...request, replayOnly: true }, options);
+      expect(localStorage.getItem('pos-gift-payment:101:500')).toBeNull();
+      expect(chargeButton().disabled).toBe(true);
+    } else {
+      expect(settleGiftPayment).toHaveBeenCalledOnce();
+    }
+    expect(localStorage.getItem('pos-drawer-movement:101:11')).toBeNull();
+    expect(createOrder).toHaveBeenCalledOnce();
+    expect(cart.setServerOrderId).toHaveBeenCalledOnce();
+    expect(persist).not.toHaveBeenCalled();
+    expect(addReceipt).not.toHaveBeenCalled();
+    expect(recordCashSale).not.toHaveBeenCalled();
+    expect(cart.newOrder).not.toHaveBeenCalled();
+    expect(printReceipt).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+  }
+);
+
+it('prevents a new gift attempt for another drawer even when the ticket is fully gift funded', async () => {
+  cart.serverOrderId = 500;
+  saveTestCart(cart);
+  getOrderDetail.mockResolvedValueOnce({ order: { id: '500', ownerId: '101', locationId: '1', sessionId: '9' } });
+  await confirmGift();
+  await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
+  expect(settleGiftPayment).not.toHaveBeenCalled();
+  expect(persist).not.toHaveBeenCalled();
+  expect(localStorage.getItem('pos-gift-payment:101:500')).toBeNull();
+});
+
+it.each(['close', 'edit', 'denied marker'])('rechecks the drawer after computing gift proof (%s)', async change => {
+  const digest = crypto.subtle.digest.bind(crypto.subtle);
+  const hash = vi.spyOn(crypto.subtle, 'digest').mockImplementationOnce(async (...args) => {
+    const result = await digest(...args);
+    if (change === 'close') reserveClose();
+    if (change === 'edit') {
+      const updated = { ...cart, customerName: 'Updated' };
+      saveTestCart(updated);
+    }
+    return result;
+  });
+  const setItem = localStorage.setItem.bind(localStorage);
+  const write = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+    if (change === 'denied marker' && key.startsWith('pos-drawer-movement:')) throw new Error('Quota exceeded');
+    setItem(key, value);
+  });
+  try {
+    await confirmGift();
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
+    expect(hash).toHaveBeenCalled();
+    expect(settleGiftPayment).not.toHaveBeenCalled();
+    expect(localStorage.getItem('pos-gift-payment:101:500')).toBeNull();
+    expect(addReceipt).not.toHaveBeenCalled();
+  } finally {
+    hash.mockRestore();
+    write.mockRestore();
+  }
+});
+
+it('holds the close turn until the atomic gift payment finishes', async () => {
+  let release!: () => void;
+  settleGiftPayment.mockImplementationOnce(() => new Promise(resolve => {
+    release = () => resolve({ orderId: '500' });
+  }));
+  await confirmGift();
+  await waitFor(() => expect(settleGiftPayment).toHaveBeenCalledOnce());
+  vi.useFakeTimers();
+  try {
+    const closeSession = vi.fn(async () => ({ message: 'Closed', replayed: false }));
+    const close = closeSessionWithFallback({
+      payload: { sessionId: 10, closingFloat: 0 },
+      resolveSessionId: async () => 10,
+      closeSession,
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(61_000); });
+    const closes = closeSession.mock.calls.length;
+    await act(async () => {
+      release();
+      await vi.advanceTimersByTimeAsync(10);
+      await close;
+    });
+    expect(closes).toBe(0);
+    expect(closeSession).toHaveBeenCalledOnce();
+    expect(settleGiftPayment).toHaveBeenCalledOnce();
+    expect(processPayment).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });
