@@ -54,7 +54,10 @@ export async function withDrawerTrade<T>(
     const turn = submitInCloseTurn(async () => {
       assertCurrent();
       started();
-      const verified = await withinLimit(verify());
+      const verified = await withinLimit(verify()).catch(error => {
+        if (error instanceof TranslatableError || error instanceof NoOpenRegisterSessionError) throw error;
+        throw new DrawerTradeError();
+      });
       assertCurrent();
       if (verified !== sessionId) throw new DrawerTradeError();
       return post({ scope, assertCurrent });
