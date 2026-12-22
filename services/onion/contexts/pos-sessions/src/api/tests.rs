@@ -1502,9 +1502,7 @@ async fn repair_accepts_only_matching_events_written_between_close_and_now() {
     assert!(failure.contains("5 session history events deferred"));
 }
 
-#[tokio::test]
-#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
-async fn count_currencies_include_movements_and_sales_past_the_first_page() {
+async fn drawer_with_paged_currencies() -> (sqlx::MySqlPool, Arc<SessionsService>, &'static str) {
     let pool = session_pool().await;
     sqlx::raw_sql(
         "INSERT INTO pos_locations(id,owner_id,business_id,name,currency)
@@ -1563,6 +1561,13 @@ async fn count_currencies_include_movements_and_sales_past_the_first_page() {
         Arc::new(SqlxSessionRepository::new(pool.clone())),
         Arc::new(Tenant),
     ));
+    (pool, service, codes)
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn count_currencies_include_movements_and_sales_past_the_first_page() {
+    let (pool, service, codes) = drawer_with_paged_currencies().await;
     let cash = service
         .cash(1, &drawer_user(&[4], Some(&[4])), 10)
         .await
@@ -1754,5 +1759,90 @@ async fn blind_count_requires_create_at_the_open_drawer_and_returns_only_currenc
         repository.session_cash(&open).await,
         Err(SessionError::SessionNotFound)
     ));
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn lost_close_acknowledgement_survives_revocation_and_worker_repair() -> sqlx::Result<()> {
+    use crate::infrastructure::repair_due_history;
+    use serde_json::json;
+    let (pool, service, codes) = drawer_with_paged_currencies().await;
+    let other: Vec<_> = codes.split_whitespace().take(51).collect();
+    assert_eq!(other[50], "KWD");
+    let submit = |user| {
+        let payload = json!({"closing_float":13, "counts":[{"currency":"KWD","counted":3.125}]});
+        close_session(
+            State(service.clone()),
+            Extension(user),
+            Path("10".into()),
+            Request::new(axum::body::Body::from(payload.to_string())),
+        )
+    };
+    sqlx::query("ALTER TABLE pos_audit_log ADD CONSTRAINT reject_kwd CHECK (history_key <> 'session.close.counted:10:KWD')")
+        .execute(&pool).await?;
+    let cashier = drawer_user(&[4], Some(&[4]));
+    let lost = submit(cashier.clone()).await;
+    assert_eq!(lost.status(), StatusCode::OK);
+    drop(lost);
+    sqlx::raw_sql(
+        "ALTER TABLE pos_audit_log DROP CHECK reject_kwd;
+         UPDATE pos_cash_movements SET amount=99 WHERE business_id=1 AND session_id=10;",
+    )
+    .execute(&pool)
+    .await?;
+    let denied = submit(drawer_user(&[5], Some(&[4]))).await;
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+    let pending: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_session_close_counts
+         WHERE business_id=1 AND session_id=10 AND currency='KWD' AND history_due_at IS NOT NULL",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(pending, 1);
+    repair_due_history(&mut *pool.acquire().await?)
+        .await
+        .unwrap();
+    let repaired: String = sqlx::query_scalar(
+        "SELECT CAST(h.after_state AS CHAR) FROM pos_audit_log h
+         JOIN pos_session_close_counts c ON h.business_id=c.business_id AND h.session_id=c.session_id
+         WHERE h.business_id=1 AND h.session_id=10 AND h.history_key='session.close.counted:10:KWD'
+           AND h.branch_id=4 AND h.employee_id=7 AND h.created_at=c.created_at
+           AND c.currency='KWD' AND c.history_due_at IS NULL",
+    ).fetch_one(&pool).await?;
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&repaired).unwrap(),
+        json!({"currency":"KWD","expected":"3.235","counted":"3.125","difference":"-0.110"})
+    );
+
+    let replay = submit(cashier).await;
+    assert_eq!(replay.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(replay.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    let payload: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(payload["replayed"], true);
+    let saved = payload["counts"].as_array().unwrap();
+    assert_eq!(saved.len(), 52);
+    assert_eq!(
+        saved[0],
+        json!({"currency":"USD","expected":13,"counted":13,"difference":0})
+    );
+    for (row, code) in saved[1..51].iter().zip(&other) {
+        assert_eq!(row, &json!({"currency":code,"expected":3}));
+    }
+    assert_eq!(
+        saved[51],
+        json!({"currency":"KWD","expected":3.235,"counted":3.125,"difference":-0.11})
+    );
+    let events: (i64, i64, i64) = sqlx::query_as(
+        "SELECT COUNT(*), COUNT(DISTINCT history_key),
+                COUNT(CASE WHEN JSON_EXTRACT(after_state,'$.counted') IS NULL
+                            AND JSON_EXTRACT(after_state,'$.difference') IS NULL THEN 1 END)
+         FROM pos_audit_log WHERE business_id=1 AND session_id=10",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(events, (52, 52, 50));
     Ok(())
 }
