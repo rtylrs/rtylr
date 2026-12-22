@@ -1,4 +1,4 @@
-import { canSendTwice, useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { canSendTwice, cashSessionIds, useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
 import { readsAsLostConnection } from '../../shared/utils/errorClassify';
@@ -7,39 +7,28 @@ import { entryMatchesActiveBusiness, getActiveDrainBusinessId } from './queueBus
 type Status = 'pending' | 'syncing' | 'failed';
 
 /** The register session of every queued sale and cash entry of the active business. */
-function queuedMoney(): { sessionId: number; status: Status; unanswered?: boolean }[] {
+function queuedMoney(): { sessions: Set<number>; status: Status; unanswered?: boolean; held?: boolean }[] {
   const businessId = getActiveDrainBusinessId();
   const orders = useOfflineQueueStore.getState().queue.map((entry) => ({
     ...entry,
-    sessionId: Number(entry.sessionId ?? entry.order.sessionId),
+    sessions: new Set([Number(entry.sessionId ?? entry.order.sessionId)]),
     unanswered: entry.unanswered ?? readsAsLostConnection(entry.lastError),
   }));
   const entries = useCashMovementQueueStore.getState().queue.map((entry) => ({
     ...entry,
-    sessionId: Number(entry.sessionId ?? entry.payload.session_id),
+    sessions: cashSessionIds(entry),
+    held: !canSendTwice(entry),
   }));
   return [...orders, ...entries].filter((entry) => entryMatchesActiveBusiness(entry.businessId, businessId));
 }
 
 export function unresolvedLegacyCash(sessionId: number): number {
-  const business = getActiveDrainBusinessId();
-  return useCashMovementQueueStore
-    .getState()
-    .queue.filter(
-      (entry) =>
-        entryMatchesActiveBusiness(entry.businessId, business) &&
-        (entry.payload.session_id === sessionId || entry.sessionId === sessionId) &&
-        entry.status === 'failed' &&
-        !canSendTwice(entry)
-    ).length;
+  return queuedMoney().filter((item) => item.held && item.sessions.has(sessionId)).length;
 }
 
 /** A legacy refusal does not prove that an earlier attempt failed. */
 export function countWaiting(sessionId: number): number {
-  return (
-    unresolvedLegacyCash(sessionId) +
-    queuedMoney().filter((item) => item.sessionId === sessionId && item.status !== 'failed').length
-  );
+  return queuedMoney().filter((item) => item.sessions.has(sessionId) && (item.held || item.status !== 'failed')).length;
 }
 
 /**
@@ -48,13 +37,13 @@ export function countWaiting(sessionId: number): number {
  * failed in an older version is told apart by its stored error.
  */
 export function countUnanswered(sessionId: number): number {
-  return queuedMoney().filter((item) => item.sessionId === sessionId && item.status === 'failed' && item.unanswered)
+  return queuedMoney().filter((item) => item.sessions.has(sessionId) && item.status === 'failed' && item.unanswered)
     .length;
 }
 
 /** Sales and cash entries of a session that the server does not have, refused ones included. */
 export function countUnsent(sessionId: number): number {
-  return queuedMoney().filter((item) => item.sessionId === sessionId).length;
+  return queuedMoney().filter((item) => item.sessions.has(sessionId)).length;
 }
 
 /** Everything of the active business that is still on this till. */

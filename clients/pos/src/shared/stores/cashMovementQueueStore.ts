@@ -117,8 +117,10 @@ export interface QueuedCashMovement {
  * Whether the server recognises a second send of the same entry. An entry from
  * before client entry ids is recorded again each time it arrives.
  */
-export function canSendTwice({ payload }: Pick<QueuedCashMovement, 'payload'>): boolean {
-  return Boolean(payload.client_entry_id || payload.swap?.swap_key);
+export function canSendTwice({ action, payload }: Pick<QueuedCashMovement, 'action' | 'payload'>): boolean {
+  const key = action === 'swap' ? payload.swap?.swap_key : payload.client_entry_id;
+  if (typeof key !== 'string' || key.trim() !== key || key.length < 8 || key.length > 64) return false;
+  return new TextEncoder().encode(key).length <= 64;
 }
 
 interface CashMovementQueueState {
@@ -139,11 +141,8 @@ interface CashMovementQueueActions {
   markFailed: (id: string, error: string) => void;
   /** Keep an entry that could not be sent in line for another try. */
   markWaiting: (id: string, error: string, tries: FailedTries) => void;
-  /**
-   * Reset entries stranded in 'syncing' by a crash back to 'pending', or to
-   * 'failed' when sending one twice would record it twice.
-   */
-  requeueStalled: () => void;
+  /** A lost first response can leave even a zero-retry cash entry in doubt. */
+  requeueStalled: (businessId?: string | null, onlyId?: string) => void;
   /** The queue as it is stored now, also when another tab has just changed it. */
   latest: () => QueuedCashMovement[];
   setLink: (entry: QueuedCashMovement, link?: LegacyCashLink) => boolean;
@@ -158,6 +157,19 @@ const recoveryScope = (id: string) => ({ getScopeParts: () => ['recovery', id] }
 // Only an explicit link or acknowledgement can change a recovery row. Older tabs
 // can finish the ordinary queue row while the request is still in flight.
 const originalBySnapshot = new WeakMap<QueuedCashMovement, QueuedCashMovement | undefined>();
+
+// A recovery proof can mask a different movement reusing the same local ID.
+// Hold both drawers until the conflicting rows can be reconciled.
+export function cashSessionIds(entry: QueuedCashMovement): Set<number> {
+  const ordinary = originalBySnapshot.get(entry);
+  const ids = new Set([Number(entry.payload.session_id)]);
+  if (entry.sessionId) ids.add(Number(entry.sessionId));
+  if (ordinary && ordinary.businessId === entry.businessId) {
+    ids.add(Number(ordinary.payload.session_id));
+    if (ordinary.sessionId) ids.add(Number(ordinary.sessionId));
+  }
+  return ids;
+}
 
 function ordinaryCash({ queue }: CashMovementQueueState): CashMovementQueueState {
   return {
@@ -292,7 +304,7 @@ export const useCashMovementQueueStore = create<
         })),
       markSynced: (id) =>
         set((state) => ({
-          queue: state.queue.filter((item) => item.id !== id || (item.status === 'failed' && !canSendTwice(item))),
+          queue: state.queue.filter((item) => item.id !== id || !canSendTwice(item)),
         })),
       markFailed: (id, error) =>
         set((state) => ({
@@ -310,13 +322,14 @@ export const useCashMovementQueueStore = create<
               : item
           ),
         })),
-      requeueStalled: () =>
+      requeueStalled: (businessId = resolveTenantBusinessId(), onlyId) =>
         set((state) => ({
-          queue: state.queue.map((item) =>
-            item.status !== 'syncing'
-              ? item
-              : { ...item, status: canSendTwice(item) ? ('pending' as const) : ('failed' as const) }
-          ),
+          queue: state.queue.map((item) => {
+            if (onlyId && item.id !== onlyId) return item;
+            if (!businessId || item.businessId?.trim() !== businessId || item.status === 'failed') return item;
+            if (!canSendTwice(item)) return { ...item, status: 'failed' as const };
+            return item.status === 'syncing' ? { ...item, status: 'pending' as const } : item;
+          }),
         })),
       latest: () => {
         tabs.readLatest();
