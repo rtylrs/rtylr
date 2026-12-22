@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { resolveTenantBusinessId } from '@voxire/api';
+import { getTenantKey, resolveTenantBusinessId } from '@voxire/api';
 import { shareAcrossTabs, type SharedLists } from '../services/storage/acrossTabs';
 import { posBusinessStorage } from '../services/storage/posTenantStorage';
 import { useTerminalContextStore } from './terminalContextStore';
@@ -120,8 +120,10 @@ interface CashMovementQueueActions {
       locationId?: number | null;
       sessionId?: number | null;
       userId?: string | null;
+      reserve?: boolean;
     }
   ) => QueuedCashMovement;
+  finishReservation: (claim: QueuedCashMovement, pending: boolean) => boolean;
   retry: (id: string) => void;
   markSynced: (id: string) => void;
   markFailed: (id: string, error: string) => void;
@@ -146,7 +148,7 @@ export const useCashMovementQueueStore = create<
   persist(
     tabs.onLatest((set, get) => ({
       queue: [],
-      enqueue: ({ action, payload, businessId, locationId, sessionId, userId }) => {
+      enqueue: ({ action, payload, businessId, locationId, sessionId, userId, reserve }) => {
         const resolvedLocationId =
           locationId ??
           positiveIntOrNull(payload.branch_id) ??
@@ -164,20 +166,33 @@ export const useCashMovementQueueStore = create<
           nonEmptyStringOrNull(useUserStore.getState().userId);
 
         const queued: QueuedCashMovement = {
-          id: 'cm_' + Math.random().toString(36).slice(2, 10),
+          id: 'cm_' + crypto.randomUUID(),
           businessId: businessId ?? resolveTenantBusinessId(),
           locationId: resolvedLocationId,
           sessionId: resolvedSessionId,
           userId: resolvedUserId,
           ...(employee && employee.id === resolvedUserId ? { cashierName: employee.name } : {}),
           action,
-          payload,
+          payload: structuredClone(payload),
           queuedAt: new Date().toISOString(),
-          retries: 0,
-          status: 'pending',
+          retries: reserve ? 1 : 0,
+          status: reserve ? 'syncing' : 'pending',
         };
         set((state) => ({ queue: [...state.queue, queued] }));
         return queued;
+      },
+      finishReservation: (claim, pending) => {
+        let matched = false;
+        if (claim.businessId !== resolveTenantBusinessId() || claim.status !== 'syncing') return false;
+        set(state => {
+          const current = state.queue.find(row => row.id === claim.id);
+          if (JSON.stringify(current) !== JSON.stringify(claim)) return state;
+          matched = true;
+          return { queue: pending
+            ? state.queue.map(row => row === current ? { ...row, status: 'pending' as const } : row)
+            : state.queue.filter(row => row !== current) };
+        });
+        return matched;
       },
       retry: (id) =>
         set((state) => ({
@@ -224,3 +239,10 @@ export const useCashMovementQueueStore = create<
     }
   )
 );
+
+
+export function storedCashReservation(claim: QueuedCashMovement): boolean {
+  if (claim.businessId !== resolveTenantBusinessId() || claim.status !== 'syncing') return false;
+  const key = getTenantKey(STORED_AS, ['queue', claim.id]);
+  return !!key && window.localStorage.getItem(key) === JSON.stringify(claim);
+}
