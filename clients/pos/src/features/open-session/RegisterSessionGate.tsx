@@ -1,48 +1,99 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
+import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
+import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
+import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
-import { useUserStore } from '../../shared/stores/userStore';
 import NotStoredBanner from '../offline-queue/NotStoredBanner';
-import { resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
+import {
+  closeIdentity,
+  drawerOwner,
+  subscribeCloseIdentity,
+  trustedSessionId,
+} from '../close-session/closeIdentity';
+import { hasUnresolvedClose } from '../close-session/closeSessionWorkflow';
+import { discoverRegister } from './registerDiscovery';
 import OpenRegisterScreen from './index';
 
-// Closing a session lands here; the summary stays readable before the next open.
-const SESSION_FREE_PATHS = new Set(['/day-summary']);
+const SESSION_FREE_PATHS = new Set([
+  '/day-summary',
+  '/orders',
+  '/offline',
+  '/history',
+  '/receipts',
+  '/receipt',
+  '/settings',
+]);
 
-// The lookup records the status itself. A failed lookup (offline) leaves the
-// status untouched so the offline queues keep working as before.
-function checkRegisterSession(): Promise<void> {
-  return resolveOpenSessionId().then(
-    () => undefined,
-    () => undefined
-  );
+function operatorKey() {
+  return JSON.stringify([
+    drawerOwner(),
+    useEmployeeSessionStore.getState().employee?.operatorTokenExpiresAt,
+  ]);
 }
 
-const RegisterSessionGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+const RegisterSessionGate: React.FC<React.PropsWithChildren> = ({ children }) => {
+  const owner = useSyncExternalStore(subscribeCloseIdentity, operatorKey);
+  return <RegisterForOperator key={owner}>{children}</RegisterForOperator>;
+};
+
+const RegisterForOperator: React.FC<React.PropsWithChildren> = ({ children }) => {
   const { t } = useTranslation();
   const status = useRegisterSessionStore((s) => s.status);
-  const userId = useUserStore((s) => s.userId);
+  const active = useRegisterSessionStore((s) => s.activeSession);
+  const endSession = useEmployeeSessionStore((s) => s.endSession);
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const queue = useSessionCloseQueueStore((s) => s.queue);
+  const submittingOrigin = useRegisterSessionStore((s) => s.submittingOrigin);
+  const direct = pathname === '/close-session' && submittingOrigin === closeIdentity();
+  const outstanding = !direct && hasUnresolvedClose(trustedSessionId(), queue);
+  const wasOutstanding = useRef(outstanding);
+  const form = useRef(false);
   const [checking, setChecking] = useState(true);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    let active = true;
-    void checkRegisterSession().finally(() => {
-      if (active) setChecking(false);
+    if (outstanding) {
+      useCashDrawerStore.setState({ opened: false, cashReadable: false });
+    }
+    if (wasOutstanding.current && !outstanding) {
+      setChecking(true);
+      setAttempt((n) => n + 1);
+    }
+    wasOutstanding.current = outstanding;
+  }, [outstanding, active]);
+
+  useEffect(() => {
+    form.current = pathname === '/close-session' && !checking && !outstanding && !!trustedSessionId();
+  }, [pathname, checking, outstanding, active]);
+
+  useEffect(() => {
+    let mounted = true;
+    const check = () => discoverRegister(() => mounted);
+    void check().finally(() => {
+      if (mounted) setChecking(false);
     });
-    const recheck = (): void => {
-      void checkRegisterSession();
+    const recheck = () => {
+      const id = trustedSessionId();
+      // Keep the caller mounted while its direct close owns the reservation.
+      if (form.current || (id && hasUnresolvedClose(id))) return;
+      void check();
     };
     window.addEventListener('online', recheck);
+    window.addEventListener('focus', recheck);
     return () => {
-      active = false;
+      mounted = false;
       window.removeEventListener('online', recheck);
+      window.removeEventListener('focus', recheck);
     };
-  }, [userId]);
+  }, [attempt]);
 
-  if (checking) {
+  if (SESSION_FREE_PATHS.has(pathname)) return <>{children}</>;
+
+  if (checking || (wasOutstanding.current && !outstanding)) {
     return (
       <div role="status" className="min-h-screen flex items-center justify-center bg-pos-bg">
         <Loader2 className="h-7 w-7 animate-spin text-pos-muted" />
@@ -51,7 +102,10 @@ const RegisterSessionGate: React.FC<{ children: React.ReactNode }> = ({ children
     );
   }
 
-  if (status === 'none' && !SESSION_FREE_PATHS.has(pathname)) {
+  if (active && trustedSessionId() === active.id && !outstanding) {
+    return <>{children}</>;
+  }
+  if (status === 'none' && drawerOwner() && !outstanding) {
     return (
       <>
         <NotStoredBanner />
@@ -60,7 +114,31 @@ const RegisterSessionGate: React.FC<{ children: React.ReactNode }> = ({ children
     );
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      <NotStoredBanner />
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-pos-bg text-pos-text">
+        <h1 className="text-lg font-bold">{t('register.title')}</h1>
+        <p role="alert">{t(outstanding ? 'offlineQueue.sessionCloseEntry' : 'daySummary.loadError')}</p>
+        <button
+          type="button"
+          className="min-h-11 px-4 rounded-lg bg-pos-text text-pos-bg"
+          onClick={() => {
+            setChecking(true);
+            setAttempt((n) => n + 1);
+          }}
+        >
+          {t('offlineQueue.retry')}
+        </button>
+        <button type="button" className="min-h-11 px-4" onClick={() => navigate('/offline')}>
+          {t('offlineQueue.title')}
+        </button>
+        <button type="button" className="min-h-11 px-4" onClick={endSession}>
+          {t('openSession.switchEmployee')}
+        </button>
+      </div>
+    </>
+  );
 };
 
 export default RegisterSessionGate;
