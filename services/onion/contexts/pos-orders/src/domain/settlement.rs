@@ -158,11 +158,12 @@ pub struct GiftPayment {
     pub gifts: Vec<(String, i64)>,
     pub history_key: String,
     pub fingerprint: String,
+    pub replay_only: bool,
 }
 
 impl GiftPayment {
     pub fn from_request(
-        request: voxie_contracts::contracts::pos::orders::payments::v2::types::SettleGiftPaymentRequest,
+        mut request: voxie_contracts::contracts::pos::orders::payments::v2::types::SettleGiftPaymentRequest,
         recorder: i64,
         key: &str,
         scopes: [PosLocationScope; 2],
@@ -206,6 +207,8 @@ impl GiftPayment {
                 };
             }
         }
+        // Recovery changes the allowed operation, never the original tender proof.
+        let replay_only = request.replay_only.take().unwrap_or(false);
         let payload = serde_json::to_vec(&(key, &request)).map_err(|error| {
             eprintln!("cannot encode gift card payment: {error}");
             Failure::Internal
@@ -227,6 +230,7 @@ impl GiftPayment {
                 Sha256::digest(key.as_bytes())
             ),
             fingerprint: format!("{:x}", Sha256::digest(payload)),
+            replay_only,
         })
     }
 }

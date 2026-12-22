@@ -169,8 +169,7 @@ pub(super) async fn settle(
                 return Err(Failure::Conflict("Order is not unpaid"));
             }
             if let Some(session) = session.filter(|s| *s > 0) {
-                let drawer = gift.subtotals.contains_key("cash").then_some(location);
-                if !refresh_in_transaction(&mut tx, business, session, drawer).await? {
+                if !refresh_in_transaction(&mut tx, business, session, Some(location)).await? {
                     return Err(Failure::Conflict("Original register session unavailable"));
                 }
             }
@@ -197,7 +196,8 @@ pub(super) async fn settle(
     if let Some(c) = &cash {
         c.covers(amounts.drawer)?
     }
-    let drawer = if let Some(target) = session.filter(|id| *id != 0 && amounts.drawer > 0.0) {
+    let needs_drawer = amounts.drawer > 0.0 || matches!(request, PaymentRequest::WithGift(_));
+    let drawer = if let Some(target) = session.filter(|id| *id != 0 && needs_drawer) {
         if matches!(request, PaymentRequest::Standard(..)) {
             request.authorize(location)?;
         }
@@ -243,6 +243,9 @@ pub(super) async fn settle(
                 return Err(Failure::Conflict("gift_payment_drawer_closed"));
             }
             return Err(Failure::ClosedSession);
+        }
+        if gift.replay_only {
+            return Err(Failure::Conflict("No matching gift card settlement"));
         }
         for (method, cents) in &gift.subtotals {
             sqlx::query(
@@ -354,7 +357,7 @@ async fn refresh_in_transaction(
     conn: &mut MySqlConnection,
     business: i64,
     session: i64,
-    cash_location: Option<i64>,
+    sale_location: Option<i64>,
 ) -> Result<bool, Failure> {
     let location = sqlx::query_scalar::<_, i64>(
         "SELECT COALESCE(location_id,0) FROM pos_sessions WHERE business_id=? AND id=? FOR UPDATE",
@@ -364,7 +367,7 @@ async fn refresh_in_transaction(
     .fetch_optional(&mut *conn)
     .await
     .map_err(refresh_failure)?;
-    if location.is_none() || cash_location.is_some_and(|expected| location != Some(expected)) {
+    if location.is_none() || sale_location.is_some_and(|expected| location != Some(expected)) {
         return Ok(false);
     }
     let (sales, cash, card, online, orders): (String, String, String, String, i64) =
