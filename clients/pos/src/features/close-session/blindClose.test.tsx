@@ -225,3 +225,31 @@ it('hides other operators and scopes, then removes failed cash details immediate
   await screen.findByRole('alert');
   hidden();
 });
+
+it('never restores authorized money after the last cash check is refused and the currency read times out', async () => {
+  const visible = () => Response.json({ cash: { currency: 'JPY', expected_cash: 755 } });
+  cash.mockResolvedValueOnce(visible()).mockResolvedValueOnce(visible());
+  let finish!: (response: Response) => void;
+  currencies.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  render(<CloseSessionScreen />);
+  await screen.findByText('Expected cash in drawer');
+  fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '730' } });
+  vi.useFakeTimers();
+  try {
+    await act(async () => {
+      pressClose();
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(currencies).toHaveBeenCalledOnce();
+    await act(async () => { await vi.advanceTimersByTimeAsync(61000); });
+    expect(screen.queryByText(/Expected cash|755|Variance/)).toBeNull();
+    expect(screen.getByRole('alert')).toBeTruthy();
+    await act(async () => finish(blind()));
+    expect(screen.queryByText(/Expected cash|755|Variance/)).toBeNull();
+    expect(screen.getByDisplayValue('730')).toBeTruthy();
+    expect(post).not.toHaveBeenCalled();
+    expect(useSessionCloseQueueStore.getState().latest()).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
