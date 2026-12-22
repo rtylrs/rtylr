@@ -15,7 +15,7 @@ import { useUserStore } from '../../shared/stores/userStore';
 import { REGISTER_ENTRY_TYPE } from '../cash-drop/cashMovementQueueSync';
 import { getActiveDrainBusinessId } from './queueBusinessGuard';
 import { alone } from './sendQueues';
-import { hasBrowserTurn, hasTurn } from './tabTurn';
+import { hasBrowserTurn, hasTurn, ownsSendTurn } from './tabTurn';
 import { withinLimit } from './sendLimit';
 
 export interface CashLinkEvidence {
@@ -50,7 +50,7 @@ function deviceAccount(entry: QueuedCashMovement) {
   return { deviceId, businessId };
 }
 
-function identity(entry: QueuedCashMovement) {
+function identity(entry: QueuedCashMovement, mode: 'original' | 'confirm' = 'original') {
   const account = deviceAccount(entry);
   const terminal = useTerminalContextStore.getState();
   const { employee, isActive, loading } = useEmployeeSessionStore.getState();
@@ -58,7 +58,8 @@ function identity(entry: QueuedCashMovement) {
     !account ||
     terminal.businessId !== account.businessId ||
     terminal.locationId !== entry.locationId ||
-    terminal.terminalId !== entry.payload?.terminal_id ||
+    !positive(terminal.terminalId) ||
+    (mode === 'original' && terminal.terminalId !== entry.payload?.terminal_id) ||
     !isActive ||
     loading ||
     !employee ||
@@ -69,7 +70,7 @@ function identity(entry: QueuedCashMovement) {
     !pinSignInRemainingMs(employee, Date.now())
   )
     return null;
-  return { ...account, employee, token: employee.operatorToken };
+  return { ...account, employee, token: employee.operatorToken, mode };
 }
 
 function originalMovement(entry: QueuedCashMovement) {
@@ -144,7 +145,7 @@ function prepare(
 }
 
 function current(entry: QueuedCashMovement, actor: NonNullable<ReturnType<typeof identity>>): boolean {
-  const now = identity(entry);
+  const now = identity(entry, actor.mode);
   if (!hasTurn() || now?.deviceId !== actor.deviceId || now.employee !== actor.employee || now.token !== actor.token)
     return false;
   if (cash.getState().queue.filter((item) => item.id === entry.id).length !== 1) return false;
@@ -276,5 +277,44 @@ export async function linkLegacyCashMovement(
     });
   } catch {
     return 'storage';
+  }
+}
+
+function savedConfirmation(entry: QueuedCashMovement) {
+  const actor = identity(entry, 'confirm');
+  if (!actor || !entry.legacyLink || entry.staged) return null;
+  const link = prepare(entry, entry.legacyLink.request, actor);
+  return link && JSON.stringify(link) === JSON.stringify(entry.legacyLink) ? { actor, link } : null;
+}
+
+export function canCheckSavedCashLink(entry: QueuedCashMovement): boolean {
+  try {
+    return !!savedConfirmation(entry) && storedCashMatches(entry);
+  } catch {
+    return false;
+  }
+}
+
+/** A replacement till may verify an existing receipt, never create or repeat the link. */
+export async function confirmSavedCashLink(entry: QueuedCashMovement): Promise<boolean> {
+  const saved = savedConfirmation(entry);
+  if (!saved) return false;
+  const { actor, link } = saved;
+  const origin = closeIdentity();
+  const snapshot = JSON.stringify(entry);
+  const unchanged = () => ownsSendTurn() && useOfflineQueueStore.getState().online &&
+    origin === closeIdentity() && JSON.stringify(entry) === snapshot && current(entry, actor);
+  try {
+    return await alone(async () => {
+      if (!unchanged()) return false;
+      const response = await withinLimit(client.confirmLegacyCashLink(
+        { ...link.request, operatorToken: actor.token },
+        { headers: { [BUSINESS_ID_HEADER]: actor.businessId } }
+      ));
+      return response?.duplicate === true && response.queueId === link.request.queueId &&
+        response.movementId === link.request.movementId && unchanged() && cash.getState().finishLink(entry);
+    });
+  } catch {
+    return false;
   }
 }
