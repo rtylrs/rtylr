@@ -636,6 +636,7 @@
     "confirm": "Rembourser",
     "processed": "Remboursement effectué",
     "failed": "Échec du remboursement",
+    "giftCardUnavailable": "Impossible de rembourser cette commande ici, car une carte cadeau a été utilisée. Aucun montant n’a été remboursé.",
     "errors": {
       "selectOrder": "Sélectionnez une commande valide avant de rembourser.",
       "totalUnknown": "Le total de la commande est inconnu : impossible de calculer un remboursement total.",
