@@ -1,5 +1,7 @@
 mod auth;
 mod hr;
+#[cfg(test)]
+mod notification_recipients;
 mod pos_sessions;
 mod probe;
 mod safe_locations;

@@ -12,6 +12,7 @@ use onion_platform::tenant::membership_verified;
 use crate::infrastructure::{IdentityRepository, UserAccessState, UserAuthRow};
 
 mod auth;
+mod batch;
 mod oauth;
 
 /// What one access check read about a request.

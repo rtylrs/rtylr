@@ -51,26 +51,14 @@ impl Invoices {
         if let Some(id) = creator {
             audience.push(id)
         }
-        let mut recipients = Vec::new();
-        for user_id in audience {
-            let Ok(access) = self.identity.effective_access(b, user_id).await else {
-                continue;
-            };
-            let u = AuthUser {
-                business_id: b,
-                user_id,
-                effective_access: Some(access),
-                ..Default::default()
-            };
-            if u.has_app_access(APP_FINANCE)
-                && (u.has_app_permission(APP_FINANCE, "finance:invoices:create")
-                    || (creator == Some(user_id)
-                        && u.has_app_permission(APP_FINANCE, "finance:invoices:view")))
-            {
-                recipients.push(user_id)
-            }
-        }
-        Ok(recipients)
+        self.identity
+            .allowed_users(b, &audience, |u| {
+                u.has_app_access(APP_FINANCE)
+                    && (u.has_app_permission(APP_FINANCE, "finance:invoices:create")
+                        || (creator == Some(u.user_id)
+                            && u.has_app_permission(APP_FINANCE, "finance:invoices:view")))
+            })
+            .await
     }
     pub async fn overdue(&self, today: chrono::NaiveDate) -> sqlx::Result<()> {
         for candidate in self.store.candidates(today).await? {

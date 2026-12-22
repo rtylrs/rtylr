@@ -6,7 +6,6 @@ use onion_cdn::file_links::FileLinks;
 use onion_identity::application::IdentityService;
 use onion_notifications::application::Inbox;
 use onion_notifications::domain::{Event, Resolution};
-use onion_platform::auth::AuthUser;
 use onion_platform::authorization::APP_RECRUIT;
 use onion_platform::backplane::Backplane;
 use onion_platform::email::Mailer;
@@ -380,25 +379,16 @@ impl Service {
         else {
             return;
         };
-        let mut recipients = Vec::new();
-        for (user_id, _, _) in people.into_iter().take(500) {
-            let Ok(access) = self
-                .identity
-                .effective_access(notice.business_id, user_id)
-                .await
-            else {
-                continue;
-            };
-            let user = AuthUser {
-                user_id,
-                business_id: notice.business_id,
-                effective_access: Some(access),
-                ..Default::default()
-            };
-            if user.has_app_permission(APP_RECRUIT, "recruit:candidates:view") {
-                recipients.push(user_id);
-            }
-        }
+        let people: Vec<i64> = people.into_iter().take(500).map(|p| p.0).collect();
+        let Ok(recipients) = self
+            .identity
+            .allowed_users(notice.business_id, &people, |user| {
+                user.has_app_permission(APP_RECRUIT, "recruit:candidates:view")
+            })
+            .await
+        else {
+            return;
+        };
         if recipients.is_empty() {
             return;
         }
