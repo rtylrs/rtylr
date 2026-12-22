@@ -2,7 +2,8 @@ use crate::domain::{overdue, pattern, Page};
 mod menu;
 mod stock;
 use onion_platform::money::{format_cents, from_string};
-use sqlx::{MySqlPool, Row};
+use sqlx::{MySql, MySqlPool, QueryBuilder, Row};
+use std::collections::HashMap;
 use voxie_contracts::contracts::pos::{
     bill::v1::types::{ListRegisterOpenBillsResponse, RegisterBill},
     customer::v1::types::Customer,
@@ -157,17 +158,58 @@ impl Catalog {
             ORDER BY expected_delivery IS NULL,expected_delivery,id LIMIT ? OFFSET ?")
             .bind(p.business).bind(p.party).bind(p.location).bind(p.limit+1).bind(p.offset).fetch_all(&self.0).await?;
         let has_more = p.trim(&mut rows);
-        let mut purchase_orders = Vec::new();
-        for (id, po_number, delivery) in rows {
-            let lines=sqlx::query("SELECT i.id,i.product_id,COALESCE(pr.name,'') product_name,COALESCE(pr.unit,'') unit,
-                CAST(i.quantity_ordered AS CHAR) qty,CAST(COALESCE(i.quantity_received,0) AS CHAR) received,
-                CAST(CAST(GREATEST(i.quantity_ordered-COALESCE(i.quantity_received,0),0) AS DECIMAL(19,3)) AS CHAR) remaining
-                FROM erp_purchase_order_items i JOIN erp_purchase_orders po ON po.id=i.purchase_order_id
-                LEFT JOIN erp_products pr ON pr.business_id=po.business_id AND pr.id=i.product_id
-                WHERE po.business_id=? AND i.purchase_order_id=? ORDER BY i.id LIMIT 500").bind(p.business).bind(id).fetch_all(&self.0).await?;
-            let mut items = Vec::new();
-            for r in lines {
-                items.push(RegisterPurchaseOrderItem {
+        let mut items = self
+            .purchase_items(p.business, rows.iter().map(|(id, ..)| *id))
+            .await?;
+        let purchase_orders = rows
+            .into_iter()
+            .map(|(id, po_number, delivery)| RegisterPurchaseOrder {
+                id,
+                po_number,
+                expected_delivery: delivery.map(|d| d.to_string()).unwrap_or_default(),
+                items: items.remove(&id).unwrap_or_default(),
+            })
+            .collect();
+        Ok(ListRegisterOpenPurchaseOrdersResponse {
+            purchase_orders,
+            has_more,
+        })
+    }
+    async fn purchase_items(
+        &self,
+        b: i64,
+        orders: impl Iterator<Item = i64>,
+    ) -> sqlx::Result<HashMap<i64, Vec<RegisterPurchaseOrderItem>>> {
+        let mut items = HashMap::<i64, Vec<_>>::new();
+        let mut query = QueryBuilder::<MySql>::new(
+            "SELECT i.purchase_order_id,i.id,i.product_id,COALESCE(pr.name,'') product_name,COALESCE(pr.unit,'') unit,
+            CAST(i.quantity_ordered AS CHAR) qty,CAST(COALESCE(i.quantity_received,0) AS CHAR) received,
+            CAST(CAST(GREATEST(i.quantity_ordered-COALESCE(i.quantity_received,0),0) AS DECIMAL(19,3)) AS CHAR) remaining
+            FROM (SELECT l.*,ROW_NUMBER() OVER (PARTITION BY l.purchase_order_id ORDER BY l.id) line
+                FROM erp_purchase_order_items l WHERE l.purchase_order_id IN (",
+        );
+        let mut ids = query.separated(",");
+        let mut any = false;
+        for id in orders {
+            any = true;
+            ids.push_bind(id);
+        }
+        if !any {
+            return Ok(items);
+        }
+        query
+            .push(
+                ")) i JOIN erp_purchase_orders po ON po.id=i.purchase_order_id
+            LEFT JOIN erp_products pr ON pr.business_id=po.business_id AND pr.id=i.product_id
+            WHERE i.line<=500 AND po.business_id=",
+            )
+            .push_bind(b)
+            .push(" ORDER BY i.purchase_order_id,i.id");
+        for r in query.build().fetch_all(&self.0).await? {
+            items
+                .entry(r.try_get("purchase_order_id")?)
+                .or_default()
+                .push(RegisterPurchaseOrderItem {
                     id: r.try_get("id")?,
                     product_id: r.try_get("product_id")?,
                     product_name: r.try_get("product_name")?,
@@ -176,17 +218,7 @@ impl Catalog {
                     quantity_received: r.try_get("received")?,
                     quantity_expected: r.try_get("remaining")?,
                 });
-            }
-            purchase_orders.push(RegisterPurchaseOrder {
-                id,
-                po_number,
-                expected_delivery: delivery.map(|d| d.to_string()).unwrap_or_default(),
-                items,
-            });
         }
-        Ok(ListRegisterOpenPurchaseOrdersResponse {
-            purchase_orders,
-            has_more,
-        })
+        Ok(items)
     }
 }

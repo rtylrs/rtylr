@@ -99,24 +99,10 @@ async fn capture(
         return Ok(());
     }
 
-    let existing = sqlx::query_scalar::<_, i64>(
-        "SELECT id FROM crm_customers \
-         WHERE business_id = ? \
-           AND ((? <> '' AND LOWER(email) = LOWER(?)) \
-             OR (? <> '' AND phone = ?)) \
-         ORDER BY CASE WHEN ? <> '' AND LOWER(email) = LOWER(?) THEN 0 ELSE 1 END \
-         LIMIT 1",
-    )
-    .bind(event.business_id)
-    .bind(&email)
-    .bind(&email)
-    .bind(&phone)
-    .bind(&phone)
-    .bind(&email)
-    .bind(&email)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(|error| error.to_string())?;
+    let existing =
+        onion_platform::customers::find_by_contact(&mut tx, event.business_id, &email, &phone)
+            .await
+            .map_err(|error| error.to_string())?;
 
     let last_name_value = (!last_name.is_empty()).then_some(last_name.as_str());
     let email_value = (!email.is_empty()).then_some(email.as_str());

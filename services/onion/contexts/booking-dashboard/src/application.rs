@@ -4,31 +4,17 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use chrono::{Datelike, Local, NaiveDateTime};
 
-use crate::domain::DashboardData;
+use crate::domain::{DashboardData, DashboardTotals};
 
 #[async_trait]
 pub trait DashboardRepository: Send + Sync {
-    async fn count_appointments_today(
+    async fn totals(
         &self,
         business_id: i64,
-        start: NaiveDateTime,
-        end: NaiveDateTime,
-    ) -> Result<i64, String>;
-    async fn count_upcoming_appointments(
-        &self,
-        business_id: i64,
-        start: NaiveDateTime,
-    ) -> Result<i64, String>;
-    async fn count_month_totals(
-        &self,
-        business_id: i64,
-        start: NaiveDateTime,
-    ) -> Result<(i64, i64), String>;
-    async fn sum_month_revenue(
-        &self,
-        business_id: i64,
-        start: NaiveDateTime,
-    ) -> Result<f64, String>;
+        start_of_month: NaiveDateTime,
+        start_of_day: NaiveDateTime,
+        end_of_day: NaiveDateTime,
+    ) -> Result<DashboardTotals, String>;
 }
 
 pub struct BookingDashboardService {
@@ -57,30 +43,20 @@ impl BookingDashboardService {
             .and_hms_opt(0, 0, 0)
             .ok_or_else(|| "invalid month boundary".to_string())?;
 
-        let today_future =
-            self.repository
-                .count_appointments_today(business_id, start_of_day, end_of_day);
-        let upcoming_future = self
+        let totals = self
             .repository
-            .count_upcoming_appointments(business_id, end_of_day);
-        let month_future = self
-            .repository
-            .count_month_totals(business_id, start_of_month);
-        let revenue_future = self
-            .repository
-            .sum_month_revenue(business_id, start_of_month);
-        let (today_count, upcoming_count, (total_month, cancelled_month), revenue) =
-            tokio::try_join!(today_future, upcoming_future, month_future, revenue_future)?;
+            .totals(business_id, start_of_month, start_of_day, end_of_day)
+            .await?;
 
         let mut cancellation_rate = 0.0;
-        if total_month > 0 {
-            cancellation_rate = cancelled_month as f64 / total_month as f64 * 100.0;
+        if totals.month > 0 {
+            cancellation_rate = totals.month_cancelled as f64 / totals.month as f64 * 100.0;
         }
         Ok(DashboardData {
-            today_count,
-            upcoming_count,
+            today_count: totals.today,
+            upcoming_count: totals.upcoming,
             cancellation_rate,
-            revenue,
+            revenue: totals.month_revenue,
         })
     }
 }

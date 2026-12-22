@@ -92,11 +92,11 @@ impl BrandService {
         offset: i64,
     ) -> Result<BrandPage, String> {
         let (normalized_limit, normalized_offset) = normalize_list_bounds(limit, offset);
-        let brands = self
-            .repository
-            .list_brands_paginated(business_id, normalized_limit, normalized_offset)
-            .await?;
-        let total = self.repository.count_brands(business_id).await?;
+        let (brands, total) = tokio::try_join!(
+            self.repository
+                .list_brands_paginated(business_id, normalized_limit, normalized_offset),
+            self.repository.count_brands(business_id),
+        )?;
         Ok(BrandPage {
             brands,
             total,

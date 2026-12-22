@@ -1,5 +1,5 @@
 use onion_platform::money::{format_cents, from_string};
-use sqlx::{MySqlPool, Row};
+use sqlx::{MySql, MySqlPool, QueryBuilder, Row};
 
 const NOTE: &str = "Paid at the POS till";
 pub struct Payment<'a> {
@@ -64,6 +64,7 @@ pub async fn apply(pool: &MySqlPool, p: Payment<'_>) -> sqlx::Result<i64> {
         FROM finance_invoices WHERE business_id=? AND customer_id=? AND COALESCE(currency,'USD')=? AND status IN ('sent','viewed','partial','overdue')
         AND amount_due>0 ORDER BY due_date,id LIMIT 500 FOR UPDATE")
         .bind(b).bind(c).bind(p.currency).fetch_all(&mut *tx).await?;
+    let mut shares = Vec::new();
     for row in dues {
         if left == 0 {
             break;
@@ -76,11 +77,67 @@ pub async fn apply(pool: &MySqlPool, p: Payment<'_>) -> sqlx::Result<i64> {
         if due < 0 || share <= 0 {
             return Err(invalid());
         }
-        sqlx::query("INSERT INTO finance_payments(owner_id,business_id,invoice_id,amount,currency,payment_date,method,reference,notes) VALUES(?,?,?,?,?,?,?,?,?)")
-            .bind(b).bind(b).bind(id).bind(format_cents(share)).bind(p.currency).bind(p.day).bind(p.method).bind(p.reference).bind(NOTE).execute(&mut *tx).await?;
-        sqlx::query("UPDATE finance_invoices SET amount_paid=?,amount_due=?,status=?,paid_date=COALESCE(?,paid_date) WHERE id=? AND business_id=?")
-            .bind(format_cents(paid)).bind(format_cents(due)).bind(if due==0{"paid"}else{"partial"}).bind((due==0).then_some(p.day)).bind(id).bind(b).execute(&mut *tx).await?;
+        shares.push((id, share, paid, due));
         left -= share;
+    }
+    if !shares.is_empty() {
+        QueryBuilder::<MySql>::new("INSERT INTO finance_payments(owner_id,business_id,invoice_id,amount,currency,payment_date,method,reference,notes) ")
+            .push_values(&shares, |mut row, (id, share, _, _)| {
+                row.push_bind(b)
+                    .push_bind(b)
+                    .push_bind(id)
+                    .push_bind(format_cents(*share))
+                    .push_bind(p.currency)
+                    .push_bind(p.day)
+                    .push_bind(p.method)
+                    .push_bind(p.reference)
+                    .push_bind(NOTE);
+            })
+            .build()
+            .execute(&mut *tx)
+            .await?;
+        // Without the hint MySQL may scan, and lock, invoices this payment does not touch.
+        let mut q = QueryBuilder::<MySql>::new(
+            "UPDATE finance_invoices FORCE INDEX(PRIMARY) SET amount_paid=CASE id",
+        );
+        for (id, _, paid, _) in &shares {
+            q.push(" WHEN ")
+                .push_bind(id)
+                .push(" THEN ")
+                .push_bind(format_cents(*paid));
+        }
+        q.push(" END,amount_due=CASE id");
+        for (id, _, _, due) in &shares {
+            q.push(" WHEN ")
+                .push_bind(id)
+                .push(" THEN ")
+                .push_bind(format_cents(*due));
+        }
+        q.push(" END,status=CASE id");
+        for (id, _, _, due) in &shares {
+            q.push(" WHEN ").push_bind(id).push(if *due == 0 {
+                " THEN 'paid'"
+            } else {
+                " THEN 'partial'"
+            });
+        }
+        q.push(" END,paid_date=CASE");
+        for (id, _, _, due) in &shares {
+            if *due == 0 {
+                q.push(" WHEN id=")
+                    .push_bind(id)
+                    .push(" THEN ")
+                    .push_bind(p.day);
+            }
+        }
+        q.push(" WHEN TRUE THEN paid_date END WHERE business_id=")
+            .push_bind(b)
+            .push(" AND id IN (");
+        let mut ids = q.separated(",");
+        for (id, ..) in &shares {
+            ids.push_bind(id);
+        }
+        q.push(")").build().execute(&mut *tx).await?;
     }
     tx.commit().await?;
     Ok(left)

@@ -14,12 +14,14 @@ const EQUIPMENT_REQUEST_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SI
     CAST(business_id AS SIGNED), CAST(employee_id AS SIGNED), item_name, \
     CAST(quantity AS SIGNED), reason, status, \
     CAST(current_approval_level AS SIGNED), CAST(approved_by AS SIGNED), rejection_reason, \
-    CAST(needed_by_date AS CHAR), created_at, updated_at";
+    CAST(needed_by_date AS CHAR), CAST(created_at AS DATETIME), \
+    CAST(updated_at AS DATETIME)";
 
 const ASSET_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), name, category, serial_number, CAST(location_id AS SIGNED), \
     CAST(assigned_to AS SIGNED), status, `condition`, CAST(purchase_date AS CHAR), \
-    CAST(purchase_price AS CHAR), notes, created_at, updated_at";
+    CAST(purchase_price AS CHAR), notes, CAST(created_at AS DATETIME), \
+    CAST(updated_at AS DATETIME)";
 
 #[derive(Clone)]
 pub struct SqlxEquipmentRepository {
@@ -168,6 +170,13 @@ fn asset_from_row(row: &sqlx::mysql::MySqlRow) -> Result<AssetRecord, EquipmentE
     })
 }
 
+/// The total when this page is the last one, so the count query can be skipped.
+fn total_from_page(rows: usize, limit: i32, offset: i32) -> Option<i64> {
+    let rows = rows as i64;
+    let is_last = rows < i64::from(limit) && (rows > 0 || offset == 0);
+    is_last.then(|| i64::from(offset) + rows)
+}
+
 #[async_trait]
 impl EquipmentRepository for SqlxEquipmentRepository {
     async fn create_equipment_request(
@@ -230,7 +239,7 @@ impl EquipmentRepository for SqlxEquipmentRepository {
                 format!(
                     "SELECT {EQUIPMENT_REQUEST_COLUMNS} FROM hr_equipment_requests \
                      WHERE business_id = ? AND employee_id = ? AND status = ? \
-                     ORDER BY created_at DESC LIMIT ? OFFSET ?"
+                     ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
                 ),
             ),
             (true, false) => (
@@ -239,7 +248,7 @@ impl EquipmentRepository for SqlxEquipmentRepository {
                 format!(
                     "SELECT {EQUIPMENT_REQUEST_COLUMNS} FROM hr_equipment_requests \
                      WHERE business_id = ? AND employee_id = ? \
-                     ORDER BY created_at DESC LIMIT ? OFFSET ?"
+                     ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
                 ),
             ),
             (false, true) => (
@@ -248,7 +257,7 @@ impl EquipmentRepository for SqlxEquipmentRepository {
                 format!(
                     "SELECT {EQUIPMENT_REQUEST_COLUMNS} FROM hr_equipment_requests \
                      WHERE business_id = ? AND status = ? \
-                     ORDER BY created_at DESC LIMIT ? OFFSET ?"
+                     ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
                 ),
             ),
             (false, false) => (
@@ -256,45 +265,10 @@ impl EquipmentRepository for SqlxEquipmentRepository {
                 format!(
                     "SELECT {EQUIPMENT_REQUEST_COLUMNS} FROM hr_equipment_requests \
                      WHERE business_id = ? \
-                     ORDER BY created_at DESC LIMIT ? OFFSET ?"
+                     ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
                 ),
             ),
         };
-
-        let count_row = match (has_employee, has_status) {
-            (true, true) => {
-                sqlx::query(count_sql)
-                    .bind(business_id)
-                    .bind(params.employee_id)
-                    .bind(&params.status)
-                    .fetch_one(&self.pool)
-                    .await
-            }
-            (true, false) => {
-                sqlx::query(count_sql)
-                    .bind(business_id)
-                    .bind(params.employee_id)
-                    .fetch_one(&self.pool)
-                    .await
-            }
-            (false, true) => {
-                sqlx::query(count_sql)
-                    .bind(business_id)
-                    .bind(&params.status)
-                    .fetch_one(&self.pool)
-                    .await
-            }
-            (false, false) => {
-                sqlx::query(count_sql)
-                    .bind(business_id)
-                    .fetch_one(&self.pool)
-                    .await
-            }
-        }
-        .map_err(|error| EquipmentError::Other(error.to_string()))?;
-        let total = count_row
-            .try_get::<i64, _>(0)
-            .map_err(|e| EquipmentError::Other(e.to_string()))?;
 
         let rows = match (has_employee, has_status) {
             (true, true) => {
@@ -340,6 +314,43 @@ impl EquipmentRepository for SqlxEquipmentRepository {
         for row in &rows {
             records.push(equipment_request_from_row(row)?);
         }
+        if let Some(total) = total_from_page(records.len(), params.limit, params.offset) {
+            return Ok((records, total));
+        }
+        let count_row = match (has_employee, has_status) {
+            (true, true) => {
+                sqlx::query(count_sql)
+                    .bind(business_id)
+                    .bind(params.employee_id)
+                    .bind(&params.status)
+                    .fetch_one(&self.pool)
+                    .await
+            }
+            (true, false) => {
+                sqlx::query(count_sql)
+                    .bind(business_id)
+                    .bind(params.employee_id)
+                    .fetch_one(&self.pool)
+                    .await
+            }
+            (false, true) => {
+                sqlx::query(count_sql)
+                    .bind(business_id)
+                    .bind(&params.status)
+                    .fetch_one(&self.pool)
+                    .await
+            }
+            (false, false) => {
+                sqlx::query(count_sql)
+                    .bind(business_id)
+                    .fetch_one(&self.pool)
+                    .await
+            }
+        }
+        .map_err(|error| EquipmentError::Other(error.to_string()))?;
+        let total = count_row
+            .try_get::<i64, _>(0)
+            .map_err(|e| EquipmentError::Other(e.to_string()))?;
         Ok((records, total))
     }
 
@@ -456,6 +467,38 @@ impl EquipmentRepository for SqlxEquipmentRepository {
             .filter(|value| !value.is_empty());
         let assigned_to = params.assigned_to.filter(|value| *value != 0);
 
+        let query = format!(
+            "SELECT {ASSET_COLUMNS} FROM hr_assets \
+             WHERE business_id = ? \
+               AND (? IS NULL OR location_id = ?) \
+               AND (? IS NULL OR status = ?) \
+               AND (? IS NULL OR `condition` = ?) \
+               AND (? IS NULL OR assigned_to = ?) \
+             ORDER BY name ASC, id ASC LIMIT ? OFFSET ?"
+        );
+        let rows = sqlx::query(&query)
+            .bind(business_id)
+            .bind(location_id)
+            .bind(location_id)
+            .bind(status)
+            .bind(status)
+            .bind(condition)
+            .bind(condition)
+            .bind(assigned_to)
+            .bind(assigned_to)
+            .bind(params.limit)
+            .bind(params.offset)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|error| EquipmentError::Other(error.to_string()))?;
+
+        let mut records = Vec::with_capacity(rows.len());
+        for row in &rows {
+            records.push(asset_from_row(row)?);
+        }
+        if let Some(total) = total_from_page(records.len(), params.limit, params.offset) {
+            return Ok((records, total));
+        }
         let count_row = sqlx::query(
             "SELECT COUNT(*) AS total FROM hr_assets \
              WHERE business_id = ? \
@@ -479,36 +522,6 @@ impl EquipmentRepository for SqlxEquipmentRepository {
         let total = count_row
             .try_get::<i64, _>(0)
             .map_err(|e| EquipmentError::Other(e.to_string()))?;
-
-        let query = format!(
-            "SELECT {ASSET_COLUMNS} FROM hr_assets \
-             WHERE business_id = ? \
-               AND (? IS NULL OR location_id = ?) \
-               AND (? IS NULL OR status = ?) \
-               AND (? IS NULL OR `condition` = ?) \
-               AND (? IS NULL OR assigned_to = ?) \
-             ORDER BY name ASC LIMIT ? OFFSET ?"
-        );
-        let rows = sqlx::query(&query)
-            .bind(business_id)
-            .bind(location_id)
-            .bind(location_id)
-            .bind(status)
-            .bind(status)
-            .bind(condition)
-            .bind(condition)
-            .bind(assigned_to)
-            .bind(assigned_to)
-            .bind(params.limit)
-            .bind(params.offset)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(|error| EquipmentError::Other(error.to_string()))?;
-
-        let mut records = Vec::with_capacity(rows.len());
-        for row in &rows {
-            records.push(asset_from_row(row)?);
-        }
         Ok((records, total))
     }
 

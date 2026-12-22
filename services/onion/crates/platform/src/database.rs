@@ -1,8 +1,13 @@
 use std::time::Duration;
 
 use sqlx::mysql::{MySqlConnectOptions, MySqlPool, MySqlPoolOptions};
+use sqlx::Connection;
 
 use crate::config::{self, AppConfig};
+
+/// Connections idle for less than this are handed out without a health check.
+/// sqlx otherwise pings on every acquire, doubling the round trips of each query.
+const PING_AFTER_IDLE: Duration = Duration::from_secs(5);
 
 #[derive(Clone)]
 pub struct Database {
@@ -42,6 +47,15 @@ impl Database {
             .acquire_timeout(Duration::from_secs(10))
             .idle_timeout(config.db_conn_max_idle_time)
             .max_lifetime(config.db_conn_max_lifetime)
+            .test_before_acquire(false)
+            .before_acquire(|conn, meta| {
+                Box::pin(async move {
+                    if meta.idle_for < PING_AFTER_IDLE {
+                        return Ok(true);
+                    }
+                    Ok(conn.ping().await.is_ok())
+                })
+            })
             .connect_with(options)
             .await
             .map_err(|error| format!("failed to connect to main MySQL database: {error}"))?;

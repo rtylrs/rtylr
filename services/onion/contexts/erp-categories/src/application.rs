@@ -96,11 +96,14 @@ impl CategoryService {
         offset: i64,
     ) -> Result<CategoryPage, String> {
         let (normalized_limit, normalized_offset) = normalize_list_bounds(limit, offset);
-        let categories = self
-            .repository
-            .list_categories_paginated(business_id, normalized_limit, normalized_offset)
-            .await?;
-        let total = self.repository.count_categories(business_id).await?;
+        let (categories, total) = tokio::try_join!(
+            self.repository.list_categories_paginated(
+                business_id,
+                normalized_limit,
+                normalized_offset
+            ),
+            self.repository.count_categories(business_id),
+        )?;
         Ok(CategoryPage {
             categories,
             total,

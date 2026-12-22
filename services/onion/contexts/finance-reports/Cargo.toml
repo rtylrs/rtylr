@@ -12,7 +12,5 @@ onion-platform = { path = "../../crates/platform" }
 onion-finance-expenses = { path = "../finance-expenses" }
 onion-finance-accounts = { path = "../finance-accounts" }
 sqlx.workspace = true
-voxie-contracts = { path = "../../crates/voxie" }
-
-[dev-dependencies]
 tokio.workspace = true
+voxie-contracts = { path = "../../crates/voxie" }

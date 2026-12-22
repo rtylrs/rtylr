@@ -202,9 +202,6 @@ impl Store {
         let stock = edit
             .as_ref()
             .is_some_and(|e| e.present.get("stock_quantity").is_some());
-        if stock {
-            sqlx::query("SELECT location_id FROM stock_levels WHERE owner_id=? AND business_id=? AND product_id=? ORDER BY location_id FOR UPDATE").bind(b).bind(b).bind(id).fetch_all(&mut *tx).await?;
-        }
         let row = sqlx::query(&format!("{BASE}{DETAIL} AND p.id=? FOR UPDATE"))
             .bind(b)
             .bind(id)
