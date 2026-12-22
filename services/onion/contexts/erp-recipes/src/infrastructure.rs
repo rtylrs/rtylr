@@ -94,9 +94,20 @@ impl Store {
         }
         if version != 0 || !items.is_empty() {
             let recipe=sqlx::query("INSERT INTO erp_recipes(business_id,product_id,version,created_by) VALUES(?,?,?,?)").bind(b).bind(product).bind(version+1).bind(actor).execute(&mut *tx).await?.last_insert_id();
-            for (position, item) in items.iter().enumerate() {
-                let n = item.thousandths;
-                sqlx::query("INSERT INTO erp_recipe_lines(business_id,recipe_id,ingredient_product_id,quantity,position) VALUES(?,?,?,?,?)").bind(b).bind(recipe).bind(item.id).bind(format!("{}.{:03}",n/1000,n%1000)).bind(position as i32).execute(&mut *tx).await?;
+            let lines = items.iter().enumerate().collect::<Vec<_>>();
+            for batch in lines.chunks(500) {
+                QueryBuilder::<MySql>::new("INSERT INTO erp_recipe_lines(business_id,recipe_id,ingredient_product_id,quantity,position) ")
+                    .push_values(batch, |mut row, (position, item)| {
+                        let n = item.thousandths;
+                        row.push_bind(b)
+                            .push_bind(recipe)
+                            .push_bind(item.id)
+                            .push_bind(format!("{}.{:03}", n / 1000, n % 1000))
+                            .push_bind(*position as i32);
+                    })
+                    .build()
+                    .execute(&mut *tx)
+                    .await?;
             }
         }
         let recipe = current(&mut tx, b, product).await?;
