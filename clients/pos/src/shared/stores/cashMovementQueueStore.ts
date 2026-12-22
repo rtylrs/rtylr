@@ -199,11 +199,36 @@ function showCash({ queue }: Partial<CashMovementQueueState> = {}) {
     withPersistenceSuppressed(() => useCashMovementQueueStore.setState({ queue: next }));
 }
 
+function sameMovement(entry: QueuedCashMovement, stored: QueuedCashMovement): boolean {
+  if (!stored.payload) return false;
+  const details = (payload: CashMovementPayload) =>
+    Object.entries(payload)
+      .filter(([key]) => key !== 'operator_token')
+      .sort(([a], [b]) => a.localeCompare(b));
+  return (
+    stored.id === entry.id &&
+    stored.businessId === entry.businessId &&
+    stored.locationId === entry.locationId &&
+    stored.sessionId === entry.sessionId &&
+    stored.userId === entry.userId &&
+    stored.action === entry.action &&
+    stored.queuedAt === entry.queuedAt &&
+    JSON.stringify(details(stored.payload)) === JSON.stringify(details(entry.payload))
+  );
+}
+
 export function storedCashMatches(entry: QueuedCashMovement): boolean {
   if (entry.businessId !== resolveTenantBusinessId()) return false;
   const protectedText = readTenantItem(STORED_AS, recoveryScope(entry.id));
-  if (protectedText !== null || originalBySnapshot.has(entry)) return protectedText === JSON.stringify(entry);
-  return rows.read().rows.get('queue:' + entry.id) === JSON.stringify(entry);
+  const key = 'queue:' + entry.id;
+  const stored = rows.read();
+  const ordinary = stored.rows.get(key);
+  if (protectedText === null && !originalBySnapshot.has(entry)) return ordinary === JSON.stringify(entry);
+  if (protectedText !== JSON.stringify(entry)) return false;
+  // Discard may have removed the original. A different movement reusing its ID must survive.
+  if (stored.finished.includes(key)) return true;
+  const text = ordinary ?? stored.onlyInList.get(key);
+  return text === undefined ? !stored.keys.has(key) : sameMovement(entry, JSON.parse(text));
 }
 
 const tabs: SharedLists = shareAcrossTabs(posBusinessStorage, STORED_AS, ['queue'], () => ({
