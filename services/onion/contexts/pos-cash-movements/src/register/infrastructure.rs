@@ -409,3 +409,142 @@ pub async fn swap(
     tx.commit().await?;
     Ok((saved, false))
 }
+
+pub(super) async fn link_legacy(
+    pool: &MySqlPool,
+    business: i64,
+    device: i64,
+    manager: &onion_pos_orders::application::resume::Actor,
+    link: &super::domain::LegacyLink,
+) -> sqlx::Result<Option<bool>> {
+    let mut retries = 0;
+    loop {
+        let result = link_once(pool, business, device, manager, link).await;
+        let deadlock = result
+            .as_ref()
+            .err()
+            .and_then(sqlx::Error::as_database_error)
+            .and_then(|db| db.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>())
+            .is_some_and(|db| db.number() == 1213);
+        if !deadlock || retries == 2 {
+            return result;
+        }
+        retries += 1;
+        eprintln!("Retrying rolled back cash link after deadlock for business {business}");
+        tokio::time::sleep(std::time::Duration::from_millis(5 * retries)).await;
+    }
+}
+
+// Some older sessions have no terminal. The posting itself must always identify it.
+async fn link_once(
+    pool: &MySqlPool,
+    business: i64,
+    device: i64,
+    manager: &onion_pos_orders::application::resume::Actor,
+    link: &super::domain::LegacyLink,
+) -> sqlx::Result<Option<bool>> {
+    let mut tx = pool.begin().await?;
+    let original = sqlx::query_as::<_, (String, String, String, Option<String>)>(
+        "SELECT m.type, CAST(m.amount AS CHAR), m.currency, m.reason
+         FROM pos_sessions s JOIN pos_cash_movements m
+           ON m.business_id=s.business_id AND m.session_id=s.id AND m.branch_id=s.location_id
+         WHERE s.business_id=? AND s.id=? AND s.staff_id=? AND s.location_id=?
+           AND (s.terminal_id IS NULL OR s.terminal_id=m.terminal_id)
+           AND m.id=? AND m.terminal_id=? AND m.recorded_by_user_id=? AND m.employee_id=?
+           AND m.client_entry_id IS NULL AND m.swap_key IS NULL AND m.pos_user_id IS NULL
+           AND m.payment_method='cash' FOR UPDATE",
+    )
+    .bind(business)
+    .bind(link.session)
+    .bind(device)
+    .bind(link.branch)
+    .bind(link.movement)
+    .bind(link.terminal)
+    .bind(device)
+    .bind(device)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((kind, amount, currency, reason)) = original else {
+        return Ok(None);
+    };
+    let amount = CurrencyAmount::parse(&amount)
+        .map_err(|_| sqlx::Error::Decode("invalid legacy cash amount".into()))?;
+    if kind != link.kind
+        || amount != link.amount
+        || currency != link.currency
+        || reason.as_ref() != Some(&link.reason)
+    {
+        return Ok(None);
+    }
+    let keys = [
+        (
+            format!("cash.legacy.movement:{}", link.movement),
+            "cash.legacy.linked",
+        ),
+        (
+            format!("cash.legacy.queue:{}", link.queue),
+            "device.legacy.linked",
+        ),
+    ];
+    let details = serde_json::json!({
+        "queue_id":link.queue,"movement_id":link.movement,"type":link.kind,
+        "amount":link.amount.format(3),"currency":link.currency,"reason":link.reason,
+        "evidence":link.evidence,
+    });
+    // Insert both claims in one statement so a collision cannot leave a partial link.
+    let mut insert = sqlx::QueryBuilder::new(
+        "INSERT INTO pos_audit_log (business_id,branch_id,session_id,terminal_id,
+         recorded_by_user_id,employee_id,pos_user_id,action,entity_type,entity_id,details,history_key) ");
+    insert.push_values(&keys, |mut row, (key, action)| {
+        row.push_bind(business)
+            .push_bind(link.branch)
+            .push_bind(link.session)
+            .push_bind(link.terminal)
+            .push_bind(device)
+            .push_bind(manager.employee)
+            .push_bind(manager.roster)
+            .push_bind(*action)
+            .push_bind("register_entry")
+            .push_bind(link.movement)
+            .push_bind(&details)
+            .push_bind(key);
+    });
+    let duplicate = match insert.build().execute(&mut *tx).await {
+        Ok(_) => false,
+        Err(error)
+            if error
+                .as_database_error()
+                .is_some_and(|db| db.is_unique_violation()) =>
+        {
+            let rows = sqlx::query_as::<_, (String, String, serde_json::Value)>(
+                "SELECT history_key,action,details FROM pos_audit_log
+                 WHERE business_id=? AND history_key IN (?,?) AND branch_id=? AND session_id=?
+                   AND terminal_id=? AND recorded_by_user_id=? AND employee_id=? AND pos_user_id=?
+                   AND entity_type='register_entry' AND entity_id=?
+                 LIMIT 2 FOR SHARE",
+            )
+            .bind(business)
+            .bind(&keys[0].0)
+            .bind(&keys[1].0)
+            .bind(link.branch)
+            .bind(link.session)
+            .bind(link.terminal)
+            .bind(device)
+            .bind(manager.employee)
+            .bind(manager.roster)
+            .bind(link.movement)
+            .fetch_all(&mut *tx)
+            .await?;
+            if !keys.iter().all(|(key, action)| {
+                rows.iter()
+                    .any(|(stored, name, data)| stored == key && name == action && data == &details)
+            }) {
+                return Ok(None);
+            }
+            true
+        }
+        Err(error) => return Err(error),
+    };
+    tx.commit().await?;
+    Ok(Some(duplicate))
+}

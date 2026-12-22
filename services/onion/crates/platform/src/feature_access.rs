@@ -16,6 +16,10 @@ pub fn feature_permission_for_request(
     method: &Method,
     path: &str,
 ) -> Option<(&'static str, &'static str)> {
+    // This device gate is followed by a mandatory manager PIN and branch checks.
+    if method == Method::POST && path == "/pos/cash/v1/legacy-links" {
+        return Some((APP_POS, "pos:orders:view"));
+    }
     let (is_get, path) = normalized(method, path);
     let method_name = method.as_str().to_ascii_uppercase();
     if is_ai_surface_path(&path) {

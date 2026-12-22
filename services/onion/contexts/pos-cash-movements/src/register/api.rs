@@ -207,6 +207,69 @@ cash_action!(
     "Failed to create cash adjustment"
 );
 
+pub(super) async fn link_legacy(
+    State(service): State<Arc<Register>>,
+    Extension(device): Extension<AuthUser>,
+    request: Request,
+) -> Result<Response, Response> {
+    let mut input: LinkLegacyCashMovementRequest = contract_body(request).await?;
+    let business = service
+        .tenant
+        .resolve_business_id(device.business_id, device.user_id)
+        .await
+        .map_err(|_| {
+            eprintln!(
+                "Failed to resolve cash link business for device {}",
+                device.user_id
+            );
+            denied()
+        })?;
+    if business <= 0 || input.business_id != Some(business) || device.user_id <= 0 {
+        return Err(denied());
+    }
+    let token = std::mem::take(&mut input.operator_token);
+    let link = domain::LegacyLink::parse(input).ok_or_else(|| failure(Failure::Invalid))?;
+    let manager = service
+        .cash_manager(&device, business, link.branch, &token)
+        .await
+        .map_err(|reason| {
+            eprintln!(
+                "Cash link manager verification failed for business {business} at branch {}: {reason:?}",
+                link.branch
+            );
+            match reason {
+                onion_pos_orders::domain::resume::Refusal::Unavailable => ApiError::new(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "Manager verification unavailable",
+                )
+                .into_response(),
+                _ => denied(),
+            }
+        })?;
+    let duplicate =
+        infrastructure::link_legacy(&service.ledger.0, business, device.user_id, &manager, &link)
+            .await
+            .map_err(|error| {
+                eprintln!(
+                    "Failed to verify legacy cash link for business {business}: {}",
+                    movement_error_detail(&error)
+                );
+                ApiError::internal("Failed to verify cash posting").into_response()
+            })?
+            .ok_or_else(|| {
+                ApiError::new(StatusCode::CONFLICT, "Cash posting could not be verified")
+                    .into_response()
+            })?;
+    Ok(json_response(
+        StatusCode::OK,
+        &LinkLegacyCashMovementResponse {
+            queue_id: link.queue,
+            movement_id: link.movement,
+            duplicate,
+        },
+    ))
+}
+
 #[cfg(test)]
 mod safe_tests;
 
