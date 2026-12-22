@@ -11,6 +11,7 @@ use onion_platform::config::AUTH_APP_URL;
 use crate::infrastructure::IdentityRepository;
 
 mod auth;
+mod batch;
 mod oauth;
 
 pub struct IdentityService {
