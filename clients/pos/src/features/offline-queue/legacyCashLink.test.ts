@@ -28,6 +28,8 @@ async function openTab(businessId = '101') {
   const { hydratePosBusinessStores } = await import('../../shared/services/storage/tenantHydration');
   const { linkLegacyCashMovement: link } = await import('./legacyCashLink');
   await hydratePosBusinessStores(businessId);
+  const { useOfflineQueueStore } = await import('../../shared/stores/offlineQueueStore');
+  useOfflineQueueStore.setState({ online: true });
   useUserStore.setState({
     isAuthenticated: true,
     userId: '5',
@@ -592,9 +594,58 @@ it('checks the independent recovery row before closing even when ordinary storag
   expect(stagedCashBlocksClose('101', 30)).toBe(true);
   expect(stagedCashBlocksClose('101', 31)).toBe(false);
   const get = localStorage.getItem.bind(localStorage);
-  vi.spyOn(localStorage, 'getItem').mockImplementation((name) => {
+  const unavailable = vi.spyOn(localStorage, 'getItem').mockImplementation((name) => {
     if (name === key) throw new DOMException('Unavailable', 'SecurityError');
     return get(name);
   });
   expect(stagedCashBlocksClose('101', 30)).toBe(true);
+  unavailable.mockRestore();
+});
+
+const grant = {
+  business_id: '101', branch_id: '4', terminal_id: '3', session_id: '30',
+  device_user_id: '5', manager_user_id: '9', manager_pos_user_id: '19',
+};
+
+it.each(Object.keys(grant))('requires the exact %s before disclosing a held movement', async field => {
+  const a = await openTab();
+  const { reviewLegacyCash } = await import('./legacyCashLink');
+  const entry = a.fail();
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ ...grant, [field]: '222' }));
+  expect(await reviewLegacyCash(entry)).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(a.latest()).toEqual(entry);
+});
+
+it('reviews a restored movement with the current manager and never sends the cash', async () => {
+  const a = await openTab();
+  const { reviewLegacyCash } = await import('./legacyCashLink');
+  const entry = a.restore('syncing', 'old-token');
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json(grant));
+  const review = await reviewLegacyCash(entry);
+  expect(review?.entry).toEqual({ ...entry, status: 'failed' });
+  expect(review?.valid()).toBe(true);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const [[url, options]] = vi.mocked(fetch).mock.calls;
+  expect(String(url)).toMatch(/\/pos\/cash\/v1\/legacy-links\/review$/);
+  expect(new Headers(options?.headers).get(BUSINESS_ID_HEADER)).toBe('101');
+  expect(JSON.parse(String(options?.body))).toEqual({
+    business_id: '101', session_id: '30', branch_id: '4', terminal_id: '3', operator_token: 'synthetic-token',
+  });
+  a.signIn('fresh');
+  expect(review?.valid()).toBe(false);
+});
+
+it('withdraws a late grant after a terminal change and never requests one from a foreign terminal', async () => {
+  const a = await openTab();
+  const { reviewLegacyCash } = await import('./legacyCashLink');
+  const { useTerminalContextStore } = await import('../../shared/stores/terminalContextStore');
+  const entry = a.fail();
+  vi.mocked(fetch).mockImplementationOnce(async () => {
+    useTerminalContextStore.getState().setTerminalContext(4, 8, '101');
+    return Response.json(grant);
+  });
+  expect(await reviewLegacyCash(entry)).toBeNull();
+  expect(await reviewLegacyCash(entry)).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(1);
 });
