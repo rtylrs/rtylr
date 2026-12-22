@@ -1846,3 +1846,136 @@ async fn lost_close_acknowledgement_survives_revocation_and_worker_repair() -> s
     assert_eq!(events, (52, 52, 50));
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn current_session_finds_only_the_authorized_staff_drawer() -> sqlx::Result<()> {
+    use onion_platform::feature_access::feature_permission_for_request;
+    use serde_json::json;
+    use StatusCode as Status;
+
+    let pool = session_pool().await;
+    let service = Arc::new(SessionsService::new(
+        Arc::new(SqlxSessionRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    ));
+    let read = |user| get_current_session(State(service.clone()), Extension(user));
+    let body = |response: Response, status| async move {
+        assert_eq!(response.status(), status);
+        let bytes = axum::body::to_bytes(response.into_body(), 4096)
+            .await
+            .unwrap();
+        serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()
+    };
+    let mut cashier = drawer_user(&[4, 6], None);
+    let app = &mut cashier.effective_access.as_mut().unwrap().apps[0];
+    app.permissions.retain(|key| key == "pos:orders:create");
+    app.permission_scopes
+        .retain(|key, _| key == "pos:orders:create");
+    if let Some((app, permission)) =
+        feature_permission_for_request(&axum::http::Method::GET, "/pos/session/v1/sessions/current")
+    {
+        assert!(cashier.has_app_permission(app, permission));
+    }
+    let mut viewer = drawer_user(&[], Some(&[]));
+    let app = &mut viewer.effective_access.as_mut().unwrap().apps[0];
+    app.permissions.retain(|key| key != "pos:orders:create");
+    app.permission_scopes.remove("pos:orders:create");
+    sqlx::query(
+        "INSERT INTO pos_sessions(id,owner_id,business_id,staff_id,location_id,status,opened_at)
+         VALUES (11,7,2,7,4,'open',NULL),(12,7,1,8,4,'open',NULL),
+                (13,7,1,7,4,'closed',NULL),(14,7,1,0,4,'open',NULL)",
+    )
+    .execute(&pool)
+    .await?;
+    let none = json!({"has_open_session":false});
+    let forbidden = json!({"message":PERMISSION_DENIED});
+    assert_eq!(body(read(cashier.clone()).await, Status::OK).await, none);
+    for user in [
+        viewer.clone(),
+        drawer_user(&[0, -1], Some(&[])),
+        AuthUser {
+            user_id: 0,
+            ..cashier.clone()
+        },
+    ] {
+        assert_eq!(body(read(user).await, Status::FORBIDDEN).await, forbidden);
+    }
+    assert_eq!(
+        body(
+            read(AuthUser {
+                business_id: 2,
+                ..cashier.clone()
+            })
+            .await,
+            Status::OK
+        )
+        .await,
+        json!({"has_open_session":true,"session":{"id":"11","location_id":"4"}})
+    );
+
+    sqlx::query(
+        "INSERT INTO pos_sessions(id,owner_id,business_id,staff_id,location_id,opening_cash,status,opened_at)
+         VALUES (10,7,1,7,4,975,'open','2024-01-01')",
+    ).execute(&pool).await?;
+    let mut insert = sqlx::QueryBuilder::<sqlx::MySql>::new(
+        "INSERT INTO pos_sessions(id,owner_id,business_id,staff_id,location_id,status,opened_at) ",
+    );
+    insert.push_values(100..200, |mut row, id| {
+        row.push_bind(id)
+            .push_bind(7)
+            .push_bind(1)
+            .push_bind(7)
+            .push_bind(4)
+            .push_bind("closed")
+            .push_bind("2024-01-02");
+    });
+    insert.build().execute(&pool).await?;
+    let page = service
+        .list(1, PosLocationScope::BusinessWide)
+        .await
+        .unwrap();
+    assert_eq!(page.len(), 100);
+    assert!(page.iter().all(|session| session.id != 10));
+    let located = json!({"has_open_session":true,"session":{"id":"10","location_id":"4"}});
+    assert_eq!(body(read(cashier.clone()).await, Status::OK).await, located);
+    assert_eq!(
+        body(read(viewer.clone()).await, Status::FORBIDDEN).await,
+        forbidden
+    );
+    assert_eq!(
+        body(read(drawer_user(&[5], Some(&[4]))).await, Status::FORBIDDEN).await,
+        forbidden
+    );
+    for (owner, admin) in [(true, false), (false, true)] {
+        let mut user = viewer.clone();
+        let access = user.effective_access.as_mut().unwrap();
+        access.is_owner = owner;
+        access.is_admin = admin;
+        assert_eq!(body(read(user).await, Status::OK).await, located);
+    }
+
+    sqlx::query("UPDATE pos_sessions SET location_id=NULL WHERE business_id=1 AND id=10")
+        .execute(&pool)
+        .await?;
+    assert_eq!(
+        body(read(cashier.clone()).await, Status::FORBIDDEN).await,
+        forbidden
+    );
+    assert_eq!(
+        body(read(drawer_user(&[], None)).await, Status::OK).await,
+        json!({"has_open_session":true,"session":{"id":"10"}})
+    );
+    sqlx::query("UPDATE pos_sessions SET status='open' WHERE business_id=1 AND id=13")
+        .execute(&pool)
+        .await?;
+    assert_eq!(
+        body(read(cashier).await, Status::FORBIDDEN).await,
+        forbidden
+    );
+    assert_eq!(
+        body(read(drawer_user(&[], None)).await, Status::CONFLICT).await,
+        json!({"message":"Multiple open sessions"})
+    );
+    Ok(())
+}
