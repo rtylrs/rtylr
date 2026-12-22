@@ -204,6 +204,11 @@ jobs:
           docker exec -i settlement-mysql mysql -uroot -pfixture invoices < internal/modules/hr/sql/schema/hr_time/schema.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture invoices < internal/platform/emailqueue/sql/schema/shared/email_jobs.sql
           cargo test --locked -p onion-finance-invoices --lib -- --include-ignored
+          docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE quotes'
+          for schema in finance/sql/schema/finance/schema finance/internal/invoicenumber/sql/migration_20261004_invoice_sequences finance/internal/outbox/sql/migration_20261004_outbox crm/sql/schema/crm/schema; do
+            docker exec -i settlement-mysql mysql -uroot -pfixture quotes < "internal/modules/$schema.sql"
+          done
+          cargo test --locked -p onion-finance-bills -p onion-finance-quotes --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE statements'
           cargo test --locked -p onion-pos-store-credit --lib -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE subscriptions'
