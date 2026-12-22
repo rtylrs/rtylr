@@ -40,4 +40,9 @@ interface SessionService {
   @post
   @route("/sessions/{id}/close")
   closeSession(...CloseSessionRequest): CloseSessionResponse;
+
+  /** Closes or replays the specified drawer. Success always includes an explicit replayed flag. */
+  @post
+  @route("/sessions/{id}/bound-close")
+  boundCloseSession(...BoundCloseSessionRequest): CloseSessionResponse;
 }
