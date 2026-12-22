@@ -128,6 +128,7 @@ const CloseSessionScreen: React.FC = () => {
           actualInput: actualCash || '0',
           counts: countInputs,
         }),
+        isFormMounted: () => mountedRef.current,
         closeSession: (request, businessId) =>
           sessionClient.closeSession(request, { headers: { [BUSINESS_ID_HEADER]: businessId } }),
       });

@@ -52,6 +52,7 @@ interface BuildCloseSessionPayloadParams {
 interface CloseSessionWithFallbackParams {
   payload: SessionClosePayload;
   closeSession: (payload: CloseSessionRequest, businessId: string) => Promise<CloseSessionResponse>;
+  isFormMounted?: () => boolean;
   resolveSessionId?: (origin: string, locationId: number | null) => Promise<number>;
 }
 
@@ -181,6 +182,7 @@ export function closeSessionRequest(sessionId: number, payload: SessionClosePayl
 export async function closeSessionWithFallback({
   payload,
   closeSession,
+  isFormMounted,
   resolveSessionId = resolveOpenSessionId,
 }: CloseSessionWithFallbackParams): Promise<CloseSessionResult> {
   const operator = activeCloseScope();
@@ -207,7 +209,7 @@ export async function closeSessionWithFallback({
         userId: null, posUserId: null, locationId: null, terminalId: null,
       };
       const current = () => origin === closeIdentity() && canRetryClose(scope);
-      if (verified !== sessionId || !current()) throw new NoOpenRegisterSessionError();
+      if (verified !== sessionId || !current() || isFormMounted?.() === false) throw new NoOpenRegisterSessionError();
       if (!hasTurn() || pendingMoneyAtClose(sessionId) !== money) {
         throw new TranslatableError('Pending entries changed', 'closeSession.figuresChanged');
       }
@@ -238,7 +240,7 @@ export async function closeSessionWithFallback({
         if (!current()) throw new NoOpenRegisterSessionError();
         if (!isRetryableTransportError(error)) {
           // Only the original waiting caller can return to the editable count.
-          if (sameAttempt()) store.markSynced(entry.id);
+          if (isFormMounted?.() && sameAttempt()) store.markSynced(entry.id);
           throw error;
         }
       }

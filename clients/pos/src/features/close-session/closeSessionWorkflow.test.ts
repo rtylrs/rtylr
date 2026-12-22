@@ -322,6 +322,7 @@ describe("closeSessionWithFallback", () => {
     await expect(
       closeSessionWithFallback({
         payload: buildCloseSessionPayload({ expected: 100, actualInput: "95" }),
+        isFormMounted: () => true,
         closeSession: vi.fn(async () => {
           throw rejection;
         }),
