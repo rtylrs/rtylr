@@ -57,6 +57,7 @@ interface CloseSessionWithFallbackParams {
   closeSession?: typeof submitBoundClose;
   isFormMounted?: () => boolean;
   verifyCount?: () => Promise<boolean>;
+  retireDraft?: () => boolean;
   resolveSessionId?: (origin: string, locationId: number | null) => Promise<number | null>;
 }
 
@@ -295,6 +296,7 @@ export async function closeSessionWithFallback({
   closeSession = submitBoundClose,
   isFormMounted,
   verifyCount,
+  retireDraft,
   resolveSessionId = resolveCloseSessionId,
 }: CloseSessionWithFallbackParams): Promise<CloseSessionResult> {
   const operator = activeCloseScope();
@@ -344,15 +346,16 @@ export async function closeSessionWithFallback({
       }
       const entry = store.reserve(original, scope);
       if (!entry) throw new TranslatableError('Could not reserve the close', 'closeSession.closeError');
-      forgetDrawer(scope);
       const sameAttempt = (syncing = false) => resolveTenantBusinessId() === businessId &&
         store.latest().some((row) => sameQueuedClose(row, entry) && row.retries === entry.retries &&
           (!syncing || row.status === 'syncing'));
       const submit = async () => {
-        if (!hasTurn() || !current() || !sameAttempt(true) || isFormMounted?.() === false) {
+        if (!hasTurn() || !current() || !sameAttempt(true) || isFormMounted?.() === false ||
+            retireDraft?.() === false) {
           if (sameAttempt(true)) store.markSynced(entry.id);
           throw new CloseIdentityError();
         }
+        forgetDrawer(scope);
         const response = await closeSession(request, scope, "verified_current").catch((error: unknown) => {
           // A refusal may arrive after the cashier has left. Preserve that count
           // for review, without scheduling an automatic resend.
