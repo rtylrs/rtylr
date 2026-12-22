@@ -249,7 +249,7 @@ const MultiPaymentScreen: React.FC = () => {
               headers: { ...headers, 'Idempotency-Key': idempotencyKey },
             });
           },
-        }), gift ? 'legacyGift' : undefined);
+        }));
       });
       if (!trade.current()) return;
       const nextSplitIndex =

@@ -18,7 +18,7 @@ type Send<T> = (options: RequestOptions) => Promise<T>;
 interface OrderTrade {
   sessionId: number;
   businessId: string;
-  settle: <T>(send: () => Promise<T>, mode?: 'offline' | 'legacyGift') => Promise<T>;
+  settle: <T>(send: () => Promise<T>, mode?: 'offline') => Promise<T>;
   locationId: number | null;
   check: () => void;
   detail: (id: number, known?: Order) => Promise<Order>;
@@ -120,8 +120,8 @@ export function useOrderTrade(mode: 'cart' | 'checkout' | 'ticket' | 'refund' = 
           check();
           if (!markDrawerMovement(businessId, sessionId)) throw new DrawerTradeError();
           check();
-          // A legacy gift debit and its charge must stay together until the server answers.
-          const result = kind === 'legacyGift' ? await send() : await withinLimit(send());
+          // A local timeout cannot cancel a money POST or release the drawer for closing.
+          const result = await send();
           check();
           return result;
         },

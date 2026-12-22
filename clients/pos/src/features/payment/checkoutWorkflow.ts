@@ -117,7 +117,7 @@ interface ProcessCheckoutParams {
   chargeOrder: (request: ChargeOrderRequest) => Promise<void>;
   persistExistingOrder?: () => Promise<void>;
   enqueueOffline: (payload: CreateOrderRequest) => void;
-  settle?: (post: () => Promise<void>, mode?: 'offline' | 'legacyGift') => Promise<void>;
+  settle?: (post: () => Promise<void>, mode?: 'offline') => Promise<void>;
   recordCashSale: (amount: number, orderId: string) => void;
   /**
    * Set for a cash sale taken in more than one currency. Its lines go with
@@ -360,7 +360,7 @@ export async function processCheckout({
     } catch {
       throw new Error("Payment failed. Please try again.");
     }
-  }, redeemGiftCard ? "legacyGift" : undefined);
+  });
 
   if (method === "cash") {
     bookCash();
