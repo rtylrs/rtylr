@@ -70,7 +70,7 @@ impl OneOnOneRepository for SqlxOneOnOneRepository {
                     CAST(manager_id AS SIGNED), CAST(staff_id AS SIGNED), CAST(scheduled_at AS DATETIME) AS scheduled_at, notes, \
                     CAST(action_items AS CHAR), status, CAST(created_at AS DATETIME) AS created_at \
              FROM hr_one_on_ones WHERE business_id = ? \
-             ORDER BY scheduled_at DESC LIMIT 200",
+             ORDER BY hr_one_on_ones.scheduled_at DESC, id DESC LIMIT 200",
         )
         .bind(business_id)
         .fetch_all(&self.pool)
