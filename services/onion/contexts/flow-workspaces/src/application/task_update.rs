@@ -2,7 +2,46 @@ use super::{Caller, Workspaces};
 use crate::domain::{fields::Error, statuses::TaskNotice};
 use onion_notifications::domain::Resolution;
 use voxie_contracts::contracts::flow::task::v2::types::UpdateTaskBody;
+const ASSIGNED: &str = "flow.task.assigned";
+const ASSIGNED_TITLE: &str = "Assigned to you";
 impl Workspaces {
+    /// Like `assignment` for new tasks, telling each person about all of theirs at once.
+    pub(super) async fn assignments(&self, c: Caller, tasks: &[TaskNotice]) {
+        let mut people = std::collections::BTreeMap::<i64, Vec<&TaskNotice>>::new();
+        for t in tasks.iter().filter(|t| t.assignee > 0) {
+            self.backplane
+                .publish_as(
+                    &format!("user:{}", t.assignee),
+                    "task.updated",
+                    t.id,
+                    c.user,
+                )
+                .await;
+            people.entry(t.assignee).or_default().push(t);
+        }
+        let follows: Vec<_> = people
+            .iter()
+            .flat_map(|(user, tasks)| tasks.iter().map(|t| (t.id, *user)))
+            .collect();
+        self.store.follow(c.business, &follows, "assignee").await;
+        people.remove(&c.user);
+        for (user, tasks) in people {
+            for tasks in tasks.chunks(500) {
+                let events: Vec<_> = tasks
+                    .iter()
+                    .map(|t| Self::task_notification(c, t, ASSIGNED, ASSIGNED_TITLE.into(), ""))
+                    .collect();
+                if let Err(e) = self.inbox.notify_each(&events, user).await {
+                    eprintln!("Flow assignments were not sent together: {e}");
+                    // One task that cannot be announced must not stop the rest.
+                    for t in tasks {
+                        self.notify_task(c, t, vec![user], ASSIGNED, ASSIGNED_TITLE.into(), "")
+                            .await;
+                    }
+                }
+            }
+        }
+    }
     pub(super) async fn assignment(&self, c: Caller, t: &TaskNotice, previous: i64) {
         if previous == t.assignee {
             return;
@@ -56,15 +95,8 @@ impl Workspaces {
             .await;
         }
         if t.assignee != c.user {
-            self.notify_task(
-                c,
-                t,
-                vec![t.assignee],
-                "flow.task.assigned",
-                "Assigned to you".into(),
-                "",
-            )
-            .await;
+            self.notify_task(c, t, vec![t.assignee], ASSIGNED, ASSIGNED_TITLE.into(), "")
+                .await;
         }
     }
     pub async fn update_task(

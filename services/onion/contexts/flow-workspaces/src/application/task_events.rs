@@ -3,21 +3,14 @@ use crate::domain::statuses::TaskNotice;
 use onion_notifications::domain::{Event, Resolution};
 use std::collections::{BTreeSet, HashSet};
 impl Workspaces {
-    /// Tells these users about the task, except the caller. Returns who has a new
-    /// notification in their inbox.
-    pub(super) async fn notify_task(
-        &self,
+    pub(super) fn task_notification(
         c: Caller,
         t: &TaskNotice,
-        users: Vec<i64>,
         event: &str,
         title: String,
         body: &str,
-    ) -> Vec<i64> {
-        if users.is_empty() {
-            return users;
-        }
-        let event = Event {
+    ) -> Event {
+        Event {
             needs_action: matches!(event, "flow.task.mentioned" | "flow.task.assigned"),
             business: c.business,
             actor: c.user,
@@ -32,7 +25,23 @@ impl Workspaces {
             context: t.context.clone(),
             color: t.color.clone(),
             ..Default::default()
-        };
+        }
+    }
+    /// Tells these users about the task, except the caller. Returns who has a new
+    /// notification in their inbox.
+    pub(super) async fn notify_task(
+        &self,
+        c: Caller,
+        t: &TaskNotice,
+        users: Vec<i64>,
+        event: &str,
+        title: String,
+        body: &str,
+    ) -> Vec<i64> {
+        if users.is_empty() {
+            return users;
+        }
+        let event = Self::task_notification(c, t, event, title, body);
         match self.inbox.notify(&event, users).await {
             Ok(reached) => reached,
             Err(e) => {
