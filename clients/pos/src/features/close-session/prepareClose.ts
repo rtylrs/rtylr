@@ -1,3 +1,4 @@
+import { forgetCountCurrencies } from './draftCurrencies';
 import { drawerMovement } from './drawerMovement';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
@@ -58,6 +59,9 @@ export async function readCloseFigures(drain = true): Promise<PreparedClose> {
   const count: PreparedClose['count'] = result && current() && movement !== null && movement === activity() && money === pending()
     ? prepareCount(result)
     : { kind: 'blocked', reason: 'identity' };
+  if (activeSession?.scope && current() && result?.kind === 'blocked' && result.reason !== 'offline') {
+    forgetCountCurrencies(activeSession.scope);
+  }
   return { count, movement: movement ?? undefined, cash: count.kind === 'cash' ? count.cash : null, unsent: unsentInOpenSession(), money };
 }
 

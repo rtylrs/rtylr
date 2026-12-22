@@ -3,7 +3,7 @@ import { useRegisterSessionStore } from '../../shared/stores/registerSessionStor
 import { submitInCloseTurn } from '../offline-queue/sendQueues';
 import { ownsSendTurn } from '../offline-queue/tabTurn';
 import { canUseOffline } from '../open-session/drawerAccess';
-import { closeIdentity, subscribeCloseIdentity, trustedSessionId, type CloseScope } from './closeIdentity';
+import { closeIdentity, sameCloseOperator, subscribeCloseIdentity, trustedSessionId, type CloseScope } from './closeIdentity';
 import {
   buildCloseSessionPayload,
   CloseIdentityError,
@@ -12,8 +12,9 @@ import {
   InvalidCountedCashError,
   type CurrencyCountInput,
 } from './closeSessionWorkflow';
-import { countKey, readCloseFigures } from './prepareClose';
-import { countCurrency } from './sessionCount';
+import { countKey, readCloseFigures, type PreparedClose } from './prepareClose';
+import { cacheCountCurrencies, checkedCurrencies, currencyKey, draftScopeParts, offlineCurrencies } from './draftCurrencies';
+import type { CountCurrency } from './sessionCount';
 
 // Drafts never enter the retry queue. Only the cashier can promote one to a submission.
 const DRAFT = 'pos-unsent-drawer-count';
@@ -24,11 +25,7 @@ export interface CloseDraft {
 }
 
 function key(scope: CloseScope) {
-  const { accountId, sessionId, userId, posUserId, terminalId, locationId } = scope;
-  const parts = scope.kind === 'device'
-    ? [accountId, sessionId, 'device']
-    : [accountId, sessionId, 'pin', userId, posUserId, terminalId, locationId];
-  const name = getTenantKey(DRAFT, parts);
+  const name = getTenantKey(DRAFT, draftScopeParts(scope));
   if (!name) throw new CloseIdentityError();
   return name;
 }
@@ -38,10 +35,14 @@ function readRaw(scope: CloseScope) {
   return window.localStorage.getItem(key(scope));
 }
 
-function available(scope: CloseScope) {
+function currentDrawer(scope: CloseScope) {
   return (
-    trustedSessionId() === scope.sessionId && canUseOffline(scope) && !hasUnresolvedClose(scope.sessionId)
+    trustedSessionId() === scope.sessionId && sameCloseOperator(scope) && !hasUnresolvedClose(scope.sessionId)
   );
+}
+
+function available(scope: CloseScope) {
+  return currentDrawer(scope) && canUseOffline(scope);
 }
 
 function payload([base, ...counts]: CurrencyCountInput[]) {
@@ -51,13 +52,10 @@ function payload([base, ...counts]: CurrencyCountInput[]) {
 
 function checkedCounts(items: unknown): CurrencyCountInput[] {
   if (!Array.isArray(items)) throw new InvalidCountedCashError();
-  const seen = new Set<string>();
-  const counts = items.map((item) => {
-    const code = countCurrency(item);
-    if (!code || seen.has(code.currency) || typeof item.input !== 'string')
-      throw new InvalidCountedCashError();
-    seen.add(code.currency);
-    return { ...code, input: item.input };
+  const counts = checkedCurrencies(items).map((code, i) => {
+    const input: unknown = items[i].input;
+    if (typeof input !== 'string') throw new InvalidCountedCashError();
+    return { ...code, input };
   });
   payload(counts);
   return counts;
@@ -88,6 +86,7 @@ export async function saveCloseDraft(
   scope: CloseScope,
   inputs: CurrencyCountInput[],
   previous: string | null,
+  isCurrent: () => boolean = () => true,
 ) {
   const origin = closeIdentity();
   const counts = checkedCounts(inputs);
@@ -95,6 +94,7 @@ export async function saveCloseDraft(
   try {
     return await submitInCloseTurn(async () => {
       if (
+        !isCurrent() ||
         !ownsSendTurn() ||
         origin !== closeIdentity() ||
         !available(scope) ||
@@ -146,6 +146,7 @@ export async function reviewCloseDraft(scope: CloseScope, draft: CloseDraft) {
   return {
     count,
     counts,
+    movement: figures.movement,
     async confirm(isFormMounted: () => boolean) {
       if (confirmed || !isFormMounted() || !current() || !available(scope)) throw new CloseIdentityError();
       confirmed = true;
@@ -179,4 +180,48 @@ export async function reviewCloseDraft(scope: CloseScope, draft: CloseDraft) {
       });
     },
   };
+}
+
+export interface DraftContext {
+  scope: CloseScope;
+  draft: CloseDraft | null;
+  currencies: CountCurrency[];
+  offline: boolean;
+  changed: boolean;
+}
+
+export function readDraftContext(count: PreparedClose['count']): DraftContext | null {
+  const scope = useRegisterSessionStore.getState().activeSession?.scope;
+  if (!scope || !currentDrawer(scope)) return null;
+  if (count.kind === 'blocked' && !canUseOffline(scope)) return null;
+  if (count.kind === 'blocked' && count.reason !== 'offline') return null;
+  const currencies = count.kind === 'blocked' ? offlineCurrencies(scope)
+    : checkedCurrencies([count.baseCurrency, ...count.otherCurrencies]);
+  if (!currencies) return null;
+  if (count.kind !== 'blocked') cacheCountCurrencies(scope, currencies);
+  const draft = storedDraft(scope);
+  const saved = draft && checkedCurrencies(draft.counts);
+  return {
+    scope, draft, currencies, offline: count.kind === 'blocked',
+    changed: !!saved && JSON.stringify(saved) !== JSON.stringify(currencies),
+  };
+}
+
+export function canCloseWithoutDraft(scope?: CloseScope) {
+  if (!scope) return true;
+  try {
+    return currentDrawer(scope) && readRaw(scope) === null;
+  } catch {
+    return false;
+  }
+}
+
+export function observeDraft(scope: CloseScope, changed: () => void) {
+  const name = getTenantKey(DRAFT, draftScopeParts(scope));
+  const metadata = currencyKey(scope);
+  const refresh = (event: StorageEvent) => {
+    if (!event.key || event.key === name || event.key === metadata) changed();
+  };
+  window.addEventListener('storage', refresh);
+  return () => window.removeEventListener('storage', refresh);
 }
