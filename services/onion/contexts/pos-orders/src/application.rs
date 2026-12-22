@@ -116,6 +116,12 @@ impl Orders {
         }
         self.backplane.invalidate(&delivery_keys(business)).await;
     }
+    /// Takes the sale out of stock without keeping the cashier waiting. The payment is already
+    /// saved together with this work, so if the server stops first, the worker does it.
+    fn deliver_later(&self, business: i64, id: i64) {
+        let orders = self.clone();
+        tokio::spawn(async move { orders.deliver(business, id).await });
+    }
     pub async fn pay(
         &self,
         business: i64,
@@ -134,18 +140,20 @@ impl Orders {
         self.backplane
             .invalidate(&[format!("cache:order:{business}:*")])
             .await;
-        if let Some(session) = session {
-            if self
-                .repository
-                .refresh_sales(business, session)
-                .await
-                .is_err()
-            {
+        let totals = async {
+            let Some(session) = session else { return };
+            let refreshed = self.repository.refresh_sales(business, session).await;
+            if refreshed.is_err() {
                 eprintln!("payment recorded but session sales refresh failed")
             }
+        };
+        if p.payment_method == "on_account" {
+            // The customer's invoice is there when the cashier moves on.
+            self.deliver(business, p.order_id).await;
+        } else {
+            self.deliver_later(business, p.order_id);
         }
-        self.deliver(business, p.order_id).await;
-        observer.changed(business, p.order_id).await;
+        tokio::join!(totals, observer.changed(business, p.order_id));
         Ok(())
     }
     async fn commit_public_sale(
