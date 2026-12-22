@@ -2,6 +2,7 @@
 pub enum CurrencyError {
     InvalidRate,
     BaseRefused(String),
+    NotPublished,
     NotAccepted,
     Other(String),
 }
@@ -15,6 +16,9 @@ impl std::fmt::Display for CurrencyError {
                     formatter,
                     "the rate source does not publish this base currency: {base}"
                 )
+            }
+            Self::NotPublished => {
+                formatter.write_str("the rate source does not publish this currency")
             }
             Self::NotAccepted => formatter.write_str("currency not accepted"),
             Self::Other(message) => formatter.write_str(message),

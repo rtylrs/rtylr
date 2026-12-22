@@ -493,12 +493,31 @@ impl Worker {
         .map_err(|_| "worker shutdown timed out".to_string())?
     }
 
+    async fn catch_up_exchange_rates(&self) {
+        let job = Job::CurrencyRefresh;
+        let result = match onion_organization_currency::overdue(self.database.pool()).await {
+            Ok(true) => self.run(job).await,
+            Ok(false) => Ok(()),
+            Err(error) => Err(error.to_string()),
+        };
+        if let Err(error) = result {
+            eprintln!("{} on start-up: {error}", job.name());
+        }
+    }
+
     async fn schedule_job(
         &self,
         job: Job,
         cron: Cron,
         mut stop: tokio::sync::watch::Receiver<bool>,
     ) -> Result<(), String> {
+        if matches!(job, Job::CurrencyRefresh) {
+            tokio::select! {
+                biased;
+                _=stop.changed()=>return Ok(()),
+                _=self.catch_up_exchange_rates()=>{}
+            }
+        }
         loop {
             let now = Local::now();
             let next = cron
