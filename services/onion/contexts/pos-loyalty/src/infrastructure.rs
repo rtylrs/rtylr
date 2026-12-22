@@ -124,7 +124,7 @@ impl LoyaltyRepository for SqlxLoyaltyRepository {
                     CAST(created_at AS DATETIME) AS created_at \
              FROM pos_loyalty_transactions \
              WHERE business_id = ? AND customer_id = ? \
-             ORDER BY created_at DESC LIMIT 100",
+             ORDER BY pos_loyalty_transactions.created_at DESC LIMIT 100",
         )
         .bind(business_id)
         .bind(customer_id)
