@@ -31,6 +31,9 @@ model SettleGiftPaymentRequest {
   @minItems(1)
   @maxItems(10)
   tenders: TenderLine[];
+
+  /** Confirm a prior settlement with the same key, order and tenders. Never start a new payment when true. */
+  replay_only?: boolean;
 }
 
 model SettleGiftPaymentResponse {
