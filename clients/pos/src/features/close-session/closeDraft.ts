@@ -1,4 +1,4 @@
-import { getTenantKey } from '@voxire/api';
+import { getTenantKey, writeTenantItem } from '@voxire/api';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { submitInCloseTurn } from '../offline-queue/sendQueues';
 import { ownsSendTurn } from '../offline-queue/tabTurn';
@@ -35,14 +35,20 @@ function readRaw(scope: CloseScope) {
   return window.localStorage.getItem(key(scope));
 }
 
+function writeDraft(scope: CloseScope, raw: string) {
+  writeTenantItem(DRAFT, raw, { getScopeParts: () => draftScopeParts(scope) });
+  return readRaw(scope) === raw;
+}
+
 function currentDrawer(scope: CloseScope) {
   return (
     trustedSessionId() === scope.sessionId && sameCloseOperator(scope) && !hasUnresolvedClose(scope.sessionId)
   );
 }
 
-function available(scope: CloseScope) {
-  return currentDrawer(scope) && canUseOffline(scope);
+function available(scope: CloseScope, verified?: DraftContext) {
+  return currentDrawer(scope) &&
+    (canUseOffline(scope) || (verified?.scope === scope && verified.onlineAccess()));
 }
 
 function payload([base, ...counts]: CurrencyCountInput[]) {
@@ -87,6 +93,7 @@ export async function saveCloseDraft(
   inputs: CurrencyCountInput[],
   previous: string | null,
   isCurrent: () => boolean = () => true,
+  verified?: DraftContext,
 ) {
   const origin = closeIdentity();
   const counts = checkedCounts(inputs);
@@ -97,15 +104,14 @@ export async function saveCloseDraft(
         !isCurrent() ||
         !ownsSendTurn() ||
         origin !== closeIdentity() ||
-        !available(scope) ||
+        !available(scope, verified) ||
         (storedDraft(scope)?.revision ?? null) !== previous ||
-        !available(scope)
+        !available(scope, verified)
       )
         throw new CloseIdentityError();
       const draft = { revision: crypto.randomUUID(), counts };
       const raw = JSON.stringify(draft);
-      window.localStorage.setItem(key(scope), raw);
-      if (readRaw(scope) !== raw) throw new CloseIdentityError();
+      if (!writeDraft(scope, raw)) throw new CloseIdentityError();
       return draft;
     });
   } finally {
@@ -114,20 +120,20 @@ export async function saveCloseDraft(
 }
 
 /** The returned confirmation applies once, to exactly the count displayed after the drain. */
-export async function reviewCloseDraft(scope: CloseScope, draft: CloseDraft) {
+export async function reviewCloseDraft(scope: CloseScope, draft: CloseDraft, verified?: DraftContext) {
   const origin = closeIdentity();
   const { cashRevision, activeSession } = useRegisterSessionStore.getState();
   const raw = JSON.stringify(draft);
   const counts = checkedCounts(draft.counts);
-  const current = () =>
+  const sameForm = () =>
     origin === closeIdentity() &&
     activeSession === useRegisterSessionStore.getState().activeSession &&
-    cashRevision === useRegisterSessionStore.getState().cashRevision &&
-    readRaw(scope) === raw;
-  if (!available(scope) || !current()) throw new CloseIdentityError();
+    cashRevision === useRegisterSessionStore.getState().cashRevision;
+  const current = () => sameForm() && readRaw(scope) === raw;
+  if (!available(scope, verified) || !current()) throw new CloseIdentityError();
   const figures = await readCloseFigures();
   const { count, money } = figures;
-  if (!available(scope) || !current() || count.kind === 'blocked' || figures.unsent || money !== '[]') {
+  if (!available(scope, verified) || !current() || count.kind === 'blocked' || figures.unsent || money !== '[]') {
     throw new CloseIdentityError();
   }
   const codes = [count.baseCurrency, ...count.otherCurrencies];
@@ -148,24 +154,33 @@ export async function reviewCloseDraft(scope: CloseScope, draft: CloseDraft) {
     counts,
     movement: figures.movement,
     async confirm(isFormMounted: () => boolean) {
-      if (confirmed || !isFormMounted() || !current() || !available(scope)) throw new CloseIdentityError();
+      if (confirmed || !isFormMounted() || !current() || !available(scope, verified)) throw new CloseIdentityError();
       confirmed = true;
       return closeSessionWithFallback({
         payload: request,
         isFormMounted: () =>
           cashRevision === useRegisterSessionStore.getState().cashRevision && isFormMounted(),
         verifyCount: async () => {
-          if (!current() || !available(scope)) return false;
+          if (!current() || !available(scope, verified)) return false;
           const final = await readCloseFigures(false);
           return (
             current() &&
-            available(scope) &&
+            available(scope, verified) &&
             final.count.kind !== 'blocked' &&
             figures.movement === final.movement &&
             money === final.money &&
             !final.unsent &&
             snapshot === countKey(final.count)
           );
+        },
+        restoreRefusedDraft: () => {
+          try {
+            if (!ownsSendTurn() || !sameForm() || !sameCloseOperator(scope) || readRaw(scope) !== null) return false;
+            return writeDraft(scope, raw);
+          } catch {
+            // Preserve the failed reservation if the exact draft cannot be restored.
+            return false;
+          }
         },
         retireDraft: () => {
           try {
@@ -187,6 +202,7 @@ export interface DraftContext {
   draft: CloseDraft | null;
   currencies: CountCurrency[];
   offline: boolean;
+  onlineAccess: () => boolean;
   changed: boolean;
 }
 
@@ -199,10 +215,18 @@ export function readDraftContext(count: PreparedClose['count']): DraftContext | 
     : checkedCurrencies([count.baseCurrency, ...count.otherCurrencies]);
   if (!currencies) return null;
   if (count.kind !== 'blocked') cacheCountCurrencies(scope, currencies);
+  // A first validation refusal retired the offline proof. A new server read
+  // authorizes editing this form only, without granting offline access again.
+  const origin = closeIdentity();
+  const { activeSession, cashRevision } = useRegisterSessionStore.getState();
+  const online = count.kind !== 'blocked' && !canUseOffline(scope);
   const draft = storedDraft(scope);
   const saved = draft && checkedCurrencies(draft.counts);
   return {
     scope, draft, currencies, offline: count.kind === 'blocked',
+    onlineAccess: () => online && origin === closeIdentity() &&
+      activeSession === useRegisterSessionStore.getState().activeSession &&
+      cashRevision === useRegisterSessionStore.getState().cashRevision,
     changed: !!saved && JSON.stringify(saved) !== JSON.stringify(currencies),
   };
 }

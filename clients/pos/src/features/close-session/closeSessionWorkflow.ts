@@ -58,6 +58,7 @@ interface CloseSessionWithFallbackParams {
   isFormMounted?: () => boolean;
   verifyCount?: () => Promise<boolean>;
   retireDraft?: () => boolean;
+  restoreRefusedDraft?: () => boolean;
   resolveSessionId?: (origin: string, locationId: number | null) => Promise<number | null>;
 }
 
@@ -306,6 +307,7 @@ export async function closeSessionWithFallback({
   isFormMounted,
   verifyCount,
   retireDraft,
+  restoreRefusedDraft,
   resolveSessionId = resolveCloseSessionId,
 }: CloseSessionWithFallbackParams): Promise<CloseSessionResult> {
   const operator = activeCloseScope();
@@ -387,7 +389,9 @@ export async function closeSessionWithFallback({
           // Only a definitive first validation failure can return to editing.
           if (error && typeof error === "object" && "statusCode" in error &&
               (error.statusCode === 400 || error.statusCode === 422) &&
-              isFormMounted?.() && sameAttempt()) store.markSynced(entry.id);
+              isFormMounted?.() && sameAttempt() && restoreRefusedDraft?.() !== false) {
+            store.markSynced(entry.id);
+          }
           throw error;
         }
       }

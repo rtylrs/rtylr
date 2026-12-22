@@ -69,12 +69,12 @@ export function useDraftCount(invalidate: () => void) {
     const save = context.offline || !draft || JSON.stringify(lines) !== JSON.stringify(draft.counts);
     try {
       if (save) {
-        const saved = await saveCloseDraft(scope, lines, draft?.revision ?? null, current);
+        const saved = await saveCloseDraft(scope, lines, draft?.revision ?? null, current, context);
         if (!current()) return;
         restored.current = JSON.stringify([saved.revision, context.currencies]);
         setContext({ ...context, draft: saved, changed: false });
       } else {
-        const approved = await reviewCloseDraft(scope, draft);
+        const approved = await reviewCloseDraft(scope, draft, context);
         if (!current()) return;
         if (prepared.count.kind === 'blocked' || countKey(prepared.count) !== countKey(approved.count) ||
             prepared.movement !== approved.movement || prepared.money !== '[]') throw new CloseIdentityError();
