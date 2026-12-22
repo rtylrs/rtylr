@@ -13,7 +13,7 @@ vi.mock('sonner', () => ({ toast }));
 vi.mock('../../layouts/ScreenLayout', () => ({
   default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
-vi.mock('../day-summary/useDaySummary', () => ({ useDaySummary: () => ({ summary: null }) }));
+vi.mock('../day-summary/useDaySummary', () => ({ useDaySummary: () => ({ summary: { currency: 'USD', grossSales: 925, tips: 20 } }) }));
 
 const post = vi.fn();
 const currencies = vi.fn<() => Promise<Response>>();
@@ -60,7 +60,7 @@ afterEach(() => {
 it('requires a base count and reviews explicit zero, three decimals and omission without any estimates', async () => {
   render(<CloseSessionScreen />);
   await screen.findByLabelText('Counted in JPY');
-  expect(screen.queryByText(/Expected|Variance|Cash sales|Cash refunds/)).toBeNull();
+  expect(screen.queryByText(/Expected|Variance|Cash sales|Cash refunds|Gross sales|Tips|925/)).toBeNull();
   pressClose();
   expect(screen.queryByRole('dialog')).toBeNull();
   enter('JPY', '0');
@@ -70,7 +70,7 @@ it('requires a base count and reviews explicit zero, three decimals and omission
   expect(dialog.getByText('EUR not counted')).toBeTruthy();
   expect(dialog.getByText('3.075')).toBeTruthy();
   expect(dialog.getByText('0')).toBeTruthy();
-  expect(screen.queryByText(/Expected|Variance|Cash sales|Cash refunds/i)).toBeNull();
+  expect(screen.queryByText(/Expected|Variance|Cash sales|Cash refunds|Gross sales|Tips|925/i)).toBeNull();
   expect(post).not.toHaveBeenCalled();
   confirm();
   await waitFor(() => expect(post).toHaveBeenCalledOnce());
