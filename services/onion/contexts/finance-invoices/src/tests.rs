@@ -194,3 +194,44 @@ async fn saving_a_draft_replaces_its_lines_in_order() -> sqlx::Result<()> {
     assert_eq!(names(s.detail(8, id).await?), ["z", "b"].map(row));
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "isolated Finance schema"]
+async fn every_overdue_invoice_gets_its_notice() -> sqlx::Result<()> {
+    let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/invoices").await?;
+    let today = chrono::NaiveDate::from_ymd_opt(2031, 6, 1).unwrap();
+    sqlx::query("DELETE FROM finance_invoices WHERE business_id IN (90,91)")
+        .execute(&pool)
+        .await?;
+    let mut rows = sqlx::QueryBuilder::<sqlx::MySql>::new("INSERT INTO finance_invoices(owner_id,business_id,invoice_number,client_name,status,issue_date,due_date,total,amount_due,overdue_notice_stage) ");
+    // A business with many invoices that already had this week's notice, then one invoice
+    // for each day another business could be late.
+    let sent = (0..1_100).map(|n| (90, n, 2, 1));
+    let due = (0..=34).map(|days| (91, days, days, 0));
+    rows.push_values(sent.chain(due), |mut row, (business, n, days, stage)| {
+        row.push_bind(business)
+            .push_bind(business)
+            .push_bind(format!("O-{n}"))
+            .push("'Customer','sent','2031-01-01'")
+            .push_bind(today - chrono::Duration::days(days))
+            .push("10,10")
+            .push_bind(stage);
+    });
+    rows.build().execute(&pool).await?;
+    let found: Vec<_> = Store(pool.clone())
+        .candidates(today)
+        .await?
+        .into_iter()
+        .filter(|candidate| matches!(candidate.business, 90 | 91))
+        .map(|c| (c.business, (today - c.due).num_days(), c.stage(today)))
+        .collect();
+    let mut expected = Vec::new();
+    for (days, stage) in [(1..=3, 1), (7..=9, 2), (30..=32, 3)] {
+        expected.extend(days.map(|day| (91, day, Some(stage))));
+    }
+    assert_eq!(found, expected);
+    sqlx::query("DELETE FROM finance_invoices WHERE business_id IN (90,91)")
+        .execute(&pool)
+        .await?;
+    Ok(())
+}

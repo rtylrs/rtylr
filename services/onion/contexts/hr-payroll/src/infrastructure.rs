@@ -13,7 +13,6 @@ use crate::domain::{
 };
 
 const INSERT_CHUNK_ROWS: usize = 500;
-const MAX_RUN_ENTRIES: usize = 5001;
 
 #[derive(Clone)]
 pub struct SqlxPayrollRepository {
@@ -463,7 +462,7 @@ impl PayrollRepository for SqlxPayrollRepository {
     ) -> Result<Vec<PayrollEntryRecord>, PayrollError> {
         let query = format!(
             "SELECT {ENTRY_COLUMNS} FROM hr_payroll_entries \
-             WHERE business_id = ? AND payroll_run_id = ? ORDER BY employee_id LIMIT {MAX_RUN_ENTRIES}"
+             WHERE business_id = ? AND payroll_run_id = ? ORDER BY employee_id"
         );
         let rows = sqlx::query(&query)
             .bind(business_id)
@@ -499,10 +498,7 @@ impl PayrollRepository for SqlxPayrollRepository {
         }
         for row in statement.fetch_all(&self.pool).await.map_err(other)? {
             let entry = entry_from_row(&row)?;
-            let run_entries = entries.entry(entry.payroll_run_id).or_default();
-            if run_entries.len() < MAX_RUN_ENTRIES {
-                run_entries.push(entry);
-            }
+            entries.entry(entry.payroll_run_id).or_default().push(entry);
         }
         Ok(entries)
     }
@@ -704,7 +700,7 @@ impl PayrollRepository for SqlxPayrollRepository {
              FROM hr_timesheets t \
              WHERE t.business_id = ? AND t.status IN ('approved', 'locked') \
                AND t.period_start <= ? AND t.period_end >= ? \
-             GROUP BY t.employee_id ORDER BY t.employee_id LIMIT 5001",
+             GROUP BY t.employee_id",
         )
         .bind(period_end)
         .bind(period_start)
@@ -740,7 +736,7 @@ impl PayrollRepository for SqlxPayrollRepository {
                     CAST(COALESCE(SUM(CASE WHEN multiplier_applied IS NULL THEN planned_extra_minutes ELSE 0 END), 0) AS DOUBLE) \
              FROM hr_overtime_requests \
              WHERE business_id = ? AND status = 'approved' AND date >= ? AND date <= ? \
-             GROUP BY employee_id ORDER BY employee_id LIMIT 5001",
+             GROUP BY employee_id",
         )
         .bind(business_id)
         .bind(period_start)
@@ -776,7 +772,7 @@ impl PayrollRepository for SqlxPayrollRepository {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(salary AS CHAR), CAST(hourly_rate AS CHAR) \
              FROM hr_employees WHERE business_id = ? AND status = 'active' \
-             ORDER BY id LIMIT 5001",
+             ORDER BY id",
         )
         .bind(business_id)
         .fetch_all(&self.pool)
@@ -844,7 +840,7 @@ impl PayrollRepository for SqlxPayrollRepository {
             .map_err(other)?
         } else {
             sqlx::query(&format!(
-                "{base} AND period_label = ? ORDER BY period_start DESC, staff_id ASC, id ASC LIMIT 200"
+                "{base} AND period_label = ? ORDER BY period_start DESC, staff_id ASC, id ASC"
             ))
             .bind(business_id)
             .bind(period_label)
@@ -940,7 +936,7 @@ impl PayrollRepository for SqlxPayrollRepository {
                     CAST(COALESCE(SUM(overtime_hours), 0) AS DOUBLE) \
              FROM hr_shifts \
              WHERE business_id = ? AND status = 'completed' AND date >= ? AND date <= ? \
-             GROUP BY staff_id LIMIT 200",
+             GROUP BY staff_id ORDER BY staff_id",
         )
         .bind(business_id)
         .bind(&from)
