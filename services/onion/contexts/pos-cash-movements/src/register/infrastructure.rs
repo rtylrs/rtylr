@@ -52,25 +52,92 @@ pub(super) async fn list(
         })
         .collect()
 }
+
+struct SafeConnection {
+    conn: sqlx::pool::PoolConnection<sqlx::MySql>,
+    isolation_pending: bool,
+}
+
+impl Drop for SafeConnection {
+    fn drop(&mut self) {
+        // Cancellation before BEGIN must not change the next borrower's isolation.
+        if self.isolation_pending {
+            self.conn.close_on_drop();
+        }
+    }
+}
+
+impl SafeConnection {
+    async fn prepare(pool: &MySqlPool) -> sqlx::Result<Self> {
+        let mut reader = Self {
+            conn: pool.acquire().await?,
+            isolation_pending: true,
+        };
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            .execute(&mut *reader.conn)
+            .await?;
+        Ok(reader)
+    }
+
+    async fn begin(&mut self) -> sqlx::Result<sqlx::mysql::MySqlTransaction<'_>> {
+        let tx = sqlx::Connection::begin(&mut *self.conn).await?;
+        self.isolation_pending = false;
+        Ok(tx)
+    }
+}
+
 pub(super) async fn balances(
     pool: &MySqlPool,
     b: i64,
     loc: i64,
 ) -> sqlx::Result<Vec<(String, CurrencyAmount)>> {
-    let rows=sqlx::query_as::<_,(String,String)>("SELECT currency,CAST(SUM(IF(to_place='safe' AND to_place_id=?,amount,0))-SUM(IF(from_place='safe' AND from_place_id=?,amount,0)) AS CHAR)
-        FROM pos_cash_movements WHERE business_id=? AND ((to_place='safe' AND to_place_id=?) OR (from_place='safe' AND from_place_id=?)) GROUP BY currency ORDER BY currency LIMIT 50")
-        .bind(loc).bind(loc).bind(b).bind(loc).bind(loc).fetch_all(pool).await?;
-    rows.into_iter()
-        .map(|(code, raw)| {
-            let balance =
-                CurrencyAmount::parse(&raw).map_err(|error| sqlx::Error::ColumnDecode {
-                    index: "balance".into(),
-                    source: Box::new(error),
-                })?;
-            Ok((code, balance))
-        })
-        .collect()
+    let mut connection = SafeConnection::prepare(pool).await?;
+    let mut tx = connection.begin().await?;
+    let mut balances = Vec::new();
+    while read_balance_page(&mut tx, b, loc, &mut balances).await? {}
+    tx.commit().await?;
+    Ok(balances)
 }
+
+async fn read_balance_page(
+    tx: &mut sqlx::mysql::MySqlTransaction<'_>,
+    b: i64,
+    loc: i64,
+    balances: &mut Vec<(String, CurrencyAmount)>,
+) -> sqlx::Result<bool> {
+    const PAGE_SIZE: usize = 50;
+    let after = balances.last().map(|(code, _)| code.as_str());
+    let rows = sqlx::query_as::<_, (String, String)>(
+        "SELECT currency,
+                    CAST(SUM(IF(to_place='safe' AND to_place_id=?,amount,0))
+                       - SUM(IF(from_place='safe' AND from_place_id=?,amount,0)) AS CHAR)
+             FROM pos_cash_movements
+             WHERE business_id=? AND ((to_place='safe' AND to_place_id=?)
+                                   OR (from_place='safe' AND from_place_id=?))
+               AND (? IS NULL OR currency > ?)
+             GROUP BY currency ORDER BY currency LIMIT ?",
+    )
+    .bind(loc)
+    .bind(loc)
+    .bind(b)
+    .bind(loc)
+    .bind(loc)
+    .bind(after)
+    .bind(after)
+    .bind(PAGE_SIZE as i64)
+    .fetch_all(&mut **tx)
+    .await?;
+    let full_page = rows.len() == PAGE_SIZE;
+    for (code, raw) in rows {
+        let amount = CurrencyAmount::parse(&raw).map_err(|error| sqlx::Error::ColumnDecode {
+            index: "balance".into(),
+            source: Box::new(error),
+        })?;
+        balances.push((code, amount));
+    }
+    Ok(full_page)
+}
+
 pub(super) async fn existing(
     conn: &mut MySqlConnection,
     b: i64,
