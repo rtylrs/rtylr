@@ -1,3 +1,4 @@
+import type { CloseScope } from '../../features/close-session/closeIdentity';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { posLocationStorage } from '../services/storage/posTenantStorage';
@@ -24,6 +25,9 @@ export interface SwapSide {
 
 interface CashDrawerState {
   sessionId: number | null;
+  scope?: CloseScope;
+  openedAt?: string;
+  cashReadable?: boolean;
   openingFloat: number;
   movements: CashMovement[];
   opened: boolean;
@@ -69,11 +73,14 @@ export const useCashDrawerStore = create<CashDrawerState & CashDrawerActions>()(
       openDrawer: (openingFloat) =>
         set({
           sessionId: null,
+          scope: undefined,
+          openedAt: undefined,
+          cashReadable: false,
           openingFloat: normalizeCashAmount(openingFloat),
           opened: true,
           movements: [],
         }),
-      closeDrawer: () => set({ opened: false, sessionId: null }),
+      closeDrawer: () => set({ opened: false, sessionId: null, scope: undefined, cashReadable: false }),
       syncSession: (sessionId, openingFloat) => {
         if (!Number.isInteger(sessionId) || sessionId <= 0) return;
         const normalizedFloat =

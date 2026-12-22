@@ -1,9 +1,11 @@
+import type { CloseScope } from '../../features/close-session/closeIdentity';
 import { create } from 'zustand';
 
 export type RegisterSessionStatus = 'unknown' | 'open' | 'none';
 
 export interface ActiveRegisterSession {
   id: number;
+  scope?: CloseScope;
   openingFloat: number;
   openedAt?: string;
 }
