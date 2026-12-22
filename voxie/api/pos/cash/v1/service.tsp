@@ -43,6 +43,11 @@ interface CashService {
   @route("/legacy-links")
   linkLegacyCashMovement(...LinkLegacyCashMovementRequest): LinkLegacyCashMovementResponse;
 
+  /** Confirms an exact previously committed cash link after a lost reply. Never creates a link. */
+  @post
+  @route("/legacy-links/confirm")
+  confirmLegacyCashLink(...LinkLegacyCashMovementRequest): LinkLegacyCashMovementResponse;
+
   /** Records a cash drop. */
   @post
   @route("/drop")
