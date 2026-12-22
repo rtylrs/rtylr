@@ -71,10 +71,13 @@ describe('RegisterScreen', () => {
     { openingFloat: null, cashReadable: true },
     { openingFloat: 123, cashReadable: false },
   ])('hides unverified drawer amounts %j', (state) => {
-    useCashDrawerStore.setState(state);
+    useCashDrawerStore.setState({
+      ...state, movements: [{ id: 'm1', type: 'drop', amount: 45, at: '2026-12-15T08:00:00.000Z' }],
+    });
     render(<RegisterScreen />);
     expect(screen.queryByText(/^Opening float$/, { selector: 'div' })).toBeNull();
     expect(screen.queryByText(/expected cash/i)).toBeNull();
+    if (!state.cashReadable) expect(screen.queryByText(/45\.00/)).toBeNull();
   });
 
   it('groups the till events and hides the swap while the business takes one currency', () => {
@@ -265,6 +268,7 @@ describe('RegisterScreen', () => {
 
   it('names the change given from a sale in the drawer list', () => {
     useCashDrawerStore.setState({
+      cashReadable: true,
       movements: [{ id: 'm1', type: 'change', amount: 3, at: '2026-12-15T08:00:00.000Z' }],
     });
     render(<RegisterScreen />);

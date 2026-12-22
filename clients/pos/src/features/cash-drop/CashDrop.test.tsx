@@ -35,11 +35,15 @@ describe('CashDropScreen', () => {
     { openingFloat: null, cashReadable: true },
     { openingFloat: 123, cashReadable: false },
   ])('hides unverified drawer amounts %j', (state) => {
-    useCashDrawerStore.setState(state);
+    useCashDrawerStore.setState({
+      ...state, movements: [{ id: 'm1', type: 'drop', amount: 45, at: '2026-12-15T08:00:00.000Z' }],
+    });
+    useTillCurrencyStore.setState({ refresh: vi.fn(async () => undefined) });
     fetchSessionCash.mockRejectedValue(new Error('offline'));
     render(<CashDropScreen />);
     expect(screen.queryByText(/^Opening float$/, { selector: 'div' })).toBeNull();
     expect(screen.queryByText(/expected cash/i)).toBeNull();
+    if (!state.cashReadable) expect(screen.queryByText(/45\.00/)).toBeNull();
   });
 
   it("starts on the session's own currency as the server counts it, not the base", async () => {
@@ -69,6 +73,7 @@ describe('CashDropScreen', () => {
   });
 
   it('labels the drawer actions in English', () => {
+    useCashDrawerStore.setState({ cashReadable: true, movements: [] });
     fetchSessionCash.mockRejectedValue(new Error('offline'));
     render(<CashDropScreen />);
 
