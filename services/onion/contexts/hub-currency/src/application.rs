@@ -141,10 +141,24 @@ impl CurrencyService {
     /// The currency is already accepted, so a failure here only leaves its rate
     /// to the daily refresh.
     async fn fill_first_rate(&self, business_id: i64, base: &str, code: &str) {
-        let fill = self.refresher.fill(business_id, base, code);
+        let fill = async {
+            // Adding a currency that is already accepted must not fetch again.
+            let stored = self.store.rates(business_id).await;
+            let stored = stored.map_err(|error| error.to_string())?;
+            if stored
+                .get(code)
+                .is_some_and(|rate| !rate.auto_rate.is_empty())
+            {
+                return Ok(());
+            }
+            self.refresher
+                .fill(business_id, base, code)
+                .await
+                .map_err(|error| error.to_string())
+        };
         let error = match tokio::time::timeout(FIRST_RATE_TIMEOUT, fill).await {
             Ok(Ok(())) => return,
-            Ok(Err(error)) => error.to_string(),
+            Ok(Err(error)) => error,
             Err(_) => "timed out".to_string(),
         };
         eprintln!(
