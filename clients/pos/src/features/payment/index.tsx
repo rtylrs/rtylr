@@ -22,7 +22,7 @@ import {
   processCheckout,
   type CheckoutPaymentMethod,
 } from "./checkoutWorkflow";
-import { giftScope, GiftOrderUnconfirmed, hasPendingGift } from "./giftSettlement";
+import { captureGiftCart, giftScope, GiftOrderUnconfirmed, hasPendingGift } from "./giftSettlement";
 import { useGiftVerification } from "./useGiftVerification";
 import { buildReceiptFromOrder, printedPaymentMethod } from "./receiptArtifact";
 import { useReceiptsStore } from "../../shared/stores/receiptsStore";
@@ -91,6 +91,7 @@ const Payment: React.FC = () => {
   // Slice selectors keep the checkout screen from re-rendering on unrelated
   // cart writes (branchId, kitchen notes, persisted-hydration).
   const items = useCartStore((s) => s.items);
+  const localOrderId = useCartStore((s) => s.localOrderId);
   const subtotalFn = useCartStore((s) => s.subtotal);
   const taxTotalFn = useCartStore((s) => s.taxTotal);
   const discountTotalFn = useCartStore((s) => s.discountTotal);
@@ -122,6 +123,7 @@ const Payment: React.FC = () => {
   const recordSaleCash = useCashDrawerStore((s) => s.recordSaleCash);
   const [method, setMethod] = useState<CheckoutPaymentMethod>("card");
   const [processing, setProcessing] = useState(false);
+  const [paidGiftOrder, setPaidGiftOrder] = useState<number | null>(null);
   const [cashAmount, setCashAmount] = useState("");
   const [cardAttested, setCardAttested] = useState(false);
   const [qrAttested, setQrAttested] = useState(false);
@@ -206,6 +208,7 @@ const Payment: React.FC = () => {
   }, [refreshTillCurrencies]);
   const serverOrderId = useCartStore((s) => s.serverOrderId);
   const cartOrderNumber = useCartStore((s) => s.orderNumber);
+  const alreadyPaid = paidGiftOrder !== null && paidGiftOrder === serverOrderId;
 
   // There is no card terminal or payment provider wired into this app, so
   // "card" and "qr" are recorded on the operator's word alone. An attestation
@@ -282,7 +285,7 @@ const Payment: React.FC = () => {
       );
       return;
     }
-    if (chargeInFlight.current) return;
+    if (chargeInFlight.current || alreadyPaid) return;
     chargeInFlight.current = true;
     setProcessing(true);
     setUnresolvedPriceIds(null);
@@ -300,7 +303,9 @@ const Payment: React.FC = () => {
       });
 
       const verifiedScope = method === "gift_card" ? giftScope(verifiedGiftCard?.scope) : undefined;
+      const sameCart = verifiedScope ? captureGiftCart(items, localOrderId) : undefined;
       const sessionId = serverOrderId ? null : await resolveOpenSessionId();
+      if (sameCart && (!gift.isCurrent() || !sameCart(serverOrderId))) throw new GiftOrderUnconfirmed();
       const payload = buildCreateOrderPayload({
         items,
         method,
@@ -386,9 +391,21 @@ const Payment: React.FC = () => {
                 drawerSides(saleCash.change, drawerCurrency),
               )
           : undefined,
-        onOrderCreated: setServerOrderId,
+        onOrderCreated: (id) => {
+          setServerOrderId(id);
+          if (sameCart && !gift.isCurrent()) throw new GiftOrderUnconfirmed();
+        },
       });
 
+      if (sameCart && result.status === "online") {
+        if (!gift.isCurrent()) return;
+        setPaidGiftOrder(result.orderId);
+        if (!sameCart(result.orderId)) {
+          gift.edit("");
+          toast.success(t("payment.multi.paymentComplete"));
+          return;
+        }
+      }
       const isCash = method === "cash";
       // A resumed held order keeps the number it was rung up with.
       const posOrderNumber =
@@ -414,6 +431,7 @@ const Payment: React.FC = () => {
         counterTicketOrderId,
       });
       resetAfterCheckout({ newOrder, clearCart });
+      const receiptCart = sameCart ? captureGiftCart(useCartStore.getState().items) : undefined;
       if (result.status === "queued") {
         toast.warning(t("payment.checkout.savedOffline"));
       }
@@ -495,6 +513,7 @@ const Payment: React.FC = () => {
         );
       }
 
+      if (receiptCart && (!gift.isCurrent() || !receiptCart(null))) return;
       navigate("/receipt");
     } catch (error) {
       if (error instanceof GiftOrderUnconfirmed) {
@@ -536,10 +555,10 @@ const Payment: React.FC = () => {
   };
 
   useEffect(() => {
-    if (items.length === 0) {
+    if (items.length === 0 && !(paidGiftOrder && chargeInFlight.current)) {
       navigate("/", { replace: true });
     }
-  }, [items.length, navigate]);
+  }, [items.length, navigate, paidGiftOrder]);
 
   if (items.length === 0) return null;
 
@@ -841,7 +860,7 @@ const Payment: React.FC = () => {
           <button
             className="w-full py-3.5 rounded-xl bg-pos-text text-pos-bg font-bold text-sm hover:opacity-90 disabled:opacity-40 transition-opacity"
             onClick={handleCharge}
-            disabled={processing || !tenderSatisfied}
+            disabled={processing || alreadyPaid || !tenderSatisfied}
           >
             {processing ? (
               <span className="inline-flex items-center gap-2">
