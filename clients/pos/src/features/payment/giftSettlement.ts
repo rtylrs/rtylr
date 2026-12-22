@@ -2,6 +2,7 @@ import {
   BUSINESS_ID_HEADER,
   resolveTenantBusinessId,
   createOneKitClient,
+  createTenantStateStorage,
   getTenantKey,
   readTenantItem,
   readTokenFromCookie,
@@ -77,25 +78,26 @@ export async function verifyGift(code: string, expected?: GiftScope) {
   return { card: result.giftCard, scope };
 }
 
-function intentKey(orderId: string): string | null {
-  return getTenantKey('pos-gift-payment', [orderId]);
+const PROOF = 'pos-gift-payment';
+
+function intentStorage(orderId: string | number, expectedBusinessId?: string) {
+  return createTenantStateStorage({
+    expectedBusinessId,
+    getScopeParts: () => [orderId],
+    onUnavailable: () => {
+      throw new GiftOrderUnconfirmed();
+    },
+  });
 }
 
 export function hasPendingGift(orderId: string | number | null | undefined): boolean {
   if (!orderId) return false;
-  return readTenantItem('pos-gift-payment', { getScopeParts: () => [orderId] }) !== null;
+  return readTenantItem(PROOF, { getScopeParts: () => [orderId] }) !== null;
 }
 
-// Rendering may tolerate unavailable storage. Mutating a saved order requires
-// proof that an unresolved gift payment will not be overwritten.
+// Rendering can tolerate unavailable storage. Editing a saved order cannot.
 export function pendingGiftForMutation(orderId: string | number): boolean {
-  const key = intentKey(String(orderId));
-  if (!key) throw new GiftOrderUnconfirmed();
-  try {
-    return localStorage.getItem(key) !== null;
-  } catch {
-    throw new GiftOrderUnconfirmed();
-  }
+  return intentStorage(orderId).getItem(PROOF) !== null;
 }
 
 type Line = Pick<PaymentEntry, 'method' | 'amount' | 'reference'>;
@@ -108,7 +110,8 @@ export async function settleGift(
   checkout?: { scope: GiftScope; items?: readonly CartItem[] },
 ): Promise<void> {
   const scope = giftScope(checkout?.scope);
-  const storageKey = intentKey(orderId);
+  const storageKey = getTenantKey(PROOF, [orderId], scope.business);
+  const storage = intentStorage(orderId, scope.business);
   if (!storageKey) throw new GiftOrderUnconfirmed();
   const tenders = lines.map(({ method, amount, reference }) => {
     const code = method === 'gift_card' ? reference?.trim() : undefined;
@@ -127,7 +130,7 @@ export async function settleGift(
   if (!tenders.some((t) => t.code) || validateSettleGiftPaymentRequest(request).length) {
     throw new GiftOrderUnconfirmed();
   }
-  const saved = localStorage.getItem(storageKey);
+  const saved = storage.getItem(PROOF);
   const idempotencyKey = saved === null ? crypto.randomUUID() : saved.split(':')[0];
   // Only stable identities belong in the recovery proof. A renewed PIN can
   // resume a payment but cannot take over an in-flight confirmation.
@@ -141,15 +144,14 @@ export async function settleGift(
   if (
     !idempotencyKey ||
     (saved !== null && saved !== proof) ||
-    intentKey(orderId) !== storageKey ||
-    localStorage.getItem(storageKey) !== saved
+    storage.getItem(PROOF) !== saved
   ) {
     throw new GiftOrderUnconfirmed();
   }
-  if (saved === null) localStorage.setItem(storageKey, proof);
-  if (localStorage.getItem(storageKey) !== proof) throw new GiftOrderUnconfirmed();
+  if (saved === null) storage.setItem(PROOF, proof);
+  if (storage.getItem(PROOF) !== proof) throw new GiftOrderUnconfirmed();
   const clear = () => {
-    if (localStorage.getItem(storageKey) === proof) localStorage.removeItem(storageKey);
+    if (storage.getItem(PROOF) === proof) storage.removeItem(PROOF);
   };
   try {
     const reply = await createOneKitClient(GiftPaymentServiceClient, 'pos').settleGiftPayment(
@@ -159,7 +161,7 @@ export async function settleGift(
       },
     );
     giftScope(scope);
-    if (reply?.orderId !== orderId || localStorage.getItem(storageKey) !== proof) {
+    if (reply?.orderId !== orderId || storage.getItem(PROOF) !== proof) {
       throw new GiftOrderUnconfirmed();
     }
   } catch (error) {
