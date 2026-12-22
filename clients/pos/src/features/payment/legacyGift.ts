@@ -1,9 +1,10 @@
 import type { Order } from '@voxire/voxie/pos/orders/v1/types';
 import { TranslatableError } from '../../shared/utils/translatableError';
 
-// Until gift and payment settle atomically, a drawer payment can fail after a debit.
-export function checkLegacyGift(order?: Order) {
-  if (order?.sessionId !== '0') {
-    throw new TranslatableError('Gift card payment unavailable for this drawer', 'payment.giftCard.drawerUnavailable');
+// The legacy endpoint cannot record a gift card as the payment method.
+// A drawer close could also invalidate the charge after a separate debit.
+export function checkLegacyGift(method: string, order?: Order) {
+  if (method === 'gift_card' || order?.sessionId !== '0') {
+    throw new TranslatableError('Gift card payment unavailable for this sale', 'payment.giftCard.paymentUnavailable');
   }
 }

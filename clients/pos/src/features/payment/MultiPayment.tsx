@@ -18,7 +18,7 @@ import type { Order, OrderItem } from '@voxire/voxie/pos/orders/v1/types';
 import { GiftCardServiceClient } from '@voxire/voxie/pos/gift_card/v1/client';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { OrderPaymentServiceClient } from '@voxire/voxie/pos/orders/payments/v1/client';
-import { finalizeMultiPayment } from './multiPaymentWorkflow';
+import { collapsePayments, finalizeMultiPayment } from './multiPaymentWorkflow';
 import { parseSplitTicketsRouteState } from './splitBillWorkflow';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { useReceiptsStore } from '../../shared/stores/receiptsStore';
@@ -233,10 +233,10 @@ const MultiPaymentScreen: React.FC = () => {
     setBusy(true);
     try {
       await trade.run(async ({ businessId, detail, settle }) => {
-        if (!order || !loadedFor.current() || order.id !== orderId) throw new DrawerTradeError();
+        if (!orderId || !order || !loadedFor.current() || order.id !== orderId) throw new DrawerTradeError();
         const saved = await detail(Number(orderId), order);
         const gift = payments.some(payment => payment.method === 'gift_card');
-        if (gift) checkLegacyGift(saved);
+        if (gift) checkLegacyGift(collapsePayments(orderId, payments).paymentMethod, saved);
         const headers = { [BUSINESS_ID_HEADER]: businessId };
         await settle(() => finalizeMultiPayment({
           orderId,

@@ -316,8 +316,8 @@ const Payment: React.FC = () => {
       const { result, receipt, counterTicketOrderId, posOrderNumber, current } = await trade.run(async ({
         sessionId, locationId, businessId, settle, write, detail, rememberOrder, check,
       }) => {
+        if (method === "gift_card") checkLegacyGift(method);
         const saved = serverOrderId ? await detail(serverOrderId) : undefined;
-        if (method === "gift_card") checkLegacyGift(saved);
         const input = {
           items, locationId, tableId: tablesEnabled ? tableId : null,
           orderType, customerId, customerName, notes, kitchenNotes,
