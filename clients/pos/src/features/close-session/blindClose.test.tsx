@@ -203,11 +203,11 @@ it.each(['granted', 'denied', 'successor', 'other PIN', 'cash revoked'])(
 );
 
 it('hides other operators and scopes, then removes failed cash details immediately on a delayed refusal', async () => {
-  for (const [employee, business, branch] of [[8,101,4],[7,101,4],[8,202,4],[8,101,5]]) {
+  for (const [employee, business, branch, amount] of [[8,101,4,543],[7,101,4,544],[8,202,4,545],[8,101,5,546]]) {
     const entry = useCashMovementQueueStore.getState().enqueue({
       businessId: String(business),
       action: 'paid_out',
-      payload: { branch_id: branch, session_id: 42, employee_id: employee, currency: 'JPY', amount: 543,
+      payload: { branch_id: branch, session_id: 42, employee_id: employee, currency: 'JPY', amount,
         client_entry_id: 'entry-' + [employee, business, branch].join('-') },
     });
     useCashMovementQueueStore.getState().markFailed(entry.id, 'private ' + [employee, business, branch].join('-'));
@@ -215,15 +215,16 @@ it('hides other operators and scopes, then removes failed cash details immediate
   cash.mockResolvedValueOnce(Response.json({ cash: { currency: 'JPY', expected_cash: 755 } }));
   render(<CloseSessionScreen />);
   await screen.findByText('Expected cash in drawer');
-  expect(screen.getByText('private 8-101-4')).toBeTruthy();
-  expect(screen.queryByText(/private 7|private 8-202|private 8-101-5/)).toBeNull();
+  expect(screen.getByText(/543/)).toBeTruthy();
+  expect(screen.getByText('failed')).toBeTruthy();
+  expect(screen.queryByText(/private|544|545|546/)).toBeNull();
   let finish!: (response: Response) => void;
   cash.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   fireEvent(window, new Event('focus'));
   await waitFor(() => expect(cash).toHaveBeenCalledTimes(2));
   const hidden = () => {
     expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
-    expect(screen.queryByText(/private|543|Sara/)).toBeNull();
+    expect(screen.queryByText(/private|54[3-6]|Sara/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Offline Queue' })).toBeTruthy();
   };
   hidden();
