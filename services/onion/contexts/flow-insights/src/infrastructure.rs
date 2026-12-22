@@ -60,21 +60,25 @@ impl Reader<'_> {
     pub async fn logged(
         &self,
         b: i64,
-        start: NaiveDateTime,
-        end: NaiveDateTime,
+        [(start, end), (a, z)]: [(NaiveDateTime, NaiveDateTime); 2],
     ) -> sqlx::Result<Vec<Logged>> {
-        let rows=sqlx::query_as::<_,(i64,String,String,String,i64)>("SELECT p.id,p.name,p.visibility,p.status,CAST(COALESCE(SUM(l.duration_minutes),0) AS SIGNED) minutes
+        let rows=sqlx::query_as::<_,(i64,String,String,String,i64,i64)>("SELECT p.id,p.name,p.visibility,p.status,
+            CAST(COALESCE(SUM(IF(l.logged_at BETWEEN ? AND ?,l.duration_minutes,0)),0) AS SIGNED) minutes,
+            CAST(COALESCE(SUM(IF(l.logged_at BETWEEN ? AND ?,l.duration_minutes,0)),0) AS SIGNED)
             FROM flow_time_logs l JOIN flow_tasks t ON t.id=l.task_id JOIN flow_projects p ON p.id=t.project_id
-            WHERE t.business_id=? AND p.business_id=? AND l.time_entry_id IS NULL AND l.logged_at BETWEEN ? AND ?
-            GROUP BY p.id,p.name,p.visibility,p.status ORDER BY minutes DESC,p.id").bind(b).bind(b).bind(start).bind(end).fetch_all(self.0).await?;
+            WHERE t.business_id=? AND p.business_id=? AND l.time_entry_id IS NULL AND (l.logged_at BETWEEN ? AND ? OR l.logged_at BETWEEN ? AND ?)
+            GROUP BY p.id,p.name,p.visibility,p.status ORDER BY minutes DESC,p.id").bind(start).bind(end).bind(a).bind(z).bind(b).bind(b).bind(start).bind(end).bind(a).bind(z).fetch_all(self.0).await?;
         Ok(rows
             .into_iter()
-            .map(|(project_id, name, visibility, status, minutes)| Logged {
-                project_id,
-                name,
-                public: visibility == "public" && status != "archived",
-                minutes,
-            })
+            .map(
+                |(project_id, name, visibility, status, minutes, prior_minutes)| Logged {
+                    project_id,
+                    name,
+                    public: visibility == "public" && status != "archived",
+                    minutes,
+                    prior_minutes,
+                },
+            )
             .collect())
     }
 }

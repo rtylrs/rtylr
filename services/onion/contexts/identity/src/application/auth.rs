@@ -247,9 +247,9 @@ impl IdentityService {
         if user.is_console_admin {
             return Ok(true);
         }
-        let Some(state) = self
+        let Some((_, state)) = self
             .repository
-            .get_user_access_state(user.id)
+            .get_user_session_state(user.id)
             .await
             .map_err(UserError::Database)?
         else {

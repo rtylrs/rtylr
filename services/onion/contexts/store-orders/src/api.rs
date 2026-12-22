@@ -296,6 +296,9 @@ async fn list_orders(
     Extension(auth_user): Extension<AuthUser>,
     RawQuery(raw_query): RawQuery,
 ) -> Response {
+    if !auth_user.is_business_admin() {
+        return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED);
+    }
     let query = raw_query.as_deref();
     let limit = match query_i32(query, "limit") {
         Ok(value) => value,
@@ -334,6 +337,9 @@ async fn get_order_detail(
     Extension(auth_user): Extension<AuthUser>,
     RawQuery(raw_query): RawQuery,
 ) -> Response {
+    if !auth_user.is_business_admin() {
+        return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED);
+    }
     let id = match query_i64(raw_query.as_deref(), "id") {
         Ok(value) => value,
         Err(response) => return response,
@@ -539,4 +545,63 @@ async fn update_order(
             message: "Order updated successfully".to_string(),
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::infrastructure::SqlxStoreOrderRepository;
+    use onion_platform::authorization::EffectiveAccess;
+
+    struct AnyBusiness;
+
+    #[async_trait::async_trait]
+    impl onion_platform::tenant::TenantResolver for AnyBusiness {
+        async fn resolve_business_id(&self, business: i64, _: i64) -> Result<i64, String> {
+            Ok(business)
+        }
+    }
+
+    #[tokio::test]
+    async fn only_business_admins_can_read_customer_details() {
+        // Nothing listens here, so a request that gets past the access check fails with a 500.
+        let pool = sqlx::mysql::MySqlPoolOptions::new()
+            .acquire_timeout(std::time::Duration::from_millis(200))
+            .connect_lazy("mysql://root@127.0.0.1:1/none")
+            .unwrap();
+        let service = Arc::new(StoreOrdersService::new(
+            Arc::new(SqlxStoreOrderRepository::new(pool)),
+            Arc::new(AnyBusiness),
+        ));
+        for (is_admin, expected) in [
+            (false, StatusCode::FORBIDDEN),
+            (true, StatusCode::INTERNAL_SERVER_ERROR),
+        ] {
+            let user = AuthUser {
+                user_id: 1,
+                business_id: 1,
+                effective_access: Some(EffectiveAccess {
+                    is_admin,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            for response in [
+                list_orders(
+                    State(service.clone()),
+                    Extension(user.clone()),
+                    RawQuery(None),
+                )
+                .await,
+                get_order_detail(
+                    State(service.clone()),
+                    Extension(user.clone()),
+                    RawQuery(Some("id=1".to_string())),
+                )
+                .await,
+            ] {
+                assert_eq!(response.status(), expected);
+            }
+        }
+    }
 }

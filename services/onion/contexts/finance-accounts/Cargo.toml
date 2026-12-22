@@ -15,7 +15,5 @@ onion-platform = { path = "../../crates/platform" }
 onion-pos-sessions = { path = "../pos-sessions" }
 sha2.workspace = true
 sqlx.workspace = true
-voxie-contracts = { path = "../../crates/voxie" }
-
-[dev-dependencies]
 tokio.workspace = true
+voxie-contracts = { path = "../../crates/voxie" }

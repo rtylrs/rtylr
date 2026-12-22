@@ -154,3 +154,43 @@ async fn filtered_invoice_history_and_unbilled_time() -> sqlx::Result<()> {
     assert_eq!(time.entries[0].duration_minutes, 15);
     Ok(())
 }
+#[tokio::test]
+#[ignore = "isolated Finance schema"]
+async fn saving_a_draft_replaces_its_lines_in_order() -> sqlx::Result<()> {
+    let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/invoices").await?;
+    let s = Store(pool);
+    let form = |names: &[&str]| crate::wire::CreateInvoiceRequest {
+        client_name: "Example".into(),
+        issue_date: "2026-01-02".into(),
+        due_date: "2026-01-10".into(),
+        currency: "USD".into(),
+        discount_type: "fixed".into(),
+        items: names
+            .iter()
+            .enumerate()
+            .map(|(i, name)| crate::wire::InvoiceItem {
+                description: (*name).into(),
+                quantity: 2.,
+                unit: "hour".into(),
+                unit_price: 1.25,
+                sort_order: i as _,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let id = s.save(8, 8, None, form(&["b", "a", "c"])).await.unwrap();
+    let names = |r: crate::wire::GetInvoiceResponse| {
+        r.invoice
+            .unwrap()
+            .items
+            .into_iter()
+            .map(|i| (i.description, i.unit, i.total))
+            .collect::<Vec<_>>()
+    };
+    let row = |name: &str| (name.to_string(), "hour".to_string(), 2.5);
+    assert_eq!(names(s.detail(8, id).await?), ["b", "a", "c"].map(row));
+    s.save(8, 8, Some(id), form(&["z", "b"])).await.unwrap();
+    assert_eq!(names(s.detail(8, id).await?), ["z", "b"].map(row));
+    Ok(())
+}

@@ -71,11 +71,10 @@ impl StoreOrdersService {
         if offset > MAX_LIST_OFFSET {
             offset = MAX_LIST_OFFSET;
         }
-        let orders = self
-            .repository
-            .list_paginated(business_id, limit, offset)
-            .await?;
-        let total = self.repository.count(business_id).await?;
+        let (orders, total) = tokio::try_join!(
+            self.repository.list_paginated(business_id, limit, offset),
+            self.repository.count(business_id),
+        )?;
         Ok(StoreOrderPage {
             orders,
             total,
