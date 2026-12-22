@@ -130,10 +130,7 @@ impl Store {
         q: &Query,
         page: &Page,
     ) -> sqlx::Result<(Vec<FlowTask>, i64)> {
-        let total = scoped("SELECT COUNT(*)", c, all, f, q)
-            .build_query_scalar()
-            .fetch_one(&self.0)
-            .await?;
+        let mut count = scoped("SELECT COUNT(*)", c, all, f, q);
         let mut sql = scoped("SELECT t.id", c, all, f, q);
         sql.push(" ORDER BY ");
         if let Some(field) = &q.order {
@@ -166,15 +163,20 @@ impl Store {
             .push_bind(page.limit)
             .push(" OFFSET ")
             .push_bind(page.offset().min(i32::MAX.into()));
-        let ids = sql.build_query_scalar::<i64>().fetch_all(&self.0).await?;
-        let mut tasks = self.task_page(c.business, c.user, &ids).await?;
-        if !tasks.is_empty() {
-            let mut db = self.0.acquire().await?;
-            let mut values = Self::read_values(&mut db, c.business, &ids).await?;
-            for task in &mut tasks {
-                task.focus_pin = false;
-                task.field_values = values.remove(&task.id).unwrap_or_default();
-            }
+        let (total, ids) = tokio::try_join!(
+            count.build_query_scalar().fetch_one(&self.0),
+            sql.build_query_scalar::<i64>().fetch_all(&self.0),
+        )?;
+        if ids.is_empty() {
+            return Ok((vec![], total));
+        }
+        let (mut tasks, mut values) = tokio::try_join!(
+            self.task_page(c.business, c.user, &ids),
+            self.field_values(c.business, &ids),
+        )?;
+        for task in &mut tasks {
+            task.focus_pin = false;
+            task.field_values = values.remove(&task.id).unwrap_or_default();
         }
         Ok((tasks, total))
     }

@@ -737,10 +737,14 @@ impl IdentityRepository {
                 .filter(|local| !local.is_empty())
                 .unwrap_or_else(|| email.clone());
         }
+        let mut tx = onion_platform::database::begin_read_committed(&self.pool)
+            .await
+            .map_err(UserError::database)?;
         sqlx::query(
             "INSERT INTO hr_employees (owner_id, business_id, user_id, first_name, last_name, email, status) \
              SELECT ?, ?, ?, ?, ?, ?, 'active' \
-             WHERE NOT EXISTS (SELECT 1 FROM hr_employees e WHERE e.user_id = ?)",
+             WHERE NOT EXISTS (SELECT 1 FROM hr_employees e WHERE e.user_id = ?) \
+             ON DUPLICATE KEY UPDATE id = hr_employees.id",
         )
         .bind(business_id)
         .bind(business_id)
@@ -749,7 +753,7 @@ impl IdentityRepository {
         .bind(&last_name)
         .bind(&email)
         .bind(user_id)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
         .map_err(UserError::database)?;
         let employee_id = sqlx::query_scalar::<_, i64>(
@@ -757,11 +761,11 @@ impl IdentityRepository {
         )
         .bind(business_id)
         .bind(user_id)
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await
         .map_err(UserError::database)?;
         let Some(employee_id) = employee_id else {
-            return Ok(());
+            return tx.commit().await.map_err(UserError::database);
         };
         sqlx::query(
             "INSERT IGNORE INTO hr_employee_roles (owner_id, business_id, employee_id, role_id) \
@@ -773,10 +777,10 @@ impl IdentityRepository {
         )
         .bind(business_id)
         .bind(employee_id)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
         .map_err(UserError::database)?;
-        Ok(())
+        tx.commit().await.map_err(UserError::database)
     }
 
     pub async fn assign_hr_default_owner_role(

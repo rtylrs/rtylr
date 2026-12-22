@@ -15,18 +15,48 @@ pub struct Notices {
     pub identity: Arc<IdentityService>,
 }
 impl Notices {
-    async fn deliver(&self, user: i64, event: Event) -> Result<(), String> {
-        let access = self.identity.effective_access(event.business, user).await?;
+    async fn can_open(&self, business: i64, user: i64) -> Result<bool, String> {
+        let access = self.identity.effective_access(business, user).await?;
         let account = AuthUser {
             user_id: user,
-            business_id: event.business,
+            business_id: business,
             effective_access: Some(access),
             ..Default::default()
         };
-        if account.has_app_access(APP_CRM) {
+        Ok(account.has_app_access(APP_CRM))
+    }
+    async fn deliver(&self, user: i64, event: Event) -> Result<(), String> {
+        if self.can_open(event.business, user).await? {
             self.inbox.notify(&event, vec![user]).await?;
         }
         Ok(())
+    }
+}
+/// A lead given to a rep, or a deal when `pipeline` is set.
+fn assignment(
+    business: i64,
+    actor: i64,
+    id: i64,
+    subject_title: String,
+    pipeline: Option<String>,
+) -> Event {
+    let (subject, title) = match pipeline {
+        Some(_) => ("deal", "Deal assigned to you"),
+        None => ("lead", "Lead assigned to you"),
+    };
+    Event {
+        business,
+        actor,
+        app: "crm".into(),
+        event: format!("crm.{subject}.assigned"),
+        subject_type: format!("crm_{subject}"),
+        subject_id: id,
+        subject_title,
+        title: title.into(),
+        context: pipeline.unwrap_or_default(),
+        needs_action: true,
+        link: format!("/crm/sales/{subject}s/{id}"),
+        ..Default::default()
     }
 }
 #[async_trait::async_trait]
@@ -85,6 +115,32 @@ impl onion_crm_sales::application::Notices for Notices {
         )
         .await
     }
+    async fn leads_assigned(
+        &self,
+        business: i64,
+        actor: i64,
+        user: i64,
+        leads: Vec<(i64, String)>,
+    ) -> Result<(), String> {
+        if !self.can_open(business, user).await? {
+            return Ok(());
+        }
+        let events: Vec<Event> = leads
+            .into_iter()
+            .map(|(id, title)| assignment(business, actor, id, title, None))
+            .collect();
+        if self.inbox.notify_each(&events, user).await.is_ok() {
+            return Ok(());
+        }
+        // One lead that cannot be announced must not stop the rest.
+        let mut result = Ok(());
+        for event in events {
+            if let Err(e) = self.inbox.notify(&event, vec![user]).await {
+                result = Err(e);
+            }
+        }
+        result
+    }
     async fn assigned(
         &self,
         business: i64,
@@ -94,30 +150,8 @@ impl onion_crm_sales::application::Notices for Notices {
         title: String,
         pipeline: Option<String>,
     ) -> Result<(), String> {
-        let subject = if pipeline.is_some() { "deal" } else { "lead" };
-        self.deliver(
-            user,
-            Event {
-                business,
-                actor,
-                app: "crm".into(),
-                event: format!("crm.{subject}.assigned"),
-                subject_type: format!("crm_{subject}"),
-                subject_id: id,
-                subject_title: title,
-                title: if pipeline.is_some() {
-                    "Deal assigned to you"
-                } else {
-                    "Lead assigned to you"
-                }
-                .into(),
-                context: pipeline.unwrap_or_default(),
-                needs_action: true,
-                link: format!("/crm/sales/{subject}s/{id}"),
-                ..Default::default()
-            },
-        )
-        .await
+        self.deliver(user, assignment(business, actor, id, title, pipeline))
+            .await
     }
     async fn resolve(
         &self,
@@ -140,6 +174,21 @@ impl onion_crm_sales::application::Notices for Notices {
                         "crm.lead.assigned"
                     }
                 }),
+            })
+            .await
+    }
+    async fn resolve_leads(
+        &self,
+        business: i64,
+        leads: &[(i64, Option<i64>)],
+    ) -> Result<(), String> {
+        self.inbox
+            .resolve_many(onion_notifications::domain::Resolutions {
+                business,
+                app: "crm",
+                subject_type: "crm_lead",
+                subjects: leads,
+                event: "crm.lead.assigned",
             })
             .await
     }

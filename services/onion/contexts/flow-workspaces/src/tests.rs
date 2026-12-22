@@ -796,7 +796,7 @@ async fn project_statuses_keep_existing_boards_and_validate_reorders() {
     }
     sqlx::query("INSERT INTO hub_notification_levels VALUES(81,'flow','project',?,10,'mute'),(81,'flow','project',?,11,'all')").bind(project).bind(project).execute(&s.0).await.unwrap();
     let notice = s.task_notice(81, dependent).await.unwrap();
-    s.auto_follow(81, dependent, 9, "mentioned").await;
+    s.auto_follow(81, dependent, &[9], "mentioned").await;
     assert_eq!(
         s.task_followers(81, &notice, true).await.unwrap(),
         vec![8, 11]
@@ -2305,3 +2305,181 @@ async fn github_webhook_persists_delivery_effects_and_releases() -> sqlx::Result
     assert_eq!(surviving_links, 1);
     Ok(())
 }
+/// Flow on a migrated database, with no Redis or GitHub.
+fn workspaces(db: &sqlx::MySqlPool) -> crate::application::Workspaces {
+    use crate::application::Workspaces;
+    use onion_identity::{application::IdentityService, infrastructure::IdentityRepository};
+    use std::{sync::Arc, time::Duration};
+    let identity = Arc::new(IdentityService::new(
+        IdentityRepository::new(db.clone()),
+        "test",
+        Duration::from_secs(60),
+    ));
+    let backplane = Arc::new(onion_platform::backplane::Backplane::from_env().unwrap());
+    Workspaces {
+        files: onion_cdn::file_links::FileLinks {
+            base: "https://files.test".into(),
+            secret: String::new(),
+        },
+        inbox: onion_notifications::application::Inbox::new(
+            Arc::new(onion_notifications::infrastructure::SqlxInbox(db.clone())),
+            identity.clone(),
+            backplane.clone(),
+        ),
+        identity,
+        store: Store(db.clone()),
+        backplane,
+        github: None,
+    }
+}
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn batched_readers_and_contacts_match_identity_for_each_person() {
+    use crate::domain::Caller;
+    use std::collections::HashSet;
+    let url = std::env::var("ONION_TEST_DATABASE_URL").expect("ONION_TEST_DATABASE_URL");
+    let db = sqlx::MySqlPool::connect(&url).await.unwrap();
+    let s = workspaces(&db);
+    // Business 8801 is owned by 880001. Everyone else has one reason, or none, to see its tasks.
+    sqlx::raw_sql("DELETE FROM authorization_business_members WHERE business_id IN (8801,8802);
+        DELETE FROM user_provisioning_states WHERE user_id BETWEEN 880001 AND 880020;
+        DELETE FROM authorization_role_assignments WHERE business_id=8801;
+        DELETE FROM authorization_license_assignments WHERE business_id=8801;
+        DELETE FROM authorization_role_permissions WHERE role_id IN (880101,880102,880103);
+        DELETE FROM authorization_roles WHERE id IN (880101,880102,880103);
+        DELETE FROM user_groups WHERE id=8801;
+        DELETE FROM user_group_members WHERE group_id=8801;
+        DELETE FROM hr_staff WHERE business_id=8801;
+        DELETE FROM hr_departments WHERE business_id=8801;
+        DELETE FROM flow_tasks WHERE id BETWEEN 880200 AND 880220;
+        DELETE FROM flow_projects WHERE id BETWEEN 880300 AND 880310;
+        DELETE FROM flow_project_members WHERE project_id BETWEEN 880300 AND 880310;
+        DELETE FROM flow_workspaces WHERE id=880400;
+        DELETE FROM flow_workspace_members WHERE workspace_id=880400;
+        DELETE FROM users WHERE id BETWEEN 880001 AND 880020;
+        DELETE FROM businesses WHERE id IN (8801,8802);
+        INSERT INTO businesses(id,name,owner_id) VALUES(8801,'Main',880001),(8802,'Other',880020);
+        INSERT INTO authorization_roles(id,business_id,app_id,role_key,display_name,parent_role_id) VALUES
+            (880101,8801,'flow','lead','Lead',NULL),(880102,8801,'flow','head','Head',880101),(880103,8801,'flow','guest','Guest',NULL);
+        INSERT INTO authorization_role_permissions(role_id,permission_key) VALUES(880101,'flow:team:manage');
+        INSERT INTO user_groups(id,business_id,name) VALUES(8801,8801,'Leads');
+        INSERT INTO user_group_members(group_id,user_id,business_id) VALUES(8801,880007,8801);
+        INSERT INTO flow_workspaces(id,owner_id,business_id,name,created_by) VALUES(880400,880013,8801,'Space',880013);
+        INSERT INTO flow_workspace_members(workspace_id,user_id,role) VALUES(880400,880009,'member');
+        INSERT INTO flow_projects(id,workspace_id,owner_id,created_by,business_id,name,is_personal) VALUES
+            (880300,880400,880010,880011,8801,'Shared',0),(880301,0,880010,880010,8801,'Mine',1),(880302,0,880020,880020,8802,'Foreign',0),(880303,0,880010,880010,0,'Unstamped',0);
+        INSERT INTO flow_project_members(project_id,user_id,role) VALUES(880300,880008,'viewer'),(880301,880008,'member'),(880303,880008,'member');
+        INSERT INTO flow_tasks(id,project_id,workspace_id,owner_id,business_id,title,reporter_id) VALUES
+            (880200,880300,0,880010,8801,'Shared',880010),(880201,880301,0,880010,8801,'Personal',880010),(880202,880302,0,880020,8802,'Foreign',880020),
+            (880203,880303,0,880010,8801,'Stamped',880010),(880204,880303,0,880010,0,'Unstamped',880010),(880205,0,880400,880010,8801,'Space',880010),
+            (880206,0,0,880010,8801,'Loose',880010),(880207,0,0,880010,0,'Loose unstamped',880010),(880208,889999,0,880010,8801,'Lost project',880010),(880209,0,889999,880010,8801,'Lost space',880010);
+        INSERT INTO hr_departments(id,business_id,owner_id,name,manager_staff_id) VALUES(880501,8801,8801,'Design',880014);")
+        .execute(&db).await.unwrap();
+    for user in 880001..=880020_i64 {
+        let state = match user {
+            880016 => "suspended",
+            880017 => "pending_invitation",
+            _ => "active",
+        };
+        sqlx::query("INSERT INTO users(id,email,full_name,password_hash) VALUES(?,?,?,'x')")
+            .bind(user)
+            .bind(format!("{user}@reader.test"))
+            .bind(format!("User {user}"))
+            .execute(&db)
+            .await
+            .unwrap();
+        if user != 880018 {
+            sqlx::query("INSERT INTO user_provisioning_states(user_id,business_id,mode,state) VALUES(?,8801,'invitation',?)")
+                .bind(user).bind(state).execute(&db).await.unwrap();
+        }
+        if user != 880001 && user != 880020 {
+            sqlx::query("INSERT INTO authorization_business_members(business_id,user_id,member_type,status) VALUES(8801,?,?,?)")
+                .bind(user)
+                .bind(if matches!(user, 880002 | 880016 | 880019) { "admin" } else { "member" })
+                .bind(if matches!(user, 880003 | 880019) { "suspended" } else { "active" })
+                .execute(&db).await.unwrap();
+        }
+    }
+    for (user, group, role, app, status) in [
+        (Some(880004_i64), None, 880101_i64, "flow", "active"),
+        (Some(880005), None, 880102, "flow", "active"),
+        (Some(880006), None, 880103, "flow", "active"),
+        (None, Some(8801_i64), 880101, "flow", "active"),
+        (Some(880012), None, 880101, "flow", "revoked"),
+    ] {
+        sqlx::query("INSERT INTO authorization_role_assignments(business_id,user_id,group_id,source,role_id,app_id,status) VALUES(8801,?,?,?,?,?,?)")
+            .bind(user).bind(group).bind(if group.is_some() { "group" } else { "explicit" }).bind(role).bind(app).bind(status).execute(&db).await.unwrap();
+    }
+    sqlx::raw_sql("INSERT INTO authorization_license_assignments(business_id,user_id,group_id,app_id,source) VALUES
+        (8801,880004,NULL,'flow','explicit'),(8801,880005,NULL,'flow','explicit'),(8801,880006,NULL,'flow','explicit'),(8801,NULL,8801,'flow','group'),(8801,880012,NULL,'flow','explicit')")
+        .execute(&db).await.unwrap();
+    // 880014 manages the department of project member 880008; 880015 is 880009's direct manager.
+    for (user, department, manager) in [
+        (880008_i64, Some(880501_i64), None),
+        (880009, None, Some(880015_i64)),
+        (880014, None, None),
+        (880015, None, None),
+    ] {
+        sqlx::query("INSERT INTO hr_staff(id,owner_id,business_id,user_id,first_name,last_name,email,role,start_date,department_id,manager_staff_id,status) VALUES(?,8801,8801,?,'A','B',?,'Staff','2026-01-01',?,?,'active')")
+            .bind(user).bind(user).bind(format!("{user}@reader.test")).bind(department).bind(manager).execute(&db).await.unwrap();
+    }
+    let everyone = (880001..=880021_i64).collect::<Vec<_>>();
+    let contacts = s.store.contacts(8801, everyone.clone()).await.unwrap();
+    for user in &everyone {
+        assert_eq!(
+            contacts.get(user).cloned(),
+            s.identity.member_contact(8801, *user).await.unwrap(),
+            "contact {user}"
+        );
+    }
+    assert!(!contacts.contains_key(&880016) && contacts.contains_key(&880003));
+    let caller = Caller {
+        business: 8801,
+        user: 880010,
+        admin: false,
+        team: false,
+    };
+    let mut seen = HashSet::new();
+    for task in 880200..=880210_i64 {
+        let readers = s.readers(caller, everyone.clone(), task).await;
+        let mut expected = HashSet::new();
+        for &user in &everyone {
+            let person = if user == caller.user {
+                caller
+            } else {
+                let Ok(access) = s.identity.effective_access(8801, user).await else {
+                    continue;
+                };
+                let admin = access.is_owner || access.is_admin;
+                let team = admin
+                    || access.apps.iter().any(|a| {
+                        a.app_id == "flow" && a.permissions.iter().any(|p| p == "flow:team:manage")
+                    });
+                Caller {
+                    business: 8801,
+                    user,
+                    admin,
+                    team,
+                }
+            };
+            if s.store.task_visible(person, task).await {
+                expected.insert(user);
+            }
+        }
+        assert_eq!(readers, expected, "task {task}");
+        seen.extend(readers.into_iter().map(|user| (task, user)));
+    }
+    let shared = |user| seen.contains(&(880200, user));
+    for user in [
+        880001, 880002, 880004, 880005, 880007, 880008, 880009, 880010, 880011, 880014, 880015,
+    ] {
+        assert!(shared(user), "{user} should see the shared task");
+    }
+    for user in [
+        880003, 880006, 880012, 880013, 880016, 880017, 880018, 880019, 880020,
+    ] {
+        assert!(!shared(user), "{user} should not see the shared task");
+    }
+}
+mod cycles;
+mod import;

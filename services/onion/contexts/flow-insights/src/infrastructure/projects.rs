@@ -1,8 +1,12 @@
 use super::*;
-const MANAGED:&str="WITH managed AS (
-    SELECT s.user_id FROM hr_staff s LEFT JOIN hr_departments d ON d.business_id=s.business_id AND d.id=s.department_id
-    JOIN hr_staff m ON m.business_id=s.business_id AND (m.id=d.manager_staff_id OR (m.id=s.manager_staff_id AND m.id<>s.id))
-    WHERE s.business_id=? AND m.user_id=? AND s.user_id<>m.user_id AND s.status<>'terminated'
+/// Everyone who reports to a user, directly or through a department the user manages.
+/// Starts from the manager so it never reads the whole staff list.
+pub const MANAGED:&str="WITH manager AS (SELECT id,business_id,user_id FROM hr_staff WHERE business_id=? AND user_id=?), managed AS (
+    SELECT s.user_id FROM manager m JOIN hr_staff s ON s.business_id=m.business_id AND s.manager_staff_id=m.id
+    WHERE s.id<>m.id AND s.user_id<>m.user_id AND s.status<>'terminated'
+    UNION SELECT s.user_id FROM manager m JOIN hr_departments d ON d.business_id=m.business_id AND d.manager_staff_id=m.id
+    JOIN hr_staff s ON s.business_id=d.business_id AND s.department_id=d.id
+    WHERE s.user_id<>m.user_id AND s.status<>'terminated'
 )";
 type ProjectRow = (i64, String, String, String);
 fn project((id, name, status, visibility): ProjectRow) -> DashboardProject {

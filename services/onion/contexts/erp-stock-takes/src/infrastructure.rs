@@ -1,6 +1,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use async_trait::async_trait;
+use onion_erp_stock_transfers::infrastructure::adjustment;
 use serde::Serialize;
 use sqlx::mysql::{MySqlPool, MySqlRow, MySqlTransaction};
 use sqlx::{MySql, QueryBuilder, Row};
@@ -206,15 +207,6 @@ fn parse_decimal(value: &str) -> f64 {
         return 0.0;
     }
     value.parse::<f64>().unwrap_or(0.0)
-}
-
-fn parse_qty(value: &str) -> Result<f64, StockTakeError> {
-    if value.is_empty() {
-        return Ok(0.0);
-    }
-    value
-        .parse::<f64>()
-        .map_err(|error| StockTakeError::Other(error.to_string()))
 }
 
 fn format_go_qty(value: f64) -> String {
@@ -630,19 +622,6 @@ async fn update_stock_take_counts(
     Ok(())
 }
 
-struct StockMovement {
-    business_id: i64,
-    location_id: i64,
-    product_id: i64,
-    entry_type: String,
-    reference_id: Option<i64>,
-    reference_type: String,
-    channel: String,
-    note: String,
-    created_by: Option<i64>,
-    unit_cost: Option<f64>,
-}
-
 async fn reconcile_stock_take(
     tx: &mut MySqlTransaction<'_>,
     business_id: i64,
@@ -657,6 +636,7 @@ async fn reconcile_stock_take(
         None => default_location_id(tx, business_id).await?,
     };
 
+    let mut counts = Vec::with_capacity(items.len());
     for item in &items {
         let Some(counted_raw) = item.counted_qty.as_deref() else {
             continue;
@@ -664,46 +644,13 @@ async fn reconcile_stock_take(
         let counted = counted_raw
             .parse::<f64>()
             .map_err(|error| StockTakeError::Other(error.to_string()))?;
-        if counted < 0.0 {
-            continue;
+        if counted >= 0.0 {
+            counts.push((item.product_id, counted));
         }
-        let note = format!("stock take {stock_take_id} reconciliation");
-        let movement = StockMovement {
-            business_id,
-            location_id,
-            product_id: item.product_id,
-            entry_type: "count".to_string(),
-            reference_id: Some(stock_take_id),
-            reference_type: "stock_take".to_string(),
-            channel: "erp".to_string(),
-            note: note.clone(),
-            created_by: Some(business_id),
-            unit_cost: None,
-        };
-        let (before, delta) = set_level_tx(tx, &movement, counted).await?;
-        if delta == 0.0 {
-            continue;
-        }
-        sqlx::query(
-            "INSERT INTO erp_inventory_transactions \
-               (owner_id, business_id, product_id, type, quantity_change, quantity_before, \
-                quantity_after, reference_id, reference_type, created_by, notes) \
-             VALUES (?, ?, ?, 'adjustment', ?, ?, ?, ?, 'stock_take', ?, ?)",
-        )
-        .bind(business_id)
-        .bind(business_id)
-        .bind(item.product_id)
-        .bind(format_go_qty(delta))
-        .bind(format_go_qty(before))
-        .bind(format_go_qty(counted))
-        .bind(stock_take_id)
-        .bind(business_id)
-        .bind(Some(note.as_str()))
-        .execute(&mut **tx)
-        .await
-        .map_err(db_err)?;
     }
-    Ok(())
+    adjustment::reconcile(tx, business_id, location_id, stock_take_id, &counts)
+        .await
+        .map_err(StockTakeError::Other)
 }
 
 async fn default_location_id(
@@ -831,257 +778,6 @@ async fn warehouse_location_id(
         StockTakeError::Other(format!("stock_core: re-read warehouse location: {error}"))
     })?;
     row.try_get(0).map_err(db_err)
-}
-
-async fn set_level_tx(
-    tx: &mut MySqlTransaction<'_>,
-    movement: &StockMovement,
-    target: f64,
-) -> Result<(f64, f64), StockTakeError> {
-    if target < 0.0 {
-        return Err(StockTakeError::InsufficientStock);
-    }
-    sqlx::query(
-        "INSERT INTO stock_levels (owner_id, business_id, location_id, product_id, on_hand) \
-         VALUES (?, ?, ?, ?, 0) \
-         ON DUPLICATE KEY UPDATE business_id = VALUES(business_id), on_hand = on_hand",
-    )
-    .bind(movement.business_id)
-    .bind(movement.business_id)
-    .bind(movement.location_id)
-    .bind(movement.product_id)
-    .execute(&mut **tx)
-    .await
-    .map_err(|error| StockTakeError::Other(format!("stock_core: ensure level row: {error}")))?;
-
-    let row = sqlx::query(
-        "SELECT CAST(on_hand AS CHAR) FROM stock_levels \
-         WHERE owner_id = ? AND business_id = ? AND location_id = ? AND product_id = ? \
-         FOR UPDATE",
-    )
-    .bind(movement.business_id)
-    .bind(movement.business_id)
-    .bind(movement.location_id)
-    .bind(movement.product_id)
-    .fetch_one(&mut **tx)
-    .await
-    .map_err(|error| StockTakeError::Other(format!("stock_core: lock level row: {error}")))?;
-    let on_hand: String = row.try_get(0).map_err(db_err)?;
-    let before = parse_qty(&on_hand)?;
-    let delta = target - before;
-
-    apply_known_tx(tx, movement, before, target, delta).await?;
-    settle_level_cost_tx(tx, movement, before, target).await?;
-    Ok((before, delta))
-}
-
-async fn apply_known_tx(
-    tx: &mut MySqlTransaction<'_>,
-    movement: &StockMovement,
-    before: f64,
-    after: f64,
-    change: f64,
-) -> Result<(), StockTakeError> {
-    sqlx::query(
-        "UPDATE stock_levels SET on_hand = ? \
-         WHERE owner_id = ? AND business_id = ? AND location_id = ? AND product_id = ?",
-    )
-    .bind(format_go_qty(after))
-    .bind(movement.business_id)
-    .bind(movement.business_id)
-    .bind(movement.location_id)
-    .bind(movement.product_id)
-    .execute(&mut **tx)
-    .await
-    .map_err(|error| StockTakeError::Other(format!("stock_core: update level: {error}")))?;
-
-    let channel = if movement.channel.is_empty() {
-        "erp"
-    } else {
-        movement.channel.as_str()
-    };
-    sqlx::query(
-        "INSERT INTO stock_ledger \
-           (owner_id, business_id, location_id, product_id, entry_type, quantity_change, \
-            quantity_before, quantity_after, reference_id, reference_type, transfer_group, \
-            channel, note, employee_id, created_by) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    )
-    .bind(movement.business_id)
-    .bind(movement.business_id)
-    .bind(movement.location_id)
-    .bind(movement.product_id)
-    .bind(&movement.entry_type)
-    .bind(format_go_qty(change))
-    .bind(format_go_qty(before))
-    .bind(format_go_qty(after))
-    .bind(movement.reference_id)
-    .bind(optional_text(&movement.reference_type))
-    .bind(None::<i64>)
-    .bind(channel)
-    .bind(optional_text(&movement.note))
-    .bind(None::<i64>)
-    .bind(movement.created_by)
-    .execute(&mut **tx)
-    .await
-    .map_err(|error| StockTakeError::Other(format!("stock_core: insert ledger: {error}")))?;
-
-    sqlx::query(
-        "UPDATE erp_products SET stock_quantity = stock_quantity + ? \
-         WHERE business_id = ? AND id = ?",
-    )
-    .bind(format_go_qty(after - before))
-    .bind(movement.business_id)
-    .bind(movement.product_id)
-    .execute(&mut **tx)
-    .await
-    .map_err(|error| StockTakeError::Other(format!("stock_core: sync scalar cache: {error}")))?;
-    Ok(())
-}
-
-async fn settle_level_cost_tx(
-    tx: &mut MySqlTransaction<'_>,
-    movement: &StockMovement,
-    before: f64,
-    after: f64,
-) -> Result<(), StockTakeError> {
-    if after < before {
-        consume_cost_layers_tx(tx, movement, before - after).await?;
-        return Ok(());
-    }
-    let inbound = inbound_layer_quantity(before, after);
-    open_cost_layers_tx(tx, movement, inbound).await?;
-    Ok(())
-}
-
-fn inbound_layer_quantity(before: f64, after: f64) -> f64 {
-    after.max(0.0) - before.max(0.0)
-}
-
-async fn consume_cost_layers_tx(
-    tx: &mut MySqlTransaction<'_>,
-    movement: &StockMovement,
-    quantity: f64,
-) -> Result<(), StockTakeError> {
-    if quantity <= 0.0 {
-        return Ok(());
-    }
-    let rows = sqlx::query(
-        "SELECT CAST(id AS SIGNED), CAST(quantity_remaining AS CHAR), CAST(unit_cost AS CHAR) \
-         FROM inventory_cost_layers \
-         WHERE owner_id = ? AND business_id = ? AND product_id = ? AND location_id = ? \
-           AND quantity_remaining > 0 \
-         ORDER BY received_at ASC, id ASC \
-         FOR UPDATE",
-    )
-    .bind(movement.business_id)
-    .bind(movement.business_id)
-    .bind(movement.product_id)
-    .bind(movement.location_id)
-    .fetch_all(&mut **tx)
-    .await
-    .map_err(|error| StockTakeError::Other(format!("stock_core: lock cost layers: {error}")))?;
-
-    let mut layers = Vec::with_capacity(rows.len());
-    for row in rows {
-        let id: i64 = row.try_get(0).map_err(db_err)?;
-        let available_raw: String = row.try_get(1).map_err(db_err)?;
-        let available = parse_qty(&available_raw)?;
-        let _unit_cost_raw: String = row.try_get(2).map_err(db_err)?;
-        let _unit_cost = parse_qty(&_unit_cost_raw)?;
-        layers.push((id, available));
-    }
-    let mut remaining = quantity;
-    for (id, available) in layers {
-        if remaining <= 0.0 {
-            break;
-        }
-        if available <= 0.0 {
-            continue;
-        }
-        let consumed = if available > remaining {
-            remaining
-        } else {
-            available
-        };
-        remaining -= consumed;
-        if consumed <= 0.0 {
-            continue;
-        }
-        sqlx::query(
-            "UPDATE inventory_cost_layers \
-             SET quantity_remaining = quantity_remaining - ? WHERE id = ?",
-        )
-        .bind(format_go_qty(consumed))
-        .bind(id)
-        .execute(&mut **tx)
-        .await
-        .map_err(|error| {
-            StockTakeError::Other(format!("stock_core: deplete cost layer {id}: {error}"))
-        })?;
-    }
-    Ok(())
-}
-
-async fn open_cost_layers_tx(
-    tx: &mut MySqlTransaction<'_>,
-    movement: &StockMovement,
-    quantity: f64,
-) -> Result<(), StockTakeError> {
-    if quantity <= 0.0 {
-        return Ok(());
-    }
-    let reference_type = if movement.reference_type.is_empty() {
-        movement.entry_type.as_str()
-    } else {
-        movement.reference_type.as_str()
-    };
-    let mut unit_cost = if let Some(unit_cost) = movement.unit_cost {
-        unit_cost
-    } else {
-        let row = sqlx::query(
-            "SELECT CAST(cost_price AS CHAR) FROM erp_products \
-             WHERE business_id = ? AND id = ?",
-        )
-        .bind(movement.business_id)
-        .bind(movement.product_id)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(|error| {
-            StockTakeError::Other(format!("stock_core: read product cost: {error}"))
-        })?;
-        match row {
-            Some(row) => {
-                let cost: Option<String> = row.try_get(0).map_err(db_err)?;
-                match cost {
-                    Some(cost) => parse_qty(&cost)?,
-                    None => 0.0,
-                }
-            }
-            None => 0.0,
-        }
-    };
-    if unit_cost < 0.0 {
-        unit_cost = 0.0;
-    }
-    sqlx::query(
-        "INSERT INTO inventory_cost_layers \
-           (owner_id, business_id, product_id, location_id, quantity_remaining, unit_cost, \
-            reference_id, reference_type) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-    )
-    .bind(movement.business_id)
-    .bind(movement.business_id)
-    .bind(movement.product_id)
-    .bind(movement.location_id)
-    .bind(format_go_qty(quantity))
-    .bind(format_go_qty(unit_cost))
-    .bind(movement.reference_id)
-    .bind(reference_type)
-    .execute(&mut **tx)
-    .await
-    .map_err(|error| StockTakeError::Other(format!("stock_core: open cost layer: {error}")))?;
-    Ok(())
 }
 
 #[derive(Serialize)]

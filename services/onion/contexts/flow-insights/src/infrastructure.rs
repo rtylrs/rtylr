@@ -1,6 +1,7 @@
 mod projects;
 use crate::domain::*;
 use chrono::NaiveDateTime;
+pub use projects::MANAGED;
 pub struct Reader<'a>(pub &'a sqlx::MySqlPool);
 impl Reader<'_> {
     pub async fn delivery(&self, b: i64) -> sqlx::Result<Delivery> {

@@ -6,9 +6,11 @@ use crate::{
     },
     status::{Status, StatusTemplateItem as Item},
 };
-use sqlx::{MySqlConnection, Row};
+use onion_platform::database::begin_read_committed;
+use sqlx::{types::Json, MySqlConnection, QueryBuilder, Row};
 mod columns;
 mod transitions;
+const BATCH: usize = 500;
 async fn template(db: &mut MySqlConnection, b: i64) -> sqlx::Result<Vec<Item>> {
     let rows=sqlx::query("SELECT name,bucket,legacy_status,color,sort_order FROM flow_status_templates WHERE business_id=? ORDER BY sort_order,id").bind(b).try_map(|r:sqlx::mysql::MySqlRow|Ok(Item{name:r.try_get(0)?,bucket:r.try_get(1)?,legacy_status:r.try_get(2)?,color:r.try_get(3)?,sort_order:r.try_get(4)?})).fetch_all(db).await?;
     Ok(if rows.is_empty() {
@@ -48,8 +50,19 @@ impl Store {
             .bind(b)
             .execute(&mut *tx)
             .await?;
-        for i in items {
-            sqlx::query("INSERT INTO flow_status_templates(business_id,name,bucket,legacy_status,color,sort_order) VALUES(?,?,?,?,?,?)").bind(b).bind(&i.name).bind(&i.bucket).bind(&i.legacy_status).bind(&i.color).bind(i.sort_order).execute(&mut *tx).await?;
+        for items in items.chunks(BATCH) {
+            QueryBuilder::new("INSERT INTO flow_status_templates(business_id,name,bucket,legacy_status,color,sort_order) ")
+                .push_values(items, |mut row, i| {
+                    row.push_bind(b)
+                        .push_bind(&i.name)
+                        .push_bind(&i.bucket)
+                        .push_bind(&i.legacy_status)
+                        .push_bind(&i.color)
+                        .push_bind(i.sort_order);
+                })
+                .build()
+                .execute(&mut *tx)
+                .await?;
         }
         tx.commit().await?;
         Ok(())
@@ -72,12 +85,26 @@ impl Store {
         }
         let mut rows = read_statuses(&mut tx, b, p, false).await?;
         if rows.is_empty() {
+            let items = template(&mut tx, b).await?;
             let mut assigned = false;
-            for i in template(&mut tx, b).await? {
-                let default = !assigned && i.legacy_status == "todo";
-                assigned |= default;
-                sqlx::query("INSERT INTO flow_statuses(business_id,project_id,name,bucket,legacy_status,color,sort_order,is_default,created_by) VALUES(?,?,?,?,?,?,?,?,?)")
-                    .bind(b).bind(p).bind(i.name).bind(i.bucket).bind(i.legacy_status).bind(i.color).bind(i.sort_order).bind(default).bind(c.user).execute(&mut *tx).await?;
+            for items in items.chunks(BATCH) {
+                QueryBuilder::new("INSERT INTO flow_statuses(business_id,project_id,name,bucket,legacy_status,color,sort_order,is_default,created_by) ")
+                    .push_values(items, |mut row, i| {
+                        let default = !assigned && i.legacy_status == "todo";
+                        assigned |= default;
+                        row.push_bind(b)
+                            .push_bind(p)
+                            .push_bind(&i.name)
+                            .push_bind(&i.bucket)
+                            .push_bind(&i.legacy_status)
+                            .push_bind(&i.color)
+                            .push_bind(i.sort_order)
+                            .push_bind(default)
+                            .push_bind(c.user);
+                    })
+                    .build()
+                    .execute(&mut *tx)
+                    .await?;
             }
             rows = read_statuses(&mut tx, b, p, false).await?;
         }
@@ -93,7 +120,7 @@ impl Store {
         default: bool,
     ) -> Result<Status, Error> {
         let b = c.business;
-        let mut tx = self.0.begin().await?;
+        let mut tx = begin_read_committed(&self.0).await?;
         if let Some(id) = id {
             p = sqlx::query_scalar(
                 "SELECT project_id FROM flow_statuses WHERE business_id=? AND id=?",
@@ -141,7 +168,7 @@ impl Store {
         Ok(saved)
     }
     pub async fn reorder(&self, c: Caller, p: i64, ids: &[i64]) -> Result<Vec<Status>, Error> {
-        let mut tx = self.0.begin().await?;
+        let mut tx = begin_read_committed(&self.0).await?;
         project_admin(&mut tx, c, p).await?;
         let mut current = list(&mut tx, c.business, p)
             .await?
@@ -151,9 +178,8 @@ impl Store {
         if current.len() != ids.len() || ids.iter().any(|id| !current.remove(id)) {
             return Err(Error::Invalid("The new order must list every status in this project exactly once. Reload the board and try again."));
         }
-        for (index, id) in ids.iter().enumerate() {
-            sqlx::query("UPDATE flow_statuses SET sort_order=? WHERE id=? AND business_id=? AND project_id=?").bind(index as i64*10).bind(id).bind(c.business).bind(p).execute(&mut *tx).await?;
-        }
+        sqlx::query("UPDATE flow_statuses s JOIN JSON_TABLE(?,'$[*]' COLUMNS(pos FOR ORDINALITY,sid BIGINT PATH '$')) j ON j.sid=s.id SET s.sort_order=(j.pos-1)*10 WHERE s.business_id=? AND s.project_id=?")
+            .bind(Json(ids)).bind(c.business).bind(p).execute(&mut *tx).await?;
         let rows = list(&mut tx, c.business, p).await?;
         tx.commit().await?;
         Ok(rows)

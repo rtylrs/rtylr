@@ -19,26 +19,16 @@ pub async fn detail<const V2: bool>(
         return Err(denied());
     }
     let fail = || failure("Failed to get task detail");
-    let mut tasks = s
-        .store
-        .detail_tasks(c.business, c.user, id)
-        .await
-        .map_err(|_| fail())?;
-    let mut comments = s
-        .store
-        .task_comments(c.business, id)
-        .await
-        .map_err(|_| fail())?;
-    let mut activity = s
-        .store
-        .task_history(c.business, id)
-        .await
-        .map_err(|_| fail())?;
+    let (mut tasks, mut comments, mut activity) = tokio::try_join!(
+        s.store.detail_tasks(c.business, c.user, id),
+        s.store.task_comments(c.business, id),
+        s.store.task_history(c.business, id),
+    )
+    .map_err(|_| fail())?;
     activity.truncate(50);
-    let users = comments
-        .iter()
-        .map(|v| v.user_id)
-        .chain(activity.iter().map(|v| v.user_id));
+    let mut users = Vec::with_capacity(comments.len() + activity.len());
+    users.extend(comments.iter().map(|v| v.user_id));
+    users.extend(activity.iter().map(|v| v.user_id));
     let names = task_search::identify(&s, c.business, &mut tasks, users)
         .await
         .map_err(|_| fail())?;
@@ -151,8 +141,8 @@ pub async fn parent(
             .invalidate(&[format!("cache:user:{user}:*")])
             .await;
         let (name, _) = s
-            .identity
-            .member_contact(c.business, user)
+            .store
+            .contact(c.business, user)
             .await
             .map_err(|_| fail())?
             .unwrap_or_default();
