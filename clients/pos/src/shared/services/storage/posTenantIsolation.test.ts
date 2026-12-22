@@ -1,3 +1,5 @@
+import { useTillCurrencyStore } from '../../stores/tillCurrencyStore';
+import { activeCloseScope } from '../../../features/close-session/closeIdentity';
 import React from 'react';
 import { signInForClose } from '../../../features/close-session/closeTestIdentity';
 import { retrySessionClose } from '../../../features/close-session/sessionCloseQueueSync';
@@ -146,6 +148,29 @@ describe('POS tenant and location state isolation (two businesses)', () => {
     expect(useHeldOrdersStore.getState().orders.map((o) => o.label)).toEqual(['Table A1']);
     expect(useCashDrawerStore.getState().openingFloat).toBe(100);
     expect(useReceiptsStore.getState().receipts.map((r) => r.id)).toEqual(['rcpt-a1']);
+  });
+
+  it('clears drawer evidence before merging a legacy drawer for another business', async () => {
+    setTestBusinessToken(101);
+    await hydratePosBusinessStores('101');
+    signInForClose(77);
+    await hydratePosLocationStores('101', 4);
+    useCashDrawerStore.setState({
+      sessionId: 77, scope: activeCloseScope() ?? undefined, openedAt: '2026-10-21T12:00:00Z',
+      openingFloat: 199, cashReadable: true, opened: true,
+    });
+    useTillCurrencyStore.setState({ drawerCurrency: 'KWD' });
+    setTestBusinessToken(202);
+    localStorage.setItem('pos-cash-drawer:202:4', JSON.stringify({
+      version: 0, state: { sessionId: 77, openingFloat: 22, opened: true, movements: [] },
+    }));
+    await hydratePosBusinessStores('202');
+    signInForClose(77, '8', 1, 202);
+    await hydratePosLocationStores('202', 4);
+    expect(useCashDrawerStore.getState()).toMatchObject({
+      scope: undefined, openedAt: undefined, openingFloat: 22, cashReadable: false,
+    });
+    expect(useTillCurrencyStore.getState().drawerCurrency).toBeNull();
   });
 
   it('keeps the expense categories of each business to itself and reads them back offline', async () => {
