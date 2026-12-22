@@ -11,10 +11,9 @@ import TipSelector from '../../shared/components/TipSelector';
 import { formatCurrency } from '../../shared/utils/format';
 import type { PaymentEntry, PaymentMethod } from '../../shared/types/pos';
 import type { Order, OrderItem } from '@voxire/voxie/pos/orders/v1/types';
-import { GiftCardServiceClient } from '@voxire/voxie/pos/gift_card/v1/client';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { OrderPaymentServiceClient } from '@voxire/voxie/pos/orders/payments/v1/client';
-import { GiftOrderUnconfirmed, hasPendingGift } from './giftSettlement';
+import { type GiftScope, captureGiftScope, giftScope, GiftOrderUnconfirmed, hasPendingGift, verifyGift } from './giftSettlement';
 import { finalizeMultiPayment } from './multiPaymentWorkflow';
 import { parseSplitTicketsRouteState } from './splitBillWorkflow';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
@@ -27,7 +26,6 @@ import type { OrderStatus } from '../../shared/types/pos';
 
 const orderClient = createOneKitClient(OrderServiceClient, 'pos');
 const orderPaymentClient = createOneKitClient(OrderPaymentServiceClient, 'pos');
-const giftCardClient = createOneKitClient(GiftCardServiceClient, 'pos');
 
 function lineTotal(item: OrderItem): number {
   return item.total || (item.unitPrice ?? 0) * (item.quantity ?? 0);
@@ -66,7 +64,9 @@ const MultiPaymentScreen: React.FC = () => {
   const [amount, setAmount] = useState('');
   const [giftCardCode, setGiftCardCode] = useState('');
   const [verifyingCard, setVerifyingCard] = useState(false);
+  const loadedScope = useRef<GiftScope | null>(null);
   const [verifiedCard, setVerifiedCard] = useState<{
+    scope: GiftScope;
     code: string;
     balance: number;
     active: boolean;
@@ -94,9 +94,11 @@ const MultiPaymentScreen: React.FC = () => {
     }
 
     try {
+      const scope = captureGiftScope();
       const res = await orderClient.getOrderDetail({ orderId: String(id) });
       const order = res.order ?? null;
       if (canApply()) {
+        loadedScope.current = scope;
         setOrder(order);
         setOrderError(order ? null : t('payment.multi.emptyResponse'));
       }
@@ -136,14 +138,15 @@ const MultiPaymentScreen: React.FC = () => {
     if (!code) return;
     setVerifyingCard(true);
     try {
-      const res = await giftCardClient.getGiftCardByCode({ code });
-      const card = res.giftCard;
+      if (!loadedScope.current) throw new GiftOrderUnconfirmed();
+      const { card, scope } = await verifyGift(code, loadedScope.current);
       if (!card) {
         setVerifiedCard(null);
         toast.error(t('payment.giftCard.notFound'));
         return;
       }
       const next = {
+        scope,
         code: card.code ?? code,
         balance: card.currentBalance ?? 0,
         active: Boolean(card.isActive),
@@ -155,9 +158,9 @@ const MultiPaymentScreen: React.FC = () => {
       } else if (next.balance <= 0) {
         toast.error(t('payment.giftCard.zeroBalance'));
       }
-    } catch {
+    } catch (error) {
       setVerifiedCard(null);
-      toast.error(t('payment.giftCard.notFound'));
+      toast.error(t(error instanceof GiftOrderUnconfirmed ? 'payment.giftCard.verifyFailed' : 'payment.giftCard.notFound'));
     } finally {
       setVerifyingCard(false);
     }
@@ -169,6 +172,13 @@ const MultiPaymentScreen: React.FC = () => {
     if (method === 'gift_card') {
       if (appliedTip > 0 || !verifiedCard || (!recoveringGift && !verifiedCard.active)) {
         toast.error(t('payment.giftCard.verifyFirst'));
+        return;
+      }
+      try {
+        giftScope(verifiedCard.scope);
+      } catch {
+        setVerifiedCard(null);
+        toast.error(t('payment.giftCard.verifyFailed'));
         return;
       }
       const alreadyQueued = payments
@@ -230,6 +240,10 @@ const MultiPaymentScreen: React.FC = () => {
     finalizing.current = true;
     setBusy(true);
     try {
+      if (hasGift) {
+        if (!loadedScope.current) throw new GiftOrderUnconfirmed();
+        giftScope(loadedScope.current);
+      }
       await finalizeMultiPayment({
         orderId,
         payments,

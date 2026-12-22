@@ -7,7 +7,6 @@ import { motion } from "motion/react";
 import { toast } from "sonner";
 import { createOneKitClient } from "@voxire/api";
 import { FLAG_KEYS, useFeatureFlag } from "@voxire/config";
-import { GiftCardServiceClient } from "@voxire/voxie/pos/gift_card/v1/client";
 import { OrderServiceClient } from "@voxire/voxie/pos/orders/v1/client";
 import { OrderPaymentServiceClient } from "@voxire/voxie/pos/orders/payments/v1/client";
 import POSLayout from "../../layouts/POSLayout";
@@ -23,7 +22,7 @@ import {
   processCheckout,
   type CheckoutPaymentMethod,
 } from "./checkoutWorkflow";
-import { GiftOrderUnconfirmed, hasPendingGift } from "./giftSettlement";
+import { type GiftScope, giftScope, GiftOrderUnconfirmed, hasPendingGift, verifyGift } from "./giftSettlement";
 import { posLocationStorage } from "../../shared/services/storage/posTenantStorage";
 import { buildReceiptFromOrder, printedPaymentMethod } from "./receiptArtifact";
 import { useReceiptsStore } from "../../shared/stores/receiptsStore";
@@ -59,7 +58,6 @@ import {
 
 const orderClient = createOneKitClient(OrderServiceClient, "pos");
 const orderPaymentClient = createOneKitClient(OrderPaymentServiceClient, "pos");
-const giftCardClient = createOneKitClient(GiftCardServiceClient, "pos");
 
 const RENNILI_PRINT_WAIT_MS = 2500;
 
@@ -130,6 +128,7 @@ const Payment: React.FC = () => {
   const [giftCardCode, setGiftCardCode] = useState("");
   const [verifyingGiftCard, setVerifyingGiftCard] = useState(false);
   const [verifiedGiftCard, setVerifiedGiftCard] = useState<{
+    scope: GiftScope;
     code: string;
     balance: number;
     active: boolean;
@@ -251,8 +250,7 @@ const Payment: React.FC = () => {
     setVerifyingGiftCard(true);
     setGiftCardError(null);
     try {
-      const res = await giftCardClient.getGiftCardByCode({ code });
-      const card = res.giftCard;
+      const { card, scope } = await verifyGift(code);
       if (!card) {
         setVerifiedGiftCard(null);
         setGiftCardError(t("payment.giftCard.notFoundSentence"));
@@ -260,7 +258,7 @@ const Payment: React.FC = () => {
       }
       const balance = card.currentBalance ?? 0;
       const active = Boolean(card.isActive);
-      setVerifiedGiftCard({ code: card.code ?? code, balance, active });
+      setVerifiedGiftCard({ code: card.code ?? code, balance, active, scope });
       if (recoveringGift) return;
       if (!active) {
         setGiftCardError(t("payment.giftCard.inactiveSentence"));
@@ -315,6 +313,7 @@ const Payment: React.FC = () => {
         createdAt: new Date().toISOString(),
       });
 
+      const verifiedScope = method === "gift_card" ? giftScope(verifiedGiftCard?.scope) : undefined;
       const sessionId = serverOrderId ? null : await resolveOpenSessionId();
       const payload = buildCreateOrderPayload({
         items,
@@ -370,6 +369,7 @@ const Payment: React.FC = () => {
           }
           return orderClient.createOrder(generatedPayload);
         },
+        verifiedScope,
         giftCardCode: verifiedGiftCard?.code,
         giftCartItems: items,
         verifySavedOrder: async (id) => {
