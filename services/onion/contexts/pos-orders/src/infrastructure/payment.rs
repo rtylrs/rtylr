@@ -139,9 +139,7 @@ pub(super) async fn settle(
         COALESCE(NULLIF(location_id,0),branch_id,0) branch FROM pos_orders WHERE business_id=? AND id=? FOR UPDATE")
         .bind(business).bind(id).fetch_optional(&mut *tx).await?.ok_or(Failure::Missing("Order not found"))?;
     let location = row.try_get("branch")?;
-    if matches!(request, PaymentRequest::WithGift(_)) {
-        request.authorize(location)?;
-    }
+    request.authorize(location)?;
     let cash = if p.cash_tendered.is_empty() && p.change_given.is_empty() {
         None
     } else {
@@ -198,9 +196,6 @@ pub(super) async fn settle(
     }
     let needs_drawer = amounts.drawer > 0.0 || matches!(request, PaymentRequest::WithGift(_));
     let drawer = if let Some(target) = session.filter(|id| *id != 0 && needs_drawer) {
-        if matches!(request, PaymentRequest::Standard(..)) {
-            request.authorize(location)?;
-        }
         Some(lock_cash_session(&mut tx, business, target, Some(location)).await?)
     } else {
         None

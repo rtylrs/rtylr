@@ -1043,3 +1043,128 @@ async fn noncash_gift_tenders_require_the_original_drawer_even_on_recovery() -> 
     assert_eq!(changes.0.load(Ordering::SeqCst), 0);
     cleanup(&pool, b).await
 }
+
+#[tokio::test]
+#[ignore = "requires migrated MySQL"]
+async fn payments_without_a_drawer_still_require_the_order_location() -> sqlx::Result<()> {
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let b = i64::from(uuid::Uuid::new_v4().as_fields().0) + 1000000;
+    sqlx::query("INSERT INTO businesses(id,owner_id,name) VALUES (?,?,UUID())")
+        .bind(b)
+        .bind(b)
+        .execute(&pool)
+        .await?;
+    let customer = sqlx::query(
+        "INSERT INTO crm_customers(owner_id,business_id,first_name) VALUES (?,?,'Test')",
+    )
+    .bind(b)
+    .bind(b)
+    .execute(&pool)
+    .await?
+    .last_insert_id();
+    let session = open_session(&pool, b).await?;
+    sqlx::query("UPDATE pos_sessions SET location_id=1 WHERE business_id=? AND id=?")
+        .bind(b)
+        .bind(session)
+        .execute(&pool)
+        .await?;
+    let changes = Arc::new(Changes::default());
+    let api = app(&pool, changes.clone());
+    let drawer = || {
+        sqlx::query_as::<_, (i64, String, String)>(
+        "SELECT CAST(total_orders AS SIGNED), CAST(total_sales AS CHAR), CAST(total_cash_sales AS CHAR)
+         FROM pos_sessions WHERE business_id=? AND id=?",
+    ).bind(b).bind(session).fetch_one(&pool)
+    };
+    let mut recorded = 0;
+    for (method, register, location, branch, role) in [
+        ("on_account", Some(session), Some(1), Some(2), "cashier"),
+        ("card", Some(session), Some(0), Some(1), "cashier"),
+        ("cash", None, Some(1), None, "cashier"),
+        ("card", None, Some(2), None, "owner"),
+        ("on_account", None, None, None, "admin"),
+    ] {
+        let sale = order(&pool, b, register, false).await?;
+        let before = drawer().await?;
+        let send = |user: AuthUser| {
+            api.clone().layer(Extension(user)).oneshot(
+                Request::post(format!("/pos/orders/payments/v1/orders/{sale}/payment"))
+                    .header("Idempotency-Key", uuid::Uuid::new_v4().to_string())
+                    .body(Body::from(
+                        json!({"payment_method":method,"amount_paid":20}).to_string(),
+                    ))
+                    .unwrap(),
+            )
+        };
+        for (loc, fallback, user, expected) in [
+            (
+                Some(2),
+                Some(1),
+                cashier(b, "cashier"),
+                StatusCode::FORBIDDEN,
+            ),
+            (None, None, cashier(b, "cashier"), StatusCode::FORBIDDEN),
+            (
+                Some(1),
+                None,
+                cashier(b, "unprivileged"),
+                StatusCode::FORBIDDEN,
+            ),
+            (
+                Some(1),
+                None,
+                cashier(b + 1, "owner"),
+                StatusCode::NOT_FOUND,
+            ),
+            (location, branch, cashier(b, role), StatusCode::OK),
+        ] {
+            sqlx::query("UPDATE pos_orders SET location_id=?,branch_id=?,customer_id=? WHERE business_id=? AND id=?")
+                .bind(loc).bind(fallback).bind(customer).bind(b).bind(sale).execute(&pool).await?;
+            assert_eq!(
+                send(user).await.unwrap().status(),
+                expected,
+                "{method} at {loc:?} with branch {fallback:?}"
+            );
+            if expected != StatusCode::OK {
+                let untouched: i64 = sqlx::query_scalar(
+                    "SELECT COUNT(*) FROM pos_orders o WHERE o.business_id=? AND o.id=? AND o.status='pending'
+                     AND o.payment_status='unpaid' AND o.paid_at IS NULL AND o.amount_paid=0 AND o.cash_amount IS NULL
+                     AND NOT EXISTS (SELECT 1 FROM pos_outbox f WHERE f.business_id=o.business_id AND f.subject_id=o.id)
+                     AND NOT EXISTS (SELECT 1 FROM finance_invoices i WHERE i.business_id=o.business_id AND i.source_type='pos_order' AND i.source_id=o.id)")
+                    .bind(b).bind(sale).fetch_one(&pool).await?;
+                assert_eq!(untouched, 1);
+                assert_eq!(drawer().await?, before);
+                assert_eq!(changes.0.load(Ordering::SeqCst), recorded);
+            }
+        }
+        recorded += 1;
+        if role != "cashier" {
+            assert_eq!(
+                send(cashier(b, "cashier")).await.unwrap().status(),
+                StatusCode::FORBIDDEN
+            );
+        }
+        assert_eq!(
+            send(cashier(b, role)).await.unwrap().status(),
+            StatusCode::CONFLICT
+        );
+        assert_eq!(changes.0.load(Ordering::SeqCst), recorded);
+        // Drain deferred stock delivery before removing the fixture.
+        SqlOrders(pool.clone()).deliver(b, sale).await.unwrap();
+    }
+    let invoices: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM finance_invoices WHERE business_id=? AND customer_id=? AND source_type='pos_order'")
+        .bind(b).bind(customer).fetch_one(&pool).await?;
+    assert_eq!(invoices, 2);
+    cleanup(&pool, b).await?;
+    for statement in [
+        "DELETE FROM finance_outbox WHERE business_id=?",
+        "DELETE FROM finance_invoices WHERE business_id=?",
+        "DELETE FROM finance_invoice_sequences WHERE business_id=?",
+        "DELETE FROM stock_pos_sales WHERE business_id=?",
+        "DELETE FROM crm_customers WHERE business_id=?",
+        "DELETE FROM businesses WHERE id=?",
+    ] {
+        sqlx::query(statement).bind(b).execute(&pool).await?;
+    }
+    Ok(())
+}
