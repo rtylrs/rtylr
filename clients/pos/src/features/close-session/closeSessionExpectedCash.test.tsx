@@ -42,7 +42,12 @@ vi.mock('../../shared/stores/sessionCloseQueueStore', () => ({
 }));
 
 const fetchSessionCash = vi.hoisted(() => vi.fn());
-vi.mock('./sessionCash', () => ({ fetchSessionCash }));
+vi.mock('./sessionCount', () => ({
+  readSessionCount: async () => {
+    const cash = await fetchSessionCash();
+    return cash ? { kind: 'cash', cash } : { kind: 'blocked', reason: 'denied' };
+  },
+}));
 
 vi.mock('./closeSessionWorkflow', async () => {
   const actual = await vi.importActual<typeof import('./closeSessionWorkflow')>(
@@ -176,12 +181,31 @@ describe('CloseSessionScreen expected cash', () => {
     });
   });
 
-  it("labels the device's own figure when the server cannot be reached", async () => {
-    fetchSessionCash.mockRejectedValue(new Error('offline'));
+  it('hides both the zero confirmation and variance on denied recheck', async () => {
+    fetchSessionCash.mockResolvedValue({ currency: 'USD', cashSales: 0, cashRefunds: 0, expectedCash: 117, otherCurrencies: [] });
     render(<CloseSessionScreen />);
+    await screen.findByText('Expected cash in drawer');
+    fireEvent.click(screen.getByRole('button', { name: 'Close Session' }));
+    const confirm = await screen.findByRole('button', { name: 'Close anyway' });
+    fetchSessionCash.mockResolvedValue(null);
+    fireEvent.click(confirm);
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText(/Variance:/)).toBeNull();
+    expect(screen.queryByText(/Expected cash in drawer/)).toBeNull();
+    expect(closeSession).not.toHaveBeenCalled();
+  });
 
-    const label = await screen.findByText('Expected cash in drawer (this device, offline)');
-    expect(label.nextElementSibling?.textContent).toContain('100.00');
-    expect(screen.queryByText('Cash sales, this register')).toBeNull();
+  it('retains the typed count across a denied recheck without submitting', async () => {
+    fetchSessionCash.mockResolvedValue({ currency: 'USD', cashSales: 0, cashRefunds: 0, expectedCash: 117, otherCurrencies: [] });
+    render(<CloseSessionScreen />);
+    await screen.findByText('Expected cash in drawer');
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '110' } });
+    fetchSessionCash.mockResolvedValue(null);
+    fireEvent.click(screen.getByRole('button', { name: 'Close Session' }));
+    await screen.findByRole('alert');
+    expect(screen.getByDisplayValue('110')).toBeTruthy();
+    expect(screen.queryByText(/Variance:/)).toBeNull();
+    expect(closeSession).not.toHaveBeenCalled();
   });
 });

@@ -117,7 +117,7 @@ describe('closing with entries that were not sent', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close anyway' }));
     await waitFor(() => expect(server.closes).toHaveLength(1));
     await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Session closed'));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Close Session' })).toHaveProperty('disabled', false));
+    expect(useRegisterSessionStore.getState().status).toBe('none');
     expect(toastMock.info).not.toHaveBeenCalled();
   });
 
@@ -135,6 +135,8 @@ describe('closing with entries that were not sent', () => {
     expect(useOfflineQueueStore.getState().queue.map((sale) => sale.status)).toEqual(sales.map(() => 'pending'));
 
     down = false;
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    await expected();
     count('200');
     pressClose();
     await waitFor(() => expect(server.closes).toHaveLength(1));
@@ -152,6 +154,8 @@ describe('closing with entries that were not sent', () => {
     await screen.findByText(/1 sale or cash entry of this session is not sent yet/);
 
     down = false;
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    await expected();
     count('200');
     pressClose();
     expect(screen.getByRole('spinbutton')).toHaveProperty('disabled', true);

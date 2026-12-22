@@ -68,8 +68,16 @@ vi.mock('./closeSessionWorkflow', async () => {
   };
 });
 
+vi.mock('./sessionCount', () => ({
+  readSessionCount: async () => ({
+    kind: 'cash',
+    cash: { currency: 'USD', expectedCash: 100, cashSales: 0, cashRefunds: 0, otherCurrencies: [] },
+  }),
+}));
+
 async function openZeroDialog() {
   render(<CloseSessionScreen />);
+  await screen.findByText('Expected cash in drawer');
   fireEvent.click(screen.getByText('Close Session'));
   return screen.findByRole('button', { name: /Close anyway|Closing/ });
 }
@@ -105,7 +113,7 @@ describe('CloseSessionScreen $0 confirm dialog', () => {
     const confirm = await openZeroDialog();
     doubleTap(confirm);
 
-    expect(closeSession).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(closeSession).toHaveBeenCalledTimes(1));
 
     release?.();
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/day-summary'));
@@ -121,10 +129,11 @@ describe('CloseSessionScreen $0 confirm dialog', () => {
     );
 
     render(<CloseSessionScreen />);
+    await screen.findByText('Expected cash in drawer');
     fireEvent.change(document.querySelector('input')!, { target: { value: '100' } });
     doubleTap(screen.getByText('Close Session'));
 
-    expect(closeSession).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(closeSession).toHaveBeenCalledTimes(1));
 
     release?.();
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/day-summary'));
@@ -142,6 +151,7 @@ describe('CloseSessionScreen $0 confirm dialog', () => {
     const confirm = await openZeroDialog();
     fireEvent.click(confirm);
 
+    await waitFor(() => expect(closeSession).toHaveBeenCalledOnce());
     await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(true));
     expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true);
 
@@ -156,7 +166,7 @@ describe('CloseSessionScreen $0 confirm dialog', () => {
     fireEvent.click(confirm);
 
     await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('server rejected'));
-    expect(closeSession).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(closeSession).toHaveBeenCalledTimes(1));
 
     // Dialog survives the failure and the latch is released, so a retry works.
     const retry = screen.getByRole('button', { name: 'Close anyway' });

@@ -29,7 +29,13 @@ vi.mock('../../layouts/ScreenLayout', () => ({
   default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 vi.mock('../day-summary/useDaySummary', () => ({ useDaySummary: () => ({ summary: null }) }));
-vi.mock('./sessionCash', () => ({ fetchSessionCash: async () => null }));
+vi.mock('./sessionCount', () => ({
+  readSessionCount: async () => ({
+    kind: 'cash',
+    cash: { currency: 'USD', expectedCash: 100, cashSales: 0, cashRefunds: 0, otherCurrencies: [] },
+  }),
+}));
+
 
 const store = useSessionCloseQueueStore;
 
@@ -59,6 +65,7 @@ describe('verifying and submitting a close', () => {
         getCurrentSession.mockRejectedValueOnce(new ApiError(result === 'denied' ? 403 : 409, 'Refused'));
       }
       render(<CloseSessionScreen />);
+      await screen.findByText('Expected cash in drawer');
       fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '91' } });
       fireEvent.click(screen.getByText('Close Session'));
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
@@ -79,6 +86,7 @@ describe('verifying and submitting a close', () => {
         : reject(Object.assign(new Error('refused'), { statusCode: 422 }));
     }));
     const view = render(<CloseSessionScreen />);
+    await screen.findByText('Expected cash in drawer');
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '91' } });
     fireEvent.click(screen.getByText('Close Session'));
     await waitFor(() => expect(closeSession).toHaveBeenCalledOnce());
