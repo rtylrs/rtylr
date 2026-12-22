@@ -73,7 +73,10 @@ beforeEach(() => {
   useRegisterSessionStore.setState({ status: 'unknown', activeSession: null });
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  useQueueWarningStore.setState({ notStored: {} });
+});
 
 describe('RegisterSessionGate', () => {
   it('shows the POS when the staff member already has an open session', async () => {
@@ -119,8 +122,7 @@ describe('RegisterSessionGate', () => {
     await screen.findByRole('button', { name: 'Open register' });
     expect(screen.queryByRole('alert')).toBeNull();
     act(() => useQueueWarningStore.setState({ notStored: { orders: ['oq_1'] } }));
-    expect(screen.getByRole('alert').textContent).toContain('Not saved on this device');
-    act(() => useQueueWarningStore.setState({ notStored: {} }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Not saved on this device');
   });
 
   it('keeps the cashier on the open step with a message when opening fails', async () => {
