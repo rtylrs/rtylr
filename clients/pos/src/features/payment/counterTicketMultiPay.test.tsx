@@ -1,7 +1,10 @@
+import { toast } from 'sonner';
+import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const giftClient = vi.hoisted(() => ({ getGiftCardByCode: vi.fn(), redeemGiftCard: vi.fn() }));
 const getOrderDetail = vi.hoisted(() => vi.fn());
 const processPayment = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
@@ -10,8 +13,12 @@ const settings = vi.hoisted(() => ({ tables: true }));
 
 const locationState = vi.hoisted(() => ({ state: null as unknown }));
 
-vi.mock('@voxire/api', () => ({
+const getCurrentSession = vi.hoisted(() => vi.fn());
+vi.mock('@voxire/api', async original => ({
+  ...(await original<typeof import('@voxire/api')>()),
   createOneKitClient: (client: { name?: string }) =>
+    client.name === 'SessionServiceClient' ? { getCurrentSession } :
+    client.name === 'GiftCardServiceClient' ? giftClient :
     client.name === 'OrderPaymentServiceClient' ? { processPayment } : { getOrderDetail },
 }));
 vi.mock('react-router-dom', () => ({
@@ -45,6 +52,14 @@ const order = (overrides: Record<string, unknown> = {}) => ({
   items: [{ id: '1', name: 'Flat white', quantity: 1, unitPrice: 4.5, total: 4.5 }],
   ...overrides,
 });
+
+import { openTradeDrawer, resetTradeDrawer } from '../cash-drop/tradeFixture';
+beforeEach(() => {
+  resetTradeDrawer();
+  openTradeDrawer();
+  getCurrentSession.mockReset().mockResolvedValue({ hasOpenSession: true, session: { id: '10', locationId: '1' } });
+});
+afterEach(() => { cleanup(); resetTradeDrawer(); });
 
 async function payInFull(): Promise<void> {
   render(<MultiPayment />);
@@ -143,4 +158,73 @@ describe('Rennili after a multi-pay or split ticket payment', () => {
       });
     });
   });
+});
+
+it.each(['drawer', 'location', 'identity', 'closing'])('blocks a conflicting multi payment before posting (%s)', async change => {
+  getOrderDetail.mockResolvedValue({ order: order({
+    sessionId: change === 'drawer' ? '11' : '10',
+    locationId: change === 'location' ? '2' : '1',
+    id: change === 'identity' ? '701' : '700',
+  }) });
+  render(<MultiPayment />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Add Payment' }));
+  if (change === 'closing') useSessionCloseQueueStore.getState().enqueue({ sessionId: 10, closingFloat: 1 });
+  fireEvent.click(screen.getByRole('button', { name: /Finalize/ }));
+  await waitFor(() => expect(toast.error).toHaveBeenCalled());
+  expect(processPayment).not.toHaveBeenCalled();
+  expect(navigate).not.toHaveBeenCalled();
+  expect(getOrderDetail).toHaveBeenCalledOnce();
+});
+
+it.each(['10', '0'])('guards a mixed gift tender on session %s with one pinned checkout', async sessionId => {
+  getOrderDetail.mockResolvedValue({ order: order({ sessionId }) });
+  giftClient.getGiftCardByCode.mockResolvedValue({ giftCard: { code: 'GC-1', currentBalance: 2, isActive: true } });
+  giftClient.redeemGiftCard.mockImplementation(async () => { openTradeDrawer(11); });
+  render(<MultiPayment />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Gift Card' }));
+  fireEvent.change(screen.getByPlaceholderText('Gift card code (GC-XXXX-XXXX)'), { target: { value: 'GC-1' } });
+  fireEvent.click(screen.getByText('Verify'));
+  await screen.findByText(/Available balance/);
+  fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Cash' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
+  fireEvent.click(screen.getByRole('button', { name: /Finalize/ }));
+  if (sessionId === '0') {
+    await waitFor(() => expect(processPayment).toHaveBeenCalledOnce());
+    expect(giftClient.redeemGiftCard).toHaveBeenCalledOnce();
+    for (const call of [giftClient.redeemGiftCard, processPayment]) {
+      expect(call.mock.calls[0][1].headers['X-Business-Id']).toBe('101');
+    }
+    expect(addReceipt).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+  } else {
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/Gift card payment.*History/)));
+    expect(giftClient.redeemGiftCard).not.toHaveBeenCalled();
+    expect(processPayment).not.toHaveBeenCalled();
+  }
+  expect(getOrderDetail).toHaveBeenCalledOnce();
+});
+
+it('withholds checkout effects when another tab replaces a cart linked to a ticket', async () => {
+  const { useCartStore } = await import('../../shared/stores/cartStore');
+  const { setActiveLocationScope } = await import('../../shared/services/storage/posTenantStorage');
+  setActiveLocationScope(1);
+  useCartStore.getState().setServerOrderId(700);
+  getOrderDetail.mockResolvedValue({ order: order({ sessionId: '10' }) });
+  processPayment.mockImplementationOnce(async () => {
+    localStorage.setItem('pos-active-cart:101:1', JSON.stringify({ state: { localOrderId: 'replacement' } }));
+    return { message: 'ok' };
+  });
+  try {
+    render(<MultiPayment />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Payment' }));
+    fireEvent.click(screen.getByRole('button', { name: /Finalize/ }));
+    await waitFor(() => expect(processPayment).toHaveBeenCalledOnce());
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(addReceipt).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+  } finally {
+    useCartStore.getState().newOrder();
+    setActiveLocationScope(null);
+  }
 });
