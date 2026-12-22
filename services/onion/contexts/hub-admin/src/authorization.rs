@@ -358,6 +358,8 @@ async fn load_permission_catalog(pool: &MySqlPool) -> Result<Vec<String>, String
     .map_err(|error| error.to_string())
 }
 
+/// The hints here and in `load_assignments` keep MySQL from reading the whole
+/// business's rows. It misjudges the group indexes because most rows have no group.
 async fn load_licenses(
     pool: &MySqlPool,
     business_id: i64,
@@ -374,7 +376,8 @@ async fn load_licenses(
     query
         .push(
             " UNION ALL \
-             SELECT l.id, gm.user_id, l.app_id, l.source, l.status, l.group_id, \
+             SELECT /*+ JOIN_ORDER(gm, l) INDEX(l idx_auth_license_group) */ \
+                    l.id, gm.user_id, l.app_id, l.source, l.status, l.group_id, \
                     CAST(l.granted_at AS DATETIME), CAST(l.revoked_at AS DATETIME) \
              FROM user_group_members gm \
              JOIN authorization_license_assignments l \
@@ -435,7 +438,8 @@ async fn load_assignments(
     query
         .push(
             " UNION ALL \
-             SELECT a.id, gm.user_id, a.app_id, a.group_id, a.role_id, a.source, \
+             SELECT /*+ JOIN_ORDER(gm, a) INDEX(a idx_auth_role_assignment_group) */ \
+                    a.id, gm.user_id, a.app_id, a.group_id, a.role_id, a.source, \
                     CAST(a.is_primary AS SIGNED), s.scope_type, s.scope_id \
              FROM user_group_members gm \
              JOIN authorization_role_assignments a \
