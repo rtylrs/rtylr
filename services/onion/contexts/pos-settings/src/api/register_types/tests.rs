@@ -268,12 +268,19 @@ async fn settings_round_trip_across_legacy_and_till_routes() {
     .await;
     assert_eq!(call(&service, &view, TYPES, &[], None, 200).await, empty);
 
+    // Simulate a row written outside the validated API.
+    let stored = ["swap", "future_type", "drop", "swap", "expense", "drop"]
+        .repeat(5)
+        .into_iter()
+        .map(String::from)
+        .collect::<Vec<_>>();
     SqlxSettingsRepository::new(pool)
-        .save_register_types(1, &["future_type".into(), "drop".into()])
+        .save_register_types(1, &stored)
         .await
         .unwrap();
-    assert_eq!(
-        call(&service, &view, TYPES, &[], None, 200).await,
-        json!({"enabled_types": ["drop"]})
-    );
+    let dash = call(&service, &view, TYPES, &[], None, 200).await;
+    let till = call(&service, &member(1, &[]), TILL, &["cashier"], None, 200).await;
+    let expected = json!({"enabled_types": ["swap", "drop", "expense"]});
+    assert_eq!(dash, expected);
+    assert_eq!(till, expected);
 }
