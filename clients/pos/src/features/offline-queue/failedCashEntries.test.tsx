@@ -1,9 +1,10 @@
+import { signInForClose } from '../close-session/closeTestIdentity';
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiError, droppedConnection, resetServer, server } from '../../test/fakeTillServer';
 import { switchLanguage } from '../../test/i18n';
-import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
+import { clearTestBusinessToken } from '../../test/tokenHelper';
 import { useCashMovementQueueStore, type CashMovementPayload } from '../../shared/stores/cashMovementQueueStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
@@ -40,6 +41,7 @@ function queue(payload: Partial<CashMovementPayload>, failed: boolean) {
 const signIn = (id: string, name: string) =>
   useEmployeeSessionStore.setState({
     employee: {
+      ...useEmployeeSessionStore.getState().employee,
       id,
       posUserId: '70',
       locationId: 4,
@@ -55,7 +57,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetServer();
   clearTestBusinessToken();
-  setTestBusinessToken(101);
+  signInForClose(10, '7');
   cash.setState({ queue: [] });
   useOfflineQueueStore.setState({ queue: [], online: true });
   useSessionCloseQueueStore.setState({ queue: [] });
@@ -145,12 +147,23 @@ describe('the queue screen', () => {
     expect(dialog.getByText('1 sale, $8.00')).toBeTruthy();
     expect(dialog.getByText('$12.50')).toBeTruthy();
     expect(dialog.getByText('$50.00')).toBeTruthy();
-    expect(dialog.getByText('1 session close')).toBeTruthy();
+    expect(dialog.queryByText('1 session close')).toBeNull();
     expect(cash.getState().queue).toHaveLength(2);
 
     fireEvent.click(dialog.getByRole('button', { name: 'Discard' }));
     expect(cash.getState().queue).toHaveLength(0);
     expect(useOfflineQueueStore.getState().queue).toHaveLength(0);
+    expect(useSessionCloseQueueStore.getState().queue).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Clear' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('keeps protected closes out of bulk clear and hides variance and server details', () => {
+    const close = useSessionCloseQueueStore.getState().enqueue({ sessionId: 10, closingFloat: 89, expected: 11, variance: 78 });
+    useSessionCloseQueueStore.getState().markFailed(close.id, 'Recorded 11, received 89');
+    signIn('8', 'Fadi');
+    render(<OfflineQueueScreen />);
+    expect(screen.getByRole('button', { name: 'Clear' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByText(/Recorded 11|78.00/)).toBeNull();
   });
 
   it('says what a close waits for, and sends it without that only after asking', async () => {
