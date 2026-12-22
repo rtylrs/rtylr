@@ -157,13 +157,13 @@ describe('the queue screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByText('1 sale, $8.00')).toBeTruthy();
-    expect(dialog.getByText('$12.50')).toBeTruthy();
-    expect(dialog.getByText('$50.00')).toBeTruthy();
+    expect(dialog.queryByText('$12.50')).toBeNull();
+    expect(dialog.queryByText('$50.00')).toBeNull();
     expect(dialog.queryByText('1 session close')).toBeNull();
     expect(cash.getState().queue).toHaveLength(2);
 
     fireEvent.click(dialog.getByRole('button', { name: 'Discard' }));
-    expect(cash.getState().queue).toHaveLength(0);
+    expect(cash.getState().queue).toHaveLength(2);
     expect(useOfflineQueueStore.getState().queue).toHaveLength(0);
     expect(useSessionCloseQueueStore.getState().queue).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Clear' }).hasAttribute('disabled')).toBe(true);
@@ -255,13 +255,12 @@ describe('cash access in recovery', () => {
     expect(cash.getState().queue).toHaveLength(2);
   });
 
-  it('withdraws prior PIN details and discard confirmation before the next read', async () => {
+  it('withdraws prior PIN details before the next read', async () => {
     queue({ client_entry_id: 'previous-1', amount: 987, note: 'private note' }, false);
     queue({ client_entry_id: 'previous-2', amount: 654 }, true);
     render(<OfflineQueueScreen />);
     await screen.findByText('private note');
-    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
-    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Clear' })).toHaveProperty('disabled', true);
     act(() => signIn('8', 'Fadi'));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByText(/987|654|private|Rana|Failed to fetch/)).toBeNull();
@@ -269,12 +268,11 @@ describe('cash access in recovery', () => {
     expect(cash.getState().queue).toHaveLength(2);
   });
 
-  it('revokes a clear confirmation after another tab removes access', async () => {
+  it('revokes visible details after another tab removes access', async () => {
     queue({ client_entry_id: 'previous-1', note: 'private note' }, false);
     render(<OfflineQueueScreen />);
     await screen.findByText('private note');
-    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
-    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Clear' })).toHaveProperty('disabled', true);
     const scope = activeCloseScope();
     if (!scope) throw new Error('Missing PIN fixture');
     rememberCashAccess(scope);
@@ -318,4 +316,17 @@ it('hides previous details during revalidation and keeps them hidden on a later 
   act(() => useOfflineQueueStore.setState({ online: false }));
   expect(screen.queryByText('private note')).toBeNull();
   expect(screen.getByText('1 pending sync')).toBeTruthy();
+});
+
+it('does not discard an unseen order or any reviewed cash after another tab adds a sale', async () => {
+  queue({ client_entry_id: 'visible-entry', amount: 123 }, true);
+  const order = useOfflineQueueStore.getState().enqueue({ sessionId: '10', items: [] });
+  render(<OfflineQueueScreen />);
+  await screen.findByText('$123.00');
+  fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+  const newer = { ...order, id: 'newer-sale', order: { ...order.order, notes: 'Other tab' } };
+  localStorage.setItem('pos-offline-queue:101:queue:newer-sale', JSON.stringify(newer));
+  fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+  expect(useOfflineQueueStore.getState().latest().map(row => row.id).sort()).toEqual([order.id, newer.id].sort());
+  expect(cash.getState().latest()).toHaveLength(1);
 });
