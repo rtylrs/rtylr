@@ -42,7 +42,7 @@ function amount(value: number | undefined): number {
 
 let latestRead = 0;
 
-export function fetchSessionCash(
+export async function fetchSessionCash(
   resolveSessionId: () => Promise<number> = resolveViewedSessionId,
 ): Promise<SessionCashFigures> {
   return readCash(resolveSessionId, closeIdentity());
