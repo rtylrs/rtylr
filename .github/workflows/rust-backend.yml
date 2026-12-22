@@ -131,6 +131,7 @@ jobs:
           cargo test --locked -p onion-erp-stock-transfers --test paid_stock --test recipe_stock --test batched_reads --test movements -- --ignored
           cargo test --locked -p onion-erp-stock-takes --test counts -- --ignored
           cargo test --locked -p onion-pos-sessions --lib -- --include-ignored
+          cargo test --locked -p onion-hub-currency --lib -- --include-ignored
           cargo test --locked -p onion-pos-orders --lib register_ -- --ignored
           cargo test --locked -p onion-pos-orders --lib -- --ignored register_quotes batch_tests
           cargo test --locked -p onion-erp-variants --test list -- --ignored

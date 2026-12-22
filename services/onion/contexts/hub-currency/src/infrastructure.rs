@@ -118,6 +118,36 @@ async fn log_change(
 
 #[async_trait]
 impl Store for SqlxCurrencyRepository {
+    async fn rate_gap_percent(&self, business_id: i64) -> Result<Option<String>, CurrencyError> {
+        Ok(sqlx::query_scalar(
+            "SELECT CAST(register_rate_gap_percent AS CHAR) FROM business_currency_settings \
+             WHERE business_id = ?",
+        )
+        .bind(business_id)
+        .fetch_optional(&self.pool)
+        .await?)
+    }
+
+    async fn save_rate_gap_percent(
+        &self,
+        business_id: i64,
+        user_id: i64,
+        percent: &str,
+    ) -> Result<(), CurrencyError> {
+        sqlx::query(
+            "INSERT INTO business_currency_settings (business_id, register_rate_gap_percent, updated_by) \
+             VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE register_rate_gap_percent = ?, updated_by = ?",
+        )
+        .bind(business_id)
+        .bind(percent)
+        .bind(user_id)
+        .bind(percent)
+        .bind(user_id)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
     async fn base_currency(&self, business_id: i64) -> Result<String, CurrencyError> {
         self.base_currency_on(&mut *self.pool.acquire().await?, business_id)
             .await
@@ -529,5 +559,39 @@ impl SqlxCurrencyRepository {
         };
         tx.commit().await?;
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod settings_tests {
+    use super::*;
+    pub async fn fixture() -> MySqlPool {
+        sqlx::mysql::MySqlPoolOptions::new()
+            .max_connections(1)
+            .after_connect(|conn, _| {
+                Box::pin(async move {
+                    sqlx::Executor::execute(
+                        conn,
+                        "CREATE TEMPORARY TABLE fixture LIKE business_currency_settings;
+                         ALTER TABLE fixture RENAME TO business_currency_settings",
+                    )
+                    .await?;
+                    Ok(())
+                })
+            })
+            .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+            .await
+            .unwrap()
+    }
+
+    pub async fn saved_settings(pool: &MySqlPool, business_id: i64) -> (String, i64) {
+        sqlx::query_as(
+            "SELECT CAST(register_rate_gap_percent AS CHAR), updated_by \
+             FROM business_currency_settings WHERE business_id = ?",
+        )
+        .bind(business_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
     }
 }
