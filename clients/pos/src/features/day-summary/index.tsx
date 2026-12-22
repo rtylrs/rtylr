@@ -111,16 +111,20 @@ const DaySummaryScreen: React.FC = () => {
             <Stat label={t('daySummary.stats.voids')} value={formatCurrency(summary.voids, summary.currency)} tone="negative" />
             <Stat label={t('daySummary.stats.orders')} value={String(summary.orderCount)} />
             <Stat label={t('daySummary.stats.averageTicket')} value={formatCurrency(summary.averageTicket, summary.currency)} />
-            <Stat label={t('daySummary.stats.openingFloat')} value={formatCurrency(summary.openingFloat, summary.currency)} />
-            <Stat label={t('daySummary.stats.cashDrops')} value={formatCurrency(summary.cashDrops, summary.currency)} />
-            <Stat
-              label={
-                summary.expectedCashSource === 'server'
-                  ? t('daySummary.stats.expectedCashServer')
-                  : t('daySummary.stats.expectedCashOffline')
-              }
-              value={formatCurrency(summary.closingCash, summary.currency)}
-            />
+            {summary.openingFloat != null && summary.cashDrops != null && summary.closingCash != null && (
+              <>
+                <Stat label={t('daySummary.stats.openingFloat')} value={formatCurrency(summary.openingFloat, summary.currency)} />
+                <Stat label={t('daySummary.stats.cashDrops')} value={formatCurrency(summary.cashDrops, summary.currency)} />
+                <Stat
+                  label={
+                    summary.expectedCashSource === 'server'
+                      ? t('daySummary.stats.expectedCashServer')
+                      : t('daySummary.stats.expectedCashOffline')
+                  }
+                  value={formatCurrency(summary.closingCash, summary.currency)}
+                />
+              </>
+            )}
             <Stat
               label={t('daySummary.stats.cashSalesAllRegisters')}
               value={formatCurrency(summary.cashSalesAllRegisters, summary.currency)}
