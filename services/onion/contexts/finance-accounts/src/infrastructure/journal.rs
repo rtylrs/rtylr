@@ -84,8 +84,19 @@ impl Store {
             return Err(sqlx::Error::RowNotFound);
         }
         let entry=sqlx::query("INSERT INTO finance_journal_entries(owner_id,business_id,date,description,status) VALUES(?,?,?,?,'draft')").bind(owner).bind(b).bind(date).bind(description).execute(&mut *tx).await?.last_insert_id() as i64;
-        for l in lines {
-            sqlx::query("INSERT INTO finance_journal_lines(entry_id,account_id,debit,credit) VALUES(?,?,?,?)").bind(entry).bind(l.account).bind(format_cents(l.debit)).bind(format_cents(l.credit)).execute(&mut *tx).await?;
+        for batch in lines.chunks(500) {
+            QueryBuilder::<MySql>::new(
+                "INSERT INTO finance_journal_lines(entry_id,account_id,debit,credit) ",
+            )
+            .push_values(batch, |mut row, l| {
+                row.push_bind(entry)
+                    .push_bind(l.account)
+                    .push_bind(format_cents(l.debit))
+                    .push_bind(format_cents(l.credit));
+            })
+            .build()
+            .execute(&mut *tx)
+            .await?;
         }
         tx.commit().await?;
         Ok(entry)

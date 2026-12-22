@@ -34,18 +34,19 @@ impl Store {
         } else {
             "ASC"
         };
-        let total: i64 =
-            sqlx::query_scalar("SELECT COUNT(*) FROM finance_bank_accounts WHERE business_id=?")
-                .bind(b)
-                .fetch_one(&self.0)
-                .await?;
         let sql = format!("{SELECT} ORDER BY {sort} {dir},id {dir} LIMIT ? OFFSET ?");
-        let rows = sqlx::query(&sql)
+        let (total, rows) = tokio::try_join!(
+            sqlx::query_scalar::<_, i64>(
+                "SELECT COUNT(*) FROM finance_bank_accounts WHERE business_id=?"
+            )
             .bind(b)
-            .bind(f.limit)
-            .bind(i64::from(f.page - 1) * i64::from(f.limit))
-            .fetch_all(&self.0)
-            .await?;
+            .fetch_one(&self.0),
+            sqlx::query(&sql)
+                .bind(b)
+                .bind(f.limit)
+                .bind(i64::from(f.page - 1) * i64::from(f.limit))
+                .fetch_all(&self.0),
+        )?;
         Ok((
             rows.into_iter().map(bank).collect::<sqlx::Result<_>>()?,
             total.min(i32::MAX.into()) as i32,

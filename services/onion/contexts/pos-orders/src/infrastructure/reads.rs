@@ -55,22 +55,30 @@ fn order(r: MySqlRow) -> sqlx::Result<Order> {
         items: Vec::new(),
     })
 }
-async fn items(
-    pool: &MySqlPool,
-    business: i64,
-    orders: &mut [Order],
-    list: bool,
-) -> sqlx::Result<()> {
+async fn items(pool: &MySqlPool, business: i64, orders: &mut [Order]) -> sqlx::Result<()> {
     if orders.is_empty() {
         return Ok(());
     }
+    let ids: Vec<_> = orders.iter().map(|o| o.id).collect();
+    let mut by_order = lines(pool, business, &ids, true).await?;
+    for o in orders {
+        o.items = by_order.remove(&o.id).unwrap_or_default();
+    }
+    Ok(())
+}
+async fn lines(
+    pool: &MySqlPool,
+    business: i64,
+    orders: &[i64],
+    list: bool,
+) -> sqlx::Result<HashMap<i64, Vec<OrderItem>>> {
     let mut sql=QueryBuilder::<MySql>::new("SELECT i.id,i.order_id,i.menu_item_id,i.name,i.sku,CAST(i.quantity AS CHAR) quantity,CAST(i.unit_price AS CHAR) unit_price,
         CAST(i.discount_pct AS CHAR) discount_pct,CAST(i.discount_amount AS CHAR) discount_amount,CAST(i.tax_rate AS CHAR) tax_rate,CAST(i.total AS CHAR) total,
         i.notes,i.status,CAST(i.created_at AS DATETIME) AS created_at FROM pos_order_items i JOIN pos_orders o ON o.id=i.order_id WHERE o.business_id=");
     sql.push_bind(business).push(" AND i.order_id IN (");
     let mut ids = sql.separated(",");
-    for o in orders.iter() {
-        ids.push_bind(o.id);
+    for id in orders {
+        ids.push_bind(*id);
     }
     sql.push(")");
     if list {
@@ -105,24 +113,21 @@ async fn items(
         };
         by_order.entry(order_id).or_default().push(item);
     }
-    for o in orders {
-        o.items = by_order.remove(&o.id).unwrap_or_default();
-    }
-    Ok(())
+    Ok(by_order)
 }
 
 pub(super) async fn detail(pool: &MySqlPool, business: i64, id: i64) -> Result<Order, OrderError> {
-    let mut record = sqlx::query(&format!("{SELECT}? AND id=?"))
+    let query = format!("{SELECT}? AND id=?");
+    let record = sqlx::query(&query)
         .bind(business)
         .bind(id)
         .try_map(order)
-        .fetch_optional(pool)
-        .await
-        .map_err(|_| OrderError::Internal)?
-        .ok_or(OrderError::Missing)?;
-    items(pool, business, std::slice::from_mut(&mut record), false)
-        .await
+        .fetch_optional(pool);
+    let ids = [id];
+    let (record, mut items) = tokio::try_join!(record, lines(pool, business, &ids, false))
         .map_err(|_| OrderError::Internal)?;
+    let mut record = record.ok_or(OrderError::Missing)?;
+    record.items = items.remove(&id).unwrap_or_default();
     Ok(record)
 }
 
@@ -191,22 +196,25 @@ pub(super) async fn list(
     };
     let offset = (page - 1).saturating_mul(page_size).min(10000);
     let mut sql = filtered(SELECT, business, q);
-    sql.push(" ORDER BY created_at DESC LIMIT ")
+    // Unqualified, this would sort by the cast alias and miss the index.
+    sql.push(" ORDER BY o.created_at DESC,o.id DESC LIMIT ")
         .push_bind(page_size + 1)
         .push(" OFFSET ")
         .push_bind(offset);
-    let mut orders = sql.build().try_map(order).fetch_all(pool).await?;
-    let has_more = orders.len() > page_size as usize;
-    orders.truncate(page_size as usize);
-    items(pool, business, &mut orders, true).await?;
-    let total = filtered(
+    let mut count = filtered(
         "SELECT COUNT(*) FROM pos_orders o WHERE business_id=",
         business,
         q,
-    )
-    .build_query_scalar()
-    .fetch_one(pool)
-    .await?;
+    );
+    let mut has_more = false;
+    let rows = async {
+        let mut orders = sql.build().try_map(order).fetch_all(pool).await?;
+        has_more = orders.len() > page_size as usize;
+        orders.truncate(page_size as usize);
+        items(pool, business, &mut orders).await?;
+        Ok(orders)
+    };
+    let (orders, total) = tokio::try_join!(rows, count.build_query_scalar().fetch_one(pool))?;
     Ok(ListOrdersResponse {
         orders,
         total,
@@ -217,7 +225,7 @@ pub(super) async fn list(
 }
 pub(super) async fn held(pool: &MySqlPool, business: i64) -> sqlx::Result<Vec<Order>> {
     sqlx::query(&format!(
-        "{SELECT}? AND status='held' ORDER BY created_at DESC LIMIT 200"
+        "{SELECT}? AND status='held' ORDER BY o.created_at DESC LIMIT 200"
     ))
     .bind(business)
     .try_map(order)

@@ -1,7 +1,10 @@
 use super::{allocate_invoice_number, publish_contact};
 use chrono::{Datelike, NaiveDate};
 use onion_platform::money::{format_cents, from_string};
-use sqlx::mysql::{MySqlPool, MySqlTransaction};
+use sqlx::{
+    mysql::{MySqlPool, MySqlTransaction},
+    MySql, QueryBuilder,
+};
 
 #[derive(serde::Deserialize)]
 pub struct Charge {
@@ -80,6 +83,7 @@ pub async fn invoice(
         .bind(amount(&c.subtotal)?).bind(&discount).bind(&discount).bind(amount(&c.tax_amount)?).bind(&total).bind(&total)
         .bind(format!("POS order {}",c.order_number)).bind(order).execute(&mut **tx).await?;
     let invoice = i64::try_from(result.last_insert_id()).map_err(|_| invalid())?;
+    let mut lines = Vec::with_capacity(c.lines.len());
     for (index, line) in c.lines.into_iter().enumerate() {
         let qty = line
             .quantity
@@ -89,9 +93,30 @@ pub async fn invoice(
             .ok_or_else(invalid)?;
         let price = from_string(&line.unit_price).ok_or_else(invalid)?;
         let sum = from_string(&line.total).ok_or_else(invalid)?;
-        sqlx::query("INSERT INTO finance_invoice_items(invoice_id,description,quantity,unit,unit_price,tax_rate,discount_pct,total,sort_order)
-            VALUES(?,?,?,'unit',?,0,0,?,?)").bind(invoice).bind(line.description).bind(format!("{qty:.2}"))
-            .bind(format_cents(price)).bind(format_cents(sum)).bind(index as i64).execute(&mut **tx).await?;
+        lines.push((
+            index as i64,
+            line.description,
+            format!("{qty:.2}"),
+            format_cents(price),
+            format_cents(sum),
+        ));
+    }
+    for batch in lines.chunks(500) {
+        QueryBuilder::<MySql>::new("INSERT INTO finance_invoice_items(invoice_id,description,quantity,unit,unit_price,tax_rate,discount_pct,total,sort_order) ")
+            .push_values(batch, |mut row, (index, description, qty, price, sum)| {
+                row.push_bind(invoice)
+                    .push_bind(description)
+                    .push_bind(qty)
+                    .push("'unit'")
+                    .push_bind(price)
+                    .push("0")
+                    .push("0")
+                    .push_bind(sum)
+                    .push_bind(index);
+            })
+            .build()
+            .execute(&mut **tx)
+            .await?;
     }
     publish_contact(tx, business, "finance_invoice", invoice, &name, &email)
         .await

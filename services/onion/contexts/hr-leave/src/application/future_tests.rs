@@ -45,7 +45,9 @@ async fn run_in_test_database(pool: sqlx::MySqlPool, db: String) {
       CREATE TABLE {db}.hr_leave_types LIKE hr_leave_types;
       CREATE TABLE {db}.hr_employees LIKE hr_employees;
       CREATE TABLE {db}.hr_roles LIKE hr_roles;
-      CREATE TABLE {db}.hr_employee_roles LIKE hr_employee_roles;"
+      CREATE TABLE {db}.hr_employee_roles LIKE hr_employee_roles;
+      CREATE TABLE {db}.hr_approval_chains LIKE hr_approval_chains;
+      CREATE TABLE {db}.hr_approval_chain_levels LIKE hr_approval_chain_levels;"
     ))
     .execute(&pool)
     .await
@@ -59,7 +61,9 @@ async fn run_in_test_database(pool: sqlx::MySqlPool, db: String) {
     check_future_balances(pool.clone()).await;
     check_carryover(pool.clone()).await;
     check_ambiguous_carryover(pool.clone()).await;
-    check_current_year_accrual(pool).await;
+    check_current_year_accrual(pool.clone()).await;
+    check_grouped_accrual(pool.clone()).await;
+    check_leave_approvers(pool).await;
 }
 
 async fn check_future_balances(pool: sqlx::MySqlPool) {
@@ -413,7 +417,7 @@ async fn check_current_year_accrual(pool: sqlx::MySqlPool) {
     )).execute(&pool).await.unwrap();
     let repo = SqlxLeaveRepository::new(pool.clone());
     repo.seed_missing_leave_balances(75, 0, year).await.unwrap();
-    repo.add_to_entitled_days(75, 7, 820, year, 15.0, 12)
+    repo.add_to_entitled_days(75, &[7], 820, year, 15.0, 12)
         .await
         .unwrap();
     repo.apply_year_end_carryover(75, prev, year).await.unwrap();
@@ -431,7 +435,7 @@ async fn check_current_year_accrual(pool: sqlx::MySqlPool) {
             ("3.00".into(), -1, Some(true))
         ]
     );
-    repo.add_to_entitled_days(75, 8, 820, year, 15.0, 12)
+    repo.add_to_entitled_days(75, &[8], 820, year, 15.0, 12)
         .await
         .unwrap();
     repo.apply_year_end_carryover(75, prev, year).await.unwrap();
@@ -447,4 +451,116 @@ async fn check_current_year_accrual(pool: sqlx::MySqlPool) {
             ("18.00".into(), 12, Some(true))
         ]
     );
+}
+
+async fn check_grouped_accrual(pool: sqlx::MySqlPool) {
+    let year = current_leave_year() - 1;
+    sqlx::raw_sql(&format!(
+        "INSERT INTO hr_leave_types(id,business_id,owner_id,name,accrual_rule,accrual_amount)
+         VALUES(830,76,7,'Grouped monthly','monthly',1.5),(831,76,7,'Grouped annual','annual',10),
+               (832,76,7,'Grouped none','none',9),(833,76,7,'Grouped unset','monthly',0);
+         INSERT INTO hr_leave_balances(business_id,owner_id,employee_id,leave_type_id,year,entitled_days,last_accrual_month)
+         VALUES(76,7,1,830,{year},0,0),(76,7,2,830,{year},3,2),(76,7,3,830,{year},2,-1),
+               (76,7,4,830,{year},9,6),(76,7,5,830,{year},0,4),(76,76,5,830,{year},1,5),
+               (76,7,1,831,{year},0,0),(76,7,2,831,{year},1,-1),(76,7,3,831,{year},7,3),
+               (76,7,1,832,{year},0,0),(76,7,1,833,{year},0,0),
+               (77,77,1,830,{year},0,0);"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repo = SqlxLeaveRepository::new(pool.clone());
+    for _ in 0..2 {
+        LeaveService::accrue_for_owner(&repo, 76, year, 6)
+            .await
+            .unwrap();
+    }
+    let rows: Vec<(i64, i64, i64, String, i32)> = sqlx::query_as(
+        "SELECT business_id,leave_type_id,employee_id,CAST(entitled_days AS CHAR),last_accrual_month
+         FROM hr_leave_balances WHERE business_id IN (76,77)
+         ORDER BY business_id,leave_type_id,employee_id,owner_id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            (76, 830, 1, "9.00".into(), 6),
+            (76, 830, 2, "9.00".into(), 6),
+            (76, 830, 3, "11.00".into(), 6),
+            (76, 830, 4, "9.00".into(), 6),
+            // Both balances take the first one's two months, never a second grant.
+            (76, 830, 5, "3.00".into(), 6),
+            (76, 830, 5, "4.00".into(), 6),
+            (76, 831, 1, "10.00".into(), 12),
+            (76, 831, 2, "11.00".into(), 12),
+            (76, 831, 3, "7.00".into(), 3),
+            (76, 832, 1, "0.00".into(), 0),
+            (76, 833, 1, "0.00".into(), 0),
+            (77, 830, 1, "0.00".into(), 0),
+        ]
+    );
+}
+
+async fn check_leave_approvers(pool: sqlx::MySqlPool) {
+    sqlx::raw_sql(
+        "INSERT INTO hr_employees(id,business_id,owner_id,user_id,first_name,last_name,email,status,created_at)
+         VALUES(41,78,7,141,'A','A','a41@example.test','active','2026-01-01'),
+               (42,78,7,142,'B','B','b42@example.test','probation','2026-01-02'),
+               (43,78,7,143,'C','C','c43@example.test','active','2026-01-03'),
+               (44,78,7,144,'D','D','d44@example.test','terminated','2026-01-04'),
+               (45,78,7,NULL,'E','E','e45@example.test','active','2026-01-05'),
+               (46,78,7,146,'F','F','f46@example.test','active','2026-01-06'),
+               (47,79,7,147,'G','G','g47@example.test','active','2026-01-07');
+         INSERT INTO hr_roles(id,business_id,owner_id,name,permissions)
+         VALUES(51,78,7,'Approver','{\"approve_time_off\":true}'),
+               (52,78,7,'Finance','{\"approve_time_off\":false}'),
+               (53,78,7,'Lead','{\"approve_time_off\":true}'),
+               (54,79,8,'Elsewhere','{\"approve_time_off\":true}');
+         INSERT INTO hr_employee_roles(business_id,owner_id,employee_id,role_id)
+         VALUES(78,7,41,51),(78,7,42,51),(78,7,42,52),(78,7,43,52),(78,7,44,51),
+               (78,7,45,51),(78,7,46,51),(78,7,46,53),(79,8,47,54);
+         INSERT INTO hr_approval_chains(id,business_id,owner_id,name,request_type)
+         VALUES(61,78,7,'Leave','leave');
+         INSERT INTO hr_approval_chain_levels(business_id,owner_id,approval_chain_id,level_order,
+                                              approver_type,approver_role_id,approver_employee_id)
+         VALUES(78,7,61,1,'role',52,NULL),(78,7,61,2,'employee',NULL,41),
+               (78,7,61,3,'either',53,41),(78,7,61,4,'none',NULL,NULL);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let service = LeaveService::new(
+        Arc::new(SqlxLeaveRepository::new(pool)),
+        Arc::new(TestTenant),
+    );
+    for (requires_approval, level, employee_id, expected) in [
+        (false, 0, 99, vec![146, 142, 141]),
+        (false, 0, 42, vec![146, 141]),
+        (true, 0, 99, vec![142]),
+        (true, 1, 99, vec![141]),
+        (true, 2, 99, vec![146, 141]),
+        (true, 3, 99, vec![]),
+        (true, 4, 99, vec![]),
+    ] {
+        let approvers = service
+            .leave_approvers(
+                78,
+                &LeaveRequestRecord {
+                    employee_id,
+                    current_approval_level: level,
+                    ..Default::default()
+                },
+                &LeaveTypeRecord {
+                    requires_approval,
+                    ..Default::default()
+                },
+            )
+            .await;
+        assert_eq!(
+            approvers, expected,
+            "level {level}, requester {employee_id}"
+        );
+    }
 }
