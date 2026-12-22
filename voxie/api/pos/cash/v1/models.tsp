@@ -449,6 +449,58 @@ model ListCashMovementsResponse {
   movements: CashMovement[];
 }
 
+model ReviewLegacyCashLinkRequest {
+  /** Must match the authenticated business. */
+  @Onkt.required
+  @minValueExclusive(0)
+  @encode(string)
+  business_id?: int64;
+
+  @Onkt.required
+  @minValueExclusive(0)
+  @encode(string)
+  branch_id?: int64;
+
+  @Onkt.required
+  @minValueExclusive(0)
+  @encode(string)
+  session_id?: int64;
+
+  @Onkt.required
+  @minValueExclusive(0)
+  @encode(string)
+  terminal_id?: int64;
+
+  /** Current manager PIN session. Never log this token. */
+  @Onkt.required
+  @maxLength(4096)
+  operator_token: string;
+}
+
+/** Current identities and till scope only. The link rechecks authorization. */
+model ReviewLegacyCashLinkResponse {
+  @encode(string)
+  business_id: int64;
+
+  @encode(string)
+  branch_id: int64;
+
+  @encode(string)
+  session_id: int64;
+
+  @encode(string)
+  terminal_id: int64;
+
+  @encode(string)
+  device_user_id: int64;
+
+  @encode(string)
+  manager_user_id: int64;
+
+  @encode(string)
+  manager_pos_user_id: int64;
+}
+
 /** Verifies an existing unkeyed cash posting. Never submits cash. */
 model LinkLegacyCashMovementRequest {
   @Onkt.required

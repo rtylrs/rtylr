@@ -33,6 +33,11 @@ interface CashService {
   @route("/entries/receipt")
   attachRegisterReceipt(...AttachRegisterReceiptRequest): AttachRegisterReceiptResponse;
 
+  /** Checks whether the current manager may review an unresolved cash posting at this till. */
+  @post
+  @route("/legacy-links/review")
+  reviewLegacyCashLink(...ReviewLegacyCashLinkRequest): ReviewLegacyCashLinkResponse;
+
   /** Links a failed legacy queue item to a verified posting without changing cash. */
   @post
   @route("/legacy-links")
