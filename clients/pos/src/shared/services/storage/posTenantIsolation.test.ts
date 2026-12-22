@@ -55,7 +55,7 @@ describe('POS tenant and location state isolation (two businesses)', () => {
     useTerminalContextStore.setState({ businessId: null, locationId: null, terminalId: null });
     useOfflineQueueStore.setState({ queue: [], online: true });
     useCashMovementQueueStore.setState({ queue: [] });
-    useSessionCloseQueueStore.setState({ queue: [], countNotices: [] });
+    useSessionCloseQueueStore.setState({ queue: [], countNotices: [], replayNotices: [] });
     useRegisterSessionStore.setState({ status: 'unknown', activeSession: null });
     useEmployeeSessionStore.setState({ employee: null, isActive: false, loading: false, error: null });
     vi.restoreAllMocks();
@@ -156,6 +156,25 @@ describe('POS tenant and location state isolation (two businesses)', () => {
     setTestBusinessToken(101);
     await hydratePosBusinessStores('101');
     expect(useExpenseCategoryStore.getState().categories).toEqual([{ id: '31', name: 'Cleaning A' }]);
+  });
+
+  it('isolates blind replay receipts across business changes and delayed responses', async () => {
+    const store = useSessionCloseQueueStore;
+    setTestBusinessToken(101);
+    await hydratePosBusinessStores('101');
+    store.getState().addReplayNotice({ userId: '8' });
+
+    setTestBusinessToken(102);
+    await hydratePosBusinessStores('102');
+    expect(store.getState().replayNotices).toEqual([]);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ replayed: true }));
+    await syncCloseWithApi({ sessionId: 77, closingFloat: 150, expected: 150, variance: 0 }, '101');
+    expect(store.getState().replayNotices).toEqual([]);
+    store.getState().addReplayNotice({ userId: '9' });
+
+    setTestBusinessToken(101);
+    await hydratePosBusinessStores('101');
+    expect(store.getState().replayNotices).toMatchObject([{ userId: '8' }]);
   });
 
   it('keeps the notice of another count to the business that closed', async () => {
