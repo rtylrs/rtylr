@@ -275,3 +275,6 @@ mod safe_tests;
 
 #[cfg(test)]
 mod legacy_tests;
+
+#[cfg(test)]
+mod legacy_link_tests;

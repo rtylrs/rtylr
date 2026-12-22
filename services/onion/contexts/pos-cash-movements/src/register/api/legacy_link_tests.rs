@@ -1,0 +1,317 @@
+use super::*;
+use axum::http::Method;
+use onion_platform::feature_access::feature_permission_for_request;
+
+#[test]
+fn only_the_link_post_uses_the_register_device_gate() {
+    let route = "/pos/cash/v1/legacy-links";
+    assert_eq!(
+        feature_permission_for_request(&Method::POST, route),
+        Some((APP_POS, "pos:orders:view"))
+    );
+    for (method, path) in [
+        (Method::GET, route),
+        (Method::POST, "/pos/cash/v1/legacy-links/"),
+        (Method::POST, "/pos/cash/v1/legacy-links/other"),
+        (Method::POST, "/pos/cash/v1/LEGACY-LINKS"),
+        (Method::GET, "/pos/cash/v1/movements"),
+    ] {
+        assert_eq!(
+            feature_permission_for_request(&method, path),
+            Some((APP_POS, "pos:cash:view"))
+        );
+    }
+}
+
+use super::{
+    legacy_tests::{member, migrated_pool},
+    safe_tests::{actor, register},
+};
+use serde_json::{json, Value};
+use sqlx::MySqlPool;
+
+struct Manager(AuthUser);
+
+#[async_trait::async_trait]
+impl onion_pos_orders::application::resume::EmployeeAccess for Manager {
+    async fn load_employee(&self, business: i64, user: i64) -> Option<AuthUser> {
+        (self.0.business_id == business && self.0.user_id == user).then(|| self.0.clone())
+    }
+}
+
+fn service(pool: &MySqlPool, mut manager: AuthUser) -> Arc<Register> {
+    manager.user_id = 9;
+    let mut service = register(pool.clone());
+    Arc::get_mut(&mut service).unwrap().gate =
+        Arc::new(Gate::new("fixture", Arc::new(Manager(manager))));
+    service
+}
+
+fn request(service: &Register) -> Value {
+    json!({"business_id":"1","branch_id":"2","terminal_id":"12","session_id":"22",
+        "movement_id":"31","queue_id":"cm_a","type":"drop","amount":"1.257",
+        "currency":"KWD","reason":"Deposit","evidence":"Shift slip 43",
+        "operator_token":service.gate.issue(1,2,9,19,7).unwrap().0})
+}
+
+async fn send(
+    service: &Arc<Register>,
+    device: AuthUser,
+    input: &Value,
+) -> Result<Value, StatusCode> {
+    let request = Request::new(axum::body::Body::from(input.to_string()));
+    let response = link_legacy(State(service.clone()), Extension(device), request)
+        .await
+        .map_err(|e| e.status())?;
+    let bytes = axum::body::to_bytes(response.into_body(), 65536)
+        .await
+        .unwrap();
+    Ok(serde_json::from_slice(&bytes).unwrap())
+}
+
+async fn fixtures() -> sqlx::Result<MySqlPool> {
+    let pool = migrated_pool().await?;
+    sqlx::raw_sql("CREATE TEMPORARY TABLE fixture LIKE pos_users;
+        ALTER TABLE fixture RENAME TO pos_users;
+        INSERT INTO pos_users(id,owner_id,business_id,user_id,location_id,name) VALUES(19,7,1,9,2,'Supervisor'),(20,8,2,9,4,'South');
+        UPDATE pos_sessions SET terminal_id=12,status='closed' WHERE business_id=1 AND id=22;
+        UPDATE pos_terminals SET branch_id=3 WHERE business_id=1 AND id=12;
+        INSERT INTO pos_cash_movements (id,business_id,branch_id,session_id,terminal_id,employee_id,
+          recorded_by_user_id,type,amount,reason,currency,client_entry_id) VALUES
+          (31,1,2,22,12,7,7,'drop',1.257,'Deposit','KWD',NULL),
+          (32,1,2,22,12,7,7,'drop',1.257,'Deposit','KWD','already-keyed'),
+          (33,1,2,22,12,7,7,'drop',1.257,'Deposit','KWD',NULL),
+          (34,2,4,24,14,7,7,'drop',1.257,'Deposit','KWD',NULL);")
+        .execute(&pool).await?;
+    Ok(pool)
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn manager_is_verified_independently_of_device_and_queue() -> sqlx::Result<()> {
+    let pool = fixtures().await?;
+    let owner = actor(1, true, false, None);
+    for manager in [
+        actor(1, false, false, Some("2")),
+        member("pos:cash:approve", "2", None),
+        member("pos:cash:approve", "3", Some("2")),
+        member("pos:cash:approve", "2", Some("3")),
+    ] {
+        let service = service(&pool, manager);
+        let mut body = request(&service);
+        body["manager_id"] = "7".into();
+        assert_eq!(
+            send(&service, owner.clone(), &body).await,
+            Err(StatusCode::FORBIDDEN)
+        );
+    }
+    let s = service(&pool, owner.clone());
+    let unconfigured = register(pool.clone());
+    assert_eq!(
+        send(&unconfigured, owner.clone(), &request(&s)).await,
+        Err(StatusCode::SERVICE_UNAVAILABLE)
+    );
+    for token in [
+        String::new(),
+        "invalid".into(),
+        s.gate.issue(1, 3, 9, 19, 7).unwrap().0,
+        s.gate.issue(2, 2, 9, 19, 7).unwrap().0,
+        s.gate.issue(1, 2, 9, 19, 8).unwrap().0,
+        s.gate.issue(1, 2, 9, 20, 7).unwrap().0,
+    ] {
+        let mut body = request(&s);
+        body["operator_token"] = token.into();
+        assert_eq!(
+            send(&s, owner.clone(), &body).await,
+            Err(StatusCode::FORBIDDEN)
+        );
+    }
+    let device = member("pos:cash:drop", "2", None);
+    for (index, manager) in [
+        member("pos:cash:approve", "2", Some("2")),
+        owner,
+        actor(1, false, true, None),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let s = service(&pool, manager);
+        let body = request(&s);
+        let linked = send(&s, device.clone(), &body).await.unwrap();
+        assert_eq!(linked["queue_id"], "cm_a");
+        assert_eq!(linked["movement_id"], "31");
+        assert_eq!(linked["duplicate"] == true, index != 0);
+    }
+    let counts:(i64,i64,i64)=sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM pos_cash_movements),(SELECT COUNT(*) FROM pos_outbox),
+        (SELECT COUNT(*) FROM pos_audit_log WHERE employee_id=9 AND recorded_by_user_id=7 AND pos_user_id=19
+          AND JSON_EXTRACT(details,'$.operator_token') IS NULL)").fetch_one(&pool).await?;
+    assert_eq!(counts, (4, 0, 2));
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn unverifiable_originals_and_conflicting_links_stay_unresolved() -> sqlx::Result<()> {
+    let pool = fixtures().await?;
+    let device = actor(1, true, false, None);
+    let s = service(&pool, device.clone());
+    for (field, value) in [
+        ("currency", ""),
+        ("reason", " "),
+        ("evidence", ""),
+        ("amount", "1.2571"),
+        ("queue_id", "cm_"),
+        ("type", "swap"),
+        ("terminal_id", "0"),
+    ] {
+        let mut body = request(&s);
+        body[field] = value.into();
+        assert_eq!(
+            send(&s, device.clone(), &body).await,
+            Err(StatusCode::BAD_REQUEST)
+        );
+    }
+    for (field, value) in [
+        ("currency", "USD"),
+        ("reason", "deposit"),
+        ("amount", "1.256"),
+        ("type", "cash_in"),
+        ("terminal_id", "13"),
+        ("session_id", "23"),
+        ("movement_id", "32"),
+        ("movement_id", "34"),
+        ("movement_id", "999"),
+    ] {
+        let mut body = request(&s);
+        body[field] = value.into();
+        assert_eq!(
+            send(&s, device.clone(), &body).await,
+            Err(StatusCode::CONFLICT)
+        );
+    }
+    let mut foreign = request(&s);
+    foreign["business_id"] = "2".into();
+    assert_eq!(
+        send(&s, device.clone(), &foreign).await,
+        Err(StatusCode::FORBIDDEN)
+    );
+    let mut other = device.clone();
+    other.user_id = 8;
+    let mut body = request(&s);
+    body["operator_token"] = s.gate.issue(1, 2, 9, 19, 8).unwrap().0.into();
+    assert_eq!(send(&s, other, &body).await, Err(StatusCode::CONFLICT));
+    let count =
+        || sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM pos_audit_log").fetch_one(&pool);
+    assert_eq!(count().await?, 0);
+    send(&s, device.clone(), &request(&s)).await.unwrap();
+    for (field, value) in [
+        ("queue_id", "cm_b"),
+        ("movement_id", "33"),
+        ("evidence", "Other slip"),
+    ] {
+        let mut body = request(&s);
+        body[field] = value.into();
+        assert_eq!(
+            send(&s, device.clone(), &body).await,
+            Err(StatusCode::CONFLICT)
+        );
+    }
+    assert_eq!(count().await?, 2);
+    sqlx::query("INSERT INTO pos_audit_log (business_id,branch_id,employee_id,action,entity_type,history_key)
+        VALUES (1,2,9,'device.legacy.linked','register_entry','cash.legacy.queue:cm_partial')")
+        .execute(&pool).await?;
+    let mut incomplete = request(&s);
+    incomplete["queue_id"] = "cm_partial".into();
+    incomplete["movement_id"] = "33".into();
+    assert_eq!(
+        send(&s, device, &incomplete).await,
+        Err(StatusCode::CONFLICT)
+    );
+    assert_eq!(count().await?, 3);
+    let south = actor(2, true, false, None);
+    let s = service(&pool, south.clone());
+    foreign["movement_id"] = "34".into();
+    foreign["session_id"] = "24".into();
+    foreign["branch_id"] = "4".into();
+    foreign["terminal_id"] = "14".into();
+    foreign["operator_token"] = s.gate.issue(2, 4, 9, 20, 7).unwrap().0.into();
+    send(&s, south, &foreign).await.unwrap();
+    assert_eq!(count().await?, 5);
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL with CREATE DATABASE privilege"]
+async fn competing_links_are_atomic_and_survive_restart() -> sqlx::Result<()> {
+    let admin = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let id: u64 = sqlx::query_scalar("SELECT UUID_SHORT()")
+        .fetch_one(&admin)
+        .await?;
+    let schema = format!("legacy_link_test_{id}");
+    sqlx::raw_sql(&format!("CREATE DATABASE {schema}"))
+        .execute(&admin)
+        .await?;
+    let result = tokio::spawn(race(admin.clone(), schema.clone())).await;
+    sqlx::raw_sql(&format!("DROP DATABASE {schema}"))
+        .execute(&admin)
+        .await?;
+    result.unwrap()
+}
+
+async fn race(admin: MySqlPool, schema: String) -> sqlx::Result<()> {
+    for table in [
+        "pos_sessions",
+        "pos_cash_movements",
+        "pos_users",
+        "pos_audit_log",
+    ] {
+        sqlx::raw_sql(&format!("CREATE TABLE {schema}.{table} LIKE {table}"))
+            .execute(&admin)
+            .await?;
+    }
+    let connect =
+        || MySqlPool::connect_with(admin.connect_options().as_ref().clone().database(&schema));
+    let first = connect().await?;
+    let second = connect().await?;
+    sqlx::raw_sql("INSERT INTO pos_users(id,owner_id,business_id,user_id,location_id,name) VALUES(19,7,1,9,2,'Supervisor');
+        INSERT INTO pos_sessions(id,owner_id,business_id,staff_id,location_id) VALUES(22,7,1,7,2),(23,7,1,7,2);
+        INSERT INTO pos_cash_movements(id,business_id,branch_id,session_id,terminal_id,employee_id,
+            recorded_by_user_id,type,amount,reason,currency) VALUES
+            (31,1,2,22,12,7,7,'drop',1.257,'Deposit','KWD'),
+            (32,1,2,23,12,7,7,'drop',1.257,'Deposit','KWD');").execute(&first).await?;
+    let device = actor(1, true, false, None);
+    let a = service(&first, device.clone());
+    let b = service(&second, device.clone());
+    let left = request(&a);
+    let mut right = left.clone();
+    right["movement_id"] = "32".into();
+    right["session_id"] = "23".into();
+    let (one, two) = tokio::join!(
+        send(&a, device.clone(), &left),
+        send(&b, device.clone(), &right)
+    );
+    let winner = match (one, two) {
+        (Ok(_), Err(StatusCode::CONFLICT)) => left,
+        (Err(StatusCode::CONFLICT), Ok(_)) => right,
+        other => panic!("expected one verified posting: {other:?}"),
+    };
+    first.close().await;
+    second.close().await;
+    let after = connect().await?;
+    let s = service(&after, device.clone());
+    let replay = send(&s, device.clone(), &winner).await.unwrap();
+    assert_eq!(replay["duplicate"], true);
+    assert_eq!(replay["movement_id"], winner["movement_id"]);
+    let mut rival = winner.clone();
+    rival["queue_id"] = "cm_other".into();
+    let (retry, collision) =
+        tokio::join!(send(&s, device.clone(), &winner), send(&s, device, &rival));
+    assert_eq!(retry.unwrap(), replay);
+    assert_eq!(collision, Err(StatusCode::CONFLICT));
+    let links: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1")
+        .fetch_one(&after)
+        .await?;
+    assert_eq!(links, 2);
+    Ok(())
+}
