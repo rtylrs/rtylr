@@ -1,4 +1,6 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { signInForClose } from '../close-session/closeTestIdentity';
+import { activeCloseScope } from '../close-session/closeIdentity';
+import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
@@ -13,7 +15,8 @@ vi.mock('../close-session/sessionCash', () => ({
   fetchSessionCash: fetchSessionCashMock,
 }));
 
-vi.mock('@voxire/api', () => ({
+vi.mock('@voxire/api', async (original) => ({
+  ...(await original<typeof import('@voxire/api')>()),
   createOneKitClient: () => ({
     daySummary: daySummaryMock,
   }),
@@ -25,21 +28,24 @@ describe('useDaySummary', () => {
   beforeEach(() => {
     daySummaryMock.mockReset();
     fetchSessionCashMock.mockReset();
-    fetchSessionCashMock.mockRejectedValue(new Error('offline'));
+    fetchSessionCashMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    signInForClose(12);
+    const scope = activeCloseScope() ?? undefined;
     useCashDrawerStore.setState({
-      sessionId: null,
+      sessionId: 12, scope, cashReadable: true,
       openingFloat: 50,
       movements: [],
       opened: true,
     });
     useRegisterSessionStore.setState({
       status: 'open',
-      activeSession: null,
+      activeSession: { id: 12, openingFloat: 50, scope },
     });
     useTillCurrencyStore.setState({ drawerCurrency: null });
   });
 
   afterEach(() => {
+    cleanup();
     vi.useRealTimers();
   });
 
@@ -131,27 +137,30 @@ describe('useDaySummary', () => {
     expect(result.current.summary?.cashSalesAllRegisters).toBe(30);
   });
 
-  it('falls back to active server session opening float when local drawer float is zero', async () => {
-    useCashDrawerStore.setState({ openingFloat: 0, movements: [] });
-    useRegisterSessionStore.setState({
-      status: 'open',
-      activeSession: { id: 12, openingFloat: 75, openedAt: '2026-12-05T08:00:00Z' },
-    });
-    daySummaryMock.mockResolvedValue({
-      totalSales: 10,
-      totalOrders: 1,
-      paymentBreakdown: { cash: 10 },
-    });
+  it('does not fall back to local amounts after a refusal', async () => {
+    fetchSessionCashMock.mockRejectedValue(Object.assign(new Error('Forbidden'), { statusCode: 403 }));
+    daySummaryMock.mockResolvedValue({ totalSales: 25, totalOrders: 1 });
+    const { result } = renderHook(() => useDaySummary());
+    await waitFor(() => expect(result.current.summary?.grossSales).toBe(25));
+    expect(result.current.summary?.openingFloat).toBeUndefined();
+    expect(result.current.summary?.closingCash).toBeUndefined();
+    expect(result.current.summary?.cashDrops).toBeUndefined();
+  });
 
-    const { result } = renderHook(() => useDaySummary('2026-12-05'));
-
+  it('does not reuse a local float from another drawer while offline', async () => {
+    useCashDrawerStore.setState({ sessionId: 13 });
+    daySummaryMock.mockResolvedValue({ totalSales: 25, totalOrders: 1 });
+    const { result } = renderHook(() => useDaySummary());
     await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.summary?.closingCash).toBeUndefined();
+  });
 
-    expect(result.current.summary?.openingFloat).toBe(75);
-    // Offline: the float only. The day's 10 of cash sales were business-wide
-    // and are not this drawer's.
-    expect(result.current.summary?.closingCash).toBe(75);
-    expect(result.current.summary?.expectedCashSource).toBe('device');
+  it('preserves a real zero float offline', async () => {
+    useCashDrawerStore.setState({ openingFloat: 0 });
+    daySummaryMock.mockResolvedValue({ totalSales: 25, totalOrders: 1 });
+    const { result } = renderHook(() => useDaySummary());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.summary?.closingCash).toBe(0);
   });
 
   it("keeps showing the drawer's currency once its session can no longer be read", async () => {
@@ -168,7 +177,7 @@ describe('useDaySummary', () => {
 
   it("keeps the drawer's currency in the offline summary too", async () => {
     useTillCurrencyStore.setState({ drawerCurrency: 'KWD' });
-    daySummaryMock.mockRejectedValue(new Error('offline'));
+    daySummaryMock.mockRejectedValue(new TypeError('Failed to fetch'));
 
     const { result } = renderHook(() => useDaySummary());
 
