@@ -12,6 +12,7 @@
  */
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { posLocationStorage, setActiveLocationScope } from '../../shared/services/storage/posTenantStorage';
 import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -56,6 +57,7 @@ vi.mock('@voxire/api', async (importOriginal) => ({
   createOneKitClient: (client: { name?: string }) =>
     client.name === 'OrderPaymentServiceClient'
       ? { processPayment }
+      : client.name === 'PagerServiceClient' ? { openOrderTicket: async () => ({}) }
       : client.name === 'GiftCardServiceClient' ? { getGiftCardByCode }
       : client.name === 'GiftPaymentServiceClient' ? { settleGiftPayment } : { createOrder },
 }));
@@ -118,8 +120,10 @@ vi.mock('../../shared/stores/settingsStore', () => ({
 }));
 
 vi.mock('../../shared/stores/offlineQueueStore', () => ({
-  useOfflineQueueStore: (selector: (s: Record<string, unknown>) => unknown) =>
-    selector({ enqueue }),
+  useOfflineQueueStore: Object.assign(
+    (selector: (s: Record<string, unknown>) => unknown) => selector({ enqueue }),
+    { getState: () => ({ online: true }) },
+  ),
 }));
 
 vi.mock('../../shared/stores/terminalContextStore', () => ({
@@ -185,6 +189,7 @@ afterEach(() => {
   cleanup();
   clearTestBusinessToken();
   combo.enabled = false;
+  setActiveLocationScope(null);
 });
 
 describe('card/QR payment requires an explicit operator attestation', () => {
@@ -343,6 +348,16 @@ describe('a tip can never be charged as change', () => {
   });
 });
 
+async function confirmGift(balance = 50) {
+  getGiftCardByCode.mockResolvedValue({ giftCard: { code: 'GC-1', isActive: true, currentBalance: balance } });
+  render(<Payment />);
+  selectMethod('Gift Card');
+  fireEvent.change(screen.getByLabelText('Gift card code'), { target: { value: 'GC-1' } });
+  fireEvent.click(screen.getByText('Verify'));
+  await waitFor(() => expect(chargeButton().disabled).toBe(false));
+  fireEvent.click(chargeButton());
+}
+
 it.each([
   { compat: false, lost: true },
   { compat: false, lost: false },
@@ -354,13 +369,7 @@ it.each([
   const create = compat ? combo.create : createOrder;
   if (lost) create.mockRejectedValueOnce(new TypeError('lost reply'));
   else create.mockResolvedValueOnce({ orderId: '1.2' });
-  getGiftCardByCode.mockResolvedValue({ giftCard: { code: 'GC-1', isActive: true, currentBalance: 50 } });
-  render(<Payment />);
-  selectMethod('Gift Card');
-  fireEvent.change(screen.getByLabelText('Gift card code'), { target: { value: 'GC-1' } });
-  fireEvent.click(screen.getByText('Verify'));
-  await waitFor(() => expect(chargeButton().disabled).toBe(false));
-  fireEvent.click(chargeButton());
+  await confirmGift();
   await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Go back and reopen it from the order list.'));
   expect(create).toHaveBeenCalledTimes(1);
   expect(create).toHaveBeenCalledWith(expect.objectContaining({ paymentMethod: 'split' }));
@@ -368,5 +377,34 @@ it.each([
   expect(processPayment).not.toHaveBeenCalled();
   expect(enqueue).not.toHaveBeenCalled();
   expect(recordCashSale).not.toHaveBeenCalled();
+  expect(addReceipt).not.toHaveBeenCalled();
+});
+
+it('requires a persisted server order and replays a lost gift response after checkout reopens', async () => {
+  setTestBusinessToken(88);
+  setActiveLocationScope(1);
+  cart.setServerOrderId.mockImplementationOnce((serverOrderId: number) => {
+    cart.serverOrderId = serverOrderId;
+    posLocationStorage?.setItem('pos-active-cart', { state: { serverOrderId } });
+  });
+  settleGiftPayment.mockRejectedValueOnce(new TypeError('lost reply'))
+    .mockResolvedValueOnce({ orderId: '500' });
+  await confirmGift();
+  await waitFor(() => expect(settleGiftPayment).toHaveBeenCalledTimes(1));
+  cleanup();
+  await confirmGift(0);
+  await waitFor(() => expect(addReceipt).toHaveBeenCalledTimes(1));
+  expect(createOrder).toHaveBeenCalledTimes(1);
+  expect(settleGiftPayment.mock.calls[0]).toEqual(settleGiftPayment.mock.calls[1]);
+  expect(processPayment).not.toHaveBeenCalled();
+  expect(recordCashSale).not.toHaveBeenCalled();
+});
+
+it('stops before debit if the order id is missing from the saved cart', async () => {
+  setTestBusinessToken(88);
+  setActiveLocationScope(1);
+  await confirmGift();
+  await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Go back and reopen it from the order list.'));
+  expect(settleGiftPayment).not.toHaveBeenCalled();
   expect(addReceipt).not.toHaveBeenCalled();
 });
