@@ -11,7 +11,7 @@ import { closeIdentity } from '../close-session/closeIdentity';
 import { DrawerTradeError, withDrawerTrade } from '../close-session/drawerTrade';
 import { withinLimit } from '../offline-queue/sendLimit';
 import { ownsSendTurn } from '../offline-queue/tabTurn';
-import { captureCashReservation } from './cashReservation';
+import { captureCashReservation, observeLateCashResult } from './cashReservation';
 
 interface Posting {
   origin?: string;
@@ -54,13 +54,16 @@ export function submitCashMovement(
           JSON.stringify(claim.payload) !== JSON.stringify(payload)) throw new DrawerTradeError();
       assertCurrent();
     } catch {
-      if (ownsSendTurn()) store.finishReservation(claim, false);
+      if (ownsSendTurn()) store.finishReservation(claim, 'retired');
       throw new DrawerTradeError();
     }
 
+    const observe = observeLateCashResult(claim);
+    let request: Promise<void> | undefined;
     let queued = false;
     try {
-      await withinLimit(syncMovement(action, payload, scope.businessId));
+      request = syncMovement(action, payload, scope.businessId);
+      await withinLimit(request);
     } catch (error) {
       if (!isRetryableTransportError(error)) {
         await finish(false);
@@ -69,7 +72,9 @@ export function submitCashMovement(
       queued = true;
     }
     // An interrupted send stays bound to its original row for idempotent recovery.
-    if (await finish(queued)) {
+    const settled = await finish(queued);
+    if (queued && request) observe(request);
+    if (settled) {
       try {
         assertCurrent();
       } catch {

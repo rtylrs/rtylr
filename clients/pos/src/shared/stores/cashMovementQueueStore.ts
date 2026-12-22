@@ -99,7 +99,7 @@ export interface QueuedCashMovement {
   failedAttempts?: number;
   failingSince?: string;
   status: 'pending' | 'syncing' | 'failed';
-  /** The first post has no durable outcome yet. Never automatically send it. */
+  /** Original operator, retained through the first timeout until a retry actually starts. */
   staged?: { accountId: string | null; posUserId: string | null };
 }
 
@@ -125,7 +125,7 @@ interface CashMovementQueueActions {
       reserve?: boolean;
     }
   ) => QueuedCashMovement;
-  finishReservation: (claim: QueuedCashMovement, pending: boolean) => boolean;
+  finishReservation: (claim: QueuedCashMovement, next: 'pending' | 'failed' | 'retired') => boolean;
   retry: (id: string) => void;
   markSynced: (id: string) => void;
   markFailed: (id: string, error: string) => void;
@@ -187,16 +187,16 @@ export const useCashMovementQueueStore = create<
         set((state) => ({ queue: [...state.queue, queued] }));
         return queued;
       },
-      finishReservation: (claim, pending) => {
+      finishReservation: (claim, next) => {
         let matched = false;
         if (claim.businessId !== resolveTenantBusinessId() || !claim.staged) return false;
         set(state => {
           const current = state.queue.find(row => row.id === claim.id);
           if (!current || JSON.stringify(current) !== JSON.stringify(claim)) return state;
           matched = true;
-          return { queue: pending
-            ? state.queue.map(row => row === current ? { ...row, staged: undefined, status: 'pending' as const } : row)
-            : state.queue.filter(row => row !== current) };
+          return { queue: next === 'retired'
+            ? state.queue.filter(row => row !== current)
+            : state.queue.map(row => row === current ? { ...row, status: next } : row) };
         });
         return matched;
       },
@@ -204,7 +204,7 @@ export const useCashMovementQueueStore = create<
         set((state) => ({
           queue: state.queue.map((item) =>
             item.id === id
-              ? { ...item, retries: item.retries + 1, status: 'syncing' as const }
+              ? { ...item, staged: undefined, retries: item.retries + 1, status: 'syncing' as const }
               : item
           ),
         })),

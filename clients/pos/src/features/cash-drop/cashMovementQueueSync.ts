@@ -26,7 +26,7 @@ import {
   entryMatchesActiveBusiness,
   getActiveDrainBusinessId,
 } from '../offline-queue/queueBusinessGuard';
-import { captureCashReservation, recoverCashReservations } from './cashReservation';
+import { canDispatchCash, captureCashReservation, recoverCashReservations } from './cashReservation';
 import { ownsSendTurn } from '../offline-queue/tabTurn';
 import { withinLimit } from '../offline-queue/sendLimit';
 import { activeCloseScope, closeIdentity, ownsCashEntry, trustedSessionId } from '../close-session/closeIdentity';
@@ -194,7 +194,7 @@ function sendEntries(entries: QueuedCashMovement[], syncMovement: SyncMovement, 
     markFailed,
     keepWaiting: createRetryRule<QueuedCashMovement>({ canSendTwice, markWaiting, gate }),
     gate: askFirst ? gate : undefined,
-    readEntry: (entryId) => latest().find((q) => q.id === entryId && !q.staged),
+    readEntry: (entryId) => latest().find((q) => q.id === entryId && canDispatchCash(q)),
   });
 }
 
@@ -218,7 +218,7 @@ export async function syncPendingCashMovements(
       .getState()
       .queue.filter(
         (entry) =>
-          !entry.staged && entry.status === 'pending' && entryMatchesActiveBusiness(entry.businessId, activeBusinessId)
+          entry.status === 'pending' && entryMatchesActiveBusiness(entry.businessId, activeBusinessId) && canDispatchCash(entry)
       );
     return sendEntries(oldestFirst(pending), syncMovement);
   });
@@ -259,7 +259,8 @@ export async function retryCashMovement(
   if (!activeBusinessId) return false;
   const entry = useCashMovementQueueStore.getState().latest().find((item) => item.id === id);
   if (!entry || !entryMatchesActiveBusiness(entry.businessId, activeBusinessId)) return false;
-  if (entry.staged) return reviewInterruptedPost(entry, syncMovement);
+  if (entry.staged && entry.status === 'failed') return reviewInterruptedPost(entry, syncMovement);
+  if (!canDispatchCash(entry)) return false;
   // Sent twice, it would be recorded twice.
   if (entry.status === 'failed' && !canSendTwice(entry)) return false;
 
