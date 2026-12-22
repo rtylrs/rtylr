@@ -8,7 +8,7 @@ use onion_platform::authorization::{
 use onion_platform::backplane::Backplane;
 use onion_platform::config::AUTH_APP_URL;
 
-use crate::infrastructure::IdentityRepository;
+use crate::infrastructure::{IdentityRepository, UserAccessState, UserAuthRow};
 
 mod auth;
 mod oauth;
@@ -70,35 +70,19 @@ impl IdentityService {
         };
         let token_epoch = claims.token_epoch;
 
-        let user = self
+        let (user, state) = self
             .repository
-            .get_user_auth(claims.user_id)
+            .get_user_session_state(claims.user_id)
             .await?
             .ok_or_else(|| "invalid credentials".to_string())?;
         if claims.business_id <= 0 {
             claims.business_id = user.business_id;
         }
         claims.is_console_admin = user.is_console_admin;
-        if token_epoch != user.token_epoch || !self.has_active_account_access(&user).await? {
+        if token_epoch != user.token_epoch || !has_active_account_access(&user, &state) {
             return Err("invalid credentials".to_string());
         }
         Ok(claims)
-    }
-
-    async fn has_active_account_access(
-        &self,
-        user: &crate::infrastructure::UserAuthRow,
-    ) -> Result<bool, String> {
-        if user.is_banned {
-            return Ok(false);
-        }
-        if user.is_console_admin {
-            return Ok(true);
-        }
-        let Some(state) = self.repository.get_user_access_state(user.id).await? else {
-            return Ok(false);
-        };
-        Ok(!state.has_permissions || state.has_active_access)
     }
 
     pub async fn effective_access(
@@ -106,36 +90,34 @@ impl IdentityService {
         business_id: i64,
         user_id: i64,
     ) -> Result<EffectiveAccess, String> {
+        self.request_access(business_id, user_id)
+            .await
+            .map(|(access, _)| access)
+    }
+
+    /// Effective access with the provisioning state it was checked against.
+    /// Read fresh every time, so a revoked member loses access on the next request.
+    pub async fn request_access(
+        &self,
+        business_id: i64,
+        user_id: i64,
+    ) -> Result<(EffectiveAccess, ProvisioningStatus), String> {
         let business_id = if business_id > 0 {
             business_id
         } else {
             self.repository.get_user_business_id(user_id).await?
         };
-        let user = self
-            .repository
-            .get_user_auth(user_id)
-            .await?
-            .ok_or_else(|| "forbidden".to_string())?;
-        let _ = user;
-        if !self.repository.get_business_exists(business_id).await? {
-            return Err("forbidden".to_string());
-        }
-        let business_apps = self.repository.get_business_apps(business_id).await?;
-        self.repository
-            .get_business_subscription_exists(business_id)
-            .await?;
-        let snapshot = self
-            .repository
-            .get_authorization_snapshot(business_id, user_id, &business_apps)
-            .await?
-            .ok_or_else(|| "forbidden".to_string())?;
-        let access = resolve(snapshot);
-        let status = self
-            .repository
-            .get_provisioning_status(business_id, user_id)
-            .await?;
+        let (snapshot, status) = tokio::try_join!(
+            self.repository
+                .get_authorization_snapshot(business_id, user_id),
+            self.repository
+                .get_provisioning_status(business_id, user_id),
+        )?;
+        let snapshot = snapshot.ok_or_else(|| "forbidden".to_string())?;
         match status {
-            Some(status) if status.state == ProvisioningState::Active => Ok(access),
+            Some(status) if status.state == ProvisioningState::Active => {
+                Ok((resolve(snapshot), status))
+            }
             _ => Err("forbidden".to_string()),
         }
     }
@@ -185,4 +167,8 @@ impl IdentityService {
             .business_user_name(business_id, user_id)
             .await
     }
+}
+
+fn has_active_account_access(user: &UserAuthRow, state: &UserAccessState) -> bool {
+    !user.is_banned && (user.is_console_admin || !state.has_permissions || state.has_active_access)
 }

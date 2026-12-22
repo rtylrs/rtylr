@@ -67,15 +67,21 @@ impl IdentityRepository {
         }))
     }
 
-    pub async fn get_user_access_state(
+    /// The account row and its access state from one statement, so validating a
+    /// token costs a single round trip.
+    pub async fn get_user_session_state(
         &self,
         user_id: i64,
-    ) -> Result<Option<UserAccessState>, String> {
+    ) -> Result<Option<(UserAuthRow, UserAccessState)>, String> {
         let row = sqlx::query(
-            "SELECT \
-                CAST(EXISTS(SELECT 1 FROM authorization_business_members member WHERE member.user_id = u.id) AS SIGNED), \
-                CAST((EXISTS(SELECT 1 FROM authorization_business_members member WHERE member.user_id = u.id AND member.status = 'active') \
-                    OR EXISTS(SELECT 1 FROM businesses b WHERE b.owner_id = u.id AND COALESCE(b.is_active, TRUE) = TRUE)) AS SIGNED) \
+            "SELECT u.email, COALESCE(u.full_name, ''), \
+                    CAST(COALESCE(u.business_id, 0) AS SIGNED), \
+                    CAST(u.is_console_admin AS SIGNED), \
+                    CAST(u.is_banned AS SIGNED), \
+                    CAST(u.token_epoch AS SIGNED), \
+                    CAST(COALESCE((SELECT MAX(member.status = 'active') FROM authorization_business_members member \
+                        WHERE member.user_id = u.id), -1) AS SIGNED), \
+                    CAST(EXISTS(SELECT 1 FROM businesses b WHERE b.owner_id = u.id AND COALESCE(b.is_active, TRUE) = TRUE) AS SIGNED) \
              FROM users u WHERE u.id = ?",
         )
         .bind(user_id)
@@ -85,10 +91,28 @@ impl IdentityRepository {
         let Some(row) = row else {
             return Ok(None);
         };
-        Ok(Some(UserAccessState {
-            has_permissions: row.try_get::<i64, _>(0).map_err(|e| e.to_string())? != 0,
-            has_active_access: row.try_get::<i64, _>(1).map_err(|e| e.to_string())? != 0,
-        }))
+        let flag = |index: usize| {
+            row.try_get::<i64, _>(index)
+                .map(|value| value != 0)
+                .map_err(|e| e.to_string())
+        };
+        // -1: no memberships, 0: none active, 1: at least one active.
+        let membership: i64 = row.try_get(6).map_err(|e| e.to_string())?;
+        Ok(Some((
+            UserAuthRow {
+                id: user_id,
+                email: row.try_get(0).map_err(|e| e.to_string())?,
+                full_name: row.try_get(1).map_err(|e| e.to_string())?,
+                business_id: row.try_get(2).map_err(|e| e.to_string())?,
+                is_console_admin: flag(3)?,
+                is_banned: flag(4)?,
+                token_epoch: row.try_get(5).map_err(|e| e.to_string())?,
+            },
+            UserAccessState {
+                has_permissions: membership >= 0,
+                has_active_access: membership > 0 || flag(7)?,
+            },
+        )))
     }
 
     pub async fn get_user_business_id(&self, user_id: i64) -> Result<i64, String> {
@@ -246,45 +270,24 @@ impl IdentityRepository {
                 .unwrap_or(false))
     }
 
-    pub async fn get_business_exists(&self, business_id: i64) -> Result<bool, String> {
-        let row = sqlx::query_scalar::<_, i64>(
-            "SELECT business.id FROM businesses AS business WHERE business.id = ? LIMIT 1",
-        )
-        .bind(business_id)
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(|error| error.to_string())?;
-        Ok(row.is_some())
-    }
-
-    pub async fn get_business_subscription_exists(&self, business_id: i64) -> Result<(), String> {
-        let _ = sqlx::query_scalar::<_, i64>(
-            "SELECT s.id FROM subscriptions s WHERE s.business_id = ? LIMIT 1",
-        )
-        .bind(business_id)
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(|error| error.to_string())?;
-        Ok(())
-    }
-
     pub async fn get_authorization_snapshot(
         &self,
         business_id: i64,
         user_id: i64,
-        business_apps: &[String],
     ) -> Result<Option<Snapshot>, String> {
         if business_id <= 0 || user_id <= 0 {
             return Ok(None);
         }
 
-        let row = sqlx::query(
+        let header = async {
+            sqlx::query(
             "SELECT \
                 CASE WHEN business.owner_id = ? THEN 'active' ELSE COALESCE(member.status, 'active') END, \
                 COALESCE(member.member_type, 'member'), \
                 CAST(COALESCE(member.authorization_version, 1) AS SIGNED), \
                 CAST(business.owner_id = ? AS SIGNED) \
              FROM businesses AS business \
+             JOIN users AS account ON account.id = ? \
              LEFT JOIN authorization_business_members AS member \
                ON member.business_id = business.id AND member.user_id = ? \
              WHERE business.id = ? AND (business.owner_id = ? OR member.user_id = ?) \
@@ -293,12 +296,25 @@ impl IdentityRepository {
         .bind(user_id)
         .bind(user_id)
         .bind(user_id)
+        .bind(user_id)
         .bind(business_id)
         .bind(user_id)
         .bind(user_id)
         .fetch_optional(&self.pool)
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| error.to_string())
+        };
+        // Independent reads: together they cost one round trip instead of seven.
+        let (row, business_apps, roles, role_permissions, all_permissions, licenses, assignments) =
+            tokio::try_join!(
+                header,
+                self.get_business_apps(business_id),
+                self.load_roles(business_id),
+                self.load_role_permissions(business_id),
+                self.load_permission_catalog(),
+                self.load_licenses(business_id, user_id),
+                self.load_assignments(business_id, user_id),
+            )?;
         let Some(row) = row else {
             return Ok(None);
         };
@@ -307,12 +323,8 @@ impl IdentityRepository {
         let authorization_version: i64 = row.try_get(2).map_err(|e| e.to_string())?;
         let is_owner = row.try_get::<i64, _>(3).map_err(|e| e.to_string())? != 0;
 
-        let roles = self.load_roles(business_id).await?;
-        let roles = self.load_role_permissions(business_id, roles).await?;
+        let roles = with_permissions(roles, role_permissions);
         let is_admin = member_type == "admin";
-        let all_permissions = self.load_permission_catalog().await?;
-        let licenses = self.load_licenses(business_id, user_id).await?;
-        let assignments = self.load_assignments(business_id, user_id).await?;
 
         let mut dash_permissions: Vec<String> = Vec::new();
         for assignment in &assignments {
@@ -440,12 +452,8 @@ impl IdentityRepository {
             .collect())
     }
 
-    async fn load_role_permissions(
-        &self,
-        business_id: i64,
-        mut roles: Vec<Role>,
-    ) -> Result<Vec<Role>, String> {
-        let rows = sqlx::query_as::<_, (i64, String)>(
+    async fn load_role_permissions(&self, business_id: i64) -> Result<Vec<(i64, String)>, String> {
+        sqlx::query_as::<_, (i64, String)>(
             "SELECT rp.role_id, rp.permission_key \
              FROM authorization_role_permissions rp \
              JOIN authorization_roles r ON r.id = rp.role_id \
@@ -454,15 +462,7 @@ impl IdentityRepository {
         .bind(business_id)
         .fetch_all(&self.pool)
         .await
-        .map_err(|error| error.to_string())?;
-        let mut by_role: HashMap<i64, Vec<String>> = HashMap::new();
-        for (role_id, permission) in rows {
-            by_role.entry(role_id).or_default().push(permission);
-        }
-        for role in &mut roles {
-            role.permissions = by_role.remove(&role.id).unwrap_or_default();
-        }
-        Ok(roles)
+        .map_err(|error| error.to_string())
     }
 
     async fn load_permission_catalog(&self) -> Result<Vec<String>, String> {
@@ -597,6 +597,17 @@ impl IdentityRepository {
             .filter_map(|id| by_id.remove(&id))
             .collect())
     }
+}
+
+fn with_permissions(mut roles: Vec<Role>, rows: Vec<(i64, String)>) -> Vec<Role> {
+    let mut by_role: HashMap<i64, Vec<String>> = HashMap::new();
+    for (role_id, permission) in rows {
+        by_role.entry(role_id).or_default().push(permission);
+    }
+    for role in &mut roles {
+        role.permissions = by_role.remove(&role.id).unwrap_or_default();
+    }
+    roles
 }
 
 fn format_rfc3339(value: NaiveDateTime) -> String {
