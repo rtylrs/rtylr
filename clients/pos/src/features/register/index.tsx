@@ -71,6 +71,7 @@ const MOVEMENT_LABEL: Record<CashMovement['type'], string> = {
 const RegisterScreen: React.FC = () => {
   const { t, i18n } = useTranslation();
   const movements = useCashDrawerStore((s) => s.movements);
+  const cashReadable = useCashDrawerStore((s) => s.cashReadable);
   const openingFloat = useCashDrawerStore((s) => s.openingFloat);
   const expectedCashFn = useCashDrawerStore((s) => s.expectedCash);
   const expectedCash = useMemo(() => expectedCashFn(), [expectedCashFn, movements, openingFloat]);
@@ -113,20 +114,22 @@ const RegisterScreen: React.FC = () => {
   return (
     <ScreenLayout title={t('register.title')}>
       <div className="p-4 md:p-5 max-w-4xl space-y-5">
-        <div className="grid grid-cols-2 gap-3">
-          <div className="p-4 rounded-xl bg-pos-card border border-pos-border">
-            <div className="text-xs text-pos-muted uppercase">{t('register.openingFloat')}</div>
-            <div className="text-xl md:text-2xl font-bold text-pos-text" dir="ltr">
-              {money(openingFloat)}
+        {cashReadable && openingFloat != null && expectedCash != null && (
+          <div className="grid grid-cols-2 gap-3">
+            <div className="p-4 rounded-xl bg-pos-card border border-pos-border">
+              <div className="text-xs text-pos-muted uppercase">{t('register.openingFloat')}</div>
+              <div className="text-xl md:text-2xl font-bold text-pos-text" dir="ltr">
+                {money(openingFloat)}
+              </div>
+            </div>
+            <div className="p-4 rounded-xl bg-pos-card border border-pos-border">
+              <div className="text-xs text-pos-muted uppercase">{t('register.expectedCash')}</div>
+              <div className="text-xl md:text-2xl font-bold text-pos-text" dir="ltr">
+                {money(expectedCash)}
+              </div>
             </div>
           </div>
-          <div className="p-4 rounded-xl bg-pos-card border border-pos-border">
-            <div className="text-xs text-pos-muted uppercase">{t('register.expectedCash')}</div>
-            <div className="text-xl md:text-2xl font-bold text-pos-text" dir="ltr">
-              {money(expectedCash)}
-            </div>
-          </div>
-        </div>
+        )}
 
         <div className="space-y-4">
           {REGISTER_GROUPS.map((group) => {

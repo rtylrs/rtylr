@@ -33,6 +33,7 @@ const ACTIONS: readonly CashScreenAction[] = ['float', 'drop', 'paid_out', 'paid
 const CashDropScreen: React.FC = () => {
   const { t, i18n } = useTranslation();
   const movements = useCashDrawerStore((s) => s.movements);
+  const cashReadable = useCashDrawerStore((s) => s.cashReadable);
   const openingFloat = useCashDrawerStore((s) => s.openingFloat);
   const openDrawer = useCashDrawerStore((s) => s.openDrawer);
   const cashDrop = useCashDrawerStore((s) => s.cashDrop);
@@ -169,16 +170,18 @@ const CashDropScreen: React.FC = () => {
   return (
     <ScreenLayout title={t('cashDrop.title')}>
       <div className="p-5 max-w-3xl space-y-5">
-        <div className="grid grid-cols-2 gap-3">
-          <div className="p-4 rounded-xl bg-pos-card border border-pos-border">
-            <div className="text-xs text-pos-muted uppercase">{t('cashDrop.openingFloat')}</div>
-            <div className="text-2xl font-bold text-pos-text">{formatCurrency(openingFloat)}</div>
+        {cashReadable && openingFloat != null && expectedCash != null && (
+          <div className="grid grid-cols-2 gap-3">
+            <div className="p-4 rounded-xl bg-pos-card border border-pos-border">
+              <div className="text-xs text-pos-muted uppercase">{t('cashDrop.openingFloat')}</div>
+              <div className="text-2xl font-bold text-pos-text">{formatCurrency(openingFloat)}</div>
+            </div>
+            <div className="p-4 rounded-xl bg-pos-card border border-pos-border">
+              <div className="text-xs text-pos-muted uppercase">{t('cashDrop.expectedCash')}</div>
+              <div className="text-2xl font-bold text-pos-text">{formatCurrency(expectedCash)}</div>
+            </div>
           </div>
-          <div className="p-4 rounded-xl bg-pos-card border border-pos-border">
-            <div className="text-xs text-pos-muted uppercase">{t('cashDrop.expectedCash')}</div>
-            <div className="text-2xl font-bold text-pos-text">{formatCurrency(expectedCash)}</div>
-          </div>
-        </div>
+        )}
         <div className="rounded-xl bg-pos-card border border-pos-border p-4 space-y-3">
           <div className={`grid gap-2 ${actions.length > 4 ? 'grid-cols-3 sm:grid-cols-5' : 'grid-cols-4'}`}>
             {actions.map((a) => (
