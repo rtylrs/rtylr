@@ -4,6 +4,7 @@ import {
   createOneKitClient,
   createTenantStateStorage,
   getTenantKey,
+  getOneKitErrorMessage,
   readTenantItem,
   readTokenFromCookie,
   readTokenUserId,
@@ -14,7 +15,8 @@ import { validateSettleGiftPaymentRequest } from '@voxire/voxie/pos/orders/payme
 import { isRetryableTransportError } from '../../shared/utils/errorClassify';
 import { pinSignInRemainingMs, useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
-import type { CartItem } from '../../shared/stores/cartStore';
+import { useCartStore, type CartItem } from '../../shared/stores/cartStore';
+import { getActiveLocationScope, posLocationStorage } from '../../shared/services/storage/posTenantStorage';
 import type { PaymentEntry } from '../../shared/types/pos';
 
 export class GiftOrderUnconfirmed extends Error {}
@@ -100,6 +102,33 @@ export function pendingGiftForMutation(orderId: string | number): boolean {
   return intentStorage(orderId).getItem(PROOF) !== null;
 }
 
+// A ticket opened directly in Multi Pay may have no relation to the active cart.
+function linkedItems(orderId: string): readonly CartItem[] | undefined {
+  const { serverOrderId, items } = useCartStore.getState();
+  return serverOrderId === Number(orderId) ? items : undefined;
+}
+
+function verifyGiftCart(orderId: string, snapshot: string | undefined): void {
+  if (JSON.stringify(linkedItems(orderId)) !== snapshot) throw new GiftOrderUnconfirmed();
+  if (snapshot === undefined) return;
+  if (getActiveLocationScope() !== useTerminalContextStore.getState().locationId) {
+    throw new GiftOrderUnconfirmed();
+  }
+  const saved = posLocationStorage?.getItem('pos-active-cart');
+  const cart = saved && 'state' in saved ? saved.state : null;
+  if (
+    !cart ||
+    typeof cart !== 'object' ||
+    !('serverOrderId' in cart) ||
+    cart.serverOrderId !== Number(orderId) ||
+    !('items' in cart) ||
+    !Array.isArray(cart.items) ||
+    JSON.stringify(cart.items) !== snapshot
+  ) {
+    throw new GiftOrderUnconfirmed();
+  }
+}
+
 type Line = Pick<PaymentEntry, 'method' | 'amount' | 'reference'>;
 
 // The order is already saved. Keep only a scoped proof of the original
@@ -134,13 +163,16 @@ export async function settleGift(
   const idempotencyKey = saved === null ? crypto.randomUUID() : saved.split(':')[0];
   // Only stable identities belong in the recovery proof. A renewed PIN can
   // resume a payment but cannot take over an in-flight confirmation.
-  const data = JSON.stringify([storageKey, scope.identity, idempotencyKey, request, checkout?.items]);
+  const items = checkout?.items ?? linkedItems(orderId);
+  const snapshot = JSON.stringify(items);
+  const data = JSON.stringify([storageKey, scope.identity, idempotencyKey, request, items]);
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data));
   const proof =
     idempotencyKey +
     ':' +
     Array.from(new Uint8Array(digest), (v) => v.toString(16).padStart(2, '0')).join('');
   giftScope(scope);
+  verifyGiftCart(orderId, snapshot);
   if (
     !idempotencyKey ||
     (saved !== null && saved !== proof) ||
@@ -165,7 +197,13 @@ export async function settleGift(
       throw new GiftOrderUnconfirmed();
     }
   } catch (error) {
-    if (saved === null && !isRetryableTransportError(error)) {
+    // Only this refusal also rules out a debit on an earlier, unanswered request.
+    const closedWithoutDebit =
+      error instanceof Error &&
+      'statusCode' in error &&
+      error.statusCode === 409 &&
+      getOneKitErrorMessage(error, '') === 'gift_payment_drawer_closed';
+    if (closedWithoutDebit || (saved === null && !isRetryableTransportError(error))) {
       giftScope(scope);
       clear();
     }
