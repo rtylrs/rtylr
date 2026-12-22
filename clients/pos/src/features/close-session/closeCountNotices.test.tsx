@@ -39,7 +39,7 @@ const bySara = (countedAt = new Date().toISOString()) => ({ userId: '7', cashier
 const TITLE = 'This register was already closed with another count';
 
 beforeEach(() => {
-  store.setState({ queue: [], countNotices: [] });
+  store.setState({ queue: [], countNotices: [], replayNotices: [] });
   signIn('7');
 });
 
@@ -66,6 +66,8 @@ describe('whose count a notice is about', () => {
   it.each([
     ['another cashier', '8', 'cashier', false],
     ['a manager', '9', 'manager', true],
+    ['an admin', '10', 'admin', true],
+    ['the owner', '11', 'owner', true],
     ['the cashier who counted', '7', 'cashier', true],
   ])('tells %s (%s, %s) or not: %s', async (_who, id, role, shown) => {
     act(() => store.getState().addCountNotice(OTHER_COUNT, bySara()));
@@ -145,9 +147,12 @@ describe('a close the server had already recorded with another count', () => {
   });
 });
 
-it('does not claim that a blind retry had a different count', () => {
+it.each(['7', '8'])('keeps blind retries out of count warnings for cashier %s', async (id) => {
   store.getState().addReplayNotice(bySara());
+  signIn(id);
   render(<Till />);
-  expect(screen.queryByText(TITLE)).toBeNull();
-  expect(store.getState().countNotices).toMatchObject([{ replayed: true, userId: '7' }]);
+  await expect(screen.findByText(TITLE, {}, { timeout: 200 })).rejects.toThrow();
+  expect(screen.queryByText(/Sara/)).toBeNull();
+  expect(store.getState().countNotices).toEqual([]);
+  expect(store.getState().replayNotices).toMatchObject([{ replayed: true, userId: '7' }]);
 });
