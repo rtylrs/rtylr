@@ -169,7 +169,7 @@
       "completed": "completed"
     },
     "giftCard": {
-      "drawerUnavailable": "Gift card payment is unavailable for this drawer. If you already tried it, check History before taking another payment.",
+      "paymentUnavailable": "Gift card payment is unavailable for this sale. If you already tried it, check History before taking another payment.",
       "checking": "Checking…",
       "verify": "Verify",
       "codeLabel": "Gift card code",
@@ -637,6 +637,7 @@
     "refunding": "Refunding…",
     "confirm": "Refund",
     "processed": "Refund processed",
+    "unconfirmed": "We couldn’t confirm this refund. Check History before issuing another refund.",
     "failed": "Refund failed",
     "errors": {
       "selectOrder": "Select a valid order before refunding.",
