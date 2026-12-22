@@ -1,7 +1,8 @@
 use super::Store;
 use crate::{domain::feeds::*, reconciliation::*};
 use chrono::{NaiveDate, NaiveDateTime};
-use sqlx::Row;
+use sqlx::{MySql, QueryBuilder, Row};
+use std::collections::HashMap;
 impl Store {
     pub async fn feeds(&self, b: i64, account: i64, limit: i32, offset: i32) -> sqlx::Result<Page> {
         if account > 0 {
@@ -47,10 +48,47 @@ impl Store {
         let mut tx = self.0.begin().await?;
         let rows=sqlx::query_as::<_,(i64,f64,Option<NaiveDateTime>)>("SELECT id,CAST(COALESCE(balance,0) AS DOUBLE),CAST(last_synced_at AS DATETIME) FROM finance_bank_accounts WHERE business_id=? AND is_connected=TRUE FOR UPDATE").bind(b).fetch_all(&mut *tx).await?;
         let mut imported = 0;
-        for (id, balance, cursor) in rows {
-            let (sum,count)=sqlx::query_as::<_,(i64,i64)>("SELECT CAST(COALESCE(SUM(amount_minor_units),0) AS SIGNED),COUNT(*) FROM finance_bank_feeds WHERE business_id=? AND bank_account_id=? AND (? IS NULL OR created_at>?)").bind(b).bind(id).bind(cursor).bind(cursor).fetch_one(&mut *tx).await?;
-            sqlx::query("UPDATE finance_bank_accounts SET balance=?,last_synced_at=CURRENT_TIMESTAMP WHERE business_id=? AND id=?").bind(format!("{:.2}",balance+sum as f64/100.)).bind(b).bind(id).execute(&mut *tx).await?;
-            imported += count;
+        for batch in rows.chunks(200) {
+            let mut q = QueryBuilder::<MySql>::new("SELECT bank_account_id,CAST(COALESCE(SUM(amount_minor_units),0) AS SIGNED),COUNT(*) FROM finance_bank_feeds WHERE business_id=");
+            q.push_bind(b).push(" AND (");
+            let mut accounts = q.separated(" OR ");
+            for (id, _, cursor) in batch {
+                accounts.push("(bank_account_id=").push_bind_unseparated(id);
+                if let Some(cursor) = cursor {
+                    accounts
+                        .push_unseparated(" AND created_at>")
+                        .push_bind_unseparated(cursor);
+                }
+                accounts.push_unseparated(")");
+            }
+            q.push(") GROUP BY bank_account_id");
+            let sums = q
+                .build_query_as::<(i64, i64, i64)>()
+                .fetch_all(&mut *tx)
+                .await?
+                .into_iter()
+                .map(|(id, sum, count)| (id, (sum, count)))
+                .collect::<HashMap<_, _>>();
+            // Without the hint MySQL may scan, and lock, every account of the business.
+            let mut q = QueryBuilder::<MySql>::new(
+                "UPDATE finance_bank_accounts FORCE INDEX(PRIMARY) SET balance=CASE id",
+            );
+            for (id, balance, _) in batch {
+                let (sum, count) = sums.get(id).copied().unwrap_or_default();
+                q.push(" WHEN ")
+                    .push_bind(id)
+                    .push(" THEN ")
+                    .push_bind(format!("{:.2}", balance + sum as f64 / 100.));
+                imported += count;
+            }
+            q.push(" END,last_synced_at=CURRENT_TIMESTAMP WHERE business_id=")
+                .push_bind(b)
+                .push(" AND id IN (");
+            let mut ids = q.separated(",");
+            for (id, _, _) in batch {
+                ids.push_bind(id);
+            }
+            q.push(")").build().execute(&mut *tx).await?;
         }
         tx.commit().await?;
         Ok(imported)
