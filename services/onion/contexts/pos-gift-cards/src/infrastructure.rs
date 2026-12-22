@@ -549,14 +549,17 @@ impl onion_platform::eventbus::EventSubscriber for GiftCardLinkSubscriber {
 }
 
 #[cfg(test)]
-#[tokio::test]
-#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
-async fn stored_cards_can_be_listed_found_and_redeemed() -> sqlx::Result<()> {
+pub(crate) async fn gift_test_pool() -> sqlx::Result<MySqlPool> {
     let pool = sqlx::mysql::MySqlPoolOptions::new()
         .max_connections(1)
         .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
         .await?;
-    for table in ["pos_gift_cards", "pos_gift_card_transactions", "pos_orders"] {
+    for table in [
+        "pos_gift_cards",
+        "pos_gift_card_transactions",
+        "pos_orders",
+        "pos_audit_log",
+    ] {
         sqlx::raw_sql(&format!(
             "CREATE TEMPORARY TABLE test_{table} SELECT * FROM {table} LIMIT 0; \
              ALTER TABLE test_{table} RENAME TO {table};"
@@ -564,6 +567,14 @@ async fn stored_cards_can_be_listed_found_and_redeemed() -> sqlx::Result<()> {
         .execute(&pool)
         .await?;
     }
+    Ok(pool)
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn stored_cards_can_be_listed_found_and_redeemed() -> sqlx::Result<()> {
+    let pool = gift_test_pool().await?;
     sqlx::raw_sql(
         "INSERT INTO pos_gift_cards(id,owner_id,business_id,code,initial_amount,current_balance,is_active,expires_at,created_at) VALUES
          (1,71,71,'OLD',10,10,TRUE,'2020-01-01','2026-01-01'),(2,71,71,'NEW',20,20,TRUE,NULL,'2026-01-02'),
