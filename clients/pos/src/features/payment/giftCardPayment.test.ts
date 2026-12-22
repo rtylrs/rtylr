@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BUSINESS_ID_HEADER } from '@voxire/api';
+import { useCartStore } from '../../shared/stores/cartStore';
+import { withPersistenceSuppressed } from '../../shared/services/storage/posTenantStorage';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { hasPendingGift } from './giftSettlement';
@@ -57,6 +59,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  useCartStore.getState().clearCart();
   vi.unstubAllGlobals();
   useEmployeeSessionStore.setState({ loading: false });
   useEmployeeSessionStore.getState().endSession();
@@ -245,4 +248,127 @@ it('requires a new confirmation on PIN renewal and permits exact recovery for th
   expect(localStorage.getItem('pos-gift-payment:41:88')).not.toContain(operator.operatorToken);
   await attempt();
   expect(key(0)).toBe(key(1));
+});
+
+function linkedOrder() {
+  useCartStore.getState().addItem({ productId: 1, name: 'Latte', unitPrice: 10, notes: 'Oat' });
+  useCartStore.getState().setServerOrderId(501);
+  const items = useCartStore.getState().items;
+  const payCheckout = () => processCheckout({ ...checkout, existingOrderId: 501, giftCartItems: items });
+  const payMulti = () => finalizeMultiPayment({
+    orderId: '501',
+    payments: [{ ...payments[0], amount: 10, reference: checkout.giftCardCode }],
+    chargeOrder,
+  });
+  return { payCheckout, payMulti, items };
+}
+
+it.each(['checkout', 'multi'])('recovers a lost %s gift payment from the other screen', async (from) => {
+  const { payCheckout, payMulti, items } = linkedOrder();
+  const [first, retry] = from === 'checkout' ? [payCheckout, payMulti] : [payMulti, payCheckout];
+  send.mockRejectedValueOnce(new TypeError('lost reply'));
+  await expect(first()).rejects.toThrow();
+  expect(send).toHaveBeenCalledTimes(1);
+  useCartStore.setState({ items: [{ ...items[0], notes: 'Almond' }] });
+  await expect(retry()).rejects.toThrow();
+  expect(send).toHaveBeenCalledTimes(1);
+  useCartStore.setState({ items });
+  await retry();
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(key(0)).toBeTruthy();
+  expect(key(0)).toBe(key(1));
+  expect(send.mock.calls[1][1]?.body).toBe(send.mock.calls[0][1]?.body);
+  expect(hasPendingGift(501)).toBe(false);
+});
+
+it('does not use unrelated cart lines when retrying a standalone ticket', async () => {
+  const { items } = linkedOrder();
+  const attempt = () => finalizeMultiPayment({ orderId: '88', payments, chargeOrder });
+  send.mockRejectedValueOnce(new TypeError('lost reply'));
+  await expect(attempt()).rejects.toThrow();
+  useCartStore.setState({ items: [{ ...items[0], notes: 'Almond' }] });
+  await attempt();
+  expect(key(0)).toBe(key(1));
+});
+
+it('refuses to settle a linked ticket with edits missing from storage', async () => {
+  const { payMulti, items } = linkedOrder();
+  withPersistenceSuppressed(() => useCartStore.setState({ items: [{ ...items[0], notes: 'Almond' }] }));
+  await expect(payMulti()).rejects.toThrow();
+  expect(send).not.toHaveBeenCalled();
+  expect(hasPendingGift(501)).toBe(false);
+});
+
+it.each(['checkout', 'multi'])('rechecks cart contents after hashing on %s', async (from) => {
+  const { payCheckout, payMulti, items } = linkedOrder();
+  const hash = crypto.subtle.digest.bind(crypto.subtle);
+  const digest = vi.spyOn(crypto.subtle, 'digest').mockImplementationOnce(async (...args) => {
+    const result = await hash(...args);
+    useCartStore.setState({ items: [{ ...items[0], notes: 'Almond' }] });
+    return result;
+  });
+  try {
+    await expect(from === 'checkout' ? payCheckout() : payMulti()).rejects.toThrow();
+    expect(digest).toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(hasPendingGift(501)).toBe(false);
+  } finally {
+    digest.mockRestore();
+  }
+});
+
+it.each([
+  [409, 'gift_payment_drawer_closed', false],
+  [409, 'Session closed', true],
+  [403, 'gift_payment_drawer_closed', true],
+  [404, 'Missing', true],
+  [500, 'gift_payment_drawer_closed', true],
+] as const)('handles recovery after HTTP %i %s', async (status, message, pending) => {
+  const attempt = () => finalizeMultiPayment({ orderId: '88', payments, chargeOrder });
+  send.mockRejectedValueOnce(new TypeError('lost reply'));
+  await expect(attempt()).rejects.toThrow();
+  send.mockResolvedValueOnce(new Response(JSON.stringify({ message }), { status }));
+  await expect(attempt()).rejects.toThrow();
+  expect(key(0)).toBe(key(1));
+  expect(hasPendingGift(88)).toBe(pending);
+});
+
+it('keeps the original pending attempt on a business change during a definitive rejection', async () => {
+  const attempt = () => finalizeMultiPayment({ orderId: '88', payments, chargeOrder });
+  send.mockRejectedValueOnce(new TypeError('lost reply'));
+  await expect(attempt()).rejects.toThrow();
+  send.mockImplementationOnce(async () => {
+    setTestBusinessToken(42, 2);
+    return new Response('{"message":"gift_payment_drawer_closed"}', { status: 409 });
+  });
+  await expect(attempt()).rejects.toThrow();
+  expect(hasPendingGift(88)).toBe(false);
+  setTestBusinessToken(41, 2);
+  expect(hasPendingGift(88)).toBe(true);
+});
+
+it('rejects checkout when a newer stored cart differs from the items captured for payment', async () => {
+  const { payCheckout, items } = linkedOrder();
+  useCartStore.setState({ items: [{ ...items[0], notes: 'Almond' }] });
+  await expect(payCheckout()).rejects.toThrow();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it.each([0, -1, 1.004])('rejects an invalid cash row of %s in a gift settlement', async (amount) => {
+  const entries = [payments[0], { ...payments[1], amount }];
+  await expect(finalizeMultiPayment({ orderId: '88', payments: entries, chargeOrder })).rejects.toThrow();
+  expect(send).not.toHaveBeenCalled();
+  expect(hasPendingGift(88)).toBe(false);
+});
+
+it('does not clear a replacement proof when an earlier retry returns its closed drawer refusal', async () => {
+  const attempt = () => finalizeMultiPayment({ orderId: '88', payments, chargeOrder });
+  send.mockRejectedValueOnce(new TypeError('lost reply'));
+  await expect(attempt()).rejects.toThrow();
+  send.mockImplementationOnce(async () => {
+    localStorage.setItem('pos-gift-payment:41:88', 'replacement');
+    return new Response('{"message":"gift_payment_drawer_closed"}', { status: 409 });
+  });
+  await expect(attempt()).rejects.toThrow();
+  expect(localStorage.getItem('pos-gift-payment:41:88')).toBe('replacement');
 });
