@@ -58,6 +58,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  useEmployeeSessionStore.setState({ loading: false });
   useEmployeeSessionStore.getState().endSession();
   useTerminalContextStore.getState().clearTerminalContext();
   clearTestBusinessToken();
@@ -194,4 +195,54 @@ it('requires a definite storage read before editing or switching a pending order
     read.mockRestore();
   }
   expect(localStorage.getItem('pos-gift-payment:41:501')).toBe(proof);
+});
+
+const operator = {
+  id: '12',
+  posUserId: '45',
+  locationId: 1,
+  role: 'cashier',
+  name: 'Sam',
+  operatorToken: 'synthetic-operator',
+  operatorTokenExpiresAt: '2099-01-01T00:00:00Z',
+  capabilities: {
+    canVoid: false,
+    canRefund: false,
+    canOpenDrawer: false,
+    canApplyDiscount: false,
+    maxDiscountPct: 0,
+  },
+};
+
+it.each([
+  { operatorTokenExpiresAt: '2020-01-01T00:00:00Z' },
+  { operatorTokenExpiresAt: null },
+  { operatorToken: '  ' },
+  { posUserId: '0' },
+  { locationId: 2 },
+])('requires an active PIN session before creating an order (%j)', async (details) => {
+  useEmployeeSessionStore.setState({ isActive: true, employee: { ...operator, ...details } });
+  await expect(processCheckout(checkout)).rejects.toThrow();
+  expect(createOrder).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('blocks gift payments during PIN authentication', async () => {
+  useEmployeeSessionStore.setState({ loading: true });
+  await expect(processCheckout(checkout)).rejects.toThrow();
+  expect(createOrder).not.toHaveBeenCalled();
+});
+
+it('requires a new confirmation on PIN renewal and permits exact recovery for the same employee', async () => {
+  useEmployeeSessionStore.setState({ isActive: true, employee: operator });
+  send.mockImplementationOnce(async () => {
+    useEmployeeSessionStore.setState({ employee: { ...operator, operatorToken: 'renewed' } });
+    return new Response('{"order_id":"88"}', { status: 200 });
+  });
+  const attempt = () => finalizeMultiPayment({ orderId: '88', payments, chargeOrder });
+  await expect(attempt()).rejects.toThrow();
+  expect(hasPendingGift(88)).toBe(true);
+  expect(localStorage.getItem('pos-gift-payment:41:88')).not.toContain(operator.operatorToken);
+  await attempt();
+  expect(key(0)).toBe(key(1));
 });

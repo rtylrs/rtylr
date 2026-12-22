@@ -16,6 +16,7 @@ import { posLocationStorage, setActiveLocationScope } from '../../shared/service
 import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const resolveOpenSessionId = vi.hoisted(() => vi.fn(async () => 5));
 const getGiftCardByCode = vi.hoisted(() => vi.fn());
 const settleGiftPayment = vi.hoisted(() => vi.fn());
 const combo = vi.hoisted(() => ({ enabled: false, create: vi.fn() }));
@@ -95,7 +96,7 @@ vi.mock('../loyalty/loyaltyWorkflow', () => ({
 }));
 
 vi.mock('../close-session/closeSessionWorkflow', () => ({
-  resolveOpenSessionId: vi.fn(() => Promise.resolve(5)),
+  resolveOpenSessionId,
 }));
 
 vi.mock('../orders/orderCompatWorkflow', () => ({
@@ -348,13 +349,14 @@ describe('a tip can never be charged as change', () => {
   });
 });
 
-async function confirmGift(balance = 50) {
+async function confirmGift(balance = 50, beforeCharge?: () => void) {
   getGiftCardByCode.mockResolvedValue({ giftCard: { code: 'GC-1', isActive: true, currentBalance: balance } });
   render(<Payment />);
   selectMethod('Gift Card');
   fireEvent.change(screen.getByLabelText('Gift card code'), { target: { value: 'GC-1' } });
   fireEvent.click(screen.getByText('Verify'));
   await waitFor(() => expect(chargeButton().disabled).toBe(false));
+  beforeCharge?.();
   fireEvent.click(chargeButton());
 }
 
@@ -405,6 +407,38 @@ it('stops before debit if the order id is missing from the saved cart', async ()
   setActiveLocationScope(1);
   await confirmGift();
   await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Go back and reopen it from the order list.'));
+  expect(settleGiftPayment).not.toHaveBeenCalled();
+  expect(addReceipt).not.toHaveBeenCalled();
+});
+
+it('discards verification when the account changes during gift lookup', async () => {
+  setTestBusinessToken(88);
+  getGiftCardByCode.mockImplementationOnce(async () => {
+    setTestBusinessToken(88, 2);
+    return { giftCard: { code: 'GC-1', isActive: true, currentBalance: 50 } };
+  });
+  render(<Payment />);
+  selectMethod('Gift Card');
+  fireEvent.change(screen.getByLabelText('Gift card code'), { target: { value: 'GC-1' } });
+  fireEvent.click(screen.getByText('Verify'));
+  await screen.findByText('Gift card not found or could not be verified.');
+  expect(chargeButton().disabled).toBe(true);
+  expect(createOrder).not.toHaveBeenCalled();
+});
+
+it.each([true, false])('stops after an account switch during session lookup (combo %s)', async (compat) => {
+  setTestBusinessToken(88);
+  combo.enabled = compat;
+  await confirmGift(50, () => {
+    resolveOpenSessionId.mockClear().mockImplementationOnce(async () => {
+      setTestBusinessToken(88, 2);
+      return 5;
+    });
+  });
+  await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
+  expect(resolveOpenSessionId).toHaveBeenCalledTimes(1);
+  expect(combo.create).not.toHaveBeenCalled();
+  expect(createOrder).not.toHaveBeenCalled();
   expect(settleGiftPayment).not.toHaveBeenCalled();
   expect(addReceipt).not.toHaveBeenCalled();
 });

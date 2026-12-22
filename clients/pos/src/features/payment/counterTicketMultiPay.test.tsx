@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const getOrderDetail = vi.hoisted(() => vi.fn());
 const processPayment = vi.hoisted(() => vi.fn());
 const navigate = vi.hoisted(() => vi.fn());
+const toastError = vi.hoisted(() => vi.fn());
 const addReceipt = vi.hoisted(() => vi.fn());
 const settings = vi.hoisted(() => ({ tables: true, tips: false }));
 const getGiftCardByCode = vi.hoisted(() => vi.fn());
@@ -25,7 +26,7 @@ vi.mock('react-router-dom', () => ({
   useParams: () => ({ orderId: '700' }),
   useLocation: () => locationState,
 }));
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: toastError } }));
 vi.mock('../../layouts/ScreenLayout', () => ({
   default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
@@ -193,4 +194,30 @@ it('replays a paid gift ticket after remount, even if the card is now empty', as
   expect(processPayment).not.toHaveBeenCalled();
   expect(addReceipt).toHaveBeenCalledTimes(1);
   expect(JSON.stringify(addReceipt.mock.calls[0])).not.toContain(code);
+});
+
+it.each(['load', 'verify', 'finalize'])('rejects a gift card after the account changes during %s', async (step) => {
+  getOrderDetail.mockImplementationOnce(async () => {
+    if (step === 'load') setTestBusinessToken(88, 2);
+    return { order: order() };
+  });
+  getGiftCardByCode.mockImplementation(async () => {
+    if (step === 'verify') setTestBusinessToken(88, 2);
+    return { giftCard: { code: 'GC-1', currentBalance: 5, isActive: true } };
+  });
+  render(<MultiPayment />);
+  fireEvent.click(await screen.findByText('Gift Card'));
+  fireEvent.change(screen.getByPlaceholderText(/Gift card code/), { target: { value: 'GC-1' } });
+  fireEvent.click(screen.getByText('Verify'));
+  if (step === 'finalize') {
+    await screen.findByText(/Available balance/);
+    fireEvent.click(screen.getByText('Add Payment'));
+    setTestBusinessToken(88, 2);
+    fireEvent.click(screen.getByText(/Finalize/));
+  }
+  await waitFor(() => expect(toastError).toHaveBeenCalled());
+  if (step === 'load') expect(getGiftCardByCode).not.toHaveBeenCalled();
+  expect(settleGiftPayment).not.toHaveBeenCalled();
+  expect(processPayment).not.toHaveBeenCalled();
+  expect(addReceipt).not.toHaveBeenCalled();
 });
