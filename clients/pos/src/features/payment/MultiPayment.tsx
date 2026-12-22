@@ -13,7 +13,8 @@ import type { PaymentEntry, PaymentMethod } from '../../shared/types/pos';
 import type { Order, OrderItem } from '@voxire/voxie/pos/orders/v1/types';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { OrderPaymentServiceClient } from '@voxire/voxie/pos/orders/payments/v1/client';
-import { type GiftScope, captureGiftScope, giftScope, GiftOrderUnconfirmed, hasPendingGift, verifyGift } from './giftSettlement';
+import { type GiftScope, captureGiftScope, giftScope, GiftOrderUnconfirmed, hasPendingGift } from './giftSettlement';
+import { useGiftVerification } from './useGiftVerification';
 import { finalizeMultiPayment } from './multiPaymentWorkflow';
 import { parseSplitTicketsRouteState } from './splitBillWorkflow';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
@@ -62,15 +63,9 @@ const MultiPaymentScreen: React.FC = () => {
   const [payments, setPayments] = useState<PaymentEntry[]>([]);
   const [method, setMethod] = useState<PaymentMethod>('cash');
   const [amount, setAmount] = useState('');
-  const [giftCardCode, setGiftCardCode] = useState('');
-  const [verifyingCard, setVerifyingCard] = useState(false);
+  const gift = useGiftVerification();
+  const { code: giftCardCode, checking: verifyingCard, card: verifiedCard } = gift;
   const loadedScope = useRef<GiftScope | null>(null);
-  const [verifiedCard, setVerifiedCard] = useState<{
-    scope: GiftScope;
-    code: string;
-    balance: number;
-    active: boolean;
-  } | null>(null);
   const [busy, setBusy] = useState(false);
   // Same reason as the checkout screen: `busy` disables the button on the next
   // render only, so a second tap in the same tick would charge twice.
@@ -134,24 +129,14 @@ const MultiPaymentScreen: React.FC = () => {
   const remaining = useMemo(() => Math.max(0, total - paid), [total, paid]);
 
   const verifyGiftCard = async () => {
-    const code = giftCardCode.trim();
-    if (!code) return;
-    setVerifyingCard(true);
     try {
       if (!loadedScope.current) throw new GiftOrderUnconfirmed();
-      const { card, scope } = await verifyGift(code, loadedScope.current);
-      if (!card) {
-        setVerifiedCard(null);
+      const next = await gift.verify(loadedScope.current);
+      if (next === undefined) return;
+      if (!next) {
         toast.error(t('payment.giftCard.notFound'));
         return;
       }
-      const next = {
-        scope,
-        code: card.code ?? code,
-        balance: card.currentBalance ?? 0,
-        active: Boolean(card.isActive),
-      };
-      setVerifiedCard(next);
       if (recoveringGift) return;
       if (!next.active) {
         toast.error(t('payment.giftCard.inactive'));
@@ -159,10 +144,7 @@ const MultiPaymentScreen: React.FC = () => {
         toast.error(t('payment.giftCard.zeroBalance'));
       }
     } catch (error) {
-      setVerifiedCard(null);
       toast.error(t(error instanceof GiftOrderUnconfirmed ? 'payment.giftCard.verifyFailed' : 'payment.giftCard.notFound'));
-    } finally {
-      setVerifyingCard(false);
     }
   };
 
@@ -170,14 +152,14 @@ const MultiPaymentScreen: React.FC = () => {
     const value = Number(amount || remaining);
     if (value <= 0) return;
     if (method === 'gift_card') {
-      if (appliedTip > 0 || !verifiedCard || (!recoveringGift && !verifiedCard.active)) {
+      if (appliedTip > 0 || !verifiedCard || !gift.isCurrent() || (!recoveringGift && !verifiedCard.active)) {
         toast.error(t('payment.giftCard.verifyFirst'));
         return;
       }
       try {
         giftScope(verifiedCard.scope);
       } catch {
-        setVerifiedCard(null);
+        gift.edit(giftCardCode);
         toast.error(t('payment.giftCard.verifyFailed'));
         return;
       }
@@ -263,8 +245,7 @@ const MultiPaymentScreen: React.FC = () => {
         setPayments([]);
         setAmount('');
         setTip(0);
-        setVerifiedCard(null);
-        setGiftCardCode('');
+        gift.edit('');
         toast.success(
           t('payment.multi.ticketPaidNext', {
             paid: splitQueue.splitIndex + 1,
@@ -393,6 +374,7 @@ const MultiPaymentScreen: React.FC = () => {
                   type="button"
                   onClick={() => {
                     if (idx === splitQueue.splitIndex) return;
+                    gift.edit('');
                     setPayments([]);
                     setAmount('');
                     setTip(0);
@@ -520,17 +502,15 @@ const MultiPaymentScreen: React.FC = () => {
               <div className="flex gap-2">
                 <input
                   value={giftCardCode}
-                  onChange={(e) => {
-                    setGiftCardCode(e.target.value);
-                    setVerifiedCard(null);
-                  }}
+                  disabled={busy}
+                  onChange={(e) => gift.edit(e.target.value)}
                   placeholder={t('payment.giftCard.codePlaceholder')}
                   className="flex-1 h-11 px-3.5 rounded-lg bg-white/8 border border-pos-border text-sm font-mono text-pos-text outline-none focus:border-white/25"
                 />
                 <button
                   type="button"
                   onClick={() => void verifyGiftCard()}
-                  disabled={verifyingCard || !giftCardCode.trim()}
+                  disabled={busy || verifyingCard || !giftCardCode.trim()}
                   className="h-11 px-4 rounded-lg bg-white/10 hover:bg-white/20 text-pos-text text-xs font-semibold disabled:opacity-50"
                 >
                   {verifyingCard ? t('payment.giftCard.checking') : t('payment.giftCard.verify')}

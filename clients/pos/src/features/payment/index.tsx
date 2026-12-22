@@ -22,7 +22,8 @@ import {
   processCheckout,
   type CheckoutPaymentMethod,
 } from "./checkoutWorkflow";
-import { type GiftScope, giftScope, GiftOrderUnconfirmed, hasPendingGift, verifyGift } from "./giftSettlement";
+import { giftScope, GiftOrderUnconfirmed, hasPendingGift } from "./giftSettlement";
+import { useGiftVerification } from "./useGiftVerification";
 import { posLocationStorage } from "../../shared/services/storage/posTenantStorage";
 import { buildReceiptFromOrder, printedPaymentMethod } from "./receiptArtifact";
 import { useReceiptsStore } from "../../shared/stores/receiptsStore";
@@ -125,14 +126,8 @@ const Payment: React.FC = () => {
   const [cashAmount, setCashAmount] = useState("");
   const [cardAttested, setCardAttested] = useState(false);
   const [qrAttested, setQrAttested] = useState(false);
-  const [giftCardCode, setGiftCardCode] = useState("");
-  const [verifyingGiftCard, setVerifyingGiftCard] = useState(false);
-  const [verifiedGiftCard, setVerifiedGiftCard] = useState<{
-    scope: GiftScope;
-    code: string;
-    balance: number;
-    active: boolean;
-  } | null>(null);
+  const gift = useGiftVerification();
+  const { code: giftCardCode, checking: verifyingGiftCard, card: verifiedGiftCard } = gift;
   const [giftCardError, setGiftCardError] = useState<string | null>(null);
   const [unresolvedPriceIds, setUnresolvedPriceIds] =
     useState<UnresolvedPricedItemIds | null>(null);
@@ -245,20 +240,15 @@ const Payment: React.FC = () => {
           : attested;
 
   const handleVerifyGiftCard = async (): Promise<void> => {
-    const code = giftCardCode.trim();
-    if (!code) return;
-    setVerifyingGiftCard(true);
     setGiftCardError(null);
     try {
-      const { card, scope } = await verifyGift(code);
-      if (!card) {
-        setVerifiedGiftCard(null);
+      const verified = await gift.verify();
+      if (verified === undefined) return;
+      if (!verified) {
         setGiftCardError(t("payment.giftCard.notFoundSentence"));
         return;
       }
-      const balance = card.currentBalance ?? 0;
-      const active = Boolean(card.isActive);
-      setVerifiedGiftCard({ code: card.code ?? code, balance, active, scope });
+      const { active, balance } = verified;
       if (recoveringGift) return;
       if (!active) {
         setGiftCardError(t("payment.giftCard.inactiveSentence"));
@@ -271,10 +261,7 @@ const Payment: React.FC = () => {
         );
       }
     } catch {
-      setVerifiedGiftCard(null);
       setGiftCardError(t("payment.giftCard.verifyFailed"));
-    } finally {
-      setVerifyingGiftCard(false);
     }
   };
 
@@ -282,7 +269,7 @@ const Payment: React.FC = () => {
     // The disabled button is only one way in; never let an unattested card/QR
     // tender reach the API, which would mark the order paid with no evidence
     // that money moved.
-    if (!tenderSatisfied) {
+    if (!tenderSatisfied || (method === "gift_card" && !gift.isCurrent())) {
       toast.error(
         method === "cash"
           ? t("payment.checkout.cashRequired")
@@ -803,9 +790,9 @@ const Payment: React.FC = () => {
                 <input
                   id="checkout-gift-card-code"
                   value={giftCardCode}
+                  disabled={processing}
                   onChange={(e) => {
-                    setGiftCardCode(e.target.value);
-                    setVerifiedGiftCard(null);
+                    gift.edit(e.target.value);
                     setGiftCardError(null);
                   }}
                   placeholder="GC-XXXX-XXXX"
@@ -814,7 +801,7 @@ const Payment: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void handleVerifyGiftCard()}
-                  disabled={verifyingGiftCard || !giftCardCode.trim()}
+                  disabled={processing || verifyingGiftCard || !giftCardCode.trim()}
                   className="px-4 rounded-xl bg-white/10 hover:bg-white/20 text-pos-text text-xs font-semibold disabled:opacity-50"
                 >
                   {verifyingGiftCard
