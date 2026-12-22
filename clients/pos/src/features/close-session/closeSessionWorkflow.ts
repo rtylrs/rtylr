@@ -6,7 +6,7 @@ import { typedDecimals } from "../../shared/utils/decimals";
 import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
 import { useRegisterSessionStore } from "../../shared/stores/registerSessionStore";
 import { useUserStore } from "../../shared/stores/userStore";
-import { activeCloseScope, canCloseWithoutOperator, canRetryClose, closeIdentity, subscribeCloseIdentity } from "./closeIdentity";
+import { hasCloseAccount, activeCloseScope, canCloseWithoutOperator, canRetryClose, closeIdentity, subscribeCloseIdentity } from "./closeIdentity";
 import { receiptKind } from "./closeCounts";
 import { sameQueuedClose, useSessionCloseQueueStore } from "../../shared/stores/sessionCloseQueueStore";
 import { pendingMoneyAtClose, submitInCloseTurn } from "../offline-queue/sendQueues";
@@ -228,6 +228,22 @@ export function closeSessionRequest(sessionId: number, payload: SessionClosePayl
   return request;
 }
 
+/** Before discovery only a scoped close identifies the device that submitted it. */
+export function hasUnresolvedClose(sessionId: number | null): boolean {
+  const business = resolveTenantBusinessId();
+  const account = useUserStore.getState().userId;
+  if (!business || !account || !hasCloseAccount()) return false;
+  return useSessionCloseQueueStore.getState().latest().some((entry) => {
+    if (entry.businessId && entry.businessId !== business) return false;
+    if (sessionId === null) {
+      return entry.scope?.businessId === business && entry.scope.accountId === account;
+    }
+    return [entry.sessionId, entry.payload.sessionId, entry.scope?.sessionId].some(
+      (id) => id != null && String(id) === String(sessionId)
+    );
+  });
+}
+
 export async function closeSessionWithFallback({
   payload,
   closeSession,
@@ -242,7 +258,7 @@ export async function closeSessionWithFallback({
     throw new CloseIdentityError();
   }
   const store = useSessionCloseQueueStore.getState();
-  if (store.latest().some((item) => (item.sessionId ?? item.payload.sessionId) === sessionId)) {
+  if (hasUnresolvedClose(sessionId)) {
     throw new TranslatableError('A close is already outstanding', 'closeSession.closeError');
   }
   const origin = closeIdentity();
@@ -267,6 +283,9 @@ export async function closeSessionWithFallback({
       if (verified !== sessionId) throw new CloseIdentityError();
       if (!hasTurn() || pendingMoneyAtClose(sessionId) !== money) {
         throw new TranslatableError('Pending entries changed', 'closeSession.figuresChanged');
+      }
+      if (hasUnresolvedClose(sessionId)) {
+        throw new TranslatableError('A close is already outstanding', 'closeSession.closeError');
       }
       const entry = store.reserve(payload, scope);
       if (!entry) throw new TranslatableError('Could not reserve the close', 'closeSession.closeError');
