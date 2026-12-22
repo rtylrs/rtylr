@@ -1,5 +1,5 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -220,4 +220,37 @@ it.each(['load', 'verify', 'finalize'])('rejects a gift card after the account c
   expect(settleGiftPayment).not.toHaveBeenCalled();
   expect(processPayment).not.toHaveBeenCalled();
   expect(addReceipt).not.toHaveBeenCalled();
+});
+
+it('discards a delayed gift lookup after editing the code and uses only the newly verified card', async () => {
+  let finish: (() => void) | undefined;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const active = (code: string) => ({ giftCard: { code, isActive: true, currentBalance: 50 } });
+  getGiftCardByCode.mockImplementationOnce(async () => {
+    await pending;
+    return active('GC-A');
+  }).mockResolvedValueOnce(active('GC-B'));
+
+  getOrderDetail.mockResolvedValue({ order: order() });
+  render(<MultiPayment />);
+  fireEvent.click(await screen.findByText('Gift Card'));
+  const input = screen.getByPlaceholderText(/Gift card code/);
+
+  fireEvent.change(input, { target: { value: 'gc-a' } });
+  fireEvent.click(screen.getByText('Verify'));
+  fireEvent.change(input, { target: { value: ' gc-b ' } });
+  await act(async () => {
+    finish?.();
+    await pending;
+  });
+
+  fireEvent.click(screen.getByText('Add Payment'));
+  expect(screen.queryByText(/GC-A/)).toBeNull();
+  expect(settleGiftPayment).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Verify'));
+  await screen.findByText(/Available balance/);
+  fireEvent.click(screen.getByText('Add Payment'));
+  expect(screen.getByText(/Gift Card \(GC-B\)/)).toBeTruthy();
 });

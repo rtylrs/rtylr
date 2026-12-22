@@ -11,7 +11,7 @@
  *    the tip-free order total the server will compute, never more.
  */
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { posLocationStorage, setActiveLocationScope } from '../../shared/services/storage/posTenantStorage';
 import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -441,4 +441,37 @@ it.each([true, false])('stops after an account switch during session lookup (com
   expect(createOrder).not.toHaveBeenCalled();
   expect(settleGiftPayment).not.toHaveBeenCalled();
   expect(addReceipt).not.toHaveBeenCalled();
+});
+
+it('discards a delayed gift lookup after editing the code and uses only the newly verified card', async () => {
+  let finish: (() => void) | undefined;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const active = (code: string) => ({ giftCard: { code, isActive: true, currentBalance: 50 } });
+  getGiftCardByCode.mockImplementationOnce(async () => {
+    await pending;
+    return active('GC-A');
+  }).mockResolvedValueOnce(active('GC-B'));
+
+  setTestBusinessToken(88);
+  render(<Payment />);
+  selectMethod('Gift Card');
+  const input = screen.getByLabelText('Gift card code');
+
+  fireEvent.change(input, { target: { value: 'gc-a' } });
+  fireEvent.click(screen.getByText('Verify'));
+  fireEvent.change(input, { target: { value: ' gc-b ' } });
+  await act(async () => {
+    finish?.();
+    await pending;
+  });
+
+  expect(chargeButton().disabled).toBe(true);
+  fireEvent.click(chargeButton());
+  expect(createOrder).not.toHaveBeenCalled();
+  expect(settleGiftPayment).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Verify'));
+  await screen.findByText(/Verified GC-B/);
+  expect(chargeButton().disabled).toBe(false);
 });
