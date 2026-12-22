@@ -2459,3 +2459,5 @@ async fn keyed_close_rechecks_access_before_replaying_the_recorded_counts() -> s
     assert_eq!(events, 2);
     Ok(())
 }
+
+mod close_bounds;
