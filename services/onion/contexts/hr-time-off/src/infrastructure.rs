@@ -199,7 +199,13 @@ impl SqlxTimeOffRepository {
         business_id: i64,
         only_user_id: Option<i64>,
     ) -> Result<Vec<TimeOffRequest>, TimeOffError> {
-        let rows = sqlx::query(
+        // Joining from the user's own staff rows keeps their list off the whole business's.
+        let (join, filter) = if only_user_id.is_some() {
+            ("JOIN", "AND s.user_id = ?")
+        } else {
+            ("LEFT JOIN", "")
+        };
+        let query = format!(
             "SELECT CAST(t.id AS SIGNED), CAST(t.owner_id AS SIGNED), CAST(t.business_id AS SIGNED), \
                     CAST(t.staff_id AS SIGNED), \
                     CAST(COALESCE(TRIM(CONCAT(s.first_name, ' ', s.last_name)), '') AS CHAR), \
@@ -207,16 +213,15 @@ impl SqlxTimeOffRepository {
                     CAST(t.days_count AS DOUBLE), CAST(t.status AS CHAR), t.reason, \
                     CAST(t.approved_by AS SIGNED), CAST(t.approved_at AS DATETIME) AS approved_at, t.notes, CAST(t.created_at AS DATETIME) AS created_at, CAST(t.updated_at AS DATETIME) AS updated_at \
              FROM hr_time_off_requests t \
-             LEFT JOIN hr_staff s ON s.id = t.staff_id AND s.business_id = t.business_id \
-             WHERE t.business_id = ? AND (? IS NULL OR s.user_id = ?) \
-             ORDER BY t.created_at DESC, t.id DESC LIMIT 500",
-        )
-        .bind(business_id)
-        .bind(only_user_id)
-        .bind(only_user_id)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(other)?;
+             {join} hr_staff s ON s.id = t.staff_id AND s.business_id = t.business_id \
+             WHERE t.business_id = ? {filter} \
+             ORDER BY t.created_at DESC, t.id DESC LIMIT 500"
+        );
+        let mut query = sqlx::query(&query).bind(business_id);
+        if let Some(user_id) = only_user_id {
+            query = query.bind(user_id);
+        }
+        let rows = query.fetch_all(&self.pool).await.map_err(other)?;
         let mut requests = Vec::with_capacity(rows.len());
         for row in rows {
             requests.push(TimeOffRequest {
@@ -274,3 +279,6 @@ impl SqlxTimeOffRepository {
         Ok(requests)
     }
 }
+
+#[cfg(test)]
+mod list_tests;

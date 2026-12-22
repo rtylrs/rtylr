@@ -204,6 +204,16 @@ impl Service {
             .await
     }
 
+    pub async fn list_submissions_for_export(
+        &self,
+        business_id: i64,
+        status: &str,
+    ) -> AppResult<Vec<Submission>> {
+        self.repo
+            .list_submissions_for_export(business_id, status)
+            .await
+    }
+
     pub async fn list_submissions_paginated(
         &self,
         business_id: i64,

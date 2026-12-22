@@ -701,3 +701,62 @@ async fn cash_settlement_blocks_legacy_predebit_but_allows_paid_orders() -> sqlx
     assert_eq!(paid.unwrap().current_balance, 6.5);
     Ok(())
 }
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn stored_cards_can_be_listed_found_and_redeemed() -> sqlx::Result<()> {
+    let pool = sqlx::mysql::MySqlPoolOptions::new()
+        .max_connections(1)
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await?;
+    for table in ["pos_gift_cards", "pos_gift_card_transactions", "pos_orders"] {
+        sqlx::raw_sql(&format!(
+            "CREATE TEMPORARY TABLE test_{table} SELECT * FROM {table} LIMIT 0; \
+             ALTER TABLE test_{table} RENAME TO {table};"
+        ))
+        .execute(&pool)
+        .await?;
+    }
+    sqlx::raw_sql(
+        "INSERT INTO pos_gift_cards(id,owner_id,business_id,code,initial_amount,current_balance,is_active,expires_at,created_at) VALUES
+         (1,71,71,'OLD',10,10,TRUE,'2020-01-01','2026-01-01'),(2,71,71,'NEW',20,20,TRUE,NULL,'2026-01-02'),
+         (3,72,72,'FOREIGN',30,30,TRUE,NULL,'2026-01-03');
+         INSERT INTO pos_orders(id,owner_id,business_id,order_number,status,total) VALUES(5,71,71,'A','pending',50);",
+    )
+    .execute(&pool)
+    .await?;
+    let repository = SqlxGiftCardRepository::new(pool);
+    let cards = repository.list(71).await.unwrap();
+    assert_eq!(cards.iter().map(|c| c.id).collect::<Vec<_>>(), [2, 1]);
+    assert!(cards[0].created_at.is_some() && cards[1].expires_at.is_some());
+    assert!(matches!(
+        repository.get_by_code(71, "FOREIGN").await,
+        Err(GiftCardError::NotFound)
+    ));
+    let redeem = |code: &str, amount| RedeemInput {
+        order_id: 5,
+        code: code.into(),
+        amount,
+    };
+    let card = repository
+        .redeem_for_order(71, 9, &redeem("NEW", 7.5))
+        .await
+        .unwrap();
+    assert_eq!(card.current_balance, 12.5);
+    let stored = repository.get_by_code(71, "NEW").await.unwrap();
+    assert_eq!(stored.current_balance, 12.5);
+    assert!(matches!(
+        repository
+            .redeem_for_order(71, 9, &redeem("NEW", 12.51))
+            .await,
+        Err(GiftCardError::InsufficientBalance)
+    ));
+    assert!(matches!(
+        repository
+            .redeem_for_order(71, 9, &redeem("OLD", 1.0))
+            .await,
+        Err(GiftCardError::Expired)
+    ));
+    Ok(())
+}

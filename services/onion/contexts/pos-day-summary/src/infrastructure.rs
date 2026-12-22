@@ -38,7 +38,7 @@ impl DaySummaryRepository for SqlxDaySummaryRepository {
             .and_hms_opt(0, 0, 0)
             .ok_or_else(|| "invalid date".to_string())?;
         let end = start + chrono::Duration::days(1);
-        let row = sqlx::query(
+        let totals = sqlx::query(
             "SELECT CAST(COALESCE(SUM(total), 0) AS CHAR), \
                     CAST(COALESCE(SUM(tax_amount), 0) AS CHAR), \
                     CAST(COALESCE(SUM(tip_amount), 0) AS CHAR), \
@@ -50,9 +50,30 @@ impl DaySummaryRepository for SqlxDaySummaryRepository {
         .bind(business_id)
         .bind(start)
         .bind(end)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(|error| error.to_string())?;
+        .fetch_one(&self.pool);
+        let refunds = sqlx::query(
+            "SELECT CAST(COALESCE(SUM(r.amount), 0) AS CHAR) FROM pos_refunds r \
+             JOIN pos_orders o ON o.id = r.order_id AND o.business_id = r.business_id \
+             WHERE r.business_id = ? \
+               AND r.refunded_at >= ? AND r.refunded_at < ?",
+        )
+        .bind(business_id)
+        .bind(start)
+        .bind(end)
+        .fetch_one(&self.pool);
+        let breakdown = sqlx::query(
+            "SELECT payment_method, CAST(COALESCE(SUM(total), 0) AS CHAR) \
+             FROM pos_orders \
+             WHERE business_id = ? AND payment_status = 'paid' \
+               AND paid_at >= ? AND paid_at < ? \
+             GROUP BY payment_method LIMIT 200",
+        )
+        .bind(business_id)
+        .bind(start)
+        .bind(end)
+        .fetch_all(&self.pool);
+        let (row, refund_row, breakdown_rows) =
+            tokio::try_join!(totals, refunds, breakdown).map_err(|error| error.to_string())?;
         let mut summary = DaySummary {
             total_sales: parse_float(
                 row.try_get::<Option<String>, _>(0)
@@ -70,36 +91,11 @@ impl DaySummaryRepository for SqlxDaySummaryRepository {
             total_refunds: 0.0,
             payment_breakdown: HashMap::new(),
         };
-        let refund_row = sqlx::query(
-            "SELECT CAST(COALESCE(SUM(r.amount), 0) AS CHAR) FROM pos_refunds r \
-             JOIN pos_orders o ON o.id = r.order_id AND o.business_id = r.business_id \
-             WHERE r.business_id = ? \
-               AND r.refunded_at >= ? AND r.refunded_at < ?",
-        )
-        .bind(business_id)
-        .bind(start)
-        .bind(end)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(|error| error.to_string())?;
         summary.total_refunds = parse_float(
             refund_row
                 .try_get::<Option<String>, _>(0)
                 .map_err(|e| e.to_string())?,
         );
-        let breakdown_rows = sqlx::query(
-            "SELECT payment_method, CAST(COALESCE(SUM(total), 0) AS CHAR) \
-             FROM pos_orders \
-             WHERE business_id = ? AND payment_status = 'paid' \
-               AND paid_at >= ? AND paid_at < ? \
-             GROUP BY payment_method LIMIT 200",
-        )
-        .bind(business_id)
-        .bind(start)
-        .bind(end)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|error| error.to_string())?;
         let mut breakdown = HashMap::with_capacity(breakdown_rows.len());
         for row in breakdown_rows {
             let method = row

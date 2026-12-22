@@ -275,13 +275,102 @@ pub(super) async fn settle(
     Ok(Settlement::Recorded(session.filter(|n| *n > 0)))
 }
 
+/// Recomputes a register session's sales totals from its paid orders.
+///
+/// Only the session row is locked, so refreshes take turns and the last one counts every order
+/// committed before it. Summing inside the `UPDATE` would lock all the session's orders too, and
+/// deadlock with a refund of one of them.
 pub(super) async fn refresh(pool: &MySqlPool, business: i64, session: i64) -> Result<(), Failure> {
-    sqlx::query("UPDATE pos_sessions s JOIN (
-        SELECT COALESCE(SUM(total),0) sales,COALESCE(SUM(COALESCE(cash_amount,IF(payment_method='cash',total,0))),0) cash,
-        COALESCE(SUM(IF(payment_method='card',total,0)),0) card,COALESCE(SUM(IF(payment_method='online',total,0)),0) online_sales,COUNT(*) orders_count
-        FROM pos_orders WHERE business_id=? AND session_id=? AND payment_status='paid') t ON TRUE
-        SET s.total_sales=t.sales,s.total_cash_sales=t.cash,s.total_card_sales=t.card,s.total_online_sales=t.online_sales,s.total_orders=t.orders_count
-        WHERE s.business_id=? AND s.id=?").bind(business).bind(session).bind(business).bind(session).execute(pool).await?;
+    let mut tx = pool.begin().await?;
+    let locked = sqlx::query("SELECT id FROM pos_sessions WHERE business_id=? AND id=? FOR UPDATE")
+        .bind(business)
+        .bind(session)
+        .fetch_optional(&mut *tx)
+        .await?;
+    if locked.is_none() {
+        return Ok(());
+    }
+    let (sales, cash, card, online, orders): (String, String, String, String, i64) =
+        sqlx::query_as(
+            "SELECT CAST(COALESCE(SUM(total),0) AS CHAR),
+            CAST(COALESCE(SUM(COALESCE(cash_amount,IF(payment_method='cash',total,0))),0) AS CHAR),
+            CAST(COALESCE(SUM(IF(payment_method='card',total,0)),0) AS CHAR),
+            CAST(COALESCE(SUM(IF(payment_method='online',total,0)),0) AS CHAR),COUNT(*)
+         FROM pos_orders WHERE business_id=? AND session_id=? AND payment_status='paid'",
+        )
+        .bind(business)
+        .bind(session)
+        .fetch_one(&mut *tx)
+        .await?;
+    sqlx::query("UPDATE pos_sessions SET total_sales=?,total_cash_sales=?,total_card_sales=?,total_online_sales=?,total_orders=? WHERE business_id=? AND id=?")
+        .bind(sales).bind(cash).bind(card).bind(online).bind(orders)
+        .bind(business).bind(session).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn register_totals_do_not_wait_for_a_refund_in_progress() -> sqlx::Result<()> {
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let clean = "DELETE FROM pos_orders WHERE business_id=8103; DELETE FROM pos_sessions WHERE business_id=8103;";
+    sqlx::raw_sql(clean).execute(&pool).await?;
+    sqlx::raw_sql(
+        "INSERT INTO pos_sessions(id,owner_id,business_id,staff_id,status) VALUES (810301,8103,8103,1,'open');
+         INSERT INTO pos_orders(id,owner_id,business_id,session_id,order_number,status,payment_status,payment_method,total,cash_amount) VALUES
+            (810301,8103,8103,810301,'A','paid','paid','cash',10,NULL),(810302,8103,8103,810301,'B','paid','paid','card',7.5,NULL),
+            (810303,8103,8103,810301,'C','paid','paid','split',9,4),(810304,8103,8103,810301,'D','paid','paid','online',3.25,NULL),
+            (810305,8103,8103,810301,'E','pending','unpaid',NULL,50,NULL);",
+    )
+    .execute(&pool)
+    .await?;
+    let totals = || async {
+        sqlx::query_as::<_, (String, String, String, String, i64)>(
+            "SELECT CAST(total_sales AS CHAR),CAST(total_cash_sales AS CHAR),CAST(total_card_sales AS CHAR),
+                CAST(total_online_sales AS CHAR),CAST(total_orders AS SIGNED) FROM pos_sessions WHERE id=810301",
+        )
+        .fetch_one(&pool)
+        .await
+    };
+    let text = |s: &str| s.to_owned();
+
+    let mut refund = pool.begin().await?;
+    sqlx::query("SELECT id FROM pos_orders WHERE business_id=8103 AND id=810301 FOR UPDATE")
+        .fetch_one(&mut *refund)
+        .await?;
+    let first = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        refresh(&pool, 8103, 810301),
+    )
+    .await;
+    assert!(
+        matches!(first, Ok(Ok(()))),
+        "the refresh waited for the refund"
+    );
+    let (sales, cash, card, online, orders) = totals().await?;
+    assert_eq!(
+        [sales, cash, card, online].map(|v| v.trim_end_matches('0').to_owned()),
+        ["29.75", "14.", "7.5", "3.25"].map(text)
+    );
+    assert_eq!(orders, 4);
+
+    sqlx::query("UPDATE pos_orders SET status='refunded',payment_status='refunded' WHERE business_id=8103 AND id=810301")
+        .execute(&mut *refund)
+        .await?;
+    refund.commit().await?;
+    assert!(refresh(&pool, 8103, 810301).await.is_ok());
+    let (sales, cash, _, _, orders) = totals().await?;
+    assert_eq!(
+        [sales, cash].map(|v| v.trim_end_matches('0').to_owned()),
+        ["19.75", "4."].map(text)
+    );
+    assert_eq!(orders, 3);
+    assert!(
+        refresh(&pool, 8103, 1).await.is_ok(),
+        "a missing session is ignored"
+    );
+    sqlx::raw_sql(clean).execute(&pool).await?;
     Ok(())
 }
 

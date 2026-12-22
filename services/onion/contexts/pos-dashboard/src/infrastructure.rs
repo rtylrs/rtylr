@@ -32,9 +32,16 @@ impl DashboardRepository for SqlxDashboardRepository {
                AND paid_at < DATE_ADD(CURDATE(), INTERVAL 1 DAY)",
         )
         .bind(business_id)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(|error| error.to_string())?;
+        .fetch_one(&self.pool);
+        let tables = sqlx::query(
+            "SELECT COUNT(*), \
+                    CAST(COALESCE(SUM(CASE WHEN status != 'available' THEN 1 ELSE 0 END), 0) AS CHAR) \
+             FROM pos_tables WHERE business_id = ?",
+        )
+        .bind(business_id)
+        .fetch_one(&self.pool);
+        let (sales, turnover) =
+            tokio::try_join!(sales, tables).map_err(|error| error.to_string())?;
         let mut stats = DashboardStats {
             total_sales: parse_float(
                 sales
@@ -49,15 +56,6 @@ impl DashboardRepository for SqlxDashboardRepository {
             ),
             table_turnover: 0.0,
         };
-        let turnover = sqlx::query(
-            "SELECT COUNT(*), \
-                    CAST(COALESCE(SUM(CASE WHEN status != 'available' THEN 1 ELSE 0 END), 0) AS CHAR) \
-             FROM pos_tables WHERE business_id = ?",
-        )
-        .bind(business_id)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(|error| error.to_string())?;
         let table_count: i64 = turnover.try_get(0).map_err(|e| e.to_string())?;
         if table_count > 0 {
             stats.table_turnover = parse_float(

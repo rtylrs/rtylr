@@ -95,7 +95,7 @@ impl Store {
         })
     }
     pub async fn tax_report(&self, b: i64, r: Range) -> sqlx::Result<GetTaxReportResponse> {
-        let (tax_collected,tax_owed)=sqlx::query_as::<_,(f64,f64)>("SELECT CAST((SELECT COALESCE(SUM(tax_amount),0) FROM finance_invoices WHERE business_id=? AND status='paid' AND paid_date BETWEEN ? AND ?) AS DOUBLE),CAST((SELECT COALESCE(SUM(tax_amount),0) FROM finance_expenses WHERE business_id=? AND status='approved' AND is_tax_deductible AND expense_date BETWEEN ? AND ?) AS DOUBLE)").bind(b).bind(r.start).bind(r.end).bind(b).bind(r.start).bind(r.end).fetch_one(&self.0).await?;
+        let (tax_collected,tax_owed)=sqlx::query_as::<_,(f64,f64)>("SELECT CAST((SELECT COALESCE(SUM(tax_amount),0) FROM finance_invoices WHERE business_id=? AND status='paid' AND paid_date IS NOT NULL AND reporting_date BETWEEN ? AND ?) AS DOUBLE),CAST((SELECT COALESCE(SUM(tax_amount),0) FROM finance_expenses WHERE business_id=? AND status='approved' AND is_tax_deductible AND expense_date BETWEEN ? AND ?) AS DOUBLE)").bind(b).bind(r.start).bind(r.end).bind(b).bind(r.start).bind(r.end).fetch_one(&self.0).await?;
         Ok(GetTaxReportResponse {
             period: r.period,
             tax_collected,
@@ -103,9 +103,27 @@ impl Store {
         })
     }
     pub async fn pl(&self, b: i64, r: Range) -> sqlx::Result<GetPLReportResponse> {
-        let revenue=sqlx::query_scalar::<_,f64>("SELECT CAST(COALESCE(SUM(total),0) AS DOUBLE) FROM finance_invoices WHERE business_id=? AND status='paid' AND paid_date BETWEEN ? AND ?").bind(b).bind(r.start).bind(r.end).fetch_one(&self.0).await?;
-        let (operating_expenses,pending_expenses,pending_expense_count)=sqlx::query_as::<_,(f64,f64,i64)>("SELECT CAST(COALESCE(SUM(IF(status='approved',amount,0)),0) AS DOUBLE),CAST(COALESCE(SUM(CASE WHEN status='pending' THEN CASE WHEN source_type IS NOT NULL AND currency=original_currency THEN 0 ELSE amount END ELSE 0 END),0) AS DOUBLE),COUNT(IF(status='pending',1,NULL)) FROM finance_expenses WHERE business_id=? AND expense_date BETWEEN ? AND ?").bind(b).bind(r.start).bind(r.end).fetch_one(&self.0).await?;
-        let expenses_by_category=sqlx::query_as::<_,(Option<i64>,String,String,f64)>("SELECT e.category_id,COALESCE(c.name,''),COALESCE(c.color,''),CAST(SUM(e.amount) AS DOUBLE) total FROM finance_expenses e LEFT JOIN finance_expense_categories c ON c.id=e.category_id AND c.business_id=e.business_id WHERE e.business_id=? AND e.status='approved' AND e.expense_date BETWEEN ? AND ? GROUP BY e.category_id,c.name,c.color ORDER BY total DESC").bind(b).bind(r.start).bind(r.end).fetch_all(&self.0).await?.into_iter().map(|(category_id,name,color,amount)|PLCategoryTotal{category_id,name,color,amount}).collect();
+        // reporting_date equals paid_date whenever it is set, and is the indexed one.
+        let revenue = async {
+            sqlx::query_scalar::<_,f64>("SELECT CAST(COALESCE(SUM(total),0) AS DOUBLE) FROM finance_invoices WHERE business_id=? AND status='paid' AND paid_date IS NOT NULL AND reporting_date BETWEEN ? AND ?").bind(b).bind(r.start).bind(r.end).fetch_one(&self.0).await
+        };
+        let expenses = async {
+            sqlx::query_as::<_,(f64,f64,i64)>("SELECT CAST(COALESCE(SUM(IF(status='approved',amount,0)),0) AS DOUBLE),CAST(COALESCE(SUM(CASE WHEN status='pending' THEN CASE WHEN source_type IS NOT NULL AND currency=original_currency THEN 0 ELSE amount END ELSE 0 END),0) AS DOUBLE),COUNT(IF(status='pending',1,NULL)) FROM finance_expenses WHERE business_id=? AND expense_date BETWEEN ? AND ?").bind(b).bind(r.start).bind(r.end).fetch_one(&self.0).await
+        };
+        let categories = async {
+            sqlx::query_as::<_,(Option<i64>,String,String,f64)>("SELECT e.category_id,COALESCE(c.name,''),COALESCE(c.color,''),CAST(SUM(e.amount) AS DOUBLE) total FROM finance_expenses e LEFT JOIN finance_expense_categories c ON c.id=e.category_id AND c.business_id=e.business_id WHERE e.business_id=? AND e.status='approved' AND e.expense_date BETWEEN ? AND ? GROUP BY e.category_id,c.name,c.color ORDER BY total DESC").bind(b).bind(r.start).bind(r.end).fetch_all(&self.0).await
+        };
+        let (revenue, (operating_expenses, pending_expenses, pending_expense_count), categories) =
+            tokio::try_join!(revenue, expenses, categories)?;
+        let expenses_by_category = categories
+            .into_iter()
+            .map(|(category_id, name, color, amount)| PLCategoryTotal {
+                category_id,
+                name,
+                color,
+                amount,
+            })
+            .collect();
         let net_profit = revenue - operating_expenses;
         Ok(GetPLReportResponse {
             period: r.period,

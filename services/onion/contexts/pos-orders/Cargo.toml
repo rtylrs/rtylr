@@ -24,7 +24,7 @@ subtle.workspace = true
 uuid = { version = "1", features = ["v4"] }
 serde.workspace = true
 serde_json.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
-tokio.workspace = true
 tower = { version = "0.5", features = ["util"] }
