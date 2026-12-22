@@ -1,4 +1,4 @@
-import { getTenantKey, readTenantItem, removeTenantItem, writeTenantItem } from '@voxire/api';
+import { getTenantKey, readTenantItem, removeTenantItem, resolveTenantBusinessId, writeTenantItem } from '@voxire/api';
 import type { posBusinessStorage } from './posTenantStorage';
 
 export interface Row {
@@ -71,17 +71,7 @@ export function storedRows<K extends string>(whole: typeof posBusinessStorage, n
     return rows;
   };
 
-  // Fresh postings need positive evidence of an empty queue. A read error
-  // must not look like an absent row, even if normal recovery can continue.
-  const readItem = (strict: boolean, scope?: { getScopeParts: () => string[] }) => {
-    if (!strict) return readTenantItem(name, scope);
-    const key = getTenantKey(name, scope?.getScopeParts());
-    if (!key) throw new Error('Missing queue scope');
-    return window.localStorage.getItem(key);
-  };
-
-  const readList = (strict: boolean): { texts: Texts; loose: Set<string>; marked: boolean } | null => {
-    const raw = readItem(strict);
+  const readList = (raw: string | null, strict: boolean): { texts: Texts; loose: Set<string>; marked: boolean } | null => {
     const value = parse<{ state?: Partial<Record<K, Row[]>>; rows?: boolean; loose?: true | number[] }>(raw);
     if (strict && raw !== null && lists.some(list => !Array.isArray(value?.state?.[list]) ||
         value?.state?.[list]?.some(row => !row?.id))) throw new Error('Invalid stored queue');
@@ -99,7 +89,12 @@ export function storedRows<K extends string>(whole: typeof posBusinessStorage, n
   };
 
   const read = (strict = false): Stored => {
-    const prefix = `${getTenantKey(name)}:`;
+    // A new posting needs positive evidence of an empty queue in the same business.
+    const tenant = strict ? {
+      expectedBusinessId: resolveTenantBusinessId() ?? '',
+      onUnavailable: (): never => { throw new Error('Unavailable queue storage'); },
+    } : undefined;
+    const prefix = `${getTenantKey(name, undefined, tenant?.expectedBusinessId)}:`;
     const keys = new Set<string>();
     const own: Texts = new Map();
     for (let i = 0; i < window.localStorage.length; i += 1) {
@@ -107,14 +102,14 @@ export function storedRows<K extends string>(whole: typeof posBusinessStorage, n
       const row = key.startsWith(prefix) ? key.slice(prefix.length) : '';
       if (!lists.some((list) => row.startsWith(`${list}:`))) continue;
       keys.add(row);
-      const text = readItem(strict, scopeOf(row));
+      const text = readTenantItem(name, { ...tenant, ...scopeOf(row) });
       const id = parse<Row>(text)?.id;
       if (strict && (!id || row.slice(row.indexOf(':') + 1) !== id)) throw new Error('Invalid queue row');
       if (text && id) own.set(row, text);
     }
 
-    const list = readList(strict);
-    const rawFinished = readItem(strict, FINISHED);
+    const list = readList(readTenantItem(name, tenant), strict);
+    const rawFinished = readTenantItem(name, { ...tenant, ...FINISHED });
     const done = parse<string[]>(rawFinished);
     if (strict && rawFinished !== null && (!Array.isArray(done) || done.some(id => typeof id !== 'string'))) {
       throw new Error('Invalid completed queue rows');
