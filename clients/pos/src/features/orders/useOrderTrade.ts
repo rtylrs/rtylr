@@ -42,9 +42,11 @@ function cartSnapshot(businessId: string, locationId: number | null, cart: Retur
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || !('state' in parsed)) throw new DrawerTradeError();
     const saved = parsed.state;
-    if (saved && typeof saved === 'object' && 'items' in saved && 'serverOrderId' in saved &&
-        'localOrderId' in saved && saved.localOrderId === cart.localOrderId &&
-        saved.serverOrderId === cart.serverOrderId && JSON.stringify(saved.items) === JSON.stringify(cart.items)) return raw;
+    const checkout = useCartStore.persist.getOptions().partialize?.(cart);
+    if (checkout && saved && typeof saved === 'object' && 'items' in saved &&
+        'localOrderId' in saved && 'serverOrderId' in saved &&
+        Object.entries(checkout).every(([field, value]) =>
+          JSON.stringify(Reflect.get(saved, field)) === JSON.stringify(value))) return raw;
   } catch {
     // Unreadable or malformed storage cannot prove this cart is still current.
   }
