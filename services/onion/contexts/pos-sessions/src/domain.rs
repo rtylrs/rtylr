@@ -251,6 +251,12 @@ pub struct CloseSessionInput {
     pub counts: Vec<CurrencyCount>,
 }
 
+#[derive(Debug)]
+pub struct CloseSessionOutcome {
+    pub replayed: bool,
+    pub counts: Vec<CloseCount>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct CloseCount {
     pub currency: String,
