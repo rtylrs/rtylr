@@ -1,3 +1,7 @@
+import { adoptDrawer } from '../open-session/registerDiscovery';
+import { activeCloseScope } from './closeIdentity';
+import { readCloseDraft, saveCloseDraft } from './closeDraft';
+import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -33,6 +37,8 @@ const confirm = () => fireEvent.click(within(screen.getByRole('dialog')).getByRo
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
+  useOfflineQueueStore.setState({ queue: [], online: true });
   signInForClose(42);
   useCashMovementQueueStore.setState({ queue: [] });
   useSessionCloseQueueStore.setState({ queue: [], receipts: [] });
@@ -46,8 +52,7 @@ beforeEach(() => {
     if (url.endsWith('/42/cash')) return cash();
     if (url.endsWith('/42/count-currencies')) return currencies();
     if (url.endsWith('/42/bound-close') && typeof init?.body === 'string') {
-      post(JSON.parse(init.body));
-      return Response.json({ message: 'Closed', replayed: false });
+      return post(JSON.parse(init.body)) ?? Response.json({ message: 'Closed', replayed: false });
     }
     throw new Error('Unexpected request');
   });
@@ -55,6 +60,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  localStorage.clear();
   vi.unstubAllGlobals();
   clearTestBusinessToken();
 });
@@ -252,4 +259,219 @@ it('never restores authorized money after the last cash check is refused and the
   } finally {
     vi.useRealTimers();
   }
+});
+
+function verifiedDrawer() {
+  const scope = activeCloseScope();
+  if (!scope) throw new Error('Missing cashier');
+  adoptDrawer(scope, 100);
+  return scope;
+}
+
+async function countOffline() {
+  const scope = verifiedDrawer();
+  render(<CloseSessionScreen />);
+  await screen.findByLabelText('Counted in JPY');
+  enter('JPY', '0');
+  enter('KWD', '3.075');
+  cash.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  fireEvent(window, new Event('offline'));
+  const save = await screen.findByRole('button', { name: 'Save count on this device' });
+  expect(screen.queryByText(/Expected|Variance|925|755/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Close Session' })).toBeNull();
+  return { scope, save };
+}
+
+async function savedOffline() {
+  const { scope, save } = await countOffline();
+  fireEvent.click(save);
+  await screen.findByText(/Count saved on this device/);
+  expect(post).not.toHaveBeenCalled();
+  expect(useSessionCloseQueueStore.getState().latest()).toEqual([]);
+  return scope;
+}
+
+it('restores only typed counts on an offline restart and waits for online confirmation', async () => {
+  const scope = await savedOffline();
+  const draft = readCloseDraft(scope);
+  expect(draft?.counts.map(c => c.input)).toEqual(['0', '3.075', '']);
+  cleanup();
+  cash.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  render(<CloseSessionScreen />);
+  await screen.findByText(/Count saved on this device/);
+  expect(screen.getByDisplayValue('3.075')).toBeTruthy();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent(window, new Event('online'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Review saved count' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  expect(dialog.getByText('EUR not counted')).toBeTruthy();
+  expect(dialog.getByText('3.075')).toBeTruthy();
+  expect(dialog.getByText('0')).toBeTruthy();
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(readCloseDraft(scope)).toEqual(draft);
+  fireEvent.click(screen.getByRole('button', { name: 'Review saved count' }));
+  await screen.findByRole('dialog');
+  confirm();
+  await waitFor(() => expect(post).toHaveBeenCalledOnce());
+  expect(post.mock.calls[0][0]).toMatchObject({ closing_float: 0, counts: [{ currency: 'KWD', counted: 3.075 }] });
+});
+
+it('keeps typed counts if the device fails to save the draft', async () => {
+  const { scope, save } = await countOffline();
+  const original = localStorage.setItem.bind(localStorage);
+  const write = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+    if (key.startsWith('pos-unsent-drawer-count:')) throw new Error('Quota exceeded');
+    original(key, value);
+  });
+  try {
+    fireEvent.click(save);
+    await screen.findByText(/Could not save the count/);
+  } finally {
+    write.mockRestore();
+  }
+  expect(readCloseDraft(scope)).toBeNull();
+  expect(screen.getByDisplayValue('3.075')).toBeTruthy();
+  expect(post).not.toHaveBeenCalled();
+});
+
+it.each(['PIN', 'denied', 'currency', 'precision', 'pending', 'other tab', 'movement'])(
+  'invalidates the restored count review on %s', async change => {
+    const scope = await savedOffline();
+    const draft = readCloseDraft(scope);
+    if (!draft) throw new Error('Count was not saved');
+    fireEvent(window, new Event('online'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Review saved count' }));
+    await screen.findByRole('dialog');
+    if (change === 'PIN') act(() => { signInForClose(42, '9'); verifiedDrawer(); });
+    if (change === 'denied') {
+      currencies.mockResolvedValueOnce(denied());
+      fireEvent(window, new Event('focus'));
+      await screen.findByRole('alert');
+    }
+    if (change === 'currency' || change === 'precision') {
+      currencies.mockResolvedValueOnce(Response.json({
+        base_currency: base, other_currencies: [
+          change === 'currency' ? { currency: 'USD', minor_units: 2 } : { ...other, minor_units: 2 },
+          { currency: 'EUR', minor_units: 2 },
+        ],
+      }));
+      fireEvent(window, new Event('focus'));
+      await screen.findByText(/Currencies or decimal places changed/);
+      expect(screen.getByLabelText('Counted in JPY')).toHaveProperty('value', '');
+      expect(readCloseDraft(scope)).toEqual(draft);
+      enter('JPY', '12');
+      fireEvent.click(screen.getByRole('button', { name: 'Replace saved count' }));
+      await waitFor(() => expect(readCloseDraft(scope)?.counts[0].input).toBe('12'));
+    }
+    if (change === 'pending') {
+      act(() => { useOfflineQueueStore.getState().enqueue({ sessionId: '42', items: [] }); });
+      if (screen.queryByRole('dialog')) confirm();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    }
+    if (change === 'other tab') {
+      await saveCloseDraft(scope, [{ ...draft.counts[0], input: '107' }, ...draft.counts.slice(1)], draft.revision);
+      const key = Object.keys(localStorage).find(k => k.startsWith('pos-unsent-drawer-count:'));
+      fireEvent(window, new StorageEvent('storage', { key }));
+    }
+    if (change === 'movement') {
+      const key = 'pos-drawer-movement:101:42';
+      localStorage.setItem(key, crypto.randomUUID());
+      fireEvent(window, new StorageEvent('storage', { key }));
+    }
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    if (change === 'PIN' || change === 'denied') expect(screen.queryByDisplayValue('3.075')).toBeNull();
+    expect(post).not.toHaveBeenCalled();
+    expect(useSessionCloseQueueStore.getState().latest()).toEqual([]);
+  }
+);
+
+it.each(['reload', 'review', 'confirm'])(
+  'keeps denied saved counts hidden during a later offline lookup after a denied %s', async step => {
+    const scope = await savedOffline();
+    fireEvent(window, new Event('online'));
+    const review = await screen.findByRole('button', { name: 'Review saved count' });
+    if (step === 'confirm') {
+      fireEvent.click(review);
+      await screen.findByRole('dialog');
+    }
+    currencies.mockResolvedValueOnce(denied());
+    if (step === 'confirm') confirm();
+    if (step === 'review') fireEvent.click(review);
+    if (step === 'reload') fireEvent(window, new Event('focus'));
+    await screen.findByRole('alert');
+    cleanup();
+    cash.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    render(<CloseSessionScreen />);
+    await screen.findByRole('alert');
+    expect(screen.queryByDisplayValue('3.075')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(readCloseDraft(scope)?.counts[1].input).toBe('3.075');
+    expect(post).not.toHaveBeenCalled();
+    fireEvent(window, new Event('online'));
+    await screen.findByRole('button', { name: 'Review saved count' });
+    expect(screen.getByDisplayValue('3.075')).toBeTruthy();
+  }
+);
+
+it('requires verified currencies before a first offline count', async () => {
+  verifiedDrawer();
+  cash.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  render(<CloseSessionScreen />);
+  await screen.findByRole('alert');
+  expect(screen.queryByRole('button', { name: 'Save count on this device' })).toBeNull();
+  expect(screen.getByRole('spinbutton')).toHaveProperty('disabled', true);
+  expect(post).not.toHaveBeenCalled();
+});
+
+it('hides visible cash after going offline and never saves server amounts', async () => {
+  const scope = verifiedDrawer();
+  cash.mockResolvedValueOnce(Response.json({ cash: { currency: 'JPY', expected_cash: 755 } }));
+  render(<CloseSessionScreen />);
+  await screen.findByText('Expected cash in drawer');
+  fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '734' } });
+  cash.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  fireEvent(window, new Event('offline'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Save count on this device' }));
+  await screen.findByText(/Count saved on this device/);
+  expect(screen.queryByText(/Expected|Variance|925|755/)).toBeNull();
+  expect(readCloseDraft(scope)?.counts).toEqual([{ currency: 'JPY', minorUnits: 0, input: '734' }]);
+  const metadata = Object.keys(localStorage).find(k => k.startsWith('pos-drawer-count-currencies:'));
+  if (!metadata) throw new Error('Missing currency list');
+  expect(JSON.parse(localStorage.getItem(metadata) ?? 'null')).toEqual([{ currency: 'JPY', minorUnits: 0 }]);
+  expect(post).not.toHaveBeenCalled();
+});
+
+it('rechecks unsaved direct blind reviews even before a cross-tab movement event arrives', async () => {
+  verifiedDrawer();
+  render(<CloseSessionScreen />);
+  await screen.findByLabelText('Counted in JPY');
+  enter('JPY', '8');
+  pressClose();
+  await screen.findByRole('dialog');
+  localStorage.setItem('pos-drawer-movement:101:42', crypto.randomUUID());
+  confirm();
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(post).not.toHaveBeenCalled();
+  expect(screen.getByDisplayValue('8')).toBeTruthy();
+});
+
+it('keeps an acknowledged validation refusal editable on the same drawer', async () => {
+  verifiedDrawer();
+  render(<CloseSessionScreen />);
+  await screen.findByLabelText('Counted in JPY');
+  enter('JPY', '9');
+  post.mockReturnValueOnce(Response.json({ error: 'Rejected' }, { status: 422 }));
+  pressClose();
+  await screen.findByRole('dialog');
+  confirm();
+  await waitFor(() => expect(toast.error).toHaveBeenCalled());
+  expect(useSessionCloseQueueStore.getState().latest()).toEqual([]);
+  fireEvent(window, new Event('focus'));
+  await screen.findByLabelText('Counted in JPY');
+  enter('JPY', '12');
+  pressClose();
+  await screen.findByRole('dialog');
+  confirm();
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
 });
