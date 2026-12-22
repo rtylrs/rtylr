@@ -1,3 +1,4 @@
+import type { SessionCash } from "@voxire/voxie/pos/session/v1/types";
 import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
 import { useRegisterSessionStore } from "../../shared/stores/registerSessionStore";
 import { createOneKitClient } from "@voxire/api";
@@ -68,7 +69,9 @@ async function readCash(resolve: () => Promise<number>, origin: string): Promise
     if (!current()) throw new CloseIdentityError();
     const activeId = useRegisterSessionStore.getState().activeSession?.id;
     if (activeId && activeId !== sessionId) throw new CloseIdentityError();
-    if (!cash || !Number.isFinite(cash.expectedCash) || !cash.currency?.trim()) {
+    // Rust omits numeric zeros, including expected_cash on an empty drawer.
+    if (!cash || (cash.expectedCash !== undefined && !Number.isFinite(cash.expectedCash)) ||
+        !cash.currency?.trim()) {
       throw new InvalidCurrentSessionError();
     }
     const figures = cashFigures(cash);
@@ -85,7 +88,7 @@ async function readCash(resolve: () => Promise<number>, origin: string): Promise
   }
 }
 
-function cashFigures(cash: NonNullable<Awaited<ReturnType<typeof sessionClient.getSessionCash>>["cash"]>): SessionCashFigures {
+function cashFigures(cash: SessionCash): SessionCashFigures {
   const currency = cash?.currency?.trim().toUpperCase();
   return {
     ...(currency ? { currency } : {}),
