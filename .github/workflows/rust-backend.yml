@@ -121,7 +121,8 @@ jobs:
       - name: Notification recipients on migrated MySQL
         env:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
-        run: cargo test --locked -p onion-api --bin onion-api notification_recipients:: -- --include-ignored
+        run: |
+          cargo test --locked -p onion-api --bin onion-api notification_recipients:: -- --include-ignored
       - name: POS settlement delivery and replay
         run: |
           cargo test --locked -p onion-pos-orders --lib delivery::tests -- --ignored
