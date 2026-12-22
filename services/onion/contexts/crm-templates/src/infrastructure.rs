@@ -76,8 +76,8 @@ impl TemplateRepository for SqlxTemplateRepository {
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
                     name, type, subject, body, CAST(variables AS CHAR), CAST(is_active AS SIGNED), \
                     CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
-             FROM crm_templates WHERE business_id = ? \
-             ORDER BY created_at DESC, id DESC",
+             FROM crm_templates t WHERE business_id = ? \
+             ORDER BY t.created_at DESC, id DESC",
         )
         .bind(business_id)
         .fetch_all(&self.pool)

@@ -44,6 +44,30 @@ async fn add(
     sqlx::query("INSERT INTO crm_pipeline_stages(business_id,pipeline_id,name,position,probability,kind) VALUES(?,?,?,?,?,?)").bind(b).bind(p).bind(&s.name).bind(index as i32).bind(s.probability).bind(&s.kind).execute(c).await?;
     Ok(())
 }
+/// Adds the stages of a new pipeline, in order.
+async fn add_all(
+    c: &mut MySqlConnection,
+    b: i64,
+    p: i64,
+    stages: &[StageFields],
+) -> sqlx::Result<()> {
+    if stages.is_empty() {
+        return Ok(());
+    }
+    let mut q = sqlx::QueryBuilder::<sqlx::MySql>::new(
+        "INSERT INTO crm_pipeline_stages(business_id,pipeline_id,name,position,probability,kind) ",
+    );
+    q.push_values(stages.iter().enumerate(), |mut row, (index, s)| {
+        row.push_bind(b)
+            .push_bind(p)
+            .push_bind(&s.name)
+            .push_bind(index as i32)
+            .push_bind(s.probability)
+            .push_bind(&s.kind);
+    });
+    q.build().execute(c).await?;
+    Ok(())
+}
 pub async fn list(pool: &MySqlPool, b: i64) -> Result<Vec<Pipeline>, SalesError> {
     let mut tx = pool.begin().await?;
     let existing = load(&mut tx, b).await?;
@@ -58,9 +82,7 @@ pub async fn list(pool: &MySqlPool, b: i64) -> Result<Vec<Pipeline>, SalesError>
             .last_insert_id()
             .try_into()
             .map_err(|_| SalesError::Storage)?;
-        for (i, s) in p.stages.iter().enumerate() {
-            add(&mut tx, b, id, i, s).await?;
-        }
+        add_all(&mut tx, b, id, &p.stages).await?;
     }
     tx.commit().await?;
     Ok(load(&mut *pool.acquire().await?, b).await?)
@@ -147,9 +169,7 @@ pub async fn save(
             .last_insert_id()
             .try_into()
             .map_err(|_| SalesError::Storage)?;
-        for (i, s) in p.stages.iter().enumerate() {
-            add(&mut tx, b, id, i, s).await?;
-        }
+        add_all(&mut tx, b, id, &p.stages).await?;
         id
     };
     let saved = load(&mut tx, b)

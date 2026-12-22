@@ -17,7 +17,9 @@ pub trait CampaignRepository: Send + Sync {
     async fn sender(&self, b: i64) -> Result<Sender, DeliveryError>;
     async fn claim(&self, b: i64, id: i64) -> Result<Draft, DeliveryError>;
     async fn release(&self, b: i64, id: i64) -> sqlx::Result<()>;
-    async fn enqueue(&self, message: &onion_platform::email::queue::Message) -> sqlx::Result<()>;
+    /// Queues all of the messages or none. Queueing one again changes nothing.
+    async fn enqueue(&self, messages: &[onion_platform::email::queue::Message])
+        -> sqlx::Result<()>;
     async fn record(&self, b: i64, id: i64, total: i64, queued: &[i64]) -> sqlx::Result<()>;
     async fn unsubscribe(&self, b: i64, id: i64) -> sqlx::Result<()>;
     async fn failures(&self, b: i64, id: i64) -> sqlx::Result<(i64, i64)>;
@@ -45,6 +47,9 @@ pub trait CampaignRepository: Send + Sync {
     ) -> Result<(), CampaignError>;
     async fn delete(&self, business_id: i64, id: i64) -> Result<(), CampaignError>;
 }
+
+/// Emails queued per statement. Bodies can be large, so this stays small.
+const SEND_BATCH: usize = 50;
 
 pub struct CampaignsService {
     pub key: SigningKey,
@@ -106,24 +111,38 @@ impl CampaignsService {
             let audience = self.audience(b, draft.segment).await?;
             let api = env_or_default("PUBLIC_API_URL", DEFAULT_API_URL);
             let mut queued = Vec::new();
-            for m in audience.members {
-                let link = format!("{api}/crm/public/unsubscribe?t={}", self.key.token(b, m.id));
-                if self
-                    .repository
-                    .enqueue(&render(&draft, &sender, &m, &link))
-                    .await
-                    .is_err()
-                {
-                    if queued.is_empty() {
-                        return Err(DeliveryError::Storage);
-                    }
-                    eprintln!(
-                        "crm: campaign {id} stopped after {} queued recipients",
-                        queued.len()
-                    );
-                    break;
+            'members: for members in audience.members.chunks(SEND_BATCH) {
+                let messages: Vec<_> = members
+                    .iter()
+                    .map(|m| {
+                        let token = self.key.token(b, m.id);
+                        let link = format!("{api}/crm/public/unsubscribe?t={token}");
+                        render(&draft, &sender, m, &link)
+                    })
+                    .collect();
+                if self.repository.enqueue(&messages).await.is_ok() {
+                    queued.extend(members.iter().map(|m| m.id));
+                    continue;
                 }
-                queued.push(m.id);
+                // One message the queue refuses must not hold back those before it.
+                for (m, message) in members.iter().zip(&messages) {
+                    if self
+                        .repository
+                        .enqueue(std::slice::from_ref(message))
+                        .await
+                        .is_err()
+                    {
+                        if queued.is_empty() {
+                            return Err(DeliveryError::Storage);
+                        }
+                        eprintln!(
+                            "crm: campaign {id} stopped after {} queued recipients",
+                            queued.len()
+                        );
+                        break 'members;
+                    }
+                    queued.push(m.id);
+                }
             }
             Ok((audience.total, queued))
         }
@@ -176,11 +195,10 @@ impl CampaignsService {
         if offset < 0 {
             offset = 0;
         }
-        let campaigns = self
-            .repository
-            .list_paginated(business_id, limit, offset)
-            .await?;
-        let total = self.repository.count(business_id).await?;
+        let (campaigns, total) = tokio::try_join!(
+            self.repository.list_paginated(business_id, limit, offset),
+            self.repository.count(business_id)
+        )?;
         Ok(CampaignPage {
             campaigns,
             total,
