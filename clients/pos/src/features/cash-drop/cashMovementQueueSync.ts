@@ -1,3 +1,4 @@
+import { markDrawerMovement } from '../close-session/drawerMovement';
 import { BUSINESS_ID_HEADER, createOneKitClient } from '@voxire/api';
 import { CashServiceClient } from '@voxire/voxie/pos/cash/v1/client';
 import type {
@@ -188,7 +189,10 @@ function sendEntries(entries: QueuedCashMovement[], syncMovement: SyncMovement, 
   const gate = createServerGate();
   return syncQueuedCashMovements({
     entries,
-    syncMovement,
+    syncMovement: (action, payload, businessId) => {
+      markDrawerMovement(businessId, payload.session_id);
+      return syncMovement(action, payload, businessId);
+    },
     retry,
     markSynced,
     markFailed,
@@ -242,6 +246,7 @@ async function reviewInterruptedPost(entry: QueuedCashMovement, send: SyncMoveme
     const count = await withinLimit(readSessionCount(origin));
     if (count.kind !== 'cash' || !readableCurrency(scope) || !current()) return false;
     const finish = captureCashReservation(entry);
+    if (!markDrawerMovement(scope.businessId, scope.sessionId) || !current()) return false;
     await withinLimit(send(action, payload, scope.businessId));
     return await finish(false);
   } catch {

@@ -1,3 +1,4 @@
+import { markDrawerMovement } from '../close-session/drawerMovement';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import {
   storedCashReservation,
@@ -52,6 +53,8 @@ export function submitCashMovement(
           claim.action !== action || claim.businessId !== scope.businessId ||
           claim.staged?.accountId !== scope.accountId || claim.staged.posUserId !== scope.posUserId ||
           JSON.stringify(claim.payload) !== JSON.stringify(payload)) throw new DrawerTradeError();
+      assertCurrent();
+      if (!markDrawerMovement(scope.businessId, scope.sessionId)) throw new DrawerTradeError();
       assertCurrent();
     } catch {
       if (ownsSendTurn()) store.finishReservation(claim, 'retired');

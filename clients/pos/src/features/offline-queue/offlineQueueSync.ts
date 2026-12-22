@@ -1,3 +1,4 @@
+import { markDrawerMovement } from '../close-session/drawerMovement';
 import { BUSINESS_ID_HEADER, createOneKitClient, getOneKitErrorMessage } from '@voxire/api';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { OrderPaymentServiceClient } from '@voxire/voxie/pos/orders/payments/v1/client';
@@ -162,7 +163,10 @@ function sendOrders(entries: OfflineQueuedOrder[], syncOrder: SyncOrder, askFirs
   const gate = createServerGate();
   return syncQueuedOrders({
     entries,
-    syncOrder,
+    syncOrder: (entry) => {
+      markDrawerMovement(entry.businessId, Number(entry.sessionId ?? entry.order.sessionId));
+      return syncOrder(entry);
+    },
     retry,
     markSynced,
     markFailed,
