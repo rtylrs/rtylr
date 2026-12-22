@@ -243,3 +243,12 @@ model DeleteBusinessRequest {
 model DeleteBusinessResponse {
   message: string;
 }
+
+model GetRegisterTypesRequest {}
+
+/** The complete business selection. An empty array explicitly disables every type. */
+model RegisterTypes {
+  /** Picker IDs: expense, paid_out, cash_in, drop, top_up, swap, float, customer_payment, customer_deposit, supplier_payment, bill_payment, staff_cash, owner_draw, driver_handover, delivery_on_account, supplier_return, waste, staff_meal, used_in_service, bank_deposit. */
+  @maxItems(20)
+  enabled_types: string[];
+}

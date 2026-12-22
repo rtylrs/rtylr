@@ -71,4 +71,14 @@ interface BusinessService {
   @delete
   @route("/businesses/{business_id}")
   deleteBusiness(...DeleteBusinessRequest): DeleteBusinessResponse;
+
+  /** Returns the active business's Register picker selection. */
+  @get
+  @route("/register-types")
+  getRegisterTypes(...GetRegisterTypesRequest): RegisterTypes;
+
+  /** Replaces the selection with business settings management access. */
+  @put
+  @route("/register-types")
+  setRegisterTypes(...RegisterTypes): RegisterTypes;
 }
