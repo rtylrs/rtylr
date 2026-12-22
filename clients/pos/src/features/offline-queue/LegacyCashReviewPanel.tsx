@@ -7,7 +7,9 @@ import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStor
 import { useUserStore } from '../../shared/stores/userStore';
 import { formatDate } from '../../shared/utils/format';
 import {
+  canCheckSavedCashLink,
   canRequestCashReview,
+  confirmSavedCashLink,
   linkLegacyCashMovement,
   reviewLegacyCash,
   validLegacyProof,
@@ -93,7 +95,7 @@ export default function LegacyCashReviewPanel({ entries, online }: {
 }) {
   const { t } = useTranslation();
   const [review, setReview] = useState<LegacyCashReview | null>(null);
-  const [error, setError] = useState<Exclude<CashLinkResult, 'linked'> | null>(null);
+  const [error, setError] = useState<Exclude<CashLinkResult, 'linked'> | 'unchecked' | null>(null);
   const [busy, setBusy] = useState(false);
   const sequence = useRef(0);
   const pending = useRef(false);
@@ -134,6 +136,23 @@ export default function LegacyCashReviewPanel({ entries, online }: {
 
   if (!entries.length) return null;
   const selectable = entries.filter(canRequestCashReview);
+  const saved = entries.filter(canCheckSavedCashLink);
+  const check = async (entry: QueuedCashMovement) => {
+    if (pending.current || !online) return;
+    pending.current = true;
+    setBusy(true);
+    clear();
+    const id = sequence.current;
+    try {
+      const confirmed = await confirmSavedCashLink(entry);
+      if (sequence.current !== id) return;
+      if (confirmed) toast.success(t('offlineQueue.held.confirmed'));
+      else setError('unchecked');
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  };
   const inspect = async (entry: QueuedCashMovement) => {
     if (pending.current || !online) return;
     pending.current = true;
@@ -179,6 +198,12 @@ export default function LegacyCashReviewPanel({ entries, online }: {
         <MovementProof review={review} cancel={clear} link={link} />
       ) : (
         <div className="flex flex-wrap gap-2">
+          {saved.map((entry, index) => (
+            <button key={'check-' + entry.id} type="button" className={action} disabled={busy || !online}
+              onClick={() => void check(entry)}>
+              {t('offlineQueue.held.check', { number: index + 1 })}
+            </button>
+          ))}
           {selectable.map((entry, index) => (
             <button key={entry.id} type="button" className={action} disabled={busy || !online}
               onClick={() => void inspect(entry)}>
