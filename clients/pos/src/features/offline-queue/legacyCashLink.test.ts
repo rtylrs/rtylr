@@ -3,6 +3,7 @@ import { BUSINESS_ID_HEADER } from '@voxire/api';
 import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
 import { installFakeLocks, removeFakeLocks } from '../../test/fakeLocks';
 import { closeAllTabs, leaveRoom, shareStorageBetweenTabs } from '../../test/__tests__/browserStorage';
+import type { SharedLists } from '../../shared/services/storage/acrossTabs';
 import type { QueuedCashMovement } from '../../shared/stores/cashMovementQueueStore';
 
 const proof = { movementId: '57', currency: 'KWD', evidence: 'Shift slip 731' };
@@ -14,18 +15,18 @@ const payload = {
   amount: 1.257,
   reason: 'Deposit',
 };
-async function openTab() {
+async function openTab(businessId = '101') {
   vi.resetModules();
   const { useCashMovementQueueStore: cash } = await import('../../shared/stores/cashMovementQueueStore');
   const { useEmployeeSessionStore: staff } = await import('../../shared/stores/employeeSessionStore');
   const { useUserStore } = await import('../../shared/stores/userStore');
   const { hydratePosBusinessStores } = await import('../../shared/services/storage/tenantHydration');
   const { linkLegacyCashMovement: link } = await import('./legacyCashLink');
-  await hydratePosBusinessStores('101');
+  await hydratePosBusinessStores(businessId);
   useUserStore.setState({
     isAuthenticated: true,
     userId: '5',
-    businessId: '101',
+    businessId,
   });
   function signIn(token: string, id = '9', locationId = 4, role = 'manager') {
     staff.setState({
@@ -50,12 +51,35 @@ async function openTab() {
   }
   signIn('synthetic-token');
   const latest = () => cash.getState().latest()[0];
-  function fail() {
-    const entry = cash.getState().enqueue({ action: 'drop', payload });
+  function fail(operator_token?: string) {
+    const entry = cash.getState().enqueue({ action: 'drop', payload: { ...payload, operator_token } });
     cash.getState().markFailed(entry.id, 'Failed to fetch');
     return latest();
   }
   return { link, cash, fail, latest, signIn };
+}
+
+async function olderDiscard(id: string) {
+  const { shareAcrossTabs } = await import('../../shared/services/storage/acrossTabs');
+  const { posBusinessStorage } = await import('../../shared/services/storage/posTenantStorage');
+  const { createStore } = await import('zustand/vanilla');
+  const { persist } = await import('zustand/middleware');
+  const name = 'pos-cash-movement-queue';
+  const tabs: SharedLists = shareAcrossTabs(posBusinessStorage, name, ['queue'], () => older);
+  const older = createStore<{ queue: QueuedCashMovement[] }>()(
+    persist((): { queue: QueuedCashMovement[] } => ({ queue: [] }), {
+      name,
+      storage: tabs.storage,
+      skipHydration: true,
+    })
+  );
+  await older.persist.rehydrate();
+  return () => {
+    tabs.readLatest();
+    older.setState(({ queue }) => ({
+      queue: queue.filter((entry) => entry.id !== id),
+    }));
+  };
 }
 
 function reply(entry: QueuedCashMovement, status = 200) {
@@ -75,6 +99,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   closeAllTabs();
+  vi.useRealTimers();
   removeFakeLocks();
   vi.restoreAllMocks();
   clearTestBusinessToken();
@@ -83,7 +108,7 @@ afterEach(() => {
 it('persists evidence before POST and reuses exactly that link after a lost answer and restart', async () => {
   const a = await openTab();
   const entry = a.fail();
-  const stored = () => localStorage.getItem('pos-cash-movement-queue:101:queue:' + entry.id);
+  const stored = () => localStorage.getItem('pos-cash-movement-queue:101:recovery:' + entry.id);
   let before: string | null = null;
   vi.mocked(fetch).mockImplementationOnce(async () => {
     before = stored();
@@ -92,6 +117,8 @@ it('persists evidence before POST and reuses exactly that link after a lost answ
   expect(await a.link(entry, proof)).toBe('uncertain');
   expect(before).toContain(proof.evidence);
   expect(before).not.toContain('synthetic-token');
+  expect(localStorage.getItem('pos-cash-movement-queue:101')).not.toContain(proof.evidence);
+  expect(localStorage.getItem('pos-cash-movement-queue:101:queue:' + entry.id)).not.toContain(proof.evidence);
   const b = await openTab();
   expect(b.latest().legacyLink?.request.movementId).toBe('57');
   b.signIn('other', '8');
@@ -284,7 +311,7 @@ it('releases a denied first attempt after an operator switch without changing th
   expect(await b.link(b.latest(), proof)).toBe('linked');
 });
 
-it('cleans up both stored copies of the evidence and keeps other cash and drawer totals', async () => {
+it('cleans up stored evidence and keeps other cash and drawer totals', async () => {
   const a = await openTab();
   const entry = a.fail();
   const { useCashDrawerStore: drawer } = await import('../../shared/stores/cashDrawerStore');
@@ -305,17 +332,141 @@ it('cleans up both stored copies of the evidence and keeps other cash and drawer
   expect(drawer.getState().expectedCash()).toBe(expected);
 });
 
-it('removes evidence when a quota limit left the only copy in the compatibility list', async () => {
+it('removes cash stored only in the compatibility list when individual row writes fail', async () => {
   const a = await openTab();
-  const entry = a.fail();
-  const rowKey = 'pos-cash-movement-queue:101:queue:' + entry.id;
+  const rowKey = 'pos-cash-movement-queue:101:queue:';
   const store = localStorage.setItem.bind(localStorage);
-  vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
-    if (key === rowKey) throw new DOMException('Full', 'QuotaExceededError');
+  const failure = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+    if (key.startsWith(rowKey)) throw new DOMException('Full', 'QuotaExceededError');
     store(key, value);
   });
+  const entry = a.fail();
+  expect(localStorage.getItem(rowKey + entry.id)).toBeNull();
+  expect(localStorage.getItem('pos-cash-movement-queue:101')).toContain(entry.id);
   vi.mocked(fetch).mockResolvedValueOnce(reply(entry));
   expect(await a.link(entry, proof)).toBe('linked');
-  expect(localStorage.getItem('pos-cash-movement-queue:101')).not.toContain(proof.evidence);
+  failure.mockRestore();
+  expect(localStorage.getItem('pos-cash-movement-queue:101')).not.toContain(entry.id);
   expect((await openTab()).latest()).toBeUndefined();
+});
+
+it.each(['during send', 'after timeout'])('preserves one link when an older tab discards it %s', async (when) => {
+  const a = await openTab();
+  const entry = a.fail('former-cashier-token');
+  const { useCashDrawerStore: drawer } = await import('../../shared/stores/cashDrawerStore');
+  drawer.getState().openDrawer(100);
+  drawer.getState().cashDrop(payload.amount, payload.reason);
+  const expected = drawer.getState().expectedCash();
+  const movements = drawer.getState().movements;
+  const discard = await olderDiscard(entry.id);
+  const other = await openTab();
+  const recovery = () => localStorage.getItem('pos-cash-movement-queue:101:recovery:' + entry.id);
+  let before: string | null = null;
+  vi.useFakeTimers();
+  vi.mocked(fetch).mockImplementationOnce(() => {
+    before = recovery();
+    if (when === 'during send') discard();
+    return new Promise<Response>(() => {});
+  });
+  const attempt = a.link(entry, proof);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(await attempt).toBe('uncertain');
+  await vi.advanceTimersByTimeAsync(500);
+  vi.useRealTimers();
+  if (when === 'after timeout') discard();
+  await Promise.resolve();
+  expect(localStorage.getItem('pos-cash-movement-queue:101:finished')).toContain('queue:' + entry.id);
+  expect(localStorage.getItem('pos-cash-movement-queue:101:queue:' + entry.id)).toBeNull();
+  expect(other.cash.getState().queue).toMatchObject([
+    { id: entry.id, status: 'failed', legacyLink: { request: proof } },
+  ]);
+  expect(before).toContain(proof.evidence);
+  expect(before).not.toContain('synthetic-token');
+  expect(before).not.toContain('former-cashier-token');
+  expect(recovery()).toBe(before);
+  const stale = other.latest();
+  other.cash.getState().retry(entry.id);
+  other.cash.getState().markFailed(entry.id, 'Replacement');
+  expect(other.cash.getState().queue).toEqual([stale]);
+  closeAllTabs();
+  setTestBusinessToken(202, 5);
+  const foreign = await openTab('202');
+  expect(foreign.cash.getState().queue).toEqual([]);
+  expect(await foreign.link(stale)).toBe('invalid');
+  setTestBusinessToken(101, 5);
+  const b = await openTab();
+  expect(b.cash.getState().queue).toEqual([stale]);
+  const { countWaiting, countUnsent } = await import('./sessionQueue');
+  expect(countWaiting(30)).toBe(1);
+  expect(countUnsent(30)).toBe(1);
+  expect(countWaiting(31)).toBe(0);
+  b.signIn('wrong-manager', '8');
+  expect(await b.link(b.latest())).toBe('invalid');
+  b.signIn('renewed');
+  expect(await b.link(b.latest(), { ...proof, movementId: '58' })).toBe('invalid');
+  vi.mocked(fetch).mockResolvedValueOnce(reply(entry));
+  expect(await b.link(b.latest())).toBe('linked');
+  expect(countWaiting(30)).toBe(0);
+  other.cash.getState().enqueue({
+    action: 'paid_in',
+    payload: { ...payload, client_entry_id: 'other' },
+  });
+  expect(await other.link(stale)).toBe('stale');
+  expect(recovery()).toBeNull();
+  expect((await openTab()).cash.getState().queue.map((item) => item.id)).not.toContain(entry.id);
+  expect(drawer.getState().movements).toEqual(movements);
+  expect(drawer.getState().expectedCash()).toBe(expected);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  const bodies = vi.mocked(fetch).mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+  expect(bodies[1]).toEqual({ ...bodies[0], operator_token: 'renewed' });
+});
+
+it('keeps the failed cash without refused proof even when the original was discarded', async () => {
+  const a = await openTab();
+  const entry = a.fail();
+  const discard = await olderDiscard(entry.id);
+  vi.mocked(fetch).mockImplementationOnce(async () => {
+    discard();
+    return reply(entry, 409);
+  });
+  expect(await a.link(entry, proof)).toBe('conflict');
+  const b = await openTab();
+  expect(b.cash.getState().queue).toEqual([entry]);
+  vi.mocked(fetch).mockResolvedValueOnce(reply(entry));
+  expect(await b.link(b.latest(), { ...proof, evidence: 'Verified receipt' })).toBe('linked');
+  expect(a.latest()).toBeUndefined();
+});
+
+it('stops before posting if only the recovery key exceeds the quota', async () => {
+  const a = await openTab();
+  const entry = a.fail();
+  const store = localStorage.setItem.bind(localStorage);
+  const failure = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+    if (key.endsWith(':recovery:' + entry.id)) throw new DOMException('Full', 'QuotaExceededError');
+    store(key, value);
+  });
+  expect(await a.link(entry, proof)).toBe('storage');
+  expect(fetch).not.toHaveBeenCalled();
+  failure.mockRestore();
+  expect((await openTab()).cash.getState().queue).toEqual([entry]);
+});
+
+it.each(['queue', 'recovery'])('keeps the proof until cleanup of the %s row succeeds', async (row) => {
+  const a = await openTab();
+  const entry = a.fail();
+  expect(localStorage.getItem('pos-cash-movement-queue:101:queue:' + entry.id)).toContain(entry.id);
+  const remove = localStorage.removeItem.bind(localStorage);
+  const failure = vi.spyOn(localStorage, 'removeItem').mockImplementation((key) => {
+    if (key.endsWith(':' + row + ':' + entry.id)) throw new DOMException('Unavailable', 'SecurityError');
+    remove(key);
+  });
+  vi.mocked(fetch).mockResolvedValueOnce(reply(entry));
+  expect(await a.link(entry, proof)).toBe('storage');
+  expect(a.latest().legacyLink?.request.evidence).toBe(proof.evidence);
+  failure.mockImplementation(remove);
+  const b = await openTab();
+  expect(b.cash.getState().queue).toHaveLength(1);
+  vi.mocked(fetch).mockResolvedValueOnce(reply(entry));
+  expect(await b.link(b.latest())).toBe('linked');
+  expect((await openTab()).cash.getState().queue).toEqual([]);
 });
