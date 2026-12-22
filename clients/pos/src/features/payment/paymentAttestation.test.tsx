@@ -49,6 +49,7 @@ const cart = vi.hoisted(() => ({
   tableId: null as number | null,
   notes: '',
   kitchenNotes: '',
+  localOrderId: 'cart-1',
   serverOrderId: null as number | null,
   setServerOrderId: vi.fn(),
 }));
@@ -164,6 +165,7 @@ const burger = {
 
 /** $20.00 burger + 8% tax = $21.60 due. */
 function seedCart({ storedTip = 0 }: { storedTip?: number } = {}) {
+  cart.localOrderId = 'cart-1';
   cart.items = [burger];
   cart.subtotal = () => 20;
   cart.taxTotal = () => 1.6;
@@ -349,7 +351,14 @@ describe('a tip can never be charged as change', () => {
   });
 });
 
+function saveCart() {
+  const { localOrderId, serverOrderId, items } = cart;
+  posLocationStorage?.setItem('pos-active-cart', { state: { localOrderId, serverOrderId, items } });
+}
+
 async function confirmGift(balance = 50, beforeCharge?: () => void) {
+  setActiveLocationScope(1);
+  if (!cart.serverOrderId) saveCart();
   getGiftCardByCode.mockResolvedValue({ giftCard: { code: 'GC-1', isActive: true, currentBalance: balance } });
   render(<Payment />);
   selectMethod('Gift Card');
@@ -387,7 +396,7 @@ it('requires a persisted server order and replays a lost gift response after che
   setActiveLocationScope(1);
   cart.setServerOrderId.mockImplementationOnce((serverOrderId: number) => {
     cart.serverOrderId = serverOrderId;
-    posLocationStorage?.setItem('pos-active-cart', { state: { serverOrderId, items: cart.items } });
+    saveCart();
   });
   settleGiftPayment.mockRejectedValueOnce(new TypeError('lost reply'))
     .mockResolvedValueOnce({ orderId: '500' });
@@ -481,11 +490,114 @@ it('rejects a persisted gift order with a stale item note before charging', asyn
   setActiveLocationScope(1);
   cart.serverOrderId = 500;
   posLocationStorage?.setItem('pos-active-cart', {
-    state: { serverOrderId: 500, items: [{ ...burger, notes: 'No onions' }] },
+    state: { localOrderId: cart.localOrderId, serverOrderId: 500, items: [{ ...burger, notes: 'No onions' }] },
   });
-  settleGiftPayment.mockResolvedValueOnce({ orderId: '500' });
+  settleGiftPayment.mockResolvedValue({ orderId: '500' });
   await confirmGift();
   await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Go back and reopen it from the order list.'));
   expect(settleGiftPayment).not.toHaveBeenCalled();
   expect(addReceipt).not.toHaveBeenCalled();
+});
+
+function replaceCart(change: string) {
+  const replacement = {
+    localOrderId: change === 'identity' ? 'cart-2' : cart.localOrderId,
+    items: change === 'lines' ? [{ ...burger, notes: 'Cheese' }] : cart.items,
+    serverOrderId: change === 'server' ? 701 : cart.serverOrderId,
+  };
+  if (change === 'stored') {
+    posLocationStorage?.setItem('pos-active-cart', { state: { ...replacement, localOrderId: 'cart-2' } });
+  } else if (change === 'memory') {
+    cart.localOrderId = 'cart-2';
+  } else {
+    Object.assign(cart, replacement);
+    saveCart();
+  }
+}
+
+it.each(['identity', 'memory', 'stored', 'lines', 'server'])(
+  'does not attach a newly created order to a replacement cart (%s)',
+  async (change) => {
+    setTestBusinessToken(88);
+    createOrder.mockImplementationOnce(async () => {
+      replaceCart(change);
+      return { orderId: '500' };
+    });
+    await confirmGift();
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
+    expect(cart.setServerOrderId).not.toHaveBeenCalled();
+    expect(settleGiftPayment).not.toHaveBeenCalled();
+    expect(cart.newOrder).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+  },
+);
+
+it.each(['identity', 'memory', 'stored', 'lines', 'server'])(
+  'acknowledges the paid gift order without resetting a replacement cart (%s)',
+  async (change) => {
+    setTestBusinessToken(88);
+    setActiveLocationScope(1);
+    cart.serverOrderId = 500;
+    saveCart();
+    settleGiftPayment.mockImplementationOnce(async () => {
+      replaceCart(change);
+      return { orderId: '500' };
+    });
+    await confirmGift();
+    await waitFor(() => expect(settleGiftPayment).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Payment complete'));
+    expect(localStorage.getItem('pos-gift-payment:88:500')).toBeNull();
+    expect(cart.newOrder).not.toHaveBeenCalled();
+    expect(printReceipt).not.toHaveBeenCalled();
+    expect(addReceipt).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    if (change === 'stored') {
+      fireEvent.click(chargeButton());
+      expect(chargeButton().disabled).toBe(true);
+      expect(settleGiftPayment).toHaveBeenCalledTimes(1);
+    }
+  },
+);
+
+it('leaves the next cart in place if a later receipt printer response arrives', async () => {
+  setTestBusinessToken(88);
+  setActiveLocationScope(1);
+  cart.serverOrderId = 500;
+  saveCart();
+  settleGiftPayment.mockResolvedValueOnce({ orderId: '500' });
+  cart.newOrder.mockImplementationOnce(() => {
+    cart.localOrderId = 'cart-2';
+    cart.items = [];
+    cart.serverOrderId = null;
+    saveCart();
+  });
+  printReceipt.mockImplementationOnce(async () => {
+    cart.items = [{ ...burger, notes: 'New sale' }];
+    saveCart();
+    return { kind: 'ok' };
+  });
+  await confirmGift();
+  await waitFor(() => expect(printReceipt).toHaveBeenCalledTimes(1));
+  expect(cart.newOrder).toHaveBeenCalledTimes(1);
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+it('resets the matching gift cart and opens its receipt when no other cart intervenes', async () => {
+  setTestBusinessToken(88);
+  cart.setServerOrderId.mockImplementationOnce((serverOrderId: number) => {
+    cart.serverOrderId = serverOrderId;
+    saveCart();
+  });
+  settleGiftPayment.mockResolvedValueOnce({ orderId: '500' });
+  cart.newOrder.mockImplementationOnce(() => {
+    cart.localOrderId = 'cart-2';
+    cart.items = [];
+    cart.serverOrderId = null;
+    saveCart();
+  });
+  await confirmGift();
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipt'));
+  expect(cart.setServerOrderId).toHaveBeenCalledWith(500);
+  expect(cart.newOrder).toHaveBeenCalledTimes(1);
+  expect(addReceipt).toHaveBeenCalledTimes(1);
 });
