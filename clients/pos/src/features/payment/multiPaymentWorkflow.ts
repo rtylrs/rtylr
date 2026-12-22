@@ -2,11 +2,12 @@ import type { PaymentEntry } from '../../shared/types/pos';
 import type { ProcessPaymentRequest } from '@voxire/voxie/pos/orders/payments/v1/types';
 import type { ChargeOrderRequest } from './checkoutWorkflow';
 
-import { GiftOrderUnconfirmed, pendingGiftForMutation, settleGift } from './giftSettlement';
+import { type GiftDrawer, type GiftScope, GiftOrderUnconfirmed, pendingGiftForMutation, settleGift } from './giftSettlement';
 
 interface FinalizeMultiPaymentParams {
   orderId: string | undefined;
   payments: PaymentEntry[];
+  gift?: { scope: GiftScope; drawer: GiftDrawer };
   chargeOrder: (request: ChargeOrderRequest) => Promise<void>;
   settle?: (post: () => Promise<void>) => Promise<void>;
 }
@@ -68,6 +69,7 @@ export function collapsePayments(
 export async function finalizeMultiPayment({
   orderId,
   payments,
+  gift,
   chargeOrder,
   settle = post => post(),
 }: FinalizeMultiPaymentParams): Promise<void> {
@@ -76,7 +78,7 @@ export async function finalizeMultiPayment({
     if (!Number.isSafeInteger(parsedOrderId) || String(parsedOrderId) !== orderId) {
       throw new GiftOrderUnconfirmed();
     }
-    return settleGift(orderId, payments, undefined, settle);
+    return settleGift(orderId, payments, gift, settle);
   }
   await settle(async () => {
     if (pendingGiftForMutation(parsedOrderId)) throw new GiftOrderUnconfirmed();

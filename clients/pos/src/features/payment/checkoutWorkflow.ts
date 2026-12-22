@@ -6,7 +6,7 @@ import type {
   CreateOrderResponse,
 } from "@voxire/voxie/pos/orders/v1/types";
 import type { ProcessPaymentRequest } from "@voxire/voxie/pos/orders/payments/v1/types";
-import { type GiftScope, captureGiftCart, giftScope, GiftOrderUnconfirmed, pendingGiftForMutation, settleGift } from "./giftSettlement";
+import { type GiftDrawer, type GiftScope, captureGiftCart, giftScope, GiftOrderUnconfirmed, pendingGiftForMutation, settleGift } from "./giftSettlement";
 import { roundCents } from "../../shared/utils/orderCalc";
 import {
   extractUnresolvedPricedItemIds,
@@ -117,6 +117,7 @@ interface ProcessCheckoutParams {
   giftCardCode?: string;
   verifiedScope?: GiftScope;
   giftCartItems?: CartItem[];
+  giftDrawer?: GiftDrawer;
   chargeOrder: (request: ChargeOrderRequest) => Promise<void>;
   persistExistingOrder?: () => Promise<void>;
   enqueueOffline: (payload: CreateOrderRequest) => void;
@@ -260,6 +261,7 @@ export async function processCheckout({
   giftCardCode,
   verifiedScope,
   giftCartItems,
+  giftDrawer,
   chargeOrder,
   persistExistingOrder,
   enqueueOffline,
@@ -328,7 +330,9 @@ export async function processCheckout({
   // before charging it; otherwise edits made after resume are silently ignored
   // while the old lines are charged.
   const recovering = Boolean(persistedOrderId) && pendingGiftForMutation(orderId);
-  if (recovering && !scope) throw new GiftOrderUnconfirmed();
+  if ((recovering && !scope) || (giftDrawer && recovering !== (giftDrawer.expectedProof !== null))) {
+    throw new GiftOrderUnconfirmed();
+  }
   if (!recovering && persistExistingOrder) {
     try {
       await persistExistingOrder();
@@ -348,7 +352,7 @@ export async function processCheckout({
     await settleGift(
       String(orderId),
       [{ method: "gift_card", amount: roundCents(order.total), reference: giftCardCode }],
-      { scope, items: giftCartItems },
+      { scope, items: giftCartItems, drawer: giftDrawer },
       settle,
     );
     return { status: "online", orderId, orderNumber };
