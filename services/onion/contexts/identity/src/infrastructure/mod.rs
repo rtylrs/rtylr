@@ -437,11 +437,14 @@ impl IdentityRepository {
         Ok(rows)
     }
 
+    // The hints below keep MySQL from reading the whole business's rows. It misjudges
+    // the group indexes because most rows have no group. Unlike FORCE INDEX, a hint
+    // for an index that does not exist is ignored.
     async fn load_licenses(&self, business_id: i64, user_id: i64) -> Result<Vec<License>, String> {
-        let rows = sqlx::query_as::<
+        let mut rows = sqlx::query_as::<
             _,
             (
-                String,
+                i64,
                 String,
                 String,
                 Option<i64>,
@@ -449,13 +452,18 @@ impl IdentityRepository {
                 Option<NaiveDateTime>,
             ),
         >(
-            "SELECT app_id, source, status, group_id, CAST(granted_at AS DATETIME) AS granted_at, CAST(revoked_at AS DATETIME) AS revoked_at \
-             FROM authorization_license_assignments \
-             WHERE business_id = ? AND status = 'active' \
-               AND (user_id = ? OR group_id IN ( \
-                 SELECT group_id FROM user_group_members \
-                 WHERE business_id = ? AND user_id = ? \
-               ))",
+            "SELECT l.id, l.app_id, l.source, l.group_id, \
+                    CAST(l.granted_at AS DATETIME), CAST(l.revoked_at AS DATETIME) \
+             FROM authorization_license_assignments l \
+             WHERE l.business_id = ? AND l.user_id = ? AND l.status = 'active' \
+             UNION ALL \
+             SELECT /*+ JOIN_ORDER(m, l) INDEX(l idx_auth_license_group) */ \
+                    l.id, l.app_id, l.source, l.group_id, \
+                    CAST(l.granted_at AS DATETIME), CAST(l.revoked_at AS DATETIME) \
+             FROM user_group_members m \
+             JOIN authorization_license_assignments l \
+               ON l.business_id = m.business_id AND l.group_id = m.group_id AND l.status = 'active' \
+             WHERE m.business_id = ? AND m.user_id = ?",
         )
         .bind(business_id)
         .bind(user_id)
@@ -464,19 +472,24 @@ impl IdentityRepository {
         .fetch_all(&self.pool)
         .await
         .map_err(|error| error.to_string())?;
+        // Group licences first, then the person's own, each by app.
+        rows.sort_by(|left, right| {
+            (left.3.is_none(), &left.1, left.0).cmp(&(right.3.is_none(), &right.1, right.0))
+        });
         Ok(rows
             .into_iter()
-            .map(|row| License {
-                app_id: row.0,
-                source: AssignmentSource::parse(&row.1),
-                active: row.2 == "active",
-                group_id: row.3,
-                granted_at: row
-                    .4
-                    .map(format_rfc3339)
-                    .unwrap_or_else(|| "0001-01-01T00:00:00Z".to_string()),
-                revoked_at: row.5.map(format_rfc3339),
-            })
+            .map(
+                |(_, app_id, source, group_id, granted_at, revoked_at)| License {
+                    app_id,
+                    source: AssignmentSource::parse(&source),
+                    active: true,
+                    group_id,
+                    granted_at: granted_at
+                        .map(format_rfc3339)
+                        .unwrap_or_else(|| "0001-01-01T00:00:00Z".to_string()),
+                    revoked_at: revoked_at.map(format_rfc3339),
+                },
+            )
             .collect())
     }
 
@@ -500,14 +513,19 @@ impl IdentityRepository {
         >(
             "SELECT a.id, a.app_id, a.group_id, a.role_id, a.source, CAST(a.is_primary AS SIGNED), \
                     s.scope_type, s.scope_id \
-             FROM authorization_role_assignments a \
+             FROM ( \
+                 SELECT id FROM authorization_role_assignments \
+                 WHERE business_id = ? AND user_id = ? AND status = 'active' \
+                 UNION ALL \
+                 SELECT /*+ JOIN_ORDER(m, g) INDEX(g idx_auth_role_assignment_group) */ g.id \
+                 FROM user_group_members m \
+                 JOIN authorization_role_assignments g \
+                   ON g.business_id = m.business_id AND g.group_id = m.group_id AND g.status = 'active' \
+                 WHERE m.business_id = ? AND m.user_id = ? \
+             ) held \
+             STRAIGHT_JOIN authorization_role_assignments a ON a.id = held.id \
              LEFT JOIN authorization_role_assignment_scopes s ON s.assignment_id = a.id \
-             WHERE a.business_id = ? AND a.status = 'active' \
-               AND (a.user_id = ? OR a.group_id IN ( \
-                 SELECT group_id FROM user_group_members \
-                 WHERE business_id = ? AND user_id = ? \
-               )) \
-             ORDER BY a.id",
+             ORDER BY a.id, s.scope_type, s.scope_id",
         )
         .bind(business_id)
         .bind(user_id)
@@ -560,6 +578,9 @@ impl IdentityRepository {
             .collect())
     }
 }
+
+#[cfg(test)]
+mod access_tests;
 
 /// A user's access to one business with the state it was read alongside.
 pub struct MemberSnapshot {
