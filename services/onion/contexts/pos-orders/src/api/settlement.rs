@@ -94,7 +94,12 @@ async fn gift_payment(
     let mut body: SettleGiftPaymentRequest = contract_body(request).await?;
     body.order_id = ContractChecks::default().positive_path_id("order_id", &path)?;
     let fail = |e| legacy::failure(e, "Failed to settle gift card payment");
-    let gift = GiftPayment::from_request(body, user.user_id, &key).map_err(fail)?;
+    let scope = |permission: &str| {
+        user.pos_location_scope(permission)
+            .ok_or_else(|| ApiError::permission_denied().into_response())
+    };
+    let scopes = [scope("pos:orders:create")?, scope("pos:gift_cards:manage")?];
+    let gift = GiftPayment::from_request(body, user.user_id, &key, scopes).map_err(fail)?;
     api.orders
         .pay(
             business,

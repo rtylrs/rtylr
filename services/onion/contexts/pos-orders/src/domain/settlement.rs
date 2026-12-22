@@ -1,4 +1,5 @@
-use super::resume::Failure;
+use super::resume::{Failure, Refusal};
+use onion_platform::auth::PosLocationScope;
 
 pub struct Tender {
     pub paid: f64,
@@ -135,6 +136,7 @@ pub enum Settlement {
 }
 
 pub struct GiftPayment {
+    scopes: [PosLocationScope; 2],
     pub payment: super::cash::Payment,
     pub total_cents: i64,
     pub gifts: Vec<(String, i64)>,
@@ -143,10 +145,22 @@ pub struct GiftPayment {
 }
 
 impl GiftPayment {
+    pub fn authorize(&self, location: i64) -> Result<(), Failure> {
+        for scope in &self.scopes {
+            if let PosLocationScope::Restricted(ids) = scope {
+                if location <= 0 || !ids.contains(&location) {
+                    return Err(Failure::Actor(Refusal::Denied));
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn from_request(
         request: voxie_contracts::contracts::pos::orders::payments::v2::types::SettleGiftPaymentRequest,
         recorder: i64,
         key: &str,
+        scopes: [PosLocationScope; 2],
     ) -> Result<Self, Failure> {
         use sha2::{Digest, Sha256};
         let invalid = || Failure::Invalid("Invalid gift card tender");
@@ -192,6 +206,7 @@ impl GiftPayment {
             Failure::Internal
         })?;
         Ok(Self {
+            scopes,
             payment: super::cash::Payment {
                 order_id: request.order_id,
                 payment_method: method.into(),

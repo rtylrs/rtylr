@@ -134,8 +134,12 @@ pub(super) async fn settle(
     let p = request.payment();
     let id = p.order_id;
     let mut tx = pool.begin().await?;
-    let row=sqlx::query("SELECT status,payment_status,CAST(total AS CHAR) total,session_id,table_id,type,staff_id,location_id FROM pos_orders WHERE business_id=? AND id=? FOR UPDATE")
+    let row=sqlx::query("SELECT status,payment_status,CAST(total AS CHAR) total,session_id,table_id,type,staff_id,location_id,
+        COALESCE(NULLIF(location_id,0),branch_id,0) branch FROM pos_orders WHERE business_id=? AND id=? FOR UPDATE")
         .bind(business).bind(id).fetch_optional(&mut *tx).await?.ok_or(Failure::Missing("Order not found"))?;
+    if let PaymentRequest::WithGift(gift) = request {
+        gift.authorize(row.try_get("branch")?)?;
+    }
     let cash = if p.cash_tendered.is_empty() && p.change_given.is_empty() {
         None
     } else {
@@ -196,7 +200,7 @@ pub(super) async fn settle(
             .map_err(gift_failure)?;
         sqlx::query("INSERT INTO pos_audit_log (business_id,branch_id,session_id,employee_id,recorded_by_user_id,
             action,entity_type,entity_id,details,reason,note,after_state,history_key)
-            SELECT business_id,COALESCE(location_id,branch_id,0),session_id,COALESCE(NULLIF(staff_id,0),?),?,
+            SELECT business_id,COALESCE(NULLIF(location_id,0),branch_id,0),session_id,COALESCE(NULLIF(staff_id,0),?),?,
             'gift_card.settled','order',id,?,'','',?,? FROM pos_orders WHERE business_id=? AND id=?")
             .bind(recorder).bind(recorder).bind(json!({"fingerprint":gift.fingerprint}).to_string())
             .bind(json!({"amount_cents":gift.gifts.iter().map(|g|g.1).sum::<i64>()}).to_string())
