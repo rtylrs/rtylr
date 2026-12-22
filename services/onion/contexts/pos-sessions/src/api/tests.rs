@@ -1563,6 +1563,72 @@ async fn count_currencies_include_movements_and_sales_past_the_first_page() {
         projected.other_currencies,
         codes.split_whitespace().take(51).collect::<Vec<_>>()
     );
+
+    let close = |user, counts: Vec<serde_json::Value>| {
+        let payload = serde_json::json!({"closing_float": 13, "counts": counts});
+        close_session(
+            State(service.clone()),
+            Extension(user),
+            Path("10".into()),
+            Request::new(axum::body::Body::from(payload.to_string())),
+        )
+    };
+    // The wire limit applies before null entries are removed.
+    let oversized = close(drawer_user(&[4], None), vec![serde_json::Value::Null; 201]).await;
+    assert_eq!(oversized.status(), StatusCode::BAD_REQUEST);
+    assert!(service.get(1, 10).await.unwrap().is_open());
+
+    let counts = projected
+        .other_currencies
+        .iter()
+        .map(|code| {
+            let amount = if code == "KWD" { 3.235 } else { 3.0 };
+            serde_json::json!({"currency":code, "counted":amount})
+        })
+        .collect();
+    let closed = close(drawer_user(&[4], None), counts).await;
+    assert_eq!(closed.status(), StatusCode::OK);
+    let verified: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_session_close_counts c
+         JOIN pos_audit_log h ON h.business_id=c.business_id AND h.session_id=c.session_id
+           AND h.history_key=CONCAT('session.close.counted:10:',c.currency)
+         WHERE c.business_id=1 AND c.session_id=10 AND c.counted=c.expected
+           AND c.difference=0 AND c.history_due_at IS NULL
+           AND h.branch_id=4 AND h.employee_id=7 AND h.created_at=c.created_at",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(verified, 52);
+
+    let changed = projected
+        .other_currencies
+        .iter()
+        .map(|code| serde_json::json!({"currency":code, "counted":0}))
+        .collect();
+    let replay = close(drawer_user(&[4], Some(&[4])), changed).await;
+    assert_eq!(replay.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(replay.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    let payload: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let saved = payload["counts"].as_array().unwrap();
+    assert_eq!(saved.len(), 52);
+    assert_eq!(saved[0]["currency"], "USD");
+    assert_eq!(saved[0]["counted"], 13);
+    for (row, code) in saved[1..].iter().zip(&projected.other_currencies) {
+        assert_eq!(row["currency"], code.as_str());
+        assert_eq!(row["counted"], row["expected"]);
+        assert_eq!(row["difference"], 0);
+    }
+    assert_eq!(saved.last().unwrap()["counted"], 3.235);
+    let events: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=1 AND session_id=10",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(events, 52);
 }
 
 #[tokio::test]
