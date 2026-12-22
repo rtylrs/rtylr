@@ -22,6 +22,7 @@ export function useCloseCountNotices() {
         id,
         duration: Infinity,
         dismissible: false,
+        actionButtonStyle: { minWidth: 44, minHeight: 44 },
         action: { label: t('closeSession.otherCountSeen'), onClick: () => dismiss(id) },
       });
     }
