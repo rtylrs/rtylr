@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { createTenantStateStorage, resolveTenantBusinessId } from '@voxire/api';
 import { shareAcrossTabs, type SharedLists } from '../services/storage/acrossTabs';
+import { storedRows } from '../services/storage/storedRows';
 import { posBusinessStorage } from '../services/storage/posTenantStorage';
 import { useTerminalContextStore } from './terminalContextStore';
 import { useRegisterSessionStore } from './registerSessionStore';
@@ -266,4 +267,23 @@ export function cashReservationStorage(claim: QueuedCashMovement) {
 
 export function storedCashReservation(claim: QueuedCashMovement): boolean {
   return cashReservationStorage(claim)?.readRow() === JSON.stringify(claim);
+}
+
+const cashRows = storedRows(posBusinessStorage, STORED_AS, ['queue']);
+
+// A staged entry may already be on the server. Closing past it prevents reconciliation.
+export function stagedCashBlocksClose(businessId: string, sessionId: number): boolean {
+  if (businessId !== resolveTenantBusinessId()) return true;
+  const matches = (entry: QueuedCashMovement) => !!entry.staged && entry.businessId === businessId &&
+    (Number(entry.sessionId) === sessionId || Number(entry.payload.session_id) === sessionId);
+  try {
+    const { rows, onlyInList, finished } = cashRows.read(true);
+    for (const [key, text] of new Map([...onlyInList, ...rows])) {
+      if (!finished.includes(key) && matches(JSON.parse(text))) return true;
+    }
+    return useCashMovementQueueStore.getState().queue.some(matches);
+  } catch {
+    console.warn('Could not check unresolved cash reservations before closing');
+    return true;
+  }
 }
