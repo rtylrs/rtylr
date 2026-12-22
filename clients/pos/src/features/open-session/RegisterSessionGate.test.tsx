@@ -32,7 +32,8 @@ vi.mock('../../layouts/ScreenLayout', () => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
-import { forgetDrawer } from './drawerAccess';
+import { withPersistenceSuppressed } from '../../shared/services/storage/posTenantStorage';
+import { forgetDrawer, rememberDrawer, rememberCashAccess } from './drawerAccess';
 import RegisterSessionGate from './RegisterSessionGate';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useQueueWarningStore } from '../../shared/stores/queueWarningStore';
@@ -265,6 +266,39 @@ describe('RegisterSessionGate', () => {
       await screen.findByText('POS screen');
       expect(useRegisterSessionStore.getState().activeSession?.id).toBe(43);
       expect(useCashDrawerStore.getState().opened).toBe(true);
+    }
+  );
+
+  it.each(['access', 'cash-access'])(
+    'does not persist stale drawer 42 over drawer 43 while processing a %s change',
+    async (change) => {
+      await hydratePosBusinessStores('101');
+      signInForClose(42, '8', 7);
+      await hydratePosLocationStores('101', 4);
+      api.getCurrentSession.mockResolvedValue({ hasOpenSession: true, session: { id: '42', locationId: '4' } });
+      renderGate();
+      await screen.findByText('POS screen');
+      const stale = useCashDrawerStore.getState();
+      if (!stale.scope) throw new Error('Missing drawer scope');
+      const updated = { ...stale.scope, sessionId: 43 };
+      const movement = { id: 'm43', type: 'sale' as const, amount: 6, at: '2026-12-15T08:00:00Z' };
+      rememberDrawer(updated);
+      rememberCashAccess(updated, 'KWD');
+      useCashDrawerStore.setState({
+        sessionId: 43, scope: updated, openingFloat: 89, movements: [movement], opened: true, cashReadable: true,
+      });
+      withPersistenceSuppressed(() => useCashDrawerStore.setState({ ...stale, cashReadable: true }));
+      act(() => {
+        window.dispatchEvent(new StorageEvent('storage', { key: 'pos-drawer-' + change + ':101:7' }));
+      });
+      expect(useCashDrawerStore.getState()).toMatchObject({
+        sessionId: 42, opened: change === 'cash-access', cashReadable: false,
+      });
+      if (change === 'access') expect(useRegisterSessionStore.getState().status).toBe('unknown');
+      await act(async () => { await useCashDrawerStore.persist.rehydrate(); });
+      expect(useCashDrawerStore.getState()).toMatchObject({
+        sessionId: 43, scope: updated, openingFloat: 89, movements: [movement], opened: true, cashReadable: true,
+      });
     }
   );
 
