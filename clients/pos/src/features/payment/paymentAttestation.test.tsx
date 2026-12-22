@@ -108,7 +108,7 @@ vi.mock('../orders/orderCompatWorkflow', () => ({
 }));
 
 vi.mock('../../shared/stores/cartStore', () => ({
-  useCartStore: (selector: (s: typeof cart) => unknown) => selector(cart),
+  useCartStore: Object.assign((selector: (s: typeof cart) => unknown) => selector(cart), { getState: () => cart }),
 }));
 
 vi.mock('../../shared/stores/settingsStore', () => ({
@@ -387,7 +387,7 @@ it('requires a persisted server order and replays a lost gift response after che
   setActiveLocationScope(1);
   cart.setServerOrderId.mockImplementationOnce((serverOrderId: number) => {
     cart.serverOrderId = serverOrderId;
-    posLocationStorage?.setItem('pos-active-cart', { state: { serverOrderId } });
+    posLocationStorage?.setItem('pos-active-cart', { state: { serverOrderId, items: cart.items } });
   });
   settleGiftPayment.mockRejectedValueOnce(new TypeError('lost reply'))
     .mockResolvedValueOnce({ orderId: '500' });
@@ -474,4 +474,18 @@ it('discards a delayed gift lookup after editing the code and uses only the newl
   fireEvent.click(screen.getByText('Verify'));
   await screen.findByText(/Verified GC-B/);
   expect(chargeButton().disabled).toBe(false);
+});
+
+it('rejects a persisted gift order with a stale item note before charging', async () => {
+  setTestBusinessToken(88);
+  setActiveLocationScope(1);
+  cart.serverOrderId = 500;
+  posLocationStorage?.setItem('pos-active-cart', {
+    state: { serverOrderId: 500, items: [{ ...burger, notes: 'No onions' }] },
+  });
+  settleGiftPayment.mockResolvedValueOnce({ orderId: '500' });
+  await confirmGift();
+  await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Go back and reopen it from the order list.'));
+  expect(settleGiftPayment).not.toHaveBeenCalled();
+  expect(addReceipt).not.toHaveBeenCalled();
 });
