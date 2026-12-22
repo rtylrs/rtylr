@@ -516,6 +516,7 @@ async fn run_server() -> Result<(), String> {
     let hub_currency_service = Arc::new(HubCurrencyService::new(
         currencies.clone(),
         identity_adapter.clone(),
+        onion_organization_currency::refresher(state.database.pool()),
     ));
     let hub_currency_router = onion_hub_currency::api::router(hub_currency_service);
     let hub_dashboard_service = Arc::new(HubDashboardService::new(

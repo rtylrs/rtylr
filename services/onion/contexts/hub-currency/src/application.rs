@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
+use onion_organization_currency::Refresher;
 use onion_platform::tenant::TenantResolver;
 
 use crate::domain::{
@@ -11,6 +13,8 @@ use crate::domain::{
 
 const DEFAULT_CHANGES_PAGE: i32 = 20;
 const MAX_CHANGES_PAGE: i32 = 100;
+/// How long adding a currency may wait for its first rate.
+const FIRST_RATE_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[async_trait]
 pub trait Store: Send + Sync {
@@ -58,11 +62,20 @@ pub trait Store: Send + Sync {
 pub struct CurrencyService {
     store: Arc<dyn Store>,
     tenant: Arc<dyn TenantResolver>,
+    refresher: Refresher,
 }
 
 impl CurrencyService {
-    pub fn new(store: Arc<dyn Store>, tenant: Arc<dyn TenantResolver>) -> Self {
-        Self { store, tenant }
+    pub fn new(
+        store: Arc<dyn Store>,
+        tenant: Arc<dyn TenantResolver>,
+        refresher: Refresher,
+    ) -> Self {
+        Self {
+            store,
+            tenant,
+            refresher,
+        }
     }
 
     pub async fn resolve_business_id(&self, business_id: i64, user_id: i64) -> Result<i64, String> {
@@ -108,7 +121,8 @@ impl CurrencyService {
         if known.code == base.code {
             return Ok(base);
         }
-        self.store
+        let accepted = self
+            .store
             .accept(
                 business_id,
                 user_id,
@@ -118,7 +132,24 @@ impl CurrencyService {
                     is_base: false,
                 },
             )
-            .await
+            .await?;
+        self.fill_first_rate(business_id, &base.code, &accepted.code)
+            .await;
+        Ok(accepted)
+    }
+
+    /// The currency is already accepted, so a failure here only leaves its rate
+    /// to the daily refresh.
+    async fn fill_first_rate(&self, business_id: i64, base: &str, code: &str) {
+        let fill = self.refresher.fill(business_id, base, code);
+        let error = match tokio::time::timeout(FIRST_RATE_TIMEOUT, fill).await {
+            Ok(Ok(())) => return,
+            Ok(Err(error)) => error.to_string(),
+            Err(_) => "timed out".to_string(),
+        };
+        eprintln!(
+            "Exchange rate not filled for a new currency business_id={business_id} code={code} base={base} error={error}"
+        );
     }
 
     pub async fn remove(
