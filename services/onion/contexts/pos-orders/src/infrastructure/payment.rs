@@ -195,6 +195,33 @@ pub(super) async fn settle(
         ));
     }
     if let PaymentRequest::WithGift(gift) = request {
+        if sqlx::query_scalar::<_, i64>(
+            "SELECT 1 FROM pos_orders o JOIN pos_order_payments p ON p.order_id=o.id
+             WHERE o.business_id=? AND o.id=? LIMIT 1",
+        )
+        .bind(business)
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .is_some()
+        {
+            return Err(Failure::Conflict(
+                "Existing payment requires reconciliation",
+            ));
+        }
+        for (method, cents) in &gift.subtotals {
+            sqlx::query(
+                "INSERT INTO pos_order_payments (order_id,method,amount)
+                SELECT id,?,? FROM pos_orders WHERE business_id=? AND id=?",
+            )
+            .bind(method)
+            .bind(onion_platform::money::format_cents(*cents))
+            .bind(business)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(settlement_failure)?;
+        }
         redeem_tenders(&mut tx, business, recorder, id, &gift.gifts)
             .await
             .map_err(gift_failure)?;
@@ -298,9 +325,14 @@ pub(super) async fn refresh(pool: &MySqlPool, business: i64, session: i64) -> Re
         sqlx::query_as(
             "SELECT CAST(COALESCE(SUM(total),0) AS CHAR),
             CAST(COALESCE(SUM(COALESCE(cash_amount,IF(payment_method='cash',total,0))),0) AS CHAR),
-            CAST(COALESCE(SUM(IF(payment_method='card',total,0)),0) AS CHAR),
+            CAST(COALESCE(SUM(COALESCE(
+                (SELECT SUM(IF(p.method='card',p.amount,0)) FROM pos_order_payments p
+                 WHERE p.order_id=o.id AND EXISTS (
+                     SELECT 1 FROM pos_audit_log a WHERE a.business_id=o.business_id
+                       AND a.entity_id=o.id AND a.entity_type='order' AND a.action='gift_card.settled'
+                 )), IF(payment_method='card',total,0))),0) AS CHAR),
             CAST(COALESCE(SUM(IF(payment_method='online',total,0)),0) AS CHAR),COUNT(*)
-         FROM pos_orders WHERE business_id=? AND session_id=? AND payment_status='paid'",
+         FROM pos_orders o WHERE business_id=? AND session_id=? AND payment_status='paid'",
         )
         .bind(business)
         .bind(session)

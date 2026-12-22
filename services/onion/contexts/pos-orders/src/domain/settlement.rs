@@ -139,6 +139,7 @@ pub struct GiftPayment {
     scopes: [PosLocationScope; 2],
     pub payment: super::cash::Payment,
     pub total_cents: i64,
+    pub subtotals: std::collections::BTreeMap<String, i64>,
     pub gifts: Vec<(String, i64)>,
     pub history_key: String,
     pub fingerprint: String,
@@ -167,7 +168,7 @@ impl GiftPayment {
         request.validate().map_err(|_| invalid())?;
         let mut total_cents = 0;
         let mut gifts = Vec::new();
-        let mut totals = std::collections::HashMap::new();
+        let mut totals = std::collections::BTreeMap::new();
         for line in &request.tenders {
             match line.method.as_str() {
                 "gift_card" => {
@@ -183,7 +184,7 @@ impl GiftPayment {
                 _ => return Err(invalid()),
             }
             total_cents += line.amount_cents;
-            *totals.entry(line.method.as_str()).or_insert(0_i64) += line.amount_cents;
+            *totals.entry(line.method.clone()).or_insert(0_i64) += line.amount_cents;
         }
         if gifts.is_empty() || total_cents > 9_999_999_999 {
             return Err(invalid());
@@ -215,6 +216,7 @@ impl GiftPayment {
                 ..Default::default()
             },
             total_cents,
+            subtotals: totals,
             gifts,
             history_key: format!(
                 "gift_card.settled:{recorder}:{:x}",
