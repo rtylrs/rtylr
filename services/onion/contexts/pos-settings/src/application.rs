@@ -17,6 +17,8 @@ pub trait SettingsRepository: Send + Sync {
         business_id: i64,
         ids: &[String],
     ) -> Result<(), SettingsError>;
+    async fn tab_term_days(&self, business_id: i64) -> Result<Option<u16>, SettingsError>;
+    async fn save_tab_term_days(&self, business_id: i64, days: u16) -> Result<(), SettingsError>;
     async fn get_settings(&self, business_id: i64) -> Result<Settings, SettingsError>;
     async fn upsert_settings(&self, settings: &Settings) -> Result<(), SettingsError>;
 }
@@ -50,6 +52,29 @@ impl PosSettingsService {
             return Err(SettingsError::InvalidRegisterTypes);
         }
         self.repository.save_register_types(business_id, ids).await
+    }
+
+    pub async fn tab_term_days(&self, business_id: i64) -> Result<u16, SettingsError> {
+        let days = self
+            .repository
+            .tab_term_days(business_id)
+            .await?
+            .unwrap_or(30);
+        if days > 365 {
+            return Err(SettingsError::Other("Invalid stored tab terms".into()));
+        }
+        Ok(days)
+    }
+
+    pub async fn save_tab_term_days(
+        &self,
+        business_id: i64,
+        days: u16,
+    ) -> Result<(), SettingsError> {
+        if days > 365 {
+            return Err(SettingsError::InvalidTabTerms);
+        }
+        self.repository.save_tab_term_days(business_id, days).await
     }
 
     pub async fn get_settings(&self, business_id: i64) -> Result<Settings, SettingsError> {

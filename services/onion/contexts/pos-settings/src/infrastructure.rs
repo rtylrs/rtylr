@@ -90,6 +90,32 @@ impl SettingsRepository for SqlxSettingsRepository {
         Ok(())
     }
 
+    async fn tab_term_days(&self, business_id: i64) -> Result<Option<u16>, SettingsError> {
+        let row = sqlx::query_scalar::<_, Option<u16>>(
+            "SELECT tab_term_days FROM pos_business_settings WHERE business_id = ? LIMIT 1",
+        )
+        .bind(business_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|error| SettingsError::Other(error.to_string()))?;
+        Ok(row.flatten())
+    }
+
+    async fn save_tab_term_days(&self, business_id: i64, days: u16) -> Result<(), SettingsError> {
+        sqlx::query(
+            "INSERT INTO pos_business_settings (business_id, features, tab_term_days)
+             VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE tab_term_days = ?",
+        )
+        .bind(business_id)
+        .bind(Json(default_features("retail")))
+        .bind(days)
+        .bind(days)
+        .execute(&self.pool)
+        .await
+        .map_err(|error| SettingsError::Other(error.to_string()))?;
+        Ok(())
+    }
+
     async fn get_settings(&self, business_id: i64) -> Result<Settings, SettingsError> {
         let row = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(business_id AS SIGNED), business_profile, theme, \

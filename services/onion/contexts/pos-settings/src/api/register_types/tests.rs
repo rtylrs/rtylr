@@ -284,3 +284,125 @@ async fn settings_round_trip_across_legacy_and_till_routes() {
     assert_eq!(dash, expected);
     assert_eq!(till, expected);
 }
+
+const TERMS: &str = "/hub/business/v1/tab-terms";
+const TODAY: &str = r#"{"term_days":0}"#;
+
+#[tokio::test]
+async fn tab_terms_require_dash_access_and_an_explicit_whole_number() {
+    let service = offline();
+    let manager = member(1, &[MANAGE]);
+    let denied = member(1, &["pos:register:use"]);
+    for body in [None, Some(TODAY)] {
+        call(&service, &denied, TERMS, &[], body, 403).await;
+        call(&service, &manager, TERMS, &[""], body, 403).await;
+        call(
+            &service,
+            &manager,
+            "/hub/business/v1/tab-terms?location_id=1",
+            &[],
+            body,
+            403,
+        )
+        .await;
+        call(&service, &manager, TERMS, &[], body, 500).await;
+    }
+    call(&service, &member(1, &[VIEW]), TERMS, &[], Some(TODAY), 403).await;
+    for invalid in [
+        "",
+        "null",
+        "{}",
+        "[]",
+        "[0]",
+        r#"{"term_days":null}"#,
+        r#"{"term_days":"30"}"#,
+        r#"{"term_days":false}"#,
+        r#"{"term_days":-1}"#,
+        r#"{"term_days":366}"#,
+        r#"{"term_days":1.5}"#,
+        r#"{"term_days":1.0}"#,
+        r#"{"term_days":4294967296}"#,
+    ] {
+        call(&service, &manager, TERMS, &[], Some(invalid), 400).await;
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn tab_terms_survive_legacy_writes_and_stay_out_of_till_settings() {
+    let pool = crate::infrastructure::settings_test_pool().await;
+    let service = service(pool.clone());
+    let mut owner = member(1, &[]);
+    owner.effective_access.as_mut().unwrap().is_owner = true;
+    let mut admin = member(2, &[]);
+    admin.effective_access.as_mut().unwrap().is_admin = true;
+    let view = member(1, &[VIEW]);
+    let manage = member(1, &[MANAGE]);
+    let default = json!({"term_days":30});
+    let today = json!({"term_days":0});
+    let year = json!({"term_days":365});
+    let legacy = "/pos/settings/v1/settings";
+
+    assert_eq!(call(&service, &view, TERMS, &[], None, 200).await, default);
+    call(
+        &service,
+        &owner,
+        legacy,
+        &[],
+        Some(r#"{"business_profile":"restaurant","receipt_footer":"shop"}"#),
+        200,
+    )
+    .await;
+    call(&service, &owner, TYPES, &[], Some(EMPTY), 200).await;
+    assert_eq!(call(&service, &view, TERMS, &[], None, 200).await, default);
+    assert_eq!(
+        call(&service, &manage, TERMS, &[], Some(TODAY), 200).await,
+        today
+    );
+    let original = call(&service, &owner, legacy, &[], None, 200).await;
+    assert_eq!(original["settings"]["receipt_footer"], "shop");
+    assert_eq!(original["settings"]["business_profile"], "restaurant");
+    assert!(original["settings"].get("term_days").is_none());
+    assert!(original["settings"].get("tab_term_days").is_none());
+    assert_eq!(
+        call(&service, &owner, TYPES, &[], None, 200).await,
+        json!({"enabled_types":[]})
+    );
+    call(
+        &service,
+        &owner,
+        legacy,
+        &[],
+        Some(r#"{"theme":"light","tab_term_days":17}"#),
+        200,
+    )
+    .await;
+    call(
+        &service,
+        &manage,
+        TYPES,
+        &[],
+        Some(r#"{"enabled_types":["drop"]}"#),
+        200,
+    )
+    .await;
+    assert_eq!(call(&service, &view, TERMS, &[], None, 200).await, today);
+    assert_eq!(call(&service, &admin, TERMS, &[], None, 200).await, default);
+    assert_eq!(
+        call(
+            &service,
+            &admin,
+            TERMS,
+            &[],
+            Some(r#"{"term_days":365}"#),
+            200
+        )
+        .await,
+        year
+    );
+    assert_eq!(call(&service, &admin, TERMS, &[], None, 200).await, year);
+    assert_eq!(call(&service, &manage, TERMS, &[], None, 200).await, today);
+    let fresh = call(&service, &admin, legacy, &[], None, 200).await;
+    assert_eq!(fresh["settings"]["features"]["inventory"], true);
+    assert_eq!(fresh["settings"]["business_profile"], "retail");
+}

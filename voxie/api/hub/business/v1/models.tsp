@@ -252,3 +252,14 @@ model RegisterTypes {
   @maxItems(20)
   enabled_types: string[];
 }
+
+model GetTabTermsRequest {}
+
+/** Invoice terms for future orders placed on a customer tab. */
+model TabTerms {
+  /** Whole days after the charge. Zero means due on the charge date. */
+  @Onkt.required
+  @minValue(0)
+  @maxValue(365)
+  term_days?: int32;
+}
