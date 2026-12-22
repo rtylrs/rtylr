@@ -100,12 +100,12 @@ pub(super) async fn record(
     recorder: i64,
     event: Event<'_>,
 ) -> Result<(), ()> {
-    let after = super::reads::detail(pool, business, before.id)
-        .await
-        .map_err(|_| ())?;
     let currency=sqlx::query_scalar::<_,String>("SELECT COALESCE(NULLIF(UPPER(TRIM(l.currency)),''),NULLIF(UPPER(TRIM(b.currency)),''),'USD')
         FROM businesses b LEFT JOIN pos_locations l ON l.business_id=b.id AND l.id=? WHERE b.id=?")
-        .bind(before.location_id).bind(business).fetch_one(pool).await.unwrap_or_default();
+        .bind(before.location_id).bind(business).fetch_one(pool);
+    let (after, currency) = tokio::join!(super::reads::detail(pool, business, before.id), currency);
+    let after = after.map_err(|_| ())?;
+    let currency = currency.unwrap_or_default();
     let mut reason = "";
     let mut note = "";
     let (action, detail, old, new) = match event {

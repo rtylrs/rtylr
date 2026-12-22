@@ -33,20 +33,18 @@ impl Orders {
         {
             return Err(Failure::Internal);
         }
-        let mut products = HashMap::new();
+        let mut ids: Vec<i64> = Vec::with_capacity(req.items.len());
         for item in &req.items {
-            if let std::collections::hash_map::Entry::Vacant(entry) =
-                products.entry(item.menu_item_id)
-            {
-                let product = self
-                    .repository
-                    .product(business, location, item.menu_item_id)
-                    .await
-                    .map_err(|_| Failure::Internal)?
-                    .ok_or(Failure::Unavailable)?;
-                entry.insert(product);
+            if !ids.contains(&item.menu_item_id) {
+                ids.push(item.menu_item_id);
             }
         }
+        let products = self
+            .repository
+            .products(business, location, &ids)
+            .await
+            .map_err(|_| Failure::Internal)?
+            .ok_or(Failure::Unavailable)?;
         let sale = price(req, &products)?;
         let (order_id, order_number, public_token) = self
             .commit_public_sale(&sale)
