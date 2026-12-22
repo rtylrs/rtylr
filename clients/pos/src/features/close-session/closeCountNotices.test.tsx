@@ -144,3 +144,10 @@ describe('a close the server had already recorded with another count', () => {
     ]);
   });
 });
+
+it('does not claim that a blind retry had a different count', () => {
+  store.getState().addReplayNotice(bySara());
+  render(<Till />);
+  expect(screen.queryByText(TITLE)).toBeNull();
+  expect(store.getState().countNotices).toMatchObject([{ replayed: true, userId: '7' }]);
+});
