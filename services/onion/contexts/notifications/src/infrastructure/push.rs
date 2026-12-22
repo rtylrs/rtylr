@@ -19,7 +19,7 @@ impl PushStore for SqlxInbox {
         decode(rows)
     }
     async fn delivery(&self, r: Recipient) -> sqlx::Result<DeliverySettings> {
-        self.delivery_settings(r).await
+        self.own_delivery_settings(r).await
     }
     async fn devices(&self, user: i64) -> sqlx::Result<Vec<(i64, Subscription)>> {
         Ok(sqlx::query_as::<_,(i64,String,String,String)>("SELECT id,CAST(endpoint AS CHAR),CAST(p256dh AS CHAR),CAST(auth AS CHAR) FROM hub_notification_push_subscriptions WHERE user_id=? ORDER BY updated_at DESC,id DESC")

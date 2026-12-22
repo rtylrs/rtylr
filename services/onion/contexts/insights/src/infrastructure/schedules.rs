@@ -26,24 +26,23 @@ impl Store {
         p: Ranking,
         order: ScheduleOrder,
     ) -> sqlx::Result<ListScheduledReportsResponse> {
-        let total = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM insights_scheduled_reports WHERE business_id=?",
-        )
-        .bind(b)
-        .fetch_one(&self.0)
-        .await?;
-        let reports = sqlx::query(&format!(
-            "{SELECT} ORDER BY {} LIMIT ? OFFSET ?",
-            order.sql()
-        ))
-        .bind(b)
-        .bind(p.limit)
-        .bind(p.offset())
-        .fetch_all(&self.0)
-        .await?
-        .into_iter()
-        .map(decode)
-        .collect::<sqlx::Result<_>>()?;
+        let page = format!("{SELECT} ORDER BY {} LIMIT ? OFFSET ?", order.sql());
+        let (total, reports) = tokio::try_join!(
+            sqlx::query_scalar(
+                "SELECT COUNT(*) FROM insights_scheduled_reports WHERE business_id=?",
+            )
+            .bind(b)
+            .fetch_one(&self.0),
+            sqlx::query(&page)
+                .bind(b)
+                .bind(p.limit)
+                .bind(p.offset())
+                .fetch_all(&self.0),
+        )?;
+        let reports = reports
+            .into_iter()
+            .map(decode)
+            .collect::<sqlx::Result<_>>()?;
         Ok(ListScheduledReportsResponse {
             reports,
             pagination: Some(Box::new(p.pagination(total))),

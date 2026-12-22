@@ -171,16 +171,6 @@ impl UserService {
             .await
             .map_err(UserError::Other)?
             .ok_or_else(|| UserError::Other("business not found".to_string()))?;
-        let _ = self
-            .repository
-            .get_business_apps(resolved_business_id)
-            .await
-            .map_err(UserError::Other)?;
-        let _ = self
-            .repository
-            .get_subscription_info(resolved_business_id)
-            .await
-            .map_err(UserError::Other)?;
         let effective_access = self
             .identity
             .effective_access(resolved_business_id, user_id)
@@ -199,8 +189,10 @@ impl UserService {
         if provisioning_status_value.state != ProvisioningState::Active {
             return Err(UserError::Other("provisioning is not active".to_string()));
         }
-        let onboarded = self.repository.is_onboarded(user_id).await;
-        let avatar = self.get_avatar(user_id).await;
+        let avatar = user
+            .avatar
+            .as_deref()
+            .and_then(|stored| readable_avatar(decode_avatar(stored), &self.avatar_photo_base));
         Ok(Profile {
             id: user.id,
             email: user.email,
@@ -208,7 +200,7 @@ impl UserService {
             business_id: resolved_business_id,
             business_name,
             is_console_admin: user.is_console_admin,
-            onboarded,
+            onboarded: user.onboarded,
             effective_access: Some(effective_access),
             provisioning_status,
             avatar,

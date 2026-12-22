@@ -7,7 +7,8 @@ use crate::application::ReceiptRepository;
 use crate::domain::{zero_datetime, Receipt};
 
 const RECEIPT_COLUMNS: &str = "CAST(id AS SIGNED), order_number, customer_name, \
-    CAST(total AS CHAR), payment_method, paid_at, created_at, CAST(business_id AS SIGNED)";
+    CAST(total AS CHAR), payment_method, CAST(paid_at AS DATETIME), CAST(created_at AS DATETIME), \
+    CAST(business_id AS SIGNED)";
 const RECEIPT_FILTER: &str =
     "(payment_status = 'paid' OR ((session_id IS NULL OR type = 'online') \
     AND status NOT IN ('cancelled', 'voided')))";
@@ -140,4 +141,69 @@ impl ReceiptRepository for SqlxReceiptRepository {
             None => Ok(None),
         }
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn stored_receipts_can_be_listed_and_opened() -> sqlx::Result<()> {
+    const BUSINESS: i64 = 8_203;
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let clear = sqlx::query("DELETE FROM pos_orders WHERE business_id = ?").bind(BUSINESS);
+    clear.execute(&pool).await?;
+    // Every mix of payment state, session, type and status, with repeated and missing times.
+    sqlx::query(
+        "INSERT INTO pos_orders (owner_id, business_id, order_number, payment_status, session_id, type, status, \
+             payment_method, total, paid_at, created_at) \
+         SELECT 8203, 8203, CONCAT('R-', ROW_NUMBER() OVER ()), p.v, s.v, t.v, st.v, 'card', 12.5, \
+             IF(MOD(n.v, 3) = 0, NULL, TIMESTAMP('2026-01-01') + INTERVAL n.v * 5 HOUR), \
+             IF(n.v = 6, NULL, TIMESTAMP('2026-01-02') + INTERVAL n.v * 5 HOUR) \
+         FROM (SELECT 'paid' v UNION ALL SELECT 'unpaid' UNION ALL SELECT 'refunded' UNION ALL SELECT NULL) p \
+         JOIN (SELECT 5 v UNION ALL SELECT NULL) s JOIN (SELECT 'online' v UNION ALL SELECT 'dine_in') t \
+         JOIN (SELECT 'pending' v UNION ALL SELECT 'voided' UNION ALL SELECT 'cancelled' UNION ALL SELECT NULL) st \
+         JOIN (SELECT 1 v UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 \
+               UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 9 UNION ALL SELECT 11) n",
+    )
+    .execute(&pool)
+    .await?;
+    let repository = SqlxReceiptRepository::new(pool.clone());
+    for (from, to) in [
+        ("", ""),
+        ("2026-01-02", ""),
+        ("", "2026-01-02"),
+        ("2026-01-02", "2026-01-03"),
+        ("2030-01-01", ""),
+    ] {
+        let found: Vec<i64> = repository
+            .list(BUSINESS, from, to)
+            .await
+            .unwrap()
+            .iter()
+            .map(|receipt| receipt.id)
+            .collect();
+        let expected: Vec<i64> = sqlx::query_scalar(&format!(
+            "SELECT id FROM pos_orders WHERE business_id = ? AND {RECEIPT_FILTER} \
+             AND (? = '' OR COALESCE(paid_at, created_at) >= ?) \
+             AND (? = '' OR COALESCE(paid_at, created_at) < DATE_ADD(?, INTERVAL 1 DAY)) \
+             ORDER BY COALESCE(paid_at, created_at) DESC, id DESC LIMIT 500"
+        ))
+        .bind(BUSINESS)
+        .bind(from)
+        .bind((!from.is_empty()).then_some(from))
+        .bind(to)
+        .bind((!to.is_empty()).then_some(to))
+        .fetch_all(&pool)
+        .await?;
+        assert_eq!(found, expected, "from {from:?} to {to:?}");
+        assert_eq!(found.is_empty(), from.starts_with("2030"));
+    }
+    let latest = &repository.list(BUSINESS, "", "").await.unwrap()[0];
+    let single = repository.get(BUSINESS, latest.id).await.unwrap().unwrap();
+    assert_eq!((single.paid_at, single.total), (latest.paid_at, 12.5));
+    assert!(repository.get(1, latest.id).await.unwrap().is_none());
+    sqlx::query("DELETE FROM pos_orders WHERE business_id = ?")
+        .bind(BUSINESS)
+        .execute(&pool)
+        .await?;
+    Ok(())
 }

@@ -18,13 +18,13 @@ impl Store {
         start: chrono::NaiveDateTime,
         end: chrono::NaiveDateTime,
     ) -> sqlx::Result<(i64, i64, i64, i64)> {
-        let revenue = self.paid(b, start.date(), end.date()).await?;
-        let (orders,customers,expenses)=sqlx::query_as("SELECT
+        let (revenue,orders,customers,expenses)=sqlx::query_as("SELECT
+            (SELECT CAST(COALESCE(SUM(total),0) AS DOUBLE) FROM finance_invoices WHERE business_id=? AND status='paid' AND reporting_date BETWEEN ? AND ?),
             (SELECT COUNT(*) FROM pos_orders WHERE business_id=? AND created_at BETWEEN ? AND ?),
             (SELECT COUNT(*) FROM crm_customers WHERE business_id=? AND created_at BETWEEN ? AND ?),
             CAST(COALESCE(SUM(amount),0) AS DOUBLE) FROM finance_expenses WHERE business_id=? AND status='approved' AND expense_date BETWEEN ? AND ?")
-            .bind(b).bind(start).bind(end).bind(b).bind(start).bind(end).bind(b).bind(start).bind(end).fetch_one(&self.0).await?;
-        Ok((revenue, orders, customers, cents(expenses)))
+            .bind(b).bind(start.date()).bind(end.date()).bind(b).bind(start).bind(end).bind(b).bind(start).bind(end).bind(b).bind(start).bind(end).fetch_one(&self.0).await?;
+        Ok((cents(revenue), orders, customers, cents(expenses)))
     }
     pub async fn settings(&self, b: i64) -> sqlx::Result<InsightsSettings> {
         use sqlx::types::Json;

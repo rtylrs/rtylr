@@ -1,9 +1,9 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use async_trait::async_trait;
 use serde::Serialize;
 use sqlx::mysql::{MySqlPool, MySqlRow, MySqlTransaction};
-use sqlx::Row;
+use sqlx::{MySql, QueryBuilder, Row};
 
 use crate::application::StockTakeRepository;
 use crate::domain::{
@@ -37,7 +37,7 @@ impl SqlxStockTakeRepository {
                     CAST(completed_at AS DATETIME) AS completed_at, CAST(created_at AS DATETIME) AS created_at \
              FROM erp_stock_takes \
              WHERE business_id = ? \
-             ORDER BY created_at DESC, id DESC \
+             ORDER BY erp_stock_takes.created_at DESC, erp_stock_takes.id DESC \
              LIMIT ? OFFSET ?",
         )
         .bind(business_id)
@@ -326,20 +326,34 @@ async fn validate_stock_take_references(
             return Err(StockTakeError::ReferenceNotFound);
         }
     }
-    for item in &input.items {
-        let row = sqlx::query(
-            "SELECT CAST(id AS SIGNED) FROM erp_products WHERE business_id = ? AND id = ?",
-        )
-        .bind(business_id)
-        .bind(item.product_id)
-        .fetch_optional(&mut **tx)
-        .await
-        .map_err(db_err)?;
-        if row.is_none() {
+    for batch in distinct_products(&input.items).chunks(500) {
+        let mut query =
+            QueryBuilder::<MySql>::new("SELECT COUNT(*) FROM erp_products WHERE business_id = ");
+        query.push_bind(business_id).push(" AND id IN (");
+        let mut list = query.separated(",");
+        for id in batch {
+            list.push_bind(*id);
+        }
+        let found: i64 = query
+            .push(")")
+            .build_query_scalar()
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(db_err)?;
+        if found != batch.len() as i64 {
             return Err(StockTakeError::ReferenceNotFound);
         }
     }
     Ok(())
+}
+
+fn distinct_products(items: &[StockTakeItemInput]) -> Vec<i64> {
+    items
+        .iter()
+        .map(|item| item.product_id)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
 }
 
 async fn snapshot_stock_take_items(
@@ -353,20 +367,32 @@ async fn snapshot_stock_take_items(
     } else {
         default_location_id(tx, business_id).await?
     };
-    let rows = sqlx::query(
-        "SELECT CAST(product_id AS SIGNED), CAST(on_hand AS CHAR) \
-         FROM stock_levels WHERE owner_id = ? AND location_id = ?",
-    )
-    .bind(business_id)
-    .bind(location_id)
-    .fetch_all(&mut **tx)
-    .await
-    .map_err(db_err)?;
     let mut on_hand: HashMap<i64, f64> = HashMap::with_capacity(requested.len());
-    for row in rows {
-        let product_id: i64 = row.try_get(0).map_err(db_err)?;
-        let quantity: String = row.try_get(1).map_err(db_err)?;
-        on_hand.insert(product_id, parse_decimal(&quantity));
+    for batch in distinct_products(requested).chunks(500) {
+        let mut query = QueryBuilder::<MySql>::new(
+            "SELECT CAST(product_id AS SIGNED), CAST(on_hand AS CHAR) \
+             FROM stock_levels WHERE owner_id = ",
+        );
+        query
+            .push_bind(business_id)
+            .push(" AND location_id = ")
+            .push_bind(location_id)
+            .push(" AND product_id IN (");
+        let mut list = query.separated(",");
+        for id in batch {
+            list.push_bind(*id);
+        }
+        let rows = query
+            .push(")")
+            .build()
+            .fetch_all(&mut **tx)
+            .await
+            .map_err(db_err)?;
+        for row in rows {
+            let product_id: i64 = row.try_get(0).map_err(db_err)?;
+            let quantity: String = row.try_get(1).map_err(db_err)?;
+            on_hand.insert(product_id, parse_decimal(&quantity));
+        }
     }
     let mut items = Vec::with_capacity(requested.len());
     for item in requested {
@@ -410,15 +436,16 @@ async fn create_stock_take_tx(
     .map_err(db_err)?;
     let stock_take_id = result.last_insert_id() as i64;
 
-    for item in &items {
-        sqlx::query(
-            "INSERT INTO erp_stock_take_items \
-               (stock_take_id, product_id, expected_qty, counted_qty, variance) \
-             VALUES (?, ?, ?, NULL, NULL)",
+    for batch in items.chunks(500) {
+        QueryBuilder::<MySql>::new(
+            "INSERT INTO erp_stock_take_items (stock_take_id, product_id, expected_qty) ",
         )
-        .bind(stock_take_id)
-        .bind(item.product_id)
-        .bind(format_go_qty(item.expected_qty))
+        .push_values(batch, |mut row, item| {
+            row.push_bind(stock_take_id)
+                .push_bind(item.product_id)
+                .push_bind(format_go_qty(item.expected_qty));
+        })
+        .build()
         .execute(&mut **tx)
         .await
         .map_err(db_err)?;
@@ -537,10 +564,12 @@ async fn update_stock_take_counts(
         return Ok(());
     }
 
-    let mut by_product: HashMap<i64, String> = HashMap::with_capacity(existing.len());
+    let mut by_product: HashMap<i64, (&str, usize)> = HashMap::with_capacity(existing.len());
     for item in &existing {
-        by_product.insert(item.product_id, item.expected_qty.clone());
+        let entry = by_product.entry(item.product_id).or_default();
+        *entry = (&item.expected_qty, entry.1 + 1);
     }
+    let mut counts = Vec::with_capacity(submitted.len());
     let mut matched: HashSet<i64> = HashSet::with_capacity(submitted.len());
     for item in submitted {
         if item.counted_qty < 0.0 || !item.counted_qty.is_finite() {
@@ -549,27 +578,51 @@ async fn update_stock_take_counts(
         if matched.contains(&item.product_id) {
             return Err(StockTakeError::Incomplete);
         }
-        let Some(expected_raw) = by_product.get(&item.product_id) else {
+        let Some((expected_raw, 1)) = by_product.get(&item.product_id) else {
             return Err(StockTakeError::ReferenceNotFound);
         };
         let expected = parse_decimal(expected_raw);
         let counted = format_go_qty(item.counted_qty);
         let variance = format_go_qty(item.counted_qty - expected);
-        let result = sqlx::query(
-            "UPDATE erp_stock_take_items SET counted_qty = ?, variance = ? \
-             WHERE stock_take_id = ? AND product_id = ?",
-        )
-        .bind(&counted)
-        .bind(&variance)
-        .bind(stock_take_id)
-        .bind(item.product_id)
-        .execute(&mut **tx)
-        .await
-        .map_err(db_err)?;
-        if result.rows_affected() != 1 {
+        counts.push((item.product_id, counted, variance));
+        matched.insert(item.product_id);
+    }
+    for batch in counts.chunks(200) {
+        let mut query = QueryBuilder::<MySql>::new(
+            "UPDATE erp_stock_take_items SET counted_qty = CASE product_id",
+        );
+        for (product_id, counted, _) in batch {
+            query
+                .push(" WHEN ")
+                .push_bind(*product_id)
+                .push(" THEN ")
+                .push_bind(counted);
+        }
+        query.push(" END, variance = CASE product_id");
+        for (product_id, _, variance) in batch {
+            query
+                .push(" WHEN ")
+                .push_bind(*product_id)
+                .push(" THEN ")
+                .push_bind(variance);
+        }
+        query
+            .push(" END WHERE stock_take_id = ")
+            .push_bind(stock_take_id)
+            .push(" AND product_id IN (");
+        let mut list = query.separated(",");
+        for (product_id, ..) in batch {
+            list.push_bind(*product_id);
+        }
+        let result = query
+            .push(")")
+            .build()
+            .execute(&mut **tx)
+            .await
+            .map_err(db_err)?;
+        if result.rows_affected() != batch.len() as u64 {
             return Err(StockTakeError::ReferenceNotFound);
         }
-        matched.insert(item.product_id);
     }
     if require_all && matched.len() != existing.len() {
         return Err(StockTakeError::Incomplete);

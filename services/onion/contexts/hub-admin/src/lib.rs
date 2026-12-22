@@ -14,3 +14,6 @@ pub mod security;
 pub mod security_crypto;
 pub mod team;
 pub mod util;
+
+#[cfg(test)]
+mod tests;
