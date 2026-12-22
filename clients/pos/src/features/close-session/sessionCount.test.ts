@@ -1,3 +1,4 @@
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
@@ -6,6 +7,7 @@ import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { useUserStore } from '../../shared/stores/userStore';
 import { clearTestBusinessToken, makeTestJwt } from '../../test/tokenHelper';
 import { closeIdentity } from './closeIdentity';
+import { useCloseIdentity } from './useCloseIdentity';
 import { readSessionCount } from './sessionCount';
 
 const base = { currency: 'JPY', minor_units: 0 };
@@ -230,4 +232,28 @@ it('blocks a revoked blind read on confirmation without falling back to cash or 
   expect(await readSessionCount(origin)).toEqual({ kind: 'blocked', reason: 'denied' });
   expect(useRegisterSessionStore.getState().activeSession?.id).toBe(5);
   expect(useTillCurrencyStore.getState().drawerCurrency).toBe('EUR');
+});
+
+it.each(['cashier', 'session'])('invalidates a confirmation when the %s changes and returns between reads', async (change) => {
+  employee('8');
+  const { result, unmount } = renderHook(useCloseIdentity);
+  try {
+    const origin = result.current;
+    expect(await readSessionCount(origin)).toMatchObject({ kind: 'blind' });
+    act(() => {
+      if (change === 'cashier') {
+        employee('9');
+        employee('8');
+      } else {
+        const { setActiveSession } = useRegisterSessionStore.getState();
+        setActiveSession({ id: 6, openingFloat: 0 });
+        setActiveSession({ id: 5, openingFloat: 0 });
+      }
+    });
+    expect(await readSessionCount(origin)).toEqual({ kind: 'blocked', reason: 'identity' });
+    expect(lookup).toHaveBeenCalledOnce();
+    expect(await readSessionCount(result.current)).toMatchObject({ kind: 'blind' });
+  } finally {
+    unmount();
+  }
 });
