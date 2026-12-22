@@ -89,6 +89,8 @@ describe('cash entries that failed before', () => {
     expect(shown.getByText(/LBP\s?895,000/)).toBeTruthy();
     expect(shown.getByText(/10\/2026/)).toBeTruthy();
     expect(shown.getByText('Rana')).toBeTruthy();
+    expect(screen.queryByText('Failed to fetch')).toBeNull();
+    expect(screen.getByText('failed')).toBeTruthy();
   });
 
   it('hides an older entry from a different cashier on the same account', () => {
@@ -131,13 +133,19 @@ describe('cash entries that failed before', () => {
 
   it('is written in Arabic and French too', async () => {
     queue({}, true);
+    const waiting = queue({ client_entry_id: 'pending-cash' }, false);
+    cash.getState().markWaiting(waiting.id, 'Failed to fetch', { failedAttempts: 1 });
     await switchLanguage('ar');
     const { unmount } = render(<OfflineQueueScreen />);
     expect(await screen.findByText('حركات نقدية للمراجعة')).toBeTruthy();
+    expect(screen.queryByText('Failed to fetch')).toBeNull();
+    expect(screen.getByText('فشل الإرسال')).toBeTruthy();
     unmount();
     await switchLanguage('fr');
     render(<OfflineQueueScreen />);
     expect(await screen.findByText('Mouvements d’espèces à vérifier')).toBeTruthy();
+    expect(screen.queryByText('Failed to fetch')).toBeNull();
+    expect(screen.getByText('en échec')).toBeTruthy();
   });
 });
 
