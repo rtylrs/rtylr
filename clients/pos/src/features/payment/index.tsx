@@ -23,6 +23,8 @@ import {
   processCheckout,
   type CheckoutPaymentMethod,
 } from "./checkoutWorkflow";
+import { GiftOrderUnconfirmed, hasPendingGift } from "./giftSettlement";
+import { posLocationStorage } from "../../shared/services/storage/posTenantStorage";
 import { buildReceiptFromOrder, printedPaymentMethod } from "./receiptArtifact";
 import { useReceiptsStore } from "../../shared/stores/receiptsStore";
 import { useCashDrawerStore, type SwapSide } from "../../shared/stores/cashDrawerStore";
@@ -223,11 +225,11 @@ const Payment: React.FC = () => {
 
   const attested =
     method === "card" ? cardAttested : method === "qr" ? qrAttested : false;
+  const recoveringGift = method === "gift_card" && hasPendingGift(serverOrderId);
   const giftCardSatisfied =
     method === "gift_card" &&
     verifiedGiftCard != null &&
-    verifiedGiftCard.active &&
-    verifiedGiftCard.balance + 0.001 >= grandTotal;
+    (recoveringGift || (verifiedGiftCard.active && verifiedGiftCard.balance + 0.001 >= grandTotal));
   // An order on account is owed by its customer, so it needs one.
   const hasCustomer = Boolean(customerId);
   // A fully discounted order owes nothing, so there is nothing to put on account.
@@ -259,6 +261,7 @@ const Payment: React.FC = () => {
       const balance = card.currentBalance ?? 0;
       const active = Boolean(card.isActive);
       setVerifiedGiftCard({ code: card.code ?? code, balance, active });
+      if (recoveringGift) return;
       if (!active) {
         setGiftCardError(t("payment.giftCard.inactiveSentence"));
       } else if (balance + 0.001 < grandTotal) {
@@ -359,7 +362,7 @@ const Payment: React.FC = () => {
                 orderType,
                 customerId,
                 customerName,
-                paymentMethod: method,
+                paymentMethod: generatedPayload.paymentMethod,
                 notes,
                 kitchenNotes,
               }),
@@ -367,16 +370,15 @@ const Payment: React.FC = () => {
           }
           return orderClient.createOrder(generatedPayload);
         },
-        redeemGiftCard:
-          method === "gift_card" && verifiedGiftCard
-            ? async (createdOrderId) => {
-                await giftCardClient.redeemGiftCard({
-                  code: verifiedGiftCard.code,
-                  orderId: String(createdOrderId),
-                  amount: grandTotal,
-                });
-              }
-            : undefined,
+        giftCardCode: verifiedGiftCard?.code,
+        giftCartItems: items,
+        verifySavedOrder: async (id) => {
+          const saved = await posLocationStorage?.getItem("pos-active-cart");
+          const cart = saved?.state;
+          if (!cart || typeof cart !== "object" || !("serverOrderId" in cart) || cart.serverOrderId !== id) {
+            throw new GiftOrderUnconfirmed();
+          }
+        },
         chargeOrder: async ({ idempotencyKey, ...chargePayload }) => {
           // The generated client already accepts per-call RequestOptions, so the
           // key reaches the wire without a contract change. Without it the
@@ -516,7 +518,9 @@ const Payment: React.FC = () => {
 
       navigate("/receipt");
     } catch (error) {
-      if (error instanceof UnresolvedPriceError) {
+      if (error instanceof GiftOrderUnconfirmed) {
+        toast.error(t("payment.multi.reopenHint"));
+      } else if (error instanceof UnresolvedPriceError) {
         setUnresolvedPriceIds(error.ids);
         const failing = findFailingCartItems(items, error.ids);
         const names = formatFailingItemNames(failing);
@@ -527,7 +531,7 @@ const Payment: React.FC = () => {
         );
       } else {
         toast.error(
-          error instanceof Error
+          method !== "gift_card" && error instanceof Error
             ? error.message
             : t("payment.paymentFailed"),
         );

@@ -14,6 +14,7 @@ import type { Order, OrderItem } from '@voxire/voxie/pos/orders/v1/types';
 import { GiftCardServiceClient } from '@voxire/voxie/pos/gift_card/v1/client';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { OrderPaymentServiceClient } from '@voxire/voxie/pos/orders/payments/v1/client';
+import { GiftOrderUnconfirmed, hasPendingGift } from './giftSettlement';
 import { finalizeMultiPayment } from './multiPaymentWorkflow';
 import { parseSplitTicketsRouteState } from './splitBillWorkflow';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
@@ -122,6 +123,9 @@ const MultiPaymentScreen: React.FC = () => {
 
   const subtotal = order?.subtotal ?? 0;
   const tax = order?.taxAmount ?? 0;
+  const hasGift = payments.some((p) => p.method === 'gift_card');
+  const recoveringGift = (method === 'gift_card' || hasGift) && hasPendingGift(orderId);
+  const settled = isSettled(order?.status) && !(recoveringGift && hasGift && order?.status === 'paid');
   const appliedTip = tipsEnabled ? tip : 0;
   const total = (order?.total ?? 0) + appliedTip;
   const paid = payments.reduce((sum, p) => sum + p.amount, 0);
@@ -145,6 +149,7 @@ const MultiPaymentScreen: React.FC = () => {
         active: Boolean(card.isActive),
       };
       setVerifiedCard(next);
+      if (recoveringGift) return;
       if (!next.active) {
         toast.error(t('payment.giftCard.inactive'));
       } else if (next.balance <= 0) {
@@ -162,7 +167,7 @@ const MultiPaymentScreen: React.FC = () => {
     const value = Number(amount || remaining);
     if (value <= 0) return;
     if (method === 'gift_card') {
-      if (!verifiedCard || !verifiedCard.active) {
+      if (appliedTip > 0 || !verifiedCard || (!recoveringGift && !verifiedCard.active)) {
         toast.error(t('payment.giftCard.verifyFirst'));
         return;
       }
@@ -170,11 +175,11 @@ const MultiPaymentScreen: React.FC = () => {
         .filter((p) => p.method === 'gift_card' && p.reference === verifiedCard.code)
         .reduce((sum, p) => sum + p.amount, 0);
       const availableOnCard = Math.max(0, verifiedCard.balance - alreadyQueued);
-      if (availableOnCard <= 0) {
+      if (!recoveringGift && availableOnCard <= 0) {
         toast.error(t('payment.giftCard.noBalanceLeft'));
         return;
       }
-      const applied = Math.min(value, remaining, availableOnCard);
+      const applied = Math.min(value, remaining, recoveringGift ? remaining : availableOnCard);
       setPayments((prev) => [
         ...prev,
         {
@@ -203,7 +208,7 @@ const MultiPaymentScreen: React.FC = () => {
   const removePayment = (id: string) => setPayments((prev) => prev.filter((p) => p.id !== id));
 
   const finalize = async () => {
-    if (order && isSettled(order.status)) {
+    if (order && settled) {
       const status = order.status ?? '';
       toast.error(
         t('payment.multi.alreadySettled', {
@@ -228,13 +233,6 @@ const MultiPaymentScreen: React.FC = () => {
       await finalizeMultiPayment({
         orderId,
         payments,
-        redeemGiftCard: async ({ code, orderId: targetOrderId, amount: redeemAmount }) => {
-          await giftCardClient.redeemGiftCard({
-            code,
-            orderId: targetOrderId,
-            amount: redeemAmount,
-          });
-        },
         chargeOrder: async ({ idempotencyKey, ...payload }) => {
           // Required on this route: the server answers 428 without it.
           await orderPaymentClient.processPayment(payload, {
@@ -282,7 +280,9 @@ const MultiPaymentScreen: React.FC = () => {
           ...buildReceiptFromOrder(order),
           total,
           printedAt,
-          payments,
+          payments: payments.map((entry) =>
+            entry.method === 'gift_card' ? { ...entry, reference: undefined } : entry,
+          ),
           // `order` was read before this payment.
           paymentStatus: 'paid',
           counterTicketOrderId: String(order.id),
@@ -292,7 +292,9 @@ const MultiPaymentScreen: React.FC = () => {
         navigate('/receipts');
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('payment.paymentFailed'));
+      toast.error(error instanceof GiftOrderUnconfirmed
+        ? t('payment.multi.reopenHint')
+        : !hasGift && error instanceof Error ? error.message : t('payment.paymentFailed'));
     } finally {
       setBusy(false);
       finalizing.current = false;
@@ -484,12 +486,12 @@ const MultiPaymentScreen: React.FC = () => {
               <span>{formatCurrency(remaining)}</span>
             </div>
           </div>
-          {tipsEnabled && <TipSelector subtotal={subtotal + tax} onTipChange={setTip} />}
+          {tipsEnabled && method !== 'gift_card' && !hasGift && <TipSelector subtotal={subtotal + tax} onTipChange={setTip} />}
         </div>
 
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
-            {(['cash', 'card', 'gift_card', 'other'] as PaymentMethod[]).map((m) => (
+            {(['cash', 'card', 'gift_card', 'other'] as PaymentMethod[]).filter((m) => m !== 'gift_card' || appliedTip === 0).map((m) => (
               <PaymentMethodTile
                 key={m}
                 method={m}
@@ -575,7 +577,7 @@ const MultiPaymentScreen: React.FC = () => {
           </ul>
           <button
             onClick={finalize}
-            disabled={busy || remaining > 0.001 || isSettled(order.status)}
+            disabled={busy || remaining > 0.001 || settled}
             className="w-full h-14 rounded-xl bg-pos-text text-pos-bg font-bold disabled:opacity-50"
           >
             {busy
