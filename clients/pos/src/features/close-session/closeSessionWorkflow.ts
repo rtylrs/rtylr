@@ -28,8 +28,8 @@ export interface CurrencyCount {
 export interface SessionClosePayload {
   /** Counted in the session's own currency. */
   closingFloat: number;
-  expected: number;
-  variance: number;
+  expected?: number;
+  variance?: number;
   /** Counted in each of the drawer's other currencies; one left out is not counted. */
   counts?: CurrencyCount[];
   /** Session the close belongs to, captured at enqueue time so replays hit
@@ -46,8 +46,9 @@ export interface CurrencyCountInput {
 }
 
 interface BuildCloseSessionPayloadParams {
-  expected: number;
+  expected?: number;
   actualInput: string;
+  minorUnits?: number;
   counts?: CurrencyCountInput[];
 }
 
@@ -55,6 +56,7 @@ interface CloseSessionWithFallbackParams {
   payload: SessionClosePayload;
   closeSession?: typeof submitBoundClose;
   isFormMounted?: () => boolean;
+  verifyCount?: () => Promise<boolean>;
   resolveSessionId?: (origin: string, locationId: number | null) => Promise<number | null>;
 }
 
@@ -75,19 +77,19 @@ export function positiveInteger(value: unknown): number | undefined {
 export function buildCloseSessionPayload({
   expected,
   actualInput,
+  minorUnits = 3,
   counts = [],
 }: BuildCloseSessionPayloadParams): SessionClosePayload {
   const actual = Number(actualInput);
-  if (!Number.isFinite(actual) || actual < 0) {
+  if (!actualInput.trim() || !Number.isFinite(actual) || actual < 0 || typedDecimals(actualInput) > minorUnits) {
     throw new InvalidCountedCashError();
   }
 
-  const normalizedExpected = nonNegativeNumber(expected);
-  const payload: SessionClosePayload = {
-    closingFloat: actual,
-    expected: normalizedExpected,
-    variance: actual - normalizedExpected,
-  };
+  const payload: SessionClosePayload = { closingFloat: actual };
+  if (expected !== undefined) {
+    payload.expected = nonNegativeNumber(expected);
+    payload.variance = actual - payload.expected;
+  }
   const counted = buildCurrencyCounts(counts);
   if (counted.length > 0) payload.counts = counted;
   return payload;
@@ -292,6 +294,7 @@ export async function closeSessionWithFallback({
   payload,
   closeSession = submitBoundClose,
   isFormMounted,
+  verifyCount,
   resolveSessionId = resolveCloseSessionId,
 }: CloseSessionWithFallbackParams): Promise<CloseSessionResult> {
   const operator = activeCloseScope();
@@ -329,6 +332,8 @@ export async function closeSessionWithFallback({
       if (!current() || isFormMounted?.() === false) throw new CloseIdentityError();
       if (verified === null) throw new NoOpenRegisterSessionError();
       if (verified !== sessionId) throw new CloseIdentityError();
+      if (verifyCount && (!hasTurn() || !await withinLimit(verifyCount()) ||
+          !current() || isFormMounted?.() === false)) throw new CloseIdentityError();
       if (!hasTurn() || pendingMoneyAtClose(sessionId) !== money) {
         throw new TranslatableError('Pending entries changed', 'closeSession.figuresChanged');
       }

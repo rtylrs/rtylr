@@ -16,6 +16,7 @@ import {
   CloseIdentityError,
   InvalidCurrentSessionError,
   isCloseAccessError,
+  lostDrawerConnection,
   NoOpenRegisterSessionError,
   resolveCloseSessionId,
 } from './closeSessionWorkflow';
@@ -23,14 +24,14 @@ import { fetchSessionCashForId, type SessionCashFigures } from './sessionCash';
 
 const sessionClient = createOneKitClient(SessionServiceClient, 'pos');
 
-type CountCurrency = { currency: string; minorUnits: number };
+export type CountCurrency = { currency: string; minorUnits: number };
 
 export type SessionCount =
   | { kind: 'cash'; cash: SessionCashFigures }
   | { kind: 'blind'; baseCurrency: CountCurrency; otherCurrencies: CountCurrency[] }
-  | { kind: 'blocked'; reason: 'none' | 'identity' | 'invalid' | 'unavailable' | 'denied' };
+  | { kind: 'blocked'; reason: 'none' | 'identity' | 'invalid' | 'unavailable' | 'offline' | 'denied' };
 
-function countCurrency(item: SessionCountCurrency | undefined): CountCurrency | null {
+export function countCurrency(item: SessionCountCurrency | undefined): CountCurrency | null {
   const { currency, minorUnits } = item ?? {};
   if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) return null;
   if (minorUnits !== 0 && minorUnits !== 2 && minorUnits !== 3) return null;
@@ -63,6 +64,7 @@ export async function readSessionCount(origin: string): Promise<SessionCount> {
     origin === closeIdentity() && (operator ? sameCloseOperator(operator) : canCloseWithoutOperator());
   if (!session || !current()) return stale;
   const stop = subscribeCloseIdentity();
+  let refusedCash = false;
   try {
     const id = await resolveCloseSessionId(origin, operator?.locationId ?? null);
     if (!current()) return stale;
@@ -74,6 +76,7 @@ export async function readSessionCount(origin: string): Promise<SessionCount> {
       return { kind: 'cash', cash };
     } catch (error) {
       if (!(error instanceof ApiError && error.statusCode === 403)) throw error;
+      refusedCash = true;
     }
     if (!current()) return stale;
     const response = await sessionClient.getSessionCountCurrencies({ id: String(id) });
@@ -83,6 +86,7 @@ export async function readSessionCount(origin: string): Promise<SessionCount> {
       return stale;
     }
     if (error instanceof InvalidCurrentSessionError) return { kind: 'blocked', reason: 'invalid' };
+    if (!refusedCash && lostDrawerConnection(error)) return { kind: 'blocked', reason: 'offline' };
     return { kind: 'blocked', reason: isCloseAccessError(error) ? 'denied' : 'unavailable' };
   } finally {
     stop();
