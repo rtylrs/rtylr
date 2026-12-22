@@ -416,8 +416,16 @@ async fn check_current_year_accrual(pool: sqlx::MySqlPool) {
          VALUES(75,7,7,820,{prev},6,12),(75,7,8,820,{prev},3,12);"
     )).execute(&pool).await.unwrap();
     let repo = SqlxLeaveRepository::new(pool.clone());
-    repo.seed_missing_leave_balances(75, 0, year).await.unwrap();
-    repo.add_to_entitled_days(75, &[7], 820, year, 15.0, 12)
+    let yearly = LeaveTypeRecord {
+        id: 820,
+        accrual_rule: "annual".into(),
+        accrual_amount: 15.0,
+        ..Default::default()
+    };
+    repo.seed_missing_leave_balances(75, 0, 0, year)
+        .await
+        .unwrap();
+    repo.grant_accrued_days(75, 7, &yearly, year, 12)
         .await
         .unwrap();
     repo.apply_year_end_carryover(75, prev, year).await.unwrap();
@@ -435,7 +443,7 @@ async fn check_current_year_accrual(pool: sqlx::MySqlPool) {
             ("3.00".into(), -1, Some(true))
         ]
     );
-    repo.add_to_entitled_days(75, &[8], 820, year, 15.0, 12)
+    repo.grant_accrued_days(75, 8, &yearly, year, 12)
         .await
         .unwrap();
     repo.apply_year_end_carryover(75, prev, year).await.unwrap();
@@ -471,7 +479,7 @@ async fn check_grouped_accrual(pool: sqlx::MySqlPool) {
     .unwrap();
     let repo = SqlxLeaveRepository::new(pool.clone());
     for _ in 0..2 {
-        LeaveService::accrue_for_owner(&repo, 76, year, 6)
+        LeaveService::accrue(&repo, 76, 0, 0, year, 6)
             .await
             .unwrap();
     }
@@ -490,9 +498,9 @@ async fn check_grouped_accrual(pool: sqlx::MySqlPool) {
             (76, 830, 2, "9.00".into(), 6),
             (76, 830, 3, "11.00".into(), 6),
             (76, 830, 4, "9.00".into(), 6),
-            // Both balances take the first one's two months, never a second grant.
+            // Each balance takes the months it is owed, two and one.
             (76, 830, 5, "3.00".into(), 6),
-            (76, 830, 5, "4.00".into(), 6),
+            (76, 830, 5, "2.50".into(), 6),
             (76, 831, 1, "10.00".into(), 12),
             (76, 831, 2, "11.00".into(), 12),
             (76, 831, 3, "7.00".into(), 3),

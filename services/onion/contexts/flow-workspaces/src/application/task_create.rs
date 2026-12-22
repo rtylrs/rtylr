@@ -188,9 +188,10 @@ impl Workspaces {
         let mut tasks: Vec<_> = parents.chain(subtasks).collect();
         tasks.sort_unstable_by_key(|(id, _, _)| *id);
         self.announce_new(c, p, tasks).await;
-        for (id, _) in &done.parents {
-            self.task_event(c, p, *id, "task.created").await;
-        }
+        let created = done.parents.iter().flat_map(|(id, _)| {
+            [format!("task:{id}"), format!("project:{p}")].map(|topic| (topic, "task.created", *id))
+        });
+        self.backplane.publish_all(c.user, created).await;
     }
     /// Tells the people concerned about new tasks of one project, given the ID,
     /// assignee and title of each.

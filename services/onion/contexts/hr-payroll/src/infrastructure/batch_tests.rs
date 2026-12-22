@@ -200,3 +200,95 @@ async fn rerunning_payroll_replaces_the_period_or_changes_nothing() {
     ));
     assert_eq!(saved().await, [(2, 7.25, 30.0), (3, 7.25, 40.0)]);
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn exporting_payroll_sets_up_missing_accounts_once() {
+    const BUSINESS: i64 = 8813;
+    let pool = MySqlPoolOptions::new()
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        "DELETE l FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id = l.entry_id \
+         WHERE e.business_id = 8813; \
+         DELETE FROM finance_journal_entries WHERE business_id = 8813; \
+         DELETE FROM finance_payroll_account_mappings WHERE business_id = 8813; \
+         DELETE FROM finance_accounts WHERE business_id = 8813; \
+         INSERT INTO finance_accounts (owner_id, business_id, name, code, type) VALUES \
+         (8813, 8813, 'Payroll Payable', '2500', 'liability'), (8813, 8813, 'Fuel', '6100', 'expense');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repository = SqlxPayrollRepository::new(pool.clone());
+    let post = |run_id, total_net| {
+        let repository = repository.clone();
+        async move {
+            let entry = PayrollJournalEntry {
+                owner_id: BUSINESS,
+                business_id: BUSINESS,
+                run_id,
+                period_start: "2001-01-01".to_string(),
+                period_end: "2001-01-31".to_string(),
+                total_gross: 100.0,
+                total_net,
+            };
+            repository.post_payroll_journal(entry).await
+        }
+    };
+    let mut exports = tokio::task::JoinSet::new();
+    for run_id in 1..=8 {
+        exports.spawn(post(run_id, 80.0));
+    }
+    while let Some(posted) = exports.join_next().await {
+        posted.unwrap().unwrap();
+    }
+    // An account that already has the name is used, and a code in use is not given out twice.
+    let accounts: Vec<(String, Option<String>, String, String)> = sqlx::query_as(
+        "SELECT a.name, a.code, CAST(CAST(SUM(l.debit) AS SIGNED) AS CHAR), CAST(CAST(SUM(l.credit) AS SIGNED) AS CHAR) \
+         FROM finance_accounts a JOIN finance_journal_lines l ON l.account_id = a.id \
+         WHERE a.business_id = 8813 GROUP BY a.id, a.name, a.code ORDER BY a.name",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let row = |name: &str, code: Option<&str>, debit: &str, credit: &str| {
+        (
+            name.into(),
+            code.map(Into::into),
+            debit.into(),
+            credit.into(),
+        )
+    };
+    assert_eq!(
+        accounts,
+        [
+            row("Payroll Deductions Payable", Some("2110"), "0", "160"),
+            row("Payroll Expense", None, "800", "0"),
+            row("Payroll Payable", Some("2500"), "0", "640"),
+        ]
+    );
+    // Posting a run again changes nothing.
+    post(1, 80.0).await.unwrap();
+    let entries: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM finance_journal_entries WHERE business_id = 8813")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(entries, 8);
+
+    assert!(matches!(
+        post(9, 0.0).await,
+        Err(PayrollError::PayrollNothingToPost)
+    ));
+    // Someone turned the account off on purpose, so do not quietly pick another.
+    sqlx::query("UPDATE finance_accounts SET is_active = FALSE WHERE business_id = 8813 AND name = 'Payroll Expense'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(matches!(
+        post(10, 80.0).await,
+        Err(PayrollError::PayrollAccountUnavailable)
+    ));
+}
