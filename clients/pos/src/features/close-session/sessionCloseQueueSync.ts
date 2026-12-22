@@ -5,7 +5,7 @@ import {
   type QueuedSessionClose,
 } from '../../shared/stores/sessionCloseQueueStore';
 import { UnsendableEntryError } from '../../shared/utils/errorClassify';
-import { noteOtherCount } from './closeCounts';
+import { noteCloseReceipt } from './closeCounts';
 import { closeSessionRequest, type SessionClosePayload } from './closeSessionWorkflow';
 import { syncQueuedSessionCloses } from './syncSessionCloseQueue';
 import { runExclusiveDrain } from '../offline-queue/drainGuard';
@@ -44,11 +44,11 @@ export const syncCloseWithApi: SyncClose = async (payload, businessId, entry) =>
   // After a switch to another business this close is still unsent in its own,
   // so it goes again there and the same counts come back.
   if (businessId && businessId !== getActiveDrainBusinessId()) return;
-  noteOtherCount(
-    request,
-    response?.counts,
-    entry && { userId: entry.userId, cashierName: entry.cashierName, countedAt: entry.queuedAt }
-  );
+  noteCloseReceipt(request, response, {
+    userId: entry?.userId,
+    cashierName: entry?.cashierName,
+    countedAt: entry?.queuedAt,
+  });
 };
 
 /** A close goes after every sale and cash entry of its session that can still be sent. */
