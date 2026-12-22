@@ -1,4 +1,5 @@
 import { createRestRouteClient, unwrap } from "@voxire/api";
+import type { RequestOptions } from "@voxire/voxie/pos/orders/v1/client";
 import type { CreateOrderResponse } from "@voxire/voxie/pos/orders/v1/types";
 import type { CartItem, CartProductInput } from "../../shared/stores/cartStore";
 
@@ -157,9 +158,10 @@ export function buildResumeOrderPayload(input: {
 
 export async function createOrderCompat(
   payload: OrderCompatPayload,
+  options?: RequestOptions,
 ): Promise<CreateOrderResponse> {
   const response = await unwrap(
-    restClient.post<OrderCompatResponse>("/pos/orders/compat", payload),
+    restClient.post<OrderCompatResponse>("/pos/orders/compat", payload, ...(options ? [options] : [])),
   );
   return {
     orderId: response.orderId == null ? undefined : String(response.orderId),
@@ -170,11 +172,13 @@ export async function createOrderCompat(
 
 export async function persistResumedOrder(
   payload: OrderCompatPayload & { orderId: number },
+  options?: RequestOptions,
 ): Promise<void> {
   const response = await unwrap(
     restClient.put<OrderCompatResponse>(
       `/pos/orders/${encodeURIComponent(payload.orderId)}/resume`,
       payload,
+      ...(options ? [options] : []),
     ),
   );
   if (response.success !== true) {
