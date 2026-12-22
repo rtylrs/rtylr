@@ -23,10 +23,13 @@ export function checkedCurrencies(items: unknown): CountCurrency[] {
   });
 }
 
-const options = (scope: CloseScope) => ({ getScopeParts: () => draftScopeParts(scope) });
+const options = (scope: CloseScope) => ({
+  expectedBusinessId: scope.businessId,
+  getScopeParts: () => draftScopeParts(scope),
+});
 
 export function currencyKey(scope: CloseScope) {
-  return getTenantKey(CURRENCIES, draftScopeParts(scope));
+  return getTenantKey(CURRENCIES, draftScopeParts(scope), scope.businessId);
 }
 
 export function offlineCurrencies(scope: CloseScope) {

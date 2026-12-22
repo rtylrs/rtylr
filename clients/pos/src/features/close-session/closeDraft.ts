@@ -1,4 +1,4 @@
-import { getTenantKey, writeTenantItem } from '@voxire/api';
+import { getTenantKey, readTenantItem, removeTenantItem, writeTenantItem } from '@voxire/api';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { submitInCloseTurn } from '../offline-queue/sendQueues';
 import { ownsSendTurn } from '../offline-queue/tabTurn';
@@ -24,19 +24,19 @@ export interface CloseDraft {
   counts: CurrencyCountInput[];
 }
 
-function key(scope: CloseScope) {
-  const name = getTenantKey(DRAFT, draftScopeParts(scope));
-  if (!name) throw new CloseIdentityError();
-  return name;
-}
+const draftStorage = (scope: CloseScope) => ({
+  expectedBusinessId: scope.businessId,
+  getScopeParts: () => draftScopeParts(scope),
+  onUnavailable: (): never => { throw new CloseIdentityError(); },
+});
 
 // A failed read must not be treated as permission to replace an absent draft.
 function readRaw(scope: CloseScope) {
-  return window.localStorage.getItem(key(scope));
+  return readTenantItem(DRAFT, draftStorage(scope));
 }
 
 function writeDraft(scope: CloseScope, raw: string) {
-  writeTenantItem(DRAFT, raw, { getScopeParts: () => draftScopeParts(scope) });
+  writeTenantItem(DRAFT, raw, draftStorage(scope));
   return readRaw(scope) === raw;
 }
 
@@ -185,7 +185,7 @@ export async function reviewCloseDraft(scope: CloseScope, draft: CloseDraft, ver
         retireDraft: () => {
           try {
             if (!ownsSendTurn() || !current()) return false;
-            window.localStorage.removeItem(key(scope));
+            removeTenantItem(DRAFT, draftStorage(scope));
             return true;
           } catch {
             // No request was dispatched. Release the reservation and leave the draft for review.
@@ -241,7 +241,7 @@ export function canCloseWithoutDraft(scope?: CloseScope) {
 }
 
 export function observeDraft(scope: CloseScope, changed: () => void) {
-  const name = getTenantKey(DRAFT, draftScopeParts(scope));
+  const name = getTenantKey(DRAFT, draftScopeParts(scope), scope.businessId);
   const metadata = currencyKey(scope);
   const refresh = (event: StorageEvent) => {
     if (!event.key || event.key === name || event.key === metadata) changed();
