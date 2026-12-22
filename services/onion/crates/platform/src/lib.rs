@@ -7,6 +7,7 @@ pub mod backplane;
 pub mod booking_outbox;
 pub mod config;
 pub mod cursor;
+pub mod customers;
 pub mod database;
 pub mod dates;
 pub mod device;
