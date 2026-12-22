@@ -1,3 +1,4 @@
+import { rememberDrawer, rememberCashAccess } from '../open-session/drawerAccess';
 import { signInForClose } from '../close-session/closeTestIdentity';
 import { activeCloseScope } from '../close-session/closeIdentity';
 import { cleanup, renderHook, waitFor } from '@testing-library/react';
@@ -31,6 +32,10 @@ describe('useDaySummary', () => {
     fetchSessionCashMock.mockRejectedValue(new TypeError('Failed to fetch'));
     signInForClose(12);
     const scope = activeCloseScope() ?? undefined;
+    if (scope) {
+      rememberDrawer(scope);
+      rememberCashAccess(scope, 'USD');
+    }
     useCashDrawerStore.setState({
       sessionId: 12, scope, cashReadable: true,
       openingFloat: 50,
@@ -168,6 +173,8 @@ describe('useDaySummary', () => {
   it("keeps showing the drawer's currency once its session can no longer be read", async () => {
     // Close Session read the lira session's cash before closing it; now the
     // session is closed and the read fails.
+    const scope = activeCloseScope();
+    if (scope) rememberCashAccess(scope, 'LBP');
     useTillCurrencyStore.setState({ drawerCurrency: 'LBP' });
     daySummaryMock.mockResolvedValue({ totalSales: 0, totalOrders: 0, paymentBreakdown: {} });
 
@@ -178,6 +185,8 @@ describe('useDaySummary', () => {
   });
 
   it("keeps the drawer's currency in the offline summary too", async () => {
+    const scope = activeCloseScope();
+    if (scope) rememberCashAccess(scope, 'KWD');
     useTillCurrencyStore.setState({ drawerCurrency: 'KWD' });
     daySummaryMock.mockRejectedValue(new TypeError('Failed to fetch'));
 

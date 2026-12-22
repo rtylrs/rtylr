@@ -31,6 +31,8 @@ vi.mock('../../layouts/ScreenLayout', () => ({
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
+import { resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
+import { forgetDrawer } from './drawerAccess';
 import RegisterSessionGate from './RegisterSessionGate';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useQueueWarningStore } from '../../shared/stores/queueWarningStore';
@@ -236,6 +238,99 @@ describe('RegisterSessionGate', () => {
     await act(async () => accept());
     await waitFor(() => expect(useRegisterSessionStore.getState().status).toBe('none'));
     expect(useSessionCloseQueueStore.getState().queue).toHaveLength(0);
+  });
+
+  it.each([4, 5])(
+    'retains drawer 43 offline while a close for drawer 42 in location %i waits',
+    async (locationId) => {
+      api.getCurrentSession
+        .mockResolvedValueOnce({ hasOpenSession: true, session: { id: '43', locationId: '4' } })
+        .mockRejectedValue(new TypeError('Failed to fetch'));
+      const view = renderGate();
+      await screen.findByText('POS screen');
+      view.unmount();
+      const scope = useCashDrawerStore.getState().scope;
+      if (!scope || scope.kind !== 'pin') throw new Error('Missing verified drawer');
+      useSessionCloseQueueStore.getState().enqueue(
+        {
+          sessionId: 42,
+          closingFloat: 12,
+          expected: 12,
+          variance: 0,
+        },
+        { reservation: { ...scope, locationId, sessionId: 42 }, locationId }
+      );
+      useRegisterSessionStore.setState({ status: 'unknown', activeSession: null });
+      renderGate();
+      await screen.findByText('POS screen');
+      expect(useRegisterSessionStore.getState().activeSession?.id).toBe(43);
+      expect(useCashDrawerStore.getState().opened).toBe(true);
+    }
+  );
+
+  it('withdraws a live drawer when another tab revokes its scoped access', async () => {
+    api.getCurrentSession.mockResolvedValue({
+      hasOpenSession: true,
+      session: { id: '42', locationId: '4' },
+    });
+    renderGate();
+    await screen.findByText('POS screen');
+    forgetDrawer(useCashDrawerStore.getState().scope);
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'pos-drawer-access:101:7' }));
+    });
+    expect(screen.queryByText('POS screen')).toBeNull();
+    expect(useRegisterSessionStore.getState().status).toBe('unknown');
+  });
+
+  it('does not revive refused access after a stale tab rewrites its old drawer', async () => {
+    api.getCurrentSession
+      .mockResolvedValueOnce({ hasOpenSession: true, session: { id: '42', locationId: '4' } })
+      .mockRejectedValueOnce(Object.assign(new Error('Forbidden'), { statusCode: 403 }))
+      .mockRejectedValue(new TypeError('Failed to fetch'));
+    const view = renderGate();
+    await screen.findByText('POS screen');
+    const stale = useCashDrawerStore.getState();
+    await act(async () => {
+      await expect(resolveOpenSessionId()).rejects.toThrow();
+    });
+    expect(screen.queryByText('POS screen')).toBeNull();
+    expect(useCashDrawerStore.getState()).toMatchObject({
+      opened: false,
+      cashReadable: false,
+      sessionId: 42,
+    });
+    view.unmount();
+    useCashDrawerStore.setState(stale);
+    useRegisterSessionStore.setState({ status: 'unknown', activeSession: null });
+    renderGate();
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.queryByText('POS screen')).toBeNull();
+  });
+
+  it('ignores a stale refusal after the gate verified the same drawer again', async () => {
+    let deny!: (reason: unknown) => void;
+    api.getCurrentSession
+      .mockResolvedValueOnce({ hasOpenSession: true, session: { id: '42', locationId: '4' } })
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            deny = reject;
+          })
+      )
+      .mockResolvedValue({ hasOpenSession: true, session: { id: '42', locationId: '4' } });
+    renderGate();
+    await screen.findByText('POS screen');
+    const pending = resolveOpenSessionId();
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await act(async () => {
+      deny(Object.assign(new Error('Forbidden'), { statusCode: 403 }));
+      await expect(pending).rejects.toThrow();
+    });
+    expect(screen.getByText('POS screen')).toBeTruthy();
+    expect(useCashDrawerStore.getState().opened).toBe(true);
   });
 
   it('does not reuse a drawer offline after a close resolves in another tab', async () => {

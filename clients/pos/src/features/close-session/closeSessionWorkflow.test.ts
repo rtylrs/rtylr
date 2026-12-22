@@ -1,3 +1,4 @@
+import { rememberDrawer } from "../open-session/drawerAccess";
 import { activeCloseScope } from "./closeIdentity";
 import { isRetryableTransportError } from "../../shared/utils/errorClassify";
 import { useEmployeeSessionStore } from "../../shared/stores/employeeSessionStore";
@@ -392,6 +393,7 @@ describe("resolveOpenSessionId", () => {
   beforeEach(() => {
     signInForClose(42);
     const scope = activeCloseScope() ?? undefined;
+    if (scope) rememberDrawer(scope);
     useRegisterSessionStore.getState().setActiveSession({ id: 42, openingFloat: 75, scope });
     useSessionCloseQueueStore.setState({ queue: [], receipts: [] });
   });
@@ -414,7 +416,8 @@ describe("resolveOpenSessionId", () => {
     const failure = await resolveOpenSessionId().catch(error => error);
     expect(failure).toBeInstanceOf(Error);
     expect(isRetryableTransportError(failure)).toBe(false);
-    expect(useRegisterSessionStore.getState()).toBe(register);
+    expect(useRegisterSessionStore.getState().activeSession).toBe(register.activeSession);
+    expect(useRegisterSessionStore.getState().status).toBe("unknown");
     expect(useCashDrawerStore.getState()).toBe(drawer);
   });
 
@@ -428,6 +431,9 @@ describe("resolveOpenSessionId", () => {
   it("does not queue a transaction on access refusal or stale transport error", async () => {
     getCurrentSession.mockRejectedValueOnce(Object.assign(new Error("Forbidden"), { statusCode: 403 }));
     await expect(resolveOpenSessionId()).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it("rejects a dropped connection after the session changes", async () => {
     getCurrentSession.mockImplementationOnce(async () => {
       signInForClose(43);
       throw new TypeError("Failed to fetch");
