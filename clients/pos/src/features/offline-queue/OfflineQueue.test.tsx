@@ -1,3 +1,9 @@
+import { activeCloseScope } from '../close-session/closeIdentity';
+import { signInForClose } from '../close-session/closeTestIdentity';
+import { clearTestBusinessToken } from '../../test/tokenHelper';
+import { adoptDrawer } from '../open-session/registerDiscovery';
+import { rememberCashAccess } from '../open-session/drawerAccess';
+import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import React from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -36,6 +42,12 @@ const noop = vi.fn();
 
 describe('OfflineQueueScreen', () => {
   beforeEach(() => {
+    signInForClose(10, '7');
+    const scope = activeCloseScope();
+    if (!scope) throw new Error('Missing PIN fixture');
+    adoptDrawer(scope);
+    rememberCashAccess(scope, 'USD');
+    useCashDrawerStore.setState({ cashReadable: true });
     useOfflineQueueMock.mockReturnValue({
       queue: [
         {
@@ -59,7 +71,8 @@ describe('OfflineQueueScreen', () => {
           retries: 0,
           status: 'pending',
           action: 'paid_out',
-          payload: { amount: 4, reason: 'small_purchase', note: 'Milk' },
+          sessionId: 10, locationId: 4, businessId: '101', userId: '7',
+          payload: { session_id: 10, branch_id: 4, employee_id: 7, amount: 4, reason: 'small_purchase', note: 'Milk' },
         },
       ],
       totalQueued: 2,
@@ -72,7 +85,7 @@ describe('OfflineQueueScreen', () => {
     });
   });
 
-  afterEach(cleanup);
+  afterEach(() => { cleanup(); clearTestBusinessToken(); });
 
   it('describes queued entries in English', () => {
     render(<OfflineQueueScreen />);

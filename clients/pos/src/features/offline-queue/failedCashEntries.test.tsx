@@ -1,8 +1,12 @@
+import { ApiError } from '@voxire/voxie/pos/session/v1/client';
+import { activeCloseScope } from '../close-session/closeIdentity';
+import { adoptDrawer } from '../open-session/registerDiscovery';
+import { rememberCashAccess } from '../open-session/drawerAccess';
 import { signInForClose } from '../close-session/closeTestIdentity';
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { apiError, droppedConnection, resetServer, server } from '../../test/fakeTillServer';
+import { apiError, droppedConnection, fakeTillClient, resetServer, server } from '../../test/fakeTillServer';
 import { switchLanguage } from '../../test/i18n';
 import { clearTestBusinessToken } from '../../test/tokenHelper';
 import { useCashMovementQueueStore, type CashMovementPayload } from '../../shared/stores/cashMovementQueueStore';
@@ -62,20 +66,24 @@ beforeEach(() => {
   useOfflineQueueStore.setState({ queue: [], online: true });
   useSessionCloseQueueStore.setState({ queue: [] });
   signIn('7', 'Rana');
+  const scope = activeCloseScope();
+  if (!scope) throw new Error('Missing PIN fixture');
+  adoptDrawer(scope);
 });
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(fakeTillClient(), 'getSessionCountCurrencies');
   useEmployeeSessionStore.setState({ employee: null });
   clearTestBusinessToken();
 });
 
 describe('cash entries that failed before', () => {
-  it('shows the amount, date, type and cashier, also after someone else signs in', () => {
+  it('shows the amount, date, type and cashier after positive drawer verification', async () => {
     queue({ client_entry_id: 'entry-1', currency: 'LBP', amount: 895000, occurred_at: '2026-12-10T08:15:00.000Z' }, true);
-    signIn('8', 'Fadi');
     render(<OfflineQueueScreen />);
-
+    await screen.findByText('Cash entries that were not sent');
     const shown = within(notice());
     expect(shown.getByText('Cash movement · paid out')).toBeTruthy();
     expect(shown.getByText(/LBP\s?895,000/)).toBeTruthy();
@@ -83,12 +91,13 @@ describe('cash entries that failed before', () => {
     expect(shown.getByText('Rana')).toBeTruthy();
   });
 
-  it('names the cashier of an entry from an older version by number when the name is not known', () => {
+  it('hides an older entry from a different cashier on the same account', () => {
     const entry = queue({ client_entry_id: 'entry-1' }, true);
     cash.setState((s) => ({ queue: s.queue.map((q) => (q.id === entry.id ? { ...q, cashierName: undefined } : q)) }));
     signIn('8', 'Fadi');
     render(<OfflineQueueScreen />);
-    expect(within(notice()).getByText('Staff member 7')).toBeTruthy();
+    expect(screen.queryByText('Staff member 7')).toBeNull();
+    expect(screen.getByText('1 pending sync')).toBeTruthy();
   });
 
   it('sends one only when its Send button is pressed', async () => {
@@ -97,6 +106,7 @@ describe('cash entries that failed before', () => {
     render(<OfflineQueueScreen />);
     expect(server.entries).toHaveLength(0);
 
+    await screen.findByText('Cash entries that were not sent');
     fireEvent.click(within(notice()).getAllByRole('button', { name: 'Send' })[0]);
 
     await waitFor(() => expect(cash.getState().queue).toHaveLength(1));
@@ -104,9 +114,10 @@ describe('cash entries that failed before', () => {
     expect(toastMock.success).toHaveBeenCalledWith('Entry synced');
   });
 
-  it('gives an entry without an id no Send button and says what to do instead', () => {
+  it('gives an entry without an id no Send button and says what to do instead', async () => {
     queue({}, true);
     render(<OfflineQueueScreen />);
+    await screen.findByText('Cash entries that were not sent');
     expect(within(notice()).queryByRole('button')).toBeNull();
     expect(within(notice()).getByText(/Ask a manager to record it in Finance/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
@@ -122,16 +133,16 @@ describe('cash entries that failed before', () => {
     queue({}, true);
     await switchLanguage('ar');
     const { unmount } = render(<OfflineQueueScreen />);
-    expect(screen.getByText('حركات نقدية لم تُرسل')).toBeTruthy();
+    expect(await screen.findByText('حركات نقدية لم تُرسل')).toBeTruthy();
     unmount();
     await switchLanguage('fr');
     render(<OfflineQueueScreen />);
-    expect(screen.getByText('Mouvements d’espèces non envoyés')).toBeTruthy();
+    expect(await screen.findByText('Mouvements d’espèces non envoyés')).toBeTruthy();
   });
 });
 
 describe('the queue screen', () => {
-  it('says what Clear would lose, and deletes it only once confirmed', () => {
+  it('says what Clear would lose, and deletes it only once confirmed', async () => {
     queue({ client_entry_id: 'entry-1', amount: 12.5 }, false);
     queue({ client_entry_id: 'entry-2', amount: 50 }, true);
     useOfflineQueueStore.getState().enqueue({
@@ -142,6 +153,7 @@ describe('the queue screen', () => {
     useSessionCloseQueueStore.getState().enqueue({ sessionId: 10, closingFloat: 1, expected: 1, variance: 0 });
     render(<OfflineQueueScreen />);
 
+    await screen.findByText('Cash entries that were not sent');
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByText('1 sale, $8.00')).toBeTruthy();
@@ -214,10 +226,96 @@ describe('the queue screen', () => {
     };
     queue({ client_entry_id: 'entry-1' }, false);
     render(<OfflineQueueScreen />);
+    await screen.findByText('Cash movement · paid out');
     fireEvent.click(screen.getByRole('button', { name: 'Sync All' }));
     await waitFor(() =>
       expect(toastMock.warning).toHaveBeenCalledWith('Sent 0. Not sent: 1. Check the entries below.')
     );
     expect(toastMock.success).not.toHaveBeenCalled();
   });
+});
+
+describe('cash access in recovery', () => {
+  it.each(['blind', 'denied'])('keeps only a neutral count after a %s read', async (mode) => {
+    queue({ client_entry_id: 'previous-1', amount: 987, reason: 'private reason', note: 'private note' }, false);
+    queue({ client_entry_id: 'previous-2', amount: 654 }, true);
+    const currencies = vi.fn(async () => {
+      if (mode === 'denied') throw apiError(403, 'Forbidden');
+      return { baseCurrency: { currency: 'USD', minorUnits: 2 }, otherCurrencies: [] };
+    });
+    Object.assign(fakeTillClient(), { getSessionCountCurrencies: currencies });
+    vi.spyOn(fakeTillClient(), 'getSessionCash').mockRejectedValue(new ApiError(403, 'Forbidden'));
+    render(<OfflineQueueScreen />);
+    expect(screen.queryByText(/987|654|private|Rana|Failed to fetch/)).toBeNull();
+    await waitFor(() => expect(currencies).toHaveBeenCalledOnce());
+    expect(screen.getByText('2 pending sync')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Retry|Send/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Sync All' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Clear' })).toHaveProperty('disabled', true);
+    expect(cash.getState().queue).toHaveLength(2);
+  });
+
+  it('withdraws prior PIN details and discard confirmation before the next read', async () => {
+    queue({ client_entry_id: 'previous-1', amount: 987, note: 'private note' }, false);
+    queue({ client_entry_id: 'previous-2', amount: 654 }, true);
+    render(<OfflineQueueScreen />);
+    await screen.findByText('private note');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    act(() => signIn('8', 'Fadi'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText(/987|654|private|Rana|Failed to fetch/)).toBeNull();
+    expect(screen.getByText('2 pending sync')).toBeTruthy();
+    expect(cash.getState().queue).toHaveLength(2);
+  });
+
+  it('revokes a clear confirmation after another tab removes access', async () => {
+    queue({ client_entry_id: 'previous-1', note: 'private note' }, false);
+    render(<OfflineQueueScreen />);
+    await screen.findByText('private note');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    const scope = activeCloseScope();
+    if (!scope) throw new Error('Missing PIN fixture');
+    rememberCashAccess(scope);
+    fireEvent(window, new StorageEvent('storage', { key: 'pos-drawer-cash-access:101:1' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText(/private/)).toBeNull();
+    expect(cash.getState().queue).toHaveLength(1);
+  });
+});
+
+it('keeps authorized row actions while guarding mixed business and branch rows from bulk actions', async () => {
+  queue({ client_entry_id: 'visible-entry', amount: 123 }, true);
+  const foreign = queue({ client_entry_id: 'unrelated-entry', amount: 456, note: 'foreign note' }, false);
+  queue({ client_entry_id: 'other-branch', branch_id: 5, amount: 789 }, true);
+  cash.setState(({ queue }) => ({
+    queue: queue.map(q => q.id === foreign.id ? { ...q, businessId: '202' } : q),
+  }));
+  render(<OfflineQueueScreen />);
+  await screen.findByText('$123.00');
+  expect(screen.queryByText(/456|789|foreign note/)).toBeNull();
+  expect(screen.getByText('2 pending sync')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Clear' })).toHaveProperty('disabled', true);
+  expect(screen.getByRole('button', { name: 'Sync All' })).toHaveProperty('disabled', true);
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  await waitFor(() => expect(server.entries.map(e => e.clientEntryId)).toEqual(['visible-entry']));
+  expect(cash.getState().queue).toHaveLength(2);
+});
+
+it('hides previous details during revalidation and keeps them hidden on a later offline read', async () => {
+  queue({ client_entry_id: 'existing-entry', note: 'private note' }, false);
+  render(<OfflineQueueScreen />);
+  await screen.findByText('private note');
+  let refuse!: () => void;
+  const request = vi.spyOn(fakeTillClient(), 'getSessionCash').mockImplementationOnce(
+    () => new Promise((_, reject) => { refuse = () => reject(new ApiError(403, 'Forbidden')); })
+  );
+  fireEvent(window, new Event('focus'));
+  expect(screen.queryByText('private note')).toBeNull();
+  await waitFor(() => expect(request).toHaveBeenCalledOnce());
+  await act(async () => refuse());
+  act(() => useOfflineQueueStore.setState({ online: false }));
+  expect(screen.queryByText('private note')).toBeNull();
+  expect(screen.getByText('1 pending sync')).toBeTruthy();
 });
