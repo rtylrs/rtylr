@@ -249,5 +249,143 @@ async fn preferences_stay_scoped_and_shared_browsers_change_owner() -> sqlx::Res
     resolution.event = None;
     assert_eq!(inbox.resolve(&resolution).await?, [5]);
     assert!(inbox.resolve(&resolution).await?.is_empty());
+
+    // Sending or resolving many at once leaves the same rows as one at a time.
+    struct SameBusiness;
+    #[async_trait::async_trait]
+    impl onion_platform::tenant::TenantResolver for SameBusiness {
+        async fn resolve_business_id(&self, business: i64, _: i64) -> Result<i64, String> {
+            Ok(business)
+        }
+    }
+    let shared = crate::application::Inbox::new(
+        std::sync::Arc::new(SqlxInbox(pool.clone())),
+        std::sync::Arc::new(SameBusiness),
+        std::sync::Arc::new(onion_platform::backplane::Backplane::from_env().unwrap()),
+    );
+    sqlx::raw_sql(
+        "DELETE FROM hub_notifications; DELETE FROM hub_notification_mutes;
+        INSERT INTO hub_notification_mutes(business_id,user_id,app,subject_type,subject_id) VALUES(1,8,'crm','crm_lead',103),(1,8,'erp','crm_lead',101),(1,5,'crm','crm_lead',102);
+        INSERT INTO hub_notification_settings(business_id,user_id,email_mode,digest_time,timezone,quiet_enabled,quiet_start,quiet_end,quiet_days) VALUES(1,8,'instant','09:00','UTC',TRUE,'00:00','23:59',127);",
+    )
+    .execute(&pool)
+    .await?;
+    let lead = |id: i64| crate::domain::Event {
+        subject_id: id,
+        subject_title: format!("Lead {id}"),
+        link: if id == 104 {
+            String::new()
+        } else {
+            format!("/crm/sales/leads/{id}")
+        },
+        body: if id == 101 {
+            "  ".into()
+        } else {
+            format!("Body {id}")
+        },
+        dedupe: String::new(),
+        ..assigned.clone()
+    };
+    let rows = || {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, String>("SELECT CAST(JSON_ARRAY(owner_id,business_id,user_id,app,event_type,title,body,type,actor_id,subject_type,subject_id,subject_title,context_label,context_color,dedupe_key,link,needs_action,show_in_app,email_wanted,email_due_at IS NULL,push_wanted,push_due_at IS NULL,breakthrough,is_read,resolved_at IS NULL) AS CHAR) FROM hub_notifications ORDER BY user_id,subject_id,event_type,subject_type,needs_action")
+                .fetch_all(&pool)
+                .await
+        }
+    };
+    // 5 has defaults, 3 a digest and 8 quiet hours that the actor breaks through. 9
+    // turned both channels off, 6 left, 4 is the actor and 7 is a plain member.
+    let users = [3, 4, 5, 6, 7, 8, 9];
+    let events: Vec<_> = [101, 102, 103, 104].map(lead).into();
+    for user in users {
+        for event in &events {
+            shared.notify(event, vec![user]).await.unwrap();
+        }
+    }
+    let one_by_one = rows().await?;
+    assert_eq!(one_by_one.len(), 14, "{one_by_one:#?}");
+    sqlx::raw_sql("DELETE FROM hub_notifications")
+        .execute(&pool)
+        .await?;
+    for user in users {
+        shared.notify_each(&events, user).await.unwrap();
+    }
+    assert_eq!(rows().await?, one_by_one);
+
+    let mut mixed = events.clone();
+    mixed[1].event = "crm.lead.captured".into();
+    assert!(shared.notify_each(&mixed, 5).await.is_err());
+    mixed[1] = crate::domain::Event {
+        business: 2,
+        ..lead(102)
+    };
+    assert!(shared.notify_each(&mixed, 5).await.is_err());
+    shared.notify_each(&[], 5).await.unwrap();
+    assert_eq!(rows().await?, one_by_one);
+
+    let others = [
+        crate::domain::Event {
+            event: "crm.lead.captured".into(),
+            ..lead(101)
+        },
+        crate::domain::Event {
+            subject_type: "crm_deal".into(),
+            ..lead(101)
+        },
+        crate::domain::Event {
+            needs_action: false,
+            ..lead(104)
+        },
+    ];
+    let mut resolved = Vec::new();
+    for many in [false, true] {
+        sqlx::raw_sql("DELETE FROM hub_notifications")
+            .execute(&pool)
+            .await?;
+        for user in users {
+            shared.notify_each(&events, user).await.unwrap();
+        }
+        for event in &others {
+            shared.notify(event, vec![5]).await.unwrap();
+        }
+        let subjects = [
+            (0, None),
+            (101, Some(5)),
+            (102, None),
+            (103, Some(4)),
+            (104, None),
+            (999, None),
+        ];
+        if many {
+            shared
+                .resolve_many(crate::domain::Resolutions {
+                    business: 1,
+                    app: "crm",
+                    subject_type: "crm_lead",
+                    subjects: &subjects,
+                    event: "crm.lead.assigned",
+                })
+                .await
+                .unwrap();
+        } else {
+            for (id, user) in subjects {
+                let _ = shared
+                    .resolve(crate::domain::Resolution {
+                        business: 1,
+                        app: "crm",
+                        subject_type: "crm_lead",
+                        id,
+                        user,
+                        event: user.map(|_| "crm.lead.assigned"),
+                    })
+                    .await;
+            }
+        }
+        resolved.push(rows().await?);
+    }
+    assert_eq!(resolved[0], resolved[1]);
+    let done = resolved[1].iter().filter(|row| row.ends_with(" 1, false]"));
+    assert_eq!(done.count(), 8, "{:#?}", resolved[1]);
     Ok(())
 }

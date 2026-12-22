@@ -125,9 +125,16 @@ impl onion_crm_sales::application::Notices for Notices {
         if !self.can_open(business, user).await? {
             return Ok(());
         }
+        let events: Vec<Event> = leads
+            .into_iter()
+            .map(|(id, title)| assignment(business, actor, id, title, None))
+            .collect();
+        if self.inbox.notify_each(&events, user).await.is_ok() {
+            return Ok(());
+        }
+        // One lead that cannot be announced must not stop the rest.
         let mut result = Ok(());
-        for (id, title) in leads {
-            let event = assignment(business, actor, id, title, None);
+        for event in events {
             if let Err(e) = self.inbox.notify(&event, vec![user]).await {
                 result = Err(e);
             }
@@ -167,6 +174,21 @@ impl onion_crm_sales::application::Notices for Notices {
                         "crm.lead.assigned"
                     }
                 }),
+            })
+            .await
+    }
+    async fn resolve_leads(
+        &self,
+        business: i64,
+        leads: &[(i64, Option<i64>)],
+    ) -> Result<(), String> {
+        self.inbox
+            .resolve_many(onion_notifications::domain::Resolutions {
+                business,
+                app: "crm",
+                subject_type: "crm_lead",
+                subjects: leads,
+                event: "crm.lead.assigned",
             })
             .await
     }

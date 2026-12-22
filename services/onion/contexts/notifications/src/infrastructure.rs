@@ -112,6 +112,75 @@ impl SqlxInbox {
             )
             .collect())
     }
+    async fn insert_events(
+        &self,
+        events: &[&crate::domain::Event],
+        route: &Route,
+    ) -> sqlx::Result<sqlx::mysql::MySqlQueryResult> {
+        use crate::domain::schedule::hold_until;
+        let &Route {
+            user,
+            owner,
+            visible,
+            email,
+            push,
+            breakthrough: through,
+            ref settings,
+        } = route;
+        let now = Utc::now();
+        let due = |minutes| {
+            let at = now + chrono::TimeDelta::minutes(minutes);
+            (if through {
+                at
+            } else {
+                hold_until(settings, at)
+            })
+            .naive_utc()
+        };
+        let email_due = (email && settings.email_mode != "digest").then(|| due(5));
+        let push_due = push.then(|| due(1));
+        let mut query = sqlx::QueryBuilder::<sqlx::MySql>::new("INSERT INTO hub_notifications(owner_id,business_id,user_id,app,event_type,title,body,type,actor_id,subject_type,subject_id,subject_title,context_label,context_color,dedupe_key,link,needs_action,show_in_app,email_wanted,email_due_at,push_wanted,push_due_at,breakthrough) ");
+        query.push_values(events, |mut row, e| {
+            let kind = match e.event.as_str() {
+                "flow.task.status_changed" | "flow.task.unblocked" => "status_change",
+                "flow.task.mentioned" => "mention",
+                "flow.task.commented" => "comment",
+                "flow.task.keyword" => "keyword",
+                _ => "info",
+            };
+            row.push_bind(owner)
+                .push_bind(e.business)
+                .push_bind(user)
+                .push_bind(&e.app)
+                .push_bind(&e.event)
+                .push_bind(&e.title)
+                .push("NULLIF(")
+                .push_bind_unseparated(&e.body)
+                .push_unseparated(",'')")
+                .push_bind(kind)
+                .push_bind((e.actor > 0).then_some(e.actor))
+                .push_bind(&e.subject_type)
+                .push_bind((e.subject_id > 0).then_some(e.subject_id))
+                .push_bind(&e.subject_title)
+                .push_bind(&e.context)
+                .push_bind(&e.color)
+                .push("NULLIF(")
+                .push_bind_unseparated(&e.dedupe)
+                .push_unseparated(",'')")
+                .push("NULLIF(")
+                .push_bind_unseparated(&e.link)
+                .push_unseparated(",'')")
+                .push_bind(e.needs_action)
+                .push_bind(visible)
+                .push_bind(email)
+                .push_bind(email_due)
+                .push_bind(push)
+                .push_bind(push_due)
+                .push_bind(through);
+        });
+        query.push(" ON DUPLICATE KEY UPDATE id=id");
+        query.build().execute(&self.0).await
+    }
     async fn own_delivery_settings(&self, r: Recipient) -> sqlx::Result<DeliverySettings> {
         Ok(self
             .delivery_settings(r.business, &[r.user])
@@ -185,6 +254,51 @@ impl InboxStore for SqlxInbox {
                 .bind(res.business).bind(res.app).bind(res.subject_type).bind(res.id).bind(res.user).bind(res.user).bind(res.event).bind(res.event).execute(&mut *tx).await?;
         }
         tx.commit().await?;
+        users.sort_unstable();
+        users.dedup();
+        Ok(users)
+    }
+    async fn resolve_many(&self, res: &crate::domain::Resolutions<'_>) -> sqlx::Result<Vec<i64>> {
+        let mut query = sqlx::QueryBuilder::<sqlx::MySql>::new(
+            "SELECT id,subject_id,user_id,CAST(event_type AS CHAR) FROM hub_notifications WHERE needs_action=TRUE AND resolved_at IS NULL AND business_id=",
+        );
+        query
+            .push_bind(res.business)
+            .push(" AND app=")
+            .push_bind(res.app)
+            .push(" AND subject_type=")
+            .push_bind(res.subject_type)
+            .push(" AND subject_id IN (");
+        let mut subjects = query.separated(",");
+        for (id, _) in res.subjects {
+            subjects.push_bind(id);
+        }
+        query.push(")");
+        let wanted: std::collections::HashSet<(i64, Option<i64>)> =
+            res.subjects.iter().copied().collect();
+        let open: Vec<(i64, i64)> = query
+            .build_query_as::<(i64, i64, i64, Option<String>)>()
+            .fetch_all(&self.0)
+            .await?
+            .into_iter()
+            .filter(|(_, subject, user, event)| {
+                wanted.contains(&(*subject, None))
+                    || (wanted.contains(&(*subject, Some(*user)))
+                        && event.as_deref() == Some(res.event))
+            })
+            .map(|(id, _, user, _)| (id, user))
+            .collect();
+        if open.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut query = sqlx::QueryBuilder::<sqlx::MySql>::new("UPDATE hub_notifications SET resolved_at=CURRENT_TIMESTAMP,is_read=TRUE WHERE needs_action=TRUE AND resolved_at IS NULL AND id IN (");
+        let mut ids = query.separated(",");
+        for (id, _) in &open {
+            ids.push_bind(id);
+        }
+        query.push(")");
+        query.build().execute(&self.0).await?;
+        let mut users: Vec<i64> = open.into_iter().map(|(_, user)| user).collect();
         users.sort_unstable();
         users.dedup();
         Ok(users)
@@ -298,32 +412,43 @@ impl InboxStore for SqlxInbox {
             .collect())
     }
     async fn create_event(&self, e: &crate::domain::Event, route: &Route) -> sqlx::Result<bool> {
-        use crate::domain::schedule::hold_until;
-        let &Route {
-            user,
-            owner,
-            visible,
-            email,
-            push,
-            breakthrough: through,
-            ref settings,
-        } = route;
-        let now = Utc::now();
-        let due = |minutes| {
-            let at = now + chrono::TimeDelta::minutes(minutes);
-            (if through {
-                at
-            } else {
-                hold_until(settings, at)
-            })
-            .naive_utc()
-        };
-        let inserted=sqlx::query("INSERT INTO hub_notifications(owner_id,business_id,user_id,app,event_type,title,body,type,actor_id,subject_type,subject_id,subject_title,context_label,context_color,dedupe_key,link,needs_action,show_in_app,email_wanted,email_due_at,push_wanted,push_due_at,breakthrough)
-            VALUES(?,?,?,?,?,?,NULLIF(?,''),?,?,?,?,?,?,?,NULLIF(?,''),NULLIF(?,''),?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id")
-            .bind(owner).bind(e.business).bind(user).bind(&e.app).bind(&e.event).bind(&e.title).bind(&e.body)
-            .bind(match e.event.as_str(){"flow.task.status_changed"|"flow.task.unblocked"=>"status_change","flow.task.mentioned"=>"mention","flow.task.commented"=>"comment","flow.task.keyword"=>"keyword",_=>"info"})
-            .bind((e.actor>0).then_some(e.actor)).bind(&e.subject_type).bind((e.subject_id>0).then_some(e.subject_id)).bind(&e.subject_title).bind(&e.context).bind(&e.color).bind(&e.dedupe).bind(&e.link).bind(e.needs_action).bind(visible).bind(email).bind((email&&settings.email_mode!="digest").then(||due(5))).bind(push).bind(push.then(||due(1))).bind(through).execute(&self.0).await?;
-        Ok(visible && inserted.last_insert_id() > 0)
+        let inserted = self.insert_events(&[e], route).await?;
+        Ok(route.visible && inserted.last_insert_id() > 0)
+    }
+    async fn muted_subjects(
+        &self,
+        user: i64,
+        e: &crate::domain::Event,
+        subjects: &[i64],
+    ) -> sqlx::Result<Vec<i64>> {
+        if subjects.is_empty() || e.subject_type.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut query = sqlx::QueryBuilder::<sqlx::MySql>::new(
+            "SELECT subject_id FROM hub_notification_mutes WHERE business_id=",
+        );
+        query
+            .push_bind(e.business)
+            .push(" AND user_id=")
+            .push_bind(user)
+            .push(" AND app=")
+            .push_bind(&e.app)
+            .push(" AND subject_type=")
+            .push_bind(&e.subject_type)
+            .push(" AND subject_id IN (");
+        let mut ids = query.separated(",");
+        for id in subjects {
+            ids.push_bind(id);
+        }
+        query.push(")");
+        query.build_query_scalar().fetch_all(&self.0).await
+    }
+    async fn create_events(
+        &self,
+        events: &[&crate::domain::Event],
+        route: &Route,
+    ) -> sqlx::Result<()> {
+        self.insert_events(events, route).await.map(|_| ())
     }
     async fn link(
         &self,
