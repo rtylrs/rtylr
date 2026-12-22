@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { resolveTenantBusinessId } from '@voxire/api';
+import { createTenantStateStorage, resolveTenantBusinessId } from '@voxire/api';
 import { shareAcrossTabs, type SharedLists } from '../services/storage/acrossTabs';
+import { storedRows } from '../services/storage/storedRows';
 import { posBusinessStorage } from '../services/storage/posTenantStorage';
 import { useTerminalContextStore } from './terminalContextStore';
 import { useRegisterSessionStore } from './registerSessionStore';
@@ -99,6 +100,8 @@ export interface QueuedCashMovement {
   failedAttempts?: number;
   failingSince?: string;
   status: 'pending' | 'syncing' | 'failed';
+  /** Original operator, retained through the first timeout until a retry actually starts. */
+  staged?: { accountId: string | null; posUserId: string | null };
 }
 
 /**
@@ -120,8 +123,10 @@ interface CashMovementQueueActions {
       locationId?: number | null;
       sessionId?: number | null;
       userId?: string | null;
+      reserve?: boolean;
     }
   ) => QueuedCashMovement;
+  finishReservation: (claim: QueuedCashMovement, next: 'pending' | 'failed' | 'retired') => boolean;
   retry: (id: string) => void;
   markSynced: (id: string) => void;
   markFailed: (id: string, error: string) => void;
@@ -146,7 +151,7 @@ export const useCashMovementQueueStore = create<
   persist(
     tabs.onLatest((set, get) => ({
       queue: [],
-      enqueue: ({ action, payload, businessId, locationId, sessionId, userId }) => {
+      enqueue: ({ action, payload, businessId, locationId, sessionId, userId, reserve }) => {
         const resolvedLocationId =
           locationId ??
           positiveIntOrNull(payload.branch_id) ??
@@ -164,26 +169,43 @@ export const useCashMovementQueueStore = create<
           nonEmptyStringOrNull(useUserStore.getState().userId);
 
         const queued: QueuedCashMovement = {
-          id: 'cm_' + Math.random().toString(36).slice(2, 10),
+          id: 'cm_' + crypto.randomUUID(),
           businessId: businessId ?? resolveTenantBusinessId(),
           locationId: resolvedLocationId,
           sessionId: resolvedSessionId,
           userId: resolvedUserId,
           ...(employee && employee.id === resolvedUserId ? { cashierName: employee.name } : {}),
           action,
-          payload,
+          payload: structuredClone(payload),
           queuedAt: new Date().toISOString(),
-          retries: 0,
-          status: 'pending',
+          ...(reserve ? { staged: {
+            accountId: useUserStore.getState().userId,
+            posUserId: employee?.posUserId ?? null,
+          } } : {}),
+          retries: reserve ? 1 : 0,
+          status: reserve ? 'syncing' : 'pending',
         };
         set((state) => ({ queue: [...state.queue, queued] }));
         return queued;
+      },
+      finishReservation: (claim, next) => {
+        let matched = false;
+        if (claim.businessId !== resolveTenantBusinessId() || !claim.staged) return false;
+        set(state => {
+          const current = state.queue.find(row => row.id === claim.id);
+          if (!current || JSON.stringify(current) !== JSON.stringify(claim)) return state;
+          matched = true;
+          return { queue: next === 'retired'
+            ? state.queue.filter(row => row !== current)
+            : state.queue.map(row => row === current ? { ...row, status: next } : row) };
+        });
+        return matched;
       },
       retry: (id) =>
         set((state) => ({
           queue: state.queue.map((item) =>
             item.id === id
-              ? { ...item, retries: item.retries + 1, status: 'syncing' as const }
+              ? { ...item, staged: undefined, retries: item.retries + 1, status: 'syncing' as const }
               : item
           ),
         })),
@@ -206,9 +228,9 @@ export const useCashMovementQueueStore = create<
       requeueStalled: () =>
         set((state) => ({
           queue: state.queue.map((item) =>
-            item.status !== 'syncing'
+            item.status !== 'syncing' || (item.staged && item.businessId !== resolveTenantBusinessId())
               ? item
-              : { ...item, status: canSendTwice(item) ? ('pending' as const) : ('failed' as const) }
+              : { ...item, status: !item.staged && canSendTwice(item) ? ('pending' as const) : ('failed' as const) }
           ),
         })),
       latest: () => {
@@ -224,3 +246,44 @@ export const useCashMovementQueueStore = create<
     }
   )
 );
+
+export function cashReservationStorage(claim: QueuedCashMovement) {
+  const businessId = claim.businessId;
+  if (!businessId || businessId !== resolveTenantBusinessId() || !claim.staged) return null;
+  const storage = (list: 'queue' | 'outcome') => createTenantStateStorage({
+    expectedBusinessId: businessId,
+    getScopeParts: () => [list, claim.id],
+    onUnavailable: (): never => { throw new Error('Unavailable cash reservation storage'); },
+  });
+  const row = storage('queue');
+  const outcome = storage('outcome');
+  return {
+    readRow: () => row.getItem(STORED_AS),
+    readOutcome: () => outcome.getItem(STORED_AS),
+    writeOutcome: (text: string) => outcome.setItem(STORED_AS, text),
+    removeOutcome: () => outcome.removeItem(STORED_AS),
+  };
+}
+
+export function storedCashReservation(claim: QueuedCashMovement): boolean {
+  return cashReservationStorage(claim)?.readRow() === JSON.stringify(claim);
+}
+
+const cashRows = storedRows(posBusinessStorage, STORED_AS, ['queue']);
+
+// A staged entry may already be on the server. Closing past it prevents reconciliation.
+export function stagedCashBlocksClose(businessId: string, sessionId: number): boolean {
+  if (businessId !== resolveTenantBusinessId()) return true;
+  const matches = (entry: QueuedCashMovement) => !!entry.staged && entry.businessId === businessId &&
+    (Number(entry.sessionId) === sessionId || Number(entry.payload.session_id) === sessionId);
+  try {
+    const { rows, onlyInList, finished } = cashRows.read(true);
+    for (const [key, text] of new Map([...onlyInList, ...rows])) {
+      if (!finished.includes(key) && matches(JSON.parse(text))) return true;
+    }
+    return useCashMovementQueueStore.getState().queue.some(matches);
+  } catch {
+    console.warn('Could not check unresolved cash reservations before closing');
+    return true;
+  }
+}

@@ -124,7 +124,11 @@ pub(super) async fn reverse(
         .bind(business)
         .bind(id)
         .fetch_optional(&mut *tx)
-        .await?
+        .await
+        .map_err(|error| {
+            eprintln!("failed to check gift settlement before refund: {error}");
+            Failure::Internal
+        })?
         .is_some()
         {
             return Err(Failure::GiftRefund);

@@ -108,23 +108,18 @@ function summarizeDateMovements(movements: CashMovement[], date: string): DateMo
   };
 }
 
-export function normalizeDaySummaryResponse(
-  response: DaySummaryResponse,
-  fallbacks: DaySummaryFallbacks,
-): DaySummary {
+type DrawerFields = 'openingFloat' | 'closingCash' | 'cashDrops' | 'expectedCashSource';
+export type VisibleDaySummary = Omit<DaySummary, DrawerFields> & Partial<Pick<DaySummary, DrawerFields>>;
+
+export function businessSummary(response: DaySummaryResponse, date: string) {
   const totalSales = response.totalSales ?? 0;
   const totalRefunds = response.totalRefunds ?? 0;
   const totalOrders = response.totalOrders ?? 0;
   // Business-wide: every register's cash sales for the day. It is shown on
   // its own and never added to this drawer's expected cash.
   const cashSalesAllRegisters = response.paymentBreakdown?.cash ?? 0;
-  const dayMovements = summarizeDateMovements(fallbacks.movements ?? [], fallbacks.date);
-  const session = fallbacks.sessionCash ?? null;
-
-  const currency = session?.currency ?? fallbacks.currency ?? undefined;
   return {
-    date: fallbacks.date,
-    ...(currency ? { currency } : {}),
+    date,
     grossSales: totalSales,
     netSales: roundCents(totalSales - totalRefunds),
     taxCollected: response.totalTax ?? 0,
@@ -133,13 +128,27 @@ export function normalizeDaySummaryResponse(
     voids: 0,
     orderCount: totalOrders,
     averageTicket: totalOrders > 0 ? totalSales / totalOrders : 0,
+    cashSalesAllRegisters,
+  };
+}
+
+export function normalizeDaySummaryResponse(
+  response: DaySummaryResponse,
+  fallbacks: DaySummaryFallbacks,
+): DaySummary {
+  const dayMovements = summarizeDateMovements(fallbacks.movements ?? [], fallbacks.date);
+  const session = fallbacks.sessionCash ?? null;
+
+  const currency = session?.currency ?? fallbacks.currency ?? undefined;
+  return {
+    ...businessSummary(response, fallbacks.date),
+    ...(currency ? { currency } : {}),
     cashDrops: session ? session.drops : dayMovements.cashDrops,
     openingFloat: session ? session.openingFloat : fallbacks.openingFloat,
     closingCash: session
       ? session.expectedCash
       : localExpectedCash(fallbacks.openingFloat, dayMovements),
     expectedCashSource: session ? 'server' : 'device',
-    cashSalesAllRegisters,
   };
 }
 

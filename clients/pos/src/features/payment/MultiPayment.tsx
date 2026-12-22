@@ -1,4 +1,8 @@
-import { createOneKitClient } from '@voxire/api';
+import { useOrderTrade } from '../orders/useOrderTrade';
+import { DrawerTradeError } from '../close-session/drawerTrade';
+import { errorText } from '../../shared/utils/translatableError';
+import { BUSINESS_ID_HEADER, createOneKitClient } from '@voxire/api';
+
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -13,7 +17,7 @@ import type { PaymentEntry, PaymentMethod } from '../../shared/types/pos';
 import type { Order, OrderItem } from '@voxire/voxie/pos/orders/v1/types';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { OrderPaymentServiceClient } from '@voxire/voxie/pos/orders/payments/v1/client';
-import { type GiftScope, captureGiftScope, captureTicketCart, giftScope, GiftOrderUnconfirmed, hasPendingGift } from './giftSettlement';
+import { type GiftScope, captureGiftScope, giftScope, GiftOrderUnconfirmed, hasPendingGift } from './giftSettlement';
 import { useGiftVerification } from './useGiftVerification';
 import { finalizeMultiPayment } from './multiPaymentWorkflow';
 import { parseSplitTicketsRouteState } from './splitBillWorkflow';
@@ -48,6 +52,8 @@ const METHOD_LABEL_KEY: Record<PaymentMethod, string> = {
 const MultiPaymentScreen: React.FC = () => {
   const { t } = useTranslation();
   const { orderId } = useParams<{ orderId: string }>();
+  const trade = useOrderTrade('ticket', orderId);
+  const loadedFor = useRef<() => boolean>(() => false);
   const navigate = useNavigate();
   const location = useLocation();
   const splitQueue = useMemo(
@@ -94,6 +100,7 @@ const MultiPaymentScreen: React.FC = () => {
       const order = res.order ?? null;
       if (canApply()) {
         loadedScope.current = scope;
+        loadedFor.current = trade.current;
         setOrder(order);
         setOrderError(order ? null : t('payment.multi.emptyResponse'));
       }
@@ -223,31 +230,33 @@ const MultiPaymentScreen: React.FC = () => {
     if (finalizing.current) return;
     finalizing.current = true;
     setBusy(true);
+    let giftPaid = false;
     try {
       if (hasGift) {
         if (!loadedScope.current) throw new GiftOrderUnconfirmed();
         giftScope(loadedScope.current);
       }
       const scope = loadedScope.current;
-      const currentCart = hasGift && orderId ? captureTicketCart(orderId) : undefined;
-      await finalizeMultiPayment({
-        orderId,
-        payments,
-        chargeOrder: async ({ idempotencyKey, ...payload }) => {
-          // Required on this route: the server answers 428 without it.
-          await orderPaymentClient.processPayment(payload, {
-            headers: { 'Idempotency-Key': idempotencyKey },
-          });
-        },
+      await trade.run(async ({ businessId, detail, settle }) => {
+        if (!orderId || !order || !loadedFor.current() || order.id !== orderId) throw new DrawerTradeError();
+        await detail(Number(orderId), order);
+        if (hasGift && scope) giftScope(scope);
+        await finalizeMultiPayment({
+          orderId,
+          payments,
+          settle: post => settle(async () => {
+            await post();
+            giftPaid = hasGift;
+          }),
+          chargeOrder: async ({ idempotencyKey, ...payload }) => {
+            await orderPaymentClient.processPayment(payload, {
+              headers: { [BUSINESS_ID_HEADER]: businessId, 'Idempotency-Key': idempotencyKey },
+            });
+          },
+        });
       });
-      if (currentCart) {
-        if (scope !== loadedScope.current) return;
-        setOrder((prior) => prior && { ...prior, status: 'paid' });
-        if (!currentCart()) {
-          toast.success(t('payment.multi.paymentComplete'));
-          return;
-        }
-      }
+      if (!trade.current() || scope !== loadedScope.current) return;
+      if (giftPaid) setOrder((prior) => prior && { ...prior, status: 'paid' });
       const nextSplitIndex =
         splitQueue && splitQueue.splitIndex + 1 < splitQueue.splitTickets.length
           ? splitQueue.splitIndex + 1
@@ -299,9 +308,15 @@ const MultiPaymentScreen: React.FC = () => {
         navigate('/receipts');
       }
     } catch (error) {
+      if (!trade.current()) return;
+      if (giftPaid) {
+        setOrder((prior) => prior && { ...prior, status: 'paid' });
+        toast.success(t('payment.multi.paymentComplete'));
+        return;
+      }
       toast.error(error instanceof GiftOrderUnconfirmed
         ? t('payment.multi.reopenHint')
-        : !hasGift && error instanceof Error ? error.message : t('payment.paymentFailed'));
+        : errorText(error, t, 'payment.paymentFailed'));
     } finally {
       setBusy(false);
       finalizing.current = false;

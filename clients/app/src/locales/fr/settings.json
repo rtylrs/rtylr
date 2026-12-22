@@ -142,7 +142,7 @@
     "overrideCleared": "{{code}} utilise de nouveau le taux automatique"
   },
   "reasons": {
-    "description": "Les motifs que le caissier choisit lorsqu’il annule une commande, la rembourse, y applique une remise ou enregistre un mouvement d’espèces. Chaque choix figure sur la ligne correspondante de l’historique.",
+    "description": "Choisissez et classez les motifs de chaque opération en caisse.",
     "loading": "Chargement des motifs",
     "loadFailed": "Impossible de charger ces motifs.",
     "retry": "Réessayer",
@@ -163,6 +163,18 @@
       "cash": {
         "title": "Entrée d’espèces et Autre sortie",
         "description": "Proposés lorsqu’un caissier enregistre « Entrée d’espèces » ou « Autre sortie » à la caisse."
+      },
+      "waste": {
+        "title": "Pertes",
+        "description": "Motifs de sortie d’un article du stock."
+      },
+      "staff_meal": {
+        "title": "Repas du personnel",
+        "description": "Motifs des repas fournis au personnel."
+      },
+      "correction": {
+        "title": "Modifications et annulations",
+        "description": "Motifs de modification ou d’annulation d’une écriture de caisse."
       }
     },
     "other": "Autre",
@@ -211,6 +223,22 @@
         "delivery_cost": "Livraison ou transport",
         "change_for_till": "Monnaie pour la caisse",
         "count_correction": "Correction d’un comptage"
+      },
+      "waste": {
+        "expired": "Produit périmé",
+        "damaged": "Produit endommagé",
+        "made_wrong": "Erreur de préparation",
+        "sample": "Échantillon"
+      },
+      "staff_meal": {
+        "shift_meal": "Repas de service",
+        "team_meal": "Repas d’équipe"
+      },
+      "correction": {
+        "entered_by_mistake": "Saisie par erreur",
+        "duplicate_entry": "Écriture en double",
+        "wrong_amount": "Montant incorrect",
+        "wrong_item": "Mauvais article"
       }
     }
   },

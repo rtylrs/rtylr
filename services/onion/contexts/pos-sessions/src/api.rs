@@ -10,31 +10,41 @@ use onion_platform::authorization::APP_POS;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use serde::{Deserialize, Serialize};
 use voxie_contracts::contracts::pos::session::v1::types::{
-    CloseCurrencyCount, CloseSessionRequest, CloseSessionResponse, CurrencyCount,
+    CloseCurrencyCount, CloseSessionRequest, CloseSessionResponse, CurrencyCount, CurrentSession,
     DrawerCurrencyCash, GetSessionCashRequest, GetSessionCashResponse, ListSessionsResponse,
     OpenSessionRequest, OpenSessionResponse, Session as ContractSession,
     SessionCash as ContractSessionCash,
 };
 
-use crate::application::SessionsService;
+use crate::application::{CloseTarget, SessionsService};
 use crate::domain::{
     CloseSessionInput, CurrencyAmount, OpenSessionInput, Session, SessionCash, SessionError,
 };
 
 const MAX_REQUEST_BODY_BYTES: usize = 8 << 20;
+const MAX_CLOSE_COUNTS: usize = 200;
 const PERMISSION_DENIED: &str = "You don't have permission to access this resource";
 
 pub fn router(service: Arc<SessionsService>) -> Router {
     Router::new()
         .route("/pos/session/v1/sessions", get(list_sessions))
+        .route("/pos/session/v1/sessions/current", get(get_current_session))
         .route(
             "/pos/session/v1/sessions/open",
             axum::routing::post(open_session),
         )
         .route("/pos/session/v1/sessions/{id}/cash", get(get_session_cash))
         .route(
+            "/pos/session/v1/sessions/{id}/count-currencies",
+            get(get_session_count_currencies),
+        )
+        .route(
             "/pos/session/v1/sessions/{id}/close",
             axum::routing::post(close_session),
+        )
+        .route(
+            "/pos/session/v1/sessions/{id}/bound-close",
+            axum::routing::post(bound_close_session),
         )
         .with_state(service)
 }
@@ -185,12 +195,15 @@ struct JsonCloseSessionResponse {
     message: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     counts: Vec<JsonCloseCurrencyCount>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    replayed: Option<bool>,
 }
 
 impl From<CloseSessionResponse> for JsonCloseSessionResponse {
     fn from(response: CloseSessionResponse) -> Self {
         Self {
             message: response.message,
+            replayed: response.replayed,
             counts: response
                 .counts
                 .into_iter()
@@ -439,8 +452,8 @@ fn validate_close_request(req: &CloseSessionRequest, raw_count_len: usize) -> Ve
     if req.id <= 0 {
         violations.push("id must be greater than 0".to_string());
     }
-    if raw_count_len > 20 {
-        violations.push("counts must have at most 20 items".to_string());
+    if raw_count_len > MAX_CLOSE_COUNTS {
+        violations.push(format!("counts must have at most {MAX_CLOSE_COUNTS} items"));
     }
     for count in &req.counts {
         let mut item_violations = Vec::new();
@@ -481,7 +494,60 @@ async fn require_session_permission(
     service
         .resolve_business_id(auth_user.business_id, auth_user.user_id)
         .await
-        .map_err(|_| onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED))
+        .map_err(|error| {
+            eprintln!("Failed to resolve business for session permission {permission}: {error}");
+            onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED)
+        })
+}
+
+// The generated serializer omits false. A missing flag cannot establish an empty till.
+#[derive(Serialize)]
+struct JsonCurrentSessionResponse {
+    has_open_session: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    session: Option<CurrentSession>,
+}
+
+async fn get_current_session(
+    State(service): State<Arc<SessionsService>>,
+    Extension(auth_user): Extension<AuthUser>,
+) -> Response {
+    let business_id =
+        match require_session_permission(&service, &auth_user, "pos:orders:create").await {
+            Ok(id) => id,
+            Err(response) => return response,
+        };
+    let session = match service.current(business_id, &auth_user).await {
+        Ok(session) => session,
+        Err(SessionError::PermissionDenied) => {
+            return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED)
+        }
+        Err(SessionError::MultipleOpenSessions) => {
+            return onekit_error_response(StatusCode::CONFLICT, "Multiple open sessions")
+        }
+        Err(error) => {
+            eprintln!("Failed to load current session for business {business_id}: {error}");
+            return onekit_error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to load current session",
+            );
+        }
+    };
+    let mut response = json_response(
+        StatusCode::OK,
+        &JsonCurrentSessionResponse {
+            has_open_session: session.is_some(),
+            session: session.map(|row| CurrentSession {
+                id: row.id,
+                location_id: row.location_id,
+            }),
+        },
+    );
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("private, no-store"),
+    );
+    response
 }
 
 async fn list_sessions(
@@ -596,44 +662,215 @@ async fn open_session(
     json_response(StatusCode::OK, &JsonOpenSessionResponse::from(response))
 }
 
+async fn drawer_request(
+    service: &SessionsService,
+    auth_user: &AuthUser,
+    raw_id: &str,
+) -> Result<(i64, i64), Response> {
+    let id = parse_path_id(raw_id)?;
+    let violations = validate_get_session_cash_request(&GetSessionCashRequest { id });
+    if !violations.is_empty() {
+        return Err(validation_error_response(violations));
+    }
+    let business_id = require_session_permission(service, auth_user, "pos:orders:create").await?;
+    Ok((business_id, id))
+}
+
+// The generated serializers omit zero precision and empty arrays. Both matter for a blind count.
+#[derive(Serialize)]
+struct JsonCountCurrency {
+    currency: String,
+    minor_units: i32,
+}
+
+#[derive(Serialize)]
+struct JsonCountCurrencies {
+    base_currency: JsonCountCurrency,
+    other_currencies: Vec<JsonCountCurrency>,
+}
+
+async fn get_session_count_currencies(
+    State(service): State<Arc<SessionsService>>,
+    Extension(auth_user): Extension<AuthUser>,
+    Path(raw_id): Path<String>,
+) -> Response {
+    let (business_id, id) = match drawer_request(&service, &auth_user, &raw_id).await {
+        Ok(ids) => ids,
+        Err(response) => return response,
+    };
+    let currencies = match service.count_currencies(business_id, &auth_user, id).await {
+        Ok(currencies) => currencies,
+        Err(error) => return drawer_error(business_id, id, error),
+    };
+    let describe = |currency: String| JsonCountCurrency {
+        minor_units: crate::domain::minor_units(&currency),
+        currency,
+    };
+    json_response(
+        StatusCode::OK,
+        &JsonCountCurrencies {
+            base_currency: describe(currencies.base_currency),
+            other_currencies: currencies
+                .other_currencies
+                .into_iter()
+                .map(describe)
+                .collect(),
+        },
+    )
+}
+
+fn drawer_error(business_id: i64, id: i64, error: SessionError) -> Response {
+    match error {
+        SessionError::PermissionDenied => {
+            onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED)
+        }
+        SessionError::SessionNotFound => {
+            onekit_error_response(StatusCode::NOT_FOUND, "Session not found")
+        }
+        error => {
+            eprintln!(
+                "Failed to load session cash for business {business_id} session {id}: {error}"
+            );
+            onekit_error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to load session cash",
+            )
+        }
+    }
+}
+
 async fn get_session_cash(
     State(service): State<Arc<SessionsService>>,
     Extension(auth_user): Extension<AuthUser>,
     Path(raw_id): Path<String>,
 ) -> Response {
-    let id = match parse_path_id(&raw_id) {
-        Ok(id) => id,
+    let (business_id, id) = match drawer_request(&service, &auth_user, &raw_id).await {
+        Ok(ids) => ids,
         Err(response) => return response,
     };
-    let req = GetSessionCashRequest { id };
-    let violations = validate_get_session_cash_request(&req);
-    if !violations.is_empty() {
-        return validation_error_response(violations);
-    }
-    let business_id =
-        match require_session_permission(&service, &auth_user, "pos:orders:create").await {
-            Ok(id) => id,
-            Err(response) => return response,
-        };
-    let cash = match service.cash(business_id, auth_user.user_id, req.id).await {
+    let cash = match service.cash(business_id, &auth_user, id).await {
         Ok(cash) => cash,
-        Err(SessionError::SessionNotFound) => {
-            return onekit_error_response(StatusCode::NOT_FOUND, "Session not found")
-        }
-        Err(error) => {
-            eprintln!(
-                "Failed to load session cash for business {business_id} session {id}: {error}"
-            );
-            return onekit_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Failed to load session cash",
-            );
-        }
+        Err(error) => return drawer_error(business_id, id, error),
     };
     let response = GetSessionCashResponse {
         cash: Some(Box::new(session_cash_payload(cash))),
     };
     json_response(StatusCode::OK, &JsonGetSessionCashResponse::from(response))
+}
+
+// Ordinary serde structs also accept positional arrays. Require named JSON fields.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JsonObject<T> {
+    #[serde(flatten)]
+    value: T,
+}
+
+// The legacy decoder defaults absent counts to zero. A bound submission must
+// distinguish omission of a currency from a deliberate zero count.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BoundCount {
+    currency: String,
+    counted: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BoundCloseBody {
+    #[serde(default, deserialize_with = "supplied_id")]
+    id: Option<String>,
+    mode: String,
+    expected_staff_id: String,
+    locationless: bool,
+    #[serde(default, deserialize_with = "supplied_id")]
+    expected_location_id: Option<String>,
+    closing_float: f64,
+    #[serde(default)]
+    counts: Vec<JsonObject<BoundCount>>,
+}
+
+fn supplied_id<'de, D: serde::Deserializer<'de>>(decoder: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(decoder).map(Some)
+}
+
+fn canonical_id(raw: &str) -> Option<i64> {
+    raw.parse::<i64>()
+        .ok()
+        .filter(|id| *id > 0 && id.to_string() == raw)
+}
+
+async fn bound_close_session(
+    State(service): State<Arc<SessionsService>>,
+    Extension(auth_user): Extension<AuthUser>,
+    Path(raw_id): Path<String>,
+    request: Request,
+) -> Response {
+    let invalid = || onekit_error_response(StatusCode::BAD_REQUEST, "invalid bound close request");
+    let Some(id) = canonical_id(&raw_id) else {
+        return invalid();
+    };
+    let mut headers = request.headers().get_all("x-business-id").iter();
+    let Some(business_id) = headers
+        .next()
+        .and_then(|v| v.to_str().ok())
+        .and_then(canonical_id)
+        .filter(|_| headers.next().is_none())
+    else {
+        return invalid();
+    };
+    let bytes = match read_body_bytes(request).await {
+        Ok(bytes) => bytes,
+        Err(response) => return response,
+    };
+    let Ok(JsonObject { value: body }) =
+        serde_json::from_slice::<JsonObject<BoundCloseBody>>(&bytes)
+    else {
+        return invalid();
+    };
+    if body.id.is_some_and(|value| value != raw_id) {
+        return invalid();
+    }
+    let Some(staff_id) = canonical_id(&body.expected_staff_id) else {
+        return invalid();
+    };
+    if staff_id != auth_user.user_id {
+        return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED);
+    }
+    let location = match (body.locationless, body.expected_location_id) {
+        (true, None) => None,
+        (false, Some(value)) => match canonical_id(&value) {
+            Some(id) => Some(id),
+            None => return invalid(),
+        },
+        _ => return invalid(),
+    };
+    let target = match body.mode.as_str() {
+        "verified_current" => CloseTarget::VerifiedCurrent(location),
+        "closed_only" => CloseTarget::ClosedOnly(location),
+        _ => return invalid(),
+    };
+    let req = CloseSessionRequest {
+        id,
+        closing_float: Some(body.closing_float),
+        counts: body
+            .counts
+            .into_iter()
+            .map(|JsonObject { value: count }| CurrencyCount {
+                currency: count.currency,
+                counted: count.counted,
+            })
+            .collect(),
+    };
+    submit_close(
+        service,
+        auth_user,
+        &req,
+        req.counts.len(),
+        target,
+        Some(business_id),
+    )
+    .await
 }
 
 async fn close_session(
@@ -672,7 +909,27 @@ async fn close_session(
         id,
         counts,
     };
-    let violations = validate_close_request(&req, raw_count_len);
+    submit_close(
+        service,
+        auth_user,
+        &req,
+        raw_count_len,
+        CloseTarget::Legacy,
+        None,
+    )
+    .await
+}
+
+async fn submit_close(
+    service: Arc<SessionsService>,
+    auth_user: AuthUser,
+    req: &CloseSessionRequest,
+    raw_count_len: usize,
+    target: CloseTarget,
+    pinned_business_id: Option<i64>,
+) -> Response {
+    let id = req.id;
+    let violations = validate_close_request(req, raw_count_len);
     if !violations.is_empty() {
         return validation_error_response(violations);
     }
@@ -681,6 +938,9 @@ async fn close_session(
             Ok(id) => id,
             Err(response) => return response,
         };
+    if pinned_business_id.is_some_and(|pinned| pinned != business_id) {
+        return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED);
+    }
     let mut domain_counts = Vec::with_capacity(req.counts.len());
     for count in &req.counts {
         let counted = match CurrencyAmount::from_float64(count.counted) {
@@ -698,22 +958,32 @@ async fn close_session(
         });
     }
     let recorded = match service
-        .close(CloseSessionInput {
-            id: req.id,
-            owner_id: auth_user.user_id,
-            business_id,
-            staff_id: auth_user.user_id,
-            closing_float: req.closing_float.unwrap_or(0.0),
-            counts: domain_counts,
-        })
+        .close_for(
+            &auth_user,
+            CloseSessionInput {
+                id: req.id,
+                owner_id: auth_user.user_id,
+                business_id,
+                staff_id: auth_user.user_id,
+                closing_float: req.closing_float.unwrap_or(0.0),
+                counts: domain_counts,
+            },
+            target,
+        )
         .await
     {
-        Ok(counts) => counts,
+        Ok(outcome) => outcome,
+        Err(SessionError::PermissionDenied) => {
+            return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED)
+        }
         Err(SessionError::SessionNotFound) => {
             return onekit_error_response(
                 StatusCode::NOT_FOUND,
                 "Session not found or already closed",
             )
+        }
+        Err(SessionError::MultipleOpenSessions) => {
+            return onekit_error_response(StatusCode::CONFLICT, "Multiple open sessions")
         }
         Err(SessionError::InvalidClose(message)) => {
             return onekit_error_response(StatusCode::BAD_REQUEST, &message)
@@ -728,7 +998,12 @@ async fn close_session(
     };
     let response = CloseSessionResponse {
         message: "Session closed successfully".to_string(),
+        replayed: match target {
+            CloseTarget::Legacy => recorded.replayed.then_some(true),
+            _ => Some(recorded.replayed),
+        },
         counts: recorded
+            .counts
             .into_iter()
             .map(|count| CloseCurrencyCount {
                 currency: count.currency,

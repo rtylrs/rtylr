@@ -9,7 +9,8 @@ use crate::application::{LeaveRepository, MAX_LISTED_LEAVE_BALANCES};
 use crate::domain::{
     yearly_allowance, ApprovalChainInfo, ApprovalLevelInfo, EmployeeRef, LeaveBalanceError,
     LeaveBalanceRecord, LeaveDayAllocation, LeaveError, LeaveRequestRecord, LeaveTypePatch,
-    LeaveTypeRecord, ListLeaveRequestsParams, ListLeaveTypesParams,
+    LeaveTypeRecord, ListLeaveRequestsParams, ListLeaveTypesParams, ACCRUAL_RULE_ANNUAL,
+    ACCRUAL_RULE_MONTHLY,
 };
 
 const LEAVE_TYPE_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
@@ -47,6 +48,7 @@ const MISSING_LEAVE_BALANCES: &str = "FROM hr_employees AS employee \
      WHERE employee.business_id = ? \
        AND employee.status <> 'terminated' \
        AND (? IS NULL OR employee.id = ?) \
+       AND (? IS NULL OR leave_type.id = ?) \
        AND NOT EXISTS ( \
            SELECT 1 \
            FROM hr_leave_balances AS existing \
@@ -87,6 +89,36 @@ async fn lock_balance_employees(
     Ok(())
 }
 
+async fn balances_missing(
+    conn: &mut sqlx::MySqlConnection,
+    business_id: i64,
+    employee: Option<i64>,
+    leave_type: Option<i64>,
+    year: i32,
+) -> Result<bool, LeaveError> {
+    let missing: i64 = if employee.is_none() && leave_type.is_none() {
+        sqlx::query_scalar(ANY_MISSING_LEAVE_BALANCE)
+            .bind(business_id)
+            .bind(year)
+            .bind(business_id)
+            .bind(business_id)
+            .fetch_one(conn)
+            .await
+    } else {
+        sqlx::query_scalar(&format!("SELECT EXISTS(SELECT 1 {MISSING_LEAVE_BALANCES})"))
+            .bind(business_id)
+            .bind(employee)
+            .bind(employee)
+            .bind(leave_type)
+            .bind(leave_type)
+            .bind(year)
+            .fetch_one(conn)
+            .await
+    }
+    .map_err(other)?;
+    Ok(missing != 0)
+}
+
 async fn prepare_future_year(
     tx: &mut MySqlTransaction<'_>,
     business_id: i64,
@@ -97,16 +129,15 @@ async fn prepare_future_year(
     let employee = nullable_id(employee_id);
     lock_balance_employees(tx, business_id, employee).await?;
     sqlx::query(&format!(
-        "INSERT {LEAVE_BALANCE_SEED} {MISSING_LEAVE_BALANCES} \
-         AND (? IS NULL OR leave_type.id = ?)"
+        "INSERT {LEAVE_BALANCE_SEED} {MISSING_LEAVE_BALANCES}"
     ))
     .bind(year)
     .bind(business_id)
     .bind(employee)
     .bind(employee)
+    .bind(selected_type)
+    .bind(selected_type)
     .bind(year)
-    .bind(selected_type)
-    .bind(selected_type)
     .execute(&mut **tx)
     .await
     .map_err(other)?;
@@ -1366,39 +1397,27 @@ impl LeaveRepository for SqlxLeaveRepository {
         &self,
         business_id: i64,
         employee_id: i64,
+        leave_type_id: i64,
         year: i32,
     ) -> Result<i64, LeaveError> {
         let employee = nullable_id(employee_id);
+        let leave_type = nullable_id(leave_type_id);
         // INSERT ... SELECT locks every row it reads, even when nothing is missing,
         // and this runs each time balances are viewed.
-        let missing: i64 = if employee.is_none() {
-            sqlx::query_scalar(ANY_MISSING_LEAVE_BALANCE)
-                .bind(business_id)
-                .bind(year)
-                .bind(business_id)
-                .bind(business_id)
-                .fetch_one(&self.pool)
-                .await
-        } else {
-            sqlx::query_scalar(&format!("SELECT EXISTS(SELECT 1 {MISSING_LEAVE_BALANCES})"))
-                .bind(business_id)
-                .bind(employee)
-                .bind(employee)
-                .bind(year)
-                .fetch_one(&self.pool)
-                .await
-        }
-        .map_err(other)?;
-        if missing == 0 {
+        let mut conn = self.pool.acquire().await.map_err(other)?;
+        if !balances_missing(&mut conn, business_id, employee, leave_type, year).await? {
             return Ok(0);
         }
-        // This level does not lock the gaps between the balances it reads, where two seeds
-        // could deadlock. The unique key keeps them from adding the same balance twice.
-        let mut tx = self
-            .pool
-            .begin_with("SET TRANSACTION ISOLATION LEVEL READ COMMITTED; START TRANSACTION")
+        drop(conn);
+        // Requests adding the same balances take turns. This level lets the later ones see what
+        // was added while they waited, and does not lock the gaps between the balances it reads.
+        let mut tx = onion_platform::database::begin_read_committed(&self.pool)
             .await
             .map_err(other)?;
+        lock_balance_employees(&mut tx, business_id, employee).await?;
+        if !balances_missing(&mut tx, business_id, employee, leave_type, year).await? {
+            return Ok(0);
+        }
         let result = sqlx::query(&format!(
             "INSERT IGNORE {LEAVE_BALANCE_SEED} {MISSING_LEAVE_BALANCES}"
         ))
@@ -1406,6 +1425,8 @@ impl LeaveRepository for SqlxLeaveRepository {
         .bind(business_id)
         .bind(employee)
         .bind(employee)
+        .bind(leave_type)
+        .bind(leave_type)
         .bind(year)
         .execute(&mut *tx)
         .await
@@ -1414,65 +1435,50 @@ impl LeaveRepository for SqlxLeaveRepository {
         Ok(result.rows_affected() as i64)
     }
 
-    async fn list_balances_for_accrual(
+    async fn grant_accrued_days(
         &self,
-        owner_id: i64,
+        business_id: i64,
+        employee_id: i64,
+        leave_type: &LeaveTypeRecord,
         year: i32,
-        current_month: i32,
-    ) -> Result<Vec<LeaveBalanceRecord>, LeaveError> {
-        let query = format!(
-            "SELECT {LEAVE_BALANCE_COLUMNS} FROM hr_leave_balances AS lb \
-             WHERE lb.business_id = ? AND lb.year = ? AND lb.last_accrual_month < ? \
-             LIMIT 2000"
-        );
-        let rows = sqlx::query(&query)
-            .bind(owner_id)
-            .bind(year)
-            .bind(current_month)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(other)?;
-        let mut balances = Vec::with_capacity(rows.len());
-        for row in &rows {
-            balances.push(leave_balance_from_row(row, None)?);
-        }
-        Ok(balances)
-    }
-
-    async fn add_to_entitled_days(
-        &self,
-        owner_id: i64,
-        employee_ids: &[i64],
-        leave_type_id: i64,
-        year: i32,
-        days: f64,
         month: i32,
     ) -> Result<(), LeaveError> {
-        if employee_ids.is_empty() {
+        let monthly = leave_type.accrual_rule == ACCRUAL_RULE_MONTHLY;
+        if leave_type.accrual_amount <= 0.0
+            || !(monthly || leave_type.accrual_rule == ACCRUAL_RULE_ANNUAL)
+        {
             return Ok(());
         }
         let mut query =
             QueryBuilder::new("UPDATE hr_leave_balances SET entitled_days = entitled_days + ");
+        query.push_bind(float_decimal(leave_type.accrual_amount));
+        if monthly {
+            // MySQL sets columns left to right, so this still reads the old month. It is negative
+            // for a balance prepared before its year began.
+            query
+                .push(" * (")
+                .push_bind(month)
+                .push(" - GREATEST(last_accrual_month, 0))");
+        }
         query
-            .push_bind(float_decimal(days))
             .push(", last_accrual_month = ")
-            .push_bind(month)
+            .push_bind(if monthly { month } else { 12 })
             .push(", updated_at = NOW() WHERE business_id = ")
-            .push_bind(owner_id)
-            .push(" AND leave_type_id = ")
-            .push_bind(leave_type_id)
+            .push_bind(business_id)
             .push(" AND year = ")
             .push_bind(year)
+            .push(" AND leave_type_id = ")
+            .push_bind(leave_type.id)
             .push(" AND last_accrual_month < ")
-            .push_bind(month)
-            .push(" AND employee_id IN (");
-        let mut ids = query.separated(", ");
-        for employee_id in employee_ids {
-            ids.push_bind(*employee_id);
+            .push_bind(if monthly { month } else { 1 });
+        if let Some(employee) = nullable_id(employee_id) {
+            query.push(" AND employee_id = ").push_bind(employee);
         }
-        query.push(")");
-        query.build().execute(&self.pool).await.map_err(other)?;
-        Ok(())
+        let mut tx = onion_platform::database::begin_read_committed(&self.pool)
+            .await
+            .map_err(other)?;
+        query.build().execute(&mut *tx).await.map_err(other)?;
+        tx.commit().await.map_err(other)
     }
 
     async fn apply_year_end_carryover(

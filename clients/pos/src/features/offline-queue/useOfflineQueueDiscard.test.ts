@@ -17,21 +17,21 @@ describe('discarding the offline queue', () => {
 
   afterEach(() => cleanup());
 
-  it('drops the receipt photo of a discarded entry and keeps one for a recorded entry', async () => {
+  it('preserves cash entries and both pending and recorded photos during order discard', async () => {
     useCashMovementQueueStore.getState().enqueue({
       action: 'paid_out',
-      payload: { branch_id: 4, session_id: 30, employee_id: 7, amount: 12, client_entry_id: 'entry-discarded' },
+      payload: { branch_id: 4, session_id: 30, employee_id: 7, amount: 12, client_entry_id: 'entry-pending' },
       businessId: '101',
     });
-    await keepReceiptPhoto({ clientEntryId: 'entry-discarded', businessId: '101', branchId: 4, photo: photo() });
+    await keepReceiptPhoto({ clientEntryId: 'entry-pending', businessId: '101', branchId: 4, photo: photo() });
     await keepReceiptPhoto({ clientEntryId: 'entry-recorded', businessId: '101', branchId: 4, photo: photo() });
     await db.registerReceipts.update('entry-recorded', { entryId: '900' });
 
     const { result } = renderHook(() => useOfflineQueue());
     act(() => result.current.clear());
 
-    await vi.waitFor(async () => expect(await db.registerReceipts.get('entry-discarded')).toBeUndefined());
+    await vi.waitFor(async () => expect(await db.registerReceipts.get('entry-pending')).toBeDefined());
     expect(await db.registerReceipts.get('entry-recorded')).toBeDefined();
-    expect(useCashMovementQueueStore.getState().queue).toHaveLength(0);
+    expect(useCashMovementQueueStore.getState().queue).toHaveLength(1);
   });
 });

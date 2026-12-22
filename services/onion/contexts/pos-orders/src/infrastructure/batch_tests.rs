@@ -411,3 +411,91 @@ async fn public_sale_lines_keep_basket_order() -> sqlx::Result<()> {
     assert_eq!(rows, [expected("B", Some("no ice")), expected("A", None)]);
     Ok(())
 }
+
+struct NoTickets;
+#[async_trait::async_trait]
+impl crate::application::OrderObserver for NoTickets {
+    async fn menu_ticket(&self, _: i64, _: i64, _: &str) -> Option<String> {
+        None
+    }
+    async fn changed(&self, _: i64, _: i64) {}
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn a_payment_does_not_wait_for_stock_but_still_takes_it() -> sqlx::Result<()> {
+    use std::time::Duration;
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let clean = "DELETE FROM pos_order_items WHERE order_id IN (82051001,82051002);
+        DELETE FROM pos_orders WHERE business_id=8205; DELETE FROM pos_sessions WHERE business_id=8205;
+        DELETE FROM pos_outbox WHERE business_id=8205; DELETE FROM platform_events WHERE business_id=8205;
+        DELETE FROM stock_pos_sales WHERE business_id=8205; DELETE FROM stock_ledger WHERE business_id=8205;
+        DELETE FROM stock_levels WHERE business_id=8205; DELETE FROM stock_locations WHERE business_id=8205;
+        DELETE FROM erp_products WHERE business_id=8205; DELETE FROM pos_locations WHERE business_id=8205;";
+    sqlx::raw_sql(clean).execute(&pool).await?;
+    sqlx::raw_sql("INSERT INTO pos_locations(id,owner_id,business_id,name) VALUES (82050001,8205,8205,'Branch');
+        INSERT INTO stock_locations(id,owner_id,business_id,name,source_table,source_id) VALUES (82050002,8205,8205,'Branch','pos_locations',82050001);
+        INSERT INTO erp_products(id,owner_id,business_id,name,sale_price,is_active,track_inventory,stock_quantity) VALUES (82050003,8205,8205,'Tea',5,TRUE,TRUE,10);
+        INSERT INTO stock_levels(owner_id,business_id,location_id,product_id,on_hand) VALUES (8205,8205,82050002,82050003,10);
+        INSERT INTO pos_sessions(id,owner_id,business_id,staff_id,location_id,status) VALUES (82050004,8205,8205,1,82050001,'open');
+        INSERT INTO pos_orders(id,owner_id,business_id,session_id,location_id,order_number,status,payment_status,total) VALUES (82051001,8205,8205,82050004,82050001,'A','pending','unpaid',10);
+        INSERT INTO pos_order_items(order_id,menu_item_id,name,quantity,unit_price,total) VALUES (82051001,82050003,'Tea',2,5,10);")
+        .execute(&pool).await?;
+    let orders = crate::application::Orders {
+        repository: std::sync::Arc::new(super::SqlOrders(pool.clone())),
+        backplane: std::sync::Arc::new(onion_platform::backplane::Backplane::from_env().unwrap()),
+    };
+    let payment = crate::domain::cash::Payment {
+        order_id: 82_051_001,
+        payment_method: "cash".into(),
+        amount_paid: Some(10.0),
+        ..Default::default()
+    };
+
+    let scope = onion_platform::auth::PosLocationScope::Restricted(vec![82_050_001]);
+    let request = crate::domain::settlement::PaymentRequest::Standard(&payment, &scope);
+
+    // Someone is changing the product, so its stock cannot be taken yet.
+    let mut busy = pool.begin().await?;
+    sqlx::query("SELECT id FROM erp_products WHERE id=82050003 FOR UPDATE")
+        .fetch_one(&mut *busy)
+        .await?;
+    let paid = tokio::time::timeout(
+        Duration::from_secs(5),
+        orders.pay(8205, 1, request, &NoTickets),
+    )
+    .await;
+    assert!(matches!(paid, Ok(Ok(()))), "the payment waited for stock");
+    let register: (String, i64) = sqlx::query_as(
+        "SELECT CAST(total_sales AS CHAR),CAST(total_orders AS SIGNED) FROM pos_sessions WHERE id=82050004",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert!(
+        register.0.starts_with("10") && register.1 == 1,
+        "{register:?}"
+    );
+    let stock = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT CAST(on_hand AS SIGNED) FROM stock_levels WHERE business_id=8205",
+        )
+        .fetch_one(&pool)
+        .await
+    };
+    assert_eq!(stock().await?, 10);
+
+    busy.commit().await?;
+    for _ in 0..100 {
+        if stock().await? != 10 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(stock().await?, 8);
+    assert!(orders.pay(8205, 1, request, &NoTickets).await.is_err());
+    // Doing the work again, as the worker may, takes nothing more.
+    super::delivery::deliver(&pool, 8205, 82_051_001).await?;
+    assert_eq!(stock().await?, 8);
+    sqlx::raw_sql(clean).execute(&pool).await?;
+    Ok(())
+}

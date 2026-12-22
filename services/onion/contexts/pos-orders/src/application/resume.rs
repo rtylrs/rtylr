@@ -315,7 +315,7 @@ impl Orders {
         let (business, id) = (change.business, change.id);
         let refund = self.repository.reverse(change).await?;
         if refund.is_some() {
-            self.deliver(business, id).await;
+            self.deliver_later(business, id);
         }
         if refund.is_none() {
             self.backplane

@@ -102,6 +102,57 @@ async fn run_entries_are_saved_together_and_can_be_read_back() {
 
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn payroll_covers_everyone_in_a_large_business() {
+    let repository = repository(&["hr_employees", "hr_shifts", "hr_payroll_records"]).await;
+    let mut staff = QueryBuilder::<MySql>::new(
+        "INSERT INTO hr_employees (owner_id, business_id, first_name, last_name, email, status) ",
+    );
+    staff.push_values(0..5_002, |mut row, n| {
+        row.push("71, 71, 'A', 'B'")
+            .push_bind(format!("{n}@example.test"))
+            .push("'active'");
+    });
+    staff.build().execute(&repository.pool).await.unwrap();
+    let mut shifts = QueryBuilder::<MySql>::new(
+        "INSERT INTO hr_shifts (owner_id, business_id, staff_id, date, start_time, end_time, status, hours_worked) ",
+    );
+    shifts.push_values(1..=201, |mut row, staff_id| {
+        row.push("71, 71")
+            .push_bind(staff_id)
+            .push("'2001-01-05', '09:00', '17:00', 'completed', 8");
+    });
+    shifts.build().execute(&repository.pool).await.unwrap();
+    assert_eq!(
+        repository.list_employee_pay_info(71).await.unwrap().len(),
+        5_002
+    );
+    let day = |day| NaiveDate::from_ymd_opt(2001, 1, day).unwrap();
+    let worked = repository
+        .get_completed_shifts_for_period(71, day(1), day(31))
+        .await
+        .unwrap();
+    assert_eq!(worked.len(), 201);
+    let records: Vec<_> = worked
+        .iter()
+        .map(|summary| PayrollRecordInput {
+            staff_id: summary.staff_id,
+            period_start: day(1),
+            period_end: day(31),
+            period_label: "Jan 2001".to_string(),
+            regular_hours: summary.total_hours,
+            ..Default::default()
+        })
+        .collect();
+    assert_eq!(
+        repository.create_payroll_records(71, &records).await,
+        Ok(201)
+    );
+    let listed = repository.list_payroll_records(71, "Jan 2001").await;
+    assert_eq!(listed.unwrap().len(), 201);
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
 async fn rerunning_payroll_replaces_the_period_or_changes_nothing() {
     let repository = repository(&["hr_payroll_records"]).await;
     let record = |staff_id, net_pay| PayrollRecordInput {
@@ -134,4 +185,96 @@ async fn rerunning_payroll_replaces_the_period_or_changes_nothing() {
         Err(PayrollError::PeriodConflict)
     ));
     assert_eq!(saved().await, [(2, 7.25, 30.0), (3, 7.25, 40.0)]);
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn exporting_payroll_sets_up_missing_accounts_once() {
+    const BUSINESS: i64 = 8813;
+    let pool = MySqlPoolOptions::new()
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        "DELETE l FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id = l.entry_id \
+         WHERE e.business_id = 8813; \
+         DELETE FROM finance_journal_entries WHERE business_id = 8813; \
+         DELETE FROM finance_payroll_account_mappings WHERE business_id = 8813; \
+         DELETE FROM finance_accounts WHERE business_id = 8813; \
+         INSERT INTO finance_accounts (owner_id, business_id, name, code, type) VALUES \
+         (8813, 8813, 'Payroll Payable', '2500', 'liability'), (8813, 8813, 'Fuel', '6100', 'expense');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repository = SqlxPayrollRepository::new(pool.clone());
+    let post = |run_id, total_net| {
+        let repository = repository.clone();
+        async move {
+            let entry = PayrollJournalEntry {
+                owner_id: BUSINESS,
+                business_id: BUSINESS,
+                run_id,
+                period_start: "2001-01-01".to_string(),
+                period_end: "2001-01-31".to_string(),
+                total_gross: 100.0,
+                total_net,
+            };
+            repository.post_payroll_journal(entry).await
+        }
+    };
+    let mut exports = tokio::task::JoinSet::new();
+    for run_id in 1..=8 {
+        exports.spawn(post(run_id, 80.0));
+    }
+    while let Some(posted) = exports.join_next().await {
+        posted.unwrap().unwrap();
+    }
+    // An account that already has the name is used, and a code in use is not given out twice.
+    let accounts: Vec<(String, Option<String>, String, String)> = sqlx::query_as(
+        "SELECT a.name, a.code, CAST(CAST(SUM(l.debit) AS SIGNED) AS CHAR), CAST(CAST(SUM(l.credit) AS SIGNED) AS CHAR) \
+         FROM finance_accounts a JOIN finance_journal_lines l ON l.account_id = a.id \
+         WHERE a.business_id = 8813 GROUP BY a.id, a.name, a.code ORDER BY a.name",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let row = |name: &str, code: Option<&str>, debit: &str, credit: &str| {
+        (
+            name.into(),
+            code.map(Into::into),
+            debit.into(),
+            credit.into(),
+        )
+    };
+    assert_eq!(
+        accounts,
+        [
+            row("Payroll Deductions Payable", Some("2110"), "0", "160"),
+            row("Payroll Expense", None, "800", "0"),
+            row("Payroll Payable", Some("2500"), "0", "640"),
+        ]
+    );
+    // Posting a run again changes nothing.
+    post(1, 80.0).await.unwrap();
+    let entries: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM finance_journal_entries WHERE business_id = 8813")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(entries, 8);
+
+    assert!(matches!(
+        post(9, 0.0).await,
+        Err(PayrollError::PayrollNothingToPost)
+    ));
+    // Someone turned the account off on purpose, so do not quietly pick another.
+    sqlx::query("UPDATE finance_accounts SET is_active = FALSE WHERE business_id = 8813 AND name = 'Payroll Expense'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(matches!(
+        post(10, 80.0).await,
+        Err(PayrollError::PayrollAccountUnavailable)
+    ));
 }

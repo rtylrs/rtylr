@@ -1,4 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import { closeIdentity } from '../close-session/closeIdentity';
+import { useCloseIdentity } from '../close-session/useCloseIdentity';
+import React, { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
@@ -60,7 +62,8 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
   const cashDrop = useCashDrawerStore((s) => s.cashDrop);
   const paidOut = useCashDrawerStore((s) => s.paidOut);
   const paidIn = useCashDrawerStore((s) => s.paidIn);
-  const drawerSessionId = useCashDrawerStore((s) => s.sessionId);
+  const origin = useCloseIdentity();
+  const sending = useRef(false);
   const enqueueMovement = useCashMovementQueueStore((s) => s.enqueue);
   const branchId = useTerminalContextStore((s) => s.locationId);
   const terminalId = useTerminalContextStore((s) => s.terminalId);
@@ -98,7 +101,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (submitting || missingReason) return;
+    if (sending.current || submitting || missingReason) return;
     // Whoever reviews an expense must be able to tell what it was.
     if (type.category && !categoryId && !receipt.description.trim()) {
       toast.error(
@@ -107,6 +110,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
       return;
     }
     const categoryName = categories.find((category) => category.id === categoryId)?.name;
+    sending.current = true;
     setSubmitting(true);
     // The photo is kept under the entry's own id before the entry is sent, so
     // it can be attached once the server has the entry, now or after a sync.
@@ -148,13 +152,15 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
           terminalId,
           employeeId: Number(employee?.id) || null,
           operatorToken: employee?.operatorToken ?? null,
-          activeSessionId: activeSessionId ?? drawerSessionId,
+          activeSessionId,
+          origin,
           resolveSessionId: resolveOpenSessionId,
         },
         syncMovement: syncCashMovementWithApi,
         enqueueMovement,
         currency: entryCurrency,
       });
+      if (origin !== closeIdentity()) return;
       const message = t(RECORDED_KEY[type.id], {
         // With one currency (or the float) no entry currency is picked, and the
         // amount is in the drawer's own currency, which need not be USD.
@@ -173,12 +179,14 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
       setReceipt(EMPTY_RECEIPT);
     } catch (error) {
       if (keptPhoto) await forgetReceiptPhoto(clientEntryId).catch(() => undefined);
+      if (origin !== closeIdentity()) return;
       toast.error(
         error instanceof NoOpenRegisterSessionError
           ? t('closeSession.noOpenSession')
           : errorText(error, t, 'register.errors.recordFailed'),
       );
     } finally {
+      sending.current = false;
       setSubmitting(false);
     }
   };

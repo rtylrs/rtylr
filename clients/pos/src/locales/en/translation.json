@@ -88,6 +88,19 @@
     }
   },
   "closeSession": {
+    "verifyDrawer": "Could not verify this drawer. Check your connection and access, then try again.",
+    "draftOffline": "You’re offline. Save the count here and review it when you reconnect. The drawer stays open.",
+    "draftSave": "Save count on this device",
+    "draftSaved": "Count saved on this device. The drawer stays open. Reconnect to review and send it.",
+    "draftRestored": "This count is saved on this device only. Recount the drawer and check each currency before closing.",
+    "draftReplace": "Replace saved count",
+    "draftReview": "Review saved count",
+    "draftConfirm": "Confirm you’ve recounted the drawer. This sends the amounts below and requests closure.",
+    "draftCurrenciesChanged": "Currencies or decimal places changed. Enter a new count for this drawer. Your previous count stays saved until you replace it.",
+    "draftChanged": "Another tab changed the saved count. Retry to load the latest version.",
+    "draftReadError": "Could not read the count on this device. Check storage access and try again.",
+    "draftSaveError": "Could not save the count. Keep this screen open and check storage access or changes in another tab.",
+    "draftReviewError": "Could not verify the saved count. Check the queue and your access, then retry and recount the drawer.",
     "title": "Close Session",
     "openedOn": "Opened {{date}}",
     "expectedCash": "Expected cash in drawer",
@@ -156,6 +169,7 @@
       "completed": "completed"
     },
     "giftCard": {
+      "paymentUnavailable": "Gift card payment is unavailable for this sale. If you already tried it, check History before taking another payment.",
       "checking": "Checking…",
       "verify": "Verify",
       "codeLabel": "Gift card code",
@@ -623,6 +637,7 @@
     "refunding": "Refunding…",
     "confirm": "Refund",
     "processed": "Refund processed",
+    "unconfirmed": "We couldn’t confirm this refund. Check History before issuing another refund.",
     "failed": "Refund failed",
     "giftCardUnavailable": "This order used a gift card and can’t be refunded here. No money was returned.",
     "errors": {
@@ -900,6 +915,7 @@
     }
   },
   "offlineQueue": {
+    "hiddenCash": "Hidden cash entries ({{total}}). Only entries you can view for this drawer and sign-in appear here.",
     "notStoredTitle": "Not saved on this device",
     "notStored": "The browser did not store everything that waits on this till. Open Offline Queue and press Sync All. If you must reload, write the sale down first: what is not saved is lost.",
     "otherTabTitle": "Another till tab has been sending for a long time",
@@ -908,7 +924,7 @@
     "title": "Offline Queue",
     "online": "Online",
     "syncAll": "Sync All",
-    "clear": "Clear",
+    "clear": "Clear sales",
     "retry": "Retry",
     "synced": "Queue synced",
     "syncLeft": "Sent {{synced}}. Not sent: {{left}}. Check the entries below.",
@@ -921,8 +937,8 @@
     "closeNeedsYou_one": "Not closed by itself: the server did not confirm {{count}} sale of this session. Retry the sale first, or press Retry here to close without it.",
     "closeNeedsYou_other": "Not closed by itself: the server did not confirm {{count}} sales of this session. Retry them first, or press Retry here to close without them.",
     "send": "Send",
-    "failedTitle": "Cash entries that were not sent",
-    "failedHint": "Check that an entry was not typed again before you send it. If it was, sending it counts it twice.",
+    "failedTitle": "Cash entries to review",
+    "failedHint": "Check the register history before sending. If the entry was recorded again, sending it could count it twice.",
     "cannotSend": "It cannot be sent safely from here. Ask a manager to record it in Finance.",
     "emptyTitle": "Nothing queued",
     "emptyMessage": "Offline orders, session closes, and cash movements will appear here.",
@@ -944,8 +960,8 @@
       "expense": "expense",
       "swap": "currency swap"
     },
-    "confirmTitle": "Clear the offline queue?",
-    "confirmMessage": "The server has not confirmed these. Clearing deletes them from this till for good:",
+    "confirmTitle": "Clear the sales shown below?",
+    "confirmMessage": "These unconfirmed sales will be permanently deleted from this device. Cash entries and session closes stay in the queue.",
     "clearOrders_one": "{{count}} sale, {{amount}}",
     "clearOrders_other": "{{count}} sales, {{amount}}",
     "clearCloses_one": "{{count}} session close",

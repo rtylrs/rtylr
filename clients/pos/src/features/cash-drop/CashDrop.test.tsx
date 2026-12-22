@@ -1,3 +1,4 @@
+import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -30,6 +31,21 @@ describe('CashDropScreen', () => {
     vi.clearAllMocks();
   });
 
+  it.each([
+    { openingFloat: null, cashReadable: true },
+    { openingFloat: 123, cashReadable: false },
+  ])('hides unverified drawer amounts %j', (state) => {
+    useCashDrawerStore.setState({
+      ...state, movements: [{ id: 'm1', type: 'drop', amount: 45, at: '2026-12-15T08:00:00.000Z' }],
+    });
+    useTillCurrencyStore.setState({ refresh: vi.fn(async () => undefined) });
+    fetchSessionCash.mockRejectedValue(new Error('offline'));
+    render(<CashDropScreen />);
+    expect(screen.queryByText(/^Opening float$/, { selector: 'div' })).toBeNull();
+    expect(screen.queryByText(/expected cash/i)).toBeNull();
+    if (!state.cashReadable) expect(screen.queryByText(/45\.00/)).toBeNull();
+  });
+
   it("starts on the session's own currency as the server counts it, not the base", async () => {
     // A USD business whose Beirut location keeps its drawer in lira.
     useTillCurrencyStore.setState({
@@ -57,9 +73,11 @@ describe('CashDropScreen', () => {
   });
 
   it('labels the drawer actions in English', () => {
+    useCashDrawerStore.setState({ cashReadable: true, movements: [] });
     fetchSessionCash.mockRejectedValue(new Error('offline'));
     render(<CashDropScreen />);
 
+    expect(screen.queryByRole('button', { name: /Opening float/i })).toBeNull();
     expect(screen.getByRole('button', { name: 'Cash drop' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Paid out' })).toBeTruthy();
     expect(screen.getByText('None yet')).toBeTruthy();

@@ -150,6 +150,7 @@ export async function settleGift(
   orderId: string,
   lines: Line[],
   checkout?: { scope: GiftScope; items?: readonly CartItem[] },
+  settle: (post: () => Promise<void>) => Promise<void> = post => post(),
 ): Promise<void> {
   const scope = giftScope(checkout?.scope);
   const storageKey = getTenantKey(PROOF, [orderId], scope.business);
@@ -185,43 +186,45 @@ export async function settleGift(
     idempotencyKey +
     ':' +
     Array.from(new Uint8Array(digest), (v) => v.toString(16).padStart(2, '0')).join('');
-  giftScope(scope);
-  if (!currentCart()) throw new GiftOrderUnconfirmed();
-  if (
-    !idempotencyKey ||
-    (saved !== null && saved !== proof) ||
-    storage.getItem(PROOF) !== saved
-  ) {
-    throw new GiftOrderUnconfirmed();
-  }
-  if (saved === null) storage.setItem(PROOF, proof);
-  if (storage.getItem(PROOF) !== proof) throw new GiftOrderUnconfirmed();
-  const clear = () => {
-    if (storage.getItem(PROOF) === proof) storage.removeItem(PROOF);
-  };
-  try {
-    const reply = await createOneKitClient(GiftPaymentServiceClient, 'pos').settleGiftPayment(
-      request,
-      {
-        headers: { 'Idempotency-Key': idempotencyKey, [BUSINESS_ID_HEADER]: scope.business },
-      },
-    );
+  await settle(async () => {
     giftScope(scope);
-    if (reply?.orderId !== orderId || storage.getItem(PROOF) !== proof) {
+    if (!currentCart()) throw new GiftOrderUnconfirmed();
+    if (
+      !idempotencyKey ||
+      (saved !== null && saved !== proof) ||
+      storage.getItem(PROOF) !== saved
+    ) {
       throw new GiftOrderUnconfirmed();
     }
-  } catch (error) {
-    // Only this refusal also rules out a debit on an earlier, unanswered request.
-    const closedWithoutDebit =
-      error instanceof Error &&
-      'statusCode' in error &&
-      error.statusCode === 409 &&
-      getOneKitErrorMessage(error, '') === 'gift_payment_drawer_closed';
-    if (closedWithoutDebit || (saved === null && !isRetryableTransportError(error))) {
+    if (saved === null) storage.setItem(PROOF, proof);
+    if (storage.getItem(PROOF) !== proof) throw new GiftOrderUnconfirmed();
+    const clear = () => {
+      if (storage.getItem(PROOF) === proof) storage.removeItem(PROOF);
+    };
+    try {
+      const reply = await createOneKitClient(GiftPaymentServiceClient, 'pos').settleGiftPayment(
+        request,
+        {
+          headers: { 'Idempotency-Key': idempotencyKey, [BUSINESS_ID_HEADER]: scope.business },
+        },
+      );
       giftScope(scope);
-      clear();
+      if (reply?.orderId !== orderId || storage.getItem(PROOF) !== proof) {
+        throw new GiftOrderUnconfirmed();
+      }
+    } catch (error) {
+      // Only this refusal also rules out a debit on an earlier, unanswered request.
+      const closedWithoutDebit =
+        error instanceof Error &&
+        'statusCode' in error &&
+        error.statusCode === 409 &&
+        getOneKitErrorMessage(error, '') === 'gift_payment_drawer_closed';
+      if (closedWithoutDebit || (saved === null && !isRetryableTransportError(error))) {
+        giftScope(scope);
+        clear();
+      }
+      throw error;
     }
-    throw error;
-  }
-  clear();
+    clear();
+  });
 }

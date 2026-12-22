@@ -8,15 +8,12 @@ impl Workspaces {
     /// Like `assignment` for new tasks, telling each person about all of theirs at once.
     pub(super) async fn assignments(&self, c: Caller, tasks: &[TaskNotice]) {
         let mut people = std::collections::BTreeMap::<i64, Vec<&TaskNotice>>::new();
-        for t in tasks.iter().filter(|t| t.assignee > 0) {
-            self.backplane
-                .publish_as(
-                    &format!("user:{}", t.assignee),
-                    "task.updated",
-                    t.id,
-                    c.user,
-                )
-                .await;
+        let assigned = tasks.iter().filter(|t| t.assignee > 0);
+        let updated = assigned
+            .clone()
+            .map(|t| (format!("user:{}", t.assignee), "task.updated", t.id));
+        self.backplane.publish_all(c.user, updated).await;
+        for t in assigned {
             people.entry(t.assignee).or_default().push(t);
         }
         let follows: Vec<_> = people

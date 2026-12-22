@@ -8,6 +8,7 @@ interface FinalizeMultiPaymentParams {
   orderId: string | undefined;
   payments: PaymentEntry[];
   chargeOrder: (request: ChargeOrderRequest) => Promise<void>;
+  settle?: (post: () => Promise<void>) => Promise<void>;
 }
 
 function parseOrderId(orderId: string | undefined): number {
@@ -68,19 +69,22 @@ export async function finalizeMultiPayment({
   orderId,
   payments,
   chargeOrder,
+  settle = post => post(),
 }: FinalizeMultiPaymentParams): Promise<void> {
   const parsedOrderId = parseOrderId(orderId);
   if (payments.some((p) => p.method === 'gift_card')) {
     if (!Number.isSafeInteger(parsedOrderId) || String(parsedOrderId) !== orderId) {
       throw new GiftOrderUnconfirmed();
     }
-    return settleGift(orderId, payments);
+    return settleGift(orderId, payments, undefined, settle);
   }
-  if (pendingGiftForMutation(parsedOrderId)) throw new GiftOrderUnconfirmed();
-  // One key per Finalize press, carried by the request so a retry of the same
-  // press is deduped while the next sale gets its own.
-  await chargeOrder({
-    ...collapsePayments(String(parsedOrderId), payments),
-    idempotencyKey: crypto.randomUUID(),
+  await settle(async () => {
+    if (pendingGiftForMutation(parsedOrderId)) throw new GiftOrderUnconfirmed();
+    // One key per Finalize press, carried by the request so a retry of the same
+    // press is deduped while the next sale gets its own.
+    await chargeOrder({
+      ...collapsePayments(String(parsedOrderId), payments),
+      idempotencyKey: crypto.randomUUID(),
+    });
   });
 }
