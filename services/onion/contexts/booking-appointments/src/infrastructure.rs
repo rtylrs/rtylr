@@ -16,7 +16,8 @@ const SUBJECT_TYPE: &str = "booking_appointment";
 
 const APPOINTMENT_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), service_id, resource_id, staff_id, customer_name, \
-    customer_email, customer_phone, start_time, end_time, status, notes, created_at, updated_at";
+    customer_email, customer_phone, start_time, end_time, status, notes, \
+    CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 #[derive(Clone)]
 pub struct SqlxAppointmentRepository {
@@ -464,3 +465,6 @@ impl AppointmentRepository for SqlxAppointmentRepository {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod appointment_tests;

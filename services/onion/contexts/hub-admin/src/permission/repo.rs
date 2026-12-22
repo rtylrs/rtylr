@@ -1,7 +1,9 @@
-use sqlx::mysql::MySqlPool;
-use sqlx::{MySql, Row, Transaction};
+use std::collections::HashMap;
 
-use crate::authorization::{validate_assignment_scope, ScopeError};
+use sqlx::mysql::MySqlPool;
+use sqlx::{MySql, MySqlConnection, QueryBuilder, Row, Transaction};
+
+use crate::authorization::{existing_scopes, insert_scopes, push_ids, scope_exists};
 use crate::permission::domain::{
     AssignRoleInput, AssignmentFilter, AuditEvent, AuditFilter, AuditPage, CreateRoleInput,
     PermissionEntry, PermissionError, PermissionImpact, Role, RoleAssignment, RoleAssignmentPage,
@@ -77,46 +79,42 @@ fn nullable_string(value: &str) -> Option<String> {
     }
 }
 
-async fn validate_permissions_pool(
-    pool: &MySqlPool,
+async fn validate_permissions(
+    connection: &mut MySqlConnection,
     app_id: &str,
     permissions: &[String],
 ) -> Result<(), PermissionError> {
-    for permission in permissions {
-        let catalog_app = sqlx::query_scalar::<_, String>(
-            "SELECT app_id FROM authorization_permission_catalog WHERE permission_key = ? LIMIT 1",
-        )
-        .bind(permission)
-        .fetch_optional(pool)
-        .await
-        .map_err(|error| PermissionError::from(error.to_string()))?;
-        let Some(catalog_app) = catalog_app else {
-            return Err(PermissionError::InvalidPermission);
-        };
-        if catalog_app != app_id {
-            return Err(PermissionError::InvalidPermission);
-        }
+    if permissions.is_empty() {
+        return Ok(());
     }
-    Ok(())
-}
-
-async fn validate_permissions_tx(
-    tx: &mut Transaction<'_, MySql>,
-    app_id: &str,
-    permissions: &[String],
-) -> Result<(), PermissionError> {
+    let mut query = QueryBuilder::<MySql>::new(
+        "SELECT permission_key, app_id FROM authorization_permission_catalog WHERE permission_key IN (",
+    );
+    let mut separated = query.separated(", ");
     for permission in permissions {
-        let catalog_app = sqlx::query_scalar::<_, String>(
-            "SELECT app_id FROM authorization_permission_catalog WHERE permission_key = ? LIMIT 1",
-        )
-        .bind(permission)
-        .fetch_optional(&mut **tx)
+        separated.push_bind(permission);
+    }
+    query.push(")");
+    let catalog: HashMap<String, String> = query
+        .build_query_as::<(String, String)>()
+        .fetch_all(&mut *connection)
         .await
-        .map_err(|error| PermissionError::from(error.to_string()))?;
-        let Some(catalog_app) = catalog_app else {
-            return Err(PermissionError::InvalidPermission);
+        .map_err(|error| PermissionError::from(error.to_string()))?
+        .into_iter()
+        .collect();
+    for permission in permissions {
+        let catalog_app = match catalog.get(permission) {
+            Some(app) => Some(app.clone()),
+            // The column's collation can match a key that is spelled differently.
+            None => sqlx::query_scalar::<_, String>(
+                "SELECT app_id FROM authorization_permission_catalog WHERE permission_key = ? LIMIT 1",
+            )
+            .bind(permission)
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(|error| PermissionError::from(error.to_string()))?,
         };
-        if catalog_app != app_id {
+        if catalog_app.as_deref() != Some(app_id) {
             return Err(PermissionError::InvalidPermission);
         }
     }
@@ -204,16 +202,28 @@ async fn replace_role_permissions(
         .execute(&mut **tx)
         .await
         .map_err(|error| PermissionError::from(error.to_string()))?;
-    for permission in permissions {
-        sqlx::query(
-            "INSERT INTO authorization_role_permissions (role_id, permission_key) VALUES (?, ?)",
-        )
-        .bind(role_id)
-        .bind(permission)
+    insert_role_permissions(tx, role_id, permissions).await
+}
+
+async fn insert_role_permissions(
+    tx: &mut Transaction<'_, MySql>,
+    role_id: i64,
+    permissions: &[String],
+) -> Result<(), PermissionError> {
+    if permissions.is_empty() {
+        return Ok(());
+    }
+    let mut query = QueryBuilder::<MySql>::new(
+        "INSERT INTO authorization_role_permissions (role_id, permission_key) ",
+    );
+    query.push_values(permissions, |mut row, permission| {
+        row.push_bind(role_id).push_bind(permission.clone());
+    });
+    query
+        .build()
         .execute(&mut **tx)
         .await
         .map_err(|error| PermissionError::from(error.to_string()))?;
-    }
     Ok(())
 }
 
@@ -372,70 +382,87 @@ struct AssignRoleAudit<'a> {
 
 async fn load_role_permissions(
     pool: &MySqlPool,
-    role_id: i64,
-) -> Result<Vec<String>, PermissionError> {
-    sqlx::query_scalar::<_, String>(
-        "SELECT permission_key FROM authorization_role_permissions WHERE role_id = ? ORDER BY permission_key",
-    )
-    .bind(role_id)
-    .fetch_all(pool)
-    .await
-    .map_err(|error| PermissionError::from(error.to_string()))
+    role_ids: &[i64],
+) -> Result<HashMap<i64, Vec<String>>, PermissionError> {
+    if role_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let mut query = QueryBuilder::<MySql>::new(
+        "SELECT role_id, permission_key FROM authorization_role_permissions WHERE role_id IN ",
+    );
+    push_ids(&mut query, role_ids);
+    query.push(" ORDER BY role_id, permission_key");
+    let mut permissions: HashMap<i64, Vec<String>> = HashMap::new();
+    for (role_id, permission) in query
+        .build_query_as::<(i64, String)>()
+        .fetch_all(pool)
+        .await
+        .map_err(|error| PermissionError::from(error.to_string()))?
+    {
+        permissions.entry(role_id).or_default().push(permission);
+    }
+    Ok(permissions)
 }
 
 async fn load_assignment_scopes(
     pool: &MySqlPool,
-    assignment_id: i64,
-) -> Result<Vec<String>, PermissionError> {
-    let rows = sqlx::query_as::<_, (String, String)>(
-        "SELECT scope_type, scope_id FROM authorization_role_assignment_scopes \
-         WHERE assignment_id = ? ORDER BY scope_type, scope_id",
-    )
-    .bind(assignment_id)
-    .fetch_all(pool)
-    .await
-    .map_err(|error| PermissionError::from(error.to_string()))?;
-    Ok(rows
-        .into_iter()
-        .map(|(scope_type, scope_id)| format!("{scope_type}:{scope_id}"))
-        .collect())
+    assignment_ids: &[i64],
+) -> Result<HashMap<i64, Vec<String>>, PermissionError> {
+    if assignment_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let mut query = QueryBuilder::<MySql>::new(
+        "SELECT assignment_id, scope_type, scope_id FROM authorization_role_assignment_scopes \
+         WHERE assignment_id IN ",
+    );
+    push_ids(&mut query, assignment_ids);
+    query.push(" ORDER BY assignment_id, scope_type, scope_id");
+    let mut scopes: HashMap<i64, Vec<String>> = HashMap::new();
+    for (assignment_id, scope_type, scope_id) in query
+        .build_query_as::<(i64, String, String)>()
+        .fetch_all(pool)
+        .await
+        .map_err(|error| PermissionError::from(error.to_string()))?
+    {
+        scopes
+            .entry(assignment_id)
+            .or_default()
+            .push(format!("{scope_type}:{scope_id}"));
+    }
+    Ok(scopes)
 }
 
 async fn insert_assignment_scopes(
-    pool: &MySqlPool,
     tx: &mut Transaction<'_, MySql>,
     business_id: i64,
     assignment_id: i64,
     scopes: &[String],
 ) -> Result<(), PermissionError> {
+    let requested: Vec<(&str, &str)> = scopes
+        .iter()
+        .filter_map(|scope| scope.split_once(':'))
+        .collect();
+    let existing = existing_scopes(tx, business_id, &requested)
+        .await
+        .map_err(PermissionError::from)?;
+    let mut rows = Vec::with_capacity(scopes.len());
     for scope in scopes {
-        let Some((scope_type, scope_id)) = scope.split_once(':') else {
+        let Some((scope_type, scope_id)) = scope
+            .split_once(':')
+            .filter(|(scope_type, scope_id)| !scope_type.is_empty() && !scope_id.is_empty())
+        else {
             return Err(PermissionError::Other(
                 "scope must be formatted as type:id".into(),
             ));
         };
-        if scope_type.is_empty() || scope_id.is_empty() {
-            return Err(PermissionError::Other(
-                "scope must be formatted as type:id".into(),
-            ));
+        if !scope_exists(&existing, scope_type, scope_id) {
+            return Err(PermissionError::InvalidScope);
         }
-        match validate_assignment_scope(pool, business_id, scope_type, scope_id).await {
-            Ok(()) => {}
-            Err(ScopeError::Invalid) => return Err(PermissionError::InvalidScope),
-            Err(ScopeError::Database(error)) => return Err(PermissionError::from(error)),
-        }
-        sqlx::query(
-            "INSERT INTO authorization_role_assignment_scopes (assignment_id, scope_type, scope_id) \
-             VALUES (?, ?, ?)",
-        )
-        .bind(assignment_id)
-        .bind(scope_type)
-        .bind(scope_id)
-        .execute(&mut **tx)
-        .await
-        .map_err(|error| PermissionError::from(error.to_string()))?;
+        rows.push((assignment_id, scope_type, scope_id));
     }
-    Ok(())
+    insert_scopes(tx, &rows)
+        .await
+        .map_err(PermissionError::from)
 }
 
 #[derive(Clone)]
@@ -529,9 +556,12 @@ impl PermissionRepository {
             .map_err(|error| PermissionError::from(error.to_string()))?;
         let mut roles = Vec::with_capacity(rows.len());
         for row in rows {
-            let mut role = role_from_row(&row)?;
-            role.permissions = Some(load_role_permissions(&self.pool, role.id).await?);
-            roles.push(role);
+            roles.push(role_from_row(&row)?);
+        }
+        let role_ids: Vec<i64> = roles.iter().map(|role| role.id).collect();
+        let mut permissions = load_role_permissions(&self.pool, &role_ids).await?;
+        for role in &mut roles {
+            role.permissions = Some(permissions.remove(&role.id).unwrap_or_default());
         }
         Ok(RolePage {
             roles,
@@ -558,7 +588,12 @@ impl PermissionRepository {
             .map_err(|error| PermissionError::from(error.to_string()))?
             .ok_or(PermissionError::RoleNotFound)?;
         let mut role = role_from_row(&row)?;
-        role.permissions = Some(load_role_permissions(&self.pool, role.id).await?);
+        role.permissions = Some(
+            load_role_permissions(&self.pool, &[role.id])
+                .await?
+                .remove(&role.id)
+                .unwrap_or_default(),
+        );
         Ok(role)
     }
 
@@ -579,7 +614,13 @@ impl PermissionRepository {
         if !crate::authorization::valid_app_id(&app_id) {
             return Err(PermissionError::Other("invalid app id".into()));
         }
-        validate_permissions_pool(&self.pool, &app_id, &input.permissions).await?;
+        let mut connection = self
+            .pool
+            .acquire()
+            .await
+            .map_err(|error| PermissionError::from(error.to_string()))?;
+        validate_permissions(&mut connection, &app_id, &input.permissions).await?;
+        drop(connection);
         let mut tx = self
             .pool
             .begin()
@@ -611,7 +652,7 @@ impl PermissionRepository {
             .await
             .map_err(|error| PermissionError::from(error.to_string()))?;
             let role_id = result.last_insert_id() as i64;
-            replace_role_permissions(&mut tx, role_id, &input.permissions).await?;
+            insert_role_permissions(&mut tx, role_id, &input.permissions).await?;
             let after_json = create_role_input_audit_json(&CreateRoleInput {
                 app_id: app_id.clone(),
                 ..input.clone()
@@ -687,7 +728,7 @@ impl PermissionRepository {
             return Err(PermissionError::Other("role app cannot be changed".into()));
         }
         let outcome: Result<(), PermissionError> = async {
-            validate_permissions_tx(&mut tx, &role.app_id, &input.permissions).await?;
+            validate_permissions(&mut tx, &role.app_id, &input.permissions).await?;
             validate_parent_role(&mut tx, business_id, &role.app_id, input.parent_role_id).await?;
             let scope_json = serde_json::to_string(&input.scope_rules)
                 .map_err(|error| PermissionError::Other(error.to_string()))?;
@@ -911,6 +952,8 @@ impl PermissionRepository {
             .fetch_all(&self.pool)
             .await
             .map_err(|error| PermissionError::from(error.to_string()))?;
+        let ids: Vec<i64> = rows.iter().map(|row| row.get(0)).collect();
+        let mut scopes = load_assignment_scopes(&self.pool, &ids).await?;
         let mut assignments = Vec::with_capacity(rows.len());
         for row in rows {
             let id: i64 = row.get(0);
@@ -924,7 +967,7 @@ impl PermissionRepository {
                 source: row.get(6),
                 is_primary: row.get::<i64, _>(7) != 0,
                 granted_at: row.get(8),
-                scopes: load_assignment_scopes(&self.pool, id).await?,
+                scopes: scopes.remove(&id).unwrap_or_default(),
             });
         }
         Ok(RoleAssignmentPage {
@@ -1033,14 +1076,7 @@ impl PermissionRepository {
             .await
             .map_err(|error| PermissionError::from(error.to_string()))?;
             let assignment_id = result.last_insert_id() as i64;
-            insert_assignment_scopes(
-                &self.pool,
-                &mut tx,
-                business_id,
-                assignment_id,
-                &input.scopes,
-            )
-            .await?;
+            insert_assignment_scopes(&mut tx, business_id, assignment_id, &input.scopes).await?;
             let after_json = serde_json::to_string(&AssignRoleAudit {
                 role_id: input.role_id,
                 app_id: &input.app_id,
@@ -1105,7 +1141,10 @@ impl PermissionRepository {
             source: row.get(6),
             is_primary: row.get::<i64, _>(7) != 0,
             granted_at: row.get(8),
-            scopes: load_assignment_scopes(&self.pool, assignment_id).await?,
+            scopes: load_assignment_scopes(&self.pool, &[assignment_id])
+                .await?
+                .remove(&assignment_id)
+                .unwrap_or_default(),
         })
     }
 

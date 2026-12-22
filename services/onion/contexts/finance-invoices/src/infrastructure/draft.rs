@@ -126,8 +126,22 @@ impl Store {
                 .await?
                 .last_insert_id() as i64
         };
-        for item in f.items {
-            sqlx::query("INSERT INTO finance_invoice_items(invoice_id,description,quantity,unit,unit_price,tax_rate,discount_pct,total,sort_order) VALUES(?,?,?,?,?,?,?,?,?)").bind(id).bind(item.description).bind(money(item.quantity)).bind(item.unit).bind(money(item.unit_price)).bind(money(item.tax_rate)).bind(money(item.discount_pct)).bind(money(item.total)).bind(item.sort_order).execute(&mut *tx).await?;
+        for batch in f.items.chunks(500) {
+            sqlx::QueryBuilder::<sqlx::MySql>::new("INSERT INTO finance_invoice_items(invoice_id,description,quantity,unit,unit_price,tax_rate,discount_pct,total,sort_order) ")
+                .push_values(batch, |mut row, item| {
+                    row.push_bind(id)
+                        .push_bind(&item.description)
+                        .push_bind(money(item.quantity))
+                        .push_bind(&item.unit)
+                        .push_bind(money(item.unit_price))
+                        .push_bind(money(item.tax_rate))
+                        .push_bind(money(item.discount_pct))
+                        .push_bind(money(item.total))
+                        .push_bind(item.sort_order);
+                })
+                .build()
+                .execute(&mut *tx)
+                .await?;
         }
         publish_invoice_contact(&mut tx, b, id, &contact_name, &contact_email).await?;
         tx.commit().await?;

@@ -207,7 +207,7 @@ impl SecurityRepository {
             "SELECT id, email, method, COALESCE(ip_address, ''), COALESCE(user_agent, ''), \
                     CAST(COALESCE(success, FALSE) AS SIGNED), CAST(created_at AS DATETIME) AS created_at \
              FROM login_history WHERE user_id = ? \
-             ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+             ORDER BY login_history.created_at DESC, login_history.id DESC LIMIT ? OFFSET ?",
         )
         .bind(user_id)
         .bind(limit)

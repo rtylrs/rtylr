@@ -1,7 +1,9 @@
+use std::collections::HashMap;
+
 use async_trait::async_trait;
 use chrono::{Duration, NaiveDate, NaiveDateTime};
 use sqlx::mysql::{MySqlPool, MySqlRow};
-use sqlx::{Executor, Row};
+use sqlx::{Executor, MySql, QueryBuilder, Row};
 
 use crate::application::OnboardingRepository;
 use crate::domain::{
@@ -12,22 +14,23 @@ use crate::domain::{
 
 const TEMPLATE_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), name, trigger_type, CAST(role_id AS SIGNED), \
-    created_at, updated_at";
+    CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 const CHECKLIST_ITEM_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), CAST(template_id AS SIGNED), title, description, \
     assignee_role, CAST(due_offset_days AS SIGNED), CAST(requires_attachment AS SIGNED), \
-    created_at, updated_at";
+    CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 const EMPLOYEE_CHECKLIST_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), CAST(employee_id AS SIGNED), CAST(template_id AS SIGNED), \
-    status, triggered_at, created_at, updated_at";
+    status, CAST(triggered_at AS DATETIME), CAST(created_at AS DATETIME), \
+    CAST(updated_at AS DATETIME)";
 
 const EMPLOYEE_CHECKLIST_ITEM_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), CAST(employee_checklist_id AS SIGNED), \
     CAST(checklist_item_id AS SIGNED), CAST(assigned_to_employee_id AS SIGNED), \
-    CAST(due_date AS CHAR), status, completed_at, CAST(completed_by AS SIGNED), \
-    attachment_url, created_at, updated_at";
+    CAST(due_date AS CHAR), status, CAST(completed_at AS DATETIME), CAST(completed_by AS SIGNED), \
+    attachment_url, CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
 
 const LIST_TEMPLATE_ITEMS_SQL: &str =
     "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
@@ -234,6 +237,68 @@ where
     Ok(items)
 }
 
+async fn fetch_items_by_template(
+    pool: &MySqlPool,
+    business_id: i64,
+    template_ids: &[i64],
+) -> Result<HashMap<i64, Vec<ChecklistItemRecord>>, OnboardingError> {
+    let mut items: HashMap<i64, Vec<ChecklistItemRecord>> = HashMap::new();
+    if template_ids.is_empty() {
+        return Ok(items);
+    }
+    let placeholders = vec!["?"; template_ids.len()].join(",");
+    let query = format!(
+        "SELECT {CHECKLIST_ITEM_COLUMNS} FROM hr_onboarding_checklist_items \
+         WHERE business_id = ? AND template_id IN ({placeholders}) \
+         ORDER BY due_offset_days ASC, id ASC"
+    );
+    let mut statement = sqlx::query(&query).bind(business_id);
+    for id in template_ids {
+        statement = statement.bind(*id);
+    }
+    for row in statement.fetch_all(pool).await.map_err(other)? {
+        let item = checklist_item_from_row(&row)?;
+        items.entry(item.template_id).or_default().push(item);
+    }
+    Ok(items)
+}
+
+async fn fetch_items_by_employee_checklist(
+    pool: &MySqlPool,
+    business_id: i64,
+    checklist_ids: &[i64],
+) -> Result<HashMap<i64, Vec<EmployeeChecklistItemRecord>>, OnboardingError> {
+    let mut items: HashMap<i64, Vec<EmployeeChecklistItemRecord>> = HashMap::new();
+    if checklist_ids.is_empty() {
+        return Ok(items);
+    }
+    let placeholders = vec!["?"; checklist_ids.len()].join(",");
+    let query = format!(
+        "SELECT {EMPLOYEE_CHECKLIST_ITEM_COLUMNS} FROM hr_onboarding_employee_checklist_items \
+         WHERE business_id = ? AND employee_checklist_id IN ({placeholders}) \
+         ORDER BY due_date ASC, id ASC"
+    );
+    let mut statement = sqlx::query(&query).bind(business_id);
+    for id in checklist_ids {
+        statement = statement.bind(*id);
+    }
+    for row in statement.fetch_all(pool).await.map_err(other)? {
+        let item = employee_checklist_item_from_row(&row)?;
+        items
+            .entry(item.employee_checklist_id)
+            .or_default()
+            .push(item);
+    }
+    Ok(items)
+}
+
+/// The total when this page is the last one, so the count query can be skipped.
+fn total_from_page(rows: usize, limit: i32, offset: i32) -> Option<i64> {
+    let rows = rows as i64;
+    let is_last = rows < i64::from(limit) && (rows > 0 || offset == 0);
+    is_last.then(|| i64::from(offset) + rows)
+}
+
 #[async_trait]
 impl OnboardingRepository for SqlxOnboardingRepository {
     async fn create_template(
@@ -335,22 +400,10 @@ impl OnboardingRepository for SqlxOnboardingRepository {
         params: &ListTemplatesParams,
     ) -> Result<(Vec<ChecklistTemplateRecord>, i64), OnboardingError> {
         let trigger = params.trigger_type.as_deref();
-        let count_row = sqlx::query(
-            "SELECT COUNT(*) AS total FROM hr_onboarding_checklist_templates \
-             WHERE business_id = ? AND (? IS NULL OR trigger_type = ?)",
-        )
-        .bind(business_id)
-        .bind(trigger)
-        .bind(trigger)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(other)?;
-        let total = count_row.try_get::<i64, _>(0).map_err(other)?;
-
         let query = format!(
             "SELECT {TEMPLATE_COLUMNS} FROM hr_onboarding_checklist_templates \
              WHERE business_id = ? AND (? IS NULL OR trigger_type = ?) \
-             ORDER BY name ASC LIMIT ? OFFSET ?"
+             ORDER BY name ASC, id ASC LIMIT ? OFFSET ?"
         );
         let rows = sqlx::query(&query)
             .bind(business_id)
@@ -363,10 +416,27 @@ impl OnboardingRepository for SqlxOnboardingRepository {
             .map_err(other)?;
         let mut templates = Vec::with_capacity(rows.len());
         for row in &rows {
-            let mut record = template_from_row(row)?;
-            record.items = fetch_template_items(&self.pool, business_id, record.id).await?;
-            templates.push(record);
+            templates.push(template_from_row(row)?);
         }
+        let ids: Vec<i64> = templates.iter().map(|template| template.id).collect();
+        let mut items = fetch_items_by_template(&self.pool, business_id, &ids).await?;
+        for template in &mut templates {
+            template.items = items.remove(&template.id).unwrap_or_default();
+        }
+        if let Some(total) = total_from_page(templates.len(), params.limit, params.offset) {
+            return Ok((templates, total));
+        }
+        let count_row = sqlx::query(
+            "SELECT COUNT(*) AS total FROM hr_onboarding_checklist_templates \
+             WHERE business_id = ? AND (? IS NULL OR trigger_type = ?)",
+        )
+        .bind(business_id)
+        .bind(trigger)
+        .bind(trigger)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(other)?;
+        let total = count_row.try_get::<i64, _>(0).map_err(other)?;
         Ok((templates, total))
     }
 
@@ -501,26 +571,25 @@ impl OnboardingRepository for SqlxOnboardingRepository {
             let checklist_id = result.last_insert_id() as i64;
 
             let template_items = fetch_template_items(&mut *tx, business_id, template_id).await?;
-            for item in &template_items {
-                let due_date = trigger_date
-                    .checked_add_signed(Duration::days(item.due_offset_days as i64))
-                    .unwrap_or(trigger_date);
-                sqlx::query(
+            if !template_items.is_empty() {
+                let mut insert = QueryBuilder::<MySql>::new(
                     "INSERT INTO hr_onboarding_employee_checklist_items \
                        (owner_id, business_id, employee_checklist_id, checklist_item_id, \
-                        assigned_to_employee_id, due_date, status) \
-                     VALUES (?, ?, ?, ?, ?, ?, ?)",
-                )
-                .bind(business_id)
-                .bind(business_id)
-                .bind(checklist_id)
-                .bind(item.id)
-                .bind(employee_id)
-                .bind(due_date)
-                .bind("incomplete")
-                .execute(&mut *tx)
-                .await
-                .map_err(other)?;
+                        assigned_to_employee_id, due_date, status) ",
+                );
+                insert.push_values(&template_items, |mut row, item| {
+                    let due_date = trigger_date
+                        .checked_add_signed(Duration::days(item.due_offset_days as i64))
+                        .unwrap_or(trigger_date);
+                    row.push_bind(business_id)
+                        .push_bind(business_id)
+                        .push_bind(checklist_id)
+                        .push_bind(item.id)
+                        .push_bind(employee_id)
+                        .push_bind(due_date)
+                        .push("'incomplete'");
+                });
+                insert.build().execute(&mut *tx).await.map_err(other)?;
             }
 
             let query = format!(
@@ -614,17 +683,6 @@ impl OnboardingRepository for SqlxOnboardingRepository {
         limit: i32,
         offset: i32,
     ) -> Result<(Vec<EmployeeChecklistRecord>, i64), OnboardingError> {
-        let total_row = sqlx::query(
-            "SELECT COUNT(*) AS total FROM hr_onboarding_employee_checklists \
-             WHERE business_id = ? AND employee_id = ?",
-        )
-        .bind(business_id)
-        .bind(employee_id)
-        .fetch_one(&self.pool)
-        .await
-        .map_err(other)?;
-        let total = total_row.try_get::<i64, _>(0).map_err(other)?;
-
         let rows = sqlx::query(LIST_EMPLOYEE_CHECKLISTS_SQL)
             .bind(business_id)
             .bind(employee_id)
@@ -635,11 +693,26 @@ impl OnboardingRepository for SqlxOnboardingRepository {
             .map_err(other)?;
         let mut checklists = Vec::with_capacity(rows.len());
         for row in &rows {
-            let mut record = employee_checklist_from_row(row)?;
-            record.items =
-                fetch_employee_checklist_items(&self.pool, business_id, record.id).await?;
-            checklists.push(record);
+            checklists.push(employee_checklist_from_row(row)?);
         }
+        let ids: Vec<i64> = checklists.iter().map(|checklist| checklist.id).collect();
+        let mut items = fetch_items_by_employee_checklist(&self.pool, business_id, &ids).await?;
+        for checklist in &mut checklists {
+            checklist.items = items.remove(&checklist.id).unwrap_or_default();
+        }
+        if let Some(total) = total_from_page(checklists.len(), limit, offset) {
+            return Ok((checklists, total));
+        }
+        let total_row = sqlx::query(
+            "SELECT COUNT(*) AS total FROM hr_onboarding_employee_checklists \
+             WHERE business_id = ? AND employee_id = ?",
+        )
+        .bind(business_id)
+        .bind(employee_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(other)?;
+        let total = total_row.try_get::<i64, _>(0).map_err(other)?;
         Ok((checklists, total))
     }
 
@@ -887,3 +960,6 @@ impl OnboardingRepository for SqlxOnboardingRepository {
         fetch_employee_checklist_items(&self.pool, business_id, employee_checklist_id).await
     }
 }
+
+#[cfg(test)]
+mod checklist_tests;

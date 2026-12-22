@@ -1092,53 +1092,6 @@ async fn mark_invoiced_v1(
     handle_mark_invoiced(service, auth_user, invoice_id, body.entry_ids, true).await
 }
 
-async fn load_timesheet_entries(
-    service: &TimeService,
-    business_id: i64,
-    timesheet: &TimesheetRecord,
-) -> Result<Vec<TimeEntryPayload>, Response> {
-    let mut records = Vec::new();
-    let mut offset = 0i32;
-    loop {
-        let (page, total) = service
-            .list_time_entries(
-                business_id,
-                ListTimeEntriesParams {
-                    employee_id: Some(timesheet.employee_id),
-                    from_date: Some(timesheet.period_start.clone()),
-                    to_date: Some(timesheet.period_end.clone()),
-                    limit: 100,
-                    offset,
-                    ..Default::default()
-                },
-            )
-            .await
-            .map_err(|_| {
-                onekit_error_response(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "Failed to list timesheets",
-                )
-            })?;
-        for entry in &page {
-            if entry.timesheet_id == timesheet.id || entry.timesheet_id == 0 {
-                records.push(time_entry_payload(entry.clone()));
-            }
-        }
-        let next = offset as i64 + page.len() as i64;
-        if page.is_empty() || next >= total {
-            break;
-        }
-        if next > i64::from(i32::MAX) {
-            return Err(onekit_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Failed to list timesheets",
-            ));
-        }
-        offset = next as i32;
-    }
-    Ok(records)
-}
-
 async fn handle_list_timesheets(
     service: Arc<TimeService>,
     auth_user: AuthUser,
@@ -1186,14 +1139,28 @@ async fn handle_list_timesheets(
             )
         }
     };
-    let mut payloads = Vec::with_capacity(timesheets.len());
-    for timesheet in timesheets {
-        let entries = match load_timesheet_entries(&service, business_id, &timesheet).await {
-            Ok(value) => value,
-            Err(response) => return response,
-        };
-        payloads.push(timesheet_payload(timesheet, entries));
-    }
+    let entries = match service
+        .list_timesheet_entries(business_id, &timesheets)
+        .await
+    {
+        Ok(value) => value,
+        Err(_) => {
+            return onekit_error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to list timesheets",
+            )
+        }
+    };
+    let payloads = timesheets
+        .into_iter()
+        .zip(entries)
+        .map(|(timesheet, entries)| {
+            timesheet_payload(
+                timesheet,
+                entries.into_iter().map(time_entry_payload).collect(),
+            )
+        })
+        .collect();
     if versioned {
         json_response(
             StatusCode::OK,

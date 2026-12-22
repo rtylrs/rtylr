@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use sqlx::mysql::MySqlPool;
-use sqlx::Row;
+use sqlx::{MySql, QueryBuilder, Row};
 
 use crate::application::ReasonRepository;
 use crate::domain::{self, List, Reason, ReasonError, SaveInput, MAX_REASONS};
@@ -127,19 +127,29 @@ impl ReasonRepository for SqlxReasonRepository {
         };
         let list_id = result.last_insert_id() as i64;
 
-        for (position, reason) in input.reasons.iter().enumerate() {
-            sqlx::query(
-                "INSERT INTO pos_reason_list_items (business_id, list_id, position, code, label) \
-                 VALUES (?, ?, ?, NULLIF(?, ''), NULLIF(?, ''))",
-            )
-            .bind(input.business_id)
-            .bind(list_id)
-            .bind(position as i64)
-            .bind(&reason.code)
-            .bind(&reason.label)
-            .execute(&mut *tx)
-            .await
-            .map_err(|error| ReasonError::Other(format!("insert reason: {error}")))?;
+        if !input.reasons.is_empty() {
+            let mut insert = QueryBuilder::<MySql>::new(
+                "INSERT INTO pos_reason_list_items (business_id, list_id, position, code, label) ",
+            );
+            insert.push_values(
+                input.reasons.iter().enumerate(),
+                |mut row, (position, reason)| {
+                    row.push_bind(input.business_id)
+                        .push_bind(list_id)
+                        .push_bind(position as i64)
+                        .push("NULLIF(")
+                        .push_bind_unseparated(&reason.code)
+                        .push_unseparated(", '')")
+                        .push("NULLIF(")
+                        .push_bind_unseparated(&reason.label)
+                        .push_unseparated(", '')");
+                },
+            );
+            insert
+                .build()
+                .execute(&mut *tx)
+                .await
+                .map_err(|error| ReasonError::Other(format!("insert reason: {error}")))?;
         }
 
         let row = sqlx::query(
@@ -161,7 +171,7 @@ impl ReasonRepository for SqlxReasonRepository {
             .map_err(|error| ReasonError::Other(format!("read reason list: {error}")))?;
 
         let rows = sqlx::query(
-            "SELECT COALESCE(code, ''), COALESCE(label, '') \
+            "SELECT CAST(COALESCE(code, '') AS CHAR), COALESCE(label, '') \
              FROM pos_reason_list_items \
              WHERE business_id = ? AND list_id = ? \
              ORDER BY position \
@@ -194,4 +204,50 @@ impl ReasonRepository for SqlxReasonRepository {
             reasons,
         })
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn saved_reasons_keep_their_order_and_blank_fields() {
+    let pool = sqlx::mysql::MySqlPoolOptions::new()
+        .max_connections(1)
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        "CREATE TEMPORARY TABLE test_lists LIKE pos_reason_lists; ALTER TABLE test_lists RENAME TO pos_reason_lists;
+         CREATE TEMPORARY TABLE test_items LIKE pos_reason_list_items; ALTER TABLE test_items RENAME TO pos_reason_list_items;",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repository = SqlxReasonRepository::new(pool);
+    let input = |base_version, reasons| SaveInput {
+        business_id: 71,
+        user_id: 9,
+        kind: domain::KIND_VOID.into(),
+        base_version,
+        reasons,
+    };
+    let reason = |code: &str, label: &str| Reason {
+        code: code.into(),
+        label: label.into(),
+    };
+    let reasons = vec![
+        reason("", "Zebra, 'quoted'"),
+        reason("customer_left", ""),
+        reason("", "Apple"),
+    ];
+    let saved = repository.save(&input(0, reasons.clone())).await.unwrap();
+    assert_eq!((saved.version, &saved.reasons), (1, &reasons));
+    let read = repository.get(71, domain::KIND_VOID).await.unwrap();
+    assert_eq!((read.version, &read.reasons), (1, &reasons));
+    assert!(matches!(
+        repository.save(&input(0, reasons)).await,
+        Err(ReasonError::VersionConflict)
+    ));
+    let cleared = repository.save(&input(1, vec![])).await.unwrap();
+    assert_eq!(cleared.version, 2);
+    assert!(cleared.reasons.is_empty());
 }

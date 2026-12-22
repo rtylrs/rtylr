@@ -259,8 +259,10 @@ impl SqlxConsoleRepository {
             return Err(ConsoleError::ResourceNotAllowed(table.to_string()));
         }
         let rows = sqlx::query(
-            "SELECT column_name, data_type, is_nullable, column_key, \
-                    CAST(column_default AS CHAR), extra, column_comment \
+            // MySQL 8 returns some of these columns as binary, which does not read as text.
+            "SELECT CAST(column_name AS CHAR), CAST(data_type AS CHAR), CAST(is_nullable AS CHAR), \
+                    CAST(column_key AS CHAR), CAST(column_default AS CHAR), CAST(extra AS CHAR), \
+                    CAST(column_comment AS CHAR) \
              FROM information_schema.columns \
              WHERE table_schema = DATABASE() AND table_name = ? \
              ORDER BY ordinal_position ASC",
@@ -445,7 +447,7 @@ fn push_condition(q: &mut QueryBuilder<'_, MySql>, first: &mut bool) {
 impl ConsoleRepository for SqlxConsoleRepository {
     async fn list_resource_tables(&self) -> Result<Vec<ResourceTableRow>, ConsoleError> {
         let rows = sqlx::query(
-            "SELECT table_name, table_comment \
+            "SELECT CAST(table_name AS CHAR), CAST(table_comment AS CHAR) \
              FROM information_schema.tables \
              WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE' \
              ORDER BY table_name ASC",
@@ -2026,7 +2028,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
                     business_id, user_id, prompt_chars, response_chars, provider_tokens, \
                     estimated_savings_tokens, latency_ms \
              FROM ai_cache_events WHERE occurred_at >= ? \
-             ORDER BY occurred_at DESC LIMIT ?",
+             ORDER BY ai_cache_events.occurred_at DESC LIMIT ?",
         )
         .bind(cutoff)
         .bind(limit)
