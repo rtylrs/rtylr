@@ -79,3 +79,63 @@ async fn missing_balances_are_added_whatever_other_balances_exist() {
     assert_eq!(empty.await.unwrap(), 0);
     clear().await;
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn balances_set_up_at_the_same_moment_do_not_deadlock() {
+    let pool = MySqlPoolOptions::new()
+        .max_connections(16)
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        "DELETE FROM hr_leave_balances WHERE business_id = 8814; \
+         DELETE FROM hr_leave_types WHERE business_id = 8814; \
+         DELETE FROM hr_employees WHERE business_id = 8814;",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut employees = Vec::new();
+    for n in 0..30 {
+        let employee = sqlx::query(
+            "INSERT INTO hr_employees (owner_id, business_id, first_name, last_name, email, status) \
+             VALUES (8814, 8814, 'Seed', ?, ?, 'active')",
+        )
+        .bind(n.to_string())
+        .bind(format!("seed{n}@example.test"))
+        .execute(&pool)
+        .await
+        .unwrap();
+        employees.push(employee.last_insert_id() as i64);
+    }
+    for n in 0..10 {
+        sqlx::query(
+            "INSERT INTO hr_leave_types (owner_id, business_id, name, is_active) \
+             VALUES (8814, 8814, ?, TRUE)",
+        )
+        .bind(format!("Type {n}"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let repository = SqlxLeaveRepository::new(pool.clone());
+    for year in 2001..2013 {
+        let mut seeds = tokio::task::JoinSet::new();
+        // A manager opening everyone's balances while employees open their own.
+        for n in 0..16 {
+            let repository = repository.clone();
+            let employee = if n % 2 == 0 { 0 } else { employees[n] };
+            seeds.spawn(async move {
+                repository
+                    .seed_missing_leave_balances(8814, employee, year)
+                    .await
+            });
+        }
+        let mut added = 0;
+        while let Some(seeded) = seeds.join_next().await {
+            added += seeded.unwrap().unwrap();
+        }
+        assert_eq!(added, 300, "{year}");
+    }
+}

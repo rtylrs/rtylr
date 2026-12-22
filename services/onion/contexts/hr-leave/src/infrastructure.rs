@@ -1392,13 +1392,13 @@ impl LeaveRepository for SqlxLeaveRepository {
         if missing == 0 {
             return Ok(0);
         }
-        // This level does not lock the gaps between the balances it reads, where two seeds
-        // could deadlock. The unique key keeps them from adding the same balance twice.
-        let mut tx = self
-            .pool
-            .begin_with("SET TRANSACTION ISOLATION LEVEL READ COMMITTED; START TRANSACTION")
+        // Requests adding the same balances take turns, and the later ones find nothing missing.
+        // This level lets them see what was added while they waited, and does not lock the gaps
+        // between the balances it reads.
+        let mut tx = onion_platform::database::begin_read_committed(&self.pool)
             .await
             .map_err(other)?;
+        lock_balance_employees(&mut tx, business_id, employee).await?;
         let result = sqlx::query(&format!(
             "INSERT IGNORE {LEAVE_BALANCE_SEED} {MISSING_LEAVE_BALANCES}"
         ))
