@@ -129,7 +129,7 @@ describe('cash entries that failed before', () => {
 });
 
 describe('the queue screen', () => {
-  it('discards the pending entry after confirmation and keeps uncertain cash', () => {
+  it('discards orders after confirmation and protects pending and failed cash', () => {
     queue({ client_entry_id: 'entry-1', amount: 12.5 }, false);
     queue({ client_entry_id: 'entry-2', amount: 50 }, true);
     useOfflineQueueStore.getState().enqueue({
@@ -149,7 +149,10 @@ describe('the queue screen', () => {
     expect(cash.getState().queue).toHaveLength(2);
 
     fireEvent.click(dialog.getByRole('button', { name: 'Discard' }));
-    expect(cash.getState().queue).toMatchObject([{ status: 'failed', payload: { client_entry_id: 'entry-2' } }]);
+    expect(cash.getState().queue).toMatchObject([
+      { status: 'pending', retries: 0, payload: { client_entry_id: 'entry-1' } },
+      { status: 'failed', payload: { client_entry_id: 'entry-2' } },
+    ]);
     expect(useOfflineQueueStore.getState().queue).toHaveLength(0);
   });
 
