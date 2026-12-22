@@ -176,24 +176,40 @@ it.each(['drawer', 'location', 'identity', 'closing'])('blocks a conflicting mul
   expect(getOrderDetail).toHaveBeenCalledOnce();
 });
 
-it.each([['10', 2, false], ['0', 2, true], ['0', 3, false], ['0', 2.25, false]] as const)(
-  'guards a mixed gift tender on session %s with a gift balance of %s',
-  async (sessionId, currentBalance, allowed) => {
+it.each([
+  ['10', 2, 'Cash', false, false],
+  ['0', 2, 'Cash', false, true],
+  ['0', 2, 'Card', false, true],
+  ['0', 3, 'Cash', false, false],
+  ['0', 2.25, 'Cash', false, false],
+  ['0', 2, 'Other', false, false],
+  ['0', 2.25, 'Other', true, false],
+] as const)(
+  'guards session %s with a gift balance of %s alongside %s (other tender first: %s)',
+  async (sessionId, currentBalance, tender, tenderFirst, allowed) => {
     getOrderDetail.mockResolvedValue({ order: order({ sessionId }) });
     giftClient.getGiftCardByCode.mockResolvedValue({ giftCard: { code: 'GC-1', currentBalance, isActive: true } });
     giftClient.redeemGiftCard.mockImplementation(async () => { openTradeDrawer(11); });
     render(<MultiPayment />);
+    if (tenderFirst) {
+      fireEvent.click(await screen.findByRole('button', { name: tender }));
+      fireEvent.change(screen.getByRole('spinbutton'), { target: { value: String(4.5 - currentBalance) } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
+    }
     fireEvent.click(await screen.findByRole('button', { name: 'Gift Card' }));
     fireEvent.change(screen.getByPlaceholderText('Gift card code (GC-XXXX-XXXX)'), { target: { value: 'GC-1' } });
     fireEvent.click(screen.getByText('Verify'));
     await screen.findByText(/Available balance/);
     fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Cash' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
+    if (!tenderFirst) {
+      fireEvent.click(screen.getByRole('button', { name: tender }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add Payment' }));
+    }
     fireEvent.click(screen.getByRole('button', { name: /Finalize/ }));
     if (allowed) {
       await waitFor(() => expect(processPayment).toHaveBeenCalledOnce());
       expect(giftClient.redeemGiftCard).toHaveBeenCalledOnce();
+      expect(processPayment.mock.calls[0][0].paymentMethod).toBe(tender.toLowerCase());
       for (const call of [giftClient.redeemGiftCard, processPayment]) {
         expect(call.mock.calls[0][1].headers['X-Business-Id']).toBe('101');
       }
