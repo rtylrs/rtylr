@@ -149,8 +149,8 @@ const MultiPaymentScreen: React.FC = () => {
   };
 
   const addPayment = () => {
-    const value = Number(amount || remaining);
-    if (value <= 0) return;
+    const value = Math.min(Number(amount || remaining), remaining);
+    if (!Number.isFinite(value) || value <= 0) return;
     if (method === 'gift_card') {
       if (appliedTip > 0 || !verifiedCard || !gift.isCurrent() || (!recoveringGift && !verifiedCard.active)) {
         toast.error(t('payment.giftCard.verifyFirst'));
@@ -171,7 +171,8 @@ const MultiPaymentScreen: React.FC = () => {
         toast.error(t('payment.giftCard.noBalanceLeft'));
         return;
       }
-      const applied = Math.min(value, remaining, recoveringGift ? remaining : availableOnCard);
+      const applied = recoveringGift ? value : Math.min(value, availableOnCard);
+      if (!Number.isFinite(applied) || applied <= 0) return;
       setPayments((prev) => [
         ...prev,
         {
@@ -190,7 +191,7 @@ const MultiPaymentScreen: React.FC = () => {
       {
         id: 'p_' + Math.random().toString(36).slice(2, 8),
         method,
-        amount: Math.min(value, remaining),
+        amount: value,
         createdAt: new Date().toISOString(),
       },
     ]);
