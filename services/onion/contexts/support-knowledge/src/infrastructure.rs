@@ -79,26 +79,23 @@ impl ArticleRepository for SqlxArticleRepository {
             page_size
         };
         let offset = i64::from(page - 1) * i64::from(page_size);
-        let total_row = sqlx::query("SELECT COUNT(*) FROM support_articles WHERE business_id = ?")
-            .bind(business_id)
-            .fetch_one(&self.pool)
-            .await
-            .map_err(|error| ArticleError::Other(error.to_string()))?;
-        let total = total_row
-            .try_get::<i64, _>(0)
-            .map_err(|e| ArticleError::Other(e.to_string()))?;
-        let rows = sqlx::query(
+        let count = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM support_articles WHERE business_id = ?",
+        )
+        .bind(business_id)
+        .fetch_one(&self.pool);
+        let page = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(business_id AS SIGNED), title, slug, body, category, \
                     CAST(is_published AS SIGNED), views, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
-             FROM support_articles WHERE business_id = ? \
-             ORDER BY created_at DESC LIMIT ? OFFSET ?",
+             FROM support_articles item WHERE business_id = ? \
+             ORDER BY item.created_at DESC, id DESC LIMIT ? OFFSET ?",
         )
         .bind(business_id)
         .bind(i64::from(page_size))
         .bind(offset)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|error| ArticleError::Other(error.to_string()))?;
+        .fetch_all(&self.pool);
+        let (total, rows) = tokio::try_join!(count, page)
+            .map_err(|error| ArticleError::Other(error.to_string()))?;
         let mut items = Vec::with_capacity(rows.len());
         for row in &rows {
             items.push(article_from_row(row)?);

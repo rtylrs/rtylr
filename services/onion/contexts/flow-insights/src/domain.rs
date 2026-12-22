@@ -56,4 +56,5 @@ pub struct Logged {
     pub name: String,
     pub public: bool,
     pub minutes: i64,
+    pub prior_minutes: i64,
 }

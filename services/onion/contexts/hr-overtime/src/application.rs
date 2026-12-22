@@ -13,6 +13,8 @@ use crate::domain::{
     OvertimeRequestRecord,
 };
 
+const FLAG_BATCH_SIZE: usize = 200;
+
 #[async_trait]
 pub trait OvertimeRepository: Send + Sync {
     async fn list_overtime_requests(
@@ -49,12 +51,11 @@ pub trait OvertimeRepository: Send + Sync {
         request_id: i64,
         rejection_reason: &str,
     ) -> Result<(), OvertimeError>;
-    async fn create_flagged_overtime_request(
+    async fn create_flagged_overtime_requests(
         &self,
         business_id: i64,
-        employee_id: i64,
         date: &str,
-        extra_minutes: i32,
+        candidates: &[OvertimeDetectionCandidate],
     ) -> Result<(), OvertimeError>;
     async fn list_flagged_for_date(
         &self,
@@ -318,20 +319,13 @@ impl OvertimeService {
             .map(|request| request.employee_id)
             .collect();
 
-        let candidates = repository
+        let mut candidates = repository
             .list_overtime_candidates(business_id, date, cfg.daily_threshold_minutes)
             .await?;
-        for candidate in &candidates {
-            if existing_employees.contains(&candidate.employee_id) {
-                continue;
-            }
+        candidates.retain(|candidate| !existing_employees.contains(&candidate.employee_id));
+        for batch in candidates.chunks(FLAG_BATCH_SIZE) {
             repository
-                .create_flagged_overtime_request(
-                    business_id,
-                    candidate.employee_id,
-                    &candidate.date,
-                    candidate.extra_minutes,
-                )
+                .create_flagged_overtime_requests(business_id, date, batch)
                 .await?;
         }
         Ok(())
@@ -487,3 +481,6 @@ fn has_dash_overtime_permission(auth_user: &AuthUser, permissions: &[&str]) -> b
         .iter()
         .any(|permission| auth_user.has_app_permission(APP_HR, permission))
 }
+
+#[cfg(test)]
+mod detection_tests;
