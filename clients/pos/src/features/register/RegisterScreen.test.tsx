@@ -67,6 +67,16 @@ describe('RegisterScreen', () => {
     await switchLanguage('en');
   });
 
+  it.each([
+    { openingFloat: null, cashReadable: true },
+    { openingFloat: 123, cashReadable: false },
+  ])('hides unverified drawer amounts %j', (state) => {
+    useCashDrawerStore.setState(state);
+    render(<RegisterScreen />);
+    expect(screen.queryByText(/^Opening float$/, { selector: 'div' })).toBeNull();
+    expect(screen.queryByText(/expected cash/i)).toBeNull();
+  });
+
   it('groups the till events and hides the swap while the business takes one currency', () => {
     render(<RegisterScreen />);
 

@@ -1,3 +1,4 @@
+import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import React from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -28,6 +29,17 @@ describe('CashDropScreen', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+  });
+
+  it.each([
+    { openingFloat: null, cashReadable: true },
+    { openingFloat: 123, cashReadable: false },
+  ])('hides unverified drawer amounts %j', (state) => {
+    useCashDrawerStore.setState(state);
+    fetchSessionCash.mockRejectedValue(new Error('offline'));
+    render(<CashDropScreen />);
+    expect(screen.queryByText(/^Opening float$/, { selector: 'div' })).toBeNull();
+    expect(screen.queryByText(/expected cash/i)).toBeNull();
   });
 
   it("starts on the session's own currency as the server counts it, not the base", async () => {
