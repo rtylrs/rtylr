@@ -1,3 +1,5 @@
+import { activeCloseScope } from "./closeIdentity";
+import { isRetryableTransportError } from "../../shared/utils/errorClassify";
 import { useEmployeeSessionStore } from "../../shared/stores/employeeSessionStore";
 import { useTerminalContextStore } from "../../shared/stores/terminalContextStore";
 import { useSessionCloseQueueStore } from "../../shared/stores/sessionCloseQueueStore";
@@ -8,7 +10,6 @@ import { signInForClose } from "./closeTestIdentity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
 import { useRegisterSessionStore } from "../../shared/stores/registerSessionStore";
-import { useUserStore } from "../../shared/stores/userStore";
 
 const { mockListSessions, getCurrentSession } = vi.hoisted(() => ({
   mockListSessions: vi.fn(),
@@ -388,56 +389,58 @@ describe("drawer reads", () => {
 });
 
 describe("resolveOpenSessionId", () => {
-  it("selects the authenticated staff member session from a business-wide list", async () => {
-    useUserStore.setState({ userId: "7" });
-    mockListSessions.mockResolvedValue({
-      sessions: [
-        { id: "99", staffId: "8", status: "open", openingFloat: 100 },
-        {
-          id: "42",
-          staffId: "7",
-          status: "open",
-          openingFloat: 50,
-          openedAt: "2026-11-26T12:00:00Z",
-        },
-      ],
-    });
+  beforeEach(() => {
+    signInForClose(42);
+    const scope = activeCloseScope() ?? undefined;
+    useRegisterSessionStore.getState().setActiveSession({ id: 42, openingFloat: 75, scope });
+    useSessionCloseQueueStore.setState({ queue: [], receipts: [] });
+  });
 
+  it("verifies the exact drawer, even beyond the first page", async () => {
+    getCurrentSession.mockResolvedValue({ hasOpenSession: true, session: { id: "42", locationId: "4" } });
     await expect(resolveOpenSessionId()).resolves.toBe(42);
-    expect(useRegisterSessionStore.getState().status).toBe("open");
-    expect(useRegisterSessionStore.getState().activeSession).toEqual({
-      id: 42,
-      openingFloat: 50,
-      openedAt: "2026-11-26T12:00:00Z",
-    });
-    expect(useCashDrawerStore.getState().sessionId).toBe(42);
-    expect(useCashDrawerStore.getState().openingFloat).toBe(50);
+    expect(mockListSessions).not.toHaveBeenCalled();
   });
 
-  it("does not fall back to another staff member when no matching session exists", async () => {
-    useUserStore.setState({ userId: "7" });
-    useRegisterSessionStore.setState({
-      status: "open",
-      activeSession: { id: 42, openingFloat: 50 },
-    });
-    mockListSessions.mockResolvedValue({
-      sessions: [{ id: "99", staffId: "8", status: "open" }],
-    });
-
-    await expect(resolveOpenSessionId()).rejects.toBeInstanceOf(
-      NoOpenRegisterSessionError,
-    );
-    expect(useRegisterSessionStore.getState().status).toBe("none");
-    expect(useRegisterSessionStore.getState().activeSession).toBeNull();
+  it.each([
+    { hasOpenSession: true, session: { id: "43", locationId: "4" } },
+    { hasOpenSession: true, session: { id: "42" } },
+    { hasOpenSession: false },
+    {},
+  ])("never replaces or clears a drawer on disagreement %j", async (response) => {
+    getCurrentSession.mockResolvedValue(response);
+    const register = useRegisterSessionStore.getState();
+    const drawer = useCashDrawerStore.getState();
+    const failure = await resolveOpenSessionId().catch(error => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect(isRetryableTransportError(failure)).toBe(false);
+    expect(useRegisterSessionStore.getState()).toBe(register);
+    expect(useCashDrawerStore.getState()).toBe(drawer);
   });
 
-  it("leaves the recorded status alone when the list cannot be reached", async () => {
-    useUserStore.setState({ userId: "7" });
-    useRegisterSessionStore.setState({ status: "open" });
-    mockListSessions.mockRejectedValue(new TypeError("Failed to fetch"));
+  it("permits offline trade only for the same verified owner and drawer", async () => {
+    getCurrentSession.mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(resolveOpenSessionId()).resolves.toBe(42);
+    signInForClose(42, "9", 7, 202);
+    await expect(resolveOpenSessionId()).rejects.toThrow();
+  });
 
-    await expect(resolveOpenSessionId()).rejects.toThrow("Failed to fetch");
-    expect(useRegisterSessionStore.getState().status).toBe("open");
+  it("does not queue a transaction on access refusal or stale transport error", async () => {
+    getCurrentSession.mockRejectedValueOnce(Object.assign(new Error("Forbidden"), { statusCode: 403 }));
+    await expect(resolveOpenSessionId()).rejects.toMatchObject({ statusCode: 409 });
+    getCurrentSession.mockImplementationOnce(async () => {
+      signInForClose(43);
+      throw new TypeError("Failed to fetch");
+    });
+    await expect(resolveOpenSessionId()).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it("rejects a close reserved while the drawer is being verified", async () => {
+    getCurrentSession.mockImplementationOnce(async () => {
+      useSessionCloseQueueStore.getState().enqueue({ sessionId: 42, closingFloat: 1, expected: 1, variance: 0 });
+      return { hasOpenSession: true, session: { id: "42", locationId: "4" } };
+    });
+    await expect(resolveOpenSessionId()).rejects.toMatchObject({ statusCode: 409 });
   });
 });
 
