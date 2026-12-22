@@ -1,3 +1,4 @@
+import { TranslatableError } from '../../shared/utils/translatableError';
 import type { CartItem } from "../../shared/stores/cartStore";
 import type { Order, OfflineCashLine, OfflineTender } from "../../shared/types/pos";
 import type {
@@ -18,7 +19,7 @@ export type CheckoutPaymentMethod = "card" | "cash" | "qr" | "gift_card" | "on_a
  * already holds the cash, or the customer owes it and nothing was taken. A
  * card or QR sale is not, because nobody can confirm the money moved.
  */
-function queuesOffline(method: CheckoutPaymentMethod): boolean {
+export function queuesOffline(method: CheckoutPaymentMethod): boolean {
   return method === "cash" || method === "on_account";
 }
 
@@ -116,6 +117,7 @@ interface ProcessCheckoutParams {
   chargeOrder: (request: ChargeOrderRequest) => Promise<void>;
   persistExistingOrder?: () => Promise<void>;
   enqueueOffline: (payload: CreateOrderRequest) => void;
+  settle?: (post: () => Promise<void>, mode?: 'offline' | 'legacyGift') => Promise<void>;
   recordCashSale: (amount: number, orderId: string) => void;
   /**
    * Set for a cash sale taken in more than one currency. Its lines go with
@@ -256,6 +258,7 @@ export async function processCheckout({
   chargeOrder,
   persistExistingOrder,
   enqueueOffline,
+  settle = post => post(),
   recordCashSale,
   saleCash,
   recordSaleCash,
@@ -284,6 +287,7 @@ export async function processCheckout({
       orderId = positiveInteger(createRes.orderId);
       orderNumber = createRes.orderNumber?.trim() || undefined;
     } catch (error) {
+      if (error instanceof TranslatableError) throw error;
       const unresolvedIds = extractUnresolvedPricedItemIds(error);
       if (unresolvedIds) {
         throw new UnresolvedPriceError(unresolvedIds);
@@ -291,7 +295,7 @@ export async function processCheckout({
       if (queuesOffline(method) && isRetryableCheckoutFailure(error)) {
         // The caller stores the tender with the entry, in one write, so the
         // drain can never find a queued sale it cannot charge.
-        enqueueOffline(payload);
+        await settle(async () => { enqueueOffline(payload); }, "offline");
         if (method === "cash") {
           bookCash();
         }
@@ -312,6 +316,7 @@ export async function processCheckout({
     try {
       await persistExistingOrder();
     } catch (error) {
+      if (error instanceof TranslatableError) throw error;
       const unresolvedIds = extractUnresolvedPricedItemIds(error);
       if (unresolvedIds) {
         throw new UnresolvedPriceError(unresolvedIds);
@@ -320,39 +325,42 @@ export async function processCheckout({
     }
   }
 
-  // When paying by gift card, redeem the stored value on the server BEFORE
-  // marking the order paid so insufficient balance or concurrent spend fails
-  // closed without settling the order.
-  if (orderId && redeemGiftCard) {
-    try {
-      await redeemGiftCard(orderId);
-    } catch (error) {
-      const apiMsg =
-        error && typeof error === "object"
-          ? (error as { response?: { data?: { message?: string } } }).response?.data?.message
-          : undefined;
-      throw new Error(
-        apiMsg ||
-          (error instanceof Error && error.message
-            ? error.message
-            : "Gift card redemption failed. Please check the card balance."),
-      );
+  const paymentOrderId = orderId;
+  await settle(async () => {
+    // When paying by gift card, redeem the stored value on the server BEFORE
+    // marking the order paid so insufficient balance or concurrent spend fails
+    // closed without settling the order.
+    if (redeemGiftCard) {
+      try {
+        await redeemGiftCard(paymentOrderId);
+      } catch (error) {
+        const apiMsg =
+          error && typeof error === "object"
+            ? (error as { response?: { data?: { message?: string } } }).response?.data?.message
+            : undefined;
+        throw new Error(
+          apiMsg ||
+            (error instanceof Error && error.message
+              ? error.message
+              : "Gift card redemption failed. Please check the card balance."),
+        );
+      }
     }
-  }
 
-  // The order now exists server-side: a charge failure must never enqueue the
-  // create payload again, or the offline replay would duplicate the order.
-  try {
-    await chargeOrder({
-      orderId: String(orderId),
-      paymentMethod: method,
-      amountPaid: order.total,
-      ...(method === "cash" && saleCash ? saleCashFields(saleCash) : {}),
-      idempotencyKey,
-    });
-  } catch {
-    throw new Error("Payment failed. Please try again.");
-  }
+    // The order now exists server-side: a charge failure must never enqueue the
+    // create payload again, or the offline replay would duplicate the order.
+    try {
+      await chargeOrder({
+        orderId: String(paymentOrderId),
+        paymentMethod: method,
+        amountPaid: order.total,
+        ...(method === "cash" && saleCash ? saleCashFields(saleCash) : {}),
+        idempotencyKey,
+      });
+    } catch {
+      throw new Error("Payment failed. Please try again.");
+    }
+  }, redeemGiftCard ? "legacyGift" : undefined);
 
   if (method === "cash") {
     bookCash();
