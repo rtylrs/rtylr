@@ -11,6 +11,7 @@ import { closeIdentity } from '../close-session/closeIdentity';
 import { DrawerTradeError, withDrawerTrade } from '../close-session/drawerTrade';
 import { withinLimit } from '../offline-queue/sendLimit';
 import { ownsSendTurn } from '../offline-queue/tabTurn';
+import { captureCashReservation } from './cashReservation';
 
 interface Posting {
   origin?: string;
@@ -45,13 +46,15 @@ export function submitCashMovement(
     const entry = enqueueMovement({ action, payload, businessId: scope.businessId, reserve: true });
     if (!entry) throw new DrawerTradeError();
     const claim = structuredClone(entry);
+    const finish = captureCashReservation(claim);
     try {
       if (!storedCashReservation(claim) || operator() !== payload.operator_token ||
           claim.action !== action || claim.businessId !== scope.businessId ||
+          claim.staged?.accountId !== scope.accountId || claim.staged.posUserId !== scope.posUserId ||
           JSON.stringify(claim.payload) !== JSON.stringify(payload)) throw new DrawerTradeError();
       assertCurrent();
     } catch {
-      store.finishReservation(claim, false);
+      if (ownsSendTurn()) store.finishReservation(claim, false);
       throw new DrawerTradeError();
     }
 
@@ -60,13 +63,13 @@ export function submitCashMovement(
       await withinLimit(syncMovement(action, payload, scope.businessId));
     } catch (error) {
       if (!isRetryableTransportError(error)) {
-        if (ownsSendTurn()) store.finishReservation(claim, false);
+        await finish(false);
         throw error;
       }
       queued = true;
     }
     // An interrupted send stays bound to its original row for idempotent recovery.
-    if (ownsSendTurn() && store.finishReservation(claim, queued)) {
+    if (await finish(queued)) {
       try {
         assertCurrent();
       } catch {
