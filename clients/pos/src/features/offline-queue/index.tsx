@@ -8,6 +8,7 @@ import EmptyState from '../../shared/components/EmptyState';
 import ConfirmModal from '../../shared/components/ConfirmModal';
 import { canSendClose } from '../../shared/stores/sessionCloseQueueStore';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
+import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { activeCloseScope, closeIdentity, ownsCashEntry, trustedSessionId } from '../close-session/closeIdentity';
@@ -108,11 +109,12 @@ const OfflineQueueScreen: React.FC = () => {
   const operator = useQueueCashAccess(origin, online, cashMovementQueue.length > 0);
   const visible = operator ? cashMovementQueue.filter(entry => ownsCashEntry(operator, entry)) : [];
   const hidden = cashMovementQueue.length - visible.length;
-  const safeBulkAction = () => {
-    if (hidden || origin !== closeIdentity()) return false;
+  const unchangedQueues = () => {
+    if (origin !== closeIdentity()) return false;
     const latest = useCashMovementQueueStore.getState().latest();
     // The store can receive a different tab's rows before the screen re-renders.
-    return (!latest.length || !!cashProof()) && JSON.stringify(latest) === JSON.stringify(visible);
+    return JSON.stringify(latest) === JSON.stringify(cashMovementQueue) &&
+      JSON.stringify(useOfflineQueueStore.getState().latest()) === JSON.stringify(queue);
   };
   const failedEntries = oldestFirst(visible.filter((q) => q.status === 'failed'));
   const waitingEntries = oldestFirst(visible.filter((q) => q.status !== 'failed'));
@@ -127,7 +129,7 @@ const OfflineQueueScreen: React.FC = () => {
   const [confirmingClear, setConfirmingClear] = useState<{
     origin: string; cash: typeof cashMovementQueue; orders: typeof queue;
   } | null>(null);
-  const canClear = hidden === 0 && (queue.length > 0 || visible.length > 0);
+  const canClear = queue.length > 0;
   const reviewed = canClear && confirmingClear?.origin === origin &&
     confirmingClear.cash === cashMovementQueue && confirmingClear.orders === queue;
   useEffect(() => {
@@ -137,7 +139,7 @@ const OfflineQueueScreen: React.FC = () => {
   const [flushing, setFlushing] = useState(false);
 
   const doFlush = async () => {
-    if (flushing || !safeBulkAction()) return;
+    if (flushing || hidden || (visible.length && !cashProof()) || !unchangedQueues()) return;
     setFlushing(true);
     try {
       const result = await flush();
@@ -361,7 +363,7 @@ const OfflineQueueScreen: React.FC = () => {
         danger
         confirmText={t('offlineQueue.discard')}
         onConfirm={() => {
-          if (reviewed && safeBulkAction()) clear();
+          if (reviewed && unchangedQueues()) clear();
           setConfirmingClear(null);
         }}
         onCancel={() => setConfirmingClear(null)}
@@ -375,12 +377,6 @@ const OfflineQueueScreen: React.FC = () => {
               })}
             </li>
           )}
-          {oldestFirst(visible).map((q) => (
-            <li key={q.id} className="flex justify-between gap-3">
-              <span>{t('offlineQueue.cashMovementEntry', { action: actionLabel(q.action) })}</span>
-              <bdi className="shrink-0 font-semibold">{amountText(q.payload)}</bdi>
-            </li>
-          ))}
         </ul>
       </ConfirmModal>
     </ScreenLayout>
