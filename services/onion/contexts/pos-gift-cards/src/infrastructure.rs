@@ -214,6 +214,23 @@ async fn lock_gift_card_order(
     if matches!(status.as_str(), "cancelled" | "refunded" | "voided") {
         return Err(GiftCardError::InvalidOrder);
     }
+    // Check under the order lock before debiting a second card on an atomic sale.
+    if sqlx::query_scalar::<_, i64>(
+        "SELECT 1 FROM pos_audit_log WHERE business_id=? AND entity_id=?
+            AND entity_type='order' AND action='gift_card.settled' LIMIT 1",
+    )
+    .bind(business_id)
+    .bind(order_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(|error| {
+        eprintln!("failed to check gift settlement before redemption: {error}");
+        GiftCardError::Other(error.to_string())
+    })?
+    .is_some()
+    {
+        return Err(GiftCardError::InvalidOrder);
+    }
     let order_total = decimal_to_cents(total_string)?;
     if order_total <= 0 || amount_cents > order_total {
         return Err(GiftCardError::InvalidOrder);
