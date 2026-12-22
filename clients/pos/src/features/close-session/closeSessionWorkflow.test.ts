@@ -23,6 +23,7 @@ import {
   buildCloseSessionPayload,
   closeSessionRequest,
   closeSessionWithFallback,
+  CloseIdentityError,
   InvalidCountedCashError,
   NoOpenRegisterSessionError,
   resolveOpenSessionId,
@@ -138,7 +139,7 @@ describe("closeSessionWithFallback", () => {
         signInForClose(42, "10");
         throw Object.assign(new Error("refused"), { statusCode: 422 });
       },
-    })).rejects.toThrow(NoOpenRegisterSessionError);
+    })).rejects.toThrow(CloseIdentityError);
     await store.persist.rehydrate();
     expect(store.getState().queue).toMatchObject([{ scope: { userId: "8" }, payload, status: "failed" }]);
   });
@@ -202,7 +203,7 @@ describe("closeSessionWithFallback", () => {
     useTerminalContextStore.getState().clearTerminalContext();
     getCurrentSession.mockResolvedValue({ hasOpenSession: true, session: { id: "42", locationId: "4" } });
     const closeSession = vi.fn();
-    await expect(closeSessionWithFallback({ payload, closeSession })).rejects.toThrow(NoOpenRegisterSessionError);
+    await expect(closeSessionWithFallback({ payload, closeSession })).rejects.toThrow(CloseIdentityError);
     expect(closeSession).not.toHaveBeenCalled();
   });
 
@@ -250,7 +251,7 @@ describe("closeSessionWithFallback", () => {
   it("blocks a different server location before posting", async () => {
     getCurrentSession.mockResolvedValue({ hasOpenSession: true, session: { id: "42", locationId: "5" } });
     const closeSession = vi.fn();
-    await expect(closeSessionWithFallback({ payload, closeSession })).rejects.toThrow(NoOpenRegisterSessionError);
+    await expect(closeSessionWithFallback({ payload, closeSession })).rejects.toThrow(CloseIdentityError);
     expect(closeSession).not.toHaveBeenCalled();
   });
 
@@ -263,7 +264,7 @@ describe("closeSessionWithFallback", () => {
         return { replayed: true };
       },
     });
-    await expect(result).rejects.toThrow(NoOpenRegisterSessionError);
+    await expect(result).rejects.toThrow(CloseIdentityError);
     expect(store.getState().queue).toMatchObject([{ scope: { userId: "8" } }]);
     expect(useSessionCloseQueueStore.getState().receipts).toEqual([]);
   });

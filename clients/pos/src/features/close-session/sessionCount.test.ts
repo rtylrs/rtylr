@@ -10,6 +10,7 @@ import { useUserStore } from '../../shared/stores/userStore';
 import { clearTestBusinessToken, makeTestJwt } from '../../test/tokenHelper';
 import { closeIdentity } from './closeIdentity';
 import {
+  CloseIdentityError,
   closeSessionWithFallback,
   InvalidCurrentSessionError,
   NoOpenRegisterSessionError,
@@ -358,7 +359,7 @@ it('leaves a replacement drawer untouched if it opens during direct close verifi
     return current(5);
   });
   await expect(closeSessionWithFallback({ payload, closeSession })).rejects.toBeInstanceOf(
-    NoOpenRegisterSessionError
+    CloseIdentityError
   );
   expect(useRegisterSessionStore.getState().activeSession).toEqual(replacement);
   expect(closeSession).not.toHaveBeenCalled();

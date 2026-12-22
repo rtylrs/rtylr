@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@voxire/voxie/pos/session/v1/client';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
 import { clearTestBusinessToken } from '../../test/tokenHelper';
@@ -8,7 +9,8 @@ import { signInForClose } from './closeTestIdentity';
 import { syncPendingSessionCloses } from './sessionCloseQueueSync';
 import CloseSessionScreen from './index';
 
-const { closeSession, navigate, toast } = vi.hoisted(() => ({
+const { closeSession, getCurrentSession, navigate, toast } = vi.hoisted(() => ({
+  getCurrentSession: vi.fn(),
   closeSession: vi.fn(),
   navigate: vi.fn(),
   toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
@@ -18,10 +20,7 @@ vi.mock('@voxire/api', async (original) => ({
   ...(await original<typeof import('@voxire/api')>()),
   createOneKitClient: () => ({
     closeSession,
-    getCurrentSession: async () => ({
-      hasOpenSession: true,
-      session: { id: '42', locationId: '4' },
-    }),
+    getCurrentSession,
   }),
 }));
 vi.mock('react-router-dom', () => ({ useNavigate: () => navigate }));
@@ -34,10 +33,11 @@ vi.mock('./sessionCash', () => ({ fetchSessionCash: async () => null }));
 
 const store = useSessionCloseQueueStore;
 
-describe('leaving a close while its POST is still in flight', () => {
+describe('verifying and submitting a close', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     signInForClose(42);
+    getCurrentSession.mockResolvedValue({ hasOpenSession: true, session: { id: '42', locationId: '4' } });
     store.setState({ queue: [], receipts: [] });
   });
 
@@ -45,6 +45,31 @@ describe('leaving a close while its POST is still in flight', () => {
     cleanup();
     clearTestBusinessToken();
   });
+
+  it.each(['replacement', 'missing location', 'denied', 'ambiguous', 'none'])(
+    'reports no open session only for explicit absence (%s)',
+    async (result) => {
+      if (result === 'replacement') {
+        getCurrentSession.mockResolvedValueOnce({ hasOpenSession: true, session: { id: '43', locationId: '4' } });
+      } else if (result === 'missing location') {
+        getCurrentSession.mockResolvedValueOnce({ hasOpenSession: true, session: { id: '42' } });
+      } else if (result === 'none') {
+        getCurrentSession.mockResolvedValueOnce({ hasOpenSession: false });
+      } else {
+        getCurrentSession.mockRejectedValueOnce(new ApiError(result === 'denied' ? 403 : 409, 'Refused'));
+      }
+      render(<CloseSessionScreen />);
+      fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '91' } });
+      fireEvent.click(screen.getByText('Close Session'));
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
+        result === 'none' ? 'No open register session found.' : 'Unable to close session.'
+      ));
+      expect(closeSession).not.toHaveBeenCalled();
+      expect(store.getState().queue).toEqual([]);
+      expect(useRegisterSessionStore.getState().activeSession?.id).toBe(42);
+      expect(navigate).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([true, false])('preserves the result without leaving the new page (success %s)', async (success) => {
     let answer!: () => void;
