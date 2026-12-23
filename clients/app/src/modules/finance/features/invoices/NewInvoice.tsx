@@ -48,9 +48,6 @@ const NewInvoice: React.FC = () => {
   const due = toLocalIso(new Date(Date.now() + 30 * 86_400_000));
   const [issuedDate, setIssuedDate] = useState(today);
   const [dueDate, setDueDate] = useState(due);
-  const [invoiceNumber, setInvoiceNumber] = useState(
-    `${settings.invoicePrefix}-${String(Date.now()).slice(-6)}`
-  );
   const [items, setItems] = useState<LineItem[]>([
     { id: 'l1', description: '', quantity: 1, unitPrice: 0, taxRate: settings.defaultTaxRate },
   ]);
@@ -81,7 +78,6 @@ const NewInvoice: React.FC = () => {
       });
       setIssuedDate(sourceInvoice.issuedDate ?? today);
       setDueDate(sourceInvoice.dueDate ?? due);
-      setInvoiceNumber(sourceInvoice.number ?? sourceInvoice.id);
       setItems(
         (sourceInvoice.items ?? []).map((item, index) => ({
           id: `clone-${index}`,
@@ -206,20 +202,19 @@ const NewInvoice: React.FC = () => {
       onSuccess: (created) => {
         // Create always persists a Draft. For "Save & Send", transition it to
         // Sent so the toast isn't lying about what happened.
+        // The server numbers the invoice, so the toast names it from the response.
+        const number = created.number?.trim() || created.id;
         if (status === 'Sent' && created?.id) {
           updateInvoiceStatus.mutate(
             { id: created.id, status: 'Sent' },
             {
               onSuccess: () => {
-                toast.success(`Invoice ${invoiceNumber} sent`);
+                toast.success(t('financeInvoices.new.savedSent', { number }));
                 navigate({ to: '/finance/invoices' });
               },
               onError: (error) => {
                 toast.error(
-                  getOneKitErrorMessage(
-                    error,
-                    `Invoice ${invoiceNumber} saved as draft — couldn't mark it sent`
-                  )
+                  getOneKitErrorMessage(error, t('financeInvoices.new.sentFailed', { number }))
                 );
                 navigate({ to: '/finance/invoices' });
               },
@@ -227,10 +222,11 @@ const NewInvoice: React.FC = () => {
           );
           return;
         }
-        toast.success(`Invoice ${invoiceNumber} saved as Draft`);
+        toast.success(t('financeInvoices.new.savedDraft', { number }));
         navigate({ to: '/finance/invoices' });
       },
-      onError: (error) => toast.error(getOneKitErrorMessage(error, 'Failed to save invoice')),
+      onError: (error) =>
+        toast.error(getOneKitErrorMessage(error, t('financeInvoices.new.saveFailed'))),
     });
   };
 
@@ -306,15 +302,7 @@ const NewInvoice: React.FC = () => {
                   <ClientSelect value={client} onChange={setClient} />
                 </div>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
-                <div>
-                  <label style={labelStyle}>{t('financeInvoices.new.number')}</label>
-                  <input
-                    value={invoiceNumber}
-                    onChange={(e) => setInvoiceNumber(e.target.value)}
-                    style={{ ...inputStyle, marginTop: 6 }}
-                  />
-                </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div>
                   <label style={labelStyle}>{t('financeInvoices.new.issued')}</label>
                   <input
@@ -498,7 +486,6 @@ const NewInvoice: React.FC = () => {
 
         {step === 3 && (
           <InvoicePreview
-            invoiceNumber={invoiceNumber}
             client={client}
             issuedDate={issuedDate}
             dueDate={dueDate}
