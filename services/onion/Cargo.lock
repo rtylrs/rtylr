@@ -3543,6 +3543,7 @@ dependencies = [
  "sqlx",
  "subtle",
  "tokio",
+ "tokio-tungstenite",
  "tower",
  "url",
  "uuid",

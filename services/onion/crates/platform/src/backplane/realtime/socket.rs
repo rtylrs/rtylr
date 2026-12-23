@@ -272,4 +272,122 @@ mod tests {
             ("user:9", "notification.updated")
         );
     }
+
+    async fn serve(hub: Arc<Hub>) -> std::net::SocketAddr {
+        use crate::http::{
+            compression_middleware, cors_middleware, recover_middleware,
+            request_timeout_middleware, security_headers_middleware,
+        };
+        use axum::middleware::from_fn;
+        let user = crate::auth::AuthUser {
+            user_id: 9,
+            ..Default::default()
+        };
+        let router = super::super::tickets(hub.bus.clone())
+            .layer(Extension(user))
+            .merge(routes(hub))
+            .layer(from_fn(request_timeout_middleware))
+            .layer(from_fn(compression_middleware))
+            .layer(from_fn(cors_middleware))
+            .layer(from_fn(security_headers_middleware))
+            .layer(from_fn(recover_middleware));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(
+                listener,
+                router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .await
+            .unwrap()
+        });
+        addr
+    }
+    async fn connect(
+        addr: std::net::SocketAddr,
+        path: &str,
+    ) -> tokio_tungstenite::WebSocketStream<tokio::net::TcpStream> {
+        use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+        let ticket: serde_json::Value = reqwest::Client::new()
+            .post(format!("http://{addr}{path}-ticket"))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        let ticket = ticket["ticket"].as_str().unwrap();
+        let mut request = format!("ws://{addr}{path}?ticket={ticket}")
+            .into_client_request()
+            .unwrap();
+        request
+            .headers_mut()
+            .insert("origin", "https://app.voxire.com".parse().unwrap());
+        let tcp = tokio::net::TcpStream::connect(addr).await.unwrap();
+        tokio_tungstenite::client_async(request, tcp)
+            .await
+            .unwrap()
+            .0
+    }
+    async fn next_text(
+        ws: &mut tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>,
+    ) -> serde_json::Value {
+        use tokio_tungstenite::tungstenite::Message as Frame;
+        loop {
+            match timeout(Duration::from_secs(5), ws.next()).await.unwrap() {
+                Some(Ok(Frame::Text(text))) => return serde_json::from_str(&text).unwrap(),
+                Some(Ok(_)) => continue,
+                other => panic!("socket ended: {other:?}"),
+            }
+        }
+    }
+    #[tokio::test]
+    async fn dash_socket_delivers_the_bell_through_the_middleware_stack() {
+        use futures_util::SinkExt;
+        use tokio_tungstenite::tungstenite::Message as Frame;
+        let hub = hub(Duration::from_secs(30), Duration::from_secs(10));
+        let addr = serve(hub.clone()).await;
+        let mut ws = connect(addr, "/dash/ws").await;
+        ws.send(Frame::text(r#"{"op":"subscribe","topics":["user:9"]}"#))
+            .await
+            .unwrap();
+        assert_eq!(next_text(&mut ws).await["topics"][0], "user:9");
+        hub.bus.notification_updated(9).await;
+        let event = next_text(&mut ws).await;
+        assert_eq!(event["op"], "event");
+        assert_eq!(event["event"]["type"], "notification.updated");
+    }
+    #[tokio::test]
+    async fn a_peer_that_stops_answering_pings_gives_its_slot_back() {
+        let hub = hub(Duration::from_millis(100), Duration::from_millis(200));
+        let addr = serve(hub.clone()).await;
+        // Never read: the client sends no pong, like a browser that vanished
+        // without closing its connection.
+        let silent =
+            futures_util::future::join_all((0..8).map(|_| connect(addr, "/dash/ws"))).await;
+        assert_eq!(hub.counts.lock().unwrap().get(&9), Some(&8));
+        let released = timeout(Duration::from_secs(5), async {
+            while hub.counts.lock().unwrap().contains_key(&9) {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await;
+        assert!(
+            released.is_ok(),
+            "silent sockets still hold the user's slots"
+        );
+        // A client that reads its socket answers each ping and stays connected.
+        use tokio_tungstenite::tungstenite::Message as Frame;
+        let mut ws = connect(addr, "/dash/ws").await;
+        let mut pings = 0;
+        while pings < 4 {
+            match timeout(Duration::from_secs(5), ws.next()).await.unwrap() {
+                Some(Ok(Frame::Ping(_))) => pings += 1,
+                Some(Ok(_)) => {}
+                other => panic!("an answering socket was closed: {other:?}"),
+            }
+        }
+        assert_eq!(hub.counts.lock().unwrap().get(&9), Some(&1));
+        drop(silent);
+    }
 }
