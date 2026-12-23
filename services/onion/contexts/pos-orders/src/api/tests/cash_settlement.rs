@@ -90,7 +90,12 @@ async fn order(
 
 async fn post(app: Router, user: AuthUser, path: String, body: &'static str) -> StatusCode {
     app.layer(Extension(user))
-        .oneshot(Request::post(path).body(Body::from(body)).unwrap())
+        .oneshot(
+            Request::post(path)
+                .header("Idempotency-Key", uuid::Uuid::new_v4().to_string())
+                .body(Body::from(body))
+                .unwrap(),
+        )
         .await
         .unwrap()
         .status()
@@ -270,6 +275,7 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
             refund: Some(Refund {
                 amount: 20.,
                 approval: "",
+                key: None,
             }),
         },
     };

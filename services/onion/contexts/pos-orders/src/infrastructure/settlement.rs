@@ -112,6 +112,11 @@ pub(super) async fn reverse(
         .filter(|v| *v > 0);
     let mut session = None;
     let refund_id = if let Some(refund) = &change.edit.refund {
+        if let Some(key) = refund.key.as_deref() {
+            if let Some(refund_id) = replayed(&mut tx, business, id, key, refund.cents()).await? {
+                return Ok(Some(refund_id));
+            }
+        }
         let method = row
             .try_get::<Option<String>, _>("payment_method")?
             .unwrap_or_default();
@@ -157,9 +162,16 @@ pub(super) async fn reverse(
                 return Err(Failure::ClosedSession);
             }
         }
-        let result=sqlx::query("INSERT INTO pos_refunds (owner_id,business_id,order_id,session_id,amount,reason,refunded_by)
-            VALUES (?,?,?,?,?,NULLIF(?,''),?)").bind(business).bind(business).bind(id).bind(session)
-            .bind(format_cents(amount)).bind(&change.edit.reason).bind(staff).execute(&mut *tx).await?;
+        let result=sqlx::query("INSERT INTO pos_refunds (owner_id,business_id,order_id,session_id,amount,reason,refunded_by,idempotency_key)
+            VALUES (?,?,?,?,?,NULLIF(?,''),?,?)").bind(business).bind(business).bind(id).bind(session)
+            .bind(format_cents(amount)).bind(&change.edit.reason).bind(staff).bind(refund.key.as_deref())
+            .execute(&mut *tx).await.map_err(|error| {
+                if error.as_database_error().is_some_and(|e| e.is_unique_violation()) {
+                    Failure::Conflict(REUSED_KEY)
+                } else {
+                    error.into()
+                }
+            })?;
         let refund_id = i64::try_from(result.last_insert_id()).map_err(|_| Failure::Internal)?;
         if full {
             sqlx::query("UPDATE pos_orders SET status='refunded',payment_status='refunded' WHERE business_id=? AND id=?")
@@ -206,4 +218,30 @@ pub(super) async fn reverse(
         }
     }
     Ok(refund_id)
+}
+
+const REUSED_KEY: &str = "This refund key was already used for a different refund";
+
+// Runs under the order lock, so a retry waits for the first attempt to commit.
+async fn replayed(
+    conn: &mut MySqlConnection,
+    business: i64,
+    order: i64,
+    key: &str,
+    cents: i64,
+) -> Result<Option<i64>, Failure> {
+    let Some((refund, refunded, amount)) = sqlx::query_as::<_, (i64, i64, String)>(
+        "SELECT id,order_id,CAST(amount AS CHAR) FROM pos_refunds WHERE business_id=? AND idempotency_key=?",
+    )
+    .bind(business)
+    .bind(key)
+    .fetch_optional(conn)
+    .await?
+    else {
+        return Ok(None);
+    };
+    if refunded != order || from_string(&amount) != Some(cents) {
+        return Err(Failure::Conflict(REUSED_KEY));
+    }
+    Ok(Some(refund))
 }
