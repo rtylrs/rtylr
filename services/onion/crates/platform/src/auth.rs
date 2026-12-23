@@ -235,6 +235,12 @@ impl AuthUser {
         Some(PosLocationScope::Restricted(locations))
     }
 
+    /// Owners, admins and POS staff managers run a till at every location. Everyone
+    /// else only at the locations Team assigns them (pos_member_locations).
+    pub fn runs_every_pos_location(&self) -> bool {
+        self.has_app_permission(APP_POS, "pos:employees:manage")
+    }
+
     pub fn provisioning_state(&self) -> Option<&ProvisioningState> {
         self.provisioning_status
             .as_ref()
