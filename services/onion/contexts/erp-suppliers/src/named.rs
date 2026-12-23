@@ -118,3 +118,53 @@ pub async fn name_of(
         .await
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NORTH: i64 = 99_341_201;
+    const SOUTH: i64 = 99_341_202;
+
+    async fn add(pool: &MySqlPool, business: i64, name: &str) -> sqlx::Result<Named> {
+        let mut lock = NameLock::acquire(pool, business, name).await?;
+        let mut tx = sqlx::Connection::begin(lock.connection()).await?;
+        let named = find_or_add(&mut tx, business, name, "").await?;
+        tx.commit().await?;
+        lock.release().await?;
+        Ok(named)
+    }
+
+    #[tokio::test]
+    #[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+    async fn a_name_typed_at_once_on_two_tills_adds_one_supplier() -> sqlx::Result<()> {
+        let pool = sqlx::mysql::MySqlPoolOptions::new()
+            .max_connections(4)
+            .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+            .await?;
+        let clear = || {
+            sqlx::query("DELETE FROM erp_suppliers WHERE business_id IN (?,?)")
+                .bind(NORTH)
+                .bind(SOUTH)
+                .execute(&pool)
+        };
+        clear().await?;
+        let (one, two, three) = tokio::join!(
+            add(&pool, NORTH, "Milk Farm"),
+            add(&pool, NORTH, "MILK FARM "),
+            add(&pool, NORTH, "Milk Farm"),
+        );
+        let (one, two, three) = (one?, two?, three?);
+        let added = [&one, &two, &three].iter().filter(|n| n.3).count();
+        let south = add(&pool, SOUTH, "milk farm").await?;
+        let north = find(&mut *pool.acquire().await?, NORTH, "milk farm").await?;
+        let foreign = name_of(&mut *pool.acquire().await?, NORTH, south.0).await?;
+        clear().await?;
+        assert_eq!(added, 1);
+        assert_eq!((one.0, one.0), (two.0, three.0));
+        assert!(south.3);
+        assert_ne!(south.0, one.0);
+        assert_eq!(north.map(|n| n.0), Some(one.0));
+        assert_eq!(foreign, None);
+        Ok(())
+    }
+}
