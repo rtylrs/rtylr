@@ -2,6 +2,8 @@ use super::*;
 use crate::domain::{self, Change, Error};
 use axum::extract::RawQuery;
 use onion_platform::http::parse_query_i64;
+#[cfg(test)]
+mod supplier_tests;
 
 pub async fn list(
     State(s): State<Arc<Expenses>>,
