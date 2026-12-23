@@ -83,8 +83,9 @@ enum Access {
 }
 
 /// Locations belong to the whole business, so Settings manages them without
-/// POS: every member reads them and owners and admins change them. POS keeps
-/// its own permissions for the till's branch screens.
+/// POS: every member reads them and owners and admins change them. A POS
+/// manager changes them only when their permission covers the whole business:
+/// one scoped to a branch could otherwise add or deactivate any branch.
 fn allowed(auth_user: &AuthUser, access: Access) -> bool {
     match access {
         Access::Read => {
@@ -93,7 +94,7 @@ fn allowed(auth_user: &AuthUser, access: Access) -> bool {
         }
         Access::Manage => {
             auth_user.is_business_admin()
-                || auth_user.has_app_permission(APP_POS, "pos:employees:manage")
+                || auth_user.has_business_wide_app_permission(APP_POS, "pos:employees:manage")
         }
     }
 }
