@@ -419,7 +419,7 @@ const Bills: React.FC = () => {
                       {b.category}
                     </td>
                     <td style={{ padding: '12px 16px', fontSize: 13, fontWeight: 600 }}>
-                      <MoneyDisplay amount={b.amount ?? 0} />
+                      <MoneyDisplay amount={b.amount ?? 0} currency={b.currency || undefined} />
                     </td>
                     <td
                       style={{
