@@ -1,6 +1,5 @@
 import { createOneKitClient } from '@voxire/api';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
 import { CategoryServiceClient } from '@voxire/voxie/erp/category/v1/client';
 import type {
   Category,
@@ -47,7 +46,6 @@ export function useCreateCategory() {
   return useMutation<CreateCategoryResponse, Error, CreateCategoryRequest>({
     mutationFn: (data) => categoryClient.createCategory(data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['categories'] }),
-    onError: () => toast.error('Failed to create category'),
   });
 }
 
@@ -56,7 +54,6 @@ export function useDeleteCategory() {
   return useMutation<DeleteCategoryResponse, Error, string>({
     mutationFn: (id) => categoryClient.deleteCategory({ id }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['categories'] }),
-    onError: () => toast.error('Failed to delete category'),
   });
 }
 
@@ -65,6 +62,5 @@ export function useUpdateCategory() {
   return useMutation<UpdateCategoryResponse, Error, UpdateCategoryRequest>({
     mutationFn: (data) => categoryClient.updateCategory(data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['categories'] }),
-    onError: () => toast.error('Failed to update category'),
   });
 }
