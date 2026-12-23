@@ -124,11 +124,16 @@ fn revoking_the_pos_license_blocks_a_members_existing_location_grant() {
 fn only_owners_admins_and_staff_managers_run_every_till() {
     let cashier = member(vec![]);
     assert!(!cashier.runs_every_pos_location());
-    let mut manager = member(vec![]);
-    manager.effective_access.as_mut().unwrap().apps[0]
-        .permissions
-        .push("pos:employees:manage".into());
-    assert!(manager.runs_every_pos_location());
+    let manager = |scopes: Vec<Scope>| {
+        let mut user = member(vec![]);
+        let app = &mut user.effective_access.as_mut().unwrap().apps[0];
+        app.permissions.push("pos:employees:manage".into());
+        app.permission_scopes
+            .insert("pos:employees:manage".into(), scopes);
+        user
+    };
+    assert!(manager(vec![]).runs_every_pos_location());
+    assert!(!manager(vec![location("5")]).runs_every_pos_location());
     for (owner, admin) in [(true, false), (false, true)] {
         let mut user = member(vec![]);
         let access = user.effective_access.as_mut().unwrap();
