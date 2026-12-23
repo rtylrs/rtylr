@@ -112,11 +112,6 @@ async fn update_settings(
     if !auth_user.is_business_admin() {
         return permission_denied();
     }
-    let timezone = if req.timezone.is_empty() {
-        "UTC".to_string()
-    } else {
-        req.timezone
-    };
     let business_id = match service
         .resolve_business_id(auth_user.business_id, auth_user.user_id)
         .await
@@ -132,7 +127,8 @@ async fn update_settings(
             from_email: req.from_email,
             from_name: req.from_name,
             sms_sender_id: req.sms_sender_id,
-            timezone,
+            // Empty is stored as NULL, which follows the business zone.
+            timezone: req.timezone.trim().to_string(),
         })
         .await
         .is_err()
