@@ -182,6 +182,19 @@ describe('Settings > Business > Locations', () => {
     renderPage();
     const list = await listRegion();
     await user.click(list.getByRole('button', { name: 'Deactivate [test] Downtown' }));
+    let dialog = within(await screen.findByRole('dialog', { name: 'Deactivate [test] Downtown?' }));
+    expect(
+      dialog.getByText(
+        'It is hidden from the lists used to set up new tills and staff. Tills already set up there keep working, and cash drawers open there can still be closed. You can reactivate it at any time.'
+      )
+    ).toBeTruthy();
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(client.updateLocation).not.toHaveBeenCalled();
+
+    await user.click(list.getByRole('button', { name: 'Deactivate [test] Downtown' }));
+    dialog = within(await screen.findByRole('dialog', { name: 'Deactivate [test] Downtown?' }));
+    await user.click(dialog.getByRole('button', { name: 'Deactivate' }));
     await waitFor(() =>
       expect(client.updateLocation).toHaveBeenCalledWith({
         id: '11',
@@ -202,6 +215,22 @@ describe('Settings > Business > Locations', () => {
         body: { name: '[test] Harbour', address: '', phone: '', isActive: true },
       })
     );
+  });
+
+  it('asks before deactivating in the reader language', async () => {
+    await initTestI18nFrom(locales, 'ar');
+    signIn({ isAdmin: true });
+    const user = userEvent.setup();
+    renderPage();
+    const list = within(await screen.findByRole('region', { name: 'مواقعك' }));
+    await user.click(await list.findByRole('button', { name: 'إيقاف [test] Downtown' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'إيقاف [test] Downtown؟' }));
+    expect(
+      dialog.getByText(
+        'سيُخفى من القوائم المستخدمة لإعداد أجهزة نقاط بيع وموظفين جدد. تستمر أجهزة نقاط البيع المُعدّة فيه بالعمل، ويمكن إغلاق أدراج النقد المفتوحة فيه. يمكنك إعادة تفعيله في أي وقت.'
+      )
+    ).toBeTruthy();
+    expect(client.updateLocation).not.toHaveBeenCalled();
   });
 
   it('shows members the list without controls that would be refused', async () => {
