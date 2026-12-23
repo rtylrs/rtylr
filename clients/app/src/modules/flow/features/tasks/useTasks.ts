@@ -119,9 +119,13 @@ export function useCreateTask() {
       epicColor?: string;
       cycleId?: string;
       storyPoints?: number;
+      clientKey?: string;
     }) => {
       return unwrap(flowApi.createTask(data));
     },
+    // A create is never repeated on its own: a request that timed out may
+    // still have made the task.
+    retry: false,
     onSuccess: () => {
       invalidateTaskProgress(qc);
     },
