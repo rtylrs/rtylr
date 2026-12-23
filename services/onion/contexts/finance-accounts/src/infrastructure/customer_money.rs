@@ -274,6 +274,10 @@ async fn post_fact(pool: &MySqlPool, fact: &CreditFact, depth: u8) -> Result<boo
             sales_account(pool, fact).await?,
             customer_credit_account(pool, fact).await?,
         ),
+        // Till order sales do not post 4000 yet. Once they do, the credit
+        // tender must debit 2300 there and this arm must post nothing; and a
+        // redeem must never carry the order_id of an order put on account
+        // (invoiced). Either would count the revenue twice.
         "redeem" if credit.order_id > 0 => (
             customer_credit_account(pool, fact).await?,
             sales_account(pool, fact).await?,
