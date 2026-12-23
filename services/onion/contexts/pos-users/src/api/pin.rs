@@ -76,7 +76,11 @@ pub(super) async fn verify(
         return Err(ApiError::permission_denied().into_response());
     }
     let key = target(&s, &u, req.user_id, req.location_id).await?;
-    if !onion_pos_orders::application::resume::device_at(&u, key.location) {
+    if !s
+        .till_may_sign_in(&u, key)
+        .await
+        .map_err(|e| failure(e, "Failed to verify PIN"))?
+    {
         return Err(
             ApiError::forbidden("This device's account has no access to this location")
                 .into_response(),

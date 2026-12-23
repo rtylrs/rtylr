@@ -77,6 +77,19 @@ impl Roster {
         self.changed(key.business).await;
         Ok(())
     }
+    /// Whether the account running the till may sign staff in at this location.
+    pub async fn till_may_sign_in(&self, till: &AuthUser, key: Operator) -> Result<bool, Failure> {
+        if !onion_pos_orders::application::resume::device_at(till, key.location) {
+            return Ok(false);
+        }
+        if till.runs_every_pos_location() {
+            return Ok(true);
+        }
+        self.access
+            .is_assigned_to_location(key.business, till.user_id, key.location)
+            .await
+            .map_err(|_| Failure::Storage)
+    }
     pub async fn verify_pin(
         &self,
         key: Operator,
