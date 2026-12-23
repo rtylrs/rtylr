@@ -16,6 +16,7 @@ import { QuoteServiceClient } from '@voxire/voxie/finance/quote/v1/client';
 import { ReconciliationServiceClient } from '@voxire/voxie/finance/reconciliation/v1/client';
 import { RecurringInvoiceServiceClient } from '@voxire/voxie/finance/recurring_invoice/v1/client';
 import { ReportServiceClient } from '@voxire/voxie/finance/report/v1/client';
+import { FinanceSettingsServiceClient } from '@voxire/voxie/finance/settings/v1/client';
 import { StatementServiceClient } from '@voxire/voxie/finance/statement/v1/client';
 import { TaxServiceClient } from '@voxire/voxie/finance/tax/v1/client';
 
@@ -39,6 +40,7 @@ const reconciliationClient = createOneKitClient(ReconciliationServiceClient, 'fi
 const recurringInvoiceClient = createOneKitClient(RecurringInvoiceServiceClient, 'finance');
 const reportClient = createOneKitClient(ReportServiceClient, 'finance');
 export const statementClient = createOneKitClient(StatementServiceClient, 'finance');
+export const financeSettingsClient = createOneKitClient(FinanceSettingsServiceClient, 'finance');
 const taxClient = createOneKitClient(TaxServiceClient, 'finance');
 const rest = createRestRouteClient('finance');
 
