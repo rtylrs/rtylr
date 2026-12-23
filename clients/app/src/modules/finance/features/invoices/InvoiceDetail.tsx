@@ -285,7 +285,8 @@ const InvoiceDetail: React.FC = () => {
         title={`Invoice ${invoiceNumber}`}
         subtitle={
           <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <PaymentBadge status={paymentStatus} /> <MoneyDisplay amount={invoice.amount} /> total
+            <PaymentBadge status={paymentStatus} />{' '}
+            <MoneyDisplay amount={invoice.amount} currency={invoice.currency || undefined} /> total
           </span>
         }
         breadcrumbs={[
@@ -380,7 +381,7 @@ const InvoiceDetail: React.FC = () => {
               }}
             >
               <span>{t('financeInvoices.detail.totalInvoiced')}</span>
-              <MoneyDisplay amount={invoice.amount} />
+              <MoneyDisplay amount={invoice.amount} currency={invoice.currency || undefined} />
             </div>
             <div
               style={{
@@ -392,7 +393,7 @@ const InvoiceDetail: React.FC = () => {
               }}
             >
               <span>{t('financeInvoices.detail.paid')}</span>
-              <MoneyDisplay amount={invoice.paid} />
+              <MoneyDisplay amount={invoice.paid} currency={invoice.currency || undefined} />
             </div>
             <div
               style={{
@@ -406,7 +407,7 @@ const InvoiceDetail: React.FC = () => {
               }}
             >
               <span>{t('financeInvoices.detail.balanceDue')}</span>
-              <MoneyDisplay amount={balanceDue} />
+              <MoneyDisplay amount={balanceDue} currency={invoice.currency || undefined} />
             </div>
           </div>
 
