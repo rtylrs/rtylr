@@ -113,11 +113,33 @@ async fn sales_account(pool: &MySqlPool, fact: &CreditFact) -> Result<i64, Strin
     Ok(ensure_ledger_accounts(pool, b, b, &fact.credit.currency).await?[2])
 }
 
+/// The lines a store credit row posted, or none when it posted nothing. An
+/// entry Finance took out of the journal (voided, say) is an error, so the
+/// reversal waits and shows up instead of being skipped.
 async fn posted_lines(
     pool: &MySqlPool,
     business_id: i64,
     transaction_id: i64,
 ) -> Result<Vec<JournalLine>, String> {
+    let status = sqlx::query_scalar::<_, String>(
+        "SELECT status FROM finance_journal_entries \
+         WHERE business_id = ? AND source_type = ? AND source_id = ?",
+    )
+    .bind(business_id)
+    .bind(SOURCE)
+    .bind(transaction_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|error| error.to_string())?;
+    match status.as_deref() {
+        None => return Ok(Vec::new()),
+        Some("posted") => {}
+        Some(other) => {
+            return Err(format!(
+                "store credit {transaction_id} of business {business_id} is {other} in the journal, so its reversal cannot mirror it"
+            ))
+        }
+    }
     let rows = sqlx::query_as::<_, (i64, String, String)>(
         "SELECT l.account_id, CAST(l.debit AS CHAR), CAST(l.credit AS CHAR) \
          FROM finance_journal_entries e JOIN finance_journal_lines l ON l.entry_id = e.id \
