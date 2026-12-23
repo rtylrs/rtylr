@@ -68,8 +68,8 @@ export type StockActionSubmission =
 export function submitStockAction(
   action: BuiltStockAction,
   send: (submission: StockActionSubmission) => Promise<unknown>,
+  idempotencyKey: string = crypto.randomUUID(),
 ): Promise<unknown> {
-  const idempotencyKey = crypto.randomUUID();
   return send({ ...action, idempotencyKey });
 }
 
@@ -157,7 +157,7 @@ export function buildStockAction({
         branchId: String(branchId),
         productId: String(itemId),
         quantity,
-        note: trimmedNote ?? '',
+        reason: trimmedNote ?? '',
         employeeId: String(employeeId ?? 0),
       },
     };
