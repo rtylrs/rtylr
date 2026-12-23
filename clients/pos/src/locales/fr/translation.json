@@ -1356,6 +1356,7 @@
     },
     "types": {
       "expense": "Dépense",
+      "supplierPayment": "Payer un fournisseur",
       "paidOut": "Autre sortie",
       "cashIn": "Entrée d’espèces",
       "drop": "Dépôt au coffre",
@@ -1365,6 +1366,7 @@
     },
     "hints": {
       "expense": "Régler une petite dépense avec les espèces du tiroir",
+      "supplierPayment": "Une livraison réglée sur place, en espèces du tiroir",
       "paidOut": "Des espèces sortent du tiroir pour autre chose",
       "cashIn": "Des espèces arrivent de l’extérieur",
       "drop": "Des espèces passent du tiroir au coffre",
@@ -1378,11 +1380,19 @@
     "amount": "Montant",
     "category": "Catégorie",
     "chooseCategory": "Choisir une catégorie",
+    "supplier": {
+      "label": "Fournisseur",
+      "hint": "Cherchez par nom ou téléphone, ou saisissez un nouveau nom pour l’ajouter.",
+      "add": "Ajouter « {{name}} »",
+      "change": "Changer de fournisseur",
+      "new": "Nouveau fournisseur, un responsable le complétera"
+    },
     "note": "Note (facultative)",
     "save": "Enregistrer",
     "saving": "Enregistrement…",
     "recorded": {
       "expense": "Dépense de {{amount}} enregistrée",
+      "supplierPayment": "Paiement de {{amount}} à {{supplier}} enregistré",
       "paidOut": "Sortie de {{amount}} enregistrée",
       "cashIn": "Entrée de {{amount}} enregistrée",
       "drop": "Dépôt de {{amount}} au coffre enregistré",
@@ -1393,6 +1403,7 @@
     "queued": "{{message}}. Conservé hors ligne et envoyé au retour de la connexion.",
     "errors": {
       "categoryOrDescription": "Choisissez une catégorie ou indiquez l’objet de la dépense.",
+      "supplierRequired": "Choisissez un fournisseur ou ajoutez-en un par son nom.",
       "descriptionRequired": "Indiquez l’objet de la dépense.",
       "recordFailed": "Impossible d’enregistrer cette opération."
     },
@@ -1456,6 +1467,7 @@
     "loadMore": "Afficher plus",
     "loadMoreFailed": "Impossible d’en charger plus. Réessayez.",
     "swapFor": "{{out}} contre {{in}}",
+    "paidSupplier": "Fournisseur payé : {{name}}",
     "countedOf": "{{counted}} compté sur {{expected}} {{currency}} attendu",
     "expectedOnly": "{{expected}} {{currency}} attendu, non compté",
     "loading": "Chargement…",
@@ -1479,6 +1491,7 @@
       "rate_flag": "Contrôle du taux",
       "reference_number": "Référence",
       "receipt_name": "Nom du reçu",
+      "supplier_name": "Fournisseur",
       "description": "Description",
       "reason": "Motif",
       "review_status": "Validation",
