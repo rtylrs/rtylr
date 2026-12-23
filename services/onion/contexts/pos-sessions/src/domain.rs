@@ -328,12 +328,15 @@ impl SessionCash {
         );
     }
 
-    pub fn expected_cents(&self) -> i64 {
-        self.opening_float + self.cash_sales + self.paid_ins + self.swaps_in
-            - self.cash_refunds
-            - self.drops
-            - self.paid_outs
-            - self.swaps_out
+    pub fn expected_cents(&self) -> i128 {
+        i128::from(self.opening_float)
+            + i128::from(self.cash_sales)
+            + i128::from(self.paid_ins)
+            + i128::from(self.swaps_in)
+            - i128::from(self.cash_refunds)
+            - i128::from(self.drops)
+            - i128::from(self.paid_outs)
+            - i128::from(self.swaps_out)
     }
 }
 
@@ -431,6 +434,29 @@ pub fn build_close_counts(
     closing: CurrencyAmount,
     counts: &[CurrencyCount],
 ) -> Result<Vec<CloseCount>, SessionError> {
+    Ok(prepare_close(cash, closing, counts)?.counts)
+}
+
+pub(crate) struct PreparedClose {
+    pub closing_cents: i64,
+    pub expected_cents: i64,
+    pub difference_cents: i64,
+    pub counts: Vec<CloseCount>,
+}
+
+fn range_error() -> SessionError {
+    SessionError::InvalidClose("invalid session close: amount outside supported range".into())
+}
+
+fn close_amount(value: i64) -> Result<CurrencyAmount, SessionError> {
+    CurrencyAmount::from_thousandths(value).map_err(|_| range_error())
+}
+
+pub(crate) fn prepare_close(
+    cash: &SessionCash,
+    closing: CurrencyAmount,
+    counts: &[CurrencyCount],
+) -> Result<PreparedClose, SessionError> {
     let mut by_currency = validate_counts(
         &cash.currency,
         cash.other_currencies
@@ -439,26 +465,63 @@ pub fn build_close_counts(
         closing,
         counts,
     )?;
-    let own_expected = CurrencyAmount::from_cents(cash.expected_cents());
-    let mut result = vec![new_close_count(&cash.currency, own_expected, Some(closing))];
+    // pos_sessions uses DECIMAL(10,2) even when the count retains three decimals.
+    const MAX_SESSION_CENTS: i64 = 9_999_999_999;
+    let closing_cents = close_amount(closing.0)?.to_cents();
+    let expected_cents = i64::try_from(cash.expected_cents()).map_err(|_| range_error())?;
+    let difference_cents = closing_cents
+        .checked_sub(expected_cents)
+        .ok_or_else(range_error)?;
+    if [closing_cents, expected_cents, difference_cents]
+        .into_iter()
+        .any(|cents| !(-MAX_SESSION_CENTS..=MAX_SESSION_CENTS).contains(&cents))
+    {
+        return Err(range_error());
+    }
+    let own_expected = CurrencyAmount::from_cents(expected_cents);
+    let mut result = vec![new_close_count(
+        &cash.currency,
+        own_expected,
+        Some(closing),
+    )?];
     for other in &cash.other_currencies {
         let counted = by_currency.remove(&other.currency);
-        result.push(new_close_count(&other.currency, other.expected(), counted));
+        let expected = other
+            .cash_in
+            .0
+            .checked_sub(other.cash_out.0)
+            .ok_or_else(range_error)?;
+        result.push(new_close_count(
+            &other.currency,
+            CurrencyAmount(expected),
+            counted,
+        )?);
     }
-    Ok(result)
+    Ok(PreparedClose {
+        closing_cents,
+        expected_cents,
+        difference_cents,
+        counts: result,
+    })
 }
 
 fn new_close_count(
     code: &str,
     expected: CurrencyAmount,
     counted: Option<CurrencyAmount>,
-) -> CloseCount {
-    let difference = counted.map(|value| CurrencyAmount(value.0 - expected.0));
-    CloseCount {
+) -> Result<CloseCount, SessionError> {
+    let expected = close_amount(expected.0)?;
+    let difference = counted
+        .map(|value| {
+            let actual = close_amount(value.0)?;
+            close_amount(actual.0.checked_sub(expected.0).ok_or_else(range_error)?)
+        })
+        .transpose()?;
+    Ok(CloseCount {
         currency: code.to_string(),
         minor_units: minor_units(code),
         expected,
         counted,
         difference,
-    }
+    })
 }
