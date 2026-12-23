@@ -217,4 +217,210 @@ mod tests {
         assert_eq!(state["removed_items"][0]["quantity"], 2.0);
         assert_eq!(state["added_items"][0]["quantity"], 2.0);
     }
+
+    async fn order(pool: &MySqlPool, business: i64, total: i64) -> sqlx::Result<i64> {
+        let id = sqlx::query("INSERT INTO pos_orders (owner_id,business_id,order_number,status,total,payment_status,amount_paid)
+            VALUES (?,?,UUID(),'pending',?,'unpaid',0)")
+            .bind(business).bind(business).bind(total)
+            .execute(pool).await?.last_insert_id();
+        Ok(i64::try_from(id).unwrap())
+    }
+
+    async fn lines(
+        pool: &MySqlPool,
+        business: i64,
+        order: i64,
+    ) -> sqlx::Result<Vec<(String, String, String, Value, Value)>> {
+        let rows = sqlx::query_as::<_, (String, String, String, Option<String>, Option<String>)>(
+            "SELECT action,reason,note,CAST(before_state AS CHAR),CAST(after_state AS CHAR) FROM pos_audit_log
+              WHERE business_id=? AND entity_type='order' AND entity_id=? ORDER BY id",
+        )
+        .bind(business)
+        .bind(order)
+        .fetch_all(pool)
+        .await?;
+        let parse =
+            |s: Option<String>| s.map_or(Value::Null, |s| serde_json::from_str(&s).unwrap());
+        Ok(rows
+            .into_iter()
+            .map(|(action, reason, note, before, after)| {
+                (action, reason, note, parse(before), parse(after))
+            })
+            .collect())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+    async fn history_keeps_the_line_when_the_order_reread_fails() -> sqlx::Result<()> {
+        use crate::domain::{
+            adjustments::Discount,
+            settlement::{Refund, Reversal},
+        };
+        let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+        let business = i64::try_from(uuid::Uuid::new_v4().as_u128() >> 66).unwrap() + 1_000_000;
+        let other = business + 1;
+        sqlx::query("INSERT INTO businesses (id,name,owner_id,currency) VALUES (?,'Ours',?,'LBP'),(?,'Theirs',?,'KWD')")
+            .bind(business).bind(business).bind(other).bind(other)
+            .execute(&pool).await?;
+        let lost = order(&pool, business, 20).await?;
+        let kept = order(&pool, other, 35).await?;
+        let read = |business, id| super::super::reads::detail(&pool, business, id);
+        let before = read(business, lost)
+            .await
+            .ok()
+            .expect("order readable before the action");
+        let theirs = read(other, kept)
+            .await
+            .ok()
+            .expect("order readable before the action");
+        // The action has committed; the re-read for History now fails.
+        sqlx::query("DELETE FROM pos_orders WHERE business_id=? AND id=?")
+            .bind(business)
+            .bind(lost)
+            .execute(&pool)
+            .await?;
+        sqlx::query("UPDATE pos_orders SET status='voided' WHERE business_id=? AND id=?")
+            .bind(other)
+            .bind(kept)
+            .execute(&pool)
+            .await?;
+
+        let actor = || Actor {
+            employee: 7,
+            roster: Some(70),
+        };
+        let void = Reversal {
+            reason: "wrong order".into(),
+            note: "guest left".into(),
+            refund: None,
+        };
+        let refund = Reversal {
+            reason: "returned".into(),
+            note: String::new(),
+            refund: Some(Refund {
+                amount: 12.5,
+                approval: "override",
+            }),
+        };
+        let discount = Discount {
+            kind: "fixed",
+            value: 5.0,
+            reason: "regular".into(),
+            note: "owner".into(),
+        };
+        let children = [lost + 100, lost + 101];
+        for _ in 0..2 {
+            for event in [
+                Event::Reversal(&void, None),
+                Event::Reversal(&refund, Some(4242)),
+                Event::Split(&children),
+            ] {
+                assert!(record(&pool, &before, business, 3, None, actor(), 9, event)
+                    .await
+                    .is_ok());
+            }
+        }
+        assert!(record(
+            &pool,
+            &before,
+            business,
+            3,
+            None,
+            actor(),
+            9,
+            Event::Discount(&discount)
+        )
+        .await
+        .is_ok());
+        assert!(record(
+            &pool,
+            &before,
+            business,
+            3,
+            None,
+            actor(),
+            9,
+            Event::Changed
+        )
+        .await
+        .is_err());
+        assert!(record(
+            &pool,
+            &theirs,
+            other,
+            3,
+            None,
+            actor(),
+            9,
+            Event::Reversal(&void, None)
+        )
+        .await
+        .is_ok());
+
+        let ours = lines(&pool, business, lost).await?;
+        let actions: Vec<_> = ours.iter().map(|l| l.0.as_str()).collect();
+        assert_eq!(
+            actions,
+            [
+                "order.voided",
+                "order.refunded",
+                "order.split",
+                "order.discounted"
+            ]
+        );
+        let (_, reason, note, old, new) = &ours[0];
+        assert_eq!(
+            (reason.as_str(), note.as_str()),
+            ("wrong order", "guest left")
+        );
+        assert_eq!(old["total"].as_f64(), Some(20.0));
+        assert_eq!(new, &serde_json::json!({"currency": "LBP"}));
+        let new = &ours[1].4;
+        assert_eq!(
+            (new["amount"].as_f64(), new["refund_id"].as_i64()),
+            (Some(12.5), Some(4242))
+        );
+        assert_eq!(new["approval"], "override");
+        assert_eq!(ours[2].4["into_order_ids"], serde_json::json!(children));
+        let (_, reason, note, _, new) = &ours[3];
+        assert_eq!((reason.as_str(), note.as_str()), ("regular", "owner"));
+        assert_eq!(
+            (
+                new["discount_type"].as_str(),
+                new["discount_value"].as_f64()
+            ),
+            (Some("fixed"), Some(5.0))
+        );
+        assert!(new.get("discount_amount").is_none(), "{new}");
+
+        let theirs = lines(&pool, other, kept).await?;
+        assert_eq!(theirs.len(), 1);
+        let new = &theirs[0].4;
+        assert_eq!(
+            (
+                theirs[0].0.as_str(),
+                new["status"].as_str(),
+                new["currency"].as_str()
+            ),
+            ("order.voided", Some("voided"), Some("KWD"))
+        );
+        assert_eq!(new["total"].as_f64(), Some(35.0));
+        assert!(lines(&pool, other, lost).await?.is_empty());
+        assert!(lines(&pool, business, kept).await?.is_empty());
+
+        for (tenant, id) in [(business, lost), (other, kept)] {
+            sqlx::query("DELETE FROM pos_audit_log WHERE business_id=? AND entity_type='order' AND entity_id=?")
+                .bind(tenant).bind(id).execute(&pool).await?;
+            sqlx::query("DELETE FROM pos_orders WHERE business_id=? AND id=?")
+                .bind(tenant)
+                .bind(id)
+                .execute(&pool)
+                .await?;
+            sqlx::query("DELETE FROM businesses WHERE id=?")
+                .bind(tenant)
+                .execute(&pool)
+                .await?;
+        }
+        Ok(())
+    }
 }
