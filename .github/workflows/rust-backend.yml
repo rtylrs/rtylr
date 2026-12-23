@@ -140,7 +140,7 @@ jobs:
           cargo test --locked -p onion-erp-stock-takes --test counts -- --ignored
           cargo test --locked -p onion-pos-settings --lib -- --include-ignored
           cargo test --locked -p onion-pos-sessions --lib -- --include-ignored
-          cargo test --locked -p onion-pos-users --lib location_tests -- --ignored
+          REDIS_ENABLED=false cargo test --locked -p onion-pos-users --lib location_tests -- --ignored
           cargo test --locked -p onion-hub-currency -p onion-organization-currency --lib --tests -- --include-ignored
           cargo test --locked -p onion-pos-orders --lib register_ -- --ignored
           cargo test --locked -p onion-pos-orders --lib -- --ignored register_quotes batch_tests infrastructure::history::tests

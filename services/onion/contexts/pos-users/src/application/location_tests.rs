@@ -2,6 +2,7 @@ use super::*;
 use onion_platform::authorization::{EffectiveAccess, EffectiveAppAccess};
 use onion_platform::tenant::TenantResolver;
 use onion_pos_access::infrastructure::SqlxMemberLocationRepository;
+use onion_pos_orders::application::resume::{EmployeeAccess, Gate};
 use std::future::Future;
 use std::pin::Pin;
 
@@ -17,6 +18,23 @@ impl TenantResolver for SameBusiness {
         'a: 'b,
     {
         Box::pin(async move { Ok(business_id) })
+    }
+}
+
+struct Employees;
+
+impl EmployeeAccess for Employees {
+    fn load_employee<'a, 'b>(
+        &'a self,
+        business: i64,
+        user: i64,
+    ) -> Pin<Box<dyn Future<Output = Option<AuthUser>> + Send + 'b>>
+    where
+        'a: 'b,
+    {
+        // User 2 is an admin of business 1; everyone else a cashier.
+        let admin = business == 1 && user == 2;
+        Box::pin(async move { Some(device(user, business, false, admin, CASHIER)) })
     }
 }
 
@@ -80,17 +98,20 @@ async fn roster() -> sqlx::Result<(Roster, sqlx::MySqlPool)> {
 #[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
 async fn pin_sign_in_needs_the_tills_and_the_employees_location_assignment() -> sqlx::Result<()> {
     let (roster, pool) = roster().await?;
+    let gate = Gate::new("location-tests", Arc::new(Employees));
     let hash = onion_pos_manager::domain::hash_pin("123456").unwrap();
     // Business 1 has Mar Mikhael (4), Hamra (5) and Dekwaneh (6); business 2 has 9.
-    // Employee 20 still has an active roster row at Dekwaneh after losing that assignment.
+    // Employee 20 still has an active roster row at Dekwaneh after losing that
+    // assignment. Employee 22 and till 16 have no assignment in business 1 yet.
     sqlx::raw_sql(&format!(
         "INSERT INTO businesses(id,owner_id,name,is_active) VALUES (1,1,'Two Shots',TRUE),(2,30,'Other',TRUE);
          INSERT INTO authorization_business_members(business_id,user_id,status) VALUES
-           (1,20,'active'),(2,21,'active');
+           (1,2,'active'),(1,20,'active'),(1,22,'active'),(2,21,'active');
          INSERT INTO pos_member_locations(business_id,user_id,location_id) VALUES
-           (1,7,4),(1,8,4),(1,8,5),(1,20,4),(1,20,5),(1,12,5),(2,12,9),(2,21,9);
+           (1,1,4),(1,2,4),(1,7,4),(1,8,4),(1,8,5),(1,20,4),(1,20,5),(1,12,5),(2,12,9),(2,21,9),(2,16,9);
          INSERT INTO pos_users(owner_id,business_id,user_id,location_id,name,pin_hash) VALUES
            (1,1,20,4,'Rami','{hash}'),(1,1,20,5,'Rami','{hash}'),(1,1,20,6,'Rami','{hash}'),
+           (1,1,22,6,'Nour','{hash}'),(1,1,1,6,'Owner','{hash}'),(1,1,2,6,'Admin','{hash}'),
            (30,2,21,9,'Lea','{hash}')"
     ))
     .execute(&pool)
@@ -108,6 +129,7 @@ async fn pin_sign_in_needs_the_tills_and_the_employees_location_assignment() -> 
     let two_branch_till = device(8, 1, false, false, CASHIER);
     let no_pos = device(9, 1, false, false, &["pos:products:view"]);
     let other_business_till = device(12, 2, false, false, CASHIER);
+    let unassigned_till = device(16, 1, false, false, CASHIER);
 
     let key = |business, location, user| Operator {
         business,
@@ -126,6 +148,7 @@ async fn pin_sign_in_needs_the_tills_and_the_employees_location_assignment() -> 
         (&no_pos, 4, false),
         (&other_business_till, 9, true),
         (&other_business_till, 5, false),
+        (&unassigned_till, 6, true),
     ] {
         let business = till.business_id;
         assert_eq!(
@@ -139,21 +162,53 @@ async fn pin_sign_in_needs_the_tills_and_the_employees_location_assignment() -> 
         );
     }
 
-    let signed_in = |location, user| roster.verify_pin(key(1, location, user), "123456".into());
-    assert_eq!(signed_in(4, 20).await.ok().map(|v| v.location_id), Some(4));
-    assert_eq!(signed_in(5, 20).await.ok().map(|v| v.location_id), Some(5));
-    assert!(matches!(signed_in(6, 20).await, Err(Failure::Credentials)));
+    let sign_in = |business, location, user, pin: &str| {
+        roster.verify_pin(key(business, location, user), pin.into(), &gate)
+    };
+    let failures = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT CAST(COALESCE(SUM(failures),0) AS SIGNED) FROM pos_user_pin_attempts",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let signed_in_at = |result: Result<VerifyPOSUserPINResponse, Failure>| {
+        result.ok().map(|v| (v.user_id, v.location_id))
+    };
+    assert_eq!(
+        signed_in_at(sign_in(1, 4, 20, "123456").await),
+        Some((20, 4))
+    );
+    assert_eq!(
+        signed_in_at(sign_in(1, 5, 20, "123456").await),
+        Some((20, 5))
+    );
+    // The right PIN where the employee is no longer assigned is refused, and
+    // costs no attempt toward the lockout. A wrong PIN still counts.
     assert!(matches!(
-        roster.verify_pin(key(2, 4, 20), "123456".into()).await,
+        sign_in(1, 6, 20, "123456").await,
+        Err(Failure::NotAssignedHere)
+    ));
+    assert_eq!(failures().await, 0);
+    assert!(matches!(
+        sign_in(1, 6, 20, "999999").await,
+        Err(Failure::Credentials)
+    ));
+    assert_eq!(failures().await, 1);
+    assert_eq!(
+        signed_in_at(sign_in(1, 6, 22, "123456").await),
+        Some((22, 6))
+    );
+    assert_eq!(signed_in_at(sign_in(1, 6, 1, "123456").await), Some((1, 6)));
+    assert_eq!(signed_in_at(sign_in(1, 6, 2, "123456").await), Some((2, 6)));
+    assert!(matches!(
+        sign_in(2, 4, 20, "123456").await,
         Err(Failure::Credentials)
     ));
     assert_eq!(
-        roster
-            .verify_pin(key(2, 9, 21), "123456".into())
-            .await
-            .ok()
-            .map(|v| v.user_id),
-        Some(21)
+        signed_in_at(sign_in(2, 9, 21, "123456").await),
+        Some((21, 9))
     );
     Ok(())
 }
