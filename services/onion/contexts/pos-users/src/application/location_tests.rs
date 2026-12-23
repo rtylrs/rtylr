@@ -1,0 +1,159 @@
+use super::*;
+use onion_platform::authorization::{EffectiveAccess, EffectiveAppAccess};
+use onion_platform::tenant::TenantResolver;
+use onion_pos_access::infrastructure::SqlxMemberLocationRepository;
+use std::future::Future;
+use std::pin::Pin;
+
+struct SameBusiness;
+
+impl TenantResolver for SameBusiness {
+    fn resolve_business_id<'a, 'b>(
+        &'a self,
+        business_id: i64,
+        _: i64,
+    ) -> Pin<Box<dyn Future<Output = Result<i64, String>> + Send + 'b>>
+    where
+        'a: 'b,
+    {
+        Box::pin(async move { Ok(business_id) })
+    }
+}
+
+const CASHIER: &[&str] = &["pos:orders:view", "pos:orders:create"];
+
+fn device(user_id: i64, business_id: i64, owner: bool, admin: bool, grants: &[&str]) -> AuthUser {
+    AuthUser {
+        user_id,
+        business_id,
+        effective_access: Some(EffectiveAccess {
+            is_owner: owner,
+            is_admin: admin,
+            apps: vec![EffectiveAppAccess {
+                app_id: APP_POS.into(),
+                licensed: true,
+                has_access: true,
+                permissions: grants.iter().map(|grant| grant.to_string()).collect(),
+                permission_scopes: grants
+                    .iter()
+                    .map(|grant| (grant.to_string(), vec![]))
+                    .collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+async fn roster() -> sqlx::Result<(Roster, sqlx::MySqlPool)> {
+    let pool = sqlx::mysql::MySqlPoolOptions::new()
+        .max_connections(1)
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await?;
+    for table in [
+        "businesses",
+        "authorization_business_members",
+        "pos_member_locations",
+        "pos_users",
+        "pos_user_pin_attempts",
+    ] {
+        sqlx::raw_sql(&format!(
+            "CREATE TEMPORARY TABLE fixture LIKE {table}; ALTER TABLE fixture RENAME TO {table};"
+        ))
+        .execute(&pool)
+        .await?;
+    }
+    let access = MemberLocationsService::new(
+        Arc::new(SqlxMemberLocationRepository::new(pool.clone())),
+        Arc::new(SameBusiness),
+    );
+    let roster = Roster {
+        access: Arc::new(access),
+        repository: Users(pool.clone()),
+        backplane: Arc::new(onion_platform::backplane::Backplane::from_env().unwrap()),
+    };
+    Ok((roster, pool))
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn pin_sign_in_needs_the_tills_and_the_employees_location_assignment() -> sqlx::Result<()> {
+    let (roster, pool) = roster().await?;
+    let hash = onion_pos_manager::domain::hash_pin("123456").unwrap();
+    // Business 1 has Mar Mikhael (4), Hamra (5) and Dekwaneh (6); business 2 has 9.
+    // Employee 20 still has an active roster row at Dekwaneh after losing that assignment.
+    sqlx::raw_sql(&format!(
+        "INSERT INTO businesses(id,owner_id,name,is_active) VALUES (1,1,'Two Shots',TRUE),(2,30,'Other',TRUE);
+         INSERT INTO authorization_business_members(business_id,user_id,status) VALUES
+           (1,20,'active'),(2,21,'active');
+         INSERT INTO pos_member_locations(business_id,user_id,location_id) VALUES
+           (1,7,4),(1,8,4),(1,8,5),(1,20,4),(1,20,5),(1,12,5),(2,12,9),(2,21,9);
+         INSERT INTO pos_users(owner_id,business_id,user_id,location_id,name,pin_hash) VALUES
+           (1,1,20,4,'Rami','{hash}'),(1,1,20,5,'Rami','{hash}'),(1,1,20,6,'Rami','{hash}'),
+           (30,2,21,9,'Lea','{hash}')"
+    ))
+    .execute(&pool)
+    .await?;
+    let owner = device(1, 1, true, false, &[]);
+    let admin = device(2, 1, false, true, &[]);
+    let pos_admin = device(
+        10,
+        1,
+        false,
+        false,
+        &[CASHIER, &["pos:employees:manage"]].concat(),
+    );
+    let mar_mikhael_till = device(7, 1, false, false, CASHIER);
+    let two_branch_till = device(8, 1, false, false, CASHIER);
+    let no_pos = device(9, 1, false, false, &["pos:products:view"]);
+    let other_business_till = device(12, 2, false, false, CASHIER);
+
+    let key = |business, location, user| Operator {
+        business,
+        location,
+        user,
+    };
+    for (till, location, allowed) in [
+        (&owner, 5, true),
+        (&admin, 6, true),
+        (&pos_admin, 6, true),
+        (&mar_mikhael_till, 4, true),
+        (&mar_mikhael_till, 5, false),
+        (&mar_mikhael_till, 6, false),
+        (&two_branch_till, 5, true),
+        (&two_branch_till, 6, false),
+        (&no_pos, 4, false),
+        (&other_business_till, 9, true),
+        (&other_business_till, 5, false),
+    ] {
+        let business = till.business_id;
+        assert_eq!(
+            roster
+                .till_may_sign_in(till, key(business, location, 20))
+                .await
+                .ok(),
+            Some(allowed),
+            "till {} at location {location}",
+            till.user_id
+        );
+    }
+
+    let signed_in = |location, user| roster.verify_pin(key(1, location, user), "123456".into());
+    assert_eq!(signed_in(4, 20).await.ok().map(|v| v.location_id), Some(4));
+    assert_eq!(signed_in(5, 20).await.ok().map(|v| v.location_id), Some(5));
+    assert!(matches!(signed_in(6, 20).await, Err(Failure::Credentials)));
+    assert!(matches!(
+        roster.verify_pin(key(2, 4, 20), "123456".into()).await,
+        Err(Failure::Credentials)
+    ));
+    assert_eq!(
+        roster
+            .verify_pin(key(2, 9, 21), "123456".into())
+            .await
+            .ok()
+            .map(|v| v.user_id),
+        Some(21)
+    );
+    Ok(())
+}

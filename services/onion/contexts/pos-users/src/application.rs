@@ -209,3 +209,5 @@ pub(crate) async fn compare(pin: String, hash: Option<String>) -> Result<bool, F
     .await
     .map_err(|_| Failure::Storage)
 }
+#[cfg(test)]
+mod location_tests;
