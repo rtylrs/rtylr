@@ -215,6 +215,8 @@ fn movement_at(r: sqlx::mysql::MySqlRow, branch_id: i64) -> sqlx::Result<CashMov
         category_id: r.try_get("category_id")?,
         supplier_id: r.try_get("supplier_id")?,
         supplier_name: r.try_get("supplier_name")?,
+        purchase_order_id: None,
+        items: Vec::new(),
         from_place: r
             .try_get::<Option<String>, _>("from_place")?
             .filter(|v| !v.is_empty()),

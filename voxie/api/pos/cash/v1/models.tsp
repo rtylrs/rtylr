@@ -84,6 +84,13 @@ model CashMovement {
   /** supplier_name is the current name of supplier_id. */
   supplier_name?: string;
 
+  /** purchase_order_id is the business's purchase order the goods of this entry were checked against; absent when none was picked. Filled on the entry a create returns. */
+  @encode(string)
+  purchase_order_id?: int64;
+
+  /** items are the goods that arrived with this entry, as recorded. Filled on the entry a create returns. */
+  items?: RegisterEntryItem[];
+
   /** from_place is where the cash came from: drawer, safe, outside, or exchange for the money a currency swap brought in. Empty for an entry recorded before places. A customer payment or deposit by card, Whish or OMT never touches the drawer, so it goes from outside to outside. */
   from_place?: string;
 
@@ -180,6 +187,14 @@ model CreateRegisterEntryRequest {
   @maxLength(255)
   supplier_name?: string;
 
+  /** purchase_order_id is an open purchase order of the business whose goods arrived, picked at the till. It must go to no location or to branch_id, and an expense with it needs items. A purchase order received in full or cancelled since the entry was made does not refuse the entry: its items are kept as plain goods and History flags it. */
+  @encode(string)
+  purchase_order_id?: int64;
+
+  /** items are the goods that arrived, which add stock at the till's location once however often the entry is sent. Only an expense takes items. Each product must be the business's own. */
+  @maxItems(100)
+  items?: RegisterEntryItem[];
+
   /** source is where cash in comes from: outside (the default) or safe. Drops and cash out always leave the drawer. */
   @maxLength(16)
   source?: string;
@@ -211,6 +226,27 @@ model CreateRegisterEntryRequest {
   /** operator_token is the token verify-pin returned to the employee who made the entry. With it, the entry is recorded under that employee and their own permission is checked. Sensitive: do not log this field. */
   @maxLength(4096)
   operator_token?: string;
+}
+
+/** RegisterEntryItem is one line of goods that arrived with a Register entry. */
+model RegisterEntryItem {
+  @Onkt.required
+  @minValueExclusive(0)
+  @encode(string)
+  product_id?: int64;
+
+  /** quantity is how much arrived, as a decimal string above zero and up to 1000000, with at most three decimals. */
+  @Onkt.required
+  @maxLength(24)
+  quantity?: string;
+
+  /** unit_cost is what one unit cost in the entry's currency, as a decimal string up to 1000000000 with at most three decimals. Stock keeps it in the business's currency at the entry's rate. Omitted, or without a rate, the purchase order line's cost is used, else the product's cost. */
+  @maxLength(24)
+  unit_cost?: string;
+
+  /** purchase_order_item_id is the line of purchase_order_id this confirms; its product must be product_id. On a stored entry it is absent when the line was not counted against the order. */
+  @encode(string)
+  purchase_order_item_id?: int64;
 }
 
 model CreateRegisterEntryResponse {
