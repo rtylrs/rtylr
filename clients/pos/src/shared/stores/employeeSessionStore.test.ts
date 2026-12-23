@@ -371,6 +371,22 @@ describe('pinSignInRemainingMs', () => {
     expect(getState().errorKey).toBeNull();
   });
 
+  it('says the employee is not assigned here instead of blaming the device', async () => {
+    vi.mocked(userClient.verifyPOSUserPIN).mockRejectedValueOnce(
+      Object.assign(new Error('Not assigned to this location'), {
+        statusCode: 403,
+        code: 'POS_NOT_ASSIGNED_TO_LOCATION',
+      })
+    );
+
+    await expect(getState().authenticatePin(3, 42, '123456')).rejects.toMatchObject({
+      key: 'login.pin.notAssigned',
+    });
+    expect(getState().errorKey).toBe('login.pin.notAssigned');
+    expect(getState().isActive).toBe(false);
+    expect(getState().employee).toBeNull();
+  });
+
   it('rejects a blank PIN without calling the API', async () => {
     await expect(getState().authenticatePin(3, 42, '   ')).rejects.toThrow(
       'Enter your employee PIN'
