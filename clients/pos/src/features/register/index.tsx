@@ -14,6 +14,7 @@ import { formatCurrency, formatDate } from '../../shared/utils/format';
 import { fetchSessionCash } from '../close-session/sessionCash';
 import CurrencySwapForm from '../cash-drop/CurrencySwapForm';
 import RegisterEntryForm from './RegisterEntryForm';
+import { useRegisterTypeSelection } from './useRegisterTypeSelection';
 import {
   REGISTER_GROUPS,
   availableRegisterTypes,
@@ -88,7 +89,10 @@ const RegisterForDrawer: React.FC = () => {
   const takesNotes = useReasonList('cash').list !== undefined;
   const storedDrawerCurrency = useTillCurrencyStore((s) => s.drawerCurrency);
   const drawerCurrency = storedDrawerCurrency ?? currencies[0]?.code ?? null;
-  const types = availableRegisterTypes(currencies.length);
+  const typeSelection = useRegisterTypeSelection();
+  const types = typeSelection.loading
+    ? []
+    : availableRegisterTypes(currencies.length, typeSelection.enabled);
   const [selected, setSelected] = useState<RegisterTypeId | null>(null);
   const current = types.find((type) => type.id === selected) ?? null;
   const formRef = useRef<HTMLElement>(null);
@@ -133,6 +137,14 @@ const RegisterForDrawer: React.FC = () => {
             </div>
           </div>
         )}
+
+        {typeSelection.loading ? (
+          <p role="status" className="text-sm text-pos-muted">
+            {t('register.loadingTypes')}
+          </p>
+        ) : types.length === 0 ? (
+          <p className="text-sm text-pos-muted">{t('register.noTypes')}</p>
+        ) : null}
 
         <div className="space-y-4">
           {REGISTER_GROUPS.map((group) => {
