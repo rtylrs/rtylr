@@ -2775,12 +2775,14 @@ dependencies = [
 name = "onion-finance-reports"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "chrono",
  "onion-erp-inventory",
  "onion-finance-accounts",
  "onion-finance-expenses",
  "onion-platform",
+ "serde_json",
  "sqlx",
  "tokio",
  "voxie-contracts",

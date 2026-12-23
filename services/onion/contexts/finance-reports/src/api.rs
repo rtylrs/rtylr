@@ -281,3 +281,5 @@ async fn lifetime(
         .map_err(|_| failed("Failed to get P&L report"))?;
     Ok(json_response(StatusCode::OK, &report))
 }
+#[cfg(test)]
+mod sheet_tests;
