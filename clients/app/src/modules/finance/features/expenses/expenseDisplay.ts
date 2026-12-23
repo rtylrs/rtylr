@@ -3,7 +3,7 @@ import type { Expense } from '../../shared/services/financeApi';
 import { resolveMinorUnits } from '../../../../shared/lib/minorUnits';
 
 /** The values finance_expenses.payment_method accepts, in the order offered. */
-export const PAYMENT_METHODS = ['card', 'cash', 'bank_transfer', 'other'] as const;
+export const PAYMENT_METHODS = ['card', 'cash', 'bank_transfer', 'whish', 'omt', 'other'] as const;
 
 /** Badge colours for the expense review states. */
 export const expenseStatusStyle: Record<string, CSSProperties> = {
