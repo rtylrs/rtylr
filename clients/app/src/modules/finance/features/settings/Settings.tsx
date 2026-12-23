@@ -183,10 +183,21 @@ const FinanceSettings: React.FC = () => {
               maxLength={16}
               disabled={!canManage}
               aria-invalid={invalid.has('invoicePrefix')}
-              aria-describedby={describedBy('invoicePrefix')}
+              aria-describedby={[`${fieldId('invoicePrefix')}-hint`, describedBy('invoicePrefix')]
+                .filter(Boolean)
+                .join(' ')}
               onChange={(e) => set('invoicePrefix', e.target.value)}
               style={inputStyle}
             />
+            <p
+              id={`${fieldId('invoicePrefix')}-hint`}
+              className="text-xs"
+              style={{ color: 'var(--hub-text-muted)' }}
+            >
+              {t('financeSettings.invoicing.prefixHint', {
+                example: `${form.invoicePrefix.trim() || 'INV'}-${new Date().getFullYear()}-0001`,
+              })}
+            </p>
             {errorFor('invoicePrefix', t('financeSettings.errors.prefix'))}
           </Field>
           <Field id={fieldId('invoiceNotes')} label={t('financeSettings.invoicing.defaultNotes')}>
