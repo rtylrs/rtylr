@@ -28,7 +28,7 @@ impl DashboardRepository for SqlxHrDashboardRepository {
                (SELECT COUNT(*) FROM hr_shifts \
                  WHERE business_id = ? AND date = CURDATE() \
                    AND status IN ('scheduled','in_progress')), \
-               (SELECT COUNT(*) FROM hr_time_off_requests \
+               (SELECT COUNT(*) FROM hr_leave_requests \
                  WHERE business_id = ? AND status = 'pending'), \
                (SELECT COUNT(*) FROM hr_payroll_records \
                  WHERE business_id = ? AND status = 'draft')",
