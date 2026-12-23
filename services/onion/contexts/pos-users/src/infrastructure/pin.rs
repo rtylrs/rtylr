@@ -99,8 +99,11 @@ impl Users {
             compare(pin, None).await?;
             return Err(Failure::Credentials);
         };
+        // A roster row outlives a removed Team assignment, so the assignment is checked too.
         let row=sqlx::query("SELECT id,name,role,pin_hash,can_void,can_refund,can_open_drawer,can_apply_discount,CAST(max_discount_pct AS CHAR) discount
-            FROM pos_users WHERE business_id=? AND location_id=? AND user_id=? AND is_active=TRUE LIMIT 1 FOR SHARE")
+            FROM pos_users pu WHERE business_id=? AND location_id=? AND user_id=? AND is_active=TRUE
+            AND EXISTS(SELECT 1 FROM pos_member_locations ml WHERE ml.business_id=pu.business_id AND ml.user_id=pu.user_id AND ml.location_id=pu.location_id)
+            LIMIT 1 FOR SHARE")
             .bind(k.business).bind(k.location).bind(k.user).fetch_optional(&mut *tx).await?;
         let hash = row
             .as_ref()
