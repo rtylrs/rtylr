@@ -121,13 +121,17 @@ impl Store {
         if let Some((total, value)) = totals {
             return Ok((items, total, value));
         }
-        let (total, value) = sqlx::query_as::<_, (i64, f64)>(&format!(
+        let (total, value) = self.valuation_total(b).await?;
+        Ok((items, total, value))
+    }
+    /// The valuation's group count and total value, without its rows.
+    pub async fn valuation_total(&self, b: i64) -> sqlx::Result<(i64, f64)> {
+        sqlx::query_as::<_, (i64, f64)>(&format!(
             "SELECT COUNT(*),CAST(COALESCE(SUM(total_value),0) AS DOUBLE) FROM ({GROUPS}) v"
         ))
         .bind(b)
         .bind(b)
         .fetch_one(&self.0)
-        .await?;
-        Ok((items, total, value))
+        .await
     }
 }
