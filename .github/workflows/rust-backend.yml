@@ -127,7 +127,7 @@ jobs:
         run: |
           cargo test --locked -p onion-erp-stock-transfers -p onion-erp-stock-takes -p onion-erp-suppliers --lib api::list_tests -- --ignored
           cargo test --locked -p onion-organization-console --test resources -- --ignored
-          cargo test --locked -p onion-identity --lib access_tests -- --ignored
+          cargo test --locked -p onion-identity --lib -- --ignored access_tests refund_grant_tests
           cargo test --locked -p onion-erp-stock-transfers --test paid_stock --test recipe_stock --test batched_reads --test movements -- --ignored
           cargo test --locked -p onion-erp-stock-takes --test counts -- --ignored
           cargo test --locked -p onion-pos-settings --lib -- --include-ignored
