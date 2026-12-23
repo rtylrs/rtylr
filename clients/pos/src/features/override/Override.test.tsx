@@ -1,9 +1,10 @@
 import React from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { switchLanguage } from '../../test/i18n';
 
-vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock('react-router-dom', () => ({ useNavigate: () => navigate }));
 vi.mock('../../layouts/ScreenLayout', () => ({
   default: ({ title, children }: { title: string; children: React.ReactNode }) => (
     <div>
@@ -35,5 +36,13 @@ describe('manager actions screen', () => {
     expect(screen.getByText(/تتطلب الإجراءات المقفلة/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'إجراء استرداد' })).toHaveProperty('disabled', false);
     expect(screen.getByRole('button', { name: 'إبطال طلب' })).toHaveProperty('disabled', true);
+  });
+
+  it('takes a refund to Past, where each paid order has its Refund button', async () => {
+    await switchLanguage('en');
+    render(<OverrideScreen />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Process refund' }));
+    expect(navigate).toHaveBeenCalledWith('/orders?view=past');
   });
 });

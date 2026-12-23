@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import type { ListOrdersRequest, Order } from '@voxire/voxie/pos/orders/v1/types';
 import { switchLanguage } from '../../test/i18n';
 
@@ -12,6 +12,7 @@ const voidOrderMock = vi.hoisted(() => vi.fn());
 const emailReceiptMock = vi.hoisted(() => vi.fn());
 const resolveViewedSessionIdMock = vi.hoisted(() => vi.fn());
 const flag = vi.hoisted(() => ({ on: false }));
+const caps = vi.hoisted(() => ({ canVoid: true, canRefund: false }));
 
 vi.mock('@voxire/config', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@voxire/config')>()),
@@ -51,7 +52,7 @@ vi.mock('../../layouts/ScreenLayout', () => ({
 }));
 
 vi.mock('../../shared/hooks/useCapabilities', () => ({
-  useCapabilities: () => ({ canVoid: true }),
+  useCapabilities: () => caps,
 }));
 
 import OrdersScreen from './index';
@@ -125,6 +126,7 @@ describe('POS OrdersScreen', () => {
   afterEach(() => {
     cleanup();
     flag.on = false;
+    caps.canRefund = false;
     vi.unstubAllGlobals();
   });
 
@@ -528,5 +530,86 @@ describe('POS OrdersScreen', () => {
     const pastTab = await screen.findByRole('tab', { name: /^Past/ });
     expect(pastTab.getAttribute('aria-selected')).toBe('true');
     expect(await screen.findByRole('button', { name: 'Reopen' })).toBeTruthy();
+  });
+
+  describe('refunding a paid order', () => {
+    const RefundTarget = () => <p>Refund screen for {useParams().orderId}</p>;
+    const PAID = [
+      order('7', 'paid', '2026-12-02T09:00:00Z', { paymentStatus: 'paid', paymentMethod: 'cash' }),
+      order('8', 'paid', '2026-12-02T08:50:00Z', { paymentStatus: 'paid', paymentMethod: 'on_account' }),
+      order('6', 'refunded', '2026-12-02T08:40:00Z', { paymentStatus: 'refunded', paymentMethod: 'cash' }),
+      order('5', 'served', '2026-12-02T08:30:00Z', { paymentStatus: 'unpaid' }),
+    ];
+
+    function renderPast() {
+      return render(
+        <MemoryRouter initialEntries={['/orders?view=past']}>
+          <Routes>
+            <Route path="/orders" element={<OrdersScreen />} />
+            <Route path="/refund/:orderId" element={<RefundTarget />} />
+          </Routes>
+        </MemoryRouter>
+      );
+    }
+
+    function cardOf(short: string): HTMLElement {
+      const card = within(screen.getByRole('tabpanel'))
+        .getAllByRole('listitem')
+        .find((li) => li.textContent?.startsWith(short));
+      if (!card) throw new Error(`no card ${short}`);
+      return card;
+    }
+
+    it('offers Refund only on paid orders the server can refund, and opens the refund screen', async () => {
+      caps.canRefund = true;
+      stubOrders(PAID);
+      renderPast();
+
+      const tab = await screen.findByRole('tab', { name: /^Past/ });
+      expect(tab.getAttribute('aria-selected')).toBe('true');
+      await screen.findAllByRole('listitem');
+      expect(within(cardOf('#8')).queryByRole('button', { name: 'Refund' })).toBeNull();
+      expect(within(cardOf('#6')).queryByRole('button', { name: 'Refund' })).toBeNull();
+      expect(within(cardOf('#5')).queryByRole('button', { name: 'Refund' })).toBeNull();
+      fireEvent.click(within(cardOf('#7')).getByRole('button', { name: 'Refund' }));
+      expect(await screen.findByText('Refund screen for 7')).toBeTruthy();
+    });
+
+    it('offers Refund in the receipt of a paid order', async () => {
+      caps.canRefund = true;
+      stubOrders(PAID);
+      renderPast();
+
+      await screen.findAllByRole('listitem');
+      fireEvent.click(within(cardOf('#7')).getByRole('button', { name: 'Receipt' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Receipt for order #7' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Refund' }));
+      expect(await screen.findByText('Refund screen for 7')).toBeTruthy();
+    });
+
+    it('shows no Refund to an operator without the refund capability', async () => {
+      stubOrders(PAID);
+      renderPast();
+
+      await screen.findAllByRole('listitem');
+      expect(screen.queryByRole('button', { name: 'Refund' })).toBeNull();
+      fireEvent.click(within(cardOf('#7')).getByRole('button', { name: 'Receipt' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Receipt for order #7' });
+      expect(within(dialog).queryByRole('button', { name: 'Refund' })).toBeNull();
+    });
+
+    it.each([
+      ['ar', 'استرداد'],
+      ['fr', 'Rembourser'],
+    ] as const)('names the Refund button in %s', async (lang, label) => {
+      await switchLanguage(lang);
+      caps.canRefund = true;
+      stubOrders(PAID);
+      renderPast();
+
+      await screen.findAllByRole('listitem');
+      expect(within(cardOf('#7')).getByRole('button', { name: label })).toBeTruthy();
+      await switchLanguage('en');
+    });
   });
 });
