@@ -12,10 +12,11 @@ pub async fn list(
     let size = parse_query_i64(q.as_deref(), "page_size")?;
     let page_size = if size < 1 { 50 } else { size.min(500) };
     let offset = (page - 1).saturating_mul(page_size).min(i32::MAX.into());
+    let supplier = Some(parse_query_i64(q.as_deref(), "supplier_id")?).filter(|v| *v > 0);
     let b = caller(&s, &u, VIEW).await?;
     let mut expenses = s
         .store
-        .list(b, page_size, offset)
+        .list(b, supplier, page_size, offset)
         .await
         .map_err(|_| failed("Failed to list expenses"))?;
     for e in &mut expenses {
@@ -62,6 +63,14 @@ async fn prepare(
             CategoryError::Missing => bad("Expense category not found"),
             _ => failed(msg),
         })?;
+    }
+    if let Some(id) = f.supplier_id.filter(|v| *v != 0) {
+        if !s.store.supplier(b, id).await.map_err(|_| failed(msg))? {
+            return Err(json_response(
+                StatusCode::BAD_REQUEST,
+                &serde_json::json!({"code":"expense_supplier_not_found","message":"Supplier not found"}),
+            ));
+        }
     }
     Ok(())
 }
@@ -123,6 +132,7 @@ pub async fn update(
             currency,
             description,
             vendor,
+            supplier_id,
             receipt_url,
             payment_method,
             is_tax_deductible,
@@ -136,6 +146,7 @@ pub async fn update(
             currency,
             description,
             vendor,
+            supplier_id,
             receipt_url,
             payment_method,
             is_tax_deductible,
