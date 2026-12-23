@@ -891,4 +891,6 @@ fn entries_by_timesheet(
 }
 
 #[cfg(test)]
+mod reminder_tests;
+#[cfg(test)]
 mod timesheet_entry_tests;

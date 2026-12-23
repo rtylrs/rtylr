@@ -7,6 +7,7 @@ pub const DEFAULT_RECEIPT_FOOTER: &str = "Thank you for your purchase!";
 pub enum SettingsError {
     NotFound,
     InvalidRegisterTypes,
+    InvalidTabTerms,
     Other(String),
 }
 

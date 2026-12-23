@@ -10,7 +10,7 @@ use onion_platform::http::{
     contract_body, first_query_value, json_response, onekit_error_response,
 };
 use onion_platform::posoperator::HEADER as TOKEN;
-use voxie_contracts::contracts::hub::business::v1::types::RegisterTypes;
+use voxie_contracts::contracts::hub::business::v1::types::{RegisterTypes, TabTerms};
 use voxie_contracts::contracts::pos::settings::v1::types::GetRegisterTypesRequest;
 
 use crate::application::PosSettingsService;
@@ -36,6 +36,10 @@ pub(super) fn router(access: Arc<dyn RegisterAccess>) -> Router<Arc<PosSettingsS
             get(till).layer(Extension(access)),
         )
         .route("/hub/business/v1/register-types", get(read).put(save))
+        .route(
+            "/hub/business/v1/tab-terms",
+            get(read_terms).put(save_terms),
+        )
 }
 
 fn denied() -> Response {
@@ -46,7 +50,10 @@ fn failure(error: SettingsError) -> Response {
     if error == SettingsError::InvalidRegisterTypes {
         return onekit_error_response(StatusCode::BAD_REQUEST, "Invalid Register type selection");
     }
-    eprintln!("Failed to read or save POS Register types: {error:?}");
+    if error == SettingsError::InvalidTabTerms {
+        return onekit_error_response(StatusCode::BAD_REQUEST, "Invalid tab terms");
+    }
+    eprintln!("Failed to read or save POS Register settings: {error:?}");
     onekit_error_response(
         StatusCode::INTERNAL_SERVER_ERROR,
         "Failed to access Register settings",
@@ -128,6 +135,46 @@ async fn save(
         .await
         .map_err(failure)?;
     Ok(selection(&enabled_types))
+}
+
+fn terms(days: u16) -> Response {
+    json_response(
+        StatusCode::OK,
+        &TabTerms {
+            term_days: Some(days.into()),
+        },
+    )
+}
+
+async fn read_terms(
+    State(service): State<Arc<PosSettingsService>>,
+    Extension(user): Extension<AuthUser>,
+    request: Request,
+) -> Result<Response, Response> {
+    let business = dash_business(&user, &request, false)?;
+    let days = service.tab_term_days(business).await.map_err(failure)?;
+    Ok(terms(days))
+}
+
+async fn save_terms(
+    State(service): State<Arc<PosSettingsService>>,
+    Extension(user): Extension<AuthUser>,
+    request: Request,
+) -> Result<Response, Response> {
+    let business = dash_business(&user, &request, true)?;
+    let invalid = || failure(SettingsError::InvalidTabTerms);
+    let body = contract_body::<serde_json::Value>(request).await?;
+    if !body.is_object() {
+        return Err(invalid());
+    }
+    let input: TabTerms = serde_json::from_value(body).map_err(|_| invalid())?;
+    input.validate().map_err(|_| invalid())?;
+    let days = u16::try_from(input.term_days.ok_or_else(invalid)?).map_err(|_| invalid())?;
+    service
+        .save_tab_term_days(business, days)
+        .await
+        .map_err(failure)?;
+    Ok(terms(days))
 }
 
 #[cfg(test)]

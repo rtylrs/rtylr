@@ -91,7 +91,25 @@ async fn charge(conn: &mut MySqlConnection, business: i64, id: i64) -> Result<()
     let location = row
         .try_get::<Option<i64>, _>("location_id")?
         .unwrap_or_default();
-    let mut payload = json!({"customer_id":customer,"location_id":location,"lines":lines});
+    // Read the latest committed terms even if an earlier sale query opened a snapshot.
+    let term_days = sqlx::query_scalar::<_, Option<u16>>(
+        "SELECT tab_term_days FROM pos_business_settings WHERE business_id=? LIMIT 1 FOR SHARE",
+    )
+    .bind(business)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(|error| {
+        eprintln!("Failed to read tab terms for business {business}, order {id}: {error}");
+        Failure::Internal
+    })?
+    .flatten()
+    .unwrap_or(30);
+    if term_days > 365 {
+        eprintln!("Invalid tab terms for business {business}, order {id}");
+        return Err(Failure::Internal);
+    }
+    let mut payload =
+        json!({"customer_id":customer,"location_id":location,"lines":lines,"term_days":term_days});
     for key in [
         "order_number",
         "currency",
@@ -495,3 +513,6 @@ async fn register_quotes_are_scoped_to_active_business_currencies() -> sqlx::Res
     assert!(!other.accepted.contains_key("KWD"));
     tx.rollback().await
 }
+
+#[cfg(test)]
+mod tab_terms;

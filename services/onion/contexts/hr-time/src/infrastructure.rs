@@ -937,7 +937,7 @@ impl TimeRepository for SqlxTimeRepository {
         let end = parse_date_strict(period_end)
             .ok_or_else(|| TimeError::Other("invalid period_end".to_string()))?;
         let rows = sqlx::query(
-            "SELECT DISTINCT CAST(e.employee_id AS SIGNED) \
+            "SELECT DISTINCT e.employee_id \
              FROM hr_time_entries e \
              LEFT JOIN hr_timesheets t ON t.business_id = e.business_id \
                AND t.employee_id = e.employee_id \

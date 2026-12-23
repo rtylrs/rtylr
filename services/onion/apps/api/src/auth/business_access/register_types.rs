@@ -7,6 +7,7 @@ use onion_pos_settings::{application::PosSettingsService, infrastructure::SqlxSe
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const DASH: &str = "/hub/business/v1/register-types";
+const TERMS: &str = "/hub/business/v1/tab-terms";
 const TILL: &str = "/pos/settings/v1/register-types?location_id=3";
 
 async fn request(
@@ -17,10 +18,30 @@ async fn request(
     write: bool,
     expected: u16,
 ) {
+    check(
+        address,
+        session,
+        path,
+        operator,
+        write,
+        expected,
+        r#"{"enabled_types":["drop"]}"#,
+    )
+    .await;
+}
+
+async fn check(
+    address: SocketAddr,
+    session: &str,
+    path: &str,
+    operator: Option<&str>,
+    write: bool,
+    expected: u16,
+    selection: &str,
+) {
     let header = operator
         .map(|token| format!("{}: {token}\r\n", posoperator::HEADER))
         .unwrap_or_default();
-    let selection = r#"{"enabled_types":["drop"]}"#;
     let (method, body) = if write {
         ("PUT", selection)
     } else {
@@ -44,7 +65,7 @@ async fn request(
         let body = response.split_once("\r\n\r\n").unwrap().1;
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(body).unwrap(),
-            serde_json::json!({"enabled_types":["drop"]})
+            serde_json::from_str::<serde_json::Value>(selection).unwrap()
         );
     }
 }
@@ -55,10 +76,11 @@ async fn dash_roles_and_signed_tills_pass_through_auth() {
     let (pool, identity) = business_fixture(MySqlPoolOptions::new()).await;
     sqlx::raw_sql(
         "UPDATE users SET business_id=1 WHERE id=9;
+         UPDATE businesses SET owner_id=23 WHERE id=2;
          INSERT INTO users (id,email,password_hash,business_id) VALUES
-           (21,'viewer@example.invalid','',1),(22,'manager@example.invalid','',1);
+           (21,'viewer@example.invalid','',1),(22,'manager@example.invalid','',1),(23,'second@example.invalid','',2);
          INSERT INTO user_provisioning_states (user_id,business_id,mode,state,email_verified)
-           SELECT id,1,'direct_credentials','active',TRUE FROM users WHERE id IN (21,22);
+           SELECT id,business_id,'direct_credentials','active',TRUE FROM users WHERE id IN (21,22,23);
          INSERT INTO authorization_business_members (business_id,user_id,member_type)
            VALUES (1,21,'member'),(1,22,'member');
          INSERT INTO authorization_roles (id,business_id,app_id,role_key,display_name)
@@ -73,6 +95,9 @@ async fn dash_roles_and_signed_tills_pass_through_auth() {
            VALUES (5,7,1,10,3,'Operator');"
     ).execute(&pool).await.unwrap();
     let identity = Arc::new(identity);
+    let owner = identity.generate_token(7).await.unwrap();
+    let admin = identity.generate_token(8).await.unwrap();
+    let other = identity.generate_token(23).await.unwrap();
     let viewer = identity.generate_token(21).await.unwrap();
     let manager = identity.generate_token(22).await.unwrap();
     let device = identity.generate_token(9).await.unwrap();
@@ -97,6 +122,32 @@ async fn dash_roles_and_signed_tills_pass_through_auth() {
     let address = listener.local_addr().unwrap();
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
 
+    let today = r#"{"term_days":0}"#;
+    let year = r#"{"term_days":365}"#;
+    check(address, &owner, TERMS, None, true, 200, year).await;
+    check(address, &admin, TERMS, None, false, 200, year).await;
+    check(address, &admin, TERMS, None, true, 200, today).await;
+    check(
+        address,
+        &other,
+        TERMS,
+        None,
+        false,
+        200,
+        r#"{"term_days":30}"#,
+    )
+    .await;
+    check(address, &other, TERMS, None, true, 200, year).await;
+    check(address, &manager, TERMS, None, false, 200, today).await;
+    check(address, &manager, TERMS, None, true, 200, today).await;
+    check(address, &viewer, TERMS, None, false, 200, today).await;
+    check(address, &viewer, TERMS, None, true, 403, year).await;
+    for write in [false, true] {
+        check(address, &device, TERMS, None, write, 403, year).await;
+        check(address, &owner, TERMS, Some(&operator), write, 403, year).await;
+    }
+    check(address, &owner, TERMS, None, false, 200, today).await;
+    check(address, &other, TERMS, None, false, 200, year).await;
     request(address, &manager, DASH, None, true, 200).await;
     request(address, &manager, DASH, None, false, 200).await;
     request(address, &viewer, DASH, None, false, 200).await;
