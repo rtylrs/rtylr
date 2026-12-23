@@ -278,7 +278,7 @@ async fn reverse(
         )
         .await?;
     // A retried refund must not pay out twice, so the till names each one.
-    if matches!(action, Refund) && key.is_none() {
+    if matches!(action, Refund | ApproveRefund | OverrideRefund) && key.is_none() {
         return Err(ApiError::new(
             StatusCode::PRECONDITION_REQUIRED,
             "Idempotency-Key required",
