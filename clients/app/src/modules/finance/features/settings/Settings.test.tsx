@@ -83,8 +83,13 @@ describe('Finance settings', () => {
     const user = userEvent.setup();
 
     const prefix = await screen.findByLabelText('Invoice prefix');
+    const year = new Date().getFullYear();
+    expect(prefix).toHaveAccessibleDescription(
+      `New invoices are numbered INV-${year}-0001, including those from quotes and the POS. A new prefix starts its own count.`
+    );
     await user.clear(prefix);
     await user.type(prefix, 'TS');
+    expect(prefix).toHaveAccessibleDescription(expect.stringContaining(`TS-${year}-0001`));
     await user.type(screen.getByLabelText('Billing email'), 'billing@example.com');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
