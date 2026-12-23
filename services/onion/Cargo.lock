@@ -2786,6 +2786,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "onion-finance-settings"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "onion-platform",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
 name = "onion-flow-insights"
 version = "0.1.0"
 dependencies = [
