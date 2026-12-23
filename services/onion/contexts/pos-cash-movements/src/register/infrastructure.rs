@@ -14,7 +14,9 @@ fn timestamp(at: NaiveDateTime) -> String {
     at.and_utc().to_rfc3339_opts(SecondsFormat::Secs, true)
 }
 const SELECT:&str="SELECT m.*,CAST(amount AS CHAR) amt,CAST(exchange_rate AS CHAR) rate,CAST(server_exchange_rate AS CHAR) server_rate,CAST(base_amount AS CHAR) base_amt,
-    CAST(occurred_at AS DATETIME) occurrence_time,CAST(created_at AS DATETIME) creation_time FROM pos_cash_movements m WHERE business_id=?";
+    CAST(occurred_at AS DATETIME) occurrence_time,CAST(created_at AS DATETIME) creation_time,
+    (SELECT s.name FROM erp_suppliers s WHERE s.business_id=m.business_id AND s.id=m.supplier_id) supplier_name
+    FROM pos_cash_movements m WHERE business_id=?";
 pub(super) async fn list(
     pool: &MySqlPool,
     b: i64,
@@ -210,6 +212,8 @@ fn movement_at(r: sqlx::mysql::MySqlRow, branch_id: i64) -> sqlx::Result<CashMov
         base_currency: base,
         payment_method: r.try_get("payment_method")?,
         category_id: r.try_get("category_id")?,
+        supplier_id: r.try_get("supplier_id")?,
+        supplier_name: r.try_get("supplier_name")?,
         from_place: r
             .try_get::<Option<String>, _>("from_place")?
             .filter(|v| !v.is_empty()),
