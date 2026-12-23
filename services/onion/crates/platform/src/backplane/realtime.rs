@@ -172,4 +172,16 @@ mod tests {
             .expires_at_unix_nano = now();
         assert_eq!(bus.consume(&raw).await, None);
     }
+    #[tokio::test]
+    async fn tickets_still_work_when_redis_is_unreachable() {
+        let unreachable = redis::Client::open("redis://127.0.0.1:1/").unwrap();
+        let bus = Backplane::new(vec![unreachable]);
+        let user = AuthUser {
+            user_id: 7,
+            ..Default::default()
+        };
+        let raw = bus.issue(&user).await.expect("a ticket is issued");
+        assert_eq!(bus.consume(&raw).await, Some(7));
+        assert_eq!(bus.consume(&raw).await, None);
+    }
 }
