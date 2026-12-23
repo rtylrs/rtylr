@@ -24,6 +24,8 @@ const CAKE: i64 = 97343;
 const CASHIER: i64 = 97351;
 const LEFT: i64 = 97352;
 const NO_GRANT: i64 = 97354;
+/// Active at the till, but the identity service cannot load them.
+const UNLOADED: i64 = 97355;
 const DEVICE: i64 = 97390;
 const SECRET: &str = "waste-test-secret";
 /// The tests share one database and reset the same two businesses.
@@ -169,7 +171,8 @@ async fn fixtures() -> sqlx::Result<sqlx::MySqlPool> {
          INSERT INTO erp_recipe_lines(business_id,recipe_id,ingredient_product_id,quantity,position) VALUES ({A},97361,{FLOUR},0.5,0);
          INSERT INTO pos_users(id,owner_id,business_id,user_id,location_id,name,is_active) VALUES
             (97371,{A},{A},{CASHIER},{TILL},'Cashier',1),(97372,{A},{A},{LEFT},{TILL},'Left',0),
-            (97374,{A},{A},{NO_GRANT},{TILL},'No grant',1);"
+            (97374,{A},{A},{NO_GRANT},{TILL},'No grant',1),
+            (97375,{A},{A},{UNLOADED},{TILL},'Unloaded',1);"
     ))
     .execute(&pool)
     .await?;
@@ -439,5 +442,69 @@ async fn waste_needs_the_register_at_this_location() -> sqlx::Result<()> {
     .fetch_all(&pool)
     .await?;
     assert_eq!(recorded, vec![DEVICE; 4]);
+    Ok(())
+}
+
+/// A PIN token signed with `SECRET` that expired an hour ago.
+fn expired(user: i64, roster: i64) -> String {
+    use hmac::Mac;
+    let now = chrono::Utc::now().timestamp();
+    let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(SECRET.as_bytes()).unwrap();
+    mac.update(b"rtylr/pos-operator/v1");
+    jsonwebtoken::encode(
+        &jsonwebtoken::Header::default(),
+        &json!({
+            "iss": "rtylr-pos-operator", "aud": ["pos-operator"], "bid": A, "lid": TILL,
+            "uid": user, "puid": roster, "did": DEVICE, "iat": now - 46_800, "exp": now - 3_600
+        }),
+        &jsonwebtoken::EncodingKey::from_secret(&mac.finalize().into_bytes()),
+    )
+    .unwrap()
+}
+
+/// Only staff who left the till are kept and flagged; every other refusal of the token stands.
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn waste_refuses_tokens_the_gate_would_refuse() -> sqlx::Result<()> {
+    let _serial = SERIAL.lock().await;
+    let pool = fixtures().await?;
+    let s = service(&pool, SECRET);
+    let send = |token: String, key: &'static str| {
+        let s = s.clone();
+        async move {
+            waste(
+                &s,
+                owner(A, false),
+                Some(&token),
+                entry(TILL, FLOUR, 1.0, key),
+            )
+            .await
+            .0
+        }
+    };
+    assert_eq!(
+        send(expired(LEFT, 97372), "gate-key-0001").await,
+        StatusCode::UNAUTHORIZED
+    );
+    let elsewhere = s.gate.issue(A, OTHER_TILL, LEFT, 97372, DEVICE).unwrap().0;
+    assert_eq!(
+        send(elsewhere, "gate-key-0002").await,
+        StatusCode::FORBIDDEN
+    );
+    // Active staff whose identity cannot be loaded are refused, as for orders.
+    let unloaded = s.gate.issue(A, TILL, UNLOADED, 97375, DEVICE).unwrap().0;
+    assert_eq!(send(unloaded, "gate-key-0003").await, StatusCode::FORBIDDEN);
+    let left = s.gate.issue(A, TILL, LEFT, 97372, DEVICE).unwrap().0;
+    sqlx::query("DELETE FROM pos_users WHERE business_id=? AND id=97372")
+        .bind(A)
+        .execute(&pool)
+        .await?;
+    assert_eq!(send(left, "gate-key-0004").await, StatusCode::FORBIDDEN);
+    assert_eq!(on_hand(&pool, A, FLOUR).await?, 100.0);
+    let kept: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pos_stock_uses WHERE business_id=?")
+        .bind(A)
+        .fetch_one(&pool)
+        .await?;
+    assert_eq!(kept, 0);
     Ok(())
 }
