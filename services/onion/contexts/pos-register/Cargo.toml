@@ -15,12 +15,11 @@ onion-pos-orders = { path = "../pos-orders" }
 sqlx.workspace = true
 tokio.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }
-jsonwebtoken.workspace = true
-serde_json.workspace = true
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
 async-trait.workspace = true
 hmac = "0.12"
 jsonwebtoken.workspace = true
+serde_json.workspace = true
 sha2.workspace = true

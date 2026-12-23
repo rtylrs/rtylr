@@ -122,20 +122,6 @@ fn refused(reason: Refusal) -> Response {
     }
     .into_response()
 }
-/// The user and roster entry a PIN token names. It does not check the signature: call it only
-/// for a token the gate has already accepted.
-fn signed_staff(token: &str) -> Option<(i64, i64)> {
-    use jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
-    let mut validation = Validation::new(Algorithm::HS256);
-    validation.insecure_disable_signature_validation();
-    validation.validate_exp = false;
-    validation.validate_aud = false;
-    validation.required_spec_claims.clear();
-    let claims = decode::<serde_json::Value>(token, &DecodingKey::from_secret(&[]), &validation)
-        .ok()?
-        .claims;
-    Some((claims["uid"].as_i64()?, claims["puid"].as_i64()?))
-}
 /// Who wasted the stock: the PIN employee of the token, or the signed-in account without one.
 /// The flag is false for staff who are no longer active at the location.
 async fn waste_actor(
@@ -159,11 +145,13 @@ async fn waste_actor(
     {
         Ok((actor, user)) if may_waste(&user, location) => Ok((actor.employee, true)),
         Ok(_) => Err(ApiError::permission_denied().into_response()),
-        // The gate answers Denied only after it accepted the token for this business, device and
-        // location, when the employee has left the roster since. An entry is never lost for that
-        // (decision 22): it is kept under them, flagged, if the device may record waste here.
+        // Staff who left the till since the PIN sign-in: an entry is never lost for that
+        // (decision 22). It is kept under them, flagged, if the device may record waste here.
         Err(Refusal::Denied) if !token.is_empty() => {
-            let (user, roster) = signed_staff(token).ok_or_else(|| refused(Refusal::Invalid))?;
+            let (user, roster) = s
+                .gate
+                .verified_staff(token, b, u.user_id, location)
+                .map_err(refused)?;
             let staff = s
                 .catalog
                 .left_roster(b, location, user, roster)
