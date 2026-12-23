@@ -18,6 +18,7 @@
   "invoicing": {
     "heading": "Facturation",
     "prefix": "Préfixe des factures",
+    "prefixHint": "Les nouvelles factures sont numérotées {{example}}, y compris celles issues des devis et du point de vente. Un nouveau préfixe démarre sa propre numérotation.",
     "defaultNotes": "Notes par défaut",
     "defaultTaxRate": "Taux de taxe par défaut",
     "taxHint": "Les lignes des nouvelles factures commencent avec ce taux. Il se règle sur la page Taxes.",
