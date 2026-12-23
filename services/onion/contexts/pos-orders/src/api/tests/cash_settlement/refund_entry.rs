@@ -10,8 +10,9 @@ impl OrderObserver for Quiet {
     }
 }
 
-// No idempotency middleware: the stored refund key alone must stop a second payout.
+// Behind the real idempotency middleware, which must leave refunds to the stored key.
 fn refund_app(pool: &MySqlPool) -> Router {
+    use onion_platform::idempotency::{idempotency_middleware, IdempotencyState};
     router(
         Orders {
             repository: Arc::new(SqlOrders(pool.clone())),
@@ -21,6 +22,10 @@ fn refund_app(pool: &MySqlPool) -> Router {
         Arc::new(Quiet),
         Arc::new(Gate::new("test", Arc::new(NoAccess))),
     )
+    .layer(axum::middleware::from_fn_with_state(
+        Arc::new(IdempotencyState::new(None)),
+        idempotency_middleware,
+    ))
 }
 
 fn member(business: i64, role: &str) -> AuthUser {
@@ -42,7 +47,18 @@ async fn refund(
     key: Option<&str>,
     amount: f64,
 ) -> (StatusCode, Value) {
-    let mut request = Request::post(format!("/pos/orders/refunds/v1/orders/{order}/refund"));
+    let path = format!("/pos/orders/refunds/v1/orders/{order}/refund");
+    refund_at(app, user, path, key, amount).await
+}
+
+async fn refund_at(
+    app: &Router,
+    user: AuthUser,
+    path: String,
+    key: Option<&str>,
+    amount: f64,
+) -> (StatusCode, Value) {
+    let mut request = Request::post(path);
     if let Some(key) = key {
         request = request.header("Idempotency-Key", key);
     }
@@ -149,8 +165,14 @@ async fn refund_entry_pays_cash_once_from_an_open_drawer_at_the_order_location()
         (status, body["refund_id"].clone()),
         (StatusCode::OK, first.clone())
     );
-    let (status, _) = refund(&app, member(business, "manager"), sale, Some("owner"), 3.).await;
-    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, body) = refund(&app, member(business, "manager"), sale, Some("owner"), 3.).await;
+    assert_eq!(
+        (status, body["message"].as_str()),
+        (
+            StatusCode::CONFLICT,
+            Some("This refund key was already used for a different refund")
+        )
+    );
     let (a, b) = tokio::join!(
         refund(&app, member(business, "manager"), sale, Some("twice"), 1.),
         refund(&app, member(business, "manager"), sale, Some("twice"), 1.),
@@ -178,6 +200,26 @@ async fn refund_entry_pays_cash_once_from_an_open_drawer_at_the_order_location()
         (state.as_str(), counted.as_str(), restocks),
         ("refunded", "20.00", 1)
     );
+
+    // Approving or overriding a refund runs the same payout, so it needs a key too.
+    for action in ["approve", "override"] {
+        let second = place(&pool, business, Some(till), 1).await?;
+        let path = format!("/pos/orders/{second}/refund/{action}");
+        let owner = || member(business, "owner");
+        let (status, _) = refund_at(&app, owner(), path.clone(), None, 5.).await;
+        assert_eq!(status, StatusCode::PRECONDITION_REQUIRED, "{action}");
+        let (a, b) = tokio::join!(
+            refund_at(&app, owner(), path.clone(), Some(action), 5.),
+            refund_at(&app, owner(), path.clone(), Some(action), 5.),
+        );
+        let (c, _) = refund_at(&app, owner(), path.clone(), Some(action), 5.).await;
+        assert_eq!(
+            (a.0, b.0, c),
+            (StatusCode::OK, StatusCode::OK, StatusCode::OK)
+        );
+        assert_eq!(a.1["refund_id"], b.1["refund_id"]);
+        assert_eq!(refunds(&pool, business, second).await?, (1, "5.00".into()));
+    }
 
     // Cash never leaves a drawer at another location.
     let away = place(
