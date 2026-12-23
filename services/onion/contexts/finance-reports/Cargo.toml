@@ -11,6 +11,7 @@ chrono.workspace = true
 onion-platform = { path = "../../crates/platform" }
 onion-finance-expenses = { path = "../finance-expenses" }
 onion-finance-accounts = { path = "../finance-accounts" }
+onion-erp-inventory = { path = "../erp-inventory" }
 sqlx.workspace = true
 tokio.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }

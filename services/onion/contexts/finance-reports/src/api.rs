@@ -85,9 +85,7 @@ async fn sheet(
                 )
             })?
     };
-    s.ledger.sync(b).await;
     let sheet = s
-        .store
         .sheet(b, date)
         .await
         .map_err(|_| failed("Failed to generate balance sheet"))?;
