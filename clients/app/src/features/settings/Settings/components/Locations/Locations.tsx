@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { HelmetContainer } from '@voxire/components';
 import { Loader2, MapPin, Pencil, Power, RotateCcw } from 'lucide-react';
 import type { Location } from '@voxire/voxie/pos/location/v1/types';
+import { ConfirmDialog } from '../../../../../shared/components/dash/ConfirmDialog';
 import { PageHeader } from '../../../../../shared/components/dash/PageHeader';
 import {
   Badge,
@@ -234,6 +235,7 @@ const LocationRow: React.FC<LocationRowProps> = ({ location, canManage }) => {
   const { t } = useTranslation();
   const update = useUpdateLocation();
   const [editing, setEditing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const id = location.id ?? '';
   const name = location.name ?? '';
@@ -335,7 +337,7 @@ const LocationRow: React.FC<LocationRowProps> = ({ location, canManage }) => {
               { name }
             )}
             disabled={update.isPending}
-            onClick={toggle}
+            onClick={() => (active ? setConfirming(true) : toggle())}
           >
             {update.isPending ? (
               <Loader2 className="animate-spin" aria-hidden />
@@ -348,6 +350,16 @@ const LocationRow: React.FC<LocationRowProps> = ({ location, canManage }) => {
           </Button>
         </div>
       ) : null}
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={t('settings.locations.deactivateTitle', { name })}
+        description={t('settings.locations.deactivateDescription')}
+        confirmLabel={t('settings.locations.deactivate')}
+        cancelLabel={t('settings.locations.cancel')}
+        destructive
+        onConfirm={toggle}
+      />
     </li>
   );
 };
