@@ -35,6 +35,7 @@ shared/zz_authorization_pos_history.sql	internal/modules/organization/sql/schema
 shared/zz_authorization_recruit_jobs.sql	internal/modules/organization/sql/schema/shared/zz_authorization_recruit_jobs.sql
 shared/zz_authorization_provisioning.sql	internal/modules/organization/sql/schema/shared/zz_authorization_provisioning.sql
 shared/zz_authorization_unique_assignments.sql	internal/modules/organization/sql/schema/shared/zz_authorization_unique_assignments.sql
+shared/zz_authorization_hr_employee_access.sql	internal/modules/organization/sql/schema/shared/zz_authorization_hr_employee_access.sql
 shared/zz_business_currencies.sql	internal/modules/organization/sql/schema/shared/zz_business_currencies.sql
 shared/zz_business_currency_settings.sql	internal/modules/organization/sql/schema/shared/zz_business_currency_settings.sql
 shared/zz_business_exchange_rates.sql	internal/modules/organization/sql/schema/shared/zz_business_exchange_rates.sql
