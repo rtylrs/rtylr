@@ -135,6 +135,7 @@ impl Ledger {
             .bind(input.register_entry).bind(input.location).bind(input.recorded_by).bind(input.note.trim()).execute(&mut *tx).await?;
         let transaction_id =
             i64::try_from(inserted.last_insert_id()).map_err(|_| DepositError::Storage)?;
+        super::facts::record_fact(&mut tx, b, transaction_id).await?;
         sqlx::query("UPDATE pos_store_credit SET balance=? WHERE business_id=? AND customer_id=? AND currency=?")
             .bind(after.string()).bind(b).bind(c).bind(&code).execute(&mut *tx).await?;
         tx.commit().await?;
