@@ -12,10 +12,6 @@ vi.mock('./useBalanceSheet', () => ({
   useBalanceSheet: (asOf: string) => balanceSheetMock(asOf),
 }));
 
-vi.mock('../../shared/hooks/queries/useErpInventoryValuation', () => ({
-  useErpInventoryValuation: () => ({ data: null }),
-}));
-
 vi.mock('../../shared/lib/settings', () => ({
   useSettings: (select: (s: { currency: string }) => unknown) => select({ currency: 'USD' }),
 }));
