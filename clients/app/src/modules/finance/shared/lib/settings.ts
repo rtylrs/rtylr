@@ -1,77 +1,46 @@
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
-import { createTenantStateStorage } from '@voxire/api';
 import { useUserStore } from '../../../../shared/stores/userStore';
 import type { Currency } from './money';
 
 export const DEFAULT_CATEGORY_COLOR = '#14b8a6';
 
-export interface FinanceSettings {
+/** The Finance settings every page reads. The server keeps them per business. */
+export interface FinanceSettingsValues {
+  /** The business base currency. */
   currency: Currency;
+  /** The default tax from the Tax page, 0 when there is none. */
   defaultTaxRate: number;
   invoicePrefix: string;
-  fiscalYearStartMonth: number; // 1 - 12
-  lateFeePercent: number;
-  lateFeeGraceDays: number;
   companyName: string;
   companyEmail: string;
   brandColor: string;
-  logoUrl: string;
   invoiceNotes: string;
-  setSetting: <K extends keyof FinanceSettings>(key: K, value: FinanceSettings[K]) => void;
-  reset: () => void;
 }
 
-const DEFAULTS = {
-  currency: 'USD' as Currency,
-  defaultTaxRate: 8.5,
+export interface FinanceSettings extends FinanceSettingsValues {
+  /** The business whose server settings are applied, or null before they load. */
+  loadedFor: string | null;
+  apply: (businessId: string, values: FinanceSettingsValues) => void;
+}
+
+export const FINANCE_SETTINGS_DEFAULTS: FinanceSettingsValues = {
+  currency: 'USD',
+  defaultTaxRate: 0,
   invoicePrefix: 'INV',
-  fiscalYearStartMonth: 1,
-  lateFeePercent: 1.5,
-  lateFeeGraceDays: 7,
   companyName: '',
   companyEmail: '',
   brandColor: '#10b981',
-  logoUrl: '',
-  invoiceNotes: 'Thank you for your business!',
+  invoiceNotes: '',
 };
 
-let suspendingPersist = false;
+export const useSettings = create<FinanceSettings>()((set) => ({
+  ...FINANCE_SETTINGS_DEFAULTS,
+  loadedFor: null,
+  apply: (businessId, values) => set({ ...values, loadedFor: businessId }),
+}));
 
-export const useSettings = create<FinanceSettings>()(
-  persist(
-    (set) => ({
-      ...DEFAULTS,
-      setSetting: (key, value) => set({ [key]: value } as Partial<FinanceSettings>),
-      reset: () => set({ ...DEFAULTS }),
-    }),
-    {
-      name: 'rtylr-finance-settings',
-      storage: createJSONStorage(() => {
-        const tenantStorage = createTenantStateStorage();
-        return {
-          getItem: (name: string) => tenantStorage.getItem(name),
-          setItem: (name: string, value: string) => {
-            if (suspendingPersist) return;
-            tenantStorage.setItem(name, value);
-          },
-          removeItem: (name: string) => {
-            if (suspendingPersist) return;
-            tenantStorage.removeItem(name);
-          },
-        };
-      }),
-    }
-  )
-);
-
+// Another business's settings must never show, even for a moment.
 useUserStore.subscribe((state, previous) => {
   if (state.user?.businessId === previous.user?.businessId) return;
-  suspendingPersist = true;
-  try {
-    useSettings.setState({ ...DEFAULTS });
-  } finally {
-    suspendingPersist = false;
-  }
-  void useSettings.persist.rehydrate();
+  useSettings.setState({ ...FINANCE_SETTINGS_DEFAULTS, loadedFor: null });
 });
