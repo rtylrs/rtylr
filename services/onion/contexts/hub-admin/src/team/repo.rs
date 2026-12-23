@@ -2,7 +2,9 @@ use onion_platform::database::begin_read_committed;
 use std::collections::{HashMap, HashSet};
 
 use chrono::{Datelike, NaiveDateTime};
-use onion_platform::authorization::{resolve, AssignmentSource, RoleAssignment, Scope, Snapshot};
+use onion_platform::authorization::{
+    resolve, AssignmentSource, RoleAssignment, Scope, Snapshot, APP_HR,
+};
 use sqlx::mysql::MySqlPool;
 use sqlx::{QueryBuilder, Row};
 
@@ -52,6 +54,42 @@ fn unique_apps(values: &[String]) -> Vec<String> {
         }
     }
     result
+}
+
+/// HR is self-service: someone handed the HR app with no HR profile gets the
+/// built-in Employee profile. Without one the app counts as licensed but grants
+/// nothing, so every HR screen, clock-in included, was refused.
+async fn with_hr_self_service(
+    tx: &mut sqlx::Transaction<'_, sqlx::MySql>,
+    apps: &[String],
+    assignments: &[AppRoleAssignmentInput],
+) -> Result<Vec<AppRoleAssignmentInput>, String> {
+    let mut assignments = assignments.to_vec();
+    if !apps.iter().any(|app| app == APP_HR)
+        || assignments
+            .iter()
+            .any(|assignment| assignment.app_id == APP_HR)
+    {
+        return Ok(assignments);
+    }
+    let employee: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM authorization_roles \
+         WHERE business_id = 0 AND app_id = 'hr' AND role_key = 'hr.employee' \
+           AND is_system = TRUE AND lifecycle = 'active' AND is_archived = FALSE",
+    )
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(|error| error.to_string())?;
+    if let Some(role_id) = employee {
+        assignments.push(AppRoleAssignmentInput {
+            app_id: APP_HR.to_string(),
+            role_ids: vec![role_id],
+            source: "explicit".to_string(),
+            status: "active".to_string(),
+            ..Default::default()
+        });
+    }
+    Ok(assignments)
 }
 
 fn apply_staff_authorization(member: &mut StaffUser, snapshot: Snapshot) {
@@ -303,6 +341,7 @@ async fn write_member_access(
             .await
             .map_err(|error| error.to_string())?;
     }
+    let assignments = with_hr_self_service(tx, apps, assignments).await?;
     insert_role_assignments(
         tx,
         business_id,
@@ -311,7 +350,7 @@ async fn write_member_access(
             user_ids,
             status: member_status,
         },
-        assignments,
+        &assignments,
     )
     .await?;
     #[derive(serde::Serialize)]
@@ -1263,12 +1302,13 @@ impl TeamRepository {
                 .await
                 .map_err(|e| e.to_string())?;
         }
+        let assignments = with_hr_self_service(tx, &apps, assignments).await?;
         insert_role_assignments(
             tx,
             business_id,
             actor_id,
             AssignmentTarget::Group(group_id),
-            assignments,
+            &assignments,
         )
         .await?;
         sqlx::query(
