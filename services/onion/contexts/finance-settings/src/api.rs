@@ -120,3 +120,6 @@ async fn update_settings(
         "Failed to save Finance settings",
     )
 }
+
+#[cfg(test)]
+mod tests;
