@@ -104,8 +104,15 @@ pub(super) async fn record(
         FROM businesses b LEFT JOIN pos_locations l ON l.business_id=b.id AND l.id=? WHERE b.id=?")
         .bind(before.location_id).bind(business).fetch_one(pool);
     let (after, currency) = tokio::join!(super::reads::detail(pool, business, before.id), currency);
-    let after = after.map_err(|_| ())?;
+    let after = after.ok();
     let currency = currency.unwrap_or_default();
+    // The action has already committed, so a failed re-read must not drop its
+    // line: keep what the action itself says and leave out the order's new state.
+    let reread = || match &after {
+        Some(after) => state(after, &Counts::default(), &currency),
+        None if currency.is_empty() => json!({}),
+        None => json!({ "currency": currency }),
+    };
     let mut reason = "";
     let mut note = "";
     let (action, detail, old, new) = match event {
@@ -113,7 +120,7 @@ pub(super) async fn record(
             reason = &input.reason;
             note = &input.note;
             let old = state(before, &Counts::default(), &currency);
-            let mut new = state(&after, &Counts::default(), &currency);
+            let mut new = reread();
             if let (Some(refund), Some(id)) = (&input.refund, id) {
                 new["refund_id"] = json!(id);
                 new["amount"] = json!(refund.amount);
@@ -126,7 +133,14 @@ pub(super) async fn record(
             }
         }
         Event::Changed => {
-            let Some((old, new)) = changes(before, &after, &currency) else {
+            let Some(after) = &after else {
+                eprintln!(
+                    "POS History order.changed for order {} of business {business} not recorded: order re-read failed",
+                    before.id
+                );
+                return Err(());
+            };
+            let Some((old, new)) = changes(before, after, &currency) else {
                 return Ok(());
             };
             ("order.changed", uuid::Uuid::new_v4().to_string(), old, new)
@@ -134,7 +148,7 @@ pub(super) async fn record(
         Event::Discount(d) => {
             reason = &d.reason;
             note = &d.note;
-            let mut new = state(&after, &Counts::default(), &currency);
+            let mut new = reread();
             new["discount_type"] = json!(d.kind);
             new["discount_value"] = json!(d.value);
             (
@@ -145,7 +159,7 @@ pub(super) async fn record(
             )
         }
         Event::Split(ids) => {
-            let mut new = state(&after, &Counts::default(), &currency);
+            let mut new = reread();
             new["into_order_ids"] = json!(ids);
             let detail = format!(
                 "[{}]",
@@ -159,6 +173,12 @@ pub(super) async fn record(
             )
         }
     };
+    if after.is_none() {
+        eprintln!(
+            "POS History {action} for order {} of business {business} recorded without the order's new state: order re-read failed",
+            before.id
+        );
+    }
     let key = format!("{action}:{}:{detail}", before.id);
     sqlx::query("INSERT INTO pos_audit_log
         (business_id,branch_id,terminal_id,session_id,employee_id,pos_user_id,recorded_by_user_id,action,entity_type,entity_id,
@@ -166,7 +186,7 @@ pub(super) async fn record(
         VALUES (?,?,?,?,?,?,?,?,'order',?,'{}',?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id")
         .bind(business).bind(branch).bind(terminal).bind((before.session_id>0).then_some(before.session_id))
         .bind(actor.employee).bind(actor.roster).bind(recorder).bind(action).bind(before.id).bind(reason).bind(note).bind(old.to_string()).bind(new.to_string()).bind(key)
-        .execute(pool).await.map_err(|_|())?;
+        .execute(pool).await.map_err(|error| eprintln!("POS History {action} for order {} of business {business} not recorded: {error}", before.id))?;
     Ok(())
 }
 
