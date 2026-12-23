@@ -435,4 +435,71 @@ mod db_tests {
         cleanup(&pool, business, entry_id).await;
         Ok(())
     }
+
+    #[tokio::test]
+    #[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+    async fn register_fact_names_only_the_business_own_supplier() -> sqlx::Result<()> {
+        const NORTH: i64 = 99_341_101;
+        const SOUTH: i64 = 99_341_102;
+        let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+        let clear = || {
+            sqlx::raw_sql(
+                "DELETE FROM finance_expenses WHERE business_id IN (99341101, 99341102);
+                 DELETE FROM erp_suppliers WHERE business_id IN (99341101, 99341102);",
+            )
+            .execute(&pool)
+        };
+        clear().await?;
+        let supplier = |business: i64, name: &'static str| {
+            sqlx::query("INSERT INTO erp_suppliers (owner_id, business_id, name) VALUES (?, ?, ?)")
+                .bind(business)
+                .bind(business)
+                .bind(name)
+                .execute(&pool)
+        };
+        let grain = supplier(NORTH, "Grain Mill").await?.last_insert_id() as i64;
+        let beans = supplier(SOUTH, "Beans Co").await?.last_insert_id() as i64;
+        let fact = |entry_id: i64, supplier: i64| Event {
+            id: entry_id as u64,
+            business_id: NORTH,
+            event_type: "pos_register_entry_recorded".into(),
+            subject_type: "pos_register_entry".into(),
+            subject_id: entry_id,
+            payload: serde_json::json!({
+                "location_name": "Cafe", "type": "expense", "amount": "12.500",
+                "currency": "USD", "base_amount": "12.500", "base_currency": "USD",
+                "occurred_on": "2026-12-23", "description": "", "supplier_id": supplier,
+            })
+            .to_string(),
+            occurred_at: chrono::NaiveDateTime::default(),
+            dedupe_key: format!("pos_register_entry_recorded:pos_register_entry:{entry_id}"),
+        };
+        for (entry_id, supplier) in [(41, grain), (42, beans), (43, 0)] {
+            record_register_expense_from_fact(&pool, &fact(entry_id, supplier))
+                .await
+                .map_err(sqlx::Error::Protocol)?;
+        }
+        let rows = sqlx::query_as::<_, (i64, Option<i64>, Option<String>, String)>(
+            "SELECT source_id, supplier_id, vendor, description FROM finance_expenses \
+             WHERE business_id = ? AND source_type = 'pos_register_entry' ORDER BY source_id",
+        )
+        .bind(NORTH)
+        .fetch_all(&pool)
+        .await?;
+        clear().await?;
+        assert_eq!(
+            rows,
+            [
+                (
+                    41,
+                    Some(grain),
+                    Some("Grain Mill".into()),
+                    "Grain Mill".into()
+                ),
+                (42, None, None, "Cafe".into()),
+                (43, None, None, "Cafe".into()),
+            ]
+        );
+        Ok(())
+    }
 }
