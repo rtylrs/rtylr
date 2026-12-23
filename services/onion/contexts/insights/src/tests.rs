@@ -507,3 +507,51 @@ async fn financial_series_and_aging() -> sqlx::Result<()> {
     assert_eq!(aging.buckets[2].amount, 4.);
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn margins_add_up_each_products_own_sales() -> sqlx::Result<()> {
+    let db = sqlx::MySqlPool::connect(
+        &std::env::var("ONION_TEST_DATABASE_URL").expect("ONION_TEST_DATABASE_URL"),
+    )
+    .await?;
+    let clean = "DELETE i FROM pos_order_items i JOIN pos_orders o ON o.id=i.order_id WHERE o.business_id IN (8831,8832);
+        DELETE FROM pos_orders WHERE business_id IN (8831,8832); DELETE FROM erp_products WHERE business_id IN (8831,8832);";
+    sqlx::raw_sql(clean).execute(&db).await?;
+    // 40 orders with 75 lines each over three products: one sells, one has no cost, one was only
+    // refunded. Another business sold the first product too, which must not count.
+    sqlx::raw_sql(
+        "INSERT INTO erp_products(id,owner_id,business_id,name,cost_price) VALUES(883101,8831,8831,'Tea',1.25),(883102,8831,8831,'Cake',0),(883103,8831,8831,'Refunded',1);
+         INSERT INTO pos_orders(id,owner_id,business_id,order_number)
+            WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i<40)
+            SELECT 883100+i,IF(i<40,8831,8832),IF(i<40,8831,8832),CONCAT('M',i) FROM n;
+         INSERT INTO pos_order_items(order_id,menu_item_id,name,quantity,unit_price,total)
+            WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i+1 FROM n WHERE i<74)
+            SELECT o.id,883101+n.i%3,'x',IF(n.i%3=2,-1,2),3,IF(n.i%3=2,-3,6) FROM pos_orders o JOIN n WHERE o.business_id=8831;
+         INSERT INTO pos_order_items(order_id,menu_item_id,name,quantity,unit_price,total) VALUES(883140,883101,'x',500,1,500);
+        ",
+    )
+    .execute(&db)
+    .await?;
+    let margins = Store(db.clone()).margins(8831).await?;
+    let shown: Vec<_> = margins
+        .iter()
+        .map(|m| {
+            (
+                m.name.as_str(),
+                m.units_sold,
+                m.revenue_minor_units,
+                m.cost_minor_units,
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("Tea", 2_000., 600_000, Some(125)),
+            ("Cake", 2_000., 600_000, None)
+        ]
+    );
+    sqlx::raw_sql(clean).execute(&db).await?;
+    Ok(())
+}
