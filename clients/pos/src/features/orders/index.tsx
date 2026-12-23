@@ -1,6 +1,6 @@
 import { createOneKitClient } from '@voxire/api';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ChevronLeft, ChevronRight, Globe, ReceiptText, X } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, ChevronRight, Globe, ReceiptText, Undo2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -51,6 +51,15 @@ import {
 /** Orders cannot be charged again once settled ('completed' is a legacy server value). */
 function isSettled(status: string | undefined): boolean {
   return isOrderFinalized((status ?? '') as OrderStatus) || status === 'completed';
+}
+
+/** What the server can still refund: paid, not reversed, and not on a customer's account. */
+function isRefundable(order: Order): boolean {
+  return (
+    order.paymentStatus === 'paid' &&
+    !['voided', 'cancelled', 'refunded'].includes(String(order.status ?? '')) &&
+    order.paymentMethod !== 'on_account'
+  );
 }
 
 const SCOPES = ['all', 'online', 'shift'] as const;
@@ -113,7 +122,7 @@ const OrdersForOperator: React.FC = () => {
   const [params] = useSearchParams();
   // Reopening PAID orders is a manager capability, not a URL toggle: without
   // this gate any cashier could append ?reopen=1 and un-pay an order.
-  const { canVoid } = useCapabilities();
+  const { canVoid, canRefund } = useCapabilities();
   const reopenMode = params.get('reopen') === '1' && canVoid;
 
   const [activeOrders, setActiveOrders] = useState<Order[]>([]);
@@ -126,7 +135,9 @@ const OrdersForOperator: React.FC = () => {
   const debouncedSearch = useDebounce(search, 250);
   const [scope, setScope] = useState<OrderScope>('all');
   // The reopen override is for paid orders, which live under Past.
-  const [view, setView] = useState<OrderView>(() => (reopenMode ? 'past' : 'active'));
+  const [view, setView] = useState<OrderView>(() =>
+    reopenMode || params.get('view') === 'past' ? 'past' : 'active'
+  );
   const [filter, setFilter] = useState<OrderFilter>('all');
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
@@ -140,6 +151,7 @@ const OrdersForOperator: React.FC = () => {
   const [voidChoice, setVoidChoice] = useState<ReasonChoice>(NO_CHOICE);
   const [noSession, setNoSession] = useState(false);
   const [activeReceipt, setActiveReceipt] = useState<Receipt | null>(null);
+  const [receiptOrder, setReceiptOrder] = useState<Order | null>(null);
   const [loadingReceipt, setLoadingReceipt] = useState(false);
   const [receiptEmail, setReceiptEmail] = useState('');
   const [emailingReceipt, setEmailingReceipt] = useState(false);
@@ -376,6 +388,7 @@ const OrdersForOperator: React.FC = () => {
     e.stopPropagation();
     const initialReceipt = buildReceiptFromOrder(order);
     setActiveReceipt(initialReceipt);
+    setReceiptOrder(order);
     setReceiptEmail('');
 
     const hasPricedItems = initialReceipt.items.some((item) => item.price > 0);
@@ -607,6 +620,19 @@ const OrdersForOperator: React.FC = () => {
                               {reopening === String(o.id) ? '...' : t('orders.reopen')}
                             </button>
                           )}
+                          {!reopenMode && canRefund && isRefundable(o) && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigate(`/refund/${o.id}`);
+                              }}
+                              className="h-8 px-3 rounded-lg bg-destructive/15 border border-destructive/30 text-destructive text-xs font-semibold hover:bg-destructive/25 inline-flex items-center gap-1.5 transition-colors"
+                            >
+                              <Undo2 className="pos-directional-icon w-3.5 h-3.5" aria-hidden="true" />
+                              {t('orders.refund')}
+                            </button>
+                          )}
                           {!reopenMode && isVoidable(o.status as OrderStatus) && (
                             <button
                               type="button"
@@ -711,6 +737,16 @@ const OrdersForOperator: React.FC = () => {
             )}
             <div className="flex flex-wrap gap-2">
               <PrintButton targetId="order-receipt-target" className="h-10 px-4 text-xs" />
+              {canRefund && receiptOrder && isRefundable(receiptOrder) && (
+                <button
+                  type="button"
+                  onClick={() => navigate(`/refund/${receiptOrder.id}`)}
+                  className="h-10 px-4 rounded-lg bg-destructive/15 border border-destructive/30 text-destructive text-xs font-semibold hover:bg-destructive/25 inline-flex items-center gap-1.5"
+                >
+                  <Undo2 className="pos-directional-icon w-3.5 h-3.5" aria-hidden="true" />
+                  {t('orders.refund')}
+                </button>
+              )}
               <input
                 type="email"
                 value={receiptEmail}
