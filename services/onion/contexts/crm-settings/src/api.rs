@@ -145,3 +145,7 @@ async fn update_settings(
         },
     )
 }
+
+#[cfg(test)]
+#[path = "api_tests.rs"]
+mod tests;
