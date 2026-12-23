@@ -1218,7 +1218,6 @@ async fn run_server() -> Result<(), String> {
         tenant: identity_adapter.clone(),
         orders: orders.clone(),
         gate: gate.clone(),
-        suppliers,
         catalog: onion_pos_register::infrastructure::Catalog(state.database.pool().clone()),
     });
     let pos_settings_router = onion_pos_settings::api::router(

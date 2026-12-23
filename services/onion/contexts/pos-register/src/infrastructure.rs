@@ -90,14 +90,6 @@ impl Catalog {
             has_more,
         })
     }
-    pub async fn find_supplier(
-        &self,
-        b: i64,
-        name: &str,
-    ) -> sqlx::Result<Option<RegisterSupplier>> {
-        Ok(sqlx::query_as::<_,(i64,String,String)>("SELECT id,name,COALESCE(phone,'') FROM erp_suppliers WHERE business_id=? AND is_active=TRUE AND name=? ORDER BY id LIMIT 1")
-            .bind(b).bind(name).fetch_optional(&self.0).await?.map(|(id,name,phone)|RegisterSupplier{id,name,phone}))
-    }
     pub async fn suppliers(
         &self,
         p: Page,
