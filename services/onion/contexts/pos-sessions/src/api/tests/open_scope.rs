@@ -40,12 +40,12 @@ async fn opening_a_drawer_needs_the_members_location_assignment() -> sqlx::Resul
         Arc::new(SqlxSessionRepository::new(pool.clone())),
         Arc::new(Tenant),
     ));
-    // Business 1 has Mar Mikhael (4), Hamra (5) and Dekwaneh (6); business 2 has 9.
+    // Business 1 has Mar Mikhael (4), Hamra (5) and Dekwaneh (6); business 2 has 9 and 11.
     sqlx::raw_sql(
         "INSERT INTO pos_locations(id,owner_id,business_id,name) VALUES
-           (4,1,1,'Mar Mikhael'),(5,1,1,'Hamra'),(6,1,1,'Dekwaneh'),(9,30,2,'Elsewhere');
+           (4,1,1,'Mar Mikhael'),(5,1,1,'Hamra'),(6,1,1,'Dekwaneh'),(9,30,2,'Elsewhere'),(11,30,2,'Elsewhere too');
          INSERT INTO pos_member_locations(business_id,user_id,location_id) VALUES
-           (1,7,4),(1,8,4),(1,8,5),(2,12,9),(1,14,9)",
+           (1,7,4),(1,8,4),(1,8,5),(2,12,9),(1,14,9),(2,14,11),(2,15,9)",
     )
     .execute(&pool)
     .await?;
@@ -69,6 +69,8 @@ async fn opening_a_drawer_needs_the_members_location_assignment() -> sqlx::Resul
     let no_pos = person(9, 1, false, false, &["pos:products:view"]);
     let other_business_cashier = person(12, 2, false, false, CASHIER);
     let stale_assignment = person(14, 2, false, false, CASHIER);
+    // No assignment in business 1 yet: runs every till there until assignments are backfilled.
+    let unassigned = person(15, 1, false, false, CASHIER);
     for (user, location, status) in [
         (owner, 5, StatusCode::OK),
         (admin, 6, StatusCode::OK),
@@ -83,6 +85,7 @@ async fn opening_a_drawer_needs_the_members_location_assignment() -> sqlx::Resul
         (other_business_cashier.clone(), 4, StatusCode::NOT_FOUND),
         (other_business_cashier, 9, StatusCode::OK),
         (stale_assignment, 9, StatusCode::FORBIDDEN),
+        (unassigned, 6, StatusCode::OK),
     ] {
         let user_id = user.user_id;
         assert_eq!(
@@ -104,6 +107,7 @@ async fn opening_a_drawer_needs_the_members_location_assignment() -> sqlx::Resul
             (1, 7, 4),
             (1, 8, 5),
             (1, 10, 6),
+            (1, 15, 6),
             (2, 12, 9)
         ]
     );
