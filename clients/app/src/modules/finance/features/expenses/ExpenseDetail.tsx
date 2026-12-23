@@ -304,7 +304,15 @@ const ExpenseDetail: React.FC = () => {
               label={t('financeCommon.amount')}
               value={register?.needsRate ? t('financeExpenses.register.noValue') : amount}
             />
-            {expense.vendor && <Field label={t('financeCommon.vendor')} value={expense.vendor} />}
+            {expense.supplierId && (
+              <Field
+                label={t('financeExpenses.supplier')}
+                value={expense.supplierName || t('financeExpenses.supplierDeleted')}
+              />
+            )}
+            {expense.vendor && expense.vendor !== expense.supplierName && (
+              <Field label={t('financeCommon.vendor')} value={expense.vendor} />
+            )}
             {expense.paymentMethod && (
               <Field
                 label={t('financeExpenses.paymentMethod')}
