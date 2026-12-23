@@ -380,3 +380,6 @@ async fn remove_location(
         Err(error) => onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
     }
 }
+
+#[cfg(test)]
+mod my_locations_tests;
