@@ -38,6 +38,12 @@ pub fn price(f: &mut CreateInvoiceRequest) -> Result<Totals, Error> {
     if !matches!(f.discount_type.as_str(), "fixed" | "percentage") {
         return Err(invalid("discount_type must be 'fixed' or 'percentage'"));
     }
+    // Both rates are charged on the same base, so setting both taxes every line twice.
+    if f.tax_rate > 0. && f.items.iter().any(|item| item.tax_rate > 0.) {
+        return Err(invalid(
+            "set the tax rate on the lines or on the invoice, not both",
+        ));
+    }
     let mut bases = Vec::new();
     for (i, item) in f.items.iter_mut().enumerate() {
         for (bad, message) in [
