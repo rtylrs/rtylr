@@ -218,8 +218,8 @@ async fn reverse(
     Path(path): Path<String>,
     request: Request,
 ) -> Result<Response, Response> {
-    use Action::*;
     use onion_platform::idempotency::{IDEMPOTENCY_HEADER, IDEMPOTENCY_MAX_LEN};
+    use Action::*;
     let token = legacy::operator(&request);
     let key = request
         .headers()

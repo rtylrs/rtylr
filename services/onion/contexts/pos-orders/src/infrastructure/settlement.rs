@@ -140,9 +140,17 @@ pub(super) async fn reverse(
         let cash = method == "cash";
         // Cash leaves the caller's own drawer, so prefer their register at the
         // order's location; one elsewhere is refused below, not skipped.
-        let session=sqlx::query_scalar::<_,i64>("SELECT id FROM pos_sessions WHERE business_id=? AND staff_id=? AND status='open'
-            ORDER BY COALESCE(location_id,0)=? DESC,id DESC LIMIT 1")
-            .bind(business).bind(staff).bind(branch).fetch_optional(&mut *tx).await?.or(row.try_get("session_id")?).filter(|n|*n>0);
+        let session = sqlx::query_scalar::<_, i64>(
+            "SELECT id FROM pos_sessions WHERE business_id=? AND staff_id=? AND status='open'
+            ORDER BY COALESCE(location_id,0)=? DESC,id DESC LIMIT 1",
+        )
+        .bind(business)
+        .bind(staff)
+        .bind(branch)
+        .fetch_optional(&mut *tx)
+        .await?
+        .or(row.try_get("session_id")?)
+        .filter(|n| *n > 0);
         let prior:String=sqlx::query_scalar("SELECT CAST(COALESCE(SUM(amount),0) AS CHAR) FROM pos_refunds WHERE business_id=? AND order_id=?")
             .bind(business).bind(id).fetch_one(&mut *tx).await?;
         let cents = |key: &str| -> Result<i64, Failure> {
