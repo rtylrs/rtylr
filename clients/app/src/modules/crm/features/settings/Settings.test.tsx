@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
     smsSenderId: '',
   },
 }));
+const savedSettings = { ...mocks.settings };
 vi.mock('../../../../shared/stores/userStore', () => ({
   useUserStore: (select: (state: { user: { effectiveAccess: unknown } }) => unknown) =>
     select({ user: { effectiveAccess: mocks.access } }),
@@ -38,6 +39,8 @@ beforeEach(async () => {
   vi.clearAllMocks();
   mocks.pending = false;
   mocks.error = false;
+  mocks.settings = { ...savedSettings };
+  vi.restoreAllMocks();
   await initTestI18nFrom(path.resolve(__dirname, '../../locales'));
   mocks.access = createEffectiveAccess('crm', { isOwner: true });
 });
@@ -56,6 +59,38 @@ describe('CRM settings in Portal', () => {
       expect.any(Object)
     );
     expect(screen.queryByRole('button', { name: 'Team' })).not.toBeInTheDocument();
+  });
+  it('shows the business timezone the server sends when the CRM has none saved', () => {
+    mocks.settings.timezone = 'Asia/Beirut';
+    render(<SettingsScreen />);
+    const timezone = screen.getByLabelText('Timezone');
+    expect(timezone).toHaveValue('Asia/Beirut');
+    expect(timezone).toHaveDisplayValue(/Beirut/);
+  });
+  it('starts from the browser timezone when neither the CRM nor the business has one', () => {
+    mocks.settings.timezone = '';
+    const resolved = Intl.DateTimeFormat().resolvedOptions();
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
+      ...resolved,
+      timeZone: 'Asia/Beirut',
+    });
+    render(<SettingsScreen />);
+    expect(screen.getByLabelText('Timezone')).toHaveValue('Asia/Beirut');
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(mocks.save).toHaveBeenCalledWith(
+      expect.objectContaining({ timezone: 'Asia/Beirut' }),
+      expect.any(Object)
+    );
+  });
+  it('keeps a saved timezone even when it is not in the usual list', () => {
+    mocks.settings.timezone = 'Asia/Calcutta';
+    render(<SettingsScreen />);
+    expect(screen.getByLabelText('Timezone')).toHaveValue('Asia/Calcutta');
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(mocks.save).toHaveBeenCalledWith(
+      expect.objectContaining({ timezone: 'Asia/Calcutta' }),
+      expect.any(Object)
+    );
   });
   it('keeps settings read only for members because updates require a business administrator', () => {
     mocks.access = createEffectiveAccess('crm');
