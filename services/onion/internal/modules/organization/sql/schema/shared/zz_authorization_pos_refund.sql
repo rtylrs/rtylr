@@ -13,7 +13,8 @@ SELECT r.id, p.permission_key
 FROM authorization_roles r
 JOIN authorization_permission_catalog p
   ON p.app_id = r.app_id AND p.permission_key = 'pos:orders:refund'
-WHERE r.app_id = 'pos'
+WHERE r.business_id = 0
+  AND r.app_id = 'pos'
   AND r.is_system = TRUE
   AND r.role_key = 'pos.location_manager'
 ON DUPLICATE KEY UPDATE permission_key = VALUES(permission_key);
