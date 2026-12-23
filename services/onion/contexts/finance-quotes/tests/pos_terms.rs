@@ -52,6 +52,7 @@ async fn tab_terms_survive_replay_and_payments_follow_due_dates() -> sqlx::Resul
             method: "cash",
             reference: "tab-terms",
             day: chrono::NaiveDate::from_ymd_opt(2028, 2, 29).unwrap(),
+            location: 0,
         },
     )
     .await?;

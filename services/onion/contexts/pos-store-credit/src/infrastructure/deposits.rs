@@ -42,6 +42,16 @@ impl Ledger {
             if !value.fits(2) {
                 return Err(DepositError::Invalid);
             }
+            let mut conn = self.0.acquire().await?;
+            // Cash reaches this location's drawer in the journal only while
+            // the business posts its Register there.
+            let location =
+                if onion_platform::feature_flags::register_enabled(&mut conn, b, 0).await? {
+                    row.try_get("branch_id")?
+                } else {
+                    0
+                };
+            drop(conn);
             let left = apply(
                 &self.0,
                 Payment {
@@ -52,6 +62,7 @@ impl Ledger {
                     method: row.try_get("payment_method")?,
                     reference: &reference,
                     day: row.try_get("paid_on")?,
+                    location,
                 },
             )
             .await?;

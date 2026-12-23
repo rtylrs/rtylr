@@ -10,6 +10,9 @@ pub struct Payment<'a> {
     pub method: &'a str,
     pub reference: &'a str,
     pub day: chrono::NaiveDate,
+    /// The till location whose drawer took it, or 0 when the journal should
+    /// book a cash payment to Cash as before.
+    pub location: i64,
 }
 fn invalid() -> sqlx::Error {
     sqlx::Error::Protocol("inconsistent POS customer payment".into())
@@ -81,7 +84,7 @@ pub async fn apply(pool: &MySqlPool, p: Payment<'_>) -> sqlx::Result<i64> {
         left -= share;
     }
     if !shares.is_empty() {
-        QueryBuilder::<MySql>::new("INSERT INTO finance_payments(owner_id,business_id,invoice_id,amount,currency,payment_date,method,reference,notes) ")
+        QueryBuilder::<MySql>::new("INSERT INTO finance_payments(owner_id,business_id,invoice_id,amount,currency,payment_date,method,reference,notes,location_id) ")
             .push_values(&shares, |mut row, (id, share, _, _)| {
                 row.push_bind(b)
                     .push_bind(b)
@@ -91,7 +94,8 @@ pub async fn apply(pool: &MySqlPool, p: Payment<'_>) -> sqlx::Result<i64> {
                     .push_bind(p.day)
                     .push_bind(p.method)
                     .push_bind(p.reference)
-                    .push_bind(NOTE);
+                    .push_bind(NOTE)
+                    .push_bind((p.location > 0).then_some(p.location));
             })
             .build()
             .execute(&mut *tx)
