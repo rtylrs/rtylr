@@ -141,6 +141,26 @@ fn has_cross_app_read_access(method: &Method, path: &str, user: &AuthUser) -> bo
     false
 }
 
+/// Menu items are grouped by the ERP catalogue's categories, so the Menu app
+/// lists and edits them through the ERP category routes. The handlers check the
+/// menu or ERP permission again.
+fn has_menu_category_access(method: &Method, path: &str, user: &AuthUser) -> bool {
+    let normalized = normalized_path(path);
+    let Some(rest) = normalized.strip_prefix("/erp/category/v1/categories") else {
+        return false;
+    };
+    let one_category = rest
+        .strip_prefix('/')
+        .is_some_and(|id| !id.is_empty() && !id.contains('/'));
+    let permission = match *method {
+        Method::GET if rest.is_empty() => "menu:menus:view",
+        Method::POST if rest.is_empty() => "menu:menus:edit",
+        Method::PUT | Method::DELETE if one_category => "menu:menus:edit",
+        _ => return false,
+    };
+    user.has_app_access(APP_MENU) && user.has_app_permission(APP_MENU, permission)
+}
+
 fn is_self_service_account_path(method: &Method, path: &str) -> bool {
     if *method != Method::GET && *method != Method::PUT {
         return false;
@@ -304,6 +324,7 @@ pub async fn auth_middleware(
     };
 
     if !has_cross_app_read_access(request.method(), &path, &auth_user)
+        && !has_menu_category_access(request.method(), &path, &auth_user)
         && !is_self_service_account_path(request.method(), &path)
     {
         if let Some(app_id) = app_for_path(&path) {
@@ -363,6 +384,61 @@ mod tests {
     fn flow_github_webhook_is_anonymous() {
         assert!(is_anonymous_route("/flow/github/webhook"));
         assert!(!is_anonymous_route("/flow/github/v2/connection"));
+    }
+
+    fn menu_member(permissions: &[&str]) -> AuthUser {
+        AuthUser {
+            effective_access: Some(EffectiveAccess {
+                apps: vec![onion_platform::authorization::EffectiveAppAccess {
+                    app_id: APP_MENU.into(),
+                    licensed: true,
+                    has_access: true,
+                    permissions: permissions.iter().map(|p| p.to_string()).collect(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn menu_members_reach_the_shared_categories_and_no_other_erp_route() {
+        let editor = menu_member(&["menu:menus:view", "menu:menus:edit"]);
+        let viewer = menu_member(&["menu:menus:view"]);
+        let none = menu_member(&[]);
+        let list = "/erp/category/v1/categories";
+        let one = "/erp/category/v1/categories/12";
+        for (method, path, editor_ok, viewer_ok) in [
+            (Method::GET, list, true, true),
+            (Method::GET, "/erp/category/v1/categories/", true, true),
+            (Method::POST, list, true, false),
+            (Method::PUT, one, true, false),
+            (Method::DELETE, one, true, false),
+            (Method::GET, one, false, false),
+            (Method::POST, one, false, false),
+            (Method::DELETE, list, false, false),
+            (
+                Method::PUT,
+                "/erp/category/v1/categories/12/move",
+                false,
+                false,
+            ),
+            (Method::GET, "/erp/product/v1/products", false, false),
+            (Method::POST, "/erp/brand/v1/brands", false, false),
+        ] {
+            assert_eq!(
+                has_menu_category_access(&method, path, &editor),
+                editor_ok,
+                "editor {method} {path}"
+            );
+            assert_eq!(
+                has_menu_category_access(&method, path, &viewer),
+                viewer_ok,
+                "viewer {method} {path}"
+            );
+            assert!(!has_menu_category_access(&method, path, &none));
+        }
     }
 }
 
