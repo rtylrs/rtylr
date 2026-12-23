@@ -142,17 +142,26 @@ impl Store {
             ORDER BY (legacy_status=?) DESC,sort_order,id LIMIT 1")
             .bind(p).bind(b).bind(section).bind(section).bind(status).bind(status).bind(status).bind(status).fetch_optional(tx).await
     }
+    /// Creates the task and returns its ID and whether it is new. A create whose
+    /// client key the caller already used returns that task instead of a copy.
     pub async fn insert_task(
         &self,
         c: Caller,
         w: i64,
         f: &CreateTaskRequest,
         writes: Vec<(&Field, TaskFieldValueInput)>,
-    ) -> Result<i64, Error> {
+    ) -> Result<(i64, bool), Error> {
         let b = c.business;
         let p = f.project_id;
+        let key = Some(f.client_key.trim()).filter(|k| !k.is_empty());
         let mut tx = begin_read_committed(&self.0).await?;
         Self::lock_open_project(&mut tx, b, p).await?;
+        // A repeat waits on the project lock above, so it sees the first create once that commits.
+        if let Some(key) = key {
+            if let Some(id) = Self::keyed_task(&mut tx, c, key).await? {
+                return Ok((id, false));
+            }
+        }
         if !Self::valid_labels(&mut tx, b, &f.labels.iter().copied().collect()).await? {
             return Err(Error::Invalid("One or more labels were not found".into()));
         }
@@ -181,10 +190,48 @@ impl Store {
             status: legacy,
         };
         let id = Self::insert_rows(&mut tx, c, p, &place, std::slice::from_ref(f)).await?;
+        if let Some(key) = key {
+            let saved =
+                sqlx::query("UPDATE flow_tasks SET client_key=? WHERE business_id=? AND id=?")
+                    .bind(key)
+                    .bind(b)
+                    .bind(id)
+                    .execute(&mut *tx)
+                    .await;
+            if let Err(e) = saved {
+                if !e
+                    .as_database_error()
+                    .is_some_and(|e| e.is_unique_violation())
+                {
+                    return Err(e.into());
+                }
+                drop(tx);
+                let mut db = self.0.acquire().await?;
+                return match Self::keyed_task(&mut db, c, key).await? {
+                    Some(id) => Ok((id, false)),
+                    None => Err(Error::Invalid("client_key is already in use".into())),
+                };
+            }
+        }
         Self::persist_values(&mut tx, b, p, &[id], writes).await?;
         tx.commit().await?;
         if let Err(e)=sqlx::query("INSERT INTO flow_task_activity(task_id,user_id,action,old_value,new_value) VALUES(?,?,'created_task','',?)").bind(id).bind(c.user).bind(&f.title).execute(&self.0).await{eprintln!("Flow task creation history failed: {e}")}
-        Ok(id)
+        Ok((id, true))
+    }
+    /// The caller's task made by an earlier create with this client key.
+    async fn keyed_task(
+        db: &mut sqlx::MySqlConnection,
+        c: Caller,
+        key: &str,
+    ) -> sqlx::Result<Option<i64>> {
+        sqlx::query_scalar(
+            "SELECT id FROM flow_tasks WHERE business_id=? AND client_key=? AND reporter_id=?",
+        )
+        .bind(c.business)
+        .bind(key)
+        .bind(c.user)
+        .fetch_optional(db)
+        .await
     }
     /// Locks the parent and returns where a new task goes under it, as its parent task and epic.
     async fn place_under(
