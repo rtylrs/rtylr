@@ -18,6 +18,7 @@
   "invoicing": {
     "heading": "Invoicing",
     "prefix": "Invoice prefix",
+    "prefixHint": "New invoices are numbered {{example}}, including those from quotes and the POS. A new prefix starts its own count.",
     "defaultNotes": "Default notes",
     "defaultTaxRate": "Default tax rate",
     "taxHint": "New invoice lines start with this rate. It is set on the Tax page.",
