@@ -241,6 +241,8 @@ pub struct OpenSessionInput {
     pub location_id: Option<i64>,
     pub staff_id: Option<i64>,
     pub opening_float: f64,
+    /// False limits the staff member to the locations Team assigns them.
+    pub any_location: bool,
 }
 
 #[derive(Debug, Clone, Default)]

@@ -365,6 +365,21 @@ impl SessionRepository for SqlxSessionRepository {
             }
         }
         let staff_id = input.staff_id.unwrap_or(0);
+        if !input.any_location {
+            let assigned = sqlx::query_scalar::<_, i64>(
+                "SELECT EXISTS(SELECT 1 FROM pos_member_locations \
+                 WHERE business_id = ? AND user_id = ? AND location_id = ?)",
+            )
+            .bind(input.business_id)
+            .bind(staff_id)
+            .bind(input.location_id.unwrap_or(0))
+            .fetch_one(&self.pool)
+            .await
+            .map_err(|error| SessionError::Other(error.to_string()))?;
+            if assigned == 0 {
+                return Err(SessionError::PermissionDenied);
+            }
+        }
         let mut conn = self
             .pool
             .acquire()
