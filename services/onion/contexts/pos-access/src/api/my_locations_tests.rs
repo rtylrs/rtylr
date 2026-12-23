@@ -56,7 +56,7 @@ async fn the_till_location_list_follows_the_members_assignment() -> sqlx::Result
         "INSERT INTO pos_locations(id,owner_id,business_id,name) VALUES
            (4,1,1,'Mar Mikhael'),(5,1,1,'Hamra'),(6,1,1,'Dekwaneh'),(9,30,2,'Elsewhere');
          INSERT INTO pos_member_locations(business_id,user_id,location_id) VALUES
-           (1,7,4),(1,8,4),(1,8,5),(2,12,9),(1,12,5)",
+           (1,7,4),(1,8,4),(1,8,5),(2,12,9),(1,12,5),(2,16,9)",
     )
     .execute(&pool)
     .await?;
@@ -103,6 +103,11 @@ async fn the_till_location_list_follows_the_members_assignment() -> sqlx::Result
     assert!(names(person(9, 1, false, false, &["pos:products:view"]))
         .await
         .is_empty());
+    let mut no_pos = person(9, 1, false, false, &[]);
+    no_pos.effective_access.as_mut().unwrap().apps.clear();
+    assert!(names(no_pos).await.is_empty());
+    // No assignment in business 1 yet: every location there until assignments are backfilled.
+    assert_eq!(names(person(16, 1, false, false, CASHIER)).await, every);
     assert_eq!(
         names(person(12, 2, false, false, CASHIER)).await,
         ["Elsewhere"]
