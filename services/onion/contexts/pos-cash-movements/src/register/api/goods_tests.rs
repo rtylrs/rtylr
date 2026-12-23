@@ -437,6 +437,16 @@ async fn register_goods_raise_stock_at_the_till_once() -> sqlx::Result<()> {
         ),
         ("bad-00006", json!({"items": [ordered(milk, "1", 5)]})),
         ("bad-00007", json!({"purchase_order_id": "5"})),
+        // Without a client key, stock could be added once per send.
+        (
+            "bad-00008",
+            json!({"client_entry_id": null, "items": [item(milk, "1")]}),
+        ),
+        // A product's lines together may not pass a million units.
+        (
+            "bad-00009",
+            json!({"items": [item(milk, "600000"), item(milk, "400000.001")]}),
+        ),
     ] {
         assert_eq!(
             enter(&service, owner(), biz_n, key, fields).await,
@@ -444,6 +454,84 @@ async fn register_goods_raise_stock_at_the_till_once() -> sqlx::Result<()> {
             "{key}"
         );
     }
+
+    // A product whose stock total would pass what it can hold keeps its line without stock and
+    // is flagged, never refused: the entry may have been queued offline. Other lines still count.
+    let bulk = product(&pool, biz_n, "Bulk", false).await?;
+    sqlx::query("UPDATE erp_products SET stock_quantity='9500000' WHERE id=?")
+        .bind(bulk)
+        .execute(&pool)
+        .await?;
+    let full = enter(
+        &service,
+        owner(),
+        biz_n,
+        "overflow-1",
+        json!({"items": [item(bulk, "600000"), item(milk, "1")]}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(full["entry"]["items"].as_array().map(Vec::len), Some(2));
+    assert_eq!(stock(&pool, biz_n, north, bulk).await, "none");
+    assert_eq!(stock(&pool, biz_n, north, milk).await, "8.800");
+    assert_eq!(
+        flags(&pool, biz_n, "overflow-1").await.as_deref(),
+        Some("stock_overflow")
+    );
+    let total: String =
+        sqlx::query_scalar("SELECT CAST(stock_quantity AS CHAR) FROM erp_products WHERE id=?")
+            .bind(bulk)
+            .fetch_one(&pool)
+            .await?;
+    assert_eq!(total, "9500000.000");
+
+    // A product deleted since the entry was made is kept as a line without stock, and flagged.
+    let gone = product(&pool, biz_n, "Gone", false).await?;
+    sqlx::query("DELETE FROM erp_products WHERE id=?")
+        .bind(gone)
+        .execute(&pool)
+        .await?;
+    let kept = enter(
+        &service,
+        owner(),
+        biz_n,
+        "deleted-01",
+        json!({"items": [item(gone, "2")]}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(kept["entry"]["items"][0]["product_id"], gone.to_string());
+    let rows: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_register_entry_items i JOIN pos_cash_movements m
+           ON m.business_id=i.business_id AND m.id=i.entry_id
+         WHERE i.business_id=? AND m.client_entry_id='deleted-01' AND i.product_id=? AND i.quantity=2",
+    )
+    .bind(biz_n)
+    .bind(gone)
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(rows, 1);
+    assert_eq!(stock(&pool, biz_n, north, gone).await, "none");
+    assert_eq!(
+        flags(&pool, biz_n, "deleted-01").await.as_deref(),
+        Some("product_missing")
+    );
+
+    // A cost of zero typed at the till is kept and flagged for a look.
+    enter(
+        &service,
+        owner(),
+        biz_n,
+        "zero-cost1",
+        json!({"items": [{"product_id": milk.to_string(), "quantity": "1", "unit_cost": "0"}]}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(stock(&pool, biz_n, north, milk).await, "9.800");
+    assert_eq!(
+        flags(&pool, biz_n, "zero-cost1").await.as_deref(),
+        Some("unit_cost_zero")
+    );
 
     // With the Register off, goods are refused like any expense.
     let dark_milk = product(&pool, biz_d, "Milk", false).await?;
@@ -614,8 +702,8 @@ async fn register_goods_confirm_a_purchase_order_partly_then_fully() -> sqlx::Re
         Some("purchase_order_supplier")
     );
 
-    // Refused with nothing written: an order going to another location, another business's
-    // order, a line of another order, a line whose product differs, a missing order.
+    // Refused with nothing written: another business's order, a line of another order, a line
+    // whose product differs, a missing order.
     let (elsewhere, elsewhere_lines) = order(
         &pool,
         biz_n,
@@ -645,11 +733,6 @@ async fn register_goods_confirm_a_purchase_order_partly_then_fully() -> sqlx::Re
     .await?;
     let before = stock(&pool, biz_n, north, flour).await;
     for (key, po, items) in [
-        (
-            "refuse-001",
-            elsewhere,
-            json!([ordered(flour, "1", elsewhere_lines[0])]),
-        ),
         (
             "refuse-002",
             foreign,
@@ -686,6 +769,33 @@ async fn register_goods_confirm_a_purchase_order_partly_then_fully() -> sqlx::Re
     assert_eq!(
         stock(&pool, biz_s, till(biz_s).0, south_flour).await,
         "none"
+    );
+
+    // An order going to another location is not counted: its goods arrived here, so they are
+    // plain lines that add stock at this till, and History flags it.
+    let away = enter(
+        &service,
+        owner(),
+        biz_n,
+        "po-away-01",
+        json!({"supplier_id": grain.to_string(), "purchase_order_id": elsewhere.to_string(), "items": [ordered(flour, "1", elsewhere_lines[0])]}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(away["entry"]["purchase_order_id"], elsewhere.to_string());
+    assert_eq!(
+        away["entry"]["items"][0]["purchase_order_item_id"],
+        Value::Null
+    );
+    assert_eq!(received(&pool, elsewhere_lines[0]).await, "0.000");
+    assert_eq!(status(&pool, elsewhere).await, "sent");
+    assert_eq!(
+        stock(&pool, biz_n, north, flour).await,
+        format!("{:.3}", before.parse::<f64>().unwrap() + 1.0)
+    );
+    assert_eq!(
+        flags(&pool, biz_n, "po-away-01").await.as_deref(),
+        Some("purchase_order_location")
     );
 
     // An order for this location, sent twice at once, is counted once.
