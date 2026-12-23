@@ -16,7 +16,12 @@ model FinanceSettings {
   /** Colour of invoice headings and rules, as #rrggbb. */
   brand_color: string;
 
-  /** Start of new invoice numbers, such as INV. */
+  /**
+   * Start of every new invoice number, including invoices made from quotes and
+   * POS on-account sales: numbers read PREFIX-YEAR-0001. Each prefix keeps its
+   * own count per year, so a new prefix starts at 0001 and a previous one
+   * continues where it stopped. INV until the business saves another.
+   */
   invoice_prefix: string;
 
   /** Notes a new invoice starts with. */
