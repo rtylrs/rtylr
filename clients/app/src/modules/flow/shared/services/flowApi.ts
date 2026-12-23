@@ -992,6 +992,8 @@ export const flowApi = {
     epicColor?: string;
     cycleId?: string;
     storyPoints?: number;
+    /** Made once per submit, so a create sent twice returns the first task. */
+    clientKey?: string;
   }) =>
     flowResult<{ task: ApiTask }>(() => {
       const payload = toTaskCreatePayload(data);
@@ -1015,6 +1017,7 @@ export const flowApi = {
         epicColor: data.epicColor || undefined,
         cycleId: data.cycleId || undefined,
         storyPoints: data.storyPoints || undefined,
+        clientKey: data.clientKey || undefined,
       });
     }),
 
