@@ -259,8 +259,8 @@ mod tests {
         let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
         let business = i64::try_from(uuid::Uuid::new_v4().as_u128() >> 66).unwrap() + 1_000_000;
         let other = business + 1;
-        sqlx::query("INSERT INTO businesses (id,name,owner_id,currency) VALUES (?,'Ours',?,'LBP'),(?,'Theirs',?,'KWD')")
-            .bind(business).bind(business).bind(other).bind(other)
+        sqlx::query("INSERT INTO businesses (id,name,owner_id,currency) VALUES (?,CONCAT('History ',?),?,'LBP'),(?,CONCAT('History ',?),?,'KWD')")
+            .bind(business).bind(business).bind(business).bind(other).bind(other).bind(other)
             .execute(&pool).await?;
         let lost = order(&pool, business, 20).await?;
         let kept = order(&pool, other, 35).await?;
