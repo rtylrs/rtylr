@@ -36,6 +36,17 @@ describe('remaining app member routes', () => {
     expect(canAccessPortalPath(user, '/settings/finance')).toBe(false);
   });
 
+  it('opens Finance settings to members granted to manage them', () => {
+    const manager = {
+      effectiveAccess: createEffectiveAccess('finance', {
+        permissions: ['finance:settings:manage'],
+      }),
+    };
+    expect(canAccessPortalPath(manager, '/settings/finance')).toBe(true);
+    expect(canAccessPortalPath(manager, '/finance/settings')).toBe(true);
+    expect(canAccessPortalPath(manager, '/finance/invoices')).toBe(false);
+  });
+
   it('opens Reconcile with either reconciliation permission, as the server does', () => {
     const viewer = {
       effectiveAccess: createEffectiveAccess('finance', {
