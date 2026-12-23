@@ -110,7 +110,6 @@ pub(super) async fn reverse(
     let terminal = row
         .try_get::<Option<i64>, _>("terminal_id")?
         .filter(|v| *v > 0);
-    let mut session = None;
     let refund_id = if let Some(refund) = &change.edit.refund {
         if let Some(key) = refund.key.as_deref() {
             if let Some(refund_id) = replayed(&mut tx, business, id, key, refund.cents()).await? {
@@ -138,8 +137,12 @@ pub(super) async fn reverse(
         {
             return Err(Failure::GiftRefund);
         }
-        session=sqlx::query_scalar::<_,i64>("SELECT id FROM pos_sessions WHERE business_id=? AND staff_id=? AND status='open' LIMIT 1")
-            .bind(business).bind(staff).fetch_optional(&mut *tx).await?.or(row.try_get("session_id")?).filter(|n|*n>0);
+        let cash = method == "cash";
+        // Cash leaves the caller's own drawer, so prefer their register at the
+        // order's location; one elsewhere is refused below, not skipped.
+        let session=sqlx::query_scalar::<_,i64>("SELECT id FROM pos_sessions WHERE business_id=? AND staff_id=? AND status='open'
+            ORDER BY COALESCE(location_id,0)=? DESC,id DESC LIMIT 1")
+            .bind(business).bind(staff).bind(branch).fetch_optional(&mut *tx).await?.or(row.try_get("session_id")?).filter(|n|*n>0);
         let prior:String=sqlx::query_scalar("SELECT CAST(COALESCE(SUM(amount),0) AS CHAR) FROM pos_refunds WHERE business_id=? AND order_id=?")
             .bind(business).bind(id).fetch_one(&mut *tx).await?;
         let cents = |key: &str| -> Result<i64, Failure> {
@@ -154,12 +157,24 @@ pub(super) async fn reverse(
             cents("change_due")?,
             from_string(&prior).ok_or(Failure::Internal)?,
         )?;
-        if let Some(target) = session.filter(|_| method == "cash") {
-            if matches!(
-                lock_cash_session(&mut tx, business, target, None).await?,
-                Drawer::Closed
-            ) {
-                return Err(Failure::ClosedSession);
+        if cash && session.is_none() {
+            return Err(Failure::RefundDrawer);
+        }
+        if let Some(target) = session {
+            // One exclusive statement checks the drawer and counts the refund,
+            // so two refunds on one drawer never upgrade a shared lock.
+            let counted = if cash {
+                sqlx::query("UPDATE pos_sessions SET total_refunds=total_refunds+? WHERE business_id=? AND id=?
+                    AND status='open' AND closed_at IS NULL AND COALESCE(location_id,0)=?")
+                    .bind(format_cents(amount)).bind(business).bind(target).bind(branch)
+            } else {
+                sqlx::query("UPDATE pos_sessions SET total_refunds=total_refunds+? WHERE business_id=? AND id=?")
+                    .bind(format_cents(amount)).bind(business).bind(target)
+            }
+            .execute(&mut *tx)
+            .await?;
+            if cash && counted.rows_affected() == 0 {
+                return Err(Failure::RefundDrawer);
             }
         }
         let result=sqlx::query("INSERT INTO pos_refunds (owner_id,business_id,order_id,session_id,amount,reason,refunded_by,idempotency_key)
@@ -202,20 +217,6 @@ pub(super) async fn reverse(
         .is_err()
     {
         eprintln!("failed to record POS reversal history")
-    }
-    if let (Some(session), Some(refund)) = (session, &change.edit.refund) {
-        if sqlx::query(
-            "UPDATE pos_sessions SET total_refunds=total_refunds+? WHERE business_id=? AND id=?",
-        )
-        .bind(format!("{:.2}", refund.amount))
-        .bind(business)
-        .bind(session)
-        .execute(&repo.0)
-        .await
-        .is_err()
-        {
-            eprintln!("refund recorded but session totals update failed")
-        }
     }
     Ok(refund_id)
 }

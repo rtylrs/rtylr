@@ -331,7 +331,10 @@ async fn reverse(
             if !approval.is_empty()
                 && !matches!(
                     e,
-                    Failure::Actor(_) | Failure::ClosedSession | Failure::GiftRefund
+                    Failure::Actor(_)
+                        | Failure::ClosedSession
+                        | Failure::RefundDrawer
+                        | Failure::GiftRefund
                 )
             {
                 ApiError::internal(internal).into_response()
