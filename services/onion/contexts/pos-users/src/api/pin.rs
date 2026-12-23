@@ -87,7 +87,7 @@ pub(super) async fn verify(
         );
     }
     let mut result = s
-        .verify_pin(key, req.pin)
+        .verify_pin(key, req.pin, &gate)
         .await
         .map_err(|e| failure(e, "Failed to verify PIN"))?;
     result.role_management = dash();

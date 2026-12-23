@@ -91,7 +91,17 @@ fn dash() -> Option<Box<RoleManagementManagedInDash>> {
     }))
 }
 fn failure(e: Failure, message: &str) -> Response {
+    if let Failure::NotAssignedHere = e {
+        // The POS tells this apart from a till account without access by its code.
+        let body: std::collections::HashMap<&str, &str> = [
+            ("code", "POS_NOT_ASSIGNED_TO_LOCATION"),
+            ("message", "Not assigned to this location"),
+        ]
+        .into();
+        return json_response(StatusCode::FORBIDDEN, &body);
+    }
     match e {
+        Failure::NotAssignedHere => ApiError::permission_denied(),
         Failure::NotAssigned => ApiError::bad_request("Not assigned to this location"),
         Failure::Forbidden => ApiError::permission_denied(),
         Failure::AlreadySet => ApiError::new(

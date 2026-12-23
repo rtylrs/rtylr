@@ -25,7 +25,7 @@ impl Users {
             .await?
             .map(|v| v != 0))
     }
-    async fn clear_attempts(&self, k: Operator) {
+    pub async fn clear_attempts(&self, k: Operator) {
         if sqlx::query(
             "DELETE FROM pos_user_pin_attempts WHERE business_id=? AND location_id=? AND user_id=?",
         )
@@ -94,16 +94,13 @@ impl Users {
         &self,
         k: Operator,
         pin: String,
-    ) -> Result<VerifyPOSUserPINResponse, Failure> {
+    ) -> Result<(VerifyPOSUserPINResponse, bool), Failure> {
         let Ok(Some(mut tx)) = self.attempt(k).await else {
             compare(pin, None).await?;
             return Err(Failure::Credentials);
         };
-        // A roster row outlives a removed Team assignment, so the assignment is checked too.
         let row=sqlx::query("SELECT id,name,role,pin_hash,can_void,can_refund,can_open_drawer,can_apply_discount,CAST(max_discount_pct AS CHAR) discount
-            FROM pos_users pu WHERE business_id=? AND location_id=? AND user_id=? AND is_active=TRUE
-            AND EXISTS(SELECT 1 FROM pos_member_locations ml WHERE ml.business_id=pu.business_id AND ml.user_id=pu.user_id AND ml.location_id=pu.location_id)
-            LIMIT 1 FOR SHARE")
+            FROM pos_users WHERE business_id=? AND location_id=? AND user_id=? AND is_active=TRUE LIMIT 1 FOR SHARE")
             .bind(k.business).bind(k.location).bind(k.user).fetch_optional(&mut *tx).await?;
         let hash = row
             .as_ref()
@@ -119,10 +116,10 @@ impl Users {
             return Err(Failure::Credentials);
         }
         let row = row.ok_or(Failure::Credentials)?;
-        let authorization_version=sqlx::query_scalar("SELECT CAST(COALESCE(m.authorization_version,1) AS SIGNED) FROM businesses b
+        let (authorization_version,owner)=sqlx::query_as::<_,(i64,i64)>("SELECT CAST(COALESCE(m.authorization_version,1) AS SIGNED),CAST(b.owner_id=? AS SIGNED) FROM businesses b
             LEFT JOIN authorization_business_members m ON m.business_id=b.id AND m.user_id=? AND m.status='active'
             WHERE b.id=? AND b.is_active=TRUE AND (b.owner_id=? OR m.user_id IS NOT NULL)")
-            .bind(k.user).bind(k.business).bind(k.user).fetch_one(&mut *tx).await?;
+            .bind(k.user).bind(k.user).bind(k.business).bind(k.user).fetch_one(&mut *tx).await?;
         let flag = |key: &str| {
             row.try_get::<Option<bool>, _>(key)
                 .map(Option::unwrap_or_default)
@@ -146,6 +143,16 @@ impl Users {
                 .unwrap_or_default(),
             ..Default::default()
         };
+        // A roster row outlives a removed Team assignment. The right PIN there is
+        // not a failed attempt: the caller decides by role, and nothing is recorded.
+        let here = owner != 0
+            || onion_pos_access::infrastructure::may_run_till_at(
+                &mut *tx, k.business, k.user, k.location,
+            )
+            .await?;
+        if !here {
+            return Ok((verified, false));
+        }
         let cleared = sqlx::query(
             "DELETE FROM pos_user_pin_attempts WHERE business_id=? AND location_id=? AND user_id=?",
         )
@@ -157,6 +164,6 @@ impl Users {
         if cleared.is_err() || tx.commit().await.is_err() {
             eprintln!("failed to clear POS PIN attempts after verification");
         }
-        Ok(verified)
+        Ok((verified, true))
     }
 }

@@ -2,6 +2,8 @@ use onion_pos_manager::domain::validate_pin;
 
 pub enum Failure {
     NotAssigned,
+    /// The PIN was right but the employee may not run the till here.
+    NotAssignedHere,
     Forbidden,
     AlreadySet,
     Credentials,
