@@ -6,7 +6,7 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
-use onion_platform::authorization::APP_ERP;
+use onion_platform::authorization::{APP_ERP, APP_MENU};
 use onion_platform::http::{
     json_response, onekit_error_response, parse_query_i64, validation_error_response,
 };
@@ -42,6 +42,13 @@ pub fn router(service: Arc<CategoryService>) -> Router {
 
 fn permission_denied() -> Response {
     onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED)
+}
+
+/// Categories are shared by the ERP catalogue and the menu, so either app's
+/// permission lets a member work with them.
+fn may(auth_user: &AuthUser, erp_permission: &str, menu_permission: &str) -> bool {
+    auth_user.has_app_permission(APP_ERP, erp_permission)
+        || auth_user.has_app_permission(APP_MENU, menu_permission)
 }
 
 fn coded_error(status: StatusCode, code: &str, message: &str) -> Response {
@@ -301,7 +308,7 @@ async fn list_categories(
     };
     let req = ListCategoriesRequest { limit, offset };
     let _ = req.validate();
-    if !auth_user.has_app_permission(APP_ERP, "erp:products:view") {
+    if !may(&auth_user, "erp:products:view", "menu:menus:view") {
         return permission_denied();
     }
     let business_id = match resolve_business(&service, &auth_user).await {
@@ -353,7 +360,7 @@ async fn create_category(
         Ok(input) => input,
         Err(violations) => return validation_error_response(violations),
     };
-    if !auth_user.has_app_permission(APP_ERP, "erp:products:create") {
+    if !may(&auth_user, "erp:products:create", "menu:menus:edit") {
         return permission_denied();
     }
     let business_id = match resolve_business(&service, &auth_user).await {
@@ -409,7 +416,7 @@ async fn update_category(
     if !violations.is_empty() {
         return validation_error_response(violations);
     }
-    if !auth_user.has_app_permission(APP_ERP, "erp:products:edit") {
+    if !may(&auth_user, "erp:products:edit", "menu:menus:edit") {
         return permission_denied();
     }
     let business_id = match resolve_business(&service, &auth_user).await {
@@ -443,7 +450,7 @@ async fn delete_category(
     if req.id <= 0 {
         return validation_error_response(vec!["id must be greater than 0".to_string()]);
     }
-    if !auth_user.has_app_permission(APP_ERP, "erp:products:delete") {
+    if !may(&auth_user, "erp:products:delete", "menu:menus:edit") {
         return permission_denied();
     }
     let business_id = match resolve_business(&service, &auth_user).await {
