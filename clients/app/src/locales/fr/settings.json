@@ -250,6 +250,49 @@
       }
     }
   },
+  "locations": {
+    "description": "Les lieux depuis lesquels votre entreprise travaille. Le point de vente, la caisse, le stock et le menu utilisent tous cette liste.",
+    "readOnly": "Seuls le propriétaire et les administrateurs peuvent ajouter ou modifier des emplacements.",
+    "addTitle": "Ajouter un emplacement",
+    "addDescription": "Ajouter un emplacement ne crée pas à lui seul de terminaux de point de vente, de tiroirs-caisses, de plannings ni de stock.",
+    "listTitle": "Vos emplacements",
+    "name": "Nom",
+    "namePlaceholder": "Par exemple : Centre-ville",
+    "address": "Adresse",
+    "phone": "Téléphone",
+    "add": "Ajouter l'emplacement",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "edit": "Modifier",
+    "editNamed": "Modifier {{name}}",
+    "deactivate": "Désactiver",
+    "deactivateNamed": "Désactiver {{name}}",
+    "reactivate": "Réactiver",
+    "reactivateNamed": "Réactiver {{name}}",
+    "active": "Actif",
+    "inactive": "Inactif",
+    "empty": "Aucun emplacement pour l'instant.",
+    "loading": "Chargement des emplacements",
+    "loadFailed": "Impossible de charger les emplacements.",
+    "retry": "Réessayer",
+    "added": "Emplacement ajouté",
+    "saved": "Emplacement enregistré",
+    "deactivated": "Emplacement désactivé",
+    "reactivated": "Emplacement réactivé",
+    "problems": {
+      "nameRequired": "Saisissez un nom pour l'emplacement.",
+      "nameTooLong": "Un nom compte au plus 255 caractères.",
+      "addressTooLong": "Une adresse compte au plus 1 000 caractères.",
+      "phoneTooLong": "Un numéro de téléphone compte au plus 50 caractères."
+    },
+    "errors": {
+      "limit": "La limite d'emplacements de votre forfait est atteinte, emplacements inactifs compris. Changez de forfait dans Facturation pour en ajouter.",
+      "forbidden": "Seuls le propriétaire et les administrateurs peuvent modifier les emplacements.",
+      "notFound": "Cet emplacement n'existe plus. Rechargez la page.",
+      "invalid": "Vérifiez le nom, l'adresse et le téléphone, puis réessayez.",
+      "failed": "Impossible d'enregistrer l'emplacement. Réessayez."
+    }
+  },
   "accountPage": {
     "pageTitle": "Compte",
     "heading": "Compte",
