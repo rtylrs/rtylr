@@ -9,6 +9,7 @@ import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
 import { useCashMovementQueueStore } from '../../stores/cashMovementQueueStore';
 import { useTillCurrencyStore } from '../../stores/tillCurrencyStore';
 import { useExpenseCategoryStore } from '../../stores/expenseCategoryStore';
+import { useRegisterSupplierStore } from '../../stores/registerSupplierStore';
 import { useReasonListStore } from '../../stores/reasonListStore';
 import { useSessionCloseQueueStore } from '../../stores/sessionCloseQueueStore';
 import { useCartStore } from '../../stores/cartStore';
@@ -71,6 +72,7 @@ function resetBusinessStoresInMemory(): void {
     useCashMovementQueueStore.setState({ queue: [] });
     useTillCurrencyStore.setState({ base: null, currencies: [], fetchedAt: null });
     useExpenseCategoryStore.setState({ categories: [] });
+    useRegisterSupplierStore.setState({ suppliers: [] });
     useReasonListStore.setState({ businessId: null, lists: {} });
     useSessionCloseQueueStore.setState({ queue: [], receipts: [] });
   });
@@ -105,6 +107,7 @@ export async function hydratePosBusinessStores(businessId: string): Promise<void
     Promise.resolve(useCashMovementQueueStore.persist.rehydrate()),
     Promise.resolve(useTillCurrencyStore.persist.rehydrate()),
     Promise.resolve(useExpenseCategoryStore.persist.rehydrate()),
+    Promise.resolve(useRegisterSupplierStore.persist.rehydrate()),
     Promise.resolve(useReasonListStore.persist.rehydrate()),
     Promise.resolve(useSessionCloseQueueStore.persist.rehydrate()),
   ]);
