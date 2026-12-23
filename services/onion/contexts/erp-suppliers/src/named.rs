@@ -1,0 +1,120 @@
+//! Suppliers named at the till: the business's active supplier of a name, or
+//! a new one for a manager to complete later.
+
+use sha2::{Digest, Sha256};
+use sqlx::{pool::PoolConnection, MySql, MySqlConnection, MySqlPool};
+
+/// A supplier found or added by name: id, stored name, phone, and whether it
+/// was added.
+pub type Named = (i64, String, String, bool);
+
+/// Holds the business's lock on one supplier name (letter case ignored), so
+/// two tills, or one entry sent twice, add that supplier once. Release it
+/// after the transaction that adds the supplier commits.
+pub struct NameLock {
+    conn: PoolConnection<MySql>,
+    key: String,
+    held: bool,
+}
+
+impl NameLock {
+    pub async fn acquire(pool: &MySqlPool, business: i64, name: &str) -> sqlx::Result<Self> {
+        let hash = Sha256::digest(format!("{business}\0{}", name.trim().to_lowercase()));
+        let mut lock = Self {
+            conn: pool.acquire().await?,
+            key: format!("erp_supplier:{:.32}", format!("{hash:x}")),
+            held: false,
+        };
+        let acquired: Option<i64> = sqlx::query_scalar("SELECT GET_LOCK(?, 10)")
+            .bind(&lock.key)
+            .fetch_one(&mut *lock.conn)
+            .await?;
+        if acquired != Some(1) {
+            return Err(sqlx::Error::Protocol(format!(
+                "timed out waiting to add supplier of business {business}"
+            )));
+        }
+        lock.held = true;
+        Ok(lock)
+    }
+
+    pub fn connection(&mut self) -> &mut MySqlConnection {
+        &mut self.conn
+    }
+
+    pub async fn release(mut self) -> sqlx::Result<()> {
+        sqlx::query("SELECT RELEASE_LOCK(?)")
+            .bind(&self.key)
+            .execute(&mut *self.conn)
+            .await?;
+        self.held = false;
+        Ok(())
+    }
+}
+
+impl Drop for NameLock {
+    // A lock left behind on a pooled connection would block that name until
+    // the connection closed, so a cancelled holder closes it instead.
+    fn drop(&mut self) {
+        if self.held {
+            self.conn.close_on_drop();
+        }
+    }
+}
+
+pub async fn find(
+    conn: &mut MySqlConnection,
+    business: i64,
+    name: &str,
+) -> sqlx::Result<Option<(i64, String, String)>> {
+    sqlx::query_as(
+        "SELECT id,name,COALESCE(phone,'') FROM erp_suppliers \
+         WHERE business_id=? AND is_active=TRUE AND name=? ORDER BY id LIMIT 1",
+    )
+    .bind(business)
+    .bind(name.trim())
+    .fetch_optional(conn)
+    .await
+}
+
+/// Finds the business's active supplier of that name, or adds it. Call it
+/// holding the name's [`NameLock`], on its connection or a transaction on it.
+pub async fn find_or_add(
+    conn: &mut MySqlConnection,
+    business: i64,
+    name: &str,
+    phone: &str,
+) -> sqlx::Result<Named> {
+    if let Some((id, name, phone)) = find(&mut *conn, business, name).await? {
+        return Ok((id, name, phone, false));
+    }
+    let (name, phone) = (name.trim(), phone.trim());
+    let added = sqlx::query(
+        "INSERT INTO erp_suppliers (owner_id,business_id,name,phone,is_active) \
+         VALUES (?,?,?,NULLIF(?,''),TRUE)",
+    )
+    .bind(business)
+    .bind(business)
+    .bind(name)
+    .bind(phone)
+    .execute(conn)
+    .await?;
+    let id = i64::try_from(added.last_insert_id())
+        .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
+    Ok((id, name.into(), phone.into(), true))
+}
+
+/// The name of the business's supplier `id`, or `None` when the business has
+/// no supplier with that id.
+pub async fn name_of(
+    conn: &mut MySqlConnection,
+    business: i64,
+    id: i64,
+) -> sqlx::Result<Option<String>> {
+    sqlx::query_scalar("SELECT name FROM erp_suppliers WHERE business_id=? AND id=?")
+        .bind(business)
+        .bind(id)
+        .fetch_optional(conn)
+        .await
+}
+
