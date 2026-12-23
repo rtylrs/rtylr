@@ -42,7 +42,7 @@ describe('inventory end-to-end flow', () => {
       branchId: '1',
       productId: '5',
       quantity: 3,
-      note: 'spoiled',
+      reason: 'spoiled',
       employeeId: '0',
       },
     });
