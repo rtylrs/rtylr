@@ -914,26 +914,21 @@ impl ShiftRepository for SqlxShiftRepository {
         }
     }
 
-    async fn get_open_break_by_staff(
+    async fn has_open_attendance(
         &self,
         business_id: i64,
-        staff_id: i64,
-    ) -> Result<Option<BreakRecord>, ShiftError> {
-        let query = format!(
-            "SELECT {BREAK_COLUMNS} FROM hr_breaks \
-             WHERE business_id = ? AND staff_id = ? AND ended_at IS NULL \
-             ORDER BY started_at DESC, id DESC LIMIT 1"
-        );
-        let row = sqlx::query(&query)
-            .bind(business_id)
-            .bind(staff_id)
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(other)?;
-        match row {
-            Some(row) => Ok(Some(break_from_row(&row)?)),
-            None => Ok(None),
-        }
+        employee_id: i64,
+    ) -> Result<bool, ShiftError> {
+        let open: i64 = sqlx::query_scalar(
+            "SELECT CAST(EXISTS(SELECT 1 FROM hr_attendance_records \
+             WHERE business_id = ? AND employee_id = ? AND clock_out_at IS NULL) AS SIGNED)",
+        )
+        .bind(business_id)
+        .bind(employee_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(other)?;
+        Ok(open != 0)
     }
 
     async fn create_break(
@@ -1036,6 +1031,24 @@ impl ShiftRepository for SqlxShiftRepository {
             return Err(ShiftError::Other("employee not found".to_string()));
         };
         row.try_get::<i64, _>(0).map_err(other)
+    }
+
+    async fn employee_id_by_staff_id(
+        &self,
+        business_id: i64,
+        staff_id: i64,
+    ) -> Result<i64, ShiftError> {
+        let employee: Option<Option<i64>> = sqlx::query_scalar(
+            "SELECT CAST(COALESCE(s.employee_id, e.id) AS SIGNED) FROM hr_staff s \
+             LEFT JOIN hr_employees e ON e.business_id = s.business_id AND e.user_id = s.user_id \
+             WHERE s.business_id = ? AND s.id = ? LIMIT 1",
+        )
+        .bind(business_id)
+        .bind(staff_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(other)?;
+        Ok(employee.flatten().unwrap_or(0))
     }
 
     async fn has_permission(
