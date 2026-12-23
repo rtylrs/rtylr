@@ -296,7 +296,8 @@ async fn settle(
 /// Goods of a purchase order checked in at a till.
 pub struct TillReceipt {
     /// Why nothing counted against the order: it was already received in full or cancelled
-    /// (`closed`), or it is another supplier's (`supplier`).
+    /// (`closed`), it goes to another location (`location`), or it is another supplier's
+    /// (`supplier`).
     pub skipped: Option<&'static str>,
     /// How much of what arrived counted against each order line.
     pub counted: HashMap<i64, f64>,
@@ -308,8 +309,8 @@ fn thousandths(value: f64) -> f64 {
 }
 /// Counts goods that arrived at POS location `location` against a purchase order, inside the
 /// caller's transaction. `arrived` names order lines with the product and quantity that came;
-/// what goes past a line's ordered quantity is left out. The order must go to no location or to
-/// this one, and count only for `supplier` when one is given.
+/// what goes past a line's ordered quantity is left out. Nothing counts when the order goes to
+/// another location, or to another supplier than `supplier` when one is given.
 pub async fn receive_at_till(
     conn: &mut MySqlConnection,
     a: &Actor<'_>,
@@ -327,9 +328,6 @@ pub async fn receive_at_till(
     .bind(id)
     .fetch_one(&mut *conn)
     .await?;
-    if destination.is_some_and(|to| to != location) {
-        return Err(Error::Missing);
-    }
     let lines = po
         .items
         .iter()
@@ -345,6 +343,8 @@ pub async fn receive_at_till(
     let mut receipt = TillReceipt {
         skipped: if matches!(po.status.as_str(), "received" | "cancelled") {
             Some("closed")
+        } else if destination.is_some_and(|to| to != location) {
+            Some("location")
         } else if supplier.is_some_and(|id| id != owner) {
             Some("supplier")
         } else {
