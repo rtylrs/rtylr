@@ -1,0 +1,297 @@
+//! Goods that arrive with a Register entry: its item lines, the purchase order they count
+//! against and the stock they add at the till's location. All of it runs in the entry's own
+//! transaction after its insert, so a retried entry is a duplicate before any of it.
+
+use super::{history, CashMovement, CurrencyAmount, Failure};
+use onion_erp_purchases::{domain, infrastructure::receive_at_till};
+use onion_erp_stock_transfers::infrastructure::adjustment::{self, Arrival, Receipt};
+use serde_json::json;
+use sqlx::{MySql, MySqlConnection, MySqlPool, QueryBuilder};
+use std::collections::{BTreeSet, HashMap};
+use voxie_contracts::contracts::pos::cash::v1::types::RegisterEntryItem;
+
+/// A million units, in thousandths: a product's stock total keeps seven digits.
+const MAX_QUANTITY: i64 = 1_000_000_000;
+/// One billion, in thousandths.
+const MAX_COST: i64 = 1_000_000_000_000;
+pub(super) const MAX_LINES: usize = 100;
+
+pub(super) struct Line {
+    product: i64,
+    quantity: CurrencyAmount,
+    cost: Option<CurrencyAmount>,
+    order_line: Option<i64>,
+}
+
+/// The item lines of a request, or None when one is malformed.
+pub(super) fn lines(items: &[RegisterEntryItem], order: Option<i64>) -> Option<Vec<Line>> {
+    if items.len() > MAX_LINES {
+        return None;
+    }
+    items
+        .iter()
+        .map(|item| {
+            let quantity = CurrencyAmount::parse(item.quantity.as_deref()?)
+                .ok()
+                .filter(|q| q.0 > 0 && q.0 <= MAX_QUANTITY)?;
+            let cost = match item.unit_cost.as_deref().map(str::trim) {
+                None | Some("") => None,
+                Some(raw) => Some(
+                    CurrencyAmount::parse(raw)
+                        .ok()
+                        .filter(|c| (0..=MAX_COST).contains(&c.0))?,
+                ),
+            };
+            let order_line = match item.purchase_order_item_id {
+                None => None,
+                Some(id) if id > 0 && order.is_some() => Some(id),
+                Some(_) => return None,
+            };
+            Some(Line {
+                product: item.product_id.filter(|id| *id > 0)?,
+                quantity,
+                cost,
+                order_line,
+            })
+        })
+        .collect()
+}
+
+fn ids(query: &mut QueryBuilder<'_, MySql>, ids: &BTreeSet<i64>) {
+    let mut list = query.separated(",");
+    for id in ids {
+        list.push_bind(*id);
+    }
+    query.push(")");
+}
+
+/// A cost the till gave in the entry's currency, in the business's currency. Unknown without
+/// the entry's rate.
+fn base_cost(e: &CashMovement, cost: CurrencyAmount) -> Option<f64> {
+    if e.currency == e.base_currency {
+        return Some(cost.float64());
+    }
+    let rate = e.exchange_rate.as_deref()?.parse::<f64>().ok()?;
+    (rate > 0.0).then(|| cost.float64() / rate)
+}
+
+fn order_failure(error: domain::Error) -> Failure {
+    match error {
+        domain::Error::Missing => Failure::Missing("Purchase order not found"),
+        domain::Error::Reference => Failure::Missing("Purchase order line not found"),
+        _ => Failure::Storage,
+    }
+}
+
+/// Records the goods of the stored entry `e` and adds them to stock. A product or purchase order
+/// that is not the business's, a purchase order for another location, or a line not on the
+/// order refuses the entry. A purchase order closed since the entry was made, or a product
+/// deleted since, does not: the goods are kept as plain lines and History flags them.
+pub(super) async fn receive(
+    conn: &mut MySqlConnection,
+    e: &mut CashMovement,
+    items: &[RegisterEntryItem],
+    order: Option<i64>,
+) -> Result<(), Failure> {
+    let lines = lines(items, order).ok_or(Failure::Invalid)?;
+    // An order without lines is refused when the entry is drafted.
+    if lines.is_empty() {
+        return Ok(());
+    }
+    let b = e.business_id;
+    let products = lines
+        .iter()
+        .map(|line| line.product)
+        .collect::<BTreeSet<_>>();
+    let mut query = QueryBuilder::new("SELECT id FROM erp_products WHERE business_id=");
+    query.push_bind(b).push(" AND id IN (");
+    ids(&mut query, &products);
+    let own = query
+        .build_query_scalar::<i64>()
+        .fetch_all(&mut *conn)
+        .await?
+        .into_iter()
+        .collect::<BTreeSet<_>>();
+    let gone = products.difference(&own).copied().collect::<BTreeSet<_>>();
+    if !gone.is_empty() {
+        let mut query = QueryBuilder::new("SELECT COUNT(*) FROM erp_products WHERE id IN (");
+        ids(&mut query, &gone);
+        if query
+            .build_query_scalar::<i64>()
+            .fetch_one(&mut *conn)
+            .await?
+            > 0
+        {
+            return Err(Failure::Missing("Product not found"));
+        }
+    }
+
+    let mut flags = Vec::new();
+    let flag = |name: &'static str, flags: &mut Vec<&'static str>| {
+        if !flags.contains(&name) {
+            flags.push(name);
+        }
+    };
+    let mut skipped = false;
+    let mut counted = HashMap::new();
+    let mut order_lines = HashMap::new();
+    if let Some(id) = order {
+        let arrived = lines
+            .iter()
+            .filter_map(|line| Some((line.order_line?, line.product, line.quantity.float64())))
+            .collect::<Vec<_>>();
+        let actor = domain::Actor {
+            business: b,
+            id: e.recorded_by_user_id.unwrap_or_default(),
+            ip: "",
+        };
+        let receipt = receive_at_till(conn, &actor, id, e.branch_id, e.supplier_id, &arrived)
+            .await
+            .map_err(order_failure)?;
+        match receipt.skipped {
+            Some("closed") => flag("purchase_order_closed", &mut flags),
+            Some(_) => flag("purchase_order_supplier", &mut flags),
+            None => {}
+        }
+        skipped = receipt.skipped.is_some();
+        counted = receipt
+            .counted
+            .into_iter()
+            .map(|(line, quantity)| (line, CurrencyAmount((quantity * 1000.0).round() as i64)))
+            .collect();
+        order_lines = receipt.lines;
+    }
+
+    let mut stored = Vec::with_capacity(lines.len());
+    let mut arrivals = Vec::with_capacity(lines.len());
+    for line in &lines {
+        let left = line.order_line.and_then(|id| counted.get_mut(&id));
+        let order_line = match left {
+            Some(left) if left.0 > 0 => {
+                let take = left.0.min(line.quantity.0);
+                left.0 -= take;
+                if take < line.quantity.0 {
+                    flag("purchase_order_exceeded", &mut flags);
+                }
+                line.order_line
+            }
+            _ => {
+                if line.order_line.is_some() && !skipped {
+                    flag("purchase_order_exceeded", &mut flags);
+                }
+                None
+            }
+        };
+        stored.push(RegisterEntryItem {
+            product_id: Some(line.product),
+            quantity: Some(line.quantity.format(3)),
+            unit_cost: line.cost.map(|cost| cost.format(3)),
+            purchase_order_item_id: order_line,
+        });
+        if own.contains(&line.product) {
+            let ordered = line
+                .order_line
+                .and_then(|id| order_lines.get(&id))
+                .map(|(_, cost)| *cost);
+            arrivals.push(Arrival {
+                product: line.product,
+                quantity: line.quantity.float64(),
+                cost: line.cost.and_then(|cost| base_cost(e, cost)).or(ordered),
+            });
+        }
+    }
+    if !gone.is_empty() {
+        flag("product_missing", &mut flags);
+    }
+
+    if !stored.is_empty() {
+        let mut insert = QueryBuilder::<MySql>::new(
+            "INSERT INTO pos_register_entry_items
+             (business_id,entry_id,line_no,product_id,quantity,unit_cost,purchase_order_item_id) ",
+        );
+        insert.push_values(stored.iter().enumerate(), |mut row, (index, item)| {
+            row.push_bind(b)
+                .push_bind(e.id)
+                .push_bind(index as i64 + 1)
+                .push_bind(item.product_id)
+                .push_bind(item.quantity.as_deref())
+                .push_bind(item.unit_cost.as_deref())
+                .push_bind(item.purchase_order_item_id);
+        });
+        insert.build().execute(&mut *conn).await?;
+    }
+    if let Some(id) = order {
+        sqlx::query(
+            "INSERT INTO pos_register_entry_links(business_id,entry_id,kind,record_id)
+             VALUES(?,?,'purchase_order',?)",
+        )
+        .bind(b)
+        .bind(e.id)
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    }
+    let mut location = None;
+    if !arrivals.is_empty() {
+        let at = adjustment::till_location(conn, b, e.branch_id)
+            .await
+            .map_err(|_| Failure::Storage)?;
+        let note = format!("Register entry {}", e.id);
+        let receipt = Receipt {
+            reference_type: "pos_register_entry",
+            reference_id: e.id,
+            channel: "pos",
+            note: &note,
+            employee: Some(e.employee_id),
+        };
+        adjustment::receive_for(conn, b, at, &receipt, arrivals)
+            .await
+            .map_err(|_| Failure::Storage)?;
+        location = Some(at);
+    }
+    e.purchase_order_id = order;
+    e.items = stored;
+    let state = json!({
+        "purchase_order_id": order,
+        "stock_location_id": location,
+        "items": e.items.iter().map(|item| json!({
+            "product_id": item.product_id,
+            "quantity": item.quantity,
+            "unit_cost": item.unit_cost,
+            "purchase_order_item_id": item.purchase_order_item_id,
+        })).collect::<Vec<_>>(),
+    });
+    history::goods(conn, e, &flags, history::compact(state)).await?;
+    Ok(())
+}
+
+/// Fills in the goods of an entry recorded earlier.
+pub(super) async fn load(pool: &MySqlPool, e: &mut CashMovement) -> sqlx::Result<()> {
+    let rows = sqlx::query_as::<_, (i64, String, Option<String>, Option<i64>)>(
+        "SELECT product_id,CAST(quantity AS CHAR),CAST(unit_cost AS CHAR),purchase_order_item_id
+         FROM pos_register_entry_items WHERE business_id=? AND entry_id=? ORDER BY line_no",
+    )
+    .bind(e.business_id)
+    .bind(e.id)
+    .fetch_all(pool)
+    .await?;
+    e.items = rows
+        .into_iter()
+        .map(|(product, quantity, cost, order_line)| RegisterEntryItem {
+            product_id: Some(product),
+            quantity: Some(quantity),
+            unit_cost: cost,
+            purchase_order_item_id: order_line,
+        })
+        .collect();
+    e.purchase_order_id = sqlx::query_scalar(
+        "SELECT record_id FROM pos_register_entry_links
+         WHERE business_id=? AND entry_id=? AND kind='purchase_order' ORDER BY id LIMIT 1",
+    )
+    .bind(e.business_id)
+    .bind(e.id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(())
+}
+

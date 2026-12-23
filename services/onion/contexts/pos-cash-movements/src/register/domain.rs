@@ -90,6 +90,8 @@ pub fn draft(
     let category_id = r.category_id.filter(|id| *id != 0);
     let supplier_id = r.supplier_id.filter(|id| *id > 0);
     let supplier_name = text(&r.supplier_name);
+    let order = r.purchase_order_id.filter(|id| *id > 0);
+    let goods = !r.items.is_empty() || r.purchase_order_id.is_some();
     if (r.client_entry_id.is_some() && !(8..=64).contains(&client.len()))
         || (customer(kind) && r.client_entry_id.is_none())
         || amount.0 <= 0
@@ -98,6 +100,9 @@ pub fn draft(
         || customer(kind) != r.customer_id.is_some()
         || category_id.is_some() && kind != "expense"
         || (supplier_id.is_some() || !supplier_name.is_empty()) && kind != "expense"
+        || goods && kind != "expense"
+        || r.purchase_order_id.is_some() && (order.is_none() || r.items.is_empty())
+        || super::goods::lines(&r.items, order).is_none()
         || method != "cash" && (!customer(kind) || !matches!(method, "card" | "omt" | "whish"))
         || kind == "customer_payment" && !amount.fits(2)
         || occurred.is_some_and(|v| v > Utc::now() + chrono::Duration::minutes(10))
@@ -139,6 +144,8 @@ pub fn draft(
         category_id,
         supplier_id,
         supplier_name: optional(Some(supplier_name.into())),
+        purchase_order_id: order,
+        items: r.items,
         from_place: Some(from.0.into()),
         from_place_id: from.1,
         to_place: Some(to.0.into()),
