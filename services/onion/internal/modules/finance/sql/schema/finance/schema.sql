@@ -238,19 +238,43 @@ CREATE TABLE IF NOT EXISTS `finance_bills` (
   `supplier_id` bigint DEFAULT NULL,
   `supplier_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
   `purchase_order_id` bigint DEFAULT NULL,
-  `amount` decimal(10,2) NOT NULL,
+  `amount` decimal(18,2) NOT NULL,
   `currency` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'USD',
   `due_date` date NOT NULL,
   `status` enum('pending','paid','overdue') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'pending',
   `description` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `amount_paid` decimal(18,2) NOT NULL DEFAULT '0.00',
+  `source_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `source_id` bigint DEFAULT NULL,
+  `reference` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `attachment_url` varchar(1024) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_finance_bills_business_source` (`business_id`,`source_type`,`source_id`),
   KEY `idx_finance_bills_business_due` (`business_id`,`due_date`,`id`),
   KEY `idx_finance_bills_business_status` (`business_id`,`status`),
   KEY `idx_finance_bills_business_po` (`business_id`,`purchase_order_id`),
   KEY `idx_finance_bills_owner` (`owner_id`),
   KEY `idx_finance_bills_owner_status` (`owner_id`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `finance_bill_payments` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `owner_id` bigint NOT NULL,
+  `business_id` bigint NOT NULL,
+  `bill_id` bigint NOT NULL,
+  `amount` decimal(18,2) NOT NULL,
+  `applied_amount` decimal(18,2) NOT NULL,
+  `currency` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `method` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `paid_on` date NOT NULL,
+  `source_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `source_id` bigint DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_finance_bill_payments_business_source` (`business_id`,`source_type`,`source_id`),
+  KEY `idx_finance_bill_payments_business_bill` (`business_id`,`bill_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `finance_bank_accounts` (
