@@ -3,6 +3,7 @@ import { cdnImageUrl } from "@voxire/config";
 import { useTranslation } from "react-i18next";
 import type { MenuItem } from "@voxire/voxie/pos/menu_item/v1/types";
 import { formatCurrency } from "../utils/format";
+import { stockBadge } from "../utils/stockBadge";
 
 interface ItemTileProps {
   item: MenuItem;
@@ -30,11 +31,7 @@ const ItemTile = React.memo<ItemTileProps>(function ItemTile({
   const unavailable = disabled || item.isActive === false || isOutOfStock;
   const showStock =
     item.trackInventory !== false && typeof stock === "number" && Number.isFinite(stock);
-  const stockLabel =
-    showStock &&
-    (Number.isInteger(stock)
-      ? String(stock)
-      : stock.toFixed(3).replace(/\.?0+$/, ""));
+  const badge = showStock ? stockBadge(stock) : null;
   const padding =
     size === "lg"
       ? "p-4 min-h-[7rem]"
@@ -74,9 +71,11 @@ const ItemTile = React.memo<ItemTileProps>(function ItemTile({
         <p className="text-xs text-pos-muted mt-1">
           {formatCurrency(item.salePrice ?? 0)}
         </p>
-        {showStock && (
+        {badge && (
           <p className="mt-1 text-[10px] font-semibold text-pos-muted">
-            {t("shared.itemTile.inStock", { stock: stockLabel })}
+            {badge.key === "oversold"
+              ? t("shared.itemTile.oversold", { stock: badge.stock })
+              : t("shared.itemTile.inStock", { stock: badge.stock })}
           </p>
         )}
       </div>
