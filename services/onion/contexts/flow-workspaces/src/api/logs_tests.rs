@@ -66,7 +66,7 @@ async fn time_log_authors_are_named_from_the_callers_business_only() {
         DELETE FROM user_provisioning_states WHERE user_id BETWEEN 886001 AND 886007;
         DELETE FROM users WHERE id BETWEEN 886001 AND 886007;
         DELETE FROM businesses WHERE id IN (8861,8862);
-        INSERT INTO businesses(id,name,owner_id) VALUES(8861,'Coffee',886001),(8862,'Other',886006);
+        INSERT INTO businesses(id,name,owner_id) VALUES(8861,'Time log coffee',886001),(8862,'Time log other',886006);
         INSERT INTO users(id,email,full_name,password_hash) VALUES
             (886001,'886001@timelog.test','Owner One','x'),(886002,'886002@timelog.test','Admin Two','x'),
             (886003,'886003@timelog.test','Rami Haddad','x'),(886004,'886004@timelog.test','Outside Four','x'),
