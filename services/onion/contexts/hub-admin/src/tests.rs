@@ -1038,6 +1038,8 @@ async fn people_already_given_hr_without_a_profile_get_employee_self_service_onc
         async move { insert(&pool, &sql).await }
     };
     let (floor, leads) = (group("Floor").await, group("Leads").await);
+    // The licence key holds a NULL user, so a group can carry HR twice.
+    let kitchen = group("Kitchen").await;
     sqlx::raw_sql(&format!(
         "INSERT INTO authorization_license_assignments (business_id, user_id, group_id, app_id, source, status) VALUES
             ({business}, {plain}, NULL, 'hr', 'explicit', 'active'),
@@ -1047,6 +1049,8 @@ async fn people_already_given_hr_without_a_profile_get_employee_self_service_onc
             ({business}, {sales}, NULL, 'crm', 'explicit', 'active'),
             ({business}, NULL, {floor}, 'hr', 'group', 'active'),
             ({business}, NULL, {leads}, 'hr', 'group', 'active'),
+            ({business}, NULL, {kitchen}, 'hr', 'group', 'active'),
+            ({business}, NULL, {kitchen}, 'hr', 'group', 'active'),
             ({elsewhere}, {other_plain}, NULL, 'hr', 'explicit', 'active');
          INSERT INTO authorization_role_assignments (business_id, user_id, group_id, app_id, role_id, source, status) VALUES
             ({business}, {manager_id}, NULL, 'hr', {manager}, 'explicit', 'active'),
@@ -1105,6 +1109,10 @@ async fn people_already_given_hr_without_a_profile_get_employee_self_service_onc
         active(employee)
     );
     assert_eq!(profiles("group_id", business, leads).await, active(manager));
+    assert_eq!(
+        profiles("group_id", business, kitchen).await,
+        active(employee)
+    );
     assert_eq!(
         profiles("user_id", other.business, other.people["plain"]).await,
         active(employee)
