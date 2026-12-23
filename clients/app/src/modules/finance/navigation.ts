@@ -108,7 +108,8 @@ export function canAccessFinancePath(user: StoredUser | null, path: string): boo
   const access = user?.effectiveAccess;
   if (!hasEffectiveAppAccess(access, 'finance')) return false;
   if (access?.isOwner || access?.isAdmin || path === '/finance') return true;
-  if (path === '/settings/finance' || path === '/finance/settings') return false;
+  if (path === '/settings/finance' || path === '/finance/settings')
+    return canFinanceNavPermission(access, 'finance:settings:manage');
   const permission =
     path === '/finance/invoices/new'
       ? 'finance:invoices:create'
