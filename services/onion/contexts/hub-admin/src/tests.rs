@@ -852,3 +852,264 @@ async fn people_invited_at_the_same_moment_all_get_their_hr_records() {
     .unwrap();
     assert_eq!(stored, (48, 48, 48, 48));
 }
+
+async fn system_role(pool: &MySqlPool, key: &str) -> i64 {
+    sqlx::query_scalar("SELECT id FROM authorization_roles WHERE business_id = 0 AND role_key = ?")
+        .bind(key)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+/// The HR profiles held by one person or group, by status, oldest first.
+async fn hr_profiles(pool: &MySqlPool, business: i64, target: &str, id: i64) -> Vec<(i64, String)> {
+    sqlx::query_as(&format!(
+        "SELECT role_id, CAST(status AS CHAR) FROM authorization_role_assignments \
+         WHERE business_id = ? AND {target} = ? AND app_id = 'hr' AND status <> 'revoked' ORDER BY id"
+    ))
+    .bind(business)
+    .bind(id)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+const HR_ADMIN_ONLY: [&str; 6] = [
+    "hr:employees:manage",
+    "hr:employees:sensitive_view",
+    "hr:time_off:approve",
+    "hr:schedules:manage",
+    "hr:payroll:view",
+    "hr:roles:manage",
+];
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+async fn hr_given_without_a_profile_opens_employee_self_service() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let team = team(&[
+        ("plain", "member", "active"),
+        ("invited", "member", "pending"),
+        ("manager", "member", "active"),
+        ("grouped", "member", "active"),
+        ("sales", "member", "active"),
+    ])
+    .await;
+    let other = self::team(&[("plain", "member", "active")]).await;
+    let employee = system_role(&team.pool, "hr.employee").await;
+    let manager = system_role(&team.pool, "hr.manager").await;
+
+    team.save("plain", &["hr"], &[], &[]).await.unwrap();
+    // Saving again keeps one Employee profile, not two.
+    team.save("plain", &["hr"], &[], &[]).await.unwrap();
+    team.repo
+        .upsert_normalized_authorization(
+            team.business,
+            team.owner,
+            team.people["invited"],
+            &["hr".to_string()],
+            "member",
+            "pending",
+            &[],
+            &[],
+        )
+        .await
+        .unwrap();
+    team.save("manager", &["hr"], &[grant("hr", &[manager], &[])], &[])
+        .await
+        .unwrap();
+    team.save("sales", &["crm"], &[], &[]).await.unwrap();
+    let floor = team
+        .repo
+        .create_group(
+            team.owner,
+            team.business,
+            "Floor",
+            "",
+            "",
+            &["hr".to_string()],
+            &[],
+        )
+        .await
+        .unwrap();
+    team.save("grouped", &[], &[], &[floor]).await.unwrap();
+    other.save("plain", &["crm"], &[], &[]).await.unwrap();
+
+    let business = team.business;
+    let person = |name: &str| team.people[name];
+    assert_eq!(
+        hr_profiles(&team.pool, business, "user_id", person("plain")).await,
+        [(employee, "active".to_string())]
+    );
+    assert_eq!(
+        hr_profiles(&team.pool, business, "user_id", person("invited")).await,
+        [(employee, "pending".to_string())]
+    );
+    assert_eq!(
+        hr_profiles(&team.pool, business, "user_id", person("manager")).await,
+        [(manager, "active".to_string())]
+    );
+    assert_eq!(
+        hr_profiles(&team.pool, business, "group_id", floor).await,
+        [(employee, "active".to_string())]
+    );
+
+    let apps = vec!["hr".to_string(), "crm".to_string()];
+    let access = |business: i64, id: i64| {
+        let (pool, apps) = (team.pool.clone(), apps.clone());
+        async move {
+            load_snapshot(&pool, business, id, &apps)
+                .await
+                .unwrap()
+                .map(resolve)
+        }
+    };
+    for name in ["plain", "grouped"] {
+        let hr = permissions(&access(business, person(name)).await.unwrap(), "hr");
+        assert!(
+            hr.contains(&"hr:time_off:request".to_string()),
+            "{name}: {hr:?}"
+        );
+        assert!(
+            HR_ADMIN_ONLY
+                .iter()
+                .all(|admin| !hr.iter().any(|held| held == admin)),
+            "{name}: {hr:?}"
+        );
+    }
+    let managing = permissions(&access(business, person("manager")).await.unwrap(), "hr");
+    assert!(managing.contains(&"hr:time_off:approve".to_string()));
+    // An invite only opens HR once it is accepted.
+    assert!(permissions(&access(business, person("invited")).await.unwrap(), "hr").is_empty());
+    team.repo
+        .activate_normalized_authorization(business, person("invited"))
+        .await
+        .unwrap();
+    assert!(!permissions(&access(business, person("invited")).await.unwrap(), "hr").is_empty());
+    // Other apps keep needing a profile.
+    let sales = access(business, person("sales")).await.unwrap();
+    assert!(permissions(&sales, "crm").is_empty() && permissions(&sales, "hr").is_empty());
+
+    // The other business is untouched, and its people get nothing here.
+    let elsewhere = access(other.business, other.people["plain"]).await.unwrap();
+    assert!(permissions(&elsewhere, "hr").is_empty());
+    assert!(access(other.business, person("plain")).await.is_none());
+    let other_hr: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM authorization_role_assignments WHERE business_id = ? AND app_id = 'hr'",
+    )
+    .bind(other.business)
+    .fetch_one(&team.pool)
+    .await
+    .unwrap();
+    assert_eq!(other_hr, 0);
+
+    // Taking HR away takes the Employee profile with it.
+    team.save("plain", &[], &[], &[]).await.unwrap();
+    assert!(
+        hr_profiles(&team.pool, business, "user_id", person("plain"))
+            .await
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+async fn people_already_given_hr_without_a_profile_get_employee_self_service_once() {
+    const BACKFILL: &str = include_str!(
+        "../../../internal/modules/organization/sql/schema/shared/zz_authorization_hr_employee_access.sql"
+    );
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let team = team(&[
+        ("plain", "member", "active"),
+        ("invited", "member", "pending"),
+        ("manager", "member", "active"),
+        ("revoked", "member", "active"),
+        ("sales", "member", "active"),
+    ])
+    .await;
+    let other = self::team(&[("plain", "member", "active")]).await;
+    let employee = system_role(&team.pool, "hr.employee").await;
+    let manager = system_role(&team.pool, "hr.manager").await;
+    let (business, people) = (team.business, &team.people);
+    let group = |name: &str| {
+        let pool = team.pool.clone();
+        let sql =
+            format!("INSERT INTO user_groups (business_id, name) VALUES ({business}, '{name}')");
+        async move { insert(&pool, &sql).await }
+    };
+    let (floor, leads) = (group("Floor").await, group("Leads").await);
+    sqlx::raw_sql(&format!(
+        "INSERT INTO authorization_license_assignments (business_id, user_id, group_id, app_id, source, status) VALUES
+            ({business}, {plain}, NULL, 'hr', 'explicit', 'active'),
+            ({business}, {invited}, NULL, 'hr', 'explicit', 'pending'),
+            ({business}, {manager_id}, NULL, 'hr', 'explicit', 'active'),
+            ({business}, {revoked}, NULL, 'hr', 'explicit', 'revoked'),
+            ({business}, {sales}, NULL, 'crm', 'explicit', 'active'),
+            ({business}, NULL, {floor}, 'hr', 'group', 'active'),
+            ({business}, NULL, {leads}, 'hr', 'group', 'active'),
+            ({elsewhere}, {other_plain}, NULL, 'hr', 'explicit', 'active');
+         INSERT INTO authorization_role_assignments (business_id, user_id, group_id, app_id, role_id, source, status) VALUES
+            ({business}, {manager_id}, NULL, 'hr', {manager}, 'explicit', 'active'),
+            ({business}, NULL, {leads}, 'hr', {manager}, 'group', 'active');",
+        plain = people["plain"],
+        invited = people["invited"],
+        manager_id = people["manager"],
+        revoked = people["revoked"],
+        sales = people["sales"],
+        elsewhere = other.business,
+        other_plain = other.people["plain"],
+    ))
+    .execute(&team.pool)
+    .await
+    .unwrap();
+
+    let count = || {
+        let pool = team.pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM authorization_role_assignments")
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        }
+    };
+    sqlx::raw_sql(BACKFILL).execute(&team.pool).await.unwrap();
+    let once = count().await;
+    sqlx::raw_sql(BACKFILL).execute(&team.pool).await.unwrap();
+    assert_eq!(count().await, once, "running it again adds nothing");
+
+    let profiles = |target: &'static str, business: i64, id: i64| {
+        let pool = team.pool.clone();
+        async move { hr_profiles(&pool, business, target, id).await }
+    };
+    let active = |role: i64| vec![(role, "active".to_string())];
+    assert_eq!(
+        profiles("user_id", business, people["plain"]).await,
+        active(employee)
+    );
+    assert_eq!(
+        profiles("user_id", business, people["invited"]).await,
+        [(employee, "pending".to_string())]
+    );
+    assert_eq!(
+        profiles("user_id", business, people["manager"]).await,
+        active(manager)
+    );
+    assert!(profiles("user_id", business, people["revoked"])
+        .await
+        .is_empty());
+    assert!(profiles("user_id", business, people["sales"])
+        .await
+        .is_empty());
+    assert_eq!(
+        profiles("group_id", business, floor).await,
+        active(employee)
+    );
+    assert_eq!(profiles("group_id", business, leads).await, active(manager));
+    assert_eq!(
+        profiles("user_id", other.business, other.people["plain"]).await,
+        active(employee)
+    );
+    assert!(profiles("user_id", business, other.people["plain"])
+        .await
+        .is_empty());
+}
