@@ -2,7 +2,8 @@
 
 import { toFiniteNumber } from '@voxire/api';
 
-export type Currency = 'USD' | 'EUR' | 'GBP' | 'JPY' | 'CAD' | 'AUD' | 'CHF' | 'CNY';
+/** An ISO 4217 code. Finance shows the business base currency, which can be any accepted code. */
+export type Currency = string;
 
 const CURRENCY_SYMBOL: Record<Currency, string> = {
   USD: '$',
