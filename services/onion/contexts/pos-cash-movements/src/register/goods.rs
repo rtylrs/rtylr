@@ -295,3 +295,22 @@ pub(super) async fn load(pool: &MySqlPool, e: &mut CashMovement) -> sqlx::Result
     Ok(())
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_till_cost_is_kept_in_the_business_currency() {
+        let entry = |currency: &str, rate: Option<&str>| CashMovement {
+            currency: currency.into(),
+            base_currency: "USD".into(),
+            exchange_rate: rate.map(Into::into),
+            ..Default::default()
+        };
+        let cost = CurrencyAmount::parse("179000").unwrap();
+        assert_eq!(base_cost(&entry("USD", None), cost), Some(179000.0));
+        assert_eq!(base_cost(&entry("LBP", Some("89500")), cost), Some(2.0));
+        assert_eq!(base_cost(&entry("LBP", None), cost), None);
+        assert_eq!(base_cost(&entry("LBP", Some("0")), cost), None);
+    }
+}
