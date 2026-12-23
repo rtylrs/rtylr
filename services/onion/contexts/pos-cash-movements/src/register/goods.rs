@@ -10,8 +10,11 @@ use sqlx::{MySql, MySqlConnection, MySqlPool, QueryBuilder};
 use std::collections::{BTreeSet, HashMap};
 use voxie_contracts::contracts::pos::cash::v1::types::RegisterEntryItem;
 
-/// A million units, in thousandths: a product's stock total keeps seven digits.
+/// A million units, in thousandths: the most of one product an entry may bring.
 const MAX_QUANTITY: i64 = 1_000_000_000;
+/// The largest stock total a product holds (`erp_products.stock_quantity` is decimal(10,3)), in
+/// thousandths.
+const MAX_STOCK: i64 = 9_999_999_999;
 /// One billion, in thousandths.
 const MAX_COST: i64 = 1_000_000_000_000;
 pub(super) const MAX_LINES: usize = 100;
@@ -23,12 +26,13 @@ pub(super) struct Line {
     order_line: Option<i64>,
 }
 
-/// The item lines of a request, or None when one is malformed.
+/// The item lines of a request, or None when one is malformed or a product's lines together
+/// pass [`MAX_QUANTITY`].
 pub(super) fn lines(items: &[RegisterEntryItem], order: Option<i64>) -> Option<Vec<Line>> {
     if items.len() > MAX_LINES {
         return None;
     }
-    items
+    let lines = items
         .iter()
         .map(|item| {
             let quantity = CurrencyAmount::parse(item.quantity.as_deref()?)
@@ -54,7 +58,50 @@ pub(super) fn lines(items: &[RegisterEntryItem], order: Option<i64>) -> Option<V
                 order_line,
             })
         })
-        .collect()
+        .collect::<Option<Vec<_>>>()?;
+    let mut totals = HashMap::<i64, i64>::new();
+    for line in &lines {
+        let total = totals.entry(line.product).or_default();
+        *total += line.quantity.0;
+        if *total > MAX_QUANTITY {
+            return None;
+        }
+    }
+    Some(lines)
+}
+
+/// Products whose stock total would pass [`MAX_STOCK`] with what arrived. Locks the products in
+/// id order, as the stock write that follows does.
+async fn overflowing(
+    conn: &mut MySqlConnection,
+    b: i64,
+    arrivals: &[Arrival],
+) -> sqlx::Result<BTreeSet<i64>> {
+    let mut incoming = HashMap::<i64, i64>::new();
+    for line in arrivals {
+        *incoming.entry(line.product).or_default() += (line.quantity * 1000.0).round() as i64;
+    }
+    let products = incoming.keys().copied().collect::<BTreeSet<_>>();
+    let mut query = QueryBuilder::new(
+        "SELECT id,CAST(stock_quantity AS CHAR) FROM erp_products FORCE INDEX (PRIMARY) WHERE business_id=",
+    );
+    query.push_bind(b).push(" AND id IN (");
+    ids(&mut query, &products);
+    let mut full = BTreeSet::new();
+    for (id, total) in query
+        .push(" ORDER BY id FOR UPDATE")
+        .build_query_as::<(i64, String)>()
+        .fetch_all(conn)
+        .await?
+    {
+        let held = CurrencyAmount::parse(&total)
+            .map(|v| v.0)
+            .unwrap_or(MAX_STOCK);
+        if held + incoming[&id] > MAX_STOCK {
+            full.insert(id);
+        }
+    }
+    Ok(full)
 }
 
 fn ids(query: &mut QueryBuilder<'_, MySql>, ids: &BTreeSet<i64>) {
@@ -84,9 +131,10 @@ fn order_failure(error: domain::Error) -> Failure {
 }
 
 /// Records the goods of the stored entry `e` and adds them to stock. A product or purchase order
-/// that is not the business's, a purchase order for another location, or a line not on the
-/// order refuses the entry. A purchase order closed since the entry was made, or a product
-/// deleted since, does not: the goods are kept as plain lines and History flags them.
+/// that is not the business's, or a line not on the order, refuses the entry. An entry may have
+/// been made offline, so anything that can change after it was made does not: a purchase order
+/// closed, sent to another location or of another supplier, a product deleted, or a stock total
+/// that cannot hold more. The goods are kept as lines and History flags them.
 pub(super) async fn receive(
     conn: &mut MySqlConnection,
     e: &mut CashMovement,
@@ -150,6 +198,7 @@ pub(super) async fn receive(
             .map_err(order_failure)?;
         match receipt.skipped {
             Some("closed") => flag("purchase_order_closed", &mut flags),
+            Some("location") => flag("purchase_order_location", &mut flags),
             Some(_) => flag("purchase_order_supplier", &mut flags),
             None => {}
         }
@@ -202,6 +251,21 @@ pub(super) async fn receive(
     }
     if !gone.is_empty() {
         flag("product_missing", &mut flags);
+    }
+    if lines
+        .iter()
+        .any(|line| line.cost.is_some_and(|cost| cost.0 == 0))
+    {
+        flag("unit_cost_zero", &mut flags);
+    }
+    // An entry may have been queued offline, so a product that cannot hold more is flagged for
+    // a manager instead of refusing the entry or failing it on every retry.
+    if !arrivals.is_empty() {
+        let full = overflowing(conn, b, &arrivals).await?;
+        if !full.is_empty() {
+            arrivals.retain(|line| !full.contains(&line.product));
+            flag("stock_overflow", &mut flags);
+        }
     }
 
     if !stored.is_empty() {
