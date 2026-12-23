@@ -212,7 +212,7 @@ jobs:
             docker exec -i settlement-mysql mysql -uroot -pfixture accounts < "internal/modules/finance/sql/schema/finance/$schema.sql"
           done
           cargo test --locked -p onion-finance-accounts --lib -- --include-ignored
-          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-finance-accounts -p onion-finance-quotes --test posting --test payment --test pos_terms --test customer_money -- --ignored
+          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-finance-accounts -p onion-finance-quotes --test posting --test payment --test pos_terms --test customer_money --test invoice_numbers -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE reports'
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE flowreports'
           docker exec -i settlement-mysql mysql -uroot -pfixture reports < internal/modules/finance/sql/schema/finance/schema.sql
@@ -237,12 +237,13 @@ jobs:
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE invoices'
           docker exec -i settlement-mysql mysql -uroot -pfixture invoices < internal/modules/finance/sql/schema/finance/schema.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture invoices < internal/modules/finance/internal/invoicenumber/sql/migration_20261004_invoice_sequences.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture invoices < internal/modules/finance/sql/schema/finance/zz_finance_settings.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture invoices < internal/modules/finance/internal/outbox/sql/migration_20261004_outbox.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture invoices < internal/modules/hr/sql/schema/hr_time/schema.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture invoices < internal/platform/emailqueue/sql/schema/shared/email_jobs.sql
           ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-finance-invoices --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE quotes'
-          for schema in finance/sql/schema/finance/schema finance/internal/invoicenumber/sql/migration_20261004_invoice_sequences finance/internal/outbox/sql/migration_20261004_outbox crm/sql/schema/crm/schema; do
+          for schema in finance/sql/schema/finance/schema finance/sql/schema/finance/zz_finance_settings finance/internal/invoicenumber/sql/migration_20261004_invoice_sequences finance/internal/outbox/sql/migration_20261004_outbox crm/sql/schema/crm/schema; do
             docker exec -i settlement-mysql mysql -uroot -pfixture quotes < "internal/modules/$schema.sql"
           done
           cargo test --locked -p onion-finance-bills -p onion-finance-quotes --lib -- --include-ignored
