@@ -1429,20 +1429,39 @@ fn break_caller(auth_user: &AuthUser) -> Result<bool, Response> {
     Ok(can_manage)
 }
 
+/// Known refusals carry a code the Portal turns into its own translated text.
 fn break_error(error: ShiftError, op: &str) -> Response {
+    let refusal = |status: StatusCode, code: &str, message: &str| {
+        json_response(
+            status,
+            &serde_json::json!({ "code": code, "message": message }),
+        )
+    };
     match error {
         ShiftError::PermissionDenied => {
             onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED)
         }
         ShiftError::BreakNotFound => {
-            onekit_error_response(StatusCode::NOT_FOUND, "Break not found")
+            refusal(StatusCode::NOT_FOUND, "break_not_found", "Break not found")
         }
-        ShiftError::BreakAlreadyOpen => {
-            onekit_error_response(StatusCode::CONFLICT, "Break is already in progress")
+        ShiftError::BreakAlreadyOpen => refusal(
+            StatusCode::CONFLICT,
+            "break_in_progress",
+            "Break is already in progress",
+        ),
+        ShiftError::BreakAlreadyEnded => refusal(
+            StatusCode::CONFLICT,
+            "break_already_ended",
+            "Break has already ended",
+        ),
+        ShiftError::NotClockedIn => {
+            refusal(StatusCode::CONFLICT, "not_clocked_in", &error.message())
         }
-        ShiftError::BreakAlreadyEnded => {
-            onekit_error_response(StatusCode::CONFLICT, "Break has already ended")
-        }
+        ShiftError::NoEmployeeProfile => refusal(
+            StatusCode::CONFLICT,
+            "no_employee_profile",
+            &error.message(),
+        ),
         ShiftError::InvalidBreakType => {
             onekit_error_response(StatusCode::BAD_REQUEST, &error.message())
         }
