@@ -114,7 +114,10 @@ async fn location_managers_refund_and_cashiers_do_not_in_every_business() {
             "authorization_business_members",
             "user_provisioning_states",
         ] {
-            run(format!("DELETE FROM {table} WHERE business_id = {business}")).await;
+            run(format!(
+                "DELETE FROM {table} WHERE business_id = {business}"
+            ))
+            .await;
         }
         run(format!("DELETE FROM businesses WHERE id = {business}")).await;
     }
