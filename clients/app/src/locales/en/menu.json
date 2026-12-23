@@ -18,5 +18,39 @@
   "prepTimeLabel": "Prep time (min)",
   "prepTimePlaceholder": "Not set",
   "prepTimeInvalid": "Prep time must be a whole number from 0 to {{max}} minutes",
-  "prepTimeSaveFailed": "Item saved, but the prep time was not saved"
+  "prepTimeSaveFailed": "Item saved, but the prep time was not saved",
+  "categories": {
+    "title": "Categories",
+    "description": "Categories group your items on the POS and on your public menu.",
+    "nameLabel": "Category name",
+    "namePlaceholder": "For example: Hot drinks",
+    "add": "Add category",
+    "readOnly": "Only people who can edit the menu can change categories.",
+    "loading": "Loading categories…",
+    "loadFailed": "Could not load categories.",
+    "retry": "Try again",
+    "emptyTitle": "No categories yet",
+    "emptyDescription": "Add your first category to group items on the POS and your public menu.",
+    "rename": "Rename",
+    "renameAria": "Rename {{name}}",
+    "renameLabel": "New name for {{name}}",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "deleteAria": "Delete {{name}}",
+    "confirmDeleteTitle": "Delete {{name}}?",
+    "confirmDeleteBody": "Its items are kept and become uncategorized on the POS and your public menu.",
+    "created": "Category {{name}} added",
+    "renamed": "Category renamed",
+    "deleted": "Category deleted",
+    "errors": {
+      "required": "Enter a category name.",
+      "tooLong": "Use {{max}} characters or fewer.",
+      "taken": "A category with this name already exists.",
+      "notFound": "This category no longer exists. The list has been refreshed.",
+      "forbidden": "You do not have permission to change categories.",
+      "saveFailed": "Could not save the category. Try again.",
+      "deleteFailed": "Could not delete the category. Try again."
+    }
+  }
 }
