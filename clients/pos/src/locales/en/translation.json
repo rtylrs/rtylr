@@ -1324,6 +1324,8 @@
   },
   "register": {
     "title": "Register",
+    "loadingTypes": "Loading Register types",
+    "noTypes": "No Register types are turned on for this business. An owner can turn them on in Dash, under Settings, Register types.",
     "openingFloat": "Opening float",
     "expectedCash": "Expected cash in the drawer",
     "groups": {
