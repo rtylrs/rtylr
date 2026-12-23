@@ -269,6 +269,8 @@
     "deactivateNamed": "Deactivate {{name}}",
     "reactivate": "Reactivate",
     "reactivateNamed": "Reactivate {{name}}",
+    "deactivateTitle": "Deactivate {{name}}?",
+    "deactivateDescription": "It is hidden from the lists used to set up new tills and staff. Tills already set up there keep working, and cash drawers open there can still be closed. You can reactivate it at any time.",
     "active": "Active",
     "inactive": "Inactive",
     "empty": "No locations yet.",
