@@ -274,3 +274,6 @@ async fn update_location(
         ),
     }
 }
+
+#[cfg(test)]
+mod tests;
