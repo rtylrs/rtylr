@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import { availableRegisterTypes } from './registerTypes';
+
+const ids = (currencyCount: number, enabled?: readonly string[]) =>
+  availableRegisterTypes(currencyCount, enabled).map((type) => type.id);
+
+describe('availableRegisterTypes', () => {
+  it("offers today's list while the business's choice is unknown", () => {
+    expect(ids(2)).toEqual(['expense', 'paid_out', 'cash_in', 'drop', 'top_up', 'swap']);
+  });
+
+  it('offers what the owner turned on, in the picker order', () => {
+    expect(ids(2, ['swap', 'expense', 'float', 'customer_payment'])).toEqual(['expense', 'swap']);
+  });
+
+  it('offers nothing when the owner turned every type off', () => {
+    expect(ids(2, [])).toEqual([]);
+  });
+
+  it('ignores a type this till does not know yet', () => {
+    expect(ids(1, ['drop', 'waste', 'something_new'])).toEqual(['drop']);
+  });
+
+  it('still hides the swap while the business takes one currency', () => {
+    expect(ids(1, ['swap', 'drop'])).toEqual(['drop']);
+  });
+});
