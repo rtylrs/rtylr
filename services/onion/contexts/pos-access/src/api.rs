@@ -6,7 +6,6 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
-use onion_platform::authorization::APP_POS;
 use onion_platform::http::{
     first_query_value, json_response, onekit_error_response, validation_error_response,
 };
@@ -82,7 +81,7 @@ async fn resolve_business(
 }
 
 fn has_business_wide_pos_access(auth_user: &AuthUser) -> bool {
-    auth_user.has_app_permission(APP_POS, "pos:employees:manage")
+    auth_user.runs_every_pos_location()
 }
 
 fn validate_member_locations_request(req: &GetMemberLocationsRequest) -> Vec<String> {
