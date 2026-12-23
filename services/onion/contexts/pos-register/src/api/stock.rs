@@ -166,7 +166,7 @@ async fn waste_actor(
             let (user, roster) = signed_staff(token).ok_or_else(|| refused(Refusal::Invalid))?;
             let staff = s
                 .catalog
-                .roster_entry(b, location, user, roster)
+                .left_roster(b, location, user, roster)
                 .await
                 .map_err(|_| ApiError::internal("Failed to record waste").into_response())?;
             if !staff || !may_waste(u, location) {
