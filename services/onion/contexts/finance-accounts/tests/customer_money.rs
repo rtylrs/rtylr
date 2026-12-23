@@ -771,3 +771,154 @@ async fn a_fact_an_older_worker_acknowledged_is_posted_once_by_the_replay() {
     assert_eq!(entries(&pool, f).await, 1);
     clean(&pool, &[f]).await;
 }
+
+async fn entries_for(pool: &MySqlPool, b: i64, transaction: i64) -> i64 {
+    sqlx::query_scalar(
+        "SELECT COUNT(*) FROM finance_journal_entries WHERE business_id=? AND source_type='pos_store_credit' AND source_id=?",
+    )
+    .bind(b)
+    .bind(transaction)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn concurrent_deliveries_post_each_row_once() {
+    let _turn = SERIAL.lock().await;
+    let pool = pool().await;
+    let g = 9_613_007_i64;
+    let (location, customer) = (g * 100 + 1, 9_613_207_i64);
+    clean(&pool, &[g]).await;
+    register_on(&pool, &[g]).await;
+    shop(&pool, g, location, "Batroun", customer).await;
+    let ledger = Ledger(pool.clone());
+    for n in 1..=6 {
+        entry(
+            &pool,
+            g,
+            g * 100 + n,
+            location,
+            "customer_deposit",
+            "cash",
+            "2.00",
+            "USD",
+            customer,
+        )
+        .await;
+        ledger.apply_register_entry(g, g * 100 + n).await.unwrap();
+    }
+    relay(&pool, &[g]).await;
+    let deposits = events(&pool, &[g], true).await;
+    assert_eq!(deposits.len(), 6);
+    let subscriber = subscriber(&pool);
+    // The same fact delivered twice at once.
+    for event in &deposits[..3] {
+        let (x, y) = tokio::join!(
+            subscriber.dispatch_event(event),
+            subscriber.dispatch_event(event)
+        );
+        x.unwrap();
+        y.unwrap();
+    }
+    // A reversal delivered at the same moment as its unposted original.
+    let mut reversals = Vec::new();
+    for event in &deposits[3..] {
+        let undo = credit_row(
+            &pool,
+            g,
+            customer,
+            "reversal",
+            "-2.00",
+            None,
+            Some(event.subject_id),
+            true,
+        )
+        .await;
+        relay(&pool, &[g]).await;
+        let reversal = events(&pool, &[g], true)
+            .await
+            .into_iter()
+            .find(|pending| pending.subject_id == undo)
+            .unwrap();
+        let (x, y) = tokio::join!(
+            subscriber.dispatch_event(event),
+            subscriber.dispatch_event(&reversal)
+        );
+        x.unwrap();
+        y.unwrap();
+        reversals.push(undo);
+    }
+    let drawer = format!("1050-{location}");
+    for event in &deposits {
+        assert_eq!(entries_for(&pool, g, event.subject_id).await, 1);
+        assert_eq!(
+            lines(&pool, g, "pos_store_credit", event.subject_id).await,
+            pair(&drawer, "2300", "USD", "2.000")
+        );
+    }
+    for undo in reversals {
+        assert_eq!(entries_for(&pool, g, undo).await, 1);
+        assert_eq!(
+            lines(&pool, g, "pos_store_credit", undo).await,
+            pair("2300", &drawer, "USD", "2.000")
+        );
+    }
+    assert_eq!(entries(&pool, g).await, 9);
+    clean(&pool, &[g]).await;
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn a_reversal_of_an_entry_voided_in_finance_retries_instead_of_skipping() {
+    let _turn = SERIAL.lock().await;
+    let pool = pool().await;
+    let h = 9_613_008_i64;
+    let (location, customer) = (h * 100 + 1, 9_613_208_i64);
+    clean(&pool, &[h]).await;
+    register_on(&pool, &[h]).await;
+    shop(&pool, h, location, "Jounieh", customer).await;
+    entry(
+        &pool,
+        h,
+        h * 100 + 1,
+        location,
+        "customer_deposit",
+        "cash",
+        "6.00",
+        "USD",
+        customer,
+    )
+    .await;
+    Ledger(pool.clone())
+        .apply_register_entry(h, h * 100 + 1)
+        .await
+        .unwrap();
+    relay_and_dispatch(&pool, &[h]).await;
+    let deposit = credit_id(&pool, h, h * 100 + 1).await;
+    sqlx::query("UPDATE finance_journal_entries SET status='void' WHERE business_id=? AND source_type='pos_store_credit' AND source_id=?")
+        .bind(h)
+        .bind(deposit)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let undo = credit_row(
+        &pool,
+        h,
+        customer,
+        "reversal",
+        "-6.00",
+        None,
+        Some(deposit),
+        true,
+    )
+    .await;
+    relay(&pool, &[h]).await;
+    let pending = events(&pool, &[h], true).await;
+    assert_eq!(pending.len(), 1);
+    let failed = subscriber(&pool).dispatch_event(&pending[0]).await;
+    assert!(failed.unwrap_err().contains("void"));
+    assert_eq!(entries_for(&pool, h, undo).await, 0);
+    clean(&pool, &[h]).await;
+}
