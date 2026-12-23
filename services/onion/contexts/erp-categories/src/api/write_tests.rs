@@ -1,0 +1,295 @@
+use super::*;
+use crate::infrastructure::SqlxCategoryRepository;
+use axum::body::Body;
+use onion_platform::authorization::{EffectiveAccess, EffectiveAppAccess, APP_MENU};
+use onion_platform::tenant::TenantResolver;
+use serde_json::{json, Value};
+use sqlx::mysql::{MySqlPool, MySqlPoolOptions};
+
+struct TestTenant;
+
+#[async_trait::async_trait]
+impl TenantResolver for TestTenant {
+    async fn resolve_business_id(&self, business_id: i64, _: i64) -> Result<i64, String> {
+        Ok(business_id)
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Who {
+    Owner,
+    Admin,
+    Member(&'static str, &'static [&'static str]),
+}
+
+fn user(business_id: i64, who: Who) -> AuthUser {
+    let (is_owner, is_admin, app, permissions) = match who {
+        // Owners and admins of a business with the Menu app but no ERP licence.
+        Who::Owner => (true, false, APP_MENU, &[][..]),
+        Who::Admin => (false, true, APP_MENU, &[][..]),
+        Who::Member(app, permissions) => (false, false, app, permissions),
+    };
+    AuthUser {
+        user_id: 9,
+        business_id,
+        effective_access: Some(EffectiveAccess {
+            business_id,
+            is_owner,
+            is_admin,
+            apps: vec![EffectiveAppAccess {
+                app_id: app.into(),
+                licensed: true,
+                has_access: true,
+                permissions: permissions.iter().map(|p| p.to_string()).collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+const MENU_EDITOR: Who = Who::Member(APP_MENU, &["menu:menus:view", "menu:menus:edit"]);
+const MENU_VIEWER: Who = Who::Member(APP_MENU, &["menu:menus:view"]);
+const ERP_CATALOGUE: Who = Who::Member(
+    APP_ERP,
+    &[
+        "erp:products:view",
+        "erp:products:create",
+        "erp:products:edit",
+        "erp:products:delete",
+    ],
+);
+const NO_PERMISSION: Who = Who::Member(APP_MENU, &[]);
+
+async fn fixture() -> (MySqlPool, Arc<CategoryService>) {
+    let pool = MySqlPoolOptions::new()
+        .max_connections(1)
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        "CREATE TEMPORARY TABLE test_erp_categories LIKE erp_categories;
+         ALTER TABLE test_erp_categories RENAME TO erp_categories;
+         CREATE TEMPORARY TABLE test_erp_products SELECT * FROM erp_products LIMIT 0;
+         ALTER TABLE test_erp_products RENAME TO erp_products;
+         INSERT INTO erp_categories (id,owner_id,business_id,name,description) VALUES
+            (1,71,71,'Coffee',NULL),(2,71,71,'Pastry','Baked daily'),(3,72,72,'Foreign',NULL);
+         INSERT INTO erp_products (id,owner_id,business_id,category_id,name,is_active) VALUES
+            (1,71,71,1,'Latte',TRUE),(2,72,72,2,'Not this business',TRUE);",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let service = Arc::new(CategoryService::new(
+        Arc::new(SqlxCategoryRepository::new(pool.clone())),
+        Arc::new(TestTenant),
+    ));
+    (pool, service)
+}
+
+async fn read(response: Response) -> (StatusCode, Value) {
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 65536)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+fn body(value: Value) -> Request {
+    Request::builder()
+        .body(Body::from(value.to_string()))
+        .unwrap()
+}
+
+async fn list(service: &Arc<CategoryService>, who: AuthUser) -> (StatusCode, Vec<String>) {
+    let (status, value) = read(
+        list_categories(
+            State(service.clone()),
+            Extension(who),
+            RawQuery(Some("limit=50".into())),
+        )
+        .await,
+    )
+    .await;
+    let names = value["categories"]
+        .as_array()
+        .map(|rows| {
+            rows.iter()
+                .map(|row| row["name"].as_str().unwrap_or_default().to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+    (status, names)
+}
+
+async fn create(service: &Arc<CategoryService>, who: AuthUser, name: &str) -> (StatusCode, Value) {
+    read(
+        create_category(
+            State(service.clone()),
+            Extension(who),
+            body(json!({ "name": name, "description": "" })),
+        )
+        .await,
+    )
+    .await
+}
+
+async fn rename(
+    service: &Arc<CategoryService>,
+    who: AuthUser,
+    id: i64,
+    name: &str,
+) -> (StatusCode, Value) {
+    read(
+        update_category(
+            State(service.clone()),
+            Extension(who),
+            Path(id.to_string()),
+            body(json!({ "name": name, "description": "" })),
+        )
+        .await,
+    )
+    .await
+}
+
+async fn delete(service: &Arc<CategoryService>, who: AuthUser, id: i64) -> (StatusCode, Value) {
+    read(delete_category(State(service.clone()), Extension(who), Path(id.to_string())).await).await
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn menu_owners_admins_and_editors_manage_categories_and_others_are_refused() {
+    let (_pool, service) = fixture().await;
+
+    for who in [
+        Who::Owner,
+        Who::Admin,
+        MENU_VIEWER,
+        MENU_EDITOR,
+        ERP_CATALOGUE,
+    ] {
+        let (status, names) = list(&service, user(71, who)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(names, ["Coffee", "Pastry"]);
+    }
+    assert_eq!(
+        list(&service, user(71, NO_PERMISSION)).await.0,
+        StatusCode::FORBIDDEN
+    );
+
+    for (who, name) in [
+        (Who::Owner, "[test] Owner"),
+        (Who::Admin, "[test] Admin"),
+        (MENU_EDITOR, "[test] Editor"),
+        (ERP_CATALOGUE, "[test] Catalogue"),
+    ] {
+        let (status, value) = create(&service, user(71, who), name).await;
+        assert_eq!(status, StatusCode::OK, "{name}: {value}");
+        let id: i64 = value["category_id"].as_str().unwrap().parse().unwrap();
+        let (status, _) = rename(&service, user(71, who), id, &format!("{name} renamed")).await;
+        assert_eq!(status, StatusCode::OK, "{name}");
+        let (status, _) = delete(&service, user(71, who), id).await;
+        assert_eq!(status, StatusCode::OK, "{name}");
+    }
+
+    for who in [MENU_VIEWER, NO_PERMISSION] {
+        assert_eq!(
+            create(&service, user(71, who), "[test] Refused").await.0,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            rename(&service, user(71, who), 2, "[test] Refused").await.0,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            delete(&service, user(71, who), 2).await.0,
+            StatusCode::FORBIDDEN
+        );
+    }
+    assert_eq!(
+        list(&service, user(71, Who::Owner)).await.1,
+        ["Coffee", "Pastry"]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn another_business_never_sees_or_changes_a_category() {
+    let (pool, service) = fixture().await;
+
+    assert_eq!(list(&service, user(72, Who::Owner)).await.1, ["Foreign"]);
+    let (status, value) = rename(&service, user(72, Who::Owner), 2, "[test] Taken").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(value["code"], "category_not_found");
+    let (status, value) = delete(&service, user(72, Who::Owner), 2).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(value["code"], "category_not_found");
+    assert_eq!(
+        rename(&service, user(71, Who::Owner), 999, "[test] Missing")
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+
+    // A name used by another business is free in this one.
+    assert_eq!(
+        create(&service, user(71, Who::Owner), "Foreign").await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        list(&service, user(71, Who::Owner)).await.1,
+        ["Coffee", "Foreign", "Pastry"]
+    );
+    assert_eq!(list(&service, user(72, Who::Owner)).await.1, ["Foreign"]);
+    let pastry: (String, Option<String>) =
+        sqlx::query_as("SELECT name, description FROM erp_categories WHERE id = 2")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(pastry, ("Pastry".into(), Some("Baked daily".into())));
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn names_are_checked_and_deleting_leaves_products_uncategorised() {
+    let (pool, service) = fixture().await;
+    let owner = || user(71, Who::Owner);
+
+    for name in ["", "   ", &"x".repeat(256)] {
+        let (status, _) = create(&service, owner(), name).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{name:?}");
+        let (status, _) = rename(&service, owner(), 2, name).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{name:?}");
+    }
+    let (status, value) = create(&service, owner(), " coffee ").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(value["code"], "category_name_taken");
+    let (status, value) = rename(&service, owner(), 2, "COFFEE").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(value["code"], "category_name_taken");
+    // Keeping its own name, or changing only its case, is not a clash.
+    assert_eq!(
+        rename(&service, owner(), 2, "pastry").await.0,
+        StatusCode::OK
+    );
+    let (status, value) = create(&service, owner(), &format!(" {} ", "y".repeat(255))).await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+
+    // Deleting a category keeps its products and leaves them uncategorised,
+    // without touching another business's product that carries the same id.
+    assert_eq!(delete(&service, owner(), 1).await.0, StatusCode::OK);
+    assert_eq!(delete(&service, owner(), 2).await.0, StatusCode::OK);
+    let products: Vec<(i64, Option<i64>)> =
+        sqlx::query_as("SELECT id, category_id FROM erp_products ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(products, [(1, None), (2, Some(2))]);
+    let names = list(&service, owner()).await.1;
+    assert_eq!(names, ["y".repeat(255)]);
+    assert_eq!(list(&service, user(72, Who::Owner)).await.1, ["Foreign"]);
+}

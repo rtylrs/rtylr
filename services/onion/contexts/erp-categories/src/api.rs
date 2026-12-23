@@ -467,3 +467,6 @@ async fn delete_category(
         }),
     )
 }
+
+#[cfg(test)]
+mod write_tests;
