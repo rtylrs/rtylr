@@ -6,6 +6,7 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
+use onion_platform::authorization::APP_POS;
 use onion_platform::http::{
     first_query_value, json_response, onekit_error_response, validation_error_response,
 };
@@ -143,6 +144,10 @@ async fn get_my_locations(
     };
     let locations = if has_business_wide_pos_access(&auth_user) {
         service.get_business_locations(business_id).await
+    } else if auth_user.has_app_permission(APP_POS, "pos:orders:view") {
+        service
+            .get_till_locations(business_id, auth_user.user_id)
+            .await
     } else {
         service
             .get_my_locations(business_id, auth_user.user_id)

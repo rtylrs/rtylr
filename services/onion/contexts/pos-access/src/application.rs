@@ -19,6 +19,19 @@ pub trait MemberLocationRepository: Send + Sync {
         user_id: i64,
     ) -> Result<Vec<MyLocation>, String>;
     async fn get_business_locations(&self, business_id: i64) -> Result<Vec<MyLocation>, String>;
+    /// See [`crate::infrastructure::may_run_till_at`].
+    async fn may_run_till_at(
+        &self,
+        business_id: i64,
+        user_id: i64,
+        location_id: i64,
+    ) -> Result<bool, String>;
+    /// The locations [`Self::may_run_till_at`] allows.
+    async fn get_till_locations(
+        &self,
+        business_id: i64,
+        user_id: i64,
+    ) -> Result<Vec<MyLocation>, String>;
     async fn get_location_roster(
         &self,
         business_id: i64,
@@ -83,6 +96,27 @@ impl MemberLocationsService {
         user_id: i64,
     ) -> Result<Vec<MyLocation>, String> {
         self.repository.get_my_locations(business_id, user_id).await
+    }
+
+    pub async fn may_run_till_at(
+        &self,
+        business_id: i64,
+        user_id: i64,
+        location_id: i64,
+    ) -> Result<bool, String> {
+        self.repository
+            .may_run_till_at(business_id, user_id, location_id)
+            .await
+    }
+
+    pub async fn get_till_locations(
+        &self,
+        business_id: i64,
+        user_id: i64,
+    ) -> Result<Vec<MyLocation>, String> {
+        self.repository
+            .get_till_locations(business_id, user_id)
+            .await
     }
 
     pub async fn get_business_locations(
