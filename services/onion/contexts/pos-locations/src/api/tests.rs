@@ -1,10 +1,11 @@
 use super::*;
 use crate::infrastructure::{LocationLimitReader, SqlxLocationRepository};
 use axum::body::{to_bytes, Body};
-use onion_platform::authorization::{EffectiveAccess, EffectiveAppAccess};
+use onion_platform::authorization::{EffectiveAccess, EffectiveAppAccess, Scope};
 use onion_platform::tenant::TenantResolver;
 use serde_json::{json, Value};
 use sqlx::mysql::MySqlPoolOptions;
+use std::collections::HashMap;
 
 const SHOP: i64 = 7_410_001;
 const OTHER: i64 = 7_410_002;
@@ -124,6 +125,36 @@ fn settings_member(business_id: i64) -> AuthUser {
                 "hub:business:settings:view".into(),
                 "hub:business:settings:manage".into(),
             ],
+            ..Default::default()
+        },
+    )
+}
+
+/// A POS manager whose `pos:employees:manage` covers the given locations, or
+/// the whole business when there are none.
+fn pos_manager(business_id: i64, user_id: i64, locations: &[i64]) -> AuthUser {
+    let permission = "pos:employees:manage".to_string();
+    let scopes = locations
+        .iter()
+        .map(|id| Scope {
+            scope_type: "pos_location".into(),
+            id: id.to_string(),
+        })
+        .collect();
+    caller(
+        business_id,
+        user_id,
+        EffectiveAccess {
+            dash_permissions: vec!["hub:dashboard:view".into()],
+            subscribed_apps: vec!["pos".into()],
+            apps: vec![EffectiveAppAccess {
+                app_id: "pos".into(),
+                licensed: true,
+                has_access: true,
+                permissions: vec![permission.clone()],
+                permission_scopes: HashMap::from([(permission, scopes)]),
+                ..Default::default()
+            }],
             ..Default::default()
         },
     )
@@ -343,5 +374,63 @@ async fn location_fields_are_checked_before_they_reach_the_table() {
     assert_eq!(
         locations(list(&service, &owner(OTHER)).await).await[0].name,
         "ب".repeat(255)
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn only_business_wide_pos_managers_change_locations() {
+    let service = service().await;
+    let mine = created(create(&service, &owner(OTHER), json!({"name": "[test] Mine"})).await).await;
+    let theirs =
+        created(create(&service, &owner(OTHER), json!({"name": "[test] Theirs"})).await).await;
+
+    let scoped = pos_manager(OTHER, 6, &[mine]);
+    assert_eq!(
+        create(&service, &scoped, json!({"name": "[test] Scoped"}))
+            .await
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    for id in [mine, theirs] {
+        assert_eq!(
+            update(
+                &service,
+                &scoped,
+                id,
+                json!({"name": "[test] Renamed", "is_active": false})
+            )
+            .await
+            .status(),
+            StatusCode::FORBIDDEN
+        );
+    }
+    assert_eq!(locations(list(&service, &scoped).await).await.len(), 2);
+
+    let wide = pos_manager(OTHER, 7, &[]);
+    created(create(&service, &wide, json!({"name": "[test] Wide"})).await).await;
+    assert_eq!(
+        update(
+            &service,
+            &wide,
+            theirs,
+            json!({"name": "[test] Theirs", "is_active": false})
+        )
+        .await
+        .status(),
+        StatusCode::OK
+    );
+    let names: Vec<_> = locations(list(&service, &owner(OTHER)).await)
+        .await
+        .into_iter()
+        .map(|location| (location.name, location.is_active))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("[test] Mine".to_string(), true),
+            ("[test] Theirs".to_string(), false),
+            ("[test] Wide".to_string(), true),
+        ]
     );
 }
