@@ -1812,4 +1812,6 @@ async fn publish_roster_v1(
 }
 
 #[cfg(test)]
+mod break_tests;
+#[cfg(test)]
 mod roster_tests;
