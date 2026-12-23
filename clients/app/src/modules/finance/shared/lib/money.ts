@@ -1,6 +1,7 @@
 // Shared money formatting helpers.
 
 import { toFiniteNumber } from '@voxire/api';
+import { resolveMinorUnits } from '../../../../shared/lib/minorUnits';
 
 /** An ISO 4217 code. Finance shows the business base currency, which can be any accepted code. */
 export type Currency = string;
@@ -34,7 +35,7 @@ export function getCurrencySymbol(c: Currency): string {
 export function formatMoney(
   value: number | string | null | undefined,
   currency: Currency = 'USD',
-  fractionDigits = 2
+  fractionDigits = fractionDigitsForCurrency(currency)
 ): string {
   const n = typeof value === 'string' ? parseFloat(value) : (value ?? 0);
   if (!isFinite(n as number)) return '-';
@@ -80,10 +81,9 @@ export function convert(amount: number, from: Currency, to: Currency): number {
   return amountInUsd * toRate;
 }
 
-const ZERO_DECIMAL_CURRENCIES: ReadonlySet<Currency> = new Set<Currency>(['JPY']);
-
+/** How many decimals an amount in this currency carries, from the table the server uses. */
 export function fractionDigitsForCurrency(currency: Currency): number {
-  return ZERO_DECIMAL_CURRENCIES.has(currency) ? 0 : 2;
+  return resolveMinorUnits(currency);
 }
 
 export function minorToMajor(amount: number, currency: Currency = 'USD'): number {
