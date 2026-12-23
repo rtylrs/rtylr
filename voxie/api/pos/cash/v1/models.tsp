@@ -187,11 +187,11 @@ model CreateRegisterEntryRequest {
   @maxLength(255)
   supplier_name?: string;
 
-  /** purchase_order_id is an open purchase order of the business whose goods arrived, picked at the till. It must go to no location or to branch_id, and an expense with it needs items. A purchase order received in full or cancelled since the entry was made does not refuse the entry: its items are kept as plain goods and History flags it. */
+  /** purchase_order_id is an open purchase order of the business whose goods arrived, picked at the till. An expense with it needs items. A purchase order that is received in full, cancelled, going to another location than branch_id or of another supplier does not refuse the entry, which may have been made offline: its items are kept as plain goods and History flags it. */
   @encode(string)
   purchase_order_id?: int64;
 
-  /** items are the goods that arrived, which add stock at the till's location once however often the entry is sent. Only an expense takes items. Each product must be the business's own. */
+  /** items are the goods that arrived, which add stock at the till's location once however often the entry is sent, so an entry with items needs client_entry_id. Only an expense takes items. Each product must be the business's own, and one product's lines together may not pass 1000000. A product deleted since, or whose stock total cannot hold more, keeps its line without stock and History flags it. */
   @maxItems(100)
   items?: RegisterEntryItem[];
 
@@ -235,7 +235,7 @@ model RegisterEntryItem {
   @encode(string)
   product_id?: int64;
 
-  /** quantity is how much arrived, as a decimal string above zero and up to 1000000, with at most three decimals. */
+  /** quantity is how much arrived, as a decimal string above zero with at most three decimals. */
   @Onkt.required
   @maxLength(24)
   quantity?: string;
