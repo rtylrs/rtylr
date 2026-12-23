@@ -8,6 +8,18 @@ fn timestamp(at: Option<chrono::NaiveDateTime>) -> String {
         .unwrap_or_else(|| "0001-01-01T00:00:00Z".into())
 }
 impl Catalog {
+    /// Whether this roster entry of the location belongs to the user, active or not.
+    pub async fn roster_entry(
+        &self,
+        b: i64,
+        location: i64,
+        user: i64,
+        roster: i64,
+    ) -> sqlx::Result<bool> {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM pos_users WHERE business_id=? AND location_id=? AND user_id=? AND id=?")
+            .bind(b).bind(location).bind(user).bind(roster).fetch_one(&self.0).await
+            .map(|found| found > 0)
+    }
     pub async fn movements(
         &self,
         b: i64,
