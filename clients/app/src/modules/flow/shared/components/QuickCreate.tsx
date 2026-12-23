@@ -44,6 +44,7 @@ import { getCurrentUserId } from '../lib/currentUser';
 import { displayUserName } from '../lib/userDisplay';
 import EffortPicker from './EffortPicker';
 import { useCreateTask } from '../../features/tasks/useTasks';
+import { newClientKey } from '../../features/time/useWorkDay';
 import { useLabels } from '../../features/tasks/useLabels';
 import { LabelChip } from './LabelChip';
 import LabelPicker from './LabelPicker';
@@ -191,6 +192,13 @@ export const QuickCreate: React.FC = () => {
   const [missingFields, setMissingFields] = useState<string[]>([]);
 
   const [createMore, setCreateMore] = useState(readCreateMore);
+  // Set synchronously, so a second click or Ctrl+Enter that lands before the
+  // next render cannot send the task again.
+  const sendingRef = useRef(false);
+  const [sending, setSending] = useState(false);
+  // One key per task: kept after a failure, so a retry of a create that did
+  // reach the server returns that task, and replaced after a success.
+  const clientKeyRef = useRef<string | null>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
@@ -210,6 +218,7 @@ export const QuickCreate: React.FC = () => {
       // Opened from a Backlog section: preselect that cycle.
       setCycleId(quickCreateCycleId ?? '');
       setStoryPoints('');
+      clientKeyRef.current = null;
     }
   }, [quickCreateOpen, currentProjectId, quickCreateCycleId]);
 
@@ -260,7 +269,7 @@ export const QuickCreate: React.FC = () => {
       toast.error(t('flowToasts.task.titleRequired'));
       return;
     }
-    if (!canCreate || createTaskMutation.isPending) return;
+    if (!canCreate || sendingRef.current) return;
     const missing = missingRequiredFields(projectFields, fieldValues);
     if (missing.length > 0) {
       const names = missing.map((f) => f.name).join(', ');
@@ -270,6 +279,9 @@ export const QuickCreate: React.FC = () => {
     }
 
     const uid = getCurrentUserId();
+    sendingRef.current = true;
+    setSending(true);
+    clientKeyRef.current ??= newClientKey();
 
     try {
       const res = await createTaskMutation.mutateAsync({
@@ -288,7 +300,9 @@ export const QuickCreate: React.FC = () => {
         taskType: taskType === 'task' ? undefined : taskType,
         cycleId: openCycles.some((c) => c.id === cycleId) ? cycleId : undefined,
         storyPoints: isDeveloperProject && storyPoints ? Number(storyPoints) : undefined,
+        clientKey: clientKeyRef.current,
       });
+      clientKeyRef.current = null;
       const task = res.task;
       const taskId = String(task.id);
       toast.success(t('flowToasts.task.createdWithId', { id: task.identifier ?? taskId }), {
@@ -314,6 +328,9 @@ export const QuickCreate: React.FC = () => {
       }
     } catch {
       // error toast handled by mutation onError
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
     }
   };
 
@@ -690,9 +707,9 @@ export const QuickCreate: React.FC = () => {
           </Button>
           <Button
             onClick={submit}
-            disabled={!title.trim() || !canCreate || createTaskMutation.isPending}
+            disabled={!title.trim() || !canCreate || sending || createTaskMutation.isPending}
           >
-            {createTaskMutation.isPending
+            {sending || createTaskMutation.isPending
               ? t('flow.quickCreate.creating')
               : t('flow.quickCreate.createTask')}
           </Button>
