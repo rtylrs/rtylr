@@ -71,7 +71,11 @@ export interface Expense {
   amount: number;
   currency?: string | null;
   vendor?: string | null;
-  /** cash, card, bank_transfer or other. */
+  /** The Operations supplier that was paid, when one was picked. */
+  supplierId?: string | null;
+  /** That supplier's current name. Empty when the supplier was deleted. */
+  supplierName?: string | null;
+  /** cash, card, bank_transfer, whish, omt or other. */
   paymentMethod?: string | null;
   receiptUrl?: string | null;
   expenseDate: string;
