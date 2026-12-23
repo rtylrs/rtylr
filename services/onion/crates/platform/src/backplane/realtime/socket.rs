@@ -26,6 +26,8 @@ struct Hub {
     jwt: JwtHelper,
     membership: Arc<dyn Membership>,
     counts: Mutex<HashMap<i64, usize>>,
+    ping_every: Duration,
+    pong_within: Duration,
 }
 struct Lease {
     hub: Arc<Hub>,
@@ -98,16 +100,21 @@ pub fn sockets(bus: Arc<Backplane>, jwt: JwtHelper, membership: Arc<dyn Membersh
             }
         });
     }
+    routes(Arc::new(Hub {
+        bus,
+        jwt,
+        membership,
+        counts: Default::default(),
+        ping_every: Duration::from_secs(30),
+        pong_within: Duration::from_secs(10),
+    }))
+}
+fn routes(hub: Arc<Hub>) -> Router {
     Router::new()
         .route("/pos/ws", get(open))
         .route("/dash/ws", get(open))
         .route("/flow/ws", get(open))
-        .with_state(Arc::new(Hub {
-            bus,
-            jwt,
-            membership,
-            counts: Default::default(),
-        }))
+        .with_state(hub)
 }
 async fn open(State(h): State<Arc<Hub>>, req: Request) -> Response {
     let (mut parts, _) = req.into_parts();
@@ -164,14 +171,24 @@ async fn send(ws: &mut WebSocket, msg: Message) -> bool {
 async fn session(mut ws: WebSocket, lease: Lease) {
     let mut events = lease.hub.bus.events.subscribe();
     let mut topics = HashSet::new();
-    let mut tick = interval(Duration::from_secs(30));
+    let mut tick = interval(lease.hub.ping_every);
     tick.tick().await;
     let mut window = Instant::now();
     let mut count = 0;
+    // A peer that vanished without closing still accepts pings into its TCP
+    // buffer, so only its silence shows it is gone. Ending the session frees
+    // its slot; otherwise dead tabs fill the user's limit and every new tab
+    // is refused.
+    let mut silent_since: Option<Instant> = None;
     loop {
         let mut replies = Vec::new();
+        let deadline = silent_since.map(|since| since + lease.hub.pong_within);
         tokio::select! {
-            _=tick.tick()=>{if !send(&mut ws,Message::Ping(Default::default())).await{return}},
+            _=async{match deadline{Some(at)=>tokio::time::sleep_until(at).await,None=>std::future::pending().await}}=>return,
+            _=tick.tick()=>{
+                if !send(&mut ws,Message::Ping(Default::default())).await{return}
+                silent_since.get_or_insert_with(Instant::now);
+            }
             event=events.recv()=>{
                 let event=match event{Ok(e)=>e,Err(RecvError::Lagged(_))=>continue,Err(_)=>return};
                 if !topics.contains(&event.topic){continue}
@@ -180,6 +197,7 @@ async fn session(mut ws: WebSocket, lease: Lease) {
             }
             frame=ws.recv()=>{
                 let Some(Ok(frame))=frame else{return};
+                silent_since=None;
                 let data=match frame{Message::Text(v)=>v.as_bytes().to_vec(),Message::Binary(v)=>v.to_vec(),Message::Close(_)=>return,_=>continue};
                 match serde_json::from_slice::<Control>(&data){
                     Err(_)=>replies.push(response("error",vec![],"invalid json")),
@@ -224,14 +242,19 @@ mod tests {
             false
         }
     }
-    #[tokio::test]
-    async fn user_topics_and_connection_limits_are_per_identity() {
-        let hub = Arc::new(Hub {
+    fn hub(ping_every: Duration, pong_within: Duration) -> Arc<Hub> {
+        Arc::new(Hub {
             bus: Arc::new(Backplane::new(vec![])),
             jwt: JwtHelper::new("test", "onion-platform", Duration::from_secs(30)),
             membership: Arc::new(Deny),
             counts: Default::default(),
-        });
+            ping_every,
+            pong_within,
+        })
+    }
+    #[tokio::test]
+    async fn user_topics_and_connection_limits_are_per_identity() {
+        let hub = hub(Duration::from_secs(30), Duration::from_secs(10));
         let mut leases = (0..8).map(|_| hub.reserve(9).unwrap()).collect::<Vec<_>>();
         assert!(hub.reserve(9).is_none());
         assert!(hub.reserve(10).is_some());
