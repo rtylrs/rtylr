@@ -108,3 +108,72 @@ impl SettingsRepository for SqlxSettingsRepository {
         Ok(())
     }
 }
+
+#[cfg(test)]
+pub(crate) mod fixture {
+    use sqlx::mysql::{MySqlPool, MySqlPoolOptions};
+
+    /// One connection whose temporary tables hide the real ones, so the test
+    /// leaves nothing behind in the migrated database.
+    pub async fn pool() -> MySqlPool {
+        MySqlPoolOptions::new()
+            .max_connections(1)
+            .after_connect(|conn, _| {
+                Box::pin(async move {
+                    for table in ["businesses", "finance_settings", "finance_tax_config"] {
+                        sqlx::Executor::execute(
+                            &mut *conn,
+                            format!(
+                                "CREATE TEMPORARY TABLE fixture LIKE {table}; \
+                                 ALTER TABLE fixture RENAME TO {table}"
+                            )
+                            .as_str(),
+                        )
+                        .await?;
+                    }
+                    Ok(())
+                })
+            })
+            .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+            .await
+            .unwrap()
+    }
+
+    pub async fn business(pool: &MySqlPool, id: i64, name: &str, currency: Option<&str>) {
+        sqlx::query(
+            "INSERT INTO businesses (id, name, owner_id, currency, is_active) VALUES (?, ?, ?, ?, TRUE)",
+        )
+        .bind(id)
+        .bind(name)
+        .bind(id * 10 + 1)
+        .bind(currency)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    pub async fn tax(pool: &MySqlPool, business_id: i64, rate: &str, default: bool, active: bool) {
+        sqlx::query(
+            "INSERT INTO finance_tax_config \
+               (owner_id, business_id, name, rate, type, is_default, is_active) \
+             VALUES (?, ?, CONCAT('Tax ', ?), ?, 'vat', ?, ?)",
+        )
+        .bind(business_id)
+        .bind(business_id)
+        .bind(rate)
+        .bind(rate)
+        .bind(default)
+        .bind(active)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    pub async fn saved_by(pool: &MySqlPool, business_id: i64) -> Option<i64> {
+        sqlx::query_scalar("SELECT updated_by FROM finance_settings WHERE business_id = ?")
+            .bind(business_id)
+            .fetch_optional(pool)
+            .await
+            .unwrap()
+    }
+}
