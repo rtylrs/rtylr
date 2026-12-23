@@ -148,6 +148,18 @@ fn is_self_service_account_path(method: &Method, path: &str) -> bool {
     normalized_path(path) == "/hr/staff/v1/staff/me/contact"
 }
 
+/// A business's locations are shared by every app, so Settings manages them
+/// without POS. The handler lets members read and owners and admins change them.
+fn is_business_location_path(path: &str) -> bool {
+    match normalized_path(path).strip_prefix("/pos/location/v1/locations") {
+        Some("") => true,
+        Some(rest) => rest
+            .strip_prefix('/')
+            .is_some_and(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit())),
+        None => false,
+    }
+}
+
 fn has_feature_permission(user: &AuthUser, app_id: &str, permission: &str) -> bool {
     if app_id == APP_HUB {
         return user.has_dashboard_permission(permission) || user.is_business_admin();
@@ -305,6 +317,7 @@ pub async fn auth_middleware(
 
     if !has_cross_app_read_access(request.method(), &path, &auth_user)
         && !is_self_service_account_path(request.method(), &path)
+        && !is_business_location_path(&path)
     {
         if let Some(app_id) = app_for_path(&path) {
             if !auth_user.has_app_access(app_id) {
@@ -358,6 +371,27 @@ pub async fn auth_middleware(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_location_routes_skip_the_pos_app_gate() {
+        for path in [
+            "/pos/location/v1/locations",
+            "/pos/location/v1/locations/",
+            "/pos/location/v1/locations/42",
+        ] {
+            assert!(is_business_location_path(path), "{path}");
+        }
+        for path in [
+            "/pos/location/v1/locationsx",
+            "/pos/location/v1/locations/42/terminals",
+            "/pos/location/v1/locations/../../orders/v1/orders",
+            "/pos/location/v1/locations/abc",
+            "/pos/terminal/v1/terminals",
+            "/pos/location/v1",
+        ] {
+            assert!(!is_business_location_path(path), "{path}");
+        }
+    }
 
     #[test]
     fn flow_github_webhook_is_anonymous() {
