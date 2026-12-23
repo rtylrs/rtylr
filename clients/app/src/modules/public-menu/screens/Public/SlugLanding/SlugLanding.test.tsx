@@ -119,7 +119,7 @@ describe('SlugLanding location picker', () => {
     });
   });
 
-  it('does not auto-redirect when single location has no slug', () => {
+  it('opens the business menu instead of a dead card when the only location has no slug', () => {
     businessQuery.data = {
       business: { id: 1, name: 'Acme Diner', logoUrl: '', currency: 'USD', timezone: 'UTC' },
       locations: [{ id: 5, name: 'Downtown', slug: '', address: '1 Main St', timezone: 'UTC' }],
@@ -127,8 +127,29 @@ describe('SlugLanding location picker', () => {
 
     render(<SlugLanding />);
 
+    expect(navigateSpy).toHaveBeenCalledWith({ to: '/b/1/menu', replace: true });
+    expect(screen.queryByRole('link', { name: /Downtown/ })).not.toBeInTheDocument();
+  });
+
+  it('shows one card per place and every card opens that place menu', () => {
+    businessQuery.data = {
+      business: { id: 1, name: 'Acme Diner', logoUrl: '', currency: 'USD', timezone: 'UTC' },
+      locations: [
+        { id: 1, name: 'Hamra', slug: '', address: '', timezone: 'UTC' },
+        { id: 2, name: 'Achrafieh', slug: '', address: '', timezone: 'UTC' },
+        { id: 3, name: 'Jbeil', slug: '', address: '', timezone: 'UTC' },
+        { id: 11, name: 'Hamra', slug: 'hamra', address: '', timezone: 'UTC' },
+        { id: 12, name: 'Achrafieh', slug: 'achrafieh', address: '', timezone: 'UTC' },
+        { id: 13, name: 'Jbeil', slug: 'jbeil', address: '', timezone: 'UTC' },
+        { id: 14, name: 'Jbeil again', slug: 'Jbeil', address: '', timezone: 'UTC' },
+      ],
+    };
+
+    render(<SlugLanding />);
+
+    const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
+    expect(hrefs).toEqual(['/acme/menu/hamra', '/acme/menu/achrafieh', '/acme/menu/jbeil']);
     expect(navigateSpy).not.toHaveBeenCalled();
-    expect(screen.getByText('Downtown')).toBeInTheDocument();
   });
 
   it('prompts for a location and lists the active ones', () => {
