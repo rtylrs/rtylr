@@ -29,7 +29,10 @@ export async function fetchAllTasks(params: TaskListParams): Promise<ApiTask[]> 
   for (let page = 1; ; page += 1) {
     const res = await unwrap(flowApi.getTasks({ ...params, page, limit: 500 }));
     const rows = unwrapListResponse<ApiTask>(res, 'tasks');
-    all.push(...rows);
+    // A task created between two page reads shifts the next page, so a row
+    // already read can come back on it.
+    const seen = new Set(all.map((task) => task.id));
+    all.push(...rows.filter((task) => !seen.has(task.id)));
     const pagination = Array.isArray(res) ? undefined : res.pagination;
     const hasNext =
       pagination?.hasNext ?? (pagination?.total !== undefined && pagination.total > all.length);
