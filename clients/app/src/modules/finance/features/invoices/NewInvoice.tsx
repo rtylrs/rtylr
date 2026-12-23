@@ -195,7 +195,9 @@ const NewInvoice: React.FC = () => {
       // No discount is a fixed discount of zero; the API knows no 'none'.
       discountType: discount > 0 && discountType !== 'none' ? discountType : 'fixed',
       discountValue: discount,
-      taxRate: settings.defaultTaxRate,
+      // Each line carries its own rate. An invoice rate as well would tax
+      // every line a second time on the server.
+      taxRate: 0,
       notes,
       terms: '',
       items: mappedItems,
