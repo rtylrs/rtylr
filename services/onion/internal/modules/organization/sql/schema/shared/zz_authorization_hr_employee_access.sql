@@ -2,10 +2,11 @@
 -- were licensed but granted nothing, so every HR screen refused them, clock-in
 -- included. Saving access now adds the built-in Employee profile in that case;
 -- this gives it to those saved before. Anyone with an HR profile keeps exactly
--- what they have. Safe to run again.
+-- what they have. A group can hold the same licence twice, hence DISTINCT.
+-- Safe to run again.
 INSERT INTO authorization_role_assignments
     (business_id, user_id, app_id, role_id, source, status, is_primary)
-SELECT license.business_id, license.user_id, 'hr', employee.id, 'explicit', license.status, FALSE
+SELECT DISTINCT license.business_id, license.user_id, 'hr', employee.id, 'explicit', license.status, FALSE
 FROM authorization_license_assignments license
 JOIN authorization_roles employee
   ON employee.business_id = 0
@@ -29,7 +30,7 @@ WHERE license.app_id = 'hr'
 
 INSERT INTO authorization_role_assignments
     (business_id, group_id, app_id, role_id, source, status, is_primary)
-SELECT license.business_id, license.group_id, 'hr', employee.id, 'group', 'active', FALSE
+SELECT DISTINCT license.business_id, license.group_id, 'hr', employee.id, 'group', 'active', FALSE
 FROM authorization_license_assignments license
 JOIN authorization_roles employee
   ON employee.business_id = 0
