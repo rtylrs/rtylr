@@ -2481,6 +2481,7 @@ async fn batched_readers_and_contacts_match_identity_for_each_person() {
         assert!(!shared(user), "{user} should not see the shared task");
     }
 }
+mod create_once;
 mod cycles;
 mod import;
 mod own_rows;

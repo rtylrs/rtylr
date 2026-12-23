@@ -41,7 +41,7 @@ mod projects;
 mod relations;
 mod releases;
 mod statuses;
-mod task_create;
+pub(crate) mod task_create;
 mod task_search;
 mod task_templates;
 mod views;
