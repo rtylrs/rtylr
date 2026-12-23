@@ -153,4 +153,6 @@ impl DashboardRepository for SqlxHrDashboardRepository {
 }
 
 #[cfg(test)]
+mod stats_tests;
+#[cfg(test)]
 mod widget_tests;
