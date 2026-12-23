@@ -225,3 +225,4 @@ erp/stock_pos_sales.sql	internal/modules/erp/sql/schema/erp/stock_pos_sales.sql
 pos/zz_pos_register_types.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_types.sql
 pos/zz_pos_tab_terms.sql	internal/modules/pos/sql/schema/pos/zz_pos_tab_terms.sql
 finance/zz_finance_settings.sql	internal/modules/finance/sql/schema/finance/zz_finance_settings.sql
+shared/zz_authorization_finance_settings.sql	internal/modules/organization/sql/schema/shared/zz_authorization_finance_settings.sql
