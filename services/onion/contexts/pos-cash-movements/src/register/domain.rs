@@ -88,6 +88,8 @@ pub fn draft(
     };
     let currency = text(&r.currency).to_ascii_uppercase();
     let category_id = r.category_id.filter(|id| *id != 0);
+    let supplier_id = r.supplier_id.filter(|id| *id > 0);
+    let supplier_name = text(&r.supplier_name);
     if (r.client_entry_id.is_some() && !(8..=64).contains(&client.len()))
         || (customer(kind) && r.client_entry_id.is_none())
         || amount.0 <= 0
@@ -95,6 +97,7 @@ pub fn draft(
         || business_id <= 0
         || customer(kind) != r.customer_id.is_some()
         || category_id.is_some() && kind != "expense"
+        || (supplier_id.is_some() || !supplier_name.is_empty()) && kind != "expense"
         || method != "cash" && (!customer(kind) || !matches!(method, "card" | "omt" | "whish"))
         || kind == "customer_payment" && !amount.fits(2)
         || occurred.is_some_and(|v| v > Utc::now() + chrono::Duration::minutes(10))
@@ -134,6 +137,8 @@ pub fn draft(
         exchange_rate: r.exchange_rate,
         payment_method: method.into(),
         category_id,
+        supplier_id,
+        supplier_name: optional(Some(supplier_name.into())),
         from_place: Some(from.0.into()),
         from_place_id: from.1,
         to_place: Some(to.0.into()),

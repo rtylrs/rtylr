@@ -88,6 +88,7 @@ fn validate(r: &Input) -> Result<(), Response> {
         ("source", &r.source, 16),
         ("reference_number", &r.reference_number, 100),
         ("receipt_name", &r.receipt_name, 255),
+        ("supplier_name", &r.supplier_name, 255),
         ("attachment_url", &r.attachment_url, 1024),
         ("description", &r.description, 2000),
         ("reason", &r.reason, 2000),
@@ -172,10 +173,13 @@ async fn create(
         if entry.r#type == "expense" && posting::expense(&s.ledger.0, &entry).await.is_err() {
             eprintln!("register expense deferred to Finance outbox");
         }
-        s.orders
-            .backplane
-            .invalidate(&[format!("cache:pos_cash_movements:{business}:*")])
-            .await;
+        let mut stale = vec![format!("cache:pos_cash_movements:{business}:*")];
+        if entry.supplier_id.is_some() {
+            stale.push(
+                onion_erp_suppliers::application::SupplierService::cache_scope_pattern(business),
+            );
+        }
+        s.orders.backplane.invalidate(&stale).await;
     }
     let applied = if domain::customer(&entry.r#type) {
         let ok = s

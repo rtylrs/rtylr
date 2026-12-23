@@ -3602,6 +3602,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "onion-cdn",
+ "onion-erp-suppliers",
  "onion-platform",
  "onion-pos-orders",
  "onion-pos-sessions",
