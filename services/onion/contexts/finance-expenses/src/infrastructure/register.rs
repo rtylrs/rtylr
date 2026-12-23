@@ -35,6 +35,8 @@ struct RecordedRegisterEntry {
     receipt_name: String,
     #[serde(default)]
     receipt_url: String,
+    #[serde(default)]
+    supplier_id: i64,
 }
 
 fn clip(value: &str, limit: usize) -> String {
@@ -57,6 +59,7 @@ fn first_text<'a>(values: &[&'a str]) -> &'a str {
 
 struct RegisterExpense {
     category_id: Option<i64>,
+    supplier_id: Option<i64>,
     description: String,
     amount: String,
     currency: String,
@@ -117,22 +120,37 @@ async fn register_expense(
             category_name = name;
         }
     }
+    let mut supplier_id = None;
+    let mut supplier_name = String::new();
+    if entry.supplier_id > 0 {
+        let mut conn = pool.acquire().await.map_err(|error| error.to_string())?;
+        if let Some(name) =
+            onion_erp_suppliers::named::name_of(&mut conn, business_id, entry.supplier_id)
+                .await
+                .map_err(|error| error.to_string())?
+        {
+            supplier_id = Some(entry.supplier_id);
+            supplier_name = name;
+        }
+    }
+    let vendor = first_text(&[entry.receipt_name.as_str(), supplier_name.as_str()]);
     let description = clip(
         first_text(&[
             entry.description.as_str(),
             category_name.as_str(),
-            entry.receipt_name.as_str(),
+            vendor,
             entry.location_name.as_str(),
         ]),
         500,
     );
     let mut expense = RegisterExpense {
         category_id,
+        supplier_id,
         description,
         amount: paid.string(),
         currency: entry.currency.clone(),
         expense_date: day,
-        vendor: clip(entry.receipt_name.trim(), 255),
+        vendor: clip(vendor, 255),
         receipt_url: entry.receipt_url.clone(),
         status: "approved".to_string(),
         reference: clip(entry.reference_number.trim(), 100),
@@ -181,8 +199,8 @@ async fn record_register_expense(
            (owner_id, business_id, category_id, description, amount, currency, expense_date, \
             vendor, payment_method, receipt_url, is_tax_deductible, tax_amount, notes, status, \
             reference, source_type, source_id, review_status, original_amount, \
-            original_currency, exchange_rate) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'cash', ?, FALSE, 0, NULL, ?, ?, ?, ?, 'pending', ?, ?, ?)",
+            original_currency, exchange_rate, supplier_id) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'cash', ?, FALSE, 0, NULL, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)",
     )
     .bind(business_id)
     .bind(business_id)
@@ -200,6 +218,7 @@ async fn record_register_expense(
     .bind((!expense.original_amount.is_empty()).then_some(expense.original_amount.as_str()))
     .bind((!expense.original_currency.is_empty()).then_some(expense.original_currency.as_str()))
     .bind((!expense.exchange_rate.is_empty()).then_some(expense.exchange_rate.as_str()))
+    .bind(expense.supplier_id)
     .execute(pool)
     .await;
     match result {
