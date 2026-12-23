@@ -161,6 +161,7 @@ impl Store {
             business: b,
             accounts: HashMap::new(),
             drawers: HashMap::new(),
+            customer_credit: HashMap::new(),
             three_places: false,
         };
         let mut posted = false;
@@ -201,6 +202,7 @@ struct Ledger<'a> {
     business: i64,
     accounts: HashMap<String, [i64; 4]>,
     drawers: HashMap<(String, i64), i64>,
+    customer_credit: HashMap<String, i64>,
     three_places: bool,
 }
 impl Ledger<'_> {
@@ -229,6 +231,26 @@ impl Ledger<'_> {
         .await
         .map_err(sqlx::Error::Protocol)?;
         self.drawers.insert(key, id);
+        Ok(id)
+    }
+    /// Customer deposits and credit (2300), in this currency.
+    async fn customer_credit(&mut self, currency: &str) -> sqlx::Result<i64> {
+        if let Some(id) = self.customer_credit.get(currency) {
+            return Ok(*id);
+        }
+        let b = self.business;
+        let id = super::register::ensure_register_account(
+            self.pool,
+            b,
+            b,
+            currency,
+            "customer_credit",
+            0,
+            "",
+        )
+        .await
+        .map_err(sqlx::Error::Protocol)?;
+        self.customer_credit.insert(currency.to_string(), id);
         Ok(id)
     }
     async fn posting(
@@ -271,6 +293,8 @@ impl Ledger<'_> {
         let money = match method.as_str() {
             "cash" if payment && location > 0 => self.drawer(&currency, location).await?,
             "cash" => cash,
+            // Paid with the customer's credit: the liability falls, no money moves.
+            "store_credit" => self.customer_credit(&currency).await?,
             _ => bank,
         };
         let (debit, credit) = if payment {
