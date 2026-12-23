@@ -82,7 +82,9 @@ vi.mock('../../shared/components/PageHeader', () => ({
   default: ({ actions }: { actions?: React.ReactNode }) => <div>{actions}</div>,
 }));
 vi.mock('../../shared/components/MoneyDisplay', () => ({
-  default: ({ amount }: { amount?: number }) => <span>{amount}</span>,
+  default: ({ amount, currency }: { amount?: number; currency?: string }) => (
+    <span data-currency={currency}>{amount}</span>
+  ),
 }));
 vi.mock('../../shared/components/Skeleton', () => ({ SkeletonRow: () => null }));
 vi.mock('../../shared/components/Modal', () => ({ default: () => null }));
@@ -120,6 +122,12 @@ describe('Bills bulk mark-as-paid (rtylr#944)', () => {
     // The field is @required, and it carries the vendor name. An empty string
     // both fails validation and destroys data.
     expect(sent.body.description).toBe(bill.description);
+  });
+
+  it('shows each bill in its own currency', () => {
+    render(<Bills />);
+
+    expect(screen.getByText('1250')).toHaveAttribute('data-currency', 'EUR');
   });
 
   it('keeps the stored currency rather than assuming USD', async () => {
