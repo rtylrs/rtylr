@@ -44,8 +44,13 @@ shape() {
      WHERE table_schema = '$1' AND table_name IN ($tables)
     UNION ALL
     SELECT CONCAT_WS(' ', table_name, 'index', index_name, non_unique, index_type,
-                     seq_in_index, column_name)
+                     seq_in_index, IFNULL(column_name, '-'), IFNULL(sub_part, '-'),
+                     IFNULL(collation, '-'), nullable, IFNULL(expression, '-'))
       FROM information_schema.statistics
+     WHERE table_schema = '$1' AND table_name IN ($tables)
+    UNION ALL
+    SELECT CONCAT_WS(' ', table_name, 'table', engine, table_collation)
+      FROM information_schema.tables
      WHERE table_schema = '$1' AND table_name IN ($tables)" | LC_ALL=C sort
 }
 if ! diff <(shape "$fresh") <(shape "$upgraded"); then
