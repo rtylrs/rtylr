@@ -38,6 +38,15 @@ describe('recordRows', () => {
     ]);
   });
 
+  it('leaves out what a partial record does not know instead of calling it removed', () => {
+    const rows = recordRows({
+      before: { order_number: 'A-12', status: 'pending', total: 30, currency: 'USD' },
+      after: { partial: true, currency: 'USD', refund_id: 55, amount: 4.5 },
+    });
+    expect(rows).toEqual([{ field: 'amount', before: null, after: '4.5 USD' }]);
+    expect(rows.some((row) => row.after === null)).toBe(false);
+  });
+
   it('leaves out nested values it cannot show as text', () => {
     expect(
       recordRows({
