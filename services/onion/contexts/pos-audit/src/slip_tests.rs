@@ -282,5 +282,20 @@ async fn register_slip_first_print_writes_one_history_line_for_allowed_tills() -
     }
     assert!(lines(&pool, SOUTH).await?.is_empty());
 
+    // Two first prints of one entry at the same moment: one line, and only
+    // one of them is told it wrote it.
+    let south = location(SOUTH);
+    let owner = || user(SOUTH, true, false, None);
+    let (one, two) = tokio::join!(
+        print(&service, owner(), south, "south-slip-entry-3", at),
+        print(&service, owner(), south, "south-slip-entry-3", at),
+    );
+    let recorded = [one.unwrap(), two.unwrap()]
+        .iter()
+        .filter(|answer| answer.get("recorded") == Some(&Value::Bool(true)))
+        .count();
+    assert_eq!(recorded, 1);
+    assert_eq!(lines(&pool, SOUTH).await?.len(), 1);
+
     cleanup(&pool).await
 }
