@@ -137,6 +137,12 @@ jobs:
             internal/modules/finance/sql/schema/finance/zz_finance_money_precision.sql \
             ../../.github/scripts/money-precision-finance-seed.sql \
             finance_invoices finance_invoice_items finance_payments finance_customer_payments
+      - name: POS session money columns widen on MySQL as production has it
+        run: |
+          MYSQL_PWD=fixture bash ../../.github/scripts/money-precision-upgrade-check.sh readregression \
+            internal/modules/pos/sql/schema/pos/zz_pos_session_money_precision.sql \
+            ../../.github/scripts/money-precision-sessions-seed.sql \
+            pos_sessions pos_order_payments pos_refunds
       - name: Activity and webhook lists on migrated MySQL
         env:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression

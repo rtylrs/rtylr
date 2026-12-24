@@ -8,7 +8,7 @@ fn base_close_checks_rounded_count_expected_and_difference() {
         currency: "KWD".into(),
         ..Default::default()
     };
-    let max = 9_999_999_999;
+    let max = 999_999_999_999_999;
     let close = |cash: &SessionCash, amount| build_close_counts(cash, CurrencyAmount(amount), &[]);
     assert_eq!(
         close(&cash, max * 10 + 4).unwrap()[0].counted,
@@ -108,6 +108,7 @@ async fn invalid_close_leaves_no_counts_and_allows_corrected_retry() -> sqlx::Re
          INSERT INTO pos_cash_movements
            (business_id,branch_id,session_id,employee_id,type,amount,currency,from_place,from_place_id,to_place)
            VALUES (1,4,10,7,'cash_out',1,'BHD','drawer',10,'outside'),
+                  (1,4,10,7,'cash_out',1,'KWD','drawer',10,'outside'),
                   (2,5,10,7,'cash_out',2,'BHD','drawer',10,'outside')"
     ).execute(&pool).await?;
     let send = |user, mode: &str, closing: f64, counted: f64| {
@@ -146,7 +147,7 @@ async fn invalid_close_leaves_no_counts_and_allows_corrected_retry() -> sqlx::Re
         let access = user.effective_access.as_mut().unwrap();
         access.is_owner = owner;
         access.is_admin = admin;
-        for (closing, counted) in [(0., 9_999_999_999_999.), (99_999_999.995, 0.)] {
+        for (closing, counted) in [(0., 9_999_999_999_999.), (9_999_999_999_999.99, 0.)] {
             assert_eq!(
                 body(
                     send(user.clone(), current, closing, counted).await,
@@ -172,7 +173,7 @@ async fn invalid_close_leaves_no_counts_and_allows_corrected_retry() -> sqlx::Re
     };
     assert_eq!(events().await?, 0);
 
-    let corrected = send(blind, current, 99_999_999.994, 9_999_999_999_998.).await;
+    let corrected = send(blind, current, 150_000_000.994, 9_999_999_999_998.).await;
     assert_eq!(
         body(corrected, StatusCode::OK).await,
         json!({"message":"Session closed successfully","replayed":false})
@@ -181,7 +182,11 @@ async fn invalid_close_leaves_no_counts_and_allows_corrected_retry() -> sqlx::Re
         FROM pos_sessions WHERE business_id=1 AND id=10 AND status='closed'").fetch_one(&pool).await?;
     assert_eq!(
         stored,
-        ("99999999.99".into(), "0.00".into(), "99999999.99".into())
+        (
+            "150000000.99".into(),
+            "-1.00".into(),
+            "150000001.99".into()
+        )
     );
     let replay = send(
         drawer_user(&[4], Some(&[4])),
@@ -192,7 +197,7 @@ async fn invalid_close_leaves_no_counts_and_allows_corrected_retry() -> sqlx::Re
     .await;
     let ack = body(replay, StatusCode::OK).await;
     assert_eq!(ack["replayed"], true);
-    assert_eq!(ack["counts"][0]["counted"], 99_999_999.994);
+    assert_eq!(ack["counts"][0]["counted"], 150_000_000.994);
     assert_eq!(ack["counts"][1]["difference"], 9_999_999_999_999.);
     assert_eq!(events().await?, 2);
     assert!(service.get(2, 11).await.unwrap().is_open());
@@ -210,7 +215,7 @@ async fn legacy_close_checks_expected_when_the_count_and_difference_fit() -> sql
     sqlx::raw_sql(
         "INSERT INTO pos_locations(id,owner_id,business_id,name,currency) VALUES (4,7,1,'Till','USD');
          INSERT INTO pos_sessions(id,owner_id,business_id,staff_id,location_id,status,opening_cash)
-           VALUES (10,7,1,7,4,'open',99999999.99);
+           VALUES (10,7,1,7,4,'open',9999999999999.99);
          INSERT INTO pos_cash_movements
            (business_id,branch_id,session_id,employee_id,type,amount,currency,from_place,to_place,to_place_id)
            VALUES (1,4,10,7,'cash_in',0.01,'USD','outside','drawer',10)"
