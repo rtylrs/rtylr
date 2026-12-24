@@ -235,15 +235,17 @@ impl NamesLock {
     }
 
     /// Releases the lock once the write committed, so the next waiter sees it.
+    /// The connection stays in `self` until the lock is known to be released,
+    /// so a request dropped during this await still closes it.
     async fn release(mut self, business_id: i64) {
-        if let Some(mut conn) = self.0.take() {
-            let released: Result<Option<i64>, _> = sqlx::query_scalar("SELECT RELEASE_LOCK(?)")
-                .bind(names_lock(business_id))
-                .fetch_one(&mut *conn)
-                .await;
-            if !matches!(released, Ok(Some(1))) {
-                conn.close_on_drop();
-            }
+        let released: Result<Option<i64>, _> = sqlx::query_scalar("SELECT RELEASE_LOCK(?)")
+            .bind(names_lock(business_id))
+            .fetch_one(&mut **self.conn())
+            .await;
+        if matches!(released, Ok(Some(1))) {
+            // Released: the connection goes back to the pool. Otherwise `Drop`
+            // closes it.
+            self.0.take();
         }
     }
 }
