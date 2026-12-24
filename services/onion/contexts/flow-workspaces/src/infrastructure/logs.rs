@@ -11,13 +11,13 @@ impl Store {
             LEFT JOIN flow_workspace_members wm ON wm.workspace_id=w.id AND wm.user_id=?
             WHERE t.id=? AND t.business_id IN (0,?) AND
             IF(t.project_id=0,IF(t.workspace_id=0,t.owner_id=?,w.owner_id=? OR wm.user_id IS NOT NULL),
-               p.owner_id=? OR pm.user_id IS NOT NULL OR wm.user_id IS NOT NULL)")
-            .bind(c.user).bind(c.user).bind(id).bind(c.business).bind(c.user).bind(c.user).bind(c.user).fetch_optional(&self.0).await?.is_some()&&self.task_visible(c,id).await)
+               p.owner_id=? OR pm.user_id IS NOT NULL OR wm.user_id IS NOT NULL OR (t.assignee_id=? AND p.system_key=? AND p.business_id=?))")
+            .bind(c.user).bind(c.user).bind(id).bind(c.business).bind(c.user).bind(c.user).bind(c.user).bind(c.user).bind(onion_follow_ups::PROJECT_KEY).bind(c.business).fetch_optional(&self.0).await?.is_some()&&self.task_visible(c,id).await)
     }
     pub async fn task_writer(&self, c: Caller, id: i64, admin: bool) -> sqlx::Result<bool> {
-        let Some((p,w,owner,b))=sqlx::query_as::<_,(i64,i64,i64,i64)>("SELECT t.project_id,t.workspace_id,t.owner_id,CAST(IF(t.business_id=0,COALESCE(w.business_id,0),t.business_id) AS SIGNED) FROM flow_tasks t LEFT JOIN flow_workspaces w ON w.id=t.workspace_id WHERE t.id=? AND t.business_id IN (0,?)").bind(id).bind(c.business).fetch_optional(&self.0).await? else{return Ok(false)};
+        let Some((p,w,owner,b,follow_up))=sqlx::query_as::<_,(i64,i64,i64,i64,bool)>("SELECT t.project_id,t.workspace_id,t.owner_id,CAST(IF(t.business_id=0,COALESCE(w.business_id,0),t.business_id) AS SIGNED),COALESCE(t.assignee_id=? AND p.system_key=? AND p.business_id=?,FALSE) FROM flow_tasks t LEFT JOIN flow_workspaces w ON w.id=t.workspace_id LEFT JOIN flow_projects p ON p.id=t.project_id WHERE t.id=? AND t.business_id IN (0,?)").bind(c.user).bind(onion_follow_ups::PROJECT_KEY).bind(c.business).bind(id).bind(c.business).fetch_optional(&self.0).await? else{return Ok(false)};
         if p != 0 {
-            return self.project_writer(c, p, admin).await;
+            return Ok((follow_up && !admin) || self.project_writer(c, p, admin).await?);
         }
         if b != c.business && !(b == 0 && owner == c.user) {
             return Ok(false);

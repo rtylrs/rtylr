@@ -311,23 +311,14 @@ describe('routing', () => {
     assert.ok((await followed.text()).includes('<main>'));
   });
 
-  // The module pages merged into /workspace/. Every old URL must land on its
-  // section in a single 301, with or without the slash.
-  it('retired module pages 301 to their workspace section', async () => {
-    const expected = {
-      '/pos/': '/workspace/#sales',
-      '/erp/': '/workspace/#operations',
-      '/hr/': '/workspace/#team',
-      '/crm/': '/workspace/#customers',
-      '/finance/': '/workspace/#finance',
-      '/flow/': '/workspace/#work',
-    };
-    for (const [from, to] of Object.entries(expected)) {
-      for (const variant of [from, from.slice(0, -1), `${from}index.html`]) {
-        const res = await worker.fetch(req(variant), env);
-        assert.equal(res.status, 301, variant);
-        assert.equal(res.headers.get('location'), `${SITE}${to}`, variant);
-      }
+  // The module pages were merged into /workspace/ and redirected there for a
+  // while. They are real pages again, so the worker must not send them
+  // anywhere except to their own trailing slash.
+  it('product pages are no longer redirected to the workspace page', async () => {
+    for (const mod of ['pos', 'erp', 'hr', 'crm', 'finance', 'flow']) {
+      const res = await worker.fetch(req(`/${mod}`), env);
+      assert.equal(res.status, 301, mod);
+      assert.equal(res.headers.get('location'), `${SITE}/${mod}/`, mod);
     }
   });
 
@@ -343,13 +334,13 @@ describe('routing', () => {
     assert.equal(res.headers.get('location'), 'https://rennili.rtylr.com/?utm_source=poster');
   });
 
-  it('a retired page redirect keeps the query string before the fragment', async () => {
+  it('a product page keeps its query string and is not sent to the workspace', async () => {
     const res = await worker.fetch(req('/pos?utm_source=ad'), env);
     assert.equal(res.status, 301);
-    assert.equal(res.headers.get('location'), `${SITE}/workspace/?utm_source=ad#sales`);
+    assert.equal(res.headers.get('location'), `${SITE}/pos/?utm_source=ad`);
   });
 
-  it('a path that merely starts with a retired slug is not redirected', async () => {
+  it('a path that merely starts with a product slug is not redirected', async () => {
     const res = await worker.fetch(req('/posters/'), env);
     assert.notEqual(res.status, 301);
   });

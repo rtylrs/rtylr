@@ -60,6 +60,12 @@
 .insights-pages-menu a[data-highlighted] {
   background: var(--dash-hover);
 }
+/* The portal menu lists the pages here. */
+@media (max-width: 900px) {
+  .insights-page-picker {
+    display: none;
+  }
+}
 @media (max-width: 600px) {
   .insights-header {
     padding-inline: 12px;
@@ -68,8 +74,14 @@
   .insights-header-start {
     gap: 4px;
   }
-  .insights-brand span,
-  .insights-page-picker > span {
-    display: none;
+  .insights-brand {
+    min-width: 0;
+  }
+  .insights-brand .rtylr-logo {
+    flex-shrink: 0;
+  }
+  .insights-brand > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }

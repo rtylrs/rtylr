@@ -227,6 +227,42 @@ describe('NewInvoice deep-linked client', () => {
       })
     );
   });
+  it('gives cloned lines the rate of an invoice taxed as a whole', async () => {
+    mocks.routeSearch = { clone: 'INV-7', client: undefined };
+    mocks.sourceInvoice = {
+      id: 'INV-7',
+      client: 'Whole Rate Client',
+      amount: 222,
+      currency: 'USD',
+      paid: 0,
+      status: 'Sent',
+      issuedDate: '2026-08-01',
+      dueDate: '2026-08-31',
+      notes: '',
+      discount: 0,
+      discountType: 'fixed',
+      taxRate: 11,
+      items: [
+        { id: 'a', description: 'First', quantity: 1, unitPrice: 100, taxRate: 0 },
+        { id: 'b', description: 'Second', quantity: 1, unitPrice: 100, taxRate: 0 },
+      ],
+    };
+
+    render(<NewInvoice />);
+    await screen.findByText('Whole Rate Client');
+
+    fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Save as Draft/ }));
+
+    expect(mocks.createInvoiceMock.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        taxRate: 0,
+        items: [expect.objectContaining({ taxRate: 11 }), expect.objectContaining({ taxRate: 11 })],
+      })
+    );
+  });
 });
 
 describe('NewInvoice without the business settings', () => {

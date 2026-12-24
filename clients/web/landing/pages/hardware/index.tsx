@@ -21,18 +21,23 @@ import { productPageSchema } from '../../lib/structured-data';
 import { blurFadeIn, staggerBlur, viewportOnce } from '../../lib/animations';
 import styles from './hardware.module.scss';
 
-// Model number and icon only. The name and description resolve from
-// hardware.items, matched by position. A SKU is not copy.
-const HARDWARE_SPECS: { model: string; icon: LucideIcon }[] = [
-  { model: 'HS-117', icon: Scale },
-  { model: 'CD-460', icon: Archive },
-  { model: 'HS-8250', icon: Printer },
-  { model: 'BS-200', icon: ScanLine },
-  { model: 'CT-500', icon: CreditCard },
-  { model: 'KDS-15', icon: Monitor },
-  { model: 'TS-360', icon: Tablet },
-  { model: 'CD-Dual', icon: MonitorSmartphone },
-  { model: 'LP-420', icon: Tag },
+// Icon and state only. The name and description resolve from
+// hardware.items, matched by position, and the state label from
+// hardware.status. `desktop` means the device is driven by the desktop app
+// and does nothing in a browser tab; `none` means it is not supported, and
+// is listed so nobody buys one expecting it to work.
+type HardwareStatus = 'works' | 'desktop' | 'partial' | 'none';
+
+const HARDWARE_SPECS: { id: string; icon: LucideIcon; status: HardwareStatus }[] = [
+  { id: 'receipt-printer', icon: Printer, status: 'desktop' },
+  { id: 'cash-drawer', icon: Archive, status: 'desktop' },
+  { id: 'kitchen-display', icon: Monitor, status: 'works' },
+  { id: 'computer-or-tablet', icon: Tablet, status: 'works' },
+  { id: 'guest-phone', icon: MonitorSmartphone, status: 'works' },
+  { id: 'barcode-scanner', icon: ScanLine, status: 'partial' },
+  { id: 'card-terminal', icon: CreditCard, status: 'none' },
+  { id: 'scale', icon: Scale, status: 'none' },
+  { id: 'label-printer', icon: Tag, status: 'none' },
 ];
 
 const HardwarePage = (): React.JSX.Element => {
@@ -108,7 +113,7 @@ const HardwarePage = (): React.JSX.Element => {
                   const item = items[i];
                   return (
                     <motion.div
-                      key={spec.model}
+                      key={spec.id}
                       className={styles.hardwareCard}
                       variants={blurFadeIn}
                     >
@@ -118,7 +123,9 @@ const HardwarePage = (): React.JSX.Element => {
                           <Icon size={24} strokeWidth={1.5} />
                         </div>
                         <div className={styles.cardMeta}>
-                          <span className={styles.cardModel}>{spec.model}</span>
+                          <span className={styles.cardModel}>
+                            {t(`hardware.status.${spec.status}`)}
+                          </span>
                           <h3 className={styles.cardName}>{item.name}</h3>
                         </div>
                         <p className={styles.cardDescription}>{item.description}</p>

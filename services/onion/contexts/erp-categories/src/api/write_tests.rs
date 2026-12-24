@@ -326,3 +326,269 @@ async fn a_business_with_duplicate_names_can_still_edit_a_category_that_keeps_it
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(value["code"], "category_name_taken");
 }
+
+/// The fixture's temporary tables live on one connection, so this test writes
+/// the real tables of a business no other test uses and cleans up after itself.
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn concurrent_creates_and_renames_never_leave_one_name_twice() {
+    const BUSINESS: i64 = 9071;
+    let pool = MySqlPoolOptions::new()
+        .max_connections(8)
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let clean = || async {
+        sqlx::query("DELETE FROM erp_categories WHERE business_id = ?")
+            .bind(BUSINESS)
+            .execute(&pool)
+            .await
+            .unwrap();
+    };
+    clean().await;
+    let service = Arc::new(CategoryService::new(
+        Arc::new(SqlxCategoryRepository::new(pool.clone())),
+        Arc::new(TestTenant),
+    ));
+    let owner = || user(BUSINESS, Who::Owner);
+    let statuses = |handles: Vec<tokio::task::JoinHandle<(StatusCode, Value)>>| async {
+        let mut statuses = Vec::new();
+        for handle in handles {
+            statuses.push(handle.await.unwrap().0);
+        }
+        statuses.sort();
+        statuses
+    };
+    let one_ok = [
+        StatusCode::OK,
+        StatusCode::CONFLICT,
+        StatusCode::CONFLICT,
+        StatusCode::CONFLICT,
+    ];
+
+    // A create waits while another create or rename of the business checks a name.
+    let mut holder = pool.acquire().await.unwrap();
+    let held: Option<i64> = sqlx::query_scalar("SELECT GET_LOCK(?, 1)")
+        .bind(format!("erp_categories:names:{BUSINESS}"))
+        .fetch_one(&mut *holder)
+        .await
+        .unwrap();
+    assert_eq!(held, Some(1));
+    let waiting = {
+        let service = service.clone();
+        tokio::spawn(async move { create(&service, owner(), "[race] waits").await })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert!(
+        !waiting.is_finished(),
+        "a create went ahead while the business's names were locked"
+    );
+    sqlx::query("SELECT RELEASE_LOCK(?)")
+        .bind(format!("erp_categories:names:{BUSINESS}"))
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+    assert_eq!(waiting.await.unwrap().0, StatusCode::OK);
+
+    for round in 0..10 {
+        let name = format!("[race] {round}");
+        let handles = (0..4)
+            .map(|_| {
+                let (service, name) = (service.clone(), name.clone());
+                tokio::spawn(async move { create(&service, owner(), &name).await })
+            })
+            .collect();
+        assert_eq!(statuses(handles).await, one_ok, "creates of {name}");
+    }
+
+    for round in 0..10 {
+        let mut ids = Vec::new();
+        for copy in 0..4 {
+            let (status, value) =
+                create(&service, owner(), &format!("[race] from {round}.{copy}")).await;
+            assert_eq!(status, StatusCode::OK, "{value}");
+            ids.push(
+                value["category_id"]
+                    .as_str()
+                    .unwrap()
+                    .parse::<i64>()
+                    .unwrap(),
+            );
+        }
+        let name = format!("[race] renamed {round}");
+        let handles = ids
+            .into_iter()
+            .map(|id| {
+                let (service, name) = (service.clone(), name.clone());
+                tokio::spawn(async move { rename(&service, owner(), id, &name).await })
+            })
+            .collect();
+        assert_eq!(statuses(handles).await, one_ok, "renames to {name}");
+    }
+
+    let duplicates: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM (SELECT name FROM erp_categories WHERE business_id = ? \
+         GROUP BY name HAVING COUNT(*) > 1) d",
+    )
+    .bind(BUSINESS)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    clean().await;
+    assert_eq!(duplicates, 0);
+}
+
+async fn reorder(service: &Arc<CategoryService>, who: AuthUser, ids: Value) -> (StatusCode, Value) {
+    read(
+        reorder_categories(
+            State(service.clone()),
+            Extension(who),
+            body(json!({ "category_ids": ids })),
+        )
+        .await,
+    )
+    .await
+}
+
+fn created_id(value: &Value) -> String {
+    value["category_id"].as_str().unwrap().to_string()
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn categories_follow_the_order_sent_and_new_ones_go_last() {
+    let (_pool, service) = fixture().await;
+    let editor = || user(71, MENU_EDITOR);
+
+    // Never reordered: alphabetical, a new category included.
+    let (_, tea) = create(&service, editor(), "Tea").await;
+    let (_, bagels) = create(&service, editor(), "Bagels").await;
+    let (tea, bagels) = (created_id(&tea), created_id(&bagels));
+    assert_eq!(
+        list(&service, editor()).await.1,
+        ["Bagels", "Coffee", "Pastry", "Tea"]
+    );
+
+    let (status, value) = reorder(&service, editor(), json!([tea, "2", "1", bagels])).await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    assert_eq!(
+        list(&service, editor()).await.1,
+        ["Tea", "Pastry", "Coffee", "Bagels"]
+    );
+
+    // Once reordered, a new category goes last.
+    let (_, juice) = create(&service, editor(), "Juice").await;
+    let juice = created_id(&juice);
+    assert_eq!(
+        list(&service, editor()).await.1,
+        ["Tea", "Pastry", "Coffee", "Bagels", "Juice"]
+    );
+
+    // Every category, once each, of this business only.
+    for ids in [
+        json!([tea, "2", "1", bagels]),
+        json!([tea, "2", "1", bagels, juice, "3"]),
+        json!([tea, "2", "3", bagels, juice]),
+    ] {
+        let (status, value) = reorder(&service, editor(), ids.clone()).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{ids}: {value}");
+        assert_eq!(value["code"], "category_list_changed");
+    }
+    for ids in [
+        json!([tea, tea, "2", "1", bagels, juice]),
+        json!(["abc"]),
+        json!(["-1"]),
+        json!(["0"]),
+    ] {
+        let (status, _) = reorder(&service, editor(), ids.clone()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{ids}");
+    }
+    let all = json!([juice, bagels, "1", "2", tea]);
+    for who in [MENU_VIEWER, NO_PERMISSION] {
+        assert_eq!(
+            reorder(&service, user(71, who), all.clone()).await.0,
+            StatusCode::FORBIDDEN
+        );
+    }
+    assert_eq!(
+        reorder(&service, user(72, MENU_EDITOR), all.clone())
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        list(&service, editor()).await.1,
+        ["Tea", "Pastry", "Coffee", "Bagels", "Juice"]
+    );
+    for who in [Who::Owner, Who::Admin, ERP_CATALOGUE] {
+        assert_eq!(
+            reorder(&service, user(71, who), all.clone()).await.0,
+            StatusCode::OK
+        );
+    }
+    assert_eq!(
+        list(&service, editor()).await.1,
+        ["Juice", "Bagels", "Coffee", "Pastry", "Tea"]
+    );
+}
+
+/// A delete takes the business's name lock, as create, rename and reorder do,
+/// so a reorder never interleaves with it; a reorder sent with the old list
+/// after the delete is refused.
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn a_delete_waits_for_the_name_lock_and_an_old_order_is_refused_after_it() {
+    const BUSINESS: i64 = 9072;
+    let pool = MySqlPoolOptions::new()
+        .max_connections(4)
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let clean = || async {
+        sqlx::query("DELETE FROM erp_categories WHERE business_id = ?")
+            .bind(BUSINESS)
+            .execute(&pool)
+            .await
+            .unwrap();
+    };
+    clean().await;
+    let service = Arc::new(CategoryService::new(
+        Arc::new(SqlxCategoryRepository::new(pool.clone())),
+        Arc::new(TestTenant),
+    ));
+    let owner = || user(BUSINESS, Who::Owner);
+    let mut ids = Vec::new();
+    for name in ["[order] a", "[order] b", "[order] c"] {
+        ids.push(created_id(&create(&service, owner(), name).await.1));
+    }
+
+    let mut holder = pool.acquire().await.unwrap();
+    let held: Option<i64> = sqlx::query_scalar("SELECT GET_LOCK(?, 1)")
+        .bind(format!("erp_categories:names:{BUSINESS}"))
+        .fetch_one(&mut *holder)
+        .await
+        .unwrap();
+    assert_eq!(held, Some(1));
+    let deleting = {
+        let (service, id) = (service.clone(), ids[0].parse::<i64>().unwrap());
+        tokio::spawn(async move { delete(&service, owner(), id).await })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert!(
+        !deleting.is_finished(),
+        "a delete went ahead while the business's names were locked"
+    );
+    sqlx::query("SELECT RELEASE_LOCK(?)")
+        .bind(format!("erp_categories:names:{BUSINESS}"))
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+    assert_eq!(deleting.await.unwrap().0, StatusCode::OK);
+
+    let (status, value) = reorder(&service, owner(), json!([ids[2], ids[1], ids[0]])).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{value}");
+    let (status, _) = reorder(&service, owner(), json!([ids[2], ids[1]])).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(list(&service, owner()).await.1, ["[order] c", "[order] b"]);
+    clean().await;
+}

@@ -1,0 +1,258 @@
+{
+  "slug": "crm-for-small-business",
+  "locale": "en",
+  "title": "Does a small business need a CRM?",
+  "metaTitle": "CRM for Small Business: Do You Need One? | rtylr",
+  "description": "What a CRM is in plain words, the signs a small business needs one, what to record, pipeline versus loyalty list, and how to start in one week.",
+  "excerpt": "A CRM is one shared record of your customers, their requests and their purchases. Here is how to tell if you need one, what to put in it and how to start in a week.",
+  "keyword": "CRM for small business",
+  "segment": "small",
+  "type": "guide",
+  "format": "search",
+  "tags": [
+    "crm"
+  ],
+  "author": "abed-el-fattah-amouneh",
+  "date": "2026-12-24",
+  "readingMinutes": 7,
+  "cover": {
+    "motif": "board",
+    "title": "CRM / Pipeline",
+    "rows": [
+      {
+        "label": "New leads",
+        "value": "6"
+      },
+      {
+        "label": "Quote sent",
+        "value": "3",
+        "tone": "muted"
+      },
+      {
+        "label": "Follow up due today",
+        "value": "2",
+        "tone": "warn"
+      },
+      {
+        "label": "Won this month",
+        "value": "4",
+        "tone": "good"
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "type": "p",
+      "text": "Yes, from the moment you can no longer hold every customer and every open promise in your own head. A CRM is one shared record of who your customers are, what they asked for, what they bought and what you owe them next. Below that point a notebook is enough. Above it, you lose sales you never see."
+    },
+    {
+      "type": "h2",
+      "text": "What is a CRM in plain words?"
+    },
+    {
+      "type": "p",
+      "text": "CRM stands for customer relationship management. The Australian government's business site [describes a CRM](https://business.gov.au/people/customers/manage-customer-relationships) as a system that collects and manages your interactions with, and information about, customers, suppliers and other businesses, and that keeps a history of those interactions. In plain words: one list that everyone in the business uses, with a memory."
+    },
+    {
+      "type": "p",
+      "text": "It does not have to be software. A CRM for a small business can begin as a spreadsheet that two people keep honestly. Canada's development bank, BDC, notes in its advice on [building customer relationships](https://www.bdc.ca/en/articles-tools/marketing-sales-export/marketing/importance-building-customer-relationships) that some companies use CRM software to help manage relationships over time. Some, not all. The habit of writing things down comes first, and the tool comes second."
+    },
+    {
+      "type": "h2",
+      "text": "What are the signs that you need one?"
+    },
+    {
+      "type": "p",
+      "text": "These are the signs I would look for:"
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Customer details live in one person's phone. When that person is on leave, or leaves, the details go too.",
+        "You send quotes and forget to follow up, then find out the customer bought elsewhere.",
+        "Two employees answer the same customer with two different prices.",
+        "You cannot name your twenty best customers by spend without guessing.",
+        "Every promotion goes to everyone, because you cannot tell regulars from people who bought once.",
+        "A customer asks for the usual and only one employee knows what that is.",
+        "WhatsApp is your database: orders, addresses and complaints are mixed into hundreds of chats."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "If two or more are true, you need a CRM of some kind. If none are, be honest about it. A kiosk that sells to anonymous walk in customers, with no quotes and no accounts, gains little from one."
+    },
+    {
+      "type": "p",
+      "text": "Lebanon adds a reason of its own. The World Bank [estimated the dollarized cash economy](https://www.worldbank.org/en/news/press-release/2023/05/16/lebanon-normalization-of-crisis-is-no-road-to-stabilization) at $9.9 billion in 2022, or 45.7 percent of GDP. A cash sale leaves no name behind. No bank statement or card report will ever tell you who your customers are, so if the record is not made at the counter, it is not made at all."
+    },
+    {
+      "type": "h2",
+      "text": "What should you record, and what should you leave out?"
+    },
+    {
+      "type": "p",
+      "text": "Record what helps you serve or sell to that customer again, and nothing else. Business Queensland's guidance on [collecting and storing customer information](https://www.business.qld.gov.au/running-business/marketing-sales/customer-service/collecting-information) tells owners to collect only the relevant information the business needs, and reminds them that they are responsible for keeping it secure. A short record that staff actually fill in beats a long one they skip."
+    },
+    {
+      "type": "p",
+      "text": "The table shows the difference between what most small businesses track today and what a CRM tracks."
+    },
+    {
+      "type": "table",
+      "caption": "What you track now versus what a CRM tracks",
+      "head": [
+        "Question",
+        "What you probably have now",
+        "What a CRM keeps"
+      ],
+      "rows": [
+        [
+          "Who is the customer?",
+          "A name and number in someone's phone",
+          "One profile: name, phone, email, address, preferred language"
+        ],
+        [
+          "How did they find you?",
+          "Nobody remembers",
+          "The source of each lead: walk in, social media, referral, website form"
+        ],
+        [
+          "What did they ask for?",
+          "A chat thread",
+          "A lead or deal with a stage, a value and a next step"
+        ],
+        [
+          "What did they buy?",
+          "Receipts in a drawer, or daily totals with no names",
+          "Purchases against the customer: items, dates, amounts"
+        ],
+        [
+          "When do we contact them next?",
+          "Memory",
+          "A dated follow up with one person responsible"
+        ],
+        [
+          "Are they a regular?",
+          "The cashier's impression",
+          "Visit count, total spend, loyalty tier"
+        ],
+        [
+          "What went wrong last time?",
+          "Only the employee who handled it knows",
+          "A note on the profile that everyone can read"
+        ],
+        [
+          "Did they agree to marketing?",
+          "Unknown",
+          "A recorded yes or no, with the date"
+        ]
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Leave out anything you would not be comfortable showing the customer: remarks about them, identity numbers, health or family details you have no use for. Ask before you add someone to a marketing list, and check with your lawyer what Lebanese law requires of you when you hold personal data."
+    },
+    {
+      "type": "h2",
+      "text": "What is the difference between a sales pipeline and a customer and loyalty list?"
+    },
+    {
+      "type": "p",
+      "text": "They are two different tools that often share one name, and a small business should know which one it is setting up."
+    },
+    {
+      "type": "p",
+      "text": "A sales pipeline is for sales that take time and conversation: an agency proposal, a catering order, a wholesale account, a fitted kitchen. The unit is the deal. Each deal moves through stages such as new lead, contacted, quote sent, negotiating, then won or lost. The pipeline answers one question: what is likely to close this month, and what is stuck?"
+    },
+    {
+      "type": "p",
+      "text": "A customer and loyalty list is for many small, repeated sales: a cafe, a salon, a minimarket, a pharmacy. The unit is the customer. Nobody negotiates a coffee, so there are no stages. The list answers a different question: who comes back, how often, how much do they spend, and who has quietly stopped coming?"
+    },
+    {
+      "type": "p",
+      "text": "Plenty of businesses need both. A restaurant has diners and also catering enquiries. A retailer has shoppers and also a few wholesale accounts. Start with the one that matches most of your revenue, and add the other when the first is a habit."
+    },
+    {
+      "type": "h2",
+      "text": "Why is a CRM that does not know what the customer bought half blind?"
+    },
+    {
+      "type": "p",
+      "text": "Because the purchase is the most honest thing a customer ever tells you. A CRM that sits apart from the register and the invoices knows the conversation but not the result. It can show that someone was interested in March. It cannot show that they have bought three times since, or that they stopped in June."
+    },
+    {
+      "type": "p",
+      "text": "BDC makes the same warning in its article on [using a CRM to grow sales](https://www.bdc.ca/en/articles-tools/marketing-sales-export/sales/how-use-technology-boost-sales): a CRM used in a silo, holding only leads and contacts, is little more than an address book, and the value comes when it is connected to the other systems that run the business, such as accounting and stock. The Australian guidance cited above lists tracking customer behaviour and purchases among the things a CRM is for."
+    },
+    {
+      "type": "p",
+      "text": "Once purchases sit on the customer record, four things become possible:"
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Segments built on behaviour: regulars who have lapsed, top spenders, people who buy one product and never the other.",
+        "Loyalty that is earned by real sales, without a paper card to stamp.",
+        "Faster service, because whoever answers a complaint can see what was sold and when.",
+        "An honest test of a campaign: did the people who received it actually buy?"
+      ]
+    },
+    {
+      "type": "p",
+      "text": "There are three ways to get there: one system that does both, two systems that are connected, or a weekly manual import. Before you choose any CRM, I would run one test. Open a customer and ask whether you can see their last purchase without opening another program."
+    },
+    {
+      "type": "p",
+      "text": "rtylr is built on the first approach. Its [CRM](/crm/) holds customer profiles, leads, deal pipelines, loyalty tiers and rewards in the same workspace as the [register](/pos/) and [invoicing](/finance/), and it sends email campaigns to segments. It does not send SMS or WhatsApp campaigns, so if WhatsApp broadcasts are your main channel, it will not replace them."
+    },
+    {
+      "type": "h2",
+      "text": "How do you start in a week?"
+    },
+    {
+      "type": "p",
+      "text": "BDC's advice in [the same article](https://www.bdc.ca/en/articles-tools/marketing-sales-export/sales/how-use-technology-boost-sales) is to clean up contact data before loading it, train everyone who will use the system and launch in stages."
+    },
+    {
+      "type": "ol",
+      "items": [
+        "Day one: write down the one question you want answered, such as which quotes are still open or who your best customers are. That decides whether you start with a pipeline or a list.",
+        "Day two: gather what exists from phones, chats, invoices, the register and paper into one spreadsheet.",
+        "Day three: clean it. Merge duplicates, write every phone number in one format with the country code, and delete entries nobody can identify.",
+        "Day four: fix the fields, eight at most, and the stages, five at most.",
+        "Day five: load the list and enter only what is live this week. Do not try to rebuild three years of history.",
+        "Day six: show the team, and agree one rule: if it is not in the CRM, it did not happen.",
+        "Day seven: open it and ask the question from day one. If it answers, continue. If it cannot, change the fields, not the goal."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Stay on the spreadsheet while one person keeps it and the list is short. Move to software when two people need to edit at once, when you need reminders, or when you want the record tied to sales."
+    },
+    {
+      "type": "cta"
+    },
+    {
+      "type": "h2",
+      "text": "What will a CRM not fix?"
+    },
+    {
+      "type": "p",
+      "text": "It will not fix slow replies, broken promises or a team that does not enter data. BDC's guidance on [customer relationships](https://www.bdc.ca/en/articles-tools/marketing-sales-export/marketing/importance-building-customer-relationships) puts the weight on the experience you deliver and on delivering it consistently, and software cannot do that for you. A CRM only makes sure that what you know about a customer survives a busy day, a staff change and a bad memory. For a small business, that alone is usually worth a week. If you want to try it with the register in the same place, rtylr is free to start during the beta."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Is a spreadsheet enough as a CRM for a small business?",
+      "answer": "Often, yes, at the start. A spreadsheet with one row per customer, a column for the next follow up and one person responsible covers the basics. It stops being enough when several people edit it at once, when you need reminders, or when you want purchases to appear on the customer record without retyping them."
+    },
+    {
+      "question": "How many customers do you need before a CRM is worth it?",
+      "answer": "There is no number. The trigger is memory, not size. An agency with fifteen clients and long proposals may need a pipeline sooner than a shop with a thousand anonymous cash customers. If follow ups are being missed, or customer knowledge leaves when an employee does, you are already past the point where it pays."
+    },
+    {
+      "question": "What is the difference between a CRM and a loyalty program?",
+      "answer": "A loyalty program rewards repeat purchases with points, tiers or free items. A CRM is the record underneath: who the customer is, what they bought and what was said. You can run a CRM without loyalty rewards, but a loyalty program without a customer record is only a discount with no memory."
+    }
+  ]
+}

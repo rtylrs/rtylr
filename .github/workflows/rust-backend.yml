@@ -74,6 +74,8 @@ jobs:
         run: cargo test --locked -p onion-pager --lib
       - name: POS order totals and fulfillment
         run: cargo test --locked -p onion-pos-orders --lib
+      - name: POS receipt email wording
+        run: cargo test --locked -p onion-pos-receipts --lib
       - name: POS roster PIN and paging rules
         run: cargo test --locked -p onion-pos-users --lib
       - name: POS audit boundaries
@@ -115,7 +117,7 @@ jobs:
           cargo test --locked -p onion-pos-access -p onion-pos-gift-cards -p onion-pos-receipts --lib -- --ignored
           cargo test --locked -p onion-platform --lib customers::tests -- --ignored
           cargo test --locked -p onion-platform --lib database::tests -- --ignored
-      - name: Register delivery schema files run again on migrated MySQL
+      - name: Register delivery schema files on fresh and upgraded MySQL
         run: |
           for file in \
             internal/modules/pos/sql/schema/pos/zz_pos_register_deliveries.sql \
@@ -123,12 +125,22 @@ jobs:
             internal/modules/finance/expenses/sql/migration_20261223_expense_supplier.sql; do
             MYSQL_PWD=fixture mysql -h127.0.0.1 -P33306 -uroot readregression < "$file"
           done
+          # The run above only proves the no-op path of a fresh install. This
+          # runs the same files on tables shaped as production's were before.
+          MYSQL_PWD=fixture bash ../../.github/scripts/register-delivery-upgrade-check.sh readregression
+      - name: Finance money columns widen on MySQL as production has it
+        run: |
+          MYSQL_PWD=fixture bash ../../.github/scripts/money-precision-upgrade-check.sh readregression \
+            internal/modules/finance/sql/schema/finance/zz_finance_money_precision.sql \
+            ../../.github/scripts/money-precision-finance-seed.sql \
+            finance_invoices finance_invoice_items finance_payments finance_customer_payments
       - name: Activity and webhook lists on migrated MySQL
         env:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
         run: |
           cargo test --locked -p onion-activity --lib -- --ignored
           cargo test --locked -p onion-hub-admin --lib developer -- --ignored
+          cargo test --locked -p onion-hub-business --lib lookup_tests -- --ignored
       - name: Finance settings on migrated MySQL
         env:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
@@ -143,7 +155,20 @@ jobs:
             docker exec -i settlement-mysql mysql -uroot -pfixture readregression < internal/modules/erp/sql/schema/erp/zz_pos_stock_uses.sql
           done
           test "$before" = "$(stock_uses)"
+          # The category order column: a no-op on the fresh schema, and the same
+          # table once added to a table shaped as production's was before.
+          categories() { docker exec settlement-mysql mysql -uroot -pfixture -N "$1" -e 'SHOW CREATE TABLE erp_categories' | sed 's/ AUTO_INCREMENT=[0-9]*//'; }
+          fresh=$(categories readregression)
+          docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE category_upgrade'
+          docker exec -i settlement-mysql mysql -uroot -pfixture category_upgrade < internal/modules/erp/sql/schema/erp/schema.sql
+          docker exec settlement-mysql mysql -uroot -pfixture category_upgrade -e 'ALTER TABLE erp_categories DROP COLUMN position'
+          for db in readregression category_upgrade category_upgrade; do
+            docker exec -i settlement-mysql mysql -uroot -pfixture "$db" < internal/modules/erp/sql/migration_20261224_category_position.sql
+          done
+          test "$fresh" = "$(categories readregression)"
+          test "$fresh" = "$(categories category_upgrade)"
           cargo test --locked -p onion-erp-stock-transfers -p onion-erp-stock-takes -p onion-erp-suppliers --lib api::list_tests -- --ignored
+          cargo test --locked -p onion-erp-suppliers --lib named::tests -- --ignored
           cargo test --locked -p onion-erp-categories --lib api::write_tests -- --ignored
           cargo test --locked -p onion-organization-console --test resources -- --ignored
           cargo test --locked -p onion-identity --lib -- --ignored access_tests refund_grant_tests
@@ -158,18 +183,62 @@ jobs:
           cargo test --locked -p onion-pos-orders --lib -- --ignored register_quotes batch_tests infrastructure::history::tests
           REDIS_ENABLED=false cargo test --locked -p onion-pos-orders -p onion-pos-day-summary --lib -- --ignored cash_settlement gift_breakdown
           cargo test --locked -p onion-erp-variants --test list -- --ignored
-          cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::movement_reads register::api::safe_tests register::api::legacy_tests
+          cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::movement_reads register::api::safe_tests register::api::legacy_tests register::api::supplier_tests
           cargo test --locked -p onion-booking-appointments -p onion-booking-dashboard --lib _tests -- --ignored --test-threads=1
           cargo test --locked -p onion-store-orders -p onion-store-checkout -p onion-store-products --test lines -- --ignored
           cargo test --locked -p onion-store-orders --test stock -- --ignored
           cargo test --locked -p onion-api --bin onion-api -- --ignored pos_sessions::tests safe_locations::tests
           cargo test --locked -p onion-api --bin onion-api auth:: -- --include-ignored
           cargo test --locked -p onion-pos-locations --lib -- --ignored
+      - name: Store credit payment method upgrade on MySQL
+        run: |
+          # readregression already has store_credit, so a rerun there only
+          # proves the no-op path. Start from the enum production has before
+          # this file, with a Whish payment in it, and apply the file twice.
+          db() { MYSQL_PWD=fixture mysql -h127.0.0.1 -P33306 -uroot -N "$@"; }
+          method_column="SELECT CONCAT_WS(' ', COLUMN_TYPE, CHARACTER_SET_NAME, COLLATION_NAME, IS_NULLABLE) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'finance_payments' AND COLUMN_NAME = 'method' AND TABLE_SCHEMA ="
+          db -e "CREATE DATABASE storecreditupgrade; CREATE TABLE storecreditupgrade.finance_payments LIKE readregression.finance_payments"
+          db storecreditupgrade -e "ALTER TABLE finance_payments MODIFY COLUMN method enum('cash','bank_transfer','card','cheque','online','other','whish','omt') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL; INSERT INTO finance_payments (owner_id, business_id, invoice_id, amount, payment_date, method) VALUES (1, 1, 1, 10, '2026-12-24', 'whish')"
+          for run in 1 2; do
+            db storecreditupgrade < internal/modules/finance/sql/schema/finance/zz_finance_payment_store_credit.sql >/dev/null
+          done
+          db storecreditupgrade -e "INSERT INTO finance_payments (owner_id, business_id, invoice_id, amount, payment_date, method) VALUES (1, 1, 2, 5, '2026-12-24', 'store_credit')"
+          fresh="$(db -e "$method_column 'readregression'")"
+          upgraded="$(db -e "$method_column 'storecreditupgrade'")"
+          methods="$(db storecreditupgrade -e "SELECT GROUP_CONCAT(method ORDER BY invoice_id) FROM finance_payments")"
+          db -e "DROP DATABASE storecreditupgrade"
+          echo "fresh:    $fresh"
+          echo "upgraded: $upgraded"
+          echo "methods:  $methods"
+          [ "$fresh" = "$upgraded" ] && [ "$methods" = "whish,store_credit" ]
       - name: Notification recipients on migrated MySQL
         env:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
         run: |
           cargo test --locked -p onion-api --bin onion-api notification_recipients:: -- --include-ignored
+      - name: CRM follow-ups shared with Work on migrated MySQL
+        env:
+          ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
+        run: |
+          cargo test --locked -p onion-follow-ups --test linked_tasks -- --ignored --test-threads=1
+          cargo test --locked -p onion-api --bin onion-api subscriptions:: -- --ignored
+          # A fresh install already has the columns, so apply the files to
+          # tables shaped as they were before, twice, and compare.
+          db() { docker exec -i settlement-mysql mysql -uroot -pfixture -N "$@"; }
+          tables="crm_tasks crm_touchpoints flow_projects"
+          db -e 'CREATE DATABASE followupsupgrade'
+          for table in $tables; do db -e "CREATE TABLE followupsupgrade.$table LIKE readregression.$table"; done
+          db followupsupgrade -e 'ALTER TABLE crm_tasks DROP COLUMN flow_task_id;
+            ALTER TABLE crm_touchpoints DROP KEY uq_crm_touchpoints_biz_task, DROP COLUMN task_id;
+            ALTER TABLE flow_projects DROP KEY uq_flow_projects_business_system_key, DROP COLUMN system_key'
+          for _ in 1 2; do
+            db followupsupgrade < internal/modules/crm/crm_sales/sql/migration_20261224_crm_task_links.sql
+            db followupsupgrade < internal/modules/flow/sql/migration_20261224_flow_project_system_key.sql
+          done
+          columns="SELECT table_name,column_name,column_type,collation_name,column_key FROM information_schema.columns
+            WHERE column_name IN ('flow_task_id','task_id','system_key') AND table_name IN ('crm_tasks','crm_touchpoints','flow_projects') AND table_schema="
+          fresh="$(db -e "$columns'readregression' ORDER BY 1,2")"
+          [ -n "$fresh" ] && [ "$fresh" = "$(db -e "$columns'followupsupgrade' ORDER BY 1,2")" ]
       - name: POS settlement delivery and replay
         run: |
           cargo test --locked -p onion-pos-orders --lib delivery::tests -- --ignored
@@ -189,11 +258,14 @@ jobs:
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE notifications; CREATE DATABASE mailqueue'
           cargo test --locked -p onion-notifications --lib infrastructure::tests -- --ignored
           cargo test --locked -p onion-platform --lib email::queue::tests -- --ignored
+          cargo test --locked -p onion-websitelead --lib
+          cargo test --locked -p onion-websitelead --test alerts -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE sales'
           VOXIRE_CRM_BUSINESS_ID='' ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression VOXIRE_CRM_BUSINESS_SLUG=voxire cargo test --locked -p onion-crm-sales --lib -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE customers'
           cargo test --locked -p onion-crm-customers --lib capture::tests
           ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-crm-customers --lib -- --ignored
+          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-crm-settings --lib -- --include-ignored
           cargo test --locked -p onion-crm-segments --lib
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE automations'
           EMAIL_ENCRYPTION_KEY='' cargo test --locked -p onion-automations --lib -- --include-ignored
@@ -239,8 +311,10 @@ jobs:
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/schema/flow/v16_github_links.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/schema/flow/v20_custom_fields.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/schema/flow/v25_github_deployments.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/migration_20261223_flow_task_client_keys.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/workspaces/internal/outbox/sql/migration_20261117_flow_outbox.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/hr/sql/schema/hr_time/schema.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/crm/sql/schema/crm/v2_sales_pipeline.sql
           ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-flow-workspaces --lib -- --include-ignored --test-threads=1
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE recurring'
           docker exec -i settlement-mysql mysql -uroot -pfixture recurring < internal/modules/finance/sql/schema/finance/schema.sql

@@ -38,6 +38,15 @@ describe('recordRows', () => {
     ]);
   });
 
+  it('leaves out what a partial record does not know instead of calling it removed', () => {
+    const rows = recordRows({
+      before: { order_number: 'A-12', status: 'pending', total: 30, currency: 'USD' },
+      after: { partial: true, currency: 'USD', refund_id: 55, amount: 4.5 },
+    });
+    expect(rows).toEqual([{ field: 'amount', before: null, after: '4.5 USD' }]);
+    expect(rows.some((row) => row.after === null)).toBe(false);
+  });
+
   it('leaves out nested values it cannot show as text', () => {
     expect(
       recordRows({
@@ -112,6 +121,21 @@ describe('lineSummary', () => {
       lineSummary({ action: 'register.entry.created', before: null, after: { type: 'expense', amount: '12.50' } })
     ).toMatchObject({ direction: 'out', amount: 12.5, type: 'expense' });
     expect(valueKey('type', 'expense')).toBe('history.values.type.expense');
+  });
+
+  it('reads the supplier an expense paid, and none on an expense without one', () => {
+    const paid = lineSummary({
+      action: recorded,
+      before: null,
+      after: { type: 'expense', amount: '40.00', supplier_id: '12', supplier_name: ' Abu Ali Dairy ' },
+    });
+    expect(paid).toMatchObject({ direction: 'out', type: 'expense', supplierName: 'Abu Ali Dairy' });
+    expect(
+      lineSummary({ action: recorded, before: null, after: { type: 'expense', amount: '4.00' } }).supplierName
+    ).toBeNull();
+    expect(
+      recordRows({ before: null, after: { type: 'expense', supplier_name: 'Abu Ali Dairy' } })
+    ).toContainEqual({ field: 'supplier_name', before: null, after: 'Abu Ali Dairy' });
   });
 
   it('marks a receipt photo and falls back to the record as it was', () => {

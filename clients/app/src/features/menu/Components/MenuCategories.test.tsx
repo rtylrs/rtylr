@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
   createCategory: vi.fn(),
   updateCategory: vi.fn(),
   deleteCategory: vi.fn(),
+  reorderCategories: vi.fn(),
 }));
 
 vi.mock('@voxire/api', async (importOriginal) => ({
@@ -99,6 +100,7 @@ beforeEach(() => {
   api.createCategory.mockResolvedValue({ categoryId: '3', message: 'ok' });
   api.updateCategory.mockResolvedValue({ message: 'ok' });
   api.deleteCategory.mockResolvedValue({ message: 'ok' });
+  api.reorderCategories.mockResolvedValue({ message: 'ok' });
 });
 
 describe('Menu categories list', () => {
@@ -145,6 +147,7 @@ describe('Menu categories list', () => {
     expect(screen.queryByRole('button', { name: 'Add category' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Rename Coffee' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete Coffee' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Move Coffee down' })).not.toBeInTheDocument();
     expect(
       screen.getByText('Only people who can edit the menu can change categories.')
     ).toBeInTheDocument();
@@ -296,5 +299,103 @@ describe('Screens that show category names', () => {
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('Category deleted'));
     expect(refreshedKeys(invalidate)).toEqual(expect.arrayContaining(menuAndProductKeys));
     invalidate.mockRestore();
+  });
+});
+
+describe('Partial category permissions', () => {
+  it('shows rename and delete without the read only notice to catalogue staff who cannot add', async () => {
+    const viewer = access('viewer');
+    session.access = {
+      ...viewer,
+      subscribedApps: ['menu', 'erp'],
+      apps: [
+        ...viewer.apps,
+        {
+          appId: 'erp',
+          licensed: true,
+          hasAccess: true,
+          permissions: ['erp:products:view', 'erp:products:edit', 'erp:products:delete'],
+          permissionScopes: {},
+          sources: ['explicit'],
+        },
+      ],
+    };
+    renderCategories();
+    expect(await screen.findByRole('button', { name: 'Rename Coffee' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete Coffee' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add category' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Only people who can edit the menu can change categories.')
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe('A name taken by someone else meanwhile', () => {
+  const taken = () =>
+    new ApiError(409, JSON.stringify({ message: 'taken', code: 'category_name_taken' }));
+
+  it('refreshes the list when the server refuses a rename', async () => {
+    renderCategories();
+    fireEvent.click(await screen.findByRole('button', { name: 'Rename Pastry' }));
+    api.updateCategory.mockRejectedValueOnce(taken());
+    fireEvent.change(screen.getByLabelText('New name for Pastry'), {
+      target: { value: 'Bakery' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'A category with this name already exists.'
+    );
+    await waitFor(() => expect(api.listCategories).toHaveBeenCalledTimes(2));
+  });
+
+  it('refreshes the list when the server refuses a new category', async () => {
+    renderCategories();
+    await screen.findByText('Coffee');
+    api.createCategory.mockRejectedValueOnce(taken());
+    fireEvent.change(nameField(), { target: { value: 'Bakery' } });
+    fireEvent.click(addButton());
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'A category with this name already exists.'
+    );
+    await waitFor(() => expect(api.listCategories).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('Ordering categories', () => {
+  const names = () =>
+    within(screen.getByRole('list', { name: 'Categories' }))
+      .getAllByRole('listitem')
+      .map((row) => row.querySelector('p')?.textContent);
+  const tea = { id: '3', ownerId: '71', name: 'Tea', description: '' };
+
+  it('moves a category and sends the whole new order', async () => {
+    api.listCategories.mockResolvedValue(page([coffee, pastry, tea]));
+    renderCategories();
+    expect(await screen.findByRole('button', { name: 'Move Coffee up' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Move Tea down' })).toBeDisabled();
+    api.listCategories.mockResolvedValue(page([coffee, tea, pastry]));
+    fireEvent.click(screen.getByRole('button', { name: 'Move Tea up' }));
+    await waitFor(() => expect(names()).toEqual(['Coffee', 'Tea', 'Pastry']));
+    expect(api.reorderCategories).toHaveBeenCalledWith({
+      body: { categoryIds: ['1', '3', '2'] },
+    });
+  });
+
+  it('puts the list back and refreshes it when a category was added or deleted meanwhile', async () => {
+    api.reorderCategories.mockRejectedValueOnce(
+      new ApiError(409, JSON.stringify({ message: 'changed', code: 'category_list_changed' }))
+    );
+    renderCategories();
+    fireEvent.click(await screen.findByRole('button', { name: 'Move Coffee down' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The categories changed meanwhile. The list is refreshed, try again.'
+    );
+    await waitFor(() => expect(names()).toEqual(['Coffee', 'Pastry']));
+    await waitFor(() => expect(api.listCategories.mock.calls.length).toBeGreaterThanOrEqual(2));
+  });
+
+  it('labels the move buttons in Arabic', async () => {
+    renderCategories('ar');
+    expect(await screen.findByRole('button', { name: 'نقل Coffee إلى الأسفل' })).toBeEnabled();
   });
 });

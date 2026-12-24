@@ -33,6 +33,9 @@ model Business {
 
   /** URL-safe slug. Powers public surfaces like portal.rtylr.com/<business-slug>/menu. Reserved words are rejected. */
   slug: string;
+
+  /** Name the workspace was registered with. Unlike name, set even when no site name was chosen. */
+  account_name: string;
 }
 
 /** BusinessEntry is a compact business row for ownership listings. */

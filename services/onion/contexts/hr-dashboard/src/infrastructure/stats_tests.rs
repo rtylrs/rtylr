@@ -24,9 +24,13 @@ async fn pending_count_matches_the_business_leave_requests() {
     for (business_id, status) in [
         (BUSINESS, "pending"),
         (BUSINESS, "pending"),
+        // Every write stores lowercase (LEAVE_STATUS_PENDING). This row counts
+        // only because `status` uses the case insensitive utf8mb4_unicode_ci,
+        // and it keeps the count right for rows written another way.
         (BUSINESS, "Pending"),
         (BUSINESS, "approved"),
         (BUSINESS, "rejected"),
+        (BUSINESS, "canceled"),
         (OTHER_BUSINESS, "pending"),
     ] {
         sqlx::query(

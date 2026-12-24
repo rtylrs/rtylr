@@ -15,6 +15,9 @@ export interface SupplierExpense {
   expenseDate: string;
 }
 
+/** Expenses read per supplier: the newest page only, so a full page may not be all of them. */
+export const SUPPLIER_EXPENSES_PAGE_SIZE = 50;
+
 export const SUPPLIER_EXPENSES_KEY = (supplierId: string) =>
   ['finance', 'expenses', 'by-supplier', supplierId] as const;
 
@@ -24,14 +27,19 @@ export const SUPPLIER_EXPENSES_KEY = (supplierId: string) =>
  *
  * Degrade: a member without Finance, or a failed read, yields null and the
  * panel leaves expenses out; never a claim that nothing was paid.
+ * `enabled` lets the panel wait until it is opened.
  */
-export function useSupplierExpenses(supplierId: string | undefined) {
+export function useSupplierExpenses(supplierId: string | undefined, enabled = true) {
   return useQuery<SupplierExpense[] | null>({
     queryKey: SUPPLIER_EXPENSES_KEY(supplierId ?? ''),
     queryFn: async (): Promise<SupplierExpense[] | null> => {
       if (!supplierId) return null;
       try {
-        const res = await expensesClient.listExpenses({ supplierId, page: 1, pageSize: 50 });
+        const res = await expensesClient.listExpenses({
+          supplierId,
+          page: 1,
+          pageSize: SUPPLIER_EXPENSES_PAGE_SIZE,
+        });
         return (res.expenses ?? []).map((e) => ({
           id: e.id ?? '',
           description: e.description ?? '',
@@ -44,7 +52,7 @@ export function useSupplierExpenses(supplierId: string | undefined) {
         return null;
       }
     },
-    enabled: !!supplierId,
+    enabled: !!supplierId && enabled,
     staleTime: 5 * 60 * 1000,
     retry: false,
   });

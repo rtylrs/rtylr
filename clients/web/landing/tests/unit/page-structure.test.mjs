@@ -201,9 +201,50 @@ describe('structured data', () => {
     assert.ok(sub, 'workspace has no applicationSubCategory');
   });
 
-  it('no retired module page is exported', () => {
-    for (const mod of ['pos', 'erp', 'crm', 'hr', 'finance', 'flow']) {
-      assert.ok(!pages.includes(`${mod}/index.html`), `${mod} is still exported; it should redirect`);
+  // One page cannot rank for "POS system" and "payroll software" at once.
+  // Each product and each business type has its own page, and each one says
+  // what it is in its own schema.
+  const PRODUCT_PAGES = ['pos', 'erp', 'crm', 'hr', 'finance', 'flow', 'insights', 'caret'];
+  const INDUSTRY_PAGES = ['restaurants', 'retail', 'services', 'gyms'];
+  const nodesOf = (page) =>
+    jsonLd(read(page)).flatMap((b) => {
+      const d = JSON.parse(b);
+      return d['@graph'] ?? [d];
+    });
+
+  it('every product page is exported with its own applicationSubCategory', () => {
+    const seen = new Map();
+    for (const id of PRODUCT_PAGES) {
+      const page = `${id}/index.html`;
+      assert.ok(pages.includes(page), `${id} is not exported`);
+      const sub = nodesOf(page).find((n) => n.applicationSubCategory)?.applicationSubCategory;
+      assert.ok(sub, `${id} has no applicationSubCategory`);
+      assert.ok(!seen.has(sub), `${id} shares "${sub}" with ${seen.get(sub)}`);
+      seen.set(sub, id);
+    }
+  });
+
+  it('a business-type page is a web page, not a software application', () => {
+    for (const id of INDUSTRY_PAGES) {
+      const page = `${id}/index.html`;
+      assert.ok(pages.includes(page), `${id} is not exported`);
+      const types = nodesOf(page).map((n) => n['@type']);
+      assert.ok(types.includes('WebPage'), `${id} has no WebPage node`);
+      assert.ok(!types.includes('SoftwareApplication'), `${id} claims to be software`);
+    }
+  });
+
+  it('every product and business-type page states what it does not do yet', () => {
+    for (const id of [...PRODUCT_PAGES, ...INDUSTRY_PAGES]) {
+      const html = stripScripts(read(`${id}/index.html`));
+      assert.match(html, /<h2[^>]*>[^<]*(not do yet|not built yet)/i, `${id} has no limits section`);
+    }
+  });
+
+  it('the workspace overview links to every product page', () => {
+    const html = read('workspace/index.html');
+    for (const id of PRODUCT_PAGES) {
+      assert.ok(html.includes(`href="/${id}/"`), `workspace does not link to /${id}/`);
     }
   });
 });
@@ -258,8 +299,8 @@ describe('FAQ answers reach a crawler', () => {
   // regression is back in the other direction.
   const CASES = [
     ['pricing/index.html', 'Upgrade and the new features unlock instantly'],
-    ['workspace/index.html', 'keeps a full local copy of the menu'],
-    ['workspace/index.html', 'without copying anything between tools'],
+    ['workspace/index.html', 'stores them on the device'],
+    ['workspace/index.html', 'Here they are one set of records'],
     ['index.html', 'so an update in one place shows up everywhere else'],
     ['demo/index.html', 'the questions a signup page cannot answer'],
   ];

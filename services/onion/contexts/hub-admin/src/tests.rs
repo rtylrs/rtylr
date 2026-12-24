@@ -1121,3 +1121,33 @@ async fn people_already_given_hr_without_a_profile_get_employee_self_service_onc
         .await
         .is_empty());
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+async fn a_business_without_a_site_name_still_has_its_own_name() {
+    let _guard = ONE_AT_A_TIME.lock().await;
+    let pool = pool().await;
+    let repo = crate::config::repo::ConfigRepository::new(pool.clone());
+    let owner = user(&pool, "owner").await;
+    for site_name in ["", "Corner Cafe"] {
+        let name = format!("Workspace {}", uuid::Uuid::new_v4());
+        let business = insert(
+            &pool,
+            &format!("INSERT INTO businesses (name, owner_id) VALUES ('{name}', {owner})"),
+        )
+        .await;
+        insert(
+            &pool,
+            &format!(
+                "INSERT INTO config (owner_id, business_id, site_name, contact_email, contact_number, about_content) \
+                 VALUES ({owner}, {business}, NULLIF('{site_name}', ''), '', '', '')"
+            ),
+        )
+        .await;
+        let record = repo.get_config(business).await.unwrap().unwrap();
+        assert_eq!(
+            (record.site_name, record.business_name),
+            (site_name.to_string(), name)
+        );
+    }
+}

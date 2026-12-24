@@ -387,7 +387,8 @@ pub async fn idempotency_middleware(
     }
 
     // These routes recheck current grants. Mutations handle retries with
-    // their own transaction records; a refund's key is stored with the refund.
+    // their own transaction records; a refund's key is stored with the refund,
+    // a website form's with its lead, so a form never depends on Redis.
     if method == Method::POST
         && request
             .extensions()
@@ -395,7 +396,9 @@ pub async fn idempotency_middleware(
             .is_some_and(|path| {
                 matches!(
                     path.as_str(),
-                    "/pos/session/v1/sessions/{id}/close"
+                    "/quote"
+                        | "/contact"
+                        | "/pos/session/v1/sessions/{id}/close"
                         | "/pos/session/v1/sessions/{id}/bound-close"
                         | "/pos/orders/payments/v2/orders/{order_id}/payment"
                         | "/pos/orders/refunds/v1/orders/{order_id}/refund"

@@ -369,7 +369,6 @@ async fn run_server() -> Result<(), String> {
     ));
     let websitelead_service = Arc::new(onion_websitelead::application::WebsiteLeadService::new(
         websitelead_repo,
-        Arc::new(onion_websitelead::application::NoopLeadNotifier),
     ));
     let websitelead_router = onion_websitelead::api::router(websitelead_service);
     let identity_service = Arc::new(
@@ -1228,7 +1227,6 @@ async fn run_server() -> Result<(), String> {
         tenant: identity_adapter.clone(),
         orders: orders.clone(),
         gate: gate.clone(),
-        suppliers,
         catalog: onion_pos_register::infrastructure::Catalog(state.database.pool().clone()),
     });
     let pos_settings_router = onion_pos_settings::api::router(

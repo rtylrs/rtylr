@@ -8,8 +8,16 @@ import { useTranslation } from 'react-i18next';
 import { cn } from '../../../lib/cn';
 import { fadeInUp, staggerContainer, viewportOnce } from '../../../lib/animations';
 import { navigateExternal } from '../../../lib/navigation';
-import { localeFromPath, navPath } from '../../../lib/locales';
+import {
+  basePathOf,
+  isLocalisedRoute,
+  localeFromPath,
+  localisePath,
+  navPath,
+  shippedLocales,
+} from '../../../lib/locales';
 import { track, EV_SIGNUP_CLICK, EV_CTA_CLICK } from '../../../lib/analytics';
+import { INDUSTRY_IDS, PRODUCT_IDS, SOLUTIONS } from '../../../lib/solutions';
 import styles from './Footer.module.scss';
 
 const Footer: React.FC = () => {
@@ -21,6 +29,19 @@ const Footer: React.FC = () => {
   // The legal/trust links point at real routes in this locale now, not just
   // a translated label over an English-only destination.
   const locale = localeFromPath(router.asPath).code;
+  // The header's language menu only renders its links once it is opened, so
+  // a crawler reading the served HTML never sees them. These are the same
+  // links as plain anchors: this page in each other shipped language, or
+  // that language's home page when this page has no translation.
+  const base = basePathOf(router.asPath.split(/[?#]/)[0]);
+  const otherLanguages = shippedLocales()
+    .filter((l) => l.code !== locale)
+    .map((l) => ({
+      code: l.code,
+      htmlLang: l.htmlLang,
+      endonym: l.endonym,
+      href: localisePath(isLocalisedRoute(base) ? base : '/', l.code),
+    }));
 
   const handleSignupClick = () => {
     track(EV_SIGNUP_CLICK, { source: 'footer' });
@@ -37,10 +58,22 @@ const Footer: React.FC = () => {
       id: 'product',
       title: t('footer.group.product'),
       links: [
-        { to: '/workspace/', label: t('footer.link.workspace') },
+        { to: navPath('/workspace/', locale), label: t('footer.link.workspace') },
+        ...PRODUCT_IDS.map((id) => ({
+          to: navPath(SOLUTIONS[id].path, locale),
+          label: t(`pages.${id}.meta.name`),
+        })),
         { to: navPath('/pricing', locale), label: t('footer.link.pricing') },
         { to: '/hardware', label: t('footer.link.hardware') },
       ],
+    },
+    {
+      id: 'solutions',
+      title: t('footer.group.solutions'),
+      links: INDUSTRY_IDS.map((id) => ({
+        to: navPath(SOLUTIONS[id].path, locale),
+        label: t(`pages.${id}.meta.name`),
+      })),
     },
     {
       id: 'resources',
@@ -72,7 +105,7 @@ const Footer: React.FC = () => {
       id: 'company',
       title: t('footer.group.company'),
       links: [
-        { to: '/about', label: t('footer.link.about') },
+        { to: navPath('/about/', locale), label: t('footer.link.about') },
         { to: 'https://voxire.com/careers', label: t('footer.link.careers'), external: true },
         { to: '/partners', label: t('footer.link.partners') },
         { to: navPath('/contact', locale), label: t('footer.link.contact') },
@@ -190,6 +223,17 @@ const Footer: React.FC = () => {
             >
               {t('footer.legal.parent')}
             </a>
+            {otherLanguages.map((l) => (
+              <Link
+                key={l.code}
+                href={l.href}
+                lang={l.htmlLang}
+                hrefLang={l.htmlLang}
+                className={styles['legal-link']}
+              >
+                {l.endonym}
+              </Link>
+            ))}
           </div>
           <p className={styles.copyright}>© RTYLR {new Date().getFullYear()}</p>
         </motion.div>
