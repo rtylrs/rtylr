@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::extract::{Path, RawQuery, Request, State};
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::authorization::APP_HR;
@@ -332,6 +332,10 @@ pub fn router(service: Arc<ShiftService>) -> Router {
         .route(
             "/hr/shifts/roster/assignments",
             post(create_assignment_legacy),
+        )
+        .route(
+            "/hr/shifts/roster/assignments/{id}/outcome",
+            put(set_assignment_outcome),
         )
         .route("/hr/shifts/roster/publish", post(publish_roster_legacy))
         .route("/hr/shifts/my-schedule", get(get_my_schedule))
@@ -1019,6 +1023,55 @@ async fn get_roster_legacy(
             },
         },
     )
+}
+
+#[derive(Deserialize)]
+struct OutcomeBody {
+    #[serde(default)]
+    status: String,
+}
+
+async fn set_assignment_outcome(
+    State(service): State<Arc<ShiftService>>,
+    Extension(auth_user): Extension<AuthUser>,
+    Path(raw_id): Path<String>,
+    request: Request,
+) -> Response {
+    let business_id = match shift_business(&service, &auth_user).await {
+        Ok(id) => id,
+        Err(response) => return response,
+    };
+    let bytes = match read_body_bytes(request).await {
+        Ok(bytes) => bytes,
+        Err(response) => return response,
+    };
+    let body: OutcomeBody = match decode_json(&bytes) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let id = match raw_id.parse::<i64>() {
+        Ok(value) if value > 0 => value,
+        _ => return onekit_error_response(StatusCode::BAD_REQUEST, "invalid assignment id"),
+    };
+    if !["scheduled", "completed", "no_show", "cancelled"].contains(&body.status.as_str()) {
+        return onekit_error_response(StatusCode::BAD_REQUEST, "invalid status");
+    }
+    match service
+        .set_assignment_outcome(business_id, id, &body.status, auth_user.user_id)
+        .await
+    {
+        Ok(record) => json_response(
+            StatusCode::OK,
+            &serde_json::json!({ "assignment": assignment_payload(record) }),
+        ),
+        Err(ShiftError::ShiftNotFound) => {
+            onekit_error_response(StatusCode::NOT_FOUND, "Shift not found")
+        }
+        Err(_) => onekit_error_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to update shift assignment",
+        ),
+    }
 }
 
 async fn publish_roster_legacy(

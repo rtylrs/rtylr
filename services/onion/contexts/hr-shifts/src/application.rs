@@ -47,6 +47,13 @@ pub trait ShiftRepository: Send + Sync {
         week_start: &str,
         week_end: &str,
     ) -> Result<(), ShiftError>;
+    async fn set_assignment_outcome(
+        &self,
+        business_id: i64,
+        id: i64,
+        status: &str,
+        decided_by: i64,
+    ) -> Result<ShiftAssignmentRecord, ShiftError>;
     async fn list_employee_assignments_for_date(
         &self,
         business_id: i64,
@@ -331,6 +338,19 @@ impl ShiftService {
             .map(describe_conflict)
             .collect();
         Ok((created, warnings))
+    }
+
+    /// A manager's decision outranks the clock-in job. `scheduled` hands the shift back to it.
+    pub async fn set_assignment_outcome(
+        &self,
+        business_id: i64,
+        id: i64,
+        status: &str,
+        decided_by: i64,
+    ) -> Result<ShiftAssignmentRecord, ShiftError> {
+        self.repository
+            .set_assignment_outcome(business_id, id, status, decided_by)
+            .await
     }
 
     pub async fn publish_roster(

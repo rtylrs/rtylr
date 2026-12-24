@@ -210,3 +210,64 @@ async fn an_assigned_shift_reaches_the_staff_member_it_was_given_to() {
     }
     sqlx::raw_sql(clear).execute(&pool).await.unwrap();
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn only_a_manager_of_the_business_overrides_an_outcome() {
+    let pool = sqlx::MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let clear = "DELETE FROM hr_shift_assignments WHERE business_id IN (8903,8904)";
+    sqlx::raw_sql(clear).execute(&pool).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO hr_shift_assignments(id,owner_id,business_id,employee_id,shift_id,date,status,outcome_source)
+        VALUES(890301,8903,8903,1,1,'2026-12-10','no_show','auto'),(890401,8904,8904,1,1,'2026-12-10','scheduled',NULL)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let service = Arc::new(ShiftService::new(
+        Arc::new(SqlxShiftRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    ));
+    for (role, id, status, expected) in [
+        ("member", "890301", "completed", StatusCode::FORBIDDEN),
+        ("scheduler", "890301", "worked", StatusCode::BAD_REQUEST),
+        ("scheduler", "x", "completed", StatusCode::BAD_REQUEST),
+        ("scheduler", "890401", "completed", StatusCode::NOT_FOUND),
+        ("scheduler", "890301", "completed", StatusCode::OK),
+        // Saying it again is fine.
+        ("owner", "890301", "completed", StatusCode::OK),
+    ] {
+        let response = set_assignment_outcome(
+            State(service.clone()),
+            Extension(caller(8903, role)),
+            Path(id.into()),
+            Request::new(serde_json::json!({ "status": status }).to_string().into()),
+        )
+        .await;
+        assert_eq!(response.status(), expected, "{role} {id} {status}");
+    }
+    let saved = || async {
+        sqlx::query_as::<_, (String, Option<String>, Option<i64>)>(
+            "SELECT status,outcome_source,outcome_by FROM hr_shift_assignments WHERE business_id IN (8903,8904) ORDER BY id",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    assert_eq!(
+        saved().await,
+        [
+            ("completed".into(), Some("manager".into()), Some(42)),
+            ("scheduled".into(), None, None)
+        ]
+    );
+    // Back to scheduled lets the clock-in job decide again.
+    service
+        .set_assignment_outcome(8903, 890301, "scheduled", 42)
+        .await
+        .unwrap();
+    assert_eq!(saved().await[0], ("scheduled".into(), None, Some(42)));
+    sqlx::raw_sql(clear).execute(&pool).await.unwrap();
+}

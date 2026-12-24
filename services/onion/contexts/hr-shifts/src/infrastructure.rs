@@ -527,6 +527,41 @@ impl ShiftRepository for SqlxShiftRepository {
         Ok(())
     }
 
+    async fn set_assignment_outcome(
+        &self,
+        business_id: i64,
+        id: i64,
+        status: &str,
+        decided_by: i64,
+    ) -> Result<ShiftAssignmentRecord, ShiftError> {
+        sqlx::query(
+            "UPDATE hr_shift_assignments SET status = ?, \
+               outcome_source = IF(? = 'scheduled', NULL, 'manager'), \
+               outcome_by = ?, outcome_at = CURRENT_TIMESTAMP \
+             WHERE business_id = ? AND id = ?",
+        )
+        .bind(status)
+        .bind(status)
+        .bind(decided_by)
+        .bind(business_id)
+        .bind(id)
+        .execute(&self.pool)
+        .await
+        .map_err(other)?;
+        let query = format!(
+            "SELECT {ASSIGNMENT_COLUMNS} FROM hr_shift_assignments \
+             WHERE business_id = ? AND id = ?"
+        );
+        let row = sqlx::query(&query)
+            .bind(business_id)
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(other)?
+            .ok_or(ShiftError::ShiftNotFound)?;
+        assignment_from_row(&row)
+    }
+
     async fn list_employee_assignments_for_date(
         &self,
         business_id: i64,
