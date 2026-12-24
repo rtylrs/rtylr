@@ -635,10 +635,14 @@ async fn open_session(
             location_id: Some(location_id),
             staff_id: Some(auth_user.user_id),
             opening_float: req.opening_float.unwrap_or(0.0),
+            any_location: auth_user.runs_every_pos_location(),
         })
         .await
     {
         Ok(id) => id,
+        Err(SessionError::PermissionDenied) => {
+            return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED)
+        }
         Err(SessionError::SessionAlreadyOpen) => {
             return onekit_error_response(
                 StatusCode::CONFLICT,

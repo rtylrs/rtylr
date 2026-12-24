@@ -365,6 +365,18 @@ impl SessionRepository for SqlxSessionRepository {
             }
         }
         let staff_id = input.staff_id.unwrap_or(0);
+        if !input.any_location
+            && !onion_pos_access::infrastructure::may_run_till_at(
+                &self.pool,
+                input.business_id,
+                staff_id,
+                input.location_id.unwrap_or(0),
+            )
+            .await
+            .map_err(|error| SessionError::Other(error.to_string()))?
+        {
+            return Err(SessionError::PermissionDenied);
+        }
         let mut conn = self
             .pool
             .acquire()
