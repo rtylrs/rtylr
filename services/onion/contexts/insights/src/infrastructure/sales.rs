@@ -40,12 +40,14 @@ impl Store {
     pub async fn revenue(&self, b: i64, s: Span, l: &Locale) -> sqlx::Result<Revenue> {
         // A tab counts when it is rung up, so its invoice is skipped below, and a tab whose
         // invoice was cancelled was never paid. A gift card counts when it is spent, not sold.
+        // Older orders keep their location in branch_id or only on their session.
         let pos = async {
             sqlx::query_as::<_, (i64, f64)>("SELECT slot,CAST(SUM(net) AS DOUBLE) FROM (
                 SELECT CAST(FLOOR(UNIX_TIMESTAMP(o.paid_at)/900) AS SIGNED) slot,GREATEST(o.total
                 -COALESCE((SELECT SUM(r.amount) FROM pos_refunds r WHERE r.order_id=o.id AND r.business_id=o.business_id),0)
                 -COALESCE((SELECT SUM(g.amount) FROM pos_gift_card_transactions g WHERE g.business_id=o.business_id AND g.type='issue' AND g.order_ref=CONCAT('order:',o.id)),0),0) net
-                FROM pos_orders o LEFT JOIN pos_locations p ON p.id=o.location_id AND p.business_id=o.business_id
+                FROM pos_orders o LEFT JOIN pos_sessions s ON s.id=o.session_id AND s.business_id=o.business_id
+                LEFT JOIN pos_locations p ON p.business_id=o.business_id AND p.id=COALESCE(NULLIF(o.location_id,0),NULLIF(o.branch_id,0),NULLIF(s.location_id,0))
                 WHERE o.business_id=? AND o.payment_status IN ('paid','refunded') AND o.paid_at>=? AND o.paid_at<?
                 AND COALESCE(NULLIF(UPPER(TRIM(p.currency)),''),?)=?
                 AND NOT (o.payment_method<=>'on_account' AND EXISTS(SELECT 1 FROM finance_invoices i WHERE i.business_id=o.business_id AND i.source_type='pos_order' AND i.source_id=o.id AND i.status IN ('cancelled','void')))
