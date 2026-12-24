@@ -87,7 +87,7 @@ jobs:
       - name: Register supplier and due date rules
         run: cargo test --locked -p onion-pos-register --lib
       - name: POS recipe inventory
-        run: cargo test --locked -p onion-erp-stock-transfers --lib infrastructure::pos::tests
+        run: cargo test --locked -p onion-erp-stock-transfers --lib infrastructure::pos::
       - name: Start MySQL fixtures
         id: mysql
         run: |
@@ -141,6 +141,7 @@ jobs:
           before=$(stock_uses)
           for run in 1 2; do
             docker exec -i settlement-mysql mysql -uroot -pfixture readregression < internal/modules/erp/sql/schema/erp/zz_pos_stock_uses.sql
+            docker exec -i settlement-mysql mysql -uroot -pfixture readregression < internal/modules/erp/sql/schema/erp/zz_pos_stock_uses_cost.sql
           done
           test "$before" = "$(stock_uses)"
           cargo test --locked -p onion-erp-stock-transfers -p onion-erp-stock-takes -p onion-erp-suppliers --lib api::list_tests -- --ignored
@@ -187,6 +188,7 @@ jobs:
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE pickers; CREATE DATABASE stocktest'
           ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-pos-register --lib -- --ignored
           ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-pos-reasons --lib -- --ignored
+          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-pos-audit --lib -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE notifications; CREATE DATABASE mailqueue'
           cargo test --locked -p onion-notifications --lib infrastructure::tests -- --ignored
           cargo test --locked -p onion-platform --lib email::queue::tests -- --ignored
@@ -227,7 +229,7 @@ jobs:
             docker exec -i settlement-mysql mysql -uroot -pfixture accounts < "internal/modules/finance/sql/schema/finance/$schema.sql"
           done
           cargo test --locked -p onion-finance-accounts --lib -- --include-ignored
-          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-finance-accounts -p onion-finance-quotes --test posting --test payment --test pos_terms --test customer_money --test invoice_numbers -- --ignored
+          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-finance-accounts -p onion-finance-quotes --test posting --test payment --test pos_terms --test customer_money --test invoice_numbers --test stock_use -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE reports'
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE flowreports'
           docker exec -i settlement-mysql mysql -uroot -pfixture reports < internal/modules/finance/sql/schema/finance/schema.sql
