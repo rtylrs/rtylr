@@ -23,6 +23,7 @@ const locales = path.resolve(import.meta.dirname, '../../../../../locales');
 
 /** What the API answers for a business that never saved a selection. */
 const DEFAULTS = [
+  'supplier_payment',
   'expense',
   'paid_out',
   'cash_in',
@@ -78,6 +79,7 @@ describe('Register types settings', () => {
     renderPage();
 
     const out = await screen.findByRole('group', { name: 'Money out' });
+    expect(within(out).getByRole('switch', { name: 'Pay a supplier' })).toBeChecked();
     expect(within(out).getByRole('switch', { name: 'Expense' })).toBeChecked();
     expect(within(out).getByRole('switch', { name: 'Other payout' })).toBeChecked();
     for (const name of ['Cash in', 'Drop to safe', 'Top up from safe', 'Swap currencies']) {
@@ -111,6 +113,7 @@ describe('Register types settings', () => {
 
     expect(client.setRegisterTypes).toHaveBeenCalledWith({
       enabledTypes: [
+        'supplier_payment',
         'expense',
         'cash_in',
         'drop',
