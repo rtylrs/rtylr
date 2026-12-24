@@ -22,6 +22,7 @@ struct Claims {
     iat: i64,
     exp: i64,
 }
+#[derive(Clone, Copy)]
 pub struct Actor {
     pub employee: i64,
     pub roster: Option<i64>,
@@ -379,6 +380,19 @@ impl Orders {
             observer.changed(business, id).await;
         }
         Ok(children)
+    }
+    /// The driver now on the order.
+    pub async fn set_driver(
+        &self,
+        change: Change<'_, crate::domain::driver::DriverChange>,
+    ) -> Result<Option<crate::domain::driver::Driver>, Failure> {
+        let (business, id) = (change.business, change.id);
+        let (driver, changed) = self.repository.set_driver(change).await?;
+        if changed {
+            self.invalidate_change(business).await;
+            self.updated(business, id).await;
+        }
+        Ok(driver)
     }
     async fn invalidate_change(&self, business: i64) {
         self.backplane

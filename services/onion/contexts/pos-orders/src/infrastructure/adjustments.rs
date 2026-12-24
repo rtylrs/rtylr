@@ -35,6 +35,15 @@ pub(super) async fn split(
         if child <= 0 {
             return Err(Failure::Internal);
         }
+        sqlx::query(
+            "INSERT INTO pos_order_drivers(business_id,order_id,driver_user_id)
+            SELECT business_id,?,driver_user_id FROM pos_order_drivers WHERE business_id=? AND order_id=?",
+        )
+        .bind(child)
+        .bind(business)
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
         let mut moved = 0;
         for items in group.chunks(resume::BATCH) {
             let mut update = QueryBuilder::<MySql>::new("UPDATE pos_order_items SET order_id=");
