@@ -164,6 +164,36 @@ pub fn payment_days(terms: &str) -> Option<i64> {
 }
 
 #[cfg(test)]
+mod terms_tests {
+    use super::payment_days;
+
+    #[test]
+    fn payment_terms_give_the_days_to_pay() {
+        for (terms, days) in [
+            ("Net 30", Some(30)),
+            ("net 15", Some(15)),
+            ("NET30", Some(30)),
+            (" 45 days ", Some(45)),
+            ("1 day", Some(1)),
+            ("60", Some(60)),
+            ("Net 0", Some(0)),
+            ("365", Some(365)),
+            ("366", None),
+            ("Net 1000", None),
+            ("Due on receipt", None),
+            ("Net -5", None),
+            ("Net 30 days", Some(30)),
+            ("2/10 Net 30", None),
+            ("", None),
+            ("net", None),
+            ("days", None),
+        ] {
+            assert_eq!(payment_days(terms), days, "{terms:?}");
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

@@ -87,7 +87,7 @@ jobs:
       - name: Register entry validation and attribution
         run: cargo test --locked -p onion-pos-cash-movements --lib
       - name: Register supplier and due date rules
-        run: cargo test --locked -p onion-pos-register --lib
+        run: cargo test --locked -p onion-pos-register -p onion-erp-suppliers --lib
       - name: POS recipe inventory
         run: cargo test --locked -p onion-erp-stock-transfers --lib infrastructure::pos::tests
       - name: Start MySQL fixtures
