@@ -61,7 +61,7 @@ async fn count(pool: &MySqlPool, event: &Event) -> sqlx::Result<bool> {
     }
     let sale = sqlx::query_as::<_, (i64, i64, String, String)>(
         "SELECT c.id,c.owner_id,o.order_number,CAST(IF(COALESCE(NULLIF(UPPER(TRIM(l.currency)),''),b.currency)<=>b.currency,
-            GREATEST(o.total-COALESCE((SELECT SUM(r.amount) FROM pos_refunds r WHERE r.business_id=o.business_id AND r.order_id=o.id),0),0),0) AS CHAR)
+            GREATEST(COALESCE(o.total,0)-COALESCE((SELECT SUM(r.amount) FROM pos_refunds r WHERE r.business_id=o.business_id AND r.order_id=o.id),0),0),0) AS CHAR)
         FROM pos_orders o JOIN businesses b ON b.id=o.business_id
         JOIN crm_customers c ON c.business_id=o.business_id AND c.id=o.customer_id
         LEFT JOIN pos_locations l ON l.business_id=o.business_id AND l.id=o.location_id
