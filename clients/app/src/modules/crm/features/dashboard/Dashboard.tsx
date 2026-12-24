@@ -339,10 +339,12 @@ const Dashboard: React.FC = () => {
           title={board.data?.pipeline?.name || t('crm.dashboard.pipeline.title')}
           summary={
             dealStats.data
-              ? t('crm.dashboard.pipeline.summary', {
-                  count: dealStats.data.openDeals ?? 0,
-                  weighted: money(dealStats.data.weightedAmount),
-                })
+              ? dealStats.data.openDeals
+                ? t('crm.dashboard.pipeline.summary', {
+                    count: dealStats.data.openDeals,
+                    weighted: money(dealStats.data.weightedAmount),
+                  })
+                : t('crm.dashboard.stats.noOpenDeals')
               : undefined
           }
           link={{
