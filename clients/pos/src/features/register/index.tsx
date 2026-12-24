@@ -18,6 +18,7 @@ import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useExpenseCategoryStore } from '../../shared/stores/expenseCategoryStore';
 import { useRegisterSupplierStore } from '../../shared/stores/registerSupplierStore';
+import { useRegisterProductStore } from '../../shared/stores/registerProductStore';
 import { useReasonList } from '../../shared/services/reasons/useReasonList';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { formatCurrency, formatDate } from '../../shared/utils/format';
@@ -98,6 +99,7 @@ const RegisterForDrawer: React.FC = () => {
   const operatorToken = useEmployeeSessionStore((s) => s.employee?.operatorToken ?? null);
   const refreshCategories = useExpenseCategoryStore((s) => s.refresh);
   const refreshSuppliers = useRegisterSupplierStore((s) => s.refresh);
+  const refreshProducts = useRegisterProductStore((s) => s.refresh);
   // Read when the screen opens, so a till that goes offline later still offers it.
   // A server that gives the cash list also takes notes.
   const takesNotes = useReasonList('cash').list !== undefined;
@@ -130,7 +132,8 @@ const RegisterForDrawer: React.FC = () => {
     if (!locationId) return;
     refreshCategories(locationId).catch(() => undefined);
     refreshSuppliers(locationId).catch(() => undefined);
-  }, [refreshCategories, refreshSuppliers, locationId, operatorToken]);
+    refreshProducts(locationId).catch(() => undefined);
+  }, [refreshCategories, refreshSuppliers, refreshProducts, locationId, operatorToken]);
 
   const money = (value: number) =>
     drawerCurrency ? formatCurrency(value, drawerCurrency) : formatCurrency(value);
