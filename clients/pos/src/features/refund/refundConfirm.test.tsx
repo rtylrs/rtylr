@@ -286,6 +286,32 @@ describe('RefundScreen confirm dialog', () => {
     expect(recordCashRefund).toHaveBeenCalledOnce();
   });
 
+  it('freezes the refund while it is unconfirmed, so the retry resends the first refund', async () => {
+    refundClient.processRefund
+      .mockRejectedValueOnce(new ApiError(503, 'Retry later'))
+      .mockResolvedValueOnce(refundAck);
+
+    fireEvent.click(await openConfirmDialog());
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Check History/);
+    const controls = [
+      screen.getByRole('button', { name: 'Full Refund' }),
+      screen.getByRole('button', { name: 'Partial Refund' }),
+      screen.getByRole('combobox'),
+      screen.getByRole('button', { name: 'Cash' }),
+      screen.getByRole('button', { name: 'Card / Other' }),
+    ];
+    for (const control of controls) expect(control).toHaveProperty('disabled', true);
+    fireEvent.click(screen.getByRole('button', { name: 'Partial Refund' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Card / Other' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try the same refund again' }));
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
+    const [first, second] = refundClient.processRefund.mock.calls;
+    expect(second[0]).toEqual(first[0]);
+    expect(second[1]).toEqual(first[1]);
+    expect(recordCashRefund).toHaveBeenCalledOnce();
+  });
+
   it('uses a new refund key for another order', async () => {
     const { rerender } = render(<RefundScreen />);
     fireEvent.click(await screen.findByText('Issue Full Refund'));
