@@ -26,6 +26,8 @@ const OTHER: i64 = 93202;
 const RACE_NEW: i64 = 93203;
 const RACE_SWITCH: i64 = 93204;
 const REFUSED: i64 = 93205;
+/// Never inserted into `businesses`.
+const NO_ROW: i64 = 93206;
 
 fn user(business_id: i64, finance: &[&str]) -> AuthUser {
     AuthUser {
@@ -198,13 +200,16 @@ async fn the_tax_page_keeps_exactly_one_default_rate_per_business() {
         ]
     );
 
-    // Finance settings only read an active default, so a switched-off rate
-    // made the default is switched back on.
-    sqlx::query("UPDATE finance_tax_config SET is_active=FALSE WHERE id=?")
-        .bind(vat)
+    // Finance settings only read an active default, so the list does not show
+    // a switched-off default as one either.
+    sqlx::query("UPDATE finance_tax_config SET is_active=FALSE WHERE business_id=?")
+        .bind(MAIN)
         .execute(&pool)
         .await
         .unwrap();
+    let listed = s.store.taxes(MAIN).await.unwrap();
+    assert!(listed.iter().all(|r| !r.is_default));
+    // A switched-off rate made the default is switched back on.
     assert_eq!(make_default(&s, manager(MAIN), vat).await.0, StatusCode::OK);
     assert!(rates(&pool, MAIN)
         .await
@@ -242,6 +247,20 @@ async fn the_tax_page_keeps_exactly_one_default_rate_per_business() {
         make_default(&s, manager(MAIN), 0).await.0,
         StatusCode::BAD_REQUEST
     );
+
+    // A business without a row has nothing to lock, so it is not found.
+    assert_eq!(
+        make_default(&s, manager(NO_ROW), vat).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let (status, _) = add(
+        &s,
+        manager(NO_ROW),
+        json!({"name": "Orphan", "rate": 1, "type": "vat", "is_default": true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(rates(&pool, NO_ROW).await.is_empty());
 }
 
 #[tokio::test]
