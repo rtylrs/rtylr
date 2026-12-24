@@ -74,14 +74,7 @@ export default function Document({ htmlLang, dir }: DocProps) {
           href="/favicon/android-chrome-512x512.png"
         />
 
-        {/* Inter fallback font - DM Sans itself is self-hosted by next/font */}
-        <link
-          rel="preload"
-          href="/fonts/Inter-Regular.ttf"
-          as="font"
-          type="font/ttf"
-          crossOrigin=""
-        />
+        <link rel="stylesheet" href="https://cdn.overbuilt.sh/fonts/v1/font.css" />
       </Head>
       <body>
         <Main />

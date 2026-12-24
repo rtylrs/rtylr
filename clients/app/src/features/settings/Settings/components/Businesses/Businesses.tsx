@@ -213,7 +213,7 @@ const Businesses: React.FC = () => {
 
         const { token } = await switchBusiness.mutateAsync(replacement.id);
         if (!token) throw new Error(t('businesses.switchError'));
-        switchPortalWorkspace(token, { reload: false });
+        if (!switchPortalWorkspace(token, { reload: false })) return;
         switched = true;
       }
 

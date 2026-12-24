@@ -13,17 +13,71 @@ import i18next from 'i18next';
 import { toast } from 'sonner';
 import type {
   AcceptedCurrency,
+  CurrencySettings,
   ExchangeRate,
   ListExchangeRateChangesResponse,
   ListExchangeRatesResponse,
   SupportedCurrency,
 } from '@voxire/voxie/hub/currency/v1/types';
+import { validateSetCurrencySettingsRequest } from '@voxire/voxie/hub/currency/v1/types';
+import { useUserStore } from '../../stores/userStore';
 import { currencyClient } from '../../lib/clients';
 
 const CURRENCIES_KEY = ['currencies'] as const;
 const RATES_KEY = ['exchange-rates'] as const;
 const SUPPORTED_KEY = ['supported-currencies'] as const;
 const CHANGES_PAGE_SIZE = 20;
+
+const settingsKey = (businessId: string) => ['currency-settings', businessId] as const;
+
+function checkedSettings(settings: CurrencySettings): CurrencySettings {
+  const errors = validateSetCurrencySettingsRequest(settings);
+  if (errors.length) throw new Error(errors[0]);
+  return settings;
+}
+
+function isCurrentBusiness(businessId: string): boolean {
+  const user = useUserStore.getState().user;
+  return (
+    user?.effectiveAccess?.businessId === businessId &&
+    (user.businessId == null || String(user.businessId) === businessId)
+  );
+}
+
+export function useCurrencySettings(businessId: string): UseQueryResult<CurrencySettings> {
+  return useQuery({
+    queryKey: settingsKey(businessId),
+    queryFn: async ({ signal }) => {
+      if (!isCurrentBusiness(businessId))
+        throw new Error(i18next.t('settings.currencies.gapLoadFailed'));
+      return checkedSettings(await currencyClient.getCurrencySettings({}, { signal }));
+    },
+  });
+}
+
+export function useSetCurrencySettings(
+  businessId: string
+): UseMutationResult<CurrencySettings, Error, string> {
+  const queryClient = useQueryClient();
+  const queryKey = settingsKey(businessId);
+  return useMutation({
+    mutationFn: async (registerRateGapPercent: string) => {
+      if (!isCurrentBusiness(businessId)) {
+        throw new Error(i18next.t('settings.currencies.gapSaveFailed'));
+      }
+      return checkedSettings(await currencyClient.setCurrencySettings({ registerRateGapPercent }));
+    },
+    onSuccess: async (settings) => {
+      if (!isCurrentBusiness(businessId)) {
+        await queryClient.invalidateQueries({ queryKey, refetchType: 'none' });
+        return;
+      }
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, settings);
+      await queryClient.invalidateQueries({ queryKey });
+    },
+  });
+}
 
 /** Every currency the API lets a business accept. The list is fixed, so it is fetched once. */
 export const useSupportedCurrencies = (): UseQueryResult<SupportedCurrency[]> =>

@@ -76,8 +76,9 @@
   --color-ring: #03aed2;
 
   /* ── Type ──────────────────────────────────────────────────────────────── */
-  --font-sans: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
-  --font-mono: ui-monospace, monospace;
+  --font-sans: 'Overbuilt Sans', Inter, system-ui, sans-serif;
+  --font-display: 'Overbuilt Display', var(--font-sans);
+  --font-mono: 'Overbuilt Mono', ui-monospace, monospace;
 
   /* ── Radius ────────────────────────────────────────────────────────────── */
   --radius-sm: 6px;
@@ -213,5 +214,11 @@
 
   :where([draggable='true']:active) {
     cursor: grabbing;
+  }
+}
+
+@layer base {
+  :where(h1, h2) {
+    font-family: var(--font-display);
   }
 }

@@ -228,7 +228,7 @@ export function createCrmRoutes<TParent extends AnyRoute>(parent: TParent) {
     component: () => <Navigate to="/settings/crm" replace />,
   });
 
-  // Sales (docs/crm-model.md in services/onion): leads to qualify, deals in
+  // Sales (services/onion/contexts/crm-sales): leads to qualify, deals in
   // pipelines, the tasks that drive both, and the contracts deals close into.
   const salesPages: Array<[string, React.ReactNode]> = [
     ['/sales', <Deals key="deals" />],

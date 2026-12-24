@@ -1,0 +1,160 @@
+use super::*;
+use crate::domain::{description, image, public_item};
+use axum::extract::Path;
+use onion_platform::authorization::{APP_MENU, APP_POS};
+use voxie_contracts::contracts::pos::menu_item::v1::types::{
+    CreateMenuItemRequest, CreateMenuItemResponse, ListMenuItemsResponse,
+    ListPublicMenuItemsResponse, UpdateMenuItemBody, UpdateMenuItemResponse,
+};
+
+fn denied() -> Response {
+    ApiError::permission_denied().into_response()
+}
+fn bad(message: &'static str) -> Response {
+    ApiError::bad_request(message).into_response()
+}
+async fn invalidate(s: &Register, b: i64) {
+    s.orders
+        .backplane
+        .invalidate(&[format!("cache:menu:{b}:*")])
+        .await;
+}
+pub(super) async fn public(
+    State(s): State<Arc<Register>>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, Response> {
+    let b = parse_query_i64(raw.as_deref(), "business_id")?;
+    parse_query_i64(raw.as_deref(), "location_id")?;
+    let mut checks = ContractChecks::default();
+    checks.required_positive("business_id", Some(b));
+    checks.finish()?;
+    let failed = |_| ApiError::internal("Failed to load public menu").into_response();
+    let enabled = !onion_pos_orders::infrastructure::menu_addons(&s.catalog.0, b)
+        .await
+        .map_err(failed)?
+        .is_empty();
+    let items = if enabled {
+        s.catalog
+            .menu(b)
+            .await
+            .map_err(failed)?
+            .into_iter()
+            .map(public_item)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Ok(json_response(
+        StatusCode::OK,
+        &ListPublicMenuItemsResponse { items },
+    ))
+}
+pub(super) async fn catalog(
+    State(s): State<Arc<Register>>,
+    Extension(u): Extension<AuthUser>,
+) -> Result<Response, Response> {
+    if !u.has_app_permission(APP_POS, "pos:orders:create") || !u.has_any_app_scope(APP_POS) {
+        return Err(denied());
+    }
+    let b = business(&s, &u).await?;
+    let mut items = s
+        .catalog
+        .menu(b)
+        .await
+        .map_err(|_| ApiError::internal("Failed to load POS catalog").into_response())?;
+    for item in &mut items {
+        item.unit_cost = None
+    }
+    Ok(json_response(
+        StatusCode::OK,
+        &ListMenuItemsResponse { items },
+    ))
+}
+pub(super) async fn list(
+    State(s): State<Arc<Register>>,
+    Extension(u): Extension<AuthUser>,
+) -> Result<Response, Response> {
+    if !u.has_app_permission(APP_MENU, "menu:menus:view") {
+        return Err(denied());
+    }
+    let b = business(&s, &u).await?;
+    let items = s
+        .catalog
+        .menu(b)
+        .await
+        .map_err(|_| ApiError::internal("Failed to list menu items").into_response())?;
+    Ok(json_response(
+        StatusCode::OK,
+        &ListMenuItemsResponse { items },
+    ))
+}
+pub(super) async fn create(
+    State(s): State<Arc<Register>>,
+    Extension(u): Extension<AuthUser>,
+    req: Request,
+) -> Result<Response, Response> {
+    let mut r: CreateMenuItemRequest = contract_body(req).await?;
+    let mut checks = ContractChecks::default();
+    checks.required("name", &r.name);
+    checks.required("sku", &r.sku);
+    checks.required_nonnegative("sale_price", Some(r.sale_price));
+    checks.finish()?;
+    if !u.has_app_permission(APP_MENU, "menu:menus:edit") {
+        return Err(denied());
+    }
+    let b = business(&s, &u).await?;
+    r.name = r.name.trim().into();
+    if r.name.is_empty() {
+        return Err(bad("Name is required"));
+    }
+    r.image_url = r.image_url.as_deref().map(image).transpose().map_err(bad)?;
+    r.description = r.description.as_deref().map(description);
+    let item_id = s
+        .catalog
+        .create_menu(b, r)
+        .await
+        .map_err(|_| ApiError::internal("Failed to create menu item").into_response())?;
+    invalidate(&s, b).await;
+    Ok(json_response(
+        StatusCode::OK,
+        &CreateMenuItemResponse {
+            item_id,
+            message: "Menu item created successfully".into(),
+        },
+    ))
+}
+pub(super) async fn update(
+    State(s): State<Arc<Register>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+    req: Request,
+) -> Result<Response, Response> {
+    let body: Option<UpdateMenuItemBody> = contract_body(req).await?;
+    let mut checks = ContractChecks::default();
+    let id = checks.positive_path_id("id", &raw)?;
+    if let Some(r) = &body {
+        let mut fields = ContractChecks::default();
+        fields.required_nonnegative("sale_price", Some(r.sale_price));
+        fields.required_nonnegative("stock", Some(r.stock));
+        checks.nested("body", fields);
+    }
+    checks.finish()?;
+    if !u.has_app_permission(APP_MENU, "menu:menus:edit") {
+        return Err(denied());
+    }
+    let b = business(&s, &u).await?;
+    let mut r = body.ok_or_else(|| bad("Menu item body is required"))?;
+    r.description = r.description.as_deref().map(description);
+    r.image_url = r.image_url.as_deref().map(image).transpose().map_err(bad)?;
+    s.catalog
+        .update_menu(b, id, r)
+        .await
+        .map_err(|_| ApiError::internal("Failed to update menu item").into_response())?;
+    invalidate(&s, b).await;
+    Ok(json_response(
+        StatusCode::OK,
+        &UpdateMenuItemResponse {
+            message: "Menu item updated successfully".into(),
+        },
+    ))
+}

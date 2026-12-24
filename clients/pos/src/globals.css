@@ -1,5 +1,15 @@
 @import 'tailwindcss';
 
+html.hosted-pos {
+  --font-sans: 'Overbuilt Sans', Inter, system-ui, sans-serif;
+  --font-mono: 'Overbuilt Mono', ui-monospace, monospace;
+  font-family: var(--font-sans);
+}
+
+.hosted-pos :where(h1, h2) {
+  font-family: 'Overbuilt Display', var(--font-sans);
+}
+
 /* v4 auto-detects content relative to this CSS file. We add an
  * explicit @source for the cross-workspace packages we pull classes
  * from (shared components, menu package, etc.). The shared

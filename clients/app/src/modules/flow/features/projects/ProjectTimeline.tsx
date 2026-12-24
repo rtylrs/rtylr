@@ -17,6 +17,7 @@ import ProjectViewTabs from './ProjectViewTabs';
 import { useCurrentProject } from './useCurrentProject';
 import { ListLoadFailed } from '../../shared/components/ListLoadFailed';
 import { hasQueryFailed } from '../../shared/lib/queryFailureUtils';
+import { activeTasks } from '../../shared/lib/taskArchiveUtils';
 import {
   buildBars,
   daysBetween,
@@ -24,6 +25,7 @@ import {
   flattenRows,
   groupBars,
   timelineWindow,
+  type TimelineBar,
   type TimelineGroupBy,
   type TimelineTask,
 } from './timeline/timelineModel';
@@ -35,11 +37,25 @@ type Zoom = keyof typeof ZOOM_WIDTH;
 
 const DONE_STATUSES = new Set(['done', 'cancelled']);
 
+const ARROW = {
+  id: 'timeline-arrow',
+  color: 'var(--flow-text-muted)',
+  width: 1.5,
+  head: 7,
+};
+const LATE_ARROW = {
+  id: 'timeline-arrow-late',
+  color: 'var(--flow-danger-fg)',
+  width: 2.5,
+  head: 5,
+};
+
 /**
  * Project Timeline (T-342): one bar per task from its start date to its due
  * date, grouped by assignee or milestone, with an arrow from each blocking
- * task to the task it blocks. Tasks with neither date are listed above the
- * grid. Dates are edited in the task panel or the List; the grid is read-only.
+ * task to the task it blocks, marked when the blocker ends too late. Tasks with
+ * neither date are listed above the grid. Dates are edited in the task panel or
+ * the List; the grid is read-only.
  */
 const ProjectTimeline: React.FC = () => {
   const { t, i18n } = useTranslation();
@@ -103,6 +119,15 @@ const ProjectTimeline: React.FC = () => {
     return flattenRows(groupBars(bars, groupBy, groupLabels, noneLabel), groupBy !== 'none');
   }, [tasks, days, groupBy, groupLabels, t]);
   const arrows = useMemo(() => dependencyArrows(rows), [rows]);
+  const lateBlockers = useMemo(() => {
+    const nameOf = new Map(tasks.map((task) => [task.id, task.identifier || task.title]));
+    const names = new Map<string, string[]>();
+    for (const { late, fromTaskId, toTaskId } of arrows) {
+      if (!late) continue;
+      names.set(toTaskId, [...(names.get(toTaskId) ?? []), nameOf.get(fromTaskId) ?? fromTaskId]);
+    }
+    return names;
+  }, [arrows, tasks]);
   const unscheduled = tasks.filter((task) => !task.startDate && !task.dueDate);
 
   if (projectLoading && !project) {
@@ -141,6 +166,23 @@ const ProjectTimeline: React.FC = () => {
     );
   }
 
+  const barTexts = ({ task, start, end }: TimelineBar) => {
+    const dates = {
+      start: formatShortDate(start, i18n.language),
+      end: formatShortDate(end, i18n.language),
+    };
+    const blockers = lateBlockers.get(task.id);
+    const warning =
+      blockers &&
+      t('flow.projectTimeline.startsBeforeBlockerEnds', { blockers: blockers.join(', ') });
+    const tooltip = `${task.title} · ${dates.start} → ${dates.end}`;
+    const label = t('flow.projectTimeline.barLabel', { title: task.title, ...dates });
+    return {
+      title: warning ? `${tooltip} · ${warning}` : tooltip,
+      'aria-label': warning ? `${label}. ${warning}` : label,
+    };
+  };
+
   const colWidth = ZOOM_WIDTH[zoom];
   const gridWidth = colWidth * days.length;
   const todayIndex = daysBetween(days[0], today);
@@ -156,7 +198,7 @@ const ProjectTimeline: React.FC = () => {
       <ProjectViewTabs
         project={project}
         projectId={projectId}
-        taskCount={apiTasks.length}
+        taskCount={activeTasks(apiTasks).length}
         onNewTask={() => useFlowStore.getState().setQuickCreateOpen(true)}
         rightSlot={
           <>
@@ -368,12 +410,7 @@ const ProjectTimeline: React.FC = () => {
                               : project.color,
                           color: 'var(--flow-on-accent)',
                         }}
-                        title={`${row.bar.task.title} · ${formatShortDate(row.bar.start, i18n.language)} → ${formatShortDate(row.bar.end, i18n.language)}`}
-                        aria-label={t('flow.projectTimeline.barLabel', {
-                          title: row.bar.task.title,
-                          start: formatShortDate(row.bar.start, i18n.language),
-                          end: formatShortDate(row.bar.end, i18n.language),
-                        })}
+                        {...barTexts(row.bar)}
                       >
                         <span className="truncate" dir="auto">
                           {zoom === 'days' || row.bar.span > 5 ? row.bar.task.title : ''}
@@ -393,17 +430,20 @@ const ProjectTimeline: React.FC = () => {
                 aria-hidden="true"
               >
                 <defs>
-                  <marker
-                    id="timeline-arrow"
-                    viewBox="0 0 8 8"
-                    refX="7"
-                    refY="4"
-                    markerWidth="7"
-                    markerHeight="7"
-                    orient="auto-start-reverse"
-                  >
-                    <path d="M0,0 L8,4 L0,8 z" fill="var(--flow-text-muted)" />
-                  </marker>
+                  {[ARROW, LATE_ARROW].map(({ id, color, head }) => (
+                    <marker
+                      key={id}
+                      id={id}
+                      viewBox="0 0 8 8"
+                      refX="7"
+                      refY="4"
+                      markerWidth={head}
+                      markerHeight={head}
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M0,0 L8,4 L0,8 z" fill={color} />
+                    </marker>
+                  ))}
                 </defs>
                 {todayIndex >= 0 && todayIndex < days.length && (
                   <line
@@ -416,6 +456,7 @@ const ProjectTimeline: React.FC = () => {
                   />
                 )}
                 {arrows.map((arrow) => {
+                  const look = arrow.late ? LATE_ARROW : ARROW;
                   const x1 = arrow.fromDay * colWidth - 2;
                   const y1 = arrow.fromRow * ROW_HEIGHT + ROW_HEIGHT / 2;
                   const x2 = arrow.toDay * colWidth + 2;
@@ -430,9 +471,9 @@ const ProjectTimeline: React.FC = () => {
                       key={`${arrow.fromTaskId}-${arrow.toTaskId}`}
                       d={d}
                       fill="none"
-                      stroke="var(--flow-text-muted)"
-                      strokeWidth={1.5}
-                      markerEnd="url(#timeline-arrow)"
+                      stroke={look.color}
+                      strokeWidth={look.width}
+                      markerEnd={`url(#${look.id})`}
                     />
                   );
                 })}

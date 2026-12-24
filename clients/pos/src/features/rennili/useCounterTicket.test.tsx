@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const openOrderTicket = vi.hoisted(() => vi.fn());
 
-vi.mock('@voxire/api', () => ({
+vi.mock('@voxire/api', async (original) => ({
+  ...(await original<typeof import('@voxire/api')>()),
   createOneKitClient: () => ({ openOrderTicket }),
 }));
 

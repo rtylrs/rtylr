@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { lineSummary, reasonKey, recordRows, valueKey, withPeopleFrom } from './historyRecord';
+import {
+  lineSummary,
+  personName,
+  reasonKey,
+  recordRows,
+  valueKey,
+  withPeopleFrom,
+} from './historyRecord';
 
 describe('recordRows', () => {
   it('shows a new record as it became, amounts with their currency', () => {
@@ -347,5 +354,55 @@ describe('an order saved again', () => {
       removed: [{ name: 'Cake', quantity: 1 }],
       added: [{ name: 'Latte', quantity: 1 }],
     });
+  });
+});
+
+describe('a reviewed till expense', () => {
+  const before = {
+    type: 'expense',
+    amount: '1000000.00',
+    currency: 'LBP',
+    category: 'Cleaning',
+    review_status: 'pending',
+  };
+  const after = {
+    ...before,
+    base_amount: '11.17',
+    base_currency: 'USD',
+    category: 'Food',
+    review_status: 'approved',
+    reviewed_by: 'Nadia',
+  };
+
+  it('shows what the manager changed beside what was paid', () => {
+    const rows = recordRows({ before, after });
+    expect(rows).toContainEqual({
+      field: 'amount',
+      before: '1000000.00 LBP',
+      after: '1000000.00 LBP',
+    });
+    expect(rows).toContainEqual({
+      field: 'base_amount',
+      before: null,
+      after: '11.17 USD',
+    });
+    expect(rows).toContainEqual({
+      field: 'category',
+      before: 'Cleaning',
+      after: 'Food',
+    });
+    expect(valueKey('review_status', 'approved')).toBe('history.values.review_status.approved');
+  });
+
+  it('names a manager who is not on the location staff', () => {
+    expect(personName({ employeeName: null, after })).toBe('Nadia');
+    expect(personName({ employeeName: 'Rania', after })).toBe('Rania');
+    expect(personName({ employeeName: null, after: before })).toBeNull();
+  });
+
+  it('offers that manager in the person filter', () => {
+    expect(withPeopleFrom([], [{ employeeId: '99', employeeName: null, after }])).toEqual([
+      { userId: '99', name: 'Nadia' },
+    ]);
   });
 });

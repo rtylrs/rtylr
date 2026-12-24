@@ -407,7 +407,7 @@ model AvailabilityPayload {
    * Whether the staff member can be scheduled in this window. False marks a
    * deliberate block, which is how a single-date override withdraws
    * availability that the recurring pattern would otherwise grant.
-   * Wire note: the generated Go server tags every scalar `omitempty`, so a
+   * Wire note: the generated server tags every scalar `omitempty`, so a
    * false value is dropped from the response body. Read an absent key as false.
    */
   is_available: boolean;

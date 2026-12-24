@@ -8,7 +8,7 @@
  *
  * Four things are deliberately NOT reasons to end the shared session:
  *
- * 1. A request that carried no credential. `auth_middleware.go` answers every
+ * 1. A request that carried no credential. `services/onion/apps/api/src/auth.rs` answers every
  *    authenticated route with 401 "Unauthorized" when the `Authorization`
  *    header is absent, so an anonymous probe, a public endpoint, or a request
  *    issued before the token cookie was readable all land here with a perfectly

@@ -1,4 +1,3 @@
-export { useCaretStream } from "./useCaretStream";
 export { useCaretSessions } from "./useCaretSessions";
 export { useCaretProjects } from "./useCaretProjects";
 export { useLoadCaretChat } from "./useLoadCaretChat";

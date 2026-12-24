@@ -33,12 +33,8 @@ describe('syncQueuedSessionCloses', () => {
 
     expect(result).toEqual({ attempted: 1, synced: 1, failed: 0 });
     expect(retry).toHaveBeenCalledWith('sc_1');
-    expect(syncClose).toHaveBeenCalledWith({
-      sessionId: 42,
-      closingFloat: 95,
-      expected: 100,
-      variance: -5,
-    });
+    const entry = makeEntry();
+    expect(syncClose).toHaveBeenCalledWith(entry.payload, entry.businessId, entry);
     expect(markSynced).toHaveBeenCalledWith('sc_1');
     expect(markFailed).not.toHaveBeenCalled();
   });

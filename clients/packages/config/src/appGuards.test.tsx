@@ -12,8 +12,8 @@ import {
 import { FLAG_KEYS, FLAG_PROD_DEFAULTS } from './flags';
 
 /**
- * AppFlagGuard tests. PostHog is mocked to be absent so all paths
- * fall through to the env-override / prod-default fallback chain.
+ * AppFlagGuard tests. PostHog says no to every flag here: it has no say,
+ * so all paths still end at the env-override / prod-default chain.
  *
  * Note: env mutation between tests is unreliable in Vitest because
  * appGuards reads `import.meta.env` at module load. The tests below
@@ -24,8 +24,8 @@ import { FLAG_KEYS, FLAG_PROD_DEFAULTS } from './flags';
 
 vi.mock('@voxire/observability', () => ({
   posthog: {
-    isFeatureEnabled: undefined,
-    onFeatureFlags: undefined,
+    isFeatureEnabled: () => false,
+    onFeatureFlags: () => () => undefined,
   },
 }));
 

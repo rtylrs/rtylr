@@ -236,8 +236,8 @@ const CONTENT_SECURITY_POLICY = [
   "frame-ancestors 'none'",
   "form-action 'self'",
   "img-src 'self' data: https://*.google-analytics.com https://*.googletagmanager.com",
-  "font-src 'self' data:",
-  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data: https://cdn.overbuilt.sh",
+  "style-src 'self' 'unsafe-inline' https://cdn.overbuilt.sh",
   "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com",
   // api.voxire.com carries the A/B variant lookup (`/features`) that
   // lib/featureVariant.ts makes on every page load. Enforcing without it would

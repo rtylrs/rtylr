@@ -135,21 +135,3 @@ model UpsertSubscriptionRequest {
 model UpsertSubscriptionResponse {
   message: string;
 }
-
-model CreateCheckoutRequest {
-  plan_slug: string;
-  email: string;
-  billing_cycle?: string;
-  seat_count?: int32;
-  addons: string[];
-
-  /**
-   * ISO 3166-1 alpha-2 price list the customer was shown. A region with no
-   * chargeable price for the plan is charged the plan's own price.
-   */
-  region?: string;
-}
-
-model CreateCheckoutResponse {
-  checkout_url: string;
-}

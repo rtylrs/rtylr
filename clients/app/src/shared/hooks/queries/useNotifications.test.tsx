@@ -131,7 +131,7 @@ describe('useNotifications', () => {
   });
 
   it('parses an omitted read flag as unread', async () => {
-    // The Go contract writes `read` with `omitempty`, so an unread
+    // The wire contract writes `read` with `omitempty`, so an unread
     // notification arrives without the key.
     mockNotificationClient.listNotifications.mockResolvedValue({
       notifications: [

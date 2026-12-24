@@ -62,8 +62,11 @@ model Expense {
   @encode(string)
   source_id?: int64;
 
-  /** review_status is "pending" while an expense from the till awaits a manager's review, and "none" otherwise. The expense counts either way. */
+  /** review_status is "pending" while an expense from the till awaits a manager's review, "approved" once a manager confirmed or corrected it, and "none" for an expense entered in Finance. A value in the business's currency counts either way. */
   review_status?: string;
+
+  /** review_version counts the reviews of an expense from the till. A review sends back the version it saw, so it never replaces one made in between. */
+  review_version?: int32;
 
   /** original_amount is what was paid in original_currency, when that differs from currency: amount is then its value at exchange_rate. */
   original_amount?: float64;
@@ -168,8 +171,80 @@ model GetExpenseRequest {
   id: int64;
 }
 
+/** RegisterExpenseDetails is what a manager needs to review an expense a cashier paid at the till. */
+model RegisterExpenseDetails {
+  /** cashier_name is who recorded it at the till. Absent when the name is not known. */
+  cashier_name?: string;
+
+  /** location_name is the location it was paid at. */
+  location_name?: string;
+
+  /** base_currency is the business's currency: the one the expense is valued in. */
+  base_currency: string;
+
+  /** needs_rate is true while the expense has no value in base_currency. It is then corrected with an exchange rate, and cannot be confirmed. */
+  needs_rate: boolean;
+
+  /** reviewed_by_name is the manager who last reviewed it. */
+  reviewed_by_name?: string;
+
+  /** reviewed_at is when it was last reviewed (RFC 3339). */
+  reviewed_at?: string;
+
+  /** review_reason is why it was corrected. Absent when it was confirmed as recorded. */
+  review_reason?: string;
+}
+
 model GetExpenseResponse {
   /** expense is the expense value for this contract. */
+  expense: Expense;
+
+  /** register is set on an expense from the till only. */
+  register?: RegisterExpenseDetails;
+}
+
+model ReviewRegisterExpenseBody {
+  /** action is "confirm" to keep the expense as recorded, or "correct" to replace the fields below. Either one ends the review. */
+  @Onkt.required
+  action: string;
+
+  /** review_version is the version the manager saw, 0 before the first review. Required. A review of another version is refused with the code expense_review_stale. */
+  @minValue(0)
+  review_version?: int32;
+
+  /** category_id is the corrected category. Omitted, the expense has none. Read on "correct" only, like every field below. */
+  @encode(string)
+  category_id?: int64;
+
+  /** description is required on "correct", 500 characters at most. */
+  description?: string;
+
+  /** vendor is who was paid, 255 characters at most. */
+  vendor?: string;
+
+  /** reference is the number on the receipt, 100 characters at most. */
+  reference?: string;
+
+  /** exchange_rate is how much of original_currency one unit of the business's currency buys, as a decimal string. The server works out the value. Omitted, the value stays. Refused on an expense paid in the business's currency. */
+  exchange_rate?: string;
+
+  /** reason is required on "correct", 255 characters at most. */
+  reason?: string;
+}
+
+model ReviewRegisterExpenseRequest {
+  /** id is the unique identifier for the resource. */
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+
+  /** body carries the review bound from the HTTP payload. */
+  @body
+  body: ReviewRegisterExpenseBody;
+}
+
+model ReviewRegisterExpenseResponse {
+  /** expense is the expense after the review. What was paid and its currency never change. */
   expense: Expense;
 }
 
@@ -311,7 +386,7 @@ model UpdateExpenseResponse {
 }
 
 model UpdateExpenseStatusBody {
-  /** status is the current lifecycle state - "pending", "approved", or "rejected". */
+  /** status is the current lifecycle state - "pending", "approved", or "rejected". Refused on an expense from the till: that one is reviewed with reviewRegisterExpense. */
   @Onkt.required
   status: string;
 }

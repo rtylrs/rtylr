@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * OneKit int64 fields travel as strings on the wire (docs/cross-app/07-plumbing.md).
+ * OneKit int64 fields travel as strings on the wire.
  * Pass the value through unchanged on failure so validation still fails loudly
  * instead of masking bad input as 0.
  */

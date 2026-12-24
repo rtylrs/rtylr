@@ -77,6 +77,18 @@ export interface Expense {
   expenseDate: string;
   status: string;
   notes?: string | null;
+  /** The number on the receipt. */
+  reference?: string | null;
+  /** What created the expense. Empty for one entered in Finance. */
+  sourceType?: string | null;
+  /** A till expense is "pending" until a manager reviews it, then "approved". */
+  reviewStatus?: string | null;
+  reviewVersion?: number;
+  /** What was paid at the till, when that was not the business's own currency. */
+  originalAmount?: number | null;
+  originalCurrency?: string | null;
+  /** How much of originalCurrency one unit of currency bought, as a decimal. */
+  exchangeRate?: string | null;
   createdAt?: string | null;
   updatedAt?: string | null;
 }

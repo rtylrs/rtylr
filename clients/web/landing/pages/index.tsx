@@ -9,8 +9,6 @@ import { webSiteSchema, organizationSchema, productSchema } from '../lib/structu
 import HeroSection from '../components/home/HeroSection/HeroSection';
 import ProductsSection from '../components/home/ProductsSection/ProductsSection';
 import FeaturesSection from '../components/home/FeaturesSection/FeaturesSection';
-import HowItWorksSection from '../components/home/HowItWorksSection/HowItWorksSection';
-import ConnectedSection from '../components/home/ConnectedSection/ConnectedSection';
 import CTASection from '../components/home/CTASection/CTASection';
 import CaretMascotLoader from '../components/home/CaretMascot/CaretMascotLoader';
 import styles from './index.module.scss';
@@ -57,10 +55,8 @@ const WebsiteContent = (): React.JSX.Element => {
       <MainLayout>
         <div className={styles.Homepage}>
           <HeroSection />
-          <ProductsSection />
           <FeaturesSection />
-          <HowItWorksSection />
-          <ConnectedSection />
+          <ProductsSection />
           <FaqSection title={faq.title} intro={faq.intro} faqs={faq.items} />
           <CTASection />
           <CaretMascotLoader />

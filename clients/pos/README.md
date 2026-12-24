@@ -22,18 +22,23 @@ pnpm tauri:build
 
 `pnpm tauri:build` produces the native app bundle under `core/target/release/bundle/`.
 
-## Desktop Releases
+## Till App Releases
 
-Pushing a tag named `pos-v<version>` or running the `Desktop Release` workflow manually builds downloadable macOS, Windows, and Linux installers from the private `tryrtylr/pos` source repo and deploys them to `https://pos-downloads.rtylr.com`.
+The **Till App Release** workflow builds the installed POS for macOS, Windows and Linux. It only runs by hand.
 
-The workflow also generates the Tauri updater `latest.json` release asset. The desktop app checks that file on startup and installs any newer signed release. Large installer binaries are published to `https://pos-download-assets.rtylr.com` from the private CI job, so GitHub source archives are never the customer-facing download surface. CI needs these secrets:
+- **To test:** run it as it is. The installers are attached to the run, unsigned, and nothing is published.
+- **To publish:** raise the version in `package.json`, `src/app.json`, `core/tauri.conf.json` and `core/Cargo.toml` (then run `cargo check` in `core/` for the lock file), merge to `main`, and run it there with `publish` on.
 
-- `TAURI_SIGNING_PRIVATE_KEY`
-- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (optional; leave empty for the current generated key)
+Publishing puts the installers and `latest.json` on `https://pos-downloads.rtylr.com`. An installed till reads that file when it starts and every four hours, then installs a newer signed release and restarts by itself, even during a sale. Publish outside opening hours.
+
+Reserve this update feed for `Till App Release`. Publishing another app to the same site would replace the till installers.
+
+Publishing needs these repository secrets:
+
+- `TAURI_SIGNING_PRIVATE_KEY`: the key that matches `pubkey` in `core/tauri.conf.json`. Tills refuse an update signed with any other key.
+- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, if the key has one
 - `CLOUDFLARE_ACCOUNT_ID`
 - `CLOUDFLARE_API_TOKEN`
-
-The public updater key is stored in `core/tauri.conf.json`; keep the private key only in GitHub Secrets.
 
 ## Production Gates
 

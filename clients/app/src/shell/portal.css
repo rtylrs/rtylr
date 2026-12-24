@@ -3,7 +3,7 @@
   height: 100dvh;
   overflow: hidden;
   background: var(--dash-bg);
-  font-family: Inter, system-ui, sans-serif;
+  font-family: var(--font-sans);
   color: var(--dash-text);
 }
 .portal-rail {

@@ -6,7 +6,7 @@ import { PORTAL_URL } from './apps';
  *
  * Portal routes own their first path segment, so a business slug that collides
  * with a Portal route name would be shadowed. The same goes for Rennili's
- * routes, where the venue page is `/<business-slug>`. The Go backend rejects those
+ * routes, where the venue page is `/<business-slug>`. The backend rejects those
  * slugs; this list mirrors that decision on the client so the settings form can
  * refuse them before the request is sent.
  */
@@ -69,7 +69,7 @@ const PORTAL_ORIGIN = PORTAL_URL.replace(/\/+$/, '');
 
 /**
  * Platform-owned subdomains of `rtylr.com` that must never be treated as
- * tenant storefront subdomains. Kept aligned with the Go host resolver and
+ * tenant storefront subdomains. Kept aligned with the backend host resolver and
  * Cloudflare Worker bypass list.
  */
 export const RESERVED_PLATFORM_SUBDOMAINS = [

@@ -1,6 +1,6 @@
-// Wire types for the recruit API. These mirror the Go payload structs
-// in onion's careers module; keep them in sync until we promote them
-// to @voxire/voxie protos.
+// Wire types for the recruit API. These mirror the payload structs in
+// services/onion/contexts/recruit-careers; keep them in sync until we
+// promote them to a @voxire/voxie TypeSpec contract.
 
 export interface RecruitCareer {
   id: number;

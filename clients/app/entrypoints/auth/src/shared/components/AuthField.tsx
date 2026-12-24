@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { AlertCircle, CheckCircle2, Info } from 'lucide-react';
 
 /**
@@ -29,6 +30,8 @@ interface FieldProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, '
   error?: string | null;
   /** Content rendered to the right of the label (e.g. a "Forgot?" link). */
   labelAside?: React.ReactNode;
+  /** Keep a line for the error so the fields below never move when it appears. */
+  reserveErrorSpace?: boolean;
 }
 
 const FieldShell: React.FC<{
@@ -36,33 +39,44 @@ const FieldShell: React.FC<{
   label: React.ReactNode;
   labelAside?: React.ReactNode;
   error?: string | null;
+  reserveErrorSpace?: boolean;
   children: React.ReactNode;
-}> = ({ id, label, labelAside, error, children }) => (
-  <div className="flex flex-col gap-1.5">
-    <div className="flex items-center justify-between">
-      <label htmlFor={id} className="text-[13px] font-medium text-[#111]">
-        {label}
-      </label>
-      {labelAside}
+}> = ({ id, label, labelAside, error, reserveErrorSpace, children }) => {
+  const message = error && (
+    <p id={`${id}-error`} className="text-xs text-red-600" role="alert">
+      {error}
+    </p>
+  );
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between">
+        <label htmlFor={id} className="text-[13px] font-medium text-[#111]">
+          {label}
+        </label>
+        {labelAside}
+      </div>
+      {children}
+      {reserveErrorSpace ? <div className="min-h-4">{message}</div> : message}
     </div>
-    {children}
-    {error && (
-      <p id={`${id}-error`} className="text-xs text-red-600" role="alert">
-        {error}
-      </p>
-    )}
-  </div>
-);
+  );
+};
 
 export const AuthField: React.FC<FieldProps> = ({
   id,
   label,
   error,
   labelAside,
+  reserveErrorSpace,
   className,
   ...input
 }) => (
-  <FieldShell id={id} label={label} labelAside={labelAside} error={error}>
+  <FieldShell
+    id={id}
+    label={label}
+    labelAside={labelAside}
+    error={error}
+    reserveErrorSpace={reserveErrorSpace}
+  >
     <input
       id={id}
       aria-invalid={!!error || undefined}
@@ -73,41 +87,43 @@ export const AuthField: React.FC<FieldProps> = ({
   </FieldShell>
 );
 
-interface PasswordFieldProps extends Omit<FieldProps, 'type'> {
-  showLabel?: string;
-  hideLabel?: string;
-}
-
-/** Password input with a show/hide toggle. Labels default to the old literals. */
-export const AuthPasswordField: React.FC<PasswordFieldProps> = ({
+/** Password input with a show/hide toggle. */
+export const AuthPasswordField: React.FC<Omit<FieldProps, 'type'>> = ({
   id,
   label,
   error,
   labelAside,
+  reserveErrorSpace,
   className,
-  showLabel = 'Show',
-  hideLabel = 'Hide',
   ...input
 }) => {
+  const { t } = useTranslation();
   const [visible, setVisible] = useState(false);
   return (
-    <FieldShell id={id} label={label} labelAside={labelAside} error={error}>
+    <FieldShell
+      id={id}
+      label={label}
+      labelAside={labelAside}
+      error={error}
+      reserveErrorSpace={reserveErrorSpace}
+    >
       <div className="relative">
         <input
           id={id}
           type={visible ? 'text' : 'password'}
           aria-invalid={!!error || undefined}
           aria-describedby={error ? `${id}-error` : undefined}
-          className={inputClass(!!error, `pr-14 ${className ?? ''}`)}
+          className={inputClass(!!error, `pe-20 ${className ?? ''}`)}
           {...input}
         />
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
-          aria-label={visible ? `${hideLabel} password` : `${showLabel} password`}
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 h-8 rounded-md px-2.5 text-xs font-medium text-[#777] hover:bg-black/[0.04] hover:text-[#111] transition-colors"
+          aria-label={t(visible ? 'auth.common.hidePassword' : 'auth.common.showPassword')}
+          aria-controls={id}
+          className="absolute end-1.5 top-1/2 -translate-y-1/2 h-8 rounded-md px-2.5 text-xs font-medium text-[#777] hover:bg-black/[0.04] hover:text-[#111] transition-colors"
         >
-          {visible ? hideLabel : showLabel}
+          {t(visible ? 'auth.common.hide' : 'auth.common.show')}
         </button>
       </div>
     </FieldShell>

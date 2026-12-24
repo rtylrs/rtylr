@@ -102,7 +102,7 @@ describe('LeaveRequestForm year-aware balances', () => {
             leaveTypeId: '11',
             year: 2026,
             entitledDays: 0,
-            // Go omitempty omits zero remaining_days on the wire.
+            // wire omitempty omits zero remaining_days on the wire.
             remainingDays: undefined,
           },
         ],

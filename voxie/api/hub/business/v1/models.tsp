@@ -243,3 +243,23 @@ model DeleteBusinessRequest {
 model DeleteBusinessResponse {
   message: string;
 }
+
+model GetRegisterTypesRequest {}
+
+/** The complete business selection. An empty array explicitly disables every type. */
+model RegisterTypes {
+  /** Picker IDs: expense, paid_out, cash_in, drop, top_up, swap, float, customer_payment, customer_deposit, supplier_payment, bill_payment, staff_cash, owner_draw, driver_handover, delivery_on_account, supplier_return, waste, staff_meal, used_in_service, bank_deposit. */
+  @maxItems(20)
+  enabled_types: string[];
+}
+
+model GetTabTermsRequest {}
+
+/** Invoice terms for future orders placed on a customer tab. */
+model TabTerms {
+  /** Whole days after the charge. Zero means due on the charge date. */
+  @Onkt.required
+  @minValue(0)
+  @maxValue(365)
+  term_days?: int32;
+}

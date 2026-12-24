@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 /**
- * The TS-side equivalent of the Go tripwire
- * `services/onion/internal/platform/server/http/idempotency_pos_client_proof_test.go`,
+ * The TS-side equivalent of the backend tripwire
+ * `services/onion/crates/platform/src/idempotency.rs`,
  * for the two ERP stock-transfer routes.
  *
- * That Go test covers the POS order-payment route only. It builds a raw request
+ * That backend test covers the POS order-payment route only. It builds a raw request
  * and hands it to the middleware, so it cannot see this client at all. These
  * tests drive the real generated client through the real `@voxire/api` transport
  * and read the headers off the `RequestInit` that reaches `fetch` - the same
- * thing the Go handler reads off the wire.
+ * thing the backend handler reads off the wire.
  *
  * Drop the `Idempotency-Key` header at either call site and these fail.
  */
@@ -92,7 +92,7 @@ describe('the stock transfer create POST carries Idempotency-Key on the wire', (
     expect(requests).toHaveLength(1);
     expect(requests[0].url).toContain('/erp/stock-transfer/v1/stock-transfers');
     expect(requests[0].init.method).toBe('POST');
-    // idempotency.go answers 428 Precondition Required for this route without it.
+    // services/onion/crates/platform/src/idempotency.rs answers 428 Precondition Required for this route without it.
     expect(headerOn(0)).toEqual(expect.any(String));
   });
 
@@ -147,7 +147,7 @@ describe('the stock transfer status POST carries Idempotency-Key on the wire', (
 
     expect(requests).toHaveLength(1);
     expect(requests[0].url).toContain('/erp/stock-transfer/v1/stock-transfers/1/status');
-    // idempotency.go answers 428 Precondition Required for this route without it.
+    // services/onion/crates/platform/src/idempotency.rs answers 428 Precondition Required for this route without it.
     expect(headerOn(0)).toEqual(expect.any(String));
   });
 

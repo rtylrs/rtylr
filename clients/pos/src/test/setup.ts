@@ -1,6 +1,13 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach } from 'vitest';
 import i18n, { initTestI18n } from './i18n';
+import { installFakeLocks } from './fakeLocks';
+
+// A missing or exhausted test response must never fall through to the hosted API.
+// Restoring a fetch spy also restores this guard.
+globalThis.fetch = async () => {
+  throw new Error('Unexpected network request. Mock the transport in this POS test.');
+};
 
 await initTestI18n();
 
@@ -66,6 +73,7 @@ ensureStorage('sessionStorage');
 beforeEach(() => {
   ensureStorage('localStorage');
   ensureStorage('sessionStorage');
+  installFakeLocks();
   window.localStorage.clear();
   window.sessionStorage.clear();
   clearCookies();

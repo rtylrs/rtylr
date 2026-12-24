@@ -1,5 +1,5 @@
 import React, { Suspense } from 'react';
-import { createRoute, Navigate, Outlet, type AnyRoute } from '@tanstack/react-router';
+import { createRoute, Navigate, Outlet, useNavigate, type AnyRoute } from '@tanstack/react-router';
 import { AppFlagGuard, FLAG_KEYS } from '@voxire/config';
 import { Spinner, ErrorBoundary } from '@voxire/ui';
 import { useUserStore } from '../../shared/stores/userStore';
@@ -7,6 +7,11 @@ import { getRecruitHomePath } from './navigation';
 const Careers = React.lazy(() => import('./features/admin/CareersAdmin'));
 const Submissions = React.lazy(() => import('./features/admin/SubmissionsAdmin'));
 const Sections = React.lazy(() => import('./features/admin/SectionsAdmin'));
+
+function NewCareer(): React.JSX.Element {
+  const navigate = useNavigate();
+  return <Careers openNew onNewClosed={() => void navigate({ to: '/recruit/careers' })} />;
+}
 
 export function createRecruitRoutes<TParent extends AnyRoute>(parent: TParent) {
   const root = createRoute({
@@ -38,6 +43,7 @@ export function createRecruitRoutes<TParent extends AnyRoute>(parent: TParent) {
       },
     }),
     createRoute({ getParentRoute: () => root, path: 'careers', component: Careers }),
+    createRoute({ getParentRoute: () => root, path: 'careers/new', component: NewCareer }),
     createRoute({ getParentRoute: () => root, path: 'submissions', component: Submissions }),
     createRoute({ getParentRoute: () => root, path: 'sections', component: Sections }),
     createRoute({

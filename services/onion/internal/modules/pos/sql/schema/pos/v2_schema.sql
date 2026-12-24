@@ -144,6 +144,7 @@ CREATE TABLE IF NOT EXISTS `pos_cash_movements` (
   `approved_by` bigint DEFAULT NULL,
   `occurred_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `review_version` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_pos_cash_movements_client_entry` (`business_id`,`client_entry_id`),
   UNIQUE KEY `uq_pos_cash_movements_swap_leg` (`business_id`,`swap_key`,`type`),
@@ -151,7 +152,8 @@ CREATE TABLE IF NOT EXISTS `pos_cash_movements` (
   KEY `idx_pos_cash_movements_business_session` (`business_id`,`session_id`),
   KEY `idx_pos_cash_movements_business_review` (`business_id`,`review_status`),
   KEY `idx_pos_cash_movements_business_from_place` (`business_id`,`from_place`,`from_place_id`),
-  KEY `idx_pos_cash_movements_business_to_place` (`business_id`,`to_place`,`to_place_id`)
+  KEY `idx_pos_cash_movements_business_to_place` (`business_id`,`to_place`,`to_place_id`),
+  KEY `idx_pos_cash_movements_business_supplier` (`business_id`,`supplier_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `pos_session_close_counts` (
@@ -163,7 +165,11 @@ CREATE TABLE IF NOT EXISTS `pos_session_close_counts` (
   `counted` decimal(19,3) DEFAULT NULL,
   `difference` decimal(19,3) DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `history_actor_id` bigint NULL DEFAULT NULL,
+  `history_branch_id` bigint NULL DEFAULT NULL,
+  `history_due_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
+  KEY `idx_pos_session_history_due` (`history_due_at`,`id`),
   UNIQUE KEY `uq_pos_session_close_counts_currency` (`business_id`,`session_id`,`currency`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

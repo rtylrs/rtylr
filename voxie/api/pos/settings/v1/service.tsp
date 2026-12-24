@@ -17,4 +17,9 @@ interface SettingsService {
   @put
   @route("/settings")
   updatePOSSettings(...UpdatePOSSettingsRequest): UpdatePOSSettingsResponse;
+
+  /** Returns the active business's Register picker selection. */
+  @get
+  @route("/register-types")
+  getRegisterTypes(...GetRegisterTypesRequest): RegisterTypes;
 }
