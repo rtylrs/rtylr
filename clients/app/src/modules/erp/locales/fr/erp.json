@@ -610,7 +610,21 @@
       "notFoundDescription": "Il a peut-être été supprimé, ou il appartient à une autre entreprise.",
       "loadFailed": "Impossible de charger ce bon de commande",
       "loadFailedDescription": "Vérifiez votre connexion et réessayez.",
-      "retry": "Réessayer"
+      "retry": "Réessayer",
+      "history": "Historique",
+      "historyEmpty": "Aucun historique enregistré pour cette commande.",
+      "historyLag": "Une modification peut mettre quelques secondes à apparaître ici.",
+      "historyFailed": "Impossible de charger l’historique de la commande.",
+      "historyBy": "par {{name}}",
+      "historyEvent": {
+        "created": "Créée",
+        "sent": "Envoyée au fournisseur",
+        "approved": "Approuvée",
+        "cancelled": "Annulée",
+        "partially_received": "Reçue en partie",
+        "received": "Reçue",
+        "other": "Modifiée"
+      }
     }
   },
   "dashboard": {
