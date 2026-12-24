@@ -1,3 +1,5 @@
+pub mod people;
+
 use crate::domain::{encode, history_event, Filter};
 use sqlx::{MySqlPool, QueryBuilder, Row};
 use voxie_contracts::contracts::pos::audit::v1::types::{AuditLog, ListAuditResponse};
