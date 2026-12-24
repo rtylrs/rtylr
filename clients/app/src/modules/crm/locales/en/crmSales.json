@@ -389,7 +389,8 @@
     "title": "Mark deal as won",
     "action": "Mark won",
     "draftContract": "Draft the contract now",
-    "signedHint": "Leave empty until the customer signs. Finance can invoice signed contracts."
+    "signedHint": "Leave empty until the customer signs. Finance can invoice signed contracts.",
+    "signedTodayHint": "Set to today. Clear it if the customer has not signed yet: only signed contracts count as recurring revenue."
   },
   "lose": {
     "title": "Mark deal as lost",

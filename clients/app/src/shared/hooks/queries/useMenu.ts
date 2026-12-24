@@ -35,6 +35,8 @@ interface StoreMenuItem {
     stock: number;
     image?: string;
     category?: string;
+    /** The item's category id, or undefined when it has none. */
+    categoryId?: string;
     isActive: boolean;
   };
 }
@@ -55,6 +57,7 @@ function toStoreItems(items: PosMenuItem[]): StoreMenuItem[] {
         stock: item.stock ?? 0,
         image: item.imageUrl || undefined,
         category: item.category || undefined,
+        categoryId: item.categoryId && item.categoryId !== '0' ? item.categoryId : undefined,
         isActive: item.isActive ?? true,
       },
     };

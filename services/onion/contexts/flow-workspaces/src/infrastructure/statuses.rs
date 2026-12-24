@@ -139,6 +139,7 @@ impl Store {
         }
         let id = if let Some(id) = id {
             let old = rows.iter().find(|s| s.id == id).ok_or(Error::Missing)?;
+            let moved = old.bucket != item.bucket;
             if !default
                 && !old.is_default
                 && old.name == item.name
@@ -151,6 +152,10 @@ impl Store {
             }
             sqlx::query("UPDATE flow_statuses SET name=?,bucket=?,legacy_status=?,color=?,sort_order=?,is_default=? WHERE id=? AND business_id=? AND project_id=?")
                 .bind(item.name).bind(item.bucket).bind(item.legacy_status).bind(item.color).bind(item.sort_order).bind(default).bind(id).bind(b).bind(p).execute(&mut *tx).await?;
+            if moved {
+                let linked = onion_follow_ups::tasks_in_status(&mut tx, b, id).await?;
+                onion_follow_ups::tasks_changed(&mut tx, b, c.user, &linked).await?;
+            }
             id
         } else {
             if item.sort_order == 0 {

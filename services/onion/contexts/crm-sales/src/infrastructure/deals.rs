@@ -434,7 +434,7 @@ async fn write(
         .bind(l.id)
         .execute(&mut *tx)
         .await?;
-        super::work::refresh(tx, b, None, Some(id)).await?;
+        onion_follow_ups::refresh(tx, b, None, Some(id)).await?;
     }
     let deal = read(tx, b, id).await?;
     let pipeline = sqlx::query_scalar::<_, String>(
@@ -545,7 +545,9 @@ pub async fn convert(
     ))
 }
 pub async fn delete(pool: &MySqlPool, b: i64, id: i64) -> Result<(), SalesError> {
+    let work = super::work::linked(pool, b, "deal_id", &[id], false).await?;
     let mut tx = pool.begin().await?;
+    let work = onion_follow_ups::lock_tasks(&mut tx, b, &work).await?;
     sqlx::query("SELECT id FROM crm_deals WHERE business_id=? AND id=? FOR UPDATE")
         .bind(b)
         .bind(id)
@@ -561,9 +563,12 @@ pub async fn delete(pool: &MySqlPool, b: i64, id: i64) -> Result<(), SalesError>
     {
         return Err(SalesError::DealHasContract);
     }
+    let mut gone = super::work::linked(&mut *tx, b, "deal_id", &[id], true).await?;
+    gone.retain(|task| work.contains(task));
     for sql in ["DELETE FROM crm_tasks WHERE business_id=? AND deal_id=?","DELETE FROM crm_touchpoints WHERE business_id=? AND deal_id=?","UPDATE crm_leads SET deal_id=NULL,status='connected',converted_at=NULL WHERE business_id=? AND deal_id=?","DELETE FROM crm_deals WHERE business_id=? AND id=?"]{
         sqlx::query(sql).bind(b).bind(id).execute(&mut *tx).await?;
     }
+    onion_follow_ups::release(&mut tx, b, &gone).await?;
     tx.commit().await?;
     Ok(())
 }
