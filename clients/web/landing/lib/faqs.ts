@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 
+import type { SolutionId } from './solutions';
 import type { FAQEntry } from './structured-data';
 
 /**
@@ -59,7 +60,8 @@ export type FaqSection =
   | 'home'
   | 'pricing'
   | 'workspace'
-  | 'demo';
+  | 'demo'
+  | SolutionId;
 
 interface Faq {
   /** Section heading for the block. */
