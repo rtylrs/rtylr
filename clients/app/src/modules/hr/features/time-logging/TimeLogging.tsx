@@ -8,6 +8,7 @@ import { EmptyState } from '@voxire/ui';
 import { useListTimeEntries, useDeleteTimeEntry } from '../../shared/hooks/queries/useTimeEntries';
 import { useMyEmployeeId } from '../../shared/hooks/useHrExtras';
 import { getWeekRange } from '../../shared/utils/dateRange';
+import { isEmployeeProfileMissingError } from '../../shared/lib/employeeProfile';
 import type { TimeEntryPayload } from '@voxire/voxie/hr/time_entry/v1/types';
 import { SectionHeader, Card, Pill, Skeleton, ACCENT } from '../../shared/components/ui';
 import ActiveTimer from './ActiveTimer';
@@ -31,6 +32,12 @@ function groupByDate(entries: TimeEntryPayload[]): Map<string, TimeEntryPayload[
   return groups;
 }
 
+function hasStatus(error: unknown, status: number): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const record = error as { status?: unknown; statusCode?: unknown };
+  return record.status === status || record.statusCode === status;
+}
+
 const STATUS_COLORS: Record<string, string> = {
   draft: 'var(--hr-status-draft)',
   submitted: 'var(--hr-status-submitted)',
@@ -44,6 +51,7 @@ const TimeLogging = (): React.JSX.Element => {
   const {
     data: myEmployeeId,
     isError: employeeLookupFailed,
+    error: employeeLookupError,
     refetch: refetchEmployeeId,
   } = useMyEmployeeId();
   const { data, isLoading } = useListTimeEntries(
@@ -92,11 +100,19 @@ const TimeLogging = (): React.JSX.Element => {
 
         <ActiveTimer onStop={handleTimerStop} />
 
-        {employeeLookupFailed ? (
+        {employeeLookupFailed && isEmployeeProfileMissingError(employeeLookupError) ? (
+          <EmptyState
+            icon={Clock}
+            title={t('hrAttendance.noEmployeeProfileTitle')}
+            description={t('hrTimeLogging.noEmployeeProfile')}
+          />
+        ) : employeeLookupFailed ? (
           <EmptyState
             icon={Clock}
             title={t('hrTimeLogging.employeeLookupFailed')}
-            description={t('hrErrors.unauthorized')}
+            description={t(
+              hasStatus(employeeLookupError, 403) ? 'hrErrors.unauthorized' : 'hrErrors.generic'
+            )}
             action={{ label: t('hrCommon.retry'), onClick: () => refetchEmployeeId() }}
           />
         ) : isLoading || myEmployeeId === undefined ? (
