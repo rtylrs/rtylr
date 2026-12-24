@@ -1,12 +1,15 @@
-use super::{Page, Store};
-use crate::domain::{role, Caller};
+use super::{projects::CLOSED_PROJECT, Page, Store};
+use crate::domain::{role, statuses::Error, Caller};
 use sqlx::Row;
 use voxie_contracts::contracts::flow::project::v2::types::ProjectMember;
 const SCOPE:&str=" FROM flow_projects p LEFT JOIN flow_workspaces w ON w.id=p.workspace_id WHERE p.id=? AND
  IF(p.business_id=0 OR (p.is_personal AND p.business_id=p.owner_id),
  w.business_id=? OR (COALESCE(w.business_id,0)=0 AND ? IN (p.owner_id,p.created_by)),p.business_id=?)";
 impl Store {
-    pub async fn move_project(&self, c: Caller, p: i64, workspace: i64) -> sqlx::Result<()> {
+    pub async fn move_project(&self, c: Caller, p: i64, workspace: i64) -> Result<(), Error> {
+        if self.system_project(c.business, p).await? {
+            return Err(CLOSED_PROJECT);
+        }
         sqlx::query(
             "UPDATE flow_projects SET workspace_id=? WHERE id=? AND owner_id=? AND business_id=?",
         )
@@ -27,7 +30,10 @@ impl Store {
             .fetch_optional(&self.0)
             .await
     }
-    pub async fn transfer_project(&self, c: Caller, p: i64, user: i64) -> sqlx::Result<bool> {
+    pub async fn transfer_project(&self, c: Caller, p: i64, user: i64) -> Result<bool, Error> {
+        if self.system_project(c.business, p).await? {
+            return Err(CLOSED_PROJECT);
+        }
         let mut tx = self.0.begin().await?;
         let owner = sqlx::query_scalar::<_, i64>(&format!("SELECT p.owner_id{SCOPE} FOR UPDATE"))
             .bind(p)
@@ -84,7 +90,10 @@ impl Store {
         user: i64,
         role: Option<&str>,
         add: bool,
-    ) -> sqlx::Result<bool> {
+    ) -> Result<bool, Error> {
+        if role.is_some() && self.system_project(c.business, p).await? {
+            return Err(CLOSED_PROJECT);
+        }
         let mut tx = self.0.begin().await?;
         if sqlx::query(&format!("SELECT 1{SCOPE} FOR UPDATE"))
             .bind(p)
