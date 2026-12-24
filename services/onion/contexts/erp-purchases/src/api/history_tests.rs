@@ -164,6 +164,12 @@ async fn order_history_shows_who_moved_the_order_within_the_business() {
         ..Default::default()
     };
     let id = store.create(&staff, order("PO-1")).await.unwrap();
+    let more = [CreatePurchaseOrderItemRequest {
+        product_id: Some(40),
+        quantity_ordered: 8.,
+        unit_cost: 2.5,
+    }];
+    assert!(store.replace_items(&staff, id, &more).await.unwrap());
     store
         .change(&staff, id, status("sent"), false)
         .await
@@ -212,6 +218,7 @@ async fn order_history_shows_who_moved_the_order_within_the_business() {
         kinds(&body),
         [
             ("created".into(), named("Karim Aoun"), true),
+            ("edited".into(), named("Karim Aoun"), true),
             ("sent".into(), named("Karim Aoun"), true),
             ("approved".into(), named("Rana Haddad"), true),
             ("partially_received".into(), None, true),
@@ -222,7 +229,7 @@ async fn order_history_shows_who_moved_the_order_within_the_business() {
     );
     let first = body["events"][0]["occurred_at"].as_str().unwrap();
     assert!(first.ends_with('Z') && first.len() == 20, "{first}");
-    assert_eq!(body["events"][3]["occurred_at"], "2030-01-01T09:00:00Z");
+    assert_eq!(body["events"][4]["occurred_at"], "2030-01-01T09:00:00Z");
 
     let (code, body) = get(&s, user(71, &["erp:purchasing:view"]), cancelled).await;
     assert_eq!(code, StatusCode::OK, "{body}");

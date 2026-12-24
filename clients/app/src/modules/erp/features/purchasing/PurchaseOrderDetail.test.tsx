@@ -352,6 +352,12 @@ describe('Purchase order history', () => {
         actorName: 'Karim Aoun',
         occurredAt: '2026-11-19T10:00:00Z',
       },
+      {
+        kind: 'edited',
+        hasActor: true,
+        actorName: 'Karim Aoun',
+        occurredAt: '2026-11-19T10:02:00Z',
+      },
       { kind: 'sent', hasActor: true, actorName: 'Karim Aoun', occurredAt: '2026-11-19T10:05:00Z' },
       {
         kind: 'approved',
@@ -384,6 +390,7 @@ describe('Purchase order history', () => {
     const events = await section.findAllByTestId('purchase-order-event');
     expect(events.map((event) => event.firstElementChild?.textContent)).toEqual([
       'Created by \u2068Karim Aoun\u2069',
+      'Lines edited by \u2068Karim Aoun\u2069',
       'Sent to the supplier by \u2068Karim Aoun\u2069',
       'Approved by \u2068Rana Haddad\u2069',
       'Partly received by Former team member',
@@ -412,7 +419,7 @@ describe('Purchase order history', () => {
 
     mocks.histories.set('101', history);
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findAllByTestId('purchase-order-event')).toHaveLength(6);
+    expect(await screen.findAllByTestId('purchase-order-event')).toHaveLength(7);
   });
 
   it('reads right to left in Arabic with names kept whole', async () => {
@@ -423,7 +430,7 @@ describe('Purchase order history', () => {
     const section = within(await screen.findByRole('region', { name: 'السجل' }, { timeout: 5000 }));
     const events = await section.findAllByTestId('purchase-order-event');
     expect(events[0].firstElementChild?.textContent).toBe('أُنشئ بواسطة \u2068Karim Aoun\u2069');
-    expect(events[4].firstElementChild?.textContent).toBe('استُلم');
+    expect(events[5].firstElementChild?.textContent).toBe('استُلم');
   });
 });
 
