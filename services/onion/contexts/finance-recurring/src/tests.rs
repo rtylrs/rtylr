@@ -157,6 +157,18 @@ async fn a_template_that_cannot_be_priced_pauses_its_schedule_without_a_draft() 
     let drafts: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM finance_invoices WHERE business_id=43 AND invoice_number LIKE 'REC-%'")
         .fetch_one(&pool).await?;
     assert_eq!(drafts, 0);
+    // A legacy negative discount would be a surcharge, so it pauses too.
+    let id = schedule(
+        &pool,
+        46,
+        "discount_type='fixed',discount_value=-20",
+        &[("1", "100", "0")],
+    )
+    .await?;
+    assert!(Store(pool.clone()).generate(46, id, march()).await.is_err());
+    let (active, drafts): (bool, i64) = sqlx::query_as("SELECT r.is_active,(SELECT COUNT(*) FROM finance_invoices WHERE business_id=46 AND invoice_number LIKE 'REC-%') FROM finance_recurring_invoices r WHERE r.id=?")
+        .bind(id).fetch_one(&pool).await?;
+    assert_eq!((active, drafts), (false, 0));
     Ok(())
 }
 
