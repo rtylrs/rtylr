@@ -2873,6 +2873,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "onion-follow-ups"
+version = "0.1.0"
+dependencies = [
+ "onion-crm-sales",
+ "onion-flow-insights",
+ "onion-flow-workspaces",
+ "onion-platform",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
 name = "onion-hr-attendance"
 version = "0.1.0"
 dependencies = [
