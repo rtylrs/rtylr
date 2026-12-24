@@ -191,14 +191,16 @@ impl LocationRepository for SqlxLocationRepository {
             });
         }
         let ids: Vec<i64> = locations.iter().map(|location| location.id).collect();
-        let mut conn = self
-            .pool
-            .acquire()
-            .await
-            .map_err(|error| LocationError::Other(error.to_string()))?;
-        let stock = sale_warehouses(&mut conn, business_id, &ids)
-            .await
-            .map_err(|error| LocationError::Other(error.to_string()))?;
+        // Tills pick their location from this list at login, so a failed stock lookup leaves
+        // the stock warehouse unknown (0) instead of failing the list.
+        let stock = match self.pool.acquire().await {
+            Ok(mut conn) => sale_warehouses(&mut conn, business_id, &ids).await,
+            Err(error) => Err(error),
+        }
+        .unwrap_or_else(|error| {
+            eprintln!("POS location stock lookup failed for business {business_id}: {error}");
+            Default::default()
+        });
         for location in &mut locations {
             location.stock_warehouse_id = stock.get(&location.id).copied().flatten().unwrap_or(0);
         }
