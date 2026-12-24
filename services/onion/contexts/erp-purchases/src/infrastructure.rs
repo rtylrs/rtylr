@@ -284,19 +284,6 @@ impl Store {
         if po.status != "draft" || po.items.iter().any(|line| line.quantity_received > 0.) {
             return Err(Error::NotDraft);
         }
-        let mut stored = po.items.clone();
-        stored.sort_by_key(|line| line.id);
-        let same =
-            |x: f64, y: f64, places: f64| ((x * places).round() - (y * places).round()).abs() < 0.5;
-        if stored.len() == items.len()
-            && stored.iter().zip(items).all(|(old, new)| {
-                Some(old.product_id) == new.product_id
-                    && same(old.quantity_ordered, new.quantity_ordered, 1000.)
-                    && same(old.unit_cost, new.unit_cost, 100.)
-            })
-        {
-            return Ok(false);
-        }
         check_products(&mut tx, b, items).await?;
         sqlx::query(
             "DELETE i FROM erp_purchase_order_items i JOIN erp_purchase_orders po
@@ -307,24 +294,27 @@ impl Store {
         .execute(&mut *tx)
         .await?;
         write_lines(&mut tx, b, id, items).await?;
+        // Compared with what MySQL stored, so its rounding decides: when nothing changed,
+        // the rollback leaves the lines, the editor and the history as they were.
+        let after = detail(&mut tx, b, id, false).await?;
+        let line = |l: &PurchaseOrderItem| (l.product_id, l.quantity_ordered, l.unit_cost);
+        if after.items.len() == po.items.len()
+            && after.items.iter().zip(&po.items).all(|(new, old)| line(new) == line(old))
+        {
+            return Ok(false);
+        }
         sqlx::query("UPDATE erp_purchase_orders SET last_edited_by=?,updated_at=CURRENT_TIMESTAMP WHERE business_id=? AND id=?")
             .bind(a.id)
             .bind(b)
             .bind(id)
             .execute(&mut *tx)
             .await?;
-        let mut after = detail(&mut tx, b, id, false).await?;
-        after.items.sort_by_key(|line| line.id);
-        let before = PurchaseOrder {
-            items: stored,
-            ..po
-        };
         audit(
             &mut tx,
             a,
             id,
             "items_changed",
-            lines_json(&before),
+            lines_json(&po),
             lines_json(&after),
         )
         .await?;
