@@ -295,7 +295,7 @@ async fn a_new_shift_replaces_a_cancelled_one_only() {
         Arc::new(Tenant),
     );
     let assign = |date: &str| {
-        let assignment = ShiftAssignmentRecord {
+        let assignment = crate::domain::ShiftAssignmentRecord {
             employee_id: 1,
             shift_id: 890501,
             date: date.into(),

@@ -12,7 +12,6 @@ const SCHEDULED: &str = "scheduled";
 /// A clock-in and, once made, its clock-out. Both UTC.
 type Punch = (NaiveDateTime, Option<NaiveDateTime>);
 
-#[derive(sqlx::FromRow)]
 struct Finished {
     id: i64,
     business_id: i64,
@@ -77,7 +76,18 @@ fn judge(start: NaiveDateTime, end: NaiveDateTime, punches: &[Punch]) -> &'stati
 /// afterwards corrects an earlier automatic no-show.
 pub async fn run(pool: &MySqlPool, now: DateTime<Utc>) -> sqlx::Result<u64> {
     let now = now.naive_utc();
-    let shifts: Vec<Finished> = sqlx::query_as(
+    type Row = (
+        i64,
+        i64,
+        String,
+        NaiveDate,
+        String,
+        String,
+        String,
+        i64,
+        i64,
+    );
+    let rows: Vec<Row> = sqlx::query_as(
         "SELECT a.id, a.business_id, a.status, a.date, \
            CAST(s.start_time AS CHAR) start_time, CAST(s.end_time AS CHAR) end_time, \
            COALESCE(NULLIF(l.timezone,''), NULLIF(b.timezone,''), '') timezone, \
@@ -98,7 +108,20 @@ pub async fn run(pool: &MySqlPool, now: DateTime<Utc>) -> sqlx::Result<u64> {
     .fetch_all(pool)
     .await?;
     let mut changed = 0;
-    for shift in shifts {
+    for (id, business_id, status, date, start_time, end_time, timezone, staff_id, employee_id) in
+        rows
+    {
+        let shift = Finished {
+            id,
+            business_id,
+            status,
+            date,
+            start_time,
+            end_time,
+            timezone,
+            staff_id,
+            employee_id,
+        };
         // One shift that cannot be judged never holds up the others.
         match settle(pool, &shift, now).await {
             Ok(rows) => changed += rows,

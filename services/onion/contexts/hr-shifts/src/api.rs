@@ -1034,7 +1034,7 @@ async fn get_roster_legacy(
     )
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 struct OutcomeBody {
     #[serde(default)]
     status: String,
