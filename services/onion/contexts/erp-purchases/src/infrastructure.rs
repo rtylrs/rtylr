@@ -152,6 +152,20 @@ async fn write_lines(
             .execute(&mut *conn)
             .await?;
     }
+    // Checked on MySQL's exact decimals, with the tax the order already has.
+    let too_large: i64 = sqlx::query_scalar(
+        "SELECT CAST((SELECT COALESCE(SUM(total_cost),0) FROM erp_purchase_order_items
+           WHERE purchase_order_id=?)+tax_amount > 99999999.99 AS SIGNED)
+         FROM erp_purchase_orders WHERE business_id=? AND id=?",
+    )
+    .bind(id)
+    .bind(b)
+    .bind(id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if too_large != 0 {
+        return Err(Error::TooLarge);
+    }
     sqlx::query(
         "UPDATE erp_purchase_orders SET subtotal=(SELECT COALESCE(SUM(total_cost),0)
            FROM erp_purchase_order_items WHERE purchase_order_id=?),total=subtotal+tax_amount

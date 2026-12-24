@@ -73,6 +73,10 @@ fn failure(e: Error, msg: &str, approve: bool) -> Response {
             StatusCode::FORBIDDEN,
             "Whoever created or last edited a purchase order cannot approve it",
         ),
+        Error::TooLarge => (
+            StatusCode::BAD_REQUEST,
+            "invalid purchase order: the order total is too large",
+        ),
         Error::NotDraft => (
             StatusCode::CONFLICT,
             "Only draft purchase orders can be edited",
