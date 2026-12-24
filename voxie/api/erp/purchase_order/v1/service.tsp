@@ -22,6 +22,12 @@ interface PurchaseOrderService {
   @route("/purchase-orders/{id}")
   getPurchaseOrder(...GetPurchaseOrderRequest): GetPurchaseOrderResponse;
 
+  @get
+  @route("/purchase-orders/{id}/history")
+  getPurchaseOrderHistory(
+    ...GetPurchaseOrderHistoryRequest,
+  ): GetPurchaseOrderHistoryResponse;
+
   @patch
   @route("/purchase-orders/{id}/status")
   updatePurchaseOrderStatus(

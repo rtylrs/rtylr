@@ -140,6 +140,32 @@ model GetPurchaseOrderResponse {
   destination_location_name?: string;
 }
 
+model GetPurchaseOrderHistoryRequest {
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+}
+
+/** One recorded change to a purchase order. */
+model PurchaseOrderHistoryEvent {
+  /** What happened: created, sent, approved, cancelled, partially_received, received or other. */
+  kind: string;
+
+  /** Whether a person made the change, as opposed to the system. */
+  has_actor: boolean;
+
+  /** Full name of the person, while they own or belong to the business. */
+  actor_name?: string;
+
+  /** When it happened, in UTC (RFC 3339). */
+  occurred_at: string;
+}
+
+model GetPurchaseOrderHistoryResponse {
+  /** The order's latest 200 recorded changes, oldest first. */
+  events: PurchaseOrderHistoryEvent[];
+}
+
 model UpdatePurchaseOrderStatusBody {
   /** Current lifecycle state. */
   @Onkt.required
