@@ -458,6 +458,8 @@
     "nameRequired": "Le nom de la catégorie est obligatoire",
     "created": "Catégorie \"{{name}}\" créée",
     "createFailed": "Échec de la création de la catégorie",
+    "updateFailed": "Échec de la mise à jour de la catégorie",
+    "deleteFailed": "Échec de la suppression de la catégorie",
     "subtitle": "Organiser les produits en catégories hiérarchiques",
     "newNamePlaceholder": "Nom de la nouvelle catégorie…",
     "saveAria": "Enregistrer la catégorie",

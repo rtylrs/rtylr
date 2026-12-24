@@ -23,8 +23,36 @@ vi.mock('../../shared/hooks/queries/useMenu', () => ({
   useUpdateMenuItem: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
-vi.mock('../../shared/stores/userStore', () => ({
-  useUserStore: () => ({ userId: 'u1' }),
+vi.mock('../../shared/stores/userStore', () => {
+  const state = { userId: 'u1', user: { effectiveAccess: undefined } };
+  return {
+    useUserStore: (select?: (value: typeof state) => unknown) => (select ? select(state) : state),
+  };
+});
+
+const categoryState = vi.hoisted(() => ({
+  data: [] as { id: string; name: string }[],
+}));
+
+vi.mock('../../modules/erp/features/categories/useCategories', () => {
+  const mutation = { mutateAsync: vi.fn(), isPending: false };
+  return {
+    useCategories: () => ({
+      data: categoryState.data,
+      isLoading: false,
+      isError: false,
+      isFetching: false,
+      refetch: vi.fn(),
+    }),
+    useCreateCategory: () => mutation,
+    useUpdateCategory: () => mutation,
+    useDeleteCategory: () => mutation,
+  };
+});
+
+vi.mock('@tanstack/react-query', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 
 const menuState = vi.hoisted(() => ({
@@ -43,6 +71,7 @@ vi.mock('../../shared/stores/menuStore', () => ({
 import Menu from './Menu';
 
 beforeEach(() => {
+  categoryState.data = [];
   menuState.items = [];
   menuState.status = 'success';
   queryState.isLoading = false;
@@ -117,5 +146,20 @@ describe('Menu item pricing', () => {
     expect(screen.getByTestId('spinner')).toBeInTheDocument();
     expect(screen.queryByText('No POS menu items yet.')).not.toBeInTheDocument();
     queryState.isLoading = false;
+  });
+});
+
+describe('Menu categories', () => {
+  // The screen used to read only POS items, so the business's categories
+  // (the ones the POS groups its items by) never appeared here.
+  it('lists the business categories next to the items', () => {
+    categoryState.data = [
+      { id: '1', name: 'Coffee' },
+      { id: '2', name: 'Pastry' },
+    ];
+    render(<Menu />);
+    const list = screen.getByRole('list', { name: 'menu.categories.title' });
+    expect(list).toHaveTextContent('Coffee');
+    expect(list).toHaveTextContent('Pastry');
   });
 });

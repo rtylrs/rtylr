@@ -454,6 +454,8 @@
     "nameRequired": "Category name is required",
     "created": "Category \"{{name}}\" created",
     "createFailed": "Failed to create category",
+    "updateFailed": "Failed to update category",
+    "deleteFailed": "Failed to delete category",
     "subtitle": "Organize products into hierarchical categories",
     "newNamePlaceholder": "New category name…",
     "saveAria": "Save category",
