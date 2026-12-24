@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { motion, type Variants } from 'motion/react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { HelmetContainer } from '@voxire/components';
 import {
@@ -24,6 +24,7 @@ import PurchaseOrderStatusBadge, {
   purchaseOrderStatusStyle,
 } from './PurchaseOrderStatusBadge';
 import PurchaseOrderActions from './PurchaseOrderActions';
+import PurchaseOrderLineFields, { EMPTY_LINE, type LineDraft } from './PurchaseOrderLineFields';
 import { useSuppliers } from '../suppliers/useSuppliers';
 import { useAllProducts } from '../products/useProducts';
 import PrintPOButton from '../../shared/components/PrintPOButton';
@@ -169,9 +170,7 @@ const Purchasing: React.FC = () => {
     toIsoDate(new Date(Date.now() + 7 * 86400000))
   );
   const [newNotes, setNewNotes] = useState('');
-  const [newItems, setNewItems] = useState<
-    Array<{ productId: string; quantityOrdered: string; unitCost: string }>
-  >([{ productId: '', quantityOrdered: '', unitCost: '' }]);
+  const [newItems, setNewItems] = useState<LineDraft[]>([{ ...EMPTY_LINE }]);
 
   const supplierNameById = useMemo(
     () =>
@@ -239,7 +238,7 @@ const Purchasing: React.FC = () => {
       setNewPoNumber('');
       setNewExpectedDelivery(toIsoDate(new Date(Date.now() + 7 * 86400000)));
       setNewNotes('');
-      setNewItems([{ productId: '', quantityOrdered: '', unitCost: '' }]);
+      setNewItems([{ ...EMPTY_LINE }]);
     } catch (error) {
       toast.error(apiErrorMessage(error, t('erp.purchasing.createFailed')));
     }
@@ -489,91 +488,7 @@ const Purchasing: React.FC = () => {
             >
               {t('erp.purchasing.form.items')}
             </p>
-            {newItems.map((item, idx) => (
-              <div key={idx} className="flex gap-1 items-center">
-                <select
-                  value={item.productId}
-                  onChange={(e) =>
-                    setNewItems((prev) =>
-                      prev.map((it, i) => (i === idx ? { ...it, productId: e.target.value } : it))
-                    )
-                  }
-                  className="min-w-0 flex-1 px-2 py-1.5 rounded-lg text-xs outline-none"
-                  style={{
-                    background: 'var(--hub-input-bg)',
-                    border: '1px solid var(--hub-border)',
-                    color: 'var(--hub-text)',
-                  }}
-                >
-                  <option value="">{t('erpCommon.product')}</option>
-                  {products.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  min="1"
-                  value={item.quantityOrdered}
-                  onChange={(e) =>
-                    setNewItems((prev) =>
-                      prev.map((it, i) =>
-                        i === idx ? { ...it, quantityOrdered: e.target.value } : it
-                      )
-                    )
-                  }
-                  placeholder={t('erpCommon.qtyShort')}
-                  className="w-14 px-2 py-1.5 rounded-lg text-xs outline-none"
-                  style={{
-                    background: 'var(--hub-input-bg)',
-                    border: '1px solid var(--hub-border)',
-                    color: 'var(--hub-text)',
-                  }}
-                />
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={item.unitCost}
-                  onChange={(e) =>
-                    setNewItems((prev) =>
-                      prev.map((it, i) => (i === idx ? { ...it, unitCost: e.target.value } : it))
-                    )
-                  }
-                  placeholder={t('erp.purchasing.cost')}
-                  className="w-16 px-2 py-1.5 rounded-lg text-xs outline-none"
-                  style={{
-                    background: 'var(--hub-input-bg)',
-                    border: '1px solid var(--hub-border)',
-                    color: 'var(--hub-text)',
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setNewItems((prev) => prev.filter((_, i) => i !== idx))}
-                  disabled={newItems.length === 1}
-                  aria-label={t('erp.purchasing.form.removeItem')}
-                  className="p-1 rounded disabled:opacity-30"
-                  style={{ color: 'var(--hub-text-muted)' }}
-                >
-                  <Trash2 size={12} />
-                </button>
-              </div>
-            ))}
-            <button
-              type="button"
-              onClick={() =>
-                setNewItems((prev) => [
-                  ...prev,
-                  { productId: '', quantityOrdered: '', unitCost: '' },
-                ])
-              }
-              className="text-xs"
-              style={{ color: 'var(--hub-text-muted)' }}
-            >
-              {t('erp.purchasing.form.addItem')}
-            </button>
+            <PurchaseOrderLineFields items={newItems} onChange={setNewItems} products={products} />
             <div className="flex gap-2 justify-end">
               <button
                 type="button"
