@@ -1,6 +1,6 @@
 use crate::{domain::advance, wire::*};
 use chrono::NaiveDate;
-use onion_finance_invoices::domain::draft::price;
+use onion_finance_invoices::domain::draft::{price, Error};
 use sqlx::{MySqlPool, Row};
 use voxie_contracts::contracts::finance::invoices::v1::types::{CreateInvoiceRequest, InvoiceItem};
 
@@ -114,8 +114,15 @@ impl Store {
         {
             draft.tax_rate = 0.;
         }
-        // Priced as a new invoice is: stored totals are never copied.
-        let totals = match price(&mut draft) {
+        // Priced as a new invoice is: stored totals are never copied. The API
+        // refuses a negative discount before price() sees it, so it is refused
+        // here too, or a legacy one would be charged as a surcharge.
+        let priced = if draft.discount_value < 0. {
+            Err(Error::Invalid("discount must not be negative".into()))
+        } else {
+            price(&mut draft)
+        };
+        let totals = match priced {
             Ok(totals) => totals,
             Err(error) => {
                 // Retried daily it would stay first in the due queue for ever,
