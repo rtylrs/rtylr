@@ -90,10 +90,10 @@ async fn search_scopes_contacts_and_products_and_matches_literal_wildcards() -> 
         limit: 1,
         offset,
     };
-    let first = catalog.products(page(0), "_1").await?;
+    let first = catalog.products(page(0), "_1", false).await?;
     assert!(first.has_more);
     assert_eq!(first.products[0].id, 2);
-    let second = catalog.products(page(1), "_1").await?;
+    let second = catalog.products(page(1), "_1", false).await?;
     assert!(!second.has_more);
     assert_eq!(second.products[0].id, 1);
     Ok(())

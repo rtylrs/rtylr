@@ -2,6 +2,8 @@ use crate::{application::Register, domain::Page};
 mod menu;
 mod stock;
 #[cfg(test)]
+mod stock_use_tests;
+#[cfg(test)]
 mod waste_tests;
 pub fn public_router(service: Arc<Register>) -> Router {
     Router::new()
@@ -77,9 +79,10 @@ async fn products(
 ) -> Result<Response, Response> {
     let p = page(&s, &u, raw.as_deref(), req, None, 100).await?;
     let query = first_query_value(raw.as_deref(), "query").unwrap_or_default();
+    let takes_stock = first_query_value(raw.as_deref(), "takes_stock").as_deref() == Some("true");
     let result = s
         .catalog
-        .products(p, &query)
+        .products(p, &query, takes_stock)
         .await
         .map_err(|_| ApiError::internal("Failed to list products").into_response())?;
     Ok(json_response(StatusCode::OK, &result))

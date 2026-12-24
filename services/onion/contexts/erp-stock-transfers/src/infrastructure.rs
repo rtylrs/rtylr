@@ -658,6 +658,7 @@ async fn post_one(
         .ok_or_else(|| "stock_core: movement was not applied".to_string())
 }
 
+#[derive(Clone, Copy)]
 struct CostSlice {
     quantity: f64,
     unit_cost: f64,

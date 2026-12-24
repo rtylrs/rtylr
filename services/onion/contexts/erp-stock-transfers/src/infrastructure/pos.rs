@@ -398,7 +398,7 @@ async fn apply_stock(
         return Ok(());
     }
     let loc = location(conn, b, sale.branch_id).await?;
-    let totals = expand(conn, b, sale.items).await?;
+    let totals = expand(conn, b, sale.items).await?.totals;
     let used = || totals.iter().filter(|(_, quantity)| **quantity != 0);
     let products = lock_products(conn, b, used().map(|(id, _)| *id)).await?;
     let changes = used()
@@ -431,11 +431,15 @@ pub async fn apply_payload(
     apply(conn, b, order, sale, refund).await
 }
 
-async fn expand(
-    conn: &mut MySqlConnection,
-    b: i64,
-    items: Vec<Item>,
-) -> sqlx::Result<BTreeMap<i64, i64>> {
+struct Expanded {
+    /// Thousandths of each product taken.
+    totals: BTreeMap<i64, i64>,
+    /// A recipe names an ingredient that was deleted.
+    missing: bool,
+}
+
+async fn expand(conn: &mut MySqlConnection, b: i64, items: Vec<Item>) -> sqlx::Result<Expanded> {
+    let mut missing = false;
     let mut totals = BTreeMap::new();
     let products = items
         .iter()
@@ -477,14 +481,16 @@ async fn expand(
             continue;
         };
         for (id, ratio) in ingredients {
-            if let Some(id) = id {
-                add(&mut totals, *id, qty, *ratio)?
+            match id {
+                Some(id) => add(&mut totals, *id, qty, *ratio)?,
+                None => missing = true,
             }
         }
     }
-    Ok(totals)
+    Ok(Expanded { totals, missing })
 }
 mod manual;
+mod uses;
 pub async fn set_menu_total(
     conn: &mut MySqlConnection,
     b: i64,

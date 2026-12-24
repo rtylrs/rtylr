@@ -13,23 +13,23 @@ use onion_pos_orders::application::{
 };
 use serde_json::{json, Value};
 
-const A: i64 = 9731;
-const B: i64 = 9732;
-const TILL: i64 = 97311;
-const OTHER_TILL: i64 = 97312;
-const B_TILL: i64 = 97321;
-const FLOUR: i64 = 97341;
+pub(super) const A: i64 = 9731;
+pub(super) const B: i64 = 9732;
+pub(super) const TILL: i64 = 97311;
+pub(super) const OTHER_TILL: i64 = 97312;
+pub(super) const B_TILL: i64 = 97321;
+pub(super) const FLOUR: i64 = 97341;
 const B_FLOUR: i64 = 97342;
-const CAKE: i64 = 97343;
-const CASHIER: i64 = 97351;
-const LEFT: i64 = 97352;
+pub(super) const CAKE: i64 = 97343;
+pub(super) const CASHIER: i64 = 97351;
+pub(super) const LEFT: i64 = 97352;
 const NO_GRANT: i64 = 97354;
 /// Active at the till, but the identity service cannot load them.
 const UNLOADED: i64 = 97355;
-const DEVICE: i64 = 97390;
-const SECRET: &str = "waste-test-secret";
+pub(super) const DEVICE: i64 = 97390;
+pub(super) const SECRET: &str = "waste-test-secret";
 /// The tests share one database and reset the same two businesses.
-static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+pub(super) static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 struct Access;
 #[async_trait::async_trait]
@@ -49,7 +49,7 @@ impl EmployeeAccess for Access {
     }
 }
 
-fn member(business: i64, user: i64, permissions: &[&str], location: i64) -> AuthUser {
+pub(super) fn member(business: i64, user: i64, permissions: &[&str], location: i64) -> AuthUser {
     let mut app = EffectiveAppAccess {
         app_id: APP_POS.into(),
         licensed: true,
@@ -76,7 +76,7 @@ fn member(business: i64, user: i64, permissions: &[&str], location: i64) -> Auth
     }
 }
 
-fn owner(business: i64, admin: bool) -> AuthUser {
+pub(super) fn owner(business: i64, admin: bool) -> AuthUser {
     let mut user = member(business, DEVICE, &[], TILL);
     let access = user.effective_access.as_mut().unwrap();
     access.is_owner = !admin;
@@ -84,7 +84,7 @@ fn owner(business: i64, admin: bool) -> AuthUser {
     user
 }
 
-fn service(pool: &sqlx::MySqlPool, secret: &str) -> Arc<Register> {
+pub(super) fn service(pool: &sqlx::MySqlPool, secret: &str) -> Arc<Register> {
     let tenant = Arc::new(Access);
     Arc::new(Register {
         tenant,
@@ -97,7 +97,7 @@ fn service(pool: &sqlx::MySqlPool, secret: &str) -> Arc<Register> {
     })
 }
 
-async fn waste(
+pub(super) async fn waste(
     s: &Arc<Register>,
     user: AuthUser,
     token: Option<&str>,
@@ -131,15 +131,18 @@ fn entry(location: i64, product: i64, quantity: f64, key: &str) -> Value {
     })
 }
 
-async fn on_hand(pool: &sqlx::MySqlPool, b: i64, product: i64) -> sqlx::Result<f64> {
+pub(super) async fn on_hand(pool: &sqlx::MySqlPool, b: i64, product: i64) -> sqlx::Result<f64> {
     sqlx::query_scalar("SELECT CAST(COALESCE(SUM(on_hand),0) AS DOUBLE) FROM stock_levels WHERE business_id=? AND product_id=?")
         .bind(b).bind(product).fetch_one(pool).await
 }
 
-async fn fixtures() -> sqlx::Result<sqlx::MySqlPool> {
+pub(super) async fn fixtures() -> sqlx::Result<sqlx::MySqlPool> {
     let pool = sqlx::MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
     for table in [
         "pos_stock_uses",
+        "pos_audit_log",
+        "pos_outbox",
+        "pos_orders",
         "stock_ledger",
         "stock_levels",
         "stock_locations",
@@ -477,7 +480,7 @@ async fn waste_needs_the_register_at_this_location() -> sqlx::Result<()> {
 }
 
 /// A PIN token signed with `SECRET` that expired an hour ago.
-fn expired(user: i64, roster: i64) -> String {
+pub(super) fn expired(user: i64, roster: i64) -> String {
     use hmac::Mac;
     let now = chrono::Utc::now().timestamp();
     let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(SECRET.as_bytes()).unwrap();

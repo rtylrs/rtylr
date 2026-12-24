@@ -21,15 +21,28 @@ fn money(raw: &str) -> sqlx::Result<String> {
         .map(format_cents)
         .ok_or_else(|| sqlx::Error::Protocol("invalid register balance".into()))
 }
+/// Selling or wasting the product takes something out of stock: a counted ingredient of its current
+/// recipe, or itself when it has none.
+const TAKES_STOCK: &str = " AND IF(
+    EXISTS (SELECT 1 FROM erp_recipes r JOIN erp_recipe_lines l ON l.business_id=r.business_id AND l.recipe_id=r.id
+        WHERE r.business_id=erp_products.business_id AND r.product_id=erp_products.id
+        AND r.version=(SELECT MAX(v.version) FROM erp_recipes v WHERE v.business_id=r.business_id AND v.product_id=r.product_id)),
+    EXISTS (SELECT 1 FROM erp_recipes r JOIN erp_recipe_lines l ON l.business_id=r.business_id AND l.recipe_id=r.id
+        JOIN erp_products i ON i.business_id=l.business_id AND i.id=l.ingredient_product_id AND i.track_inventory=TRUE
+        WHERE r.business_id=erp_products.business_id AND r.product_id=erp_products.id AND l.quantity>0
+        AND r.version=(SELECT MAX(v.version) FROM erp_recipes v WHERE v.business_id=r.business_id AND v.product_id=r.product_id)),
+    COALESCE(track_inventory,FALSE)=TRUE)";
 impl Catalog {
     pub async fn products(
         &self,
         p: Page,
         query: &str,
+        takes_stock: bool,
     ) -> sqlx::Result<ListRegisterProductsResponse> {
         let search = pattern(query);
-        let mut products=sqlx::query_as::<_,(i64,String,String,String,bool)>("SELECT id,name,COALESCE(sku,''),COALESCE(unit,''),is_supply FROM erp_products
-            WHERE business_id=? AND is_active=TRUE AND (name LIKE ? OR sku LIKE ?) ORDER BY is_supply DESC,name,id LIMIT ? OFFSET ?")
+        let filter = if takes_stock { TAKES_STOCK } else { "" };
+        let mut products=sqlx::query_as::<_,(i64,String,String,String,bool)>(&format!("SELECT id,name,COALESCE(sku,''),COALESCE(unit,''),is_supply FROM erp_products
+            WHERE business_id=? AND is_active=TRUE AND (name LIKE ? OR sku LIKE ?){filter} ORDER BY is_supply DESC,name,id LIMIT ? OFFSET ?"))
             .bind(p.business).bind(&search).bind(&search).bind(p.limit+1).bind(p.offset).fetch_all(&self.0).await?.into_iter()
             .map(|(id,name,sku,unit,is_supply)|RegisterProduct{id,name,sku,unit,is_supply}).collect();
         let has_more = p.trim(&mut products);
