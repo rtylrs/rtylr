@@ -390,6 +390,8 @@ async fn refunds_and_voids_stay_at_the_callers_locations() -> sqlx::Result<()> {
             &[
                 ("pos:orders:create", &["1", "2"][..]),
                 ("pos:orders:void", one),
+                ("pos:orders:void:approve", one),
+                ("pos:orders:void:override", one),
                 ("pos:orders:refund", one),
                 ("pos:orders:refund:approve", one),
                 ("pos:orders:refund:override", one),
@@ -413,10 +415,12 @@ async fn refunds_and_voids_stay_at_the_callers_locations() -> sqlx::Result<()> {
         "/pos/orders/{}/refund/approve",
         "/pos/orders/{}/refund/override",
         "/pos/orders/v1/orders/{}/void",
+        "/pos/orders/{}/void/approve",
+        "/pos/orders/{}/void/override",
     ];
     for with_token in [false, true] {
         for route in routes {
-            let void = route.ends_with("void");
+            let void = route.contains("void");
             for location in [2, 1] {
                 let id = if void {
                     open_at(&pool, business, tills[location as usize], location).await?
@@ -457,6 +461,22 @@ async fn refunds_and_voids_stay_at_the_callers_locations() -> sqlx::Result<()> {
             }
         }
     }
+
+    // An order with no location is at none of the member's locations.
+    let loose = order(&pool, business, Some(tills[1]), false).await?;
+    let paid = order(&pool, business, Some(tills[1]), true).await?;
+    for (path, id) in [
+        (format!("/pos/orders/v1/orders/{loose}/void"), loose),
+        (format!("/pos/orders/refunds/v1/orders/{paid}/refund"), paid),
+    ] {
+        let (code, _) = send(&app, manager(), path, Some("loose"), None, 5.).await;
+        assert_eq!(code, StatusCode::FORBIDDEN, "{id}");
+    }
+    assert_eq!(refunds(&pool, business, paid).await?.0, 0);
+    assert_eq!(status(loose).await?, "pending");
+    let path = format!("/pos/orders/v1/orders/{loose}/void");
+    let (code, _) = send(&app, member(business, "owner"), path, None, None, 0.).await;
+    assert_eq!(code, StatusCode::OK);
 
     // Owners, admins and business wide grants keep every location.
     let wide = limited(business, &[("pos:orders:refund", &[][..])]);
