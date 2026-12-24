@@ -58,7 +58,7 @@ impl Orders {
             )
             .await;
         self.repository.after_checkout(&sale, order_id).await;
-        if req.crm_opt_in == Some(true) {
+        if req.crm_opt_in == Some(true) || req.marketing_opt_in == Some(true) {
             self.backplane
                 .invalidate(&[format!("cache:customer:{business}:*")])
                 .await;

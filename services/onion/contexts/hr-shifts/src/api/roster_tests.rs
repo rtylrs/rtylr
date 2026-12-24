@@ -147,15 +147,17 @@ async fn an_assigned_shift_reaches_the_staff_member_it_was_given_to() {
         DELETE FROM hr_employees WHERE business_id IN (8881,8882)";
     sqlx::raw_sql(clear).execute(&pool).await.unwrap();
     // Rana is staff 888101 and employee 888102. Sami is staff 888102 and employee 888101.
+    // The highest id goes first: MySQL gives rows added by tests running at the same time
+    // the next id after the highest, so 888101 first would let one of them take 888102.
     sqlx::raw_sql("INSERT INTO hr_employees (id,owner_id,business_id,user_id,first_name,last_name,email) VALUES
-            (888101,8881,8881,88802,'Sami','A','sami@example.test'),(888102,8881,8881,88801,'Rana','B','rana@example.test'),
-            (888201,8882,8882,88803,'Rana','B','rana@example.test');
+            (888201,8882,8882,88803,'Rana','B','rana@example.test'),(888102,8881,8881,88801,'Rana','B','rana@example.test'),
+            (888101,8881,8881,88802,'Sami','A','sami@example.test');
         INSERT INTO hr_staff (id,owner_id,business_id,user_id,employee_id,first_name,last_name,email,role,start_date) VALUES
-            (888101,8881,8881,88801,888102,'Rana','B','rana@example.test','staff','2026-01-01'),
+            (888201,8882,8882,88803,888201,'Rana','B','rana@example.test','staff','2026-01-01'),
             (888102,8881,8881,88802,NULL,'Sami','A','sami@example.test','staff','2026-01-01'),
-            (888201,8882,8882,88803,888201,'Rana','B','rana@example.test','staff','2026-01-01');
+            (888101,8881,8881,88801,888102,'Rana','B','rana@example.test','staff','2026-01-01');
         INSERT INTO hr_shifts (id,owner_id,business_id,name,start_time,end_time) VALUES
-            (888101,8881,8881,'Morning','09:00','17:00'),(888201,8882,8882,'Night','18:00','23:00');
+            (888201,8882,8882,'Night','18:00','23:00'),(888101,8881,8881,'Morning','09:00','17:00');
         INSERT INTO hr_leave_requests (owner_id,business_id,employee_id,leave_type_id,start_date,end_date,total_days,status) VALUES
             (8881,8881,888101,1,'2026-03-03','2026-03-03',1,'approved');
         INSERT INTO hr_staff_availability (owner_id,business_id,staff_id,specific_date,start_time,end_time,is_available) VALUES

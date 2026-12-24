@@ -53,7 +53,11 @@
       "notFound": "Cette catégorie n'existe plus. La liste a été actualisée.",
       "forbidden": "Vous n'avez pas l'autorisation de modifier les catégories.",
       "saveFailed": "Impossible d'enregistrer la catégorie. Réessayez.",
-      "deleteFailed": "Impossible de supprimer la catégorie. Réessayez."
-    }
+      "deleteFailed": "Impossible de supprimer la catégorie. Réessayez.",
+      "listChanged": "Les catégories ont changé entre-temps. La liste est actualisée, réessayez.",
+      "reorderFailed": "Impossible d’enregistrer le nouvel ordre. Réessayez."
+    },
+    "moveUp": "Monter {{name}}",
+    "moveDown": "Descendre {{name}}"
   }
 }

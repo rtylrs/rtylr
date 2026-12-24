@@ -55,6 +55,14 @@ describe('flagged settings items', () => {
     expect(paletteHas('/settings/register-types')).toBe(true);
   });
 
+  it('show the History flags page only while the business has the POS flag', () => {
+    expect(paths()).not.toContain('/settings/history-flags');
+    expect(paletteHas('/settings/history-flags')).toBe(false);
+    flags.on.add(FLAG_KEYS.APP_POS_REGISTER);
+    expect(paths()).toContain('/settings/history-flags');
+    expect(paletteHas('/settings/history-flags')).toBe(true);
+  });
+
   it('keep the command palette and Caret page cards in step with the flag', () => {
     expect(paletteHas('/settings/general')).toBe(true);
     expect(paletteHas('/settings/currencies')).toBe(false);

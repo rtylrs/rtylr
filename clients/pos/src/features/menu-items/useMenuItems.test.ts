@@ -64,12 +64,12 @@ describe("useMenuItems", () => {
     expect(result.current.items[100].name).toBe("Item 101");
   });
 
-  it("computes sorted unique categories", async () => {
+  it("keeps the unique categories in the order the server sends them", async () => {
     menuItemClient.listPOSCatalog.mockResolvedValue({
       items: [
         { id: "1", name: "Burger", price: 12, category: "Mains" },
-        { id: "2", name: "Fries", price: 5, category: "Sides" },
         { id: "3", name: "Steak", price: 25, category: "Mains" },
+        { id: "2", name: "Fries", price: 5, category: "Sides" },
         { id: "4", name: "Cola", price: 3, category: "Drinks" },
       ],
     });
@@ -79,7 +79,7 @@ describe("useMenuItems", () => {
     });
     await waitFor(() => expect(result.current.loading).toBe(false));
 
-    expect(result.current.categories).toEqual(["Drinks", "Mains", "Sides"]);
+    expect(result.current.categories).toEqual(["Mains", "Sides", "Drinks"]);
   });
 
   it("handles error state", async () => {

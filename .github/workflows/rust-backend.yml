@@ -117,10 +117,13 @@ jobs:
           cargo test --locked -p onion-pos-access -p onion-pos-gift-cards -p onion-pos-receipts --lib -- --ignored
           cargo test --locked -p onion-platform --lib customers::tests -- --ignored
           cargo test --locked -p onion-platform --lib database::tests -- --ignored
-      - name: Register delivery schema files on fresh and upgraded MySQL
+      - name: Register schema files on fresh and upgraded MySQL
         run: |
           for file in \
             internal/modules/pos/sql/schema/pos/zz_pos_register_deliveries.sql \
+            internal/modules/pos/sql/schema/pos/zz_pos_register_reviewers.sql \
+            internal/modules/pos/sql/schema/pos/zz_pos_register_flag_limits.sql \
+            internal/modules/pos/sql/schema/pos/zz_pos_history_flag_cursors.sql \
             internal/modules/finance/sql/schema/finance/zz_finance_bill_payments.sql \
             internal/modules/finance/expenses/sql/migration_20261223_expense_supplier.sql; do
             MYSQL_PWD=fixture mysql -h127.0.0.1 -P33306 -uroot readregression < "$file"
@@ -134,6 +137,12 @@ jobs:
             internal/modules/finance/sql/schema/finance/zz_finance_money_precision.sql \
             ../../.github/scripts/money-precision-finance-seed.sql \
             finance_invoices finance_invoice_items finance_payments finance_customer_payments
+      - name: POS session money columns widen on MySQL as production has it
+        run: |
+          MYSQL_PWD=fixture bash ../../.github/scripts/money-precision-upgrade-check.sh readregression \
+            internal/modules/pos/sql/schema/pos/zz_pos_session_money_precision.sql \
+            ../../.github/scripts/money-precision-sessions-seed.sql \
+            pos_sessions pos_order_payments pos_refunds
       - name: Activity and webhook lists on migrated MySQL
         env:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
@@ -155,6 +164,18 @@ jobs:
             docker exec -i settlement-mysql mysql -uroot -pfixture readregression < internal/modules/erp/sql/schema/erp/zz_pos_stock_uses.sql
           done
           test "$before" = "$(stock_uses)"
+          # The category order column: a no-op on the fresh schema, and the same
+          # table once added to a table shaped as production's was before.
+          categories() { docker exec settlement-mysql mysql -uroot -pfixture -N "$1" -e 'SHOW CREATE TABLE erp_categories' | sed 's/ AUTO_INCREMENT=[0-9]*//'; }
+          fresh=$(categories readregression)
+          docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE category_upgrade'
+          docker exec -i settlement-mysql mysql -uroot -pfixture category_upgrade < internal/modules/erp/sql/schema/erp/schema.sql
+          docker exec settlement-mysql mysql -uroot -pfixture category_upgrade -e 'ALTER TABLE erp_categories DROP COLUMN position'
+          for db in readregression category_upgrade category_upgrade; do
+            docker exec -i settlement-mysql mysql -uroot -pfixture "$db" < internal/modules/erp/sql/migration_20261224_category_position.sql
+          done
+          test "$fresh" = "$(categories readregression)"
+          test "$fresh" = "$(categories category_upgrade)"
           cargo test --locked -p onion-erp-stock-transfers -p onion-erp-stock-takes -p onion-erp-suppliers --lib api::list_tests -- --ignored
           cargo test --locked -p onion-erp-suppliers --lib named::tests -- --ignored
           cargo test --locked -p onion-erp-categories --lib api::write_tests -- --ignored
@@ -164,6 +185,7 @@ jobs:
           cargo test --locked -p onion-erp-stock-takes --test counts -- --ignored
           cargo test --locked -p onion-erp-products --test inventory_value -- --ignored
           cargo test --locked -p onion-pos-settings --lib -- --include-ignored
+          REDIS_ENABLED=false cargo test --locked -p onion-pos-audit --lib -- --ignored
           cargo test --locked -p onion-pos-sessions --lib -- --include-ignored
           REDIS_ENABLED=false cargo test --locked -p onion-pos-users --lib location_tests -- --ignored
           cargo test --locked -p onion-hub-currency -p onion-organization-currency --lib --tests -- --include-ignored
@@ -171,7 +193,7 @@ jobs:
           cargo test --locked -p onion-pos-orders --lib -- --ignored register_quotes batch_tests infrastructure::history::tests
           REDIS_ENABLED=false cargo test --locked -p onion-pos-orders -p onion-pos-day-summary --lib -- --ignored cash_settlement gift_breakdown
           cargo test --locked -p onion-erp-variants --test list -- --ignored
-          cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::movement_reads register::api::safe_tests register::api::legacy_tests register::api::supplier_tests
+          cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::movement_reads register::api::safe_tests register::api::legacy_tests register::api::supplier_tests register::api::goods_tests
           cargo test --locked -p onion-booking-appointments -p onion-booking-dashboard --lib _tests -- --ignored --test-threads=1
           cargo test --locked -p onion-store-orders -p onion-store-checkout -p onion-store-products --test lines -- --ignored
           cargo test --locked -p onion-store-orders --test stock -- --ignored
@@ -199,6 +221,19 @@ jobs:
           echo "upgraded: $upgraded"
           echo "methods:  $methods"
           [ "$fresh" = "$upgraded" ] && [ "$methods" = "whish,store_credit" ]
+      - name: Delivery order drivers on migrated MySQL
+        env:
+          ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
+        run: |
+          drivers() { docker exec settlement-mysql mysql -uroot -pfixture -N readregression -e 'SHOW CREATE TABLE pos_order_drivers'; }
+          before=$(drivers)
+          # Existing databases get the table from this file alone.
+          docker exec settlement-mysql mysql -uroot -pfixture readregression -e 'DROP TABLE pos_order_drivers'
+          for run in 1 2; do
+            docker exec -i settlement-mysql mysql -uroot -pfixture readregression < internal/modules/pos/sql/schema/pos/zz_pos_order_drivers.sql
+          done
+          test "$before" = "$(drivers)"
+          REDIS_ENABLED=false cargo test --locked -p onion-pos-orders --lib -- --ignored api::tests::driver
       - name: Notification recipients on migrated MySQL
         env:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression

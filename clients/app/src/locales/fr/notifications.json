@@ -58,7 +58,10 @@
     "payment_received": "<actor>{{actor}}</actor> a enregistré un paiement de <status>{{status}}</status> sur <subject>{{subject}}</subject>",
     "imported": "<actor>{{actor}}</actor> a importé des prospects pour vous depuis <subject>{{subject}}</subject> : <status>{{status}}</status>",
     "captured": "Nouveau prospect venu de <status>{{status}}</status> : <subject>{{subject}}</subject>",
-    "received": "Nouvelle candidature pour <subject>{{subject}}</subject>\u00a0: <status>{{status}}</status>"
+    "received": "Nouvelle candidature pour <subject>{{subject}}</subject>\u00a0: <status>{{status}}</status>",
+    "voids_flagged": "Commandes annulées par <actor>{{actor}}</actor> en une seule session à <subject>{{subject}}</subject> : <status>{{status}}</status>",
+    "short_close_flagged": "<actor>{{actor}}</actor> a clôturé la caisse à <subject>{{subject}}</subject> avec un manque de <status>{{status}}</status>",
+    "edit_flagged": "<actor>{{actor}}</actor> a modifié une opération de caisse à <subject>{{subject}}</subject> après la clôture de la session"
   },
   "status": {
     "backlog": "Backlog",
@@ -71,6 +74,7 @@
   "loadMore": "Charger plus",
   "more": "Plus d’actions",
   "mute": {
+    "pos_location": "Mettre ce point de vente en sourdine",
     "task": "Mettre cette tâche en sourdine",
     "other": "Mettre en sourdine"
   },
@@ -177,6 +181,18 @@
       "recruit_application_received": {
         "label": "Nouvelle candidature",
         "description": "Un candidat postule à l’une de vos offres"
+      },
+      "pos_history_voids_flagged": {
+        "label": "Nombreuses annulations en une session",
+        "description": "Une personne annule plus de commandes que votre limite"
+      },
+      "pos_history_short_close_flagged": {
+        "label": "Manque à la clôture",
+        "description": "Une caisse est clôturée avec un manque supérieur à votre limite"
+      },
+      "pos_history_edit_flagged": {
+        "label": "Opération modifiée après la clôture",
+        "description": "Une personne modifie une opération de caisse après la clôture de sa session"
       }
     },
     "email": {

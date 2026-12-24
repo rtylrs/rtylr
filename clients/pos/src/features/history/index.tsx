@@ -96,6 +96,11 @@ function orderAbout(
         : t('history.movedTo', { to: order.toTable })
     );
   }
+  if (order.fromDriver && order.toDriver) {
+    parts.push(t('history.movedTables', { from: order.fromDriver, to: order.toDriver }));
+  } else if (order.fromDriver || order.toDriver) {
+    parts.push(order.toDriver ?? order.fromDriver ?? '');
+  }
   if (order.splitInto !== null) {
     parts.push(t('history.splitInto', { count: String(order.splitInto) }));
   }
@@ -104,7 +109,12 @@ function orderAbout(
 }
 
 /** Marks that ask a manager to look: a flagged rate, an override, an item already cooked. */
-const ATTENTION_BADGES: ReadonlySet<LineBadge> = new Set(['rate', 'override', 'kitchen']);
+const ATTENTION_BADGES: ReadonlySet<LineBadge> = new Set([
+  'flagged',
+  'rate',
+  'override',
+  'kitchen',
+]);
 
 function signedAmount(summary: LineSummary): string | null {
   if (summary.amount === null) return null;

@@ -8,6 +8,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const DASH: &str = "/hub/business/v1/register-types";
 const TERMS: &str = "/hub/business/v1/tab-terms";
+const REVIEWERS: &str = "/hub/business/v1/register-reviewers";
+const LIMITS: &str = "/hub/business/v1/register-flag-limits";
 const TILL: &str = "/pos/settings/v1/register-types?location_id=3";
 
 async fn request(
@@ -115,9 +117,14 @@ async fn dash_roles_and_signed_tills_pass_through_auth() {
         gate,
     };
     let service = PosSettingsService::new(Arc::new(SqlxSettingsRepository::new(pool.clone())));
-    let app = onion_pos_settings::api::router(Arc::new(service), Arc::new(access))
-        .layer(from_fn(posoperator::header_middleware))
-        .layer(from_fn_with_state(identity, auth_middleware));
+    let directory = onion_pos_audit::infrastructure::people::Reviewers {
+        pool: pool.clone(),
+        identity: identity.clone(),
+    };
+    let app =
+        onion_pos_settings::api::router(Arc::new(service), Arc::new(access), Arc::new(directory))
+            .layer(from_fn(posoperator::header_middleware))
+            .layer(from_fn_with_state(identity, auth_middleware));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -148,6 +155,27 @@ async fn dash_roles_and_signed_tills_pass_through_auth() {
     }
     check(address, &owner, TERMS, None, false, 200, today).await;
     check(address, &other, TERMS, None, false, 200, year).await;
+    let own = r#"{"voids_per_shift":1,"currency":"USD","edits_after_close":false}"#;
+    let built_in =
+        r#"{"voids_per_shift":3,"short_close":"5.00","currency":"USD","edits_after_close":true}"#;
+    check(address, &owner, LIMITS, None, false, 200, built_in).await;
+    check(address, &manager, LIMITS, None, true, 200, own).await;
+    for reader in [&owner, &admin, &viewer] {
+        check(address, reader, LIMITS, None, false, 200, own).await;
+    }
+    check(address, &other, LIMITS, None, false, 200, built_in).await;
+    // 23 owns the other business and 21 can approve nothing here.
+    for stranger in ["23", "21"] {
+        let ids = format!(r#"{{"reviewer_ids":["{stranger}"]}}"#);
+        check(address, &owner, REVIEWERS, None, true, 400, &ids).await;
+    }
+    for path in [LIMITS, REVIEWERS] {
+        check(address, &viewer, path, None, true, 403, own).await;
+        for write in [false, true] {
+            check(address, &device, path, None, write, 403, own).await;
+            check(address, &owner, path, Some(&operator), write, 403, own).await;
+        }
+    }
     request(address, &manager, DASH, None, true, 200).await;
     request(address, &manager, DASH, None, false, 200).await;
     request(address, &viewer, DASH, None, false, 200).await;

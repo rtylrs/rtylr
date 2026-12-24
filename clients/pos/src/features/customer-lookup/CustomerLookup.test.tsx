@@ -105,11 +105,33 @@ describe('CustomerLookupScreen', () => {
         lastName: 'Mansour',
         phone: '+96170999888',
         email: 'tariq@example.com',
+        marketingOptIn: false,
       });
     });
 
     expect(useCartStore.getState().customerId).toBe(25);
     expect(useCartStore.getState().customerName).toBe('Tariq Mansour');
+  });
+
+  it('sends the opt-in only when the customer agreed', async () => {
+    createCustomerMock.mockResolvedValue({ customer: { id: '25', firstName: 'Tariq', lastName: '' } });
+    render(
+      <MemoryRouter>
+        <CustomerLookupScreen />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'New Customer' }));
+    const box = screen.getByLabelText('Customer agrees to receive offers and news') as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    fireEvent.change(screen.getByLabelText('First name'), { target: { value: 'Tariq' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create & Attach' }));
+
+    await waitFor(() =>
+      expect(createCustomerMock).toHaveBeenCalledWith({ firstName: 'Tariq', marketingOptIn: true })
+    );
+    await waitFor(() => expect(box.checked).toBe(false));
   });
 
   it('renders the lookup in Arabic, loyalty points counted in Arabic grammar', async () => {
