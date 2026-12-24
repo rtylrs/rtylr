@@ -1,6 +1,7 @@
 import { formatCurrency } from "../../shared/utils/format";
 import { submitCashMovement, type MovementTransport } from './submitCashMovement';
 import type {
+  CashMovementItem,
   CashMovementPayload,
 } from "../../shared/stores/cashMovementQueueStore";
 import { DrawerTradeError } from '../close-session/drawerTrade';
@@ -50,6 +51,24 @@ interface RecordCashDrawerActionParams {
   supplier?: EntrySupplier | null;
   /** Set by a caller that keeps something under the entry's id (a receipt photo) before it is sent. */
   clientEntryId?: string;
+  /** What arrived with a supplier payment, and the purchase order it confirms. */
+  goods?: EntryGoods | null;
+}
+
+/** What arrived with an expense: item lines, and the purchase order they confirm when one was picked. */
+export interface EntryGoods {
+  purchaseOrderId: string | null;
+  items: CashMovementItem[];
+}
+
+function goodsFields(
+  goods: EntryGoods | null | undefined,
+): Pick<CashMovementPayload, "purchase_order_id" | "items"> {
+  if (!goods || goods.items.length === 0) return {};
+  return {
+    ...(goods.purchaseOrderId ? { purchase_order_id: goods.purchaseOrderId } : {}),
+    items: goods.items.map((item) => ({ ...item })),
+  };
 }
 
 /** A supplier as the cashier chose it; id is null for a name typed at the till. */
@@ -220,6 +239,7 @@ export async function processCashDrawerAction({
   receipt,
   categoryId,
   supplier,
+  goods,
   clientEntryId: givenClientEntryId,
 }: ProcessCashDrawerActionParams): Promise<ProcessCashDrawerActionResult> {
   if (action === "float") throw new DrawerTradeError();
@@ -252,6 +272,7 @@ export async function processCashDrawerAction({
     ...trimmedReceipt(receipt),
     ...(categoryId ? { category_id: categoryId } : {}),
     ...supplierFields(supplier),
+    ...(action === "expense" ? goodsFields(goods) : {}),
     // Fixed now: a retry from the queue keeps the rate the till had when
     // the cash moved, however long it waits offline.
     ...currencyFields,
