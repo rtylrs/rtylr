@@ -55,6 +55,7 @@ import type { FAQEntry } from './structured-data';
 
 /** Sections that carry their own FAQ. Matches the locale namespaces. */
 export type FaqSection =
+  | 'about'
   | 'home'
   | 'pricing'
   | 'workspace'
