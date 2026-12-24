@@ -97,7 +97,7 @@ async fn list_pos_locations(
 /// payments carry their ids. HR workplaces never get a public slug from the
 /// Portal, so one is listed only when it has its own slug and no POS branch
 /// already stands for the same place.
-fn merge_public_locations(
+pub(crate) fn merge_public_locations(
     pos_locations: Vec<PublicLocation>,
     hr_locations: Vec<PublicLocation>,
 ) -> Vec<PublicLocation> {
@@ -108,7 +108,10 @@ fn merge_public_locations(
             locations.push(location);
         }
     }
-    for location in hr_locations {
+    for mut location in hr_locations {
+        // Legacy slugs can carry spaces; the picker trims them, so the dedupe
+        // here does too, and a slug of only spaces counts as none.
+        location.slug = location.slug.trim().to_string();
         let slug = location.slug.to_lowercase();
         let place = public_location_slug(&location.name, location.id);
         if slug.is_empty() || seen.contains(&slug) || seen.contains(&place) {
