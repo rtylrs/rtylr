@@ -107,6 +107,43 @@ impl Receipt {
         (self.total - self.amount_kept()).max(0.0)
     }
 
+    /// The sentence of the receipt email that says what has been paid.
+    pub fn payment_line(&self) -> String {
+        const NOT_PAID: &str = "This order is not paid yet.";
+        match self.payment_status {
+            PaymentStatus::Paid => {}
+            PaymentStatus::Refunded => return "This order was refunded.".to_string(),
+            PaymentStatus::Partial if self.amount_kept() == 0.0 => return NOT_PAID.to_string(),
+            PaymentStatus::Partial => {
+                return format!(
+                    "This order is partly paid. Paid so far: {:.2}. Left to pay: {:.2}.",
+                    self.amount_kept(),
+                    self.balance_due()
+                )
+            }
+            PaymentStatus::Unpaid => return NOT_PAID.to_string(),
+        }
+        let on_account = self.payment_method == PAYMENT_METHOD_ON_ACCOUNT;
+        let mut line = if on_account {
+            "Put on your account".to_string()
+        } else {
+            "Paid".to_string()
+        };
+        if self.paid_at_recorded {
+            line.push_str(&format!(
+                " on {}",
+                self.paid_at_or_zero().format("%Y-%m-%d %H:%M")
+            ));
+        }
+        // An order paid online keeps the default cash method with no amount recorded.
+        let cash_not_taken = self.payment_method == PAYMENT_METHOD_CASH && self.amount_paid == 0.0;
+        if !on_account && !cash_not_taken {
+            line.push_str(&format!(" via {}", self.payment_method));
+        }
+        line.push('.');
+        line
+    }
+
     /// Total as a currency-formatted string.
     pub fn format_total(&self) -> String {
         format!("{:.2}", self.total)
