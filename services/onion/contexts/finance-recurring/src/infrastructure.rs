@@ -1,6 +1,12 @@
 use crate::{domain::advance, wire::*};
 use chrono::NaiveDate;
+use onion_finance_invoices::domain::draft::price;
 use sqlx::{MySqlPool, Row};
+use voxie_contracts::contracts::finance::invoices::v1::types::{CreateInvoiceRequest, InvoiceItem};
+
+/// Returned when a schedule's template cannot be priced. The schedule is paused.
+pub const UNPRICEABLE: &str = "recurring invoice template cannot be priced";
+
 pub struct Store(pub MySqlPool);
 impl Store {
     pub async fn read(
@@ -69,15 +75,74 @@ impl Store {
         let next = advance(date, &frequency)
             .ok_or_else(|| sqlx::Error::Protocol("invalid invoice frequency".into()))?;
         let number = format!("REC-{id}-{}", date.format("%Y%m%d"));
-        let r=sqlx::query("INSERT INTO finance_invoices(owner_id,business_id,invoice_number,client_name,client_email,client_address,client_tax_id,status,issue_date,due_date,currency,subtotal,discount_type,discount_value,discount_amount,tax_rate,tax_amount,total,amount_paid,amount_due,notes,terms)
-        SELECT business_id,business_id,?,client_name,client_email,client_address,client_tax_id,'draft',?,ADDDATE(?,DATEDIFF(due_date,issue_date)),currency,subtotal,discount_type,discount_value,discount_amount,tax_rate,tax_amount,total,0,total,notes,terms FROM finance_invoices WHERE business_id=? AND id=? AND subtotal IS NOT NULL AND discount_value IS NOT NULL AND discount_amount IS NOT NULL AND tax_rate IS NOT NULL AND tax_amount IS NOT NULL AND total IS NOT NULL")
-            .bind(number).bind(date).bind(date).bind(b).bind(template).execute(&mut *tx).await?;
-        if r.rows_affected() != 1 {
-            return Err(sqlx::Error::Protocol(
-                "missing or invalid invoice template".into(),
-            ));
+        let head = sqlx::query("SELECT client_name,COALESCE(client_email,''),COALESCE(client_address,''),COALESCE(client_tax_id,''),COALESCE(NULLIF(currency,''),'USD'),COALESCE(NULLIF(discount_type,''),'fixed'),CAST(COALESCE(discount_value,0) AS DOUBLE),CAST(COALESCE(tax_rate,0) AS DOUBLE),GREATEST(DATEDIFF(due_date,issue_date),0),COALESCE(notes,''),COALESCE(terms,'') FROM finance_invoices WHERE business_id=? AND id=?")
+            .bind(b).bind(template).fetch_optional(&mut *tx).await?
+            .ok_or_else(|| sqlx::Error::Protocol("missing or invalid invoice template".into()))?;
+        let items = sqlx::query("SELECT l.description,CAST(l.quantity AS DOUBLE),COALESCE(l.unit,''),CAST(l.unit_price AS DOUBLE),CAST(COALESCE(l.tax_rate,0) AS DOUBLE),CAST(COALESCE(l.discount_pct,0) AS DOUBLE) FROM finance_invoice_items l JOIN finance_invoices i ON i.id=l.invoice_id AND i.business_id=? WHERE l.invoice_id=? ORDER BY l.sort_order,l.id")
+            .bind(b).bind(template).fetch_all(&mut *tx).await?
+            .into_iter()
+            .map(|r| Ok(InvoiceItem {
+                description: r.try_get(0)?,
+                quantity: r.try_get(1)?,
+                unit: r.try_get(2)?,
+                unit_price: r.try_get(3)?,
+                tax_rate: r.try_get(4)?,
+                discount_pct: r.try_get(5)?,
+                ..Default::default()
+            }))
+            .collect::<sqlx::Result<Vec<_>>>()?;
+        let days: i64 = head.try_get(8)?;
+        let mut draft = CreateInvoiceRequest {
+            issue_date: date.to_string(),
+            due_date: (date + chrono::Days::new(days.max(0) as u64)).to_string(),
+            currency: head.try_get(4)?,
+            discount_type: head.try_get(5)?,
+            discount_value: head.try_get(6)?,
+            tax_rate: head.try_get(7)?,
+            items,
+            ..Default::default()
+        };
+        // The old Portal saved its default rate on every line and on the invoice
+        // as well, which taxed each line twice. With every line at the invoice's
+        // rate the intent is plain, so the lines keep it and the invoice drops it.
+        if draft.tax_rate > 0.
+            && !draft.items.is_empty()
+            && draft
+                .items
+                .iter()
+                .all(|item| item.tax_rate == draft.tax_rate)
+        {
+            draft.tax_rate = 0.;
         }
-        sqlx::query("INSERT INTO finance_invoice_items(invoice_id,description,quantity,unit,unit_price,tax_rate,discount_pct,total,sort_order) SELECT ?,description,quantity,unit,unit_price,tax_rate,discount_pct,total,sort_order FROM finance_invoice_items WHERE invoice_id=?").bind(r.last_insert_id()).bind(template).execute(&mut *tx).await?;
+        // Priced as a new invoice is: stored totals are never copied.
+        let totals = match price(&mut draft) {
+            Ok(totals) => totals,
+            Err(error) => {
+                // Retried daily it would stay first in the due queue for ever,
+                // so the schedule is paused instead, and no draft is made.
+                sqlx::query("UPDATE finance_recurring_invoices SET is_active=0 WHERE business_id=? AND id=?")
+                    .bind(b).bind(id).execute(&mut *tx).await?;
+                tx.commit().await?;
+                eprintln!("Paused recurring invoice schedule {id} of business {b}: its template cannot be priced: {error:?}");
+                return Err(sqlx::Error::Protocol(UNPRICEABLE.into()));
+            }
+        };
+        let money = |v: f64| format!("{v:.2}");
+        let r=sqlx::query("INSERT INTO finance_invoices SET owner_id=?,business_id=?,invoice_number=?,client_name=?,client_email=NULLIF(?,''),client_address=NULLIF(?,''),client_tax_id=NULLIF(?,''),status='draft',issue_date=?,due_date=?,currency=?,subtotal=?,discount_type=?,discount_value=?,discount_amount=?,tax_rate=?,tax_amount=?,total=?,amount_paid=0,amount_due=?,notes=NULLIF(?,''),terms=NULLIF(?,'')")
+            .bind(b).bind(b).bind(number)
+            .bind(head.try_get::<String, _>(0)?).bind(head.try_get::<String, _>(1)?).bind(head.try_get::<String, _>(2)?).bind(head.try_get::<String, _>(3)?)
+            .bind(&draft.issue_date).bind(&draft.due_date).bind(&draft.currency)
+            .bind(money(totals.subtotal)).bind(&draft.discount_type).bind(money(draft.discount_value)).bind(money(totals.discount))
+            .bind(money(draft.tax_rate)).bind(money(totals.tax)).bind(money(totals.total)).bind(money(totals.total))
+            .bind(head.try_get::<String, _>(9)?).bind(head.try_get::<String, _>(10)?)
+            .execute(&mut *tx).await?;
+        let invoice = r.last_insert_id();
+        for item in &draft.items {
+            sqlx::query("INSERT INTO finance_invoice_items(invoice_id,description,quantity,unit,unit_price,tax_rate,discount_pct,total,sort_order) VALUES(?,?,?,?,?,?,?,?,?)")
+                .bind(invoice).bind(&item.description).bind(format!("{:.3}", item.quantity)).bind(&item.unit)
+                .bind(money(item.unit_price)).bind(money(item.tax_rate)).bind(money(item.discount_pct)).bind(money(item.total)).bind(item.sort_order)
+                .execute(&mut *tx).await?;
+        }
         sqlx::query("UPDATE finance_recurring_invoices SET next_invoice_date=?,is_active=? WHERE business_id=? AND id=?").bind(next).bind(end.is_none_or(|d|next<=d)).bind(b).bind(id).execute(&mut *tx).await?;
         tx.commit().await
     }
