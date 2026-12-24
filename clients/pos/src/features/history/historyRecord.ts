@@ -123,13 +123,20 @@ function text(state: Record<string, unknown> | null, field: RecordField): string
   return shown;
 }
 
-/** The fields of the line's record, as it was and as it became. */
+/**
+ * The fields of the line's record, as it was and as it became. When the server
+ * could not read the order again after its action, the state it kept is marked
+ * partial: a field missing from it is unknown, so it is left out rather than
+ * shown as removed.
+ */
 export function recordRows(line: Pick<HistoryLine, 'before' | 'after'>): RecordRow[] {
+  const partial = line.after?.partial === true;
   const rows: RecordRow[] = [];
   for (const field of RECORD_FIELDS) {
     const before = text(line.before, field);
     const after = text(line.after, field);
     if (before === null && after === null) continue;
+    if (partial && after === null) continue;
     rows.push({ field, before: line.before ? before : null, after });
   }
   return rows;
