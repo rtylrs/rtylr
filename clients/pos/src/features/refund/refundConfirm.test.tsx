@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import i18n, { switchLanguage } from '../../test/i18n';
 import { closeSessionWithFallback } from '../close-session/closeSessionWorkflow';
 import RefundScreen from './index';
+import type { Receipt } from '../../shared/types/pos';
 
 const refundAck = { refundId: '17', message: 'Refund processed' };
 const refundClient = vi.hoisted(() => ({ processRefund: vi.fn() }));
@@ -62,9 +63,10 @@ vi.mock('../../shared/hooks/useCapabilities', () => ({
   useCapabilities: () => ({ canRefund: true }),
 }));
 
+const localReceipt = vi.hoisted((): { value?: Receipt } => ({}));
 vi.mock('../../shared/stores/receiptsStore', () => ({
-  useReceiptsStore: (selector: (s: { byOrder: () => undefined }) => unknown) =>
-    selector({ byOrder: () => undefined }),
+  useReceiptsStore: (selector: (s: { byOrder: () => Receipt | undefined }) => unknown) =>
+    selector({ byOrder: () => localReceipt.value }),
 }));
 
 import { openTradeDrawer, resetTradeDrawer } from '../cash-drop/tradeFixture';
@@ -310,6 +312,31 @@ describe('RefundScreen confirm dialog', () => {
     expect(second[0]).toEqual(first[0]);
     expect(second[1]).toEqual(first[1]);
     expect(recordCashRefund).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the first total and method for the retry when the order detail arrives late', async () => {
+    localReceipt.value = { id: 'r7', orderId: '7', total: 30, printedAt: '2026-12-24T10:00:00Z', items: [], payments: [] };
+    let deliver: (detail: unknown) => void = () => {};
+    orderClient.getOrderDetail.mockReturnValueOnce(new Promise((resolve) => { deliver = resolve; }));
+    refundClient.processRefund
+      .mockRejectedValueOnce(new ApiError(503, 'Retry later'))
+      .mockResolvedValueOnce(refundAck);
+    try {
+      fireEvent.click(await openConfirmDialog());
+      expect((await screen.findByRole('alert')).textContent).toMatch(/Check History/);
+      await act(async () => {
+        deliver({ order: { id: '7', sessionId: '23', total: 50, paymentMethod: 'card' } });
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Try the same refund again' }));
+
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
+      const [first, second] = refundClient.processRefund.mock.calls;
+      expect(first[0]).toMatchObject({ amount: 30 });
+      expect(second).toEqual(first);
+      expect(recordCashRefund).toHaveBeenCalledWith(30, '7');
+    } finally {
+      localReceipt.value = undefined;
+    }
   });
 
   it('uses a new refund key for another order', async () => {
