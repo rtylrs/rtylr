@@ -4233,10 +4233,13 @@ dependencies = [
  "async-trait",
  "axum",
  "onion-platform",
+ "regex",
  "serde",
  "serde_json",
  "sqlx",
  "tokio",
+ "tower",
+ "url",
  "voxie-contracts",
 ]
 

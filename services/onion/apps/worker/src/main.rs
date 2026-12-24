@@ -38,6 +38,7 @@ enum Job {
     NotificationPush,
     PagerSweep,
     Newsletter,
+    LeadAlerts,
     CleanUnsubscribeLinks,
     LeaveAccrual,
     OvertimeDetection,
@@ -56,7 +57,7 @@ enum Job {
 }
 
 impl Job {
-    const ALL: [Self; 24] = [
+    const ALL: [Self; 25] = [
         Self::Overdue,
         Self::Recurring,
         Self::Automations,
@@ -66,6 +67,7 @@ impl Job {
         Self::NotificationPush,
         Self::PagerSweep,
         Self::Newsletter,
+        Self::LeadAlerts,
         Self::CleanUnsubscribeLinks,
         Self::LeaveAccrual,
         Self::OvertimeDetection,
@@ -93,6 +95,7 @@ impl Job {
             Self::NotificationPush => "notifications.send_due_pushes",
             Self::PagerSweep => "pager.sweep",
             Self::Newsletter => "websitelead.sync_newsletter_audience",
+            Self::LeadAlerts => onion_websitelead::alerts::JOB_NAME,
             Self::CleanUnsubscribeLinks => "notifications.clean_unsubscribe_links",
             Self::LeaveAccrual => "hr_leave.monthly_accrual",
             Self::OvertimeDetection => "hr_overtime.daily_detection",
@@ -122,6 +125,7 @@ impl Job {
             Self::NotificationPush => ("NOTIFICATIONS_PUSH_SCHEDULE", "* * * * *"),
             Self::PagerSweep => ("PAGER_SWEEP_SCHEDULE", "*/15 * * * *"),
             Self::Newsletter => ("NEWSLETTER_AUDIENCE_SYNC_SCHEDULE", "*/5 * * * *"),
+            Self::LeadAlerts => ("WEBSITE_LEAD_ALERT_SCHEDULE", "* * * * *"),
             Self::LeaveAccrual => ("HR_LEAVE_MONTHLY_ACCRUAL_SCHEDULE", "0 0 1 * *"),
             Self::OvertimeDetection => ("HR_OVERTIME_DAILY_DETECTION_SCHEDULE", "0 0 * * *"),
             Self::CleanUnsubscribeLinks => {
@@ -416,6 +420,13 @@ impl Worker {
                         &SqlxLeadRepository::new(pool.clone()),
                         &self.mailer,
                         &self.audience,
+                    )
+                    .await
+                }
+                Job::LeadAlerts => {
+                    onion_websitelead::alerts::run(
+                        pool,
+                        &onion_websitelead::alerts::recipients(&env_trimmed("LEAD_NOTIFY_EMAILS")),
                     )
                     .await
                 }
