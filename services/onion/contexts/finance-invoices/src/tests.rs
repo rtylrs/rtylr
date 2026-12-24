@@ -8,10 +8,11 @@ fn fixture_url() -> String {
 async fn payment_replay_and_balance_guard() -> sqlx::Result<()> {
     use crate::{domain::PaymentError, payments::RecordPaymentRequest};
     let pool = sqlx::MySqlPool::connect(&fixture_url()).await?;
-    sqlx::query("INSERT INTO finance_invoices(id,owner_id,business_id,invoice_number,client_name,issue_date,due_date,total,amount_due) VALUES(400,4,4,'D','Customer','2026-01-01','2026-01-10',10,10)").execute(&pool).await?;
+    // Far above the ids the other tests get on insert while they run alongside it.
+    sqlx::query("INSERT INTO finance_invoices(id,owner_id,business_id,invoice_number,client_name,issue_date,due_date,total,amount_due) VALUES(900400,4,4,'D','Customer','2026-01-01','2026-01-10',10,10)").execute(&pool).await?;
     let s = Store(pool);
     let payment = |amount, reference: &str| RecordPaymentRequest {
-        invoice_id: 400,
+        invoice_id: 900400,
         amount,
         currency: "USD".into(),
         method: "card".into(),
@@ -30,8 +31,8 @@ async fn payment_replay_and_balance_guard() -> sqlx::Result<()> {
     ));
     let last = s.pay(4, payment(3.85, "last")).await.unwrap();
     assert_eq!(last.id, s.pay(4, payment(3.85, "last")).await.unwrap().id);
-    assert!(s.notice(4, 400).await?.3);
-    let result = s.detail(4, 400).await?;
+    assert!(s.notice(4, 900400).await?.3);
+    let result = s.detail(4, 900400).await?;
     assert_eq!(result.payments.len(), 2);
     assert_eq!(result.invoice.unwrap().status, "paid");
     Ok(())
