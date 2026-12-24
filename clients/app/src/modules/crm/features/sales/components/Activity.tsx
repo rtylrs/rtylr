@@ -22,6 +22,7 @@ import {
   CALL_OUTCOMES,
   type CallOutcome,
   dateOf,
+  formatDay,
   formatRelative,
   type SalesTask,
   TASK_TYPES,
@@ -38,6 +39,8 @@ import {
   useLogActivity,
   useTaskList,
 } from '../data/queries';
+import { askCallOutcome } from '../data/finishedCalls';
+import { canCrmPermission } from '../../../shared/lib/crmPermissions';
 import { DueDate, useNextPageOnScroll, useRepNames } from './common';
 
 export const ACTIVITY_ICONS: Record<string, React.ComponentType<{ size?: number }>> = {
@@ -61,24 +64,35 @@ type Subject = { leadId?: string; dealId?: string };
 
 /**
  * Logs a touch on a lead or deal. A call needs its outcome; any touch can
- * schedule the next one as a task.
+ * schedule the next one as a task. With `taskId` it logs the call of that
+ * task and nothing else.
  */
 export const LogActivityPanel: React.FC<{
   subject: Subject;
+  taskId?: string;
   phone?: string;
   /** Called after a touch is saved, with the call outcome when it was a call. */
   onLogged?: (outcome?: CallOutcome) => void;
   compact?: boolean;
-}> = ({ subject, phone, onLogged, compact }) => {
-  const { t } = useTranslation();
+}> = ({ subject, taskId, phone, onLogged, compact }) => {
+  const { t, i18n } = useTranslation();
   const [type, setType] = useState<ActivityType>('call');
   const [outcome, setOutcome] = useState<CallOutcome | undefined>();
   const [notes, setNotes] = useState('');
   const [minutes, setMinutes] = useState('');
   const [followUp, setFollowUp] = useState<(typeof FOLLOW_UPS)[number]['key']>('none');
   const [followUpDate, setFollowUpDate] = useState(addDaysISO(1));
+  const [finishes, setFinishes] = useState('');
   const log = useLogActivity();
   const hintId = useId();
+  // The call of a task belongs to finishing it. The next follow-up is a new task.
+  const canFinish = canCrmPermission('crm:customers:edit');
+  const canFollowUp = !taskId || canCrmPermission('crm:customers:create');
+  const openTasks = useSubjectTasks(subject, canFinish && !taskId);
+  const openCalls = openTasks.tasks.isPlaceholderData
+    ? []
+    : openTasks.items.filter((task) => task.id && task.type === 'call');
+  const finished = taskId ?? openCalls.find((task) => task.id === finishes)?.id;
 
   const dueDate =
     followUp === 'none'
@@ -106,6 +120,7 @@ export const LogActivityPanel: React.FC<{
           type === 'call' && Number.isFinite(duration) && duration > 0
             ? Math.round(duration * 60)
             : undefined,
+        taskId: type === 'call' ? finished : undefined,
         followUp: dueDate
           ? {
               ...subject,
@@ -122,6 +137,7 @@ export const LogActivityPanel: React.FC<{
           setNotes('');
           setMinutes('');
           setFollowUp('none');
+          setFinishes('');
           onLogged?.(logged);
         },
       }
@@ -131,32 +147,36 @@ export const LogActivityPanel: React.FC<{
   const href = telHref(phone);
   return (
     <section className="sales-panel" aria-label={t('crmSales.activity.logTitle')}>
-      <div className="sales-panel-head">
-        <h2>{t('crmSales.activity.logTitle')}</h2>
-        {href && !compact && (
-          <a className="sales-contact-line" href={href}>
-            <Phone size={14} aria-hidden="true" />
-            <bdi dir="ltr">{phone}</bdi>
-          </a>
-        )}
-      </div>
-      <div className="sales-chip-row" role="group" aria-label={t('crmSales.activity.type')}>
-        {ACTIVITY_TYPES.map((item) => {
-          const Icon = ACTIVITY_ICONS[item];
-          return (
-            <button
-              key={item}
-              type="button"
-              className="sales-chip"
-              aria-pressed={type === item}
-              onClick={() => setType(item)}
-            >
-              <Icon size={13} />
-              {t(`crmSales.activityType.${item}`)}
-            </button>
-          );
-        })}
-      </div>
+      {!taskId && (
+        <div className="sales-panel-head">
+          <h2>{t('crmSales.activity.logTitle')}</h2>
+          {href && !compact && (
+            <a className="sales-contact-line" href={href}>
+              <Phone size={14} aria-hidden="true" />
+              <bdi dir="ltr">{phone}</bdi>
+            </a>
+          )}
+        </div>
+      )}
+      {!taskId && (
+        <div className="sales-chip-row" role="group" aria-label={t('crmSales.activity.type')}>
+          {ACTIVITY_TYPES.map((item) => {
+            const Icon = ACTIVITY_ICONS[item];
+            return (
+              <button
+                key={item}
+                type="button"
+                className="sales-chip"
+                aria-pressed={type === item}
+                onClick={() => setType(item)}
+              >
+                <Icon size={13} />
+                {t(`crmSales.activityType.${item}`)}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {type === 'call' && (
         <div className="sales-outcomes" role="group" aria-label={t('crmSales.activity.outcome')}>
           {CALL_OUTCOMES.map((item) => (
@@ -200,29 +220,59 @@ export const LogActivityPanel: React.FC<{
             />
           </label>
         )}
-        <label
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            fontSize: 12,
-            color: 'var(--hub-text-muted)',
-          }}
-        >
-          <CalendarClock size={14} aria-hidden="true" />
-          {t('crmSales.activity.followUp')}
-          <select
-            className="sales-select"
-            value={followUp}
-            onChange={(event) => setFollowUp(event.target.value as typeof followUp)}
+        {type === 'call' && !taskId && openCalls.length > 0 && (
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: 12,
+              color: 'var(--hub-text-muted)',
+              maxWidth: '100%',
+            }}
           >
-            {FOLLOW_UPS.map((item) => (
-              <option key={item.key} value={item.key}>
-                {t(`crmSales.activity.followUpOptions.${item.key}`)}
-              </option>
-            ))}
-          </select>
-        </label>
+            <Check size={14} aria-hidden="true" />
+            <span style={{ flexShrink: 0 }}>{t('crmSales.activity.finishes')}</span>
+            <select
+              className="sales-select"
+              style={{ minWidth: 0, maxWidth: 220 }}
+              value={finished ?? ''}
+              onChange={(event) => setFinishes(event.target.value)}
+            >
+              <option value="">{t('crmSales.activity.finishesNone')}</option>
+              {openCalls.map((task) => (
+                <option key={task.id} value={task.id}>
+                  {`${task.title} · ${formatDay(task.dueDate, i18n.language)}`}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {canFollowUp && (
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: 12,
+              color: 'var(--hub-text-muted)',
+            }}
+          >
+            <CalendarClock size={14} aria-hidden="true" />
+            {t('crmSales.activity.followUp')}
+            <select
+              className="sales-select"
+              value={followUp}
+              onChange={(event) => setFollowUp(event.target.value as typeof followUp)}
+            >
+              {FOLLOW_UPS.map((item) => (
+                <option key={item.key} value={item.key}>
+                  {t(`crmSales.activity.followUpOptions.${item.key}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {followUp === 'pick' && (
           <input
             type="date"
@@ -389,7 +439,13 @@ export const TaskRow: React.FC<{
         type="checkbox"
         checked={done}
         aria-label={done ? t('crmSales.tasks.reopen') : t('crmSales.tasks.complete')}
-        onChange={() => task.id && complete.mutate({ id: task.id, done: !done })}
+        onChange={() =>
+          task.id &&
+          complete.mutate(
+            { id: task.id, done: !done },
+            done ? undefined : { onSuccess: () => askCallOutcome(task) }
+          )
+        }
       />
       <div className="sales-task-main">
         <div className="sales-task-title">
@@ -438,16 +494,21 @@ export const TaskRow: React.FC<{
   );
 };
 
+/** The open tasks of a lead or deal. */
+function useSubjectTasks(subject: Subject, enabled = true) {
+  const tasks = useTaskList({ scope: 'open', rep: 'all', due: '', ...subject }, 20, enabled);
+  return { tasks, items: tasks.data?.pages.flatMap((page) => page.tasks ?? []) ?? [] };
+}
+
 /** Open tasks for a lead or deal, with a quick way to add one. */
 export const SubjectTasks: React.FC<{ subject: Subject }> = ({ subject }) => {
   const { t } = useTranslation();
   const names = useRepNames();
-  const tasks = useTaskList({ scope: 'open', rep: 'all', due: '', ...subject }, 20);
+  const { tasks, items } = useSubjectTasks(subject);
   const create = useCreateTask();
   const [title, setTitle] = useState('');
   const [type, setType] = useState<TaskType>('call');
   const [dueDate, setDueDate] = useState(addDaysISO(1));
-  const items = tasks.data?.pages.flatMap((page) => page.tasks ?? []) ?? [];
 
   const add = (event: React.FormEvent): void => {
     event.preventDefault();
