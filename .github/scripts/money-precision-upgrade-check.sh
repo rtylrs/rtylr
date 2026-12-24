@@ -27,8 +27,9 @@ sql "$db" < "$file" >/dev/null
 once=$(definitions "$db")
 sql "$db" < "$file" >/dev/null
 
-diff <(echo "$before") <(rows)
-diff <(echo "$once") <(definitions "$db")
-diff <(definitions "$fresh") <(definitions "$db")
+same() { [ "$2" = "$3" ] || { printf '%s\n--- expected\n%s\n--- got\n%s\n' "$1" "$2" "$3" >&2; exit 1; }; }
+same "the rows changed" "$before" "$(rows)"
+same "the second run changed the tables" "$once" "$(definitions "$db")"
+same "the tables differ from a fresh install" "$(definitions "$fresh")" "$once"
 sql -e "DROP DATABASE $db"
 echo "$file: ${#tables[@]} tables widened, rows and definitions match"
