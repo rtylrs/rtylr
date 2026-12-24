@@ -47,7 +47,8 @@ async fn every_revenue_figure_adds_up_the_same_sales() -> sqlx::Result<()> {
     let clean = "DELETE FROM pos_orders WHERE business_id IN (8841,8842); DELETE FROM pos_refunds WHERE business_id IN (8841,8842);
         DELETE FROM pos_gift_card_transactions WHERE business_id IN (8841,8842); DELETE FROM pos_locations WHERE business_id IN (8841,8842);
         DELETE FROM store_orders WHERE business_id IN (8841,8842); DELETE FROM finance_invoices WHERE business_id IN (8841,8842);
-        DELETE FROM finance_expenses WHERE business_id IN (8841,8842); DELETE FROM businesses WHERE id IN (8841,8842);";
+        DELETE FROM finance_expenses WHERE business_id IN (8841,8842); DELETE FROM businesses WHERE id IN (8841,8842);
+        DELETE FROM crm_deals WHERE business_id IN (8841,8842); DELETE FROM crm_contracts WHERE business_id IN (8841,8842);";
     sqlx::raw_sql(clean).execute(&db).await?;
     sqlx::raw_sql("INSERT INTO businesses(id,owner_id,name,currency,timezone) VALUES(8841,8841,'Insights 8841','USD','Asia/Beirut'),(8842,8842,'Insights 8842','USD','UTC');
         INSERT INTO pos_locations(id,owner_id,business_id,name,currency) VALUES(884101,8841,8841,'Main',NULL),(884102,8841,8841,'Lira till','LBP');
@@ -105,16 +106,35 @@ async fn every_revenue_figure_adds_up_the_same_sales() -> sqlx::Result<()> {
         .await?
         .comparisons;
     assert_eq!((compared[0].current, compared[0].previous), (493.10, 40.));
-    let apps = s.apps(8841, evening).await?.apps;
+    let apps = s.apps(8841, march()).await?.apps;
     let app = |name: &str| apps.iter().find(|a| a.app == name).unwrap().amount;
     assert_eq!(
-        (app("pos"), app("erp"), app("finance")),
-        (243.10, 50., 200.)
+        (app("pos"), app("erp"), app("finance"), app("crm")),
+        (243.10, 50., 200., 0.)
     );
     assert_eq!(apps.iter().map(|a| cents(a.amount)).sum::<i64>(), 49_310);
     let summary = s.summary(8841, evening).await?;
     assert_eq!(summary.revenue.unwrap().value, 49_310);
     assert_eq!(summary.margin.unwrap().value, 90.);
+
+    // One paid invoice each for a won deal's customer, a signed contract's customer, a customer whose
+    // deal was lost and contract is unsigned, and a customer who only won a deal in the other business.
+    sqlx::raw_sql("INSERT INTO finance_invoices(owner_id,business_id,invoice_number,client_name,status,issue_date,due_date,paid_date,currency,total,customer_id) VALUES
+        (8841,8841,'11','x','paid','2026-02-01','2026-02-01','2026-02-10','USD',1,1),(8841,8841,'12','x','paid','2026-02-01','2026-02-01','2026-02-11','USD',2,2),
+        (8841,8841,'13','x','paid','2026-02-01','2026-02-01','2026-02-12','USD',4,3),(8841,8841,'14','x','paid','2026-02-01','2026-02-01','2026-02-13','USD',8,4);
+        INSERT INTO crm_deals(owner_id,business_id,pipeline_id,stage_id,title,status,customer_id) VALUES
+        (8841,8841,1,1,'a','won',1),(8841,8841,1,1,'again','won',1),(8841,8841,1,1,'c','lost',3),(8841,8841,1,1,'no customer','won',NULL),(8842,8842,1,1,'d','won',4);
+        INSERT INTO crm_contracts(owner_id,business_id,customer_id,signed_at) VALUES(8841,8841,1,'2026-01-05'),(8841,8841,2,'2026-01-05'),(8841,8841,3,NULL),(8842,8842,4,'2026-01-05')")
+        .execute(&db).await?;
+    let february = || period("2026-02-01,2026-02-28", day(3, 31), false).unwrap();
+    let apps = s.apps(8841, february()).await?.apps;
+    let app = |name: &str| apps.iter().find(|a| a.app == name).unwrap().amount;
+    assert_eq!(
+        (app("pos"), app("erp"), app("finance"), app("crm")),
+        (40., 0., 12., 3.)
+    );
+    let february = s.overview(8841, february()).await?.overview.unwrap();
+    assert_eq!(february.total, 55.);
 
     // The tab counted in March, so settling it in April adds nothing.
     let april = period("2026-04-01,2026-04-30", day(4, 30), false).unwrap();

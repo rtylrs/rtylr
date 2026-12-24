@@ -205,7 +205,8 @@ async fn dashboard_compares_equal_elapsed_time_and_annualizes_monthly_deals() ->
         CREATE TEMPORARY TABLE pos_locations(id BIGINT,business_id BIGINT,currency VARCHAR(10));
         CREATE TEMPORARY TABLE store_orders(business_id BIGINT,status VARCHAR(16),total DECIMAL(10,2),created_at DATETIME);
         CREATE TEMPORARY TABLE crm_customers(business_id BIGINT,created_at DATETIME);
-        INSERT INTO pos_orders(business_id,created_at) VALUES(1,'2024-02-10 11:00:00'),(1,'2024-02-10 13:00:00')").execute(&s.0).await?;
+        INSERT INTO pos_orders(business_id,created_at) VALUES(1,'2024-02-10 11:00:00'),(1,'2024-02-10 13:00:00');
+        ALTER TABLE crm_deals ADD customer_id BIGINT; ALTER TABLE crm_contracts ADD customer_id BIGINT; ALTER TABLE finance_invoices ADD customer_id BIGINT").execute(&s.0).await?;
     let now: chrono::DateTime<chrono::Utc> = "2024-02-10T12:00:00Z".parse().unwrap();
     let result = s.sales(1, now.naive_utc()).await?;
     assert_eq!(

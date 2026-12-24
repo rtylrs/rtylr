@@ -4,7 +4,7 @@ use super::{
     Range, Store,
 };
 use crate::domain::span::Span;
-use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
+use chrono::{Datelike, Days, NaiveDate};
 use std::collections::BTreeMap;
 use voxie_contracts::contracts::insights::revenue::v1::types::*;
 pub(super) fn by_day(revenue: &Revenue) -> BTreeMap<NaiveDate, i64> {
@@ -36,22 +36,21 @@ impl Store {
             })),
         })
     }
-    pub async fn apps(&self, b: i64, now: DateTime<Utc>) -> sqlx::Result<GetRevenueByAppResponse> {
+    pub async fn apps(&self, b: i64, r: Range) -> sqlx::Result<GetRevenueByAppResponse> {
         let locale = self.locale(b).await?;
-        let [month, _] = Span::month_to_date(now, locale.tz);
-        let revenue = self.revenue(b, month, &locale).await?;
+        let revenue = self.revenue(b, Span::range(&r, locale.tz), &locale).await?;
         let total = revenue.values().sum::<i64>();
         let apps = [
-            ("pos", Some(Source::Pos)),
-            ("finance", Some(Source::Invoices)),
-            ("erp", Some(Source::Store)),
-            ("crm", None),
+            ("pos", Source::Pos),
+            ("finance", Source::Invoices),
+            ("erp", Source::Store),
+            ("crm", Source::Deals),
         ]
         .into_iter()
         .map(|(app, source)| {
             let amount = revenue
                 .iter()
-                .filter(|((_, s), _)| Some(*s) == source)
+                .filter(|((_, s), _)| *s == source)
                 .map(|(_, v)| v)
                 .sum::<i64>();
             RevenueByApp {

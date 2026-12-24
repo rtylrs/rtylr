@@ -26,11 +26,13 @@ pub async fn overview(
 pub async fn apps(
     State(s): State<Arc<Insights>>,
     Extension(u): Extension<AuthUser>,
+    RawQuery(q): RawQuery,
 ) -> Result<Response, Response> {
     let b = business(&s, &u, VIEW).await?;
+    let raw = first_query_value(q.as_deref(), "period").unwrap_or_default();
     let result = s
         .store
-        .apps(b, chrono::Utc::now())
+        .apps(b, range(&s, b, &raw).await?)
         .await
         .map_err(|_| failure("Failed to load revenue by app"))?;
     Ok(json_response(StatusCode::OK, &result))

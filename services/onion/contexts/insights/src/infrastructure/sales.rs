@@ -9,6 +9,8 @@ pub enum Source {
     Pos,
     Store,
     Invoices,
+    /// Invoices to a customer who came through a won deal or a contract.
+    Deals,
 }
 pub type Revenue = BTreeMap<(NaiveDate, Source), i64>;
 
@@ -59,10 +61,12 @@ impl Store {
                 .bind(b).bind(s.from).bind(s.until).fetch_all(&self.0).await
         };
         let invoices = async {
-            sqlx::query_as::<_, (NaiveDate, f64)>("SELECT reporting_date,CAST(SUM(total) AS DOUBLE) FROM finance_invoices
-                WHERE business_id=? AND status='paid' AND reporting_date BETWEEN ? AND ? AND NOT (source_type<=>'pos_order')
-                AND COALESCE(NULLIF(UPPER(TRIM(currency)),''),'USD')=? GROUP BY reporting_date")
-                .bind(b).bind(s.first).bind(s.last).bind(&l.currency).fetch_all(&self.0).await
+            sqlx::query_as::<_, (NaiveDate, bool, f64)>("SELECT i.reporting_date,c.customer_id IS NOT NULL won,CAST(SUM(i.total) AS DOUBLE)
+                FROM finance_invoices i LEFT JOIN (SELECT customer_id FROM crm_deals WHERE business_id=? AND status='won'
+                    UNION SELECT customer_id FROM crm_contracts WHERE business_id=? AND signed_at IS NOT NULL) c ON c.customer_id=i.customer_id
+                WHERE i.business_id=? AND i.status='paid' AND i.reporting_date BETWEEN ? AND ? AND NOT (i.source_type<=>'pos_order')
+                AND COALESCE(NULLIF(UPPER(TRIM(i.currency)),''),'USD')=? GROUP BY i.reporting_date,won")
+                .bind(b).bind(b).bind(b).bind(s.first).bind(s.last).bind(&l.currency).fetch_all(&self.0).await
         };
         let (pos, store, invoices) = tokio::try_join!(pos, store, invoices)?;
         let mut revenue = Revenue::new();
@@ -73,8 +77,9 @@ impl Store {
                 }
             }
         }
-        for (day, amount) in invoices {
-            *revenue.entry((day, Source::Invoices)).or_default() += cents(amount);
+        for (day, won, amount) in invoices {
+            let source = if won { Source::Deals } else { Source::Invoices };
+            *revenue.entry((day, source)).or_default() += cents(amount);
         }
         Ok(revenue)
     }
