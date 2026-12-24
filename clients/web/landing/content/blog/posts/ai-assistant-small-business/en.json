@@ -1,0 +1,213 @@
+{
+  "slug": "ai-assistant-small-business",
+  "locale": "en",
+  "title": "What can an AI assistant actually do for a small business?",
+  "metaTitle": "AI Assistant for Small Business: What Works | rtylr",
+  "description": "An honest guide to an AI assistant for small business: what works today, what does not, privacy questions for vendors, and which tasks are safe to delegate.",
+  "excerpt": "An AI assistant answers questions from your records, drafts and summarises. It does not replace checking. Here is where to trust it and where to keep your hands on the work.",
+  "keyword": "AI assistant for small business",
+  "segment": "small",
+  "type": "guide",
+  "format": "search",
+  "tags": ["ai"],
+  "author": "abed-el-fattah-amouneh",
+  "date": "2026-12-24",
+  "readingMinutes": 8,
+  "cover": {
+    "motif": "caret",
+    "title": "Assistant / Ask",
+    "rows": [
+      { "label": "Which items sold least this month?", "value": "Answered", "tone": "good" },
+      { "label": "Source", "value": "Sales records, 1 to 24 Dec", "tone": "muted" },
+      { "label": "Draft reply to supplier", "value": "Needs review", "tone": "warn" },
+      { "label": "Issue refund", "value": "Not available", "tone": "muted" }
+    ]
+  },
+  "blocks": [
+    {
+      "type": "p",
+      "text": "Today an AI assistant does three things well for a small business: it answers questions from records it can read, drafts routine text, and summarises long material. It does not remove the need to check. Treat it like a fast junior employee: useful every day, never left alone with money, customers or anything you cannot undo."
+    },
+    {
+      "type": "h2",
+      "text": "What works today?"
+    },
+    {
+      "type": "p",
+      "text": "Three kinds of work are reliable enough to use every day, as long as a person reads the result."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "**Answering questions from your own data.** Which products sold least this month, which customers have not ordered since the summer, which supplier bills are overdue. The assistant reads the records and saves you from building a report.",
+        "**Drafting.** A reply to a supplier, a job advert, a polite reminder about an unpaid invoice, a product description in Arabic, French and English. You edit a draft instead of facing a blank page.",
+        "**Summarising.** A long contract, a month of customer feedback, a thread of forty messages. You get the main points and then read the parts that matter in full."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "There is solid evidence behind the general idea. In [a study of 5,172 customer support agents](https://arxiv.org/abs/2304.11771), Erik Brynjolfsson, Danielle Li and Lindsey Raymond found that access to an AI assistant raised the number of issues resolved per hour by 15% on average. Less experienced workers gained the most. The most experienced saw small gains in speed and small declines in quality."
+    },
+    {
+      "type": "p",
+      "text": "Read that result carefully. It comes from a large support operation, not a cafe or a shop, and the assistant was suggesting replies to people who stayed in charge of every conversation. That is the pattern that works: the assistant proposes, a person decides."
+    },
+    {
+      "type": "h2",
+      "text": "What does not work yet?"
+    },
+    {
+      "type": "p",
+      "text": "Two things: being right without checking, and acting without supervision."
+    },
+    {
+      "type": "p",
+      "text": "On the first, the problem has an official name. The US National Institute of Standards and Technology calls it [confabulation](https://nvlpubs.nist.gov/nistpubs/ai/NIST.AI.600-1.pdf): the system generates false content and presents it confidently. NIST describes this as a natural result of how these models are built, since they predict likely words. It is not a rare glitch that the next version will simply remove."
+    },
+    {
+      "type": "p",
+      "text": "The measured error rates are not small. A study coordinated by the European Broadcasting Union and led by the BBC had 22 public service media organisations in 18 countries review more than 3,000 answers from four popular assistants to questions about the news. They found that [45% of answers had at least one significant issue](https://www.ebu.ch/news/2025/10/ai-s-systemic-distortion-of-news-is-consistent-across-languages-and-territories-international-study-by-public-service-broadcaste), 31% had serious sourcing problems and 20% contained major accuracy issues such as invented details or outdated information."
+    },
+    {
+      "type": "p",
+      "text": "Connecting the assistant to good documents helps, and it does not cure the problem. Researchers who tested leading AI legal research tools from two established providers, tools that answer from real legal databases, found that each still [hallucinated between 17% and 33% of the time](https://arxiv.org/abs/2405.20362). News and law are not your sales records, but the lesson carries over: an answer drawn from a trusted source can still be wrong."
+    },
+    {
+      "type": "p",
+      "text": "On the second, the reasoning is simple. A mistake in a draft costs you a minute, because you catch it before it leaves. A mistake in an action costs you money or a customer, because it has already happened. A wrong refund, an invoice sent to the wrong client, a price changed across the whole menu: these are hard to take back. Until error rates are far lower, anything irreversible should wait for a person to press the button."
+    },
+    {
+      "type": "h2",
+      "text": "Why is the assistant only as good as your records?"
+    },
+    {
+      "type": "p",
+      "text": "An assistant can only read what has been written down. If cash sales are rung up at the end of the day from memory, if stock is counted twice a year, if customer details live in one employee's phone, the assistant will answer from incomplete records and sound just as sure of itself."
+    },
+    {
+      "type": "p",
+      "text": "This matters more in Lebanon than in most places. A business that takes cash in two currencies needs each payment recorded with its currency and the rate used. Otherwise a question as basic as how much was sold last week has no correct answer for anyone, human or machine."
+    },
+    {
+      "type": "p",
+      "text": "Scattered records cause the same trouble. If sales are in one app, stock in another and the books in a spreadsheet, an assistant attached to one of them sees a third of the business. So the unglamorous advice comes first: get sales, stock and money into [one set of records](/workspace/) before expecting much from any assistant. Clean records are useful even if you never switch the assistant on."
+    },
+    {
+      "type": "h2",
+      "text": "How many small businesses actually use AI?"
+    },
+    {
+      "type": "p",
+      "text": "Fewer than the headlines suggest. According to [Eurostat](https://ec.europa.eu/eurostat/statistics-explained/index.php?title=Use_of_artificial_intelligence_in_enterprises), in 2026 AI was used by 28.8% of small enterprises in the EU, compared with 46.4% of medium and 70.8% of large ones. The survey covers firms with at least 10 employees, so the smallest shops are not even counted."
+    },
+    {
+      "type": "p",
+      "text": "The reasons for holding back are telling. Among EU enterprises that had considered AI and did not use it, the [same Eurostat survey](https://ec.europa.eu/eurostat/statistics-explained/index.php?title=Use_of_artificial_intelligence_in_enterprises) found the most common reason was a lack of relevant expertise, at 67.4%. Concerns about data protection and privacy followed at 55.0%, and unclear legal consequences at 54.4%."
+    },
+    {
+      "type": "p",
+      "text": "I take two things from this. If you have not started, you are not behind. And the barriers are know-how and trust, which a small business can address with a careful first step."
+    },
+    {
+      "type": "h2",
+      "text": "Which tasks are safe to delegate?"
+    },
+    {
+      "type": "p",
+      "text": "This is my own rating, based on one test: if the assistant gets it wrong, can you see the mistake and undo it cheaply?"
+    },
+    {
+      "type": "table",
+      "caption": "Common small business tasks, rated by how far to trust an AI assistant",
+      "head": ["Task", "Rating", "Why"],
+      "rows": [
+        ["First draft of a supplier or customer email", "Safe to delegate", "You read it before sending, and an error is obvious"],
+        ["Summarising reviews or feedback", "Safe to delegate", "Low stakes, and you can sample the originals"],
+        ["Product descriptions and menu text", "Safe to delegate", "Easy to read and fix before it is published"],
+        ["Translating between Arabic, French and English", "Check first", "Usually good, but names, prices and tone need a fluent reader"],
+        ["Sales or stock questions answered from your records", "Check first", "Compare against a report you trust before you act on the number"],
+        ["Summarising a contract or a lease", "Check first", "A fine start, but read the clauses on money, dates and termination yourself"],
+        ["Suggesting what to reorder", "Check first", "The suggestion is only as good as the stock count behind it"],
+        ["Replying to customers with nobody reviewing", "Do not delegate", "A confident wrong answer about a price or a policy becomes your promise"],
+        ["Refunds, payments and price changes", "Do not delegate", "Irreversible, and the cost of an error is real money"],
+        ["Tax, payroll and legal filings", "Do not delegate", "You stay liable, and rules change by country and by year"],
+        ["Hiring and firing decisions", "Do not delegate", "It affects people, and the reasoning has to be yours"]
+      ]
+    },
+    {
+      "type": "p",
+      "text": "The ratings will move as the tools improve. The test will not. Reversible and visible goes to the assistant. Irreversible or invisible stays with you."
+    },
+    {
+      "type": "h2",
+      "text": "What privacy questions should you ask a vendor?"
+    },
+    {
+      "type": "p",
+      "text": "Your sales, your customer list and your payroll are the most sensitive things your business owns. Before connecting them to any assistant, ask where they go. The US Federal Trade Commission has [warned AI companies](https://www.ftc.gov/policy/advocacy-research/tech-at-ftc/2024/01/ai-companies-uphold-your-privacy-confidentiality-commitments) that it can act against those that break promises about customer data, including promises not to use it to train or update their models, and that a disclosure buried in fine print is not good enough. So get the promises in writing."
+    },
+    {
+      "type": "ol",
+      "items": [
+        "**Is my data used to train models?** Yours or anybody else's. Ask for the sentence in the terms that says so.",
+        "**Which outside companies receive my data?** Many assistants pass your question and your records to a model run by another provider.",
+        "**Where is the data stored, and for how long?** Including the questions you type and the answers you get.",
+        "**Can staff at the vendor read my conversations?** If so, who, and under what conditions?",
+        "**Does the assistant respect permissions?** A cashier should not be able to ask it for the payroll.",
+        "**Can I delete my data and get confirmation?**",
+        "**Can I switch the assistant off** and keep using the rest of the product?"
+      ]
+    },
+    {
+      "type": "p",
+      "text": "A vendor who answers these plainly is worth more than one with a longer feature list."
+    },
+    {
+      "type": "h2",
+      "text": "What does the assistant inside rtylr do, and what does it not do?"
+    },
+    {
+      "type": "p",
+      "text": "[Caret](/caret/) is the assistant built into rtylr. It answers questions from the records in your workspace. It does not carry out actions such as refunds or invoices on its own. It is in beta."
+    },
+    {
+      "type": "cta"
+    },
+    {
+      "type": "h2",
+      "text": "How should you start?"
+    },
+    {
+      "type": "ol",
+      "items": [
+        "**Pick one task from the safe rows.** Drafting supplier emails is a good first one.",
+        "**Use it for two weeks and keep score.** Note how often you had to correct it and how much time it saved.",
+        "**Test it on questions you already know the answer to.** Ask for last month's best seller, then check the report.",
+        "**Write one rule for the team:** nothing the assistant produces reaches a customer or the books without a person reading it.",
+        "**Then widen the circle slowly,** one task at a time, moving down the table only when the results earn it."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "An AI assistant is a real tool now, and a modest one. It will not run your business. Used on the right tasks, on records you trust, with a person checking, it gives you back some hours each week. That is worth having, and it is all I would count on for now."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Can an AI assistant replace an employee in a small business?",
+      "answer": "Not in my view. It speeds up parts of a job, such as drafting, summarising and looking things up, but it makes confident mistakes and cannot be held responsible for them. The research that shows gains comes from settings where people stayed in charge of the final result. Plan for staff who get more done, not for fewer staff."
+    },
+    {
+      "question": "Is it safe to put customer data into an AI assistant?",
+      "answer": "It depends on the vendor's written terms. Ask whether your data is used to train models, which outside companies receive it, where it is stored and for how long, and whether you can delete it. If you cannot get clear answers in writing, do not connect customer records. A general chat tool you signed up for personally deserves the most caution."
+    },
+    {
+      "question": "Do I need technical skills to use an AI assistant?",
+      "answer": "No. You type a question or a request in ordinary language. The skill that matters is judgement: knowing which tasks to hand over, asking clear questions, and checking the answer against something you trust. A business owner who knows their own numbers is better placed to catch a wrong answer than any technician."
+    },
+    {
+      "question": "Why does an AI assistant sometimes give a wrong answer so confidently?",
+      "answer": "Because of how it works. These systems produce the most likely next words given what they have seen. Usually that gives a correct answer, and sometimes it gives a fluent wrong one. The tone is the same in both cases, so confidence tells you nothing. Check any number or fact that you plan to act on."
+    }
+  ]
+}
