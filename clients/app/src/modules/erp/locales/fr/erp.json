@@ -624,7 +624,16 @@
         "partially_received": "Reçue en partie",
         "received": "Reçue",
         "other": "Modifiée"
-      }
+      },
+      "editLines": "Modifier les lignes",
+      "editSave": "Enregistrer les lignes",
+      "editSaved": "Lignes de {{label}} enregistrées",
+      "editIncomplete": "Chaque ligne doit avoir un produit et une quantité d’au moins 0,001.",
+      "editTooMany": "Une commande d’achat peut avoir au plus {{max}} lignes.",
+      "editNotDraft": "Cette commande n’est plus un brouillon, ses lignes ne peuvent plus changer. Rechargez la page pour la voir.",
+      "editGone": "Cette commande ou l’un de ses produits n’appartient plus à cette entreprise. Rechargez la page et vérifiez les lignes.",
+      "editTooLarge": "Une quantité, un coût ou le total de la commande est trop élevé.",
+      "editFailed": "Impossible d’enregistrer les lignes. Réessayez."
     }
   },
   "dashboard": {
@@ -644,6 +653,9 @@
     "noRecentActivity": "Aucune activité récente",
     "lowStockAlert": "Alerte de stock bas",
     "noLowStockItems": "Aucun article en stock bas",
+    "lowStockCount_one": "{{count}} article",
+    "lowStockCount_many": "{{count}} d'articles",
+    "lowStockCount_other": "{{count}} articles",
     "recentPurchaseOrders": "Bons de commande récents",
     "noPurchaseOrders": "Aucun bon de commande pour l'instant",
     "criticalCount_one": "{{count}} critique",

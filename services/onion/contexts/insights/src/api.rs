@@ -106,6 +106,12 @@ async fn business(s: &Insights, u: &AuthUser, key: &str) -> Result<i64, Response
         )
     })
 }
+async fn today(s: &Insights, b: i64) -> Result<chrono::NaiveDate, Response> {
+    s.store
+        .today(b)
+        .await
+        .map_err(|_| failure("Failed to load the business calendar"))
+}
 async fn settings(
     State(s): State<Arc<Insights>>,
     Extension(u): Extension<AuthUser>,
@@ -133,7 +139,12 @@ async fn update_settings(
         onion_platform::http::validation_error_response(vec!["settings is required".into()])
     })?;
     let b = business(&s, &u, "insights:settings:edit").await?;
-    crate::domain::settings_defaults(&mut settings);
+    let locale = s
+        .store
+        .locale(b)
+        .await
+        .map_err(|_| failure("Failed to save insights settings"))?;
+    crate::domain::settings_defaults(&mut settings, &locale.currency);
     crate::domain::validate_settings(&settings)
         .map_err(|m| onekit_error_response(StatusCode::BAD_REQUEST, m))?;
     s.store
@@ -169,7 +180,7 @@ async fn series<const CASH: bool>(
 ) -> Result<Response, Response> {
     let b = business(&s, &u, "insights:financial:view").await?;
     let raw = first_query_value(q.as_deref(), "period").unwrap_or_default();
-    let r = period(&raw, chrono::Utc::now().date_naive(), CASH)
+    let r = period(&raw, today(&s, b).await?, CASH)
         .ok_or_else(|| onekit_error_response(StatusCode::BAD_REQUEST, "Invalid period"))?;
     if CASH {
         let result = s

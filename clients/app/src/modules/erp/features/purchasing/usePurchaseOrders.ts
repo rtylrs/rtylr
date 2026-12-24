@@ -9,6 +9,8 @@ import type {
   GetPurchaseOrderResponse,
   ListPurchaseOrdersResponse,
   PurchaseOrder,
+  ReplacePurchaseOrderItemsRequest,
+  ReplacePurchaseOrderItemsResponse,
   UpdatePurchaseOrderStatusRequest,
   UpdatePurchaseOrderStatusResponse,
 } from '@voxire/voxie/erp/purchase_order/v1/types';
@@ -157,5 +159,14 @@ export function useApprovePurchaseOrder() {
       refreshHistoryLater(qc);
       return qc.invalidateQueries({ queryKey: ['purchase-orders'] });
     },
+  });
+}
+
+/** Replaces the lines of a draft order. */
+export function useReplacePurchaseOrderItems() {
+  const qc = useQueryClient();
+  return useMutation<ReplacePurchaseOrderItemsResponse, Error, ReplacePurchaseOrderItemsRequest>({
+    mutationFn: (data) => purchaseOrderClient.replacePurchaseOrderItems(data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['purchase-orders'] }),
   });
 }

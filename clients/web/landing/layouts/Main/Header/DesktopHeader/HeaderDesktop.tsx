@@ -139,20 +139,6 @@ const HeaderDesktop: React.FC = () => {
   const LinkWithColor: React.FC<LinkWithColorProps> = useMemo(() => {
     return (props) => {
       const { color, to, className, ...rest } = props;
-      if (!to) {
-        return (
-          <a
-            href="#"
-            className={className}
-            style={{
-              color: color || 'white',
-              textDecoration: 'none',
-            }}
-            onClick={(e) => e.preventDefault()}
-            {...rest}
-          />
-        );
-      }
       return (
         <Link
           href={to}

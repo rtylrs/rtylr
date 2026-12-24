@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Sun,
@@ -66,7 +73,12 @@ export default function ProfileMenu({ opensDown = false }: { opensDown?: boolean
     close();
     setPickerOpen(true);
   };
-  const [placement, setPlacement] = useState<{ down: boolean; room?: number }>({
+  const [placement, setPlacement] = useState<{
+    down: boolean;
+    room?: number;
+    top?: number;
+    bottom?: number;
+  }>({
     down: opensDown,
   });
   // Open towards the side with room for the whole menu, so Sign out is never
@@ -88,7 +100,18 @@ export default function ProfileMenu({ opensDown = false }: { opensDown?: boolean
           : fitsBelow && !fitsAbove
         : below > bottom;
     const room = down ? below : bottom;
-    setPlacement({ down, room: height > room ? room - 8 : undefined });
+    setPlacement({
+      down,
+      room: height > room ? room - 8 : undefined,
+      top,
+      bottom: window.innerHeight - bottom,
+    });
+  };
+  const menuStyle: CSSProperties & Record<string, string | number | undefined> = {
+    // Read by the phone app bar, whose scrolling list places the menu itself.
+    '--profile-top': `${placement.top ?? 0}px`,
+    '--profile-bottom': `${placement.bottom ?? 0}px`,
+    ...(placement.room === undefined ? {} : { maxHeight: placement.room, overflowY: 'auto' }),
   };
   useEffect(() => {
     const outside = (event: MouseEvent) => {
@@ -99,6 +122,7 @@ export default function ProfileMenu({ opensDown = false }: { opensDown?: boolean
     const escape = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       if (event.key === 'Escape' && ref.current?.open) {
+        event.preventDefault();
         close();
         ref.current.querySelector('summary')?.focus();
       }
@@ -125,14 +149,7 @@ export default function ProfileMenu({ opensDown = false }: { opensDown?: boolean
           aria-hidden
         />
       </summary>
-      <div
-        className="portal-profile-menu"
-        style={
-          placement.room === undefined
-            ? undefined
-            : { maxHeight: placement.room, overflowY: 'auto' }
-        }
-      >
+      <div className="portal-profile-menu" style={menuStyle}>
         <div className="portal-profile-identity">
           <button
             type="button"

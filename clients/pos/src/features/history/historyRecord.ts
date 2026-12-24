@@ -7,6 +7,8 @@ import type { HistoryLine, StaffMember } from './historyApi';
  * Amounts are shown with their currency.
  */
 export const RECORD_FIELDS = [
+  'rule',
+  'void_count',
   'type',
   'swap_out',
   'swap_in',
@@ -44,6 +46,7 @@ export type RecordField = (typeof RECORD_FIELDS)[number];
 
 /** Fields that store a code rather than words, with the codes the server writes. */
 const CODED_VALUES: Partial<Record<RecordField, readonly string[]>> = {
+  rule: ['voids', 'short_close', 'edit_after_close'],
   type: [
     'drop',
     'cash_in',
@@ -144,7 +147,7 @@ export function recordRows(line: Pick<HistoryLine, 'before' | 'after'>): RecordR
 }
 
 /** A mark shown on a History line when the record needs attention or differs from usual. */
-export type LineBadge = 'rate' | 'receipt' | 'foreign' | 'kitchen' | 'override';
+export type LineBadge = 'flagged' | 'rate' | 'receipt' | 'foreign' | 'kitchen' | 'override';
 
 /** What a History line says in the list, read from its record. */
 /** What a line about an order says beyond its action. */
@@ -204,6 +207,8 @@ export interface LineSummary {
 }
 
 const ORDER_PREFIX = 'order.';
+/** Written by the server when other lines go above the business's limits. */
+const FLAGGED = 'history.flagged';
 
 /** The item an item-voided line is about, kept under its own key beside the order. */
 function voidedItem(state: Record<string, unknown>): Record<string, unknown> {
@@ -329,6 +334,7 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
         : null;
 
   const badges: LineBadge[] = [];
+  if (line.action === FLAGGED) badges.push('flagged');
   if (word(state, 'rate_flag') !== null || word(state, 'flag') !== null) badges.push('rate');
   if (word(state, 'attachment_url') !== null || line.action === 'register.entry.receipt_attached')
     badges.push('receipt');
@@ -373,11 +379,13 @@ export function personName(
 
 /**
  * A line's reason in words: a flagged rate's line gives its flag code as the
- * reason, and an order change or cash entry gives a built-in reason's code. Anything else is
- * free text and is shown as written.
+ * reason, a flagged line gives the rule that raised it, and an order change or
+ * cash entry gives a built-in reason's code. Anything else is free text and is
+ * shown as written.
  */
 export function reasonKey(line: Pick<HistoryLine, 'action'>, reason: string): string | null {
   if (line.action === 'register.entry.rate_flagged') return valueKey('rate_flag', reason);
+  if (line.action === FLAGGED) return valueKey('rule', reason);
   const kind = REASON_LISTS[line.action];
   return kind ? builtInReasonKey(kind, reason) : null;
 }

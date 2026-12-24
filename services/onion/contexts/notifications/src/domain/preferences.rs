@@ -23,6 +23,9 @@ pub const EVENTS: &[(&str, [bool; 3])] = &[
     ("crm.deal.assigned", [true, true, true]),
     ("crm.deal.stage_changed", [true, false, false]),
     ("recruit.application.received", [true, true, false]),
+    ("pos.history.voids_flagged", [true, true, false]),
+    ("pos.history.short_close_flagged", [true, true, false]),
+    ("pos.history.edit_flagged", [true, true, false]),
 ];
 pub fn defaults() -> DeliverySettings {
     DeliverySettings {

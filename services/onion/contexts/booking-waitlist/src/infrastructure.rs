@@ -155,6 +155,7 @@ impl WaitlistRepository for SqlxWaitlistRepository {
                 email: &input.customer_email,
                 phone: &input.customer_phone,
             },
+            input.marketing_opt_in,
             None,
         )
         .await
@@ -219,6 +220,7 @@ impl WaitlistRepository for SqlxWaitlistRepository {
                 email: &input.customer_email,
                 phone: &input.customer_phone,
             },
+            input.marketing_opt_in,
             Some(suffix),
         )
         .await

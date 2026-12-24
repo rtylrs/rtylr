@@ -36,6 +36,7 @@
   "next": "Suivant",
   "description": "Description",
   "subtotal": "Sous-total",
+  "taxOfAmount": "Taxe ({{rate}} % de <amount/>)",
   "discount": "Remise",
   "receipt": "Justificatif",
   "category": "Catégorie",

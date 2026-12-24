@@ -1,5 +1,5 @@
 import React from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import MoneyDisplay from './MoneyDisplay';
 import type { LineItem } from './LineItemRow';
 import { priceInvoice, roundCents, type InvoiceTotals } from '../lib/invoiceTotals';
@@ -91,7 +91,15 @@ const TaxBreakdown: React.FC<TaxBreakdownProps> = ({
           }}
         >
           <span>
-            Tax ({b.rate.toFixed(1)}% of <MoneyDisplay amount={b.taxable} />)
+            <Trans
+              t={t}
+              i18nKey="financeCommon.taxOfAmount"
+              values={{ rate: b.rate.toFixed(1) }}
+              // Isolated, so a currency sign keeps its place in a right to left line.
+              components={{
+                amount: <MoneyDisplay amount={b.taxable} style={{ unicodeBidi: 'isolate' }} />,
+              }}
+            />
           </span>
           <MoneyDisplay amount={b.tax} />
         </div>

@@ -237,11 +237,12 @@
   align-items: center;
   gap: 4px;
 }
-.portal-show-sidebar {
+.portal-menu-button,
+.portal-app-bar-toggle {
   display: none;
 }
-.portal-show-sidebar.is-visible {
-  display: flex;
+.portal-rail-apps {
+  display: contents;
 }
 .portal-notification-count {
   position: absolute;
@@ -514,25 +515,49 @@
   color: var(--accent-on-muted);
   text-decoration: underline;
 }
-.portal-mobile-sidebar {
-  height: 100dvh;
-  max-height: none;
+.portal-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 47;
+  padding: 0;
+  border: 0;
+  background: rgb(0 0 0 / 0.25);
+}
+.portal-menu-panel {
+  position: fixed;
+  inset-block: 0;
+  inset-inline-start: 56px;
+  z-index: 48;
+  display: flex;
+  flex-direction: column;
   width: 288px;
   max-width: calc(100vw - 56px);
-  margin: 0;
-  padding: 0;
-  inset-inline-start: 56px;
-  border: 0;
-  border-inline-end: 1px solid var(--dash-border);
+  border-inline: 1px solid var(--dash-border);
   color: var(--dash-text);
   background: var(--dash-surface);
 }
-.portal-mobile-sidebar[open] {
+.portal-menu-heading {
+  height: 58px;
   display: flex;
-  flex-direction: column;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-inline: 20px 12px;
 }
-.portal-mobile-sidebar::backdrop {
-  background: rgb(0 0 0 / 0.25);
+.portal-menu-heading h2 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 600;
+}
+.portal-menu-slot {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 @media (max-width: 1100px) {
   .portal-page {
@@ -543,11 +568,69 @@
   }
 }
 @media (max-width: 900px) {
-  .portal-sidebar {
+  .portal-sidebar,
+  .portal-show-sidebar {
     display: none;
   }
-  .portal-show-sidebar {
+  .portal-menu-button {
     display: flex;
+  }
+  /* Caret has no pages of its own: with the app bar on screen, the menu would
+     open nothing new. */
+  .portal-shell:not(.is-app-bar-hidden) .is-caret .portal-menu-button {
+    display: none;
+  }
+  .portal-app-bar-toggle {
+    display: flex;
+    height: 32px;
+  }
+  [dir='rtl'] .portal-app-bar-toggle svg {
+    scale: -1 1;
+  }
+  .portal-shell.is-app-bar-hidden:not(.is-menu-open) .portal-rail {
+    display: none;
+  }
+  .portal-shell.is-app-bar-hidden .portal-workspace {
+    margin-inline-start: 8px;
+  }
+  /* The app bar is above the backdrop, so its icons stay usable. */
+  .portal-shell.is-menu-open .portal-rail {
+    position: relative;
+    z-index: 49;
+    background: var(--dash-bg);
+  }
+  /* A hidden app bar lies over the page, which keeps its width. */
+  .portal-shell.is-app-bar-hidden.is-menu-open .portal-rail {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+  }
+  /* Too many icons for a short screen: the apps scroll, while Settings and
+     the profile stay in reach. The side padding is room for the focus ring. */
+  .portal-rail-apps {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    min-height: 0;
+    margin: -5px -7px;
+    padding: 5px 7px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+  /* The scrolling list would cut off the profile menu, so it leaves it. */
+  .portal-rail-apps .portal-profile-menu {
+    position: fixed;
+    inset-block: auto var(--profile-bottom);
+    inset-inline-start: 56px;
+  }
+  .portal-rail-apps .portal-profile.opens-down .portal-profile-menu {
+    inset-block: var(--profile-top) auto;
+  }
+  /* Keeps the page's own layers under the open menu. */
+  .portal-shell.is-menu-open .portal-workspace {
+    isolation: isolate;
   }
 }
 @media (max-width: 600px) {
@@ -559,6 +642,10 @@
   }
   [dir='rtl'] .portal-workspace {
     margin: 0;
+  }
+  .portal-shell.is-app-bar-hidden .portal-workspace {
+    margin-inline-start: 0;
+    border-inline-start: 0;
   }
   .portal-page {
     padding: 16px;
@@ -588,7 +675,7 @@
   padding: 8px 0;
 }
 .portal-sidebar > .portal-business-picker,
-.portal-mobile-sidebar > .portal-business-picker {
+.portal-menu-panel > .portal-business-picker {
   padding: 4px 10px 12px;
 }
 
@@ -713,7 +800,7 @@
   background: var(--accent-muted);
   color: var(--accent-on-muted);
 }
-.portal-shell[data-app] :is(.portal-sidebar, .portal-flow-sidebar, .portal-mobile-sidebar) {
+.portal-shell[data-app] :is(.portal-sidebar, .portal-flow-sidebar, .portal-menu-panel) {
   --dash-border-focus: var(--accent-focus);
 }
 .portal-shell[data-app='flow'] {

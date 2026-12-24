@@ -1525,6 +1525,7 @@ async fn capture_public_menu_guest(
             &email,
             &notes,
             req.consent,
+            req.marketing_opt_in == Some(true),
         )
         .await
         .map_err(|error| builder_error(error, "Failed to save guest details"))?;

@@ -30,9 +30,10 @@ export function useMenuItems(): UseMenuItemsResult {
 
   const items = query.data ?? EMPTY_ITEMS;
   // Stable identity while loading (EMPTY_ITEMS) and a memoized category
-  // derivation instead of rebuilding the Set+sort on every render.
+  // derivation instead of rebuilding the Set on every render. The server sends
+  // the items in the business's category order, so the tabs keep that order.
   const categories = useMemo(
-    () => Array.from(new Set(items.map((i) => i.category ?? ''))).sort(),
+    () => Array.from(new Set(items.map((i) => i.category ?? ''))),
     [items]
   );
 

@@ -113,6 +113,7 @@ model CreatePurchaseOrderRequest {
   notes: string;
 
   @minItems(1)
+  @maxItems(500)
   items: CreatePurchaseOrderItemRequest[];
 }
 
@@ -193,6 +194,26 @@ model UpdatePurchaseOrderStatusRequest {
 }
 
 model UpdatePurchaseOrderStatusResponse {
+  message: string;
+}
+
+model ReplacePurchaseOrderItemsBody {
+  /** Every line the draft should have, in order. Replaces the current lines. */
+  @minItems(1)
+  @maxItems(500)
+  items: CreatePurchaseOrderItemRequest[];
+}
+
+model ReplacePurchaseOrderItemsRequest {
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+
+  @body
+  body: ReplacePurchaseOrderItemsBody;
+}
+
+model ReplacePurchaseOrderItemsResponse {
   message: string;
 }
 

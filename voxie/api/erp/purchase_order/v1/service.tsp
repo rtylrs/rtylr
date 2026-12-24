@@ -34,6 +34,13 @@ interface PurchaseOrderService {
     ...UpdatePurchaseOrderStatusRequest,
   ): UpdatePurchaseOrderStatusResponse;
 
+  /** Replaces the lines of a draft order. Sent, approved or received orders are refused. */
+  @put
+  @route("/purchase-orders/{id}/items")
+  replacePurchaseOrderItems(
+    ...ReplacePurchaseOrderItemsRequest,
+  ): ReplacePurchaseOrderItemsResponse;
+
   @post
   @route("/purchase-orders/{id}/approve")
   approvePurchaseOrder(

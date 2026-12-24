@@ -67,6 +67,7 @@ pub struct StoreOrderInput {
     pub shipping_address: String,
     pub notes: String,
     pub items: Vec<StoreOrderItemInput>,
+    pub marketing_opt_in: bool,
 }
 
 pub const INVALID_AMOUNT_MESSAGE: &str = "invalid amount: monetary values cannot be negative";

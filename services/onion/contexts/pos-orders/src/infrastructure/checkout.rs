@@ -210,7 +210,9 @@ async fn contact(
     name: &str,
     email: &str,
     phone: &str,
-    total: f64,
+    // What the guest agreed to: their order kept on their profile, and marketing.
+    order_total: Option<f64>,
+    marketing_opt_in: bool,
 ) -> sqlx::Result<()> {
     let email = email.trim().to_lowercase();
     let name = name.trim();
@@ -222,7 +224,8 @@ async fn contact(
     let mut parts = if name.is_empty() { fallback } else { name }.split_whitespace();
     let first = parts.next().unwrap_or("Customer");
     let last = parts.collect::<Vec<_>>().join(" ");
-    let spent = format!("{total:.2}");
+    let spent = format!("{:.2}", order_total.unwrap_or_default());
+    let visits = i64::from(order_total.is_some());
     let owner: i64 =
         sqlx::query_scalar("SELECT owner_id FROM businesses WHERE id=? AND owner_id>0")
             .bind(business)
@@ -231,15 +234,19 @@ async fn contact(
     let mut tx = pool.begin().await?;
     let existing =
         onion_platform::customers::find_by_contact(&mut tx, business, &email, phone).await?;
-    if let Some(id) = existing {
+    let customer = if let Some(id) = existing {
         sqlx::query("UPDATE crm_customers SET first_name=COALESCE(NULLIF(?,''),first_name),last_name=COALESCE(NULLIF(?,''),last_name),
-            email=COALESCE(NULLIF(?,''),email),phone=COALESCE(NULLIF(?,''),phone),total_spent=total_spent+?,visit_count=visit_count+1,
-            last_visit_at=UTC_TIMESTAMP(),is_active=TRUE WHERE business_id=? AND id=?")
-            .bind(if name.is_empty(){""}else{first}).bind(if name.is_empty(){""}else{&last}).bind(&email).bind(phone).bind(spent).bind(business).bind(id).execute(&mut *tx).await?;
+            email=COALESCE(NULLIF(?,''),email),phone=COALESCE(NULLIF(?,''),phone),total_spent=total_spent+?,visit_count=visit_count+?,
+            last_visit_at=IF(?>0,UTC_TIMESTAMP(),last_visit_at),is_active=TRUE WHERE business_id=? AND id=?")
+            .bind(if name.is_empty(){""}else{first}).bind(if name.is_empty(){""}else{&last}).bind(&email).bind(phone).bind(spent).bind(visits).bind(visits).bind(business).bind(id).execute(&mut *tx).await?;
+        id
     } else {
         sqlx::query("INSERT INTO crm_customers (owner_id,business_id,first_name,last_name,email,phone,total_spent,visit_count,last_visit_at,loyalty_tier,tags,is_active)
-            VALUES (?,?,?,NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),?,1,UTC_TIMESTAMP(),'bronze',JSON_ARRAY(),TRUE)")
-            .bind(owner).bind(business).bind(first).bind(last).bind(&email).bind(phone).bind(spent).execute(&mut *tx).await?;
+            VALUES (?,?,?,NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),?,?,IF(?>0,UTC_TIMESTAMP(),NULL),'bronze',JSON_ARRAY(),TRUE)")
+            .bind(owner).bind(business).bind(first).bind(last).bind(&email).bind(phone).bind(spent).bind(visits).bind(visits).execute(&mut *tx).await?.last_insert_id() as i64
+    };
+    if marketing_opt_in {
+        onion_platform::customers::opt_in(&mut tx, business, customer).await?;
     }
     tx.commit().await
 }
@@ -247,7 +254,8 @@ async fn contact(
 pub(super) async fn callbacks(pool: &MySqlPool, sale: &PublicSale<'_>, id: i64) {
     let req = sale.request;
     let business = req.owner_id;
-    if req.crm_opt_in == Some(true) {
+    let marketing = req.marketing_opt_in == Some(true);
+    if req.crm_opt_in == Some(true) || marketing {
         let phone = req
             .loyalty_phone
             .as_deref()
@@ -255,7 +263,8 @@ pub(super) async fn callbacks(pool: &MySqlPool, sale: &PublicSale<'_>, id: i64) 
             .unwrap_or(&req.customer_phone)
             .trim();
         let (subtotal, tax) = sale.totals();
-        if !phone.is_empty()
+        if req.crm_opt_in == Some(true)
+            && !phone.is_empty()
             && stamps(
                 pool,
                 business,
@@ -277,7 +286,8 @@ pub(super) async fn callbacks(pool: &MySqlPool, sale: &PublicSale<'_>, id: i64) 
                 &req.customer_name,
                 &req.customer_email,
                 phone,
-                subtotal + tax,
+                (req.crm_opt_in == Some(true)).then_some(subtotal + tax),
+                marketing,
             )
             .await
             .is_err()
