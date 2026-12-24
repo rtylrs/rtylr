@@ -1,35 +1,58 @@
 use super::{validate_assignee, SalesError};
 use crate::domain::work::{next, Change};
+use onion_follow_ups::refresh;
 use onion_platform::database::begin_read_committed;
-use sqlx::{MySqlConnection, MySqlPool, Row};
+use sqlx::{Executor, MySql, MySqlConnection, MySqlPool, QueryBuilder, Row};
 use voxie_contracts::contracts::crm::sales::v1::types::{
     Activity, LogActivityRequest, LogActivityResponse, SalesTask, SalesTaskFields,
 };
 
-pub(super) async fn refresh(
-    c: &mut MySqlConnection,
+/// The Work tasks linked to the tasks of some leads (`lead_id`) or deals (`deal_id`).
+pub(super) async fn linked(
+    c: impl Executor<'_, Database = MySql>,
     b: i64,
-    lead: Option<i64>,
-    deal: Option<i64>,
-) -> sqlx::Result<()> {
-    for (table, key, id) in [
-        ("crm_leads", "lead_id", lead),
-        ("crm_deals", "deal_id", deal),
-    ] {
-        if let Some(id) = id {
-            // Refreshes of one record take turns, so the last one sees every other task change.
-            sqlx::query(&format!(
-                "SELECT id FROM {table} WHERE business_id=? AND id=? FOR UPDATE"
-            ))
-            .bind(b)
-            .bind(id)
-            .fetch_optional(&mut *c)
-            .await?;
-            sqlx::query(&format!("UPDATE {table} SET next_follow_up=(SELECT MIN(due_date) FROM crm_tasks WHERE business_id=? AND {key}=? AND completed_at IS NULL) WHERE business_id=? AND id=?"))
-                .bind(b).bind(id).bind(b).bind(id).execute(&mut *c).await?;
-        }
+    key: &str,
+    ids: &[i64],
+    lock: bool,
+) -> sqlx::Result<Vec<i64>> {
+    let mut q = QueryBuilder::new("SELECT flow_task_id FROM crm_tasks WHERE business_id=");
+    q.push_bind(b).push(format!(" AND {key} IN ("));
+    let mut args = q.separated(",");
+    for id in ids {
+        args.push_bind(*id);
     }
-    Ok(())
+    q.push(")").push(if lock { " FOR UPDATE" } else { "" });
+    let tasks: Vec<Option<i64>> = q.build_query_scalar().fetch_all(c).await?;
+    Ok(tasks.into_iter().flatten().collect())
+}
+type Links = (Option<i64>, Option<i64>, Option<i64>);
+/// Locks a task for a change and returns its lead, deal and Work task. A linked task is locked
+/// through its Work task alone, because the change starts there.
+async fn lock(c: &mut MySqlConnection, b: i64, id: i64) -> Result<Links, SalesError> {
+    let sql = "SELECT lead_id,deal_id,flow_task_id FROM crm_tasks WHERE business_id=? AND id=?";
+    let locked = format!("{sql} FOR UPDATE");
+    let (mut lead, mut deal, mut task) = row(c, sql, b, id).await?;
+    let mut work = onion_follow_ups::lock_tasks(c, b, task.as_slice()).await?;
+    if work.is_empty() {
+        let found = task;
+        onion_follow_ups::lock_records(c, b, lead, deal).await?;
+        (lead, deal, task) = row(c, &locked, b, id).await?;
+        if task != found {
+            work = onion_follow_ups::lock_tasks(c, b, task.as_slice()).await?;
+        }
+    } else {
+        // Its lead may have been deleted before the Work task was locked.
+        row(c, sql, b, id).await?;
+    }
+    Ok((lead, deal, work.pop()))
+}
+async fn row(c: &mut MySqlConnection, sql: &str, b: i64, id: i64) -> Result<Links, SalesError> {
+    sqlx::query_as::<_, Links>(sql)
+        .bind(b)
+        .bind(id)
+        .fetch_optional(c)
+        .await?
+        .ok_or(SalesError::MissingTask)
 }
 async fn insert(
     c: &mut MySqlConnection,
@@ -191,22 +214,36 @@ pub async fn task(
     let result = match change {
         Change::Create(t) => Some(insert(&mut tx, b, actor, &t).await?),
         Change::Edit(id, _) | Change::Complete(id, _) | Change::Delete(id) => {
-            let (lead, deal) = sqlx::query_as::<_, (Option<i64>, Option<i64>)>(
-                "SELECT lead_id,deal_id FROM crm_tasks WHERE business_id=? AND id=? FOR UPDATE",
-            )
-            .bind(b)
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or(SalesError::MissingTask)?;
-            let query=match &change{
-                Change::Edit(_,t)=>sqlx::query("UPDATE crm_tasks SET title=?,type=?,due_date=?,assigned_to=? WHERE business_id=? AND id=?").bind(&t.title).bind(&t.r#type).bind(&t.due_date).bind(t.assigned_to),
-                Change::Complete(_,done)=>sqlx::query("UPDATE crm_tasks SET completed_at=IF(?,CURRENT_TIMESTAMP,NULL) WHERE business_id=? AND id=?").bind(*done),
-                Change::Delete(_)=>sqlx::query("DELETE FROM crm_tasks WHERE business_id=? AND id=?"),
-                Change::Create(_)=>unreachable!()
-            };
-            query.bind(b).bind(id).execute(&mut *tx).await?;
-            refresh(&mut tx, b, lead, deal).await?;
+            let (lead, deal, work) = lock(&mut tx, b, id).await?;
+            match (&change, work) {
+                (Change::Edit(_, t), Some(work)) => {
+                    let fields = (t.title.as_str(), t.due_date.as_str(), t.assigned_to);
+                    onion_follow_ups::edit_task(&mut tx, b, actor, work, fields).await?;
+                    sqlx::query("UPDATE crm_tasks SET type=? WHERE business_id=? AND id=?")
+                        .bind(&t.r#type)
+                        .bind(b)
+                        .bind(id)
+                        .execute(&mut *tx)
+                        .await?;
+                }
+                (Change::Complete(_, done), Some(work)) => {
+                    onion_follow_ups::set_done(&mut tx, b, actor, work, *done).await?;
+                }
+                (Change::Delete(_), Some(work)) => {
+                    onion_follow_ups::tasks_deleted(&mut tx, b, &[work]).await?;
+                    onion_follow_ups::release(&mut tx, b, &[work]).await?;
+                }
+                (_, _) => {
+                    let query=match &change{
+                        Change::Edit(_,t)=>sqlx::query("UPDATE crm_tasks SET title=?,type=?,due_date=?,assigned_to=? WHERE business_id=? AND id=?").bind(&t.title).bind(&t.r#type).bind(&t.due_date).bind(t.assigned_to),
+                        Change::Complete(_,done)=>sqlx::query("UPDATE crm_tasks SET completed_at=IF(?,CURRENT_TIMESTAMP,NULL) WHERE business_id=? AND id=?").bind(*done),
+                        Change::Delete(_)=>sqlx::query("DELETE FROM crm_tasks WHERE business_id=? AND id=?"),
+                        Change::Create(_)=>unreachable!()
+                    };
+                    query.bind(b).bind(id).execute(&mut *tx).await?;
+                    refresh(&mut tx, b, lead, deal).await?;
+                }
+            }
             (!matches!(change, Change::Delete(_))).then_some(id)
         }
     };
