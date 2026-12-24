@@ -625,7 +625,21 @@
       "notFoundDescription": "ربما تمت إزالته، أو أنه يخص نشاطًا تجاريًا آخر.",
       "loadFailed": "تعذر تحميل أمر الشراء هذا",
       "loadFailedDescription": "تحقق من اتصالك وحاول مرة أخرى.",
-      "retry": "إعادة المحاولة"
+      "retry": "إعادة المحاولة",
+      "history": "السجل",
+      "historyEmpty": "لا يوجد سجل لهذا الطلب بعد.",
+      "historyLag": "قد يستغرق ظهور أي تغيير هنا بضع ثوانٍ.",
+      "historyFailed": "تعذر تحميل سجل الطلب.",
+      "historyBy": "بواسطة {{name}}",
+      "historyEvent": {
+        "created": "أُنشئ",
+        "sent": "أُرسل إلى المورد",
+        "approved": "اعتُمد",
+        "cancelled": "أُلغي",
+        "partially_received": "استُلم جزئيًا",
+        "received": "استُلم",
+        "other": "عُدّل"
+      }
     }
   },
   "dashboard": {
