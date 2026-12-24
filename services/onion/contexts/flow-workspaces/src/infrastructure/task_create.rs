@@ -166,6 +166,15 @@ impl Store {
                 tx.rollback().await?;
                 return Ok((id, false));
             }
+            // A key whose task is gone no longer protects anything, so a resend may use it again.
+            sqlx::query(
+                "DELETE k FROM flow_task_client_keys k LEFT JOIN flow_tasks t ON t.id=k.task_id AND t.business_id=k.business_id
+                WHERE k.business_id=? AND k.client_key=? AND t.id IS NULL",
+            )
+            .bind(b)
+            .bind(key)
+            .execute(&mut *tx)
+            .await?;
         }
         if !Self::valid_labels(&mut tx, b, &f.labels.iter().copied().collect()).await? {
             return Err(Error::Invalid("One or more labels were not found".into()));
