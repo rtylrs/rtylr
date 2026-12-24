@@ -161,6 +161,11 @@ async fn update_settings(
 fn failure(m: &str) -> Response {
     onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, m)
 }
+/// Answers as `failure` does and leaves the reason in the server log.
+fn unreadable(m: &str, error: sqlx::Error) -> Response {
+    eprintln!("insights: {m}: {error}");
+    failure(m)
+}
 async fn aging(
     State(s): State<Arc<Insights>>,
     Extension(u): Extension<AuthUser>,
