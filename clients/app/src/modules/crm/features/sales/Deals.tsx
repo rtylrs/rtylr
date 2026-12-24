@@ -344,7 +344,7 @@ const Deals: React.FC = () => {
   const figures = stats.data;
   const amountOrDash = (value?: string): string => (amountOf(value) > 0 ? money(value) : NO_DATA);
   // An API that predates closedDeals still sends a win rate above zero once one was won.
-  const closedDeals = figures?.closedDeals ?? (figures?.winRate ? 1 : 0);
+  const closedDeals = figures?.closedDeals || (figures?.winRate ? 1 : 0);
   const allDeals = columns.reduce((sum, column) => sum + (column.deals ?? 0), 0);
 
   const openDeal = (deal: Deal) => navigate({ to: `/crm/sales/deals/${deal.id}` });
