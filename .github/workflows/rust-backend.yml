@@ -117,10 +117,13 @@ jobs:
           cargo test --locked -p onion-pos-access -p onion-pos-gift-cards -p onion-pos-receipts --lib -- --ignored
           cargo test --locked -p onion-platform --lib customers::tests -- --ignored
           cargo test --locked -p onion-platform --lib database::tests -- --ignored
-      - name: Register delivery schema files on fresh and upgraded MySQL
+      - name: Register schema files on fresh and upgraded MySQL
         run: |
           for file in \
             internal/modules/pos/sql/schema/pos/zz_pos_register_deliveries.sql \
+            internal/modules/pos/sql/schema/pos/zz_pos_register_reviewers.sql \
+            internal/modules/pos/sql/schema/pos/zz_pos_register_flag_limits.sql \
+            internal/modules/pos/sql/schema/pos/zz_pos_history_flag_cursors.sql \
             internal/modules/finance/sql/schema/finance/zz_finance_bill_payments.sql \
             internal/modules/finance/expenses/sql/migration_20261223_expense_supplier.sql; do
             MYSQL_PWD=fixture mysql -h127.0.0.1 -P33306 -uroot readregression < "$file"
@@ -164,9 +167,10 @@ jobs:
           cargo test --locked -p onion-erp-stock-takes --test counts -- --ignored
           cargo test --locked -p onion-erp-products --test inventory_value -- --ignored
           cargo test --locked -p onion-pos-settings --lib -- --include-ignored
+          REDIS_ENABLED=false cargo test --locked -p onion-pos-audit --lib -- --ignored
           cargo test --locked -p onion-pos-sessions --lib -- --include-ignored
           REDIS_ENABLED=false cargo test --locked -p onion-pos-users --lib -- --ignored location_tests people_tests
-          cargo test --locked -p onion-pos-terminals -p onion-pos-manager -p onion-pos-audit --lib -- --include-ignored
+          cargo test --locked -p onion-pos-terminals -p onion-pos-manager --lib -- --include-ignored
           cargo test --locked -p onion-hub-currency -p onion-organization-currency --lib --tests -- --include-ignored
           cargo test --locked -p onion-pos-orders --lib register_ -- --ignored
           cargo test --locked -p onion-pos-orders --lib -- --ignored register_quotes batch_tests infrastructure::history::tests

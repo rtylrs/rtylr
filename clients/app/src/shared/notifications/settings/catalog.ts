@@ -1,7 +1,16 @@
+import { FLAG_KEYS, type FlagKey } from '@voxire/config';
 import type { Channel } from '../../hooks/queries/useNotificationPreferences';
 
 /** The events each app sends, in the order the settings grid lists them. */
-export const NOTIFICATION_APPS: { app: string; color: string; events: string[] }[] = [
+export const NOTIFICATION_APPS: {
+  app: string;
+  color: string;
+  events: string[];
+  /** Another app whose people get these too. */
+  alsoFor?: string;
+  /** Sent only while the business has this feature. */
+  flag?: FlagKey;
+}[] = [
   {
     app: 'flow',
     color: '#d93d42',
@@ -42,6 +51,17 @@ export const NOTIFICATION_APPS: { app: string; color: string; events: string[] }
     app: 'recruit',
     color: '#0d9488',
     events: ['recruit.application.received'],
+  },
+  {
+    app: 'pos',
+    color: '#0e7490',
+    events: [
+      'pos.history.voids_flagged',
+      'pos.history.short_close_flagged',
+      'pos.history.edit_flagged',
+    ],
+    alsoFor: 'finance',
+    flag: FLAG_KEYS.APP_POS_REGISTER,
   },
 ];
 

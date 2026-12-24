@@ -121,7 +121,12 @@ function orderAbout(
 }
 
 /** Marks that ask a manager to look: a flagged rate, an override, an item already cooked. */
-const ATTENTION_BADGES: ReadonlySet<LineBadge> = new Set(['rate', 'override', 'kitchen']);
+const ATTENTION_BADGES: ReadonlySet<LineBadge> = new Set([
+  'flagged',
+  'rate',
+  'override',
+  'kitchen',
+]);
 
 function signedAmount(summary: LineSummary): string | null {
   if (summary.amount === null) return null;

@@ -1,6 +1,7 @@
 use super::decode_features;
 use crate::domain::{
     default_features, default_register_types, normalize_profile, normalize_theme, Author,
+    FlagLimits, StoredFlagLimits,
 };
 use onion_platform::pos_history::{self, new_key, Line};
 use serde_json::{json, Value};
@@ -29,9 +30,12 @@ pub(super) async fn lock(conn: &mut MySqlConnection, business: i64) -> sqlx::Res
 async fn snapshot(conn: &mut MySqlConnection, business: i64) -> sqlx::Result<Snapshot> {
     let row = sqlx::query(
         "SELECT business_profile, theme, CAST(features AS CHAR) AS features, receipt_footer,
-                register_types, tab_term_days
+                register_types, tab_term_days, register_reviewers, register_flag_limits,
+                (SELECT COALESCE(NULLIF(UPPER(TRIM(currency)), ''), 'USD')
+                 FROM businesses WHERE id = ?) AS currency
          FROM pos_business_settings WHERE business_id = ? FOR UPDATE",
     )
+    .bind(business)
     .bind(business)
     .fetch_one(conn)
     .await?;
@@ -43,6 +47,17 @@ async fn snapshot(conn: &mut MySqlConnection, business: i64) -> sqlx::Result<Sna
         .map_or_else(default_register_types, |Json(ids)| ids);
     types.sort();
     let days: Option<u16> = row.try_get("tab_term_days")?;
+    let mut reviewers = row
+        .try_get::<Option<Json<Vec<i64>>>, _>("register_reviewers")?
+        .map_or_else(Vec::new, |Json(ids)| ids);
+    reviewers.sort_unstable();
+    let base = row
+        .try_get::<Option<String>, _>("currency")?
+        .unwrap_or_else(|| "USD".into());
+    let limits = row
+        .try_get::<Option<Json<StoredFlagLimits>>, _>("register_flag_limits")?
+        .map(|Json(limits)| limits);
+    let limits = FlagLimits::from_stored(limits, &base).stored(&base);
     Ok(vec![
         ("business_profile", json!(profile)),
         (
@@ -61,6 +76,8 @@ async fn snapshot(conn: &mut MySqlConnection, business: i64) -> sqlx::Result<Sna
         ("cash_drawer", json!(features.cash_drawer)),
         ("register_types", json!(types)),
         ("tab_term_days", json!(days.unwrap_or(30))),
+        ("register_reviewers", json!(reviewers)),
+        ("register_flag_limits", json!(limits)),
     ])
 }
 

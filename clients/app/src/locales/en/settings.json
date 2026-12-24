@@ -250,6 +250,39 @@
       }
     }
   },
+  "historyFlags": {
+    "description": "Decide what is flagged in POS History, and who is told.",
+    "loading": "Loading history flags",
+    "loadFailed": "These settings could not be loaded.",
+    "retry": "Try again",
+    "readOnly": "Only people who manage business settings can change this.",
+    "noAccess": "You need access to business settings to see history flags.",
+    "save": "Save",
+    "discard": "Discard changes",
+    "saved": "Saved",
+    "saveFailed": "This could not be saved. Your changes are still here, so you can try again.",
+    "limits": {
+      "title": "Limits",
+      "description": "Going above a limit flags the History line within a few minutes. A changed limit applies from then on, not to lines already there.",
+      "never": "Never",
+      "voids": "Orders one person voids in a shift",
+      "voidsHint": "With 3, the fourth void is flagged. Leave empty to never flag voids.",
+      "voidsInvalid": "Enter a whole number from 0 to {{max}}, or leave it empty.",
+      "short": "Short at close ({{currency}})",
+      "shortHint": "Only the {{currency}} count is compared, because a close does not keep an exchange rate. Leave empty to never flag a short close.",
+      "shortInvalid": "Enter an amount in {{currency}}, such as 5, or leave it empty.",
+      "edits": "Changes after close",
+      "editsHint": "Flag every Register entry that is changed after its shift closed."
+    },
+    "reviewers": {
+      "title": "Reviewers",
+      "description": "They get a notification for each flag. Someone who approves cash at certain locations hears only about those. Someone who approves expenses hears about every location. If none of them can review a location, its manager is told. Nobody is told about their own flag.",
+      "default": "Nobody is chosen, so the location’s manager is told. Without one, everyone who can approve expenses is told.",
+      "chosen": "{{number}} of {{max}} chosen",
+      "search": "Search people",
+      "nobody": "Nobody matches. Only people who can approve cash or expenses are listed."
+    }
+  },
   "registerTypes": {
     "description": "Choose what cashiers can record at the till Register.",
     "title": "Types at the till",

@@ -455,7 +455,7 @@ describe('HistoryScreen', () => {
         line({
           id: '10',
           action: 'device.settings_changed',
-          after: { settings: ['theme', 'gift_cards', 'tab_term_days', 'a_newer_setting'] },
+          after: { settings: ['theme', 'gift_cards', 'register_reviewers', 'register_flag_limits', 'a_newer_setting'] },
         }),
         line({
           id: '11',
@@ -480,7 +480,7 @@ describe('HistoryScreen', () => {
       /^Manager PIN refused/,
       /^Register added · Bar/,
       /^Register removed · Bar/,
-      /^Settings changed · Default theme, Gift cards, Tab payment terms, Another setting/,
+      /^Settings changed · Default theme, Gift cards, Who reviews flags, Limits for flags, Another setting/,
       /^Reached the server late · .+ on the till/,
       /^Other activity/,
     ]) {
@@ -494,7 +494,7 @@ describe('HistoryScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Settings changed/ }));
     expect(
       within(screen.getByRole('region')).getByText(
-        'Default theme, Gift cards, Tab payment terms, Another setting'
+        'Default theme, Gift cards, Who reviews flags, Limits for flags, Another setting'
       )
     ).toBeTruthy();
   });
@@ -521,6 +521,62 @@ describe('HistoryScreen', () => {
       const words = `${row.textContent} ${screen.getByRole('region').textContent}`;
       expect(words).not.toMatch(/people[._]|device[._]|history[._]|settings\.|_/);
     }
+  });
+
+  const flaggedLine = (after: Record<string, unknown>) =>
+    line({
+      action: 'history.flagged',
+      reason: String(after.rule),
+      after: { line_id: 91, ...after },
+    });
+
+  it('marks a flagged line and says why, without the limit or the raw code', async () => {
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        flaggedLine({ rule: 'voids', void_count: 4 }),
+        {
+          ...flaggedLine({
+            rule: 'short_close',
+            amount: '5.01',
+            currency: 'USD',
+          }),
+          id: '12',
+        },
+        { ...flaggedLine({ rule: 'edit_after_close' }), id: '13' },
+      ])
+    );
+    renderScreen();
+
+    const rows = await screen.findAllByRole('button', {
+      name: /Flagged for review/,
+    });
+    expect(rows).toHaveLength(3);
+    for (const row of rows) expect(within(row).getByText('Flagged')).toBeTruthy();
+    expect(within(rows[0]).getByText('Reason: Many voids in one shift')).toBeTruthy();
+    expect(within(rows[1]).getByText('Reason: Drawer short at close')).toBeTruthy();
+    expect(
+      within(rows[2]).getByText('Reason: Register entry changed after the shift closed')
+    ).toBeTruthy();
+
+    fireEvent.click(rows[0]);
+    const detail = screen.getByRole('region', { name: 'Flagged for review' });
+    expect(within(detail).getByText('Orders voided')).toBeTruthy();
+    expect(within(detail).getByText('4')).toBeTruthy();
+    expect(within(detail).queryByText('voids')).toBeNull();
+    fireEvent.click(rows[1]);
+    expect(within(screen.getByRole('region')).getByText('5.01 USD')).toBeTruthy();
+  });
+
+  it.each([
+    ['ar' as const, /تنبيه للمراجعة/, 'للمراجعة', /إلغاءات كثيرة في وردية واحدة/],
+    ['fr' as const, /Signalé pour vérification/, 'Signalé', /Nombreuses annulations en une seule session/],
+  ])('reads a flagged line in %s', async (language, name, badge, reason) => {
+    await switchLanguage(language);
+    fetchHistoryPage.mockResolvedValue(page([flaggedLine({ rule: 'voids', void_count: 4 })]));
+    renderScreen();
+    const row = await screen.findByRole('button', { name });
+    expect(within(row).getByText(badge)).toBeTruthy();
+    expect(within(row).getByText(reason)).toBeTruthy();
   });
 
   it('says what a swap and a close count were on their lines', async () => {

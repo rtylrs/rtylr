@@ -47,12 +47,21 @@ fn denied() -> Response {
     onekit_error_response(StatusCode::FORBIDDEN, "Permission denied")
 }
 
-fn failure(error: SettingsError) -> Response {
+pub(super) fn failure(error: SettingsError) -> Response {
     if error == SettingsError::InvalidRegisterTypes {
         return onekit_error_response(StatusCode::BAD_REQUEST, "Invalid Register type selection");
     }
     if error == SettingsError::InvalidTabTerms {
         return onekit_error_response(StatusCode::BAD_REQUEST, "Invalid tab terms");
+    }
+    if error == SettingsError::InvalidReviewers {
+        return onekit_error_response(
+            StatusCode::BAD_REQUEST,
+            "Choose up to 20 people of this business who can approve cash or expenses",
+        );
+    }
+    if error == SettingsError::InvalidFlagLimits {
+        return onekit_error_response(StatusCode::BAD_REQUEST, "Invalid flag limits");
     }
     eprintln!("Failed to read or save POS Register settings: {error:?}");
     onekit_error_response(
@@ -96,7 +105,11 @@ async fn till(
     Ok(selection(&ids))
 }
 
-fn dash_business(user: &AuthUser, request: &Request, write: bool) -> Result<i64, Response> {
+pub(super) fn dash_business(
+    user: &AuthUser,
+    request: &Request,
+    write: bool,
+) -> Result<i64, Response> {
     let business = super::business_id_from_auth(user)?;
     if request.headers().contains_key(TOKEN)
         || first_query_value(request.uri().query(), "location_id").is_some()
@@ -108,7 +121,7 @@ fn dash_business(user: &AuthUser, request: &Request, write: bool) -> Result<i64,
     Ok(business)
 }
 
-fn dash_author(user: &AuthUser) -> Author {
+pub(super) fn dash_author(user: &AuthUser) -> Author {
     Author {
         who: Who::account(user.user_id),
         terminal: None,
@@ -186,4 +199,4 @@ async fn save_terms(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

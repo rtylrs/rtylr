@@ -1,10 +1,30 @@
 use super::*;
-use crate::application::SettingsRepository;
+use crate::application::{ReviewerDirectory, SettingsRepository};
+use crate::domain::Reviewer;
 use crate::infrastructure::SqlxSettingsRepository;
 use onion_platform::authorization::EffectiveAccess;
 use onion_platform::posoperator::SignIn;
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+struct People;
+#[async_trait::async_trait]
+impl ReviewerDirectory for People {
+    async fn approvers(&self, business_id: i64) -> Result<Vec<Reviewer>, String> {
+        let people = match business_id {
+            1 => vec![(31, "Maya"), (32, "Rana")],
+            2 => vec![(41, "Karim")],
+            _ => vec![],
+        };
+        Ok(people
+            .into_iter()
+            .map(|(user_id, name)| Reviewer {
+                user_id,
+                name: name.into(),
+            })
+            .collect())
+    }
+}
 
 struct Till;
 impl SignIns for Till {
@@ -43,7 +63,7 @@ impl RegisterAccess for Till {
     }
 }
 
-fn member(business: i64, permissions: &[&str]) -> AuthUser {
+pub(in crate::api) fn member(business: i64, permissions: &[&str]) -> AuthUser {
     AuthUser {
         business_id: business,
         user_id: 7,
@@ -56,13 +76,13 @@ fn member(business: i64, permissions: &[&str]) -> AuthUser {
     }
 }
 
-fn service(pool: sqlx::MySqlPool) -> Arc<PosSettingsService> {
+pub(in crate::api) fn service(pool: sqlx::MySqlPool) -> Arc<PosSettingsService> {
     Arc::new(PosSettingsService::new(Arc::new(
         SqlxSettingsRepository::new(pool),
     )))
 }
 
-fn offline() -> Arc<PosSettingsService> {
+pub(in crate::api) fn offline() -> Arc<PosSettingsService> {
     service(
         sqlx::mysql::MySqlPoolOptions::new()
             .acquire_timeout(std::time::Duration::from_millis(50))
@@ -71,7 +91,7 @@ fn offline() -> Arc<PosSettingsService> {
     )
 }
 
-async fn call(
+pub(in crate::api) async fn call(
     service: &Arc<PosSettingsService>,
     user: &AuthUser,
     path: &str,
@@ -79,7 +99,7 @@ async fn call(
     body: Option<&str>,
     status: u16,
 ) -> Value {
-    let app = super::super::router(service.clone(), Arc::new(Till))
+    let app = super::super::router(service.clone(), Arc::new(Till), Arc::new(People))
         .layer(axum::middleware::from_fn(
             onion_platform::posoperator::header_middleware,
         ))
@@ -335,6 +355,21 @@ async fn a_changed_setting_is_named_with_who_changed_it_and_never_its_value() {
         200,
     )
     .await;
+    // Saving the limits already in force changes nothing.
+    for limits in [
+        r#"{"voids_per_shift":3,"short_close":"5.00","currency":"USD","edits_after_close":true}"#,
+        r#"{"voids_per_shift":900,"short_close":"61.25","currency":"USD","edits_after_close":true}"#,
+    ] {
+        let path = "/hub/business/v1/register-flag-limits";
+        call(&service, &owner, path, &[], Some(limits), 200).await;
+    }
+    for ids in [
+        r#"{"reviewer_ids":["32","31"]}"#,
+        r#"{"reviewer_ids":["31","32"]}"#,
+    ] {
+        let path = "/hub/business/v1/register-reviewers";
+        call(&service, &owner, path, &[], Some(ids), 200).await;
+    }
     let tips = r#"{"features":{"tables":false,"kitchen_display":false,"modifiers":true,"combos":true,"tips":true,"gift_cards":true,"customers":true,"inventory":true,"cash_drawer":true}}"#;
     call(&service, &admin, legacy, &["cashier"], Some(tips), 200).await;
     let types = r#"{"enabled_types":["drop"]}"#;
@@ -354,6 +389,8 @@ async fn a_changed_setting_is_named_with_who_changed_it_and_never_its_value() {
         .collect();
     assert_eq!(named[0], json!({"settings": ["theme", "receipt_footer"]}));
     assert_eq!(named[1], json!({"settings": ["tab_term_days"]}));
+    assert_eq!(named[2], json!({"settings": ["register_flag_limits"]}));
+    assert_eq!(named[3], json!({"settings": ["register_reviewers"]}));
     assert_eq!(
         named.last().unwrap(),
         &json!({"settings": ["register_types"]})
@@ -366,7 +403,8 @@ async fn a_changed_setting_is_named_with_who_changed_it_and_never_its_value() {
         .collect();
     assert_eq!(who[0], (1, 0, Some(40), 20, Some(31), Some(7)));
     assert_eq!(who[1], (1, 0, None, 7, None, Some(7)));
-    assert!(who[2..]
+    assert_eq!(who[2..4], [who[1], who[1]]);
+    assert!(who[4..]
         .iter()
         .all(|w| *w == (2, 0, None, 7, None, Some(7))));
 
@@ -378,6 +416,16 @@ async fn a_changed_setting_is_named_with_who_changed_it_and_never_its_value() {
     call(&service, &owner, TERMS, &[], Some(TODAY), 500).await;
     let kept = call(&service, &owner, TERMS, &[], None, 200).await;
     assert_eq!(kept, json!({"term_days": 7}));
+    let limits = "/hub/business/v1/register-flag-limits";
+    let never = r#"{"currency":"USD","edits_after_close":false}"#;
+    call(&service, &owner, limits, &[], Some(never), 500).await;
+    let kept = call(&service, &owner, limits, &[], None, 200).await;
+    assert_eq!(kept["voids_per_shift"], 900);
+    let reviewers = "/hub/business/v1/register-reviewers";
+    let nobody = r#"{"reviewer_ids":[]}"#;
+    call(&service, &owner, reviewers, &[], Some(nobody), 500).await;
+    let kept = call(&service, &owner, reviewers, &[], None, 200).await;
+    assert_eq!(kept["reviewer_ids"], json!(["31", "32"]));
 }
 
 /// Real tables, so that two connections can meet on a row that is not there yet.

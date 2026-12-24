@@ -1246,6 +1246,10 @@ async fn run_server() -> Result<(), String> {
             orders: orders.clone(),
             gate: gate.clone(),
         }),
+        Arc::new(onion_pos_audit::infrastructure::people::Reviewers {
+            pool: state.database.pool().clone(),
+            identity: identity_service.clone(),
+        }),
     );
     let public_menu = onion_pos_register::api::public_router(register_catalog.clone());
     let picker_router = onion_pos_register::api::router(register_catalog);
