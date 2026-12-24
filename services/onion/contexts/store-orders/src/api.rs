@@ -155,6 +155,8 @@ struct CreateRequest {
     notes: String,
     #[serde(default)]
     items: Vec<OrderItemInputRequest>,
+    #[serde(default)]
+    marketing_opt_in: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -438,6 +440,7 @@ async fn create_order(
                 total: item.total,
             })
             .collect(),
+        marketing_opt_in: req.marketing_opt_in,
     };
     let id = match service.create(auth_user.user_id, business_id, input).await {
         Ok(id) => id,
@@ -508,6 +511,7 @@ async fn update_order(
         shipping_address: current.shipping_address,
         notes: current.notes,
         items: Vec::new(),
+        marketing_opt_in: false,
     };
     if let Some(value) = req.customer_email {
         input.customer_email = value;

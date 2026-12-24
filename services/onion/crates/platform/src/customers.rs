@@ -34,6 +34,24 @@ pub async fn find_by_contact(
     Ok(None)
 }
 
+/// Records that the customer agreed to marketing. A box left empty withdraws nothing, so
+/// callers only use this when it was ticked.
+pub async fn opt_in(
+    conn: &mut sqlx::MySqlConnection,
+    business_id: i64,
+    customer_id: i64,
+) -> sqlx::Result<()> {
+    sqlx::query(
+        "UPDATE crm_customers SET consent = JSON_SET(IF(JSON_TYPE(consent) = 'OBJECT', consent, \
+         JSON_OBJECT()), '$.marketing', CAST('true' AS JSON)) WHERE business_id = ? AND id = ?",
+    )
+    .bind(business_id)
+    .bind(customer_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

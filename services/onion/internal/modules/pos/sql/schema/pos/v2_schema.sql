@@ -68,6 +68,18 @@ CREATE TABLE IF NOT EXISTS `pos_order_cash_lines` (
   KEY `idx_pos_order_cash_lines_session` (`business_id`,`session_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- The driver of a delivery order, when it has one.
+-- Brought to existing databases by zz_pos_order_drivers.sql.
+CREATE TABLE IF NOT EXISTS `pos_order_drivers` (
+  `business_id` bigint NOT NULL,
+  `order_id` bigint NOT NULL,
+  `driver_user_id` bigint NOT NULL,
+  `assigned_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`business_id`,`order_id`),
+  KEY `idx_pos_order_drivers_driver` (`business_id`,`driver_user_id`,`order_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 
 
 -- The POS History: append-only, written only by the server. Columns added

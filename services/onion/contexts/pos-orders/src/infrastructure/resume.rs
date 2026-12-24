@@ -1,4 +1,4 @@
-use super::{history, reads, SqlOrders};
+use super::{driver, history, reads, SqlOrders};
 use crate::{
     application::resume::Change,
     domain::{
@@ -367,7 +367,29 @@ pub(super) async fn save(repo: &SqlOrders, mut change: Change<'_>) -> Result<(),
         notes=NULLIF(?,''),kitchen_notes=NULLIF(?,''),updated_at=CURRENT_TIMESTAMP WHERE business_id=? AND id=?")
         .bind(&edit.r#type).bind(edit.customer_id).bind(&edit.customer_name).bind(format!("{subtotal:.2}")).bind(format!("{tax:.2}")).bind(format!("{total:.2}"))
         .bind(&edit.notes).bind(&edit.kitchen_notes).bind(business).bind(id).execute(&mut *tx).await?;
+    // Only a delivery order has a driver.
+    let dropped = if edit.r#type == "delivery" {
+        None
+    } else {
+        driver::clear(&mut tx, business, id, branch).await?
+    };
     tx.commit().await?;
+    if dropped.is_some()
+        && history::record(
+            pool,
+            &before,
+            business,
+            branch,
+            terminal,
+            actor,
+            change.user.user_id,
+            history::Event::Driver(dropped.as_ref(), None),
+        )
+        .await
+        .is_err()
+    {
+        eprintln!("failed to record the driver taken off a resumed POS order")
+    }
     if branch > 0
         && history::record(
             pool,

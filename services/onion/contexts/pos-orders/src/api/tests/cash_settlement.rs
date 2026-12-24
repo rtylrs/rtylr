@@ -381,6 +381,7 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
     cleanup.commit().await?;
     Ok(())
 }
+mod customer_spend;
 mod gift;
 mod lira;
 mod marker;

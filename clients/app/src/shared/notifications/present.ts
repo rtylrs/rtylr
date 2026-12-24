@@ -19,6 +19,9 @@ export type NotificationKind =
   | 'imported'
   | 'captured'
   | 'received'
+  | 'voids_flagged'
+  | 'short_close_flagged'
+  | 'edit_flagged'
   | 'other';
 
 export const KINDS: readonly NotificationKind[] = [
@@ -39,6 +42,9 @@ export const KINDS: readonly NotificationKind[] = [
   'imported',
   'captured',
   'received',
+  'voids_flagged',
+  'short_close_flagged',
+  'edit_flagged',
 ];
 
 /** The kind from the event type's last segment, e.g. flow.task.assigned. */

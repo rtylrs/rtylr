@@ -1,3 +1,5 @@
+pub mod flags;
+
 use chrono::{DateTime, Duration, NaiveDateTime};
 pub use onion_platform::cursor::encode;
 use voxie_contracts::contracts::pos::audit::v1::types::{AuditLog, ListAuditRequest};
