@@ -3,20 +3,29 @@ use crate::domain::github::{PREVIEWS_FLAG, RELEASES_FLAG};
 use crate::domain::github_webhook::{
     deployment_state, github_pr_state, is_preview_bot, is_production_environment,
     parse_preview_comment, truncate_chars, CheckUpdate, CommentDeletion, DeploymentUpdate,
-    PullRequestUpdate, ReleaseUpdate, WebhookEffect, WebhookInstallation, WebhookOutcome,
-    DEPLOYMENT_BUILDING, DEPLOYMENT_READY, DEPLOYMENT_SOURCE_BOT, DEPLOYMENT_SOURCE_GITHUB,
-    MAX_CHECK_URL_LENGTH, RELEASE_SOURCE_DEPLOYMENT, RELEASE_SOURCE_TAG,
+    MergedPullRequest, PullRequestUpdate, ReleaseUpdate, WebhookEffect, WebhookInstallation,
+    WebhookOutcome, DEPLOYMENT_BUILDING, DEPLOYMENT_READY, DEPLOYMENT_SOURCE_BOT,
+    DEPLOYMENT_SOURCE_GITHUB, MAX_CHECK_URL_LENGTH, RELEASE_SOURCE_DEPLOYMENT, RELEASE_SOURCE_TAG,
 };
 use crate::domain::links::{web_url, web_url_within};
 use crate::domain::releases::{
     release_version_from_deployment, MAX_RELEASE_URL_LENGTH, MAX_RELEASE_VERSION_LENGTH,
 };
 use chrono::{DateTime, NaiveDateTime, Timelike, Utc};
+use futures_util::StreamExt;
 use serde::Deserialize;
 use std::collections::HashSet;
+use std::future::Future;
+use std::time::Duration;
+use tokio::time::Instant;
 
 const GITHUB_REPOSITORY_LIST_CAP: usize = 1000;
 const MAX_RELEASE_CANDIDATES: i64 = 50;
+/// How many pull requests of one deploy are checked against GitHub at a time.
+const RELEASE_CHECK_CONCURRENCY: usize = 10;
+/// How long the checks of one deploy may take. GitHub drops a delivery that
+/// is not answered within 10 seconds and does not send it again by itself.
+const RELEASE_CHECK_BUDGET: Duration = Duration::from_secs(6);
 
 #[derive(Debug)]
 pub enum WebhookError {
@@ -625,36 +634,91 @@ impl Workspaces {
                 MAX_RELEASE_CANDIDATES,
             )
             .await?;
-        let mut shipped = Vec::new();
-        for pr in candidates {
-            if self.github.is_none() || repo_full_name.is_empty() {
-                shipped.push(pr.number);
-                continue;
+        let Some(client) = self.github.as_ref().filter(|_| !repo_full_name.is_empty()) else {
+            return Ok(candidates.into_iter().map(|pr| pr.number).collect());
+        };
+        let deadline = Instant::now() + RELEASE_CHECK_BUDGET;
+        let token = match tokio::time::timeout_at(
+            deadline,
+            client.installation_token(inst.installation_id),
+        )
+        .await
+        {
+            Ok(Ok(token)) => token,
+            Ok(Err(error)) => {
+                eprintln!("Flow GitHub token for release checks failed: {error:?}");
+                return Ok(Vec::new());
             }
-            if pr.merge_commit_sha.is_empty() {
-                continue;
+            Err(_) => {
+                eprintln!("Flow GitHub token for release checks timed out");
+                return Ok(Vec::new());
             }
-            let Some(client) = self.github.as_ref() else {
-                continue;
-            };
-            match client
-                .commit_contains(
-                    inst.installation_id,
-                    repo_full_name,
-                    &pr.merge_commit_sha,
-                    head,
-                )
-                .await
-            {
-                Ok(true) => shipped.push(pr.number),
-                Ok(false) => {}
-                Err(error) => {
-                    eprintln!("Flow GitHub compare failed for PR {}: {error:?}", pr.number);
+        };
+        let token = token.as_str();
+        Ok(shipped_within(
+            &candidates,
+            RELEASE_CHECK_CONCURRENCY,
+            deadline,
+            |pr| async move {
+                match client
+                    .commit_contains(token, repo_full_name, &pr.merge_commit_sha, head)
+                    .await
+                {
+                    Ok(contains) => contains,
+                    Err(error) => {
+                        eprintln!("Flow GitHub compare failed for PR {}: {error:?}", pr.number);
+                        false
+                    }
                 }
+            },
+        )
+        .await)
+    }
+}
+
+/// Asks `contains` about each pull request with a merge commit, `concurrency`
+/// at a time, and returns, in their order, the ones it confirmed before
+/// `deadline`. A pull request it could not confirm in time waits for the next
+/// deploy rather than being released wrongly.
+async fn shipped_within<'a, F, Fut>(
+    candidates: &'a [MergedPullRequest],
+    concurrency: usize,
+    deadline: Instant,
+    contains: F,
+) -> Vec<i64>
+where
+    F: Fn(&'a MergedPullRequest) -> Fut,
+    Fut: Future<Output = bool>,
+{
+    let checks: Vec<_> = candidates
+        .iter()
+        .enumerate()
+        .filter(|(_, pr)| !pr.merge_commit_sha.is_empty())
+        .map(|(index, pr)| {
+            let check = contains(pr);
+            async move { (index, check.await) }
+        })
+        .collect();
+    let mut checks = futures_util::stream::iter(checks).buffer_unordered(concurrency);
+    let mut confirmed = Vec::new();
+    loop {
+        match tokio::time::timeout_at(deadline, checks.next()).await {
+            Ok(Some((index, true))) => confirmed.push(index),
+            Ok(Some((_, false))) => {}
+            Ok(None) => break,
+            Err(_) => {
+                eprintln!(
+                    "Flow GitHub release checks ran out of time; the rest wait for the next deploy"
+                );
+                break;
             }
         }
-        Ok(shipped)
     }
+    confirmed.sort_unstable();
+    confirmed
+        .into_iter()
+        .map(|index| candidates[index].number)
+        .collect()
 }
 
 fn handle_installation(payload: &WebhookPayload, effect: &mut WebhookEffect) {
@@ -763,6 +827,66 @@ fn handle_status(payload: &WebhookPayload, effect: &mut WebhookEffect) {
 mod tests {
     use super::*;
     use chrono::NaiveDate;
+
+    fn merged(count: i64) -> Vec<MergedPullRequest> {
+        (1..=count)
+            .map(|number| MergedPullRequest {
+                number,
+                merge_commit_sha: format!("m{number}"),
+            })
+            .collect()
+    }
+
+    // GitHub drops a delivery after 10 seconds, so a first deploy with many
+    // merged pull requests must not check them one after the other.
+    #[tokio::test]
+    async fn checks_a_first_deploy_side_by_side_within_githubs_time_limit() {
+        let candidates = merged(MAX_RELEASE_CANDIDATES);
+        let started = Instant::now();
+        let shipped = shipped_within(
+            &candidates,
+            RELEASE_CHECK_CONCURRENCY,
+            started + RELEASE_CHECK_BUDGET,
+            |_| async {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                true
+            },
+        )
+        .await;
+        let took = started.elapsed();
+        // One after the other, these 50 checks take 15 seconds.
+        assert!(took < Duration::from_secs(3), "took {took:?}");
+        assert_eq!(shipped, (1..=MAX_RELEASE_CANDIDATES).collect::<Vec<_>>());
+    }
+
+    // A slow GitHub costs the delivery no more than the budget. What was not
+    // confirmed in time is left for the next deploy, never released wrongly.
+    #[tokio::test]
+    async fn stops_waiting_for_a_slow_github_and_leaves_the_rest_for_later() {
+        let mut candidates = merged(4);
+        candidates[2].merge_commit_sha.clear();
+        let started = Instant::now();
+        let shipped = shipped_within(
+            &candidates,
+            2,
+            started + Duration::from_millis(500),
+            |pr| async move {
+                if pr.number == 2 {
+                    tokio::time::sleep(Duration::from_secs(30)).await;
+                }
+                pr.number != 4
+            },
+        )
+        .await;
+        let took = started.elapsed();
+        assert!(took < Duration::from_secs(2), "took {took:?}");
+        assert_eq!(shipped, vec![1]);
+    }
+
+    #[test]
+    fn release_checks_answer_before_github_gives_up() {
+        assert!(RELEASE_CHECK_BUDGET < Duration::from_secs(10));
+    }
 
     #[test]
     fn parses_null_scalars_like_go_unmarshal() {
