@@ -93,6 +93,8 @@ import "./finance/recurring_invoice/v1/models.tsp";
 import "./finance/recurring_invoice/v1/service.tsp";
 import "./finance/report/v1/models.tsp";
 import "./finance/report/v1/service.tsp";
+import "./finance/settings/v1/models.tsp";
+import "./finance/settings/v1/service.tsp";
 import "./finance/statement/v1/models.tsp";
 import "./finance/statement/v1/service.tsp";
 import "./finance/tax/v1/models.tsp";

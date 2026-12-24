@@ -68,6 +68,11 @@ async fn replay_and_refund_preserve_original_stock_and_invoice() -> sqlx::Result
         count("SELECT COUNT(*) FROM finance_invoice_items").await?,
         1
     );
+    // The sale on account is numbered with the prefix saved in Finance settings.
+    assert_eq!(
+        count("SELECT COUNT(*) FROM finance_invoices WHERE invoice_number='TSC-2026-0001'").await?,
+        1
+    );
     assert_eq!(count("SELECT COUNT(*) FROM finance_outbox").await?, 1);
     fact(&pool, RETURN, sale).await?;
     deliver(&pool, 1, 8).await?;

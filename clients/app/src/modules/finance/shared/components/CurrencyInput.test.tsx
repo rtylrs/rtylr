@@ -8,11 +8,15 @@ import { minorToMajor } from '../lib/money';
 import { initTestI18n } from '../testing/i18n';
 
 /** Mirrors the callers: the amount is parent state in minor units. */
-const Harness: React.FC<{ onValue?: (value: number) => void }> = ({ onValue }) => {
+const Harness: React.FC<{ onValue?: (value: number) => void; currency?: string }> = ({
+  onValue,
+  currency,
+}) => {
   const [value, setValue] = React.useState(0);
   return (
     <CurrencyInput
       value={value}
+      currency={currency}
       onChange={(next) => {
         setValue(next);
         onValue?.(next);
@@ -47,6 +51,19 @@ describe('CurrencyInput', () => {
     await user.tab();
 
     expect(input).toHaveValue('1.5');
+  });
+
+  it('keeps three decimals for KWD, so "1.235" is 1235 fils', async () => {
+    const user = userEvent.setup();
+    const changes: number[] = [];
+    render(<Harness currency="KWD" onValue={(value) => changes.push(value)} />);
+    const input = screen.getByRole('textbox');
+
+    await user.type(input, '1.235');
+    await user.tab();
+
+    expect(changes[changes.length - 1]).toBe(1235);
+    expect(input).toHaveValue('1.235');
   });
 
   it('reports whole amounts in minor units', async () => {

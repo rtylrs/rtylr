@@ -1,27 +1,42 @@
 {
-  "title": "Paramètres",
-  "reset": "Paramètres réinitialisés",
   "saved": "Paramètres enregistrés",
+  "save": "Enregistrer",
+  "saving": "Enregistrement…",
+  "saveFailed": "Impossible d'enregistrer les paramètres Finance. Vérifiez votre connexion et réessayez.",
+  "loading": "Chargement des paramètres Finance…",
+  "loadFailed": "Impossible de charger les paramètres Finance",
+  "loadFailedMessage": "Rien n'a été modifié. Réessayez dans un instant.",
+  "sharedNote": "Ces paramètres s'appliquent à toute l'entreprise, sur tous les appareils.",
+  "readOnly": "Seuls les propriétaires, les administrateurs et les personnes autorisées à gérer les paramètres Finance peuvent les modifier.",
   "company": {
     "heading": "Entreprise",
     "name": "Nom de l'entreprise",
     "billingEmail": "E-mail de facturation",
     "brandColor": "Couleur de la marque",
-    "logoUrl": "URL du logo",
-    "uploadLogo": "Envoyer un logo"
+    "brandColorPicker": "Choisir la couleur de la marque"
   },
   "invoicing": {
     "heading": "Facturation",
-    "prefix": "Préfixe de facture",
-    "defaultTaxRate": "Taux de TVA par défaut (%)",
-    "lateFee": "Pénalité de retard (%)",
-    "gracePeriod": "Délai de grâce (jours)",
-    "defaultNotes": "Notes par défaut"
+    "prefix": "Préfixe des factures",
+    "prefixHint": "Les nouvelles factures sont numérotées {{example}}, y compris celles issues des devis et du point de vente. Un nouveau préfixe démarre sa propre numérotation.",
+    "defaultNotes": "Notes par défaut",
+    "defaultTaxRate": "Taux de taxe par défaut",
+    "taxHint": "Les lignes des nouvelles factures commencent avec ce taux. Il se règle sur la page Taxes.",
+    "manageTax": "Gérer les taux de taxe"
   },
   "accounting": {
     "heading": "Comptabilité",
     "currency": "Devise",
-    "fiscalYearStart": "Début de l'exercice"
+    "currencyHint": "La devise de base de l'entreprise. Les montants Finance s'affichent dans cette devise."
+  },
+  "errors": {
+    "email": "Saisissez une adresse e-mail valide, ou laissez le champ vide.",
+    "color": "Saisissez une couleur comme #10b981.",
+    "prefix": "Utilisez jusqu'à 16 lettres, chiffres, -, / ou _, en commençant par une lettre ou un chiffre."
+  },
+  "gate": {
+    "title": "Impossible de charger les paramètres Finance",
+    "message": "Finance reste fermé tant qu'ils ne sont pas chargés, pour que rien ne s'affiche ni ne s'enregistre dans la mauvaise devise ou sans votre taxe. Réessayez dans un instant."
   },
   "shortcuts": {
     "heading": "Raccourcis",
@@ -29,16 +44,5 @@
     "newInvoice": "Nouvelle facture",
     "newExpense": "Nouvelle dépense",
     "focusSearch": "Aller à la recherche"
-  },
-  "team": {
-    "accessTitle": "Accès de l’équipe",
-    "accessDescription": "Gérez les membres, les groupes, les licences des applications et les autorisations dans Dash.",
-    "accessAction": "Ouvrir la gestion de l’équipe"
-  },
-  "tabs": {
-    "general": "Général",
-    "team": "Équipe"
-  },
-  "resetAction": "Réinitialiser",
-  "localPersistence": "Les modifications sont enregistrées dans ce navigateur pour l’entreprise sélectionnée."
+  }
 }

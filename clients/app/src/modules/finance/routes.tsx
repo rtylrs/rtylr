@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { useUserStore } from '../../shared/stores/userStore';
 import { getFinanceHomePath } from './navigation';
 import TrialBanner from './shared/components/TrialBanner';
+import FinanceSettingsGate from './shared/components/FinanceSettingsGate';
 const Dashboard = React.lazy(() => import('./features/dashboard/Dashboard'));
 const Invoices = React.lazy(() => import('./features/invoices/Invoices'));
 const InvoiceDetail = React.lazy(() => import('./features/invoices/InvoiceDetail'));
@@ -50,7 +51,9 @@ export function createFinanceRoutes<TParent extends AnyRoute>(parent: TParent) {
       <AppFlagGuard flag={FLAG_KEYS.APP_FINANCE}>
         <ErrorBoundary>
           <TrialBanner />
-          <Outlet />
+          <FinanceSettingsGate>
+            <Outlet />
+          </FinanceSettingsGate>
         </ErrorBoundary>
       </AppFlagGuard>
     ),

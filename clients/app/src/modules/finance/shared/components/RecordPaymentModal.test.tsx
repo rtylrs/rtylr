@@ -60,6 +60,24 @@ describe('RecordPaymentModal', () => {
     );
   });
 
+  it('pays a KWD balance to the fils, not rounded to two decimals', () => {
+    render(
+      <RecordPaymentModal open onClose={vi.fn()} invoiceId="INV-1" amount={1.235} currency="KWD" />
+    );
+
+    expect(screen.getByDisplayValue('1.235')).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText('Transaction ID or receipt number'), {
+      target: { value: 'TXN-1' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Record Payment/ }));
+
+    expect(mocks.toastError).not.toHaveBeenCalled();
+    expect(mocks.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'INV-1', amount: 1.235, currency: 'KWD' }),
+      expect.any(Object)
+    );
+  });
+
   it('rejects a payment larger than the remaining balance', () => {
     render(
       <RecordPaymentModal open onClose={vi.fn()} invoiceId="INV-1" amount={500} currency="USD" />

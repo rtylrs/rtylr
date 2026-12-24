@@ -9,7 +9,7 @@ const invoice = {
   client: 'Acme Corp',
   clientEmail: 'billing@acme.com',
   amount: 1250,
-  currency: 'USD',
+  currency: 'KWD',
   paid: 0,
   status: 'Sent' as const,
   dueDate: '2026-08-31',
@@ -79,7 +79,9 @@ vi.mock('../../shared/components/PageHeader', () => ({
 }));
 
 vi.mock('../../shared/components/MoneyDisplay', () => ({
-  default: ({ amount }: { amount: number }) => <span>{amount}</span>,
+  default: ({ amount, currency }: { amount: number; currency?: string }) => (
+    <span data-currency={currency}>{amount}</span>
+  ),
 }));
 vi.mock('../../shared/components/PaymentBadge', () => ({ default: () => null }));
 vi.mock('../../shared/components/DownloadPdfButton', () => ({
@@ -106,6 +108,15 @@ describe('InvoiceDetail send/void actions', () => {
 
     expect(screen.queryByText('Send')).not.toBeInTheDocument();
     expect(screen.queryByText('Void')).not.toBeInTheDocument();
+  });
+
+  it('shows the totals in the currency the invoice was issued in', () => {
+    render(<InvoiceDetail />);
+
+    const totals = screen.getAllByText('1250');
+    expect(totals.length).toBeGreaterThan(0);
+    for (const total of totals) expect(total).toHaveAttribute('data-currency', 'KWD');
+    expect(screen.getByText('0')).toHaveAttribute('data-currency', 'KWD');
   });
 
   it('shows Send/Void for admin', () => {
