@@ -3,7 +3,8 @@
 //!
 //! Rows are always locked in this order: Work task, the status it is in, lead, deal, CRM
 //! task. Several rows of one table are locked by ascending id. Lock the Work task before calling
-//! anything here.
+//! anything here. Two callers differ: deleting a deal locks the deal and its CRM tasks before the
+//! lead, and changing or removing a status locks the statuses before the Work tasks.
 use sqlx::{types::Json, MySqlConnection, QueryBuilder};
 mod work;
 pub use work::{delete_task, edit_task, lock_tasks, release, set_done, tasks_in_status};
@@ -237,7 +238,8 @@ async fn log_call(c: &mut MySqlConnection, business: i64, actor: i64, id: i64) -
     Ok(())
 }
 
-/// Call after Work tasks were deleted: deletes their CRM tasks. A call logged for one stays.
+/// Deletes the CRM tasks of Work tasks that are deleted or about to be released. A call logged for
+/// one stays.
 pub async fn tasks_deleted(
     c: &mut MySqlConnection,
     business: i64,
