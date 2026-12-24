@@ -208,6 +208,17 @@ impl onion_pos_settings::api::RegisterAccess for RegisterSettingsAccess {
     }
 }
 
+impl onion_platform::posoperator::SignIns for RegisterSettingsAccess {
+    fn current(
+        &self,
+        token: &str,
+        business: i64,
+        device: i64,
+    ) -> Option<onion_platform::posoperator::SignIn> {
+        self.gate.current(token, business, device)
+    }
+}
+
 struct IdentityAdapter(Arc<IdentityService>);
 
 #[async_trait::async_trait]

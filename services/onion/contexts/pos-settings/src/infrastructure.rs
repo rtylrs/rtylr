@@ -1,3 +1,5 @@
+mod history;
+
 use async_trait::async_trait;
 use chrono::NaiveDateTime;
 use sqlx::mysql::MySqlPool;
@@ -6,7 +8,7 @@ use sqlx::Row;
 
 use crate::application::SettingsRepository;
 use crate::domain::{
-    default_features, normalize_profile, normalize_settings, FeatureSettings, Settings,
+    default_features, normalize_profile, normalize_settings, Author, FeatureSettings, Settings,
     SettingsError,
 };
 
@@ -23,6 +25,10 @@ impl SqlxSettingsRepository {
 
 pub fn encode_features(features: &FeatureSettings) -> String {
     serde_json::to_string(features).unwrap_or_else(|_| "{}".to_string())
+}
+
+fn other(error: sqlx::Error) -> SettingsError {
+    SettingsError::Other(error.to_string())
 }
 
 fn decode_features(raw: Option<String>, profile: &str) -> FeatureSettings {
@@ -74,8 +80,11 @@ impl SettingsRepository for SqlxSettingsRepository {
     async fn save_register_types(
         &self,
         business_id: i64,
+        author: Author,
         ids: &[String],
     ) -> Result<(), SettingsError> {
+        let mut tx = self.pool.begin().await.map_err(other)?;
+        let before = history::lock(&mut tx, business_id).await.map_err(other)?;
         sqlx::query(
             "INSERT INTO pos_business_settings (business_id, features, register_types) \
              VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE register_types = ?",
@@ -84,10 +93,13 @@ impl SettingsRepository for SqlxSettingsRepository {
         .bind(Json(default_features("retail")))
         .bind(Json(ids))
         .bind(Json(ids))
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
-        .map_err(|error| SettingsError::Other(error.to_string()))?;
-        Ok(())
+        .map_err(other)?;
+        history::record(&mut tx, business_id, author, before)
+            .await
+            .map_err(other)?;
+        tx.commit().await.map_err(other)
     }
 
     async fn tab_term_days(&self, business_id: i64) -> Result<Option<u16>, SettingsError> {
@@ -101,7 +113,14 @@ impl SettingsRepository for SqlxSettingsRepository {
         Ok(row.flatten())
     }
 
-    async fn save_tab_term_days(&self, business_id: i64, days: u16) -> Result<(), SettingsError> {
+    async fn save_tab_term_days(
+        &self,
+        business_id: i64,
+        author: Author,
+        days: u16,
+    ) -> Result<(), SettingsError> {
+        let mut tx = self.pool.begin().await.map_err(other)?;
+        let before = history::lock(&mut tx, business_id).await.map_err(other)?;
         sqlx::query(
             "INSERT INTO pos_business_settings (business_id, features, tab_term_days)
              VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE tab_term_days = ?",
@@ -110,10 +129,13 @@ impl SettingsRepository for SqlxSettingsRepository {
         .bind(Json(default_features("retail")))
         .bind(days)
         .bind(days)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
-        .map_err(|error| SettingsError::Other(error.to_string()))?;
-        Ok(())
+        .map_err(other)?;
+        history::record(&mut tx, business_id, author, before)
+            .await
+            .map_err(other)?;
+        tx.commit().await.map_err(other)
     }
 
     async fn get_settings(&self, business_id: i64) -> Result<Settings, SettingsError> {
@@ -164,7 +186,15 @@ impl SettingsRepository for SqlxSettingsRepository {
         Ok(normalize_settings(settings))
     }
 
-    async fn upsert_settings(&self, settings: &Settings) -> Result<(), SettingsError> {
+    async fn upsert_settings(
+        &self,
+        settings: &Settings,
+        author: Author,
+    ) -> Result<(), SettingsError> {
+        let mut tx = self.pool.begin().await.map_err(other)?;
+        let before = history::lock(&mut tx, settings.business_id)
+            .await
+            .map_err(other)?;
         let features_json = encode_features(&settings.features);
         let receipt_footer = if settings.receipt_footer.is_empty() {
             None
@@ -187,10 +217,13 @@ impl SettingsRepository for SqlxSettingsRepository {
         .bind(&settings.theme)
         .bind(features_json)
         .bind(receipt_footer)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
-        .map_err(|error| SettingsError::Other(error.to_string()))?;
-        Ok(())
+        .map_err(other)?;
+        history::record(&mut tx, settings.business_id, author, before)
+            .await
+            .map_err(other)?;
+        tx.commit().await.map_err(other)
     }
 }
 
@@ -203,7 +236,9 @@ pub(crate) async fn settings_test_pool() -> MySqlPool {
                 sqlx::Executor::execute(
                     conn,
                     "CREATE TEMPORARY TABLE fixture LIKE pos_business_settings;
-                     ALTER TABLE fixture RENAME TO pos_business_settings;",
+                     ALTER TABLE fixture RENAME TO pos_business_settings;
+                     CREATE TEMPORARY TABLE fixture LIKE pos_audit_log;
+                     ALTER TABLE fixture RENAME TO pos_audit_log;",
                 )
                 .await?;
                 Ok(())

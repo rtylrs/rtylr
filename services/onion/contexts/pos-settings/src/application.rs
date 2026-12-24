@@ -5,7 +5,7 @@ use async_trait::async_trait;
 
 use crate::domain::{
     default_features, default_register_types, default_settings, known_register_type,
-    normalize_profile, normalize_settings, valid_register_types, Settings, SettingsError,
+    normalize_profile, normalize_settings, valid_register_types, Author, Settings, SettingsError,
     UpdateSettingsInput,
 };
 
@@ -15,12 +15,22 @@ pub trait SettingsRepository: Send + Sync {
     async fn save_register_types(
         &self,
         business_id: i64,
+        author: Author,
         ids: &[String],
     ) -> Result<(), SettingsError>;
     async fn tab_term_days(&self, business_id: i64) -> Result<Option<u16>, SettingsError>;
-    async fn save_tab_term_days(&self, business_id: i64, days: u16) -> Result<(), SettingsError>;
+    async fn save_tab_term_days(
+        &self,
+        business_id: i64,
+        author: Author,
+        days: u16,
+    ) -> Result<(), SettingsError>;
     async fn get_settings(&self, business_id: i64) -> Result<Settings, SettingsError>;
-    async fn upsert_settings(&self, settings: &Settings) -> Result<(), SettingsError>;
+    async fn upsert_settings(
+        &self,
+        settings: &Settings,
+        author: Author,
+    ) -> Result<(), SettingsError>;
 }
 
 pub struct PosSettingsService {
@@ -46,12 +56,15 @@ impl PosSettingsService {
     pub async fn save_register_types(
         &self,
         business_id: i64,
+        author: Author,
         ids: &[String],
     ) -> Result<(), SettingsError> {
         if !valid_register_types(ids) {
             return Err(SettingsError::InvalidRegisterTypes);
         }
-        self.repository.save_register_types(business_id, ids).await
+        self.repository
+            .save_register_types(business_id, author, ids)
+            .await
     }
 
     pub async fn tab_term_days(&self, business_id: i64) -> Result<u16, SettingsError> {
@@ -69,12 +82,15 @@ impl PosSettingsService {
     pub async fn save_tab_term_days(
         &self,
         business_id: i64,
+        author: Author,
         days: u16,
     ) -> Result<(), SettingsError> {
         if days > 365 {
             return Err(SettingsError::InvalidTabTerms);
         }
-        self.repository.save_tab_term_days(business_id, days).await
+        self.repository
+            .save_tab_term_days(business_id, author, days)
+            .await
     }
 
     pub async fn get_settings(&self, business_id: i64) -> Result<Settings, SettingsError> {
@@ -88,6 +104,7 @@ impl PosSettingsService {
     pub async fn update_settings(
         &self,
         input: UpdateSettingsInput,
+        author: Author,
     ) -> Result<Settings, SettingsError> {
         let features = if !input.has_features {
             default_features(&normalize_profile(&input.profile))
@@ -104,7 +121,7 @@ impl PosSettingsService {
             created_at: None,
             updated_at: None,
         });
-        self.repository.upsert_settings(&settings).await?;
+        self.repository.upsert_settings(&settings, author).await?;
         self.get_settings(input.business_id).await
     }
 }

@@ -1,7 +1,15 @@
 use chrono::{NaiveDateTime, Utc};
+use onion_platform::pos_history::Who;
 use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_RECEIPT_FOOTER: &str = "Thank you for your purchase!";
+
+/// Who saves a setting, and from which register when a till names it.
+#[derive(Debug, Clone, Copy)]
+pub struct Author {
+    pub who: Who,
+    pub terminal: Option<i64>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SettingsError {

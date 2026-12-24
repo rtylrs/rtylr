@@ -10,6 +10,7 @@ use axum::routing::get;
 use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::http::{json_response, onekit_error_response};
+use onion_platform::posoperator::token_from;
 use voxie_contracts::contracts::pos::settings::v1::types::{
     GetPOSSettingsResponse, POSBusinessSettings, POSFeatureSettings, UpdatePOSSettingsRequest,
     UpdatePOSSettingsResponse,
@@ -17,7 +18,7 @@ use voxie_contracts::contracts::pos::settings::v1::types::{
 
 use crate::application::PosSettingsService;
 use crate::domain::{
-    normalize_profile, normalize_theme, FeatureSettings, Settings, UpdateSettingsInput,
+    normalize_profile, normalize_theme, Author, FeatureSettings, Settings, UpdateSettingsInput,
 };
 
 const MAX_REQUEST_BODY_BYTES: usize = 4 << 20;
@@ -26,7 +27,9 @@ pub fn router(service: Arc<PosSettingsService>, access: Arc<dyn RegisterAccess>)
     Router::new()
         .route(
             "/pos/settings/v1/settings",
-            get(get_pos_settings).put(update_pos_settings),
+            get(get_pos_settings)
+                .put(update_pos_settings)
+                .layer(Extension(access.clone())),
         )
         .merge(register_types::router(access))
         .with_state(service)
@@ -137,8 +140,19 @@ async fn get_pos_settings(
     }
 }
 
+/// The PIN employee when the till sends their sign-in, else the account.
+fn author(access: &dyn RegisterAccess, user: &AuthUser, request: &Request) -> Author {
+    let token = token_from(request.extensions());
+    let (who, sign_in) = access.who(&token, user.business_id, user.user_id);
+    Author {
+        who,
+        terminal: sign_in.and_then(|s| s.terminal),
+    }
+}
+
 async fn update_pos_settings(
     State(service): State<Arc<PosSettingsService>>,
+    Extension(access): Extension<Arc<dyn RegisterAccess>>,
     Extension(auth_user): Extension<AuthUser>,
     request: Request,
 ) -> Response {
@@ -146,6 +160,7 @@ async fn update_pos_settings(
         Ok(id) => id,
         Err(response) => return response,
     };
+    let author = author(access.as_ref(), &auth_user, &request);
     let bytes = match read_body_bytes(request).await {
         Ok(bytes) => bytes,
         Err(response) => return response,
@@ -196,14 +211,17 @@ async fn update_pos_settings(
         existing.receipt_footer.clone()
     };
     match service
-        .update_settings(UpdateSettingsInput {
-            business_id,
-            profile,
-            theme,
-            features,
-            has_features,
-            receipt_footer,
-        })
+        .update_settings(
+            UpdateSettingsInput {
+                business_id,
+                profile,
+                theme,
+                features,
+                has_features,
+                receipt_footer,
+            },
+            author,
+        )
         .await
     {
         Ok(settings) => json_response(
