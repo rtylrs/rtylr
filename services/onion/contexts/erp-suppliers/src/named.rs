@@ -129,6 +129,40 @@ pub async fn name_of(
         .await
 }
 
+/// The payment terms of the business's supplier `id`, or `None` when the
+/// business has no such supplier or it has none.
+pub async fn payment_terms(
+    conn: &mut MySqlConnection,
+    business: i64,
+    id: i64,
+) -> sqlx::Result<Option<String>> {
+    Ok(sqlx::query_scalar::<_, Option<String>>(
+        "SELECT payment_terms FROM erp_suppliers WHERE business_id=? AND id=?",
+    )
+    .bind(business)
+    .bind(id)
+    .fetch_optional(conn)
+    .await?
+    .flatten())
+}
+
+/// The days a supplier gives to pay, read from payment terms written as
+/// "Net 30", "30 days" or "30", letter case ignored. `None` for any other
+/// wording or more than a year.
+pub fn payment_days(terms: &str) -> Option<i64> {
+    let terms = terms.trim().to_ascii_lowercase();
+    let number = terms.strip_prefix("net").unwrap_or(&terms).trim_start();
+    let number = number
+        .strip_suffix("days")
+        .or_else(|| number.strip_suffix("day"))
+        .unwrap_or(number)
+        .trim_end();
+    if number.is_empty() || number.len() > 3 || !number.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    number.parse().ok().filter(|days| (0..=365).contains(days))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
