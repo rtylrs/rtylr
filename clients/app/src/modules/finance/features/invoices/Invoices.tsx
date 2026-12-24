@@ -29,20 +29,11 @@ import InvoiceStatusFilter, {
 import DownloadPdfButton from '../../shared/components/DownloadPdfButton';
 import RecordPaymentModal from '../../shared/components/RecordPaymentModal';
 import SendInvoiceModal from '../../shared/components/SendInvoiceModal';
+import InvoiceStatusBadge from '../../shared/components/InvoiceStatusBadge';
 import { exportQuickbooksInvoices, exportXeroInvoices } from '../../shared/lib/exports';
 import type { InvoiceExport } from '../../shared/lib/exports';
 import { cardStyle, ghostBtn, primaryBtn, ACCENT } from '../../shared/lib/tokens';
 import { toLocalIso, todayIso } from '../../shared/lib/date';
-
-type InvoiceStatus = 'Draft' | 'Sent' | 'Paid' | 'Overdue' | 'Cancelled';
-
-const statusStyle: Record<InvoiceStatus, React.CSSProperties> = {
-  Draft: { background: 'var(--finance-neutral-soft)', color: 'var(--finance-text-dim)' },
-  Sent: { background: 'var(--finance-info-soft)', color: 'var(--finance-info)' },
-  Paid: { background: 'var(--finance-success-soft)', color: 'var(--finance-success)' },
-  Overdue: { background: 'var(--finance-danger-soft)', color: 'var(--finance-danger)' },
-  Cancelled: { background: 'var(--finance-neutral-soft)', color: 'var(--finance-text-dim)' },
-};
 
 let invoiceExportClient: InvoicesServiceClient | undefined;
 const getInvoiceExportClient = (): InvoicesServiceClient => {
@@ -646,17 +637,7 @@ const Invoices: React.FC = () => {
                     <MoneyDisplay amount={inv.amount} currency={inv.currency || undefined} />
                   </td>
                   <td style={{ padding: '12px 16px' }}>
-                    <span
-                      style={{
-                        padding: '3px 10px',
-                        borderRadius: 20,
-                        fontSize: 11,
-                        fontWeight: 600,
-                        ...statusStyle[inv.status],
-                      }}
-                    >
-                      {inv.status}
-                    </span>
+                    <InvoiceStatusBadge status={inv.status} />
                   </td>
                   <td
                     style={{
