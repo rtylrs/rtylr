@@ -30,10 +30,24 @@ impl Logs {
     }
     pub async fn page(&self, b: i64, f: Filter, scope: &str) -> sqlx::Result<ListAuditResponse> {
         let r = f.req;
-        let mut q=QueryBuilder::new("SELECT l.id,l.business_id,l.branch_id,l.terminal_id,l.session_id,l.employee_id,l.pos_user_id,l.recorded_by_user_id,
-            l.action,l.entity_type,l.entity_id,CAST(l.details AS CHAR) details,l.reason,l.note,CAST(l.before_state AS CHAR) before_state,
-            CAST(l.after_state AS CHAR) after_state,l.corrects_id,l.ip_address,CAST(l.created_at AS DATETIME) AS created_at,pu.name employee_name FROM pos_audit_log l
-            LEFT JOIN pos_users pu ON pu.business_id=l.business_id AND pu.user_id=l.employee_id AND pu.location_id=l.branch_id WHERE l.business_id=");
+        // What stock cost is for the people who read the whole History, not for a cashier who reads
+        // their own lines.
+        let state = |column: &str| {
+            if scope == "own" {
+                format!("CAST(JSON_REMOVE(l.{column},'$.cost','$.cost_currency') AS CHAR) {column}")
+            } else {
+                format!("CAST(l.{column} AS CHAR) {column}")
+            }
+        };
+        let (details, before, after) = (
+            state("details"),
+            state("before_state"),
+            state("after_state"),
+        );
+        let mut q=QueryBuilder::new(format!("SELECT l.id,l.business_id,l.branch_id,l.terminal_id,l.session_id,l.employee_id,l.pos_user_id,l.recorded_by_user_id,
+            l.action,l.entity_type,l.entity_id,{details},l.reason,l.note,{before},
+            {after},l.corrects_id,l.ip_address,CAST(l.created_at AS DATETIME) AS created_at,pu.name employee_name FROM pos_audit_log l
+            LEFT JOIN pos_users pu ON pu.business_id=l.business_id AND pu.user_id=l.employee_id AND pu.location_id=l.branch_id WHERE l.business_id="));
         q.push_bind(b)
             .push(" AND l.created_at>=")
             .push_bind(f.from)
