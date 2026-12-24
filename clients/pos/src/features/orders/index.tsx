@@ -38,6 +38,7 @@ import { buildReceiptFromOrder } from '../receipts/orderReceipt';
 import { useBusinessName } from '../../shared/hooks/useBusinessName';
 import { receiptOrderNumbers, shortOrderNumber } from '../../shared/utils/orderNumber';
 import OrderViewSwitch, { orderViewTabId } from './OrderViewSwitch';
+import { refusalText } from '../../shared/utils/translatableError';
 import {
   ACTIVE_ORDER_STATUSES,
   orderViewOf,
@@ -360,7 +361,7 @@ const OrdersForOperator: React.FC = () => {
         response?: { data?: { message?: string } };
         message?: string;
       };
-      toast.error(e?.response?.data?.message ?? t('orders.toast.voidFailed'));
+      toast.error(refusalText(err, t) ?? e?.response?.data?.message ?? t('orders.toast.voidFailed'));
       return false;
     } finally {
       setVoiding(null);
