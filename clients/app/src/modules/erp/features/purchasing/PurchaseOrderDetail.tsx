@@ -8,6 +8,7 @@ import { isPurchaseOrderNotFound, usePurchaseOrderDetail } from './usePurchaseOr
 import { purchaseOrderLabel } from './purchaseOrderStatusUtils';
 import PurchaseOrderStatusBadge from './PurchaseOrderStatusBadge';
 import PurchaseOrderActions from './PurchaseOrderActions';
+import PurchaseOrderHistory from './PurchaseOrderHistory';
 import { useSuppliers } from '../suppliers/useSuppliers';
 import { useAllProducts } from '../products/useProducts';
 import Breadcrumbs from '../../shared/components/Breadcrumbs';
@@ -305,6 +306,8 @@ const PurchaseOrderDetail: React.FC = () => {
           </p>
         </section>
       ) : null}
+
+      {order.id ? <PurchaseOrderHistory orderId={order.id} /> : null}
     </div>
   );
 };
