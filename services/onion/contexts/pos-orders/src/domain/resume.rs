@@ -120,6 +120,8 @@ pub enum Failure {
     Conflict(&'static str),
     SessionCheck,
     ClosedSession,
+    /// A cash refund needs the caller's open register at the order's location.
+    RefundDrawer,
     GiftRefund,
     Duplicate,
     Missing(&'static str),

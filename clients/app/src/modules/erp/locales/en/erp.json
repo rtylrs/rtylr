@@ -454,6 +454,8 @@
     "nameRequired": "Category name is required",
     "created": "Category \"{{name}}\" created",
     "createFailed": "Failed to create category",
+    "updateFailed": "Failed to update category",
+    "deleteFailed": "Failed to delete category",
     "subtitle": "Organize products into hierarchical categories",
     "newNamePlaceholder": "New category name…",
     "saveAria": "Save category",
@@ -496,7 +498,26 @@
     },
     "refresh": "Refresh"
   },
-  "supplierBills": "{{count}} bill(s)",
+  "supplierHistory": {
+    "title": "History ({{count}})",
+    "label": "History",
+    "titleLatest": "History (latest {{count}})",
+    "loading": "Loading history…",
+    "empty": "No bills or expenses yet",
+    "unavailable": "Bills and expenses could not be read",
+    "latest": "Showing the latest {{count}} bills and the latest {{count}} expenses",
+    "bill": "Bill",
+    "expense": "Expense",
+    "due": "due {{date}}",
+    "more": "+{{count}} more",
+    "status": {
+      "pending": "Pending",
+      "overdue": "Overdue",
+      "paid": "Paid",
+      "approved": "Approved",
+      "rejected": "Rejected"
+    }
+  },
   "purchasing": {
     "supplierAndPoRequired": "Supplier and PO number are required",
     "itemRequired": "At least one item with a product and quantity is required",
@@ -562,6 +583,7 @@
     "inventoryOverview": "Inventory Overview",
     "newProduct": "New Product",
     "inventoryValue": "Inventory Value",
+    "inventoryValueBasis": "Stock on hand at purchase cost, as in Valuation",
     "topItems": "Top 5 Items",
     "noProducts": "No products yet",
     "topCategories": "Top Categories",

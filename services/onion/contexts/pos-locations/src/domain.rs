@@ -60,14 +60,34 @@ pub struct LocationUpdateInput {
     pub is_active: Option<bool>,
 }
 
+/// The widest values `pos_locations` holds, in characters.
+pub const MAX_NAME_CHARS: usize = 255;
+pub const MAX_ADDRESS_CHARS: usize = 1000;
+pub const MAX_PHONE_CHARS: usize = 50;
+
+fn validate_fields(name: &str, address: &str, phone: &str) -> Result<(), String> {
+    if name.trim().is_empty() {
+        return Err("location name is required".to_string());
+    }
+    if name.chars().count() > MAX_NAME_CHARS {
+        return Err(format!(
+            "location name is at most {MAX_NAME_CHARS} characters"
+        ));
+    }
+    if address.chars().count() > MAX_ADDRESS_CHARS {
+        return Err(format!("address is at most {MAX_ADDRESS_CHARS} characters"));
+    }
+    if phone.chars().count() > MAX_PHONE_CHARS {
+        return Err(format!("phone is at most {MAX_PHONE_CHARS} characters"));
+    }
+    Ok(())
+}
+
 pub fn validate_location_input(input: &LocationInput) -> Result<(), String> {
     if input.owner_id == 0 {
         return Err("owner id is required".to_string());
     }
-    if input.name.is_empty() {
-        return Err("location name is required".to_string());
-    }
-    Ok(())
+    validate_fields(&input.name, &input.address, &input.phone)
 }
 
 pub fn validate_location_update_input(input: &LocationUpdateInput) -> Result<(), String> {
@@ -77,8 +97,5 @@ pub fn validate_location_update_input(input: &LocationUpdateInput) -> Result<(),
     if input.owner_id == 0 {
         return Err("owner id is required".to_string());
     }
-    if input.name.is_empty() {
-        return Err("location name is required".to_string());
-    }
-    Ok(())
+    validate_fields(&input.name, &input.address, &input.phone)
 }

@@ -59,6 +59,8 @@ export function mapExpense(expense: ApiExpense | undefined): ExpenseDetail | und
     amount: toFiniteNumber(expense.amount),
     currency: expense.currency,
     vendor: expense.vendor,
+    supplierId: expense.supplierId ?? null,
+    supplierName: expense.supplierName ?? null,
     receiptUrl: expense.receiptUrl,
     paymentMethod: expense.paymentMethod ?? null,
     isTaxDeductible: expense.isTaxDeductible ?? null,

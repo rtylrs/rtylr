@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::Caller;
+use crate::domain::{task_initials, Caller};
 use voxie_contracts::contracts::flow::task::v2::types::{
     CreateTimeLogRequest, CreateTimeLogResponse, DeleteTimeLogResponse, GetTimeLogsResponse,
 };
@@ -8,12 +8,23 @@ pub async fn list<const V2: bool>(
     Extension(u): Extension<AuthUser>,
     Path(raw): Path<String>,
 ) -> Result<Response, Response> {
-    let (_, id) = activity::readable::<V2>(&s, &u, &raw).await?;
-    let time_logs = s
+    let (c, id) = activity::readable::<V2>(&s, &u, &raw).await?;
+    let fail = |_| failure("Failed to get time logs");
+    let mut time_logs = s.store.time_logs(id).await.map_err(fail)?;
+    // Names come from the caller's business only, so someone who has left it stays unnamed.
+    let people = s
         .store
-        .time_logs(id)
+        .contacts(c.business, time_logs.iter().map(|l| l.user_id))
         .await
-        .map_err(|_| failure("Failed to get time logs"))?;
+        .map_err(fail)?;
+    for log in &mut time_logs {
+        let name = people
+            .get(&log.user_id)
+            .map(|(name, email)| if name.is_empty() { email } else { name })
+            .map_or("", String::as_str);
+        log.actor_name = name.into();
+        log.actor_initials = task_initials(name);
+    }
     Ok(json_response(
         StatusCode::OK,
         &GetTimeLogsResponse { time_logs },

@@ -20,7 +20,7 @@ impl Workspaces {
         if !title.is_empty() {
             input.title = title.into()
         }
-        let (copy, project_id) = self.add_task(c, w, input).await?;
+        let (copy, project_id, _) = self.add_task(c, w, input).await?;
         let mut copied = FlowTask {
             id: copy,
             project_id,
@@ -236,8 +236,18 @@ impl Workspaces {
         w: i64,
         f: CreateTaskRequest,
     ) -> Result<FlowTask, Error> {
-        let (id, _) = self.add_task(c, w, f).await?;
-        self.named_task(c, id).await
+        Ok(self.create_task_once(c, w, f).await?.0)
+    }
+    /// Creates the task, or returns the one an earlier create with the same
+    /// client key made. The flag is true only for a new task.
+    pub async fn create_task_once(
+        &self,
+        c: Caller,
+        w: i64,
+        f: CreateTaskRequest,
+    ) -> Result<(FlowTask, bool), Error> {
+        let (id, _, created) = self.add_task(c, w, f).await?;
+        Ok((self.named_task(c, id).await?, created))
     }
     /// The task as its page shows it, with its assignee's name.
     async fn named_task(&self, c: Caller, id: i64) -> Result<FlowTask, Error> {
@@ -256,13 +266,14 @@ impl Workspaces {
         }
         Ok(tasks.remove(0))
     }
-    /// Creates the task, tells the people concerned and returns its ID and project.
+    /// Creates the task, tells the people concerned and returns its ID, its
+    /// project and whether it is new.
     async fn add_task(
         &self,
         c: Caller,
         w: i64,
         mut f: CreateTaskRequest,
-    ) -> Result<(i64, i64), Error> {
+    ) -> Result<(i64, i64, bool), Error> {
         let b = c.business;
         if f.project_id == 0 {
             f.project_id = self.my_board(c).await?.0
@@ -280,7 +291,10 @@ impl Workspaces {
         }
         let result = self.store.insert_task(c, w, &f, writes).await;
         self.invalidate(b).await;
-        let id = result?;
+        let (id, created) = result?;
+        if !created {
+            return Ok((id, f.project_id, false));
+        }
         if let Some(user) = f.assignee_id.filter(|v| *v > 0) {
             self.backplane
                 .invalidate(&[format!("cache:user:{user}:*")])
@@ -294,6 +308,6 @@ impl Workspaces {
             }
             self.assignment(c, &t, 0).await;
         }
-        Ok((id, f.project_id))
+        Ok((id, f.project_id, true))
     }
 }

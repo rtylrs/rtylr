@@ -238,6 +238,12 @@ impl Worker {
                 ),
             ),
             Arc::new(
+                onion_finance_accounts::infrastructure::customer_money::CustomerMoneySubscriber::new(
+                    pool.clone(),
+                    self.backplane.clone(),
+                ),
+            ),
+            Arc::new(
                 onion_finance_expenses::infrastructure::register::ExpensesSubscriber::new(
                     pool.clone(),
                     self.backplane.clone(),
@@ -293,17 +299,35 @@ impl Worker {
             state.clone().unwrap_or(default_since)
         };
         let started = Utc::now();
-        let outcome = onion_finance_accounts::infrastructure::register::replay_held_register_facts(
-            self.database.pool(),
-            since.naive_utc(),
-        )
-        .await;
+        let mut outcome =
+            onion_finance_accounts::infrastructure::register::replay_held_register_facts(
+                self.database.pool(),
+                since.naive_utc(),
+            )
+            .await;
         if outcome.result.posted > 0 || outcome.result.failed > 0 {
             eprintln!(
                 "finance: replayed held register facts posted={} failed={}",
                 outcome.result.posted, outcome.result.failed
             );
         }
+        let customer_money =
+            onion_finance_accounts::infrastructure::customer_money::replay_held_customer_money_facts(
+                self.database.pool(),
+                since.naive_utc(),
+            )
+            .await;
+        if customer_money.result.posted > 0 || customer_money.result.failed > 0 {
+            eprintln!(
+                "finance: replayed held store credit facts posted={} failed={}",
+                customer_money.result.posted, customer_money.result.failed
+            );
+        }
+        outcome
+            .result
+            .businesses
+            .extend(customer_money.result.businesses);
+        outcome.errors.extend(customer_money.errors);
         if !outcome.result.businesses.is_empty() {
             let mut patterns = Vec::with_capacity(outcome.result.businesses.len() * 2);
             for business in &outcome.result.businesses {

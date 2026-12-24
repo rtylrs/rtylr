@@ -458,6 +458,8 @@
     "nameRequired": "Le nom de la catégorie est obligatoire",
     "created": "Catégorie \"{{name}}\" créée",
     "createFailed": "Échec de la création de la catégorie",
+    "updateFailed": "Échec de la mise à jour de la catégorie",
+    "deleteFailed": "Échec de la suppression de la catégorie",
     "subtitle": "Organiser les produits en catégories hiérarchiques",
     "newNamePlaceholder": "Nom de la nouvelle catégorie…",
     "saveAria": "Enregistrer la catégorie",
@@ -501,7 +503,26 @@
     },
     "refresh": "Actualiser"
   },
-  "supplierBills": "{{count}} facture(s)",
+  "supplierHistory": {
+    "title": "Historique ({{count}})",
+    "label": "Historique",
+    "titleLatest": "Historique ({{count}} plus récentes)",
+    "loading": "Chargement de l'historique…",
+    "empty": "Aucune facture ni dépense pour l'instant",
+    "unavailable": "Impossible de lire les factures et les dépenses",
+    "latest": "Affiche les {{count}} dernières factures et les {{count}} dernières dépenses",
+    "bill": "Facture",
+    "expense": "Dépense",
+    "due": "échéance {{date}}",
+    "more": "+{{count}} de plus",
+    "status": {
+      "pending": "En attente",
+      "overdue": "En retard",
+      "paid": "Payée",
+      "approved": "Approuvée",
+      "rejected": "Rejetée"
+    }
+  },
   "purchasing": {
     "supplierAndPoRequired": "Le fournisseur et le numéro de commande sont obligatoires",
     "itemRequired": "Au moins un article avec un produit et une quantité est requis",
@@ -567,6 +588,7 @@
     "inventoryOverview": "Vue d'ensemble du stock",
     "newProduct": "Nouveau produit",
     "inventoryValue": "Valeur du stock",
+    "inventoryValueBasis": "Stock disponible au coût d'achat, comme dans Valorisation",
     "topItems": "Top 5 des articles",
     "noProducts": "Aucun produit pour l'instant",
     "topCategories": "Principales catégories",

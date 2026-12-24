@@ -336,6 +336,14 @@ describe('flowApi.updateTask sends a genuine partial update', () => {
     expect(sentBody().archived).toBeUndefined();
   });
 
+  it('sends the submit key with a new task', async () => {
+    await flowApi.createTask({ projectId: '7', title: 'Task', clientKey: 'submit-1' });
+
+    expect(taskV2.createTask).toHaveBeenCalledWith(
+      expect.objectContaining({ clientKey: 'submit-1', title: 'Task' })
+    );
+  });
+
   it('maps no_priority on the create path too', async () => {
     await flowApi.createTask({ projectId: '7', title: 'Task', priority: 'no_priority' });
 
@@ -431,6 +439,22 @@ describe('flowApi.getTimeLogs coerces the int64 wire string (#1079)', () => {
 
     const logs = (await flowApi.getTimeLogs('42'))._unsafeUnwrap().timeLogs;
     expect(logs[0].durationMinutes).toBe(195);
+  });
+
+  it('keeps the author name, and reads an omitted one as empty', async () => {
+    // The server leaves an empty name out of the body: its author left the business.
+    (taskV2.getTimeLogs as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      timeLogs: [
+        { id: '1', taskId: '42', userId: '7', durationMinutes: '5', actorName: 'Rami Haddad' },
+        { id: '2', taskId: '42', userId: '8', durationMinutes: '5' },
+      ],
+    });
+
+    const logs = (await flowApi.getTimeLogs('42'))._unsafeUnwrap().timeLogs;
+    expect(logs.map((log) => [log.actorName, log.actorInitials])).toEqual([
+      ['Rami Haddad', ''],
+      ['', ''],
+    ]);
   });
 
   it('survives a response with no time logs', async () => {

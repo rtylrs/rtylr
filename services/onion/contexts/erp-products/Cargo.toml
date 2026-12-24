@@ -8,6 +8,7 @@ publish.workspace = true
 [dependencies]
 axum.workspace = true
 onion-platform = { path = "../../crates/platform" }
+onion-erp-inventory = { path = "../erp-inventory" }
 onion-erp-stock-transfers = { path = "../erp-stock-transfers" }
 serde_json.workspace = true
 sqlx.workspace = true

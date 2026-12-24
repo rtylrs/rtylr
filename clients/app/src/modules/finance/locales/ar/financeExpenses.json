@@ -73,11 +73,19 @@
   "rejectAria": "رفض {{description}}",
   "vendor": "المورّد",
   "vendorPlaceholder": "الجهة التي دُفع لها (اختياري)",
+  "supplier": "المورد",
+  "noSupplier": "بدون مورد",
+  "allSuppliers": "كل الموردين",
+  "supplierDeleted": "مورد محذوف",
+  "supplierUnavailable": "تعذّر تحميل الموردين. اكتب أدناه اسم الجهة التي دُفع لها.",
+  "supplierNone": "لا يوجد موردون بعد. أضفهم من العمليات > الموردون، ثم اختر واحدًا هنا.",
   "paymentMethod": "طريقة الدفع",
   "paymentMethods": {
     "card": "بطاقة",
     "cash": "نقدًا",
     "bank_transfer": "تحويل بنكي",
+    "whish": "Whish",
+    "omt": "OMT",
     "other": "أخرى"
   },
   "submit": "إرسال",
@@ -92,6 +100,7 @@
     "invalidRate": "أدخل سعر الصرف كرقم أكبر من صفر، مثل 89500 أو 3.75.",
     "rateNotNeeded": "دُفع هذا المصروف بعملة نشاطك، فلا يحتاج إلى سعر صرف.",
     "categoryGone": "هذه الفئة لم تعد موجودة. اختر فئة أخرى.",
+    "supplierGone": "هذا المورد لم يعد موجودًا. اختر موردًا آخر.",
     "nothingToCorrect": "لم يتغيّر شيء. غيّر شيئًا أو أغلق النموذج."
   },
   "viewReceipt": "عرض الإيصال",

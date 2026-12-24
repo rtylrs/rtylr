@@ -54,12 +54,15 @@ const ExpenseDetail: React.FC = () => {
   const [receipt, setReceipt] = React.useState<string | null>(null);
   const [savingReceipt, setSavingReceipt] = React.useState(false);
   const canApproveExpense = canFinancePermission('finance:expenses:approve');
+  const canChangeExpense = canFinancePermission('finance:expenses:create');
   const navigate = useNavigate();
   const deleteMut = useDeleteExpense();
   const [confirmDelete, setConfirmDelete] = React.useState(false);
   const homeCurrency = useSettings((st) => st.currency);
   const signedApprovedReceipt = useSignedAssetUrl(
-    expense && (expense.status === 'approved' || isFromRegister(expense)) ? receipt : null,
+    expense && (expense.status === 'approved' || isFromRegister(expense) || !canChangeExpense)
+      ? receipt
+      : null,
     'original'
   );
 
@@ -222,7 +225,7 @@ const ExpenseDetail: React.FC = () => {
                 )}
               </>
             )}
-            {!isApproved && !fromRegister && (
+            {!isApproved && !fromRegister && canChangeExpense && (
               <button
                 type="button"
                 style={{ ...ghostBtn, color: 'var(--finance-danger)' }}
@@ -304,7 +307,15 @@ const ExpenseDetail: React.FC = () => {
               label={t('financeCommon.amount')}
               value={register?.needsRate ? t('financeExpenses.register.noValue') : amount}
             />
-            {expense.vendor && <Field label={t('financeCommon.vendor')} value={expense.vendor} />}
+            {expense.supplierId && (
+              <Field
+                label={t('financeExpenses.supplier')}
+                value={expense.supplierName || t('financeExpenses.supplierDeleted')}
+              />
+            )}
+            {expense.vendor && expense.vendor !== expense.supplierName && (
+              <Field label={t('financeCommon.vendor')} value={expense.vendor} />
+            )}
             {expense.paymentMethod && (
               <Field
                 label={t('financeExpenses.paymentMethod')}
@@ -342,7 +353,7 @@ const ExpenseDetail: React.FC = () => {
           >
             {t('financeCommon.receipt')}
           </div>
-          {isApproved || fromRegister ? (
+          {isApproved || fromRegister || !canChangeExpense ? (
             // Locked, so the receipt can be viewed but not changed.
             receipt ? (
               <a

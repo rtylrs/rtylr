@@ -470,6 +470,8 @@
     "nameRequired": "اسم الفئة مطلوب",
     "created": "تم إنشاء الفئة \"{{name}}\"",
     "createFailed": "تعذر إنشاء الفئة",
+    "updateFailed": "تعذر تحديث الفئة",
+    "deleteFailed": "تعذر حذف الفئة",
     "subtitle": "تنظيم المنتجات في فئات هرمية",
     "newNamePlaceholder": "اسم فئة جديدة…",
     "saveAria": "حفظ الفئة",
@@ -516,7 +518,26 @@
     },
     "refresh": "تحديث"
   },
-  "supplierBills": "{{count}} فاتورة",
+  "supplierHistory": {
+    "title": "السجل ({{count}})",
+    "label": "السجل",
+    "titleLatest": "السجل (آخر {{count}})",
+    "loading": "جارٍ تحميل السجل…",
+    "empty": "لا فواتير ولا مصاريف بعد",
+    "unavailable": "تعذّرت قراءة الفواتير والمصاريف",
+    "latest": "تظهر آخر {{count}} فاتورة وآخر {{count}} مصروف فقط",
+    "bill": "فاتورة",
+    "expense": "مصروف",
+    "due": "تستحق في {{date}}",
+    "more": "+{{count}} أخرى",
+    "status": {
+      "pending": "قيد الانتظار",
+      "overdue": "متأخرة",
+      "paid": "مدفوعة",
+      "approved": "معتمد",
+      "rejected": "مرفوض"
+    }
+  },
   "purchasing": {
     "supplierAndPoRequired": "المورد ورقم أمر الشراء مطلوبان",
     "itemRequired": "مطلوب عنصر واحد على الأقل بمنتج وكمية",
@@ -582,6 +603,7 @@
     "inventoryOverview": "نظرة عامة على المخزون",
     "newProduct": "منتج جديد",
     "inventoryValue": "قيمة المخزون",
+    "inventoryValueBasis": "المخزون المتوفر بتكلفة الشراء، كما في التقييم",
     "topItems": "أفضل 5 عناصر",
     "noProducts": "لا توجد منتجات بعد",
     "topCategories": "أهم الفئات",

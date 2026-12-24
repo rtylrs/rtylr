@@ -35,13 +35,15 @@ mod insights;
 mod labels;
 mod links;
 mod logs;
+#[cfg(test)]
+mod logs_tests;
 mod milestones;
 mod project_members;
 mod projects;
 mod relations;
 mod releases;
 mod statuses;
-mod task_create;
+pub(crate) mod task_create;
 mod task_search;
 mod task_templates;
 mod views;

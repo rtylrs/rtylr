@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
 import { routeTree } from './router';
 
@@ -36,6 +36,13 @@ vi.mock('./screens/Staff/Poster', () => ({ default: () => <h1>Pager poster</h1> 
 vi.mock('./screens/Staff/Display', () => ({ default: () => <h1>Pager display</h1> }));
 vi.mock('./screens/Staff/Setup', () => ({ default: () => <h1>Pager setup</h1> }));
 vi.mock('./screens/Staff/Insights', () => ({ default: () => <h1>Pager insights</h1> }));
+
+// The staff pages sit behind a lazy gate that is not mocked. Importing it once
+// here, with room to spare, keeps its first transform (well over 5 seconds on a
+// busy machine) out of the per-test timeouts below.
+beforeAll(async () => {
+  await import('./shared/components/RenniliStaffGate');
+}, 60_000);
 
 async function open(url: string) {
   const router = createRouter({

@@ -90,7 +90,12 @@ async fn order(
 
 async fn post(app: Router, user: AuthUser, path: String, body: &'static str) -> StatusCode {
     app.layer(Extension(user))
-        .oneshot(Request::post(path).body(Body::from(body)).unwrap())
+        .oneshot(
+            Request::post(path)
+                .header("Idempotency-Key", uuid::Uuid::new_v4().to_string())
+                .body(Body::from(body))
+                .unwrap(),
+        )
         .await
         .unwrap()
         .status()
@@ -194,7 +199,7 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
                 FROM performance_schema.data_lock_waits w
                 JOIN performance_schema.threads t ON t.THREAD_ID=w.BLOCKING_THREAD_ID
                 JOIN performance_schema.data_locks l ON l.ENGINE_LOCK_ID=w.REQUESTING_ENGINE_LOCK_ID
-                WHERE t.PROCESSLIST_ID=? AND l.OBJECT_SCHEMA=DATABASE() AND l.OBJECT_NAME='pos_sessions' AND l.LOCK_MODE LIKE 'S%'")
+                WHERE t.PROCESSLIST_ID=? AND l.OBJECT_SCHEMA=DATABASE() AND l.OBJECT_NAME='pos_sessions'")
                 .bind(blocker).fetch_one(&pool).await.unwrap();
             if waiting == 2 {
                 break;
@@ -209,14 +214,17 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
         .await?;
     close.commit().await?;
     assert_eq!(pay_task.await.unwrap(), StatusCode::BAD_REQUEST);
-    assert_eq!(refund_task.await.unwrap(), StatusCode::BAD_REQUEST);
+    assert_eq!(refund_task.await.unwrap(), StatusCode::CONFLICT);
     for role in ["owner", "admin", "cashier", "unprivileged"] {
-        let expected = if role == "unprivileged" {
-            StatusCode::FORBIDDEN
-        } else {
-            StatusCode::BAD_REQUEST
-        };
-        for (path, body) in [(&payment, mixed), (&refund, returned)] {
+        for (path, body, closed) in [
+            (&payment, mixed, StatusCode::BAD_REQUEST),
+            (&refund, returned, StatusCode::CONFLICT),
+        ] {
+            let expected = if role == "unprivileged" {
+                StatusCode::FORBIDDEN
+            } else {
+                closed
+            };
             assert_eq!(
                 post(app.clone(), cashier(business, role), path.clone(), body).await,
                 expected
@@ -232,7 +240,7 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
                 returned
             )
             .await,
-            StatusCode::BAD_REQUEST
+            StatusCode::CONFLICT
         );
     }
     let count: i64 =
@@ -270,6 +278,7 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
             refund: Some(Refund {
                 amount: 20.,
                 approval: "",
+                key: None,
             }),
         },
     };
@@ -290,13 +299,19 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
                 .await,
             Ok(Settlement::Recorded(None))
         ));
+        // Cash paid with no drawer open still needs one to be handed back.
         assert!(matches!(
             repo.reverse(refund_change(business, &user, p.order_id))
                 .await,
-            Ok(Some(_))
+            Err(Failure::RefundDrawer)
         ));
     }
     let replacement = open_session(&pool, business).await?;
+    sqlx::query("UPDATE pos_sessions SET location_id=1 WHERE business_id=? AND id=?")
+        .bind(business)
+        .bind(replacement)
+        .execute(&pool)
+        .await?;
     assert!(matches!(
         repo.reverse(refund_change(business, &user, paid)).await,
         Ok(Some(_))
@@ -324,7 +339,7 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
     assert!(matches!(
         repo.reverse(refund_change(business + 1, &other, foreign_paid))
             .await,
-        Err(Failure::ClosedSession)
+        Err(Failure::RefundDrawer)
     ));
     p.order_id = order(&pool, business + 1, Some(replacement), false).await?;
     assert!(matches!(
@@ -367,3 +382,4 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
 }
 mod gift;
 mod marker;
+mod refund_entry;
