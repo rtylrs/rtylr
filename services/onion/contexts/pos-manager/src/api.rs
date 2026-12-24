@@ -8,6 +8,7 @@ use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
 use onion_platform::authorization::APP_POS;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
+use onion_platform::posoperator::{token_from, SignIns};
 use voxie_contracts::contracts::pos::manager::v1::types::{
     SetPINRequest, SetPINResponse, VerifyPINRequest, VerifyPINResponse,
 };
@@ -20,9 +21,12 @@ const PERMISSION_DENIED: &str = "You don't have permission to access this resour
 const INVALID_PIN_MESSAGE: &str = "Invalid PIN";
 const SET_PIN_DENIED_MESSAGE: &str = "Could not verify your credentials";
 
-pub fn router(service: Arc<ManagerService>) -> Router {
+pub fn router(service: Arc<ManagerService>, sign_ins: Arc<dyn SignIns>) -> Router {
     Router::new()
-        .route("/pos/manager/v1/verify", post(verify_pin))
+        .route(
+            "/pos/manager/v1/verify",
+            post(verify_pin).layer(Extension(sign_ins)),
+        )
         .route("/pos/manager/v1/set-pin", post(set_pin))
         .with_state(service)
 }
@@ -81,9 +85,11 @@ async fn resolve_business(service: &ManagerService, auth_user: &AuthUser) -> Res
 
 async fn verify_pin(
     State(service): State<Arc<ManagerService>>,
+    Extension(sign_ins): Extension<Arc<dyn SignIns>>,
     Extension(auth_user): Extension<AuthUser>,
     request: Request,
 ) -> Response {
+    let token = token_from(request.extensions());
     let bytes = match read_body_bytes(request).await {
         Ok(bytes) => bytes,
         Err(response) => return response,
@@ -107,9 +113,19 @@ async fn verify_pin(
         Ok(id) => id,
         Err(response) => return response,
     };
-    let result = match service.verify_pin(business_id, req.pin.trim()).await {
+    let verified = service.verify_pin(business_id, req.pin.trim()).await;
+    let manager = match &verified {
+        Ok(result) if result.valid => Some(Some(result.staff_id)),
+        Err(ManagerError::WrongPin) => Some(None),
+        _ => None,
+    };
+    if let Some(manager) = manager {
+        let asked = sign_ins.who(&token, business_id, auth_user.user_id);
+        service.record_override(business_id, asked, manager).await;
+    }
+    let result = match verified {
         Ok(result) => result,
-        Err(ManagerError::InvalidPin) => {
+        Err(ManagerError::InvalidPin | ManagerError::WrongPin) => {
             return onekit_error_response(StatusCode::UNAUTHORIZED, INVALID_PIN_MESSAGE)
         }
         Err(error) => {
@@ -195,3 +211,6 @@ async fn set_pin(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

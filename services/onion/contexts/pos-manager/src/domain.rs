@@ -9,7 +9,10 @@ const DUMMY_PASSWORD_HASH: &str = "$2a$12$9mHPQjAD8j.dUXOXOABTqeClV/Y5CECeAWtmq9
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ManagerError {
+    /// The PIN was not looked at.
     InvalidPin,
+    /// The PIN was compared and is nobody's here.
+    WrongPin,
     NoManagerPins,
     InvalidSetPin,
     SetPinNotAuthorized,
@@ -21,7 +24,7 @@ pub enum ManagerError {
 impl std::fmt::Display for ManagerError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::InvalidPin => formatter.write_str("invalid manager PIN"),
+            Self::InvalidPin | Self::WrongPin => formatter.write_str("invalid manager PIN"),
             Self::NoManagerPins => formatter.write_str("manager PIN store unavailable"),
             Self::InvalidSetPin => formatter.write_str("invalid manager PIN request"),
             Self::SetPinNotAuthorized => formatter.write_str("manager PIN change not authorized"),
