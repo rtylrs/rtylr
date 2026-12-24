@@ -22,4 +22,9 @@ interface CategoryService {
   @delete
   @route("/categories/{id}")
   deleteCategory(...DeleteCategoryRequest): DeleteCategoryResponse;
+
+  /** Answers 409 category_list_changed when a category was added or deleted meanwhile. */
+  @put
+  @route("/categories/order")
+  reorderCategories(...ReorderCategoriesRequest): ReorderCategoriesResponse;
 }
