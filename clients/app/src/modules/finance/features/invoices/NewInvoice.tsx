@@ -78,13 +78,20 @@ const NewInvoice: React.FC = () => {
       });
       setIssuedDate(sourceInvoice.issuedDate ?? today);
       setDueDate(sourceInvoice.dueDate ?? due);
+      // An invoice taxed as a whole has its rate on the invoice and none on
+      // its lines. A new invoice taxes per line, so its lines take that rate:
+      // the server charges both on the same discounted amounts.
+      const sourceLines = sourceInvoice.items ?? [];
+      const wholeRate = sourceLines.some((item) => (item.taxRate ?? 0) > 0)
+        ? 0
+        : (sourceInvoice.taxRate ?? 0);
       setItems(
-        (sourceInvoice.items ?? []).map((item, index) => ({
+        sourceLines.map((item, index) => ({
           id: `clone-${index}`,
           description: item.description ?? '',
           quantity: item.quantity ?? 1,
           unitPrice: item.unitPrice ?? 0,
-          taxRate: item.taxRate ?? settings.defaultTaxRate,
+          taxRate: wholeRate > 0 ? wholeRate : (item.taxRate ?? settings.defaultTaxRate),
         }))
       );
       setNotes(sourceInvoice.notes ?? settings.invoiceNotes);
