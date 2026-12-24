@@ -50,7 +50,11 @@
       "notFound": "This category no longer exists. The list has been refreshed.",
       "forbidden": "You do not have permission to change categories.",
       "saveFailed": "Could not save the category. Try again.",
-      "deleteFailed": "Could not delete the category. Try again."
-    }
+      "deleteFailed": "Could not delete the category. Try again.",
+      "listChanged": "The categories changed meanwhile. The list is refreshed, try again.",
+      "reorderFailed": "Could not save the new order. Try again."
+    },
+    "moveUp": "Move {{name}} up",
+    "moveDown": "Move {{name}} down"
   }
 }
