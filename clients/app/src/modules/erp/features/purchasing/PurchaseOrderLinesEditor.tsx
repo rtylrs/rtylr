@@ -16,10 +16,14 @@ const draftsOf = (order: PurchaseOrder): LineDraft[] => {
   return lines.length ? lines : [{ ...EMPTY_LINE }];
 };
 
-// A line needs a product and a positive quantity; a blank cost is free, as on create.
+// The server's limits: quantities are stored to 3 places, and an order has at most 500 lines.
+const MIN_QUANTITY = 0.001;
+const MAX_LINES = 500;
+
+// A line needs a product and a quantity the server keeps; a blank cost is free, as on create.
 const isValid = (line: LineDraft): boolean =>
   !!line.productId &&
-  Number(line.quantityOrdered) > 0 &&
+  Number(line.quantityOrdered) >= MIN_QUANTITY &&
   (line.unitCost.trim() === '' || Number(line.unitCost) >= 0);
 
 /** Edits the lines of a draft order in place, refusing to save an incomplete line. */
@@ -37,8 +41,13 @@ const PurchaseOrderLinesEditor: React.FC<{
   const save = (): void => {
     const wrong = new Set(lines.flatMap((line, index) => (isValid(line) ? [] : [index])));
     setInvalid(wrong);
-    setFailure(wrong.size ? t('erp.purchasing.detail.editIncomplete') : null);
-    if (wrong.size) return;
+    const problem = wrong.size
+      ? t('erp.purchasing.detail.editIncomplete')
+      : lines.length > MAX_LINES
+        ? t('erp.purchasing.detail.editTooMany', { max: MAX_LINES })
+        : null;
+    setFailure(problem);
+    if (problem) return;
     replace.mutate(
       {
         id: order.id ?? '',
@@ -62,9 +71,9 @@ const PurchaseOrderLinesEditor: React.FC<{
               ? t('erp.purchasing.detail.editNotDraft')
               : status === 404
                 ? t('erp.purchasing.detail.editGone')
-                : status === 400
+                : status === 400 && apiErrorMessage(error, '').includes('too large')
                   ? t('erp.purchasing.detail.editTooLarge')
-                  : apiErrorMessage(error, t('erp.purchasing.detail.editFailed'))
+                  : t('erp.purchasing.detail.editFailed')
           );
         },
       }
