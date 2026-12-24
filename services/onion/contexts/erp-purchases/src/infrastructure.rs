@@ -2,6 +2,7 @@ use crate::{
     domain::{self, Actor, Error},
     wire::*,
 };
+use onion_activity::infrastructure::entity_history;
 use onion_erp_stock_transfers::infrastructure::adjustment;
 use onion_platform::erp_outbox::Mutation;
 use serde_json::{json, Value};
@@ -146,6 +147,27 @@ impl Store {
             created_by_name: creator,
             destination_location_name: location,
         })
+    }
+    /// The order's recorded changes, from the activity log the worker fills from
+    /// `erp_outbox`, so a change can take a few seconds to appear.
+    pub async fn history(&self, b: i64, id: i64) -> Result<GetPurchaseOrderHistoryResponse, Error> {
+        sqlx::query("SELECT id FROM erp_purchase_orders WHERE business_id=? AND id=?")
+            .bind(b)
+            .bind(id)
+            .fetch_optional(&self.0)
+            .await?
+            .ok_or(Error::Missing)?;
+        let events = entity_history(&self.0, b, "erp", "purchase_order", id, 200)
+            .await?
+            .into_iter()
+            .map(|event| PurchaseOrderHistoryEvent {
+                kind: domain::history_kind(&event.action, event.status.as_deref()).into(),
+                has_actor: event.user_id > 0,
+                actor_name: event.user_name,
+                occurred_at: event.created_at.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+            })
+            .collect();
+        Ok(GetPurchaseOrderHistoryResponse { events })
     }
     pub async fn create(&self, a: &Actor<'_>, f: CreatePurchaseOrderRequest) -> Result<i64, Error> {
         let b = a.business;

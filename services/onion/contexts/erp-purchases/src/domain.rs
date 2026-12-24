@@ -112,3 +112,17 @@ pub fn plan(stored: &[PurchaseOrderItem], submitted: &[PurchaseOrderItem]) -> Re
     }
     Ok(out)
 }
+
+/// How the order page names a recorded change. Receiving that leaves lines short is a
+/// partial receipt; a status change the page has no name for is `other`.
+pub fn history_kind(action: &str, status: Option<&str>) -> &'static str {
+    match (action, status) {
+        ("created", _) => "created",
+        ("approved", _) | ("status_changed", Some("approved")) => "approved",
+        ("received", Some("partial")) => "partially_received",
+        ("received", _) => "received",
+        ("status_changed", Some("sent")) => "sent",
+        ("status_changed", Some("cancelled")) => "cancelled",
+        _ => "other",
+    }
+}

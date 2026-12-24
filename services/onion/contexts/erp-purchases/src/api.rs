@@ -27,6 +27,10 @@ pub fn router(s: Arc<Purchases>) -> Router {
         )
         .route("/erp/purchase-order/v1/purchase-orders/{id}", get(read))
         .route(
+            "/erp/purchase-order/v1/purchase-orders/{id}/history",
+            get(history),
+        )
+        .route(
             "/erp/purchase-order/v1/purchase-orders/{id}/approve",
             post(approve),
         )
@@ -138,6 +142,20 @@ async fn read(
         .await
         .map_err(|e| failure(e, "Failed to get purchase order", false))?;
     Ok(json_response(StatusCode::OK, &detail))
+}
+async fn history(
+    State(s): State<Arc<Purchases>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+) -> Result<Response, Response> {
+    let id = path(&raw)?;
+    let a = caller(&s, &u, "erp:purchasing:view").await?;
+    let history = s
+        .store
+        .history(a.business, id)
+        .await
+        .map_err(|e| failure(e, "Failed to get purchase order history", false))?;
+    Ok(json_response(StatusCode::OK, &history))
 }
 async fn create(
     State(s): State<Arc<Purchases>>,
