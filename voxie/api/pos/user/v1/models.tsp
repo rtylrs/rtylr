@@ -234,6 +234,23 @@ model ResetPINResponse {
   success: boolean;
 }
 
+model PinRegisterRequest {
+  /** operator_token is the token verify-pin returned, before it ends. Sensitive: do not log this field. */
+  @Onkt.required
+  @maxLength(4096)
+  operator_token: string;
+
+  /** terminal_id is the register the till is now, at the location of the sign-in. */
+  @Onkt.required
+  @encode(string)
+  terminal_id: int64;
+}
+
+model PinRegisterResponse {
+  /** operator_token replaces the one sent. Sensitive: do not log this field. */
+  operator_token: string;
+}
+
 model PinSignOutRequest {
   /** operator_token is the token verify-pin returned: it says who signs out, where and on which register. An ended token is accepted for 7 more days, so a till that was offline can still send it. Sensitive: do not log this field. */
   @Onkt.required

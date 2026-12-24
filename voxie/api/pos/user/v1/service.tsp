@@ -43,6 +43,11 @@ interface UserService {
   @route("/users/reset-pin")
   resetPIN(...ResetPINRequest): ResetPINResponse;
 
+  /** Keeps a PIN sign-in when its till becomes another register of the same location. It returns the same sign-in, naming that register; it does not last longer. A register that is not at the sign-in's location is not found. */
+  @post
+  @route("/pin-register")
+  pinRegister(...PinRegisterRequest): PinRegisterResponse;
+
   /** Records in the POS History that a PIN employee signed out. Sending it again records nothing new. */
   @post
   @route("/pin-sign-out")
