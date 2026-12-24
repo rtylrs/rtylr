@@ -1012,7 +1012,10 @@ pub(super) async fn update_my_contact(
 mod tests {
     use super::manages_employees_of;
     use onion_platform::auth::AuthUser;
-    use onion_platform::authorization::{EffectiveAccess, EffectiveAppAccess, APP_FINANCE, APP_HR};
+    use onion_platform::authorization::{
+        EffectiveAccess, EffectiveAppAccess, ProvisioningState, ProvisioningStatus, APP_FINANCE,
+        APP_HR,
+    };
 
     fn person(business_id: i64, is_owner: bool, app: &str, permissions: &[&str]) -> AuthUser {
         AuthUser {
@@ -1031,6 +1034,22 @@ mod tests {
                 ..Default::default()
             }),
             ..Default::default()
+        }
+    }
+
+    fn not_active(state: ProvisioningState) -> AuthUser {
+        AuthUser {
+            provisioning_status: Some(ProvisioningStatus {
+                mode: "direct_credentials".into(),
+                state,
+                email_verified: true,
+                password_change_required: false,
+                mfa_required: false,
+                mfa_enrolled: false,
+                mfa_verified: false,
+                recovery_available: false,
+            }),
+            ..person(1, false, APP_HR, &["hr:employees:manage"])
         }
     }
 
@@ -1070,6 +1089,12 @@ mod tests {
                 false,
             ),
             ("nobody signed in", AuthUser::default(), false),
+            (
+                "invited, not active yet",
+                not_active(ProvisioningState::PendingInvitation),
+                false,
+            ),
+            ("suspended", not_active(ProvisioningState::Suspended), false),
         ] {
             assert_eq!(manages_employees_of(&user, 1), want, "{name}");
         }
