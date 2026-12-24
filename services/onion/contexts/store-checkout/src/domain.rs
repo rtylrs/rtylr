@@ -6,4 +6,5 @@ pub struct CheckoutCreateInput {
     pub subtotal: f64,
     pub tax: f64,
     pub total: f64,
+    pub marketing_opt_in: bool,
 }

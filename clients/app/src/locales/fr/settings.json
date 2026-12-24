@@ -250,6 +250,39 @@
       }
     }
   },
+  "historyFlags": {
+    "description": "Choisissez ce qui est signalé dans l’historique de la caisse et qui est prévenu.",
+    "loading": "Chargement des signalements de caisse",
+    "loadFailed": "Impossible de charger ces paramètres.",
+    "retry": "Réessayer",
+    "readOnly": "Seules les personnes qui gèrent les paramètres de l’entreprise peuvent modifier ces réglages.",
+    "noAccess": "Vous devez avoir accès aux paramètres de l’entreprise pour voir les signalements de caisse.",
+    "save": "Enregistrer",
+    "discard": "Annuler les modifications",
+    "saved": "Enregistré",
+    "saveFailed": "Enregistrement impossible. Vos modifications sont conservées, vous pouvez réessayer.",
+    "limits": {
+      "title": "Limites",
+      "description": "Tout dépassement signale la ligne de l’historique en quelques minutes. Une limite modifiée s’applique à partir de ce moment, pas aux lignes déjà présentes.",
+      "never": "Jamais",
+      "voids": "Commandes annulées par une personne en une session",
+      "voidsHint": "Avec 3, la quatrième annulation est signalée. Laissez vide pour ne jamais signaler les annulations.",
+      "voidsInvalid": "Saisissez un nombre entier de 0 à {{max}} ou laissez vide.",
+      "short": "Manque à la clôture ({{currency}})",
+      "shortHint": "Seul le comptage en {{currency}} est comparé, car la clôture ne conserve pas de taux de change. Laissez vide pour ne jamais signaler un manque.",
+      "shortInvalid": "Saisissez un montant en {{currency}}, par exemple 5, ou laissez vide.",
+      "edits": "Modifications après la clôture",
+      "editsHint": "Signaler toute opération de caisse modifiée après la clôture de sa session."
+    },
+    "reviewers": {
+      "title": "Personnes prévenues",
+      "description": "Elles reçoivent une notification à chaque signalement. Une personne qui approuve les espèces dans certains points de vente n’est prévenue que pour ceux-là. Une personne qui approuve les dépenses est prévenue pour tous. Si aucune d’elles ne peut vérifier un point de vente, son responsable est prévenu. Personne n’est prévenu de son propre signalement.",
+      "default": "Personne n’est choisi : le responsable du point de vente est prévenu. À défaut, toutes les personnes qui peuvent approuver les dépenses le sont.",
+      "chosen": "Sélection : {{number}} sur {{max}}",
+      "search": "Rechercher une personne",
+      "nobody": "Aucun résultat. Seules les personnes qui peuvent approuver les espèces ou les dépenses sont proposées."
+    }
+  },
   "registerTypes": {
     "description": "Choisissez ce que les caissiers peuvent enregistrer à la caisse.",
     "title": "Opérations proposées à la caisse",

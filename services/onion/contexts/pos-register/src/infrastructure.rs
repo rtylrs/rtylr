@@ -88,11 +88,24 @@ impl Catalog {
             })
             .collect()
     }
-    pub async fn create_contact(&self, b: i64, owner: i64, c: &Customer) -> sqlx::Result<i64> {
+    pub async fn create_contact(
+        &self,
+        b: i64,
+        owner: i64,
+        c: &Customer,
+        marketing_opt_in: bool,
+    ) -> sqlx::Result<i64> {
+        let mut tx = self.0.begin().await?;
         let result=sqlx::query("INSERT INTO crm_customers(owner_id,business_id,first_name,last_name,email,phone,tags,loyalty_tier,is_active)
             VALUES(?,?,?,NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),'null','bronze',TRUE)")
-            .bind(owner).bind(b).bind(&c.first_name).bind(&c.last_name).bind(&c.email).bind(&c.phone).execute(&self.0).await?;
-        i64::try_from(result.last_insert_id()).map_err(|e| sqlx::Error::Decode(e.into()))
+            .bind(owner).bind(b).bind(&c.first_name).bind(&c.last_name).bind(&c.email).bind(&c.phone).execute(&mut *tx).await?;
+        let id =
+            i64::try_from(result.last_insert_id()).map_err(|e| sqlx::Error::Decode(e.into()))?;
+        if marketing_opt_in {
+            onion_platform::customers::opt_in(&mut tx, b, id).await?;
+        }
+        tx.commit().await?;
+        Ok(id)
     }
     pub async fn categories(&self, p: Page) -> sqlx::Result<ListRegisterExpenseCategoriesResponse> {
         let mut categories=sqlx::query_as::<_,(i64,String,String)>("SELECT id,name,COALESCE(color,'') FROM finance_expense_categories WHERE business_id=? ORDER BY name,id LIMIT ? OFFSET ?")

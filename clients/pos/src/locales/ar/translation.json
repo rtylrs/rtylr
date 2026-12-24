@@ -764,6 +764,7 @@
       "lastName": "اسم العائلة",
       "phone": "رقم الهاتف",
       "email": "البريد الإلكتروني",
+      "marketingOptIn": "يوافق العميل على تلقي العروض والأخبار",
       "creating": "جارٍ الإنشاء…",
       "submit": "إنشاء وربط"
     },
@@ -1599,6 +1600,8 @@
     "record": "السجل المرتبط",
     "removed": "أُزيل",
     "fields": {
+      "rule": "سبب التنبيه",
+      "void_count": "الطلبات الملغاة",
       "type": "النوع",
       "amount": "المبلغ",
       "base_amount": "بالعملة الأساسية",
@@ -1640,6 +1643,7 @@
     },
     "reasonInline": "السبب: ⁨{{reason}}⁩",
     "badges": {
+      "flagged": "للمراجعة",
       "rate": "سعر صرف مُعلَّم",
       "receipt": "صورة الإيصال",
       "foreign": "بعملة ⁨{{currency}}⁩",
@@ -1647,6 +1651,11 @@
       "override": "تجاوز"
     },
     "values": {
+      "rule": {
+        "voids": "إلغاءات كثيرة في وردية واحدة",
+        "short_close": "نقص في الصندوق عند الإغلاق",
+        "edit_after_close": "تعديل عملية صندوق بعد إغلاق الوردية"
+      },
       "type": {
         "drop": "سحب نقدي",
         "cash_in": "إيداع نقدي",
@@ -1712,6 +1721,7 @@
       }
     },
     "actions": {
+      "history_flagged": "تنبيه للمراجعة",
       "register_entry_recorded": "سُجّلت عملية في الصندوق",
       "register_entry_receipt_attached": "أُضيفت صورة الإيصال",
       "register_entry_rate_flagged": "أُحيل سعر الصرف إلى المراجعة",

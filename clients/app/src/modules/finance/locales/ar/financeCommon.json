@@ -36,6 +36,7 @@
   "next": "التالي",
   "description": "الوصف",
   "subtotal": "المجموع الفرعي",
+  "taxOfAmount": "الضريبة ({{rate}}% من <amount/>)",
   "discount": "الخصم",
   "receipt": "الإيصال",
   "category": "الفئة",

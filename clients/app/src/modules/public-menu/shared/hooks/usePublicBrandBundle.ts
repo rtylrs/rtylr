@@ -277,6 +277,7 @@ export async function capturePublicMenuGuestSafe(params: {
     ...(params.email ? { email: params.email } : {}),
     ...(params.notes ? { notes: params.notes } : {}),
     consent: params.consent,
+    marketingOptIn: params.consent,
   });
 }
 

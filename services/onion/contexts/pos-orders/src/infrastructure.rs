@@ -18,6 +18,7 @@ pub use payment::load_quotes;
 mod reads;
 mod resume;
 mod settlement;
+mod spend;
 
 pub struct SqlOrders(pub MySqlPool);
 

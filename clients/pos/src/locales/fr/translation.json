@@ -728,6 +728,7 @@
       "lastName": "Nom",
       "phone": "Numéro de téléphone",
       "email": "Adresse e-mail",
+      "marketingOptIn": "Le client accepte de recevoir des offres et des nouvelles",
       "creating": "Création…",
       "submit": "Créer et associer"
     },
@@ -1530,6 +1531,8 @@
     "record": "Enregistrement",
     "removed": "Supprimé",
     "fields": {
+      "rule": "Raison du signalement",
+      "void_count": "Commandes annulées",
       "type": "Type",
       "amount": "Montant",
       "base_amount": "En devise de référence",
@@ -1571,6 +1574,7 @@
     },
     "reasonInline": "Motif : {{reason}}",
     "badges": {
+      "flagged": "Signalé",
       "rate": "Taux signalé",
       "receipt": "Photo du reçu",
       "foreign": "En {{currency}}",
@@ -1578,6 +1582,11 @@
       "override": "Dérogation"
     },
     "values": {
+      "rule": {
+        "voids": "Nombreuses annulations en une seule session",
+        "short_close": "Manque en caisse à la clôture",
+        "edit_after_close": "Opération de caisse modifiée après la clôture de la session"
+      },
       "type": {
         "drop": "Prélèvement",
         "cash_in": "Entrée de caisse",
@@ -1643,6 +1652,7 @@
       }
     },
     "actions": {
+      "history_flagged": "Signalé pour vérification",
       "register_entry_recorded": "Opération de caisse enregistrée",
       "register_entry_receipt_attached": "Photo du reçu ajoutée",
       "register_entry_rate_flagged": "Taux de change signalé pour vérification",
