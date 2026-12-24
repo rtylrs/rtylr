@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { syncPendingSlipPrints, type SlipPrintDeps } from './slipPrintQueue';
 import { useRegisterSlipStore, type QueuedSlipPrint } from '../../../shared/stores/registerSlipStore';
 import { clearTestBusinessToken, setTestBusinessToken } from '../../../test/tokenHelper';
+import { apiError } from '../../../test/fakeTillServer';
 
 function queued(clientEntryId: string, businessId = '101'): QueuedSlipPrint {
   return {
@@ -63,21 +64,35 @@ describe('slip print queue', () => {
     expect(deps.send).not.toHaveBeenCalledWith(expect.objectContaining({ businessId: '202' }));
     expect(useRegisterSlipStore.getState().prints.map((p) => p.clientEntryId)).toEqual([
       'unsynced-01',
-      'denied-0001',
       'offline-001',
       'other-biz-1',
     ]);
   });
 
-  it('stops at an expired sign-in and keeps the rest for the next one', async () => {
+  it('stops when the till is signed out and keeps every print for later', async () => {
     useRegisterSlipStore.setState({ prints: [queued('first-0001'), queued('second-001')] });
     const send = vi.fn(async () => {
-      throw refused(401);
+      throw apiError(401, 'Unauthorized');
     });
 
     await syncPendingSlipPrints({ send, entryWaiting: () => false });
 
     expect(send).toHaveBeenCalledTimes(1);
     expect(useRegisterSlipStore.getState().prints).toHaveLength(2);
+  });
+
+  it('lets a print go when its own PIN sign-in is refused, and sends the next', async () => {
+    useRegisterSlipStore.setState({ prints: [queued('expired-001'), queued('second-001')] });
+    const send = vi.fn(async (print: QueuedSlipPrint) => {
+      if (print.clientEntryId === 'expired-001') {
+        throw apiError(401, 'PIN sign-in has expired: enter your PIN again');
+      }
+    });
+
+    const result = await syncPendingSlipPrints({ send, entryWaiting: () => false });
+
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(result).toEqual({ sent: 1, failed: 1 });
+    expect(useRegisterSlipStore.getState().prints).toEqual([]);
   });
 });
