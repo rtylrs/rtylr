@@ -180,9 +180,8 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
   const setTaskLabelsMut = useSetTaskLabels();
 
   const { data: taskActivityData = [] } = useTaskActivity(id ?? '');
-  const { data: taskAttachmentData } = useTaskAttachments(
-    id !== undefined ? String(id) : undefined
-  );
+  const taskAttachmentsQuery = useTaskAttachments(id !== undefined ? String(id) : undefined);
+  const taskAttachmentData = taskAttachmentsQuery.data;
   const addAttachmentMut = useAddAttachment();
   const removeAttachmentMut = useRemoveAttachment();
 
@@ -693,6 +692,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
               </h3>
               <AttachmentUpload
                 attachments={taskAttachments}
+                loadFailed={hasQueryFailed(taskAttachmentsQuery)}
                 peopleNames={peopleNames}
                 // Matches the server: your own uploads, or anyone's as a
                 // project admin.
