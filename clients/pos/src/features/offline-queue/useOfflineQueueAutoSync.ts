@@ -7,7 +7,6 @@ import {
 import { getActiveDrainBusinessId } from './queueBusinessGuard';
 import { startResending } from './resendTimer';
 import { syncPendingReceiptPhotos } from '../register/receipt/receiptPhotoQueue';
-import { sendSignOuts } from '../../shared/services/auth/signOutQueue';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 
 export function useOfflineQueueAutoSync(): void {
@@ -39,10 +38,5 @@ export function useOfflineQueueAutoSync(): void {
     if (!online || !hydratedBusinessId || !operatorToken) return;
     if (!getActiveDrainBusinessId()) return;
     void syncPendingReceiptPhotos();
-  }, [online, hydratedBusinessId, operatorToken]);
-
-  // Each PIN sign-out, and each sign-in after it, sends the sign-outs that wait.
-  useEffect(() => {
-    if (online && hydratedBusinessId) void sendSignOuts();
   }, [online, hydratedBusinessId, operatorToken]);
 }

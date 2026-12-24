@@ -20,8 +20,11 @@ const userClient = createOneKitClient(UserServiceClient, 'pos');
 const STORAGE_KEY = 'pos-sign-outs';
 /** How long after it ended the server still takes a sign-in's token. */
 const KEPT_MS = 7 * 24 * 60 * 60 * 1000;
-/** Answers that stay the same however often the row is sent. */
-const FINAL_REFUSALS = new Set([400, 404, 422]);
+/**
+ * Answers that stay the same however often the row is sent. A 404 is not one:
+ * it only comes from a server that does not have this route yet.
+ */
+const FINAL_REFUSALS = new Set([400, 422]);
 
 interface SignOut {
   operatorToken: string;
@@ -57,9 +60,14 @@ function isSignOut(value: unknown): value is SignOut {
 }
 
 function waiting(): SignOut[] {
-  const stored: unknown = posBusinessStorage?.getItem(STORAGE_KEY);
-  const rows = (stored as { state?: unknown } | null)?.state;
-  return Array.isArray(rows) ? rows.filter(isSignOut) : [];
+  try {
+    const stored: unknown = posBusinessStorage?.getItem(STORAGE_KEY);
+    const rows = (stored as { state?: unknown } | null)?.state;
+    return Array.isArray(rows) ? rows.filter(isSignOut) : [];
+  } catch {
+    // An unreadable list must never keep someone signed in.
+    return [];
+  }
 }
 
 function keep(rows: SignOut[]): void {
@@ -98,7 +106,12 @@ export function sendSignOuts(): Promise<void> {
 }
 
 async function sendEach(): Promise<void> {
-  for (const row of waiting()) {
+  // Read again each time: someone may sign out while an earlier row is sent.
+  const seen = new Set<string>();
+  for (;;) {
+    const row = waiting().find((each) => !seen.has(each.operatorToken));
+    if (!row) return;
+    seen.add(row.operatorToken);
     const owner = ownerOf(row.operatorToken);
     if (!owner || Date.now() > owner.expiresAt + KEPT_MS) {
       forget(row.operatorToken);

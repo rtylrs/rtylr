@@ -79,7 +79,7 @@ describe('signOutQueue', () => {
     expect(pinSignOut).toHaveBeenCalledTimes(2);
   });
 
-  it.each([401, 403, 408, 429, 500, 503])('keeps a sign-out the server answered with %i', async (status) => {
+  it.each([401, 403, 404, 408, 429, 500, 503])('keeps a sign-out the server answered with %i', async (status) => {
     queueSignOut(token());
     pinSignOut.mockRejectedValueOnce(refusal(status));
     await sendSignOuts();
@@ -88,7 +88,7 @@ describe('signOutQueue', () => {
     expect(stored()).toBe('');
   });
 
-  it.each([400, 404, 422])('drops a sign-out refused for good with %i and sends the next', async (status) => {
+  it.each([400, 422])('drops a sign-out refused for good with %i and sends the next', async (status) => {
     const next = token({ uid: 43 });
     queueSignOut(token());
     queueSignOut(next);
@@ -124,6 +124,26 @@ describe('signOutQueue', () => {
     await sendSignOuts();
     expect(pinSignOut).not.toHaveBeenCalled();
     expect(stored()).toBe('');
+  });
+
+  it('sends a sign-out made while an earlier one is being sent', async () => {
+    const next = token({ uid: 43 });
+    queueSignOut(token());
+    pinSignOut.mockImplementationOnce(async () => {
+      queueSignOut(next);
+      return { success: true };
+    });
+    await sendSignOuts();
+    expect(sentTokens()).toEqual([token(), next]);
+    expect(stored()).toBe('');
+  });
+
+  it('signs the person out even when the stored list is broken', () => {
+    localStorage.setItem('pos-sign-outs:101', '{broken');
+    useEmployeeSessionStore.setState({ employee: maya(), isActive: true });
+    useEmployeeSessionStore.getState().endSession();
+    expect(useEmployeeSessionStore.getState().isActive).toBe(false);
+    expect(stored()).toContain(token());
   });
 
   it('never keeps a token it cannot read', () => {
