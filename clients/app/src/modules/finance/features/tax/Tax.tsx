@@ -127,7 +127,8 @@ const Tax: React.FC = () => {
               <tr style={{ borderBottom: '1px solid var(--hub-border)' }}>
                 <th style={th}>{t('financeTax.rateName')}</th>
                 <th style={{ ...th, textAlign: 'end' }}>{t('financeTax.rateValue')}</th>
-                <th style={{ ...th, textAlign: 'end' }}>
+                {/* As narrow as its badge or button, so the rate stays at the end. */}
+                <th style={{ ...th, width: '1%' }}>
                   <span style={visuallyHidden}>{t('financeTax.defaultColumn')}</span>
                 </th>
               </tr>
@@ -155,7 +156,7 @@ const Tax: React.FC = () => {
                   >
                     {r.rate}%
                   </td>
-                  <td style={{ padding: '8px 16px', textAlign: 'end', whiteSpace: 'nowrap' }}>
+                  <td style={{ padding: '8px 16px', whiteSpace: 'nowrap' }}>
                     {r.isDefault ? (
                       <span style={defaultBadge}>
                         <Check size={12} aria-hidden /> {t('financeTax.defaultBadge')}
