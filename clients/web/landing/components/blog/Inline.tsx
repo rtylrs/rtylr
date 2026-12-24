@@ -1,5 +1,8 @@
 import Link from 'next/link';
+import { useRouter } from 'next/router';
 import React from 'react';
+
+import { localeFromPath, navPath } from '../../lib/locales';
 
 /**
  * Renders the two inline forms post text may carry: [label](href) and
@@ -9,6 +12,9 @@ import React from 'react';
 const TOKEN = /\[([^\]]+)\]\(([^)\s]+)\)|\*\*([^*]+)\*\*/g;
 
 export function Inline({ text }: { text: string }): React.JSX.Element {
+  // A post links to pages by their bare route. In an Arabic post that route
+  // becomes the Arabic page when one exists, and stays as written otherwise.
+  const locale = localeFromPath(useRouter().asPath).code;
   const out: React.ReactNode[] = [];
   let last = 0;
   let key = 0;
@@ -19,7 +25,7 @@ export function Inline({ text }: { text: string }): React.JSX.Element {
       const href = m[2];
       out.push(
         href.startsWith('/') ? (
-          <Link key={key++} href={href}>
+          <Link key={key++} href={navPath(href, locale)}>
             {m[1]}
           </Link>
         ) : (

@@ -4,11 +4,12 @@ use sqlx::mysql::MySqlPool;
 use sqlx::Row;
 
 use crate::application::ReceiptRepository;
-use crate::domain::{zero_datetime, Receipt};
+use crate::domain::{zero_datetime, PaymentStatus, Receipt};
 
 const RECEIPT_COLUMNS: &str = "CAST(id AS SIGNED), order_number, customer_name, \
     CAST(total AS CHAR), payment_method, CAST(paid_at AS DATETIME), CAST(created_at AS DATETIME), \
-    CAST(business_id AS SIGNED)";
+    CAST(business_id AS SIGNED), CAST(payment_status AS CHAR), CAST(amount_paid AS CHAR), \
+    CAST(change_due AS CHAR)";
 const RECEIPT_FILTER: &str =
     "(payment_status = 'paid' OR ((session_id IS NULL OR type = 'online') \
     AND status NOT IN ('cancelled', 'voided')))";
@@ -37,7 +38,7 @@ fn parse_time(value: &str) -> NaiveDateTime {
     }
 }
 
-fn parse_total(raw: Option<String>) -> f64 {
+fn parse_amount(raw: Option<String>) -> f64 {
     raw.and_then(|value| value.parse::<f64>().ok())
         .unwrap_or(0.0)
 }
@@ -48,6 +49,9 @@ fn map_receipt_row(row: &sqlx::mysql::MySqlRow) -> Result<Receipt, String> {
         .map_err(|error| error.to_string())?;
     let created_at = row
         .try_get::<Option<NaiveDateTime>, _>(6)
+        .map_err(|error| error.to_string())?;
+    let payment_status = row
+        .try_get::<Option<String>, _>(8)
         .map_err(|error| error.to_string())?;
     let timestamp = if paid_at.is_some() {
         paid_at
@@ -68,9 +72,13 @@ fn map_receipt_row(row: &sqlx::mysql::MySqlRow) -> Result<Receipt, String> {
             .try_get::<Option<String>, _>(2)
             .map_err(|error| error.to_string())?
             .unwrap_or_default(),
-        total: parse_total(row.try_get(3).map_err(|error| error.to_string())?),
+        total: parse_amount(row.try_get(3).map_err(|error| error.to_string())?),
         payment_method,
+        payment_status: PaymentStatus::from_stored(payment_status.as_deref(), paid_at.is_some()),
+        amount_paid: parse_amount(row.try_get(9).map_err(|error| error.to_string())?),
+        change_due: parse_amount(row.try_get(10).map_err(|error| error.to_string())?),
         paid_at: timestamp,
+        paid_at_recorded: paid_at.is_some(),
         business_id: row.try_get(7).map_err(|error| error.to_string())?,
     })
 }
@@ -205,5 +213,92 @@ async fn stored_receipts_can_be_listed_and_opened() -> sqlx::Result<()> {
         .bind(BUSINESS)
         .execute(&pool)
         .await?;
+    Ok(())
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn receipts_carry_the_payment_of_the_order() -> sqlx::Result<()> {
+    const BUSINESS: i64 = 8_204;
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let clear = || {
+        sqlx::query("DELETE FROM pos_orders WHERE business_id IN (?, ?)")
+            .bind(BUSINESS)
+            .bind(BUSINESS + 1)
+    };
+    clear().execute(&pool).await?;
+    let paid_at = NaiveDate::from_ymd_opt(2026, 12, 17).and_then(|day| day.and_hms_opt(10, 30, 0));
+    let cases = [
+        (PaymentStatus::Unpaid, "pending", 0.0, 0.0, None),
+        (PaymentStatus::Partial, "pending", 25.0, 5.0, None),
+        (PaymentStatus::Paid, "paid", 60.0, 9.5, paid_at),
+        (PaymentStatus::Refunded, "refunded", 50.5, 0.0, paid_at),
+    ];
+    let repository = SqlxReceiptRepository::new(pool.clone());
+    for (index, (status, order_status, amount_paid, change_due, paid_at)) in
+        cases.into_iter().enumerate()
+    {
+        // payment_method is left out, as it is for an online menu order.
+        let id = sqlx::query(
+            "INSERT INTO pos_orders (owner_id, business_id, order_number, type, status, payment_status, \
+                 amount_paid, change_due, total, paid_at) \
+             VALUES (?, ?, ?, 'online', ?, ?, ?, ?, 50.50, ?)",
+        )
+        .bind(BUSINESS)
+        .bind(BUSINESS)
+        .bind(format!("RCPT-{index}"))
+        .bind(order_status)
+        .bind(status.as_str())
+        .bind(amount_paid)
+        .bind(change_due)
+        .bind(paid_at)
+        .execute(&pool)
+        .await?
+        .last_insert_id() as i64;
+        let check = |source: &str, receipt: &Receipt| {
+            assert_eq!(
+                (
+                    receipt.payment_status,
+                    receipt.amount_paid,
+                    receipt.change_due
+                ),
+                (status, amount_paid, change_due),
+                "{source} of {status:?}"
+            );
+            assert_eq!(
+                receipt.paid_at_recorded,
+                paid_at.is_some(),
+                "{source} of {status:?}"
+            );
+            assert!(
+                receipt.paid_at.is_some(),
+                "{source} of {status:?} has no date"
+            );
+            assert_eq!(receipt.payment_method, "cash", "{source} of {status:?}");
+        };
+        check("get", &repository.get(BUSINESS, id).await.unwrap().unwrap());
+        // Another business never sees the receipt.
+        assert!(repository.get(BUSINESS + 1, id).await.unwrap().is_none());
+        for (from, to) in [
+            ("", ""),
+            ("2020-01-01", ""),
+            ("", "2099-12-31"),
+            ("2020-01-01", "2099-12-31"),
+        ] {
+            let list = repository.list(BUSINESS, from, to).await.unwrap();
+            let receipt = list.iter().find(|receipt| receipt.id == id);
+            check(
+                &format!("list from {from:?} to {to:?}"),
+                receipt.expect("the order is listed"),
+            );
+            assert!(repository
+                .list(BUSINESS + 1, from, to)
+                .await
+                .unwrap()
+                .is_empty());
+        }
+    }
+    clear().execute(&pool).await?;
     Ok(())
 }

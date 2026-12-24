@@ -66,6 +66,8 @@ pub fn price(f: &mut CreateInvoiceRequest) -> Result<Totals, Error> {
             item.unit = "unit".into()
         }
         item.sort_order = i as i64;
+        // Priced from the quantity as stored: the column keeps 3 decimals.
+        item.quantity = (item.quantity * 1000.).round() / 1000.;
         let gross = item.quantity * item.unit_price;
         bases.push(round(gross - gross * (item.discount_pct / 100.)));
     }
@@ -175,6 +177,14 @@ mod tests {
             )),
             (334.97, 15., 32.57, 352.54, vec![63.58, 265.08, 23.88])
         );
+    }
+    #[test]
+    fn a_line_is_priced_from_its_quantity_kept_to_three_decimals() {
+        let mut f = form(0., ("fixed", 0.), &[(0.0004, 100., 0.), (2.1254, 8., 0.)]);
+        let t = price(&mut f).unwrap();
+        let quantities: Vec<f64> = f.items.iter().map(|i| i.quantity).collect();
+        assert_eq!(quantities, [0., 2.125]);
+        assert_eq!((t.subtotal, t.total), (17., 17.));
     }
     #[test]
     fn zero_tax_and_invoice_level_tax() {

@@ -11,6 +11,14 @@
     "route": "/about/",
     "headline": "An operating system for real businesses."
   },
+  "ar": {
+    "route": "/ar/",
+    "headline": "أدر أعمالك. من مساحة واحدة."
+  },
+  "ar-about": {
+    "route": "/ar/about/",
+    "headline": "نظام تشغيل شامل للأعمال الحقيقية."
+  },
   "ar-blog": {
     "route": "/ar/blog/",
     "headline": "أدر شركتك كلها من مكان واحد."
@@ -82,6 +90,82 @@
   "ar-blog-tag-retail": {
     "route": "/ar/blog/tag/retail/",
     "headline": "متاجر التجزئة"
+  },
+  "ar-caret": {
+    "route": "/ar/caret/",
+    "headline": "عندك سؤال عن أعمالك؟ اسأل Caret."
+  },
+  "ar-contact": {
+    "route": "/ar/contact/",
+    "headline": "راسلنا. نقرأ كل رسالة."
+  },
+  "ar-crm": {
+    "route": "/ar/crm/",
+    "headline": "كل عميل، بتاريخه الكامل."
+  },
+  "ar-erp": {
+    "route": "/ar/erp/",
+    "headline": "اعرف ما لديك، في كل فرع."
+  },
+  "ar-finance": {
+    "route": "/ar/finance/",
+    "headline": "فواتير ودفاتر تُملأ من تلقاء نفسها."
+  },
+  "ar-flow": {
+    "route": "/ar/flow/",
+    "headline": "المشاريع والمهام، إلى جانب المال والفريق."
+  },
+  "ar-gyms": {
+    "route": "/ar/gyms/",
+    "headline": "الجانب الإداري من النادي، بصراحة تامة."
+  },
+  "ar-hr": {
+    "route": "/ar/hr/",
+    "headline": "موظفوك وساعاتهم ورواتبهم."
+  },
+  "ar-insights": {
+    "route": "/ar/insights/",
+    "headline": "الأرقام أمامك، من دون أن تبني التقرير."
+  },
+  "ar-legal-privacy-policy": {
+    "route": "/ar/legal/privacy-policy/",
+    "headline": "سياسة الخصوصية"
+  },
+  "ar-legal-security": {
+    "route": "/ar/legal/security/",
+    "headline": "الأمان في rtylr"
+  },
+  "ar-legal-terms": {
+    "route": "/ar/legal/terms/",
+    "headline": "شروط الاستخدام"
+  },
+  "ar-pos": {
+    "route": "/ar/pos/",
+    "headline": "كاشير يواصل البيع حين ينقطع الإنترنت."
+  },
+  "ar-pricing": {
+    "route": "/ar/pricing/",
+    "headline": "منظومة rtylr. في كل خطة."
+  },
+  "ar-restaurants": {
+    "route": "/ar/restaurants/",
+    "headline": "الصالة والمطبخ والمخزن، في نظام واحد."
+  },
+  "ar-retail": {
+    "route": "/ar/retail/",
+    "headline": "الكاشير والمخزن على الأرقام نفسها."
+  },
+  "ar-services": {
+    "route": "/ar/services/",
+    "headline": "من أول مكالمة إلى الفاتورة المدفوعة."
+  },
+  "ar-trust": {
+    "route": "/ar/trust/",
+    "headline": "أدِر عملك على نظام يستحق الثقة."
+  },
+  "ar-workspace": {
+    "route": "/ar/workspace/",
+    "headline": "كل أقسام أعمالك. في مساحة عمل واحدة."
   },
   "blog": {
     "route": "/blog/",
@@ -205,7 +289,7 @@
   },
   "hardware": {
     "route": "/hardware/",
-    "headline": "Plug it in. Ring it up."
+    "headline": "What the register works with today."
   },
   "hr": {
     "route": "/hr/",
@@ -217,7 +301,7 @@
   },
   "integrations": {
     "route": "/integrations/",
-    "headline": "Plug in what you already use."
+    "headline": "What rtylr connects to today."
   },
   "legal-privacy-policy": {
     "route": "/legal/privacy-policy/",

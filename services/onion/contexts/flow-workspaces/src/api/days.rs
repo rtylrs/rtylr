@@ -163,13 +163,23 @@ pub async fn team<const V2: bool>(
         )
     })
 }
-fn bounds(q: Option<&str>, mut c: ContractChecks) -> Result<(String, String), Response> {
-    let from = first_query_value(q, "from_date").unwrap_or_default();
-    let to = first_query_value(q, "to_date").unwrap_or_default();
-    c.required("from_date", &from);
-    c.required("to_date", &to);
+pub(super) fn bounds(q: Option<&str>, mut c: ContractChecks) -> Result<(String, String), Response> {
+    let (from, to) = range_dates(q);
+    c.required("from", &from);
+    c.required("to", &to);
     c.finish()?;
     Ok((from, to))
+}
+/// The range's dates. The contract and its generated clients name them `from`
+/// and `to`; `from_date` and `to_date` are still read for older callers.
+fn range_dates(q: Option<&str>) -> (String, String) {
+    let read = |name, legacy| {
+        first_query_value(q, name)
+            .filter(|v| !v.is_empty())
+            .or_else(|| first_query_value(q, legacy))
+            .unwrap_or_default()
+    };
+    (read("from", "from_date"), read("to", "to_date"))
 }
 pub async fn planned(
     State(s): State<Arc<Workspaces>>,
@@ -183,7 +193,7 @@ pub async fn planned(
     let invalid = || {
         onekit_error_response(
             StatusCode::BAD_REQUEST,
-            "from_date and to_date must be dates no more than 62 days apart",
+            "from and to must be dates no more than 62 days apart",
         )
     };
     let from = parse_date_strict(&from).ok_or_else(invalid)?;
@@ -354,14 +364,9 @@ pub async fn range<const V2: bool>(
     RawQuery(q): RawQuery,
 ) -> Result<Response, Response> {
     let q = q.as_deref();
-    let from = first_query_value(q, "from_date").unwrap_or_default();
-    let to = first_query_value(q, "to_date").unwrap_or_default();
     let employee = optional(q, "employee_id")?;
     let p = page(q)?;
-    let mut c = ContractChecks::default();
-    c.required("from_date", &from);
-    c.required("to_date", &to);
-    c.finish()?;
+    let (from, to) = bounds(q, ContractChecks::default())?;
     own(&u, employee)?;
     let b = business(&s, &u).await?;
     let (work_days, total) = s

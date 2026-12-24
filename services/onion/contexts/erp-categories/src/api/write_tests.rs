@@ -326,3 +326,114 @@ async fn a_business_with_duplicate_names_can_still_edit_a_category_that_keeps_it
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(value["code"], "category_name_taken");
 }
+
+/// The fixture's temporary tables live on one connection, so this test writes
+/// the real tables of a business no other test uses and cleans up after itself.
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn concurrent_creates_and_renames_never_leave_one_name_twice() {
+    const BUSINESS: i64 = 9071;
+    let pool = MySqlPoolOptions::new()
+        .max_connections(8)
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let clean = || async {
+        sqlx::query("DELETE FROM erp_categories WHERE business_id = ?")
+            .bind(BUSINESS)
+            .execute(&pool)
+            .await
+            .unwrap();
+    };
+    clean().await;
+    let service = Arc::new(CategoryService::new(
+        Arc::new(SqlxCategoryRepository::new(pool.clone())),
+        Arc::new(TestTenant),
+    ));
+    let owner = || user(BUSINESS, Who::Owner);
+    let statuses = |handles: Vec<tokio::task::JoinHandle<(StatusCode, Value)>>| async {
+        let mut statuses = Vec::new();
+        for handle in handles {
+            statuses.push(handle.await.unwrap().0);
+        }
+        statuses.sort();
+        statuses
+    };
+    let one_ok = [
+        StatusCode::OK,
+        StatusCode::CONFLICT,
+        StatusCode::CONFLICT,
+        StatusCode::CONFLICT,
+    ];
+
+    // A create waits while another create or rename of the business checks a name.
+    let mut holder = pool.acquire().await.unwrap();
+    let held: Option<i64> = sqlx::query_scalar("SELECT GET_LOCK(?, 1)")
+        .bind(format!("erp_categories:names:{BUSINESS}"))
+        .fetch_one(&mut *holder)
+        .await
+        .unwrap();
+    assert_eq!(held, Some(1));
+    let waiting = {
+        let service = service.clone();
+        tokio::spawn(async move { create(&service, owner(), "[race] waits").await })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert!(
+        !waiting.is_finished(),
+        "a create went ahead while the business's names were locked"
+    );
+    sqlx::query("SELECT RELEASE_LOCK(?)")
+        .bind(format!("erp_categories:names:{BUSINESS}"))
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+    assert_eq!(waiting.await.unwrap().0, StatusCode::OK);
+
+    for round in 0..10 {
+        let name = format!("[race] {round}");
+        let handles = (0..4)
+            .map(|_| {
+                let (service, name) = (service.clone(), name.clone());
+                tokio::spawn(async move { create(&service, owner(), &name).await })
+            })
+            .collect();
+        assert_eq!(statuses(handles).await, one_ok, "creates of {name}");
+    }
+
+    for round in 0..10 {
+        let mut ids = Vec::new();
+        for copy in 0..4 {
+            let (status, value) =
+                create(&service, owner(), &format!("[race] from {round}.{copy}")).await;
+            assert_eq!(status, StatusCode::OK, "{value}");
+            ids.push(
+                value["category_id"]
+                    .as_str()
+                    .unwrap()
+                    .parse::<i64>()
+                    .unwrap(),
+            );
+        }
+        let name = format!("[race] renamed {round}");
+        let handles = ids
+            .into_iter()
+            .map(|id| {
+                let (service, name) = (service.clone(), name.clone());
+                tokio::spawn(async move { rename(&service, owner(), id, &name).await })
+            })
+            .collect();
+        assert_eq!(statuses(handles).await, one_ok, "renames to {name}");
+    }
+
+    let duplicates: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM (SELECT name FROM erp_categories WHERE business_id = ? \
+         GROUP BY name HAVING COUNT(*) > 1) d",
+    )
+    .bind(BUSINESS)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    clean().await;
+    assert_eq!(duplicates, 0);
+}

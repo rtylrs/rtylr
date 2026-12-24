@@ -7,7 +7,7 @@ import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
 import ScreenLayout from '../../layouts/ScreenLayout';
 import EmptyState from '../../shared/components/EmptyState';
 import Skeleton from '../../shared/components/Skeleton';
-import { useSettingsStore } from '../../shared/stores/settingsStore';
+import { useBusinessName } from '../../shared/hooks/useBusinessName';
 import { formatExactCurrency } from '../../shared/utils/format';
 import { isTauri } from '../../shared/utils/platform';
 import { localDate } from '../day-summary/cashDrawerSummary';
@@ -111,7 +111,7 @@ const CurrencySection: React.FC<CurrencySectionProps> = ({ statement, endedOn })
 const StatementView: React.FC<{ customerId: string }> = ({ customerId }) => {
   const { t, i18n } = useTranslation();
   const [period, setPeriod] = useState<StatementPeriod>(defaultStatementPeriod);
-  const businessName = useSettingsStore((s) => s.business.name.trim());
+  const businessName = useBusinessName() ?? '';
   const { statement, loading, error, tooLong, mismatch, hasRegister, reload } = useCustomerStatement(
     customerId,
     period

@@ -38,6 +38,8 @@ export interface BusinessProfile {
   name?: string;
   siteName?: string;
   site_name?: string;
+  /** The name the workspace was registered with, there even without a site name. */
+  accountName?: string;
   logoUrl?: string;
   logo_url?: string;
   contactPhone?: string;
@@ -112,7 +114,8 @@ function normalizeBusinessProfile(raw: unknown): BusinessProfile | null {
   if (!source) return null;
 
   const name = text(source.name) ?? text(source.siteName) ?? text(source.site_name);
-  if (!name) return null;
+  const accountName = text(source.accountName);
+  if (!name && !accountName) return null;
 
   return {
     ...source,
@@ -120,6 +123,7 @@ function normalizeBusinessProfile(raw: unknown): BusinessProfile | null {
     name,
     siteName: text(source.siteName) ?? text(source.site_name) ?? name,
     site_name: text(source.site_name) ?? text(source.siteName) ?? name,
+    accountName,
     logoUrl: text(source.logoUrl) ?? text(source.logo_url),
     logo_url: text(source.logo_url) ?? text(source.logoUrl),
     contactPhone: text(source.contactPhone) ?? text(source.contact_phone),
@@ -132,6 +136,12 @@ function normalizeBusinessProfile(raw: unknown): BusinessProfile | null {
 
 export function businessDisplayName(profile: BusinessProfile | null | undefined): string | null {
   return text(profile?.name) ?? text(profile?.siteName) ?? text(profile?.site_name) ?? null;
+}
+
+export function businessAccountName(
+  profile: BusinessProfile | null | undefined
+): string | undefined {
+  return text(profile?.accountName);
 }
 
 export function businessContactPhone(
