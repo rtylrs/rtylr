@@ -99,8 +99,9 @@ fn allowed(auth_user: &AuthUser, access: Access) -> bool {
     }
 }
 
-/// Where a location's stock comes from is an inventory decision: owners and admins, or those
-/// who manage the ERP warehouses, make it.
+/// Where a location's stock comes from is an inventory decision: owners and admins make it, and
+/// so does a location manager (see [`allowed`]) who also manages the ERP warehouses. Managing
+/// warehouses alone does not let anyone edit a location.
 fn may_choose_warehouse(auth_user: &AuthUser) -> bool {
     auth_user.is_business_admin() || auth_user.has_app_permission(APP_ERP, "erp:warehouses:manage")
 }
