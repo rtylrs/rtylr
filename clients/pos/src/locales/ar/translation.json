@@ -1515,7 +1515,7 @@
     "slip": {
       "title": "قسيمة الصندوق",
       "printSlip": "طباعة القسيمة",
-      "printSlipFor": "طباعة القسيمة: {{what}}",
+      "printSlipFor": "طباعة القسيمة: ⁨{{what}}⁩",
       "print": "طباعة",
       "close": "إغلاق",
       "type": "النوع",
@@ -1535,8 +1535,8 @@
       "methods": {
         "cash": "نقدًا",
         "card": "بطاقة",
-        "whish": "Whish",
-        "omt": "OMT"
+        "whish": "عبر Whish",
+        "omt": "عبر OMT"
       }
     }
   },
