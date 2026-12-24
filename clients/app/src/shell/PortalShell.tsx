@@ -130,8 +130,19 @@ function initialAppBarHidden() {
   }
 }
 
-const focusMenuButton = () =>
-  document.querySelector<HTMLElement>('[data-portal-menu-button]')?.focus();
+/**
+ * Caret keeps a second menu button in its closed chat list, and has none on
+ * screen while the app bar shows. A hidden button ignores focus, so try each,
+ * then the arrow on the app bar.
+ */
+function focusMenuButton() {
+  for (const selector of ['[data-portal-menu-button]', '.portal-app-bar-toggle']) {
+    for (const button of document.querySelectorAll<HTMLElement>(selector)) {
+      button.focus();
+      if (document.activeElement === button) return;
+    }
+  }
+}
 
 export default function PortalShell({ children }: { children: ReactNode }) {
   const { t, i18n } = useTranslation();
