@@ -414,6 +414,20 @@ describe('rejecting, settling and writing off', () => {
     ]);
   });
 
+  it('names the currency that was paid, even after the business changes its own', () => {
+    open({
+      ...rejected,
+      amount: 40,
+      originalAmount: null,
+      originalCurrency: null,
+      exchangeRate: null,
+      register: { ...register, baseCurrency: 'LBP' },
+    });
+    fireEvent.click(button('Settle')!);
+    expect(mocks.accountsFor).toHaveBeenLastCalledWith('USD', true);
+    expect(dialog().getByText(/\$40\.00/)).toBeInTheDocument();
+  });
+
   it('still settles to Cash when the accounts cannot be read', () => {
     mocks.accounts = { data: undefined, isError: true };
     open(rejected);
