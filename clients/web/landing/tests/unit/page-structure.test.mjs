@@ -299,8 +299,8 @@ describe('FAQ answers reach a crawler', () => {
   // regression is back in the other direction.
   const CASES = [
     ['pricing/index.html', 'Upgrade and the new features unlock instantly'],
-    ['workspace/index.html', 'keeps a full local copy of the menu'],
-    ['workspace/index.html', 'without copying anything between tools'],
+    ['workspace/index.html', 'stores them on the device'],
+    ['workspace/index.html', 'Here they are one set of records'],
     ['index.html', 'so an update in one place shows up everywhere else'],
     ['demo/index.html', 'the questions a signup page cannot answer'],
   ];
