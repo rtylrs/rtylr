@@ -303,6 +303,10 @@
       "drawer": "Tiroir et coffre"
     },
     "types": {
+      "supplier_payment": {
+        "label": "Payer un fournisseur",
+        "hint": "Régler une livraison en espèces du tiroir et noter ce qui est arrivé."
+      },
       "expense": {
         "label": "Dépense",
         "hint": "Régler une petite dépense avec les espèces du tiroir, classée dans une catégorie Finance."

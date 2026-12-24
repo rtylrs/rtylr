@@ -13,6 +13,7 @@ export interface TillType {
  * ever turns on something a cashier cannot use.
  */
 export const TILL_TYPES: readonly TillType[] = [
+  { id: 'supplier_payment', group: 'out' },
   { id: 'expense', group: 'out' },
   { id: 'paid_out', group: 'out' },
   { id: 'cash_in', group: 'in' },
