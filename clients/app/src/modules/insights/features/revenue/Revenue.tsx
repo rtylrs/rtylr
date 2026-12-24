@@ -13,7 +13,7 @@ import {
 } from '../../shared/hooks/queries/useRevenue';
 import { useInsightsSettings } from '../../shared/hooks/queries/useInsightsSettings';
 import { formatMoney, type Currency } from '../../shared/utils/money';
-import { formatPercent } from '../../shared/lib/format';
+import { formatPercent, NO_DATA } from '../../shared/lib/format';
 import { CardSkeleton, SkeletonBlock } from '../../shared/components/Skeleton';
 import ErrorState from '../../shared/components/ErrorState';
 
@@ -111,7 +111,9 @@ const Revenue: React.FC = (): React.JSX.Element => {
     return <ErrorState message={t('insights.errors.generic')} onRetry={refetch} />;
   }
 
+  // The server sends every day of the range, so a range without sales is a row of zeros.
   const seriesRows = series?.series ?? [];
+  const hasTrend = seriesRows.some((p) => p.amountMinorUnits !== 0);
   const areaData = {
     labels: seriesRows.map((p) => p.date),
     datasets: [
@@ -129,6 +131,7 @@ const Revenue: React.FC = (): React.JSX.Element => {
   };
 
   const appRows = byApp?.byApp ?? [];
+  const hasApps = appRows.some((a) => a.amountMinorUnits !== 0);
   const barData = {
     labels: appRows.map((a) => a.app),
     datasets: [
@@ -145,7 +148,13 @@ const Revenue: React.FC = (): React.JSX.Element => {
 
   const deltaPct = comparison?.deltaPct ?? 0;
   const deltaUp = deltaPct > 0;
-  const difference = (comparison?.thisPeriod ?? 0) - (comparison?.lastPeriod ?? 0);
+  const current = comparison?.thisPeriod ?? 0;
+  const previous = comparison?.lastPeriod ?? 0;
+  const hint = (text: string): React.JSX.Element => (
+    <p className="text-xs mt-1" style={{ color: 'var(--hub-text-muted)' }}>
+      {text}
+    </p>
+  );
 
   return (
     <div className="space-y-6 max-w-7xl">
@@ -177,29 +186,35 @@ const Revenue: React.FC = (): React.JSX.Element => {
               {t('insights.revenue.currentPeriod')}
             </p>
             <p className="text-2xl font-bold mt-1" style={{ color: 'var(--hub-text)' }}>
-              {formatMoney(comparison?.thisPeriod ?? 0, currency)}
+              {current === 0 ? NO_DATA : formatMoney(current, currency)}
             </p>
-            <div className="flex items-center gap-1 mt-1">
-              {deltaPct === 0 ? (
-                <span className="text-xs" style={{ color: 'var(--hub-text-dim)' }}>
-                  {formatPercent(0)} {t('insights.revenue.vsPrevious')}
-                </span>
-              ) : (
-                <>
-                  {deltaUp ? (
-                    <ArrowUpRight size={12} style={{ color: 'var(--delta-up)' }} />
-                  ) : (
-                    <ArrowDownRight size={12} style={{ color: 'var(--delta-down)' }} />
-                  )}
-                  <span
-                    className="text-xs"
-                    style={{ color: deltaUp ? 'var(--delta-up)' : 'var(--delta-down)' }}
-                  >
-                    {formatPercent(deltaPct)} {t('insights.revenue.vsPrevious')}
+            {current === 0 ? (
+              hint(t('insights.revenue.noData.current'))
+            ) : previous === 0 ? (
+              hint(t('insights.revenue.noData.comparison'))
+            ) : (
+              <div className="flex items-center gap-1 mt-1">
+                {deltaPct === 0 ? (
+                  <span className="text-xs" style={{ color: 'var(--hub-text-dim)' }}>
+                    {formatPercent(0)} {t('insights.revenue.vsPrevious')}
                   </span>
-                </>
-              )}
-            </div>
+                ) : (
+                  <>
+                    {deltaUp ? (
+                      <ArrowUpRight size={12} style={{ color: 'var(--delta-up)' }} />
+                    ) : (
+                      <ArrowDownRight size={12} style={{ color: 'var(--delta-down)' }} />
+                    )}
+                    <span
+                      className="text-xs"
+                      style={{ color: deltaUp ? 'var(--delta-up)' : 'var(--delta-down)' }}
+                    >
+                      {formatPercent(deltaPct)} {t('insights.revenue.vsPrevious')}
+                    </span>
+                  </>
+                )}
+              </div>
+            )}
           </div>
           <div
             className="rounded-xl p-5"
@@ -209,8 +224,9 @@ const Revenue: React.FC = (): React.JSX.Element => {
               {t('insights.revenue.previousPeriod')}
             </p>
             <p className="text-2xl font-bold mt-1" style={{ color: 'var(--hub-text)' }}>
-              {formatMoney(comparison?.lastPeriod ?? 0, currency)}
+              {previous === 0 ? NO_DATA : formatMoney(previous, currency)}
             </p>
+            {previous === 0 && hint(t('insights.revenue.noData.previous'))}
           </div>
           <div
             className="rounded-xl p-5"
@@ -220,8 +236,11 @@ const Revenue: React.FC = (): React.JSX.Element => {
               {t('insights.revenue.difference')}
             </p>
             <p className="text-2xl font-bold mt-1" style={{ color: 'var(--hub-text)' }}>
-              {formatMoney(difference, currency)}
+              {current === 0 && previous === 0
+                ? NO_DATA
+                : formatMoney(current - previous, currency)}
             </p>
+            {current === 0 && previous === 0 && hint(t('insights.revenue.noData.difference'))}
           </div>
         </div>
       )}
@@ -238,7 +257,7 @@ const Revenue: React.FC = (): React.JSX.Element => {
         </div>
         {isLoading ? (
           <SkeletonBlock className="h-56 w-full" />
-        ) : seriesRows.length === 0 ? (
+        ) : !hasTrend ? (
           <EmptyState
             icon={TrendingUp}
             title={t('insights.revenue.emptyTrend.title')}
@@ -261,7 +280,7 @@ const Revenue: React.FC = (): React.JSX.Element => {
         </h2>
         {byAppLoading ? (
           <SkeletonBlock className="h-44 w-full" />
-        ) : appRows.length === 0 ? (
+        ) : !hasApps ? (
           <EmptyState
             icon={PieChart}
             title={t('insights.revenue.emptyByApp.title')}
