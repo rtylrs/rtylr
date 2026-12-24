@@ -1624,5 +1624,12 @@
       "change_for_till": "Change for the till",
       "count_correction": "Correcting a count"
     }
+  },
+  "pinSettings": {
+    "noVoids": "Your POS settings do not allow voids. Ask a manager.",
+    "noRefunds": "Your POS settings do not allow refunds. Ask a manager.",
+    "noDiscounts": "Your POS settings do not allow discounts. Ask a manager.",
+    "overLimit": "This discount is above your allowed limit. Ask a manager.",
+    "notHere": "Your PIN is not set up at this location. Ask a manager to add you here."
   }
 }
