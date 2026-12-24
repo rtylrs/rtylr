@@ -7,6 +7,10 @@ const SCOPE:&str=" FROM flow_projects p LEFT JOIN flow_workspaces w ON w.id=p.wo
  w.business_id=? OR (COALESCE(w.business_id,0)=0 AND ? IN (p.owner_id,p.created_by)),p.business_id=?)";
 impl Store {
     pub async fn move_project(&self, c: Caller, p: i64, workspace: i64) -> Result<(), Error> {
+        // Only its owner can move a project, so only its owner learns why this one stays.
+        if self.scoped_owner(c, p).await? != Some(c.user) {
+            return Ok(());
+        }
         if self.system_project(c.business, p).await? {
             return Err(CLOSED_PROJECT);
         }
