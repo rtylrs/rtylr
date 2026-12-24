@@ -138,6 +138,20 @@ export const LOCALISED_ROUTES: string[] = [
   '/legal/privacy-policy/',
   '/legal/security/',
   '/trust/',
+  '/about/',
+  '/workspace/',
+  '/pos/',
+  '/erp/',
+  '/crm/',
+  '/hr/',
+  '/finance/',
+  '/flow/',
+  '/insights/',
+  '/caret/',
+  '/restaurants/',
+  '/retail/',
+  '/services/',
+  '/gyms/',
 ];
 
 /** Whether one route is translated in the non-default locales. */
