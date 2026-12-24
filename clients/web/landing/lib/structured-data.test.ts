@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { BRAND_ALTERNATE_NAMES, BRAND_PROFILES } from './brand';
 import {
   breadcrumbList,
+  localiseStructuredData,
   organizationContactSchema,
   organizationSchema,
   pricingPageSchema,
@@ -158,6 +159,7 @@ describe('brand names and profiles', () => {
   it('includes the Arabic spelling and the X profile', () => {
     expect(BRAND_ALTERNATE_NAMES).toContain('ريتيلر');
     expect(BRAND_PROFILES).toContain('https://x.com/tryrtylr');
+    expect(BRAND_PROFILES).toContain('https://www.linkedin.com/company/rtylr');
   });
 });
 
@@ -233,5 +235,42 @@ describe('webPageSchema', () => {
     const graph = out['@graph'] as Array<{ name?: string; description?: string }>;
     expect(graph[0].name).toBe('Trust');
     expect(graph[0].description).toBe('Security.');
+  });
+});
+
+describe('localiseStructuredData', () => {
+  const graph = productWithBreadcrumbs({
+    name: 'POS',
+    path: '/pos/',
+    description: 'Point of sale',
+  });
+
+  it('leaves the default locale untouched', () => {
+    expect(localiseStructuredData(graph, 'en')).toEqual(graph);
+  });
+
+  it('points a translated page and its breadcrumbs at the Arabic addresses', () => {
+    const out = JSON.stringify(localiseStructuredData(graph, 'ar'));
+    expect(out).toContain('"url":"https://rtylr.com/ar/pos/"');
+    expect(out).toContain('"item":"https://rtylr.com/ar/pos/"');
+    expect(out).toContain('"item":"https://rtylr.com/ar/"');
+    expect(out).not.toContain('"https://rtylr.com/pos/"');
+  });
+
+  it('keeps the organisation on the root address in every language', () => {
+    const out = localiseStructuredData(organizationSchema(), 'ar');
+    expect(out.url).toBe('https://rtylr.com');
+    expect(out['@id']).toBe('https://rtylr.com/#organization');
+  });
+
+  it('leaves a page with no Arabic version on its English address', () => {
+    const blog = { '@type': 'Blog', url: 'https://rtylr.com/blog/' };
+    expect(localiseStructuredData(blog, 'ar')).toEqual(blog);
+  });
+
+  it('does not change the object it was given', () => {
+    const before = JSON.stringify(graph);
+    localiseStructuredData(graph, 'ar');
+    expect(JSON.stringify(graph)).toBe(before);
   });
 });

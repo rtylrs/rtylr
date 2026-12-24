@@ -14,6 +14,7 @@ import CTASection from '../home/CTASection/CTASection';
 import { SplitWords } from '../motion/SplitWords';
 import { useFaq } from '../../lib/faqs';
 import { productWithBreadcrumbs, webPageSchema } from '../../lib/structured-data';
+import { localeFromPath, navPath } from '../../lib/locales';
 import { navigateExternal } from '../../lib/navigation';
 import { blurFadeIn, staggerBlur, viewportOnce } from '../../lib/animations';
 import { track, EV_CTA_CLICK, EV_SIGNUP_CLICK } from '../../lib/analytics';
@@ -48,6 +49,7 @@ const SolutionPage = ({ id }: { id: SolutionId }): React.JSX.Element => {
   const router = useRouter();
   const faq = useFaq(id);
   const solution = SOLUTIONS[id];
+  const locale = localeFromPath(router.asPath).code;
   const Demo = SOLUTION_DEMOS[id];
   const stageRef = useRef<HTMLDivElement>(null);
   const inView = useInView(stageRef, { margin: '-15% 0px' });
@@ -185,14 +187,17 @@ const SolutionPage = ({ id }: { id: SolutionId }): React.JSX.Element => {
               <ul className={styles.related}>
                 {solution.related.map((other) => (
                   <li key={other}>
-                    <Link href={SOLUTIONS[other].path} className={styles.relatedLink}>
+                    <Link
+                      href={navPath(SOLUTIONS[other].path, locale)}
+                      className={styles.relatedLink}
+                    >
                       <span className={styles.relatedName}>{t(`pages.${other}.meta.name`)}</span>
                       <span className={styles.relatedBody}>{t(`pages.${other}.meta.short`)}</span>
                     </Link>
                   </li>
                 ))}
                 <li>
-                  <Link href="/workspace/" className={styles.relatedLink}>
+                  <Link href={navPath('/workspace/', locale)} className={styles.relatedLink}>
                     <span className={styles.relatedName}>{t('pages.related.workspaceName')}</span>
                     <span className={styles.relatedBody}>{t('pages.related.workspaceBody')}</span>
                   </Link>

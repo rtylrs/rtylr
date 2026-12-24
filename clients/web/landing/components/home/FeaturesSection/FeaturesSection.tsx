@@ -4,6 +4,7 @@ import { motion, useInView } from 'motion/react';
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslation } from 'react-i18next';
+import { useRouter } from 'next/router';
 import { blurFadeIn, blurFadeInSlow, viewportOnce } from '../../../lib/animations';
 import { POSDemo } from './demos/POSDemo';
 import { ERPDemo } from './demos/ERPDemo';
@@ -13,6 +14,7 @@ import { FinanceDemo } from './demos/FinanceDemo';
 import { FlowDemo } from './demos/FlowDemo';
 import { InsightsDemo } from './demos/InsightsDemo';
 import styles from './FeaturesSection.module.scss';
+import { localeFromPath, navPath } from '../../../lib/locales';
 
 interface DemoProps {
   isActive: boolean;
@@ -53,6 +55,7 @@ const AUTO_ADVANCE_MS = 6000;
  */
 const FeaturesSection: React.FC = (): React.JSX.Element => {
   const { t } = useTranslation();
+  const locale = localeFromPath(useRouter().asPath).code;
   const [activeIndex, setActiveIndex] = useState<number>(0);
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const timerRef = useRef<number | null>(null);
@@ -139,7 +142,7 @@ const FeaturesSection: React.FC = (): React.JSX.Element => {
                       <p className={styles.tabText}>
                         <strong>{f.title}</strong> {f.description}
                       </p>
-                      <Link href={f.href} className={styles.tabLink}>
+                      <Link href={navPath(f.href, locale)} className={styles.tabLink}>
                         {f.ctaText}
                         <ArrowRight size={14} aria-hidden="true" />
                       </Link>

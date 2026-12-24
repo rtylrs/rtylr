@@ -22,6 +22,9 @@
   "prepTimePlaceholder": "Non défini",
   "prepTimeInvalid": "Le temps de préparation doit être un nombre entier de 0 à {{max}} minutes",
   "prepTimeSaveFailed": "Article enregistré, mais le temps de préparation n'a pas été enregistré",
+  "items": {
+    "uncategorized": "Sans catégorie"
+  },
   "categories": {
     "title": "Catégories",
     "description": "Les catégories regroupent vos articles sur le point de vente et sur votre menu public.",

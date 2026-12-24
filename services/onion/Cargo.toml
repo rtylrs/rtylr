@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/voxie",
     "crates/platform",
+    "crates/follow-ups",
     "contexts/cache",
     "contexts/cdn",
     "contexts/websitelead",
