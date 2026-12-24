@@ -71,6 +71,8 @@ const RefundScreen: React.FC = () => {
     return refundKey.current.key;
   };
   const [busy, setBusy] = useState(false);
+  // The retry resends with the same key, so it must resend the same refund.
+  const frozen = busy || unconfirmed;
   // A disabled button alone is not enough: two clicks in one tick both read
   // `busy === false`, so the guard is a ref that flips before the first await.
   const refundingRef = useRef(false);
@@ -197,7 +199,8 @@ const RefundScreen: React.FC = () => {
         <div className="grid grid-cols-2 gap-2">
           <button
             onClick={() => setFullRefund(true)}
-            className={`h-14 rounded-lg font-semibold ${
+            disabled={frozen}
+            className={`h-14 rounded-lg font-semibold disabled:opacity-50 ${
               fullRefund ? 'bg-pos-text text-pos-bg' : 'bg-white/8 text-pos-text'
             }`}
           >
@@ -205,7 +208,8 @@ const RefundScreen: React.FC = () => {
           </button>
           <button
             onClick={() => setFullRefund(false)}
-            className={`h-14 rounded-lg font-semibold ${
+            disabled={frozen}
+            className={`h-14 rounded-lg font-semibold disabled:opacity-50 ${
               !fullRefund ? 'bg-pos-text text-pos-bg' : 'bg-white/8 text-pos-text'
             }`}
           >
@@ -220,20 +224,22 @@ const RefundScreen: React.FC = () => {
               inputMode="decimal"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
+              disabled={frozen}
               placeholder="0.00"
-              className="w-full h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25"
+              className="w-full h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25 disabled:opacity-50"
             />
           </div>
         )}
         {reasonLists ? (
-          <ReasonPicker kind="refund" value={choice} onChange={setChoice} disabled={busy} />
+          <ReasonPicker kind="refund" value={choice} onChange={setChoice} disabled={frozen} />
         ) : (
           <div className="space-y-1">
             <label className="text-xs text-pos-muted">{t('refund.reason')}</label>
             <select
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              className="w-full h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none"
+              disabled={frozen}
+              className="w-full h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none disabled:opacity-50"
             >
               {REASONS.map((r) => (
                 <option key={r.value} value={r.value}>
@@ -249,7 +255,8 @@ const RefundScreen: React.FC = () => {
             <button
               type="button"
               onClick={() => setRefundMethod('cash')}
-              className={`h-12 rounded-lg font-semibold ${
+              disabled={frozen}
+              className={`h-12 rounded-lg font-semibold disabled:opacity-50 ${
                 refundMethod === 'cash' ? 'bg-pos-text text-pos-bg' : 'bg-white/8 text-pos-text'
               }`}
             >
@@ -258,7 +265,8 @@ const RefundScreen: React.FC = () => {
             <button
               type="button"
               onClick={() => setRefundMethod('other')}
-              className={`h-12 rounded-lg font-semibold ${
+              disabled={frozen}
+              className={`h-12 rounded-lg font-semibold disabled:opacity-50 ${
                 refundMethod === 'other' ? 'bg-pos-text text-pos-bg' : 'bg-white/8 text-pos-text'
               }`}
             >
