@@ -29,8 +29,11 @@ const GeneralTab: React.FC = () => {
 
   useEffect(() => {
     // The server sends the CRM zone, else the business zone, else nothing; the
-    // reader's browser zone covers the last case.
-    if (fetched && !isDirty.current) setForm({ ...fetched, timezone: safeZone(fetched.timezone) });
+    // reader's browser zone covers the last case. A UTC browser reports `UTC`,
+    // which the server reads as no choice, so it is kept as `Etc/UTC`.
+    if (!fetched || isDirty.current) return;
+    const zone = safeZone(fetched.timezone);
+    setForm({ ...fetched, timezone: zone === 'UTC' ? 'Etc/UTC' : zone });
   }, [fetched]);
 
   const timezones = useMemo<TimezoneOption[]>(
