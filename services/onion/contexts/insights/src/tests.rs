@@ -226,8 +226,10 @@ async fn delivery_includes_private_time_without_exposing_project_names() -> sqlx
         CREATE TABLE flow_projects(id BIGINT PRIMARY KEY,business_id BIGINT,name VARCHAR(50),visibility VARCHAR(12),status VARCHAR(12),start_date DATE,due_date DATE,created_at DATETIME);
         CREATE TABLE flow_statuses(id BIGINT,project_id BIGINT,bucket VARCHAR(16));
         CREATE TABLE flow_time_logs(task_id BIGINT,time_entry_id BIGINT,logged_at DATETIME,duration_minutes INT);
+        CREATE TABLE hr_time_entries(business_id BIGINT,project_id BIGINT,task_id BIGINT,status VARCHAR(16),date DATE,duration_minutes INT);
         INSERT INTO flow_projects VALUES(1,1,'Shared','public','active',NULL,NULL,NOW()),(2,1,'Private','private','active',NULL,NULL,NOW());
         INSERT INTO flow_tasks VALUES(1,1,1,'done',NULL,7,NOW()-INTERVAL 2 DAY,NOW(),NULL,0,NULL),(2,1,2,'in_progress',NULL,7,NOW(),NULL,CURDATE()-INTERVAL 1 DAY,0,NULL),(3,1,1,'cancelled',NULL,7,NOW(),NULL,NULL,0,NULL),(4,2,3,'done',NULL,8,NOW(),NOW(),NULL,0,NULL);
+        ALTER TABLE flow_projects ADD system_key VARCHAR(32);
         INSERT INTO flow_time_logs VALUES(1,NULL,'2024-02-02',30),(2,NULL,'2024-02-02',60),(2,3,'2024-02-02',70),(1,NULL,'2024-01-02',45)").execute(&s.0).await?;
     let d = s.delivery(1).await?;
     assert_eq!(
@@ -419,8 +421,8 @@ async fn register_targets_and_local_cash_out_boundaries() -> sqlx::Result<()> {
             .await?,
     );
     sqlx::raw_sql("ALTER TABLE pos_locations ADD warehouse_id BIGINT DEFAULT 4;
-        CREATE TEMPORARY TABLE erp_warehouses(id BIGINT,business_id BIGINT);
-        INSERT INTO erp_warehouses VALUES(4,1);
+        CREATE TEMPORARY TABLE erp_warehouses(id BIGINT,business_id BIGINT,is_active BOOLEAN DEFAULT TRUE);
+        INSERT INTO erp_warehouses(id,business_id) VALUES(4,1);
         CREATE TEMPORARY TABLE stock_locations(id BIGINT,owner_id BIGINT,business_id BIGINT,source_table VARCHAR(32),source_id BIGINT,name TEXT);
         INSERT INTO stock_locations VALUES(6,1,1,'erp_warehouses',4,'Warehouse');
         CREATE TEMPORARY TABLE pos_stock_movements(id BIGINT,branch_id BIGINT,business_id BIGINT,type VARCHAR(12),product_id BIGINT,quantity DECIMAL(10,3),created_at DATETIME);
@@ -508,6 +510,7 @@ async fn financial_series_and_aging() -> sqlx::Result<()> {
     Ok(())
 }
 
+mod aging;
 #[tokio::test]
 #[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
 async fn margins_add_up_each_products_own_sales() -> sqlx::Result<()> {
@@ -555,3 +558,4 @@ async fn margins_add_up_each_products_own_sales() -> sqlx::Result<()> {
     sqlx::raw_sql(clean).execute(&db).await?;
     Ok(())
 }
+mod hours;

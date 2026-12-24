@@ -123,6 +123,21 @@ describe('lineSummary', () => {
     expect(valueKey('type', 'expense')).toBe('history.values.type.expense');
   });
 
+  it('reads the supplier an expense paid, and none on an expense without one', () => {
+    const paid = lineSummary({
+      action: recorded,
+      before: null,
+      after: { type: 'expense', amount: '40.00', supplier_id: '12', supplier_name: ' Abu Ali Dairy ' },
+    });
+    expect(paid).toMatchObject({ direction: 'out', type: 'expense', supplierName: 'Abu Ali Dairy' });
+    expect(
+      lineSummary({ action: recorded, before: null, after: { type: 'expense', amount: '4.00' } }).supplierName
+    ).toBeNull();
+    expect(
+      recordRows({ before: null, after: { type: 'expense', supplier_name: 'Abu Ali Dairy' } })
+    ).toContainEqual({ field: 'supplier_name', before: null, after: 'Abu Ali Dairy' });
+  });
+
   it('marks a receipt photo and falls back to the record as it was', () => {
     const summary = lineSummary({
       action: 'register.entry.receipt_attached',

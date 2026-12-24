@@ -31,13 +31,17 @@
  */
 
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 import { installMatchMedia } from './viewport';
 
 // Enable React 19 act environment for testing-library
 // @ts-expect-error - IS_REACT_ACT_ENVIRONMENT global
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+// `findBy` and `waitFor` give up after 1 second, too soon for a page that loads
+// lazily on a laptop busy with builds. CI keeps the library's limit.
+if (!process.env.CI) configure({ asyncUtilTimeout: 20_000 });
 
 // Suppress happy-dom network noise: AbortError on teardown, NetworkError from
 // Google Fonts/GTM fetches that can't reach the network in jsdom/happy-dom.

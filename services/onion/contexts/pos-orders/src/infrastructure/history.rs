@@ -294,6 +294,7 @@ mod tests {
             reason: "wrong order".into(),
             note: "guest left".into(),
             refund: None,
+            scope: onion_platform::auth::PosLocationScope::BusinessWide,
         };
         let refund = Reversal {
             reason: "returned".into(),
@@ -303,6 +304,7 @@ mod tests {
                 approval: "override",
                 key: Some("history-refund".into()),
             }),
+            scope: onion_platform::auth::PosLocationScope::BusinessWide,
         };
         let discount = Discount {
             kind: "fixed",

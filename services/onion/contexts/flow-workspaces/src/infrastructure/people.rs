@@ -52,8 +52,8 @@ impl Store {
         id: i64,
     ) -> sqlx::Result<Audience> {
         let mut audience = Audience::default();
-        let Some(task) = sqlx::query_as::<_, (i64, i64, i64, i64, i64, Option<i64>)>(
-            "SELECT t.project_id,t.workspace_id,t.owner_id,t.business_id,COALESCE(w.business_id,0),w.owner_id
+        let Some(task) = sqlx::query_as::<_, (i64, i64, i64, i64, i64, Option<i64>, Option<i64>)>(
+            "SELECT t.project_id,t.workspace_id,t.owner_id,t.business_id,COALESCE(w.business_id,0),w.owner_id,t.assignee_id
             FROM flow_tasks t LEFT JOIN flow_workspaces w ON w.id=t.workspace_id WHERE t.id=? AND t.business_id IN (0,?)",
         )
         .bind(id)
@@ -63,7 +63,8 @@ impl Store {
         else {
             return Ok(audience);
         };
-        let (project, workspace, owner, stamp, workspace_business, workspace_owner) = task;
+        let (project, workspace, owner, stamp, workspace_business, workspace_owner, assignee) =
+            task;
         if project == 0 {
             let tenant = if stamp == 0 {
                 workspace_business
@@ -83,10 +84,10 @@ impl Store {
                 .collect();
             return Ok(audience);
         }
-        let Some((owner, creator, personal, workspace, tenant)) =
-            sqlx::query_as::<_, (i64, i64, bool, i64, i64)>(
+        let Some((owner, creator, personal, workspace, tenant, system)) =
+            sqlx::query_as::<_, (i64, i64, bool, i64, i64, Option<String>)>(
                 "SELECT p.owner_id,p.created_by,p.is_personal,p.workspace_id,
-                CAST(IF(p.business_id=0 OR (p.is_personal AND p.business_id=p.owner_id),COALESCE(w.business_id,0),p.business_id) AS SIGNED)
+                CAST(IF(p.business_id=0 OR (p.is_personal AND p.business_id=p.owner_id),COALESCE(w.business_id,0),p.business_id) AS SIGNED),p.system_key
                 FROM flow_projects p LEFT JOIN flow_workspaces w ON w.id=p.workspace_id WHERE p.id=?",
             )
             .bind(project)
@@ -108,10 +109,13 @@ impl Store {
         .await?
         .into_iter()
         .collect::<HashSet<_>>();
+        let follow_up = system.as_deref() == Some(onion_follow_ups::PROJECT_KEY);
         let mut others = BTreeSet::new();
         for &user in users {
             let owns = user == owner || user == creator;
-            if owns || (everyone && members.contains(&user)) {
+            if owns
+                || (everyone && (members.contains(&user) || (follow_up && assignee == Some(user))))
+            {
                 audience.readers.insert(user);
             } else if everyone && !personal {
                 others.insert(user);

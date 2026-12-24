@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 vi.mock('@voxire/components', () => ({
@@ -161,5 +161,50 @@ describe('Menu categories', () => {
     const list = screen.getByRole('list', { name: 'menu.categories.title' });
     expect(list).toHaveTextContent('Coffee');
     expect(list).toHaveTextContent('Pastry');
+  });
+});
+
+describe('Items grouped by category', () => {
+  const item = (id: string, name: string, categoryId?: string, category?: string) => ({
+    _id: id,
+    itemId: id,
+    type: 'item',
+    details: { name, price: 3, isActive: true, categoryId, category },
+  });
+
+  it('lists items under their category in category order, uncategorized last', () => {
+    categoryState.data = [
+      { id: '2', name: 'Pastry' },
+      { id: '1', name: 'Coffee' },
+    ];
+    menuState.items = [
+      item('11', 'Latte', '1', 'Coffee'),
+      item('12', 'Water'),
+      item('13', 'Croissant', '2', 'Pastry'),
+      item('14', 'Flat white', '1', 'Coffee'),
+    ];
+    render(<Menu />);
+    const groups = screen
+      .getAllByRole('region', { name: /./ })
+      .filter((region) => region.hasAttribute('data-category-group'));
+    expect(
+      groups.map((group) => [
+        group.getAttribute('aria-label'),
+        within(group)
+          .getAllByRole('listitem')
+          .map((row) => row.querySelector('p')?.textContent),
+      ])
+    ).toEqual([
+      ['Pastry', ['Croissant']],
+      ['Coffee', ['Latte', 'Flat white']],
+      ['menu.items.uncategorized', ['Water']],
+    ]);
+  });
+
+  it('keeps an item whose category is not listed yet under its own category name', () => {
+    categoryState.data = [];
+    menuState.items = [item('11', 'Latte', '1', 'Coffee')];
+    render(<Menu />);
+    expect(screen.getByRole('region', { name: 'Coffee' })).toHaveTextContent('Latte');
   });
 });
