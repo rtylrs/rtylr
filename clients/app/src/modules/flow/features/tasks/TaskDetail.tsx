@@ -153,7 +153,10 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
   // Read up here rather than below the isLoading early return: these gates are
   // hooks, so they have to run on every render, and they need the task's project.
   const detail = taskData as ApiTaskDetail | undefined;
-  const canEdit = useCanEditTask(detail?.task?.projectId);
+  // The server's answer first: somebody given a CRM follow-up may edit it without
+  // a role in its project.
+  const roleCanEdit = useCanEditTask(detail?.task?.projectId);
+  const canEdit = detail?.canEdit ?? roleCanEdit;
   // The project's statuses are its board columns; while they load (or for a
   // task whose project has none) the built-in statuses stand in.
   const { data: rawProjectStatuses = [] } = useProjectStatuses(detail?.task?.projectId ?? '');
