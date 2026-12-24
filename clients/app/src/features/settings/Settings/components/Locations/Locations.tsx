@@ -342,9 +342,11 @@ const LocationRow: React.FC<LocationRowProps> = ({ location, canManage, warehous
     return (
       <li className="py-3">
         <LocationForm
+          // The stored link rides along even before the warehouse list loads, so a select that
+          // appears later shows it instead of Automatic.
           initial={
-            warehouses
-              ? { ...fieldsOf(location), warehouseId: linkedWarehouse(location) }
+            location.warehouseId && location.warehouseId !== AUTOMATIC
+              ? { ...fieldsOf(location), warehouseId: location.warehouseId }
               : fieldsOf(location)
           }
           warehouses={warehouses}
