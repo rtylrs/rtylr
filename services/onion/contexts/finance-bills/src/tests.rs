@@ -126,14 +126,24 @@ async fn till_and_part_paid_bills_keep_what_is_posted_and_paid() -> sqlx::Result
         service.update(41, till, &change(12_000, "USD")).await,
         Err(BillError::FromTill)
     );
+    // A till bill is paid only by payments, never by marking it paid.
+    let paid_by_hand = BillInput {
+        status: "paid".into(),
+        ..change(0, "")
+    };
+    assert_eq!(
+        service.update(41, till, &paid_by_hand).await,
+        Err(BillError::FromTill)
+    );
     let kept = service.get_bill(41, till).await.unwrap();
     assert_eq!(
         (
             kept.amount_cents,
             kept.currency.as_str(),
-            kept.description.as_str()
+            kept.description.as_str(),
+            kept.status.as_str()
         ),
-        (10_000, "USD", "")
+        (10_000, "USD", "", "pending")
     );
 
     // What the journal does not hold can still change: the due date and
@@ -166,5 +176,13 @@ async fn till_and_part_paid_bills_keep_what_is_posted_and_paid() -> sqlx::Result
         service.get_bill(41, open).await.err(),
         Some(BillError::NotFound)
     );
+
+    // A bill entered in Finance can still be marked paid.
+    let settled = BillInput {
+        status: "paid".into(),
+        ..change(0, "")
+    };
+    service.update(41, paid, &settled).await.unwrap();
+    assert!(service.get_bill(41, paid).await.unwrap().is_paid());
     Ok(())
 }
