@@ -1111,6 +1111,12 @@ async fn the_outcome_of_a_call_fills_in_the_one_its_task_logged() {
                 .await
                 .unwrap();
         }
+        // As if it was the next follow-up of the lead.
+        let next = format!(
+            "UPDATE crm_leads SET next_follow_up='2030-01-01' WHERE id={}",
+            s.lead
+        );
+        sqlx::query(&next).execute(&db).await.unwrap();
         for _ in 0..2 {
             save(&s, call(id, "busy", "")).await.unwrap();
         }
