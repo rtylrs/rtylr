@@ -208,6 +208,8 @@ async fn configs(
         &ListTaxConfigResponse { configs },
     ))
 }
+/// The kinds the `finance_tax_config.type` column holds.
+const TAX_TYPES: [&str; 4] = ["vat", "sales_tax", "gst", "other"];
 async fn create_tax(
     State(s): State<Arc<Reports>>,
     Extension(u): Extension<AuthUser>,
@@ -219,13 +221,28 @@ async fn create_tax(
     c.required_nonnegative("rate", Some(f.rate));
     c.required("type", &f.r#type);
     c.finish()?;
+    // A rate above 100 is a typo, and overflows the decimal(5,2) column.
+    if !f.rate.is_finite() || f.rate > 100.0 {
+        return Err(onekit_error_response(
+            StatusCode::BAD_REQUEST,
+            "rate must be between 0 and 100",
+        ));
+    }
+    if !TAX_TYPES.contains(&f.r#type.as_str()) {
+        return Err(onekit_error_response(
+            StatusCode::BAD_REQUEST,
+            "type must be one of vat, sales_tax, gst or other",
+        ));
+    }
     let b = business(&s, &u, TAX).await?;
     let is_default = f.is_default;
-    let config = s
-        .store
-        .create_tax(b, f)
-        .await
-        .map_err(|_| failed("Failed to create tax config"))?;
+    let config = s.store.create_tax(b, f).await.map_err(|e| match e {
+        sqlx::Error::Database(db) if db.is_unique_violation() => onekit_error_response(
+            StatusCode::CONFLICT,
+            "A tax rate with this name already exists",
+        ),
+        _ => failed("Failed to create tax config"),
+    })?;
     if is_default {
         s.backplane.invalidate(&[format!("cache:tax:{b}:*")]).await;
     }
