@@ -21,8 +21,18 @@ import IncompleteRevenue from '../../shared/components/IncompleteRevenue';
 const Revenue: React.FC = (): React.JSX.Element => {
   const { t } = useTranslation();
   const { data: series, isLoading, isError, refetch } = useRevenueSeries();
-  const { data: byApp, isLoading: byAppLoading, refetch: refetchByApp } = useRevenueByApp();
-  const { data: comparison, isLoading: compLoading } = useRevenueComparison();
+  const {
+    data: byApp,
+    isLoading: byAppLoading,
+    isError: byAppFailed,
+    refetch: refetchByApp,
+  } = useRevenueByApp();
+  const {
+    data: comparison,
+    isLoading: compLoading,
+    isError: compFailed,
+    refetch: refetchComparison,
+  } = useRevenueComparison();
   const { data: settings } = useInsightsSettings();
   const currency = (settings?.defaultCurrency as Currency) || 'USD';
 
@@ -172,6 +182,8 @@ const Revenue: React.FC = (): React.JSX.Element => {
             <CardSkeleton key={i} />
           ))}
         </div>
+      ) : compFailed ? (
+        <ErrorState message={t('insights.errors.generic')} onRetry={refetchComparison} />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div
@@ -266,6 +278,8 @@ const Revenue: React.FC = (): React.JSX.Element => {
         </h2>
         {byAppLoading ? (
           <SkeletonBlock className="h-44 w-full" />
+        ) : byAppFailed ? (
+          <ErrorState message={t('insights.errors.generic')} onRetry={refetchByApp} />
         ) : appRows.length === 0 ? (
           <EmptyState
             icon={PieChart}
