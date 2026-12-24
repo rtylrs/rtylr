@@ -120,8 +120,40 @@ async fn flagged(pool: &MySqlPool, e: &CashMovement) -> sqlx::Result<()> {
     }
     Ok(())
 }
-async fn write(
-    pool: &MySqlPool,
+/// Writes what arrived with an entry, and why a manager should look at it, inside the entry's
+/// own transaction: a retried entry is a duplicate before it gets here.
+pub async fn goods(
+    conn: &mut sqlx::MySqlConnection,
+    e: &CashMovement,
+    flags: &[&str],
+    state: Value,
+) -> sqlx::Result<()> {
+    write(
+        &mut *conn,
+        e,
+        "register.entry.goods_received",
+        "",
+        "",
+        state.clone(),
+    )
+    .await?;
+    if !flags.is_empty() {
+        let mut flagged = state;
+        flagged["flags"] = json!(flags);
+        write(
+            conn,
+            e,
+            "register.entry.goods_flagged",
+            &flags.join(","),
+            "",
+            flagged,
+        )
+        .await?;
+    }
+    Ok(())
+}
+async fn write<'c>(
+    conn: impl sqlx::Executor<'c, Database = sqlx::MySql>,
     e: &CashMovement,
     action: &str,
     reason: &str,
@@ -136,7 +168,7 @@ async fn write(
     sqlx::query("INSERT INTO pos_audit_log(business_id,branch_id,terminal_id,session_id,employee_id,pos_user_id,recorded_by_user_id,action,entity_type,entity_id,details,reason,note,before_state,after_state,history_key)
         VALUES(?,?,?,?,?,?,?,?,'register_entry',?,'{}',?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id")
         .bind(e.business_id).bind(e.branch_id).bind(e.terminal_id).bind(e.session_id).bind(e.employee_id).bind(e.pos_user_id).bind(e.recorded_by_user_id)
-        .bind(action).bind(e.id).bind(reason).bind(note).bind(before).bind(state.to_string()).bind(format!("{action}:{}",e.id)).execute(pool).await?;
+        .bind(action).bind(e.id).bind(reason).bind(note).bind(before).bind(state.to_string()).bind(format!("{action}:{}",e.id)).execute(conn).await?;
     Ok(())
 }
 
