@@ -416,6 +416,13 @@ mod tests {
             (Method::PUT, one, true, false),
             (Method::DELETE, one, true, false),
             (Method::GET, one, false, false),
+            (Method::PUT, "/erp/category/v1/categories/abc", false, false),
+            (
+                Method::DELETE,
+                "/erp/category/v1/categories/12a",
+                false,
+                false,
+            ),
             (Method::POST, one, false, false),
             (Method::DELETE, list, false, false),
             (
