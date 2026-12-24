@@ -166,6 +166,16 @@ fn register_account_spec(
             "Customer deposits and credit".to_string(),
             "liability".to_string(),
         )),
+        "to_recover" => Ok((
+            "1210".to_string(),
+            "Register amounts to recover".to_string(),
+            "asset".to_string(),
+        )),
+        "losses" => Ok((
+            "6900".to_string(),
+            "Register losses written off".to_string(),
+            "expense".to_string(),
+        )),
         other => Err(format!("unknown Register account \"{other}\"")),
     }
 }
@@ -826,6 +836,13 @@ mod tests {
                 "liability".to_string()
             )
         );
+        for (kind, code, account_type) in [
+            ("to_recover", "1210", "asset"),
+            ("losses", "6900", "expense"),
+        ] {
+            let spec = register_account_spec(kind, 0, "").unwrap();
+            assert_eq!((spec.0.as_str(), spec.2.as_str()), (code, account_type));
+        }
         assert!(register_account_spec("drawer", 0, "").is_err());
         assert!(register_account_spec("bank", 0, "").is_err());
     }
