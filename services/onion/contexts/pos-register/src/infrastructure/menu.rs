@@ -49,7 +49,7 @@ async fn share_categories(
         .collect();
     ids.sort_unstable();
     ids.dedup();
-    let mut found = wanted.is_none_or(|id| id <= 0);
+    let mut found = wanted.is_none_or(|id| id == 0);
     for id in ids {
         let exists =
             sqlx::query("SELECT id FROM erp_categories WHERE business_id=? AND id=? FOR SHARE")
