@@ -36,8 +36,16 @@ async fn write(
         ("erp_brands", Some(p.brand_id)),
     ] {
         if let Some(key) = key.filter(|v| *v > 0) {
+            // A shared lock holds the category until this write commits, so a
+            // category delete (which locks it, then uncategorises its products)
+            // cannot finish in between and leave this product pointing at it.
+            let lock = if table == "erp_categories" {
+                " FOR SHARE"
+            } else {
+                ""
+            };
             sqlx::query(&format!(
-                "SELECT id FROM {table} WHERE business_id=? AND id=?"
+                "SELECT id FROM {table} WHERE business_id=? AND id=?{lock}"
             ))
             .bind(b)
             .bind(key)
@@ -139,6 +147,38 @@ async fn write(
             .map_err(|_| Error::Storage),
     }
 }
+/// Takes the category an edit will keep or set in shared mode before the
+/// product row is locked: a category delete locks the category and then its
+/// products, so taking them the other way round could deadlock with it. A
+/// category that is gone by then is left to `write`, which checks it again
+/// against the product as locked.
+async fn share_category_first(
+    conn: &mut MySqlConnection,
+    b: i64,
+    id: i64,
+    edit: &domain::Edit,
+) -> Result<(), Error> {
+    let category = if edit.present.get("category_id").is_some() {
+        edit.body.category_id
+    } else {
+        sqlx::query_scalar::<_, Option<i64>>(
+            "SELECT CAST(category_id AS SIGNED) FROM erp_products WHERE business_id=? AND id=?",
+        )
+        .bind(b)
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await?
+        .flatten()
+    };
+    if let Some(category) = category.filter(|v| *v > 0) {
+        sqlx::query("SELECT id FROM erp_categories WHERE business_id=? AND id=? FOR SHARE")
+            .bind(b)
+            .bind(category)
+            .fetch_optional(&mut *conn)
+            .await?;
+    }
+    Ok(())
+}
 async fn image(
     conn: &mut MySqlConnection,
     b: i64,
@@ -199,6 +239,9 @@ impl Store {
         edit: Option<domain::Edit>,
     ) -> Result<(), Error> {
         let mut tx = self.0.begin().await?;
+        if let Some(edit) = &edit {
+            share_category_first(&mut tx, b, id, edit).await?;
+        }
         let stock = edit
             .as_ref()
             .is_some_and(|e| e.present.get("stock_quantity").is_some());
