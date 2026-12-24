@@ -136,6 +136,9 @@ model GetDashboardSummaryResponse {
 
   /** margin is MTD margin percentage with delta. */
   margin: InsightsPctCard;
+
+  /** missing_sources names the apps whose sales could not be loaded, so the figures are short of them: pos, erp, finance. Empty when complete. */
+  missing_sources: string[];
 }
 
 model GetSalesSummaryRequest {}
