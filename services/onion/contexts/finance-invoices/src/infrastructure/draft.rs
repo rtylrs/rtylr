@@ -131,7 +131,8 @@ impl Store {
                 .push_values(batch, |mut row, item| {
                     row.push_bind(id)
                         .push_bind(&item.description)
-                        .push_bind(money(item.quantity))
+                        // quantity is decimal(10,3): two decimals would round 2.125 to 2.12.
+                        .push_bind(format!("{:.3}", item.quantity))
                         .push_bind(&item.unit)
                         .push_bind(money(item.unit_price))
                         .push_bind(money(item.tax_rate))

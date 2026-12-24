@@ -8,10 +8,11 @@ fn fixture_url() -> String {
 async fn payment_replay_and_balance_guard() -> sqlx::Result<()> {
     use crate::{domain::PaymentError, payments::RecordPaymentRequest};
     let pool = sqlx::MySqlPool::connect(&fixture_url()).await?;
-    sqlx::query("INSERT INTO finance_invoices(id,owner_id,business_id,invoice_number,client_name,issue_date,due_date,total,amount_due) VALUES(400,4,4,'D','Customer','2026-01-01','2026-01-10',10,10)").execute(&pool).await?;
+    // Far above the ids the other tests get on insert while they run alongside it.
+    sqlx::query("INSERT INTO finance_invoices(id,owner_id,business_id,invoice_number,client_name,issue_date,due_date,total,amount_due) VALUES(900400,4,4,'D','Customer','2026-01-01','2026-01-10',10,10)").execute(&pool).await?;
     let s = Store(pool);
     let payment = |amount, reference: &str| RecordPaymentRequest {
-        invoice_id: 400,
+        invoice_id: 900400,
         amount,
         currency: "USD".into(),
         method: "card".into(),
@@ -30,8 +31,8 @@ async fn payment_replay_and_balance_guard() -> sqlx::Result<()> {
     ));
     let last = s.pay(4, payment(3.85, "last")).await.unwrap();
     assert_eq!(last.id, s.pay(4, payment(3.85, "last")).await.unwrap().id);
-    assert!(s.notice(4, 400).await?.3);
-    let result = s.detail(4, 400).await?;
+    assert!(s.notice(4, 900400).await?.3);
+    let result = s.detail(4, 900400).await?;
     assert_eq!(result.payments.len(), 2);
     assert_eq!(result.invoice.unwrap().status, "paid");
     Ok(())
@@ -239,6 +240,33 @@ async fn saving_a_draft_replaces_its_lines_in_order() -> sqlx::Result<()> {
     assert_eq!(names(s.detail(8, id).await?), ["b", "a", "c"].map(row));
     s.save(8, 8, Some(id), form(&["z", "b"])).await.unwrap();
     assert_eq!(names(s.detail(8, id).await?), ["z", "b"].map(row));
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "isolated Finance schema"]
+async fn a_saved_line_keeps_a_quantity_with_three_decimals() -> sqlx::Result<()> {
+    let pool = sqlx::MySqlPool::connect(&fixture_url()).await?;
+    let s = Store(pool);
+    let form = crate::wire::CreateInvoiceRequest {
+        client_name: "Example".into(),
+        issue_date: "2026-01-02".into(),
+        due_date: "2026-01-10".into(),
+        currency: "USD".into(),
+        discount_type: "fixed".into(),
+        items: vec![crate::wire::InvoiceItem {
+            description: "Coffee, kg".into(),
+            quantity: 2.125,
+            unit_price: 8.,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let id = s.save(9, 9, None, form).await.unwrap();
+    let invoice = s.detail(9, id).await?.invoice.unwrap();
+    // Read back as priced: 2.125 x 8 = 17.00, not 2.12 x 8 = 16.96.
+    assert_eq!(invoice.items[0].quantity, 2.125);
+    assert_eq!((invoice.items[0].total, invoice.total), (17., 17.));
     Ok(())
 }
 
