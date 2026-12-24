@@ -134,6 +134,7 @@ jobs:
         run: |
           cargo test --locked -p onion-activity --lib -- --ignored
           cargo test --locked -p onion-hub-admin --lib developer -- --ignored
+          cargo test --locked -p onion-hub-business --lib lookup_tests -- --ignored
       - name: Finance settings on migrated MySQL
         env:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
