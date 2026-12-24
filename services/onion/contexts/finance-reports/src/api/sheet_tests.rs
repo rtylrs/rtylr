@@ -69,7 +69,7 @@ async fn balance_sheet_carries_inventory_value_for_finance_readers_only() {
          DELETE FROM erp_products WHERE business_id IN ({ids});
          DELETE FROM businesses WHERE id IN ({ids});
          INSERT INTO businesses (id,name,owner_id,currency,is_active) VALUES
-           ({STOCKED},'Stocked',{STOCKED},'USD',TRUE),({OTHER},'Other',{OTHER},'USD',TRUE),({EMPTY},'Empty',{EMPTY},'USD',TRUE);
+           ({STOCKED},'Balance sheet stocked',{STOCKED},'USD',TRUE),({OTHER},'Balance sheet other',{OTHER},'USD',TRUE),({EMPTY},'Balance sheet empty',{EMPTY},'USD',TRUE);
          INSERT INTO stock_locations (id,owner_id,business_id,kind,source_table,name,is_active) VALUES
            (9310101,{STOCKED},{STOCKED},'warehouse','native','Main',TRUE),
            (9310201,{OTHER},{OTHER},'warehouse','native','Main',TRUE);
