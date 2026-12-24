@@ -393,7 +393,7 @@ impl ShiftService {
             .list_employee_assignments_for_date(business_id, employee_id, date)
             .await
         {
-            if !existing.is_empty() {
+            if existing.iter().any(|shift| shift.status != "cancelled") {
                 conflicts.push(ConflictInfo {
                     employee_id,
                     date: date.to_string(),

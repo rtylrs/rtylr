@@ -467,6 +467,18 @@ impl ShiftRepository for SqlxShiftRepository {
     ) -> Result<ShiftAssignmentRecord, ShiftError> {
         let date = parse_date_strict(&assignment.date)
             .ok_or_else(|| ShiftError::Other("invalid date".to_string()))?;
+        let mut tx = self.pool.begin().await.map_err(other)?;
+        // A cancelled shift gives its day back.
+        sqlx::query(
+            "DELETE FROM hr_shift_assignments \
+             WHERE business_id = ? AND employee_id = ? AND date = ? AND status = 'cancelled'",
+        )
+        .bind(business_id)
+        .bind(assignment.employee_id)
+        .bind(date)
+        .execute(&mut *tx)
+        .await
+        .map_err(other)?;
         let result = sqlx::query(
             "INSERT INTO hr_shift_assignments \
                (owner_id, business_id, employee_id, shift_id, date, status) \
@@ -477,7 +489,7 @@ impl ShiftRepository for SqlxShiftRepository {
         .bind(assignment.employee_id)
         .bind(assignment.shift_id)
         .bind(date)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
         .map_err(|error| {
             if is_duplicate(&error) {
@@ -486,6 +498,7 @@ impl ShiftRepository for SqlxShiftRepository {
                 other(error)
             }
         })?;
+        tx.commit().await.map_err(other)?;
         let id = result.last_insert_id() as i64;
         let query = format!(
             "SELECT {ASSIGNMENT_COLUMNS} FROM hr_shift_assignments \
