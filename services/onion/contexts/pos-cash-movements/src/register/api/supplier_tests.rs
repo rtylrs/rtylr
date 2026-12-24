@@ -197,6 +197,9 @@ fn entry_supplier(response: &Value) -> Option<i64> {
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
 async fn register_entry_keeps_its_supplier_and_creates_a_typed_one_once() -> sqlx::Result<()> {
+    // The goods and delivery tests write the same tables at once; InnoDB gap
+    // locks between them can deadlock, so they take turns.
+    let _serial = super::goods_tests::SERIAL.lock().await;
     let pool = MySqlPoolOptions::new()
         .max_connections(6)
         .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
