@@ -4,6 +4,7 @@ use crate::{
 };
 use onion_platform::{auth::AuthUser, authorization::APP_POS, backplane::Backplane};
 use onion_pos_access::application::MemberLocationsService;
+use onion_pos_orders::application::resume::Gate;
 use std::sync::Arc;
 use voxie_contracts::contracts::pos::user::v1::types::{
     CreatePOSUserRequest, UpdatePOSUserRequest, VerifyPOSUserPINResponse,
@@ -77,17 +78,42 @@ impl Roster {
         self.changed(key.business).await;
         Ok(())
     }
+    /// Whether the account running the till may sign staff in at this location.
+    pub async fn till_may_sign_in(&self, till: &AuthUser, key: Operator) -> Result<bool, Failure> {
+        if !till.has_app_permission(APP_POS, "pos:orders:view")
+            || !onion_pos_orders::application::resume::device_at(till, key.location)
+        {
+            return Ok(false);
+        }
+        if till.runs_every_pos_location() {
+            return Ok(true);
+        }
+        self.access
+            .may_run_till_at(key.business, till.user_id, key.location)
+            .await
+            .map_err(|_| Failure::Storage)
+    }
     pub async fn verify_pin(
         &self,
         key: Operator,
         pin: String,
+        gate: &Gate,
     ) -> Result<VerifyPOSUserPINResponse, Failure> {
         let pin = pin.trim().to_owned();
         if pin.is_empty() {
             compare(pin, None).await?;
             return Err(Failure::Credentials);
         }
-        self.repository.verify(key, pin).await
+        let (verified, here) = self.repository.verify(key, pin).await?;
+        if here {
+            return Ok(verified);
+        }
+        let employee = gate.employee(key.business, key.user).await;
+        if !employee.is_some_and(|e| e.runs_every_pos_location()) {
+            return Err(Failure::NotAssignedHere);
+        }
+        self.repository.clear_attempts(key).await;
+        Ok(verified)
     }
     pub async fn management(&self, user: &AuthUser) -> Option<i64> {
         if !user.has_app_permission(APP_POS, "pos:employees:manage")
@@ -196,3 +222,5 @@ pub(crate) async fn compare(pin: String, hash: Option<String>) -> Result<bool, F
     .await
     .map_err(|_| Failure::Storage)
 }
+#[cfg(test)]
+mod location_tests;
