@@ -8,6 +8,9 @@ use std::time::Duration;
 
 pub enum Failure {
     Failed,
+    /// No type could be read from the bytes, or the type is not one the CDN
+    /// stores. The client can say so, unlike a storage failure.
+    Unsupported,
     Blocked,
     Unconfigured,
 }
@@ -31,8 +34,7 @@ impl Delivery {
         public: bool,
     ) -> Result<Uploaded, Failure> {
         let declared = declared.trim().to_ascii_lowercase();
-        let mime = detect(&declared, &data[..data.len().min(512)]).ok_or(Failure::Failed)?;
-        let extension = extension(mime).ok_or(Failure::Failed)?;
+        let (mime, extension) = file_type(&declared, &data)?;
         if self.moderator.blocked(mime, &data).await {
             return Err(Failure::Blocked);
         }
@@ -75,6 +77,13 @@ impl Delivery {
             visibility: if public { "public" } else { "private" },
         })
     }
+}
+
+/// The stored type and extension of an upload, read from its first bytes.
+pub(crate) fn file_type<'a>(declared: &'a str, data: &[u8]) -> Result<(&'a str, &'a str), Failure> {
+    let mime = detect(declared, &data[..data.len().min(512)]).ok_or(Failure::Unsupported)?;
+    let extension = extension(mime).ok_or(Failure::Unsupported)?;
+    Ok((mime, extension))
 }
 
 pub(crate) fn extension(mime: &str) -> Option<&str> {
@@ -206,5 +215,30 @@ mod tests {
         assert_eq!(detect("image/png", b"%PDF-1.5"), Some("application/pdf"));
         assert_eq!(detect("image/png", b"PK\x03\x04"), None);
         assert_eq!(detect("text/csv", b"a,b\n1,2"), Some("text/csv"));
+    }
+}
+
+#[cfg(test)]
+mod file_type_tests {
+    use super::{file_type, Failure};
+
+    #[test]
+    fn a_readable_image_has_a_type() {
+        assert!(matches!(
+            file_type("image/png", b"\x89PNG\r\n\x1a\nrest"),
+            Ok(("image/png", "png"))
+        ));
+    }
+
+    #[test]
+    fn unreadable_or_unstored_files_are_unsupported_not_failed() {
+        assert!(matches!(
+            file_type("text/html", b"<html><body>hi</body></html>"),
+            Err(Failure::Unsupported)
+        ));
+        assert!(matches!(
+            file_type("application/x-msdownload", b"MZ\x90\x00binary"),
+            Err(Failure::Unsupported)
+        ));
     }
 }
