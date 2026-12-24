@@ -21,6 +21,7 @@ import { InsightsDemo } from '../../components/home/FeaturesSection/demos/Insigh
 import { cn } from '../../lib/cn';
 import { useFaq } from '../../lib/faqs';
 import { SOLUTIONS, type ProductId } from '../../lib/solutions';
+import { localeFromPath, navPath } from '../../lib/locales';
 import { productWithBreadcrumbs } from '../../lib/structured-data';
 import { navigateExternal } from '../../lib/navigation';
 import { blurFadeIn, staggerBlur, viewportOnce } from '../../lib/animations';
@@ -62,6 +63,7 @@ const AreaSection: React.FC<{
   flip: boolean;
 }> = ({ id, page, color, Demo, flip }) => {
   const { t } = useTranslation();
+  const locale = localeFromPath(useRouter().asPath).code;
   const copy = t(`workspace.areas.${id}`, { returnObjects: true }) as unknown as AreaCopy;
   const stageRef = useRef<HTMLDivElement>(null);
   const inView = useInView(stageRef, { margin: '-15% 0px' });
@@ -101,7 +103,7 @@ const AreaSection: React.FC<{
           ))}
         </motion.ul>
         <motion.div variants={blurFadeIn}>
-          <Link href={SOLUTIONS[page].path} className={styles.areaLink}>
+          <Link href={navPath(SOLUTIONS[page].path, locale)} className={styles.areaLink}>
             {t('workspace.areaLink', { name: t(`pages.${page}.meta.name`) })}
           </Link>
         </motion.div>
