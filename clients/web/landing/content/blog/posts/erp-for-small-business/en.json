@@ -1,0 +1,235 @@
+{
+  "slug": "erp-for-small-business",
+  "locale": "en",
+  "title": "Does a small business really need an ERP?",
+  "metaTitle": "Does a Small Business Really Need an ERP? | rtylr",
+  "description": "ERP for small business in plain words: what it means, why big ERP projects run over, three routes compared honestly, and what to ask before you buy.",
+  "excerpt": "A small business needs what an ERP promises, one set of records for stock, sales, books and staff. It rarely needs the long project that usually comes with one.",
+  "keyword": "ERP for small business",
+  "segment": "small",
+  "type": "guide",
+  "format": "search",
+  "tags": ["erp", "all-in-one"],
+  "author": "abed-el-fattah-amouneh",
+  "date": "2026-12-24",
+  "readingMinutes": 8,
+  "cover": {
+    "motif": "stock",
+    "title": "Stock / Purchase orders",
+    "rows": [
+      { "label": "Order 0148, coffee beans", "value": "Approved", "tone": "good" },
+      { "label": "Received", "value": "18 of 24 bags", "tone": "warn" },
+      { "label": "Supplier bill", "value": "Posted to books" },
+      { "label": "Reorder suggestion", "value": "Milk, cups", "tone": "muted" }
+    ]
+  },
+  "blocks": [
+    {
+      "type": "p",
+      "text": "Usually not in the traditional sense. A small business needs what an ERP promises: stock, purchasing, sales, books and staff working from one set of records. It rarely needs a long implementation project to get there. If the same number gets typed into three places every day, you need connected records. The label matters much less."
+    },
+    {
+      "type": "h2",
+      "text": "What does ERP mean in plain words?"
+    },
+    {
+      "type": "p",
+      "text": "ERP stands for enterprise resource planning. The [Wikipedia entry on ERP](https://en.wikipedia.org/wiki/Enterprise_resource_planning) credits the research firm Gartner with first using the acronym in the 1990s, as an extension of older planning systems built for factories. That origin explains a lot. The idea was designed for manufacturers with departments, not for a shop with six employees."
+    },
+    {
+      "type": "p",
+      "text": "Strip the jargon away and an ERP is one database that every part of the business reads and writes. Eurostat, the statistics office of the European Union, [describes ERP software](https://ec.europa.eu/eurostat/statistics-explained/index.php?title=E-business_integration) as applications delivered in modules that integrate processes across planning, purchasing, sales, customer relationships, finance and human resources."
+    },
+    {
+      "type": "p",
+      "text": "In daily terms: you sell a bag of coffee at the till, the stock count drops by one, the sale lands in the books, and nobody retypes anything. When the stock runs low, the purchase order you raise becomes the supplier bill you later pay. One event, recorded once, visible to everyone who needs it."
+    },
+    {
+      "type": "p",
+      "text": "It is also less universal than vendors suggest. The same [Eurostat figures](https://ec.europa.eu/eurostat/statistics-explained/index.php?title=E-business_integration) show that in 2025 ERP software was used by 41.08% of small enterprises in the EU, against 88.71% of large ones, in a survey that only counts firms with at least 10 employees. Most small firms in that survey run without one."
+    },
+    {
+      "type": "h2",
+      "text": "Why do traditional ERP projects take so long and cost so much?"
+    },
+    {
+      "type": "p",
+      "text": "Because the software is only part of what you buy. A traditional ERP arrives as a large, general system that has to be fitted to your company: configured, customised, loaded with your old data, and taught to your staff. That fitting is usually done by an implementation partner who bills for the time. The licence is the visible cost. The project is the real one."
+    },
+    {
+      "type": "p",
+      "text": "The research on large technology projects is sobering. Bent Flyvbjerg and Alexander Budzier [analysed 1,471 IT projects](https://arxiv.org/abs/1304.0265) and found an average cost overrun of 27%. The average was not the worrying part. One project in six had a cost overrun of 200% on average and a schedule overrun of almost 70%."
+    },
+    {
+      "type": "p",
+      "text": "Their article in [Harvard Business Review](https://hbr.org/2011/09/why-your-it-project-may-be-riskier-than-you-think) opens with a global clothing company that set out to replace its business systems with a proposed budget of less than $5 million. The company later took a $192.5 million charge against earnings to compensate for the botched project."
+    },
+    {
+      "type": "p",
+      "text": "A [later study of 5,392 IT projects](https://arxiv.org/abs/2210.01573) by the same authors and colleagues explains why. Most projects overrun a little and a few overrun enormously, so anyone who plans around the average underestimates how often things go very wrong. The authors suggest the cause is interdependence: a problem in one connected component sets off problems in the others."
+    },
+    {
+      "type": "p",
+      "text": "A caveat, because it matters: these studies cover IT projects in general, mostly at large organisations. They do not measure small business ERP on its own. I still think the lesson transfers. A large company can absorb a project that costs three times the plan. A restaurant or a shop cannot, so the size of the project is the thing to keep small."
+    },
+    {
+      "type": "h2",
+      "text": "What does a small business actually need from it?"
+    },
+    {
+      "type": "p",
+      "text": "Not forty modules. In my view a small business needs five things to agree with each other:"
+    },
+    {
+      "type": "ul",
+      "items": [
+        "**Stock.** What you have, where it is, and what it cost you.",
+        "**Purchasing.** What you ordered, what actually arrived, and what you owe for it.",
+        "**Sales.** What you sold, to whom, and how it was paid.",
+        "**Books.** Invoices, expenses and supplier bills that add up to a profit and loss you trust.",
+        "**People.** Staff working from the same records, each seeing only what their job needs."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "In Lebanon there are two more tests. The World Bank estimated the country's [dollarized cash economy](https://www.worldbank.org/en/news/press-release/2023/05/16/lebanon-normalization-of-crisis-is-no-road-to-stabilization) at $9.9 billion in 2022, or 45.7 percent of GDP. Whatever you choose has to record cash in dollars and lira properly, with the rate used on each payment. And it has to keep selling when the power or the connection drops, because both will."
+    },
+    {
+      "type": "h2",
+      "text": "What are the three routes, and what does each one cost you?"
+    },
+    {
+      "type": "p",
+      "text": "There are three realistic ways to get those five things. None is free of trade-offs, including the third, which is the one rtylr follows."
+    },
+    {
+      "type": "table",
+      "caption": "Three routes to connected records, compared for a small business",
+      "head": ["", "A suite of separate apps", "A traditional ERP with a partner", "A single connected workspace"],
+      "rows": [
+        [
+          "What it is",
+          "One app for the till, another for stock, another for accounts, linked by exports or integrations",
+          "A large general system configured for you by an implementation partner",
+          "One product where sales, stock, books and staff share the same records from day one"
+        ],
+        [
+          "Time to start",
+          "Days per app",
+          "Months, sometimes longer once customisation begins",
+          "Days to weeks, mostly spent entering products and opening balances"
+        ],
+        [
+          "Where the money goes",
+          "Several subscriptions, plus the hours spent reconciling them",
+          "Licences, partner fees, training and later change requests",
+          "One subscription, plus your own setup time"
+        ],
+        [
+          "Depth in each area",
+          "High, since each app is a specialist",
+          "Highest, and it can be customised",
+          "Good enough for most small firms, thinner than a specialist"
+        ],
+        [
+          "Who keeps the records in sync",
+          "You do, by hand or with integrations that break quietly",
+          "The system does, once the project is finished",
+          "The system does"
+        ],
+        [
+          "Honest downside",
+          "The numbers disagree and nobody knows which app is right",
+          "Cost and schedule risk that a small firm cannot absorb, plus reliance on the partner",
+          "You depend on one vendor, and if a feature you need is missing you keep a second tool anyway"
+        ],
+        [
+          "Fits best",
+          "A very small team with one dominant need",
+          "Manufacturers, multi-entity groups, firms with complex compliance",
+          "Shops, cafes, restaurants and agencies that have outgrown spreadsheets"
+        ]
+      ]
+    },
+    {
+      "type": "p",
+      "text": "The first route is where most businesses start, and it is a reasonable start. It fails slowly. One day the stock app says twelve units, the shelf says nine, and the accounts say something else. You then pay a person to reconcile software."
+    },
+    {
+      "type": "p",
+      "text": "The second route gives the most power and carries the risks described above. It makes sense when the business is complex enough to need that power."
+    },
+    {
+      "type": "p",
+      "text": "The third route trades depth for agreement. rtylr is this kind of product: [stock and purchasing](/erp/), the register, [finance](/finance/), HR and CRM in one workspace, free to start during the beta. It also has real gaps. There are no bank feeds, no invoices in Lebanese pounds yet, payroll does not calculate income tax or NSSF, and the register does not integrate with card terminals. If one of those is essential to you today, a connected workspace will not replace everything you run."
+    },
+    {
+      "type": "h2",
+      "text": "When is a traditional ERP the right call?"
+    },
+    {
+      "type": "p",
+      "text": "Sometimes it plainly is. If you manufacture with multi-level bills of materials, run several legal entities that must consolidate, or work under compliance rules that demand specific controls and audit trails, a lighter tool will frustrate you within a year. The same applies if lenders or auditors require a particular system."
+    },
+    {
+      "type": "p",
+      "text": "If you go this way, take the research seriously. Plan for the bad case and not only the average. Start with the smallest scope that works, resist customisation until you have lived with the standard setup, and get the partner's daily rates and change request terms in writing."
+    },
+    {
+      "type": "h2",
+      "text": "How do you know you have outgrown spreadsheets and separate apps?"
+    },
+    {
+      "type": "ul",
+      "items": [
+        "The same sale, product or customer is typed into more than one place.",
+        "Month end takes days because numbers from different tools have to be matched.",
+        "You find out an item is out of stock from a customer, not from a screen.",
+        "Only one person understands the main spreadsheet, and the business stalls when they are away.",
+        "You cannot say what last week's profit was without asking somebody to build a report."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Two or more of these, most weeks, means the cost of disconnected records is already higher than the cost of fixing them."
+    },
+    {
+      "type": "cta"
+    },
+    {
+      "type": "h2",
+      "text": "What questions should you ask before buying?"
+    },
+    {
+      "type": "ol",
+      "items": [
+        "**What is the total cost for the first year?** Licences, setup, training, data migration and support, all in one figure, in writing.",
+        "**Who does the setup, and how long does it take a business like mine?** Ask to speak with a customer of your size.",
+        "**Can I try it with my own products and prices before paying?** A demo with sample data proves very little.",
+        "**What happens when the internet or the power drops?** Ask exactly what keeps working and what does not.",
+        "**How does it handle two currencies?** Check that the rate is stored on each payment and not applied afterwards.",
+        "**What does it not do?** A vendor who cannot answer this has not been asked often enough.",
+        "**Can I export all my data, in a format I can open, if I leave?**",
+        "**What is the smallest version I can start with?** One location, one process, then expand."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Run the trial with a real week of your own business, not a perfect one. Receive a delivery that arrives short, sell during a simulated outage, issue a refund, and close the week. If the numbers still agree at the end, you have found your answer, whichever route it is. You can see how one workspace is laid out on the [rtylr workspace page](/workspace/)."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Is an ERP the same as accounting software?",
+      "answer": "No. Accounting software records money: invoices, expenses and the reports built from them. An ERP connects accounting to the operations that create those numbers, such as stock, purchasing, sales and staff. A small business often starts with accounting software alone and feels the gap when stock and sales live elsewhere and have to be matched by hand at month end."
+    },
+    {
+      "question": "How long does it take a small business to set up connected records?",
+      "answer": "It depends on the route. Separate apps take days each. A traditional ERP with an implementation partner is usually a project measured in months. A single connected workspace sits between the two, and most of the time goes into entering products, opening stock counts and opening balances correctly. Clean starting data matters more than the choice of software."
+    },
+    {
+      "question": "Can a restaurant or a shop run on spreadsheets instead?",
+      "answer": "For a while, yes, and many do. Spreadsheets stop working when more than one person edits them, when stock moves faster than someone can type, or when the owner needs an answer without waiting for a report. If your spreadsheet has become a system that only one person understands, that is the signal to move, not the size of the business."
+    }
+  ]
+}

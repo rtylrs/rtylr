@@ -1,0 +1,260 @@
+{
+  "slug": "inventory-management-small-shop",
+  "locale": "en",
+  "title": "How should a small shop manage its inventory?",
+  "metaTitle": "Inventory Management for a Small Shop | rtylr",
+  "description": "What a small shop should count and how often, how to set reorder points, receive deliveries, find shrinkage, run branches, and know when a spreadsheet is not enough.",
+  "excerpt": "What to count and how often, reorder points, purchase orders and receiving, shrinkage, branches, and the point where a spreadsheet stops being enough.",
+  "keyword": "inventory management for small business",
+  "segment": "small",
+  "type": "guide",
+  "format": "search",
+  "tags": [
+    "inventory",
+    "retail"
+  ],
+  "author": "abed-el-fattah-amouneh",
+  "date": "2026-12-24",
+  "readingMinutes": 7,
+  "cover": {
+    "motif": "stock",
+    "title": "Stock / Counts",
+    "rows": [
+      {
+        "label": "Weekly count, shelf A",
+        "value": "Matched",
+        "tone": "good"
+      },
+      {
+        "label": "Below reorder point",
+        "value": "6 items",
+        "tone": "warn"
+      },
+      {
+        "label": "Purchase order",
+        "value": "Part received"
+      },
+      {
+        "label": "Transfer to branch",
+        "value": "In transit",
+        "tone": "muted"
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "type": "p",
+      "text": "Count the items that sell most and cost most often, and count everything else on a fixed schedule. Set a reorder point for each key item, write every order down before it is delivered, check deliveries against that order, and investigate any gap between what your records say and what is on the shelf."
+    },
+    {
+      "type": "h2",
+      "text": "What should you count, and how often?"
+    },
+    {
+      "type": "p",
+      "text": "You do not need to treat every item the same way. The usual method is [ABC analysis](https://en.wikipedia.org/wiki/ABC_analysis), which sorts stock into three groups by importance. A items are the few that carry most of the value and get tight control and accurate records. C items are the many cheap ones and get the simplest control possible. B items sit in between. There are no fixed thresholds, so you draw the lines yourself."
+    },
+    {
+      "type": "p",
+      "text": "In a shop, your A items are the ones where a mistake hurts: the best sellers, the expensive lines, and anything small enough to walk out in a pocket."
+    },
+    {
+      "type": "p",
+      "text": "Then count in small pieces instead of closing for a day. A [cycle count](https://en.wikipedia.org/wiki/Cycle_count) means counting a small, specific part of the stock on a repeating schedule, where a full physical inventory means stopping work to count everything at once. As a starting rhythm I would count A items every week, B items every month, and everything at least once a year at the end of your financial year, ideally twice."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Count before opening or after closing, never while selling from the same shelf.",
+        "Count blind: the person counting should not see the quantity the records expect.",
+        "When a count is wrong, recount once before you change the records."
+      ]
+    },
+    {
+      "type": "h2",
+      "text": "How do you set a reorder point?"
+    },
+    {
+      "type": "p",
+      "text": "A reorder point is the stock level at which you place the next order. The supply chain program at NC State University puts the logic simply in [its tutorial on safety stock](https://scm.ncsu.edu/scm-articles/article/safety-stock): when demand and delivery time are steady, the reorder point equals what you sell while waiting for the delivery. Safety stock is the extra you hold beyond that average, and the more your sales or your supplier's delivery times swing, the more of it you need."
+    },
+    {
+      "type": "p",
+      "text": "Here is an example with made-up numbers. Say you sell 6 units of an item a day and the supplier takes 5 days to deliver. You will sell 30 while you wait. If you want a buffer of two days of sales, add 12. Your reorder point is 42: when the shelf and the back room together drop to 42, you order."
+    },
+    {
+      "type": "p",
+      "text": "Two practical notes. First, give imported lines a bigger buffer than goods a local distributor drops off twice a week, because their delivery times vary more. Second, do not set a reorder point for every item on day one. Start with the A items, see whether the numbers hold for a month, and adjust."
+    },
+    {
+      "type": "cta"
+    },
+    {
+      "type": "h2",
+      "text": "Why do purchase orders and receiving matter in a small shop?"
+    },
+    {
+      "type": "p",
+      "text": "A purchase order is a record of what you asked for, how many, and at what price, made before the goods arrive. In a small shop it can be a saved message to the supplier. It is the only thing you can check a delivery against."
+    },
+    {
+      "type": "p",
+      "text": "The receiving rule is the same in every trade. A kitchen management textbook states it plainly in [its section on basic inventory procedures](https://workforce.libretexts.org/Bookshelves/Food_Production_Service_and_Culinary_Arts/Basic_Kitchen_and_Food_Service_Management_%28BC_Campus%29/02%3A_Inventory_Control/2.01%3A_Basic_Inventory_Procedures): whoever receives the goods should check the invoice against the purchase order, inspect what arrived, and not sign until any difference is settled and written down."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Count cartons and units against your order, not only against the driver's delivery note.",
+        "Check the price and the currency on the invoice against what was agreed.",
+        "Check expiry dates and damage before the driver leaves.",
+        "Record a part delivery as a part delivery, so the remainder stays open.",
+        "Add the goods to stock the same day, at their real cost."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "The last point needs care in Lebanon. The accounting standard [IAS 2](https://www.ifrs.org/issued-standards/list-of-standards/ias-2-inventories/) says inventories are measured at the lower of cost and net realisable value, with cost assigned by first-in, first-out or weighted average for interchangeable goods. That only works if the cost you recorded is real. If a supplier bill was paid in lira, store the rate used with it, or record the cost in dollars. Otherwise your stock value and your margins rest on a number that no longer means anything."
+    },
+    {
+      "type": "h2",
+      "text": "What is shrinkage, and how do you find it?"
+    },
+    {
+      "type": "p",
+      "text": "Shrinkage is stock your records say you have and your shelves say you do not. For a sense of scale, the National Retail Federation's security survey of US retailers reported an [average shrink rate of 1.6% of sales in its 2022 fiscal year](https://nrf.com/research/national-retail-security-survey-2023), up from 1.4% a year earlier, which it put at $112.1 billion in losses. Those are large American retailers, not Lebanese shops, so treat the figure as an order of magnitude and not a target."
+    },
+    {
+      "type": "p",
+      "text": "Shrinkage has a small number of causes, and they need different fixes."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "**Theft by customers.** Mostly small, high-value items near the door.",
+        "**Theft by staff.** Includes goods handed to friends and sales that are never rung up.",
+        "**Supplier errors.** Short deliveries that were signed for as complete.",
+        "**Paperwork errors.** The wrong variant scanned, a return not entered, a count typed badly.",
+        "**Damage and expiry.** Real losses that nobody wrote down."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "The way to find it is to remove the explainable parts first. Record damaged and expired goods as write-offs on the day. Check receiving as described above. What is left after that is the unexplained part, and you can narrow it by comparing counts by category, by shelf and by shift. A gap that follows one product group or one shift tells you where to look."
+    },
+    {
+      "type": "h2",
+      "text": "What changes when you have more than one branch?"
+    },
+    {
+      "type": "p",
+      "text": "The second branch is where informal habits stop working. Stock now has to be tracked per location, because \"we have twelve\" is useless if all twelve are across town."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Keep one product list with the same codes and barcodes in every branch.",
+        "Treat every transfer as a document with a quantity sent and a quantity received. The difference between the two is shrinkage in transit, and someone must own it.",
+        "Decide who buys. Central purchasing gives better prices and control. Branch purchasing is faster and harder to audit.",
+        "Compare shrinkage between branches. Same products and different losses points to a process problem, not bad luck."
+      ]
+    },
+    {
+      "type": "h2",
+      "text": "When does a spreadsheet stop being enough?"
+    },
+    {
+      "type": "p",
+      "text": "A spreadsheet is a perfectly good way to manage a few hundred items in one location, as long as one careful person keeps it. Its risk is silent error. Raymond Panko, who has reviewed the research on the subject, concludes in [Spreadsheet Errors: What We Know](https://arxiv.org/abs/0802.3457) that studies agree spreadsheet errors are both common and significant. A stock sheet with a broken formula does not warn you."
+    },
+    {
+      "type": "p",
+      "text": "The usual signs that you have outgrown it:"
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Two people edit the file and you are no longer sure which copy is right.",
+        "Sales are typed in days later, so the sheet never matches the shelf.",
+        "You sell variants, such as sizes and colours, and the rows have multiplied.",
+        "You opened a second branch or a storeroom.",
+        "A count takes more than a day, mostly spent arguing with the file."
+      ]
+    },
+    {
+      "type": "table",
+      "caption": "Four ways to keep stock, compared",
+      "head": [
+        "Method",
+        "Works for",
+        "Breaks when",
+        "Cost and effort"
+      ],
+      "rows": [
+        [
+          "Notebook",
+          "One person, a small range, the owner at the counter",
+          "Anyone else needs the number, or a page goes missing",
+          "Free, but every figure is written and added by hand"
+        ],
+        [
+          "Spreadsheet",
+          "A few hundred items, one location, one disciplined keeper",
+          "Two people edit it, or sales are entered late",
+          "Free or cheap, plus a few hours of typing each week"
+        ],
+        [
+          "Register with stock",
+          "Shops where every sale is scanned, so stock falls on its own",
+          "Purchasing, transfers and accounts live elsewhere and are retyped",
+          "A subscription or licence, plus building the product list"
+        ],
+        [
+          "Connected system",
+          "Several branches, with orders, counts and accounts in one place",
+          "Nobody owns the data: careless receiving still gives wrong numbers",
+          "The most setup work, and the least retyping afterwards"
+        ]
+      ]
+    },
+    {
+      "type": "p",
+      "text": "No row in that table fixes a shop that does not count. Software records what people tell it."
+    },
+    {
+      "type": "p",
+      "text": "For transparency, rtylr sits in the last row, and here is what that means in practice. Its [stock module](/erp/) handles products with variants and barcodes, purchase orders with approval and part receiving, transfers between warehouses, stock counts, and low stock and reorder suggestions. Sales on the [register](/pos/) reduce stock, and cash sales keep working offline during a power or internet cut and sync later. It does not place orders for you, and the register has no card terminal integration. There is more on the [retail page](/retail/), and it is free to start during the beta."
+    },
+    {
+      "type": "h2",
+      "text": "Where should you start this week?"
+    },
+    {
+      "type": "ol",
+      "items": [
+        "List your A items from last quarter's sales.",
+        "Count them, and write down the difference from what you expected.",
+        "Set a reorder point for each one, using daily sales and the supplier's real delivery time.",
+        "From now on, write every order down and check every delivery against it.",
+        "Count the same items again next week, and see whether the gap closed."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "None of this needs software. If the second count matches the records, extend the routine to the B items. If it does not, you have found the first thing to fix."
+    }
+  ],
+  "faq": [
+    {
+      "question": "How often should a small shop do a full stock count?",
+      "answer": "At least once a year for the accounts, and ideally twice, with one count at the end of the financial year. Between full counts, use cycle counts: a short count of your most important items every week and the middle group every month."
+    },
+    {
+      "question": "What is the difference between a reorder point and safety stock?",
+      "answer": "The reorder point is the stock level that tells you to order. Safety stock is the buffer inside it. You work out what you expect to sell while waiting for the delivery, then add safety stock to cover a late supplier or a busy week. The less predictable the item, the bigger the buffer."
+    },
+    {
+      "question": "Can I manage inventory with a spreadsheet?",
+      "answer": "Yes, for a few hundred items in one location with one person responsible for the file. Enter purchases and sales the same day and count regularly to check it. It stops working when several people edit it, when you add variants or a second branch, or when the sheet is always a few days behind the shelf."
+    }
+  ]
+}

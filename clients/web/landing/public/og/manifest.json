@@ -11,9 +11,85 @@
     "route": "/about/",
     "headline": "An operating system for real businesses."
   },
+  "ar-blog": {
+    "route": "/ar/blog/",
+    "headline": "أدر شركتك كلها من مكان واحد."
+  },
+  "ar-blog-ai-assistant-small-business": {
+    "route": "/ar/blog/ai-assistant-small-business/",
+    "headline": "ماذا يستطيع مساعد الذكاء الاصطناعي أن يفعل فعلًا لمشروع صغير؟"
+  },
+  "ar-blog-author-abed-el-fattah-amouneh": {
+    "route": "/ar/blog/author/abed-el-fattah-amouneh/",
+    "headline": "عبد الفتاح عمونة"
+  },
+  "ar-blog-crm-for-small-business": {
+    "route": "/ar/blog/crm-for-small-business/",
+    "headline": "هل تحتاج الشركة الصغيرة إلى برنامج CRM؟"
+  },
+  "ar-blog-dual-currency-pricing-lebanon": {
+    "route": "/ar/blog/dual-currency-pricing-lebanon/",
+    "headline": "كيف تدير متجرك بالدولار والليرة في الوقت نفسه؟"
+  },
+  "ar-blog-erp-for-small-business": {
+    "route": "/ar/blog/erp-for-small-business/",
+    "headline": "هل يحتاج المشروع الصغير فعلًا إلى نظام ERP؟"
+  },
+  "ar-blog-inventory-management-small-shop": {
+    "route": "/ar/blog/inventory-management-small-shop/",
+    "headline": "كيف يدير المحل الصغير مخزونه؟"
+  },
+  "ar-blog-offline-pos": {
+    "route": "/ar/blog/offline-pos/",
+    "headline": "ماذا يحدث لنظام نقاط البيع عندما ينقطع الإنترنت؟"
+  },
+  "ar-blog-pos-system-lebanon": {
+    "route": "/ar/blog/pos-system-lebanon/",
+    "headline": "كيف تختار نظام نقاط البيع المناسب في لبنان؟"
+  },
+  "ar-blog-qr-menu-restaurant": {
+    "route": "/ar/blog/qr-menu-restaurant/",
+    "headline": "هل تستحق قائمة QR العناء في مطعم أو مقهى؟"
+  },
+  "ar-blog-restaurant-food-cost": {
+    "route": "/ar/blog/restaurant-food-cost/",
+    "headline": "كيف تحسب كلفة الطعام في المطعم؟"
+  },
+  "ar-blog-small-business": {
+    "route": "/ar/blog/small-business/",
+    "headline": "أدر شركتك الصغيرة على نظام واحد"
+  },
+  "ar-blog-staff-roster-restaurant-shop": {
+    "route": "/ar/blog/staff-roster-restaurant-shop/",
+    "headline": "كيف تضع جدول مناوبات للموظفين ينجح فعلًا؟"
+  },
+  "ar-blog-tag-inventory": {
+    "route": "/ar/blog/tag/inventory/",
+    "headline": "المخزون"
+  },
+  "ar-blog-tag-lebanon": {
+    "route": "/ar/blog/tag/lebanon/",
+    "headline": "لبنان"
+  },
+  "ar-blog-tag-pos": {
+    "route": "/ar/blog/tag/pos/",
+    "headline": "نقاط البيع"
+  },
+  "ar-blog-tag-restaurants": {
+    "route": "/ar/blog/tag/restaurants/",
+    "headline": "المطاعم"
+  },
+  "ar-blog-tag-retail": {
+    "route": "/ar/blog/tag/retail/",
+    "headline": "متاجر التجزئة"
+  },
   "blog": {
     "route": "/blog/",
     "headline": "Run the whole business from one place."
+  },
+  "blog-ai-assistant-small-business": {
+    "route": "/blog/ai-assistant-small-business/",
+    "headline": "What can an AI assistant actually do for a small business?"
   },
   "blog-all-in-one-business-software": {
     "route": "/blog/all-in-one-business-software/",
@@ -23,9 +99,41 @@
     "route": "/blog/author/abed-el-fattah-amouneh/",
     "headline": "Abed El-Fattah Amouneh"
   },
+  "blog-crm-for-small-business": {
+    "route": "/blog/crm-for-small-business/",
+    "headline": "Does a small business need a CRM?"
+  },
+  "blog-dual-currency-pricing-lebanon": {
+    "route": "/blog/dual-currency-pricing-lebanon/",
+    "headline": "How do you run a shop in dollars and lira at the same time?"
+  },
+  "blog-erp-for-small-business": {
+    "route": "/blog/erp-for-small-business/",
+    "headline": "Does a small business really need an ERP?"
+  },
+  "blog-inventory-management-small-shop": {
+    "route": "/blog/inventory-management-small-shop/",
+    "headline": "How should a small shop manage its inventory?"
+  },
+  "blog-offline-pos": {
+    "route": "/blog/offline-pos/",
+    "headline": "What happens to your POS when the internet goes down?"
+  },
   "blog-pos-inventory-payroll-one-platform": {
     "route": "/blog/pos-inventory-payroll-one-platform/",
     "headline": "POS, Inventory, and Payroll on One Platform: What Actually Changes on the Floor"
+  },
+  "blog-pos-system-lebanon": {
+    "route": "/blog/pos-system-lebanon/",
+    "headline": "How do you choose a POS system in Lebanon?"
+  },
+  "blog-qr-menu-restaurant": {
+    "route": "/blog/qr-menu-restaurant/",
+    "headline": "Is a QR menu worth it for a restaurant or cafe?"
+  },
+  "blog-restaurant-food-cost": {
+    "route": "/blog/restaurant-food-cost/",
+    "headline": "How do you calculate food cost in a restaurant?"
   },
   "blog-restaurant-pos-system-guide": {
     "route": "/blog/restaurant-pos-system-guide/",
@@ -35,9 +143,33 @@
     "route": "/blog/small-business/",
     "headline": "Run a small business on one system"
   },
+  "blog-staff-roster-restaurant-shop": {
+    "route": "/blog/staff-roster-restaurant-shop/",
+    "headline": "How do you build a staff roster that actually works?"
+  },
+  "blog-tag-all-in-one": {
+    "route": "/blog/tag/all-in-one/",
+    "headline": "All-in-one software"
+  },
+  "blog-tag-inventory": {
+    "route": "/blog/tag/inventory/",
+    "headline": "Inventory"
+  },
+  "blog-tag-lebanon": {
+    "route": "/blog/tag/lebanon/",
+    "headline": "Lebanon"
+  },
   "blog-tag-pos": {
     "route": "/blog/tag/pos/",
     "headline": "Point of sale"
+  },
+  "blog-tag-restaurants": {
+    "route": "/blog/tag/restaurants/",
+    "headline": "Restaurants"
+  },
+  "blog-tag-retail": {
+    "route": "/blog/tag/retail/",
+    "headline": "Retail"
   },
   "caret": {
     "route": "/caret/",
