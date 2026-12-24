@@ -32,6 +32,7 @@ interface StoreItemDetailsLike {
   isActive?: boolean;
   isAvailable?: boolean;
   categoryId?: string;
+  category?: string;
   menuItems?: StoreItemLike[];
 }
 
@@ -114,7 +115,15 @@ const CreateItem: React.FC = () => {
   // not load cannot clear the item's category.
   const [categoryId, setCategoryId] = useState('');
   const [categoryDirty, setCategoryDirty] = useState(false);
-  const { data: categories = [] } = useCategories();
+  // The saved category's name, shown while the list loads or if it failed.
+  const [savedCategoryName, setSavedCategoryName] = useState('');
+  const {
+    data: categories = [],
+    isLoading: categoriesLoading,
+    isError: categoriesFailed,
+  } = useCategories();
+  const listedCategories = categories.filter((category) => category.id);
+  const categoryListed = listedCategories.some((category) => category.id === categoryId);
 
   // Prep time lives on the business-wide (location 0) menu row for the item.
   const defaultBranchItems = useBranchMenuItems(0, Boolean(itemId));
@@ -157,6 +166,7 @@ const CreateItem: React.FC = () => {
       if (details?.stock !== undefined) setStock(String(Number(details.stock)));
       if (details?.image && !imageDirty) setImageUrl(details.image);
       setCategoryId(details?.categoryId ?? '');
+      setSavedCategoryName(details?.categoryId ? (details.category ?? '') : '');
       if (details?.isActive !== undefined) setIsAvailable(Boolean(details.isActive));
       else if (details?.isAvailable !== undefined) setIsAvailable(Boolean(details.isAvailable));
     }
@@ -319,20 +329,35 @@ const CreateItem: React.FC = () => {
             <Select
               id="item-category"
               value={categoryId}
+              disabled={categoriesLoading}
+              aria-describedby={categoriesFailed ? 'item-category-error' : undefined}
               onChange={(e) => {
                 setCategoryId(e.target.value);
                 setCategoryDirty(true);
               }}
             >
               <option value="">{t('menu.noCategory', 'No category')}</option>
-              {categories
-                .filter((category) => category.id)
-                .map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.name}
-                  </option>
-                ))}
+              {categoryId && !categoryListed ? (
+                <option value={categoryId}>{savedCategoryName || categoryId}</option>
+              ) : null}
+              {listedCategories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
             </Select>
+            {categoriesFailed ? (
+              <p
+                id="item-category-error"
+                className="text-xs"
+                style={{ color: 'var(--status-cancelled)' }}
+              >
+                {t(
+                  'menu.categoriesUnavailable',
+                  'Categories could not load. The item keeps its category unless you change it.'
+                )}
+              </p>
+            ) : null}
           </div>
 
           <div className="space-y-1">
