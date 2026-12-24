@@ -268,3 +268,32 @@ async fn sharing_the_follow_ups_project_says_why_it_is_refused() {
         assert!(body.to_string().contains("CRM follow-ups"), "{what} {body}");
     }
 }
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn a_follow_up_is_not_duplicated() {
+    let (db, s) = workspaces().await;
+    let owner = person(8873, 887001, true, &[], &[]);
+    let duplicate = |task: i64| {
+        let request = Request::builder()
+            .method("POST")
+            .uri("/")
+            .header("content-type", "application/json")
+            .body(Body::from("{}"))
+            .unwrap();
+        let (state, user) = (State(s.clone()), Extension(owner.clone()));
+        task_create::duplicate(state, user, Path(task.to_string()), request)
+    };
+    let tasks = || {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM flow_tasks WHERE business_id=8873")
+            .fetch_one(&db)
+    };
+    let (status, body) = read(duplicate(DEAL_CALL).await).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert!(body.to_string().contains("CRM follow-up"), "{body}");
+    assert_eq!(tasks().await.unwrap(), 3);
+    // Only a CRM task of another business points at this one.
+    let (status, body) = read(duplicate(PLAIN).await).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(tasks().await.unwrap(), 4);
+}

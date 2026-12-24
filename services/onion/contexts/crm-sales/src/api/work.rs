@@ -230,3 +230,7 @@ pub async fn delete(
     let b = caller(&s, &u, "crm:customers:delete").await?;
     apply(&s, b, u.user_id, Change::Delete(id), "delete task").await
 }
+
+#[cfg(test)]
+#[path = "work_tests.rs"]
+mod tests;

@@ -17,7 +17,7 @@ use onion_flow_workspaces::{
 use sqlx::MySqlPool;
 use std::collections::BTreeSet;
 use voxie_contracts::contracts::{
-    crm::sales::v1::types::SalesTaskFields,
+    crm::sales::v1::types::{Activity, LogActivityRequest, SalesTaskFields},
     flow::{project::v2::types::UpdateProjectBody, task::v2::types::UpdateTaskBody},
 };
 
@@ -987,6 +987,12 @@ async fn an_open_follow_up_is_not_archived_and_reopening_brings_it_back() {
         .unwrap();
     assert_eq!(state(work).await, "Changed 0 todo");
     assert_eq!(s.calls().await, 1);
+    // So does reopening it in Work.
+    store.legacy_status(rep, work, "done").await.unwrap();
+    s.edit(REP, work, s.project, archive(true)).await.unwrap();
+    assert_eq!(state(work).await, "Changed 1 done");
+    store.legacy_status(rep, work, "in_progress").await.unwrap();
+    assert_eq!(state(work).await, "Changed 0 in_progress");
 
     // An ordinary task is archived as before, also when another business points at it.
     let plain = s.task(s.project).await;
@@ -995,6 +1001,147 @@ async fn an_open_follow_up_is_not_archived_and_reopening_brings_it_back() {
         .await
         .unwrap();
     assert_eq!(state(plain).await, "Changed 1 todo");
+    store
+        .legacy_status(s.who(OWNER), plain, "in_progress")
+        .await
+        .unwrap();
+    assert_eq!(state(plain).await, "Changed 1 in_progress");
+}
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn the_outcome_of_a_call_fills_in_the_one_its_task_logged() {
+    let db = database().await;
+    let s = Shop::open(&db, 8909).await;
+    let away = Shop::open(&db, 8910).await;
+    let (store, rep) = (s.work(), s.who(REP));
+    let call = |task: i64, outcome: &str, notes: &str| LogActivityRequest {
+        lead_id: Some(s.lead),
+        r#type: "call".into(),
+        outcome: outcome.into(),
+        notes: notes.into(),
+        task_id: Some(task),
+        ..Default::default()
+    };
+    let save = |shop: &Shop, a: LogActivityRequest| {
+        let (crm, b, user) = (shop.crm(), shop.business, shop.user(REP));
+        async move {
+            let saved = crm.log(b, user, a, 1_900_000_000).await?;
+            Ok::<Activity, SalesError>(*saved.activity.unwrap())
+        }
+    };
+    // Its status, how often it was called, and the calls: task, outcome and notes.
+    let state = || async {
+        let lead: String = value(
+            &db,
+            format!(
+                "SELECT CONCAT(status,' ',attempt_count) FROM crm_leads WHERE id={}",
+                s.lead
+            ),
+        )
+        .await;
+        let calls: Vec<(i64, String, String)> = sqlx::query_as("SELECT task_id,outcome,COALESCE(notes,'') FROM crm_touchpoints WHERE business_id=? ORDER BY task_id")
+            .bind(s.business)
+            .fetch_all(&db)
+            .await
+            .unwrap();
+        (lead, calls)
+    };
+    let row = |task: i64, outcome: &str, notes: &str| (task, outcome.into(), notes.into());
+
+    // Finished in Work by somebody who is no member, then the outcome.
+    let (work, first) = s.follow_up("call").await;
+    store.legacy_status(rep, work, "done").await.unwrap();
+    assert_eq!(
+        state().await,
+        ("attempting 1".into(), vec![row(first, "", "")])
+    );
+    let saved = save(&s, call(first, "connected", "Wants a quote"))
+        .await
+        .unwrap();
+    assert_eq!(
+        (saved.lead_id, saved.deal_id, saved.created_by),
+        (Some(s.lead), Some(s.deal), rep.user)
+    );
+    let expected = (
+        "connected 1".into(),
+        vec![row(first, "connected", "Wants a quote")],
+    );
+    assert_eq!(state().await, expected);
+    // Saving again changes that call and keeps the notes an empty form says nothing about.
+    let again = save(&s, call(first, "callback", "")).await.unwrap();
+    assert_eq!(
+        (again.id, again.notes.as_str()),
+        (saved.id, "Wants a quote")
+    );
+    assert_eq!(state().await.0, "connected 1");
+    // A call deleted in between is logged again, and still counts once.
+    s.crm().delete_activity(s.business, saved.id).await.unwrap();
+    let anew = save(&s, call(first, "no_answer", "")).await.unwrap();
+    assert_ne!(anew.id, saved.id);
+    let first = row(first, "no_answer", "");
+    assert_eq!(state().await, ("connected 1".into(), vec![first.clone()]));
+
+    // Saving the outcome of an open task finishes it on both sides. The deal names it as well.
+    let (work, second) = s.follow_up("call").await;
+    let on_deal = LogActivityRequest {
+        lead_id: None,
+        deal_id: Some(s.deal),
+        ..call(second, "voicemail", "")
+    };
+    save(&s, on_deal).await.unwrap();
+    assert!(shown(&db, second).await.3);
+    let bucket = format!("SELECT status FROM flow_tasks WHERE id={work}");
+    assert_eq!(value::<String>(&db, bucket).await, "done");
+    assert_eq!(s.next().await, None);
+    let second = row(second, "voicemail", "");
+    let two = vec![first, second];
+    assert_eq!(state().await, ("connected 2".into(), two.clone()));
+
+    // A CRM task without a Work task logs its call here, ticked before or not.
+    let plain = |kind: &'static str| {
+        insert(&db, format!("INSERT INTO crm_tasks(business_id,owner_id,lead_id,title,type,due_date,created_by) VALUES({},1,{},'Plain','{kind}','2030-01-01',1)", s.business, s.lead))
+    };
+    let mut calls = two;
+    for (n, ticked) in [(3, true), (4, false)] {
+        let id = plain("call").await;
+        if ticked {
+            s.crm()
+                .task(s.business, rep.user, Change::Complete(id, true))
+                .await
+                .unwrap();
+        }
+        for _ in 0..2 {
+            save(&s, call(id, "busy", "")).await.unwrap();
+        }
+        assert!(shown(&db, id).await.3);
+        assert_eq!(s.next().await, None);
+        calls.push(row(id, "busy", ""));
+        assert_eq!(state().await, (format!("connected {n}"), calls.clone()));
+    }
+
+    // Refused, and nothing changes: another kind of task, another lead, another business.
+    let email = plain("email").await;
+    let refused = save(&s, call(email, "busy", "")).await;
+    assert!(matches!(refused, Err(SalesError::Invalid(_))));
+    let (_, open) = s.follow_up("call").await;
+    let other_lead = LogActivityRequest {
+        lead_id: Some(away.lead),
+        ..call(open, "busy", "")
+    };
+    let (_, theirs) = away.follow_up("call").await;
+    for refused in [
+        save(&s, other_lead).await,
+        save(&s, call(theirs, "busy", "")).await,
+        save(&away, call(open, "busy", "")).await,
+    ] {
+        assert!(matches!(refused, Err(SalesError::MissingTask)));
+    }
+    for id in [email, open, theirs] {
+        assert!(!shown(&db, id).await.3);
+    }
+    assert_eq!(state().await, ("connected 4".into(), calls));
+    assert_eq!(away.calls().await, 0);
 }
 
 #[tokio::test]
