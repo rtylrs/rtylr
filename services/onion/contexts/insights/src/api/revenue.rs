@@ -1,8 +1,12 @@
 use super::*;
 use onion_platform::http::ContractChecks;
 const VIEW: &str = "insights:dashboard:view";
-fn range(raw: &str) -> Result<onion_finance_reports::domain::Range, Response> {
-    period(raw, chrono::Utc::now().date_naive(), false)
+async fn range(
+    s: &Insights,
+    b: i64,
+    raw: &str,
+) -> Result<onion_finance_reports::domain::Range, Response> {
+    period(raw, today(s, b).await?, false)
         .ok_or_else(|| onekit_error_response(StatusCode::BAD_REQUEST, "Invalid period"))
 }
 pub async fn overview(
@@ -14,7 +18,7 @@ pub async fn overview(
     let raw = first_query_value(q.as_deref(), "period").unwrap_or_default();
     let result = s
         .store
-        .overview(b, range(&raw)?)
+        .overview(b, range(&s, b, &raw).await?)
         .await
         .map_err(|_| failure("Failed to load revenue overview"))?;
     Ok(json_response(StatusCode::OK, &result))
@@ -26,7 +30,7 @@ pub async fn apps(
     let b = business(&s, &u, VIEW).await?;
     let result = s
         .store
-        .apps(b, chrono::Utc::now().naive_utc())
+        .apps(b, chrono::Utc::now())
         .await
         .map_err(|_| failure("Failed to load revenue by app"))?;
     Ok(json_response(StatusCode::OK, &result))
@@ -54,7 +58,7 @@ pub async fn compare(
     let raw = first_query_value(q.as_deref(), "period").unwrap_or_default();
     let result = s
         .store
-        .compare(b, range(&raw)?, annual, raw)
+        .compare(b, range(&s, b, &raw).await?, annual, raw)
         .await
         .map_err(|_| failure("Failed to load revenue comparison"))?;
     Ok(json_response(StatusCode::OK, &result))

@@ -1,5 +1,5 @@
-use crate::infrastructure::Store;
-use chrono::{Datelike, Months, NaiveDateTime, NaiveTime};
+use crate::{domain::span::Span, infrastructure::Store};
+use chrono::{DateTime, Datelike, Months, NaiveDateTime, NaiveTime, Utc};
 use onion_flow_insights::infrastructure::Reader;
 use voxie_contracts::contracts::insights::dashboard::v1::types::*;
 pub fn windows(now: NaiveDateTime) -> [(NaiveDateTime, NaiveDateTime); 2] {
@@ -109,12 +109,13 @@ impl Store {
     pub async fn summary(
         &self,
         b: i64,
-        now: NaiveDateTime,
+        now: DateTime<Utc>,
     ) -> sqlx::Result<GetDashboardSummaryResponse> {
-        let [(start, end), (a, z)] = windows(now);
+        let locale = self.locale(b).await?;
+        let [month, previous] = Span::month_to_date(now, locale.tz);
         let ((r, o, c, e), (rp, op, cp, ep)) = tokio::try_join!(
-            self.dashboard_totals(b, start, end),
-            self.dashboard_totals(b, a, z),
+            self.dashboard_totals(b, month, &locale),
+            self.dashboard_totals(b, previous, &locale),
         )?;
         let margin = |revenue: i64, expense: i64| {
             if revenue > 0 {
