@@ -75,9 +75,14 @@ function purchaseOrderDetailQuery(id: string | undefined) {
  * items, so screens that need the lines (Receiving) must load the order
  * through getPurchaseOrder.
  */
+/**
+ * The order Receiving counts from. Always fetched fresh: a copy cached by the order page
+ * can predate a delivery, and the server refuses to lower what was already received.
+ */
 export function usePurchaseOrder(id: string | undefined) {
   return useQuery<GetPurchaseOrderResponse, Error, PurchaseOrder | null>({
     ...purchaseOrderDetailQuery(id),
+    staleTime: 0,
     select: (response) => response.purchaseOrder ?? null,
   });
 }

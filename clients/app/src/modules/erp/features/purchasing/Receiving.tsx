@@ -82,11 +82,14 @@ const Receiving: React.FC = () => {
     data: orderDetail,
     isLoading: isDetailLoading,
     isError: isDetailError,
+    isFetching: isDetailFetching,
+    refetch: refetchDetail,
   } = usePurchaseOrder(selectedId ?? undefined);
 
   useEffect(() => {
     if (!selectedId || seededOrderId.current === selectedId) return;
-    if (!orderDetail || orderDetail.id !== selectedId) return;
+    // Wait for the fresh copy, never seed from a cached one.
+    if (!orderDetail || orderDetail.id !== selectedId || isDetailFetching) return;
     seededOrderId.current = selectedId;
     setLines(
       (orderDetail.items ?? []).map((item) => ({
@@ -97,7 +100,17 @@ const Receiving: React.FC = () => {
         previouslyReceived: item.quantityReceived ?? 0,
       }))
     );
-  }, [selectedId, orderDetail]);
+  }, [selectedId, orderDetail, isDetailFetching]);
+
+  // Another link to Receiving while it is open names another order.
+  const linkedOrder = useRef(fromOrder);
+  useEffect(() => {
+    if (!fromOrder || fromOrder === linkedOrder.current) return;
+    linkedOrder.current = fromOrder;
+    seededOrderId.current = null;
+    setLines([]);
+    setSelectedId(fromOrder);
+  }, [fromOrder]);
 
   // Names are looked up at render time so they appear once the catalog loads.
   const productName = (productId: string): string =>
@@ -110,7 +123,8 @@ const Receiving: React.FC = () => {
 
   const closeDetails = (): void => {
     if (fromOrder) {
-      void navigate({ to: '/erp/purchasing/$id', params: { id: fromOrder } });
+      // Replace, so Back from the order does not reopen a receipt that is done.
+      void navigate({ to: '/erp/purchasing/$id', params: { id: fromOrder }, replace: true });
       return;
     }
     seededOrderId.current = null;
@@ -181,8 +195,13 @@ const Receiving: React.FC = () => {
           );
           closeDetails();
         },
-        onError: (error) =>
-          toast.error(apiErrorMessage(error, t('erp.receiving.toast.updateFailed'))),
+        onError: (error) => {
+          toast.error(apiErrorMessage(error, t('erp.receiving.toast.updateFailed')));
+          // The order may have moved on meanwhile (another tab, a till delivery): count
+          // again from what the server has now, so a retry can succeed.
+          seededOrderId.current = null;
+          void refetchDetail();
+        },
       }
     );
   };
@@ -341,7 +360,13 @@ const Receiving: React.FC = () => {
           <button
             type="button"
             onClick={completeReceipt}
-            disabled={lines.length === 0 || !receivable || updateStatus.isPending || needsWarehouse}
+            disabled={
+              lines.length === 0 ||
+              !receivable ||
+              isDetailFetching ||
+              updateStatus.isPending ||
+              needsWarehouse
+            }
             className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
             style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
           >
