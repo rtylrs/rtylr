@@ -326,16 +326,19 @@ async fn can_manage_staff(service: &StaffService, auth_user: &AuthUser, business
         .unwrap_or(false)
 }
 
-/// Who reads the staff list while the company directory is off: whoever
-/// manages employees in the HR app of this business, because HR plans shifts
-/// with its own people. The switch keeps contact details inside HR, and they
-/// stay there. The directory itself and everybody else keep the plain rule.
+/// Who reads the staff list while the company directory is off: whoever views
+/// and manages employees in the HR app of this business, because HR plans
+/// shifts with its own people. Both rights are needed, so that turning the
+/// directory on never takes the list away from someone who had it. The switch
+/// keeps contact details inside HR, and they stay there. The directory itself,
+/// legacy HR role grants and everybody else keep the plain rule.
 fn manages_employees_of(auth_user: &AuthUser, business_id: i64) -> bool {
     auth_user
         .effective_access
         .as_ref()
         .is_some_and(|access| access.business_id == business_id)
         && auth_user.has_any_app_scope(APP_HR)
+        && auth_user.has_app_permission(APP_HR, "hr:employees:view")
         && auth_user.has_app_permission(APP_HR, "hr:employees:manage")
 }
 
@@ -1049,7 +1052,12 @@ mod tests {
                 mfa_verified: false,
                 recovery_available: false,
             }),
-            ..person(1, false, APP_HR, &["hr:employees:manage"])
+            ..person(
+                1,
+                false,
+                APP_HR,
+                &["hr:employees:view", "hr:employees:manage"],
+            )
         }
     }
 
@@ -1068,6 +1076,11 @@ mod tests {
             ),
             ("owner with HR", person(1, true, APP_HR, &[]), true),
             (
+                "manages employees without viewing them",
+                person(1, false, APP_HR, &["hr:employees:manage"]),
+                false,
+            ),
+            (
                 "only views employees",
                 person(1, false, APP_HR, &["hr:employees:view"]),
                 false,
@@ -1079,7 +1092,12 @@ mod tests {
             ),
             (
                 "manages another business",
-                person(2, false, APP_HR, &["hr:employees:manage"]),
+                person(
+                    2,
+                    false,
+                    APP_HR,
+                    &["hr:employees:view", "hr:employees:manage"],
+                ),
                 false,
             ),
             ("owner without HR", person(1, true, APP_FINANCE, &[]), false),
