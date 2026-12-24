@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
@@ -61,13 +61,27 @@ describe('Finance pages and the business settings', () => {
     expect(await screen.findByText('opened with LBP TS')).toBeInTheDocument();
   });
 
-  it('still open, under a translated warning, when the settings cannot load', async () => {
+  it('stay closed, under a translated error, while the settings cannot load', async () => {
     client.getFinanceSettings.mockRejectedValue(new Error('offline'));
     renderGate();
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Impossible de charger les paramètres Finance'
-    );
-    expect(screen.getByText('opened with USD INV')).toBeInTheDocument();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Impossible de charger les paramètres Finance');
+    expect(screen.queryByText(/opened with/)).not.toBeInTheDocument();
+
+    client.getFinanceSettings.mockResolvedValue({
+      companyName: 'Two Shots Coffee',
+      billingEmail: '',
+      brandColor: '#10b981',
+      invoicePrefix: 'TS',
+      invoiceNotes: '',
+      currency: 'KWD',
+      defaultTaxRate: 11,
+      saved: true,
+    });
+    fireEvent.click(alert.querySelector('button')!);
+
+    expect(await screen.findByText('opened with KWD TS')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
