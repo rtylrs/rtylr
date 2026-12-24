@@ -158,6 +158,7 @@ describe('brand names and profiles', () => {
   it('includes the Arabic spelling and the X profile', () => {
     expect(BRAND_ALTERNATE_NAMES).toContain('ريتيلر');
     expect(BRAND_PROFILES).toContain('https://x.com/tryrtylr');
+    expect(BRAND_PROFILES).toContain('https://www.linkedin.com/company/rtylr');
   });
 });
 
