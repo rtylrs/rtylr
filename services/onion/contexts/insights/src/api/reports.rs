@@ -216,7 +216,11 @@ pub async fn export(
         .store
         .overview(b, r)
         .await
-        .map_err(|_| failure("Failed to load revenue export"))?;
+        .map_err(|e| unreadable("Failed to load revenue export", e))?;
+    // A file cannot say that it is short of some sales, so there is none.
+    if !result.missing_sources.is_empty() {
+        return Err(failure("Failed to load revenue export"));
+    }
     let mut csv = "date,amount_minor_units\n".to_string();
     let mut rows = Vec::new();
     for point in result.overview.unwrap_or_default().trend {
