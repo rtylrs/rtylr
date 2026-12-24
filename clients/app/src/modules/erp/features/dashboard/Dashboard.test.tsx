@@ -190,6 +190,13 @@ describe('Dashboard layout', () => {
     expect(container.firstElementChild).toHaveClass('min-w-0');
   });
 
+  it('shows the inventory value from the server and says it matches Valuation', () => {
+    renderDashboard();
+
+    expect(screen.getByText('$245,561.20')).toBeInTheDocument();
+    expect(screen.getByText('Stock on hand at purchase cost, as in Valuation')).toBeInTheDocument();
+  });
+
   it('shows an error state instead of fabricated dashboard values', () => {
     dashboardState.error = true;
 

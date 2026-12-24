@@ -82,7 +82,7 @@ async fn resolve_business(
 }
 
 fn has_business_wide_pos_access(auth_user: &AuthUser) -> bool {
-    auth_user.has_app_permission(APP_POS, "pos:employees:manage")
+    auth_user.runs_every_pos_location()
 }
 
 fn validate_member_locations_request(req: &GetMemberLocationsRequest) -> Vec<String> {
@@ -144,6 +144,10 @@ async fn get_my_locations(
     };
     let locations = if has_business_wide_pos_access(&auth_user) {
         service.get_business_locations(business_id).await
+    } else if auth_user.has_app_permission(APP_POS, "pos:orders:view") {
+        service
+            .get_till_locations(business_id, auth_user.user_id)
+            .await
     } else {
         service
             .get_my_locations(business_id, auth_user.user_id)
@@ -381,3 +385,6 @@ async fn remove_location(
         Err(error) => onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
     }
 }
+
+#[cfg(test)]
+mod my_locations_tests;

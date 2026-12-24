@@ -2461,3 +2461,4 @@ async fn keyed_close_rechecks_access_before_replaying_the_recorded_counts() -> s
 }
 
 mod close_bounds;
+mod open_scope;
