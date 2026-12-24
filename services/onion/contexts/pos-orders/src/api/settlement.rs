@@ -334,6 +334,7 @@ async fn reverse(
                 && !matches!(
                     e,
                     Failure::Actor(_)
+                        | Failure::Conflict(_)
                         | Failure::ClosedSession
                         | Failure::RefundDrawer
                         | Failure::GiftRefund
