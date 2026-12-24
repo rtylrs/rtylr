@@ -250,6 +250,52 @@
       }
     }
   },
+  "registerTypes": {
+    "description": "Choisissez ce que les caissiers peuvent enregistrer à la caisse.",
+    "title": "Opérations proposées à la caisse",
+    "cardDescription": "Une opération désactivée est masquée à toutes les caisses de cette entreprise. Les opérations déjà enregistrées gardent leur type.",
+    "loading": "Chargement des opérations de caisse",
+    "loadFailed": "Impossible de charger les opérations de caisse.",
+    "retry": "Réessayer",
+    "readOnly": "Seules les personnes qui gèrent les paramètres de l’entreprise peuvent modifier ces opérations.",
+    "noAccess": "Vous devez avoir accès aux paramètres de l’entreprise pour voir ces opérations.",
+    "noneOn": "Toutes les opérations sont désactivées, la caisse ne propose donc rien à enregistrer.",
+    "save": "Enregistrer",
+    "discard": "Annuler les modifications",
+    "saved": "Opérations de caisse enregistrées",
+    "saveFailed": "Impossible d’enregistrer les opérations de caisse. Vos modifications sont conservées, vous pouvez réessayer.",
+    "groups": {
+      "out": "Sorties d’argent",
+      "in": "Entrées d’argent",
+      "drawer": "Tiroir et coffre"
+    },
+    "types": {
+      "expense": {
+        "label": "Dépense",
+        "hint": "Régler une petite dépense avec les espèces du tiroir, classée dans une catégorie Finance."
+      },
+      "paid_out": {
+        "label": "Autre sortie",
+        "hint": "Des espèces sortent du tiroir pour autre chose, avec un motif."
+      },
+      "cash_in": {
+        "label": "Entrée d’espèces",
+        "hint": "Des espèces arrivent de l’extérieur de l’entreprise, avec un motif."
+      },
+      "drop": {
+        "label": "Dépôt au coffre",
+        "hint": "Des espèces passent du tiroir au coffre."
+      },
+      "top_up": {
+        "label": "Appoint depuis le coffre",
+        "hint": "Des espèces passent du coffre au tiroir."
+      },
+      "swap": {
+        "label": "Change de devises",
+        "hint": "Changer une devise contre une autre dans le tiroir. Proposé seulement si l’entreprise accepte plusieurs devises."
+      }
+    }
+  },
   "locations": {
     "description": "Les lieux depuis lesquels votre entreprise travaille. Le point de vente, la caisse, le stock et le menu utilisent tous cette liste.",
     "readOnly": "Seuls le propriétaire et les administrateurs peuvent ajouter ou modifier des emplacements.",
