@@ -29,6 +29,8 @@ mod days;
 #[cfg(test)]
 mod days_tests;
 mod fields;
+#[cfg(test)]
+mod follow_ups_tests;
 mod follows;
 mod github;
 mod github_webhook;
