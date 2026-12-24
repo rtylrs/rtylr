@@ -473,3 +473,32 @@ async fn an_edit_from_before_the_close_is_not_flagged_when_its_line_arrives_late
     assert_eq!(flags.len(), 1);
     assert_eq!(flags[0].3["line_id"], after);
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn the_latest_edit_counts_from_when_it_was_reviewed() {
+    let (pool, _turn) = turn().await;
+    let shop = Shop::open(&pool, "USD").await;
+    let manager = shop
+        .member("Manager", "pos:cash:approve", Some(shop.here))
+        .await;
+    shop.run().await;
+
+    let closed = shop.shift(shop.here, "closed").await;
+    let mut lines = Vec::new();
+    for hours_ago in [2, 0] {
+        let line = shop.edit(manager, closed).await;
+        sqlx::query("UPDATE pos_cash_movements m JOIN pos_audit_log l ON l.business_id=m.business_id AND l.entity_id=m.id SET m.review_version=2,m.reviewed_at=NOW()-INTERVAL ? HOUR WHERE l.id=?")
+            .bind(hours_ago)
+            .bind(line)
+            .execute(&pool)
+            .await
+            .unwrap();
+        lines.push(line);
+    }
+    shop.run().await;
+
+    let flags = shop.flags().await;
+    assert_eq!(flags.len(), 1);
+    assert_eq!(flags[0].3["line_id"], lines[1]);
+}
