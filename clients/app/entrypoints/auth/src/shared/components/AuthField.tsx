@@ -30,6 +30,8 @@ interface FieldProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, '
   error?: string | null;
   /** Content rendered to the right of the label (e.g. a "Forgot?" link). */
   labelAside?: React.ReactNode;
+  /** Keep a line for the error so the fields below never move when it appears. */
+  reserveErrorSpace?: boolean;
 }
 
 const FieldShell: React.FC<{
@@ -37,33 +39,44 @@ const FieldShell: React.FC<{
   label: React.ReactNode;
   labelAside?: React.ReactNode;
   error?: string | null;
+  reserveErrorSpace?: boolean;
   children: React.ReactNode;
-}> = ({ id, label, labelAside, error, children }) => (
-  <div className="flex flex-col gap-1.5">
-    <div className="flex items-center justify-between">
-      <label htmlFor={id} className="text-[13px] font-medium text-[#111]">
-        {label}
-      </label>
-      {labelAside}
+}> = ({ id, label, labelAside, error, reserveErrorSpace, children }) => {
+  const message = error && (
+    <p id={`${id}-error`} className="text-xs text-red-600" role="alert">
+      {error}
+    </p>
+  );
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between">
+        <label htmlFor={id} className="text-[13px] font-medium text-[#111]">
+          {label}
+        </label>
+        {labelAside}
+      </div>
+      {children}
+      {reserveErrorSpace ? <div className="min-h-4">{message}</div> : message}
     </div>
-    {children}
-    {error && (
-      <p id={`${id}-error`} className="text-xs text-red-600" role="alert">
-        {error}
-      </p>
-    )}
-  </div>
-);
+  );
+};
 
 export const AuthField: React.FC<FieldProps> = ({
   id,
   label,
   error,
   labelAside,
+  reserveErrorSpace,
   className,
   ...input
 }) => (
-  <FieldShell id={id} label={label} labelAside={labelAside} error={error}>
+  <FieldShell
+    id={id}
+    label={label}
+    labelAside={labelAside}
+    error={error}
+    reserveErrorSpace={reserveErrorSpace}
+  >
     <input
       id={id}
       aria-invalid={!!error || undefined}
@@ -80,13 +93,20 @@ export const AuthPasswordField: React.FC<Omit<FieldProps, 'type'>> = ({
   label,
   error,
   labelAside,
+  reserveErrorSpace,
   className,
   ...input
 }) => {
   const { t } = useTranslation();
   const [visible, setVisible] = useState(false);
   return (
-    <FieldShell id={id} label={label} labelAside={labelAside} error={error}>
+    <FieldShell
+      id={id}
+      label={label}
+      labelAside={labelAside}
+      error={error}
+      reserveErrorSpace={reserveErrorSpace}
+    >
       <div className="relative">
         <input
           id={id}
