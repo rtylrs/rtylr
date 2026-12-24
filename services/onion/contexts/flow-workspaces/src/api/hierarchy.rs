@@ -92,6 +92,12 @@ pub async fn detail<const V2: bool>(
             },
         ));
     }
+    // The same rule as saving the task.
+    let can_edit = u.has_app_permission(APP_FLOW, "flow:tasks:edit")
+        && s.store
+            .task_writer(c, id, false)
+            .await
+            .map_err(|_| fail())?;
     let mut tasks = tasks.into_iter();
     let task = tasks.next().map(Box::new);
     Ok(json_response(
@@ -101,6 +107,7 @@ pub async fn detail<const V2: bool>(
             subtasks: tasks.collect(),
             comments,
             activity,
+            can_edit: Some(can_edit),
         },
     ))
 }

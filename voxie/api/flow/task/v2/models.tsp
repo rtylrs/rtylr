@@ -684,6 +684,9 @@ model GetTaskDetailResponse {
 
   /** activity is the activity value for this contract. */
   activity: TaskActivity[];
+
+  /** can_edit is whether the caller may edit the task. Absent from servers that do not say. */
+  can_edit?: boolean;
 }
 
 model UpdateTaskBody {
