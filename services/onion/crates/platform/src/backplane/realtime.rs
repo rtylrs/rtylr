@@ -64,7 +64,7 @@ impl Backplane {
         };
         if let Some(node) = self.nodes.first() {
             let value = serde_json::to_vec(&record).ok()?;
-            timeout(Duration::from_secs(3), async {
+            let stored = timeout(Duration::from_secs(3), async {
                 let mut conn = node.connection().await?;
                 redis::cmd("SET")
                     .arg(key(&raw))
@@ -74,40 +74,47 @@ impl Backplane {
                     .query_async::<()>(&mut conn)
                     .await
             })
-            .await
-            .ok()?
-            .ok()?;
-        } else {
-            let mut tickets = self.tickets.lock().await;
-            while tickets
-                .front()
-                .is_some_and(|(_, t)| t.expires_at_unix_nano <= now())
-            {
-                tickets.pop_front();
+            .await;
+            if matches!(stored, Ok(Ok(()))) {
+                return Some(raw);
             }
-            if tickets.len() >= 100_000 {
-                return None;
-            }
-            tickets.insert(key(&raw), record);
+            // The handshake usually reaches this same process, so a ticket
+            // kept here still connects; refusing it would leave every page
+            // without live updates for as long as Redis is down.
+            eprintln!("Redis websocket ticket write failed; keeping the ticket in this process");
         }
+        let mut tickets = self.tickets.lock().await;
+        while tickets
+            .front()
+            .is_some_and(|(_, t)| t.expires_at_unix_nano <= now())
+        {
+            tickets.pop_front();
+        }
+        if tickets.len() >= 100_000 {
+            return None;
+        }
+        tickets.insert(key(&raw), record);
         Some(raw)
     }
     pub(super) async fn consume(&self, raw: &str) -> Option<i64> {
         let key = key(raw.trim());
-        let record: Ticket = if let Some(node) = self.nodes.first() {
-            let value = timeout(Duration::from_secs(3), async {
+        let mut stored = None;
+        if let Some(node) = self.nodes.first() {
+            stored = timeout(Duration::from_secs(3), async {
                 let mut conn = node.connection().await?;
                 redis::cmd("GETDEL")
-                    .arg(key)
+                    .arg(&key)
                     .query_async::<Option<Vec<u8>>>(&mut conn)
                     .await
             })
             .await
-            .ok()?
-            .ok()??;
-            serde_json::from_slice(&value).ok()?
-        } else {
-            self.tickets.lock().await.remove(&key)?
+            .ok()
+            .and_then(Result::ok)
+            .flatten();
+        }
+        let record: Ticket = match stored {
+            Some(value) => serde_json::from_slice(&value).ok()?,
+            None => self.tickets.lock().await.remove(&key)?,
         };
         (record.expires_at_unix_nano > now() && record.user_id > 0).then_some(record.user_id)
     }
@@ -163,6 +170,18 @@ mod tests {
             .get_mut(&key(&raw))
             .unwrap()
             .expires_at_unix_nano = now();
+        assert_eq!(bus.consume(&raw).await, None);
+    }
+    #[tokio::test]
+    async fn tickets_still_work_when_redis_is_unreachable() {
+        let unreachable = redis::Client::open("redis://127.0.0.1:1/").unwrap();
+        let bus = Backplane::new(vec![unreachable]);
+        let user = AuthUser {
+            user_id: 7,
+            ..Default::default()
+        };
+        let raw = bus.issue(&user).await.expect("a ticket is issued");
+        assert_eq!(bus.consume(&raw).await, Some(7));
         assert_eq!(bus.consume(&raw).await, None);
     }
 }
