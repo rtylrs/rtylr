@@ -146,21 +146,13 @@ impl Logs {
         printed: &str,
     ) -> sqlx::Result<bool> {
         let key = format!("{}:{entry}", crate::slip::ACTION);
-        // The driver counts a duplicate key as an affected row, so a reprint
-        // is told apart by reading first. Two first prints at once still
-        // write one line.
-        let found =
-            sqlx::query("SELECT id FROM pos_audit_log WHERE business_id=? AND history_key=?")
-                .bind(b)
-                .bind(&key)
-                .fetch_optional(&self.0)
-                .await?;
-        if found.is_some() {
-            return Ok(false);
-        }
-        // Merging into {} drops the fields the entry's line did not have.
+        // The unique history key decides the first print in one statement: a
+        // second print, even at the same moment, is ignored and affects no
+        // row. ON DUPLICATE KEY UPDATE would not tell them apart, because the
+        // driver counts a found duplicate as an affected row. Merging into {}
+        // drops the fields the entry's line did not have.
         let written = sqlx::query(
-            "INSERT INTO pos_audit_log(business_id,branch_id,terminal_id,session_id,employee_id,pos_user_id,recorded_by_user_id,
+            "INSERT IGNORE INTO pos_audit_log(business_id,branch_id,terminal_id,session_id,employee_id,pos_user_id,recorded_by_user_id,
                 action,entity_type,entity_id,details,reason,note,before_state,after_state,history_key)
              SELECT m.business_id,m.branch_id,m.terminal_id,m.session_id,?,?,?,?,'register_entry',m.id,'{}','','',NULL,
                 JSON_MERGE_PATCH('{}',JSON_OBJECT('type',JSON_EXTRACT(r.after_state,'$.type'),'amount',JSON_EXTRACT(r.after_state,'$.amount'),
@@ -168,8 +160,7 @@ impl Logs {
                     'client_entry_id',m.client_entry_id,'printed_at',?)),?
              FROM pos_cash_movements m
              LEFT JOIN pos_audit_log r ON r.business_id=m.business_id AND r.history_key=CONCAT('register.entry.recorded:',m.id)
-             WHERE m.business_id=? AND m.id=?
-             ON DUPLICATE KEY UPDATE id=pos_audit_log.id",
+             WHERE m.business_id=? AND m.id=?",
         )
         .bind(employee)
         .bind(roster)
