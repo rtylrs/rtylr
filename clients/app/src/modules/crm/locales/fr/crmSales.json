@@ -401,7 +401,8 @@
     "title": "Marquer l'affaire comme gagnée",
     "action": "Marquer gagnée",
     "draftContract": "Rédiger le contrat maintenant",
-    "signedHint": "Laissez vide jusqu'à la signature du client. La Finance facture les contrats signés."
+    "signedHint": "Laissez vide jusqu'à la signature du client. La Finance facture les contrats signés.",
+    "signedTodayHint": "Fixée à aujourd’hui. Effacez-la si le client n’a pas encore signé : seuls les contrats signés comptent dans les revenus récurrents."
   },
   "lose": {
     "title": "Marquer l'affaire comme perdue",
