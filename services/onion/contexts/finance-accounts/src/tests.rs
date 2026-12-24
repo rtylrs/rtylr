@@ -200,3 +200,32 @@ async fn drafts_keep_every_line_in_order() -> sqlx::Result<()> {
         .is_err());
     Ok(())
 }
+#[tokio::test]
+#[ignore = "isolated Finance schema"]
+async fn invoice_payments_spent_from_customer_credit_lower_2300() -> sqlx::Result<()> {
+    let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/accounts").await?;
+    // The method store credit spending will add: the journal must book it to
+    // Customer deposits and credit, never to Bank.
+    sqlx::raw_sql("ALTER TABLE finance_payments MODIFY COLUMN `method` enum('cash','bank_transfer','card','cheque','online','other','whish','omt','store_credit') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL;
+        INSERT INTO finance_invoices(id,owner_id,business_id,invoice_number,client_name,issue_date,due_date) VALUES(3101,31,31,'T3101','Example','2026-01-01','2026-01-02');
+        INSERT INTO finance_payments(owner_id,business_id,invoice_id,amount,currency,payment_date,method) VALUES(31,31,3101,4.50,'USD','2026-01-01','store_credit')").execute(&pool).await?;
+    assert!(Store(pool.clone()).sync(31).await?);
+    let lines: Vec<(String, String, String, String)> = sqlx::query_as(
+        "SELECT a.code,a.type,CAST(l.debit AS CHAR),CAST(l.credit AS CHAR) FROM finance_journal_entries e
+         JOIN finance_journal_lines l ON l.entry_id=e.id JOIN finance_accounts a ON a.id=l.account_id AND a.business_id=e.business_id
+         WHERE e.business_id=31 AND e.source_type='invoice_payment' ORDER BY l.id",
+    )
+    .fetch_all(&pool)
+    .await?;
+    let line = |code: &str, kind: &str, debit: &str, credit: &str| {
+        (code.into(), kind.into(), debit.into(), credit.into())
+    };
+    assert_eq!(
+        lines,
+        [
+            line("2300", "liability", "4.500", "0.000"),
+            line("4000", "revenue", "0.000", "4.500")
+        ]
+    );
+    Ok(())
+}

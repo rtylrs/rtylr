@@ -103,6 +103,7 @@ CREATE TABLE IF NOT EXISTS `finance_payments` (
   `reference` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `notes` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `location_id` bigint DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_finance_payments_business_invoice_reference` (`business_id`,`invoice_id`,`reference`),
   KEY `idx_finance_payments_owner` (`owner_id`),
