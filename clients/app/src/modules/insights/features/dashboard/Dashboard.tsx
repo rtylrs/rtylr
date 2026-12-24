@@ -209,7 +209,7 @@ const Dashboard: React.FC = (): React.JSX.Element => {
               count: sales.openDealCount,
               formatted: formatNumber(sales.openDealCount),
             }),
-            emptyHint: sales.openPipelineValue === 0 && t('insights.dashboard.noData.openPipeline'),
+            emptyHint: sales.openDealCount === 0 && t('insights.dashboard.noData.openPipeline'),
           },
           {
             id: 'deals-won',
