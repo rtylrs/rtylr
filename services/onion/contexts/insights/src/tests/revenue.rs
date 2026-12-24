@@ -25,6 +25,11 @@ fn month_to_date_follows_the_business_clock() {
     // February has no 31st, so the comparison stops where February does.
     let [month, previous] = Span::month_to_date("2026-03-31T12:00:00Z".parse().unwrap(), Tz::UTC);
     assert_eq!((previous.last, previous.until), (day(2, 28), month.from));
+    // Noon is compared with noon, although Beirut's clock went forward on 29 March.
+    let [month, previous] =
+        Span::month_to_date("2026-04-30T09:00:00Z".parse().unwrap(), Tz::Asia__Beirut);
+    assert_eq!((month.last, previous.last), (day(4, 30), day(3, 30)));
+    assert_eq!(previous.until, "2026-03-30T09:00:00".parse().unwrap());
 }
 
 #[test]
@@ -33,6 +38,9 @@ fn days_start_at_local_midnight() {
     let short = Span::days(day(3, 29), day(3, 29), Tz::Asia__Beirut);
     assert_eq!(short.from, "2026-03-28T22:00:00".parse().unwrap());
     assert_eq!(short.until, "2026-03-29T21:00:00".parse().unwrap());
+    // The last date a request can send.
+    let far = period("2026-01-01,9999-12-31", day(1, 1), false).unwrap();
+    assert!(Span::range(&far, Tz::UTC).until > short.until);
     // Kathmandu is 5:45 ahead of UTC.
     let slot = |t: &str| t.parse::<DateTime<Utc>>().unwrap().timestamp() / 900;
     let nepal = |t| slot_day(slot(t), Tz::Asia__Kathmandu).unwrap();
@@ -46,6 +54,7 @@ async fn every_revenue_figure_adds_up_the_same_sales() -> sqlx::Result<()> {
     let db = migrated().await?;
     let clean = "DELETE FROM pos_orders WHERE business_id IN (9841,9842); DELETE FROM pos_refunds WHERE business_id IN (9841,9842);
         DELETE FROM pos_gift_card_transactions WHERE business_id IN (9841,9842); DELETE FROM pos_locations WHERE business_id IN (9841,9842);
+        DELETE FROM pos_sessions WHERE business_id IN (9841,9842);
         DELETE FROM store_orders WHERE business_id IN (9841,9842); DELETE FROM finance_invoices WHERE business_id IN (9841,9842);
         DELETE FROM finance_expenses WHERE business_id IN (9841,9842); DELETE FROM businesses WHERE id IN (9841,9842);
         DELETE FROM crm_deals WHERE business_id IN (9841,9842); DELETE FROM crm_contracts WHERE business_id IN (9841,9842);";
@@ -65,6 +74,10 @@ async fn every_revenue_figure_adds_up_the_same_sales() -> sqlx::Result<()> {
         (984110,9841,9841,'other currency',984102,900000,'paid','cash','2026-03-14 10:00:00'),
         (984111,9841,9841,'summer time',NULL,8,'paid','cash','2026-03-29 21:30:00'),
         (984201,9842,9842,'other business',NULL,1,'paid','cash','2026-03-14 10:00:00');
+        INSERT INTO pos_sessions(id,owner_id,business_id,staff_id,location_id) VALUES(984101,9841,9841,1,984102);
+        INSERT INTO pos_orders(id,owner_id,business_id,order_number,location_id,branch_id,session_id,total,payment_status,payment_method,paid_at) VALUES
+        (984112,9841,9841,'other currency by branch',0,984102,NULL,800000,'paid','cash','2026-03-14 10:00:00'),
+        (984113,9841,9841,'other currency by session',NULL,NULL,984101,700000,'paid','cash','2026-03-14 10:00:00');
         INSERT INTO pos_refunds(owner_id,business_id,order_id,amount,refunded_at) VALUES(9841,9841,984103,20,'2026-04-02'),(9841,9841,984104,25,'2026-04-02'),(9842,9842,984101,5,'2026-03-02');
         INSERT INTO pos_gift_card_transactions(gift_card_id,owner_id,business_id,type,order_ref,amount,balance_after,created_by) VALUES
         (984101,9841,9841,'issue','order:984107',30.05,30.05,1),(984101,9841,9841,'redeem','order:984108',30.05,0,1),(984201,9842,9842,'issue','order:984101',5,5,1);

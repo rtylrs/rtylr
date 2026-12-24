@@ -199,7 +199,8 @@ async fn dashboard_compares_equal_elapsed_time_and_annualizes_monthly_deals() ->
         CREATE TEMPORARY TABLE finance_expenses(business_id BIGINT,status VARCHAR(12),amount DECIMAL(14,3),expense_date DATE,currency VARCHAR(10));
         INSERT INTO finance_expenses VALUES(1,'approved',5,'2024-02-01',NULL),(1,'approved',5,'2024-01-01',NULL),(1,'pending',20,'2024-02-02',NULL);
         CREATE TEMPORARY TABLE businesses(id BIGINT,currency VARCHAR(10),timezone VARCHAR(50));
-        CREATE TEMPORARY TABLE pos_orders(id BIGINT,business_id BIGINT,created_at DATETIME,paid_at DATETIME,total DECIMAL(10,2),payment_status VARCHAR(16),payment_method VARCHAR(16),location_id BIGINT);
+        CREATE TEMPORARY TABLE pos_orders(id BIGINT,business_id BIGINT,created_at DATETIME,paid_at DATETIME,total DECIMAL(10,2),payment_status VARCHAR(16),payment_method VARCHAR(16),location_id BIGINT,branch_id BIGINT,session_id BIGINT);
+        CREATE TEMPORARY TABLE pos_sessions(id BIGINT,business_id BIGINT,location_id BIGINT);
         CREATE TEMPORARY TABLE pos_refunds(order_id BIGINT,business_id BIGINT,amount DECIMAL(10,2));
         CREATE TEMPORARY TABLE pos_gift_card_transactions(business_id BIGINT,type VARCHAR(16),order_ref VARCHAR(128),amount DECIMAL(10,2));
         CREATE TEMPORARY TABLE pos_locations(id BIGINT,business_id BIGINT,currency VARCHAR(10));
