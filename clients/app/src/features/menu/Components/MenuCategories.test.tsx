@@ -264,3 +264,37 @@ describe('Renaming and deleting a category', () => {
     expect(toasts.success).toHaveBeenCalledWith('Category deleted');
   });
 });
+
+describe('Screens that show category names', () => {
+  // The menu and the product lists show each item's category, so a rename or a
+  // delete must refresh them as well as the category list.
+  const refreshedKeys = (spy: ReturnType<typeof vi.spyOn>) =>
+    spy.mock.calls.map(([filters]) => (filters as { queryKey?: unknown } | undefined)?.queryKey);
+  const menuAndProductKeys = [['menus'], ['menu'], ['products'], ['product'], ['product-full']];
+
+  it('refreshes the menu and products after a rename', async () => {
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    renderCategories();
+    fireEvent.click(await screen.findByRole('button', { name: 'Rename Pastry' }));
+    fireEvent.change(screen.getByLabelText('New name for Pastry'), {
+      target: { value: 'Bakery' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('Category renamed'));
+    expect(refreshedKeys(invalidate)).toEqual(expect.arrayContaining(menuAndProductKeys));
+    invalidate.mockRestore();
+  });
+
+  it('refreshes the menu and products after a delete', async () => {
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    renderCategories();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Pastry' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('Category deleted'));
+    expect(refreshedKeys(invalidate)).toEqual(expect.arrayContaining(menuAndProductKeys));
+    invalidate.mockRestore();
+  });
+});
