@@ -106,7 +106,17 @@ pub async fn log(
         checks.required("follow_up: due_date", &t.due_date)
     }
     checks.finish()?;
-    let b = caller(&s, &u, "crm:customers:create").await?;
+    // The call of a task belongs to finishing it, and a new follow-up is always a new task.
+    let finishes = a.task_id.is_some_and(|id| id > 0);
+    if finishes && a.follow_up.is_some() {
+        caller(&s, &u, "crm:customers:create").await?;
+    }
+    let permission = if finishes {
+        "crm:customers:edit"
+    } else {
+        "crm:customers:create"
+    };
+    let b = caller(&s, &u, permission).await?;
     let at = work::activity(&mut a, chrono::Utc::now().timestamp())
         .map_err(|e| fail(e, "log activity"))?;
     let result = s

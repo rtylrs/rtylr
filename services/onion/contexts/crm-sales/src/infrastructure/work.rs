@@ -254,15 +254,135 @@ pub async fn task(
     tx.commit().await?;
     Ok(task)
 }
+/// The call logged for a task.
+async fn task_call(
+    c: &mut MySqlConnection,
+    b: i64,
+    task: i64,
+) -> Result<Option<Activity>, SalesError> {
+    let row = sqlx::query("SELECT id,lead_id,deal_id,type,outcome,COALESCE(notes,'') notes,duration_seconds,created_by,CAST(UNIX_TIMESTAMP(occurred_at) AS SIGNED) occurred
+        FROM crm_touchpoints WHERE business_id=? AND task_id=? FOR UPDATE")
+        .bind(b)
+        .bind(task)
+        .fetch_optional(c)
+        .await?;
+    row.map(|r| {
+        Ok(Activity {
+            id: r.try_get("id")?,
+            lead_id: r.try_get("lead_id")?,
+            deal_id: r.try_get("deal_id")?,
+            r#type: r.try_get("type")?,
+            outcome: r.try_get("outcome")?,
+            notes: r.try_get("notes")?,
+            duration_seconds: r.try_get("duration_seconds")?,
+            created_by: r.try_get("created_by")?,
+            occurred_at: r.try_get("occurred")?,
+            ..Default::default()
+        })
+    })
+    .transpose()
+}
+/// Finishes a call task, unless it already is, and saves how the call went. Finishing a linked task
+/// logs its call, so this fills in that one. It returns the call and who the lead or deal is with.
+async fn finish_call(
+    c: &mut MySqlConnection,
+    b: i64,
+    actor: i64,
+    task: i64,
+    a: &LogActivityRequest,
+    time: chrono::NaiveDateTime,
+) -> Result<(Activity, Option<i64>), SalesError> {
+    let (lead, deal, work) = lock(c, b, task).await?;
+    // The call of a linked task that was done has been counted, even if it was deleted since.
+    let counted = if let Some(work) = work {
+        onion_follow_ups::set_done(c, b, actor, work, true).await?
+    } else {
+        sqlx::query("UPDATE crm_tasks SET completed_at=COALESCE(completed_at,CURRENT_TIMESTAMP) WHERE business_id=? AND id=?")
+            .bind(b)
+            .bind(task)
+            .execute(&mut *c)
+            .await?;
+        refresh(c, b, lead, deal).await?;
+        false
+    };
+    let row = sqlx::query("SELECT t.type,t.lead_id,t.deal_id,l.status,l.assigned_to lead_rep,d.assigned_to deal_rep,COALESCE(d.customer_id,l.customer_id) customer_id
+        FROM crm_tasks t LEFT JOIN crm_leads l ON l.id=t.lead_id AND l.business_id=t.business_id
+        LEFT JOIN crm_deals d ON d.id=t.deal_id AND d.business_id=t.business_id WHERE t.business_id=? AND t.id=?")
+        .bind(b)
+        .bind(task)
+        .fetch_one(&mut *c)
+        .await?;
+    let (lead, deal): (Option<i64>, Option<i64>) =
+        (row.try_get("lead_id")?, row.try_get("deal_id")?);
+    if row.try_get::<&str, _>("type")? != "call" {
+        return Err(SalesError::Invalid("this task is not a call".into()));
+    }
+    if (a.lead_id.is_some() && a.lead_id != lead) || (a.deal_id.is_some() && a.deal_id != deal) {
+        return Err(SalesError::MissingTask);
+    }
+    let logged = task_call(c, b, task).await?.is_some();
+    if logged {
+        // What was already written down stays when the form leaves it empty.
+        sqlx::query("UPDATE crm_touchpoints SET outcome=?,notes=COALESCE(NULLIF(?,''),notes),duration_seconds=COALESCE(?,duration_seconds) WHERE business_id=? AND task_id=?")
+            .bind(&a.outcome).bind(&a.notes).bind(a.duration_seconds).bind(b).bind(task).execute(&mut *c).await?;
+    } else {
+        let customer: Option<i64> = row.try_get("customer_id")?;
+        sqlx::query("INSERT INTO crm_touchpoints(owner_id,business_id,lead_id,deal_id,customer_id,type,outcome,notes,duration_seconds,created_by,occurred_at,task_id) VALUES(?,?,?,?,?,'call',?,NULLIF(?,''),?,?,?,?)")
+            .bind(actor).bind(b).bind(lead).bind(deal).bind(customer).bind(&a.outcome).bind(&a.notes).bind(a.duration_seconds).bind(actor).bind(time).bind(task).execute(&mut *c).await?;
+    }
+    let active = (!logged).then_some(time);
+    if let Some(status) = row.try_get::<Option<&str>, _>("status")? {
+        sqlx::query("UPDATE crm_leads SET status=?,attempt_count=attempt_count+?,last_activity_at=COALESCE(GREATEST(COALESCE(last_activity_at,?),?),last_activity_at) WHERE business_id=? AND id=?")
+            .bind(next(status, a)).bind(i32::from(!logged && !counted)).bind(active).bind(active).bind(b).bind(lead).execute(&mut *c).await?;
+    }
+    sqlx::query("UPDATE crm_deals SET last_activity_at=COALESCE(GREATEST(COALESCE(last_activity_at,?),?),last_activity_at) WHERE business_id=? AND id=?")
+        .bind(active).bind(active).bind(b).bind(deal).execute(&mut *c).await?;
+    let call = task_call(c, b, task).await?.ok_or(SalesError::Storage)?;
+    let rep = if a.lead_id.is_some() {
+        row.try_get("lead_rep")?
+    } else {
+        row.try_get("deal_rep")?
+    };
+    Ok((call, rep))
+}
 pub async fn log(
     pool: &MySqlPool,
     b: i64,
     actor: i64,
-    a: LogActivityRequest,
+    mut a: LogActivityRequest,
     at: i64,
 ) -> Result<LogActivityResponse, SalesError> {
-    let mut tx = pool.begin().await?;
+    let mut tx = begin_read_committed(pool).await?;
     validate_assignee(&mut tx, b, a.follow_up.as_ref().and_then(|t| t.assigned_to)).await?;
+    let time = chrono::DateTime::from_timestamp(at, 0)
+        .ok_or(SalesError::Storage)?
+        .naive_utc();
+    let next_task = a.follow_up.take();
+    let (activity, assigned) = match a.task_id {
+        Some(task) => finish_call(&mut tx, b, actor, task, &a, time).await?,
+        None => insert_activity(&mut tx, b, actor, a, time).await?,
+    };
+    let follow_up = if let Some(mut t) = next_task {
+        t.assigned_to = t.assigned_to.or(assigned);
+        let task_id = insert(&mut tx, b, actor, &t).await?;
+        Some(Box::new(read(&mut tx, b, task_id).await?))
+    } else {
+        None
+    };
+    tx.commit().await?;
+    Ok(LogActivityResponse {
+        activity: Some(Box::new(activity)),
+        follow_up,
+    })
+}
+/// Logs a touch on a lead or deal. It returns the touch and who the lead or deal is with.
+async fn insert_activity(
+    c: &mut MySqlConnection,
+    b: i64,
+    actor: i64,
+    a: LogActivityRequest,
+    time: chrono::NaiveDateTime,
+) -> Result<(Activity, Option<i64>), SalesError> {
     let (table, id, missing) = if let Some(id) = a.lead_id {
         ("crm_leads", id, SalesError::Missing)
     } else {
@@ -272,33 +392,22 @@ pub async fn log(
             SalesError::MissingDeal,
         )
     };
-    let row=sqlx::query(&format!("SELECT status,customer_id,assigned_to FROM {table} WHERE business_id=? AND id=? FOR UPDATE")).bind(b).bind(id).fetch_optional(&mut *tx).await?.ok_or(missing)?;
+    let row=sqlx::query(&format!("SELECT status,customer_id,assigned_to FROM {table} WHERE business_id=? AND id=? FOR UPDATE")).bind(b).bind(id).fetch_optional(&mut *c).await?.ok_or(missing)?;
     let customer: Option<i64> = row.try_get("customer_id")?;
     let assigned: Option<i64> = row.try_get("assigned_to")?;
-    let time = chrono::DateTime::from_timestamp(at, 0)
-        .ok_or(SalesError::Storage)?
-        .naive_utc();
     if a.lead_id.is_some() {
         let status: String = row.try_get("status")?;
         sqlx::query("UPDATE crm_leads SET status=?,attempt_count=attempt_count+?,last_activity_at=GREATEST(COALESCE(last_activity_at,?),?) WHERE business_id=? AND id=?")
-            .bind(next(&status,&a)).bind(i32::from(a.r#type=="call")).bind(time).bind(time).bind(b).bind(id).execute(&mut *tx).await?;
+            .bind(next(&status,&a)).bind(i32::from(a.r#type=="call")).bind(time).bind(time).bind(b).bind(id).execute(&mut *c).await?;
     } else {
-        sqlx::query("UPDATE crm_deals SET last_activity_at=GREATEST(COALESCE(last_activity_at,?),?) WHERE business_id=? AND id=?").bind(time).bind(time).bind(b).bind(id).execute(&mut *tx).await?;
+        sqlx::query("UPDATE crm_deals SET last_activity_at=GREATEST(COALESCE(last_activity_at,?),?) WHERE business_id=? AND id=?").bind(time).bind(time).bind(b).bind(id).execute(&mut *c).await?;
     }
     let result=sqlx::query("INSERT INTO crm_touchpoints(owner_id,business_id,lead_id,deal_id,customer_id,type,outcome,notes,duration_seconds,created_by,occurred_at) VALUES(?,?,?,?,?,?,?,NULLIF(?,''),?,?,?)")
-        .bind(actor).bind(b).bind(a.lead_id).bind(a.deal_id).bind(customer).bind(&a.r#type).bind(&a.outcome).bind(&a.notes).bind(a.duration_seconds).bind(actor).bind(time).execute(&mut *tx).await?;
+        .bind(actor).bind(b).bind(a.lead_id).bind(a.deal_id).bind(customer).bind(&a.r#type).bind(&a.outcome).bind(&a.notes).bind(a.duration_seconds).bind(actor).bind(time).execute(&mut *c).await?;
     let id = result
         .last_insert_id()
         .try_into()
         .map_err(|_| SalesError::Storage)?;
-    let follow_up = if let Some(mut t) = a.follow_up {
-        t.assigned_to = t.assigned_to.or(assigned);
-        let task_id = insert(&mut tx, b, actor, &t).await?;
-        Some(Box::new(read(&mut tx, b, task_id).await?))
-    } else {
-        None
-    };
-    tx.commit().await?;
     let activity = Activity {
         id,
         lead_id: a.lead_id,
@@ -308,11 +417,8 @@ pub async fn log(
         notes: a.notes,
         duration_seconds: a.duration_seconds,
         created_by: actor,
-        occurred_at: at,
+        occurred_at: time.and_utc().timestamp(),
         ..Default::default()
     };
-    Ok(LogActivityResponse {
-        activity: Some(Box::new(activity)),
-        follow_up,
-    })
+    Ok((activity, assigned))
 }

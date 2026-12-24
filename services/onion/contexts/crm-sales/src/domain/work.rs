@@ -91,6 +91,10 @@ pub fn activity(a: &mut LogActivityRequest, now: i64) -> Result<i64, SalesError>
         }
         other => return Err(invalid(&format!("unknown activity type {other:?}"))),
     }
+    a.task_id = a.task_id.filter(|n| *n > 0);
+    if a.task_id.is_some() && a.r#type != "call" {
+        return Err(invalid("only a call finishes a call task"));
+    }
     a.notes = trim(&a.notes, 10000);
     if a.r#type == "note" && a.notes.is_empty() {
         return Err(invalid("a note needs text"));
