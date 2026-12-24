@@ -45,8 +45,8 @@ fn query(q: &str) -> RawQuery {
     RawQuery(Some(q.to_string()))
 }
 
-#[test]
-fn the_range_is_read_from_the_contract_names_and_the_old_ones() {
+#[tokio::test]
+async fn the_range_is_read_from_the_contract_names_and_the_old_ones() {
     let ok = |q: &str| days::bounds(Some(q), ContractChecks::default()).ok();
     let range = || Some(("2026-12-01".to_string(), "2026-12-31".to_string()));
     // What the generated Portal client sends (T-1328).
@@ -56,10 +56,20 @@ fn the_range_is_read_from_the_contract_names_and_the_old_ones() {
     );
     assert_eq!(ok("from_date=2026-12-01&to_date=2026-12-31"), range());
     assert_eq!(ok("from=&from_date=2026-12-01&to=2026-12-31"), range());
-    let missing = days::bounds(Some("page=1&limit=500"), ContractChecks::default())
-        .unwrap_err()
-        .status();
-    assert_eq!(missing, StatusCode::BAD_REQUEST);
+    // When both names carry a date, the contract name wins.
+    assert_eq!(
+        ok("from=2026-12-01&from_date=2025-01-01&to=2026-12-31&to_date=2025-01-31"),
+        range()
+    );
+    let missing = days::bounds(Some("page=1&limit=500"), ContractChecks::default()).unwrap_err();
+    assert_eq!(missing.status(), StatusCode::BAD_REQUEST);
+    let bytes = axum::body::to_bytes(missing.into_body(), 1 << 16)
+        .await
+        .unwrap();
+    let body = String::from_utf8_lossy(&bytes);
+    assert!(body.contains("from is required"), "{body}");
+    assert!(body.contains("to is required"), "{body}");
+    assert!(!body.contains("from_date"), "{body}");
 }
 
 #[tokio::test]
