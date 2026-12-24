@@ -1458,6 +1458,8 @@
     "record": "Record",
     "removed": "Removed",
     "fields": {
+      "rule": "Why it was flagged",
+      "void_count": "Orders voided",
       "type": "Type",
       "amount": "Amount",
       "base_amount": "In base currency",
@@ -1491,6 +1493,7 @@
     },
     "reasonInline": "Reason: {{reason}}",
     "badges": {
+      "flagged": "Flagged",
       "rate": "Rate flagged",
       "receipt": "Receipt photo",
       "foreign": "In {{currency}}",
@@ -1498,6 +1501,11 @@
       "override": "Override"
     },
     "values": {
+      "rule": {
+        "voids": "Many voids in one shift",
+        "short_close": "Drawer short at close",
+        "edit_after_close": "Register entry changed after the shift closed"
+      },
       "type": {
         "drop": "Cash drop",
         "cash_in": "Paid in",
@@ -1545,6 +1553,7 @@
       }
     },
     "actions": {
+      "history_flagged": "Flagged for review",
       "register_entry_recorded": "Register entry recorded",
       "register_entry_receipt_attached": "Receipt photo added",
       "register_entry_rate_flagged": "Exchange rate flagged for review",
