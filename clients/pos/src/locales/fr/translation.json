@@ -1523,7 +1523,12 @@
       "discount_type": "Type de remise",
       "discount_value": "Remise",
       "discount_amount": "Montant de la remise",
-      "approval": "Autorisé par"
+      "approval": "Autorisé par",
+      "person": "Employé",
+      "register_name": "Caisse",
+      "settings": "Paramètres modifiés",
+      "ended": "Fin de la session",
+      "made_at": "Heure sur la caisse"
     },
     "reasonInline": "Motif : {{reason}}",
     "badges": {
@@ -1578,6 +1583,9 @@
       "approval": {
         "approved": "Accord du responsable",
         "override": "Dérogation du responsable"
+      },
+      "ended": {
+        "expired": "La connexion par code PIN a expiré"
       }
     },
     "actions": {
@@ -1593,7 +1601,18 @@
       "order_discounted": "Remise",
       "order_split": "Commande divisée",
       "order_moved": "Commande déplacée",
-      "order_changed": "Commande modifiée"
+      "order_changed": "Commande modifiée",
+      "people_signed_in": "Connexion",
+      "people_signed_out": "Déconnexion",
+      "people_pin_wrong": "Code PIN incorrect",
+      "people_pin_locked": "Code PIN essayé pendant le blocage",
+      "people_pin_reset": "Code PIN réinitialisé",
+      "people_override_allowed": "Code PIN du responsable accepté",
+      "people_override_refused": "Code PIN du responsable refusé",
+      "device_terminal_added": "Caisse ajoutée",
+      "device_terminal_removed": "Caisse retirée",
+      "device_settings_changed": "Paramètres modifiés",
+      "device_synced_late": "Arrivé en retard sur le serveur"
     },
     "orderItem": "{{quantity}} × {{name}}",
     "movedTables": "{{from}} vers {{to}}",
@@ -1601,7 +1620,16 @@
     "splitInto": "En {{count}} commandes",
     "orderNumber": "Commande {{number}}",
     "removedItem": "Retrait de {{quantity}} × {{name}}",
-    "addedItem": "Ajout de {{quantity}} × {{name}}"
+    "addedItem": "Ajout de {{quantity}} × {{name}}",
+    "otherEvent": "Autre activité",
+    "chosenPerson": "Employé choisi",
+    "madeAt": "{{time}} sur la caisse",
+    "listSeparator": ", ",
+    "settings": {
+      "register_types": "Types d’opérations de caisse",
+      "tab_term_days": "Délai de paiement des ardoises",
+      "other": "Un autre paramètre"
+    }
   },
   "reasons": {
     "pick": "Motif",
