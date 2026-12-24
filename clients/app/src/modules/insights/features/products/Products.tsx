@@ -50,7 +50,7 @@ const Products: React.FC = (): React.JSX.Element => {
   const totalSkus = kpis?.totalSkus ?? 0;
   const activeSkus = kpis?.activeSkus ?? 0;
   const outOfStock = kpis?.outOfStock ?? 0;
-  const avgMarginPct = kpis?.avgMarginPct ?? 0;
+  const avgMarginPct = kpis?.avgMarginPct;
   const best = bestRes?.products ?? [];
   const slow = slowRes?.products ?? [];
   const margins = marginRes?.buckets ?? [];
@@ -82,8 +82,8 @@ const Products: React.FC = (): React.JSX.Element => {
       id: 'avgMargin',
 
       label: t('insights.products.kpis.avgMargin'),
-      value: avgMarginPct === 0 ? NO_DATA : `${avgMarginPct.toFixed(1)}%`,
-      hint: avgMarginPct === 0 ? t('insights.products.noData.avgMargin') : undefined,
+      value: avgMarginPct === undefined ? NO_DATA : `${avgMarginPct.toFixed(1)}%`,
+      hint: avgMarginPct === undefined ? t('insights.products.noData.avgMargin') : undefined,
       icon: BarChart3,
     },
   ];
