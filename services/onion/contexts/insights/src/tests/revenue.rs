@@ -148,8 +148,8 @@ async fn every_revenue_figure_adds_up_the_same_sales() -> sqlx::Result<()> {
 async fn a_source_that_cannot_be_read_is_named_and_the_others_still_count() -> sqlx::Result<()> {
     // A database that never got the gift card ledger, as production did not.
     let db = migrated().await?;
-    let drop = "DROP DATABASE IF EXISTS insights_no_ledger";
-    sqlx::raw_sql(drop).execute(&db).await?;
+    let remove = "DROP DATABASE IF EXISTS insights_no_ledger";
+    sqlx::raw_sql(remove).execute(&db).await?;
     sqlx::raw_sql("CREATE DATABASE insights_no_ledger")
         .execute(&db)
         .await?;
@@ -197,12 +197,23 @@ async fn a_source_that_cannot_be_read_is_named_and_the_others_still_count() -> s
     assert_eq!(summary.revenue.unwrap().value, 20_000);
     assert_eq!(summary.orders.unwrap().value, 1);
     assert_eq!(summary.customers.unwrap().value, 1);
+    // Invoices that take too long are missing too, and do not hold up the rest.
+    let mut lock = bare.acquire().await?;
+    sqlx::raw_sql("LOCK TABLES finance_invoices WRITE")
+        .execute(&mut *lock)
+        .await?;
+    let wait = std::time::Duration::from_secs(20);
+    let overview = tokio::time::timeout(wait, s.overview(9851, march())).await;
+    sqlx::raw_sql("UNLOCK TABLES").execute(&mut *lock).await?;
+    drop(lock);
+    let overview = overview.expect("a locked source must not hold up the others")?;
+    assert_eq!(overview.missing_sources, ["pos", "finance"]);
     // With no source left there is no figure to show.
     sqlx::raw_sql("DROP TABLE store_orders; DROP TABLE finance_invoices")
         .execute(&bare)
         .await?;
     assert!(s.overview(9851, march()).await.is_err());
     bare.close().await;
-    sqlx::raw_sql(drop).execute(&db).await?;
+    sqlx::raw_sql(remove).execute(&db).await?;
     Ok(())
 }
