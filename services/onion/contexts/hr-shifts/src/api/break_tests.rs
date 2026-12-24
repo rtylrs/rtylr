@@ -371,6 +371,35 @@ async fn a_break_keeps_the_staff_row_of_its_employee() {
     .await
     .unwrap();
     assert_eq!(saved, (employee, f.staff(4).await));
+
+    // Olive's second staff row is her own, so the break keeps it.
+    let owner = f.employee(b1, 1).await;
+    let second: u64 = sqlx::query(
+        "INSERT INTO hr_staff (owner_id, business_id, employee_id, first_name, last_name, email, role, start_date)
+         VALUES (?, ?, ?, 'Olive', 'Owner', 'person@example.test', 'Cook', '2026-01-01')",
+    )
+    .bind(b1)
+    .bind(b1)
+    .bind(owner)
+    .execute(&f.pool)
+    .await
+    .unwrap()
+    .last_insert_id();
+    let (status, started) = start(
+        &f.service,
+        caller(b1, person(b1, 3), Role::Manager),
+        json!({"employee_id": owner, "staff_id": second, "type": "Lunch"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{started}");
+    let kept: i64 =
+        sqlx::query_scalar("SELECT staff_id FROM hr_breaks WHERE business_id = ? AND id = ?")
+            .bind(b1)
+            .bind(started["break"]["id"].as_i64().unwrap())
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+    assert_eq!(kept, second as i64);
 }
 
 #[tokio::test]
