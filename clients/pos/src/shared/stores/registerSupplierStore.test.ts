@@ -9,7 +9,11 @@ vi.mock('@voxire/api', async (importOriginal) => ({
 
 import { OPERATOR_TOKEN_HEADER } from '../services/api/operatorToken';
 import { useEmployeeSessionStore } from './employeeSessionStore';
-import { matchSuppliers, useRegisterSupplierStore } from './registerSupplierStore';
+import {
+  matchSuppliers,
+  supplierWithPhone,
+  useRegisterSupplierStore,
+} from './registerSupplierStore';
 
 const { getState, setState } = useRegisterSupplierStore;
 
@@ -69,5 +73,19 @@ describe('registerSupplierStore', () => {
     expect(matchSuppliers(suppliers, 'ali hardware').map((s) => s.id)).toEqual(['3']);
     expect(matchSuppliers(suppliers, '111').map((s) => s.id)).toEqual(['1']);
     expect(matchSuppliers(suppliers, '').map((s) => s.id)).toEqual(['1', '2', '3']);
+  });
+
+  it('matches a phone typed without the spaces or punctuation it was stored with', () => {
+    const suppliers = [
+      { id: '1', name: 'Abu Ali Dairy', phone: '03 111 222' },
+      { id: '2', name: 'Bekaa Bakery', phone: '+961 (71) 555-444' },
+    ];
+    expect(matchSuppliers(suppliers, '03111222').map((s) => s.id)).toEqual(['1']);
+    expect(matchSuppliers(suppliers, '03-111-222').map((s) => s.id)).toEqual(['1']);
+    expect(matchSuppliers(suppliers, '71555').map((s) => s.id)).toEqual(['2']);
+    expect(supplierWithPhone(suppliers, '03111222')?.id).toBe('1');
+    expect(supplierWithPhone(suppliers, '961 71 555 444')?.id).toBe('2');
+    expect(supplierWithPhone(suppliers, '0311')).toBeNull();
+    expect(supplierWithPhone(suppliers, 'Abu Ali Dairy')).toBeNull();
   });
 });
