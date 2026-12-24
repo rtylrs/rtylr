@@ -1,5 +1,5 @@
 use super::{validate_assignee, SalesError};
-use crate::domain::work::{next, Change};
+use crate::domain::work::{add_notes, next, Change};
 use onion_follow_ups::refresh;
 use onion_platform::database::begin_read_committed;
 use sqlx::{Executor, MySql, MySqlConnection, MySqlPool, QueryBuilder, Row};
@@ -320,11 +320,11 @@ async fn finish_call(
     if (a.lead_id.is_some() && a.lead_id != lead) || (a.deal_id.is_some() && a.deal_id != deal) {
         return Err(SalesError::MissingTask);
     }
-    let logged = task_call(c, b, task).await?.is_some();
-    if logged {
-        // What was already written down stays when the form leaves it empty.
-        sqlx::query("UPDATE crm_touchpoints SET outcome=?,notes=COALESCE(NULLIF(?,''),notes),duration_seconds=COALESCE(?,duration_seconds) WHERE business_id=? AND task_id=?")
-            .bind(&a.outcome).bind(&a.notes).bind(a.duration_seconds).bind(b).bind(task).execute(&mut *c).await?;
+    let call = task_call(c, b, task).await?;
+    let logged = call.is_some();
+    if let Some(call) = call {
+        sqlx::query("UPDATE crm_touchpoints SET outcome=?,notes=COALESCE(?,notes),duration_seconds=COALESCE(?,duration_seconds) WHERE business_id=? AND task_id=?")
+            .bind(&a.outcome).bind(add_notes(&call.notes, &a.notes)?).bind(a.duration_seconds).bind(b).bind(task).execute(&mut *c).await?;
     } else {
         let customer: Option<i64> = row.try_get("customer_id")?;
         sqlx::query("INSERT INTO crm_touchpoints(owner_id,business_id,lead_id,deal_id,customer_id,type,outcome,notes,duration_seconds,created_by,occurred_at,task_id) VALUES(?,?,?,?,?,'call',?,NULLIF(?,''),?,?,?,?)")

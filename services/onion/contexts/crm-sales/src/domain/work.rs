@@ -1,6 +1,9 @@
 use super::{trim, SalesError};
 use voxie_contracts::contracts::crm::sales::v1::types::{LogActivityRequest, SalesTaskFields};
 
+/// What the notes column of an activity holds.
+const NOTES_BYTES: usize = 65_535;
+
 pub enum Change {
     Create(SalesTaskFields),
     Edit(i64, SalesTaskFields),
@@ -107,6 +110,27 @@ pub fn activity(a: &mut LogActivityRequest, now: i64) -> Result<i64, SalesError>
     Ok(a.occurred_at
         .filter(|v| *v > 0 && *v <= now + 300)
         .unwrap_or(now))
+}
+/// The notes of a call with new ones added below, or nothing when there is nothing to add: the form
+/// was empty, or the same lines are already there. What somebody wrote before always stays.
+pub fn add_notes(old: &str, new: &str) -> Result<Option<String>, SalesError> {
+    // Whole lines, whatever their line endings and the spaces around them.
+    let lines = |notes: &str| {
+        let lines: Vec<&str> = notes.trim().split('\n').map(str::trim).collect();
+        format!("\n{}\n", lines.join("\n"))
+    };
+    let (old, new) = (old.trim_end(), new.trim());
+    if new.is_empty() || lines(old).contains(&lines(new)) {
+        return Ok(None);
+    }
+    if old.is_empty() {
+        return Ok(Some(new.into()));
+    }
+    let both = format!("{old}\n{new}");
+    if both.len() > NOTES_BYTES {
+        return Err(invalid("the notes of this call are full"));
+    }
+    Ok(Some(both))
 }
 pub fn next<'a>(current: &'a str, a: &LogActivityRequest) -> &'a str {
     if !matches!(current, "new" | "attempting" | "connected" | "nurture") {
