@@ -167,6 +167,15 @@ const LocationMenu: React.FC<{ slugOverride?: string }> = ({ slugOverride }): Re
     const overrides = brandBundle?.branchItems;
     const tr = brandBundle?.translations;
 
+    // The API sends the items in the business's category order. Sections keep
+    // that order; display order only sorts the items inside a section.
+    const sectionName = (category?: string) => category?.trim() || t('locationmenu.allItems');
+    const rank = new Map<string, number>();
+    for (const i of menu.items) {
+      const name = sectionName(i.category);
+      if (!rank.has(name)) rank.set(name, rank.size);
+    }
+
     const visibleItems = menu.items
       .filter((i) => {
         const ov = overrides?.get(i.id);
@@ -187,7 +196,7 @@ const LocationMenu: React.FC<{ slugOverride?: string }> = ({ slugOverride }): Re
         tr?.get(translationKey('item', i.id, effectiveLocale, 'description')) ||
         i.description ||
         undefined;
-      const catName = i.category?.trim() || t('locationmenu.allItems');
+      const catName = sectionName(i.category);
       const list = grouped.get(catName) ?? [];
       list.push({
         id: String(i.id),
@@ -209,11 +218,13 @@ const LocationMenu: React.FC<{ slugOverride?: string }> = ({ slugOverride }): Re
       const onlyItems = Array.from(grouped.values())[0] ?? [];
       return [{ id: 'all', name: t('locationmenu.allItems'), items: onlyItems }];
     }
-    return Array.from(grouped.entries()).map(([catName, items], idx) => ({
-      id: `cat-${idx}`,
-      name: catName,
-      items,
-    }));
+    return Array.from(grouped.entries())
+      .sort(([a], [b]) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0))
+      .map(([catName, items], idx) => ({
+        id: `cat-${idx}`,
+        name: catName,
+        items,
+      }));
   }, [menu, brandBundle, effectiveLocale, activeCurrency, t]);
 
   if (bizLoading || menuLoading) return <FullScreenLoader />;

@@ -156,6 +156,18 @@ jobs:
             docker exec -i settlement-mysql mysql -uroot -pfixture readregression < internal/modules/erp/sql/schema/erp/zz_pos_stock_uses_cost.sql
           done
           test "$before" = "$(stock_uses)"
+          # The category order column: a no-op on the fresh schema, and the same
+          # table once added to a table shaped as production's was before.
+          categories() { docker exec settlement-mysql mysql -uroot -pfixture -N "$1" -e 'SHOW CREATE TABLE erp_categories' | sed 's/ AUTO_INCREMENT=[0-9]*//'; }
+          fresh=$(categories readregression)
+          docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE category_upgrade'
+          docker exec -i settlement-mysql mysql -uroot -pfixture category_upgrade < internal/modules/erp/sql/schema/erp/schema.sql
+          docker exec settlement-mysql mysql -uroot -pfixture category_upgrade -e 'ALTER TABLE erp_categories DROP COLUMN position'
+          for db in readregression category_upgrade category_upgrade; do
+            docker exec -i settlement-mysql mysql -uroot -pfixture "$db" < internal/modules/erp/sql/migration_20261224_category_position.sql
+          done
+          test "$fresh" = "$(categories readregression)"
+          test "$fresh" = "$(categories category_upgrade)"
           cargo test --locked -p onion-erp-stock-transfers -p onion-erp-stock-takes -p onion-erp-suppliers --lib api::list_tests -- --ignored
           cargo test --locked -p onion-erp-suppliers --lib named::tests -- --ignored
           cargo test --locked -p onion-erp-categories --lib api::write_tests -- --ignored
