@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   usePurchaseOrder: vi.fn(),
   updateStatus: vi.fn(),
   navigate: vi.fn(),
+  search: {} as { order?: string },
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
 }));
@@ -33,6 +34,7 @@ vi.mock('motion/react', () => ({
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => mocks.navigate,
+  useSearch: () => mocks.search,
 }));
 
 vi.mock('./usePurchaseOrders', () => ({
@@ -358,5 +360,73 @@ describe('Receiving into a warehouse', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mark Received' }));
     expect(mocks.updateStatus).toHaveBeenCalledTimes(1);
     expect(sentWarehouse()).toBeUndefined();
+  });
+});
+
+describe('Receiving from the order page', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.products = [{ id: 'p1', name: 'Arabica beans', sku: 'ARB-1' }];
+    mocks.warehouses = [];
+    mocks.settings = undefined;
+    // The linked order need not be on the first page of open orders.
+    mocks.usePurchaseOrders.mockReturnValue({ data: { purchaseOrders: [] }, isLoading: false });
+  });
+
+  afterEach(() => {
+    mocks.search = {};
+  });
+
+  it('opens on the order the link names, and goes back to it once received', () => {
+    mocks.search = { order: 'po7' };
+    mocks.usePurchaseOrder.mockReturnValue({
+      data: {
+        id: 'po7',
+        status: 'approved',
+        poNumber: 'ACME-7',
+        items: [{ id: 'i1', productId: 'p1', quantityOrdered: 3 }],
+      },
+      isLoading: false,
+      isError: false,
+    });
+
+    render(<Receiving />);
+    expect(screen.getByText('Receive items for ACME-7')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Received' }));
+
+    const [request, handlers] = mocks.updateStatus.mock.calls[0];
+    expect(request).toMatchObject({ id: 'po7', body: { status: 'received' } });
+    act(() => handlers.onSuccess());
+    expect(mocks.navigate).toHaveBeenCalledWith({
+      to: '/erp/purchasing/$id',
+      params: { id: 'po7' },
+    });
+  });
+
+  it('says why, without a form, when the linked order is not waiting for goods', () => {
+    mocks.search = { order: 'po8' };
+    mocks.usePurchaseOrder.mockReturnValue({
+      data: {
+        id: 'po8',
+        status: 'received',
+        items: [{ id: 'i1', productId: 'p1', quantityOrdered: 3, quantityReceived: 3 }],
+      },
+      isLoading: false,
+      isError: false,
+    });
+
+    render(<Receiving />);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'This order is not waiting for goods, so it cannot be received.'
+    );
+    expect(screen.queryByText('Arabica beans')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Mark Received' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close receiving details' }));
+    expect(mocks.navigate).toHaveBeenCalledWith({
+      to: '/erp/purchasing/$id',
+      params: { id: 'po8' },
+    });
+    expect(mocks.updateStatus).not.toHaveBeenCalled();
   });
 });

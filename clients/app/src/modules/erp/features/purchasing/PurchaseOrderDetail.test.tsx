@@ -439,3 +439,29 @@ describe('Editing the lines of a draft', () => {
     expect(screen.queryByRole('button', { name: 'Edit lines' })).not.toBeInTheDocument();
   });
 });
+
+describe('Receiving from the order page', () => {
+  it('links an open order to Receiving, for members who may change orders', async () => {
+    mocks.effectiveAccess = createEffectiveAccess('erp', {
+      permissions: ['erp:purchasing:view', 'erp:purchasing:create'],
+    });
+    await openAt('/erp/purchasing/101');
+    const link = await screen.findByRole('link', { name: 'Receive goods' }, { timeout: 5000 });
+    expect(link.getAttribute('href')).toMatch(/^\/erp\/receiving\?order=/);
+    expect(decodeURIComponent(link.getAttribute('href') ?? '')).toContain('101');
+  });
+
+  it('offers no receiving on drafts or to members who only read orders', async () => {
+    await openAt('/erp/purchasing/101');
+    await screen.findByRole('heading', { level: 2, name: 'PO-JR-1119-01' }, { timeout: 5000 });
+    expect(screen.queryByRole('link', { name: 'Receive goods' })).not.toBeInTheDocument();
+
+    cleanup();
+    mocks.effectiveAccess = createEffectiveAccess('erp', {
+      permissions: ['erp:purchasing:view', 'erp:purchasing:create'],
+    });
+    await openAt('/erp/purchasing/103');
+    await screen.findByRole('heading', { level: 2, name: 'PO-JR-1121-03' }, { timeout: 5000 });
+    expect(screen.queryByRole('link', { name: 'Receive goods' })).not.toBeInTheDocument();
+  });
+});
