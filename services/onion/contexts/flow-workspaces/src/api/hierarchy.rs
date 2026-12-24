@@ -149,7 +149,7 @@ pub async fn parent(
     if !s.store.task_writer(c, id, false).await.unwrap_or(false) {
         return Err(denied());
     }
-    let result = s.store.move_under(c.business, id, body.parent_id).await;
+    let result = s.store.move_under(c, id, body.parent_id).await;
     s.invalidate(c.business).await;
     result.map_err(|e| match e {
         Error::Missing => onekit_error_response(StatusCode::NOT_FOUND, "parent task not found"),

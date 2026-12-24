@@ -409,7 +409,7 @@ pub async fn update<const V2: bool>(
     links(&s, c, p, f.milestone_id, f.cycle_id, true).await?;
     if f.parent_task_id.is_some() {
         s.store
-            .move_under(c.business, id, f.parent_task_id)
+            .move_under(c, id, f.parent_task_id)
             .await
             .map_err(|e| match e {
                 crate::domain::statuses::Error::Missing => {

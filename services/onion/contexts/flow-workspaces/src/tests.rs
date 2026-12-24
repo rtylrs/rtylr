@@ -139,16 +139,17 @@ async fn project_purge_requires_archived_owned_board() -> sqlx::Result<()> {
     );
     assert!(s.epic_rollups(128, id).await?.is_empty());
     assert!(matches!(
-        s.move_under(127, child, Some(sub)).await,
+        s.move_under(c, child, Some(sub)).await,
         Err(crate::domain::statuses::Error::Invalid(_))
     ));
-    assert!(s.move_under(127, epic, Some(child)).await.is_err());
-    assert!(s.move_under(128, sub, None).await.is_err());
-    s.move_under(127, sub, Some(epic)).await.unwrap();
+    assert!(s.move_under(c, epic, Some(child)).await.is_err());
+    let foreign = Caller { business: 128, ..c };
+    assert!(s.move_under(foreign, sub, None).await.is_err());
+    s.move_under(c, sub, Some(epic)).await.unwrap();
     assert_eq!(s.subtasks(127, epic, &page).await?.1, 2);
-    s.move_under(127, sub, Some(0)).await.unwrap();
+    s.move_under(c, sub, Some(0)).await.unwrap();
     assert_eq!(s.subtasks(127, epic, &page).await?.1, 1);
-    s.move_under(127, sub, Some(child)).await.unwrap();
+    s.move_under(c, sub, Some(child)).await.unwrap();
     assert_eq!(s.subtasks(127, child, &page).await?.1, 1);
     assert_eq!(s.delete_task(128, epic).await?, 0);
     assert_eq!(s.delete_task(127, epic).await?, 1);
@@ -2674,3 +2675,4 @@ mod create_once;
 mod cycles;
 mod import;
 mod own_rows;
+mod parent_access;
