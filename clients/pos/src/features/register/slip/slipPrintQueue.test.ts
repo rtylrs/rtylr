@@ -95,4 +95,31 @@ describe('slip print queue', () => {
     expect(result).toEqual({ sent: 1, failed: 1 });
     expect(useRegisterSlipStore.getState().prints).toEqual([]);
   });
+
+  it('sends a print noted while a drain is already sending', async () => {
+    useRegisterSlipStore.setState({ prints: [queued('first-0001')] });
+    let release: () => void = () => undefined;
+    const sent: string[] = [];
+    const send = vi.fn(async (print: QueuedSlipPrint) => {
+      if (print.clientEntryId === 'first-0001') {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      }
+      sent.push(print.clientEntryId);
+    });
+    const deps: SlipPrintDeps = { send, entryWaiting: () => false };
+
+    const running = syncPendingSlipPrints(deps);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    useRegisterSlipStore.getState().notePrint(queued('second-001'));
+    const joined = syncPendingSlipPrints(deps);
+    release();
+
+    expect(await running).toEqual({ sent: 2, failed: 0 });
+    await joined;
+    expect(sent).toEqual(['first-0001', 'second-001']);
+    expect(useRegisterSlipStore.getState().prints).toEqual([]);
+  });
 });
+

@@ -8,7 +8,7 @@ import type { CashMovement } from '../../../shared/stores/cashDrawerStore';
 import { useRegisterSlipStore } from '../../../shared/stores/registerSlipStore';
 import { useCashMovementQueueStore } from '../../../shared/stores/cashMovementQueueStore';
 import { setTestBusinessToken, clearTestBusinessToken } from '../../../test/tokenHelper';
-import { useEmployeeSessionStore } from '../../../shared/stores/employeeSessionStore';
+import { useEmployeeSessionStore, type Employee } from '../../../shared/stores/employeeSessionStore';
 
 const send = vi.hoisted(() => vi.fn(async () => ({ recorded: true, entryId: '41' })));
 vi.mock('@voxire/voxie/pos/register_slip/v1/client', () => ({
@@ -148,5 +148,51 @@ describe('RegisterSlip', () => {
     expect(useRegisterSlipStore.getState().printed).toEqual(['6f1c2a8e-entry-0001']);
     await vi.waitFor(() => expect(useRegisterSlipStore.getState().prints).toEqual([]));
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the moment Print was pressed while the print dialog stays open', async () => {
+    const cashier: Employee = {
+      id: '7',
+      posUserId: '7',
+      locationId: 4,
+      name: 'Sara',
+      role: 'cashier',
+      capabilities: { canVoid: false, canRefund: false, canOpenDrawer: true, canApplyDiscount: false, maxDiscountPct: 0 },
+      operatorToken: 'pin.pressed',
+    };
+    useEmployeeSessionStore.setState({ employee: cashier });
+    const pressedAt = new Date('2026-12-20T09:05:00.000Z');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(pressedAt);
+    const print = vi.fn(() => {
+      // The dialog is left open for ten minutes, and the PIN sign-in changes meanwhile.
+      vi.setSystemTime(new Date(pressedAt.getTime() + 10 * 60_000));
+      useEmployeeSessionStore.setState({ employee: { ...cashier, operatorToken: 'pin.later' } });
+    });
+
+    try {
+      printRegisterSlip(slip(), 4, i18n, { print });
+    } finally {
+      vi.useRealTimers();
+      useEmployeeSessionStore.setState({ employee: null });
+    }
+
+    expect(useRegisterSlipStore.getState().prints).toEqual([
+      expect.objectContaining({ printedAt: pressedAt.toISOString(), operatorToken: 'pin.pressed' }),
+    ]);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  });
+
+  it('notes nothing when the print fails, and takes the slip off the page', () => {
+    const print = vi.fn(() => {
+      throw new Error('no printer');
+    });
+
+    expect(() => printRegisterSlip(slip(), 4, i18n, { print })).toThrow('no printer');
+
+    expect(useRegisterSlipStore.getState()).toMatchObject({ printed: [], prints: [] });
+    expect(document.querySelector('.register-slip-print')).toBeNull();
+    expect(document.documentElement.classList.contains('printing-register-slip')).toBe(false);
+    expect(send).not.toHaveBeenCalled();
   });
 });
