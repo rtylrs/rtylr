@@ -65,12 +65,12 @@ async fn settings_preserve_lists_and_validate_fiscal_dates() -> sqlx::Result<()>
     use crate::domain::validate_settings;
     let s = Store(migrated().await?);
     sqlx::raw_sql(
-        "DELETE FROM insights_settings WHERE business_id IN (8851,8852); DELETE FROM businesses WHERE id=8851;
-         INSERT INTO businesses(id,owner_id,name,currency) VALUES(8851,8851,'Insights 8851','aed')",
+        "DELETE FROM insights_settings WHERE business_id IN (9851,9852); DELETE FROM businesses WHERE id=9851;
+         INSERT INTO businesses(id,owner_id,name,currency) VALUES(9851,9851,'Insights 9851','aed')",
     )
     .execute(&s.0)
     .await?;
-    let mut settings = s.settings(8851).await?;
+    let mut settings = s.settings(9851).await?;
     assert_eq!(settings.currency, "AED");
     settings.fiscal_year_start = "02-30".into();
     assert!(validate_settings(&settings).is_err());
@@ -80,13 +80,13 @@ async fn settings_preserve_lists_and_validate_fiscal_dates() -> sqlx::Result<()>
     settings.timezone = "Asia/Beirut".into();
     validate_settings(&settings).unwrap();
     settings.dashboard_widgets = vec!["sales".into(), "orders".into()];
-    s.save_settings(8851, &settings).await?;
+    s.save_settings(9851, &settings).await?;
     settings.compare_previous = true;
-    s.save_settings(8851, &settings).await?;
-    let saved = s.settings(8851).await?;
+    s.save_settings(9851, &settings).await?;
+    let saved = s.settings(9851).await?;
     assert_eq!(saved.dashboard_widgets, settings.dashboard_widgets);
     assert!(saved.compare_previous);
-    assert!(s.settings(8852).await?.dashboard_widgets.is_empty());
+    assert!(s.settings(9852).await?.dashboard_widgets.is_empty());
     Ok(())
 }
 #[tokio::test]
@@ -199,7 +199,8 @@ async fn dashboard_compares_equal_elapsed_time_and_annualizes_monthly_deals() ->
         CREATE TEMPORARY TABLE finance_expenses(business_id BIGINT,status VARCHAR(12),amount DECIMAL(14,3),expense_date DATE,currency VARCHAR(10));
         INSERT INTO finance_expenses VALUES(1,'approved',5,'2024-02-01',NULL),(1,'approved',5,'2024-01-01',NULL),(1,'pending',20,'2024-02-02',NULL);
         CREATE TEMPORARY TABLE businesses(id BIGINT,currency VARCHAR(10),timezone VARCHAR(50));
-        CREATE TEMPORARY TABLE pos_orders(id BIGINT,business_id BIGINT,created_at DATETIME,paid_at DATETIME,total DECIMAL(10,2),payment_status VARCHAR(16),payment_method VARCHAR(16),location_id BIGINT);
+        CREATE TEMPORARY TABLE pos_orders(id BIGINT,business_id BIGINT,created_at DATETIME,paid_at DATETIME,total DECIMAL(10,2),payment_status VARCHAR(16),payment_method VARCHAR(16),location_id BIGINT,branch_id BIGINT,session_id BIGINT);
+        CREATE TEMPORARY TABLE pos_sessions(id BIGINT,business_id BIGINT,location_id BIGINT);
         CREATE TEMPORARY TABLE pos_refunds(order_id BIGINT,business_id BIGINT,amount DECIMAL(10,2));
         CREATE TEMPORARY TABLE pos_gift_card_transactions(business_id BIGINT,type VARCHAR(16),order_ref VARCHAR(128),amount DECIMAL(10,2));
         CREATE TEMPORARY TABLE pos_locations(id BIGINT,business_id BIGINT,currency VARCHAR(10));
