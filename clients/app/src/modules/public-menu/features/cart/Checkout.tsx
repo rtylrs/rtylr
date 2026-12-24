@@ -38,6 +38,7 @@ const Checkout = (): React.JSX.Element => {
   const [email, setEmail] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [crmOptIn, setCrmOptIn] = useState(true);
+  const [marketingOptIn, setMarketingOptIn] = useState(false);
   const [orderNotes, setOrderNotes] = useState('');
   const [expandedItemId, setExpandedItemId] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -107,6 +108,7 @@ const Checkout = (): React.JSX.Element => {
       currencyCode: currency || 'USD',
       loyaltyPhone: phone.trim(),
       crmOptIn,
+      marketingOptIn,
       customerName: name.trim(),
       customerEmail: email.trim(),
       customerPhone: phone.trim(),
@@ -329,6 +331,23 @@ const Checkout = (): React.JSX.Element => {
                   onChange={(e) => setCrmOptIn(e.target.checked)}
                 />
                 {t('checkout.crmOptInLabel')}
+              </label>
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  marginTop: 10,
+                  fontSize: '13px',
+                  color: 'rgba(0,0,0,0.7)',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={marketingOptIn}
+                  onChange={(e) => setMarketingOptIn(e.target.checked)}
+                />
+                {t('checkout.marketingOptInLabel')}
               </label>
             </section>
           )}

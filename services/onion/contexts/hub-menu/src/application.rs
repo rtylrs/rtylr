@@ -212,6 +212,7 @@ pub trait GuestCapturer: Send + Sync {
         phone: &str,
         email: &str,
         notes: &str,
+        marketing_opt_in: bool,
     ) -> Result<(), String>;
 }
 
@@ -1408,6 +1409,7 @@ impl HubMenuService {
         email: &str,
         notes: &str,
         consent: bool,
+        marketing_opt_in: bool,
     ) -> Result<(), MenuError> {
         if business_id <= 0 {
             return Err(MenuError::guest_invalid("business_id is required"));
@@ -1453,7 +1455,15 @@ impl HubMenuService {
         }
         if let Some(capturer) = &self.guest_capturer {
             capturer
-                .capture(business_id, location_id, &name, &phone, &email, &notes)
+                .capture(
+                    business_id,
+                    location_id,
+                    &name,
+                    &phone,
+                    &email,
+                    &notes,
+                    marketing_opt_in,
+                )
                 .await
                 .map_err(MenuError::storage)?;
         }
@@ -1983,7 +1993,7 @@ mod tests {
             "feature is disabled: table actions are disabled"
         );
         assert_eq!(
-            svc.capture_public_menu_guest(42, 0, "Sara", "+1555", "", "", true)
+            svc.capture_public_menu_guest(42, 0, "Sara", "+1555", "", "", true, true)
                 .await
                 .unwrap_err()
                 .message,

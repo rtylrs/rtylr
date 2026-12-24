@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use chrono::Utc;
-use onion_platform::booking_outbox::{contact_dedupe_key, go_json_string};
+use onion_platform::booking_outbox::{contact_dedupe_key, go_json_string, with_opt_in};
 use serde::{Deserialize, Serialize};
 use sqlx::mysql::{MySqlPool, MySqlRow, MySqlTransaction};
 use sqlx::{MySql, QueryBuilder, Row};
@@ -268,7 +268,10 @@ impl CheckoutRepository for SqlxCheckoutRepository {
         .map_err(|error| error.to_string())?;
         let id = result.last_insert_id() as i64;
         if business_id > 0 && !input.customer_email.trim().is_empty() {
-            let payload = contact_payload(&input.customer_email, 0.0, false);
+            let payload = with_opt_in(
+                contact_payload(&input.customer_email, 0.0, false),
+                input.marketing_opt_in,
+            );
             let dedupe_key = contact_dedupe_key("store_checkout", id, &payload);
             insert_store_outbox(
                 &mut tx,

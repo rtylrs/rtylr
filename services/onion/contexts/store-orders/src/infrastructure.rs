@@ -619,6 +619,8 @@ impl StoreOrderRepository for SqlxStoreOrderRepository {
                 false,
             )
             .map_err(StoreOrderError::other)?;
+            let payload =
+                onion_platform::booking_outbox::with_opt_in(payload, input.marketing_opt_in);
             let dedupe = contact_dedupe_key("store_order", id, &payload);
             publish_erp_fact(
                 &mut tx,

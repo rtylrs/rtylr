@@ -38,6 +38,9 @@ model CreateEntryRequest {
   customer_phone: string;
   preferred_date: string;
   preferred_time: string;
+
+  /** The customer agreed to marketing, so campaigns may reach them. */
+  marketing_opt_in?: boolean;
 }
 
 model CreateEntryResponse {

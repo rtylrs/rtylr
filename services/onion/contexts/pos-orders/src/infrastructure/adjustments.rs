@@ -25,10 +25,10 @@ pub(super) async fn split(
     for group in groups {
         let number = create::allocate(conn, business).await?;
         let result=sqlx::query("INSERT INTO pos_orders
-            (owner_id,business_id,session_id,table_id,location_id,order_number,type,status,customer_id,customer_name,staff_id,
+            (owner_id,business_id,session_id,table_id,location_id,order_number,type,status,customer_id,customer_name,customer_phone,staff_id,
              subtotal,tax_amount,total,payment_method,notes,kitchen_notes)
             SELECT business_id,business_id,NULLIF(session_id,0),NULLIF(table_id,0),NULLIF(location_id,0),?,type,'pending',
-            NULLIF(customer_id,0),NULLIF(customer_name,''),NULLIF(staff_id,0),0,0,0,NULLIF(payment_method,''),NULLIF(notes,''),NULLIF(kitchen_notes,'')
+            NULLIF(customer_id,0),NULLIF(customer_name,''),NULLIF(customer_phone,''),NULLIF(staff_id,0),0,0,0,NULLIF(payment_method,''),NULLIF(notes,''),NULLIF(kitchen_notes,'')
             FROM pos_orders WHERE business_id=? AND id=?")
             .bind(number).bind(business).bind(id).execute(&mut *conn).await?;
         let child = i64::try_from(result.last_insert_id()).map_err(|_| Failure::Internal)?;

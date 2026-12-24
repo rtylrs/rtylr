@@ -170,6 +170,9 @@ model CreatePublicOrderRequest {
   loyalty_phone?: string;
   crm_opt_in?: boolean;
 
+  /** The guest ticked the marketing box, so campaigns may reach them. */
+  marketing_opt_in?: boolean;
+
   customer_name: string;
   customer_phone: string;
   customer_email: string;
