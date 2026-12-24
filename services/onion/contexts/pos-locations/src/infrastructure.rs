@@ -106,13 +106,14 @@ impl SqlxLocationRepository {
     }
 }
 
-/// Refuses a warehouse that is not an active warehouse of the business. One of another business
-/// gets the same answer as a missing one.
-async fn check_warehouse(
+/// Whether the business has this warehouse and it is active, `None` when it has no such
+/// warehouse. Locks the warehouse row before any location row, in the order deleting a
+/// warehouse takes them, so the two cannot deadlock.
+async fn warehouse_state(
     conn: &mut MySqlConnection,
     business_id: i64,
     warehouse_id: i64,
-) -> Result<(), LocationError> {
+) -> Result<Option<bool>, LocationError> {
     let active = sqlx::query_scalar::<_, i64>(
         "SELECT CAST(COALESCE(is_active, 1) AS SIGNED) FROM erp_warehouses \
          WHERE business_id = ? AND id = ? FOR SHARE",
@@ -122,12 +123,18 @@ async fn check_warehouse(
     .fetch_optional(conn)
     .await
     .map_err(|error| LocationError::Other(error.to_string()))?;
-    match active {
+    Ok(active.map(|value| value != 0))
+}
+
+/// Refuses a warehouse that is not an active warehouse of the business. One of another business
+/// gets the same answer as a missing one.
+fn require_active(state: Option<bool>) -> Result<(), LocationError> {
+    match state {
         None => Err(LocationError::WarehouseNotFound),
-        Some(0) => Err(LocationError::Validation(
+        Some(false) => Err(LocationError::Validation(
             "the warehouse is inactive".to_string(),
         )),
-        Some(_) => Ok(()),
+        Some(true) => Ok(()),
     }
 }
 
@@ -239,7 +246,7 @@ impl LocationRepository for SqlxLocationRepository {
                 let _ = tx.rollback().await;
                 return Err(LocationError::Forbidden);
             }
-            check_warehouse(&mut tx, input.business_id, warehouse).await?;
+            require_active(warehouse_state(&mut tx, input.business_id, warehouse).await?)?;
         }
         let address = if input.address.is_empty() {
             None
@@ -293,6 +300,10 @@ impl LocationRepository for SqlxLocationRepository {
             .begin()
             .await
             .map_err(|error| LocationError::Other(error.to_string()))?;
+        let state = match input.warehouse_id.filter(|id| *id > 0) {
+            Some(warehouse) => Some(warehouse_state(&mut tx, business_id, warehouse).await?),
+            None => None,
+        };
         let stored = sqlx::query_scalar::<_, i64>(
             "SELECT CAST(COALESCE(warehouse_id, 0) AS SIGNED) FROM pos_locations \
              WHERE id = ? AND business_id = ? FOR UPDATE",
@@ -305,12 +316,12 @@ impl LocationRepository for SqlxLocationRepository {
         .ok_or(LocationError::NotFound)?;
         // Resending the stored value, even one that no longer works, is not a change.
         let warehouse = input.warehouse_id.filter(|id| *id != stored);
-        if let Some(warehouse) = warehouse {
+        if warehouse.is_some() {
             if !input.may_choose_warehouse {
                 return Err(LocationError::Forbidden);
             }
-            if warehouse > 0 {
-                check_warehouse(&mut tx, business_id, warehouse).await?;
+            if let Some(state) = state {
+                require_active(state)?;
             }
         }
         sqlx::query(
