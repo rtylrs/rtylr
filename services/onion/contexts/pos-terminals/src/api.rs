@@ -428,3 +428,6 @@ async fn heartbeat_terminal(
         ),
     }
 }
+
+#[cfg(test)]
+mod location_tests;
