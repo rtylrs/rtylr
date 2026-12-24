@@ -101,6 +101,12 @@ async fn menu_items_take_only_the_business_categories() {
         catalog.create_menu(A, item("Stolen", Some(FOREIGN))).await,
         Err(MenuWriteError::Category)
     ));
+    assert!(matches!(
+        catalog
+            .create_menu(A, item("Negative", Some(-COFFEE)))
+            .await,
+        Err(MenuWriteError::Category)
+    ));
 
     // Omitted keeps the category, another of the business moves it, 0 clears it.
     catalog
@@ -183,5 +189,38 @@ async fn a_menu_item_edit_waits_for_its_category_being_deleted() {
             .await
             .unwrap();
     assert_eq!((name.as_str(), category), ("Oat latte", None));
+
+    // An edit that picks a category being deleted waits, then is refused.
+    let mut deleting = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM erp_categories WHERE business_id=? AND id=? FOR UPDATE")
+        .bind(A)
+        .bind(PASTRY)
+        .fetch_one(&mut *deleting)
+        .await
+        .unwrap();
+    let picking = {
+        let pool = pool.clone();
+        tokio::spawn(async move {
+            Catalog(pool)
+                .update_menu(A, latte, edit("Oat latte", Some(PASTRY)))
+                .await
+        })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert!(
+        !picking.is_finished(),
+        "an edit picked a category being deleted"
+    );
+    sqlx::query("DELETE FROM erp_categories WHERE business_id=? AND id=?")
+        .bind(A)
+        .bind(PASTRY)
+        .execute(&mut *deleting)
+        .await
+        .unwrap();
+    deleting.commit().await.unwrap();
+    assert!(matches!(
+        picking.await.unwrap(),
+        Err(MenuWriteError::Category)
+    ));
     clean(&pool).await;
 }
