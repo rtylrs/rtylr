@@ -1,5 +1,5 @@
 use super::{adjustments, checkout, create, reads, resume};
-use crate::domain::resume::{Edit, Failure, Line};
+use crate::domain::resume::{Edit, Failure, Line, Refusal};
 use sqlx::{MySqlConnection, MySqlPool};
 
 const BUSINESS: i64 = 8_201;
@@ -201,6 +201,81 @@ async fn unavailable_items_are_reported_once_in_order() -> sqlx::Result<()> {
         Err(Failure::Discount)
     ));
     tx.rollback().await
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn line_discounts_follow_the_pin_users_own_settings() -> sqlx::Result<()> {
+    let pool = pool().await;
+    let mut tx = pool.begin().await?;
+    menu(&mut tx).await?;
+    // The account (9) may discount up to 50% at 1; the PIN user (11) only up to
+    // 10% at 1 (place 82006001), and not at all at 2 (place 82006002).
+    sqlx::raw_sql(
+        "INSERT INTO pos_users(id,owner_id,business_id,user_id,location_id,name,can_apply_discount,max_discount_pct,is_active) VALUES
+         (82006000,8201,8201,9,1,'Owner',TRUE,50,TRUE),(82006001,8201,8201,11,1,'Sam',TRUE,10,TRUE),
+         (82006002,8201,8201,11,2,'Sam',FALSE,0,TRUE);",
+    )
+    .execute(&mut *tx)
+    .await?;
+    let pin = |roster, location| {
+        resume::Discounter::Pin(resume::Pin {
+            roster,
+            employee: 11,
+            location,
+        })
+    };
+    let account = resume::Discounter::Account(9);
+    assert!(
+        discounted(&mut tx, account, 40.).await.is_ok(),
+        "no PIN: the account decides"
+    );
+    assert!(
+        discounted(&mut tx, pin(82_006_001, 1), 10.).await.is_ok(),
+        "within the PIN user's limit"
+    );
+    assert!(matches!(
+        discounted(&mut tx, pin(82_006_001, 1), 40.).await,
+        Err(Failure::Limit)
+    ));
+    assert!(matches!(
+        discounted(&mut tx, pin(82_006_002, 2), 5.).await,
+        Err(Failure::Discount)
+    ));
+    // A place read for another location, a token with no place, a place no longer active.
+    for who in [pin(82_006_001, 2), resume::Discounter::Unplaced] {
+        assert!(matches!(
+            discounted(&mut tx, who, 5.).await,
+            Err(Failure::Actor(Refusal::Roster))
+        ));
+    }
+    sqlx::query("UPDATE pos_users SET is_active=FALSE WHERE id=82006001")
+        .execute(&mut *tx)
+        .await?;
+    assert!(matches!(
+        discounted(&mut tx, pin(82_006_001, 1), 5.).await,
+        Err(Failure::Actor(Refusal::Roster))
+    ));
+    // Lines with no discount never ask.
+    assert!(discounted(&mut tx, pin(82_006_001, 1), 0.).await.is_ok());
+    tx.rollback().await
+}
+
+/// One line of cake at location 1 with this discount, priced for `who`.
+async fn discounted(
+    conn: &mut MySqlConnection,
+    who: resume::Discounter,
+    pct: f64,
+) -> Result<(), Failure> {
+    let mut edit = Edit {
+        location_id: 1,
+        items: vec![Line {
+            discount_pct: pct,
+            ..line(82_001_002, 0, &[])
+        }],
+        ..Default::default()
+    };
+    resume::reprice(conn, BUSINESS, who, &mut edit).await
 }
 
 #[tokio::test]
