@@ -1993,7 +1993,7 @@ mod tests {
             "feature is disabled: table actions are disabled"
         );
         assert_eq!(
-            svc.capture_public_menu_guest(42, 0, "Sara", "+1555", "", "", true)
+            svc.capture_public_menu_guest(42, 0, "Sara", "+1555", "", "", true, true)
                 .await
                 .unwrap_err()
                 .message,

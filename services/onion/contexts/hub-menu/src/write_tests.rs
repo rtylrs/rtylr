@@ -143,7 +143,10 @@ async fn only_the_marketing_box_opts_a_guest_in() {
         db.clone(),
         std::sync::Arc::new(onion_platform::backplane::Backplane::from_env().unwrap()),
     );
-    for (email, ticked) in [("old-page@example.test", false), ("ticked@example.test", true)] {
+    for (email, ticked) in [
+        ("old-page@example.test", false),
+        ("ticked@example.test", true),
+    ] {
         guests
             .capture(8822, 0, "Sam", "", email, "", ticked)
             .await
