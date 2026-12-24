@@ -16,7 +16,7 @@ fn error(e: Failure) -> Response {
         Voided=>("register_expense_voided","The cashier undid this entry at the till, so there is nothing left to review"),
         Account=>("settle_account_invalid","Choose an active asset account in the currency that was paid, and not one the Register keeps"),
         Stale=>("expense_review_stale","Someone else reviewed this expense in the meantime. Look at it again before you decide"),
-        Unvalued=>("expense_not_valued","This expense has no exchange rate yet. Correct it with a rate to give it its value in your business currency"),
+        Unvalued=>("expense_not_valued","This expense has no exchange rate yet. Send its rate to give it its value in your business currency"),
         Unneeded=>("exchange_rate_not_needed","This expense was paid in your business currency, so it takes no exchange rate"),
         Unchanged=>("nothing_to_correct","Nothing was changed. Confirm the expense to keep it as recorded")
     };
