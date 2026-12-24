@@ -26,7 +26,7 @@ impl Store {
         sqlx::query_as::<_,(i64,i64,String,String,String,Option<String>)>("SELECT id,owner_id,name,COALESCE(color,''),COALESCE(icon,''),DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ') FROM finance_expense_categories WHERE business_id=? ORDER BY name LIMIT 200").bind(b).fetch_all(&self.0).await.map(|rows|rows.into_iter().map(|(id,owner_id,name,color,icon,created)|ExpenseCategoryDetail{id,owner_id,name,color,icon,created_at:created.unwrap_or_else(||ZERO.into())}).collect())
     }
     pub async fn taxes(&self, b: i64) -> sqlx::Result<Vec<TaxConfig>> {
-        let rows=sqlx::query_as::<_,(i64,i64,String,f64,String,Option<bool>)>("SELECT id,owner_id,name,CAST(rate AS DOUBLE),COALESCE(type,'vat'),is_default FROM finance_tax_config WHERE business_id=? ORDER BY is_default DESC,name LIMIT 200").bind(b).fetch_all(&self.0).await?;
+        let rows=sqlx::query_as::<_,(i64,i64,String,f64,String,Option<bool>)>("SELECT id,owner_id,name,CAST(rate AS DOUBLE),COALESCE(type,'vat'),is_default AND COALESCE(is_active,TRUE) FROM finance_tax_config WHERE business_id=? ORDER BY is_default DESC,name LIMIT 200").bind(b).fetch_all(&self.0).await?;
         Ok(rows
             .into_iter()
             .map(|(id, owner_id, name, rate, kind, default)| TaxConfig {
