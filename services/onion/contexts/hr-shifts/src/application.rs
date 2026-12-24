@@ -672,15 +672,17 @@ impl ShiftService {
         let caller_employee_id = self
             .resolve_caller_employee_id(business_id, caller_user_id)
             .await;
-        // Only a request naming a staff row alone keeps it: the employee is
-        // then that row's. Otherwise the staff row is the employee's own.
-        let staff_named = input.employee_id <= 0 && input.staff_id > 0;
-        let employee_id = if input.employee_id > 0 {
-            input.employee_id
-        } else if staff_named {
+        let staff_employee_id = if input.staff_id > 0 {
             self.repository
                 .employee_id_by_staff_id(business_id, input.staff_id)
                 .await?
+        } else {
+            0
+        };
+        let employee_id = if input.employee_id > 0 {
+            input.employee_id
+        } else if input.staff_id > 0 {
+            staff_employee_id
         } else {
             caller_employee_id
         };
@@ -706,7 +708,9 @@ impl ShiftService {
             return Err(ShiftError::NotClockedIn);
         }
         input.employee_id = employee_id;
-        if !staff_named {
+        // A named staff row is kept only when it is this employee's own;
+        // otherwise the break takes the employee's staff row.
+        if staff_employee_id != employee_id {
             input.staff_id = match self
                 .repository
                 .staff_id_by_employee_id(business_id, employee_id)
