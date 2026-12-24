@@ -17,6 +17,8 @@ struct ContactCaptured {
     total_spent: f64,
     #[serde(default)]
     count_visit: bool,
+    #[serde(default)]
+    marketing_opt_in: bool,
 }
 
 fn split_captured_name(name: &str, email: &str, phone: &str) -> (String, String) {
@@ -174,6 +176,12 @@ async fn capture(
         }
     };
 
+    if contact.marketing_opt_in {
+        onion_platform::customers::opt_in(&mut tx, event.business_id, customer_id)
+            .await
+            .map_err(|error| error.to_string())?;
+    }
+
     let dedupe_key = format!(
         "crm_customer_linked:{}:{}:{}",
         event.subject_type, event.subject_id, customer_id
@@ -222,7 +230,7 @@ impl CustomerCaptureSubscriber {
 
 #[cfg(test)]
 mod tests {
-    use super::split_captured_name;
+    use super::*;
 
     #[test]
     fn captured_names_split_the_way_the_capture_repository_expects() {
@@ -242,6 +250,67 @@ mod tests {
             split_captured_name("   ", "", ""),
             ("Customer".into(), String::new())
         );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+    async fn only_a_ticked_box_opts_the_customer_in() -> sqlx::Result<()> {
+        let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+        let clear = "DELETE FROM crm_outbox WHERE business_id IN (8911,8912);
+            DELETE FROM crm_customer_capture_events WHERE business_id IN (8911,8912);
+            DELETE FROM crm_customers WHERE business_id IN (8911,8912);
+            DELETE FROM businesses WHERE id IN (8911,8912);
+            DELETE FROM users WHERE id=8911";
+        sqlx::raw_sql(clear).execute(&pool).await?;
+        sqlx::raw_sql("INSERT INTO users(id,email,password_hash) VALUES(8911,'optin@example.test','');
+            INSERT INTO businesses(id,owner_id,name,slug) VALUES(8911,8911,'Opt in 8911','optin-a'),(8912,8911,'Opt in 8912','optin-b');
+            INSERT INTO crm_customers(owner_id,business_id,first_name,email,consent) VALUES
+                (8911,8911,'Old','old@example.test','{\"sms\":true,\"marketing\":false}'),
+                (8911,8911,'Kept','kept@example.test','{\"marketing\":true}'),
+                (8911,8912,'Old','old@example.test',NULL)")
+            .execute(&pool).await?;
+        for (id, email, ticked) in [
+            (891101, "old@example.test", true),
+            (891102, "kept@example.test", false),
+            (891103, "new@example.test", true),
+            (891104, "quiet@example.test", false),
+        ] {
+            let contact = onion_platform::booking_outbox::CustomerContact {
+                name: "Sam",
+                email,
+                phone: "",
+            };
+            let payload = onion_platform::booking_outbox::contact_payload(&contact);
+            let event = Event {
+                id,
+                business_id: 8911,
+                event_type: "customer_contact_captured".into(),
+                subject_type: "booking_appointment".into(),
+                subject_id: 1,
+                payload: onion_platform::booking_outbox::with_opt_in(payload, ticked),
+                occurred_at: chrono::Utc::now().naive_utc(),
+                dedupe_key: String::new(),
+            };
+            capture_contact_from_event(&pool, &event).await.unwrap();
+        }
+        let agreed: Vec<(i64, String, bool, bool)> = sqlx::query_as(
+            "SELECT business_id,email,COALESCE(consent->'$.marketing'=TRUE,FALSE),COALESCE(consent->'$.sms'=TRUE,FALSE)
+            FROM crm_customers WHERE business_id IN (8911,8912) ORDER BY id",
+        )
+        .fetch_all(&pool)
+        .await?;
+        assert_eq!(
+            agreed,
+            [
+                (8911, "old@example.test".to_string(), true, true),
+                (8911, "kept@example.test".into(), true, false),
+                (8912, "old@example.test".into(), false, false),
+                (8911, "new@example.test".into(), true, false),
+                (8911, "quiet@example.test".into(), false, false),
+            ]
+        );
+        sqlx::raw_sql(clear).execute(&pool).await?;
+        Ok(())
     }
 }
 

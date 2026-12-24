@@ -716,6 +716,7 @@
       "lastName": "Last name",
       "phone": "Phone number",
       "email": "Email address",
+      "marketingOptIn": "Customer agrees to receive offers and news",
       "creating": "Creating…",
       "submit": "Create & Attach"
     },

@@ -256,6 +256,11 @@ impl Worker {
             Arc::new(onion_activity::infrastructure::ActivitySubscriber::new(
                 pool.clone(),
             )),
+            // Last: a failure stops the subscribers after it until the next run.
+            Arc::new(onion_crm_customers::spend::CustomerSpendSubscriber::new(
+                pool.clone(),
+                self.backplane.clone(),
+            )),
         ];
         let sources: Vec<Arc<dyn FactSource>> = vec![
             Arc::new(OutboxSource::new(
