@@ -208,6 +208,50 @@ describe('structured data', () => {
   });
 });
 
+// rtylr is said "retailer", so people type what they hear. Search Console
+// showed impressions for rtler, rtyr and rtyrr with no clicks. These pin the
+// three places that tell a search engine those spellings mean this product.
+describe('brand names', () => {
+  const orgNodes = (html) =>
+    jsonLd(html)
+      .map((raw) => JSON.parse(raw))
+      .flatMap((doc) => (doc['@graph'] ? doc['@graph'] : [doc]))
+      .filter((n) => String(n['@id'] ?? '').endsWith('#organization') && n.sameAs);
+
+  it('the home page states the Arabic spelling and the alternate names', () => {
+    const html = read('index.html');
+    const [org] = orgNodes(html);
+    assert.ok(org, 'home page emits an Organization with sameAs');
+    assert.ok(org.alternateName.includes('ريتيلر'), 'alternateName carries the Arabic spelling');
+    assert.ok(org.sameAs.includes('https://x.com/tryrtylr'), 'sameAs carries the X profile');
+  });
+
+  it('every Organization node agrees with the home page', () => {
+    const [home] = orgNodes(read('index.html'));
+    const offenders = pages.filter((p) =>
+      orgNodes(read(p)).some(
+        (n) =>
+          JSON.stringify(n.sameAs) !== JSON.stringify(home.sameAs) ||
+          JSON.stringify(n.alternateName) !== JSON.stringify(home.alternateName)
+      )
+    );
+    assert.deepEqual(offenders, []);
+  });
+
+  it('the home title names the country and the description the pronunciation', () => {
+    const html = read('index.html');
+    assert.match(decode(html.match(TITLE)[1]), /Lebanon/);
+    assert.match(decode(html.match(DESCRIPTION)[1]), /retailer/);
+  });
+
+  it('the about page says the name out loud, in visible text', () => {
+    const text = stripScripts(read('about/index.html'));
+    for (const word of ['ريتيلر', 'rtlyr', 'retailer']) {
+      assert.ok(text.includes(word), `about page mentions ${word}`);
+    }
+  });
+});
+
 describe('FAQ answers reach a crawler', () => {
   // The point of removing FAQPage was that the questions were marked up
   // and rendered nowhere. If an answer is only inside a script tag, the
