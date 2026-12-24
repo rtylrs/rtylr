@@ -1,0 +1,271 @@
+{
+  "slug": "dual-currency-pricing-lebanon",
+  "locale": "en",
+  "title": "How do you run a shop in dollars and lira at the same time?",
+  "metaTitle": "Dual Currency Pricing in Lebanon: A Shop Guide | rtylr",
+  "description": "How to price in dollars and take lira in a Lebanese shop: setting the daily rate, recording mixed payments, giving change, and closing the drawer in two currencies.",
+  "excerpt": "A working method for pricing in dollars and accepting lira: one daily rate, a rate on every payment, a change rule, and a drawer counted as two floats.",
+  "keyword": "dual currency pricing Lebanon",
+  "segment": "small",
+  "type": "guide",
+  "format": "search",
+  "tags": [
+    "multi-currency",
+    "lebanon",
+    "pos"
+  ],
+  "author": "abed-el-fattah-amouneh",
+  "date": "2026-12-24",
+  "readingMinutes": 8,
+  "cover": {
+    "motif": "ledger",
+    "title": "Register / Drawer close",
+    "rows": [
+      {
+        "label": "Day rate set by owner",
+        "value": "Locked",
+        "tone": "good"
+      },
+      {
+        "label": "Dollars counted",
+        "value": "Matches",
+        "tone": "good"
+      },
+      {
+        "label": "Lira counted",
+        "value": "Short",
+        "tone": "warn"
+      },
+      {
+        "label": "Rounding differences",
+        "value": "Logged",
+        "tone": "muted"
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "type": "p",
+      "text": "Price everything in dollars, accept either currency, and fix one lira rate for the day that every till uses. Save that rate on each payment, give change by a rule you have posted, and count the drawer at closing as two separate floats, dollars and lira. Keep the rate history for your accountant."
+    },
+    {
+      "type": "p",
+      "text": "That is the whole method. The rest of this guide is the detail that makes it hold up on a busy day: who sets the rate, what to write down when a customer pays with both currencies, how to give change without quietly losing money, and how to close a drawer that holds two kinds of notes."
+    },
+    {
+      "type": "h2",
+      "text": "Why do shops price in dollars and still take lira?"
+    },
+    {
+      "type": "p",
+      "text": "Because both currencies are in your customers' wallets. The International Monetary Fund wrote in June 2023 that [the lira had lost 98 percent of its value](https://www.imf.org/en/news/articles/2023/06/28/pr23245-lebanon-imf-executive-board-concludes-2023-article-iv-consultation-with-lebanon) and warned that cash dollarization would increase. The World Bank put the dollarized cash economy at [45.7 percent of GDP in 2022](https://www.worldbank.org/en/news/press-release/2023/05/16/lebanon-normalization-of-crisis-is-no-road-to-stabilization)."
+    },
+    {
+      "type": "p",
+      "text": "Retail followed. When supermarkets were allowed to price in dollars in March 2023, Agence France-Presse reported that customers could pay in dollars or in lira, and that [each store had to announce the exchange rate it was using each day](https://www.al-monitor.com/originals/2023/03/lebanese-supermarkets-mark-prices-dollars-local-currency-tanks). Pricing in dollars keeps your shelf labels stable. Taking lira keeps your customers. The work is in the join between the two."
+    },
+    {
+      "type": "h2",
+      "text": "How do you set the rate, and who is allowed to change it?"
+    },
+    {
+      "type": "p",
+      "text": "Use one rate, set by one person, at one time of day. The Ministry of Finance's citizen budget for 2026 converts at an estimated [USD 1 = LBP 89,500](https://www.finance.gov.lb/en-us/Finance/BI/ABDP/Annual%20Budget%20Documents%20and%20Process/Citizen%20Budget%202026-Apr26-En-final.pdf). You can follow the official figure or round it to make change easier. Either is a decision, so make it deliberately and write it down."
+    },
+    {
+      "type": "p",
+      "text": "A calm rate makes people careless, and the method below is the same whatever the number is. Three rules keep it clean:"
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Only the owner or a named manager can change the rate. Cashiers cannot.",
+        "Every change is logged with the date, the time, the new rate and who made it.",
+        "A new rate applies to sales from that moment on. It never rewrites a sale that is already closed."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Show the rate where the customer can see it, at the till and on the receipt. It ends most arguments before they start, and it is the same habit the 2023 rule asked of supermarkets."
+    },
+    {
+      "type": "h2",
+      "text": "How do you record a sale paid in two currencies?"
+    },
+    {
+      "type": "p",
+      "text": "Think of a sale as one total in dollars and a list of payments against it. Each payment line carries four facts: the currency, the amount handed over, the rate used, and what that is worth in dollars. The sale is settled when the dollar values of the payments add up to the total."
+    },
+    {
+      "type": "p",
+      "text": "Take a bill of 20 dollars. The customer hands over a ten dollar note and wants to pay the rest in lira. At the [89,500 rate the Ministry of Finance uses](https://www.finance.gov.lb/en-us/Finance/BI/ABDP/Annual%20Budget%20Documents%20and%20Process/Citizen%20Budget%202026-Apr26-En-final.pdf), the remaining ten dollars is 895,000 lira. The sale now has two payment lines: 10 dollars in cash, and 895,000 lira at 89,500, worth 10 dollars."
+    },
+    {
+      "type": "p",
+      "text": "The rate belongs on the payment line, not only in a settings screen. If your system stores a single current rate and recalculates old sales with it, every past report changes the day you change the rate, and nothing can be reconciled. A paper sales book works too, as long as it has a rate column."
+    },
+    {
+      "type": "h2",
+      "text": "How do you give change without losing money?"
+    },
+    {
+      "type": "p",
+      "text": "Change is where a dual currency shop leaks. You will rarely have dollar coins in the drawer, so any change below one dollar has to be paid in lira, and lira amounts have to be rounded to a note you actually hold. Decide the rule once and post it."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Give change in the currency the customer paid in whenever the drawer allows it.",
+        "Pay the part below one dollar in lira, converted at the day rate.",
+        "Round lira to the smallest note you keep in the drawer, and always in the same direction.",
+        "Record the rounding as its own small line so it adds up at the end of the day."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "An example at the same 89,500 rate. The bill is 17.50 dollars and the customer pays with a twenty. The change is 2.50 dollars: two one dollar notes, plus half a dollar in lira, which is 44,750. You hand over 45,000 and record a rounding difference of 250 lira in the customer's favour. One sale is nothing. Two hundred sales a day with no rounding line is a drawer that never balances and a cashier who gets blamed for it."
+    },
+    {
+      "type": "p",
+      "text": "Keep enough small dollar notes and small lira notes in the opening float to follow your own rule. Most rounding disputes are really float problems."
+    },
+    {
+      "type": "h2",
+      "text": "How do you close the drawer in two currencies?"
+    },
+    {
+      "type": "p",
+      "text": "Count two drawers that happen to share one box. The mistake to avoid is converting everything into one currency first and comparing a single total. A shortage in lira and a surplus in dollars will cancel out on paper and you will never see either."
+    },
+    {
+      "type": "ol",
+      "items": [
+        "Write down the opening float in dollars and the opening float in lira before the first sale.",
+        "For each currency, work out the expected cash: opening float, plus cash received, minus change given, minus anything paid out of the drawer.",
+        "Count the dollars and compare them with the expected dollars.",
+        "Count the lira and compare them with the expected lira.",
+        "Record the difference for each currency separately, with the cashier's name.",
+        "Only then convert the lira to dollars at the day rate if you want a single sales figure for the day."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Here is what a filled closing sheet looks like. The numbers are an illustration, not data from a real shop."
+    },
+    {
+      "type": "table",
+      "caption": "A two currency drawer closing sheet, with example numbers",
+      "head": [
+        "Line",
+        "Dollars",
+        "Lira"
+      ],
+      "rows": [
+        [
+          "Opening float",
+          "100",
+          "5,000,000"
+        ],
+        [
+          "Cash received",
+          "640",
+          "21,480,000"
+        ],
+        [
+          "Change given",
+          "35",
+          "2,685,000"
+        ],
+        [
+          "Paid out of the drawer",
+          "0",
+          "1,000,000"
+        ],
+        [
+          "Expected in the drawer",
+          "705",
+          "22,795,000"
+        ],
+        [
+          "Counted",
+          "705",
+          "22,750,000"
+        ],
+        [
+          "Difference",
+          "0",
+          "45,000 short"
+        ]
+      ]
+    },
+    {
+      "type": "p",
+      "text": "In this example the dollars are exact and the lira are 45,000 short. That points to change or rounding, which is where you would look first. A single converted total would have shown a difference of about half a dollar and told you nothing."
+    },
+    {
+      "type": "h2",
+      "text": "What should you keep for your accountant?"
+    },
+    {
+      "type": "p",
+      "text": "Your accountant can only work with what was written down on the day. Rebuilding rates from memory in March is not bookkeeping. Keep these, in whatever tool you use:"
+    },
+    {
+      "type": "ul",
+      "items": [
+        "The rate log: every date, rate and the person who set it.",
+        "Daily sales in dollars, with cash received split by currency.",
+        "Each drawer closing sheet, including the differences.",
+        "The total of rounding differences for the day.",
+        "Refunds, each with the rate of the original sale, not the rate on the day of the refund.",
+        "Every time you exchanged lira for dollars or the reverse: the amount, the rate you got and where.",
+        "Supplier payments, with the currency you actually paid in."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "The exchange line matters most. If you accepted lira at one rate and later changed them at another, the gap is a real gain or loss, and it belongs in your accounts as its own item. Ask your accountant which currency your books are kept in and how they want that difference recorded."
+    },
+    {
+      "type": "h2",
+      "text": "What do the tax rules say about invoices in dollars?"
+    },
+    {
+      "type": "p",
+      "text": "I will only state what I could confirm in the Ministry of Finance's own documents, and it is two points. First, in a statement dated February 2021, the ministry described its Notice no. 114 as concerning [the issuance of invoices in Lebanese pounds and levying taxes and duties in pounds](https://finance.gov.lb/en-us/EventPdfs/English/Meeting%20with%20a%20delegation%20from%20Beirut%20Traders%20Association.pdf), under Article 25 of the Consumer Protection Law. In the same statement the minister said there was no problem in issuing invoices in foreign currencies among merchants."
+    },
+    {
+      "type": "p",
+      "text": "Second, the ministry's Public Finance Annual Review 2024 notes that, under Decree no. 11230 of April 18, 2023, [VAT due in foreign currencies is calculated on the Sayrafa exchange rate](https://finance.gov.lb/en-us/Our_Latest/Latest%20News/English/Annual%20Public%20Finance%20Monitor%202024.pdf)."
+    },
+    {
+      "type": "p",
+      "text": "The practical lesson is narrower than a legal opinion. The rate used to work out tax on a dollar invoice is set by the state, not by your till, so it can differ from the rate at which you accept lira from customers. Keep both on record. These rules have changed more than once since 2020, and I could not confirm from an official source which rate applies today, so ask your accountant before you design an invoice template."
+    },
+    {
+      "type": "p",
+      "text": "On our own product, briefly: the [rtylr register](/pos/) takes cash in dollars and lira in one sale and stores the rate you set on each payment, which covers the recording part of this guide for [shops](/retail/). The limits are real. [rtylr finance](/finance/) does not issue invoices in Lebanese pounds yet and has no bank feeds, so a lira tax invoice still has to be handled with your accountant. It is free to start during the beta."
+    },
+    {
+      "type": "cta"
+    },
+    {
+      "type": "p",
+      "text": "None of this needs special software to begin. One rate a day, a rate on every payment, a posted change rule and two counts at closing will work in a paper book tomorrow morning. Software only makes it faster and harder to get wrong."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Is it legal to price in dollars in Lebanon?",
+      "answer": "Dollar pricing has been openly practised in retail since supermarkets were allowed to do it in March 2023, with the exchange rate announced by each store. The rules differ by sector and have changed several times, and tax invoices have their own requirements. This guide is not legal advice, so confirm the current position for your business with your accountant."
+    },
+    {
+      "question": "Which exchange rate should my shop use?",
+      "answer": "Use one rate for the whole shop each day, set by the owner or a named manager, and display it. You can follow the official rate or round it to make change simpler. Whichever you choose, log it with the date and save it on every lira payment so that old sales never change."
+    },
+    {
+      "question": "How do I refund a sale that was paid in lira?",
+      "answer": "Refund it in the currency it was paid in, at the rate saved on the original payment. If the rate has moved since and you refund at the new one, either you or the customer loses money for no reason. This is one more reason to store the rate on every payment line."
+    }
+  ]
+}
