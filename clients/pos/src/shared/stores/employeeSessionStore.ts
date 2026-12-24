@@ -51,6 +51,8 @@ interface EmployeeSessionState {
 
 interface EmployeeSessionActions {
   authenticatePin: (locationId: number, userId: number, pin: string) => Promise<void>;
+  /** Names the till's new register in the current sign-in, so its History lines do too. */
+  moveToRegister: (locationId: number, terminalId: number) => Promise<void>;
   endSession: () => void;
   clearError: () => void;
 }
@@ -252,6 +254,23 @@ export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSes
           const error = isGone ? null : 'Incorrect PIN';
           set({ loading: false, employee: null, isActive: false, error });
           throw err;
+        }
+      },
+
+      moveToRegister: async (locationId, terminalId) => {
+        const { employee } = get();
+        // At another location the PIN is asked for again (usePinSignInExpiry).
+        if (!employee?.operatorToken || employee.locationId !== locationId) return;
+        try {
+          const { operatorToken } = await userClient.pinRegister({
+            operatorToken: employee.operatorToken,
+            terminalId: String(terminalId),
+          });
+          if (operatorToken && get().employee === employee) {
+            set({ employee: { ...employee, operatorToken } });
+          }
+        } catch {
+          // The sign-in stays good. Its lines name the earlier register until the next PIN.
         }
       },
 
