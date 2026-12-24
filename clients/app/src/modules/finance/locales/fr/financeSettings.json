@@ -36,7 +36,7 @@
   },
   "gate": {
     "title": "Impossible de charger les paramètres Finance",
-    "message": "Les montants peuvent s'afficher dans la mauvaise devise et les nouvelles factures peuvent ne pas reprendre vos valeurs par défaut tant qu'ils ne sont pas chargés."
+    "message": "Finance reste fermé tant qu'ils ne sont pas chargés, pour que rien ne s'affiche ni ne s'enregistre dans la mauvaise devise ou sans votre taxe. Réessayez dans un instant."
   },
   "shortcuts": {
     "heading": "Raccourcis",
