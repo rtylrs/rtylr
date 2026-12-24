@@ -291,8 +291,13 @@ impl<T> Change<'_, T> {
         if !device_at(self.user, location) {
             return Err(Refusal::Device);
         }
-        if !repo.on_roster(self.business, location, c.uid, c.puid).await {
-            return Err(Refusal::Denied);
+        match repo.on_roster(self.business, location, c.uid, c.puid).await {
+            Ok(true) => {}
+            Ok(false) => return Err(Refusal::Roster),
+            Err(error) => {
+                eprintln!("could not read the POS roster: {error}");
+                return Err(Refusal::Unchecked);
+            }
         }
         let employee = self
             .gate

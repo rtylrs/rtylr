@@ -187,6 +187,9 @@ pub(super) async fn resume(
     ))
 }
 
+/// A PIN user with no active place on the roster where they act.
+pub const PIN_NOT_HERE: &str = "Your PIN is not set up at this location";
+
 pub(super) fn failure(err: crate::domain::resume::Failure, internal: &str) -> Response {
     use crate::domain::resume::{Failure, Refusal};
     match err {
@@ -223,6 +226,8 @@ pub(super) fn failure(err: crate::domain::resume::Failure, internal: &str) -> Re
             }
             Refusal::Location => ApiError::forbidden("PIN sign-in is for another location"),
             Refusal::Denied => ApiError::permission_denied(),
+            Refusal::Roster => ApiError::forbidden(PIN_NOT_HERE),
+            Refusal::Unchecked => ApiError::internal("Could not check the PIN sign-in"),
         },
         Failure::Prices(missing) => {
             let mut details = serde_json::json!(missing);
