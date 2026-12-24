@@ -448,6 +448,11 @@ async fn an_outage_shows_as_failed_and_is_retried_only_while_safe() {
 #[ignore = "requires isolated MySQL"]
 async fn a_rejected_send_is_retried_until_it_is_accepted() {
     let site = Site::new("retry").await;
+    // An older database can hold the queue in another collation.
+    site.run_sql(
+        "ALTER TABLE email_jobs CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci",
+    )
+    .await;
     site.quote().await;
     site.job().await;
     site.provider(Provider::Rejects);
