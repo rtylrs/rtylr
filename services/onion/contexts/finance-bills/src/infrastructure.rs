@@ -348,8 +348,12 @@ impl BillRepository for SqlxBillRepository {
         if bill.is_paid() {
             return Err(BillError::PaidBillImmutable);
         }
+        bill.check_delete()?;
+        // The guards repeat in the statement, so a payment recorded since the
+        // read above still keeps the bill.
         let result = sqlx::query(
-            "DELETE FROM finance_bills WHERE id = ? AND business_id = ? AND status <> 'paid'",
+            "DELETE FROM finance_bills WHERE id = ? AND business_id = ? AND status <> 'paid' \
+               AND amount_paid = 0 AND source_type IS NULL",
         )
         .bind(id)
         .bind(business_id)
@@ -357,6 +361,11 @@ impl BillRepository for SqlxBillRepository {
         .await
         .map_err(|e| BillError::Other(e.to_string()))?;
         if result.rows_affected() == 0 {
+            let bill = self.get(business_id, id).await?;
+            if bill.is_paid() {
+                return Err(BillError::PaidBillImmutable);
+            }
+            bill.check_delete()?;
             return Err(BillError::NotFound);
         }
         Ok(())
@@ -420,6 +429,7 @@ impl BillRepository for SqlxBillRepository {
         validate_bill_status_transition(&current.status, &next_status)?;
         input.status = next_status;
         merge_bill_input(&mut input, &current);
+        current.check_change(input.amount_cents, &input.currency)?;
         validate_bill_references(&self.pool, business_id, input.purchase_order_id).await?;
 
         let due_date = match parse_date_strict(&input.due_date) {
@@ -437,16 +447,21 @@ impl BillRepository for SqlxBillRepository {
             None
         };
         let amount = money::format_cents(input.amount_cents);
+        // The guards repeat in the statement against what is stored now: the
+        // amount stays at or above what is paid, and a till bill keeps the
+        // amount and currency its journal entry posted.
         let result = sqlx::query(
             "UPDATE finance_bills \
              SET supplier_id = ?, supplier_name = ?, purchase_order_id = ?, amount = ?, \
                  currency = ?, due_date = ?, status = ?, description = ? \
-             WHERE id = ? AND business_id = ? AND status = ? AND status <> 'paid'",
+             WHERE id = ? AND business_id = ? AND status = ? AND status <> 'paid' \
+               AND amount_paid <= ? \
+               AND (source_type IS NULL OR (amount = ? AND currency <=> ?))",
         )
         .bind(supplier_id)
         .bind(&input.supplier_name)
         .bind(input.purchase_order_id)
-        .bind(amount)
+        .bind(&amount)
         .bind(optional(&input.currency))
         .bind(due_date)
         .bind(optional(&input.status))
@@ -454,11 +469,16 @@ impl BillRepository for SqlxBillRepository {
         .bind(id)
         .bind(business_id)
         .bind(&current.status)
+        .bind(&amount)
+        .bind(&amount)
+        .bind(optional(&input.currency))
         .execute(&self.pool)
         .await
         .map_err(|e| BillError::Other(e.to_string()))?;
         if result.rows_affected() == 0 {
-            self.get(business_id, id).await?;
+            self.get(business_id, id)
+                .await?
+                .check_change(input.amount_cents, &input.currency)?;
         }
         Ok(())
     }
