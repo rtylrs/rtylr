@@ -303,6 +303,27 @@ describe('Dashboard empty state', () => {
     );
   });
 
+  it('counts deals without a value as deals', () => {
+    mocks.useSalesSummary.mockReturnValue({
+      data: {
+        openPipelineValue: 0,
+        openDealCount: 2,
+        won: { value: 0, deltaPct: 0 },
+        recentWonDealCount: 1,
+        mrr: { value: 0, deltaPct: 0 },
+        activeContractCount: 0,
+      },
+    });
+
+    render(<Dashboard />);
+
+    const pipeline = screen.getByText('Open pipeline').closest('div')?.parentElement;
+    expect(pipeline).toHaveTextContent('$0');
+    expect(pipeline).toHaveTextContent('2 open deals');
+    expect(screen.queryByText('No open deals')).not.toBeInTheDocument();
+    expect(screen.getByText('No deal value won yet this month')).toBeInTheDocument();
+  });
+
   it('shows Work and invoice figures for a business with no POS activity', () => {
     mocks.useInsightsDashboard.mockReturnValue({
       data: {
