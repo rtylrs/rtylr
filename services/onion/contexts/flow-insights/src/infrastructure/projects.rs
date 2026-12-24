@@ -122,10 +122,35 @@ impl Reader<'_> {
         id: i64,
         [(start, end), (a, z)]: [(NaiveDateTime, NaiveDateTime); 2],
     ) -> sqlx::Result<(i64, i64, i64)> {
-        sqlx::query_as("SELECT CAST(COALESCE(SUM(l.duration_minutes),0) AS SIGNED),
-            CAST(COALESCE(SUM(IF(l.logged_at BETWEEN ? AND ?,l.duration_minutes,0)),0) AS SIGNED),
-            CAST(COALESCE(SUM(IF(l.logged_at BETWEEN ? AND ?,l.duration_minutes,0)),0) AS SIGNED)
-            FROM flow_time_logs l JOIN flow_tasks t ON t.id=l.task_id WHERE t.business_id=? AND t.project_id=? AND l.time_entry_id IS NULL")
-            .bind(start).bind(end).bind(a).bind(z).bind(b).bind(id).fetch_one(self.0).await
+        // The same rules as WORKED, with each source looked up by project so its index is used.
+        sqlx::query_as(
+            "SELECT CAST(COALESCE(SUM(w.minutes),0) AS SIGNED),
+            CAST(COALESCE(SUM(IF(w.at BETWEEN ? AND ?,w.minutes,0)),0) AS SIGNED),
+            CAST(COALESCE(SUM(IF(w.at BETWEEN ? AND ?,w.minutes,0)),0) AS SIGNED)
+            FROM (SELECT l.logged_at at,l.duration_minutes minutes
+                FROM flow_tasks t JOIN flow_time_logs l ON l.task_id=t.id
+                WHERE t.business_id=? AND t.project_id=? AND l.time_entry_id IS NULL AND l.logged_at<=?
+                UNION ALL SELECT CAST(e.date AS DATETIME),e.duration_minutes FROM hr_time_entries e
+                WHERE e.business_id=? AND e.project_id=? AND e.status<>'rejected' AND e.date<=?
+                UNION ALL SELECT CAST(e.date AS DATETIME),e.duration_minutes
+                FROM hr_time_entries e JOIN flow_tasks t ON t.id=e.task_id AND t.business_id=e.business_id
+                WHERE e.business_id=? AND (e.project_id IS NULL OR e.project_id=0) AND t.project_id=?
+                AND e.status<>'rejected' AND e.date<=?) w",
+        )
+        .bind(start)
+        .bind(end)
+        .bind(a)
+        .bind(z)
+        .bind(b)
+        .bind(id)
+        .bind(end)
+        .bind(b)
+        .bind(id)
+        .bind(end.date())
+        .bind(b)
+        .bind(id)
+        .bind(end.date())
+        .fetch_one(self.0)
+        .await
     }
 }

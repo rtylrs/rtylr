@@ -411,15 +411,20 @@ impl Store {
             before.insert(task_id, (row.try_get(1)?, row.try_get(2)?, row.try_get(3)?));
         }
         let plan = plan_completion(&unfinished, &decisions)?;
+        let mut cancelled = Vec::new();
         for item in plan {
             self.settle_task(&mut tx, c, &cycle, &item, before.get(&item.task_id))
                 .await?;
+            if item.kind == DecisionKind::Cancel {
+                cancelled.push(item.task_id);
+            }
         }
         sqlx::query("UPDATE flow_cycles SET status = 'completed', completed_at = NOW() WHERE id = ? AND business_id = ?")
             .bind(cycle.id)
             .bind(c.business)
             .execute(&mut *tx)
             .await?;
+        onion_follow_ups::tasks_changed(&mut tx, c.business, c.user, &cancelled).await?;
         tx.commit().await?;
         self.cycle_by_id(c.business, id)
             .await?
