@@ -61,8 +61,10 @@ const PurchaseOrderLinesEditor: React.FC<{
             status === 409
               ? t('erp.purchasing.detail.editNotDraft')
               : status === 404
-                ? t('erp.purchasing.detail.editProductMissing')
-                : apiErrorMessage(error, t('erp.purchasing.detail.editFailed'))
+                ? t('erp.purchasing.detail.editGone')
+                : status === 400
+                  ? t('erp.purchasing.detail.editTooLarge')
+                  : apiErrorMessage(error, t('erp.purchasing.detail.editFailed'))
           );
         },
       }
