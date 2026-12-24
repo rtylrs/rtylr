@@ -271,6 +271,10 @@
       "stock": "Stock"
     },
     "types": {
+      "supplier_payment": {
+        "label": "Pay a supplier",
+        "hint": "Pay a supplier for a delivery in cash from the drawer, and record what arrived."
+      },
       "expense": {
         "label": "Expense",
         "hint": "Pay a small expense in cash from the drawer, filed under a Finance category."

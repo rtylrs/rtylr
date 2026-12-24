@@ -8,6 +8,7 @@ import {
   localeFromPath,
   localisePath,
 } from '../lib/locales';
+import { localiseStructuredData } from '../lib/structured-data';
 
 interface HelmetContainerProps {
   title?: string;
@@ -174,7 +175,9 @@ function HelmetContainer({
           type="application/ld+json"
           // next/head requires the raw string form; React won't run
           // our JSON-LD, it just embeds it for crawlers.
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(localiseStructuredData(structuredData, routeLocale.code)),
+          }}
         />
       )}
     </Head>

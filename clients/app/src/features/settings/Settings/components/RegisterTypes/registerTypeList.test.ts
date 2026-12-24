@@ -17,6 +17,7 @@ const DEFAULTS = [
 describe('Register type selection', () => {
   it('lists every type the till can record today, and only those', () => {
     expect(TILL_TYPES.map((type) => type.id)).toEqual([
+      'supplier_payment',
       'expense',
       'paid_out',
       'cash_in',
@@ -40,6 +41,10 @@ describe('Register type selection', () => {
       'customer_payment',
       'customer_deposit',
     ]);
+  });
+
+  it('turns Pay a supplier on first, keeping the types this page does not show', () => {
+    expect(withType(DEFAULTS, 'supplier_payment', true)).toEqual(['supplier_payment', ...DEFAULTS]);
   });
 
   it('turns a type back on in the order the till shows it', () => {
