@@ -38,6 +38,16 @@ fn shift_times_follow_the_local_clock() {
         hours("2026-10-24", "22:00", "06:00", "Europe/Paris"),
         Some((at("2026-10-24 20:00"), at("2026-10-25 05:00")))
     );
+    // An hour that comes twice: start the first time round, end the second. Beirut repeats 23:00 to
+    // midnight on 24 October.
+    assert_eq!(
+        hours("2026-10-24", "17:00", "23:30", "Asia/Beirut"),
+        Some((at("2026-10-24 14:00"), at("2026-10-24 21:30")))
+    );
+    assert_eq!(
+        hours("2026-10-25", "02:00", "08:00", "Europe/Paris"),
+        Some((at("2026-10-25 00:00"), at("2026-10-25 07:00")))
+    );
     assert_eq!(hours("2026-12-01", "09:00", "17:00", "Mars/Base"), None);
     assert_eq!(hours("2026-12-01", "09:00", "17:00", ""), None);
     assert_eq!(hours("2026-12-01", "09:00", "09:00", "UTC"), None);

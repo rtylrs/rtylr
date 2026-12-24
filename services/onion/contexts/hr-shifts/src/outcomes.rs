@@ -24,18 +24,17 @@ struct Finished {
     employee_id: i64,
 }
 
-fn utc(tz: Tz, local: NaiveDateTime) -> Option<NaiveDateTime> {
-    match tz.from_local_datetime(&local) {
-        LocalResult::Single(at) | LocalResult::Ambiguous(at, _) => Some(at.naive_utc()),
+fn utc(tz: Tz, local: NaiveDateTime) -> LocalResult<NaiveDateTime> {
+    let at = match tz.from_local_datetime(&local) {
         // The clocks skipped this hour: the shift moves with them.
-        LocalResult::None => tz
-            .from_local_datetime(&(local + Duration::hours(1)))
-            .earliest()
-            .map(|at| at.naive_utc()),
-    }
+        LocalResult::None => tz.from_local_datetime(&(local + Duration::hours(1))),
+        found => found,
+    };
+    at.map(|at| at.naive_utc())
 }
 
-/// The shift's start and end in UTC. An end before the start is the next morning.
+/// The shift's start and end in UTC. An end before the start is the next morning. In an hour that
+/// the clocks repeat, a shift starts the first time round and ends the second.
 fn window(shift: &Finished) -> Option<(NaiveDateTime, NaiveDateTime)> {
     let tz: Tz = shift.timezone.parse().ok()?;
     let from: NaiveTime = shift.start_time.parse().ok()?;
@@ -45,8 +44,8 @@ fn window(shift: &Finished) -> Option<(NaiveDateTime, NaiveDateTime)> {
     }
     let overnight = Duration::days(i64::from(to < from));
     Some((
-        utc(tz, shift.date.and_time(from))?,
-        utc(tz, (shift.date + overnight).and_time(to))?,
+        utc(tz, shift.date.and_time(from)).earliest()?,
+        utc(tz, (shift.date + overnight).and_time(to)).latest()?,
     ))
 }
 
