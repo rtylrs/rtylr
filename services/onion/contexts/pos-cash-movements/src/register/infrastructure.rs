@@ -16,7 +16,8 @@ fn timestamp(at: NaiveDateTime) -> String {
 }
 const SELECT:&str="SELECT m.*,CAST(amount AS CHAR) amt,CAST(exchange_rate AS CHAR) rate,CAST(server_exchange_rate AS CHAR) server_rate,CAST(base_amount AS CHAR) base_amt,
     CAST(occurred_at AS DATETIME) occurrence_time,CAST(created_at AS DATETIME) creation_time,
-    (SELECT s.name FROM erp_suppliers s WHERE s.business_id=m.business_id AND s.id=m.supplier_id) supplier_name
+    (SELECT s.name FROM erp_suppliers s WHERE s.business_id=m.business_id AND s.id=m.supplier_id) supplier_name,
+    (SELECT k.record_id FROM pos_register_entry_links k WHERE k.business_id=m.business_id AND k.entry_id=m.id AND k.kind='finance_bill' ORDER BY k.id LIMIT 1) bill_id
     FROM pos_cash_movements m WHERE business_id=?";
 pub(super) async fn list(
     pool: &MySqlPool,
@@ -221,6 +222,7 @@ fn movement_at(r: sqlx::mysql::MySqlRow, branch_id: i64) -> sqlx::Result<CashMov
         supplier_name: r.try_get("supplier_name")?,
         purchase_order_id: None,
         items: Vec::new(),
+        bill_id: r.try_get("bill_id")?,
         from_place: r
             .try_get::<Option<String>, _>("from_place")?
             .filter(|v| !v.is_empty()),

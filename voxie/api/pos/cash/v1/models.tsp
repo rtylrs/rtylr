@@ -77,7 +77,7 @@ model CashMovement {
   @encode(string)
   category_id?: int64;
 
-  /** supplier_id is the supplier an expense paid; absent when it names none. A supplier typed at the till comes back here with the id it was given. */
+  /** supplier_id is the supplier an expense paid or a delivery on account came from; absent when it names none. A supplier typed at the till comes back here with the id it was given. */
   @encode(string)
   supplier_id?: int64;
 
@@ -91,7 +91,11 @@ model CashMovement {
   /** items are the goods that arrived with this entry, as recorded. Filled on the entry a create returns. */
   items?: RegisterEntryItem[];
 
-  /** from_place is where the cash came from: drawer, safe, outside, or exchange for the money a currency swap brought in. Empty for an entry recorded before places. A customer payment or deposit by card, Whish or OMT never touches the drawer, so it goes from outside to outside. */
+  /** bill_id is the Finance bill a delivery on account opened for its supplier; absent on every other entry. */
+  @encode(string)
+  bill_id?: int64;
+
+  /** from_place is where the cash came from: drawer, safe, outside, or exchange for the money a currency swap brought in, or payable for a delivery on account, which the business owes its supplier. Empty for an entry recorded before places. A customer payment or deposit by card, Whish or OMT never touches the drawer, so it goes from outside to outside. */
   from_place?: string;
 
   /** from_place_id is the session id for a drawer and the location id for a safe; absent for outside. */
@@ -136,7 +140,7 @@ model CreateRegisterEntryRequest {
   @maxLength(64)
   client_entry_id?: string;
 
-  /** type is drop, cash_in, cash_out, expense (it leaves the drawer like cash_out and also becomes a Finance expense; refused while the business does not have the Register), customer_payment (a customer paying what they owe: it pays their open invoices in this currency oldest due first, and anything left over becomes their store credit) or customer_deposit (money a customer leaves to spend later, kept as store credit). */
+  /** type is drop, cash_in, cash_out, expense (it leaves the drawer like cash_out and also becomes a Finance expense; refused while the business does not have the Register), delivery_on_account (goods a supplier left on credit: no money moves, the drawer is left alone and an open Finance bill is created for the supplier once however often it is sent; it needs a supplier and client_entry_id, carries at most two decimals since bills are kept in cents, and is refused while the business does not have the Register), customer_payment (a customer paying what they owe: it pays their open invoices in this currency oldest due first, and anything left over becomes their store credit) or customer_deposit (money a customer leaves to spend later, kept as store credit). */
   @Onkt.required
   type?: string;
 
@@ -171,15 +175,15 @@ model CreateRegisterEntryRequest {
   @maxLength(32)
   exchange_rate?: string;
 
-  /** payment_method defaults to cash. customer_payment and customer_deposit also take card, whish or omt, which leave the drawer alone; every other type is cash only. A customer_payment must carry at most two decimals, since invoices are kept in cents. */
+  /** payment_method defaults to cash. customer_payment and customer_deposit also take card, whish or omt, which leave the drawer alone. delivery_on_account is on_account, its default; every other type is cash only. A customer_payment must carry at most two decimals, since invoices are kept in cents. */
   @maxLength(16)
   payment_method?: string;
 
-  /** category_id files an expense under one of the business's Finance expense categories. Omitted, the expense has none. Only an expense takes it. */
+  /** category_id files an expense or a delivery on account under one of the business's Finance expense categories. Omitted, the entry has none. Only those two types take it. */
   @encode(string)
   category_id?: int64;
 
-  /** supplier_id is the business's supplier an expense paid, as the till last knew it. Only an expense takes a supplier. An id that is not this business's supplier is ignored and supplier_name is used instead, so an entry made offline is never refused for it. */
+  /** supplier_id is the business's supplier an expense paid or a delivery on account came from, as the till last knew it. Only those two types take a supplier, and a delivery on account needs supplier_id or supplier_name. An id that is not this business's supplier is ignored and supplier_name is used instead, so an entry made offline is never refused for it. */
   @encode(string)
   supplier_id?: int64;
 
@@ -187,13 +191,17 @@ model CreateRegisterEntryRequest {
   @maxLength(255)
   supplier_name?: string;
 
-  /** purchase_order_id is an open purchase order of the business whose goods arrived, picked at the till. An expense with it needs items. A purchase order that is received in full, cancelled, going to another location than branch_id or of another supplier does not refuse the entry, which may have been made offline: its items are kept as plain goods and History flags it. */
+  /** purchase_order_id is an open purchase order of the business whose goods arrived, picked at the till. An expense or a delivery on account with it needs items. A purchase order that is received in full, cancelled, going to another location than branch_id or of another supplier does not refuse the entry, which may have been made offline: its items are kept as plain goods and History flags it. */
   @encode(string)
   purchase_order_id?: int64;
 
-  /** items are the goods that arrived, which add stock at the till's location once however often the entry is sent, so an entry with items needs client_entry_id. Only an expense takes items. Each product must be the business's own, and one product's lines together may not pass 1000000. A product deleted since, or whose stock total cannot hold more, keeps its line without stock and History flags it. */
+  /** items are the goods that arrived, which add stock at the till's location once however often the entry is sent, so an entry with items needs client_entry_id. Only an expense or a delivery on account takes items. Each product must be the business's own, and one product's lines together may not pass 1000000. A product deleted since, or whose stock total cannot hold more, keeps its line without stock and History flags it. */
   @maxItems(100)
   items?: RegisterEntryItem[];
+
+  /** due_date is when the bill of a delivery on account falls due, as YYYY-MM-DD. Omitted, it follows the supplier's payment terms ("Net 30", "30 days" or a number of days), else 30 days after the entry's day in the business's time zone. Only a delivery on account takes it. */
+  @maxLength(10)
+  due_date?: string;
 
   /** source is where cash in comes from: outside (the default) or safe. Drops and cash out always leave the drawer. */
   @maxLength(16)
