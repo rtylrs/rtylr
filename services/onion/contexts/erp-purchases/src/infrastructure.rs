@@ -334,7 +334,7 @@ impl Store {
         if approving {
             // Whoever wrote the lines, at creation or by a later edit, cannot approve them.
             let editor: i64 = sqlx::query_scalar(
-                "SELECT COALESCE(last_edited_by,0) FROM erp_purchase_orders WHERE business_id=? AND id=?",
+                "SELECT COALESCE(last_edited_by,0) FROM erp_purchase_orders WHERE business_id=? AND id=? FOR UPDATE",
             )
             .bind(b)
             .bind(id)
