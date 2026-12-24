@@ -42,7 +42,7 @@
       "orders": "No orders yet this month",
       "margin": "Shows once there is revenue this month",
       "openPipeline": "No open deals",
-      "won": "No deals won yet this month",
+      "won": "No deal value won yet this month",
       "recurringRevenue": "No recurring value on active contracts",
       "hours": "No hours logged yet this month",
       "overdueInvoices": "Nothing is overdue"
