@@ -1,5 +1,5 @@
 import React from 'react';
-import { cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -64,7 +64,7 @@ describe('useRegisterTypeSelection', () => {
     getRegisterTypes.mockResolvedValue({ enabledTypes: ['drop'] });
     const { result } = renderHook(() => useRegisterTypeSelection(), { wrapper: freshTill() });
 
-    expect(result.current).toEqual({ enabled: undefined, loading: true });
+    expect(result.current).toMatchObject({ enabled: undefined, loading: true });
     await waitFor(() => expect(result.current.enabled).toEqual(['drop']));
     expect(result.current.loading).toBe(false);
     expect(getRegisterTypes).toHaveBeenCalledWith(
@@ -87,17 +87,17 @@ describe('useRegisterTypeSelection', () => {
 
     onlineManager.setOnline(false);
     const offline = renderHook(() => useRegisterTypeSelection(), { wrapper: freshTill() });
-    expect(offline.result.current).toEqual({ enabled: ['expense', 'drop'], loading: false });
+    expect(offline.result.current).toMatchObject({ enabled: ['expense', 'drop'], loading: false });
 
     scope.businessId = '2';
     offline.rerender();
-    expect(offline.result.current).toEqual({ enabled: undefined, loading: false });
+    expect(offline.result.current).toMatchObject({ enabled: undefined, loading: false });
   });
 
   it('does not wait when an offline till never read the choice', () => {
     onlineManager.setOnline(false);
     const { result } = renderHook(() => useRegisterTypeSelection(), { wrapper: freshTill() });
-    expect(result.current).toEqual({ enabled: undefined, loading: false });
+    expect(result.current).toMatchObject({ enabled: undefined, loading: false });
   });
 
   it('does not keep an answer that comes back after the till changed business', async () => {
@@ -119,18 +119,62 @@ describe('useRegisterTypeSelection', () => {
     expect(useRegisterTypeStore.getState()).toMatchObject({ businessId: '2', enabled: ['swap'] });
   });
 
-  it('treats an answer without the list as unknown, not as every type off', async () => {
+  it('offers no type when the answer leaves the list out', async () => {
     getRegisterTypes.mockResolvedValue({});
     const { result } = renderHook(() => useRegisterTypeSelection(), { wrapper: freshTill() });
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.enabled).toBeUndefined();
+    await waitFor(() => expect(result.current.failed).toBe(true));
+    expect(result.current).toMatchObject({ enabled: undefined, loading: false });
     expect(useRegisterTypeStore.getState().enabled).toBeNull();
+  });
+
+  it.each([500, 403, 401])(
+    'offers no type when the server answers %i and nothing was kept',
+    async (statusCode) => {
+      getRegisterTypes.mockRejectedValue(Object.assign(new Error('refused'), { statusCode }));
+      const { result } = renderHook(() => useRegisterTypeSelection(), { wrapper: freshTill() });
+      await waitFor(() => expect(result.current.failed).toBe(true));
+      expect(result.current).toMatchObject({ enabled: undefined, loading: false });
+    }
+  );
+
+  it('keeps the kept choice when the server fails', async () => {
+    useRegisterTypeStore.setState({ businessId: '1', enabled: ['drop'] });
+    getRegisterTypes.mockRejectedValue(Object.assign(new Error('down'), { statusCode: 500 }));
+    const { result } = renderHook(() => useRegisterTypeSelection(), { wrapper: freshTill() });
+    await waitFor(() => expect(getRegisterTypes).toHaveBeenCalled());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current).toMatchObject({ enabled: ['drop'], failed: false });
+  });
+
+  it('offers every type when the server does not have the setting yet', async () => {
+    getRegisterTypes.mockRejectedValue(Object.assign(new Error('not found'), { statusCode: 404 }));
+    const { result } = renderHook(() => useRegisterTypeSelection(), { wrapper: freshTill() });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current).toMatchObject({ enabled: undefined, failed: false });
+  });
+
+  it('offers every type when no answer comes back at all', async () => {
+    getRegisterTypes.mockRejectedValue(new TypeError('Failed to fetch'));
+    const { result } = renderHook(() => useRegisterTypeSelection(), { wrapper: freshTill() });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current).toMatchObject({ enabled: undefined, failed: false });
+  });
+
+  it('reads the choice again on retry', async () => {
+    getRegisterTypes.mockRejectedValueOnce(Object.assign(new Error('down'), { statusCode: 500 }));
+    getRegisterTypes.mockResolvedValue({ enabledTypes: ['cash_in'] });
+    const { result } = renderHook(() => useRegisterTypeSelection(), { wrapper: freshTill() });
+    await waitFor(() => expect(result.current.failed).toBe(true));
+
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.enabled).toEqual(['cash_in']));
+    expect(result.current.failed).toBe(false);
   });
 
   it('does not ask before someone signs in with a PIN', () => {
     signInEmployee(null);
     const { result } = renderHook(() => useRegisterTypeSelection(), { wrapper: freshTill() });
     expect(getRegisterTypes).not.toHaveBeenCalled();
-    expect(result.current).toEqual({ enabled: undefined, loading: false });
+    expect(result.current).toMatchObject({ enabled: undefined, loading: false });
   });
 });

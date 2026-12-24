@@ -10,6 +10,8 @@ const { toastMock, syncMovement, reasonList, typeSelection } = vi.hoisted(() => 
     current: { enabled: undefined, loading: false } as {
       enabled: readonly string[] | undefined;
       loading: boolean;
+      failed?: boolean;
+      retry?: () => void;
     },
   },
 }));
@@ -116,6 +118,17 @@ describe('RegisterScreen', () => {
 
     expect(screen.getByText(/No Register types are turned on/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Expense|Drop to safe|Cash in/ })).toBeNull();
+  });
+
+  it("offers no type and a retry when the owner's choice could not be read", () => {
+    const retry = vi.fn();
+    typeSelection.current = { enabled: undefined, loading: false, failed: true, retry };
+    render(<RegisterScreen />);
+
+    expect(screen.getByRole('alert').textContent).toMatch(/could not be read/);
+    expect(screen.queryByRole('button', { name: /Expense|Drop to safe|Cash in/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 
   it("waits for the owner's choice before offering any type", () => {
