@@ -44,7 +44,8 @@ async fn list_hr_locations(
     let rows = sqlx::query_as::<_, (i64, String, String, String, String, i64)>(
         "SELECT CAST(id AS SIGNED), name, COALESCE(slug, ''), COALESCE(address, ''), \
                 COALESCE(timezone, ''), CAST(COALESCE(is_active, FALSE) AS SIGNED) \
-         FROM hr_locations WHERE business_id = ? AND is_active = TRUE \
+         FROM hr_locations \
+         WHERE business_id = ? AND is_active = TRUE AND COALESCE(slug, '') <> '' \
          ORDER BY is_default DESC, name ASC LIMIT 100",
     )
     .bind(business_id)
@@ -69,11 +70,11 @@ async fn list_hr_locations(
 async fn list_pos_locations(
     pool: &MySqlPool,
     business_id: i64,
-) -> Result<Vec<(i64, String, String, bool)>, String> {
-    let rows = sqlx::query_as::<_, (i64, String, String, i64)>(
-        "SELECT CAST(id AS SIGNED), name, COALESCE(address, ''), \
-                CAST(COALESCE(is_active, FALSE) AS SIGNED) \
-         FROM pos_locations WHERE business_id = ? ORDER BY name",
+) -> Result<Vec<PublicLocation>, String> {
+    let rows = sqlx::query_as::<_, (i64, String, String)>(
+        "SELECT CAST(id AS SIGNED), name, COALESCE(address, '') \
+         FROM pos_locations WHERE business_id = ? AND is_active = TRUE \
+         ORDER BY name ASC, id ASC LIMIT 100",
     )
     .bind(business_id)
     .fetch_all(pool)
@@ -81,8 +82,46 @@ async fn list_pos_locations(
     .map_err(|error| error.to_string())?;
     Ok(rows
         .into_iter()
-        .map(|(id, name, address, is_active)| (id, name, address, is_active != 0))
+        .map(|(id, name, address)| PublicLocation {
+            slug: public_location_slug(&name, id),
+            id,
+            name,
+            address,
+            timezone: "UTC".to_string(),
+            is_active: true,
+        })
         .collect())
+}
+
+/// POS branches are the places customers order from: orders, tables and
+/// payments carry their ids. HR workplaces never get a public slug from the
+/// Portal, so one is listed only when it has its own slug and no POS branch
+/// already stands for the same place.
+pub(crate) fn merge_public_locations(
+    pos_locations: Vec<PublicLocation>,
+    hr_locations: Vec<PublicLocation>,
+) -> Vec<PublicLocation> {
+    let mut seen = std::collections::HashSet::new();
+    let mut locations = Vec::new();
+    for location in pos_locations {
+        if seen.insert(location.slug.to_lowercase()) {
+            locations.push(location);
+        }
+    }
+    for mut location in hr_locations {
+        // Legacy slugs can carry spaces; the picker trims them, so the dedupe
+        // here does too, and a slug of only spaces counts as none.
+        location.slug = location.slug.trim().to_string();
+        let slug = location.slug.to_lowercase();
+        let place = public_location_slug(&location.name, location.id);
+        if slug.is_empty() || seen.contains(&slug) || seen.contains(&place) {
+            continue;
+        }
+        seen.insert(slug);
+        seen.insert(place);
+        locations.push(location);
+    }
+    locations
 }
 
 #[async_trait]
@@ -161,54 +200,13 @@ impl BusinessRepository for SqlxBusinessRepository {
         let Some((id, name, slug, logo_url, currency, timezone)) = business else {
             return Ok(None);
         };
-        let hr_result = list_hr_locations(&self.pool, id).await;
-        let pos_result = list_pos_locations(&self.pool, id).await;
-        let (hr_locations, hr_error) = match hr_result {
-            Ok(locations) => (locations, None),
-            Err(error) => (Vec::new(), Some(error)),
+        let locations = match (
+            list_pos_locations(&self.pool, id).await,
+            list_hr_locations(&self.pool, id).await,
+        ) {
+            (Err(error), Err(_)) => return Err(error),
+            (pos, hr) => merge_public_locations(pos.unwrap_or_default(), hr.unwrap_or_default()),
         };
-        let pos_locations = match pos_result {
-            Ok(locations) => locations,
-            Err(_) => {
-                if let Some(hr_error) = hr_error {
-                    return Err(hr_error);
-                }
-                return Ok(Some(SlugLookupResult {
-                    business: PublicBusiness {
-                        id,
-                        name,
-                        slug,
-                        logo_url,
-                        currency,
-                        timezone,
-                    },
-                    locations: hr_locations,
-                }));
-            }
-        };
-        let mut seen_slugs: std::collections::HashSet<String> = hr_locations
-            .iter()
-            .filter(|location| !location.slug.is_empty())
-            .map(|location| location.slug.to_lowercase())
-            .collect();
-        let mut locations = hr_locations;
-        for (location_id, location_name, address, is_active) in pos_locations {
-            if !is_active {
-                continue;
-            }
-            let location_slug = public_location_slug(&location_name, location_id);
-            if !seen_slugs.insert(location_slug.clone()) {
-                continue;
-            }
-            locations.push(PublicLocation {
-                id: location_id,
-                name: location_name,
-                slug: location_slug,
-                address,
-                timezone: "UTC".to_string(),
-                is_active: true,
-            });
-        }
         Ok(Some(SlugLookupResult {
             business: PublicBusiness {
                 id,
