@@ -298,3 +298,62 @@ describe('Screens that show category names', () => {
     invalidate.mockRestore();
   });
 });
+
+describe('Partial category permissions', () => {
+  it('shows rename and delete without the read only notice to catalogue staff who cannot add', async () => {
+    const viewer = access('viewer');
+    session.access = {
+      ...viewer,
+      subscribedApps: ['menu', 'erp'],
+      apps: [
+        ...viewer.apps,
+        {
+          appId: 'erp',
+          licensed: true,
+          hasAccess: true,
+          permissions: ['erp:products:view', 'erp:products:edit', 'erp:products:delete'],
+          permissionScopes: {},
+          sources: ['explicit'],
+        },
+      ],
+    };
+    renderCategories();
+    expect(await screen.findByRole('button', { name: 'Rename Coffee' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete Coffee' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add category' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('Only people who can edit the menu can change categories.')
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe('A name taken by someone else meanwhile', () => {
+  const taken = () =>
+    new ApiError(409, JSON.stringify({ message: 'taken', code: 'category_name_taken' }));
+
+  it('refreshes the list when the server refuses a rename', async () => {
+    renderCategories();
+    fireEvent.click(await screen.findByRole('button', { name: 'Rename Pastry' }));
+    api.updateCategory.mockRejectedValueOnce(taken());
+    fireEvent.change(screen.getByLabelText('New name for Pastry'), {
+      target: { value: 'Bakery' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'A category with this name already exists.'
+    );
+    await waitFor(() => expect(api.listCategories).toHaveBeenCalledTimes(2));
+  });
+
+  it('refreshes the list when the server refuses a new category', async () => {
+    renderCategories();
+    await screen.findByText('Coffee');
+    api.createCategory.mockRejectedValueOnce(taken());
+    fireEvent.change(nameField(), { target: { value: 'Bakery' } });
+    fireEvent.click(addButton());
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'A category with this name already exists.'
+    );
+    await waitFor(() => expect(api.listCategories).toHaveBeenCalledTimes(2));
+  });
+});
