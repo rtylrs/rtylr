@@ -36,7 +36,7 @@
   },
   "gate": {
     "title": "Impossible de charger les paramètres Finance",
-    "message": "Vous pouvez toujours consulter Finance, mais la création de factures, de factures fournisseurs, de devis et de dépenses est désactivée tant qu'ils ne sont pas chargés, pour que rien ne s'enregistre dans la mauvaise devise ou sans votre taxe. Réessayez dans un instant."
+    "message": "Vous pouvez toujours consulter Finance, mais la création de factures, de factures fournisseurs, de devis et de dépenses est désactivée tant qu'ils ne sont pas chargés, pour que rien ne s'enregistre dans la mauvaise devise ou sans votre taxe. D'ici là, les montants peuvent s'afficher dans la mauvaise devise. Réessayez dans un instant."
   },
   "shortcuts": {
     "heading": "Raccourcis",
