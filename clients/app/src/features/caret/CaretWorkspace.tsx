@@ -11,6 +11,7 @@ import {
   buildPortalSystemContext,
 } from '../../shared/lib/portalCaretContext';
 import { usePortalHeaderActions } from '../../shell/PortalHeaderActions';
+import { PortalMenuButton } from '../../shell/PortalMenu';
 import { useCaretInstall } from './useCaretInstall';
 import BuddyRoutines, { buddyClient, buddySystemContext } from './Buddy';
 import BuddySprite from './BuddySprite';
@@ -161,6 +162,7 @@ export default function CaretWorkspace() {
           },
           sidebarHeader: (
             <div className="caret-workspace-brand">
+              <PortalMenuButton />
               <span>
                 <CaretIcon size={24} />
                 Caret
@@ -202,7 +204,12 @@ export default function CaretWorkspace() {
           header: (
             <header className="caret-workspace-header">
               <div>
-                {!sidebarOpen && toggle('header')}
+                {!sidebarOpen && (
+                  <>
+                    <PortalMenuButton />
+                    {toggle('header')}
+                  </>
+                )}
                 {buddyActive && (
                   <BuddySprite size={24} mood={buddyMood} track={false} color={buddyColor} />
                 )}

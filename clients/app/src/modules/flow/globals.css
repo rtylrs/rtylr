@@ -237,8 +237,13 @@
   min-height: 0;
   overflow-y: auto;
 }
-.portal-flow-mobile-trigger {
+.portal-flow-phone-create {
   display: none;
+}
+.portal-flow-menu {
+  flex: 1;
+  flex-direction: column;
+  height: auto;
 }
 .portal-flow-header {
   border-bottom: 1px solid var(--dash-border);
@@ -337,23 +342,8 @@
   .portal-flow-sidebar {
     display: none;
   }
-  .portal-flow-mobile-trigger {
-    display: inline-flex;
-  }
-  .portal-flow-mobile-nav {
-    border: 1px solid var(--dash-border);
-    border-radius: 16px;
-    width: min(300px, calc(100vw - 64px));
-    max-height: calc(100dvh - 32px);
-    height: calc(100dvh - 32px);
-    margin-block: 16px;
-    margin-inline: 56px auto;
-    padding: 0;
-    background: var(--dash-surface);
-    color: var(--dash-text);
-  }
-  .portal-flow-mobile-nav::backdrop {
-    background: rgb(0 0 0 / 30%);
+  .portal-flow-phone-create {
+    display: flex;
   }
 }
 
