@@ -146,6 +146,23 @@ describe('useMyTasks', () => {
     expect(flowApi.getMyTasks).toHaveBeenNthCalledWith(1, { page: 1, limit: 500 });
     expect(flowApi.getMyTasks).toHaveBeenNthCalledWith(2, { page: 2, limit: 500 });
   });
+
+  it('shows my task once when a new task shifts it onto the next page between reads', async () => {
+    (flowApi.getMyTasks as unknown as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce({
+        tasks: [{ id: 't-1' }, { id: 't-2' }],
+        pagination: { page: 1, hasNext: true },
+      })
+      .mockResolvedValueOnce({
+        tasks: [{ id: 't-2' }, { id: 't-3' }],
+        pagination: { page: 2, hasNext: false },
+      });
+    const { result } = renderHook(() => useMyTasks(), { wrapper: createWrapper() });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(result.current.data).toEqual([{ id: 't-1' }, { id: 't-2' }, { id: 't-3' }]);
+  });
 });
 
 describe('useTaskDetail', () => {

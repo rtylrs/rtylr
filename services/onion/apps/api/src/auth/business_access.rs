@@ -71,6 +71,9 @@ async fn business_fixture(options: MySqlPoolOptions) -> (sqlx::MySqlPool, Identi
                     "pos_business_settings",
                     "pos_locations",
                     "pos_location_creation_locks",
+                    // The location list says which warehouse each location sells from.
+                    "erp_warehouses",
+                    "erp_business_settings",
                 ] {
                     sqlx::Executor::execute(
                         &mut *conn,

@@ -2,7 +2,8 @@ import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { HelmetContainer } from '@voxire/components';
-import { Loader2, MapPin, Pencil, Power, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Boxes, Loader2, MapPin, Pencil, Power, RotateCcw } from 'lucide-react';
+import type { Warehouse } from '@voxire/voxie/erp/warehouse/v1/types';
 import type { Location } from '@voxire/voxie/pos/location/v1/types';
 import { ConfirmDialog } from '../../../../../shared/components/dash/ConfirmDialog';
 import { PageHeader } from '../../../../../shared/components/dash/PageHeader';
@@ -16,11 +17,13 @@ import {
   CardTitle,
   Input,
   Label,
+  Select,
 } from '../../../../../shared/components/ui';
 import {
   locationErrorStatus,
   useBusinessLocations,
   useCreateLocation,
+  useStockWarehouses,
   useUpdateLocation,
   type LocationFields,
 } from '../../../../../shared/hooks/queries/useBusinessLocations';
@@ -35,7 +38,7 @@ const MAX_ADDRESS = 1000;
 const MAX_PHONE = 50;
 
 type Problem = 'nameRequired' | 'nameTooLong' | 'addressTooLong' | 'phoneTooLong';
-type Failure = 'limit' | 'forbidden' | 'notFound' | 'invalid' | 'failed';
+type Failure = 'limit' | 'forbidden' | 'notFound' | 'invalid' | 'warehouse' | 'failed';
 
 const length = (value: string): number => [...value].length;
 
@@ -49,8 +52,17 @@ export function locationProblem(fields: LocationFields): Problem | null {
   return null;
 }
 
+/** Whether the server refused the chosen warehouse (closed, deleted or not this business's). */
+const refusedWarehouse = (error: unknown): boolean => {
+  const body =
+    typeof error === 'object' && error !== null && 'body' in error ? error.body : undefined;
+  return typeof body === 'string' && /warehouse/i.test(body);
+};
+
 function failureOf(error: unknown): Failure {
-  switch (locationErrorStatus(error)) {
+  const status = locationErrorStatus(error);
+  if ((status === 400 || status === 404) && refusedWarehouse(error)) return 'warehouse';
+  switch (status) {
     case 402:
       return 'limit';
     case 403:
@@ -65,10 +77,18 @@ function failureOf(error: unknown): Failure {
 }
 
 const trimmed = (fields: LocationFields): LocationFields => ({
+  ...fields,
   name: fields.name.trim(),
   address: fields.address.trim(),
   phone: fields.phone.trim(),
 });
+
+const AUTOMATIC = '0';
+
+/** A warehouse name kept whole inside the sentence around it, in Arabic too. */
+const isolate = (name: string): string => `\u2068${name}\u2069`;
+
+const linkedWarehouse = (location: Location): string => location.warehouseId ?? AUTOMATIC;
 
 const fieldsOf = (location: Location): LocationFields => ({
   name: location.name ?? '',
@@ -80,6 +100,8 @@ const EMPTY: LocationFields = { name: '', address: '', phone: '' };
 
 interface LocationFormProps {
   initial: LocationFields;
+  /** Offered as where POS sales take stock from; left out when they cannot be read. */
+  warehouses?: Warehouse[];
   submitLabel: string;
   pending: boolean;
   failure: Failure | null;
@@ -89,6 +111,7 @@ interface LocationFormProps {
 
 const LocationForm: React.FC<LocationFormProps> = ({
   initial,
+  warehouses,
   submitLabel,
   pending,
   failure,
@@ -104,10 +127,17 @@ const LocationForm: React.FC<LocationFormProps> = ({
 
   const change =
     (field: keyof LocationFields) =>
-    (event: React.ChangeEvent<HTMLInputElement>): void => {
+    (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>): void => {
       setFields((current) => ({ ...current, [field]: event.target.value }));
       setProblem(null);
     };
+  const chosen = fields.warehouseId ?? AUTOMATIC;
+  const offered = (warehouses ?? []).filter((warehouse) => warehouse.isActive === true);
+  // A linked warehouse that was closed or deleted stays visible until another is chosen.
+  const stale =
+    chosen !== AUTOMATIC && !offered.some((warehouse) => warehouse.id === chosen)
+      ? (warehouses ?? []).find((warehouse) => warehouse.id === chosen)
+      : undefined;
 
   const submit = (event: React.FormEvent): void => {
     event.preventDefault();
@@ -158,6 +188,39 @@ const LocationForm: React.FC<LocationFormProps> = ({
             onChange={change('phone')}
           />
         </div>
+        {warehouses ? (
+          <div className="space-y-1 sm:col-span-2">
+            <Label htmlFor={`${id}-warehouse`}>{t('settings.locations.stockFrom')}</Label>
+            <Select
+              id={`${id}-warehouse`}
+              className={FIELD}
+              value={chosen}
+              aria-describedby={`${id}-warehouse-help`}
+              onChange={change('warehouseId')}
+            >
+              <option value={AUTOMATIC}>{t('settings.locations.stockAutomatic')}</option>
+              {offered.map((warehouse) => (
+                <option key={warehouse.id} value={warehouse.id}>
+                  {warehouse.name}
+                </option>
+              ))}
+              {chosen !== AUTOMATIC && !offered.some((warehouse) => warehouse.id === chosen) ? (
+                <option value={chosen}>
+                  {stale?.name
+                    ? t('settings.locations.stockInactive', { name: isolate(stale.name) })
+                    : t('settings.locations.stockMissing')}
+                </option>
+              ) : null}
+            </Select>
+            <p
+              id={`${id}-warehouse-help`}
+              className="text-sm"
+              style={{ color: 'var(--dash-text-muted)' }}
+            >
+              {t('settings.locations.stockHelp')}
+            </p>
+          </div>
+        ) : null}
       </div>
       {problem ? (
         <p id={problemId} role="alert" className="text-sm text-destructive">
@@ -190,7 +253,7 @@ const LocationForm: React.FC<LocationFormProps> = ({
   );
 };
 
-const AddLocation: React.FC = () => {
+const AddLocation: React.FC<{ warehouses?: Warehouse[] }> = ({ warehouses }) => {
   const { t } = useTranslation();
   const create = useCreateLocation();
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -206,7 +269,8 @@ const AddLocation: React.FC = () => {
       <CardContent>
         <LocationForm
           key={round}
-          initial={EMPTY}
+          initial={warehouses ? { ...EMPTY, warehouseId: AUTOMATIC } : EMPTY}
+          warehouses={warehouses}
           submitLabel={t('settings.locations.add')}
           pending={create.isPending}
           failure={failure}
@@ -229,9 +293,41 @@ const AddLocation: React.FC = () => {
 interface LocationRowProps {
   location: Location;
   canManage: boolean;
+  warehouses?: Warehouse[];
 }
 
-const LocationRow: React.FC<LocationRowProps> = ({ location, canManage }) => {
+/** Where POS sales here take stock from now, or a warning when that is no warehouse. */
+const StockSource: React.FC<{ location: Location; warehouses: Warehouse[] }> = ({
+  location,
+  warehouses,
+}) => {
+  const { t } = useTranslation();
+  if (warehouses.length === 0) return null;
+  const source = warehouses.find((warehouse) => warehouse.id === location.stockWarehouseId);
+  if (!source) {
+    return (
+      <p className="flex items-start gap-1.5 text-sm text-amber-600 dark:text-amber-400">
+        <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
+        <span>{t('settings.locations.stockNone')}</span>
+      </p>
+    );
+  }
+  const key =
+    linkedWarehouse(location) === AUTOMATIC
+      ? 'settings.locations.stockFromAutomatic'
+      : 'settings.locations.stockFromChosen';
+  return (
+    <p
+      className="flex items-start gap-1.5 break-words text-sm"
+      style={{ color: 'var(--dash-text-muted)' }}
+    >
+      <Boxes size={16} className="mt-0.5 shrink-0" aria-hidden />
+      <span>{t(key, { name: isolate(source.name ?? '') })}</span>
+    </p>
+  );
+};
+
+const LocationRow: React.FC<LocationRowProps> = ({ location, canManage, warehouses }) => {
   const { t } = useTranslation();
   const update = useUpdateLocation();
   const [editing, setEditing] = useState(false);
@@ -246,7 +342,14 @@ const LocationRow: React.FC<LocationRowProps> = ({ location, canManage }) => {
     return (
       <li className="py-3">
         <LocationForm
-          initial={fieldsOf(location)}
+          // The stored link rides along even before the warehouse list loads, so a select that
+          // appears later shows it instead of Automatic.
+          initial={
+            location.warehouseId && location.warehouseId !== AUTOMATIC
+              ? { ...fieldsOf(location), warehouseId: location.warehouseId }
+              : fieldsOf(location)
+          }
+          warehouses={warehouses}
           submitLabel={t('settings.locations.save')}
           pending={update.isPending}
           failure={failure}
@@ -306,6 +409,7 @@ const LocationRow: React.FC<LocationRowProps> = ({ location, canManage }) => {
             {location.phone}
           </p>
         ) : null}
+        {warehouses ? <StockSource location={location} warehouses={warehouses} /> : null}
         {failure ? (
           <p role="alert" className="text-sm text-destructive">
             {t(`settings.locations.errors.${failure}`)}
@@ -364,7 +468,10 @@ const LocationRow: React.FC<LocationRowProps> = ({ location, canManage }) => {
   );
 };
 
-const LocationList: React.FC<{ canManage: boolean }> = ({ canManage }) => {
+const LocationList: React.FC<{ canManage: boolean; warehouses?: Warehouse[] }> = ({
+  canManage,
+  warehouses,
+}) => {
   const { t } = useTranslation();
   const locations = useBusinessLocations();
 
@@ -399,7 +506,12 @@ const LocationList: React.FC<{ canManage: boolean }> = ({ canManage }) => {
     content = (
       <ul className="divide-y divide-[var(--dash-border)]">
         {locations.data.map((location) => (
-          <LocationRow key={location.id} location={location} canManage={canManage} />
+          <LocationRow
+            key={location.id}
+            location={location}
+            canManage={canManage}
+            warehouses={warehouses}
+          />
         ))}
       </ul>
     );
@@ -421,6 +533,8 @@ const Locations: React.FC = () => {
   const access = useUserStore((state) => state.user?.effectiveAccess);
   // The server lets only the owner and admins change locations here.
   const canManage = access?.isOwner === true || access?.isAdmin === true;
+  // Only those who may change a location choose its warehouse, and only when ERP can list them.
+  const warehouses = useStockWarehouses(canManage).data;
 
   return (
     <>
@@ -431,13 +545,13 @@ const Locations: React.FC = () => {
           description={t('settings.locations.description')}
         />
         {canManage ? (
-          <AddLocation />
+          <AddLocation warehouses={warehouses} />
         ) : (
           <p className="text-sm" style={{ color: 'var(--dash-text-dim)' }}>
             {t('settings.locations.readOnly')}
           </p>
         )}
-        <LocationList canManage={canManage} />
+        <LocationList canManage={canManage} warehouses={warehouses} />
       </div>
     </>
   );
