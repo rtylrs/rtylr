@@ -13,8 +13,8 @@ use onion_platform::http::{
 use serde::Serialize;
 use voxie_contracts::contracts::erp::category::v1::types::{
     Category, CreateCategoryRequest, CreateCategoryResponse, DeleteCategoryRequest,
-    DeleteCategoryResponse, ListCategoriesRequest, ListCategoriesResponse, UpdateCategoryBody,
-    UpdateCategoryRequest, UpdateCategoryResponse,
+    DeleteCategoryResponse, ListCategoriesRequest, ListCategoriesResponse, ReorderCategoriesBody,
+    ReorderCategoriesResponse, UpdateCategoryBody, UpdateCategoryRequest, UpdateCategoryResponse,
 };
 
 use crate::application::{CategoryService, CategoryWriteError};
@@ -26,12 +26,18 @@ const PERMISSION_DENIED: &str = "You don't have permission to access this resour
 const MAX_NAME_CHARS: usize = 255;
 /// The size of the TEXT description column, in bytes.
 const MAX_DESCRIPTION_BYTES: usize = 65_535;
+/// More ids than any business has categories: the request is refused unread.
+const MAX_REORDER_IDS: usize = 10_000;
 
 pub fn router(service: Arc<CategoryService>) -> Router {
     Router::new()
         .route(
             "/erp/category/v1/categories",
             get(list_categories).post(create_category),
+        )
+        .route(
+            "/erp/category/v1/categories/order",
+            axum::routing::put(reorder_categories),
         )
         .route(
             "/erp/category/v1/categories/{id}",
@@ -69,6 +75,11 @@ fn write_error(error: CategoryWriteError, failure: &str) -> Response {
             StatusCode::CONFLICT,
             "category_name_taken",
             "A category with this name already exists",
+        ),
+        CategoryWriteError::ListChanged => coded_error(
+            StatusCode::CONFLICT,
+            "category_list_changed",
+            "The categories changed since they were loaded",
         ),
         CategoryWriteError::Storage(_) => {
             onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, failure)
@@ -205,6 +216,14 @@ struct MessageOutput {
 
 impl From<UpdateCategoryResponse> for MessageOutput {
     fn from(response: UpdateCategoryResponse) -> Self {
+        Self {
+            message: response.message,
+        }
+    }
+}
+
+impl From<ReorderCategoriesResponse> for MessageOutput {
+    fn from(response: ReorderCategoriesResponse) -> Self {
         Self {
             message: response.message,
         }
@@ -464,6 +483,71 @@ async fn delete_category(
         StatusCode::OK,
         &MessageOutput::from(DeleteCategoryResponse {
             message: "Category deleted successfully".to_string(),
+        }),
+    )
+}
+
+/// Returns the ids in the order sent, or the violations: each must be a
+/// positive integer, sent once.
+fn checked_order(raw: &[String]) -> Result<Vec<i64>, Vec<String>> {
+    if raw.len() > MAX_REORDER_IDS {
+        return Err(vec![format!(
+            "category_ids must hold at most {MAX_REORDER_IDS} ids"
+        )]);
+    }
+    let mut ids = Vec::with_capacity(raw.len());
+    let mut seen = std::collections::HashSet::with_capacity(raw.len());
+    let mut violations = Vec::new();
+    for value in raw {
+        match value.trim().parse::<i64>() {
+            Ok(id) if id > 0 => {
+                if !seen.insert(id) {
+                    violations.push(format!("category_ids: {id} is sent twice"));
+                }
+                ids.push(id);
+            }
+            _ => violations.push("category_ids must be positive integers".to_string()),
+        }
+    }
+    if violations.is_empty() {
+        Ok(ids)
+    } else {
+        violations.dedup();
+        Err(violations)
+    }
+}
+
+async fn reorder_categories(
+    State(service): State<Arc<CategoryService>>,
+    Extension(auth_user): Extension<AuthUser>,
+    request: Request,
+) -> Response {
+    let bytes = match read_body_bytes(request).await {
+        Ok(bytes) => bytes,
+        Err(response) => return response,
+    };
+    let body: ReorderCategoriesBody = match decode_json(&bytes) {
+        Ok(value) => value,
+        Err(response) => return response,
+    };
+    let ids = match checked_order(&body.category_ids) {
+        Ok(ids) => ids,
+        Err(violations) => return validation_error_response(violations),
+    };
+    if !may(&auth_user, "erp:products:edit", "menu:menus:edit") {
+        return permission_denied();
+    }
+    let business_id = match resolve_business(&service, &auth_user).await {
+        Ok(id) => id,
+        Err(response) => return response,
+    };
+    if let Err(error) = service.reorder_categories(business_id, &ids).await {
+        return write_error(error, "Failed to reorder categories");
+    }
+    json_response(
+        StatusCode::OK,
+        &MessageOutput::from(ReorderCategoriesResponse {
+            message: "Categories reordered successfully".to_string(),
         }),
     )
 }

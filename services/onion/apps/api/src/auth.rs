@@ -155,6 +155,7 @@ fn has_menu_category_access(method: &Method, path: &str, user: &AuthUser) -> boo
     let permission = match *method {
         Method::GET if rest.is_empty() => "menu:menus:view",
         Method::POST if rest.is_empty() => "menu:menus:edit",
+        Method::PUT if rest == "/order" => "menu:menus:edit",
         Method::PUT | Method::DELETE if one_category => "menu:menus:edit",
         _ => return false,
     };
@@ -450,6 +451,24 @@ mod tests {
             (Method::PUT, one, true, false),
             (Method::DELETE, one, true, false),
             (Method::GET, one, false, false),
+            (
+                Method::PUT,
+                "/erp/category/v1/categories/order",
+                true,
+                false,
+            ),
+            (
+                Method::POST,
+                "/erp/category/v1/categories/order",
+                false,
+                false,
+            ),
+            (
+                Method::DELETE,
+                "/erp/category/v1/categories/order",
+                false,
+                false,
+            ),
             (Method::PUT, "/erp/category/v1/categories/abc", false, false),
             (
                 Method::DELETE,

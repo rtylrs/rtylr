@@ -23,6 +23,9 @@ pub enum CategoryWriteError {
     NotFound,
     /// Another category of the business already has this name.
     NameTaken,
+    /// A reorder did not name every category of the business exactly once:
+    /// one was added or deleted since the list was loaded.
+    ListChanged,
     Storage(String),
 }
 
@@ -49,6 +52,13 @@ pub trait CategoryRepository: Send + Sync {
     ) -> Result<(), CategoryWriteError>;
     /// Removes the category and leaves its products uncategorised.
     async fn delete_category(&self, business_id: i64, id: i64) -> Result<(), CategoryWriteError>;
+    /// Puts the business's categories in the order of `ids`, which must name
+    /// each of them exactly once.
+    async fn reorder_categories(
+        &self,
+        business_id: i64,
+        ids: &[i64],
+    ) -> Result<(), CategoryWriteError>;
 }
 
 pub trait CategoryCacheInvalidator: Send + Sync {
@@ -155,6 +165,16 @@ impl CategoryService {
         id: i64,
     ) -> Result<(), CategoryWriteError> {
         self.repository.delete_category(business_id, id).await?;
+        self.invalidate_cache(business_id);
+        Ok(())
+    }
+
+    pub async fn reorder_categories(
+        &self,
+        business_id: i64,
+        ids: &[i64],
+    ) -> Result<(), CategoryWriteError> {
+        self.repository.reorder_categories(business_id, ids).await?;
         self.invalidate_cache(business_id);
         Ok(())
     }
