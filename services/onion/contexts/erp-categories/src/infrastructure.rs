@@ -204,9 +204,10 @@ fn names_lock(business_id: i64) -> String {
 /// Takes the business's category name lock, so a name check and the write it
 /// allows are not interleaved with another create or rename in that business.
 /// There is no unique key: older data already holds duplicate names.
+/// A waiter holds a pooled connection, so it gives up after 5 seconds.
 async fn lock_names(pool: &MySqlPool, business_id: i64) -> Result<NamesLock, CategoryWriteError> {
     let mut lock = NamesLock(Some(pool.acquire().await?));
-    let acquired: Option<i64> = sqlx::query_scalar("SELECT GET_LOCK(?, 10)")
+    let acquired: Option<i64> = sqlx::query_scalar("SELECT GET_LOCK(?, 5)")
         .bind(names_lock(business_id))
         .fetch_one(&mut **lock.conn())
         .await?;
