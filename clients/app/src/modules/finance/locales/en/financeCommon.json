@@ -36,6 +36,7 @@
   "next": "Next",
   "description": "Description",
   "subtotal": "Subtotal",
+  "taxOfAmount": "Tax ({{rate}}% of <amount/>)",
   "discount": "Discount",
   "receipt": "Receipt",
   "category": "Category",

@@ -52,7 +52,7 @@ pub async fn summary(
     let b = business(&s, &u, VIEW).await?;
     let result = s
         .store
-        .summary(b, chrono::Utc::now().naive_utc())
+        .summary(b, chrono::Utc::now())
         .await
         .map_err(|_| failure("Failed to load insights dashboard"))?;
     Ok(json_response(StatusCode::OK, &result))

@@ -60,7 +60,7 @@ pub(super) fn routes() -> Router<Api> {
         )
 }
 
-fn payment_scope(
+pub(super) fn payment_scope(
     user: &AuthUser,
     business: i64,
     permission: &str,

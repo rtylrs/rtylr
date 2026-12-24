@@ -7,7 +7,7 @@ use sqlx::Row;
 use crate::application::SettingsRepository;
 use crate::domain::{
     default_features, normalize_profile, normalize_settings, FeatureSettings, Settings,
-    SettingsError,
+    SettingsError, StoredFlagLimits,
 };
 
 #[derive(Clone)]
@@ -116,6 +116,72 @@ impl SettingsRepository for SqlxSettingsRepository {
         Ok(())
     }
 
+    async fn register_reviewers(&self, business_id: i64) -> Result<Vec<i64>, SettingsError> {
+        let row = sqlx::query_scalar::<_, Option<Json<Vec<i64>>>>(
+            "SELECT register_reviewers FROM pos_business_settings WHERE business_id = ? LIMIT 1",
+        )
+        .bind(business_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|error| SettingsError::Other(error.to_string()))?;
+        Ok(row.flatten().map(|Json(ids)| ids).unwrap_or_default())
+    }
+
+    async fn save_register_reviewers(
+        &self,
+        business_id: i64,
+        ids: &[i64],
+    ) -> Result<(), SettingsError> {
+        let ids = (!ids.is_empty()).then_some(Json(ids));
+        sqlx::query(
+            "INSERT INTO pos_business_settings (business_id, features, register_reviewers) \
+             VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE register_reviewers = ?",
+        )
+        .bind(business_id)
+        .bind(Json(default_features("retail")))
+        .bind(ids)
+        .bind(ids)
+        .execute(&self.pool)
+        .await
+        .map_err(|error| SettingsError::Other(error.to_string()))?;
+        Ok(())
+    }
+
+    async fn flag_limits(
+        &self,
+        business_id: i64,
+    ) -> Result<(String, Option<StoredFlagLimits>), SettingsError> {
+        let (currency, limits) = sqlx::query_as::<_, (String, Option<Json<StoredFlagLimits>>)>(
+            "SELECT COALESCE(NULLIF(UPPER(TRIM(b.currency)), ''), 'USD'), s.register_flag_limits \
+             FROM businesses b LEFT JOIN pos_business_settings s ON s.business_id = b.id \
+             WHERE b.id = ?",
+        )
+        .bind(business_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|error| SettingsError::Other(error.to_string()))?;
+        Ok((currency, limits.map(|Json(limits)| limits)))
+    }
+
+    async fn save_flag_limits(
+        &self,
+        business_id: i64,
+        limits: &StoredFlagLimits,
+    ) -> Result<(), SettingsError> {
+        sqlx::query(
+            "INSERT INTO pos_business_settings (business_id, features, register_flag_limits) \
+             VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE register_flag_limits = ?",
+        )
+        .bind(business_id)
+        .bind(Json(default_features("retail")))
+        .bind(Json(limits))
+        .bind(Json(limits))
+        .execute(&self.pool)
+        .await
+        .map_err(|error| SettingsError::Other(error.to_string()))?;
+        Ok(())
+    }
+
     async fn get_settings(&self, business_id: i64) -> Result<Settings, SettingsError> {
         let row = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(business_id AS SIGNED), business_profile, theme, \
@@ -203,7 +269,11 @@ pub(crate) async fn settings_test_pool() -> MySqlPool {
                 sqlx::Executor::execute(
                     conn,
                     "CREATE TEMPORARY TABLE fixture LIKE pos_business_settings;
-                     ALTER TABLE fixture RENAME TO pos_business_settings;",
+                     ALTER TABLE fixture RENAME TO pos_business_settings;
+                     CREATE TEMPORARY TABLE fixture LIKE businesses;
+                     ALTER TABLE fixture RENAME TO businesses;
+                     INSERT INTO businesses (id, name, owner_id, currency) VALUES
+                       (1, 'One', 7, 'USD'), (2, 'Two', 8, ' lbp ');",
                 )
                 .await?;
                 Ok(())

@@ -35,5 +35,6 @@
   "fulfillmentDelivery": "Livraison",
   "deliveryAddressPlaceholder": "Adresse de livraison",
   "crmOptInLabel": "Cumuler des tampons de fidélité et enregistrer l’historique",
+  "marketingOptInLabel": "M’envoyer des offres et des nouvelles",
   "trackActiveOrder": "Suivre la commande n°{{number}}"
 }

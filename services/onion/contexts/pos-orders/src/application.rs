@@ -42,6 +42,10 @@ pub trait Repository: Send + Sync {
         &self,
         change: resume::Change<'_, crate::domain::adjustments::Adjustment>,
     ) -> Result<Vec<i64>, crate::domain::resume::Failure>;
+    async fn set_driver(
+        &self,
+        change: resume::Change<'_, crate::domain::driver::DriverChange>,
+    ) -> Result<(Option<crate::domain::driver::Driver>, bool), crate::domain::resume::Failure>;
     async fn register_sale(
         &self,
         business: i64,
@@ -102,8 +106,10 @@ pub struct Orders {
 fn public_token_key(business: i64, id: i64) -> String {
     format!("pos:public-order-token:{business}:{id}")
 }
-pub(crate) fn delivery_keys(b: i64) -> [String; 3] {
+pub(crate) fn delivery_keys(b: i64) -> [String; 5] {
     [
+        format!("cache:customer:{b}:*"),
+        format!("crm:dashboard:{b}|domain=v2"),
         format!("cache:product:{b}:*"),
         format!("cache:menu:{b}:*"),
         format!("cache:invoices:{b}:*"),

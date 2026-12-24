@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS `pos_order_payments` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `order_id` bigint NOT NULL,
   `method` enum('cash','card','online','gift_card','store_credit','other') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `amount` decimal(10,2) NOT NULL,
+  `amount` decimal(18,2) NOT NULL,
   `reference` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `card_last4` varchar(4) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `gift_card_code` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -66,6 +66,18 @@ CREATE TABLE IF NOT EXISTS `pos_order_cash_lines` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_pos_order_cash_lines_currency` (`business_id`,`order_id`,`direction`,`currency`),
   KEY `idx_pos_order_cash_lines_session` (`business_id`,`session_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- The driver of a delivery order, when it has one.
+-- Brought to existing databases by zz_pos_order_drivers.sql.
+CREATE TABLE IF NOT EXISTS `pos_order_drivers` (
+  `business_id` bigint NOT NULL,
+  `order_id` bigint NOT NULL,
+  `driver_user_id` bigint NOT NULL,
+  `assigned_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`business_id`,`order_id`),
+  KEY `idx_pos_order_drivers_driver` (`business_id`,`driver_user_id`,`order_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
