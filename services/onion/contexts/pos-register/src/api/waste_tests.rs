@@ -87,19 +87,13 @@ fn owner(business: i64, admin: bool) -> AuthUser {
 fn service(pool: &sqlx::MySqlPool, secret: &str) -> Arc<Register> {
     let tenant = Arc::new(Access);
     Arc::new(Register {
-        tenant: tenant.clone(),
+        tenant,
         orders: Orders {
             repository: Arc::new(onion_pos_orders::infrastructure::SqlOrders(pool.clone())),
             backplane: Arc::new(onion_platform::backplane::Backplane::from_env().unwrap()),
         },
         gate: Arc::new(Gate::new(secret, Arc::new(Access))),
         catalog: crate::infrastructure::Catalog(pool.clone()),
-        suppliers: Arc::new(onion_erp_suppliers::application::SupplierService::new(
-            Arc::new(
-                onion_erp_suppliers::infrastructure::SqlxSupplierRepository::new(pool.clone()),
-            ),
-            tenant,
-        )),
     })
 }
 
