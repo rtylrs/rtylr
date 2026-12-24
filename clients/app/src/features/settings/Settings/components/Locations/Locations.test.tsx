@@ -17,7 +17,12 @@ const client = vi.hoisted(() => ({
   updateLocation: vi.fn(),
 }));
 
-vi.mock('../../../../../shared/lib/clients', () => ({ posLocationClient: client }));
+const warehouses = vi.hoisted(() => ({ listWarehouses: vi.fn() }));
+
+vi.mock('../../../../../shared/lib/clients', () => ({
+  posLocationClient: client,
+  erpWarehouseClient: warehouses,
+}));
 
 import Locations from './Locations';
 
@@ -37,7 +42,12 @@ const HARBOUR: Location = { id: '12', name: '[test] Harbour' };
 const typed = (text: string): string => text.replace(/[[{]/g, '$&$&');
 
 /** What the generated client throws for a refused request. */
-const refused = (statusCode: number): Error => Object.assign(new Error('refused'), { statusCode });
+const refused = (statusCode: number, body?: string): Error =>
+  Object.assign(new Error('refused'), { statusCode, body });
+
+const HAMRA_CAFE = { id: '21', name: '[test] Hamra Cafe', isActive: true };
+const ROASTERY = { id: '22', name: '[test] Roastery', isActive: true };
+const CLOSED = { id: '23', name: '[test] Closed' };
 
 function renderPage(): void {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -67,6 +77,8 @@ beforeEach(async () => {
   client.listLocations.mockResolvedValue({ locations: [DOWNTOWN, HARBOUR] });
   client.createLocation.mockResolvedValue({ locationId: '13', message: 'ok' });
   client.updateLocation.mockResolvedValue({ message: 'ok' });
+  // Without ERP access the warehouse choice is not offered.
+  warehouses.listWarehouses.mockRejectedValue(refused(403));
 });
 
 describe('Settings > Business > Locations', () => {
@@ -252,5 +264,101 @@ describe('Settings > Business > Locations', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     await listRegion();
+  });
+});
+
+describe('Where POS sales at a location take stock from', () => {
+  beforeEach(() => {
+    warehouses.listWarehouses.mockResolvedValue({ warehouses: [HAMRA_CAFE, ROASTERY, CLOSED] });
+    client.listLocations.mockResolvedValue({
+      locations: [
+        { ...DOWNTOWN, warehouseId: '0', stockWarehouseId: '22' },
+        { ...HARBOUR, warehouseId: '0', stockWarehouseId: '0' },
+      ],
+    });
+  });
+
+  it('says which warehouse each location sells from, and warns when it is none', async () => {
+    signIn({ isOwner: true });
+    renderPage();
+    const list = await listRegion();
+    const rows = list.getAllByRole('listitem');
+    expect(
+      within(rows[0]).getByText('Stock from \u2068[test] Roastery\u2069 (automatic)')
+    ).toBeTruthy();
+    expect(
+      within(rows[1]).getByText(
+        'POS sales here are not taken from any warehouse. Edit the location and choose one.'
+      )
+    ).toBeTruthy();
+  });
+
+  it('lets the owner choose the warehouse and sends it with the edit', async () => {
+    signIn({ isOwner: true });
+    const user = userEvent.setup();
+    renderPage();
+    const list = await listRegion();
+    await user.click(list.getByRole('button', { name: 'Edit [test] Harbour' }));
+    const select = list.getByLabelText('Stock comes from');
+    const options = within(select)
+      .getAllByRole('option')
+      .map((option) => option.textContent);
+    // A closed warehouse is not offered.
+    expect(options).toEqual([
+      "Automatic: the warehouse with this location's name",
+      '[test] Hamra Cafe',
+      '[test] Roastery',
+    ]);
+    await user.selectOptions(select, '21');
+    await user.click(list.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(client.updateLocation).toHaveBeenCalledWith({
+        id: '12',
+        body: {
+          name: '[test] Harbour',
+          address: '',
+          phone: '',
+          warehouseId: '21',
+          isActive: false,
+        },
+      })
+    );
+  });
+
+  it('keeps a closed warehouse visible and explains a refused choice in Arabic', async () => {
+    await initTestI18nFrom(locales, 'ar');
+    client.listLocations.mockResolvedValue({
+      locations: [{ ...DOWNTOWN, warehouseId: '23', stockWarehouseId: '0' }],
+    });
+    client.updateLocation.mockRejectedValue(refused(404, '{"message":"Warehouse not found"}'));
+    signIn({ isAdmin: true });
+    const user = userEvent.setup();
+    renderPage();
+    const list = within(await screen.findByRole('region', { name: 'مواقعك' }));
+    await user.click(await list.findByRole('button', { name: 'تعديل [test] Downtown' }));
+    const select = list.getByLabelText('المخزون من');
+    expect(select).toHaveProperty('value', '23');
+    expect(within(select).getByRole('option', { selected: true }).textContent).toBe(
+      '\u2068[test] Closed\u2069 (غير نشط)'
+    );
+    await user.selectOptions(select, '21');
+    await user.click(list.getByRole('button', { name: 'حفظ' }));
+    expect((await list.findByRole('alert')).textContent).toBe(
+      'اختر مستودعًا نشطًا لهذا النشاط التجاري.'
+    );
+  });
+
+  it('leaves the warehouse out when deactivating, so the link stays', async () => {
+    signIn({ isOwner: true });
+    const user = userEvent.setup();
+    renderPage();
+    const list = await listRegion();
+    await user.click(list.getByRole('button', { name: 'Reactivate [test] Harbour' }));
+    await waitFor(() =>
+      expect(client.updateLocation).toHaveBeenCalledWith({
+        id: '12',
+        body: { name: '[test] Harbour', address: '', phone: '', isActive: true },
+      })
+    );
   });
 });
