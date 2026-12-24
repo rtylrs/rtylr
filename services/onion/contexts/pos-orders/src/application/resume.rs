@@ -84,13 +84,27 @@ mod tests {
             )
             .is_err());
         assert_eq!(gate.verify(&token, 7, 11, 9).unwrap().uid, 8);
-        assert!(matches!(gate.verified_staff(&token, 7, 11, 9), Ok((8, 10))));
         assert!(matches!(
-            gate.verified_staff(&offline, 7, 11, 9),
-            Err(Refusal::Expired)
+            gate.verified_staff(&token, 7, 11, 9, None),
+            Ok((8, 10))
         ));
         assert!(matches!(
-            gate.verified_staff(&token, 7, 11, 1),
+            gate.verified_staff(&offline, 7, 11, 9, None),
+            Err(Refusal::Expired)
+        ));
+        // They were still signed in when they made the entry.
+        assert!(matches!(
+            gate.verified_staff(
+                &offline,
+                7,
+                11,
+                9,
+                chrono::DateTime::from_timestamp(now - 30, 0)
+            ),
+            Ok((8, 10))
+        ));
+        assert!(matches!(
+            gate.verified_staff(&token, 7, 11, 1, None),
             Err(Refusal::Location)
         ));
         assert!(matches!(
@@ -190,15 +204,17 @@ impl Gate {
         self.verify_at(token, business, device, location, None)
     }
     /// The user and roster entry of a PIN token this gate signed for the business, device and
-    /// location, checked as of now. It does not ask whether they are still on the roster.
+    /// location, checked as of when they used it. It does not ask whether they are still on the
+    /// roster.
     pub fn verified_staff(
         &self,
         token: &str,
         business: i64,
         device: i64,
         location: i64,
+        occurred: Option<chrono::DateTime<chrono::Utc>>,
     ) -> Result<(i64, i64), Refusal> {
-        self.verify_at(token, business, device, location, None)
+        self.verify_at(token, business, device, location, occurred)
             .map(|claims| (claims.uid, claims.puid))
     }
     fn verify_at(
