@@ -625,6 +625,8 @@
     "noRecentActivity": "No recent activity",
     "lowStockAlert": "Low Stock Alert",
     "noLowStockItems": "No low stock items",
+    "lowStockCount_one": "{{count}} item",
+    "lowStockCount_other": "{{count}} items",
     "recentPurchaseOrders": "Recent Purchase Orders",
     "noPurchaseOrders": "No purchase orders yet",
     "criticalCount_one": "{{count}} critical",
