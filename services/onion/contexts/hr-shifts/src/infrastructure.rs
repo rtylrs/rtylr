@@ -936,6 +936,36 @@ impl ShiftRepository for SqlxShiftRepository {
         business_id: i64,
         input: &StartBreakInput,
     ) -> Result<BreakRecord, ShiftError> {
+        // Lock the open shift first, in the order clock out takes (shift, then
+        // breaks): a break cannot start while that shift is being clocked out,
+        // so clock out never misses it and leaves it open. The checks the
+        // service ran before are repeated under the lock.
+        let mut tx = self.pool.begin().await.map_err(other)?;
+        let shift: Option<i64> = sqlx::query_scalar(
+            "SELECT CAST(id AS SIGNED) FROM hr_attendance_records \
+             WHERE business_id = ? AND employee_id = ? AND clock_out_at IS NULL \
+             ORDER BY clock_in_at DESC LIMIT 1 FOR UPDATE",
+        )
+        .bind(business_id)
+        .bind(input.employee_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(other)?;
+        if shift.is_none() {
+            return Err(ShiftError::NotClockedIn);
+        }
+        let open: i64 = sqlx::query_scalar(
+            "SELECT CAST(EXISTS(SELECT 1 FROM hr_breaks \
+             WHERE business_id = ? AND employee_id = ? AND ended_at IS NULL) AS SIGNED)",
+        )
+        .bind(business_id)
+        .bind(input.employee_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(other)?;
+        if open != 0 {
+            return Err(ShiftError::BreakAlreadyOpen);
+        }
         let result = sqlx::query(
             "INSERT INTO hr_breaks \
                (owner_id, business_id, employee_id, staff_id, staff_name, break_type, started_at) \
@@ -947,9 +977,10 @@ impl ShiftRepository for SqlxShiftRepository {
         .bind(input.staff_id)
         .bind(&input.staff_name)
         .bind(&input.break_type)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
         .map_err(other)?;
+        tx.commit().await.map_err(other)?;
         self.get_break(business_id, result.last_insert_id() as i64)
             .await
     }
