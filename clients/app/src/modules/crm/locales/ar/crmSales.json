@@ -399,7 +399,11 @@
       "wonHint_many": "{{count}} صفقة",
       "wonHint_other": "{{count}} صفقة",
       "winRate": "نسبة الربح، 90 يومًا",
-      "winRateHint": "{{days}} يومًا و{{amount}} في المتوسط"
+      "winRateHint": "{{days}} يومًا و{{amount}} في المتوسط",
+      "noOpen": "لا صفقات مفتوحة",
+      "noneWon": "لم تُربح أي صفقة هذا الشهر بعد",
+      "noneClosed": "لم تُغلق أي صفقة خلال آخر 90 يومًا",
+      "allLost": "لم تُربح أي من الصفقات المغلقة خلال آخر 90 يومًا"
     },
     "sort": {
       "newest": "الأحدث",
