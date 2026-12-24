@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Printer } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 import RegisterSlip, { type RegisterSlipData } from './RegisterSlip';
 import { printRegisterSlip } from './printSlip';
 
@@ -49,7 +50,13 @@ const RegisterSlipSheet: React.FC<RegisterSlipSheetProps> = ({ slip, locationId,
           <button
             ref={printRef}
             type="button"
-            onClick={() => printRegisterSlip(slip, locationId, i18n)}
+            onClick={() => {
+              try {
+                printRegisterSlip(slip, locationId, i18n);
+              } catch {
+                toast.error(t('register.slip.printFailed'));
+              }
+            }}
             className="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-pos-text font-bold text-pos-bg transition hover:opacity-90"
           >
             <Printer className="h-4 w-4" aria-hidden="true" />

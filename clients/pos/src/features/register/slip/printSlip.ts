@@ -83,23 +83,43 @@ export function printRegisterSlip(
   );
   document.documentElement.classList.add(PRINTING_CLASS);
   window.addEventListener('afterprint', clear, { once: true });
+  // The print dialog can hold window.print() open: the time and PIN sign-in
+  // are the ones of the moment Print was pressed.
+  const pressed = pressedNow();
   try {
     deps.print();
-  } finally {
-    noteFirstPrint(slip, locationId);
+  } catch (error) {
+    window.removeEventListener('afterprint', clear);
+    clear();
+    throw error;
   }
+  noteFirstPrint(slip, locationId, pressed);
 }
 
+/** When Print was pressed, and under which PIN sign-in. */
+export interface PrintPressed {
+  printedAt: string;
+  operatorToken: string | null;
+}
+
+const pressedNow = (): PrintPressed => ({
+  printedAt: new Date().toISOString(),
+  operatorToken: useEmployeeSessionStore.getState().employee?.operatorToken ?? null,
+});
+
 /** Queues the History line of an entry's first print and tries to send it now. */
-export function noteFirstPrint(slip: RegisterSlipData, locationId: number): boolean {
+export function noteFirstPrint(
+  slip: RegisterSlipData,
+  locationId: number,
+  pressed: PrintPressed = pressedNow()
+): boolean {
   const businessId = resolveTenantBusinessId();
   if (!businessId || locationId <= 0) return false;
   const first = useRegisterSlipStore.getState().notePrint({
     clientEntryId: slip.clientEntryId,
     businessId,
     branchId: locationId,
-    printedAt: new Date().toISOString(),
-    operatorToken: useEmployeeSessionStore.getState().employee?.operatorToken ?? null,
+    ...pressed,
   });
   if (first) void syncPendingSlipPrints().catch(() => undefined);
   return first;
