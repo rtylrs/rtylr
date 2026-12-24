@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
+import { describe, it, expect, vi, beforeEach, beforeAll, afterEach } from 'vitest';
 
 // i18next is deliberately not mocked. An identity `t` makes an assertion and
 // the component agree on a key, so neither notices the key never resolves,
@@ -77,6 +77,12 @@ const menuQuery = vi.hoisted(() => ({
   isLoading: false,
   isError: false,
 }));
+const brandBundle = vi.hoisted(() => ({ value: undefined as unknown }));
+vi.mock('../../../shared/hooks/usePublicBrandBundle', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  usePublicBrandBundleSafe: () => brandBundle.value,
+}));
+
 vi.mock('../../../shared/hooks/usePublicMenu', () => ({
   usePublicBusinessBySlug: () => businessQuery,
   usePublicMenu: () => menuQuery,
@@ -283,6 +289,53 @@ describe('LocationMenu normal rendering', () => {
         ],
       })
     );
+  });
+});
+
+describe('LocationMenu category order', () => {
+  beforeEach(() => {
+    businessQuery.isLoading = false;
+    businessQuery.isError = false;
+    businessQuery.data = {
+      business: { id: 1, name: 'Acme Diner', currency: 'USD', timezone: 'UTC' },
+      locations: [{ id: 5, name: 'Downtown', slug: 'downtown', timezone: 'UTC' }],
+    };
+    menuQuery.isLoading = false;
+    menuQuery.isError = false;
+    // The server's order: Mains before Drinks.
+    menuQuery.data = {
+      business: { id: 1, name: 'Acme Diner', currency: 'USD', timezone: 'UTC' },
+      items: [
+        { id: 1, name: 'Burger', category: 'Mains', salePrice: 9, isActive: true },
+        { id: 2, name: 'Steak', category: 'Mains', salePrice: 20, isActive: true },
+        { id: 3, name: 'Cola', category: 'Drinks', salePrice: 2, isActive: true },
+      ],
+    };
+    // Display order would put Cola first and Steak before Burger.
+    brandBundle.value = {
+      currencies: [],
+      config: {},
+      branchItems: new Map([
+        [1, { isVisible: true, displayOrder: 3 }],
+        [2, { isVisible: true, displayOrder: 2 }],
+        [3, { isVisible: true, displayOrder: 1 }],
+      ]),
+    };
+    gridLayoutSpy.mockClear();
+  });
+  afterEach(() => {
+    brandBundle.value = undefined;
+  });
+
+  it('keeps the server category order and sorts items by display order inside each', () => {
+    render(<LocationMenu />);
+    const { categories } = gridLayoutSpy.mock.calls.at(-1)![0] as {
+      categories: { name: string; items: { name: string }[] }[];
+    };
+    expect(categories.map((c) => [c.name, c.items.map((i) => i.name)])).toEqual([
+      ['Mains', ['Steak', 'Burger']],
+      ['Drinks', ['Cola']],
+    ]);
   });
 });
 
