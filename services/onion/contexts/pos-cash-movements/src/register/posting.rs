@@ -57,7 +57,8 @@ pub async fn publish(
         .bind(e.business_id).bind(e.id).bind(payload.to_string()).bind(format!("pos_register_entry_recorded:pos_register_entry:{}",e.id)).execute(conn).await?;
     Ok(())
 }
-fn details(e: &CashMovement, zone: &str) -> sqlx::Result<(chrono::NaiveDate, String)> {
+/// The entry's day in the business's time zone, and the text that says what it was for.
+pub(super) fn details(e: &CashMovement, zone: &str) -> sqlx::Result<(chrono::NaiveDate, String)> {
     let at = chrono::DateTime::parse_from_rfc3339(e.occurred_at.as_ref().unwrap_or(&e.created_at))
         .map_err(|err| sqlx::Error::Decode(err.into()))?;
     let day = at

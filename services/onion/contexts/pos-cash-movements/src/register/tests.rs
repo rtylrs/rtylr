@@ -28,7 +28,7 @@ async fn replay_keeps_one_drawer_entry_history_and_finance_fact() -> sqlx::Resul
             None,
         )
         .unwrap();
-        infrastructure::record(&pool, draft, CurrencyAmount(1230), None)
+        infrastructure::record(&pool, draft, CurrencyAmount(1230), None, None)
     };
     assert!(matches!(
         record(2, 7).await,

@@ -1,5 +1,5 @@
 use super::{application::SessionLocation, posting, CashMovement, CurrencyAmount, Failure};
-use chrono::{DateTime, NaiveDateTime, SecondsFormat, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, SecondsFormat, Utc};
 use onion_erp_suppliers::named::{self, NameLock};
 use onion_platform::auth::PosLocationScope;
 use onion_pos_sessions::domain::minor_units;
@@ -248,13 +248,21 @@ fn movement_at(r: sqlx::mysql::MySqlRow, branch_id: i64) -> sqlx::Result<CashMov
             .unwrap_or_else(|| "0001-01-01T00:00:00Z".into()),
     })
 }
+/// Records an entry once. `due` is the due date a delivery on account was
+/// given.
 pub async fn record(
     pool: &MySqlPool,
     m: CashMovement,
     amount: CurrencyAmount,
     occurred: Option<DateTime<Utc>>,
+    due: Option<NaiveDate>,
 ) -> Result<(CashMovement, bool), Failure> {
-    record_with_session_policy(pool, m, amount, occurred, SessionLocation::Optional).await
+    let till = Till {
+        occurred,
+        policy: SessionLocation::Optional,
+        due,
+    };
+    record_at(pool, m, amount, till).await
 }
 
 pub(super) async fn record_with_session_policy(
@@ -264,13 +272,34 @@ pub(super) async fn record_with_session_policy(
     occurred: Option<DateTime<Utc>>,
     policy: SessionLocation,
 ) -> Result<(CashMovement, bool), Failure> {
+    let till = Till {
+        occurred,
+        policy,
+        due: None,
+    };
+    record_at(pool, m, amount, till).await
+}
+
+/// When and how an entry was made at the till.
+struct Till {
+    occurred: Option<DateTime<Utc>>,
+    policy: SessionLocation,
+    due: Option<NaiveDate>,
+}
+
+async fn record_at(
+    pool: &MySqlPool,
+    m: CashMovement,
+    amount: CurrencyAmount,
+    till: Till,
+) -> Result<(CashMovement, bool), Failure> {
     let Some(name) = m.supplier_name.clone() else {
         let mut conn = pool.acquire().await?;
-        return insert(&mut conn, m, amount, occurred, policy).await;
+        return insert(&mut conn, m, amount, till).await;
     };
     // Held until the entry commits, so a supplier the entry adds is added once.
     let mut lock = NameLock::acquire(pool, m.business_id, &name).await?;
-    let recorded = insert(lock.connection(), m, amount, occurred, policy).await;
+    let recorded = insert(lock.connection(), m, amount, till).await;
     let _ = lock.release().await;
     recorded
 }
@@ -297,8 +326,11 @@ async fn insert(
     mut conn: &mut MySqlConnection,
     mut m: CashMovement,
     amount: CurrencyAmount,
-    occurred: Option<DateTime<Utc>>,
-    policy: SessionLocation,
+    Till {
+        occurred,
+        policy,
+        due,
+    }: Till,
 ) -> Result<(CashMovement, bool), Failure> {
     let b = m.business_id;
     let loc = m.branch_id;
@@ -349,7 +381,7 @@ async fn insert(
         None => (None, None, Some("no_server_rate"), None),
     };
     let posts = posting::enabled(&mut conn, b).await?;
-    if m.r#type == "expense" {
+    if m.r#type == "expense" || m.r#type == super::delivery::KIND {
         if !posts {
             return Err(Failure::Expense);
         }
@@ -448,6 +480,9 @@ async fn insert(
             .await?,
     )?;
     super::goods::receive(&mut tx, &mut stored, &items, order).await?;
+    if stored.r#type == super::delivery::KIND {
+        super::delivery::open_bill(&mut tx, &mut stored, due, &name, &zone).await?;
+    }
     if posts {
         posting::publish(&mut tx, &stored, name, zone).await?
     }
@@ -506,7 +541,12 @@ pub async fn swap(
     use sqlx::Acquire;
     let mut tx = conn.begin().await?;
     for (leg, amount) in legs {
-        match insert(&mut tx, leg, amount, at, SessionLocation::Optional).await {
+        let till = Till {
+            occurred: at,
+            policy: SessionLocation::Optional,
+            due: None,
+        };
+        match insert(&mut tx, leg, amount, till).await {
             Ok(_) => (),
             Err(Failure::Duplicate) => {
                 tx.rollback().await?;

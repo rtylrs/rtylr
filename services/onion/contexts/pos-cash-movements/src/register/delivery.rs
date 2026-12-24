@@ -1,0 +1,89 @@
+//! A delivery on account: goods a supplier left on credit. No money moves; the
+//! business owes the supplier, so the entry opens a Finance bill. It runs in the
+//! entry's own transaction after its insert and its goods, so a retried entry is
+//! a duplicate before it gets here, and the bill's own source key refuses a
+//! second bill for the entry.
+
+use super::{history::formatted, posting, CashMovement, Failure};
+use chrono::{Days, NaiveDate};
+use onion_erp_suppliers::named;
+use onion_finance_bills::till::{self, TillBill};
+use sqlx::MySqlConnection;
+
+pub(super) const KIND: &str = "delivery_on_account";
+/// The days to pay when neither the cashier nor the supplier's terms say.
+const DEFAULT_DAYS: u64 = 30;
+
+/// When the bill falls due: the date the cashier set, else the supplier's
+/// payment terms, else [`DEFAULT_DAYS`], counted from the entry's day.
+fn due_date(day: NaiveDate, set: Option<NaiveDate>, terms: Option<&str>) -> NaiveDate {
+    if let Some(date) = set {
+        return date;
+    }
+    let days = terms
+        .and_then(named::payment_days)
+        .and_then(|days| u64::try_from(days).ok())
+        .unwrap_or(DEFAULT_DAYS);
+    day.checked_add_days(Days::new(days)).unwrap_or(day)
+}
+
+/// Opens the bill of the stored entry `e` for its supplier and links it to the
+/// entry. `location` and `zone` are the till's location name and the
+/// business's time zone.
+pub(super) async fn open_bill(
+    conn: &mut MySqlConnection,
+    e: &mut CashMovement,
+    due: Option<NaiveDate>,
+    location: &str,
+    zone: &str,
+) -> Result<(), Failure> {
+    let (day, note) = posting::details(e, zone)?;
+    let terms = match (due, e.supplier_id) {
+        (None, Some(id)) => named::payment_terms(&mut *conn, e.business_id, id).await?,
+        _ => None,
+    };
+    let reference = e
+        .reference_number
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let mut parts = vec![match location.trim() {
+        "" => "Delivery on account".to_string(),
+        at => format!("Delivery on account at {at}"),
+    }];
+    if let Some(number) = reference {
+        parts.push(format!("Invoice {number}"));
+    }
+    if !note.is_empty() {
+        parts.push(note);
+    }
+    let amount = formatted(e.amount, 2)?;
+    let id = till::create_from_register(
+        &mut *conn,
+        &TillBill {
+            business_id: e.business_id,
+            entry_id: e.id,
+            supplier_id: e.supplier_id,
+            supplier_name: e.supplier_name.as_deref().unwrap_or_default(),
+            purchase_order_id: e.purchase_order_id,
+            amount: &amount,
+            currency: &e.currency,
+            due_date: due_date(day, due, terms.as_deref()),
+            reference,
+            attachment_url: e.attachment_url.as_deref(),
+            description: &parts.join(" · "),
+        },
+    )
+    .await?;
+    sqlx::query(
+        "INSERT INTO pos_register_entry_links(business_id,entry_id,kind,record_id)
+         VALUES(?,?,'finance_bill',?)",
+    )
+    .bind(e.business_id)
+    .bind(e.id)
+    .bind(id)
+    .execute(conn)
+    .await?;
+    e.bill_id = Some(id);
+    Ok(())
+}

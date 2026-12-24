@@ -1,5 +1,5 @@
 use super::{CashMovement, CurrencyAmount, Input};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use onion_pos_orders::{application::resume::Actor, domain::cash::Quotes};
 #[derive(Debug)]
 pub enum Failure {
@@ -87,6 +87,11 @@ mod tests {
 pub fn text(v: &Option<String>) -> &str {
     v.as_deref().unwrap_or_default().trim()
 }
+/// The due date a delivery on account was given, or None when it has none.
+/// A date that is not YYYY-MM-DD refuses the entry in [`draft`].
+pub fn due_date(r: &Input) -> Option<NaiveDate> {
+    onion_platform::dates::parse_date_strict(text(&r.due_date))
+}
 pub fn customer(kind: &str) -> bool {
     matches!(kind, "customer_payment" | "customer_deposit")
 }
@@ -112,7 +117,12 @@ pub fn draft(
 ) -> Result<CashMovement, Failure> {
     let kind = text(&r.r#type);
     let client = text(&r.client_entry_id);
+    let delivery = kind == super::delivery::KIND;
+    // Only an expense and a delivery on account name a supplier, a category
+    // and goods.
+    let supplied = kind == "expense" || delivery;
     let method = match text(&r.payment_method) {
+        "" if delivery => "on_account",
         "" => "cash",
         v => v,
     };
@@ -123,18 +133,23 @@ pub fn draft(
     let order = r.purchase_order_id.filter(|id| *id > 0);
     let goods = !r.items.is_empty() || r.purchase_order_id.is_some();
     if (r.client_entry_id.is_some() && !(8..=64).contains(&client.len()))
-        || ((customer(kind) || goods) && r.client_entry_id.is_none())
+        || ((customer(kind) || goods || delivery) && r.client_entry_id.is_none())
         || amount.0 <= 0
         || actor.employee <= 0
         || business_id <= 0
         || customer(kind) != r.customer_id.is_some()
-        || category_id.is_some() && kind != "expense"
-        || (supplier_id.is_some() || !supplier_name.is_empty()) && kind != "expense"
-        || goods && kind != "expense"
+        || category_id.is_some() && !supplied
+        || (supplier_id.is_some() || !supplier_name.is_empty()) && !supplied
+        || delivery && supplier_id.is_none() && supplier_name.is_empty()
+        || goods && !supplied
         || r.purchase_order_id.is_some() && (order.is_none() || r.items.is_empty())
         || super::goods::lines(&r.items, order).is_none()
-        || method != "cash" && (!customer(kind) || !matches!(method, "card" | "omt" | "whish"))
-        || kind == "customer_payment" && !amount.fits(2)
+        || delivery != (method == "on_account")
+        || !delivery
+            && method != "cash"
+            && (!customer(kind) || !matches!(method, "card" | "omt" | "whish"))
+        || (kind == "customer_payment" || delivery) && !amount.fits(2)
+        || !text(&r.due_date).is_empty() && (!delivery || due_date(&r).is_none())
         || occurred.is_some_and(|v| v > Utc::now() + chrono::Duration::minutes(10))
         || !currency.is_empty()
             && (currency.len() != 3 || !currency.bytes().all(|v| v.is_ascii_uppercase()))
@@ -150,6 +165,7 @@ pub fn draft(
         ("swap_in", "") => (("exchange", None), drawer),
         ("drop", "") => (drawer, safe),
         ("cash_out" | "expense", "") => (drawer, outside),
+        (super::delivery::KIND, "") => (("payable", None), outside),
         ("cash_in", "" | "outside") => (outside, drawer),
         ("cash_in", "safe") => (safe, drawer),
         (_, "") if customer(kind) => (outside, if method == "cash" { drawer } else { outside }),
