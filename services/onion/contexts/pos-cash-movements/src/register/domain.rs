@@ -54,6 +54,122 @@ mod tests {
         assert!(create("expense", "cash", Some(4), 1000).is_err());
     }
     #[test]
+    fn a_delivery_on_account_owes_the_supplier_and_moves_no_cash() {
+        let create = |fields: Input, amount| {
+            draft(
+                Input {
+                    client_entry_id: Some("offline-1".into()),
+                    branch_id: Some(5),
+                    session_id: Some(9),
+                    r#type: Some("delivery_on_account".into()),
+                    ..fields
+                },
+                1,
+                2,
+                Actor {
+                    employee: 3,
+                    roster: None,
+                },
+                CurrencyAmount(amount),
+                None,
+            )
+        };
+        let named = || Input {
+            supplier_name: Some("Dairy".into()),
+            ..Default::default()
+        };
+        let entry = create(named(), 12_340).unwrap();
+        assert_eq!(
+            (
+                entry.from_place.as_deref(),
+                entry.from_place_id,
+                entry.to_place.as_deref(),
+                entry.payment_method.as_str()
+            ),
+            (Some("payable"), None, Some("outside"), "on_account")
+        );
+        let by_id = Input {
+            supplier_id: Some(4),
+            category_id: Some(6),
+            due_date: Some("2027-02-01".into()),
+            ..Default::default()
+        };
+        assert_eq!(due_date(&by_id), NaiveDate::from_ymd_opt(2027, 2, 1));
+        assert!(create(by_id, 12_340).is_ok());
+        assert!(draft(
+            Input {
+                branch_id: Some(5),
+                session_id: Some(9),
+                r#type: Some("delivery_on_account".into()),
+                ..named()
+            },
+            1,
+            2,
+            Actor {
+                employee: 3,
+                roster: None,
+            },
+            CurrencyAmount(12_340),
+            None,
+        )
+        .is_err());
+        for (fields, amount) in [
+            (Input::default(), 12_340),
+            (named(), 12_345),
+            (
+                Input {
+                    payment_method: Some("cash".into()),
+                    ..named()
+                },
+                12_340,
+            ),
+            (
+                Input {
+                    due_date: Some("01/02/2027".into()),
+                    ..named()
+                },
+                12_340,
+            ),
+            (
+                Input {
+                    source: Some("safe".into()),
+                    ..named()
+                },
+                12_340,
+            ),
+        ] {
+            assert!(create(fields, amount).is_err());
+        }
+        let expense = |fields: Input| {
+            draft(
+                Input {
+                    branch_id: Some(5),
+                    session_id: Some(9),
+                    r#type: Some("expense".into()),
+                    ..fields
+                },
+                1,
+                2,
+                Actor {
+                    employee: 3,
+                    roster: None,
+                },
+                CurrencyAmount(1000),
+                None,
+            )
+        };
+        assert!(expense(Input {
+            due_date: Some("2027-02-01".into()),
+            ..Default::default()
+        })
+        .is_err());
+        assert!(expense(Input {
+            payment_method: Some("on_account".into()),
+            ..Default::default()
+        })
+        .is_err());
+    }
+    #[test]
     fn goods_need_the_client_key_that_makes_them_count_once() {
         use voxie_contracts::contracts::pos::cash::v1::types::RegisterEntryItem;
         let goods = |key: Option<&str>| {

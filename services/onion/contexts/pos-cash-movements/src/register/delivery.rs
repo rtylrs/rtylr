@@ -87,3 +87,27 @@ pub(super) async fn open_bill(
     e.bill_id = Some(id);
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_bill_falls_due_on_the_set_date_else_by_the_terms_else_in_thirty_days() {
+        let day = NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
+        let set = NaiveDate::from_ymd_opt(2027, 2, 1);
+        assert_eq!(due_date(day, set, Some("Net 15")), set.unwrap());
+        assert_eq!(
+            due_date(day, None, Some("Net 15")),
+            NaiveDate::from_ymd_opt(2027, 1, 4).unwrap()
+        );
+        assert_eq!(due_date(day, None, Some("Net 0")), day);
+        for terms in [None, Some("Due on receipt"), Some("Net 400")] {
+            assert_eq!(
+                due_date(day, None, terms),
+                NaiveDate::from_ymd_opt(2027, 1, 19).unwrap(),
+                "{terms:?}"
+            );
+        }
+    }
+}
