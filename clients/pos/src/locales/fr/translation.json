@@ -584,6 +584,7 @@
     "settledHint": "Cette commande est déjà réglée et ne peut pas être encaissée à nouveau",
     "receipt": "Reçu",
     "reopen": "Rouvrir",
+    "refund": "Rembourser",
     "void": "Invalider",
     "listSeparator": ", ",
     "pagination": {
@@ -654,10 +655,12 @@
     "unconfirmed": "Impossible de confirmer ce remboursement. Consultez l’historique avant d’effectuer un autre remboursement.",
     "failed": "Échec du remboursement",
     "giftCardUnavailable": "Impossible de rembourser cette commande ici, car une carte cadeau a été utilisée. Aucun montant n’a été remboursé.",
+    "retrySame": "Réessayer ce même remboursement",
     "errors": {
       "selectOrder": "Sélectionnez une commande valide avant de rembourser.",
       "totalUnknown": "Le total de la commande est inconnu : impossible de calculer un remboursement total.",
-      "amountRequired": "Saisissez un montant de remboursement supérieur à zéro."
+      "amountRequired": "Saisissez un montant de remboursement supérieur à zéro.",
+      "registerRequired": "Ouvrez la caisse à cet emplacement pour rembourser en espèces. Aucun montant n’a été remboursé."
     }
   },
   "receipts": {

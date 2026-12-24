@@ -77,6 +77,11 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); resetTradeDrawer(); });
 
+/** The Idempotency-Key header of each refund request, in order. */
+function sentKeys(): unknown[] {
+  return refundClient.processRefund.mock.calls.map((call) => call[1]?.headers?.['Idempotency-Key']);
+}
+
 async function openConfirmDialog() {
   render(<RefundScreen />);
   fireEvent.click(await screen.findByText('Issue Full Refund'));
@@ -127,7 +132,7 @@ describe('RefundScreen confirm dialog', () => {
     fireEvent.click(next);
     fireEvent.click(await screen.findByRole('button', { name: i18n.t('refund.confirm') }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
-    expect(refundClient.processRefund).toHaveBeenLastCalledWith(expect.objectContaining({ orderId: '8' }), expect.objectContaining({ headers: { 'X-Business-Id': '101' } }));
+    expect(refundClient.processRefund).toHaveBeenLastCalledWith(expect.objectContaining({ orderId: '8' }), expect.objectContaining({ headers: { 'X-Business-Id': '101', 'Idempotency-Key': expect.any(String) } }));
   });
 
   it('sends one refund when confirm is double-clicked', async () => {
@@ -264,6 +269,60 @@ describe('RefundScreen confirm dialog', () => {
     }
   );
 
+  it('sends a refund key and repeats the same key when the cashier retries an unconfirmed refund', async () => {
+    refundClient.processRefund
+      .mockRejectedValueOnce(new ApiError(503, 'Retry later'))
+      .mockResolvedValueOnce(refundAck);
+
+    fireEvent.click(await openConfirmDialog());
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Check History/);
+    fireEvent.click(screen.getByRole('button', { name: 'Try the same refund again' }));
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
+    const keys = sentKeys();
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(keys[1]).toBe(keys[0]);
+    expect(recordCashRefund).toHaveBeenCalledOnce();
+  });
+
+  it('uses a new refund key for another order', async () => {
+    const { rerender } = render(<RefundScreen />);
+    fireEvent.click(await screen.findByText('Issue Full Refund'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
+
+    params.orderId = '8';
+    orderClient.getOrderDetail.mockResolvedValue({ order: { id: '8', sessionId: '23', total: 50 } });
+    rerender(<RefundScreen />);
+    fireEvent.click(await screen.findByText('Issue Full Refund'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
+    await waitFor(() => expect(refundClient.processRefund).toHaveBeenCalledTimes(2));
+    const [first, second] = sentKeys();
+    expect(second).not.toBe(first);
+  });
+
+  it.each([
+    ['en', 'Open a register at this location to refund cash. No money was returned.'],
+    ['ar', 'افتح جلسة الصندوق في هذا الموقع لردّ المبلغ نقدًا. لم يُردّ أي مبلغ.'],
+    ['fr', 'Ouvrez la caisse à cet emplacement pour rembourser en espèces. Aucun montant n’a été remboursé.'],
+  ] as const)('says in %s that a cash refund needs an open register here, without paying out', async (lang, message) => {
+    await switchLanguage(lang);
+    refundClient.processRefund.mockRejectedValueOnce(
+      new ApiError(409, JSON.stringify({ message: 'Open a register at this location to refund cash' })),
+    );
+    render(<RefundScreen />);
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('refund.issueFull') }));
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('refund.confirm') }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(message);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(recordCashRefund).not.toHaveBeenCalled();
+    expect(toastMock.success).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+    await switchLanguage('en');
+  });
+
   it('re-enables confirm after a definitive refusal so the cashier can retry', async () => {
     refundClient.processRefund
       .mockRejectedValueOnce(new ApiError(422, '{"message":"Refused"}'))
@@ -281,6 +340,8 @@ describe('RefundScreen confirm dialog', () => {
 
     await waitFor(() => expect(refundClient.processRefund).toHaveBeenCalledTimes(2));
     expect(navigate).toHaveBeenCalledWith('/receipts');
+    const [first, second] = sentKeys();
+    expect(second).toBe(first);
   });
 
   it('shows Arabic labels but records the reason the server knows', async () => {
@@ -296,7 +357,7 @@ describe('RefundScreen confirm dialog', () => {
 
     await waitFor(() =>
       expect(refundClient.processRefund).toHaveBeenCalledWith(
-        expect.objectContaining({ reason: 'Wrong item' }), { headers: { 'X-Business-Id': '101' } }
+        expect.objectContaining({ reason: 'Wrong item' }), { headers: { 'X-Business-Id': '101', 'Idempotency-Key': expect.any(String) } }
       )
     );
     expect(toastMock.success).toHaveBeenCalledWith('تم الاسترداد');
@@ -333,7 +394,7 @@ describe('RefundScreen reason, with the Register on', () => {
       amount: 50,
       reason: 'Cold coffee',
       note: 'Table 4',
-    }, { headers: { 'X-Business-Id': '101' } });
+    }, { headers: { 'X-Business-Id': '101', 'Idempotency-Key': expect.any(String) } });
   });
 
   it('holds the refund until Other has a note', async () => {

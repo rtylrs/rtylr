@@ -69,6 +69,8 @@ pub struct Reversal {
 pub struct Refund {
     pub amount: f64,
     pub approval: &'static str,
+    /// The till's Idempotency-Key: a retry with it returns the refund already recorded.
+    pub key: Option<String>,
 }
 pub fn voidable(status: &str, payment: &str) -> Result<bool, Failure> {
     if matches!(payment, "partial" | "paid" | "refunded") || matches!(status, "paid" | "refunded") {
@@ -96,6 +98,9 @@ pub fn refundable(status: &str, payment: &str, method: &str) -> Result<(), Failu
     Ok(())
 }
 impl Refund {
+    pub fn cents(&self) -> i64 {
+        (self.amount * 100.0).round() as i64
+    }
     pub fn check(
         &self,
         total: i64,
@@ -104,7 +109,7 @@ impl Refund {
         prior: i64,
     ) -> Result<(i64, bool), Failure> {
         let cap = total.max(paid.checked_sub(change).ok_or(Failure::Internal)?);
-        let cents = (self.amount * 100.0).round() as i64;
+        let cents = self.cents();
         if cap <= 0 || cents <= 0 {
             return Err(Failure::Internal);
         }
@@ -256,13 +261,15 @@ mod tests {
         let refund = Refund {
             amount: 0.27,
             approval: "",
+            key: None,
         };
         assert_eq!(refund.check(30, 100, 70, 3).ok(), Some((27, true)));
         assert_eq!(refund.check(30, 100, 69, 3).ok(), Some((27, false)));
         assert!(refund.check(30, 100, 70, 4).is_err());
         assert!(Refund {
             amount: 0.004,
-            approval: ""
+            approval: "",
+            key: None,
         }
         .check(30, 30, 0, 0)
         .is_err());
