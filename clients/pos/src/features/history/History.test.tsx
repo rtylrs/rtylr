@@ -337,6 +337,34 @@ describe('HistoryScreen', () => {
     expect(screen.getByText('Table 6')).toBeTruthy();
   });
 
+  it('says who took a delivery order, in English and Arabic', async () => {
+    const order = { order_number: 'A-12', status: 'ready', total: 30 };
+    const change = (id: string, action: string, from?: string, to?: string) =>
+      line({
+        id,
+        action,
+        entityType: 'order',
+        before: { ...order, ...(from ? { driver_name: from } : {}) },
+        after: { ...order, ...(to ? { driver_name: to } : {}) },
+      });
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        change('1', 'order.driver_assigned', undefined, 'Rami'),
+        change('2', 'order.driver_changed', 'Rami', 'Sara'),
+        change('3', 'order.driver_cleared', 'Sara'),
+      ])
+    );
+    renderScreen();
+    expect(await screen.findByText('Driver set · Rami · Order A-12')).toBeTruthy();
+    expect(screen.getByText('Driver changed · Rami to Sara · Order A-12')).toBeTruthy();
+    fireEvent.click(screen.getByText('Driver removed · Sara · Order A-12'));
+    expect(screen.getByText('Driver')).toBeTruthy();
+    cleanup();
+    await switchLanguage('ar');
+    renderScreen();
+    expect(await screen.findByText(/^إزالة السائق/)).toBeTruthy();
+  });
+
   it('says what happened to an order on its line, without opening it', async () => {
     fetchHistoryPage.mockResolvedValue(
       page([

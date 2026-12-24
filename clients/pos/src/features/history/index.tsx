@@ -113,6 +113,11 @@ function orderAbout(
         : t('history.movedTo', { to: order.toTable })
     );
   }
+  if (order.fromDriver && order.toDriver) {
+    parts.push(t('history.movedTables', { from: order.fromDriver, to: order.toDriver }));
+  } else if (order.fromDriver || order.toDriver) {
+    parts.push(order.toDriver ?? order.fromDriver ?? '');
+  }
   if (order.splitInto !== null) {
     parts.push(t('history.splitInto', { count: String(order.splitInto) }));
   }
