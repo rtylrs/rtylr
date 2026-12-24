@@ -1352,6 +1352,8 @@
     "title": "Registre",
     "loadingTypes": "Chargement des opérations de caisse",
     "noTypes": "Aucune opération de caisse n’est activée pour cette entreprise. Un propriétaire peut les activer dans Dash, sous Paramètres, Opérations de caisse.",
+    "typesFailed": "Les opérations de caisse n’ont pas pu être lues, donc aucune n’est proposée. Réessayez, ou demandez à un propriétaire de vérifier Dash.",
+    "retryTypes": "Réessayer",
     "openingFloat": "Fonds de caisse",
     "expectedCash": "Espèces attendues dans le tiroir",
     "groups": {
