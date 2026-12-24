@@ -241,6 +241,9 @@ async fn create_tax(
             StatusCode::CONFLICT,
             "A tax rate with this name already exists",
         ),
+        sqlx::Error::RowNotFound => {
+            onekit_error_response(StatusCode::NOT_FOUND, "Business not found")
+        }
         _ => failed("Failed to create tax config"),
     })?;
     if is_default {
@@ -270,7 +273,12 @@ async fn set_default_tax(
         .store
         .set_default_tax(b, id)
         .await
-        .map_err(|_| failed("Failed to set the default tax rate"))?
+        .map_err(|e| match e {
+            sqlx::Error::RowNotFound => {
+                onekit_error_response(StatusCode::NOT_FOUND, "Business not found")
+            }
+            _ => failed("Failed to set the default tax rate"),
+        })?
         .ok_or_else(|| onekit_error_response(StatusCode::NOT_FOUND, "Tax config not found"))?;
     s.backplane.invalidate(&[format!("cache:tax:{b}:*")]).await;
     Ok(json_response(

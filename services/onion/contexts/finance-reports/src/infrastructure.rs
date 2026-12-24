@@ -116,6 +116,7 @@ impl Store {
         f: tax::UpdateTaxConfigRequest,
     ) -> sqlx::Result<()> {
         let mut tx = self.0.begin().await?;
+        lock_business(&mut tx, b).await?;
         sqlx::query("UPDATE finance_tax_config SET is_default=FALSE WHERE business_id=?")
             .bind(b)
             .execute(&mut *tx)
@@ -188,13 +189,15 @@ impl Store {
 
 /// Changes to the default rate start by locking the business's row, so two of
 /// them run one after the other: locking only the rate rows lets them deadlock,
-/// or both commit a default when the business has no rate yet.
+/// or both commit a default when the business has no rate yet. A business
+/// with no row has nothing to lock, so it is not found.
 async fn lock_business(tx: &mut sqlx::MySqlConnection, b: i64) -> sqlx::Result<()> {
     sqlx::query("SELECT id FROM businesses WHERE id=? FOR UPDATE")
         .bind(b)
         .fetch_optional(&mut *tx)
-        .await
+        .await?
         .map(|_| ())
+        .ok_or(sqlx::Error::RowNotFound)
 }
 
 async fn clear_default(tx: &mut sqlx::MySqlConnection, b: i64) -> sqlx::Result<()> {
