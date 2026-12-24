@@ -335,7 +335,7 @@
   },
   "locations": {
     "description": "Les lieux depuis lesquels votre entreprise travaille. Le point de vente, la caisse, le stock et le menu utilisent tous cette liste.",
-    "readOnly": "Seuls le propriétaire et les administrateurs peuvent ajouter ou modifier des emplacements.",
+    "readOnly": "Seuls le propriétaire, les administrateurs et les responsables PDV de toute l’entreprise peuvent ajouter ou modifier des emplacements.",
     "addTitle": "Ajouter un emplacement",
     "addDescription": "Ajouter un emplacement ne crée pas à lui seul de terminaux de point de vente, de tiroirs-caisses, de plannings ni de stock.",
     "listTitle": "Vos emplacements",
