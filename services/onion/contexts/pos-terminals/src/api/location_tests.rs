@@ -1,4 +1,5 @@
 use super::*;
+use crate::application::TerminalRepository;
 use crate::infrastructure::SqlxTerminalRepository;
 use onion_platform::authorization::{EffectiveAccess, EffectiveAppAccess, Scope};
 use onion_platform::tenant::TenantResolver;
@@ -234,6 +235,25 @@ async fn terminals_follow_the_members_locations() -> sqlx::Result<()> {
     .fetch_all(&pool)
     .await?;
     assert_eq!(other, [(9, "Other till".to_string())]);
+
+    // An edit checked against the terminal's old location does not land after it moved.
+    let stale = SqlxTerminalRepository::new(pool.clone())
+        .update(&TerminalUpdateInput {
+            id: 41,
+            business_id: 1,
+            branch_id: 4,
+            name: "Stale".into(),
+            device_id: None,
+            is_active: true,
+            expected_branch_id: Some(4),
+        })
+        .await;
+    assert_eq!(stale, Err(TerminalError::TerminalMoved));
+    let unchanged: (i64, String) =
+        sqlx::query_as("SELECT CAST(branch_id AS SIGNED), name FROM pos_terminals WHERE id = 41")
+            .fetch_one(&pool)
+            .await?;
+    assert_eq!(unchanged, (5, "Renamed".to_string()));
 
     // Heartbeats are unchanged: they need terminal management, not an assignment.
     let beat = |user: AuthUser, terminal: i64| {
