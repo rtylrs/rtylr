@@ -1592,7 +1592,12 @@
       "discount_type": "نوع الخصم",
       "discount_value": "الخصم",
       "discount_amount": "قيمة الخصم",
-      "approval": "سمح به"
+      "approval": "سمح به",
+      "person": "الموظف",
+      "register_name": "نقطة البيع",
+      "settings": "الإعدادات المعدّلة",
+      "ended": "كيف انتهت الجلسة",
+      "made_at": "الوقت على نقطة البيع"
     },
     "reasonInline": "السبب: ⁨{{reason}}⁩",
     "badges": {
@@ -1647,6 +1652,9 @@
       "approval": {
         "approved": "موافقة المدير",
         "override": "تجاوز من المدير"
+      },
+      "ended": {
+        "expired": "انتهت مدة تسجيل الدخول برمز PIN"
       }
     },
     "actions": {
@@ -1662,7 +1670,18 @@
       "order_discounted": "خصم",
       "order_split": "تقسيم طلب",
       "order_moved": "نقل طلب",
-      "order_changed": "تعديل طلب"
+      "order_changed": "تعديل طلب",
+      "people_signed_in": "تسجيل دخول",
+      "people_signed_out": "تسجيل خروج",
+      "people_pin_wrong": "رمز PIN خاطئ",
+      "people_pin_locked": "محاولة برمز PIN أثناء القفل",
+      "people_pin_reset": "إعادة تعيين رمز PIN",
+      "people_override_allowed": "قُبل رمز PIN للمدير",
+      "people_override_refused": "رُفض رمز PIN للمدير",
+      "device_terminal_added": "أُضيفت نقطة بيع",
+      "device_terminal_removed": "أُزيلت نقطة بيع",
+      "device_settings_changed": "تعديل الإعدادات",
+      "device_synced_late": "وصلت إلى الخادم متأخرة"
     },
     "orderItem": "⁨{{quantity}}⁩ × ⁨{{name}}⁩",
     "movedTables": "من ⁨{{from}}⁩ إلى ⁨{{to}}⁩",
@@ -1670,7 +1689,16 @@
     "splitInto": "إلى ⁨{{count}}⁩ طلبات",
     "orderNumber": "الطلب ⁨{{number}}⁩",
     "removedItem": "إزالة ⁨{{quantity}}⁩ × ⁨{{name}}⁩",
-    "addedItem": "إضافة ⁨{{quantity}}⁩ × ⁨{{name}}⁩"
+    "addedItem": "إضافة ⁨{{quantity}}⁩ × ⁨{{name}}⁩",
+    "otherEvent": "نشاط آخر",
+    "chosenPerson": "الموظف المختار",
+    "madeAt": "⁨{{time}}⁩ حسب نقطة البيع",
+    "listSeparator": "، ",
+    "settings": {
+      "register_types": "أنواع عمليات الصندوق",
+      "tab_term_days": "مهلة سداد الحساب الآجل",
+      "other": "إعداد آخر"
+    }
   },
   "reasons": {
     "pick": "السبب",
