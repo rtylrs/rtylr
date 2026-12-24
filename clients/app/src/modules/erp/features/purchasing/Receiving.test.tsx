@@ -39,7 +39,8 @@ vi.mock('@tanstack/react-router', () => ({
 
 vi.mock('./usePurchaseOrders', () => ({
   usePurchaseOrders: mocks.usePurchaseOrders,
-  usePurchaseOrder: mocks.usePurchaseOrder,
+  // The real query always has a refetch; most tests below only describe the data.
+  usePurchaseOrder: (id?: string) => ({ refetch: vi.fn(), ...mocks.usePurchaseOrder(id) }),
   useUpdatePurchaseOrderStatus: () => ({ mutate: mocks.updateStatus, isPending: false }),
 }));
 
@@ -400,7 +401,52 @@ describe('Receiving from the order page', () => {
     expect(mocks.navigate).toHaveBeenCalledWith({
       to: '/erp/purchasing/$id',
       params: { id: 'po7' },
+      replace: true,
     });
+  });
+
+  it('sends nothing for a linked order it cannot load, such as one of another business', () => {
+    mocks.search = { order: '999' };
+    mocks.usePurchaseOrder.mockReturnValue({ data: undefined, isLoading: false, isError: true });
+
+    render(<Receiving />);
+    expect(screen.getByText('Failed to load order items')).toBeInTheDocument();
+    const submit = screen.getByRole('button', { name: 'Mark Received' });
+    expect(submit).toBeDisabled();
+    fireEvent.click(submit);
+    expect(mocks.updateStatus).not.toHaveBeenCalled();
+  });
+
+  it('counts again from the server after a failed receipt, so a retry can succeed', () => {
+    const refetch = vi.fn();
+    const detail = (received?: number) => ({
+      data: {
+        id: 'po7',
+        status: 'partial',
+        items: [{ id: 'i1', productId: 'p1', quantityOrdered: 3, quantityReceived: received }],
+      },
+      isLoading: false,
+      isError: false,
+      isFetching: false,
+      refetch,
+    });
+    mocks.search = { order: 'po7' };
+    mocks.usePurchaseOrder.mockReturnValue(detail(undefined));
+
+    const { rerender } = render(<Receiving />);
+    const decrease = () =>
+      screen.getByRole('button', { name: 'Decrease received quantity for Arabica beans' });
+    expect(decrease()).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Received' }));
+    const [, handlers] = mocks.updateStatus.mock.calls[0];
+
+    // Meanwhile a till delivery received all three.
+    mocks.usePurchaseOrder.mockReturnValue(detail(3));
+    act(() => handlers.onError(new Error('item 1 cannot decrease')));
+    expect(refetch).toHaveBeenCalled();
+    rerender(<Receiving />);
+    expect(decrease()).toBeDisabled();
+    expect(mocks.navigate).not.toHaveBeenCalled();
   });
 
   it('says why, without a form, when the linked order is not waiting for goods', () => {
@@ -426,6 +472,7 @@ describe('Receiving from the order page', () => {
     expect(mocks.navigate).toHaveBeenCalledWith({
       to: '/erp/purchasing/$id',
       params: { id: 'po8' },
+      replace: true,
     });
     expect(mocks.updateStatus).not.toHaveBeenCalled();
   });
