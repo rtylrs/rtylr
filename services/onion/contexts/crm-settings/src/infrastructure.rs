@@ -31,7 +31,7 @@ impl SettingsRepository for SqlxCrmSettingsRepository {
         let row = sqlx::query(
             "SELECT CAST(id AS SIGNED), CAST(owner_id AS SIGNED), CAST(business_id AS SIGNED), \
                     CAST(COALESCE(default_consent, 1) AS SIGNED), \
-                    from_email, from_name, sms_sender_id, COALESCE(timezone, 'UTC'), \
+                    from_email, from_name, sms_sender_id, timezone, \
                     CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM crm_settings WHERE business_id = ?",
         )
@@ -44,11 +44,10 @@ impl SettingsRepository for SqlxCrmSettingsRepository {
                 owner_id: business_id,
                 business_id,
                 default_consent: true,
-                timezone: "UTC".to_string(),
                 ..Default::default()
             });
         };
-        let mut settings = Settings {
+        let settings = Settings {
             id: row.try_get::<i64, _>(0).map_err(|e| e.to_string())?,
             owner_id: row.try_get::<i64, _>(1).map_err(|e| e.to_string())?,
             business_id: row.try_get::<i64, _>(2).map_err(|e| e.to_string())?,
@@ -76,9 +75,6 @@ impl SettingsRepository for SqlxCrmSettingsRepository {
                 .try_get::<Option<NaiveDateTime>, _>(9)
                 .map_err(|e| e.to_string())?,
         };
-        if settings.timezone.is_empty() {
-            settings.timezone = "UTC".to_string();
-        }
         Ok(settings)
     }
 
@@ -105,5 +101,17 @@ impl SettingsRepository for SqlxCrmSettingsRepository {
         .await
         .map_err(|error| error.to_string())?;
         Ok(())
+    }
+
+    async fn business_timezone(&self, business_id: i64) -> Result<String, String> {
+        let zone =
+            sqlx::query_scalar::<_, Option<String>>("SELECT timezone FROM businesses WHERE id = ?")
+                .bind(business_id)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(|error| error.to_string())?
+                .flatten()
+                .unwrap_or_default();
+        Ok(zone)
     }
 }
