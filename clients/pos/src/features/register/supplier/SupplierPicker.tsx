@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   matchSuppliers,
   supplierNamed,
+  supplierWithPhone,
   useRegisterSupplierStore,
 } from '../../../shared/stores/registerSupplierStore';
 import type { EntrySupplier } from '../../cash-drop/cashDrawerWorkflow';
@@ -65,8 +66,12 @@ const SupplierPicker: React.FC<SupplierPickerProps> = ({ value, onChange, disabl
   }
 
   const typed = query.trim().replace(/\s+/g, ' ');
-  const matches = typed ? matchSuppliers(suppliers, typed).slice(0, MAX_SHOWN) : [];
-  const canAdd = typed !== '' && supplierNamed(suppliers, typed) === null;
+  // The supplier with exactly the typed name or phone comes first, so the cap on
+  // shown matches can never hide it while Add is withheld for it.
+  const exact = typed ? (supplierNamed(suppliers, typed) ?? supplierWithPhone(suppliers, typed)) : null;
+  const found = typed ? matchSuppliers(suppliers, typed) : [];
+  const matches = (exact ? [exact, ...found.filter((s) => s.id !== exact.id)] : found).slice(0, MAX_SHOWN);
+  const canAdd = typed !== '' && exact === null;
 
   return (
     <div className="space-y-1.5">
