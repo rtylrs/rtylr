@@ -76,6 +76,10 @@ const RefundScreen: React.FC = () => {
   // A disabled button alone is not enough: two clicks in one tick both read
   // `busy === false`, so the guard is a ref that flips before the first await.
   const refundingRef = useRef(false);
+  // Once a refund for this order is sent and not settled, its total and method
+  // stay as sent: a late order detail must not change what the retry resends.
+  const sentFor = useRef<string | undefined>(undefined);
+  const heldDetail = useRef<{ orderId: string; order: Order | null } | undefined>(undefined);
   const receipt = useReceiptsStore((s) => (orderId ? s.byOrder(orderId) : undefined));
   const recordCashRefund = useCashDrawerStore((s) => s.recordCashRefund);
   const { canRefund } = useCapabilities();
@@ -83,6 +87,10 @@ const RefundScreen: React.FC = () => {
   // tender; local receipts rarely exist for server order ids.
   const [order, setOrder] = useState<Order | null>(null);
   const [refundMethod, setRefundMethod] = useState<'cash' | 'other'>('cash');
+  const applyDetail = (detail: Order | null) => {
+    setOrder(detail);
+    if (detail?.paymentMethod && detail.paymentMethod !== 'cash') setRefundMethod('other');
+  };
 
   useEffect(() => {
     const id = Number(orderId);
@@ -92,10 +100,11 @@ const RefundScreen: React.FC = () => {
       .getOrderDetail({ orderId: String(id) })
       .then((res) => {
         if (!active) return;
-        setOrder(res.order ?? null);
-        if (res.order?.paymentMethod && res.order.paymentMethod !== 'cash') {
-          setRefundMethod('other');
+        if (sentFor.current === orderId) {
+          heldDetail.current = { orderId, order: res.order ?? null };
+          return;
         }
+        applyDetail(res.order ?? null);
       })
       .catch(() => {
         // Total falls back to the local receipt; the workflow throws an
@@ -113,6 +122,7 @@ const RefundScreen: React.FC = () => {
     const idempotencyKey = keyFor(orderId);
     let dispatched = false;
     refundingRef.current = true;
+    sentFor.current = orderId;
     setBusy(true);
     try {
       await trade.run(async ({ businessId, settle, check }) => {
@@ -149,11 +159,19 @@ const RefundScreen: React.FC = () => {
         check();
       });
       if (!trade.current()) return;
+      sentFor.current = undefined;
       setUnconfirmedOrder(undefined);
       toast.success(t('refund.processed'));
       setConfirm(false);
       navigate('/receipts');
     } catch (error) {
+      if (!dispatched) {
+        sentFor.current = undefined;
+        // Nothing was sent, so a detail that came in meanwhile applies now.
+        const held = heldDetail.current;
+        heldDetail.current = undefined;
+        if (held && held.orderId === orderId) applyDetail(held.order);
+      }
       // A lost acknowledgement can still mean money moved: only the same key may retry.
       if (dispatched) {
         setUnconfirmedOrder(orderId);
