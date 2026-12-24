@@ -126,7 +126,6 @@ const Dashboard: React.FC = () => {
   const lost = totals?.dealsLost ?? 0;
   const winRate = percentOf(won, won + lost);
 
-  const openAmount = Number(dealStats.data?.openAmount ?? 0);
   const openStages = (board.data?.columns ?? []).filter((column) => column.stage?.kind === 'open');
   const anyValue = openStages.some((column) => Number(column.amount ?? 0) > 0);
   const repRows = totals?.reps ?? [];
@@ -166,7 +165,7 @@ const Dashboard: React.FC = () => {
       <div className="sales-stats">
         <StatTile
           label={t('crm.dashboard.stats.pipeline')}
-          value={openAmount > 0 ? money(dealStats.data?.openAmount) : NO_DATA}
+          value={dealStats.data?.openDeals ? money(dealStats.data.openAmount) : NO_DATA}
           hint={
             dealStats.data
               ? dealStats.data.openDeals
@@ -178,7 +177,7 @@ const Dashboard: React.FC = () => {
         />
         <StatTile
           label={t('crm.dashboard.stats.won')}
-          value={Number(totals?.wonAmount ?? 0) > 0 ? money(totals?.wonAmount) : NO_DATA}
+          value={won > 0 ? money(totals?.wonAmount) : NO_DATA}
           hint={
             totals
               ? won > 0
