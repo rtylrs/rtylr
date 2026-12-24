@@ -98,8 +98,11 @@ const MenuCategories: React.FC = () => {
     }
   };
 
+  // A category that is gone or a name taken meanwhile means the list is stale.
   const refreshAfter = (problem: ErrorKey) => {
-    if (problem === 'notFound') void queryClient.invalidateQueries({ queryKey: ['categories'] });
+    if (problem === 'notFound' || problem === 'taken') {
+      void queryClient.invalidateQueries({ queryKey: ['categories'] });
+    }
   };
 
   const handleCreate = async (event: React.FormEvent) => {
@@ -117,7 +120,9 @@ const MenuCategories: React.FC = () => {
       setNewName('');
       toast.success(t('menu.categories.created', { name }));
     } catch (error) {
-      setCreateError(serverProblem(error, 'saveFailed'));
+      const failure = serverProblem(error, 'saveFailed');
+      setCreateError(failure);
+      refreshAfter(failure);
     }
   };
 
