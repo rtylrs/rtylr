@@ -805,6 +805,15 @@ async fn update_shift_legacy(
     if req.id == 0 {
         return onekit_error_response(StatusCode::BAD_REQUEST, "id is required");
     }
+    if [&req.start_time, &req.end_time]
+        .iter()
+        .any(|time| !time.is_empty() && !is_valid_shift_time(time))
+    {
+        return onekit_error_response(
+            StatusCode::BAD_REQUEST,
+            "start_time and end_time must use HH:MM or HH:MM:SS",
+        );
+    }
     let business_id = match shift_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,
