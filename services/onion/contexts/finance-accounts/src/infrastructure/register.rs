@@ -526,6 +526,42 @@ pub(super) async fn post_journal_entry(
     Ok(true)
 }
 
+/// The lines a source posted, or none when it posted nothing. An entry taken
+/// out of the journal (voided, say) is an error, so what builds on it waits
+/// and shows up instead of being skipped.
+pub(super) async fn posted_lines(
+    pool: &MySqlPool,
+    business_id: i64,
+    source_type: &str,
+    source_id: i64,
+) -> Result<Vec<JournalLine>, String> {
+    let rows = sqlx::query_as::<_, (String, i64, String, String)>(
+        "SELECT e.status, l.account_id, CAST(l.debit AS CHAR), CAST(l.credit AS CHAR) \
+         FROM finance_journal_entries e JOIN finance_journal_lines l ON l.entry_id = e.id \
+         WHERE e.business_id = ? AND e.source_type = ? AND e.source_id = ? ORDER BY l.id",
+    )
+    .bind(business_id)
+    .bind(source_type)
+    .bind(source_id)
+    .fetch_all(pool)
+    .await
+    .map_err(|error| error.to_string())?;
+    rows.into_iter()
+        .map(|(status, account_id, debit, credit)| {
+            if status != "posted" {
+                return Err(format!(
+                    "{source_type} {source_id} of business {business_id} is {status} in the journal, so nothing can be posted from it"
+                ));
+            }
+            Ok(JournalLine {
+                account_id,
+                debit: parse_thousandths(&debit)?,
+                credit: parse_thousandths(&credit)?,
+            })
+        })
+        .collect()
+}
+
 async fn post_operational_entry(
     pool: &MySqlPool,
     posting: &RegisterPosting,
@@ -712,6 +748,58 @@ async fn held_among(
         }
     }
     Ok(held)
+}
+
+/// Hands every fact of a type dispatched since the given time to `post`, which
+/// says whether it posted one that a worker without its subscriber had
+/// acknowledged. `post` must be safe to repeat.
+pub(super) async fn replay_dispatched<F, Fut>(
+    pool: &MySqlPool,
+    fact_type: &str,
+    since: NaiveDateTime,
+    post: F,
+) -> ReplayOutcome
+where
+    F: Fn(Event) -> Fut,
+    Fut: std::future::Future<Output = Result<bool, String>>,
+{
+    let mut outcome = ReplayOutcome::default();
+    let mut after = 0u64;
+    loop {
+        let page = match eventbus::list_dispatched(pool, fact_type, since, after, REPLAY_PAGE_SIZE)
+            .await
+        {
+            Ok(page) => page,
+            Err(error) => {
+                outcome
+                    .errors
+                    .push(format!("list dispatched {fact_type} facts: {error}"));
+                return outcome;
+            }
+        };
+        let last = page.len() < REPLAY_PAGE_SIZE as usize;
+        for item in page {
+            let (id, business) = (item.event.id, item.event.business_id);
+            after = id;
+            outcome.result.latest = outcome.result.latest.max(Some(item.dispatched_at));
+            match post(item.event).await {
+                Ok(true) => {
+                    outcome.result.posted += 1;
+                    outcome.result.businesses.insert(business);
+                }
+                Ok(false) => {}
+                Err(error) => {
+                    outcome.result.failed += 1;
+                    outcome.errors.push(format!(
+                        "{fact_type} fact {id} of business {business}: {error}"
+                    ));
+                }
+            }
+        }
+        if last {
+            return outcome;
+        }
+    }
 }
 
 /// Posts Register facts dispatched since the given time that have no journal
