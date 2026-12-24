@@ -90,6 +90,8 @@ export default defineConfig(() => ({
     // builds that takes over 5 seconds, which failed runs at random. CI keeps
     // vitest's limit.
     testTimeout: process.env.CI ? 5_000 : 30_000,
+    // Setup and cleanup steps get the same room. CI keeps vitest's limit.
+    hookTimeout: process.env.CI ? 10_000 : 30_000,
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
   },
 }));
