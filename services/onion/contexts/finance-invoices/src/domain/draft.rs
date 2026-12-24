@@ -179,6 +179,14 @@ mod tests {
         );
     }
     #[test]
+    fn a_line_is_priced_from_its_quantity_kept_to_three_decimals() {
+        let mut f = form(0., ("fixed", 0.), &[(0.0004, 100., 0.), (2.1254, 8., 0.)]);
+        let t = price(&mut f).unwrap();
+        let quantities: Vec<f64> = f.items.iter().map(|i| i.quantity).collect();
+        assert_eq!(quantities, [0., 2.125]);
+        assert_eq!((t.subtotal, t.total), (17., 17.));
+    }
+    #[test]
     fn zero_tax_and_invoice_level_tax() {
         assert_eq!(
             totals(form(0., ("fixed", 0.), &[(2., 49.99, 0.)])),

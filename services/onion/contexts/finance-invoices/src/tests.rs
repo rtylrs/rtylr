@@ -244,6 +244,33 @@ async fn saving_a_draft_replaces_its_lines_in_order() -> sqlx::Result<()> {
 
 #[tokio::test]
 #[ignore = "isolated Finance schema"]
+async fn a_saved_line_keeps_a_quantity_with_three_decimals() -> sqlx::Result<()> {
+    let pool = sqlx::MySqlPool::connect(&fixture_url()).await?;
+    let s = Store(pool);
+    let form = crate::wire::CreateInvoiceRequest {
+        client_name: "Example".into(),
+        issue_date: "2026-01-02".into(),
+        due_date: "2026-01-10".into(),
+        currency: "USD".into(),
+        discount_type: "fixed".into(),
+        items: vec![crate::wire::InvoiceItem {
+            description: "Coffee, kg".into(),
+            quantity: 2.125,
+            unit_price: 8.,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let id = s.save(9, 9, None, form).await.unwrap();
+    let invoice = s.detail(9, id).await?.invoice.unwrap();
+    // Read back as priced: 2.125 x 8 = 17.00, not 2.12 x 8 = 16.96.
+    assert_eq!(invoice.items[0].quantity, 2.125);
+    assert_eq!((invoice.items[0].total, invoice.total), (17., 17.));
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "isolated Finance schema"]
 async fn every_overdue_invoice_gets_its_notice() -> sqlx::Result<()> {
     let pool = sqlx::MySqlPool::connect(&fixture_url()).await?;
     let today = chrono::NaiveDate::from_ymd_opt(2031, 6, 1).unwrap();
