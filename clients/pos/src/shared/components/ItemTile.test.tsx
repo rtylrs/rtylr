@@ -79,4 +79,41 @@ describe('ItemTile stock enforcement', () => {
     fireEvent.click(button);
     expect(onClick).toHaveBeenCalledTimes(1);
   });
+
+  it('shows a negative count as oversold and keeps Out of stock', () => {
+    render(
+      <ItemTile
+        item={makeItem({ trackInventory: true, allowBackorder: false, stock: -2 })}
+        onClick={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Oversold by 2')).toBeTruthy();
+    expect(screen.getByText('Out of stock')).toBeTruthy();
+    expect(screen.queryByText(/-2/)).toBeNull();
+  });
+
+  it('shows a fractional oversell without a minus sign', () => {
+    render(
+      <ItemTile
+        item={makeItem({ trackInventory: true, allowBackorder: true, stock: -1.25 })}
+        onClick={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Oversold by 1.25')).toBeTruthy();
+    expect(screen.getByRole('button').hasAttribute('disabled')).toBe(false);
+  });
+
+  it('treats a rounding remainder below zero as zero in stock', () => {
+    render(
+      <ItemTile
+        item={makeItem({ trackInventory: true, allowBackorder: false, stock: -0.0004 })}
+        onClick={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('0 in stock')).toBeTruthy();
+    expect(screen.queryByText(/Oversold/)).toBeNull();
+  });
 });
