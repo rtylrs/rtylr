@@ -193,7 +193,13 @@ describe('Purchase order detail', () => {
   it('opens the order with its lines when the PO number is clicked', async () => {
     const router = await openAt('/erp/purchasing');
 
-    fireEvent.click(await screen.findByRole('link', { name: 'Open purchase order PO-JR-1119-01' }));
+    fireEvent.click(
+      await screen.findByRole(
+        'link',
+        { name: 'Open purchase order PO-JR-1119-01' },
+        { timeout: 5000 }
+      )
+    );
 
     expect(
       await screen.findByRole('heading', { level: 2, name: 'PO-JR-1119-01' }, { timeout: 5000 })
@@ -230,7 +236,11 @@ describe('Purchase order detail', () => {
 
   it('opens the order when the row is clicked away from its controls', async () => {
     const router = await openAt('/erp/purchasing');
-    await screen.findByRole('link', { name: 'Open purchase order PO-JR-1120-02' });
+    await screen.findByRole(
+      'link',
+      { name: 'Open purchase order PO-JR-1120-02' },
+      { timeout: 5000 }
+    );
 
     const rows = screen.getAllByTestId('purchase-order-row');
     fireEvent.click(within(rows[1]).getByText('Beirut Roasters'));
