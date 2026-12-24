@@ -103,7 +103,7 @@ const AppShell = (): React.JSX.Element => {
   const { token, setToken, getUserInfo } = useUserStore();
   const businessId = useUserStore((s) => s.businessId);
   const userBusinessProfile = useUserStore((s) => s.businessProfile);
-  const { isActive, employee, endSession } = useEmployeeSessionStore();
+  const { isActive, employee, endSession, moveToRegister } = useEmployeeSessionStore();
   const setContext = useCartStore((s) => s.setContext);
   const setBusiness = useSettingsStore((s) => s.setBusiness);
   const { locationId, terminalId, setTerminalContext, syncBusinessContext } =
@@ -241,9 +241,8 @@ const AppShell = (): React.JSX.Element => {
     return (
       <LocationSelect
         onComplete={(locId, termId) => {
-          // A PIN sign-in names its register, so another register needs a new one.
-          endSession();
           setTerminalContext(locId, termId, businessId ?? hydratedBusinessId);
+          void moveToRegister(locId, termId);
         }}
       />
     );

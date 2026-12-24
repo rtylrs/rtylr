@@ -3,11 +3,11 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearTestBusinessToken, makeTestJwt, setTestBusinessToken } from './test/tokenHelper';
 
-const pinSignOut = vi.hoisted(() => vi.fn());
+const { pinSignOut, pinRegister } = vi.hoisted(() => ({ pinSignOut: vi.fn(), pinRegister: vi.fn() }));
 
 vi.mock('@voxire/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@voxire/api')>()),
-  createOneKitClient: () => ({ pinSignOut }),
+  createOneKitClient: () => ({ pinSignOut, pinRegister }),
 }));
 vi.mock('./shared/services/settings/loadPOSSettings', () => ({ loadPOSSettings: async () => undefined }));
 vi.mock('./shared/services/auth/sessionRestore', () => ({ restoreUserSessionFromCookie: vi.fn() }));
@@ -16,7 +16,10 @@ vi.mock('./features/open-session/RegisterSessionGate', () => ({ default: () => <
 vi.mock('./features/login', () => ({ default: () => <p>PIN screen</p> }));
 vi.mock('./features/login/LocationSelect', () => ({
   default: ({ onComplete }: { onComplete: (location: number, terminal: number) => void }) => (
-    <button onClick={() => onComplete(3, 13)}>Use the other register</button>
+    <>
+      <button onClick={() => onComplete(3, 13)}>Use the other register</button>
+      <button onClick={() => onComplete(4, 14)}>Use a register elsewhere</button>
+    </>
   ),
 }));
 
@@ -25,7 +28,9 @@ import { useEmployeeSessionStore, type Employee } from './shared/stores/employee
 import { useOfflineQueueStore } from './shared/stores/offlineQueueStore';
 import { useTerminalContextStore } from './shared/stores/terminalContextStore';
 
-const token = makeTestJwt({ bid: 101, did: 1, uid: 42, exp: Math.floor(Date.now() / 1000) + 3600 });
+const claims = { bid: 101, did: 1, uid: 42, exp: Math.floor(Date.now() / 1000) + 3600 };
+const token = makeTestJwt({ ...claims, tid: 12 });
+const movedToken = makeTestJwt({ ...claims, tid: 13 });
 
 /** Maya is signed in at register 12. */
 async function openTill(): Promise<void> {
@@ -58,11 +63,12 @@ async function openTill(): Promise<void> {
 
 const sentTokens = (): unknown[] => pinSignOut.mock.calls.map(([row]) => row.operatorToken);
 
-describe('App sign-outs', () => {
+describe('App PIN sign-ins', () => {
   beforeEach(() => {
     localStorage.clear();
     setTestBusinessToken(101);
     pinSignOut.mockReset().mockResolvedValue({ success: true });
+    pinRegister.mockReset().mockResolvedValue({ operatorToken: movedToken });
     useOfflineQueueStore.setState({ online: true });
   });
 
@@ -88,12 +94,50 @@ describe('App sign-outs', () => {
     await waitFor(() => expect(sentTokens()).toEqual([token]));
   });
 
-  it('asks for a PIN again at another register, whose lines would name the old one', async () => {
-    await openTill();
+  /** Reassign in Settings, or a register removed in Dash, opens the picker. */
+  function chooseRegister(name: string): void {
     act(() => useTerminalContextStore.getState().clearTerminalContext());
-    fireEvent.click(screen.getByRole('button', { name: 'Use the other register' }));
+    fireEvent.click(screen.getByRole('button', { name }));
+  }
+
+  it('keeps the sign-in at another register here, and signs out from that one', async () => {
+    await openTill();
+    chooseRegister('Use the other register');
+    expect(await screen.findByText('Selling')).toBeTruthy();
+    expect(pinRegister).toHaveBeenCalledWith({ operatorToken: token, terminalId: '13' });
+    await waitFor(() =>
+      expect(useEmployeeSessionStore.getState().employee?.operatorToken).toBe(movedToken)
+    );
+    expect(pinSignOut).not.toHaveBeenCalled();
+    act(() => useEmployeeSessionStore.getState().endSession());
+    await waitFor(() => expect(sentTokens()).toEqual([movedToken]));
+  });
+
+  it('keeps the sign-in when the server cannot name the new register', async () => {
+    await openTill();
+    pinRegister.mockRejectedValueOnce(Object.assign(new Error('Not found'), { statusCode: 404 }));
+    chooseRegister('Use the other register');
+    expect(await screen.findByText('Selling')).toBeTruthy();
+    act(() => useEmployeeSessionStore.getState().endSession());
+    await waitFor(() => expect(sentTokens()).toEqual([token]));
+  });
+
+  it('never brings back someone who signed out while the register was changing', async () => {
+    await openTill();
+    let answer: (value: unknown) => void = () => undefined;
+    pinRegister.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    chooseRegister('Use the other register');
+    act(() => useEmployeeSessionStore.getState().endSession());
+    await act(async () => answer({ operatorToken: movedToken }));
+    expect(useEmployeeSessionStore.getState()).toMatchObject({ employee: null, isActive: false });
+    await waitFor(() => expect(sentTokens()).toEqual([token]));
+  });
+
+  it('still asks for the PIN at another location', async () => {
+    await openTill();
+    chooseRegister('Use a register elsewhere');
     expect(await screen.findByText('PIN screen')).toBeTruthy();
-    expect(useTerminalContextStore.getState().terminalId).toBe(13);
+    expect(pinRegister).not.toHaveBeenCalled();
     await waitFor(() => expect(sentTokens()).toEqual([token]));
   });
 });
