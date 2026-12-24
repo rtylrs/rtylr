@@ -18,7 +18,20 @@ describe('availableRegisterTypes', () => {
   });
 
   it('ignores a type this till does not know yet', () => {
-    expect(ids(1, ['drop', 'waste', 'something_new'])).toEqual(['drop']);
+    expect(ids(1, ['drop', 'something_new'])).toEqual(['drop']);
+  });
+
+  it('offers waste, staff meals and used in service only when the owner turned them on', () => {
+    expect(ids(1, ['used_in_service', 'waste', 'staff_meal', 'drop'])).toEqual([
+      'drop',
+      'waste',
+      'staff_meal',
+      'used_in_service',
+    ]);
+    expect(ids(1, ['waste'])).toEqual(['waste']);
+    for (const id of ['waste', 'staff_meal', 'used_in_service']) {
+      expect(ids(1)).not.toContain(id);
+    }
   });
 
   it('still hides the swap while the business takes one currency', () => {

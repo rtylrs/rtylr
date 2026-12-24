@@ -415,3 +415,42 @@ describe('a reviewed till expense', () => {
     ]);
   });
 });
+
+describe('stock used without a sale', () => {
+  const after = {
+    name: 'Milk',
+    quantity: '3 l',
+    staff_name: 'Rana',
+    staff_state: 'left',
+    stock_state: 'below_zero',
+    cost: '13.000',
+    cost_currency: 'KWD',
+    cost_state: 'partial',
+  };
+
+  it('shows what left the stock, for whom and what it cost', () => {
+    expect(recordRows({ before: null, after })).toEqual([
+      { field: 'name', before: null, after: 'Milk' },
+      { field: 'quantity', before: null, after: '3 l' },
+      { field: 'staff_name', before: null, after: 'Rana' },
+      { field: 'staff_state', before: null, after: 'left' },
+      { field: 'stock_state', before: null, after: 'below_zero' },
+      { field: 'cost', before: null, after: '13.000 KWD' },
+      { field: 'cost_state', before: null, after: 'partial' },
+    ]);
+    expect(valueKey('cost_state', 'none')).toBe('history.values.cost_state.none');
+  });
+
+  it('does not say a full cost is full', () => {
+    const rows = recordRows({ before: null, after: { ...after, cost_state: 'full' } });
+    expect(rows.map((row) => row.field)).not.toContain('cost_state');
+  });
+
+  it('names the item on the list line and translates its reason', () => {
+    const line = { action: 'stock.wasted', before: null, after } as unknown as Parameters<typeof lineSummary>[0];
+    expect(lineSummary(line).description).toBe('3 l Milk');
+    expect(lineSummary(line).amount).toBeNull();
+    expect(reasonKey({ action: 'stock.wasted' }, 'expired')).toBe('reasons.waste.expired');
+    expect(reasonKey({ action: 'stock.staff_meal' }, 'shift_meal')).toBe('reasons.staff_meal.shift_meal');
+  });
+});
