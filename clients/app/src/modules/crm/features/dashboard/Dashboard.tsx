@@ -9,6 +9,7 @@ import type { Tier } from '../../shared/lib/tiers';
 import { useCrmDashboard } from '../../shared/hooks/queries/useCrmDashboard';
 import {
   LoadFailed,
+  NO_DATA,
   RepFilterSelect,
   RepName,
   StatTile,
@@ -125,6 +126,7 @@ const Dashboard: React.FC = () => {
   const lost = totals?.dealsLost ?? 0;
   const winRate = percentOf(won, won + lost);
 
+  const openAmount = Number(dealStats.data?.openAmount ?? 0);
   const openStages = (board.data?.columns ?? []).filter((column) => column.stage?.kind === 'open');
   const anyValue = openStages.some((column) => Number(column.amount ?? 0) > 0);
   const repRows = totals?.reps ?? [];
@@ -164,22 +166,30 @@ const Dashboard: React.FC = () => {
       <div className="sales-stats">
         <StatTile
           label={t('crm.dashboard.stats.pipeline')}
-          value={dealStats.data ? money(dealStats.data.openAmount) : '—'}
+          value={openAmount > 0 ? money(dealStats.data?.openAmount) : NO_DATA}
           hint={
             dealStats.data
-              ? t('crm.dashboard.stats.pipelineHint', { count: dealStats.data.openDeals ?? 0 })
+              ? dealStats.data.openDeals
+                ? t('crm.dashboard.stats.pipelineHint', { count: dealStats.data.openDeals })
+                : t('crm.dashboard.stats.noOpenDeals')
               : undefined
           }
           onClick={() => void navigate({ to: '/crm/sales/deals' })}
         />
         <StatTile
           label={t('crm.dashboard.stats.won')}
-          value={totals ? money(totals.wonAmount) : '—'}
-          hint={totals ? t('crm.dashboard.stats.wonHint', { count: won }) : undefined}
+          value={Number(totals?.wonAmount ?? 0) > 0 ? money(totals?.wonAmount) : NO_DATA}
+          hint={
+            totals
+              ? won > 0
+                ? t('crm.dashboard.stats.wonHint', { count: won })
+                : t('crm.dashboard.stats.noneWon')
+              : undefined
+          }
         />
         <StatTile
           label={t('crm.dashboard.stats.winRate')}
-          value={winRate === undefined ? '—' : `${number(winRate)}%`}
+          value={winRate === undefined ? NO_DATA : `${number(winRate)}%`}
           hint={
             totals
               ? won + lost > 0
@@ -190,18 +200,18 @@ const Dashboard: React.FC = () => {
         />
         <StatTile
           label={t('crm.dashboard.stats.calls')}
-          value={totals ? number(calls) : '—'}
+          value={calls > 0 ? number(calls) : NO_DATA}
           hint={
             totals
               ? reachedShare === undefined
-                ? undefined
+                ? t('crm.dashboard.stats.noCalls')
                 : t('crm.dashboard.stats.callsHint', { percent: number(reachedShare) })
               : undefined
           }
         />
         <StatTile
           label={t('crm.dashboard.stats.followUps')}
-          value={leadStats.data ? number(due) : '—'}
+          value={leadStats.data ? number(due) : NO_DATA}
           hint={
             overdue > 0 ? t('crm.dashboard.stats.followUpsHint', { count: overdue }) : undefined
           }
@@ -210,7 +220,7 @@ const Dashboard: React.FC = () => {
         />
         <StatTile
           label={t('crm.dashboard.stats.customers')}
-          value={customers.data ? number(customers.data.totalCustomers) : '—'}
+          value={customers.data ? number(customers.data.totalCustomers) : NO_DATA}
           hint={
             customers.data
               ? t('crm.dashboard.stats.customersHint', {
@@ -468,7 +478,7 @@ const Dashboard: React.FC = () => {
                         </td>
                         <td className="is-number">{number(row.calls)}</td>
                         <td className="is-number">
-                          {share === undefined ? '—' : `${number(share)}%`}
+                          {share === undefined ? NO_DATA : `${number(share)}%`}
                         </td>
                         <td className="is-number">{number(row.leadsQualified)}</td>
                         <td className="is-number">{number(row.dealsWon)}</td>
