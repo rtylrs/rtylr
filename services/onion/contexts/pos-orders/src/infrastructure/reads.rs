@@ -53,6 +53,7 @@ fn order(r: MySqlRow) -> sqlx::Result<Order> {
         updated_at: time(&r, "updated_at")?,
         paid_at: time(&r, "paid_at")?,
         items: Vec::new(),
+        ..Default::default()
     })
 }
 async fn items(pool: &MySqlPool, business: i64, orders: &mut [Order]) -> sqlx::Result<()> {

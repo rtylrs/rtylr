@@ -83,6 +83,13 @@ model Order {
 
   paid_at: string;
   items: OrderItem[];
+
+  /** driver_user_id is who takes a delivery order to the customer; absent when no one is assigned. */
+  @encode(string)
+  driver_user_id?: int64;
+
+  /** driver_name is the driver's name on the order's location staff list. */
+  driver_name?: string;
 }
 
 // ── Create Order ──────────────────────────────────────────────────
@@ -355,4 +362,25 @@ model VoidOrderRequest {
 
 model VoidOrderResponse {
   message: string;
+}
+
+// ── Set Order Driver ──────────────────────────────────────────────
+model SetOrderDriverRequest {
+  @minValueExclusive(0)
+  @encode(string)
+  order_id: int64;
+
+  /** driver_user_id is an active staff member of the order's location (see listRegisterStaff); 0 clears the driver. */
+  @Onkt.required
+  @minValue(0)
+  @encode(string)
+  driver_user_id?: int64;
+}
+
+model SetOrderDriverResponse {
+  /** driver_user_id is the driver now on the order; absent when it was cleared. */
+  @encode(string)
+  driver_user_id?: int64;
+
+  driver_name?: string;
 }
