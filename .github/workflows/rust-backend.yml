@@ -117,7 +117,7 @@ jobs:
           cargo test --locked -p onion-pos-access -p onion-pos-gift-cards -p onion-pos-receipts --lib -- --ignored
           cargo test --locked -p onion-platform --lib customers::tests -- --ignored
           cargo test --locked -p onion-platform --lib database::tests -- --ignored
-      - name: Register delivery schema files run again on migrated MySQL
+      - name: Register delivery schema files on fresh and upgraded MySQL
         run: |
           for file in \
             internal/modules/pos/sql/schema/pos/zz_pos_register_deliveries.sql \
@@ -125,6 +125,9 @@ jobs:
             internal/modules/finance/expenses/sql/migration_20261223_expense_supplier.sql; do
             MYSQL_PWD=fixture mysql -h127.0.0.1 -P33306 -uroot readregression < "$file"
           done
+          # The run above only proves the no-op path of a fresh install. This
+          # runs the same files on tables shaped as production's were before.
+          MYSQL_PWD=fixture bash ../../.github/scripts/register-delivery-upgrade-check.sh readregression
       - name: Activity and webhook lists on migrated MySQL
         env:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
