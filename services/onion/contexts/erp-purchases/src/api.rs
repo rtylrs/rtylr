@@ -250,6 +250,10 @@ async fn create(
             "invalid purchase order: purchase order number is required",
         ));
     }
+    // The cap that editing a draft applies, so every new draft can still be edited.
+    if f.items.len() > 500 {
+        return Err(bad("invalid purchase order: at most 500 items"));
+    }
     // Quantities are stored to 3 places: anything smaller would be stored as zero.
     if f.items.iter().any(|i| i.quantity_ordered < 0.001) {
         return Err(bad(

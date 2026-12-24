@@ -113,6 +113,7 @@ model CreatePurchaseOrderRequest {
   notes: string;
 
   @minItems(1)
+  @maxItems(500)
   items: CreatePurchaseOrderItemRequest[];
 }
 
