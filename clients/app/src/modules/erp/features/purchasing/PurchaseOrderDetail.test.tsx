@@ -197,12 +197,12 @@ describe('Purchase order detail', () => {
       await screen.findByRole(
         'link',
         { name: 'Open purchase order PO-JR-1119-01' },
-        { timeout: 5000 }
+        { timeout: 20_000 }
       )
     );
 
     expect(
-      await screen.findByRole('heading', { level: 2, name: 'PO-JR-1119-01' }, { timeout: 5000 })
+      await screen.findByRole('heading', { level: 2, name: 'PO-JR-1119-01' }, { timeout: 20_000 })
     ).toBeVisible();
     expect(router.state.location.pathname).toBe('/erp/purchasing/101');
 
@@ -239,7 +239,7 @@ describe('Purchase order detail', () => {
     await screen.findByRole(
       'link',
       { name: 'Open purchase order PO-JR-1120-02' },
-      { timeout: 5000 }
+      { timeout: 20_000 }
     );
 
     const rows = screen.getAllByTestId('purchase-order-row');
@@ -247,7 +247,7 @@ describe('Purchase order detail', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/erp/purchasing/102'));
     expect(
-      await screen.findByRole('heading', { level: 2, name: 'PO-JR-1120-02' }, { timeout: 5000 })
+      await screen.findByRole('heading', { level: 2, name: 'PO-JR-1120-02' }, { timeout: 20_000 })
     ).toBeVisible();
   });
 
@@ -255,7 +255,7 @@ describe('Purchase order detail', () => {
     await openAt('/erp/purchasing/102');
 
     expect(
-      await screen.findByText('This order has no lines.', {}, { timeout: 5000 })
+      await screen.findByText('This order has no lines.', {}, { timeout: 20_000 })
     ).toBeVisible();
     expect(screen.getByText('Former team member')).toBeInTheDocument();
     expect(screen.getByText('No location')).toBeInTheDocument();
@@ -264,7 +264,7 @@ describe('Purchase order detail', () => {
 
   it('offers only the list actions the member may take', async () => {
     await openAt('/erp/purchasing/102');
-    await screen.findByRole('heading', { level: 2, name: 'PO-JR-1120-02' }, { timeout: 5000 });
+    await screen.findByRole('heading', { level: 2, name: 'PO-JR-1120-02' }, { timeout: 20_000 });
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
   });
 
@@ -272,7 +272,9 @@ describe('Purchase order detail', () => {
     mocks.effectiveAccess = createEffectiveAccess('erp', { isAdmin: true });
     await openAt('/erp/purchasing/102');
 
-    expect(await screen.findByRole('button', { name: 'Approve' }, { timeout: 5000 })).toBeVisible();
+    expect(
+      await screen.findByRole('button', { name: 'Approve' }, { timeout: 20_000 })
+    ).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument();
   });
 
@@ -280,7 +282,7 @@ describe('Purchase order detail', () => {
     await openAt('/erp/purchasing/555');
 
     expect(
-      await screen.findByText('Purchase order not found', {}, { timeout: 5000 })
+      await screen.findByText('Purchase order not found', {}, { timeout: 20_000 })
     ).toBeVisible();
     expect(mocks.getPurchaseOrder).toHaveBeenCalledTimes(1);
     expect(screen.getAllByRole('link', { name: 'Back to purchase orders' }).length).toBe(1);
@@ -290,13 +292,13 @@ describe('Purchase order detail', () => {
     mocks.details.set('101', 500);
     await openAt('/erp/purchasing/101');
 
-    const retry = await screen.findByRole('button', { name: 'Try again' }, { timeout: 5000 });
+    const retry = await screen.findByRole('button', { name: 'Try again' }, { timeout: 20_000 });
     expect(screen.getByText('Could not load this purchase order')).toBeVisible();
 
     mocks.details.set('101', { purchaseOrder: partialOrder });
     fireEvent.click(retry);
     expect(
-      await screen.findByRole('heading', { level: 2, name: 'PO-JR-1119-01' }, { timeout: 5000 })
+      await screen.findByRole('heading', { level: 2, name: 'PO-JR-1119-01' }, { timeout: 20_000 })
     ).toBeVisible();
   });
 });

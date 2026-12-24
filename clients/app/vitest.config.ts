@@ -26,6 +26,9 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'happy-dom',
+    // Some tests read every source file. On a laptop busy with builds that takes
+    // over 5 seconds, which failed pushes at random. CI keeps vitest's limit.
+    testTimeout: process.env.CI ? 5_000 : 30_000,
     // Keep tests away from production: a port-9 API base refuses immediately,
     // so no request can remain in flight when happy-dom tears down a window.
     env: {
