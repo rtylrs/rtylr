@@ -329,7 +329,12 @@ model CreateInvoiceRequest {
   @minValue(0)
   discount_value: float64;
 
-  /** tax_rate is the tax rate value for this contract. */
+  /**
+   * tax_rate is an invoice-level tax percentage charged on the discounted
+   * subtotal. Leave it 0 when the lines carry their own tax_rate: the server
+   * refuses an invoice that sets both, because every line would be taxed
+   * twice.
+   */
   @minValue(0)
   tax_rate: float64;
 
@@ -519,7 +524,12 @@ model UpdateInvoiceBody {
   @minValue(0)
   discount_value: float64;
 
-  /** tax_rate is the tax rate value for this contract. */
+  /**
+   * tax_rate is an invoice-level tax percentage charged on the discounted
+   * subtotal. Leave it 0 when the lines carry their own tax_rate: the server
+   * refuses an invoice that sets both, because every line would be taxed
+   * twice.
+   */
   @minValue(0)
   tax_rate: float64;
 
