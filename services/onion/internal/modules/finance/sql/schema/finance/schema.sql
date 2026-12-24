@@ -99,7 +99,7 @@ CREATE TABLE IF NOT EXISTS `finance_payments` (
   `amount` decimal(18,2) NOT NULL,
   `currency` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'USD',
   `payment_date` date NOT NULL,
-  `method` enum('cash','bank_transfer','card','cheque','online','other','whish','omt') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `method` enum('cash','bank_transfer','card','cheque','online','other','whish','omt','store_credit') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `reference` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `notes` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,

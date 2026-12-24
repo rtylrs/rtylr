@@ -1,9 +1,14 @@
 use onion_finance_quotes::infrastructure::pos::payment::{apply, Payment};
 use sqlx::MySqlPool;
 
+// Payments of two businesses share an index gap while the table is near empty,
+// where MySQL deadlocks one of them, so these tests take turns.
+static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
 async fn a_till_payment_settles_the_oldest_invoices_once() -> sqlx::Result<()> {
+    let _turn = TURN.lock().await;
     let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
     let b = 9_602_001_i64;
     let clean = format!("DELETE FROM finance_payments WHERE business_id={b}; DELETE FROM finance_customer_payments WHERE business_id={b}; DELETE FROM finance_invoices WHERE business_id={b}");
@@ -80,11 +85,16 @@ async fn a_till_payment_settles_the_oldest_invoices_once() -> sqlx::Result<()> {
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
 async fn a_till_payment_settles_a_lira_tab_in_its_own_business() -> sqlx::Result<()> {
+    let _turn = TURN.lock().await;
     let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
     let (b, other) = (9_602_002_i64, 9_602_003_i64);
-    let clean = ["finance_payments", "finance_customer_payments", "finance_invoices"]
-        .map(|t| format!("DELETE FROM {t} WHERE business_id IN ({b},{other})"))
-        .join(";");
+    let clean = [
+        "finance_payments",
+        "finance_customer_payments",
+        "finance_invoices",
+    ]
+    .map(|t| format!("DELETE FROM {t} WHERE business_id IN ({b},{other})"))
+    .join(";");
     sqlx::raw_sql(&clean).execute(&pool).await?;
     // 120,000,000.00 overflowed decimal(10,2).
     sqlx::raw_sql(&format!("INSERT INTO finance_invoices(owner_id,business_id,customer_id,invoice_number,client_name,status,issue_date,due_date,total,amount_paid,amount_due,currency) VALUES
