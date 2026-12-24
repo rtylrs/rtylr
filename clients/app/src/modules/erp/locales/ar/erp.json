@@ -633,6 +633,7 @@
       "historyBy": "بواسطة {{name}}",
       "historyEvent": {
         "created": "أُنشئ",
+        "edited": "عُدّلت البنود",
         "sent": "أُرسل إلى المورد",
         "approved": "اعتُمد",
         "cancelled": "أُلغي",
