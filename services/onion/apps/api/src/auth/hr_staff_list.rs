@@ -309,12 +309,12 @@ async fn staff_list_follows_the_role_and_the_directory_switch() {
             }
         }
 
-        // A member of another app, such as sales, never reads the list behind the switch.
+        // A member of another app, such as sales, never reads the list: behind the
+        // switch, and with the switch on because it holds no HR permission.
         let sales = member(&pool, first, "sales", "crm", Some("crm.manager")).await;
         let (status, body) = call(sales, first, STAFF_LIST).await;
-        if !on {
-            assert_eq!(status, StatusCode::FORBIDDEN, "{switch} sales: {body}");
-        }
+        assert_eq!(status, StatusCode::FORBIDDEN, "{switch} sales: {body}");
+        assert!(body.get("staff").is_none(), "{switch} sales: {body}");
 
         // Each business sees only its own people, and an owner cannot read another business.
         let (status, body) = call(other_owner, second, STAFF_LIST).await;
@@ -327,5 +327,6 @@ async fn staff_list_follows_the_role_and_the_directory_switch() {
         );
         let (status, body) = call(other_owner, first, STAFF_LIST).await;
         assert_ne!(status, StatusCode::OK, "{switch} crossed: {body}");
+        assert!(body.get("staff").is_none(), "{switch} crossed: {body}");
     }
 }
