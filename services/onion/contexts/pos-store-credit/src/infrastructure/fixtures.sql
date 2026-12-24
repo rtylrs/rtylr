@@ -19,7 +19,8 @@ ALTER TABLE pos_cash_movements ADD branch_id BIGINT, ADD customer_id BIGINT, ADD
     ADD currency CHAR(3), ADD amount DECIMAL(19,3), ADD created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE finance_invoices ADD amount_paid DECIMAL(15,2) DEFAULT 0, ADD due_date DATE, ADD paid_date DATE;
 ALTER TABLE finance_payments MODIFY id BIGINT AUTO_INCREMENT PRIMARY KEY, ADD owner_id BIGINT,
-    ADD currency CHAR(3), ADD notes TEXT, MODIFY created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
+    ADD currency CHAR(3), ADD notes TEXT, MODIFY created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, ADD location_id BIGINT;
+CREATE TABLE feature_flags(feature_key VARCHAR(120),enabled BOOL,rollout_percentage INT);
 CREATE TABLE finance_customer_payments(business_id BIGINT,customer_id BIGINT,reference VARCHAR(255),amount DECIMAL(15,2),currency CHAR(3),method VARCHAR(30),UNIQUE(business_id,reference));
 INSERT INTO finance_invoices(id,business_id,customer_id,invoice_number,issue_date,currency,status,total,amount_due,due_date)
 VALUES(11,1,8,'A','2026-01-02','USD','sent',3,3,'2026-01-04'),(12,1,8,'B','2026-01-01','USD','sent',5,5,'2026-01-03');

@@ -18,6 +18,8 @@ use onion_platform::{
     },
 };
 use std::sync::Arc;
+#[cfg(test)]
+mod approval_tests;
 mod records;
 mod review;
 const CREATE: &str = "finance:expenses:create";

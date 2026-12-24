@@ -278,7 +278,7 @@ impl BillRepository for SqlxBillRepository {
 
     async fn sum_by_status(&self, business_id: i64, status: &str) -> Result<i64, BillError> {
         let row = sqlx::query(
-            "SELECT CAST(COALESCE(SUM(CAST(amount AS DECIMAL(14,2))), 0) AS CHAR) \
+            "SELECT CAST(COALESCE(SUM(CAST(amount AS DECIMAL(20,2))), 0) AS CHAR) \
              FROM finance_bills WHERE business_id = ? AND status = ?",
         )
         .bind(business_id)

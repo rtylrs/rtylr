@@ -29,7 +29,6 @@
     "title": "Nouvelle facture",
     "selectClientFirst": "Choisissez d'abord un client",
     "client": "Client",
-    "number": "N° de facture",
     "issued": "Date d'émission",
     "due": "Échéance",
     "discount": "Remise",
@@ -40,7 +39,11 @@
     "noProject": "Aucun projet",
     "noProjectsAvailable": "Aucun projet Work disponible",
     "projectFallback": "Projet n° {{id}}",
-    "projectHint": "Associez le projet Work facturé pour que cette facture soit comptée dans ce projet."
+    "projectHint": "Associez le projet Work facturé pour que cette facture soit comptée dans ce projet.",
+    "savedDraft": "Facture {{number}} enregistrée comme brouillon",
+    "savedSent": "Facture {{number}} envoyée",
+    "sentFailed": "Facture {{number}} enregistrée comme brouillon, mais elle n'a pas pu être marquée comme envoyée",
+    "saveFailed": "Impossible d'enregistrer la facture"
   },
   "preview": {
     "heading": "FACTURE",
@@ -52,7 +55,8 @@
     "subtotal": "Sous-total",
     "tax": "TVA",
     "discount": "Remise",
-    "notes": "Notes :"
+    "notes": "Notes :",
+    "numberOnSave": "Numéro attribué à l'enregistrement"
   },
   "list": {
     "title": "Factures",
