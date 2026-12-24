@@ -70,13 +70,21 @@ pub(super) fn lines(items: &[RegisterEntryItem], order: Option<i64>) -> Option<V
     Some(lines)
 }
 
-/// Products whose stock total would pass [`MAX_STOCK`] with what arrived. Locks the products in
-/// id order, as the stock write that follows does.
-async fn overflowing(
+/// The products of the arrivals as they stand once locked.
+pub(super) struct Locked {
+    /// Products whose stock total would pass [`MAX_STOCK`] with what arrived.
+    pub(super) full: BTreeSet<i64>,
+    /// Products still there. One deleted since the entry's products were first read is not.
+    pub(super) found: BTreeSet<i64>,
+}
+
+/// Locks the arrivals' products in id order, as the stock write that follows does, and reads
+/// them again under the lock.
+pub(super) async fn overflowing(
     conn: &mut MySqlConnection,
     b: i64,
     arrivals: &[Arrival],
-) -> sqlx::Result<BTreeSet<i64>> {
+) -> sqlx::Result<Locked> {
     let mut incoming = HashMap::<i64, i64>::new();
     for line in arrivals {
         *incoming.entry(line.product).or_default() += (line.quantity * 1000.0).round() as i64;
@@ -88,6 +96,7 @@ async fn overflowing(
     query.push_bind(b).push(" AND id IN (");
     ids(&mut query, &products);
     let mut full = BTreeSet::new();
+    let mut found = BTreeSet::new();
     for (id, total) in query
         .push(" ORDER BY id FOR UPDATE")
         .build_query_as::<(i64, String)>()
@@ -100,8 +109,9 @@ async fn overflowing(
         if held + incoming[&id] > MAX_STOCK {
             full.insert(id);
         }
+        found.insert(id);
     }
-    Ok(full)
+    Ok(Locked { full, found })
 }
 
 fn ids(query: &mut QueryBuilder<'_, MySql>, ids: &BTreeSet<i64>) {
@@ -284,9 +294,18 @@ pub(super) async fn receive(
     // An entry may have been queued offline, so a product that cannot hold more is flagged for
     // a manager instead of refusing the entry or failing it on every retry.
     if !arrivals.is_empty() {
-        let full = overflowing(conn, b, &arrivals).await?;
-        if !full.is_empty() {
-            arrivals.retain(|line| !full.contains(&line.product));
+        let locked = overflowing(conn, b, &arrivals).await?;
+        // The products were first read without a lock, so one may have been deleted since. It
+        // gets no stock, like a product already gone when the entry came in.
+        if arrivals
+            .iter()
+            .any(|line| !locked.found.contains(&line.product))
+        {
+            arrivals.retain(|line| locked.found.contains(&line.product));
+            flag("product_missing", &mut flags);
+        }
+        if !locked.full.is_empty() {
+            arrivals.retain(|line| !locked.full.contains(&line.product));
             flag("stock_overflow", &mut flags);
         }
     }
