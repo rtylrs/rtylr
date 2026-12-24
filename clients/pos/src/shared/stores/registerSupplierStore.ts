@@ -34,12 +34,26 @@ function folded(text: string): string {
   return text.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
 }
 
-/** Suppliers whose name or phone holds the typed text, letter case and spacing ignored. */
+/** Text a cashier types for a phone number: digits with spaces or the usual punctuation. */
+const PHONE_LIKE = /^[\d\s+()./-]+$/;
+
+/** The digits of typed text that reads as a phone number, so `03 111 222` and `03111222` agree; empty otherwise. */
+function phoneDigits(text: string): string {
+  const trimmed = text.trim();
+  return PHONE_LIKE.test(trimmed) ? trimmed.replace(/\D/g, '') : '';
+}
+
+/** Suppliers whose name or phone holds the typed text, letter case and spacing ignored. A typed
+ *  phone matches whatever spaces or punctuation the stored number has. */
 export function matchSuppliers(suppliers: RegisterSupplier[], query: string): RegisterSupplier[] {
   const wanted = folded(query);
   if (!wanted) return suppliers;
+  const digits = phoneDigits(query);
   return suppliers.filter(
-    (supplier) => folded(supplier.name).includes(wanted) || folded(supplier.phone).includes(wanted)
+    (supplier) =>
+      folded(supplier.name).includes(wanted) ||
+      folded(supplier.phone).includes(wanted) ||
+      (digits !== '' && supplier.phone.replace(/\D/g, '').includes(digits))
   );
 }
 
@@ -47,6 +61,13 @@ export function matchSuppliers(suppliers: RegisterSupplier[], query: string): Re
 export function supplierNamed(suppliers: RegisterSupplier[], name: string): RegisterSupplier | null {
   const wanted = folded(name);
   return wanted ? (suppliers.find((supplier) => folded(supplier.name) === wanted) ?? null) : null;
+}
+
+/** The supplier whose phone is exactly this number, spaces and punctuation ignored, if there is one. */
+export function supplierWithPhone(suppliers: RegisterSupplier[], text: string): RegisterSupplier | null {
+  const digits = phoneDigits(text);
+  if (!digits) return null;
+  return suppliers.find((supplier) => supplier.phone.replace(/\D/g, '') === digits) ?? null;
 }
 
 export const useRegisterSupplierStore = create<RegisterSupplierState & RegisterSupplierActions>()(
