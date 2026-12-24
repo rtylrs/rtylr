@@ -1647,5 +1647,12 @@
       "change_for_till": "Monnaie pour la caisse",
       "count_correction": "Correction d’un comptage"
     }
+  },
+  "pinSettings": {
+    "noVoids": "Vos réglages de caisse ne permettent pas d’annuler une commande. Demandez à un responsable.",
+    "noRefunds": "Vos réglages de caisse ne permettent pas de rembourser. Demandez à un responsable.",
+    "noDiscounts": "Vos réglages de caisse ne permettent pas d’appliquer une remise. Demandez à un responsable.",
+    "overLimit": "Cette remise dépasse votre limite autorisée. Demandez à un responsable.",
+    "notHere": "Votre code PIN n’est pas configuré à cet emplacement. Demandez à un responsable de vous ajouter ici."
   }
 }
