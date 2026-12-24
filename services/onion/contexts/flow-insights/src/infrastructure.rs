@@ -8,10 +8,10 @@ impl Reader<'_> {
         let (total,completed,overdue,active,cycle_days,this_week,last_week)=sqlx::query_as("SELECT COUNT(*),COUNT(IF(status='done',1,NULL)),
             COUNT(IF(status NOT IN ('done','cancelled') AND due_date<CURDATE(),1,NULL)),
             COUNT(IF(status='in_progress' AND created_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 12 MONTH),1,NULL)),
-            CAST(COALESCE(AVG(IF(status='done',DATEDIFF(completed_at,created_at),NULL)),0) AS DOUBLE),
+            CAST(COALESCE(AVG(IF(status='done' AND project_id NOT IN (SELECT id FROM flow_projects WHERE business_id=? AND system_key='crm_follow_ups'),DATEDIFF(completed_at,created_at),NULL)),0) AS DOUBLE),
             COUNT(IF(status='done' AND completed_at>=monday AND completed_at<monday+INTERVAL 7 DAY,1,NULL)),
             COUNT(IF(status='done' AND completed_at>=monday-INTERVAL 7 DAY AND completed_at<monday,1,NULL))
-            FROM flow_tasks CROSS JOIN (SELECT DATE_SUB(CURDATE(),INTERVAL WEEKDAY(CURDATE()) DAY) monday) week_bounds WHERE business_id=?").bind(b).fetch_one(self.0).await?;
+            FROM flow_tasks CROSS JOIN (SELECT DATE_SUB(CURDATE(),INTERVAL WEEKDAY(CURDATE()) DAY) monday) week_bounds WHERE business_id=?").bind(b).bind(b).fetch_one(self.0).await?;
         Ok(Delivery {
             total,
             completed,
