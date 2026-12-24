@@ -51,11 +51,18 @@ impl Bill {
 
     /// Refuses a change the bill cannot take: one that would leave it below
     /// what is paid, or would change the amount or currency of a bill whose
-    /// journal entry the till already posted.
-    pub fn check_change(&self, amount_cents: i64, currency: &str) -> Result<(), BillError> {
+    /// journal entry the till already posted, or mark such a bill paid while
+    /// part of it is still owed: only its payments settle it.
+    pub fn check_change(
+        &self,
+        amount_cents: i64,
+        currency: &str,
+        status: &str,
+    ) -> Result<(), BillError> {
         if self.source_type.is_some()
             && (amount_cents != self.amount_cents
-                || !currency.trim().eq_ignore_ascii_case(self.currency.trim()))
+                || !currency.trim().eq_ignore_ascii_case(self.currency.trim())
+                || status == "paid" && self.amount_paid_cents < self.amount_cents)
         {
             return Err(BillError::FromTill);
         }
