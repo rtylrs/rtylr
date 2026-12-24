@@ -632,7 +632,7 @@ async fn deleting_in_crm_keeps_work_people_did() {
         .execute(&db)
         .await
         .unwrap();
-        insert(&db, format!("INSERT INTO flow_task_links(business_id,task_id,kind,ref,url) VALUES({b},{},'pr','a/b#1','/pr')", id(6))).await;
+        insert(&db, format!("INSERT INTO flow_task_links(business_id,task_id,kind,ref,url,added_by) VALUES({b},{},'pr','a/b#1','/pr',{user})", id(6))).await;
         for (n, column) in [(7, "description"), (8, "decision_note")] {
             sqlx::query(&format!(
                 "UPDATE flow_tasks SET {column}='Asked for a quote' WHERE id={}",
