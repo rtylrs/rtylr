@@ -27,6 +27,7 @@ async fn a_till_payment_settles_the_oldest_invoices_once() -> sqlx::Result<()> {
                 method: "card",
                 reference,
                 day: chrono::NaiveDate::from_ymd_opt(2026, 1, 20).unwrap(),
+                location: 0,
             },
         )
     };

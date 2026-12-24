@@ -115,6 +115,14 @@ jobs:
           cargo test --locked -p onion-pos-access -p onion-pos-gift-cards -p onion-pos-receipts --lib -- --ignored
           cargo test --locked -p onion-platform --lib customers::tests -- --ignored
           cargo test --locked -p onion-platform --lib database::tests -- --ignored
+      - name: Register delivery schema files run again on migrated MySQL
+        run: |
+          for file in \
+            internal/modules/pos/sql/schema/pos/zz_pos_register_deliveries.sql \
+            internal/modules/finance/sql/schema/finance/zz_finance_bill_payments.sql \
+            internal/modules/finance/expenses/sql/migration_20261223_expense_supplier.sql; do
+            MYSQL_PWD=fixture mysql -h127.0.0.1 -P33306 -uroot readregression < "$file"
+          done
       - name: Activity and webhook lists on migrated MySQL
         env:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
@@ -140,7 +148,7 @@ jobs:
           cargo test --locked -p onion-pos-sessions --lib -- --include-ignored
           cargo test --locked -p onion-hub-currency -p onion-organization-currency --lib --tests -- --include-ignored
           cargo test --locked -p onion-pos-orders --lib register_ -- --ignored
-          cargo test --locked -p onion-pos-orders --lib -- --ignored register_quotes batch_tests
+          cargo test --locked -p onion-pos-orders --lib -- --ignored register_quotes batch_tests infrastructure::history::tests
           REDIS_ENABLED=false cargo test --locked -p onion-pos-orders -p onion-pos-day-summary --lib -- --ignored cash_settlement gift_breakdown
           cargo test --locked -p onion-erp-variants --test list -- --ignored
           cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::movement_reads register::api::safe_tests register::api::legacy_tests
@@ -206,7 +214,7 @@ jobs:
             docker exec -i settlement-mysql mysql -uroot -pfixture accounts < "internal/modules/finance/sql/schema/finance/$schema.sql"
           done
           cargo test --locked -p onion-finance-accounts --lib -- --include-ignored
-          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-finance-accounts -p onion-finance-quotes --test posting --test payment --test pos_terms -- --ignored
+          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-finance-accounts -p onion-finance-quotes --test posting --test payment --test pos_terms --test customer_money -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE reports'
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE flowreports'
           docker exec -i settlement-mysql mysql -uroot -pfixture reports < internal/modules/finance/sql/schema/finance/schema.sql
@@ -234,7 +242,7 @@ jobs:
           docker exec -i settlement-mysql mysql -uroot -pfixture invoices < internal/modules/finance/internal/outbox/sql/migration_20261004_outbox.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture invoices < internal/modules/hr/sql/schema/hr_time/schema.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture invoices < internal/platform/emailqueue/sql/schema/shared/email_jobs.sql
-          cargo test --locked -p onion-finance-invoices --lib -- --include-ignored
+          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-finance-invoices --lib -- --include-ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE quotes'
           for schema in finance/sql/schema/finance/schema finance/internal/invoicenumber/sql/migration_20261004_invoice_sequences finance/internal/outbox/sql/migration_20261004_outbox crm/sql/schema/crm/schema; do
             docker exec -i settlement-mysql mysql -uroot -pfixture quotes < "internal/modules/$schema.sql"

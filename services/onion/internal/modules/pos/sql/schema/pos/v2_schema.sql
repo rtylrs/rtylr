@@ -152,7 +152,8 @@ CREATE TABLE IF NOT EXISTS `pos_cash_movements` (
   KEY `idx_pos_cash_movements_business_session` (`business_id`,`session_id`),
   KEY `idx_pos_cash_movements_business_review` (`business_id`,`review_status`),
   KEY `idx_pos_cash_movements_business_from_place` (`business_id`,`from_place`,`from_place_id`),
-  KEY `idx_pos_cash_movements_business_to_place` (`business_id`,`to_place`,`to_place_id`)
+  KEY `idx_pos_cash_movements_business_to_place` (`business_id`,`to_place`,`to_place_id`),
+  KEY `idx_pos_cash_movements_business_supplier` (`business_id`,`supplier_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `pos_session_close_counts` (
