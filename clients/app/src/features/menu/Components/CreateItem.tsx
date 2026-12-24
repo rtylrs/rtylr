@@ -6,7 +6,8 @@ import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { ImagePlus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button, Input } from '../../../shared/components/ui';
+import { Button, Input, Select } from '../../../shared/components/ui';
+import { useCategories } from '../../../modules/erp/features/categories/useCategories';
 import { useMenuStore } from '../../../shared/stores/menuStore';
 import {
   useCreateMenuItem,
@@ -30,6 +31,7 @@ interface StoreItemDetailsLike {
   image?: string;
   isActive?: boolean;
   isAvailable?: boolean;
+  categoryId?: string;
   menuItems?: StoreItemLike[];
 }
 
@@ -108,6 +110,11 @@ const CreateItem: React.FC = () => {
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [isAvailable, setIsAvailable] = useState(true);
   const [prepDraft, setPrepDraft] = useState<string | null>(null);
+  // '' is no category. Sent on an edit only once changed, so a list that did
+  // not load cannot clear the item's category.
+  const [categoryId, setCategoryId] = useState('');
+  const [categoryDirty, setCategoryDirty] = useState(false);
+  const { data: categories = [] } = useCategories();
 
   // Prep time lives on the business-wide (location 0) menu row for the item.
   const defaultBranchItems = useBranchMenuItems(0, Boolean(itemId));
@@ -149,6 +156,7 @@ const CreateItem: React.FC = () => {
       if (details?.price !== undefined) setPrice(String(Number(details.price)));
       if (details?.stock !== undefined) setStock(String(Number(details.stock)));
       if (details?.image && !imageDirty) setImageUrl(details.image);
+      setCategoryId(details?.categoryId ?? '');
       if (details?.isActive !== undefined) setIsAvailable(Boolean(details.isActive));
       else if (details?.isAvailable !== undefined) setIsAvailable(Boolean(details.isAvailable));
     }
@@ -232,6 +240,7 @@ const CreateItem: React.FC = () => {
           stock: safeStock,
           description: description.trim(),
           ...(imageDirty ? { imageUrl } : {}),
+          ...(categoryDirty ? { categoryId: categoryId || '0' } : {}),
         });
         toast.success(t('menu.itemUpdated', 'Menu item updated and synced across your apps'));
         await savePrepMinutes(itemId, prep);
@@ -242,6 +251,7 @@ const CreateItem: React.FC = () => {
           salePrice: numericPrice,
           ...(description.trim() ? { description: description.trim() } : {}),
           ...(imageUrl ? { imageUrl } : {}),
+          ...(categoryId ? { categoryId } : {}),
         });
         toast.success(t('menu.itemCreated', 'Menu item created and synced across your apps'));
         await savePrepMinutes(created.itemId, prep);
@@ -296,6 +306,33 @@ const CreateItem: React.FC = () => {
               onChange={(e) => setName(e.target.value)}
               required
             />
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor="item-category"
+              className="text-xs font-semibold"
+              style={{ color: 'var(--dash-text-muted)' }}
+            >
+              {t('menu.categoryLabel', 'Category')}
+            </label>
+            <Select
+              id="item-category"
+              value={categoryId}
+              onChange={(e) => {
+                setCategoryId(e.target.value);
+                setCategoryDirty(true);
+              }}
+            >
+              <option value="">{t('menu.noCategory', 'No category')}</option>
+              {categories
+                .filter((category) => category.id)
+                .map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
+                  </option>
+                ))}
+            </Select>
           </div>
 
           <div className="space-y-1">
