@@ -38,6 +38,26 @@ interface AttachmentUploadProps {
 // the person is told why instead of waiting on a request a proxy may cut off.
 const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024;
 
+/**
+ * Mounted uploaders, oldest first. A task page and the task drawer opened over
+ * it both mount one, and both listen on the document, so only the last one
+ * mounted (the view on top) takes a pasted file.
+ */
+const pasteTargets: symbol[] = [];
+
+/**
+ * A modal that does not hold this uploader is open over it. Modals hide what is
+ * behind them (Radix marks it aria-hidden); non-modal ones such as the cookie
+ * banner or a date picker do not count.
+ */
+function coveredByModal(root: HTMLElement | null): boolean {
+  if (!root) return true;
+  if (root.closest('[aria-hidden="true"], [inert]')) return true;
+  return Array.from(document.querySelectorAll('[aria-modal="true"]')).some(
+    (modal) => !modal.contains(root)
+  );
+}
+
 class EmptyFileError extends Error {}
 class TooLargeError extends Error {}
 class SaveError extends Error {}
@@ -282,9 +302,18 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
 
   // A screenshot pasted anywhere on the open task is attached, unless it is
   // pasted into a text field together with text, which belongs to that field.
+  // Registered once per mount, so the order of pasteTargets stays the order the
+  // views opened in; the latest state is read through a ref.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const pasteState = useRef({ addFiles, canAdd });
+  pasteState.current = { addFiles, canAdd };
   useEffect(() => {
-    if (!canAdd) return;
+    const token = Symbol('paste target');
+    pasteTargets.push(token);
     const onPaste = (event: ClipboardEvent) => {
+      if (pasteTargets[pasteTargets.length - 1] !== token) return;
+      if (coveredByModal(rootRef.current)) return;
+      if (!pasteState.current.canAdd) return;
       const data = event.clipboardData;
       const files = Array.from(data?.files ?? []);
       if (files.length === 0) return;
@@ -292,11 +321,14 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
         return;
       }
       event.preventDefault();
-      void addFiles(files);
+      void pasteState.current.addFiles(files);
     };
     document.addEventListener('paste', onPaste);
-    return () => document.removeEventListener('paste', onPaste);
-  }, [addFiles, canAdd]);
+    return () => {
+      document.removeEventListener('paste', onPaste);
+      pasteTargets.splice(pasteTargets.indexOf(token), 1);
+    };
+  }, []);
 
   const dropHandlers = canAdd
     ? {
@@ -321,7 +353,7 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
     : {};
 
   return (
-    <div {...dropHandlers}>
+    <div ref={rootRef} {...dropHandlers}>
       <div className="space-y-1.5 mb-2">
         {attachments.map((a) => {
           const isImage = a.mime.startsWith('image');
