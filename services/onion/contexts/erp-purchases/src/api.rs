@@ -278,4 +278,6 @@ async fn status(
     ))
 }
 #[cfg(test)]
+mod history_tests;
+#[cfg(test)]
 mod read_tests;
