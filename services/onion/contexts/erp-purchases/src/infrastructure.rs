@@ -49,7 +49,7 @@ async fn detail(
             .await?
             .ok_or(Error::Missing)?,
     )?;
-    let rows=sqlx::query_as::<_,(i64,i64,f64,Option<f64>,f64,f64)>("SELECT id,product_id,CAST(quantity_ordered AS DOUBLE),CAST(quantity_received AS DOUBLE),CAST(unit_cost AS DOUBLE),CAST(total_cost AS DOUBLE) FROM erp_purchase_order_items WHERE purchase_order_id=?").bind(id).fetch_all(conn).await?;
+    let rows=sqlx::query_as::<_,(i64,i64,f64,Option<f64>,f64,f64)>("SELECT id,product_id,CAST(quantity_ordered AS DOUBLE),CAST(quantity_received AS DOUBLE),CAST(unit_cost AS DOUBLE),CAST(total_cost AS DOUBLE) FROM erp_purchase_order_items WHERE purchase_order_id=? ORDER BY id").bind(id).fetch_all(conn).await?;
     for (line, product_id, quantity_ordered, received, unit_cost, total_cost) in rows {
         po.items.push(PurchaseOrderItem {
             id: line,
