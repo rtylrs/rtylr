@@ -299,7 +299,11 @@ impl Store {
         let after = detail(&mut tx, b, id, false).await?;
         let line = |l: &PurchaseOrderItem| (l.product_id, l.quantity_ordered, l.unit_cost);
         if after.items.len() == po.items.len()
-            && after.items.iter().zip(&po.items).all(|(new, old)| line(new) == line(old))
+            && after
+                .items
+                .iter()
+                .zip(&po.items)
+                .all(|(new, old)| line(new) == line(old))
         {
             return Ok(false);
         }
