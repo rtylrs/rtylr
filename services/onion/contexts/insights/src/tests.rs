@@ -229,6 +229,7 @@ async fn delivery_includes_private_time_without_exposing_project_names() -> sqlx
         CREATE TABLE hr_time_entries(business_id BIGINT,project_id BIGINT,task_id BIGINT,status VARCHAR(16),date DATE,duration_minutes INT);
         INSERT INTO flow_projects VALUES(1,1,'Shared','public','active',NULL,NULL,NOW()),(2,1,'Private','private','active',NULL,NULL,NOW());
         INSERT INTO flow_tasks VALUES(1,1,1,'done',NULL,7,NOW()-INTERVAL 2 DAY,NOW(),NULL,0,NULL),(2,1,2,'in_progress',NULL,7,NOW(),NULL,CURDATE()-INTERVAL 1 DAY,0,NULL),(3,1,1,'cancelled',NULL,7,NOW(),NULL,NULL,0,NULL),(4,2,3,'done',NULL,8,NOW(),NOW(),NULL,0,NULL);
+        ALTER TABLE flow_projects ADD system_key VARCHAR(32);
         INSERT INTO flow_time_logs VALUES(1,NULL,'2024-02-02',30),(2,NULL,'2024-02-02',60),(2,3,'2024-02-02',70),(1,NULL,'2024-01-02',45)").execute(&s.0).await?;
     let d = s.delivery(1).await?;
     assert_eq!(

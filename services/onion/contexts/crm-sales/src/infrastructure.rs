@@ -156,7 +156,7 @@ mod tests {
             INSERT INTO config VALUES(2,' Venue Name ',NULL,'+1 234');
             CREATE TABLE crm_leads(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,business_id BIGINT,first_name TEXT,last_name TEXT,job_title TEXT,email TEXT,phone TEXT,phone_digits TEXT,company_name TEXT,website TEXT,source TEXT,status TEXT,billing TEXT,notes TEXT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);").execute(&pool).await?;
         sqlx::raw_sql("ALTER TABLE crm_leads ADD industry TEXT,ADD size TEXT,ADD country TEXT,ADD city TEXT,ADD linkedin TEXT,ADD disqualify_reason TEXT,ADD assigned_to BIGINT,ADD value DECIMAL(12,2),ADD attempt_count INT DEFAULT 0,ADD last_activity_at TIMESTAMP NULL,ADD next_follow_up DATE,ADD customer_id BIGINT,ADD company_id BIGINT,ADD deal_id BIGINT,ADD converted_at TIMESTAMP NULL,ADD import_batch_id BIGINT,ADD updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
-            CREATE TABLE crm_tasks(id BIGINT PRIMARY KEY AUTO_INCREMENT,business_id BIGINT,owner_id BIGINT,lead_id BIGINT,deal_id BIGINT,title TEXT,type ENUM('call','email','meeting','todo'),due_date DATE,assigned_to BIGINT,completed_at TIMESTAMP NULL,created_by BIGINT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+            CREATE TABLE crm_tasks(id BIGINT PRIMARY KEY AUTO_INCREMENT,business_id BIGINT,owner_id BIGINT,lead_id BIGINT,deal_id BIGINT,title TEXT,type ENUM('call','email','meeting','todo'),due_date DATE,assigned_to BIGINT,completed_at TIMESTAMP NULL,created_by BIGINT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,flow_task_id BIGINT,KEY idx_crm_tasks_lead(business_id,lead_id),KEY idx_crm_tasks_deal(business_id,deal_id));
             CREATE TABLE crm_pipelines(id BIGINT AUTO_INCREMENT PRIMARY KEY,business_id BIGINT,name TEXT,position INT,default_marker TINYINT,UNIQUE(business_id,default_marker));
             CREATE TABLE crm_pipeline_stages(id BIGINT AUTO_INCREMENT PRIMARY KEY,business_id BIGINT,pipeline_id BIGINT,name TEXT,position INT,probability TINYINT UNSIGNED,kind ENUM('open','won','lost'));
             CREATE TABLE crm_deals(id BIGINT AUTO_INCREMENT PRIMARY KEY,business_id BIGINT,lead_id BIGINT,title TEXT,customer_id BIGINT,assigned_to BIGINT,status TEXT,last_activity_at TIMESTAMP NULL,next_follow_up DATE,pipeline_id BIGINT,stage_id BIGINT,owner_id BIGINT,company_id BIGINT,contact_name TEXT,company_name TEXT,value DECIMAL(12,2),billing ENUM('one_time','monthly','yearly'),expected_close_date DATE,source TEXT,lost_reason TEXT,closed_at TIMESTAMP NULL,notes TEXT,stage_changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
@@ -1156,7 +1156,9 @@ impl Repository for SqlSales {
         single: bool,
     ) -> Result<i64, crate::domain::SalesError> {
         use crate::domain::SalesError;
+        let work = work::linked(&self.0, business, "lead_id", ids, false).await?;
         let mut tx = self.0.begin().await?;
+        let work = onion_follow_ups::lock_tasks(&mut tx, business, &work).await?;
         let mut select = sqlx::QueryBuilder::<sqlx::MySql>::new(
             "SELECT id,status FROM crm_leads WHERE business_id=",
         );
@@ -1184,6 +1186,8 @@ impl Repository for SqlSales {
                 Ok(0)
             };
         }
+        let mut gone = work::linked(&mut *tx, business, "lead_id", &valid, true).await?;
+        gone.retain(|task| work.contains(task));
         for (table, key) in [
             ("crm_tasks", "lead_id"),
             ("crm_touchpoints", "lead_id"),
@@ -1199,6 +1203,7 @@ impl Repository for SqlSales {
             }
             q.push(")").build().execute(&mut *tx).await?;
         }
+        onion_follow_ups::release(&mut tx, business, &gone).await?;
         tx.commit().await?;
         Ok(valid.len() as i64)
     }
