@@ -33,7 +33,10 @@ type Hook = () => { mutateAsync: (input: never) => Promise<unknown> };
 async function failed(hook: Hook, input: unknown, status: number) {
   const refusal = Object.assign(new Error('refused'), { status });
   refuse.mockResolvedValue(err(refusal));
-  refuseVisibility.mockRejectedValue(refusal);
+  // This hook calls the generated client itself, whose error names the status differently.
+  refuseVisibility.mockRejectedValue(
+    Object.assign(new Error('refused'), { statusCode: status, body: '{}' })
+  );
   const client = new QueryClient();
   const { result } = renderHook(hook, {
     wrapper: ({ children }: { children: ReactNode }) =>
