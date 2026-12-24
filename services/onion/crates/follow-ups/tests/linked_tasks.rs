@@ -827,19 +827,87 @@ async fn a_follow_up_keeps_its_due_date_and_its_project() {
 
 #[tokio::test]
 #[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
-async fn follow_ups_do_not_count_in_the_average_cycle_time() {
+async fn follow_ups_are_left_out_of_what_work_delivers() {
     let db = database().await;
     let s = Shop::open(&db, 8851).await;
-    let board = insert(&db, format!("INSERT INTO flow_projects(workspace_id,owner_id,business_id,name,created_by) VALUES(0,1,{},'Board',1)", s.business)).await;
-    for (project, days) in [(board, 2), (s.project, 40)] {
-        insert(&db, format!("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,reporter_id,status,created_at,completed_at)
-            VALUES({project},0,1,{},'T',1,'done',NOW()-INTERVAL {days} DAY,NOW())", s.business)).await;
+    let away = Shop::open(&db, 8908).await;
+    let (store, rep) = (s.work(), s.user(REP));
+    let mut boards = vec![];
+    for (shop, days) in [(&s, 2), (&away, 9)] {
+        let b = shop.business;
+        let board = insert(&db, format!("INSERT INTO flow_projects(workspace_id,owner_id,business_id,name,created_by) VALUES(0,1,{b},'Board',1)")).await;
+        boards.push(board);
+        for (project, days) in [(board, days), (shop.project, 40)] {
+            for (status, done) in [
+                ("done", "UTC_TIMESTAMP()"),
+                ("in_progress", "NULL"),
+                ("todo", "NULL"),
+            ] {
+                insert(&db, format!("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,reporter_id,assignee_id,status,due_date,created_at,completed_at)
+                    VALUES({project},0,1,{b},'T',1,{rep},'{status}','2020-01-01',UTC_TIMESTAMP()-INTERVAL {days} DAY,{done})")).await;
+            }
+        }
     }
-    let delivery = onion_flow_insights::infrastructure::Reader(&db)
-        .delivery(s.business)
+    let reader = onion_flow_insights::infrastructure::Reader(&db);
+    let delivery = reader.delivery(s.business).await.unwrap();
+    assert_eq!(
+        (
+            delivery.total,
+            delivery.completed,
+            delivery.overdue,
+            delivery.active,
+            delivery.this_week,
+            delivery.cycle_days
+        ),
+        (3, 1, 2, 1, 1, 2.)
+    );
+    let team = reader.workload(s.business).await.unwrap();
+    assert_eq!(team.len(), 1);
+    assert_eq!(
+        (
+            team[0].total,
+            team[0].completed,
+            team[0].active,
+            team[0].overdue
+        ),
+        (3, 1, 1, 2)
+    );
+    // The counts leave them out and My tasks keeps them.
+    let counts = store.dashboard(s.business, rep, None).await.unwrap();
+    assert_eq!(
+        (
+            counts.open_tasks,
+            counts.in_progress_tasks,
+            counts.completed_this_week,
+            counts.overdue_tasks,
+            counts.my_tasks.len()
+        ),
+        (1, 1, 1, 2, 6)
+    );
+    // Work insights: throughput and cycle time leave them out and logged time keeps them.
+    let work = value::<i64>(
+        &db,
+        format!(
+            "SELECT MIN(id) FROM flow_tasks WHERE project_id={}",
+            s.project
+        ),
+    )
+    .await;
+    store.add_log(s.who(REP), work, 30, "").await.unwrap();
+    let now =
+        value::<sqlx::types::chrono::NaiveDateTime>(&db, "SELECT UTC_TIMESTAMP()".into()).await;
+    let insights = store
+        .insights_v2(s.business, &[boards[0], s.project], now, now.date())
         .await
         .unwrap();
-    assert_eq!((delivery.completed, delivery.cycle_days), (2, 2.));
+    let finished: i64 = insights.throughput.iter().map(|(_, count)| count).sum();
+    assert_eq!((finished, insights.cycle_time), (1, 2.));
+    let logged: Vec<_> = insights
+        .members
+        .iter()
+        .map(|m| (m.user_id, m.minutes))
+        .collect();
+    assert_eq!(logged, [(rep, 30)]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

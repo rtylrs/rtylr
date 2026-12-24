@@ -325,6 +325,17 @@ WHERE ct.cycle_id = ? AND COALESCE(t.archived, FALSE) = FALSE
         if project_ids.is_empty() {
             return Ok(snapshot);
         }
+        // CRM follow-ups are not project work, so they say nothing about delivery.
+        let follow_ups: Option<i64> =
+            sqlx::query_scalar("SELECT id FROM flow_projects WHERE business_id=? AND system_key=?")
+                .bind(business)
+                .bind(onion_follow_ups::PROJECT_KEY)
+                .fetch_optional(&self.0)
+                .await?;
+        let delivering: Vec<_> = project_ids
+            .iter()
+            .filter(|id| Some(**id) != follow_ups)
+            .collect();
         let since = week_start(now.date())
             .checked_sub_days(Days::new((7 * (THROUGHPUT_WEEKS as i64 - 1)) as u64))
             .unwrap_or(now.date())
@@ -339,7 +350,7 @@ GROUP BY DATE_FORMAT(t.completed_at, '%Y-%m-%d')"
         );
         let rows = sqlx::query_as::<_, (Option<String>, i64)>(&throughput_query)
             .bind(business)
-            .bind(Json(project_ids.to_vec()))
+            .bind(Json(&delivering))
             .bind(since)
             .fetch_all(&self.0)
             .await?;
@@ -358,7 +369,7 @@ WHERE t.business_id = ? AND t.project_id IN (SELECT cid FROM JSON_TABLE(?,'$[*]'
         );
         let average: Option<f64> = sqlx::query_scalar(&cycle_time_query)
             .bind(business)
-            .bind(Json(project_ids.to_vec()))
+            .bind(Json(&delivering))
             .bind(cutoff)
             .fetch_one(&self.0)
             .await?;
