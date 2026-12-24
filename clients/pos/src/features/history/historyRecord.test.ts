@@ -62,6 +62,8 @@ describe('valueKey', () => {
     expect(valueKey('type', 'cash_out')).toBe('history.values.type.cash_out');
     expect(valueKey('review_status', 'pending')).toBe('history.values.review_status.pending');
     expect(valueKey('rate_flag', 'no_server_rate')).toBe('history.values.rate_flag.no_server_rate');
+    for (const status of ['rejected', 'settled', 'written_off'])
+      expect(valueKey('review_status', status)).toBe(`history.values.review_status.${status}`);
   });
 
   it('leaves free text and unknown codes as they are', () => {
