@@ -236,3 +236,4 @@ shared/zz_authorization_finance_settings.sql	internal/modules/organization/sql/s
 internal/modules/websitelead/sql/migration_20261224_lead_notifications.sql	internal/modules/websitelead/sql/migration_20261224_lead_notifications.sql
 finance/zz_finance_money_precision.sql	internal/modules/finance/sql/schema/finance/zz_finance_money_precision.sql
 pos/zz_pos_session_money_precision.sql	internal/modules/pos/sql/schema/pos/zz_pos_session_money_precision.sql
+pos/zz_pos_order_money_precision.sql	internal/modules/pos/sql/schema/pos/zz_pos_order_money_precision.sql
