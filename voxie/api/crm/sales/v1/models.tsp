@@ -1049,6 +1049,13 @@ model LogActivityRequest {
 
   /** follow_up schedules the next touch as a task. */
   follow_up?: SalesTaskFields;
+
+  /**
+   * task_id is the call task this call finishes. A task has one call: saving again changes that
+   * call instead of logging a second one. It needs crm:customers:edit.
+   */
+  @encode(string)
+  task_id?: int64;
 }
 
 /** LogActivityResponse returns the activity and any follow-up task. */
