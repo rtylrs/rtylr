@@ -2103,6 +2103,7 @@ dependencies = [
  "onion-flow-notifications",
  "onion-flow-settings",
  "onion-flow-workspaces",
+ "onion-follow-ups",
  "onion-hr-attendance",
  "onion-hr-benefits",
  "onion-hr-core",
