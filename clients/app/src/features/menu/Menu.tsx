@@ -243,7 +243,9 @@ const Menu: React.FC = () => {
   const renderItemGroups = (items: StoreItem[]) =>
     groupItemsByCategory(items, categories, t('menu.items.uncategorized')).map((group) => (
       <section key={group.key} aria-label={group.name} data-category-group className="space-y-1">
-        <h2 className="text-sm font-semibold text-muted pt-2">{group.name}</h2>
+        <h2 className="pt-3 text-sm font-semibold" style={{ color: 'var(--dash-text-muted)' }}>
+          {group.name}
+        </h2>
         <ul>{group.items.map(renderFlatItem)}</ul>
       </section>
     ));
