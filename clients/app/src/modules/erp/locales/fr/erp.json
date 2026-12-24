@@ -618,6 +618,7 @@
       "historyBy": "par {{name}}",
       "historyEvent": {
         "created": "Créée",
+        "edited": "Lignes modifiées",
         "sent": "Envoyée au fournisseur",
         "approved": "Approuvée",
         "cancelled": "Annulée",
