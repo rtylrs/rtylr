@@ -382,5 +382,6 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
     Ok(())
 }
 mod gift;
+mod lira;
 mod marker;
 mod refund_entry;
