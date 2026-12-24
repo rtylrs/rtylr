@@ -147,30 +147,43 @@ async fn write(
             .map_err(|_| Error::Storage),
     }
 }
-/// Takes the category an edit will keep or set in shared mode before the
-/// product row is locked: a category delete locks the category and then its
-/// products, so taking them the other way round could deadlock with it. A
-/// category that is gone by then is left to `write`, which checks it again
-/// against the product as locked.
-async fn share_category_first(
-    conn: &mut MySqlConnection,
+/// The categories a product write must hold before it locks the product row:
+/// the product's current category (an edit moving it out, or deleting it, also
+/// changes that category's index entries) and the one an edit sets. Read before
+/// the transaction, so its snapshot is not taken before the lock waits.
+async fn categories_to_share(
+    pool: &MySqlPool,
     b: i64,
     id: i64,
-    edit: &domain::Edit,
-) -> Result<(), Error> {
-    let category = if edit.present.get("category_id").is_some() {
-        edit.body.category_id
-    } else {
-        sqlx::query_scalar::<_, Option<i64>>(
-            "SELECT CAST(category_id AS SIGNED) FROM erp_products WHERE business_id=? AND id=?",
-        )
-        .bind(b)
-        .bind(id)
-        .fetch_optional(&mut *conn)
-        .await?
+    edit: Option<&domain::Edit>,
+) -> Result<Vec<i64>, Error> {
+    let current = sqlx::query_scalar::<_, Option<i64>>(
+        "SELECT CAST(category_id AS SIGNED) FROM erp_products WHERE business_id=? AND id=?",
+    )
+    .bind(b)
+    .bind(id)
+    .fetch_optional(pool)
+    .await?
+    .flatten();
+    let target = edit
+        .filter(|e| e.present.get("category_id").is_some())
+        .and_then(|e| e.body.category_id);
+    let mut ids: Vec<i64> = [current, target]
+        .into_iter()
         .flatten()
-    };
-    if let Some(category) = category.filter(|v| *v > 0) {
+        .filter(|v| *v > 0)
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    Ok(ids)
+}
+
+/// Takes the categories in shared mode, in id order, before the product row:
+/// a category delete locks the category and then its products, so taking them
+/// the other way round could deadlock with it. A category that is gone by then
+/// is left to `write`, which checks it again against the product as locked.
+async fn share_categories(conn: &mut MySqlConnection, b: i64, ids: &[i64]) -> Result<(), Error> {
+    for category in ids {
         sqlx::query("SELECT id FROM erp_categories WHERE business_id=? AND id=? FOR SHARE")
             .bind(b)
             .bind(category)
@@ -238,10 +251,9 @@ impl Store {
         id: i64,
         edit: Option<domain::Edit>,
     ) -> Result<(), Error> {
+        let categories = categories_to_share(&self.0, b, id, edit.as_ref()).await?;
         let mut tx = self.0.begin().await?;
-        if let Some(edit) = &edit {
-            share_category_first(&mut tx, b, id, edit).await?;
-        }
+        share_categories(&mut tx, b, &categories).await?;
         let stock = edit
             .as_ref()
             .is_some_and(|e| e.present.get("stock_quantity").is_some());
