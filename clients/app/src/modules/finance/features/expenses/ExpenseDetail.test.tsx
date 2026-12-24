@@ -233,6 +233,20 @@ describe('ExpenseDetail', () => {
     expect(mocks.refetchExpense).toHaveBeenCalledTimes(1);
   });
 
+  it('names the supplier paid, once', () => {
+    mocks.expenseQuery.data = {
+      ...expense,
+      vendor: 'Fresh Farms',
+      supplierId: '501',
+      supplierName: 'Fresh Farms',
+    };
+    renderDetail();
+
+    expect(screen.getByText('Supplier')).toBeInTheDocument();
+    expect(screen.getAllByText('Fresh Farms')).toHaveLength(1);
+    expect(screen.queryByText('Vendor')).not.toBeInTheDocument();
+  });
+
   it('signs a bare CDN receipt link on an approved expense', async () => {
     const bare = 'https://api.voxire.com/files/0f1e2d3c-4b5a-4678-9abc-def012345678';
     const expiresAt = Math.floor(Date.now() / 1000) + 7200;

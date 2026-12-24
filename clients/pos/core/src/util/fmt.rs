@@ -28,6 +28,36 @@ pub fn write_padded_pair(buf: &mut Vec<u8>, left: &str, right: &str, width: usiz
     buf.extend_from_slice(right.as_bytes());
 }
 
+/// Break text into lines of at most `width` characters, between words where it
+/// can. Line breaks in the text are kept, blank lines are not.
+pub fn wrap_text(text: &str, width: usize) -> Vec<String> {
+    let mut lines = Vec::new();
+    for paragraph in text.lines() {
+        let mut line = String::new();
+        let mut used = 0;
+        for word in paragraph.split_whitespace() {
+            let mut rest: Vec<char> = word.chars().collect();
+            if used > 0 && used + 1 + rest.len() > width {
+                lines.push(std::mem::take(&mut line));
+                used = 0;
+            }
+            while rest.len() > width {
+                lines.push(rest.drain(..width).collect());
+            }
+            if used > 0 {
+                line.push(' ');
+                used += 1;
+            }
+            used += rest.len();
+            line.extend(rest);
+        }
+        if used > 0 {
+            lines.push(line);
+        }
+    }
+    lines
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -48,5 +78,17 @@ mod tests {
         write_row(&mut buf, "longlabel", "longvalue", 5);
         // No panic, no negative - gap is saturated to zero
         assert!(buf.ends_with(&[0x0A]));
+    }
+
+    #[test]
+    fn wraps_between_words_and_keeps_line_breaks() {
+        assert_eq!(wrap_text("no nuts please\n\nthanks", 8), ["no nuts", "please", "thanks"]);
+        assert_eq!(wrap_text("exactly8 ok", 8), ["exactly8", "ok"]);
+        assert_eq!(wrap_text("بدون مكسرات", 6), ["بدون", "مكسرات"]);
+    }
+
+    #[test]
+    fn cuts_a_word_longer_than_the_line() {
+        assert_eq!(wrap_text("a 0123456789 b", 4), ["a", "0123", "4567", "89 b"]);
     }
 }

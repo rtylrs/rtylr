@@ -9,6 +9,7 @@ import { useGetMenu, useUpdateMenuItem } from '../../shared/hooks/queries/useMen
 import { Button } from '../../shared/components/ui';
 import { toFiniteNumber } from '@voxire/api';
 import { formatMoney } from '../../shared/lib/money';
+import MenuCategories from './Components/MenuCategories';
 
 interface StoreItemDetails {
   name?: string;
@@ -366,6 +367,7 @@ const Menu: React.FC = () => {
             </Button>
           </div>
         </div>
+        <MenuCategories />
         {items.length > 0 ? (
           <div className="space-y-2">{renderSections(items as StoreItem[])}</div>
         ) : (

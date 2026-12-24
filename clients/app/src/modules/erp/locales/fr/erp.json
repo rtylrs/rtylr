@@ -458,6 +458,8 @@
     "nameRequired": "Le nom de la catégorie est obligatoire",
     "created": "Catégorie \"{{name}}\" créée",
     "createFailed": "Échec de la création de la catégorie",
+    "updateFailed": "Échec de la mise à jour de la catégorie",
+    "deleteFailed": "Échec de la suppression de la catégorie",
     "subtitle": "Organiser les produits en catégories hiérarchiques",
     "newNamePlaceholder": "Nom de la nouvelle catégorie…",
     "saveAria": "Enregistrer la catégorie",
@@ -501,7 +503,20 @@
     },
     "refresh": "Actualiser"
   },
-  "supplierBills": "{{count}} facture(s)",
+  "supplierHistory": {
+    "title": "Historique ({{count}})",
+    "bill": "Facture",
+    "expense": "Dépense",
+    "due": "échéance {{date}}",
+    "more": "+{{count}} de plus",
+    "status": {
+      "pending": "En attente",
+      "overdue": "En retard",
+      "paid": "Payée",
+      "approved": "Approuvée",
+      "rejected": "Rejetée"
+    }
+  },
   "purchasing": {
     "supplierAndPoRequired": "Le fournisseur et le numéro de commande sont obligatoires",
     "itemRequired": "Au moins un article avec un produit et une quantité est requis",
@@ -557,6 +572,39 @@
       "popupBlocked": "Autorisez les fenêtres contextuelles pour imprimer",
       "unavailable": "Impression indisponible",
       "unavailableHint": "Le détail de la commande n'a pas pu être chargé"
+    },
+    "detail": {
+      "openOrder": "Ouvrir le bon de commande {{label}}",
+      "backToList": "Retour aux bons de commande",
+      "title": "Bon de commande {{label}}",
+      "loading": "Chargement du bon de commande",
+      "summary": "Résumé de la commande",
+      "supplier": "Fournisseur",
+      "location": "Lieu de livraison",
+      "noLocation": "Aucun lieu",
+      "createdBy": "Créée par",
+      "unknownMember": "Ancien membre de l'équipe",
+      "orderDate": "Date de commande",
+      "expectedDelivery": "Livraison prévue",
+      "receivedAt": "Reçue le",
+      "updatedAt": "Dernière mise à jour",
+      "notSet": "Non renseigné",
+      "lines": "Lignes de commande",
+      "noLines": "Cette commande n'a aucune ligne.",
+      "item": "Article",
+      "ordered": "Commandé",
+      "received": "Reçu",
+      "unitCost": "Coût unitaire",
+      "lineTotal": "Total de la ligne",
+      "subtotal": "Sous-total",
+      "tax": "Taxe",
+      "total": "Total",
+      "notes": "Notes",
+      "notFound": "Bon de commande introuvable",
+      "notFoundDescription": "Il a peut-être été supprimé, ou il appartient à une autre entreprise.",
+      "loadFailed": "Impossible de charger ce bon de commande",
+      "loadFailedDescription": "Vérifiez votre connexion et réessayez.",
+      "retry": "Réessayer"
     }
   },
   "dashboard": {
@@ -567,6 +615,7 @@
     "inventoryOverview": "Vue d'ensemble du stock",
     "newProduct": "Nouveau produit",
     "inventoryValue": "Valeur du stock",
+    "inventoryValueBasis": "Stock disponible au coût d'achat, comme dans Valorisation",
     "topItems": "Top 5 des articles",
     "noProducts": "Aucun produit pour l'instant",
     "topCategories": "Principales catégories",

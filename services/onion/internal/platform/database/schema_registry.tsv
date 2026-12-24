@@ -33,9 +33,11 @@ shared/zz_authorization_insights_settings.sql	internal/modules/insights/sql/sche
 shared/zz_authorization_pos_register.sql	internal/modules/organization/sql/schema/shared/zz_authorization_pos_register.sql
 shared/zz_authorization_pos_pager.sql	internal/modules/organization/sql/schema/shared/zz_authorization_pos_pager.sql
 shared/zz_authorization_pos_history.sql	internal/modules/organization/sql/schema/shared/zz_authorization_pos_history.sql
+shared/zz_authorization_pos_refund.sql	internal/modules/organization/sql/schema/shared/zz_authorization_pos_refund.sql
 shared/zz_authorization_recruit_jobs.sql	internal/modules/organization/sql/schema/shared/zz_authorization_recruit_jobs.sql
 shared/zz_authorization_provisioning.sql	internal/modules/organization/sql/schema/shared/zz_authorization_provisioning.sql
 shared/zz_authorization_unique_assignments.sql	internal/modules/organization/sql/schema/shared/zz_authorization_unique_assignments.sql
+shared/zz_authorization_hr_employee_access.sql	internal/modules/organization/sql/schema/shared/zz_authorization_hr_employee_access.sql
 shared/zz_business_currencies.sql	internal/modules/organization/sql/schema/shared/zz_business_currencies.sql
 shared/zz_business_currency_settings.sql	internal/modules/organization/sql/schema/shared/zz_business_currency_settings.sql
 shared/zz_business_exchange_rates.sql	internal/modules/organization/sql/schema/shared/zz_business_exchange_rates.sql
@@ -228,3 +230,4 @@ pos/zz_pos_register_types.sql	internal/modules/pos/sql/schema/pos/zz_pos_registe
 pos/zz_pos_tab_terms.sql	internal/modules/pos/sql/schema/pos/zz_pos_tab_terms.sql
 pos/zz_pos_register_deliveries.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_deliveries.sql
 finance/zz_finance_bill_payments.sql	internal/modules/finance/sql/schema/finance/zz_finance_bill_payments.sql
+erp/zz_pos_stock_uses.sql	internal/modules/erp/sql/schema/erp/zz_pos_stock_uses.sql

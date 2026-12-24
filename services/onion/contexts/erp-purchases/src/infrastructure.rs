@@ -122,6 +122,31 @@ impl Store {
         let mut conn = self.0.acquire().await?;
         detail(&mut conn, b, id, false).await
     }
+    /// The order with the names a reader needs. The creator is named only
+    /// while they own or belong to the business, and the location only when
+    /// it is one of the business's own.
+    pub async fn view(&self, b: i64, id: i64) -> Result<GetPurchaseOrderResponse, Error> {
+        let mut conn = self.0.acquire().await?;
+        let po = detail(&mut conn, b, id, false).await?;
+        let (creator, location) = sqlx::query_as::<_, (Option<String>, Option<String>)>(
+            "SELECT (SELECT NULLIF(TRIM(u.full_name),'') FROM users u WHERE u.id=po.created_by
+                 AND (b.owner_id=u.id OR EXISTS(SELECT 1 FROM authorization_business_members m
+                   WHERE m.business_id=po.business_id AND m.user_id=u.id))),
+               (SELECT l.name FROM pos_locations l WHERE l.id=po.destination_location_id AND l.business_id=po.business_id)
+             FROM erp_purchase_orders po LEFT JOIN businesses b ON b.id=po.business_id
+             WHERE po.business_id=? AND po.id=?",
+        )
+        .bind(b)
+        .bind(id)
+        .fetch_optional(&mut *conn)
+        .await?
+        .unwrap_or_default();
+        Ok(GetPurchaseOrderResponse {
+            purchase_order: Some(Box::new(po)),
+            created_by_name: creator,
+            destination_location_name: location,
+        })
+    }
     pub async fn create(&self, a: &Actor<'_>, f: CreatePurchaseOrderRequest) -> Result<i64, Error> {
         let b = a.business;
         let mut tx = self.0.begin().await?;

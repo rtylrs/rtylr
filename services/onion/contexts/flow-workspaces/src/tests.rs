@@ -37,18 +37,18 @@ async fn project_purge_requires_archived_owned_board() -> sqlx::Result<()> {
         ..Default::default()
     };
     crate::domain::hierarchy::prepare(&mut request).unwrap();
-    let epic = s.insert_task(c, 0, &request, vec![]).await.unwrap();
+    let epic = s.insert_task(c, 0, &request, vec![]).await.unwrap().0;
     request.task_type = "task".into();
     request.title = "Ship".into();
     request.status = "done".into();
     request.effort_minutes = Some(45);
     request.parent_task_id = Some(epic);
-    let child = s.insert_task(c, 0, &request, vec![]).await.unwrap();
+    let child = s.insert_task(c, 0, &request, vec![]).await.unwrap().0;
     request.parent_task_id = Some(child);
     request.title = "Verify".into();
     request.status = "todo".into();
     request.effort_minutes = None;
-    let sub = s.insert_task(c, 0, &request, vec![]).await.unwrap();
+    let sub = s.insert_task(c, 0, &request, vec![]).await.unwrap().0;
     let pair = crate::domain::cycles::dates("2030-01-01", "").unwrap();
     let launch = s
         .create_cycle(c, 0, Some(id), "Launch".into(), "Ship".into(), pair)
@@ -2305,6 +2305,194 @@ async fn github_webhook_persists_delivery_effects_and_releases() -> sqlx::Result
     assert_eq!(surviving_links, 1);
     Ok(())
 }
+#[tokio::test]
+#[ignore = "isolated Flow schema"]
+async fn github_webhook_links_fill_their_columns_and_one_more_fails_the_delivery(
+) -> sqlx::Result<()> {
+    use crate::domain::github_webhook::{
+        CheckUpdate, PullRequestUpdate, ReleaseUpdate, WebhookEffect, MAX_CHECK_URL_LENGTH,
+    };
+    use crate::domain::links::web_url_within;
+    use crate::domain::releases::MAX_RELEASE_URL_LENGTH;
+    use chrono::{Duration, NaiveDate};
+    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/flowtest").await?);
+    let business = 982101i64;
+    let installation_id = 98210101i64;
+    let repository_id = 9821011i64;
+    sqlx::query("DELETE FROM flow_github_webhook_deliveries WHERE delivery_id LIKE ?")
+        .bind(format!("test-rs-{business}-%"))
+        .execute(&s.0)
+        .await?;
+    for statement in [
+        "DELETE rt FROM flow_release_tasks rt JOIN flow_releases r ON r.id=rt.release_id WHERE r.business_id=?",
+        "DELETE FROM flow_releases WHERE business_id=?",
+        "DELETE FROM flow_github_checks WHERE business_id=?",
+        "DELETE FROM flow_github_pull_requests WHERE business_id=?",
+        "DELETE FROM flow_task_links WHERE business_id=?",
+        "DELETE FROM flow_tasks WHERE business_id=?",
+        "DELETE FROM flow_project_repositories WHERE business_id=?",
+        "DELETE FROM flow_github_installations WHERE business_id=?",
+        "DELETE FROM flow_projects WHERE business_id=?",
+    ] {
+        sqlx::query(statement).bind(business).execute(&s.0).await?;
+    }
+    s.create_github_installation(business, installation_id, "acme", "Organization", 41)
+        .await
+        .unwrap();
+    let project_id = sqlx::query(
+        "INSERT INTO flow_projects(workspace_id,business_id,owner_id,created_by,name) VALUES(0,?,41,41,'Release Links')",
+    )
+    .bind(business)
+    .execute(&s.0)
+    .await?
+    .last_insert_id() as i64;
+    sqlx::query(
+        "INSERT INTO flow_project_repositories (business_id,project_id,installation_id,repository_id,full_name,added_by) VALUES (?, ?, ?, ?, 'acme/web', 41)",
+    )
+    .bind(business)
+    .bind(project_id)
+    .bind(installation_id)
+    .bind(repository_id)
+    .execute(&s.0)
+    .await?;
+    let t0 = NaiveDate::from_ymd_opt(2026, 12, 1)
+        .and_then(|date| date.and_hms_opt(10, 0, 0))
+        .unwrap();
+    let t1 = t0 + Duration::hours(1);
+    let mut pull_requests = Vec::new();
+    for number in [21i64, 22] {
+        let task_id = sqlx::query(
+            "INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,reporter_id) VALUES(?,0,41,?,'Release Link Task',41)",
+        )
+        .bind(project_id)
+        .bind(business)
+        .execute(&s.0)
+        .await?
+        .last_insert_id() as i64;
+        sqlx::query(
+            "INSERT INTO flow_task_links(task_id,business_id,url,kind,ref,title,state,added_by) VALUES(?,?,?,'github_pr',?,'Release Link Task','merged',41)",
+        )
+        .bind(task_id)
+        .bind(business)
+        .bind(format!("https://github.com/acme/web/pull/{number}"))
+        .bind(format!("acme/web#{number}"))
+        .execute(&s.0)
+        .await?;
+        pull_requests.push(PullRequestUpdate {
+            repository_id,
+            repo_full_name: "acme/web".into(),
+            number,
+            title: "Release Link Task".into(),
+            state: "merged".into(),
+            head_sha: format!("head{number}"),
+            head_ref: "main".into(),
+            html_url: format!("https://github.com/acme/web/pull/{number}"),
+            merged_at: Some(t0),
+            merge_commit_sha: format!("m{number}"),
+        });
+    }
+    assert!(
+        !s.apply_github_webhook(&WebhookEffect {
+            delivery_id: format!("test-rs-{business}-1"),
+            event: "pull_request".into(),
+            business_id: business,
+            installation_id,
+            received_at: t0,
+            pull_requests,
+            ..Default::default()
+        })
+        .await?
+    );
+
+    let base = "https://acme.example/";
+    let link = |length: usize| format!("{base}{}", "a".repeat(length - base.len()));
+    let release = |delivery: &str, number: i64, url: String| WebhookEffect {
+        delivery_id: format!("test-rs-{business}-{delivery}"),
+        event: "deployment_status".into(),
+        business_id: business,
+        installation_id,
+        received_at: t1,
+        releases: vec![ReleaseUpdate {
+            repository_id,
+            external_id: format!("deployment:{number}"),
+            source: "deployment".into(),
+            version: format!("v{number}"),
+            environment: "production".into(),
+            url,
+            released_at: t1,
+            pr_numbers: vec![number],
+        }],
+        ..Default::default()
+    };
+    let check = |delivery: &str, url: String| WebhookEffect {
+        delivery_id: format!("test-rs-{business}-{delivery}"),
+        event: "check_run".into(),
+        business_id: business,
+        installation_id,
+        received_at: t1,
+        checks: vec![CheckUpdate {
+            repository_id,
+            head_sha: "head21".into(),
+            external_id: "run:1".into(),
+            name: "build".into(),
+            status: "completed".into(),
+            conclusion: "success".into(),
+            details_url: url,
+        }],
+        ..Default::default()
+    };
+    let release_url = |number: i64| {
+        sqlx::query_scalar::<_, String>(
+            "SELECT url FROM flow_releases WHERE business_id = ? AND external_id = ?",
+        )
+        .bind(business)
+        .bind(format!("deployment:{number}"))
+        .fetch_optional(&s.0)
+    };
+
+    // A link as long as the column ships with its release and its check.
+    let fits = link(MAX_RELEASE_URL_LENGTH);
+    assert!(
+        !s.apply_github_webhook(&release("2", 21, fits.clone()))
+            .await?
+    );
+    assert_eq!(release_url(21).await?, Some(fits));
+    let fits = link(MAX_CHECK_URL_LENGTH);
+    assert!(!s.apply_github_webhook(&check("3", fits.clone())).await?);
+    let stored: String = sqlx::query_scalar(
+        "SELECT details_url FROM flow_github_checks WHERE business_id = ? AND external_id = 'run:1'",
+    )
+    .bind(business)
+    .fetch_one(&s.0)
+    .await?;
+    assert_eq!(stored, fits);
+
+    // One character more fails the whole delivery, and every redelivery of
+    // it, which is why the webhook leaves such a link out.
+    let too_long = link(MAX_RELEASE_URL_LENGTH + 1);
+    assert!(s
+        .apply_github_webhook(&release("4", 22, too_long.clone()))
+        .await
+        .is_err());
+    assert!(s
+        .apply_github_webhook(&check("5", link(MAX_CHECK_URL_LENGTH + 1)))
+        .await
+        .is_err());
+    assert_eq!(release_url(22).await?, None);
+
+    // Left out, the release ships without it.
+    let left_out = web_url_within(&too_long, MAX_RELEASE_URL_LENGTH).unwrap_or_default();
+    assert!(!s.apply_github_webhook(&release("4", 22, left_out)).await?);
+    assert_eq!(release_url(22).await?, Some(String::new()));
+    let released: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM flow_release_tasks rt JOIN flow_releases r ON r.id = rt.release_id WHERE r.business_id = ?",
+    )
+    .bind(business)
+    .fetch_one(&s.0)
+    .await?;
+    assert_eq!(released, 2);
+    Ok(())
+}
 /// Flow on a migrated database, with no Redis or GitHub.
 pub(crate) fn workspaces(db: &sqlx::MySqlPool) -> crate::application::Workspaces {
     use crate::application::Workspaces;
@@ -2481,6 +2669,7 @@ async fn batched_readers_and_contacts_match_identity_for_each_person() {
         assert!(!shared(user), "{user} should not see the shared task");
     }
 }
+mod create_once;
 mod cycles;
 mod import;
 mod own_rows;

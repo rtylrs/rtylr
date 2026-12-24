@@ -470,6 +470,8 @@
     "nameRequired": "اسم الفئة مطلوب",
     "created": "تم إنشاء الفئة \"{{name}}\"",
     "createFailed": "تعذر إنشاء الفئة",
+    "updateFailed": "تعذر تحديث الفئة",
+    "deleteFailed": "تعذر حذف الفئة",
     "subtitle": "تنظيم المنتجات في فئات هرمية",
     "newNamePlaceholder": "اسم فئة جديدة…",
     "saveAria": "حفظ الفئة",
@@ -516,7 +518,20 @@
     },
     "refresh": "تحديث"
   },
-  "supplierBills": "{{count}} فاتورة",
+  "supplierHistory": {
+    "title": "السجل ({{count}})",
+    "bill": "فاتورة",
+    "expense": "مصروف",
+    "due": "تستحق في {{date}}",
+    "more": "+{{count}} أخرى",
+    "status": {
+      "pending": "قيد الانتظار",
+      "overdue": "متأخرة",
+      "paid": "مدفوعة",
+      "approved": "معتمد",
+      "rejected": "مرفوض"
+    }
+  },
   "purchasing": {
     "supplierAndPoRequired": "المورد ورقم أمر الشراء مطلوبان",
     "itemRequired": "مطلوب عنصر واحد على الأقل بمنتج وكمية",
@@ -572,6 +587,39 @@
       "popupBlocked": "اسمح بالنوافذ المنبثقة للطباعة",
       "unavailable": "الطباعة غير متاحة",
       "unavailableHint": "تعذر تحميل تفاصيل الأمر"
+    },
+    "detail": {
+      "openOrder": "فتح أمر الشراء {{label}}",
+      "backToList": "العودة إلى أوامر الشراء",
+      "title": "أمر الشراء {{label}}",
+      "loading": "جارٍ تحميل أمر الشراء",
+      "summary": "ملخص الأمر",
+      "supplier": "المورد",
+      "location": "موقع التسليم",
+      "noLocation": "بدون موقع",
+      "createdBy": "أنشأه",
+      "unknownMember": "عضو سابق في الفريق",
+      "orderDate": "تاريخ الأمر",
+      "expectedDelivery": "التسليم المتوقع",
+      "receivedAt": "تاريخ الاستلام",
+      "updatedAt": "آخر تحديث",
+      "notSet": "غير محدد",
+      "lines": "بنود الأمر",
+      "noLines": "لا يحتوي هذا الأمر على بنود.",
+      "item": "الصنف",
+      "ordered": "الكمية المطلوبة",
+      "received": "الكمية المستلمة",
+      "unitCost": "تكلفة الوحدة",
+      "lineTotal": "إجمالي البند",
+      "subtotal": "المجموع الفرعي",
+      "tax": "الضريبة",
+      "total": "الإجمالي",
+      "notes": "ملاحظات",
+      "notFound": "لم يتم العثور على أمر الشراء",
+      "notFoundDescription": "ربما تمت إزالته، أو أنه يخص نشاطًا تجاريًا آخر.",
+      "loadFailed": "تعذر تحميل أمر الشراء هذا",
+      "loadFailedDescription": "تحقق من اتصالك وحاول مرة أخرى.",
+      "retry": "إعادة المحاولة"
     }
   },
   "dashboard": {
@@ -582,6 +630,7 @@
     "inventoryOverview": "نظرة عامة على المخزون",
     "newProduct": "منتج جديد",
     "inventoryValue": "قيمة المخزون",
+    "inventoryValueBasis": "المخزون المتوفر بتكلفة الشراء، كما في التقييم",
     "topItems": "أفضل 5 عناصر",
     "noProducts": "لا توجد منتجات بعد",
     "topCategories": "أهم الفئات",

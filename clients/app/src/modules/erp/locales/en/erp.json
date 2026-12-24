@@ -454,6 +454,8 @@
     "nameRequired": "Category name is required",
     "created": "Category \"{{name}}\" created",
     "createFailed": "Failed to create category",
+    "updateFailed": "Failed to update category",
+    "deleteFailed": "Failed to delete category",
     "subtitle": "Organize products into hierarchical categories",
     "newNamePlaceholder": "New category name…",
     "saveAria": "Save category",
@@ -496,7 +498,20 @@
     },
     "refresh": "Refresh"
   },
-  "supplierBills": "{{count}} bill(s)",
+  "supplierHistory": {
+    "title": "History ({{count}})",
+    "bill": "Bill",
+    "expense": "Expense",
+    "due": "due {{date}}",
+    "more": "+{{count}} more",
+    "status": {
+      "pending": "Pending",
+      "overdue": "Overdue",
+      "paid": "Paid",
+      "approved": "Approved",
+      "rejected": "Rejected"
+    }
+  },
   "purchasing": {
     "supplierAndPoRequired": "Supplier and PO number are required",
     "itemRequired": "At least one item with a product and quantity is required",
@@ -552,6 +567,39 @@
       "popupBlocked": "Allow pop-ups to print",
       "unavailable": "Print unavailable",
       "unavailableHint": "The order details could not be loaded"
+    },
+    "detail": {
+      "openOrder": "Open purchase order {{label}}",
+      "backToList": "Back to purchase orders",
+      "title": "Purchase order {{label}}",
+      "loading": "Loading purchase order",
+      "summary": "Order summary",
+      "supplier": "Supplier",
+      "location": "Delivery location",
+      "noLocation": "No location",
+      "createdBy": "Created by",
+      "unknownMember": "Former team member",
+      "orderDate": "Order date",
+      "expectedDelivery": "Expected delivery",
+      "receivedAt": "Received",
+      "updatedAt": "Last updated",
+      "notSet": "Not set",
+      "lines": "Order lines",
+      "noLines": "This order has no lines.",
+      "item": "Item",
+      "ordered": "Ordered",
+      "received": "Received",
+      "unitCost": "Unit cost",
+      "lineTotal": "Line total",
+      "subtotal": "Subtotal",
+      "tax": "Tax",
+      "total": "Total",
+      "notes": "Notes",
+      "notFound": "Purchase order not found",
+      "notFoundDescription": "It may have been removed, or it belongs to another business.",
+      "loadFailed": "Could not load this purchase order",
+      "loadFailedDescription": "Check your connection and try again.",
+      "retry": "Try again"
     }
   },
   "dashboard": {
@@ -562,6 +610,7 @@
     "inventoryOverview": "Inventory Overview",
     "newProduct": "New Product",
     "inventoryValue": "Inventory Value",
+    "inventoryValueBasis": "Stock on hand at purchase cost, as in Valuation",
     "topItems": "Top 5 Items",
     "noProducts": "No products yet",
     "topCategories": "Top Categories",

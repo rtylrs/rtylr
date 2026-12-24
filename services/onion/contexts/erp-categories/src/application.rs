@@ -16,6 +16,16 @@ pub struct CategoryPage {
     pub offset: i64,
 }
 
+/// Why a category write did not happen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CategoryWriteError {
+    /// No category with this id in the caller's business.
+    NotFound,
+    /// Another category of the business already has this name.
+    NameTaken,
+    Storage(String),
+}
+
 #[async_trait]
 pub trait CategoryRepository: Send + Sync {
     async fn list_categories(&self, business_id: i64) -> Result<Vec<Category>, String>;
@@ -26,15 +36,19 @@ pub trait CategoryRepository: Send + Sync {
         offset: i32,
     ) -> Result<Vec<Category>, String>;
     async fn count_categories(&self, business_id: i64) -> Result<i64, String>;
-    async fn create_category(&self, business_id: i64, input: &CategoryInput)
-        -> Result<i64, String>;
+    async fn create_category(
+        &self,
+        business_id: i64,
+        input: &CategoryInput,
+    ) -> Result<i64, CategoryWriteError>;
     async fn update_category(
         &self,
         business_id: i64,
         id: i64,
         input: &CategoryInput,
-    ) -> Result<(), String>;
-    async fn delete_category(&self, business_id: i64, id: i64) -> Result<(), String>;
+    ) -> Result<(), CategoryWriteError>;
+    /// Removes the category and leaves its products uncategorised.
+    async fn delete_category(&self, business_id: i64, id: i64) -> Result<(), CategoryWriteError>;
 }
 
 pub trait CategoryCacheInvalidator: Send + Sync {
@@ -116,7 +130,7 @@ impl CategoryService {
         &self,
         business_id: i64,
         input: &CategoryInput,
-    ) -> Result<i64, String> {
+    ) -> Result<i64, CategoryWriteError> {
         let id = self.repository.create_category(business_id, input).await?;
         self.invalidate_cache(business_id);
         Ok(id)
@@ -127,7 +141,7 @@ impl CategoryService {
         business_id: i64,
         id: i64,
         input: &CategoryInput,
-    ) -> Result<(), String> {
+    ) -> Result<(), CategoryWriteError> {
         self.repository
             .update_category(business_id, id, input)
             .await?;
@@ -135,7 +149,11 @@ impl CategoryService {
         Ok(())
     }
 
-    pub async fn delete_category(&self, business_id: i64, id: i64) -> Result<(), String> {
+    pub async fn delete_category(
+        &self,
+        business_id: i64,
+        id: i64,
+    ) -> Result<(), CategoryWriteError> {
         self.repository.delete_category(business_id, id).await?;
         self.invalidate_cache(business_id);
         Ok(())

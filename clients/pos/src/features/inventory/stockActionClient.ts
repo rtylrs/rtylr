@@ -1,5 +1,6 @@
 import { createOneKitClient } from '@voxire/api';
 import { StockServiceClient } from '@voxire/voxie/pos/stock/v1/client';
+import { operatorTokenHeader } from '../../shared/services/api/operatorToken';
 import { submitStockAction, type BuiltStockAction, type StockActionSubmission } from './inventoryWorkflow';
 
 const stockClient = createOneKitClient(StockServiceClient, 'pos');
@@ -17,6 +18,10 @@ export const listLowStock = (branchId: string) => stockClient.lowStock({ branchI
  * once for the operator action. It travels in `RequestOptions`, which the
  * generated client already forwards, so no contract change is needed.
  *
+ * Waste sends the key in the body as its `client_key`, which the server keeps
+ * so the entry moves stock once, and the PIN employee's token, so the entry is
+ * recorded under that employee.
+ *
  * Takes a submission rather than a built action, so a retry of one action
  * re-sends the key that action already carries instead of minting a second one.
  */
@@ -27,7 +32,10 @@ export function sendStockAction({ action, payload, idempotencyKey }: StockAction
     case 'adjust':
       return stockClient.adjustStock(payload);
     case 'waste':
-      return stockClient.wasteStock(payload);
+      return stockClient.wasteStock(
+        { ...payload, clientKey: idempotencyKey },
+        { headers: operatorTokenHeader() },
+      );
     case 'transfer':
       return stockClient.transferStock(payload, {
         headers: { 'Idempotency-Key': idempotencyKey },
@@ -35,7 +43,7 @@ export function sendStockAction({ action, payload, idempotencyKey }: StockAction
   }
 }
 
-/** Mints this operator action's key and sends it. */
-export function recordStockAction(built: BuiltStockAction): Promise<unknown> {
-  return submitStockAction(built, sendStockAction);
+/** Sends one operator action under `key`, or under a key minted for it. */
+export function recordStockAction(built: BuiltStockAction, key?: string): Promise<unknown> {
+  return submitStockAction(built, sendStockAction, key);
 }

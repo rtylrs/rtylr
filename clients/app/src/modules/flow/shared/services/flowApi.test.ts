@@ -336,6 +336,14 @@ describe('flowApi.updateTask sends a genuine partial update', () => {
     expect(sentBody().archived).toBeUndefined();
   });
 
+  it('sends the submit key with a new task', async () => {
+    await flowApi.createTask({ projectId: '7', title: 'Task', clientKey: 'submit-1' });
+
+    expect(taskV2.createTask).toHaveBeenCalledWith(
+      expect.objectContaining({ clientKey: 'submit-1', title: 'Task' })
+    );
+  });
+
   it('maps no_priority on the create path too', async () => {
     await flowApi.createTask({ projectId: '7', title: 'Task', priority: 'no_priority' });
 

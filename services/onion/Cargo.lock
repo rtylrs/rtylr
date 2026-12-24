@@ -2191,6 +2191,7 @@ dependencies = [
  "sqlx",
  "subtle",
  "tokio",
+ "tower",
  "voxie-contracts",
 ]
 
@@ -2553,6 +2554,7 @@ name = "onion-erp-products"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "onion-erp-inventory",
  "onion-erp-stock-transfers",
  "onion-platform",
  "serde_json",
@@ -2565,6 +2567,7 @@ dependencies = [
 name = "onion-erp-purchases"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "chrono",
  "onion-erp-stock-transfers",
@@ -2776,11 +2779,14 @@ dependencies = [
 name = "onion-finance-reports"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "chrono",
+ "onion-erp-inventory",
  "onion-finance-accounts",
  "onion-finance-expenses",
  "onion-platform",
+ "serde_json",
  "sqlx",
  "tokio",
  "voxie-contracts",
@@ -2828,6 +2834,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "futures-util",
  "hmac 0.12.1",
  "http-body-util",
  "onion-cdn",
@@ -3828,14 +3835,20 @@ dependencies = [
 name = "onion-pos-register"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "chrono",
+ "hmac 0.12.1",
+ "jsonwebtoken",
  "onion-erp-stock-transfers",
  "onion-erp-suppliers",
  "onion-platform",
  "onion-pos-orders",
+ "serde_json",
+ "sha2 0.10.9",
  "sqlx",
  "tokio",
+ "uuid",
  "voxie-contracts",
 ]
 
@@ -3847,6 +3860,7 @@ dependencies = [
  "axum",
  "chrono",
  "onion-platform",
+ "onion-pos-access",
  "serde",
  "serde_json",
  "sqlx",

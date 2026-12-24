@@ -230,6 +230,12 @@ impl Backplane {
         Ok(Self::new(clients))
     }
 
+    /// A backplane whose only Redis node refuses every connection.
+    #[cfg(test)]
+    pub(crate) fn unreachable_for_tests() -> Self {
+        Self::new(vec![Client::open("redis://127.0.0.1:1/").unwrap()])
+    }
+
     fn new(clients: Vec<Client>) -> Self {
         Self {
             tickets: Default::default(),

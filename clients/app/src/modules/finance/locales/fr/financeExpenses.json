@@ -61,11 +61,19 @@
   "rejectAria": "Refuser {{description}}",
   "vendor": "Fournisseur",
   "vendorPlaceholder": "Qui a été payé (facultatif)",
+  "supplier": "Fournisseur",
+  "noSupplier": "Aucun fournisseur",
+  "allSuppliers": "Tous les fournisseurs",
+  "supplierDeleted": "Fournisseur supprimé",
+  "supplierUnavailable": "Impossible de charger les fournisseurs. Indiquez ci-dessous qui a été payé.",
+  "supplierNone": "Aucun fournisseur pour l'instant. Ajoutez-en dans Opérations > Fournisseurs, puis choisissez-en un ici.",
   "paymentMethod": "Payé par",
   "paymentMethods": {
     "card": "Carte",
     "cash": "Espèces",
     "bank_transfer": "Virement bancaire",
+    "whish": "Whish",
+    "omt": "OMT",
     "other": "Autre"
   },
   "submit": "Soumettre",
@@ -80,6 +88,7 @@
     "invalidRate": "Saisissez le taux de change sous forme de nombre supérieur à zéro, par exemple 89500 ou 3.75.",
     "rateNotNeeded": "Cette dépense a été payée dans la devise de votre entreprise : elle n’a pas besoin de taux de change.",
     "categoryGone": "Cette catégorie n’existe plus. Choisissez-en une autre.",
+    "supplierGone": "Ce fournisseur n'existe plus. Choisissez-en un autre.",
     "nothingToCorrect": "Rien n’a changé. Modifiez quelque chose ou fermez le formulaire."
   },
   "viewReceipt": "Voir le reçu",

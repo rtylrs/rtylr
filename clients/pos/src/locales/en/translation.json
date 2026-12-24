@@ -41,7 +41,8 @@
       "resetSuccess": "{{name}}'s PIN was reset. They will choose a new PIN at next sign-in.",
       "resetError": "Could not reset PIN",
       "sessionUnavailable": "Could not start your session. Try signing in again.",
-      "deviceNoAccess": "This device's account has no access to this location. Ask a manager to give it access."
+      "deviceNoAccess": "This device's account has no access to this location. Ask a manager to give it access.",
+      "notAssigned": "You are not assigned to this location. Ask a manager to add you to it."
     },
     "location": {
       "selectLocation": "Select your location",
@@ -573,6 +574,7 @@
     "settledHint": "This order is already settled and cannot be charged again",
     "receipt": "Receipt",
     "reopen": "Reopen",
+    "refund": "Refund",
     "void": "Void",
     "listSeparator": ", ",
     "pagination": {
@@ -641,10 +643,12 @@
     "unconfirmed": "We couldn’t confirm this refund. Check History before issuing another refund.",
     "failed": "Refund failed",
     "giftCardUnavailable": "This order used a gift card and can’t be refunded here. No money was returned.",
+    "retrySame": "Try the same refund again",
     "errors": {
       "selectOrder": "Select a valid order before refunding.",
       "totalUnknown": "The order total is unknown, so a full refund is not possible.",
-      "amountRequired": "Enter a refund amount greater than zero."
+      "amountRequired": "Enter a refund amount greater than zero.",
+      "registerRequired": "Open a register at this location to refund cash. No money was returned."
     }
   },
   "receipts": {

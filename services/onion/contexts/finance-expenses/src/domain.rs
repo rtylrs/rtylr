@@ -73,9 +73,9 @@ pub fn validate(f: &crate::wire::CreateExpenseRequest) -> Result<(), &'static st
     }
     if !matches!(
         f.payment_method.as_str(),
-        "" | "cash" | "card" | "bank_transfer" | "other"
+        "" | "cash" | "card" | "bank_transfer" | "whish" | "omt" | "other"
     ) {
-        return Err("payment_method must be one of cash, card, bank_transfer or other");
+        return Err("payment_method must be one of cash, card, bank_transfer, whish, omt or other");
     }
     Ok(())
 }

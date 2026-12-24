@@ -143,3 +143,6 @@ subtle.workspace = true
 tokio.workspace = true
 sqlx.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

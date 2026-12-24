@@ -1,4 +1,4 @@
-import { createOneKitClient, getOneKitErrorMessage, toFiniteNumber } from '@voxire/api';
+import { createOneKitClient, toFiniteNumber } from '@voxire/api';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
@@ -58,6 +58,8 @@ function fromApiExpense(e: ApiExpense): Expense {
     amount: toFiniteNumber(e.amount),
     currency: e.currency,
     vendor: e.vendor,
+    supplierId: e.supplierId ?? null,
+    supplierName: e.supplierName ?? null,
     paymentMethod: e.paymentMethod,
     receiptUrl: e.receiptUrl,
     expenseDate: e.expenseDate ?? '',
@@ -123,6 +125,7 @@ export function useCreateExpense() {
         currency: data.currency ?? 'USD',
         description: data.description ?? '',
         vendor: data.vendor ?? '',
+        ...(data.supplierId ? { supplierId: data.supplierId } : {}),
         paymentMethod: data.paymentMethod ?? '',
         receiptUrl: data.receiptUrl ?? '',
         notes: data.notes ?? '',
@@ -131,7 +134,7 @@ export function useCreateExpense() {
       return { expenseId: res.expenseId ?? '', message: res.message ?? '' };
     },
     onSuccess: () => invalidateExpenseQueries(qc),
-    onError: (error) => toast.error(getOneKitErrorMessage(error, t('financeErrors.generic'))),
+    onError: (error) => toast.error(expenseErrorMessage(error, t)),
   });
 }
 
@@ -154,6 +157,8 @@ export function useUpdateExpense() {
           currency: data.currency ?? 'USD',
           description: data.description ?? '',
           vendor: data.vendor ?? '',
+          // Left out, the expense keeps its supplier; "0" removes it.
+          ...(data.supplierId !== undefined ? { supplierId: data.supplierId ?? '0' } : {}),
           paymentMethod: data.paymentMethod ?? '',
           receiptUrl: data.receiptUrl ?? '',
           notes: data.notes ?? '',

@@ -12,6 +12,9 @@ const mockClient = vi.hoisted(() => ({
   deleteExpense: vi.fn(),
 }));
 
+const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+vi.mock('sonner', () => ({ toast }));
+
 vi.mock('@voxire/api', () => ({
   createOneKitClient: () => mockClient,
   getOneKitErrorMessage: (_error: unknown, fallback: string) => fallback,
@@ -75,6 +78,20 @@ describe('useExpenses', () => {
     expect(result.current.data?.hasMore).toBe(true);
   });
 
+  it('reads the supplier an expense names', async () => {
+    mockClient.listExpenses.mockResolvedValue({
+      expenses: [
+        { id: '1', description: 'Eggs', amount: 3, supplierId: '501', supplierName: 'Fresh Farms' },
+        { id: '2', description: 'Stamps', amount: 1 },
+      ],
+    });
+    const { result } = renderHook(() => useExpenses(), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    const [eggs, stamps] = result.current.data?.expenses ?? [];
+    expect(eggs).toMatchObject({ supplierId: '501', supplierName: 'Fresh Farms' });
+    expect(stamps).toMatchObject({ supplierId: null, supplierName: null });
+  });
+
   it('starts in loading state', () => {
     mockClient.listExpenses.mockReturnValue(new Promise(() => {}));
     const { result } = renderHook(() => useExpenses(), { wrapper: createWrapper() });
@@ -110,6 +127,24 @@ describe('useCreateExpense', () => {
     await act(() => result.current.mutateAsync({ amount: 75 }));
     expect(mockClient.createExpense).toHaveBeenCalledWith(expect.objectContaining({ amount: 75 }));
   });
+
+  it('sends the supplier picked, and no supplier key when none was', async () => {
+    mockClient.createExpense.mockResolvedValue({ expenseId: 'exp-new', message: 'ok' });
+    const { result } = renderHook(() => useCreateExpense(), { wrapper: createWrapper() });
+    await act(() => result.current.mutateAsync({ amount: 5, supplierId: '501' }));
+    await act(() => result.current.mutateAsync({ amount: 5 }));
+    expect(mockClient.createExpense.mock.calls[0][0].supplierId).toBe('501');
+    expect(mockClient.createExpense.mock.calls[1][0]).not.toHaveProperty('supplierId');
+  });
+
+  it('says in words when the supplier no longer exists', async () => {
+    mockClient.createExpense.mockRejectedValue({ code: 'expense_supplier_not_found' });
+    const { result } = renderHook(() => useCreateExpense(), { wrapper: createWrapper() });
+    await act(async () => {
+      await result.current.mutateAsync({ amount: 5, supplierId: '502' }).catch(() => undefined);
+    });
+    expect(toast.error).toHaveBeenCalledWith('financeExpenses.reviewRefused.supplierGone');
+  });
 });
 
 describe('useUpdateExpense', () => {
@@ -124,6 +159,17 @@ describe('useUpdateExpense', () => {
     expect(mockClient.updateExpense).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'exp-1', body: expect.objectContaining({ amount: 150 }) })
     );
+  });
+
+  it('keeps the supplier when the change leaves it out, and removes it when cleared', async () => {
+    mockClient.updateExpense.mockResolvedValue({ message: 'ok' });
+    const { result } = renderHook(() => useUpdateExpense(), { wrapper: createWrapper() });
+    await act(() => result.current.mutateAsync({ id: 'exp-1', data: { amount: 1 } }));
+    await act(() =>
+      result.current.mutateAsync({ id: 'exp-1', data: { amount: 1, supplierId: null } })
+    );
+    expect(mockClient.updateExpense.mock.calls[0][0].body).not.toHaveProperty('supplierId');
+    expect(mockClient.updateExpense.mock.calls[1][0].body.supplierId).toBe('0');
   });
 });
 
