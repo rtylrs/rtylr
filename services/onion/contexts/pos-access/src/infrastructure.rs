@@ -15,6 +15,30 @@ pub trait MemberLocationsIdentityReader: Send + Sync {
     async fn is_business_user(&self, business_id: i64, user_id: i64) -> Result<bool, String>;
 }
 
+/// Whether a member may run a till at a location: Team assigns them there, or
+/// they have no assignment in the business yet. The second case keeps unassigned
+/// staff working until assignments are backfilled.
+pub async fn may_run_till_at<'e, E>(
+    executor: E,
+    business_id: i64,
+    user_id: i64,
+    location_id: i64,
+) -> sqlx::Result<bool>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    let (total, here) = sqlx::query_as::<_, (i64, i64)>(
+        "SELECT COUNT(*), CAST(COALESCE(SUM(location_id = ?), 0) AS SIGNED) \
+         FROM pos_member_locations WHERE business_id = ? AND user_id = ?",
+    )
+    .bind(location_id)
+    .bind(business_id)
+    .bind(user_id)
+    .fetch_one(executor)
+    .await?;
+    Ok(total == 0 || here > 0)
+}
+
 #[derive(Clone)]
 pub struct SqlxMemberLocationRepository {
     pool: MySqlPool,
@@ -215,6 +239,35 @@ impl MemberLocationRepository for SqlxMemberLocationRepository {
         Ok(items)
     }
 
+    async fn may_run_till_at(
+        &self,
+        business_id: i64,
+        user_id: i64,
+        location_id: i64,
+    ) -> Result<bool, String> {
+        may_run_till_at(&self.pool, business_id, user_id, location_id)
+            .await
+            .map_err(|error| error.to_string())
+    }
+    async fn get_till_locations(
+        &self,
+        business_id: i64,
+        user_id: i64,
+    ) -> Result<Vec<MyLocation>, String> {
+        let assigned = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM pos_member_locations WHERE business_id = ? AND user_id = ?",
+        )
+        .bind(business_id)
+        .bind(user_id)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(|error| error.to_string())?;
+        if assigned == 0 {
+            self.get_business_locations(business_id).await
+        } else {
+            self.get_my_locations(business_id, user_id).await
+        }
+    }
     async fn get_business_locations(&self, business_id: i64) -> Result<Vec<MyLocation>, String> {
         let rows = sqlx::query(
             "SELECT CAST(l.id AS SIGNED) AS location_id, l.name, l.address, l.phone \

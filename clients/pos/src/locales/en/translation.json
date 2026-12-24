@@ -41,7 +41,8 @@
       "resetSuccess": "{{name}}'s PIN was reset. They will choose a new PIN at next sign-in.",
       "resetError": "Could not reset PIN",
       "sessionUnavailable": "Could not start your session. Try signing in again.",
-      "deviceNoAccess": "This device's account has no access to this location. Ask a manager to give it access."
+      "deviceNoAccess": "This device's account has no access to this location. Ask a manager to give it access.",
+      "notAssigned": "You are not assigned to this location. Ask a manager to add you to it."
     },
     "location": {
       "selectLocation": "Select your location",
@@ -334,6 +335,7 @@
       "addProductFailed": "Failed to add product",
       "addItemFailed": "Failed to add item",
       "inStock": "{{stock}} in stock",
+      "oversold": "Oversold by {{stock}}",
       "outOfStock": "Out of stock",
       "unavailable": "Unavailable"
     }
@@ -445,6 +447,7 @@
     },
     "itemTile": {
       "inStock": "{{stock}} in stock",
+      "oversold": "Oversold by {{stock}}",
       "outOfStock": "Out of stock"
     },
     "quickAccess": {

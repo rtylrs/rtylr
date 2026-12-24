@@ -37,3 +37,41 @@ async fn filtered_pages_keep_order_and_business() -> sqlx::Result<()> {
     }
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "isolated Finance schema"]
+async fn lira_sized_bills_keep_their_amount_and_total() -> sqlx::Result<()> {
+    let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/quotes").await?;
+    sqlx::query("DELETE FROM finance_bills WHERE business_id IN (31, 32)")
+        .execute(&pool)
+        .await?;
+    let service = BillsService::new(Arc::new(SqlxBillRepository::new(pool)), Arc::new(Tenant));
+    let bill = |amount_cents| crate::domain::BillInput {
+        amount_cents,
+        currency: "LBP".into(),
+        due_date: "2026-12-31".into(),
+        ..Default::default()
+    };
+    // 150,000,000.00 overflowed decimal(10,2); 2,000,000,000,000.00 was cut
+    // to 999,999,999,999.99 by the total's DECIMAL(14,2) cast.
+    let small = service.create(31, &bill(15_000_000_000)).await.unwrap();
+    let large = service
+        .create(31, &bill(200_000_000_000_000))
+        .await
+        .unwrap();
+    service.create(32, &bill(100)).await.unwrap();
+    assert_eq!(
+        service.get_bill(31, small).await.unwrap().amount_cents,
+        15_000_000_000
+    );
+    assert_eq!(
+        service.get_bill(31, large).await.unwrap().amount_cents,
+        200_000_000_000_000
+    );
+    assert_eq!(
+        service.sum_by_status(31, "pending").await.unwrap(),
+        200_015_000_000_000
+    );
+    assert_eq!(service.sum_by_status(32, "pending").await.unwrap(), 100);
+    Ok(())
+}

@@ -17,9 +17,10 @@ impl Reports {
     pub async fn sheet(&self, b: i64, date: NaiveDate) -> sqlx::Result<GetBalanceSheetResponse> {
         self.ledger.sync(b).await;
         let inventory = Inventory(self.store.0.clone());
-        let (mut sheet, (groups, value)) =
-            tokio::try_join!(self.store.sheet(b, date), inventory.valuation_total(b))?;
-        sheet.inventory_value = (groups > 0).then_some(value);
+        let (mut sheet, value) =
+            tokio::try_join!(self.store.sheet(b, date), inventory.total_value(b))?;
+        // Absent when the business holds no valued stock.
+        sheet.inventory_value = (value != 0.0).then_some(value);
         Ok(sheet)
     }
     pub async fn create_category(

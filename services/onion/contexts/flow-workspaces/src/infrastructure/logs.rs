@@ -32,7 +32,7 @@ impl Store {
     }
     pub async fn time_logs(&self, id: i64) -> sqlx::Result<Vec<TimeLog>> {
         sqlx::query("SELECT id,user_id,duration_minutes,COALESCE(description,''),COALESCE(DATE_FORMAT(logged_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z'),COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') FROM flow_time_logs WHERE task_id=? ORDER BY logged_at DESC,id DESC LIMIT 500")
-            .bind(id).try_map(|r:sqlx::mysql::MySqlRow|Ok(TimeLog{id:r.try_get(0)?,task_id:id,user_id:r.try_get(1)?,duration_minutes:r.try_get::<i32,_>(2)?.into(),description:r.try_get(3)?,logged_at:r.try_get(4)?,created_at:r.try_get(5)?})).fetch_all(&self.0).await
+            .bind(id).try_map(|r:sqlx::mysql::MySqlRow|Ok(TimeLog{id:r.try_get(0)?,task_id:id,user_id:r.try_get(1)?,actor_name:String::new(),actor_initials:String::new(),duration_minutes:r.try_get::<i32,_>(2)?.into(),description:r.try_get(3)?,logged_at:r.try_get(4)?,created_at:r.try_get(5)?})).fetch_all(&self.0).await
     }
     pub async fn add_log(
         &self,
