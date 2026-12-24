@@ -35,6 +35,8 @@ struct RecordedRegisterEntry {
     receipt_name: String,
     #[serde(default)]
     receipt_url: String,
+    #[serde(default)]
+    supplier_id: i64,
 }
 
 fn clip(value: &str, limit: usize) -> String {
@@ -57,6 +59,7 @@ fn first_text<'a>(values: &[&'a str]) -> &'a str {
 
 struct RegisterExpense {
     category_id: Option<i64>,
+    supplier_id: Option<i64>,
     description: String,
     amount: String,
     currency: String,
@@ -117,22 +120,37 @@ async fn register_expense(
             category_name = name;
         }
     }
+    let mut supplier_id = None;
+    let mut supplier_name = String::new();
+    if entry.supplier_id > 0 {
+        let mut conn = pool.acquire().await.map_err(|error| error.to_string())?;
+        if let Some(name) =
+            onion_erp_suppliers::named::name_of(&mut conn, business_id, entry.supplier_id)
+                .await
+                .map_err(|error| error.to_string())?
+        {
+            supplier_id = Some(entry.supplier_id);
+            supplier_name = name;
+        }
+    }
+    let vendor = first_text(&[entry.receipt_name.as_str(), supplier_name.as_str()]);
     let description = clip(
         first_text(&[
             entry.description.as_str(),
             category_name.as_str(),
-            entry.receipt_name.as_str(),
+            vendor,
             entry.location_name.as_str(),
         ]),
         500,
     );
     let mut expense = RegisterExpense {
         category_id,
+        supplier_id,
         description,
         amount: paid.string(),
         currency: entry.currency.clone(),
         expense_date: day,
-        vendor: clip(entry.receipt_name.trim(), 255),
+        vendor: clip(vendor, 255),
         receipt_url: entry.receipt_url.clone(),
         status: "approved".to_string(),
         reference: clip(entry.reference_number.trim(), 100),
@@ -181,8 +199,8 @@ async fn record_register_expense(
            (owner_id, business_id, category_id, description, amount, currency, expense_date, \
             vendor, payment_method, receipt_url, is_tax_deductible, tax_amount, notes, status, \
             reference, source_type, source_id, review_status, original_amount, \
-            original_currency, exchange_rate) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'cash', ?, FALSE, 0, NULL, ?, ?, ?, ?, 'pending', ?, ?, ?)",
+            original_currency, exchange_rate, supplier_id) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'cash', ?, FALSE, 0, NULL, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)",
     )
     .bind(business_id)
     .bind(business_id)
@@ -200,6 +218,7 @@ async fn record_register_expense(
     .bind((!expense.original_amount.is_empty()).then_some(expense.original_amount.as_str()))
     .bind((!expense.original_currency.is_empty()).then_some(expense.original_currency.as_str()))
     .bind((!expense.exchange_rate.is_empty()).then_some(expense.exchange_rate.as_str()))
+    .bind(expense.supplier_id)
     .execute(pool)
     .await;
     match result {
@@ -414,6 +433,73 @@ mod db_tests {
             )
         );
         cleanup(&pool, business, entry_id).await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+    async fn register_fact_names_only_the_business_own_supplier() -> sqlx::Result<()> {
+        const NORTH: i64 = 99_341_101;
+        const SOUTH: i64 = 99_341_102;
+        let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+        let clear = || {
+            sqlx::raw_sql(
+                "DELETE FROM finance_expenses WHERE business_id IN (99341101, 99341102);
+                 DELETE FROM erp_suppliers WHERE business_id IN (99341101, 99341102);",
+            )
+            .execute(&pool)
+        };
+        clear().await?;
+        let supplier = |business: i64, name: &'static str| {
+            sqlx::query("INSERT INTO erp_suppliers (owner_id, business_id, name) VALUES (?, ?, ?)")
+                .bind(business)
+                .bind(business)
+                .bind(name)
+                .execute(&pool)
+        };
+        let grain = supplier(NORTH, "Grain Mill").await?.last_insert_id() as i64;
+        let beans = supplier(SOUTH, "Beans Co").await?.last_insert_id() as i64;
+        let fact = |entry_id: i64, supplier: i64| Event {
+            id: entry_id as u64,
+            business_id: NORTH,
+            event_type: "pos_register_entry_recorded".into(),
+            subject_type: "pos_register_entry".into(),
+            subject_id: entry_id,
+            payload: serde_json::json!({
+                "location_name": "Cafe", "type": "expense", "amount": "12.500",
+                "currency": "USD", "base_amount": "12.500", "base_currency": "USD",
+                "occurred_on": "2026-12-23", "description": "", "supplier_id": supplier,
+            })
+            .to_string(),
+            occurred_at: chrono::NaiveDateTime::default(),
+            dedupe_key: format!("pos_register_entry_recorded:pos_register_entry:{entry_id}"),
+        };
+        for (entry_id, supplier) in [(41, grain), (42, beans), (43, 0)] {
+            record_register_expense_from_fact(&pool, &fact(entry_id, supplier))
+                .await
+                .map_err(sqlx::Error::Protocol)?;
+        }
+        let rows = sqlx::query_as::<_, (i64, Option<i64>, Option<String>, String)>(
+            "SELECT source_id, supplier_id, vendor, description FROM finance_expenses \
+             WHERE business_id = ? AND source_type = 'pos_register_entry' ORDER BY source_id",
+        )
+        .bind(NORTH)
+        .fetch_all(&pool)
+        .await?;
+        clear().await?;
+        assert_eq!(
+            rows,
+            [
+                (
+                    41,
+                    Some(grain),
+                    Some("Grain Mill".into()),
+                    "Grain Mill".into()
+                ),
+                (42, None, None, "Cafe".into()),
+                (43, None, None, "Cafe".into()),
+            ]
+        );
         Ok(())
     }
 }

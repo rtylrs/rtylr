@@ -28,6 +28,9 @@ pub async fn publish(
     if let Some(category_id) = e.category_id.filter(|value| *value != 0) {
         object.insert("category_id".into(), json!(category_id));
     }
+    if let Some(supplier_id) = e.supplier_id {
+        object.insert("supplier_id".into(), json!(supplier_id));
+    }
     for (key, value) in [
         (
             "reference_number",
@@ -90,7 +93,12 @@ pub async fn expense(pool: &sqlx::MySqlPool, e: &CashMovement) -> sqlx::Result<(
         LEFT JOIN finance_expense_categories c ON c.business_id=b.id AND c.id=? WHERE b.id=? AND l.id=?")
         .bind(e.category_id).bind(e.business_id).bind(e.branch_id).fetch_one(pool).await?;
     let (day, note) = details(e, &zone)?;
-    let vendor = e.receipt_name.as_deref().unwrap_or_default().trim();
+    let vendor = [e.receipt_name.as_deref(), e.supplier_name.as_deref()]
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .find(|v| !v.is_empty())
+        .unwrap_or_default();
     let description = [
         note.as_str(),
         category.as_deref().unwrap_or_default(),
@@ -112,12 +120,12 @@ pub async fn expense(pool: &sqlx::MySqlPool, e: &CashMovement) -> sqlx::Result<(
     } else {
         paid.clone()
     };
-    sqlx::query("INSERT INTO finance_expenses(owner_id,business_id,category_id,description,amount,currency,expense_date,vendor,payment_method,receipt_url,is_tax_deductible,tax_amount,notes,status,reference,source_type,source_id,review_status,original_amount,original_currency,exchange_rate)
-        VALUES(?,?,?,?,?,?,?,NULLIF(?,''),'cash',?,FALSE,0,NULL,?,NULLIF(?,''),'pos_register_entry',?,'pending',?,?,?)
+    sqlx::query("INSERT INTO finance_expenses(owner_id,business_id,category_id,description,amount,currency,expense_date,vendor,payment_method,receipt_url,is_tax_deductible,tax_amount,notes,status,reference,source_type,source_id,review_status,original_amount,original_currency,exchange_rate,supplier_id)
+        VALUES(?,?,?,?,?,?,?,NULLIF(?,''),'cash',?,FALSE,0,NULL,?,NULLIF(?,''),'pos_register_entry',?,'pending',?,?,?,?)
         ON DUPLICATE KEY UPDATE receipt_url=COALESCE(NULLIF(receipt_url,''),?)")
         .bind(e.business_id).bind(e.business_id).bind(category.and(e.category_id)).bind(description).bind(amount)
         .bind(if converted{&e.base_currency}else{&e.currency}).bind(day).bind(vendor).bind(&e.attachment_url)
         .bind(if e.base_amount.is_some(){"approved"}else{"pending"}).bind(e.reference_number.as_deref().unwrap_or_default().trim()).bind(e.id)
-        .bind(foreign.then_some(paid)).bind(foreign.then_some(&e.currency)).bind(e.exchange_rate.as_deref().filter(|_|converted)).bind(&e.attachment_url).execute(pool).await?;
+        .bind(foreign.then_some(paid)).bind(foreign.then_some(&e.currency)).bind(e.exchange_rate.as_deref().filter(|_|converted)).bind(e.supplier_id).bind(&e.attachment_url).execute(pool).await?;
     Ok(())
 }

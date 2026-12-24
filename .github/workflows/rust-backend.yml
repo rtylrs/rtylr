@@ -144,6 +144,7 @@ jobs:
           done
           test "$before" = "$(stock_uses)"
           cargo test --locked -p onion-erp-stock-transfers -p onion-erp-stock-takes -p onion-erp-suppliers --lib api::list_tests -- --ignored
+          cargo test --locked -p onion-erp-suppliers --lib named::tests -- --ignored
           cargo test --locked -p onion-erp-categories --lib api::write_tests -- --ignored
           cargo test --locked -p onion-organization-console --test resources -- --ignored
           cargo test --locked -p onion-identity --lib -- --ignored access_tests refund_grant_tests
@@ -158,7 +159,7 @@ jobs:
           cargo test --locked -p onion-pos-orders --lib -- --ignored register_quotes batch_tests infrastructure::history::tests
           REDIS_ENABLED=false cargo test --locked -p onion-pos-orders -p onion-pos-day-summary --lib -- --ignored cash_settlement gift_breakdown
           cargo test --locked -p onion-erp-variants --test list -- --ignored
-          cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::movement_reads register::api::safe_tests register::api::legacy_tests
+          cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::movement_reads register::api::safe_tests register::api::legacy_tests register::api::supplier_tests
           cargo test --locked -p onion-booking-appointments -p onion-booking-dashboard --lib _tests -- --ignored --test-threads=1
           cargo test --locked -p onion-store-orders -p onion-store-checkout -p onion-store-products --test lines -- --ignored
           cargo test --locked -p onion-store-orders --test stock -- --ignored

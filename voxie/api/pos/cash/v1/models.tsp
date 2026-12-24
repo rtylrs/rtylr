@@ -77,6 +77,13 @@ model CashMovement {
   @encode(string)
   category_id?: int64;
 
+  /** supplier_id is the supplier an expense paid; absent when it names none. A supplier typed at the till comes back here with the id it was given. */
+  @encode(string)
+  supplier_id?: int64;
+
+  /** supplier_name is the current name of supplier_id. */
+  supplier_name?: string;
+
   /** from_place is where the cash came from: drawer, safe, outside, or exchange for the money a currency swap brought in. Empty for an entry recorded before places. A customer payment or deposit by card, Whish or OMT never touches the drawer, so it goes from outside to outside. */
   from_place?: string;
 
@@ -164,6 +171,14 @@ model CreateRegisterEntryRequest {
   /** category_id files an expense under one of the business's Finance expense categories. Omitted, the expense has none. Only an expense takes it. */
   @encode(string)
   category_id?: int64;
+
+  /** supplier_id is the business's supplier an expense paid, as the till last knew it. Only an expense takes a supplier. An id that is not this business's supplier is ignored and supplier_name is used instead, so an entry made offline is never refused for it. */
+  @encode(string)
+  supplier_id?: int64;
+
+  /** supplier_name is the supplier's name as the cashier picked or typed it; send it with supplier_id. Without a usable supplier_id the server uses the business's active supplier of that name (letter case ignored), or adds one for a manager to complete later, once however often the entry is sent. */
+  @maxLength(255)
+  supplier_name?: string;
 
   /** source is where cash in comes from: outside (the default) or safe. Drops and cash out always leave the drawer. */
   @maxLength(16)

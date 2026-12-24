@@ -520,6 +520,12 @@
   },
   "supplierHistory": {
     "title": "السجل ({{count}})",
+    "label": "السجل",
+    "titleLatest": "السجل (آخر {{count}})",
+    "loading": "جارٍ تحميل السجل…",
+    "empty": "لا فواتير ولا مصاريف بعد",
+    "unavailable": "تعذّرت قراءة الفواتير والمصاريف",
+    "latest": "تظهر آخر {{count}} فاتورة وآخر {{count}} مصروف فقط",
     "bill": "فاتورة",
     "expense": "مصروف",
     "due": "تستحق في {{date}}",

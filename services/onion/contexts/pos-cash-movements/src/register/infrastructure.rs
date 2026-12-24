@@ -1,5 +1,6 @@
 use super::{application::SessionLocation, posting, CashMovement, CurrencyAmount, Failure};
 use chrono::{DateTime, NaiveDateTime, SecondsFormat, Utc};
+use onion_erp_suppliers::named::{self, NameLock};
 use onion_platform::auth::PosLocationScope;
 use onion_pos_sessions::domain::minor_units;
 use sqlx::{MySqlConnection, MySqlPool, Row};
@@ -14,7 +15,9 @@ fn timestamp(at: NaiveDateTime) -> String {
     at.and_utc().to_rfc3339_opts(SecondsFormat::Secs, true)
 }
 const SELECT:&str="SELECT m.*,CAST(amount AS CHAR) amt,CAST(exchange_rate AS CHAR) rate,CAST(server_exchange_rate AS CHAR) server_rate,CAST(base_amount AS CHAR) base_amt,
-    CAST(occurred_at AS DATETIME) occurrence_time,CAST(created_at AS DATETIME) creation_time FROM pos_cash_movements m WHERE business_id=?";
+    CAST(occurred_at AS DATETIME) occurrence_time,CAST(created_at AS DATETIME) creation_time,
+    (SELECT s.name FROM erp_suppliers s WHERE s.business_id=m.business_id AND s.id=m.supplier_id) supplier_name
+    FROM pos_cash_movements m WHERE business_id=?";
 pub(super) async fn list(
     pool: &MySqlPool,
     b: i64,
@@ -210,6 +213,8 @@ fn movement_at(r: sqlx::mysql::MySqlRow, branch_id: i64) -> sqlx::Result<CashMov
         base_currency: base,
         payment_method: r.try_get("payment_method")?,
         category_id: r.try_get("category_id")?,
+        supplier_id: r.try_get("supplier_id")?,
+        supplier_name: r.try_get("supplier_name")?,
         from_place: r
             .try_get::<Option<String>, _>("from_place")?
             .filter(|v| !v.is_empty()),
@@ -251,8 +256,34 @@ pub(super) async fn record_with_session_policy(
     occurred: Option<DateTime<Utc>>,
     policy: SessionLocation,
 ) -> Result<(CashMovement, bool), Failure> {
-    let mut conn = pool.acquire().await?;
-    insert(&mut conn, m, amount, occurred, policy).await
+    let Some(name) = m.supplier_name.clone() else {
+        let mut conn = pool.acquire().await?;
+        return insert(&mut conn, m, amount, occurred, policy).await;
+    };
+    // Held until the entry commits, so a supplier the entry adds is added once.
+    let mut lock = NameLock::acquire(pool, m.business_id, &name).await?;
+    let recorded = insert(lock.connection(), m, amount, occurred, policy).await;
+    let _ = lock.release().await;
+    recorded
+}
+
+/// Keeps the supplier id when it is the business's own; otherwise the
+/// supplier of the typed name, added when the business has none. Never
+/// refuses the entry, which may have been made offline.
+async fn supplier(conn: &mut MySqlConnection, m: &mut CashMovement) -> Result<(), Failure> {
+    if let Some(id) = m.supplier_id {
+        if named::name_of(&mut *conn, m.business_id, id)
+            .await?
+            .is_some()
+        {
+            return Ok(());
+        }
+        m.supplier_id = None;
+    }
+    if let Some(name) = &m.supplier_name {
+        m.supplier_id = Some(named::find_or_add(conn, m.business_id, name, "").await?.0);
+    }
+    Ok(())
 }
 async fn insert(
     mut conn: &mut MySqlConnection,
@@ -368,15 +399,16 @@ async fn insert(
     {
         return Err(Failure::Missing("Session not found"));
     }
+    supplier(&mut *tx, &mut m).await?;
     let inserted=sqlx::query("INSERT INTO pos_cash_movements
         (business_id,branch_id,terminal_id,session_id,employee_id,recorded_by_user_id,pos_user_id,client_entry_id,swap_key,type,amount,currency,
         exchange_rate,server_exchange_rate,rate_flag,base_amount,base_currency,payment_method,category_id,from_place,from_place_id,to_place,to_place_id,
-        customer_id,reference_number,receipt_name,attachment_url,description,reason,note,review_status,approved_by,occurred_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?, ?,?,?,?,?,?,?, ?,?,?,?, ?,?,?,?,?,?,?,?,?,?)")
+        customer_id,reference_number,receipt_name,attachment_url,description,reason,note,review_status,approved_by,occurred_at,supplier_id)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?, ?,?,?,?,?,?,?, ?,?,?,?, ?,?,?,?,?,?,?,?,?,?,?)")
         .bind(b).bind(loc).bind(m.terminal_id).bind(m.session_id).bind(m.employee_id).bind(m.recorded_by_user_id).bind(m.pos_user_id).bind(&key).bind(&m.swap_key)
         .bind(m.r#type).bind(amount.string()).bind(m.currency).bind(rate).bind(server).bind(flag).bind(converted).bind(quotes.base).bind(m.payment_method).bind(m.category_id)
         .bind(m.from_place).bind(m.from_place_id).bind(m.to_place).bind(m.to_place_id).bind(m.customer_id).bind(m.reference_number).bind(m.receipt_name)
-        .bind(m.attachment_url).bind(m.description).bind(m.reason).bind(m.note).bind(m.review_status).bind(m.approved_by).bind(occurred.map(|at|at.naive_utc())).execute(&mut *tx).await;
+        .bind(m.attachment_url).bind(m.description).bind(m.reason).bind(m.note).bind(m.review_status).bind(m.approved_by).bind(occurred.map(|at|at.naive_utc())).bind(m.supplier_id).execute(&mut *tx).await;
     let id = match inserted {
         Ok(result) => result.last_insert_id(),
         Err(e) => {

@@ -385,3 +385,6 @@ mod safe_tests;
 
 #[cfg(test)]
 mod legacy_tests;
+
+#[cfg(test)]
+mod supplier_tests;

@@ -500,6 +500,12 @@
   },
   "supplierHistory": {
     "title": "History ({{count}})",
+    "label": "History",
+    "titleLatest": "History (latest {{count}})",
+    "loading": "Loading history…",
+    "empty": "No bills or expenses yet",
+    "unavailable": "Bills and expenses could not be read",
+    "latest": "Showing the latest {{count}} bills and the latest {{count}} expenses",
     "bill": "Bill",
     "expense": "Expense",
     "due": "due {{date}}",
