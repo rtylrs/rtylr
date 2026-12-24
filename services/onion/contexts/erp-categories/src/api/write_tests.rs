@@ -293,3 +293,36 @@ async fn names_are_checked_and_deleting_leaves_products_uncategorised() {
     assert_eq!(names, ["y".repeat(255)]);
     assert_eq!(list(&service, user(72, Who::Owner)).await.1, ["Foreign"]);
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn a_business_with_duplicate_names_can_still_edit_a_category_that_keeps_its_name() {
+    let (pool, service) = fixture().await;
+    let owner = || user(71, Who::Owner);
+    // Older data can hold two categories with one name: saving either one
+    // without changing its name must not be refused.
+    sqlx::query(
+        "INSERT INTO erp_categories (id,owner_id,business_id,name,description) VALUES \
+            (10,71,71,'Tea','Old'),(11,71,71,'Tea',NULL)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, value) = rename(&service, owner(), 10, "Tea").await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    let tea: Option<String> =
+        sqlx::query_scalar("SELECT description FROM erp_categories WHERE id = 10")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(tea, None);
+
+    // A new name is still checked against the others.
+    let (status, value) = rename(&service, owner(), 11, "Coffee").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(value["code"], "category_name_taken");
+    let (status, value) = rename(&service, owner(), 2, "tea").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(value["code"], "category_name_taken");
+}
