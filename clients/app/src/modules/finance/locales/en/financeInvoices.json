@@ -29,7 +29,6 @@
     "title": "New Invoice",
     "selectClientFirst": "Select a client first",
     "client": "Client",
-    "number": "Invoice #",
     "issued": "Issued",
     "due": "Due",
     "discount": "Discount",
@@ -40,7 +39,11 @@
     "noProject": "No project",
     "noProjectsAvailable": "No Work projects available",
     "projectFallback": "Project #{{id}}",
-    "projectHint": "Tag the Work project this invoice bills so it counts toward that project."
+    "projectHint": "Tag the Work project this invoice bills so it counts toward that project.",
+    "savedDraft": "Invoice {{number}} saved as draft",
+    "savedSent": "Invoice {{number}} sent",
+    "sentFailed": "Invoice {{number}} saved as draft, but it could not be marked as sent",
+    "saveFailed": "Failed to save invoice"
   },
   "preview": {
     "heading": "INVOICE",
@@ -52,7 +55,8 @@
     "subtotal": "Subtotal",
     "tax": "Tax",
     "discount": "Discount",
-    "notes": "Notes:"
+    "notes": "Notes:",
+    "numberOnSave": "Number assigned when saved"
   },
   "list": {
     "title": "Invoices",

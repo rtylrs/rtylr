@@ -249,7 +249,8 @@ const TimeRow: React.FC<{
   t: TFunction;
   locale: string;
 }> = ({ log, peopleNames, t, locale }) => {
-  const name = peopleNames[String(log.userId)] ?? t('flow.time.unknownAuthor');
+  const name =
+    log.actorName.trim() || peopleNames[String(log.userId)] || t('flow.time.unknownAuthor');
   // flowApi substitutes '-' for an omitted description; it is not text.
   const body = log.description === '-' ? '' : log.description;
   return (

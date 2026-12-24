@@ -379,6 +379,12 @@ model TimeLog {
   @encode(string)
   user_id: int64;
 
+  /** Display name of the person who logged the time, empty once they leave the business. */
+  actor_name: string;
+
+  /** Two-letter initials of the person who logged the time. */
+  actor_initials: string;
+
   /** duration_minutes is the duration minutes value for this contract. */
   @encode(string)
   duration_minutes: int64;

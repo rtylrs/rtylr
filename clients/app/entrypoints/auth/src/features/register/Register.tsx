@@ -21,7 +21,8 @@ import PasswordStrengthMeter, {
   scorePassword,
 } from '../../shared/components/PasswordStrengthMeter';
 import { getCookie } from '@voxire/auth';
-import { getEmailError, getPasswordMatchError } from '../../shared/lib/validation';
+import { getPasswordMatchError, isEmail } from '../../shared/lib/validation';
+import { useEmailField } from '../../shared/hooks/useEmailField';
 import { verifyEmailPath } from '../email-verification/verifyEmailPath';
 
 const DEFAULT_SIGNUP_PLAN_SLUG = 'free';
@@ -60,11 +61,16 @@ const Register: React.FC = (): React.JSX.Element => {
   const [name, setName] = useState('');
   // A link that signs a venue up (the pager setup's) can fill these in.
   const [businessName, setBusinessName] = useState(() => searchParam('businessName'));
-  const [email, setEmail] = useState(() => searchParam('email'));
+  const {
+    email,
+    setEmail,
+    invalid: emailInvalid,
+    error: emailError,
+    reveal: revealEmailError,
+  } = useEmailField(searchParam('email'));
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [emailTaken, setEmailTaken] = useState(false);
-  const emailError = getEmailError(email);
   const matchError = getPasswordMatchError(password, confirmPassword);
 
   // Check email availability once the field is filled and well-formed, so the
@@ -74,7 +80,7 @@ const Register: React.FC = (): React.JSX.Element => {
   // wrongly disable submission.
   const emailCheckSeq = useRef(0);
   const checkEmailAvailable = async (): Promise<void> => {
-    if (getEmailError(email)) return;
+    if (!isEmail(email)) return;
     const seq = ++emailCheckSeq.current;
     try {
       const { exists } = await checkEmailExists(email);
@@ -221,9 +227,14 @@ const Register: React.FC = (): React.JSX.Element => {
               setEmail(e.target.value);
               if (emailTaken) setEmailTaken(false);
             }}
-            onBlur={() => void checkEmailAvailable()}
+            inputMode="email"
+            onBlur={() => {
+              revealEmailError();
+              void checkEmailAvailable();
+            }}
             required
             error={emailError || (emailTaken ? t('auth.register.emailTaken') : null)}
+            reserveErrorSpace
           />
 
           <div className="flex flex-col gap-2">
@@ -285,7 +296,7 @@ const Register: React.FC = (): React.JSX.Element => {
             height={44}
             disabled={
               !email ||
-              !!emailError ||
+              emailInvalid ||
               emailTaken ||
               password.length < 8 ||
               pwScore < 2 ||
