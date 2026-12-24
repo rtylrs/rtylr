@@ -204,6 +204,29 @@ jobs:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
         run: |
           cargo test --locked -p onion-api --bin onion-api notification_recipients:: -- --include-ignored
+      - name: CRM follow-ups shared with Work on migrated MySQL
+        env:
+          ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
+        run: |
+          cargo test --locked -p onion-follow-ups --test linked_tasks -- --ignored --test-threads=1
+          cargo test --locked -p onion-api --bin onion-api subscriptions:: -- --ignored
+          # A fresh install already has the columns, so apply the files to
+          # tables shaped as they were before, twice, and compare.
+          db() { docker exec -i settlement-mysql mysql -uroot -pfixture -N "$@"; }
+          tables="crm_tasks crm_touchpoints flow_projects"
+          db -e 'CREATE DATABASE followupsupgrade'
+          for table in $tables; do db -e "CREATE TABLE followupsupgrade.$table LIKE readregression.$table"; done
+          db followupsupgrade -e 'ALTER TABLE crm_tasks DROP COLUMN flow_task_id;
+            ALTER TABLE crm_touchpoints DROP KEY uq_crm_touchpoints_biz_task, DROP COLUMN task_id;
+            ALTER TABLE flow_projects DROP KEY uq_flow_projects_business_system_key, DROP COLUMN system_key'
+          for _ in 1 2; do
+            db followupsupgrade < internal/modules/crm/crm_sales/sql/migration_20261224_crm_task_links.sql
+            db followupsupgrade < internal/modules/flow/sql/migration_20261224_flow_project_system_key.sql
+          done
+          columns="SELECT table_name,column_name,column_type,collation_name,column_key FROM information_schema.columns
+            WHERE column_name IN ('flow_task_id','task_id','system_key') AND table_name IN ('crm_tasks','crm_touchpoints','flow_projects') AND table_schema="
+          fresh="$(db -e "$columns'readregression' ORDER BY 1,2")"
+          [ -n "$fresh" ] && [ "$fresh" = "$(db -e "$columns'followupsupgrade' ORDER BY 1,2")" ]
       - name: POS settlement delivery and replay
         run: |
           cargo test --locked -p onion-pos-orders --lib delivery::tests -- --ignored
@@ -279,6 +302,7 @@ jobs:
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/migration_20261223_flow_task_client_keys.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/workspaces/internal/outbox/sql/migration_20261117_flow_outbox.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/hr/sql/schema/hr_time/schema.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/crm/sql/schema/crm/v2_sales_pipeline.sql
           ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-flow-workspaces --lib -- --include-ignored --test-threads=1
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE recurring'
           docker exec -i settlement-mysql mysql -uroot -pfixture recurring < internal/modules/finance/sql/schema/finance/schema.sql
