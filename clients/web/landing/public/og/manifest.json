@@ -39,17 +39,49 @@
     "route": "/blog/tag/pos/",
     "headline": "Point of sale"
   },
+  "caret": {
+    "route": "/caret/",
+    "headline": "Ask your business a question."
+  },
   "contact": {
     "route": "/contact/",
     "headline": "Reach out. We read it all."
+  },
+  "crm": {
+    "route": "/crm/",
+    "headline": "Every customer, with their whole history."
   },
   "demo": {
     "route": "/demo/",
     "headline": "See rtylr on your data."
   },
+  "erp": {
+    "route": "/erp/",
+    "headline": "Know what you have, in every branch."
+  },
+  "finance": {
+    "route": "/finance/",
+    "headline": "Invoices and books that fill themselves in."
+  },
+  "flow": {
+    "route": "/flow/",
+    "headline": "Projects and tasks, next to the money and the people."
+  },
+  "gyms": {
+    "route": "/gyms/",
+    "headline": "The business side of a gym, honestly described."
+  },
   "hardware": {
     "route": "/hardware/",
     "headline": "Plug it in. Ring it up."
+  },
+  "hr": {
+    "route": "/hr/",
+    "headline": "Your people, their hours and their pay."
+  },
+  "insights": {
+    "route": "/insights/",
+    "headline": "The numbers, without building the report."
   },
   "integrations": {
     "route": "/integrations/",
@@ -71,9 +103,25 @@
     "route": "/partners/",
     "headline": "Build with rtylr. Grow with us."
   },
+  "pos": {
+    "route": "/pos/",
+    "headline": "A register that keeps selling when the internet does not."
+  },
   "pricing": {
     "route": "/pricing/",
     "headline": "One rtylr suite. Every plan."
+  },
+  "restaurants": {
+    "route": "/restaurants/",
+    "headline": "The floor, the kitchen and the stockroom, together."
+  },
+  "retail": {
+    "route": "/retail/",
+    "headline": "The counter and the stockroom on the same page."
+  },
+  "services": {
+    "route": "/services/",
+    "headline": "From the first call to the paid invoice."
   },
   "support": {
     "route": "/support/",
