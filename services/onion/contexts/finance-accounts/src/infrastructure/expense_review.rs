@@ -5,8 +5,8 @@
 //! so they post nothing.
 
 use super::register::{
-    ensure_ledger_accounts, ensure_register_account, post_journal_entry, posted_lines,
-    replay_dispatched, JournalEntry, JournalLine, ReplayOutcome,
+    ensure_ledger_accounts, ensure_register_account, parse_thousandths, post_journal_entry,
+    posted_lines, replay_dispatched, JournalEntry, JournalLine, ReplayOutcome,
 };
 use chrono::NaiveDateTime;
 use onion_platform::eventbus::{Event, EventSubscriber};
@@ -30,6 +30,9 @@ struct Review {
     expense_id: i64,
     review_version: i32,
     action: String,
+    /// What left the drawer, in the currency it left in.
+    amount: String,
+    currency: String,
     account_id: Option<i64>,
     reviewed_at: NaiveDateTime,
     entry_id: i64,
@@ -44,16 +47,18 @@ fn from_row(row: MySqlRow) -> sqlx::Result<Review> {
         expense_id: row.try_get(2)?,
         review_version: row.try_get(3)?,
         action: row.try_get(4)?,
-        account_id: row.try_get(5)?,
-        reviewed_at: row.try_get(6)?,
-        entry_id: row.try_get(7)?,
-        expense: row.try_get(8)?,
-        timezone: row.try_get(9)?,
+        amount: row.try_get(5)?,
+        currency: row.try_get(6)?,
+        account_id: row.try_get(7)?,
+        reviewed_at: row.try_get(8)?,
+        entry_id: row.try_get(9)?,
+        expense: row.try_get(10)?,
+        timezone: row.try_get(11)?,
     })
 }
 
 const REVIEWS: &str = "SELECT v.id, v.business_id, v.expense_id, v.review_version, v.action, \
-        v.account_id, CAST(v.created_at AS DATETIME), e.source_id, e.description, \
+        CAST(v.amount AS CHAR), v.currency, v.account_id, CAST(v.created_at AS DATETIME), e.source_id, e.description, \
         COALESCE(b.timezone, '') \
      FROM finance_expense_review_events v \
      JOIN finance_expenses e ON e.business_id = v.business_id AND e.id = v.expense_id \
@@ -144,19 +149,6 @@ fn credit(account_id: i64, amount: i64) -> JournalLine {
     }
 }
 
-async fn currency_of(pool: &MySqlPool, business_id: i64, account: i64) -> Result<String, String> {
-    sqlx::query_scalar(
-        "SELECT COALESCE(NULLIF(TRIM(currency), ''), 'USD') FROM finance_accounts \
-         WHERE business_id = ? AND id = ?",
-    )
-    .bind(business_id)
-    .bind(account)
-    .fetch_optional(pool)
-    .await
-    .map_err(|error| error.to_string())?
-    .ok_or_else(|| format!("account {account} of business {business_id} no longer exists"))
-}
-
 /// Whether the till sent this entry to Finance, which it does only while the
 /// Register is on. Its fact may still be in the till's outbox.
 async fn was_published(pool: &MySqlPool, business_id: i64, entry_id: i64) -> Result<bool, String> {
@@ -186,41 +178,53 @@ async fn post_rejection(pool: &MySqlPool, review: &Review) -> Result<bool, Strin
         .into_iter()
         .filter(|line| line.debit > 0)
         .collect();
-    let Some(first) = costs.first() else {
+    if costs.is_empty() {
         if was_published(pool, b, entry_id).await? {
             return Err(format!(
                 "register entry {entry_id} of business {b} is not in the journal yet, so its rejection waits"
             ));
         }
         return Ok(false);
-    };
-    let currency = currency_of(pool, b, first.account_id).await?;
-    let to_recover = ensure_register_account(pool, b, b, &currency, "to_recover", 0, "").await?;
-    let mut lines = vec![debit(to_recover, costs.iter().map(|line| line.debit).sum())];
+    }
+    let amount = costs.iter().map(|line| line.debit).sum();
+    if amount != parse_thousandths(&review.amount)? {
+        return Err(format!(
+            "register entry {entry_id} of business {b} is not in the journal for the {} {} that were paid",
+            review.currency, review.amount
+        ));
+    }
+    let to_recover =
+        ensure_register_account(pool, b, b, &review.currency, "to_recover", 0, "").await?;
+    let mut lines = vec![debit(to_recover, amount)];
     lines.extend(costs.iter().map(|line| credit(line.account_id, line.debit)));
     post(pool, review, "Register expense rejected", &lines).await
 }
 
-/// The account a settled expense came back to, checked again: it may have been
-/// changed since the manager chose it.
-async fn settled_account(pool: &MySqlPool, review: &Review, currency: &str) -> Result<i64, String> {
+/// The account a settled expense came back to. It may have been closed or
+/// changed since the manager chose it. The settlement is final by then, so the
+/// money goes to Cash, where it can be seen and moved, and not nowhere.
+async fn settled_account(pool: &MySqlPool, review: &Review) -> Result<i64, String> {
     let b = review.business_id;
-    let Some(account) = review.account_id else {
-        return Ok(ensure_ledger_accounts(pool, b, b, currency).await?[0]);
-    };
-    sqlx::query_scalar(
-        "SELECT id FROM finance_accounts WHERE business_id = ? AND id = ? AND type = 'asset' \
-         AND COALESCE(NULLIF(TRIM(currency), ''), 'USD') = ?",
-    )
-    .bind(b)
-    .bind(account)
-    .bind(currency)
-    .fetch_optional(pool)
-    .await
-    .map_err(|error| error.to_string())?
-    .ok_or_else(|| {
-        format!("account {account} of business {b} no longer takes the money of a settled expense")
-    })
+    if let Some(account) = review.account_id {
+        let chosen = sqlx::query_scalar(
+            "SELECT id FROM finance_accounts WHERE business_id = ? AND id = ? AND type = 'asset' \
+             AND is_active = TRUE AND COALESCE(NULLIF(TRIM(currency), ''), 'USD') = ?",
+        )
+        .bind(b)
+        .bind(account)
+        .bind(&review.currency)
+        .fetch_optional(pool)
+        .await
+        .map_err(|error| error.to_string())?;
+        if let Some(id) = chosen {
+            return Ok(id);
+        }
+        eprintln!(
+            "finance: account {account} of business {b} can no longer take the money of expense review {}, so it goes to Cash",
+            review.id
+        );
+    }
+    Ok(ensure_ledger_accounts(pool, b, b, &review.currency).await?[0])
 }
 
 /// Clears what the rejection left to recover. A rejection that posted nothing,
@@ -236,15 +240,14 @@ async fn post_ending(pool: &MySqlPool, review: &Review) -> Result<bool, String> 
     else {
         return Ok(false);
     };
-    let currency = currency_of(pool, b, to_recover.account_id).await?;
     let (account, what) = if review.action == "settle" {
         (
-            settled_account(pool, review, &currency).await?,
+            settled_account(pool, review).await?,
             "Rejected Register expense settled",
         )
     } else {
         (
-            ensure_register_account(pool, b, b, &currency, "losses", 0, "").await?,
+            ensure_register_account(pool, b, b, &review.currency, "losses", 0, "").await?,
             "Rejected Register expense written off",
         )
     };
