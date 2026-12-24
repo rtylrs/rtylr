@@ -18,6 +18,7 @@ import AppLayout from '../../components/Layout/AppLayout';
 import MainLayout from '../../layouts/Main/MainLayout';
 import HelmetContainer from '../../components/HelmetContainer';
 import { blurFadeIn, staggerBlur, viewportOnce } from '../../lib/animations';
+import { localeFromPath, navPath } from '../../lib/locales';
 import { webPageSchema } from '../../lib/structured-data';
 import Lines from '../../components/text/Lines';
 import styles from './partners.module.scss';
@@ -25,6 +26,10 @@ import styles from './partners.module.scss';
 // Icons only. Every string resolves from partners.tracks, matched by
 // position; the track number is derived from that position.
 const TRACK_ICONS = [Store, Puzzle, GraduationCap, Handshake];
+
+// Icons only. Title and detail resolve from partners.perks, matched by
+// position.
+const PERK_ICONS = [TrendingUp, BookOpen, Users, Zap, DollarSign];
 
 
 
@@ -41,10 +46,15 @@ const PartnersPage = (): React.JSX.Element => {
     commitment: string;
     desc: string;
   }[];
+  const perks = t('partners.perks', { returnObjects: true }) as unknown as {
+    title: string;
+    detail: string;
+  }[];
   const router = useRouter();
+  const locale = localeFromPath(router.asPath).code;
 
   const goApply = (): void => {
-    void router.push('/contact');
+    void router.push(navPath('/contact/', locale));
   };
 
   return (
@@ -79,9 +89,7 @@ const PartnersPage = (): React.JSX.Element => {
                 <Lines text={t('partners.hero.title')} />
               </motion.h1>
               <motion.p className={styles.heroSubtitle} variants={blurFadeIn}>
-                Agencies that set it up. Software that plugs in. Hardware that ships with it.
-                Trainers that teach it. We share revenue, tools, and co-marketing with the people
-                who help our customers succeed.
+                {t('partners.hero.subtitle')}
               </motion.p>
               <motion.div className={styles.heroCtas} variants={blurFadeIn}>
                 <button type="button" onClick={goApply} className={styles.primaryBtn}>
@@ -182,41 +190,18 @@ const PartnersPage = (): React.JSX.Element => {
             variants={staggerBlur}
           >
             <motion.ul className={styles.perksList} variants={blurFadeIn}>
-              <li>
-                <TrendingUp size={18} strokeWidth={1.8} />
-                <div>
-                  <strong>Revenue share up to 30%</strong>
-                  <span>on first-year subscriptions you influence.</span>
-                </div>
-              </li>
-              <li>
-                <BookOpen size={18} strokeWidth={1.8} />
-                <div>
-                  <strong>Full product training</strong>
-                  <span>self-paced or live-led, certification-track available.</span>
-                </div>
-              </li>
-              <li>
-                <Users size={18} strokeWidth={1.8} />
-                <div>
-                  <strong>Co-selling motions</strong>
-                  <span>warm handoff with our account team, not a cold form.</span>
-                </div>
-              </li>
-              <li>
-                <Zap size={18} strokeWidth={1.8} />
-                <div>
-                  <strong>Early API access</strong>
-                  <span>preview builds and beta endpoints for integration partners.</span>
-                </div>
-              </li>
-              <li>
-                <DollarSign size={18} strokeWidth={1.8} />
-                <div>
-                  <strong>Transparent reporting</strong>
-                  <span>every referral, every commission, visible in the partner portal.</span>
-                </div>
-              </li>
+              {perks.map((perk, i) => {
+                const Icon = PERK_ICONS[i];
+                return (
+                  <li key={perk.title}>
+                    <Icon size={18} strokeWidth={1.8} />
+                    <div>
+                      <strong>{perk.title}</strong>
+                      <span>{perk.detail}</span>
+                    </div>
+                  </li>
+                );
+              })}
             </motion.ul>
           </motion.section>
 
@@ -232,8 +217,7 @@ const PartnersPage = (): React.JSX.Element => {
               {t('partners.cta.title')}
             </motion.h2>
             <motion.p className={styles.ctaCopy} variants={blurFadeIn}>
-              Applications are reviewed weekly. We&apos;ll respond within 5 business days with a
-              next step.
+              {t('partners.cta.copy')}
             </motion.p>
             <motion.div className={styles.ctaButtons} variants={blurFadeIn}>
               <button type="button" onClick={goApply} className={styles.primaryBtn}>
