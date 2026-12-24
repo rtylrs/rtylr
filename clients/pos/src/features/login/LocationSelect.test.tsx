@@ -25,7 +25,7 @@ const mockUser = vi.hoisted(() => ({
   effectiveAccess: { isOwner: true, isAdmin: false } as {
     isOwner: boolean;
     isAdmin: boolean;
-    apps?: { appId: string; hasAccess: boolean; permissions?: string[] }[];
+    apps?: { appId: string; licensed: boolean; hasAccess: boolean; permissions?: string[] }[];
   } | null,
 }));
 
@@ -282,7 +282,9 @@ describe('LocationSelect', () => {
     mockUser.effectiveAccess = {
       isOwner: false,
       isAdmin: false,
-      apps: [{ appId: 'pos', hasAccess: true, permissions: ['pos:orders:view', 'pos:orders:create'] }],
+      apps: [
+        { appId: 'pos', licensed: true, hasAccess: true, permissions: ['pos:orders:view', 'pos:orders:create'] },
+      ],
     };
     accessClient.getMyLocations.mockResolvedValue({ locations: [{ locationId: 4, name: 'Mar Mikhael' }] });
     locationClient.listLocations.mockResolvedValue({ locations: [] });
@@ -302,7 +304,9 @@ describe('LocationSelect', () => {
     mockUser.effectiveAccess = {
       isOwner: false,
       isAdmin: false,
-      apps: [{ appId: 'pos', hasAccess: true, permissions: ['pos:orders:view', 'pos:terminals:manage'] }],
+      apps: [
+        { appId: 'pos', licensed: true, hasAccess: true, permissions: ['pos:orders:view', 'pos:terminals:manage'] },
+      ],
     };
     accessClient.getMyLocations.mockResolvedValue({ locations: [{ locationId: 4, name: 'Mar Mikhael' }] });
     locationClient.listLocations.mockResolvedValue({ locations: [] });
@@ -312,6 +316,24 @@ describe('LocationSelect', () => {
 
     expect(await screen.findByPlaceholderText('Terminal name (e.g. Register 1)')).toBeTruthy();
     expect(screen.queryByText(/Only an owner or a POS admin/)).toBeNull();
+  });
+
+  it('does not offer terminal registration through an unlicensed POS app', async () => {
+    mockUser.effectiveAccess = {
+      isOwner: false,
+      isAdmin: false,
+      apps: [
+        { appId: 'pos', licensed: false, hasAccess: true, permissions: ['pos:orders:view', 'pos:terminals:manage'] },
+      ],
+    };
+    accessClient.getMyLocations.mockResolvedValue({ locations: [{ locationId: 4, name: 'Mar Mikhael' }] });
+    locationClient.listLocations.mockResolvedValue({ locations: [] });
+    terminalClient.listTerminals.mockResolvedValue({ terminals: [] });
+
+    render(<LocationSelect onComplete={vi.fn()} />);
+
+    expect(await screen.findByText(/Only an owner or a POS admin/)).toBeTruthy();
+    expect(screen.queryByPlaceholderText('Terminal name (e.g. Register 1)')).toBeNull();
   });
 
   it('explains a registration refused because the member is not assigned to the location', async () => {
