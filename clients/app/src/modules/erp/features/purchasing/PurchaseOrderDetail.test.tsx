@@ -363,7 +363,7 @@ describe('Purchase order history', () => {
     expect(events[0].querySelector('time')?.getAttribute('datetime')).toBe('2026-11-19T10:00:00Z');
   });
 
-  it('says when nothing is recorded, and does not hide a failed load as empty', async () => {
+  it('says when nothing is recorded', async () => {
     await openAt('/erp/purchasing/102');
     expect(
       await screen.findByText('No history recorded for this order yet.', {}, { timeout: 5000 })
