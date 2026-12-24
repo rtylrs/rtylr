@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { readTenantItem, resetBusinessContextForTests, writeTenantItem } from '@voxire/api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,7 +12,12 @@ const client = vi.hoisted(() => ({
 }));
 vi.mock('../lib/clients', () => ({ financeSettingsClient: client }));
 
-import { useFinanceSettings } from './useFinanceSettings';
+import {
+  financeSettingsKey,
+  useFinanceSettings,
+  useSaveFinanceSettings,
+} from './useFinanceSettings';
+import { FINANCE_SETTINGS_DEFAULTS, useSettings } from '../lib/settings';
 
 const LEGACY_KEY = 'rtylr-finance-settings';
 const SERVER = {
@@ -71,6 +76,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  useSettings.setState({ ...FINANCE_SETTINGS_DEFAULTS, loadedFor: null });
   setBusinessCookie(null);
   useUserStore.getState().logout();
 });
@@ -137,5 +143,41 @@ describe('settings kept in this browser before the server stored them', () => {
 
     expect((await load())?.invoicePrefix).toBe('INV');
     expect(readTenantItem(LEGACY_KEY)).not.toBeNull();
+  });
+});
+
+describe('saving the settings', () => {
+  it('keeps a save for one business out of the business switched to while it was in flight', async () => {
+    signIn({ isOwner: true });
+    let finish: (value: unknown) => void = () => {};
+    client.updateFinanceSettings.mockImplementation(
+      () => new Promise((resolve) => (finish = resolve))
+    );
+    const queryClient = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => useSaveFinanceSettings(), { wrapper });
+
+    act(() => {
+      result.current.mutate({
+        companyName: 'Two Shots Coffee',
+        companyEmail: '',
+        brandColor: '#10b981',
+        invoicePrefix: 'TSC',
+        invoiceNotes: '',
+      });
+    });
+    await waitFor(() => expect(client.updateFinanceSettings).toHaveBeenCalled());
+    useUserStore.setState({ user: { ...useUserStore.getState().user!, businessId: 8 } });
+    await act(async () => finish({ ...SERVER, invoicePrefix: 'TSC', saved: true }));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(queryClient.getQueryData(financeSettingsKey('7'))).toMatchObject({
+      invoicePrefix: 'TSC',
+    });
+    expect(queryClient.getQueryData(financeSettingsKey('8'))).toBeUndefined();
+    expect(useSettings.getState().loadedFor).toBeNull();
+    expect(useSettings.getState().invoicePrefix).toBe(FINANCE_SETTINGS_DEFAULTS.invoicePrefix);
   });
 });
