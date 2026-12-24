@@ -164,7 +164,7 @@ async fn queue_lead(pool: &MySqlPool, lead: &Lead, team: &[String]) -> sqlx::Res
 async fn record_outcomes(pool: &MySqlPool) -> sqlx::Result<()> {
     sqlx::query(
         "UPDATE voxire_lead_notifications n JOIN email_jobs j \
-         ON j.dedupe_key = n.dedupe_key \
+         ON j.dedupe_key = n.dedupe_key COLLATE utf8mb4_0900_ai_ci \
          SET n.accepted_at = j.sent_at, n.provider_message_id = j.provider_message_id, \
          n.last_error = IF(j.status='sent', NULL, LEFT(j.last_error, 255)), \
          n.status = CASE j.status WHEN 'sent' THEN 'accepted' WHEN 'failed' THEN 'failed' ELSE 'queued' END \
@@ -180,7 +180,7 @@ async fn record_outcomes(pool: &MySqlPool) -> sqlx::Result<()> {
 /// so the alert stays failed until someone looks at it.
 async fn requeue_failed(pool: &MySqlPool) -> sqlx::Result<u64> {
     Ok(sqlx::query(
-        "UPDATE email_jobs j JOIN voxire_lead_notifications n ON j.dedupe_key = n.dedupe_key \
+        "UPDATE email_jobs j JOIN voxire_lead_notifications n ON j.dedupe_key = n.dedupe_key COLLATE utf8mb4_0900_ai_ci \
          SET j.status = 'pending', j.attempts = 0, j.job_id = NULL, j.scheduled_at = NOW(), n.status = 'queued' \
          WHERE n.status = 'failed' AND j.status = 'failed' \
          AND j.created_at > NOW() - INTERVAL 23 HOUR AND j.updated_at < NOW() - INTERVAL 15 MINUTE",
