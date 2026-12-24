@@ -23,13 +23,13 @@ import { NoOpenRegisterSessionError, resolveOpenSessionId } from '../close-sessi
 import { processCashDrawerAction, type EntryCurrency } from '../cash-drop/cashDrawerWorkflow';
 import { syncCashMovementWithApi } from '../cash-drop/cashMovementQueueSync';
 import { resolveTenantBusinessId } from '@voxire/api';
-import type { RegisterType, RegisterTypeId } from './registerTypes';
+import type { CashRegisterType, CashTypeId } from './registerTypes';
 import ReceiptFields, { EMPTY_RECEIPT, type ReceiptValue } from './receipt/ReceiptFields';
 import { forgetReceiptPhoto, keepReceiptPhoto } from './receipt/receiptPhotoQueue';
 import { TranslatableError } from '../../shared/utils/translatableError';
 
 interface RegisterEntryFormProps {
-  type: RegisterType & { action: NonNullable<RegisterType['action']> };
+  type: CashRegisterType & { action: NonNullable<CashRegisterType['action']> };
   /** The base first, then every other currency the business takes. */
   currencies: TillCurrency[];
   /** The drawer's own currency, the one its expected cash is counted in. */
@@ -38,7 +38,7 @@ interface RegisterEntryFormProps {
   takesNotes: boolean;
 }
 
-const RECORDED_KEY: Record<RegisterTypeId, string> = {
+const RECORDED_KEY: Record<CashTypeId, string> = {
   expense: 'register.recorded.expense',
   paid_out: 'register.recorded.paidOut',
   cash_in: 'register.recorded.cashIn',
