@@ -232,6 +232,7 @@ pos/zz_pos_tab_terms.sql	internal/modules/pos/sql/schema/pos/zz_pos_tab_terms.sq
 pos/zz_pos_register_deliveries.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_deliveries.sql
 finance/zz_finance_bill_payments.sql	internal/modules/finance/sql/schema/finance/zz_finance_bill_payments.sql
 erp/zz_pos_stock_uses.sql	internal/modules/erp/sql/schema/erp/zz_pos_stock_uses.sql
+pos/zz_pos_order_drivers.sql	internal/modules/pos/sql/schema/pos/zz_pos_order_drivers.sql
 finance/zz_finance_settings.sql	internal/modules/finance/sql/schema/finance/zz_finance_settings.sql
 shared/zz_authorization_finance_settings.sql	internal/modules/organization/sql/schema/shared/zz_authorization_finance_settings.sql
 internal/modules/websitelead/sql/migration_20261224_lead_notifications.sql	internal/modules/websitelead/sql/migration_20261224_lead_notifications.sql
@@ -239,4 +240,3 @@ finance/zz_finance_money_precision.sql	internal/modules/finance/sql/schema/finan
 internal/modules/crm/crm_sales/sql/migration_20261224_crm_task_links.sql	internal/modules/crm/crm_sales/sql/migration_20261224_crm_task_links.sql
 internal/modules/flow/sql/migration_20261224_flow_project_system_key.sql	internal/modules/flow/sql/migration_20261224_flow_project_system_key.sql
 internal/modules/erp/sql/migration_20261224_category_position.sql	internal/modules/erp/sql/migration_20261224_category_position.sql
-pos/zz_pos_order_drivers.sql	internal/modules/pos/sql/schema/pos/zz_pos_order_drivers.sql
