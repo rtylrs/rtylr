@@ -17,7 +17,8 @@ impl Store {
         }
         for sql in ["DELETE FROM flow_task_field_values WHERE task_id=? AND business_id=?",
             "DELETE ct FROM flow_cycle_tasks ct JOIN flow_cycles cy ON cy.id=ct.cycle_id WHERE ct.task_id=? AND cy.business_id=?",
-            "DELETE FROM flow_cycle_carryovers WHERE task_id=? AND business_id=?"]{
+            "DELETE FROM flow_cycle_carryovers WHERE task_id=? AND business_id=?",
+            "DELETE FROM flow_task_client_keys WHERE task_id=? AND business_id=?"]{
             sqlx::query(sql).bind(id).bind(b).execute(&mut *tx).await?;
         }
         let detached =

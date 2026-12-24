@@ -1435,6 +1435,7 @@
     },
     "types": {
       "expense": "مصروف",
+      "supplierPayment": "الدفع لمورّد",
       "paidOut": "صرف آخر",
       "cashIn": "إدخال نقد",
       "drop": "إيداع في الخزنة",
@@ -1444,6 +1445,7 @@
     },
     "hints": {
       "expense": "دفع مصروف صغير نقدًا من الدرج",
+      "supplierPayment": "بضاعة تُدفع عند التسليم، نقدًا من الدرج",
       "paidOut": "نقد يخرج من الدرج لأي غرض آخر",
       "cashIn": "نقد يدخل من خارج المؤسسة",
       "drop": "نقد ينتقل من الدرج إلى الخزنة",
@@ -1457,11 +1459,19 @@
     "amount": "المبلغ",
     "category": "الفئة",
     "chooseCategory": "اختر فئة",
+    "supplier": {
+      "label": "المورّد",
+      "hint": "ابحث بالاسم أو رقم الهاتف، أو اكتب اسمًا جديدًا لإضافته.",
+      "add": "إضافة «⁨{{name}}⁩»",
+      "change": "تغيير المورّد",
+      "new": "مورّد جديد، يُكمل المدير بياناته لاحقًا"
+    },
     "note": "ملاحظة (اختيارية)",
     "save": "حفظ",
     "saving": "جارٍ الحفظ…",
     "recorded": {
       "expense": "حُفظ مصروف ⁨{{amount}}⁩",
+      "supplierPayment": "حُفظت دفعة ⁨{{amount}}⁩ إلى ⁨{{supplier}}⁩",
       "paidOut": "حُفظ صرف ⁨{{amount}}⁩",
       "cashIn": "حُفظ إدخال ⁨{{amount}}⁩",
       "drop": "حُفظ إيداع ⁨{{amount}}⁩ في الخزنة",
@@ -1472,6 +1482,7 @@
     "queued": "⁨{{message}}⁩. حُفظت دون اتصال وستُرسَل عند عودة الاتصال.",
     "errors": {
       "categoryOrDescription": "اختر فئة أو اكتب البيان.",
+      "supplierRequired": "اختر مورّدًا أو أضف واحدًا بالاسم.",
       "descriptionRequired": "اكتب البيان.",
       "recordFailed": "تعذّر حفظ هذه العملية."
     },
@@ -1535,6 +1546,7 @@
     "loadMore": "عرض المزيد",
     "loadMoreFailed": "تعذّر تحميل المزيد. حاول مرة أخرى.",
     "swapFor": "⁨{{out}}⁩ مقابل ⁨{{in}}⁩",
+    "paidSupplier": "دفع للمورّد ⁨{{name}}⁩",
     "countedOf": "عُدّ ⁨{{counted}}⁩ من ⁨{{expected}}⁩ ⁨{{currency}}⁩",
     "expectedOnly": "المتوقع ⁨{{expected}}⁩ ⁨{{currency}}⁩، لم يُعدّ",
     "loading": "جارٍ التحميل…",
@@ -1558,6 +1570,7 @@
       "rate_flag": "التحقق من السعر",
       "reference_number": "المرجع",
       "receipt_name": "اسم الإيصال",
+      "supplier_name": "المورّد",
       "description": "الوصف",
       "reason": "السبب",
       "review_status": "المراجعة",

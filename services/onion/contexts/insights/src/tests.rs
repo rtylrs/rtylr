@@ -423,8 +423,8 @@ async fn register_targets_and_local_cash_out_boundaries() -> sqlx::Result<()> {
             .await?,
     );
     sqlx::raw_sql("ALTER TABLE pos_locations ADD warehouse_id BIGINT DEFAULT 4;
-        CREATE TEMPORARY TABLE erp_warehouses(id BIGINT,business_id BIGINT);
-        INSERT INTO erp_warehouses VALUES(4,1);
+        CREATE TEMPORARY TABLE erp_warehouses(id BIGINT,business_id BIGINT,is_active BOOLEAN DEFAULT TRUE);
+        INSERT INTO erp_warehouses(id,business_id) VALUES(4,1);
         CREATE TEMPORARY TABLE stock_locations(id BIGINT,owner_id BIGINT,business_id BIGINT,source_table VARCHAR(32),source_id BIGINT,name TEXT);
         INSERT INTO stock_locations VALUES(6,1,1,'erp_warehouses',4,'Warehouse');
         CREATE TEMPORARY TABLE pos_stock_movements(id BIGINT,branch_id BIGINT,business_id BIGINT,type VARCHAR(12),product_id BIGINT,quantity DECIMAL(10,3),created_at DATETIME);

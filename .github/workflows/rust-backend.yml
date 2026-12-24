@@ -74,6 +74,8 @@ jobs:
         run: cargo test --locked -p onion-pager --lib
       - name: POS order totals and fulfillment
         run: cargo test --locked -p onion-pos-orders --lib
+      - name: POS receipt email wording
+        run: cargo test --locked -p onion-pos-receipts --lib
       - name: POS roster PIN and paging rules
         run: cargo test --locked -p onion-pos-users --lib
       - name: POS audit boundaries
@@ -115,7 +117,7 @@ jobs:
           cargo test --locked -p onion-pos-access -p onion-pos-gift-cards -p onion-pos-receipts --lib -- --ignored
           cargo test --locked -p onion-platform --lib customers::tests -- --ignored
           cargo test --locked -p onion-platform --lib database::tests -- --ignored
-      - name: Register delivery schema files run again on migrated MySQL
+      - name: Register delivery schema files on fresh and upgraded MySQL
         run: |
           for file in \
             internal/modules/pos/sql/schema/pos/zz_pos_register_deliveries.sql \
@@ -123,12 +125,16 @@ jobs:
             internal/modules/finance/expenses/sql/migration_20261223_expense_supplier.sql; do
             MYSQL_PWD=fixture mysql -h127.0.0.1 -P33306 -uroot readregression < "$file"
           done
+          # The run above only proves the no-op path of a fresh install. This
+          # runs the same files on tables shaped as production's were before.
+          MYSQL_PWD=fixture bash ../../.github/scripts/register-delivery-upgrade-check.sh readregression
       - name: Activity and webhook lists on migrated MySQL
         env:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
         run: |
           cargo test --locked -p onion-activity --lib -- --ignored
           cargo test --locked -p onion-hub-admin --lib developer -- --ignored
+          cargo test --locked -p onion-hub-business --lib lookup_tests -- --ignored
       - name: Finance settings on migrated MySQL
         env:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
@@ -166,6 +172,27 @@ jobs:
           cargo test --locked -p onion-api --bin onion-api -- --ignored pos_sessions::tests safe_locations::tests
           cargo test --locked -p onion-api --bin onion-api auth:: -- --include-ignored
           cargo test --locked -p onion-pos-locations --lib -- --ignored
+      - name: Store credit payment method upgrade on MySQL
+        run: |
+          # readregression already has store_credit, so a rerun there only
+          # proves the no-op path. Start from the enum production has before
+          # this file, with a Whish payment in it, and apply the file twice.
+          db() { MYSQL_PWD=fixture mysql -h127.0.0.1 -P33306 -uroot -N "$@"; }
+          method_column="SELECT CONCAT_WS(' ', COLUMN_TYPE, CHARACTER_SET_NAME, COLLATION_NAME, IS_NULLABLE) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'finance_payments' AND COLUMN_NAME = 'method' AND TABLE_SCHEMA ="
+          db -e "CREATE DATABASE storecreditupgrade; CREATE TABLE storecreditupgrade.finance_payments LIKE readregression.finance_payments"
+          db storecreditupgrade -e "ALTER TABLE finance_payments MODIFY COLUMN method enum('cash','bank_transfer','card','cheque','online','other','whish','omt') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL; INSERT INTO finance_payments (owner_id, business_id, invoice_id, amount, payment_date, method) VALUES (1, 1, 1, 10, '2026-12-24', 'whish')"
+          for run in 1 2; do
+            db storecreditupgrade < internal/modules/finance/sql/schema/finance/zz_finance_payment_store_credit.sql >/dev/null
+          done
+          db storecreditupgrade -e "INSERT INTO finance_payments (owner_id, business_id, invoice_id, amount, payment_date, method) VALUES (1, 1, 2, 5, '2026-12-24', 'store_credit')"
+          fresh="$(db -e "$method_column 'readregression'")"
+          upgraded="$(db -e "$method_column 'storecreditupgrade'")"
+          methods="$(db storecreditupgrade -e "SELECT GROUP_CONCAT(method ORDER BY invoice_id) FROM finance_payments")"
+          db -e "DROP DATABASE storecreditupgrade"
+          echo "fresh:    $fresh"
+          echo "upgraded: $upgraded"
+          echo "methods:  $methods"
+          [ "$fresh" = "$upgraded" ] && [ "$methods" = "whish,store_credit" ]
       - name: Notification recipients on migrated MySQL
         env:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
@@ -243,6 +270,7 @@ jobs:
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/schema/flow/v16_github_links.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/schema/flow/v20_custom_fields.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/schema/flow/v25_github_deployments.sql
+          docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/migration_20261223_flow_task_client_keys.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/workspaces/internal/outbox/sql/migration_20261117_flow_outbox.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/hr/sql/schema/hr_time/schema.sql
           ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-flow-workspaces --lib -- --include-ignored --test-threads=1

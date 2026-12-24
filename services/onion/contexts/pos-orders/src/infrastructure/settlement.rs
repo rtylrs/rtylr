@@ -91,6 +91,9 @@ pub(super) async fn reverse(
 ) -> Result<Option<i64>, Failure> {
     let (business, id, staff) = (change.business, change.id, change.user.user_id);
     let (mut before, branch) = resume::original(repo, business, id).await?;
+    // With or without an operator token, the account must hold the action at
+    // the order's location; the locked read below confirms the location.
+    change.edit.authorize(branch)?;
     let actor = change
         .identify(repo, branch)
         .await

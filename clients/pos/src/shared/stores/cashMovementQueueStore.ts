@@ -82,6 +82,10 @@ export interface CashMovementPayload {
   description?: string | null;
   /** The Finance expense category, on an expense only. */
   category_id?: string | null;
+  /** The supplier an expense paid, as the till last knew it; absent for a name typed at the till. */
+  supplier_id?: string | null;
+  /** Sent with supplier_id, so the server can fall back to the name if the id is no longer valid. */
+  supplier_name?: string | null;
 }
 
 export interface LegacyCashLink {
