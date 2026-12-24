@@ -6,6 +6,13 @@ pub enum BillError {
     ReferenceNotFound,
     InvalidStatusTransition,
     PaidBillImmutable,
+    /// The bill came from the till, whose journal entry is already posted:
+    /// it cannot be deleted, nor its amount or currency changed.
+    FromTill,
+    /// Part of the bill is paid, so it cannot be deleted.
+    PartPaid,
+    /// The amount would fall below what is already paid.
+    BelowPaid,
     Other(String),
 }
 
@@ -30,11 +37,43 @@ pub struct Bill {
     pub description: String,
     pub created_at: Option<NaiveDateTime>,
     pub updated_at: Option<NaiveDateTime>,
+    /// What has been paid so far, in cents.
+    pub amount_paid_cents: i64,
+    /// The record the bill came from, such as `pos_register_entry`; `None`
+    /// for a bill entered in Finance.
+    pub source_type: Option<String>,
 }
 
 impl Bill {
     pub fn is_paid(&self) -> bool {
         self.status == "paid"
+    }
+
+    /// Refuses a change the bill cannot take: one that would leave it below
+    /// what is paid, or would change the amount or currency of a bill whose
+    /// journal entry the till already posted.
+    pub fn check_change(&self, amount_cents: i64, currency: &str) -> Result<(), BillError> {
+        if self.source_type.is_some()
+            && (amount_cents != self.amount_cents
+                || !currency.trim().eq_ignore_ascii_case(self.currency.trim()))
+        {
+            return Err(BillError::FromTill);
+        }
+        if amount_cents < self.amount_paid_cents {
+            return Err(BillError::BelowPaid);
+        }
+        Ok(())
+    }
+
+    /// Refuses deleting a bill that came from the till or is partly paid.
+    pub fn check_delete(&self) -> Result<(), BillError> {
+        if self.source_type.is_some() {
+            return Err(BillError::FromTill);
+        }
+        if self.amount_paid_cents > 0 {
+            return Err(BillError::PartPaid);
+        }
+        Ok(())
     }
 
     pub fn is_overdue(&self, now: NaiveDateTime) -> bool {

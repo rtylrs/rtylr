@@ -15,7 +15,8 @@ const BILL_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
     CAST(business_id AS SIGNED), CAST(supplier_id AS SIGNED), \
     COALESCE(supplier_name, '') AS supplier_name, CAST(purchase_order_id AS SIGNED), \
     CAST(amount AS CHAR), currency, CAST(due_date AS CHAR), status, description, \
-    CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME)";
+    CAST(created_at AS DATETIME), CAST(updated_at AS DATETIME), \
+    CAST(amount_paid AS CHAR), source_type";
 
 #[derive(Clone)]
 pub struct SqlxBillRepository {
@@ -95,6 +96,14 @@ fn bill_from_row(row: &MySqlRow) -> Result<Bill, BillError> {
         updated_at: row
             .try_get::<Option<NaiveDateTime>, _>(12)
             .map_err(|e| BillError::Other(e.to_string()))?,
+        amount_paid_cents: parse_amount(
+            row.try_get::<Option<String>, _>(13)
+                .map_err(|e| BillError::Other(e.to_string()))?,
+        ),
+        source_type: row
+            .try_get::<Option<String>, _>(14)
+            .map_err(|e| BillError::Other(e.to_string()))?
+            .filter(|source| !source.is_empty()),
     })
 }
 
