@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { PackageCheck, Check, X as XIcon, Plus, Minus } from 'lucide-react';
 import { HelmetContainer } from '@voxire/components';
 import { EmptyState } from '@voxire/ui';
@@ -26,6 +26,9 @@ import { initialWarehouseChoice } from '../../shared/lib/initialWarehouse';
 
 const ACCENT = 'var(--erp-accent)';
 
+// The statuses an order can be received in, as the list below offers them.
+const RECEIVABLE = new Set(['sent', 'approved', 'partial']);
+
 interface ReceiveLine {
   id?: string;
   productId: string;
@@ -48,10 +51,10 @@ const Receiving: React.FC = () => {
     () => new Map(products.map((product) => [product.id ?? '', product])),
     [products]
   );
-  const open = orders.filter(
-    (o) => o.status === 'sent' || o.status === 'approved' || o.status === 'partial'
-  );
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const open = orders.filter((o) => RECEIVABLE.has(o.status ?? ''));
+  // Opened from an order's page: receive that order, then go back to it.
+  const { order: fromOrder } = useSearch({ strict: false }) as { order?: string };
+  const [selectedId, setSelectedId] = useState<string | null>(fromOrder ?? null);
   const [lines, setLines] = useState<ReceiveLine[]>([]);
   const { data: warehouseList = [], isLoading: warehousesLoading } = useWarehouses();
   const { data: erpSettings } = useErpSettings();
@@ -101,8 +104,15 @@ const Receiving: React.FC = () => {
     productById.get(productId)?.name || t('erp.purchasing.productFallback', { id: productId });
   const productSku = (productId: string): string => productById.get(productId)?.sku || productId;
   const selectedOrder = open.find((order) => order.id === selectedId) ?? orderDetail ?? undefined;
+  // A link can name an order that is a draft or already received: show why, never a form.
+  const status = orderDetail?.status ?? open.find((order) => order.id === selectedId)?.status;
+  const receivable = !!orderDetail && RECEIVABLE.has(status ?? '');
 
   const closeDetails = (): void => {
+    if (fromOrder) {
+      void navigate({ to: '/erp/purchasing/$id', params: { id: fromOrder } });
+      return;
+    }
     seededOrderId.current = null;
     setLines([]);
     setSelectedId(null);
@@ -214,6 +224,10 @@ const Receiving: React.FC = () => {
             ) : isDetailError || !orderDetail ? (
               <p className="text-xs" style={{ color: 'var(--erp-danger)' }}>
                 {t('erp.receiving.error.loadFailed')}
+              </p>
+            ) : !receivable ? (
+              <p role="alert" className="text-xs" style={{ color: 'var(--hub-text-dim)' }}>
+                {t('erp.receiving.notOpen')}
               </p>
             ) : lines.length === 0 ? (
               <p className="text-xs" style={{ color: 'var(--hub-text-dim)' }}>
@@ -327,7 +341,7 @@ const Receiving: React.FC = () => {
           <button
             type="button"
             onClick={completeReceipt}
-            disabled={lines.length === 0 || updateStatus.isPending || needsWarehouse}
+            disabled={lines.length === 0 || !receivable || updateStatus.isPending || needsWarehouse}
             className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
             style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
           >
