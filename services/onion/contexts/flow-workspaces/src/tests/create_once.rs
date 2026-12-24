@@ -26,6 +26,7 @@ const OTHER_OWNER: i64 = 883011;
 /// members belong to the project; only CREATOR may create tasks.
 async fn seed(db: &MySqlPool) -> (i64, i64) {
     sqlx::raw_sql("DELETE a FROM flow_task_activity a JOIN flow_tasks t ON t.id=a.task_id WHERE t.business_id IN (8831,8832);
+        DELETE FROM flow_task_client_keys WHERE business_id IN (8831,8832);
         DELETE FROM flow_tasks WHERE business_id IN (8831,8832);
         DELETE FROM flow_statuses WHERE business_id IN (8831,8832);
         DELETE m FROM flow_project_members m JOIN flow_projects p ON p.id=m.project_id WHERE p.business_id IN (8831,8832);
@@ -89,6 +90,20 @@ fn person(business: i64, id: i64, owner: bool, admin: bool, permissions: &[&str]
 async fn post(s: &Arc<Workspaces>, u: &AuthUser, project: i64, key: &str) -> (StatusCode, i64) {
     let body =
         json!({"project_id": project.to_string(), "title": "Order beans", "client_key": key});
+    send(s, u, body).await
+}
+
+/// Posts a new task the way a client older than the client key does.
+async fn post_without_key(s: &Arc<Workspaces>, u: &AuthUser, project: i64) -> (StatusCode, i64) {
+    send(
+        s,
+        u,
+        json!({"project_id": project.to_string(), "title": "Order beans"}),
+    )
+    .await
+}
+
+async fn send(s: &Arc<Workspaces>, u: &AuthUser, body: Value) -> (StatusCode, i64) {
     let req = Request::builder()
         .method("POST")
         .uri("/flow/task/v2/tasks")
@@ -158,6 +173,20 @@ async fn a_repeated_create_returns_the_task_the_first_one_made() {
     post(&s, &owner, project, "").await;
     post(&s, &owner, project, "").await;
     assert_eq!(tasks(&db, ONE).await, 5);
+    let keys: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM flow_task_client_keys WHERE business_id=?")
+            .bind(ONE)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(keys, 3, "only keyed creates store a key");
+
+    // A client that predates the key leaves it out and still creates each time.
+    let (status, older) = post_without_key(&s, &owner, project).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_ne!(older, 0);
+    assert_ne!(post_without_key(&s, &owner, project).await.1, older);
+    assert_eq!(tasks(&db, ONE).await, 7);
 
     // Another business may use the same key for its own task.
     let elsewhere = person(TWO, OTHER_OWNER, true, false, &[]);
@@ -165,14 +194,14 @@ async fn a_repeated_create_returns_the_task_the_first_one_made() {
     assert_eq!(status, StatusCode::OK);
     assert_ne!(theirs, first);
     assert_eq!(tasks(&db, TWO).await, 1);
-    assert_eq!(tasks(&db, ONE).await, 5);
+    assert_eq!(tasks(&db, ONE).await, 7);
 
     // Someone else's key in the same business does not hand over their task.
     let admin = person(ONE, ADMIN, false, true, &[]);
     let (status, id) = post(&s, &admin, project, "submit-1").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(id, 0);
-    assert_eq!(tasks(&db, ONE).await, 5);
+    assert_eq!(tasks(&db, ONE).await, 7);
 }
 
 #[tokio::test]
