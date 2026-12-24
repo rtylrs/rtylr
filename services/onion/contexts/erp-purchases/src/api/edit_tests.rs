@@ -197,13 +197,28 @@ async fn only_drafts_have_their_lines_replaced_and_totals_follow_the_stored_line
     let (code, _) = put(&s, editor.clone(), id, edit.clone()).await;
     assert_eq!(code, StatusCode::OK);
     assert_eq!(facts().await, 1);
+    // MySQL decides what "the same" means: 1.005 is stored as 1.01, though the float
+    // rounds down to 1.00, so sending 1.005 twice changes the lines once.
+    let odd = lines(&[(41, 1.5, 4.), (40, 3., 1.005)]);
+    for _ in 0..2 {
+        let (code, body) = put(&s, editor.clone(), id, odd.clone()).await;
+        assert_eq!(code, StatusCode::OK, "{body}");
+    }
+    assert_eq!(facts().await, 2);
+    let stored = s.store.get(71, id).await.unwrap();
+    assert_eq!(
+        (stored.items[1].unit_cost, stored.items[1].total_cost, stored.subtotal),
+        (1.01, 3.03, 9.03)
+    );
 
     for (body, why) in [
         (json!({"items": []}), "no lines"),
         (lines(&[(40, 0., 1.)]), "zero quantity"),
+        (lines(&[(40, 0.0004, 1.)]), "quantity stored as zero"),
         (lines(&[(40, 1., -1.)]), "negative cost"),
         (lines(&[(40, 10_000_000., 1.)]), "quantity too large"),
         (lines(&[(40, 1_000_000., 1_000.)]), "line total too large"),
+        (lines(&[(40, 1., 99_999_999.99)]), "total with the stored tax too large"),
         (
             json!({"items": vec![json!({"product_id": "40", "quantity_ordered": 1, "unit_cost": 1}); 501]}),
             "too many lines",
@@ -223,7 +238,7 @@ async fn only_drafts_have_their_lines_replaced_and_totals_follow_the_stored_line
     )
     .await;
     assert_eq!(code, StatusCode::NOT_FOUND);
-    assert_eq!(facts().await, 1);
+    assert_eq!(facts().await, 2);
 
     // Whoever last edited the lines cannot approve them, like the creator.
     let approve = UpdatePurchaseOrderStatusBody {
@@ -271,5 +286,5 @@ async fn only_drafts_have_their_lines_replaced_and_totals_follow_the_stored_line
     .unwrap();
     let (code, _) = put(&s, editor, other, lines(&[(40, 3., 1.)])).await;
     assert_eq!(code, StatusCode::CONFLICT);
-    assert_eq!(facts().await, 1);
+    assert_eq!(facts().await, 2);
 }
