@@ -203,6 +203,18 @@
     "uploadingAttachment": "Envoi en cours...",
     "openOriginal": "Ouvrir l’original",
     "fileUnavailable": "Le fichier est indisponible.",
+    "attachmentDropHint": "Déposez un fichier ici ou collez une capture d’écran",
+    "attachmentsLoadFailed": "Impossible de charger les pièces jointes.",
+    "attachmentErrors": {
+      "tooLarge": "Ce fichier est trop volumineux pour être joint.",
+      "empty": "Ce fichier est vide.",
+      "network": "Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.",
+      "blocked": "Cette image a été bloquée par le contrôle de contenu.",
+      "unavailable": "L’envoi de fichiers n’est pas disponible pour le moment.",
+      "signedOut": "Votre session a expiré. Reconnectez-vous pour joindre des fichiers.",
+      "denied": "Vous n’avez pas l’autorisation de joindre des fichiers ici.",
+      "unreadable": "Impossible de lire ce fichier. Essayez-en un autre."
+    },
     "development": "Développement",
     "developmentEmpty": "Les branches, pull requests et déploiements liés à cette tâche apparaîtront ici.",
     "devType": "Type de tâche",

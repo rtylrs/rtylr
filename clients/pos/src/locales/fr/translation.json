@@ -41,7 +41,8 @@
       "resetSuccess": "Le code PIN de {{name}} a été réinitialisé. Un nouveau code PIN lui sera demandé à la prochaine connexion.",
       "resetError": "Impossible de réinitialiser le code PIN",
       "sessionUnavailable": "Impossible d’ouvrir votre session. Réessayez de vous connecter.",
-      "deviceNoAccess": "Le compte de cet appareil n’a pas accès à cet établissement. Demandez à un responsable de lui donner accès."
+      "deviceNoAccess": "Le compte de cet appareil n’a pas accès à cet établissement. Demandez à un responsable de lui donner accès.",
+      "notAssigned": "Vous n’êtes pas affecté à cet établissement. Demandez à un responsable de vous y ajouter."
     },
     "location": {
       "selectLocation": "Sélectionnez votre établissement",
@@ -583,6 +584,7 @@
     "settledHint": "Cette commande est déjà réglée et ne peut pas être encaissée à nouveau",
     "receipt": "Reçu",
     "reopen": "Rouvrir",
+    "refund": "Rembourser",
     "void": "Invalider",
     "listSeparator": ", ",
     "pagination": {
@@ -653,10 +655,12 @@
     "unconfirmed": "Impossible de confirmer ce remboursement. Consultez l’historique avant d’effectuer un autre remboursement.",
     "failed": "Échec du remboursement",
     "giftCardUnavailable": "Impossible de rembourser cette commande ici, car une carte cadeau a été utilisée. Aucun montant n’a été remboursé.",
+    "retrySame": "Réessayer ce même remboursement",
     "errors": {
       "selectOrder": "Sélectionnez une commande valide avant de rembourser.",
       "totalUnknown": "Le total de la commande est inconnu : impossible de calculer un remboursement total.",
-      "amountRequired": "Saisissez un montant de remboursement supérieur à zéro."
+      "amountRequired": "Saisissez un montant de remboursement supérieur à zéro.",
+      "registerRequired": "Ouvrez la caisse à cet emplacement pour rembourser en espèces. Aucun montant n’a été remboursé."
     }
   },
   "receipts": {
@@ -1349,6 +1353,10 @@
   },
   "register": {
     "title": "Registre",
+    "loadingTypes": "Chargement des opérations de caisse",
+    "noTypes": "Aucune opération de caisse n’est activée pour cette entreprise. Un propriétaire peut les activer dans Dash, sous Paramètres, Opérations de caisse.",
+    "typesFailed": "Les opérations de caisse n’ont pas pu être lues, donc aucune n’est proposée. Réessayez, ou demandez à un propriétaire de vérifier Dash.",
+    "retryTypes": "Réessayer",
     "openingFloat": "Fonds de caisse",
     "expectedCash": "Espèces attendues dans le tiroir",
     "groups": {

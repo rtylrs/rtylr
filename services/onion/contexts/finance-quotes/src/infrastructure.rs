@@ -205,19 +205,61 @@ async fn publish_contact(
     .await
 }
 
+/// Where new invoice numbers start when a business saved no prefix of its own.
+pub const DEFAULT_INVOICE_PREFIX: &str = "INV";
+
+/// The saved prefix when it is one Finance settings would accept, else INV.
+fn invoice_prefix(saved: Option<&str>) -> &str {
+    let Some(prefix) = saved.map(str::trim) else {
+        return DEFAULT_INVOICE_PREFIX;
+    };
+    let mut chars = prefix.chars();
+    let valid = prefix.len() <= 16
+        && chars.next().is_some_and(|c| c.is_ascii_alphanumeric())
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '_' | '-'));
+    if valid {
+        prefix
+    } else {
+        DEFAULT_INVOICE_PREFIX
+    }
+}
+
+/// Escapes LIKE's wildcards with `!` so a prefix only ever matches itself.
+fn like_literal(value: &str) -> String {
+    value
+        .replace('!', "!!")
+        .replace('%', "!%")
+        .replace('_', "!_")
+}
+
+/// Numbers a new invoice `{prefix}-{year}-{n:04}` inside the caller's transaction.
+///
+/// The prefix is the one saved in Finance settings, INV when there is none.
+/// Each prefix and year keeps its own count, so a business that changes its
+/// prefix starts again at 0001 and continues the old count if it changes
+/// back. The count is keyed without letter case, as invoice numbers are
+/// unique without it, and the counter row stays locked until the caller
+/// commits, so concurrent invoices never share or skip a number.
 pub async fn allocate_invoice_number(
     tx: &mut MySqlTransaction<'_>,
     business_id: i64,
     year: i32,
 ) -> Result<String, QuoteError> {
-    let prefix = format!("INV-{year}-");
+    let saved: Option<String> =
+        sqlx::query_scalar("SELECT invoice_prefix FROM finance_settings WHERE business_id = ?")
+            .bind(business_id)
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(|e| QuoteError::Other(e.to_string()))?;
+    let prefix = format!("{}-{year}-", invoice_prefix(saved.as_deref()));
+    let counter = prefix.to_ascii_uppercase();
     sqlx::query(
         "INSERT INTO finance_invoice_sequences (business_id, prefix, last_sequence) \
          VALUES (?, ?, 0) \
          ON DUPLICATE KEY UPDATE last_sequence = last_sequence",
     )
     .bind(business_id)
-    .bind(&prefix)
+    .bind(&counter)
     .execute(&mut **tx)
     .await
     .map_err(|e| QuoteError::Other(e.to_string()))?;
@@ -227,7 +269,7 @@ pub async fn allocate_invoice_number(
          WHERE business_id = ? AND prefix = ? FOR UPDATE",
     )
     .bind(business_id)
-    .bind(&prefix)
+    .bind(&counter)
     .fetch_one(&mut **tx)
     .await
     .map_err(|e| QuoteError::Other(e.to_string()))?;
@@ -235,15 +277,17 @@ pub async fn allocate_invoice_number(
         .try_get::<i64, _>(0)
         .map_err(|e| QuoteError::Other(e.to_string()))?;
 
+    // Numbers saved before the counter existed, or by hand, still move it on.
     let row = sqlx::query(
-        "SELECT CAST(COALESCE(MAX(CAST(SUBSTRING(invoice_number, LENGTH(?) + 1) AS UNSIGNED)), 0) \
+        "SELECT CAST(COALESCE(MAX(CAST(SUBSTRING(invoice_number, CHAR_LENGTH(?) + 1) AS UNSIGNED)), 0) \
                        AS SIGNED) AS sequence \
          FROM finance_invoices \
-         WHERE business_id = ? AND invoice_number LIKE CONCAT(?, '%') \
-           AND SUBSTRING_INDEX(invoice_number, '-', -1) REGEXP '^[0-9]+$'",
+         WHERE business_id = ? AND invoice_number LIKE CONCAT(?, '%') ESCAPE '!' \
+           AND SUBSTRING(invoice_number, CHAR_LENGTH(?) + 1) REGEXP '^[0-9]+$'",
     )
     .bind(&prefix)
     .bind(business_id)
+    .bind(like_literal(&prefix))
     .bind(&prefix)
     .fetch_one(&mut **tx)
     .await
@@ -261,12 +305,34 @@ pub async fn allocate_invoice_number(
     )
     .bind(sequence + 1)
     .bind(business_id)
-    .bind(&prefix)
+    .bind(&counter)
     .execute(&mut **tx)
     .await
     .map_err(|e| QuoteError::Other(e.to_string()))?;
 
     Ok(format!("{prefix}{:04}", sequence + 1))
+}
+
+#[cfg(test)]
+mod invoice_prefix_tests {
+    use super::{invoice_prefix, like_literal};
+
+    #[test]
+    fn falls_back_to_inv_unless_the_saved_prefix_is_valid() {
+        assert_eq!(invoice_prefix(None), "INV");
+        assert_eq!(invoice_prefix(Some("TS")), "TS");
+        assert_eq!(invoice_prefix(Some(" BK/ ")), "BK/");
+        assert_eq!(invoice_prefix(Some("")), "INV");
+        assert_eq!(invoice_prefix(Some("INV 2026")), "INV");
+        assert_eq!(invoice_prefix(Some("-TS")), "INV");
+        assert_eq!(invoice_prefix(Some("ABCDEFGHIJKLMNOPQ")), "INV");
+    }
+
+    #[test]
+    fn escapes_like_wildcards() {
+        assert_eq!(like_literal("A_B-2026-"), "A!_B-2026-");
+        assert_eq!(like_literal("5%!"), "5!%!!");
+    }
 }
 
 fn string_from_any(value: Option<&Value>) -> String {

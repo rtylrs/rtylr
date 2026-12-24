@@ -20,6 +20,14 @@
   "createSwap": "Création de la demande d'échange impossible",
   "startBreak": "Démarrage de la pause impossible",
   "endBreak": "Fin de la pause impossible",
+  "breakRefused": {
+    "notClockedIn": "Pointez votre arrivée avant de commencer une pause.",
+    "noEmployeeProfile": "Votre compte n'a pas de fiche employé dans les RH. Demandez à un responsable RH de vous ajouter.",
+    "inProgress": "Une pause est déjà en cours. Terminez-la avant d'en commencer une autre.",
+    "alreadyEnded": "Cette pause est déjà terminée.",
+    "notFound": "Cette pause n'existe plus. Actualisez la liste.",
+    "forbidden": "Vous n'avez pas l'autorisation de gérer cette pause."
+  },
   "saveSettings": "Enregistrement des paramètres impossible",
   "createDepartment": "Création du service impossible",
   "createReviewCycle": "Création du cycle d'évaluation impossible",

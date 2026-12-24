@@ -122,6 +122,7 @@ members = [
     "contexts/finance-invoices",
     "contexts/insights",
     "contexts/finance-expenses",
+    "contexts/finance-settings",
     "contexts/finance-quotes",
     "contexts/hr-equipment",
     "contexts/hr-leave",

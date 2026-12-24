@@ -29,7 +29,7 @@ async fn expense_approval_and_till_protection() -> sqlx::Result<()> {
         store.change(2, id, Change::Delete).await,
         Err(Error::Missing)
     ));
-    let row = store.list(1, 50, 0).await?.remove(0);
+    let row = store.list(1, None, 50, 0).await?.remove(0);
     assert_eq!(row.amount, 4.125);
     assert_eq!(row.payment_method, "cash");
     assert_eq!(row.review_version, Some(0));

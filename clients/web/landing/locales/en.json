@@ -14,7 +14,7 @@
         },
         "work": {
           "title": "Work",
-          "desc": "Projects, tasks and automations for every team."
+          "desc": "Projects, tasks and sprints for every team."
         },
         "finance": {
           "title": "Finance",
@@ -84,7 +84,8 @@
       "product": "PRODUCT",
       "resources": "RESOURCES",
       "developers": "DEVELOPERS",
-      "company": "COMPANY"
+      "company": "COMPANY",
+      "solutions": "BY BUSINESS TYPE"
     },
     "link": {
       "workspace": "Workspace",
@@ -112,6 +113,323 @@
     "navLabel": "{{group}} navigation"
   },
   "faq": {
+    "pos": {
+      "title": "Questions about the rtylr point of sale",
+      "items": [
+        {
+          "question": "Does the rtylr POS work offline?",
+          "answer": "For cash, yes. If the connection drops, cash sales and register closes are stored on the device and sent when it returns, so a power cut or a bad line does not stop the counter. Card, QR and gift card payments need a connection, because they are checked against the server before the sale is completed."
+        },
+        {
+          "question": "Can I take payment in dollars and Lebanese pounds?",
+          "answer": "Yes. The register accepts cash and gives change in more than one currency within a single sale. You set the exchange rate yourself, or let it refresh daily and override it when the market moves. The rate that was used is stored on each payment, so a later rate change does not rewrite what happened."
+        },
+        {
+          "question": "What hardware does it need?",
+          "answer": "A computer or tablet with a browser is enough to start. For a fixed counter there is a desktop app for Windows, macOS and Linux. Receipts print on standard ESC/POS printers over the network, a serial port or the Windows spooler, and the printer can open the cash drawer. Card payments are taken on your bank's own terminal."
+        },
+        {
+          "question": "Is it suitable for a restaurant or a cafe?",
+          "answer": "Yes. It has tables, orders you can hold and reopen, split bills and a kitchen display. Guests can order from a QR code menu and the order arrives on the same register. When a dish has a recipe, selling it takes the ingredients out of stock, which is how you see food cost move during a shift."
+        },
+        {
+          "question": "Does a sale update my stock automatically?",
+          "answer": "Yes. When an order is paid, rtylr reduces stock at the warehouse that belongs to that branch. If the product has a recipe, the ingredients are deducted instead. A full refund reverses the movement. This happens a moment after the sale, in the background, so the register never waits for it."
+        }
+      ]
+    },
+    "erp": {
+      "title": "Questions about inventory and purchasing in rtylr",
+      "items": [
+        {
+          "question": "Can rtylr track stock across several branches?",
+          "answer": "Yes. Each branch of the register maps to a warehouse, and stock is held per warehouse. You can transfer between them, count each one separately, and see stock value by warehouse and by category. Sales at a branch reduce that branch's stock, so the picture stays right without anyone reconciling a spreadsheet at night."
+        },
+        {
+          "question": "Does it handle recipes and ingredients?",
+          "answer": "Yes. A recipe lists the ingredients and quantities behind a product, and recipes are versioned, so changing a portion does not alter earlier records. When the register sells that product, the ingredients are deducted from stock. It is designed for kitchens, cafes and small workshops, not for factory production planning."
+        },
+        {
+          "question": "How do purchase orders work?",
+          "answer": "You raise a purchase order to a supplier, and someone other than the person who wrote it approves it. When the delivery arrives you receive it, in full or in part, and the received quantity goes into stock. The received order then appears in Finance under Bills, where it can be paid."
+        },
+        {
+          "question": "Will it reorder stock for me?",
+          "answer": "It will tell you what to reorder. rtylr shows low stock items and reorder suggestions, and flags products close to their expiry date. Turning a suggestion into a purchase order is still your decision and your click. It does not place orders with suppliers automatically."
+        },
+        {
+          "question": "Is this a full ERP?",
+          "answer": "It covers the operational core most small and mid-size businesses mean by the word: catalogue, purchasing, stock, transfers, counts, recipes and valuation, tied to sales, finance and HR. It does not have manufacturing orders or the industry modules of a large enterprise ERP, and it is delivered as a cloud service only."
+        }
+      ]
+    },
+    "crm": {
+      "title": "Questions about CRM in rtylr",
+      "items": [
+        {
+          "question": "What makes rtylr different from a standalone CRM?",
+          "answer": "The customer record is shared with the rest of the business. A standalone CRM learns about a sale only if someone logs it or an integration syncs it. In rtylr a guest ordering from your online menu becomes a customer, Finance shows what they owe on the same profile, and a signed contract can prefill an invoice."
+        },
+        {
+          "question": "Does rtylr have a loyalty programme?",
+          "answer": "Yes. You set how points are earned, define tiers and the rewards each one unlocks, and see members in one list. Staff can award or redeem points by hand. Points are tied to the customer record, the same one the rest of the workspace uses."
+        },
+        {
+          "question": "Can I send marketing campaigns from rtylr?",
+          "answer": "You can send email campaigns to a segment of customers, using a saved template, with an unsubscribe link included. You need a business postal address on file to send. SMS and WhatsApp campaigns are not available yet, so for now rtylr covers the email channel only."
+        },
+        {
+          "question": "Can I import my existing customers and leads?",
+          "answer": "Yes. Customers import from a file with duplicate detection, so a returning customer is matched instead of created twice. Leads import separately, and a lead import can be undone as a whole if the file turns out to be wrong. You can also export your customers at any time."
+        },
+        {
+          "question": "Is it suitable for a sales team, or only for shops?",
+          "answer": "Both. Shops and restaurants mostly use profiles, loyalty and campaigns. A sales team uses leads, qualification, deal boards with custom stages, tasks and contracts. They are two sides of the same CRM working on the same customer records, so a business that does both does not need two tools."
+        }
+      ]
+    },
+    "hr": {
+      "title": "Questions about HR and payroll in rtylr",
+      "items": [
+        {
+          "question": "Does rtylr calculate Lebanese payroll tax and NSSF?",
+          "answer": "Not yet. A payroll run in rtylr works out gross pay from salaries, hourly rates and approved overtime, then produces payslips and a CSV. It does not calculate income tax or NSSF contributions, so your accountant still applies those. If statutory deductions are the reason you want payroll software, rtylr is not ready for that today."
+        },
+        {
+          "question": "How do staff clock in and out?",
+          "answer": "From the rtylr app on their own device, or with a personal PIN on a shared screen, which suits a shop floor or a kitchen. Breaks are recorded too. Managers see attendance for the team and can review it alongside the roster. Clock in by scanning a QR code is planned and not available yet."
+        },
+        {
+          "question": "Can I build staff rosters and shifts?",
+          "answer": "Yes. You define shifts, lay out the week for each person, and publish the roster when it is ready so staff see only a finished schedule. Staff can ask to swap a shift, and each person has their own schedule view. Rosters and attendance sit side by side for comparison."
+        },
+        {
+          "question": "Can I pay staff in US dollars or Lebanese pounds?",
+          "answer": "A company chooses one payroll currency, and both US dollars and Lebanese pounds are available. Splitting one salary across two currencies is not supported yet, which matters for businesses that pay a dollar portion and a pound portion. In that case the run can cover one portion and you handle the other outside it."
+        },
+        {
+          "question": "Does rtylr include recruitment?",
+          "answer": "Yes. You get a public careers page with your branding, job postings, an application form with a CV upload and custom questions, a six stage pipeline, and email notices to candidates. When you hire someone, you add them to staff yourself: the candidate is not converted into an employee record automatically."
+        }
+      ]
+    },
+    "finance": {
+      "title": "Questions about invoicing and accounting in rtylr",
+      "items": [
+        {
+          "question": "Can rtylr replace my accounting software?",
+          "answer": "For day to day invoicing, expenses, bills and management reports, yes. It keeps a real journal and chart of accounts and builds a profit and loss statement, balance sheet and cash flow from them. It does not import bank transactions or file tax returns yet, so many businesses will still send a CSV export to their accountant at period end."
+        },
+        {
+          "question": "Can I invoice in US dollars and Lebanese pounds?",
+          "answer": "You can invoice in US dollars today, along with euros, sterling and five other major currencies. Lebanese pounds are not in the invoice currency list yet. The register is further along: it takes cash in dollars and pounds at a rate you set, and stores the rate used on every payment."
+        },
+        {
+          "question": "Does it create recurring invoices?",
+          "answer": "Yes. You set an invoice to repeat on a schedule from weekly to yearly, and rtylr creates the next one as a draft when it is due. It does not send drafts on its own, which is deliberate: you get a chance to check the amount before a customer sees it."
+        },
+        {
+          "question": "How do sales and purchases reach the books?",
+          "answer": "Mostly without retyping, because they are the same records. An invoice payment and an expense post to the ledger when you record them. A purchase order received in Operations shows up as a bill. Payroll posts to the journal when you choose to post a run. Everyday till sales are reported in Insights and do not post to the ledger yet."
+        },
+        {
+          "question": "Can my accountant use QuickBooks or Xero with it?",
+          "answer": "Yes, by export. rtylr produces invoice CSV files in the layouts QuickBooks and Xero import. This is a file your accountant uploads, not a live sync between the two systems, so it suits a monthly or quarterly handover. Nothing is pushed back into rtylr."
+        }
+      ]
+    },
+    "flow": {
+      "title": "Questions about projects and tasks in rtylr",
+      "items": [
+        {
+          "question": "Is rtylr a project management tool?",
+          "answer": "Project management is one part of it. rtylr Work gives you boards, lists, timelines, calendars, sprints and time logging, the same as a dedicated project tool. The difference is that it sits in one workspace with HR, finance and customers, so hours, labour cost and invoices are connected to the project instead of living in three other apps."
+        },
+        {
+          "question": "Can my team track time on tasks?",
+          "answer": "Yes. Each task has a time panel where people enter the hours they spent, and time reports total them by person and project. The entries are the same records HR uses. There is no start and stop timer yet, so time is entered by hand after the work is done."
+        },
+        {
+          "question": "Does rtylr support sprints and agile teams?",
+          "answer": "Yes. Work has cycles, which are sprints with a start, an end and a capacity, along with a backlog, milestones, custom statuses and task relations. Developer projects can connect GitHub repositories and see pull requests on the project. Releases and changelogs exist but are not switched on by default during the beta."
+        },
+        {
+          "question": "Can I move my tasks from another tool?",
+          "answer": "You can import tasks from a CSV file, which every common project tool can export. rtylr shows a preview of what will be created before it creates anything, so you can fix a column mapping first. Attachments and comment history do not come across in a CSV import."
+        },
+        {
+          "question": "Does it work in Arabic?",
+          "answer": "Yes. The whole rtylr app runs in English, Arabic and French, and the Arabic interface is laid out right to left. Task content is shown in whatever language your team writes it in. You can switch language per person, so a mixed team does not have to agree on one."
+        }
+      ]
+    },
+    "insights": {
+      "title": "Questions about reporting in rtylr",
+      "items": [
+        {
+          "question": "Do I need to connect my data to see reports?",
+          "answer": "No. Insights reads the records the rest of rtylr already holds: register orders, invoices, expenses, staff and project hours. There is no connector to configure and no import to schedule. The reports are only as complete as what you run in rtylr, so a business using just one part will see just that part."
+        },
+        {
+          "question": "Can I see which products make the most money?",
+          "answer": "Yes. The products view ranks best sellers and slow movers and shows margins and results by category. It is built from register orders, so it reflects what was sold at the counter and through the online menu. It is the fastest way to find the items that take shelf space and earn little."
+        },
+        {
+          "question": "Does it show sales from all my branches?",
+          "answer": "Register orders from every branch feed the product and customer reports, and revenue by channel includes register sales net of refunds. The single headline revenue number is built from invoices, so a business that sells mostly at the till should read the channel breakdown first."
+        },
+        {
+          "question": "Can reports be emailed to me automatically?",
+          "answer": "Not yet. You can save a schedule for a report, but rtylr does not send scheduled reports during the beta. For now you open the dashboard when you want the figures, or export revenue as a CSV file to share it."
+        },
+        {
+          "question": "Can I build my own custom reports?",
+          "answer": "Not at the moment. Insights offers a fixed set of dashboards for revenue, products, customers, finances, team and projects. If you need a figure it does not show, the CSV export and the exports in Finance give you the underlying numbers to work with elsewhere."
+        }
+      ]
+    },
+    "caret": {
+      "title": "Questions about Caret",
+      "items": [
+        {
+          "question": "What is Caret?",
+          "answer": "Caret is the AI assistant built into rtylr. Instead of opening a report and setting filters, you ask a question in plain language and Caret answers from the records in your workspace. It also works as a general assistant for everyday writing and thinking. It is included in rtylr and is in beta."
+        },
+        {
+          "question": "Does Caret cost extra?",
+          "answer": "Caret is part of rtylr and is not sold as a separate product. rtylr is free to start during the beta. The pricing page lists what each plan includes, and that is the place to check how Caret is covered on the plan you are considering."
+        },
+        {
+          "question": "Can Caret make changes in my account?",
+          "answer": "Not on its own today. Caret answers questions and helps you work, and you carry out the change yourself in the app. Letting an assistant issue a refund or raise an invoice needs careful controls, and that part is still being built during the beta."
+        },
+        {
+          "question": "Is my business data used to answer other people's questions?",
+          "answer": "Caret answers you from your own workspace, inside your account and with the access your role has. Another business cannot ask Caret about your records. For how rtylr and its providers handle data, read the privacy policy and the trust centre, which list what is collected and who processes it."
+        },
+        {
+          "question": "Can I use my own AI assistant with rtylr?",
+          "answer": "rtylr has a connector built on the Model Context Protocol, the standard several AI assistants use to reach outside tools. After you sign in, an assistant that supports it can read and write data in your workspace. Ask the team about availability, since the connector is newer than the rest of the product."
+        }
+      ]
+    },
+    "restaurants": {
+      "title": "Questions from restaurant and cafe owners",
+      "items": [
+        {
+          "question": "What is the best way to choose a POS for a restaurant in Lebanon?",
+          "answer": "Test the three things that fail first here. Does it keep selling when the internet or the power drops? Can it take dollars and give change in lira at a rate you control? Does a sale reduce ingredients, or do you count stock by hand? rtylr does all three, and its limits are listed on this page so you can compare honestly."
+        },
+        {
+          "question": "Can guests order from a QR code?",
+          "answer": "Yes. You get a public menu with a QR code per table. The guest scans, orders, and the order arrives on the register with the table attached. It supports dine in, self service and pickup. Prices, availability and stock are checked on the server, so a sold out item cannot be ordered."
+        },
+        {
+          "question": "Does rtylr connect to delivery apps like Toters or Talabat?",
+          "answer": "No, not today. There is no integration with delivery aggregators, so an order that comes in through a delivery app is entered at the register by hand. Your own online menu does take pickup orders directly. If aggregator integration is essential to you, rtylr is not there yet."
+        },
+        {
+          "question": "Can I see my food cost?",
+          "answer": "You can see what was used and what it was worth. Give each dish a recipe and every sale deducts its ingredients from stock. Operations values stock from what you paid, and Insights shows margins by product. Together they tell you which dishes earn their place on the menu."
+        },
+        {
+          "question": "Will it run several branches?",
+          "answer": "Yes. Each branch has its own register and its own warehouse, and you can transfer stock between them. Product and customer reports cover every branch. Staff, rosters and payroll are organised in the same workspace, so a manager with the right access sees the whole group from one login."
+        }
+      ]
+    },
+    "retail": {
+      "title": "Questions from shop owners",
+      "items": [
+        {
+          "question": "Can I scan barcodes at the register?",
+          "answer": "Products carry barcodes and the register finds a product by its barcode. Scanners that type the code like a keyboard are the common kind and work with any search field. If you rely on a specific scanner or scale, test it during the free beta before you commit, since not every device has been checked."
+        },
+        {
+          "question": "Can it manage sizes and colours?",
+          "answer": "Yes. A product can have variants, so a shirt in four sizes and three colours is one product with twelve variants, each with its own stock and barcode. Products are also organised by category and brand, which is what the best seller and margin reports group by."
+        },
+        {
+          "question": "Does it work for a shop with several branches?",
+          "answer": "Yes. Each branch has a register and a warehouse. Stock is tracked per branch, transfers move goods between them, and counts are done per location. Reports cover all branches. This is the main reason shops outgrow a single till program, and it is built in from the start."
+        },
+        {
+          "question": "Can I price in dollars and sell in lira?",
+          "answer": "You can take cash in dollars or lira and give change in either, at an exchange rate you set and can change when the market moves. The rate used is saved with each payment. This is what most shops in Lebanon need daily, and it does not require a separate calculator."
+        },
+        {
+          "question": "Is there an online shop?",
+          "answer": "No. rtylr does not include an e-commerce store with a catalogue, cart and shipping. It has a public ordering menu designed for restaurants and cafes. If selling online is a large part of your business, you would run a separate store today and that is a real gap."
+        }
+      ]
+    },
+    "services": {
+      "title": "Questions from agencies and service businesses",
+      "items": [
+        {
+          "question": "Can rtylr replace our CRM, project tool and invoicing app?",
+          "answer": "For many small teams, yes. It has a lead and deal pipeline, projects with boards, sprints and time logging, and quotes, invoices and statements. What you give up today is depth at the edges: no stopwatch timer, no e-signature and no client portal. The limits section above lists them plainly."
+        },
+        {
+          "question": "Can we invoice clients in dollars?",
+          "answer": "Yes. Invoices can be issued in US dollars, euros, sterling and five other major currencies, with tax per line and a discount. Lebanese pounds are not available as an invoice currency yet. Payments are recorded against the invoice, and each customer's profile shows their outstanding balance."
+        },
+        {
+          "question": "Does it handle monthly retainers?",
+          "answer": "Yes. Set an invoice to recur monthly, or on another schedule from weekly to yearly, and rtylr creates each one as a draft when it is due. You review it and send it. Drafts are not sent automatically, so a change in scope can be reflected before the client sees the amount."
+        },
+        {
+          "question": "Can we see whether a project made money?",
+          "answer": "You can see the two sides. The project dashboard shows labour cost from the hours logged and, for people with permission, the invoices raised against that project. It does not yet produce a single profit figure per project, so the comparison is one you read off the dashboard yourself."
+        },
+        {
+          "question": "Is it suitable for a software team?",
+          "answer": "Yes. Projects can run in developer mode with sprints, a backlog, task relations and links to GitHub repositories and pull requests. That lets a studio or product team plan engineering work in the same workspace where the client, the contract and the invoice live."
+        }
+      ]
+    },
+    "gyms": {
+      "title": "Questions from gym and studio owners",
+      "items": [
+        {
+          "question": "Is rtylr a gym management system?",
+          "answer": "No. A gym management system is built around memberships, bookings and access control, and rtylr has none of those today. rtylr is a business workspace: staff, rosters, payroll runs, invoices, customers, stock and a register. A gym can run its back office on it and should use a dedicated tool for the door."
+        },
+        {
+          "question": "Can I bill members every month?",
+          "answer": "You can set a recurring invoice for each member, and rtylr drafts it on schedule. You then send it and record the payment when it arrives. It does not store a card and charge it automatically, so it suits gyms that collect by cash, transfer or at the desk, more than ones that rely on automatic card billing."
+        },
+        {
+          "question": "Can members check in with a card or their phone?",
+          "answer": "Not with rtylr. There is no door access, card reader, QR check-in or attendance tracking for members. Staff clock in is supported, which is a different thing. If controlling entry is important, keep an access control system for that and use rtylr for the business behind it."
+        },
+        {
+          "question": "What does it do well for a gym?",
+          "answer": "The parts every employer needs. Trainer and front desk rosters, clock in, leave and overtime, payroll runs and payslips. Invoices and expenses with real financial statements. A register for the front desk that takes dollars and lira and tracks the stock you sell. Email campaigns to a segment of your members."
+        },
+        {
+          "question": "Are memberships and bookings planned?",
+          "answer": "They are not announced, and this page will not promise a date. If memberships, class bookings or check-in are what you need most, tell the team through the contact page. Requests from real gyms are how a product like this decides what to build next."
+        }
+      ]
+    },
+    "about": {
+      "title": "Questions about the name",
+      "items": [
+        {
+          "question": "How do you pronounce rtylr?",
+          "answer": "You say it \"retailer\". The name is a short form of the word retailer, and it is always written in lowercase: rtylr. In Arabic it is written ريتيلر. If you are telling someone about it out loud, say retailer and spell it r, t, y, l, r, or send them to rtylr.com."
+        },
+        {
+          "question": "Is it rtylr, rtlyr or rtyler?",
+          "answer": "It is rtylr: r, t, y, l, r. Because it is heard before it is read, people also type rtlyr, rtyler, rtler, rtyr, retylr and \"retailer app\". All of those mean this product, the business workspace at rtylr.com. There is no separate product behind any other spelling."
+        },
+        {
+          "question": "Who makes rtylr?",
+          "answer": "rtylr is built in Beirut, Lebanon, by Voxire, a software company that has been building it since 2024. The team runs the official accounts under the handle tryrtylr, including @tryrtylr on X. The product is in beta and free to start, and you can reach the people who build it from the contact page."
+        }
+      ]
+    },
     "home": {
       "title": "Questions about rtylr",
       "intro": "Quick answers to what people ask first.",
@@ -126,7 +444,7 @@
         },
         {
           "question": "What is Caret?",
-          "answer": "Caret is the AI assistant built into rtylr. Ask it about your business, like which invoices are overdue or how sales did this week, and it can act on the answer, like sending reminders or drafting an invoice. It also works as an everyday assistant for writing, research and questions about anything else."
+          "answer": "Caret is the AI assistant built into rtylr. Ask it about your business, like which invoices are overdue or how sales did this week, and it answers from your own records. It does not carry out actions on its own yet. It also works as an everyday assistant for writing, research and questions about anything else."
         },
         {
           "question": "Is my data mine?",
@@ -186,19 +504,19 @@
         },
         {
           "question": "What can the workspace do that separate tools cannot?",
-          "answer": "Assign a task to a staff member who already exists in HR, attach it to a customer who already exists in CRM, and push billable hours onto an invoice in Finance, without copying anything between tools. The tasks, boards, comments and automations you would expect are all there; the connection to real business records is the part a separate tracker cannot have."
+          "answer": "Sell a dish and its ingredients leave stock. Receive a purchase order and it appears as a bill in Finance. Log hours on a task and they are the same time entries HR keeps. Open a customer and see what they still owe. Separate tools need an integration for each of those. Here they are one set of records."
         },
         {
           "question": "Does checkout work offline?",
-          "answer": "Yes. rtylr POS keeps a full local copy of the menu, modifiers and active orders. When the internet drops, the register keeps taking orders, printing tickets and processing cash. Card transactions queue and settle automatically once the connection returns, so a Saturday night outage does not stop the floor."
+          "answer": "For cash, yes. When the internet drops, the register keeps taking cash sales and stores them on the device, then syncs when the connection returns. Register closes queue the same way. Card, QR and gift card payments need a connection, so during an outage you take cash or use your bank's own terminal."
         },
         {
           "question": "Does it support multiple currencies?",
-          "answer": "Yes. Invoice in any currency, and rtylr converts using the exchange rate at invoice time. P&L reports can be read in any reporting currency, with FX lines shown explicitly rather than folded into the totals."
+          "answer": "At the register, yes: take cash and give change in dollars and lira in one sale, at a rate you set, with the rate stored on each payment. Invoices can be issued in US dollars, euros, sterling and five other major currencies. Lebanese pounds are not an invoice currency yet, and statements are per currency."
         },
         {
           "question": "Does it handle multiple locations?",
-          "answer": "Yes. Every item can be stocked at multiple locations with per-location counts, reorder thresholds and transfer tracking. A purchase order can be split across warehouses, and staff see only their assigned location by default."
+          "answer": "Yes. Each branch has its own register and its own warehouse, and stock is counted per warehouse. You can transfer stock between locations and run counts for each one. Product and customer reports cover every branch, so an owner sees the whole business from one login."
         }
       ]
     }
@@ -393,8 +711,8 @@
   },
   "home": {
     "meta": {
-      "title": "rtylr · Run everything from one workspace",
-      "description": "rtylr is one workspace for running your business: work, finance, customers, team, operations and sales, with Caret, the AI built in. Free during the beta.",
+      "title": "rtylr: all-in-one business software, built in Lebanon",
+      "description": "rtylr (say \"retailer\") is one workspace for your whole business: sales, stock, team, customers, finance and projects, with Caret AI built in. Free in beta.",
       "ogSiteName": "Rtylr",
       "keywords": "business workspace, all-in-one business software, AI assistant, Caret, project management, invoicing, CRM, HR, inventory, point of sale, business analytics",
       "schemaDescription": "rtylr brings work, finance, customers, team, operations and sales into one workspace on shared records, with Caret, an AI assistant that answers questions and gets work done across all of it."
@@ -416,7 +734,7 @@
         {
           "label": "Finance",
           "title": "Money, handled.",
-          "body": "Invoices, expenses, budgets and a live P&L that updates as you work."
+          "body": "Invoices, expenses, bills and a live P&L that updates as you record."
         },
         {
           "label": "Customers",
@@ -544,12 +862,12 @@
         {
           "label": "Work",
           "title": "Work that moves through one system.",
-          "description": "Boards, lists and automations, with every task linked to the client, invoice or teammate it's actually about. Nothing slips between tools."
+          "description": "Boards, lists, timelines and sprints, with hours logged on the task and the project's cost and invoices beside it."
         },
         {
           "label": "Finance",
           "title": "A live P&L, not a month-end scramble.",
-          "description": "Recurring invoices, expenses captured as they happen, and a P&L that updates with every sale and bill."
+          "description": "Quotes, invoices and recurring drafts, expenses and supplier bills, and a P&L built from what you record."
         },
         {
           "label": "Customers",
@@ -559,7 +877,7 @@
         {
           "label": "Team",
           "title": "The people side, without the paperwork.",
-          "description": "Schedules, time off and payroll that pulls in hours automatically, with permissions so everyone sees the right part."
+          "description": "Rosters, clock in, time off and payroll runs, with permissions so everyone sees the right part."
         },
         {
           "label": "Operations",
@@ -569,7 +887,7 @@
         {
           "label": "Sales",
           "title": "Checkout that feeds everything else.",
-          "description": "A point of sale that updates stock, revenue and the customer profile the moment a sale goes through."
+          "description": "A point of sale that takes dollars and lira and takes each sale out of stock."
         },
         {
           "label": "Insights",
@@ -784,7 +1102,7 @@
         },
         {
           "title": "Printer paper runs low.",
-          "effect": "A reorder task and a purchase order appear."
+          "effect": "It shows up in low stock with a reorder suggestion."
         }
       ]
     },
@@ -897,7 +1215,7 @@
       },
       {
         "title": "Always available offline",
-        "body": "POS and critical workflows work without internet. Sync happens automatically when you reconnect."
+        "body": "Cash sales at the register keep working without internet and sync when you reconnect. Card payments need a connection."
       }
     ],
     "hero": {
@@ -1098,7 +1416,7 @@
           "Priority partner support channel"
         ],
         "name": "Technology Partners",
-        "summary": "Software that integrates with rtylr, delivery marketplaces, payment processors, loyalty engines, BI tools.",
+        "summary": "For software companies that want to build an integration with rtylr: delivery, payments, loyalty or reporting.",
         "who": "For SaaS companies adjacent to commerce, POS, HR, or finance."
       },
       {
@@ -1721,6 +2039,7 @@
     }
   },
   "workspace": {
+    "areaLink": "More on {{name}}",
     "meta": {
       "title": "The rtylr workspace · Work, finance, customers, team and more",
       "description": "One workspace for running a business: projects, finance, customers, team, operations, sales and insights on the same records, with Caret, the AI built in.",
@@ -1744,41 +2063,41 @@
           },
           {
             "title": "Tasks that link to reality.",
-            "body": "Attach a task to a customer, a supplier, an invoice or a shift. When it moves, everything updates."
+            "body": "Subtasks, relations, labels and custom fields, with the hours logged on a task stored as HR time entries."
           },
           {
-            "title": "Automations built in.",
-            "body": "When a purchase order is approved, a task lands on purchasing. When payroll closes, HR gets a reminder."
+            "title": "Sprints with capacity.",
+            "body": "Start a sprint, set what the team can take on, and close it when it ends. Milestones mark the dates that matter."
           }
         ]
       },
       "finance": {
         "label": "Finance",
         "title": "Money, handled.\nThe books keep up on their own.",
-        "body": "Invoices, expenses, tax and a live P&L, fed by everything else in the workspace.",
+        "body": "Quotes, invoices, expenses, bills and live statements, on the same records as the rest of the workspace.",
         "features": [
           {
-            "title": "Invoices that collect themselves.",
-            "body": "Recurring schedules, automatic reminders and one-click payment. Paid invoices reconcile against the books."
+            "title": "Quotes that become invoices.",
+            "body": "Accept a quote and convert it. Recurring invoices are drafted on schedule for you to review and send, and payments are recorded against each one."
           },
           {
-            "title": "Expenses captured at source.",
-            "body": "Snap the receipt, categorise it by policy, and take it from approved to paid in the same place."
+            "title": "Expenses and supplier bills.",
+            "body": "Record expenses by category and bills by due date. A purchase order received in Operations shows up as a bill."
           },
           {
             "title": "A live P&L.",
-            "body": "Every sale, invoice and payroll run rolls into the profit-and-loss as it happens, not at month-end."
+            "body": "Invoice payments and expenses post as you record them, and payroll posts when you choose. Till sales are reported in Insights and do not post to the ledger yet."
           },
           {
-            "title": "Tax without the scramble.",
-            "body": "Jurisdiction-aware sales tax, quarter-end snapshots and one export for your accountant."
+            "title": "Tax rates and an export.",
+            "body": "Set your own tax rates per line, read a tax summary, and export invoices as CSV for your accountant. rtylr does not file returns."
           }
         ]
       },
       "customers": {
         "label": "Customers",
         "title": "Every customer.\nRemembered.",
-        "body": "Profiles, segments, loyalty and campaigns, updated by every sale and conversation.",
+        "body": "Profiles, segments, loyalty and email campaigns, with a sales pipeline for leads and deals.",
         "features": [
           {
             "title": "Segments that make sense.",
@@ -1786,30 +2105,30 @@
           },
           {
             "title": "Loyalty built in.",
-            "body": "Points, tiers and rewards, applied automatically at checkout."
+            "body": "An earn rate, tiers and rewards, with points awarded or redeemed by staff when a case needs it."
           },
           {
-            "title": "Messages that read personal.",
-            "body": "Email and SMS templates with personalisation, sent on triggers like a birthday, a lapse or a first visit."
+            "title": "Email campaigns.",
+            "body": "Saved templates sent by email to a segment, with an unsubscribe link on every message. SMS and WhatsApp are not available yet."
           }
         ]
       },
       "team": {
         "label": "Team",
         "title": "Your people.\nLooked after.",
-        "body": "Schedules, time, payroll and time off in one place, with permissions for who sees what.",
+        "body": "Rosters, clock in, time off and payroll runs in one place, with permissions for who sees what.",
         "features": [
           {
-            "title": "Schedules that publish themselves.",
-            "body": "Drag, drop, publish. People are notified the moment a shift posts, and conflicts are caught first."
+            "title": "Rosters you publish when ready.",
+            "body": "Define shifts, lay out the week and publish it. Staff see their own schedule and can ask to swap a shift."
           },
           {
             "title": "Time and attendance.",
-            "body": "Clock in with a PIN or a geofence, with rounding and break rules built in."
+            "body": "Clock in and out from the app or with a PIN on a shared screen, with breaks recorded."
           },
           {
-            "title": "Payroll from real hours.",
-            "body": "Hours, tips, deductions and taxes roll up automatically, with pay stubs for everyone."
+            "title": "Payroll runs and payslips.",
+            "body": "Salaries or hourly pay plus approved overtime, with a payslip for everyone. Income tax and NSSF are not calculated yet."
           },
           {
             "title": "Time off, clearly.",
@@ -1824,45 +2143,45 @@
         "features": [
           {
             "title": "Every item, every variant.",
-            "body": "Real-time counts as sales happen, down to the component."
+            "body": "Stock falls as the register sells, and a dish with a recipe deducts its ingredients."
           },
           {
             "title": "Suppliers and purchase orders.",
-            "body": "Reorder at a threshold, compare supplier prices and track arrivals line by line."
+            "body": "Raise a purchase order, have a second person approve it, and receive deliveries in full or in part."
           },
           {
             "title": "Multi-location transfers.",
             "body": "Move stock between sites with a full audit trail."
           },
           {
-            "title": "Low-stock alerts.",
-            "body": "Thresholds based on how fast things sell, routed to the right person."
+            "title": "Low stock and reorder suggestions.",
+            "body": "See what is running low or close to expiry, with suggestions for what to reorder. You raise the order."
           }
         ]
       },
       "sales": {
         "label": "Sales",
         "title": "Checkout that keeps up.\nAnd feeds everything else.",
-        "body": "A point of sale that updates stock, revenue and the customer the moment a sale goes through.",
+        "body": "A point of sale that takes dollars and lira and takes each sale out of stock.",
         "features": [
           {
-            "title": "Every payment method.",
-            "body": "Card, Apple Pay, Google Pay, cash, gift cards and house accounts on one register."
+            "title": "Cash in two currencies.",
+            "body": "Take dollars and lira in one sale at the rate you set. Card payments are taken on your bank's terminal and recorded at the register."
           },
           {
-            "title": "Splits, tabs and tips.",
-            "body": "Split by item or seat, run tabs, and send tips straight to payroll."
+            "title": "Tables and split bills.",
+            "body": "Open a table, hold the order, split the bill, and send it to a kitchen display."
           },
           {
             "title": "Works offline.",
-            "body": "Sales queue locally when the internet drops and sync the moment it's back."
+            "body": "Cash sales queue on the device when the internet drops and sync when it is back. Card payments need a connection."
           }
         ]
       },
       "insights": {
         "label": "Insights",
         "title": "The numbers.\nAlways current.",
-        "body": "Revenue, customers and margins across the whole workspace, with Caret on hand to explain what changed.",
+        "body": "Revenue, products, customers, cash and team on dashboards that read the records you already keep.",
         "features": [
           {
             "title": "One view of the business.",
@@ -1870,12 +2189,970 @@
           },
           {
             "title": "Ask instead of digging.",
-            "body": "Ask Caret why a number moved and get an answer from your own records."
+            "body": "Ask Caret a question in plain language and get an answer from your own records."
           },
           {
-            "title": "Live, not nightly.",
-            "body": "Numbers update as the business runs, not after an overnight sync."
+            "title": "Nothing to connect.",
+            "body": "The dashboards read the workspace directly, so there is no data source to wire up and no nightly import."
           }
+        ]
+      }
+    }
+  },
+  "pages": {
+    "related": {
+      "label": "Related pages",
+      "title": "Where to go next",
+      "workspaceName": "The whole workspace",
+      "workspaceBody": "Every part of rtylr on one page, and how they fit together."
+    },
+    "pos": {
+      "meta": {
+        "name": "Point of sale",
+        "short": "A register that works offline and takes dollars and lira.",
+        "title": "POS system for Lebanon: USD, LBP, offline | rtylr",
+        "description": "A point of sale for shops, cafes and restaurants in Lebanon: cash in dollars and lira at your rate, offline cash sales, tables, split bills and stock that updates.",
+        "schemaDescription": "Point of sale in rtylr: a register for desktop and browser with offline cash sales, multi-currency cash, tables, split bills, a kitchen display, receipts and refunds."
+      },
+      "hero": {
+        "eyebrow": "Sales",
+        "title": "A register that keeps selling\nwhen the internet does not.",
+        "subtitle": "Take cash in dollars and lira at the rate you set, keep ringing up sales through a connection drop, and let every paid order take its items out of stock."
+      },
+      "answer": {
+        "label": "What it is",
+        "body": "rtylr POS is the point of sale part of rtylr, for shops, cafes and restaurants. It runs in a browser or as a desktop app on Windows, macOS and Linux, takes cash in several currencies with the exchange rate stored on each payment, and queues cash sales when the connection drops. A paid order reduces stock in the same system, including the ingredients of a recipe. It is built in Beirut and runs in Arabic, French and English."
+      },
+      "capabilities": {
+        "title": "What can you do at the rtylr register?",
+        "items": [
+          {
+            "title": "Take dollars and lira in one sale",
+            "body": "Accept cash and give change in more than one currency. The rate is yours to set, and the rate used is stored on every payment line."
+          },
+          {
+            "title": "Keep selling offline",
+            "body": "Cash sales and register closes queue on the device when the connection drops and sync when it returns."
+          },
+          {
+            "title": "Open and close the drawer properly",
+            "body": "Start a session with a counted float, close it with a count, and swap one currency for another in the drawer when you need change."
+          },
+          {
+            "title": "Run tables and the kitchen",
+            "body": "Tables, held orders, split bills and a kitchen display for restaurants and cafes."
+          },
+          {
+            "title": "Discount and refund",
+            "body": "Apply a discount as a percentage or an amount, and refund an order in full or in part."
+          },
+          {
+            "title": "Print receipts on common printers",
+            "body": "ESC/POS receipt printers over the network, a serial port or the Windows print spooler, with a cash drawer kick."
+          }
+        ]
+      },
+      "connects": {
+        "title": "How does it connect to the rest of rtylr?",
+        "intro": "A standalone register records the sale and stops there. Someone then has to tell the stock system, the customer list and the reports. Here those are the same system.",
+        "items": [
+          {
+            "title": "A sale takes items out of stock",
+            "body": "A paid order reduces stock at that branch's warehouse, and a full refund puts it back."
+          },
+          {
+            "title": "A dish deducts its ingredients",
+            "body": "Sell a product that has a recipe in Operations and its ingredients come out of stock, not just the finished item."
+          },
+          {
+            "title": "Online orders land on the same screen",
+            "body": "An order from your QR menu is created as a register order, and a table's request shows on the tables screen."
+          },
+          {
+            "title": "Sales show up in Insights",
+            "body": "Best sellers, slow movers, margins and revenue by channel are read straight from register orders."
+          }
+        ]
+      },
+      "limits": {
+        "title": "What does rtylr POS not do yet?",
+        "intro": "rtylr is in beta. These are the gaps a careful buyer should know about today.",
+        "items": [
+          "There is no card terminal integration. The cashier takes the card on your bank's terminal and records the payment as card in rtylr.",
+          "Only cash sales work offline. Card, QR and gift card payments need a connection.",
+          "A partial refund does not put items back in stock. A full refund does.",
+          "Receipt labels print in English. Arabic text on printed receipts is not confirmed on every printer.",
+          "Tips cannot be added on the single sale screen.",
+          "Everyday till sales are reported in Insights and do not post to the Finance ledger yet."
+        ]
+      }
+    },
+    "erp": {
+      "meta": {
+        "name": "Inventory and purchasing",
+        "short": "Stock, purchase orders, transfers, counts and recipes.",
+        "title": "Inventory management and purchasing software | rtylr",
+        "description": "Track stock across branches, raise and receive purchase orders, move stock between warehouses, count it, and cost recipes. Inventory in rtylr, built in Lebanon.",
+        "schemaDescription": "Inventory and purchasing in rtylr: products and variants, purchase orders with approval, suppliers, transfers between warehouses, stock counts, recipes and valuation."
+      },
+      "hero": {
+        "eyebrow": "Operations",
+        "title": "Know what you have,\nin every branch.",
+        "subtitle": "Products, purchase orders, transfers, counts and recipes, with stock that moves when the register sells. No end of day export to bring the numbers together."
+      },
+      "answer": {
+        "label": "What it is",
+        "body": "rtylr Operations is the inventory and purchasing part of rtylr. It keeps products with variants and barcodes, raises purchase orders that need approval and can be received in part, moves stock between warehouses, runs stock counts, and values what you hold by category and location. Because the register is part of the same system, a sale reduces stock on its own, and a dish sold deducts the ingredients in its recipe. It is built in Beirut for multi-branch businesses."
+      },
+      "capabilities": {
+        "title": "What can you do in rtylr Operations?",
+        "items": [
+          {
+            "title": "Set up the catalogue once",
+            "body": "Products, variants, categories, brands and barcodes, shared by the register, the online menu and the stock screens."
+          },
+          {
+            "title": "Buy with a second pair of eyes",
+            "body": "Raise a purchase order, have someone other than its author approve it, and receive it in full or in part as deliveries arrive."
+          },
+          {
+            "title": "Move stock between locations",
+            "body": "Transfer between warehouses and the movement is posted at both ends."
+          },
+          {
+            "title": "Count what is on the shelf",
+            "body": "Run a stock count and complete it when the numbers are in."
+          },
+          {
+            "title": "Cost what you make",
+            "body": "Build recipes with versions, so a changed portion or ingredient does not rewrite the past."
+          },
+          {
+            "title": "See what needs attention",
+            "body": "Low stock, reorder suggestions and items close to expiry, plus stock value by category and warehouse from cost layers."
+          }
+        ]
+      },
+      "connects": {
+        "title": "How does it connect to the rest of rtylr?",
+        "intro": "Stock kept in a separate tool is always a day behind the till. Here the sale and the stock movement are one event.",
+        "items": [
+          {
+            "title": "The register moves the stock",
+            "body": "A paid order reduces stock at that branch's warehouse and a full refund returns it."
+          },
+          {
+            "title": "Recipes drive ingredient use",
+            "body": "Selling a product with a recipe deducts its ingredients, so usage follows sales without a manual step."
+          },
+          {
+            "title": "Received orders reach Finance",
+            "body": "A purchase order you have received appears in Bills, so what you owe the supplier is visible to whoever pays."
+          },
+          {
+            "title": "Product performance in Insights",
+            "body": "Best sellers, slow movers and margins are reported from the same products and sales."
+          }
+        ]
+      },
+      "limits": {
+        "title": "What does rtylr Operations not do yet?",
+        "intro": "rtylr is in beta. These are the gaps a careful buyer should know about today.",
+        "items": [
+          "There are no production or manufacturing orders. Recipes cover what a kitchen or a small workshop needs, not a factory floor.",
+          "Reordering is a suggestion. rtylr does not raise purchase orders on its own.",
+          "Price lists can be created but are not applied at the register or on invoices yet.",
+          "Receiving goods does not create the supplier bill automatically. The received order is shown in Bills for you to act on.",
+          "A partial refund at the register does not return items to stock."
+        ]
+      }
+    },
+    "crm": {
+      "meta": {
+        "name": "Customers and CRM",
+        "short": "Customers, leads, deals, loyalty and email campaigns.",
+        "title": "CRM software with loyalty and campaigns | rtylr",
+        "description": "Keep every customer, lead and deal in one place, run loyalty tiers and email campaigns, and see what each customer owes. CRM in rtylr, built in Lebanon.",
+        "schemaDescription": "CRM in rtylr: customer profiles, leads, deal pipelines, contracts, loyalty tiers and rewards, segments and email campaigns, sharing records with sales and finance."
+      },
+      "hero": {
+        "eyebrow": "Customers",
+        "title": "Every customer,\nwith their whole history.",
+        "subtitle": "Leads, deals and contracts for the sales team. Profiles, loyalty and campaigns for the people who come back. One record for each customer, shared with sales and finance."
+      },
+      "answer": {
+        "label": "What it is",
+        "body": "rtylr Customers is the CRM part of rtylr. It holds customer profiles with a full timeline, a sales side with leads, deal pipelines and contracts, and a retention side with loyalty tiers, rewards, segments and email campaigns. A guest who orders through your online menu and opts in becomes the same customer record the sales team sees, and each profile shows what that customer still owes in Finance. It is built in Beirut for businesses in Lebanon and the region."
+      },
+      "capabilities": {
+        "title": "What can you do in rtylr Customers?",
+        "items": [
+          {
+            "title": "Keep one profile per customer",
+            "body": "Tags, a timeline of what happened, and an import that spots duplicates. Merge two records when the same person was entered twice."
+          },
+          {
+            "title": "Work leads into deals",
+            "body": "Import a lead list, qualify each lead and convert the good ones to deals. An import can be undone if the file was wrong."
+          },
+          {
+            "title": "Run your own pipeline",
+            "body": "Deal boards with stages you define, tasks on each deal, and win, lose and reopen so the board reflects reality."
+          },
+          {
+            "title": "Reward repeat customers",
+            "body": "Set an earn rate, tiers and rewards, and award or redeem points by hand when a case needs it."
+          },
+          {
+            "title": "Email the right people",
+            "body": "Build a segment, write a template and send an email campaign to it, with an unsubscribe link on every message."
+          },
+          {
+            "title": "Record contracts",
+            "body": "Keep contracts with their signed date against the customer, ready to become an invoice."
+          }
+        ]
+      },
+      "connects": {
+        "title": "How does it connect to the rest of rtylr?",
+        "intro": "A standalone CRM only knows what your team types into it. This one also knows what the customer bought and what they owe.",
+        "items": [
+          {
+            "title": "Online orders create customers",
+            "body": "A guest who orders through your online menu and opts in becomes a CRM record, with their visits and spend, without anyone re-entering them."
+          },
+          {
+            "title": "Money owed is on the profile",
+            "body": "Each profile shows the customer's outstanding balance from Finance, so a salesperson knows before they call."
+          },
+          {
+            "title": "A contract becomes an invoice",
+            "body": "A signed contract can prefill a new invoice, carrying the customer and the terms across."
+          },
+          {
+            "title": "An order can trigger an email",
+            "body": "An automation can send an email when an order is created, using the same customer record."
+          }
+        ]
+      },
+      "limits": {
+        "title": "What does rtylr Customers not do yet?",
+        "intro": "rtylr is in beta. These are the gaps on the customer side today.",
+        "items": [
+          "Campaigns are email only. SMS and WhatsApp campaigns are not sent yet.",
+          "Automations can send an email. Actions that award points or add a tag are not built yet.",
+          "There is no inbox sync, so emails you send from your own mailbox do not appear on the customer timeline.",
+          "There is no built-in calling. A call session is a guided list of leads to phone, not a dialler.",
+          "Contracts are records with a signed date. There is no electronic signature flow.",
+          "An ordinary sale at the till does not update the customer's spend on their CRM profile yet. Online menu orders do."
+        ]
+      }
+    },
+    "hr": {
+      "meta": {
+        "name": "HR and payroll",
+        "short": "Staff, shifts, attendance, leave, payroll runs and hiring.",
+        "title": "HR, attendance and payroll software | rtylr",
+        "description": "Manage staff, shifts and rosters, clock in by app or PIN, approve leave and overtime, run payroll and hire through your own careers page. HR in rtylr.",
+        "schemaDescription": "HR in rtylr: staff records, departments, shifts and rosters, clock in and out, leave and overtime, payroll runs and payslips, reviews, onboarding and hiring."
+      },
+      "hero": {
+        "eyebrow": "Team",
+        "title": "Your people, their hours\nand their pay.",
+        "subtitle": "Staff records, rosters, clock in, leave and payroll runs in one place, with a careers page for hiring. The hours come from the same records the rest of the business uses."
+      },
+      "answer": {
+        "label": "What it is",
+        "body": "rtylr Team is the HR part of rtylr. It keeps staff records, departments and reporting lines, builds weekly rosters with shift swaps, records clock in and clock out by app or PIN, handles leave and overtime approvals, and produces payroll runs with payslips. Hiring is included, with a public careers page and an applicant pipeline. It is built in Beirut, and a company can keep its payroll in US dollars or Lebanese pounds."
+      },
+      "capabilities": {
+        "title": "What can you do in rtylr Team?",
+        "items": [
+          {
+            "title": "Keep the staff record straight",
+            "body": "People, departments, an org chart and reporting lines, with documents stored against each employee."
+          },
+          {
+            "title": "Build and publish rosters",
+            "body": "Define shifts, lay out the week, publish it, and let staff request swaps. Each person sees their own schedule."
+          },
+          {
+            "title": "Clock in by app or PIN",
+            "body": "Staff clock in and out and record breaks, from the app or with a PIN at a shared screen."
+          },
+          {
+            "title": "Handle leave and overtime",
+            "body": "Leave types, balances that accrue monthly, requests and approvals, plus overtime that a manager signs off."
+          },
+          {
+            "title": "Run payroll and issue payslips",
+            "body": "A run takes salaries or hourly pay plus approved overtime, goes through approval, and gives each person a payslip and you a CSV."
+          },
+          {
+            "title": "Hire through your own page",
+            "body": "Post jobs on a branded careers page, take applications with a CV upload and your own form fields, and move candidates through six stages."
+          },
+          {
+            "title": "Run the rest of the cycle",
+            "body": "Reviews, goals, one on ones, onboarding and offboarding checklists sit alongside the day to day records."
+          }
+        ]
+      },
+      "connects": {
+        "title": "How does it connect to the rest of rtylr?",
+        "intro": "HR in a separate system means every joiner is created again somewhere else. Here the staff record is the one the whole workspace uses.",
+        "items": [
+          {
+            "title": "Project hours are HR hours",
+            "body": "Time logged on a task in Work is stored as an HR time entry, so there is one record of hours for the business."
+          },
+          {
+            "title": "Payroll posts to the books",
+            "body": "A payroll run can be posted to the Finance journal, so wages appear in the P&L without a manual entry."
+          },
+          {
+            "title": "Leave is visible to planners",
+            "body": "The same leave requests and directory appear in Work, so a project plan can see who is away."
+          }
+        ]
+      },
+      "limits": {
+        "title": "What does rtylr Team not do yet?",
+        "intro": "rtylr is in beta, and payroll is where the gaps matter most. Read these before you run a month on it.",
+        "items": [
+          "Payroll does not calculate income tax or NSSF contributions. A run produces gross pay, and deductions are not worked out for you.",
+          "Attendance punches do not flow into payroll hours on their own. Hourly pay is based on approved timesheets.",
+          "There is no bank transfer file. You pay salaries yourself from the run's figures.",
+          "A company has one payroll currency. Paying part of a salary in dollars and part in pounds is not supported.",
+          "Marking a candidate as hired does not create their employee record. You add them to staff yourself.",
+          "Clock in by QR code and bulk import of employees from a file are not available yet."
+        ]
+      }
+    },
+    "finance": {
+      "meta": {
+        "name": "Finance and invoicing",
+        "short": "Invoices, quotes, expenses, bills and live statements.",
+        "title": "Invoicing and accounting software for SMEs | rtylr",
+        "description": "Send invoices and quotes, record expenses and bills, and read a live P&L, balance sheet and cash flow. Finance in rtylr shares records with stock and payroll.",
+        "schemaDescription": "Invoicing and accounting in rtylr: invoices, quotes, recurring invoices, expenses, supplier bills, a journal and chart of accounts, and live financial statements."
+      },
+      "hero": {
+        "eyebrow": "Finance",
+        "title": "Invoices and books\nthat fill themselves in.",
+        "subtitle": "Quote, invoice and record what you spend. Payments, expenses, purchases and payroll land in the same ledger, so the P&L is already there when you open it."
+      },
+      "answer": {
+        "label": "What it is",
+        "body": "rtylr Finance is the invoicing and accounting part of rtylr. You raise quotes and invoices, record payments, expenses and supplier bills, and read a profit and loss statement, balance sheet and cash flow at any time. It is not a separate accounting package fed by exports: invoice payments and expenses post to the ledger as you record them, received purchase orders appear as bills, and payroll posts when you choose. It is built in Beirut for small and mid-size businesses."
+      },
+      "capabilities": {
+        "title": "What can you do in rtylr Finance?",
+        "items": [
+          {
+            "title": "Quote, then invoice",
+            "body": "Write a quote, mark it accepted and convert it to an invoice. Invoices take tax per line and a discount, and can be cloned for repeat work."
+          },
+          {
+            "title": "Record what was paid",
+            "body": "Log payments against an invoice and see what is still outstanding by customer. Sending an invoice emails the customer its number, total and due date."
+          },
+          {
+            "title": "Prepare recurring invoices",
+            "body": "Set an invoice to repeat weekly, monthly or yearly and rtylr drafts it on schedule for you to review and send."
+          },
+          {
+            "title": "Track expenses and bills",
+            "body": "Record expenses by category and supplier bills by due date, and mark bills paid when the money leaves."
+          },
+          {
+            "title": "Read real statements",
+            "body": "Profit and loss, balance sheet, cash flow and a tax summary, built from a journal and a chart of accounts you can open and correct."
+          },
+          {
+            "title": "Hand over to your accountant",
+            "body": "Export invoices as CSV files laid out for QuickBooks and for Xero, for the accountant who works in one of those."
+          }
+        ]
+      },
+      "connects": {
+        "title": "How does it connect to the rest of rtylr?",
+        "intro": "Most small businesses keep their books by retyping what happened somewhere else. Here the other parts of the workspace write to the ledger directly.",
+        "items": [
+          {
+            "title": "Invoices know the customer and the project",
+            "body": "An invoice links to a customer in CRM and to a project in Work, and can be prefilled from a signed contract."
+          },
+          {
+            "title": "Purchases arrive as bills",
+            "body": "When Operations receives a purchase order, it appears in Bills, so what you owe a supplier is not typed twice."
+          },
+          {
+            "title": "Payroll posts to the journal",
+            "body": "A payroll run in HR can be posted to the Finance journal, so wages reach the P&L without a manual entry."
+          }
+        ]
+      },
+      "limits": {
+        "title": "What does rtylr Finance not do yet?",
+        "intro": "rtylr is in beta. An accountant should read this list before relying on it for a year end.",
+        "items": [
+          "There are no bank feeds. Bank accounts are entered by hand and transactions are not imported from your bank.",
+          "Invoices cannot be issued in Lebanese pounds yet. Invoice currencies today are USD, EUR, GBP and five other major currencies.",
+          "There is no one-click PDF download for an invoice yet. You print it to PDF from the browser.",
+          "The invoice email carries the number, total and due date. It does not attach the invoice or include a pay link.",
+          "Tax is the rates you define plus a summary. rtylr does not prepare or file a tax return.",
+          "Statements are per currency. There is no consolidated multi-currency statement.",
+          "Everyday till sales do not post to the ledger yet. They are reported in Insights, and the statements are built from invoices and expenses."
+        ]
+      }
+    },
+    "flow": {
+      "meta": {
+        "name": "Projects and tasks",
+        "short": "Boards, sprints and time, tied to customers and invoices.",
+        "title": "Project and task management software | rtylr",
+        "description": "Plan projects on boards, lists, timelines and sprints, log time on tasks, and see labour cost and invoices beside the work. Part of rtylr, built in Lebanon.",
+        "schemaDescription": "Project and task management in rtylr: boards, lists, timelines, sprints, time logging and saved views, sharing records with HR, finance and customers."
+      },
+      "hero": {
+        "eyebrow": "Work",
+        "title": "Projects and tasks,\nnext to the money and the people.",
+        "subtitle": "Plan the work on a board, a list, a timeline or a sprint. The hours your team logs land in HR, and the project shows what it cost and what it billed."
+      },
+      "answer": {
+        "label": "What it is",
+        "body": "rtylr Work is the project and task management part of rtylr. Teams plan on boards, lists, timelines, calendars and sprints, break tasks into subtasks, and log the time they spend. Because it shares one set of records with HR, finance and customers, a project can show its labour cost and its invoices without anyone exporting a spreadsheet. It is built in Beirut and works in English, Arabic and French."
+      },
+      "capabilities": {
+        "title": "What can you do in rtylr Work?",
+        "items": [
+          {
+            "title": "See a project five ways",
+            "body": "Board, list, timeline, calendar and backlog are views of the same tasks, so a planner and a doer can each use the one they think in."
+          },
+          {
+            "title": "Shape tasks to your process",
+            "body": "Subtasks, relations between tasks, labels, custom fields and your own statuses, plus comments and attachments on every task."
+          },
+          {
+            "title": "Run sprints with capacity",
+            "body": "Start a cycle, set what the team can take on, and close it when it ends. Milestones mark the dates that matter."
+          },
+          {
+            "title": "Keep a personal queue",
+            "body": "My tasks, Today, Inbox and Triage give each person one place to start the day, with saved views for the filters they reuse."
+          },
+          {
+            "title": "Log time where the work is",
+            "body": "Hours are entered on the task itself, and a time report shows where the week went by person and by project."
+          },
+          {
+            "title": "Bring existing work in",
+            "body": "Import tasks from a CSV file with a preview before anything is created. Developer projects can link GitHub repositories and pull requests."
+          }
+        ]
+      },
+      "connects": {
+        "title": "How does it connect to the rest of rtylr?",
+        "intro": "A project tool on its own knows what was done. It does not know what it cost or whether it was billed. This one does, because the records are shared.",
+        "items": [
+          {
+            "title": "Hours are HR time entries",
+            "body": "Time logged on a task is stored as the same time entry HR uses, so there is one record of who worked on what."
+          },
+          {
+            "title": "Leave shows up in planning",
+            "body": "Leave requests and the staff directory come from HR, so a plan can account for who is away."
+          },
+          {
+            "title": "Cost and invoices on the project",
+            "body": "The project dashboard shows labour cost and, for people with permission, the invoices raised against that project in Finance."
+          }
+        ]
+      },
+      "limits": {
+        "title": "What does rtylr Work not do yet?",
+        "intro": "rtylr is in beta. These are the gaps a careful buyer should know about today.",
+        "items": [
+          "There is no running timer. Time is typed in after the work, not tracked by a stopwatch.",
+          "The cross-project roadmap, portfolio timeline and team workload screens are not switched on yet.",
+          "Releases and changelogs for software teams are not switched on by default.",
+          "GitHub is the only code host that connects. There is no GitLab or Bitbucket link."
+        ]
+      }
+    },
+    "insights": {
+      "meta": {
+        "name": "Reports and insights",
+        "short": "Dashboards for sales, products, customers, money and team.",
+        "title": "Business reporting and dashboards | rtylr Insights",
+        "description": "See revenue by channel, best sellers and margins, top customers, cash flow, invoice aging, headcount and project hours on dashboards that read your live records.",
+        "schemaDescription": "Reporting in rtylr: dashboards for revenue, products, customers, finances, team and projects, read from the same records as the rest of the workspace."
+      },
+      "hero": {
+        "eyebrow": "Insights",
+        "title": "The numbers,\nwithout building the report.",
+        "subtitle": "Revenue, products, customers, cash and team on dashboards that read the records you already keep. Nothing to connect and nothing to export first."
+      },
+      "answer": {
+        "label": "What it is",
+        "body": "rtylr Insights is the reporting part of rtylr. It shows revenue by channel, best and slowest selling products with margins, top customers and lifetime value, cash flow and invoice aging, headcount and time off, and project progress and hours. It reads the same records as the register, finance, HR and projects, so there is no data connector to set up and no nightly import. It suits owners and managers who want answers without a spreadsheet."
+      },
+      "capabilities": {
+        "title": "What can you see in rtylr Insights?",
+        "items": [
+          {
+            "title": "Revenue by channel",
+            "body": "Where the money came from across the parts of the business, with register sales shown net of refunds."
+          },
+          {
+            "title": "What sells and what sits",
+            "body": "Best sellers, slow movers, margins and performance by category."
+          },
+          {
+            "title": "Who your best customers are",
+            "body": "Top spenders, customers who have stopped coming, and lifetime value, from their orders."
+          },
+          {
+            "title": "Where the cash stands",
+            "body": "Cash flow, expenses by category and how old your unpaid invoices are."
+          },
+          {
+            "title": "The shape of the team",
+            "body": "Headcount, shifts and time off from HR."
+          },
+          {
+            "title": "How projects are going",
+            "body": "Progress, hours logged and invoices raised, per project. Revenue can be exported as a CSV file."
+          }
+        ]
+      },
+      "connects": {
+        "title": "How does it connect to the rest of rtylr?",
+        "intro": "Reporting tools usually start with weeks of wiring up data sources. Here the sources are the workspace itself.",
+        "items": [
+          {
+            "title": "Register orders",
+            "body": "Product and customer reports are built from the orders the point of sale records."
+          },
+          {
+            "title": "Invoices and expenses",
+            "body": "Financial views come from the invoices and approved expenses in Finance."
+          },
+          {
+            "title": "Staff and time",
+            "body": "Team views come from HR, and project hours from the time logged in Work."
+          }
+        ]
+      },
+      "limits": {
+        "title": "What does rtylr Insights not do yet?",
+        "intro": "rtylr is in beta. These are the gaps a careful buyer should know about today.",
+        "items": [
+          "The headline revenue figure, the revenue trend and cash flow are built from invoices. Till sales appear in the revenue by channel, product and customer reports, not in that headline figure.",
+          "Scheduled reports can be saved but are not emailed out yet.",
+          "There is no custom report builder. You use the dashboards that are provided.",
+          "There is no stock dashboard here. Stock levels and valuation live in Operations."
+        ]
+      }
+    },
+    "caret": {
+      "meta": {
+        "name": "Caret AI assistant",
+        "short": "An assistant that answers from your own business records.",
+        "title": "Caret: the AI assistant built into rtylr",
+        "description": "Caret is the AI assistant inside rtylr. Ask about your sales, stock, customers and team in plain language and get answers from your own records, in beta.",
+        "schemaDescription": "Caret is the AI assistant built into rtylr. It answers questions about a business from the records in its workspace and helps with everyday work."
+      },
+      "hero": {
+        "eyebrow": "Caret",
+        "title": "Ask your business\na question.",
+        "subtitle": "Caret is the assistant inside rtylr. It reads the records your workspace already holds, so the answer is about your business and not a general guess."
+      },
+      "answer": {
+        "label": "What it is",
+        "body": "Caret is the AI assistant built into rtylr. You ask it a question in plain language, and it answers from the records in your own workspace: sales, stock, customers, staff, invoices and projects. It is part of rtylr and not a separate subscription, and it appears as a panel inside the app and at the register. Caret is in beta along with the rest of rtylr, and what it can do is still growing."
+      },
+      "capabilities": {
+        "title": "What can you do with Caret?",
+        "items": [
+          {
+            "title": "Ask in plain language",
+            "body": "Type a question the way you would ask a manager, instead of finding the right report and filter."
+          },
+          {
+            "title": "Get answers from your own records",
+            "body": "Caret works from the data in your workspace, which is why one shared set of records matters: it can see sales, stock and customers together."
+          },
+          {
+            "title": "Use it where you work",
+            "body": "Caret opens as a panel in the main app and at the register, so you do not leave the screen you are on."
+          },
+          {
+            "title": "Keep your conversations",
+            "body": "Past chats are saved, and you can rename, pin and delete them."
+          },
+          {
+            "title": "Use it as an everyday assistant",
+            "body": "Caret also helps with ordinary writing and thinking tasks that have nothing to do with your data."
+          }
+        ]
+      },
+      "connects": {
+        "title": "How does it connect to the rest of rtylr?",
+        "intro": "An assistant bolted onto one app can only see that app. Caret sits on top of the whole workspace.",
+        "items": [
+          {
+            "title": "One set of records to read",
+            "body": "Sales, stock, customers, staff and finance are in the same system, so a question can cross them."
+          },
+          {
+            "title": "Your permissions apply",
+            "body": "Caret works inside your account, with the access your role has."
+          },
+          {
+            "title": "Open to other assistants",
+            "body": "rtylr also has a connector that lets an outside AI assistant read and write workspace data after you sign in."
+          }
+        ]
+      },
+      "limits": {
+        "title": "What does Caret not do yet?",
+        "intro": "Caret is the newest part of rtylr and the one changing fastest. Treat this list as accurate for today.",
+        "items": [
+          "Caret does not carry out actions such as refunds, invoices or purchase orders on its own yet. It answers and assists, and you make the change.",
+          "Scheduled routines that run by themselves are not available yet.",
+          "Caret can be wrong, like any AI assistant. Check a figure against the report before you act on it.",
+          "Caret has no knowledge of your business beyond what is recorded in rtylr."
+        ]
+      }
+    },
+    "restaurants": {
+      "meta": {
+        "name": "Restaurants and cafes",
+        "short": "Tables, QR menu, recipes, rosters and the register together.",
+        "title": "Restaurant and cafe POS software in Lebanon | rtylr",
+        "description": "Run a restaurant or cafe in Lebanon on one system: tables and split bills, a QR menu, recipe stock, staff rosters, and cash in dollars and lira at your rate.",
+        "schemaDescription": "How restaurants and cafes use rtylr: a register with tables and a kitchen display, a QR menu, recipes that deduct ingredients, rosters and attendance."
+      },
+      "hero": {
+        "eyebrow": "For restaurants and cafes",
+        "title": "The floor, the kitchen\nand the stockroom, together.",
+        "subtitle": "Tables and split bills at the register, a QR menu for guests, recipes that take ingredients out of stock, and a roster for the team. One system, in dollars and lira."
+      },
+      "answer": {
+        "label": "What it is",
+        "body": "rtylr for restaurants and cafes is the same rtylr workspace, set up around service. The register handles tables, held orders, split bills and a kitchen display, and takes cash in dollars and lira at the rate you set. Guests can order from a QR code menu. Each dish sold deducts its recipe's ingredients from stock, and staff rosters and clock in live in the same place. It is built in Beirut for restaurants and cafes in Lebanon."
+      },
+      "capabilities": {
+        "title": "What does a restaurant or cafe get?",
+        "items": [
+          {
+            "title": "Tables, held orders and split bills",
+            "body": "Open a table, hold the order while the guests decide, and split the bill when they pay."
+          },
+          {
+            "title": "A kitchen display",
+            "body": "Orders reach the kitchen on a screen instead of a shouted ticket."
+          },
+          {
+            "title": "A QR menu that takes orders",
+            "body": "Guests scan a code at the table, the order carries the table number, and it arrives on the register. Dine in, self service and pickup are supported."
+          },
+          {
+            "title": "Cash in two currencies",
+            "body": "Take dollars, give change in lira, and keep the rate you used on the payment."
+          },
+          {
+            "title": "Service that survives a cut",
+            "body": "Cash sales keep working offline and sync when the connection is back."
+          },
+          {
+            "title": "Food cost that follows sales",
+            "body": "Give a dish a recipe and every sale deducts the ingredients, so stock shows what the kitchen used."
+          },
+          {
+            "title": "Rosters and clock in",
+            "body": "Publish the week's shifts, handle swaps, and have staff clock in with a PIN on a shared screen."
+          }
+        ]
+      },
+      "connects": {
+        "title": "Why does one system matter in a restaurant?",
+        "intro": "Most venues run a register, a stock sheet, a staff group chat and an accountant's file. Each is right on its own and they never agree. These are the joins that are already made here.",
+        "items": [
+          {
+            "title": "Sale to stock",
+            "body": "The register and the stockroom are one system, so what was sold and what was used are the same number."
+          },
+          {
+            "title": "Menu to register",
+            "body": "The online menu uses the same products and prices as the till, and its orders are register orders."
+          },
+          {
+            "title": "Guest to customer",
+            "body": "A guest who orders online and opts in becomes a customer record with visits and spend, and can collect stamps."
+          },
+          {
+            "title": "Roster to payroll",
+            "body": "Shifts, leave and overtime sit beside the payroll run, in the same staff records."
+          }
+        ]
+      },
+      "limits": {
+        "title": "What does rtylr not do yet for restaurants?",
+        "intro": "rtylr is in beta. These are the gaps a careful buyer should know about today.",
+        "items": [
+          "There is no card terminal integration. Cards are taken on your bank's terminal and recorded at the register.",
+          "There is no integration with delivery apps. Delivery orders from an aggregator are entered by hand.",
+          "There is no driver dispatch or delivery tracking.",
+          "Online payment on the QR menu is a link to your own payment page. rtylr does not confirm that the guest paid.",
+          "Tips cannot be added on the single sale screen.",
+          "Payroll does not calculate income tax or NSSF contributions."
+        ]
+      }
+    },
+    "retail": {
+      "meta": {
+        "name": "Retail shops",
+        "short": "Barcodes, variants, branches, purchasing and loyalty.",
+        "title": "Retail POS and inventory software in Lebanon | rtylr",
+        "description": "Run a shop in Lebanon on one system: barcode products and variants, stock per branch, purchase orders, loyalty, and a register that takes dollars and lira.",
+        "schemaDescription": "How retail shops use rtylr: a register with multi-currency cash and offline sales, products with variants and barcodes, stock per branch, purchasing and loyalty."
+      },
+      "hero": {
+        "eyebrow": "For retail shops",
+        "title": "The counter and the stockroom\non the same page.",
+        "subtitle": "Sell at the register in dollars and lira, watch stock fall as you do, buy from suppliers with approval, and move goods between branches."
+      },
+      "answer": {
+        "label": "What it is",
+        "body": "rtylr for retail is the rtylr workspace set up around a shop. Products carry variants and barcodes, stock is held per branch, and each sale at the register reduces it. You raise purchase orders, receive deliveries in part or in full, transfer between branches and count stock. Customers can join a loyalty programme with tiers and rewards. The register takes cash in dollars and lira and keeps selling offline. It is built in Beirut."
+      },
+      "capabilities": {
+        "title": "What does a retail shop get?",
+        "items": [
+          {
+            "title": "Products with variants and barcodes",
+            "body": "Sizes and colours as variants of one product, grouped by category and brand, and found at the register by barcode."
+          },
+          {
+            "title": "Stock per branch",
+            "body": "Each branch has its own warehouse, and a sale there reduces that stock."
+          },
+          {
+            "title": "Purchasing with approval",
+            "body": "Raise a purchase order, have a second person approve it, and receive the delivery as it arrives."
+          },
+          {
+            "title": "Transfers and counts",
+            "body": "Move stock between branches and run a count when you want to check the shelf against the system."
+          },
+          {
+            "title": "Know what to reorder",
+            "body": "Low stock items, reorder suggestions and products close to expiry in one view."
+          },
+          {
+            "title": "Loyalty and email",
+            "body": "Tiers, points and rewards for repeat customers, and email campaigns to a segment of them."
+          },
+          {
+            "title": "Cash in two currencies, offline",
+            "body": "Take dollars and lira at your rate, and keep making cash sales through a connection drop."
+          }
+        ]
+      },
+      "connects": {
+        "title": "Why does one system matter in a shop?",
+        "intro": "A till that does not talk to the stock list means a count every week and a surprise every month. These joins are already made.",
+        "items": [
+          {
+            "title": "Sale to stock",
+            "body": "A paid order takes the item out of that branch's stock, and a full refund returns it."
+          },
+          {
+            "title": "Delivery to bills",
+            "body": "A purchase order you receive shows up in Finance, where whoever pays suppliers can see it."
+          },
+          {
+            "title": "Sales to margins",
+            "body": "Insights ranks best sellers and slow movers with margins, from the same sales and costs."
+          },
+          {
+            "title": "Staff to shifts",
+            "body": "The people on the roster are the people at the register, in one staff record."
+          }
+        ]
+      },
+      "limits": {
+        "title": "What does rtylr not do yet for retail?",
+        "intro": "rtylr is in beta. These are the gaps a careful buyer should know about today.",
+        "items": [
+          "There is no card terminal integration. Cards are taken on your bank's terminal and recorded at the register.",
+          "There is no online store. rtylr has an ordering menu aimed at food service, not an e-commerce shop with shipping.",
+          "Price lists are not applied at the register yet, so wholesale and retail prices on one product need a workaround.",
+          "A partial refund does not return items to stock.",
+          "Loyalty points are earned on online orders with a customer attached. Earning on every till sale is not complete yet.",
+          "Receipt labels print in English."
+        ]
+      }
+    },
+    "services": {
+      "meta": {
+        "name": "Service businesses and agencies",
+        "short": "Projects, time, quotes, invoices and a sales pipeline.",
+        "title": "Software for agencies and service businesses | rtylr",
+        "description": "Run an agency or service business on one system: leads and deals, quotes and invoices, projects with time logged, and a team with leave and payroll runs.",
+        "schemaDescription": "How agencies and service businesses use rtylr: a sales pipeline, quotes and invoices, projects with time logging, and HR, sharing one set of records."
+      },
+      "hero": {
+        "eyebrow": "For service businesses and agencies",
+        "title": "From the first call\nto the paid invoice.",
+        "subtitle": "Win the work in the pipeline, plan it in a project, log the hours, and invoice the customer. One record of the client all the way through."
+      },
+      "answer": {
+        "label": "What it is",
+        "body": "rtylr for service businesses is the rtylr workspace set up around client work. Leads and deals live in a pipeline, a signed contract can prefill an invoice, and the work is planned in projects with boards, sprints and time logged on tasks. Quotes, invoices, expenses and statements are in the same place, with staff, leave and payroll runs beside them. It suits agencies, consultancies, studios and trades, and it is built in Beirut."
+      },
+      "capabilities": {
+        "title": "What does a service business get?",
+        "items": [
+          {
+            "title": "A pipeline for new work",
+            "body": "Import leads, qualify them, and move deals through stages you define, with tasks so nothing is forgotten."
+          },
+          {
+            "title": "Quotes that become invoices",
+            "body": "Send a quote, mark it accepted and convert it to an invoice without retyping a line."
+          },
+          {
+            "title": "Projects your way",
+            "body": "Boards, lists, timelines and sprints over the same tasks, with subtasks, custom fields and your own statuses."
+          },
+          {
+            "title": "Time on the task",
+            "body": "People log hours where they did the work, and reports total them by person and project."
+          },
+          {
+            "title": "Recurring invoices for retainers",
+            "body": "Set a retainer to repeat and rtylr drafts the invoice on schedule for you to check and send."
+          },
+          {
+            "title": "A team with leave and reviews",
+            "body": "Staff records, leave balances and approvals, reviews, goals and one on ones."
+          }
+        ]
+      },
+      "connects": {
+        "title": "Why does one system matter for client work?",
+        "intro": "An agency usually runs a CRM, a project tool, a time tracker and an invoicing app, and reconciles them by hand at month end. These joins are already made.",
+        "items": [
+          {
+            "title": "Customer to invoice",
+            "body": "The client in the pipeline is the client on the invoice, and their profile shows what they still owe."
+          },
+          {
+            "title": "Project to cost",
+            "body": "The project dashboard shows labour cost and the invoices raised against the project."
+          },
+          {
+            "title": "Hours to HR",
+            "body": "Time logged on tasks is the same time record HR keeps."
+          },
+          {
+            "title": "Leave to planning",
+            "body": "Approved leave is visible when you plan the work."
+          }
+        ]
+      },
+      "limits": {
+        "title": "What does rtylr not do yet for service businesses?",
+        "intro": "rtylr is in beta. These are the gaps a careful buyer should know about today.",
+        "items": [
+          "There is no start and stop timer. Time is entered by hand.",
+          "Billing logged hours straight onto an invoice is not dependable yet. Invoice lines are entered by you.",
+          "There is no electronic signature for contracts or quotes.",
+          "The invoice email does not attach the invoice or include a pay link.",
+          "There is no client portal where a customer logs in to see their project.",
+          "Emails from your own mailbox do not sync to the customer timeline."
+        ]
+      }
+    },
+    "gyms": {
+      "meta": {
+        "name": "Gyms and studios",
+        "short": "Staff, payroll, invoicing and a front desk register.",
+        "title": "Software for gyms and studios: staff and billing | rtylr",
+        "description": "What rtylr does for a gym or studio today: staff rosters and payroll runs, recurring invoices, member records and a front desk register. No check-in yet.",
+        "schemaDescription": "How gyms and studios can use rtylr today for staff, rosters, payroll runs, invoicing, customer records and front desk sales, and what is not built yet."
+      },
+      "hero": {
+        "eyebrow": "For gyms and studios",
+        "title": "The business side of a gym,\nhonestly described.",
+        "subtitle": "rtylr runs your staff, rosters, payroll runs, invoices and front desk sales today. It does not manage memberships or door check-in yet, and this page says so."
+      },
+      "answer": {
+        "label": "What it is",
+        "body": "rtylr is not a gym membership system. It has no membership plans, class bookings or door check-in today. What it does for a gym or studio is the business around the floor: staff records, rosters and clock in, payroll runs, recurring invoices for members billed monthly, customer records with email campaigns, and a front desk register for drinks, supplements and merchandise. If you need access control, pair it with a dedicated tool or wait."
+      },
+      "capabilities": {
+        "title": "What can a gym or studio use today?",
+        "items": [
+          {
+            "title": "Rosters for trainers and front desk",
+            "body": "Define shifts, publish the week and handle swaps. Staff clock in from the app or with a PIN."
+          },
+          {
+            "title": "Leave, overtime and payroll runs",
+            "body": "Approve leave and overtime, then run payroll for salaried and hourly staff and issue payslips."
+          },
+          {
+            "title": "Recurring invoices",
+            "body": "Set a monthly invoice for a member or a corporate client and rtylr drafts it on schedule for you to send."
+          },
+          {
+            "title": "A record for every member",
+            "body": "Customer profiles with tags and a timeline, segments, and email campaigns to bring lapsed members back."
+          },
+          {
+            "title": "A front desk register",
+            "body": "Sell drinks, supplements and merchandise, take cash in dollars and lira, and let each sale reduce stock."
+          },
+          {
+            "title": "Stock for what you sell",
+            "body": "Purchase orders, deliveries and counts for the products behind the desk."
+          }
+        ]
+      },
+      "connects": {
+        "title": "How do the parts work together?",
+        "intro": "Even without memberships, a gym is a business with staff, stock and invoices. These joins are already made.",
+        "items": [
+          {
+            "title": "Payroll to the books",
+            "body": "A payroll run can be posted to the Finance journal, so wages reach the P&L."
+          },
+          {
+            "title": "Desk sales to stock",
+            "body": "A paid sale at the front desk takes the item out of stock."
+          },
+          {
+            "title": "Member to balance",
+            "body": "A member's profile shows what they still owe on their invoices."
+          }
+        ]
+      },
+      "limits": {
+        "title": "What is not built yet for gyms?",
+        "intro": "This list is longer than on our other pages, because gyms are not a market rtylr was designed around. We would rather you know now.",
+        "items": [
+          "There are no membership plans, freezes or renewals. A member is a customer with a recurring invoice.",
+          "There is no door access or check-in, by card, QR code or fingerprint.",
+          "There are no class timetables, bookings or waitlists.",
+          "Recurring invoices are drafted for you to send. They do not charge a card automatically.",
+          "There is no member app or member login.",
+          "Payroll does not calculate income tax or NSSF contributions, and trainer commission is not calculated."
         ]
       }
     }

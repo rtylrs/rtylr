@@ -1,9 +1,9 @@
 use async_trait::async_trait;
 use chrono::NaiveDateTime;
-use sqlx::mysql::{MySqlPool, MySqlRow};
-use sqlx::Row;
+use sqlx::mysql::{MySql, MySqlPool, MySqlRow};
+use sqlx::{Row, Transaction};
 
-use crate::application::CategoryRepository;
+use crate::application::{CategoryRepository, CategoryWriteError};
 use crate::domain::{Category, CategoryInput};
 
 #[derive(Clone)]
@@ -106,8 +106,11 @@ impl CategoryRepository for SqlxCategoryRepository {
         &self,
         business_id: i64,
         input: &CategoryInput,
-    ) -> Result<i64, String> {
-        let mut tx = self.pool.begin().await.map_err(|error| error.to_string())?;
+    ) -> Result<i64, CategoryWriteError> {
+        let mut tx = self.pool.begin().await?;
+        if name_taken(&mut tx, business_id, &input.name, None).await? {
+            return Err(CategoryWriteError::NameTaken);
+        }
         let result = sqlx::query(
             "INSERT INTO erp_categories (owner_id, business_id, name, description) \
              VALUES (?, ?, ?, ?)",
@@ -117,10 +120,9 @@ impl CategoryRepository for SqlxCategoryRepository {
         .bind(&input.name)
         .bind(optional(&input.description))
         .execute(&mut *tx)
-        .await
-        .map_err(|error| error.to_string())?;
+        .await?;
         let id = result.last_insert_id() as i64;
-        tx.commit().await.map_err(|error| error.to_string())?;
+        tx.commit().await?;
         Ok(id)
     }
 
@@ -129,8 +131,16 @@ impl CategoryRepository for SqlxCategoryRepository {
         business_id: i64,
         id: i64,
         input: &CategoryInput,
-    ) -> Result<(), String> {
-        let mut tx = self.pool.begin().await.map_err(|error| error.to_string())?;
+    ) -> Result<(), CategoryWriteError> {
+        let mut tx = self.pool.begin().await?;
+        let current_name = lock_category(&mut tx, business_id, id).await?;
+        // Older data can already hold the same name twice, so a category that
+        // keeps its name is saved without the check.
+        if current_name != input.name
+            && name_taken(&mut tx, business_id, &input.name, Some(id)).await?
+        {
+            return Err(CategoryWriteError::NameTaken);
+        }
         sqlx::query(
             "UPDATE erp_categories SET name = ?, description = ? \
              WHERE business_id = ? AND id = ?",
@@ -140,21 +150,71 @@ impl CategoryRepository for SqlxCategoryRepository {
         .bind(business_id)
         .bind(id)
         .execute(&mut *tx)
-        .await
-        .map_err(|error| error.to_string())?;
-        tx.commit().await.map_err(|error| error.to_string())?;
+        .await?;
+        tx.commit().await?;
         Ok(())
     }
 
-    async fn delete_category(&self, business_id: i64, id: i64) -> Result<(), String> {
-        let mut tx = self.pool.begin().await.map_err(|error| error.to_string())?;
+    async fn delete_category(&self, business_id: i64, id: i64) -> Result<(), CategoryWriteError> {
+        let mut tx = self.pool.begin().await?;
+        lock_category(&mut tx, business_id, id).await?;
+        // There is no foreign key, so without this the products would point at
+        // a category that no longer exists.
+        sqlx::query(
+            "UPDATE erp_products SET category_id = NULL \
+             WHERE business_id = ? AND category_id = ?",
+        )
+        .bind(business_id)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
         sqlx::query("DELETE FROM erp_categories WHERE business_id = ? AND id = ?")
             .bind(business_id)
             .bind(id)
             .execute(&mut *tx)
-            .await
-            .map_err(|error| error.to_string())?;
-        tx.commit().await.map_err(|error| error.to_string())?;
+            .await?;
+        tx.commit().await?;
         Ok(())
     }
+}
+
+impl From<sqlx::Error> for CategoryWriteError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Storage(error.to_string())
+    }
+}
+
+/// Locks the category and returns its current name.
+async fn lock_category(
+    tx: &mut Transaction<'_, MySql>,
+    business_id: i64,
+    id: i64,
+) -> Result<String, CategoryWriteError> {
+    sqlx::query_scalar(
+        "SELECT name FROM erp_categories WHERE business_id = ? AND id = ? FOR UPDATE",
+    )
+    .bind(business_id)
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(CategoryWriteError::NotFound)
+}
+
+/// Compares with the column's case-insensitive collation, as the POS groups by name.
+async fn name_taken(
+    tx: &mut Transaction<'_, MySql>,
+    business_id: i64,
+    name: &str,
+    except_id: Option<i64>,
+) -> Result<bool, CategoryWriteError> {
+    let found = sqlx::query(
+        "SELECT id FROM erp_categories \
+         WHERE business_id = ? AND name = ? AND id <> ? LIMIT 1",
+    )
+    .bind(business_id)
+    .bind(name)
+    .bind(except_id.unwrap_or(0))
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(found.is_some())
 }

@@ -1,65 +1,45 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { resetBusinessContextForTests } from '@voxire/api';
 import { useUserStore } from '../../../../shared/stores/userStore';
-import { useSettings } from './settings';
+import { FINANCE_SETTINGS_DEFAULTS, useSettings } from './settings';
 
-function makeToken(businessId: number): string {
-  const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
-  const payload = btoa(JSON.stringify({ business_id: businessId, user_id: 1 }));
-  return `${header}.${payload}.sig`;
-}
-
-function setBusinessCookie(businessId: number | null): void {
-  resetBusinessContextForTests();
-  if (businessId === null) {
-    document.cookie = 'token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
-    return;
-  }
-  document.cookie = `token=${encodeURIComponent(makeToken(businessId))}; path=/`;
-}
+const BUSINESS_A = { ...FINANCE_SETTINGS_DEFAULTS, companyName: 'Company A', currency: 'LBP' };
 
 describe('Finance settings business isolation', () => {
   beforeEach(() => {
     localStorage.clear();
-    setBusinessCookie(null);
     useUserStore.getState().logout();
   });
 
   afterEach(() => {
     localStorage.clear();
-    setBusinessCookie(null);
     useUserStore.getState().logout();
   });
 
-  it('restores each business preferences from its token-keyed storage without copying them across businesses', () => {
-    setBusinessCookie(901);
+  it('drops one business settings as soon as another business is signed in', () => {
     useUserStore.getState().setUser({ businessId: 901 });
-    useSettings.getState().setSetting('companyName', 'Company A');
-    useSettings.getState().setSetting('currency', 'EUR');
+    useSettings.getState().apply('901', BUSINESS_A);
+    expect(useSettings.getState()).toMatchObject({
+      companyName: 'Company A',
+      currency: 'LBP',
+      loadedFor: '901',
+    });
 
-    setBusinessCookie(902);
     useUserStore.getState().setUser({ businessId: 902 });
-    expect(useSettings.getState().companyName).toBe('');
-    expect(useSettings.getState().currency).toBe('USD');
+    expect(useSettings.getState()).toMatchObject({
+      companyName: '',
+      currency: 'USD',
+      loadedFor: null,
+    });
 
-    useSettings.getState().setSetting('companyName', 'Company B');
-
-    setBusinessCookie(901);
-    useUserStore.getState().setUser({ businessId: 901 });
-    expect(useSettings.getState().companyName).toBe('Company A');
-    expect(useSettings.getState().currency).toBe('EUR');
-
-    setBusinessCookie(902);
-    useUserStore.getState().setUser({ businessId: 902 });
-    expect(useSettings.getState().companyName).toBe('Company B');
-
-    setBusinessCookie(null);
     useUserStore.getState().logout();
-    expect(useSettings.getState().companyName).toBe('');
+    expect(useSettings.getState().loadedFor).toBeNull();
+  });
 
-    // Without a token, writes are ignored instead of falling back to an unkeyed key.
-    useSettings.getState().setSetting('companyName', 'Unscoped');
-    expect(localStorage.getItem('rtylr-finance-settings')).toBeNull();
-    expect(localStorage.getItem('rtylr-finance-settings:none')).toBeNull();
+  it('keeps nothing in this browser', () => {
+    useUserStore.getState().setUser({ businessId: 901 });
+    useSettings.getState().apply('901', BUSINESS_A);
+
+    const keys = Object.keys(localStorage);
+    expect(keys.filter((key) => key.startsWith('rtylr-finance-settings'))).toEqual([]);
   });
 });

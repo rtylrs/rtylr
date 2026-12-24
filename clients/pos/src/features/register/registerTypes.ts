@@ -40,9 +40,19 @@ export const REGISTER_TYPES: readonly RegisterType[] = [
 
 export const REGISTER_GROUPS: readonly RegisterGroup[] = ['out', 'in', 'drawer'];
 
-/** The types the till offers, given how many currencies the business takes. */
-export function availableRegisterTypes(currencyCount: number): RegisterType[] {
-  return REGISTER_TYPES.filter((type) => !type.needsSecondCurrency || currencyCount > 1);
+/**
+ * The types the till offers, given how many currencies the business takes and
+ * the types the owner turned on in Dash. Until the till has read that choice
+ * it offers every type it knows; an id it does not know yet is ignored.
+ */
+export function availableRegisterTypes(
+  currencyCount: number,
+  enabled?: readonly string[]
+): RegisterType[] {
+  return REGISTER_TYPES.filter(
+    (type) =>
+      (!type.needsSecondCurrency || currencyCount > 1) && (!enabled || enabled.includes(type.id))
+  );
 }
 
 export function registerType(id: RegisterTypeId): RegisterType {

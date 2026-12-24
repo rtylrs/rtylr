@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { BRAND_ALTERNATE_NAMES, BRAND_PROFILES } from './brand';
 import {
   breadcrumbList,
   organizationContactSchema,
@@ -140,6 +141,23 @@ describe('pricingPageSchema', () => {
     expect(serialised).not.toContain('Offer');
     expect(serialised).not.toContain('price');
     expect(serialised).not.toContain('FAQPage');
+  });
+});
+
+describe('brand names and profiles', () => {
+  it('the organization carries every alternate name and profile', () => {
+    const out = organizationSchema();
+    expect(out.alternateName).toEqual(BRAND_ALTERNATE_NAMES);
+    expect(out.sameAs).toEqual(BRAND_PROFILES);
+  });
+
+  it('the website carries the same alternate names', () => {
+    expect(webSiteSchema().alternateName).toEqual(BRAND_ALTERNATE_NAMES);
+  });
+
+  it('includes the Arabic spelling and the X profile', () => {
+    expect(BRAND_ALTERNATE_NAMES).toContain('ريتيلر');
+    expect(BRAND_PROFILES).toContain('https://x.com/tryrtylr');
   });
 });
 

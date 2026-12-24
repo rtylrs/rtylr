@@ -250,6 +250,97 @@
       }
     }
   },
+  "registerTypes": {
+    "description": "Choose what cashiers can record at the till Register.",
+    "title": "Types at the till",
+    "cardDescription": "A type that is off is hidden from the Register at every till of this business. Entries already recorded keep their type.",
+    "loading": "Loading Register types",
+    "loadFailed": "The Register types could not be loaded.",
+    "retry": "Try again",
+    "readOnly": "Only people who manage business settings can change these types.",
+    "noAccess": "You need access to business settings to see these types.",
+    "noneOn": "Every type is off, so the Register offers nothing to record.",
+    "save": "Save",
+    "discard": "Discard changes",
+    "saved": "Register types saved",
+    "saveFailed": "The Register types could not be saved. Your changes are still here, so you can try again.",
+    "groups": {
+      "out": "Money out",
+      "in": "Money in",
+      "drawer": "Drawer and safe"
+    },
+    "types": {
+      "expense": {
+        "label": "Expense",
+        "hint": "Pay a small expense in cash from the drawer, filed under a Finance category."
+      },
+      "paid_out": {
+        "label": "Other payout",
+        "hint": "Cash leaves the drawer for anything else, with a reason."
+      },
+      "cash_in": {
+        "label": "Cash in",
+        "hint": "Cash comes in from outside the business, with a reason."
+      },
+      "drop": {
+        "label": "Drop to safe",
+        "hint": "Cash goes from the drawer to the safe."
+      },
+      "top_up": {
+        "label": "Top up from safe",
+        "hint": "Cash comes from the safe into the drawer."
+      },
+      "swap": {
+        "label": "Swap currencies",
+        "hint": "Change one currency for another in the drawer. Shown only when the business takes more than one currency."
+      }
+    }
+  },
+  "locations": {
+    "description": "The places your business works from. POS, Register, stock and the menu all use this list.",
+    "readOnly": "Only the owner and admins can add or change locations.",
+    "addTitle": "Add a location",
+    "addDescription": "Adding a location does not set up POS terminals, cash drawers, staff schedules or stock by itself.",
+    "listTitle": "Your locations",
+    "name": "Name",
+    "namePlaceholder": "For example: Downtown",
+    "address": "Address",
+    "phone": "Phone",
+    "add": "Add location",
+    "save": "Save",
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "editNamed": "Edit {{name}}",
+    "deactivate": "Deactivate",
+    "deactivateNamed": "Deactivate {{name}}",
+    "reactivate": "Reactivate",
+    "reactivateNamed": "Reactivate {{name}}",
+    "deactivateTitle": "Deactivate {{name}}?",
+    "deactivateDescription": "It is hidden from the lists used to set up new tills and staff. Tills already set up there keep working, and cash drawers open there can still be closed. You can reactivate it at any time.",
+    "active": "Active",
+    "inactive": "Inactive",
+    "empty": "No locations yet.",
+    "loading": "Loading locations",
+    "loadFailed": "The locations could not be loaded.",
+    "retry": "Try again",
+    "added": "Location added",
+    "saved": "Location saved",
+    "deactivated": "Location deactivated",
+    "reactivated": "Location reactivated",
+    "problems": {
+      "nameRequired": "Enter a name for the location.",
+      "nameTooLong": "A name is at most 255 characters.",
+      "addressTooLong": "An address is at most 1,000 characters.",
+      "phoneTooLong": "A phone number is at most 50 characters."
+    },
+    "errors": {
+      "limit": "Your plan's location limit is reached, inactive locations included. Change the plan in Billing to add more.",
+      "forbidden": "Only the owner and admins can change locations.",
+      "notFound": "This location no longer exists. Reload the page.",
+      "invalid": "Check the name, address and phone, then try again.",
+      "failed": "The location could not be saved. Try again."
+    }
+  },
   "accountPage": {
     "pageTitle": "Account",
     "heading": "Account",

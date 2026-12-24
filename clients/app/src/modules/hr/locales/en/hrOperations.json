@@ -55,6 +55,13 @@
     "duration": "Duration"
   },
   "endBreak": "End",
+  "breakInProgress": "In progress",
+  "breakMinutes": "{{count}} min",
+  "breakTypes": {
+    "Lunch": "Lunch",
+    "Short": "Short",
+    "Other": "Other"
+  },
   "toasts": {
     "breakStarted": "Break started",
     "breakEnded": "Break ended",

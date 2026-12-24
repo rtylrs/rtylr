@@ -201,6 +201,10 @@ pub(super) fn failure(err: crate::domain::resume::Failure, internal: &str) -> Re
         Failure::ClosedSession => {
             ApiError::bad_request("The register session is not open for this cashier")
         }
+        Failure::RefundDrawer => ApiError::new(
+            StatusCode::CONFLICT,
+            "Open a register at this location to refund cash",
+        ),
         Failure::Missing(msg) => ApiError::not_found(msg),
         Failure::Locked => ApiError::new(
             StatusCode::CONFLICT,

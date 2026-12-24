@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { uploadAsset } from '@voxire/api';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { uploadAsset, UploadError } from '@voxire/api';
 import { getCdnBaseUrl } from '@voxire/config';
 import {
   Dialog,
@@ -9,6 +9,7 @@ import {
 } from '../../../../shared/components/ui/dialog';
 import { ExternalLink, Upload, FileText, Image as ImageIcon, X, AlertCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { Attachment, useFlowStore } from '../stores/flowStore';
 import {
   useResolveAssetUrl,
@@ -29,6 +30,54 @@ interface AttachmentUploadProps {
   disabled?: boolean;
   /** Names by user id, for people the business team list does not cover. */
   peopleNames?: Record<string, string>;
+  /** The attachment list request failed, so the empty list is not the truth. */
+  loadFailed?: boolean;
+}
+
+// The CDN's default cap (CDN_MAX_UPLOAD_MB). A larger file is refused here so
+// the person is told why instead of waiting on a request a proxy may cut off.
+const MAX_ATTACHMENT_BYTES = 100 * 1024 * 1024;
+
+class EmptyFileError extends Error {}
+class TooLargeError extends Error {}
+class SaveError extends Error {}
+
+/** A translated reason an attachment was not added, never the raw server text. */
+function attachmentErrorMessage(err: unknown, t: TFunction): string {
+  if (err instanceof EmptyFileError) return t('flow.taskDetail.attachmentErrors.empty');
+  if (err instanceof TooLargeError) return t('flow.taskDetail.attachmentErrors.tooLarge');
+  // fetch rejects with a TypeError when the request never got an answer.
+  if (err instanceof TypeError) return t('flow.taskDetail.attachmentErrors.network');
+  if (err instanceof UploadError) {
+    switch (err.statusCode) {
+      case 401:
+        return t('flow.taskDetail.attachmentErrors.signedOut');
+      case 403:
+        return t('flow.taskDetail.attachmentErrors.denied');
+      case 413:
+        return t('flow.taskDetail.attachmentErrors.tooLarge');
+      case 422:
+        return t('flow.taskDetail.attachmentErrors.blocked');
+      case 501:
+        return t('flow.taskDetail.attachmentErrors.unavailable');
+      case 400:
+        return t('flow.taskDetail.attachmentErrors.unreadable');
+    }
+  }
+  return t('flowToasts.attachment.addFailed');
+}
+
+function hasFiles(data: DataTransfer | null): boolean {
+  return Boolean(data && Array.from(data.types ?? []).includes('Files'));
+}
+
+function isTextField(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target.isContentEditable
+  );
 }
 
 /**
@@ -176,8 +225,10 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
   canRemove,
   disabled,
   peopleNames,
+  loadFailed,
 }) => {
   const { t } = useTranslation();
+  const hintId = useId();
   const members = useFlowStore((state) => state.members);
   const resolveUrl = useResolveAssetUrl();
   const [preview, setPreview] = useState<{ name: string; url: string } | null>(null);
@@ -189,29 +240,87 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
-    setError(null);
-    try {
-      const uploaded = await uploadAsset(file);
-      await onAdd?.(
-        file.name,
-        uploaded.size || file.size,
-        uploaded.mime || file.type,
-        uploaded.url
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t('flowToasts.attachment.addFailed'));
-    } finally {
-      setUploading(false);
-      e.target.value = '';
-    }
+  const [dragging, setDragging] = useState(false);
+  const canAdd = Boolean(onAdd) && !disabled;
+
+  const addFiles = useCallback(
+    async (files: File[]) => {
+      if (files.length === 0 || uploading) return;
+      setUploading(true);
+      setError(null);
+      try {
+        for (const file of files) {
+          if (file.size === 0) throw new EmptyFileError();
+          if (file.size > MAX_ATTACHMENT_BYTES) throw new TooLargeError();
+          const uploaded = await uploadAsset(file);
+          try {
+            await onAdd?.(
+              file.name,
+              uploaded.size || file.size,
+              uploaded.mime || file.type,
+              uploaded.url
+            );
+          } catch {
+            throw new SaveError();
+          }
+        }
+      } catch (err) {
+        setError(attachmentErrorMessage(err, t));
+      } finally {
+        setUploading(false);
+      }
+    },
+    [onAdd, t, uploading]
+  );
+
+  const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    void addFiles(files);
   };
 
+  // A screenshot pasted anywhere on the open task is attached, unless it is
+  // pasted into a text field together with text, which belongs to that field.
+  useEffect(() => {
+    if (!canAdd) return;
+    const onPaste = (event: ClipboardEvent) => {
+      const data = event.clipboardData;
+      const files = Array.from(data?.files ?? []);
+      if (files.length === 0) return;
+      if (isTextField(event.target) && Array.from(data?.types ?? []).includes('text/plain')) {
+        return;
+      }
+      event.preventDefault();
+      void addFiles(files);
+    };
+    document.addEventListener('paste', onPaste);
+    return () => document.removeEventListener('paste', onPaste);
+  }, [addFiles, canAdd]);
+
+  const dropHandlers = canAdd
+    ? {
+        onDragOver: (event: React.DragEvent) => {
+          if (!hasFiles(event.dataTransfer)) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = 'copy';
+          setDragging(true);
+        },
+        onDragLeave: (event: React.DragEvent) => {
+          const next = event.relatedTarget;
+          if (!(next instanceof Node) || !event.currentTarget.contains(next)) setDragging(false);
+        },
+        onDrop: (event: React.DragEvent) => {
+          setDragging(false);
+          const files = Array.from(event.dataTransfer?.files ?? []);
+          if (files.length === 0) return;
+          event.preventDefault();
+          void addFiles(files);
+        },
+      }
+    : {};
+
   return (
-    <div>
+    <div {...dropHandlers}>
       <div className="space-y-1.5 mb-2">
         {attachments.map((a) => {
           const isImage = a.mime.startsWith('image');
@@ -296,25 +405,40 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
           );
         })}
       </div>
-      <button
-        type="button"
-        onClick={() => {
-          if (!uploading && !disabled) ref.current?.click();
-        }}
-        disabled={uploading || disabled}
-        className="flex items-center gap-2 px-3 py-2 rounded-lg text-flow-meta w-full transition-colors disabled:opacity-50"
-        style={{
-          background: 'var(--flow-input-bg)',
-          border: '1px dashed var(--flow-border-control)',
-          color: 'var(--flow-text-muted)',
-          cursor: uploading ? 'wait' : disabled ? 'not-allowed' : 'pointer',
-        }}
-      >
-        <Upload size={12} />
-        {uploading ? t('flow.taskDetail.uploadingAttachment') : t('flow.taskDetail.addAttachment')}
-      </button>
+      <div>
+        <button
+          type="button"
+          onClick={() => {
+            if (!uploading && !disabled) ref.current?.click();
+          }}
+          disabled={uploading || disabled}
+          aria-describedby={canAdd ? hintId : undefined}
+          className="flex items-center gap-2 px-3 py-2 rounded-lg text-flow-meta w-full transition-colors disabled:opacity-50"
+          style={{
+            background: dragging ? 'var(--flow-active)' : 'var(--flow-input-bg)',
+            border: `1px dashed ${dragging ? 'var(--flow-border-focus)' : 'var(--flow-border-control)'}`,
+            color: 'var(--flow-text-muted)',
+            cursor: uploading ? 'wait' : disabled ? 'not-allowed' : 'pointer',
+          }}
+        >
+          <Upload size={12} />
+          {uploading
+            ? t('flow.taskDetail.uploadingAttachment')
+            : t('flow.taskDetail.addAttachment')}
+        </button>
+        {canAdd && (
+          <p id={hintId} className="mt-1 text-flow-meta" style={{ color: 'var(--flow-text-dim)' }}>
+            {t('flow.taskDetail.attachmentDropHint')}
+          </p>
+        )}
+      </div>
+      {loadFailed && (
+        <p role="alert" className="mt-1 text-flow-meta" style={{ color: 'var(--flow-danger-fg)' }}>
+          {t('flow.taskDetail.attachmentsLoadFailed')}
+        </p>
+      )}
       {error && (
-        <p className="mt-1 text-flow-meta" style={{ color: 'var(--flow-danger-fg)' }}>
+        <p role="alert" className="mt-1 text-flow-meta" style={{ color: 'var(--flow-danger-fg)' }}>
           {error}
         </p>
       )}
@@ -329,14 +453,7 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
           </div>
         </DialogContent>
       </Dialog>
-      <input
-        ref={ref}
-        type="file"
-        className="hidden"
-        onChange={(event) => {
-          void handleFile(event);
-        }}
-      />
+      <input ref={ref} type="file" multiple className="hidden" onChange={handleFile} />
     </div>
   );
 };

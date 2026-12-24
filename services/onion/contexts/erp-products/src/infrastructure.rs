@@ -196,7 +196,7 @@ impl Store {
     }
     pub async fn dashboard(&self, b: i64) -> sqlx::Result<GetDashboardResponse> {
         let totals = async {
-            sqlx::query_as::<_,(i64,i64,f64,i64,i64)>("SELECT COUNT(*),COUNT(IF(track_inventory AND stock_quantity<=low_stock_threshold,1,NULL)),CAST(COALESCE(SUM(IF(track_inventory,stock_quantity*cost_price,0)),0) AS DOUBLE),
+            sqlx::query_as::<_,(i64,i64,i64,i64)>("SELECT COUNT(*),COUNT(IF(track_inventory AND stock_quantity<=low_stock_threshold,1,NULL)),
         (SELECT COUNT(*) FROM erp_purchase_orders WHERE business_id=? AND status IN ('draft','sent','partial')),
         (SELECT COUNT(*) FROM erp_suppliers WHERE business_id=? AND is_active) FROM erp_products WHERE business_id=? AND is_active").bind(b).bind(b).bind(b).fetch_one(&self.0).await
         };
@@ -209,8 +209,15 @@ impl Store {
             FROM (SELECT category_id,COUNT(*) n FROM erp_products WHERE business_id=? AND is_active GROUP BY category_id) p
             LEFT JOIN erp_categories c ON c.id=p.category_id AND c.business_id=? GROUP BY c.id,c.name ORDER BY n DESC,c.id LIMIT 5").bind(b).bind(b).fetch_all(&self.0).await
         };
-        let ((products, low, value, pending, suppliers), low_stock, orders, categories) =
-            tokio::try_join!(totals, self.low(b, false), orders, categories)?;
+        // Valued like the Valuation page and the Balance Sheet: by cost layer, not cost_price.
+        let inventory = onion_erp_inventory::infrastructure::Store(self.0.clone());
+        let ((products, low, pending, suppliers), value, low_stock, orders, categories) = tokio::try_join!(
+            totals,
+            inventory.total_value(b),
+            self.low(b, false),
+            orders,
+            categories
+        )?;
         let low_stock_items = low_stock.into_iter().map(|(i, _)| i).collect();
         let recent_orders = orders
             .into_iter()

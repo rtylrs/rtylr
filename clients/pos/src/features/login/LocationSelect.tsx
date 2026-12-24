@@ -49,37 +49,28 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
   const [locationError, setLocationError] = useState(false);
   const [terminalError, setTerminalError] = useState(false);
 
-  // Load both assigned (staff) and owned (business owner) locations.
-  // Owners typically have no member-location assignments, so the assigned
-  // list alone is not enough - merge both sources.
+  // The server lists every location to owners, admins and POS staff managers,
+  // and only the assigned ones to everyone else. Never widen it with the
+  // business location list: the till may only open where the member works.
   useEffect(() => {
     (async () => {
-      const [assigned, owned] = await Promise.allSettled([
-        accessClient.getMyLocations({}),
-        locationClient.listLocations({}),
-      ]);
-
-      const lists: LocationOption[][] = [];
-      for (const result of [assigned, owned]) {
-        if (result.status === 'fulfilled') {
-          lists.push(mapBranchLocations(result.value.locations ?? []));
-        }
-      }
-
-      if (lists.length === 0) {
+      let assigned: LocationOption[];
+      try {
+        const data = await accessClient.getMyLocations({});
+        assigned = mapBranchLocations(data.locations ?? []);
+      } catch {
         setLocations([]);
         setLocationError(true);
         setLoading(false);
         return;
       }
 
-      const merged = mergeLocationOptions(...lists);
-      setLocations(merged);
+      setLocations(assigned);
       setLocationError(false);
 
-      if (merged.length === 1) {
-        await handleLocationSelect(merged[0]);
-      } else if (merged.length === 0 && canCreateLocation) {
+      if (assigned.length === 1) {
+        await handleLocationSelect(assigned[0]);
+      } else if (assigned.length === 0 && canCreateLocation) {
         // Owner/admin first-run onboarding. Staff/store managers with no
         // assignments stay on the location step and see the "ask your owner" note.
         setStep('create');

@@ -15,6 +15,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildStockAction, submitStockAction, type StockActionSubmission } from './inventoryWorkflow';
 import { recordStockAction, sendStockAction } from './stockActionClient';
+import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 
 let requests: { url: string; init: RequestInit }[] = [];
 let originalFetch: typeof globalThis.fetch;
@@ -96,5 +97,50 @@ describe('the POS stock transfer POST carries Idempotency-Key on the wire', () =
     expect(requests).toHaveLength(3);
     expect(headerOn(0)).toBe(headerOn(1));
     expect(headerOn(1)).toBe(headerOn(2));
+  });
+});
+
+describe('the POS waste POST carries its entry key and the PIN employee', () => {
+  const waste = () =>
+    buildStockAction({ itemId: 10, action: 'waste', quantityInput: '2', reason: 'expired', branchId: 1, employeeId: 7 });
+  const bodyOn = (n: number): Record<string, unknown> => JSON.parse(String(requests[n]?.init.body ?? '{}'));
+
+  afterEach(() => {
+    useEmployeeSessionStore.setState({ employee: null, isActive: false });
+  });
+
+  it('sends one entry key in the body for every attempt of the same entry', async () => {
+    await recordStockAction(waste(), 'entry-key-0001');
+    await recordStockAction(waste(), 'entry-key-0001');
+
+    expect(requests[0].url).toContain('/pos/stock/v1/waste');
+    expect(bodyOn(0)).toMatchObject({ client_key: 'entry-key-0001', reason: 'expired' });
+    expect(bodyOn(1).client_key).toBe('entry-key-0001');
+  });
+
+  it('keys two separate entries differently', async () => {
+    await recordStockAction(waste());
+    await recordStockAction(waste());
+
+    expect(bodyOn(0).client_key).toEqual(expect.any(String));
+    expect(bodyOn(0).client_key).not.toBe(bodyOn(1).client_key);
+  });
+
+  it('names the PIN employee with their token', async () => {
+    useEmployeeSessionStore.setState({
+      employee: {
+        id: '7',
+        posUserId: '70',
+        locationId: 1,
+        name: 'Rana',
+        role: 'cashier',
+        capabilities: { canVoid: false, canRefund: false, canOpenDrawer: false, canApplyDiscount: false, maxDiscountPct: 0 },
+        operatorToken: 'signed-pin-token',
+      },
+      isActive: true,
+    });
+    await recordStockAction(waste());
+
+    expect(new Headers(requests[0].init.headers ?? {}).get('X-POS-Operator-Token')).toBe('signed-pin-token');
   });
 });

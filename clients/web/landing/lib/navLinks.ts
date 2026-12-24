@@ -20,17 +20,17 @@ export interface LabelledLink {
   external?: boolean;
 }
 
-// Every area lives on one page; each link jumps to its section. The
-// fragments match the section ids in pages/workspace/index.tsx.
+// Each area has its own page (see lib/solutions.ts). The overview stays on
+// /workspace/, which links to all of them.
 export const FEATURE_LINKS: FeatureLink[] = [
   { href: '/workspace/', key: 'overview' },
-  { href: '/workspace/#work', key: 'work' },
-  { href: '/workspace/#finance', key: 'finance' },
-  { href: '/workspace/#customers', key: 'customers' },
-  { href: '/workspace/#team', key: 'team' },
-  { href: '/workspace/#operations', key: 'operations' },
-  { href: '/workspace/#sales', key: 'sales' },
-  { href: '/workspace/#insights', key: 'insights' },
+  { href: '/flow/', key: 'work' },
+  { href: '/finance/', key: 'finance' },
+  { href: '/crm/', key: 'customers' },
+  { href: '/hr/', key: 'team' },
+  { href: '/erp/', key: 'operations' },
+  { href: '/pos/', key: 'sales' },
+  { href: '/insights/', key: 'insights' },
 ];
 
 export const RESOURCE_LINKS: LabelledLink[] = [

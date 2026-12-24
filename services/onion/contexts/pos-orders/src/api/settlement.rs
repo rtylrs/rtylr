@@ -218,8 +218,16 @@ async fn reverse(
     Path(path): Path<String>,
     request: Request,
 ) -> Result<Response, Response> {
+    use onion_platform::idempotency::{IDEMPOTENCY_HEADER, IDEMPOTENCY_MAX_LEN};
     use Action::*;
     let token = legacy::operator(&request);
+    let key = request
+        .headers()
+        .get(IDEMPOTENCY_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.len() <= IDEMPOTENCY_MAX_LEN)
+        .map(str::to_owned);
     let permission = match action {
         Void => "pos:orders:void",
         Refund => "pos:orders:refund",
@@ -269,6 +277,14 @@ async fn reverse(
             user.has_app_permission(APP_POS, permission) && user.has_any_app_scope(APP_POS),
         )
         .await?;
+    // A retried refund must not pay out twice, so the till names each one.
+    if matches!(action, Refund | ApproveRefund | OverrideRefund) && key.is_none() {
+        return Err(ApiError::new(
+            StatusCode::PRECONDITION_REQUIRED,
+            "Idempotency-Key required",
+        )
+        .into_response());
+    }
     let id = match id {
         Some(id) => id,
         None => parse()?,
@@ -293,7 +309,11 @@ async fn reverse(
     let edit = Reversal {
         reason,
         note,
-        refund: refund.then_some(crate::domain::settlement::Refund { amount, approval }),
+        refund: refund.then_some(crate::domain::settlement::Refund {
+            amount,
+            approval,
+            key,
+        }),
     };
     let change = Change {
         business,
@@ -311,7 +331,10 @@ async fn reverse(
             if !approval.is_empty()
                 && !matches!(
                     e,
-                    Failure::Actor(_) | Failure::ClosedSession | Failure::GiftRefund
+                    Failure::Actor(_)
+                        | Failure::ClosedSession
+                        | Failure::RefundDrawer
+                        | Failure::GiftRefund
                 )
             {
                 ApiError::internal(internal).into_response()

@@ -103,11 +103,11 @@ pub trait ShiftRepository: Send + Sync {
         business_id: i64,
         employee_id: i64,
     ) -> Result<Option<BreakRecord>, ShiftError>;
-    async fn get_open_break_by_staff(
+    async fn has_open_attendance(
         &self,
         business_id: i64,
-        staff_id: i64,
-    ) -> Result<Option<BreakRecord>, ShiftError>;
+        employee_id: i64,
+    ) -> Result<bool, ShiftError>;
     async fn create_break(
         &self,
         business_id: i64,
@@ -125,6 +125,12 @@ pub trait ShiftRepository: Send + Sync {
         &self,
         business_id: i64,
         user_id: i64,
+    ) -> Result<i64, ShiftError>;
+    /// The employee a staff row belongs to, or 0 when it has none.
+    async fn employee_id_by_staff_id(
+        &self,
+        business_id: i64,
+        staff_id: i64,
     ) -> Result<i64, ShiftError>;
     async fn has_permission(
         &self,
@@ -653,6 +659,8 @@ impl ShiftService {
         self.repository.list_breaks(business_id, &params).await
     }
 
+    /// Starts a break for one employee, the caller unless a manager names
+    /// someone else. The employee must be clocked in and not already on one.
     pub async fn start_break(
         &self,
         business_id: i64,
@@ -661,96 +669,57 @@ impl ShiftService {
         mut input: StartBreakInput,
     ) -> Result<BreakRecord, ShiftError> {
         input.break_type = normalize_break_type(&input.break_type)?;
-        input.staff_name = input.staff_name.trim().to_string();
         let caller_employee_id = self
             .resolve_caller_employee_id(business_id, caller_user_id)
             .await;
-        let mut caller_staff_id = if caller_user_id > 0 {
+        let employee_id = if input.employee_id > 0 {
+            input.employee_id
+        } else if input.staff_id > 0 {
             self.repository
-                .staff_id_by_user_id(business_id, caller_user_id)
-                .await
-                .unwrap_or(0)
+                .employee_id_by_staff_id(business_id, input.staff_id)
+                .await?
         } else {
-            0
+            caller_employee_id
         };
-        if caller_staff_id < 0 {
-            caller_staff_id = 0;
+        if !can_manage && employee_id != caller_employee_id {
+            return Err(ShiftError::PermissionDenied);
         }
-        if !can_manage {
-            if caller_employee_id <= 0 {
-                return Err(ShiftError::PermissionDenied);
-            }
-            if input.employee_id > 0 && input.employee_id != caller_employee_id {
-                return Err(ShiftError::PermissionDenied);
-            }
-            if input.staff_id > 0 && caller_staff_id > 0 && input.staff_id != caller_staff_id {
-                return Err(ShiftError::PermissionDenied);
-            }
-            input.employee_id = caller_employee_id;
-            if caller_staff_id > 0 {
-                input.staff_id = caller_staff_id;
-            } else {
-                input.staff_id = caller_employee_id;
-            }
-        } else if input.employee_id == 0 && input.staff_id == 0 {
-            input.employee_id = caller_employee_id;
-            if caller_staff_id > 0 {
-                input.staff_id = caller_staff_id;
-            } else if caller_employee_id > 0 {
-                input.staff_id = caller_employee_id;
-            } else {
-                input.staff_id = caller_user_id;
-            }
-        } else if input.employee_id == 0
-            && input.staff_id > 0
-            && caller_staff_id > 0
-            && input.staff_id == caller_staff_id
-        {
-            input.employee_id = caller_employee_id;
-        } else if input.staff_id == 0 && input.employee_id > 0 {
-            if let Ok(staff_id) = self
-                .repository
-                .staff_id_by_employee_id(business_id, input.employee_id)
-                .await
-            {
-                if staff_id > 0 {
-                    input.staff_id = staff_id;
-                }
-            }
-            if input.staff_id == 0 {
-                input.staff_id = input.employee_id;
-            }
+        if employee_id <= 0 {
+            return Err(ShiftError::NoEmployeeProfile);
         }
-        if input.staff_name.is_empty() && input.employee_id > 0 {
-            input.staff_name = self
-                .resolve_employee_name(business_id, input.employee_id)
-                .await;
-        }
-        if input.staff_name.is_empty() {
-            if input.staff_id > 0 {
-                input.staff_name = format!("Staff #{}", input.staff_id);
-            } else {
-                input.staff_name = "Team member".to_string();
-            }
-        }
-        if input.employee_id > 0 {
-            if self
-                .repository
-                .get_open_break_by_employee(business_id, input.employee_id)
-                .await?
-                .is_some()
-            {
-                return Err(ShiftError::BreakAlreadyOpen);
-            }
-        } else if input.staff_id > 0
-            && self
-                .repository
-                .get_open_break_by_staff(business_id, input.staff_id)
-                .await?
-                .is_some()
+        if self
+            .repository
+            .get_open_break_by_employee(business_id, employee_id)
+            .await?
+            .is_some()
         {
             return Err(ShiftError::BreakAlreadyOpen);
         }
+        if !self
+            .repository
+            .has_open_attendance(business_id, employee_id)
+            .await?
+        {
+            return Err(ShiftError::NotClockedIn);
+        }
+        input.employee_id = employee_id;
+        if input.staff_id <= 0 {
+            input.staff_id = match self
+                .repository
+                .staff_id_by_employee_id(business_id, employee_id)
+                .await
+            {
+                Ok(id) if id > 0 => id,
+                Ok(_) | Err(ShiftError::StaffNotLinked) => employee_id,
+                Err(error) => return Err(error),
+            };
+        }
+        let name = self.resolve_employee_name(business_id, employee_id).await;
+        input.staff_name = if name.is_empty() {
+            format!("Staff #{}", input.staff_id)
+        } else {
+            name
+        };
         self.repository.create_break(business_id, &input).await
     }
 

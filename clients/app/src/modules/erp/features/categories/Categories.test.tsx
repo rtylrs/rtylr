@@ -8,7 +8,12 @@ const mocks = vi.hoisted(() => ({
   useCategories: vi.fn(),
   createCategory: vi.fn(),
   createState: { isPending: false },
+  deleteCategory: vi.fn(),
+  updateCategory: vi.fn(),
+  toastError: vi.fn(),
 }));
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: mocks.toastError } }));
 
 // i18next is deliberately not mocked. An identity `t` makes an assertion and
 // the component agree on a key, so neither notices the key never resolves
@@ -33,8 +38,8 @@ vi.mock('./useCategories', () => ({
       return mocks.createState.isPending;
     },
   }),
-  useDeleteCategory: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useUpdateCategory: () => ({ mutate: vi.fn(), isPending: false }),
+  useDeleteCategory: () => ({ mutateAsync: mocks.deleteCategory, isPending: false }),
+  useUpdateCategory: () => ({ mutate: mocks.updateCategory, isPending: false }),
 }));
 
 beforeAll(async () => {
@@ -102,5 +107,38 @@ describe('Categories create submission', () => {
 
     resolveCreate({ categoryId: 'c2' });
     await waitFor(() => expect(input).toHaveValue(''));
+  });
+});
+
+describe('Categories write failures', () => {
+  // The hooks no longer toast in English, so the screen must say it.
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.useCategories.mockReturnValue({
+      data: [{ id: 'c1', name: 'Beverages', description: '' }],
+      isLoading: false,
+    });
+  });
+
+  it('shows a translated error when a rename fails', () => {
+    mocks.updateCategory.mockImplementation((_vars: unknown, options: { onError?: () => void }) =>
+      options.onError?.()
+    );
+    render(<Categories />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit category' }));
+    fireEvent.keyDown(screen.getByDisplayValue('Beverages'), { key: 'Enter' });
+    expect(mocks.toastError).toHaveBeenCalledWith('Failed to update category');
+  });
+
+  it('shows a translated error when a delete fails', async () => {
+    mocks.deleteCategory.mockRejectedValue(new Error('refused'));
+    render(<Categories />);
+    const row = screen.getByText('Beverages').closest('div.flex') as HTMLElement;
+    const buttons = within(row).getAllByRole('button');
+    fireEvent.click(buttons[buttons.length - 1]);
+    fireEvent.click(
+      within(screen.getByTestId('confirm-modal')).getByRole('button', { name: 'Delete' })
+    );
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Failed to delete category'));
   });
 });

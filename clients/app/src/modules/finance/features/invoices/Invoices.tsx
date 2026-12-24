@@ -643,7 +643,7 @@ const Invoices: React.FC = () => {
                       color: 'var(--hub-text)',
                     }}
                   >
-                    <MoneyDisplay amount={inv.amount} />
+                    <MoneyDisplay amount={inv.amount} currency={inv.currency || undefined} />
                   </td>
                   <td style={{ padding: '12px 16px' }}>
                     <span

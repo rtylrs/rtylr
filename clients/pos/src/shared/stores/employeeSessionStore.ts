@@ -56,6 +56,8 @@ interface EmployeeSessionActions {
 const INVALID_EMPLOYEE_ERROR = 'Employee login returned invalid employee data';
 const BLANK_PIN_ERROR = 'Enter your employee PIN';
 const DEVICE_NO_ACCESS_ERROR = "This device's account has no access to this location";
+const NOT_ASSIGNED_ERROR = 'Not assigned to this location';
+const NOT_ASSIGNED_CODE = 'POS_NOT_ASSIGNED_TO_LOCATION';
 
 function sessionUnavailable(): TranslatableError {
   return new TranslatableError(INVALID_EMPLOYEE_ERROR, 'login.pin.sessionUnavailable');
@@ -64,6 +66,16 @@ function sessionUnavailable(): TranslatableError {
 function isForbidden(error: unknown): boolean {
   return (
     error !== null && typeof error === 'object' && 'statusCode' in error && error.statusCode === 403
+  );
+}
+
+function isNotAssigned(error: unknown): boolean {
+  return (
+    isForbidden(error) &&
+    error !== null &&
+    typeof error === 'object' &&
+    'code' in error &&
+    error.code === NOT_ASSIGNED_CODE
   );
 }
 
@@ -200,13 +212,15 @@ export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSes
             );
             throw refusal;
           }
-          // A wrong PIN is a 401. A 403 is about the device's own account, so
-          // trying the PIN again would never help.
+          // A wrong PIN is a 401. A 403 is about the device's account or the
+          // employee's location, so trying the PIN again would never help.
           if (isForbidden(err) || err instanceof TranslatableError) {
             const refusal =
               err instanceof TranslatableError
                 ? err
-                : new TranslatableError(DEVICE_NO_ACCESS_ERROR, 'login.pin.deviceNoAccess');
+                : isNotAssigned(err)
+                  ? new TranslatableError(NOT_ASSIGNED_ERROR, 'login.pin.notAssigned')
+                  : new TranslatableError(DEVICE_NO_ACCESS_ERROR, 'login.pin.deviceNoAccess');
             set({
               loading: false,
               employee: null,

@@ -84,6 +84,15 @@ mod tests {
             )
             .is_err());
         assert_eq!(gate.verify(&token, 7, 11, 9).unwrap().uid, 8);
+        assert!(matches!(gate.verified_staff(&token, 7, 11, 9), Ok((8, 10))));
+        assert!(matches!(
+            gate.verified_staff(&offline, 7, 11, 9),
+            Err(Refusal::Expired)
+        ));
+        assert!(matches!(
+            gate.verified_staff(&token, 7, 11, 1),
+            Err(Refusal::Location)
+        ));
         assert!(matches!(
             gate.verify(&token, 6, 11, 9),
             Err(Refusal::Invalid)
@@ -117,6 +126,10 @@ impl Gate {
             Some(mac.finalize().into_bytes().into())
         };
         Self { key, access }
+    }
+    /// The employee's current access in the business, as the gate judges a PIN token.
+    pub async fn employee(&self, business: i64, user: i64) -> Option<AuthUser> {
+        self.access.load_employee(business, user).await
     }
     pub fn issue(
         &self,
@@ -175,6 +188,18 @@ impl Gate {
         location: i64,
     ) -> Result<Claims, Refusal> {
         self.verify_at(token, business, device, location, None)
+    }
+    /// The user and roster entry of a PIN token this gate signed for the business, device and
+    /// location, checked as of now. It does not ask whether they are still on the roster.
+    pub fn verified_staff(
+        &self,
+        token: &str,
+        business: i64,
+        device: i64,
+        location: i64,
+    ) -> Result<(i64, i64), Refusal> {
+        self.verify_at(token, business, device, location, None)
+            .map(|claims| (claims.uid, claims.puid))
     }
     fn verify_at(
         &self,

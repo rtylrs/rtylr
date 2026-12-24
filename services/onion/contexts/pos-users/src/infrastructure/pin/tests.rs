@@ -32,7 +32,8 @@ async fn pin_lifecycle_is_scoped_and_serializes_concurrent_attempts() -> sqlx::R
         users.write_pin(Operator { business: 2, ..key }, None).await,
         Err(Failure::NotAssigned)
     ));
-    let result = users.verify(key, "123456".into()).await.ok().unwrap();
+    let (result, assigned) = users.verify(key, "123456".into()).await.ok().unwrap();
+    assert!(assigned);
     assert_eq!(
         (
             result.authorization_version,

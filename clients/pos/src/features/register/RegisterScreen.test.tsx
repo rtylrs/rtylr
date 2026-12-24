@@ -2,10 +2,18 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { toastMock, syncMovement, reasonList } = vi.hoisted(() => ({
+const { toastMock, syncMovement, reasonList, typeSelection } = vi.hoisted(() => ({
   toastMock: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
   syncMovement: vi.fn(async () => undefined),
   reasonList: { current: {} as { list?: object; loading: boolean; failed: boolean } },
+  typeSelection: {
+    current: { enabled: undefined, loading: false } as {
+      enabled: readonly string[] | undefined;
+      loading: boolean;
+      failed?: boolean;
+      retry?: () => void;
+    },
+  },
 }));
 
 vi.mock('sonner', () => ({ toast: toastMock }));
@@ -26,6 +34,9 @@ vi.mock('../../shared/services/reasons/useReasonList', () => ({
   useReasonList: () => reasonList.current,
 }));
 vi.mock('../cash-drop/cashMovementQueueSync', () => ({ syncCashMovementWithApi: syncMovement }));
+vi.mock('./useRegisterTypeSelection', () => ({
+  useRegisterTypeSelection: () => typeSelection.current,
+}));
 
 import RegisterScreen from './index';
 import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
@@ -51,6 +62,7 @@ describe('RegisterScreen', () => {
       loading: false,
       failed: false,
     };
+    typeSelection.current = { enabled: undefined, loading: false };
     oneCurrency();
     useExpenseCategoryStore.setState({ categories: [], refresh: vi.fn(async () => undefined) });
     resetTradeDrawer();
@@ -87,6 +99,44 @@ describe('RegisterScreen', () => {
     expect(within(drawer).getByRole('button', { name: /Drop to safe/ })).toBeTruthy();
     expect(within(drawer).getByRole('button', { name: /Top up from safe/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Swap currencies/ })).toBeNull();
+  });
+
+  it('offers only the types the owner turned on in Dash', () => {
+    typeSelection.current = { enabled: ['drop', 'expense', 'waste'], loading: false };
+    render(<RegisterScreen />);
+
+    expect(screen.getByRole('button', { name: /Expense/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Drop to safe/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Other payout/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Top up from safe/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Money in' })).toBeNull();
+  });
+
+  it('says so when the owner turned every type off', () => {
+    typeSelection.current = { enabled: [], loading: false };
+    render(<RegisterScreen />);
+
+    expect(screen.getByText(/No Register types are turned on/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Expense|Drop to safe|Cash in/ })).toBeNull();
+  });
+
+  it("offers no type and a retry when the owner's choice could not be read", () => {
+    const retry = vi.fn();
+    typeSelection.current = { enabled: undefined, loading: false, failed: true, retry };
+    render(<RegisterScreen />);
+
+    expect(screen.getByRole('alert').textContent).toMatch(/could not be read/);
+    expect(screen.queryByRole('button', { name: /Expense|Drop to safe|Cash in/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the owner's choice before offering any type", () => {
+    typeSelection.current = { enabled: undefined, loading: true };
+    render(<RegisterScreen />);
+
+    expect(screen.getByRole('status').textContent).toBe('Loading Register types');
+    expect(screen.queryByRole('button', { name: /Expense|Drop to safe/ })).toBeNull();
   });
 
   it('offers the swap once the business takes a second currency', () => {

@@ -4,6 +4,7 @@ import {
   formatMoney,
   formatCompact,
   convert,
+  fractionDigitsForCurrency,
   parseMoney,
   CURRENCY_OPTIONS,
   FX_RATES,
@@ -90,6 +91,21 @@ describe('formatMoney', () => {
   it('respects custom fractionDigits', () => {
     const result = formatMoney(1234, 'USD', 0);
     expect(result).toBe('$1,234');
+  });
+});
+
+describe('decimals per currency', () => {
+  it('follows the ISO table the server uses', () => {
+    expect(fractionDigitsForCurrency('KWD')).toBe(3);
+    expect(fractionDigitsForCurrency('jod')).toBe(3);
+    expect(fractionDigitsForCurrency('JPY')).toBe(0);
+    expect(fractionDigitsForCurrency('LBP')).toBe(2);
+  });
+
+  it('formats each currency with its own decimals unless told otherwise', () => {
+    expect(formatMoney(1.235, 'KWD')).toMatch(/^KWD\s1\.235$/);
+    expect(formatMoney(1500, 'JPY')).toBe('\u00A51,500');
+    expect(formatMoney(1.235, 'KWD', 2)).toMatch(/^KWD\s1\.24$/);
   });
 });
 

@@ -1,27 +1,42 @@
 {
-  "title": "Settings",
-  "reset": "Settings reset",
   "saved": "Settings saved",
+  "save": "Save",
+  "saving": "Saving…",
+  "saveFailed": "Finance settings could not be saved. Check your connection and try again.",
+  "loading": "Loading Finance settings…",
+  "loadFailed": "Finance settings could not be loaded",
+  "loadFailedMessage": "Nothing was changed. Try again in a moment.",
+  "sharedNote": "These settings apply to everyone in this business, on every device.",
+  "readOnly": "Only owners, admins and people allowed to manage Finance settings can change these.",
   "company": {
     "heading": "Company",
     "name": "Company name",
     "billingEmail": "Billing email",
     "brandColor": "Brand color",
-    "logoUrl": "Logo URL",
-    "uploadLogo": "Upload logo"
+    "brandColorPicker": "Pick the brand color"
   },
   "invoicing": {
     "heading": "Invoicing",
     "prefix": "Invoice prefix",
-    "defaultTaxRate": "Default tax rate (%)",
-    "lateFee": "Late fee (%)",
-    "gracePeriod": "Grace period (days)",
-    "defaultNotes": "Default notes"
+    "prefixHint": "New invoices are numbered {{example}}, including those from quotes and the POS. A new prefix starts its own count.",
+    "defaultNotes": "Default notes",
+    "defaultTaxRate": "Default tax rate",
+    "taxHint": "New invoice lines start with this rate. It is set on the Tax page.",
+    "manageTax": "Manage tax rates"
   },
   "accounting": {
     "heading": "Accounting",
     "currency": "Currency",
-    "fiscalYearStart": "Fiscal year start"
+    "currencyHint": "The business base currency. Finance amounts are shown in it."
+  },
+  "errors": {
+    "email": "Enter a valid email address, or leave it empty.",
+    "color": "Enter a color like #10b981.",
+    "prefix": "Use up to 16 letters, digits, -, / or _, starting with a letter or digit."
+  },
+  "gate": {
+    "title": "Finance settings could not be loaded",
+    "message": "Finance stays closed until they load, so nothing is shown or saved in the wrong currency or without your tax. Try again in a moment."
   },
   "shortcuts": {
     "heading": "Shortcuts",
@@ -29,16 +44,5 @@
     "newInvoice": "New invoice",
     "newExpense": "New expense",
     "focusSearch": "Focus search"
-  },
-  "team": {
-    "accessTitle": "Team access",
-    "accessDescription": "Manage members, groups, app licenses, and permissions together in Dash.",
-    "accessAction": "Open team management"
-  },
-  "tabs": {
-    "general": "General",
-    "team": "Team"
-  },
-  "resetAction": "Reset",
-  "localPersistence": "Changes are saved in this browser for the selected business."
+  }
 }

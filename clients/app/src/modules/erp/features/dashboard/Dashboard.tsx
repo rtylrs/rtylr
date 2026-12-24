@@ -280,7 +280,7 @@ const Dashboard: React.FC = () => {
                   : formatCurrency(inventoryValue, currency)}
             </p>
             <p className="text-[11px] mt-1" style={{ color: 'var(--hub-text-dim)' }}>
-              active tracked stock at cost
+              {t('erp.dashboard.inventoryValueBasis')}
             </p>
           </div>
         </motion.div>
