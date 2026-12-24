@@ -37,18 +37,18 @@ async fn project_purge_requires_archived_owned_board() -> sqlx::Result<()> {
         ..Default::default()
     };
     crate::domain::hierarchy::prepare(&mut request).unwrap();
-    let epic = s.insert_task(c, 0, &request, vec![]).await.unwrap();
+    let epic = s.insert_task(c, 0, &request, vec![]).await.unwrap().0;
     request.task_type = "task".into();
     request.title = "Ship".into();
     request.status = "done".into();
     request.effort_minutes = Some(45);
     request.parent_task_id = Some(epic);
-    let child = s.insert_task(c, 0, &request, vec![]).await.unwrap();
+    let child = s.insert_task(c, 0, &request, vec![]).await.unwrap().0;
     request.parent_task_id = Some(child);
     request.title = "Verify".into();
     request.status = "todo".into();
     request.effort_minutes = None;
-    let sub = s.insert_task(c, 0, &request, vec![]).await.unwrap();
+    let sub = s.insert_task(c, 0, &request, vec![]).await.unwrap().0;
     let pair = crate::domain::cycles::dates("2030-01-01", "").unwrap();
     let launch = s
         .create_cycle(c, 0, Some(id), "Launch".into(), "Ship".into(), pair)
@@ -2481,6 +2481,7 @@ async fn batched_readers_and_contacts_match_identity_for_each_person() {
         assert!(!shared(user), "{user} should not see the shared task");
     }
 }
+mod create_once;
 mod cycles;
 mod import;
 mod own_rows;
