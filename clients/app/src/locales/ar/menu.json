@@ -5,6 +5,7 @@
   "createItem": "عنصر",
   "categoryLabel": "الفئة",
   "noCategory": "بدون فئة",
+  "categoriesUnavailable": "تعذّر تحميل الفئات. يحتفظ الصنف بفئته ما لم تغيّرها.",
   "savingUnavailable": "الحفظ غير متوفر بعد. التغييرات هنا تبقى في هذا المتصفّح ولا تصل إلى نقطة البيع أو قائمتك العامة.",
   "savingUnavailableToast": "الحفظ غير متوفر بعد.",
   "saveItem": "حفظ العنصر",
