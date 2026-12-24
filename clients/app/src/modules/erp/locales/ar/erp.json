@@ -535,7 +535,9 @@
       "overdue": "متأخرة",
       "paid": "مدفوعة",
       "approved": "معتمد",
-      "rejected": "مرفوض"
+      "rejected": "مرفوض",
+      "settled": "تمت تسويته",
+      "written_off": "مشطوب"
     }
   },
   "purchasing": {
