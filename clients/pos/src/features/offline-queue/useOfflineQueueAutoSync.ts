@@ -33,8 +33,8 @@ export function useOfflineQueueAutoSync(): void {
     };
   }, [online, hydratedBusinessId]);
 
-  // A receipt photo or slip print refused for an expired or wrong sign-in waits
-  // for the next one: each new PIN sign-in sends them again.
+  // A receipt photo refused for an expired or wrong sign-in waits for the next
+  // one: each new PIN sign-in sends photos again, and any slip prints waiting.
   useEffect(() => {
     if (!online || !hydratedBusinessId || !operatorToken) return;
     if (!getActiveDrainBusinessId()) return;

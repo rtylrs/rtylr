@@ -2,7 +2,7 @@ import { BUSINESS_ID_HEADER, createOneKitClient } from '@voxire/api';
 import { RegisterSlipServiceClient } from '@voxire/voxie/pos/register_slip/v1/client';
 import { useCashMovementQueueStore } from '../../../shared/stores/cashMovementQueueStore';
 import { useRegisterSlipStore, type QueuedSlipPrint } from '../../../shared/stores/registerSlipStore';
-import { isRetryableTransportError } from '../../../shared/utils/errorClassify';
+import { isRetryableTransportError, isSignedOutError } from '../../../shared/utils/errorClassify';
 import { runExclusiveDrain } from '../../offline-queue/drainGuard';
 import { getActiveDrainBusinessId } from '../../offline-queue/queueBusinessGuard';
 
@@ -69,10 +69,9 @@ async function drainOnce(deps: SlipPrintDeps): Promise<SlipPrintResult> {
       result.sent += 1;
     } catch (error) {
       result.failed += 1;
+      // The till itself is signed out: nothing else can go until it signs in.
+      if (isSignedOutError(error)) break;
       const status = statusOf(error);
-      if (status === 401) break;
-      // A sign-in that may not use the Register here: a later one may.
-      if (status === 403) continue;
       if (status === 404) {
         // The entry has not reached the server yet; one that never will is let go.
         if (!deps.entryWaiting(print.clientEntryId)) store.settle(print.clientEntryId);
@@ -82,7 +81,9 @@ async function drainOnce(deps: SlipPrintDeps): Promise<SlipPrintResult> {
         result.tryAgain = true;
         continue;
       }
-      // A refusal that will not change on another try.
+      // A refusal that will not change on another try. Each print keeps the
+      // PIN sign-in it was made under, so a refused or expired PIN sign-in
+      // (401) or a cashier who may not use the Register there (403) is final.
       store.settle(print.clientEntryId);
     }
   }
