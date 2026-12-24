@@ -1,7 +1,7 @@
 use super::*;
 use crate::domain::{history::Till, Operator};
 use chrono::{DateTime, Utc};
-use onion_platform::authorization::APP_POS;
+use onion_platform::{authorization::APP_POS, posoperator::SignIns};
 
 async fn target(
     s: &Roster,
@@ -123,6 +123,49 @@ pub(super) async fn verify(
         result.operator_token_expires_at = Some(expires);
     }
     Ok(json_response(StatusCode::OK, &result))
+}
+/// The same person, place and end as the token sent. Only the register changes,
+/// and the till's account must still be allowed to sign staff in there.
+pub(super) async fn register(
+    State(s): State<Arc<Roster>>,
+    Extension(u): Extension<AuthUser>,
+    Extension(gate): Extension<Arc<Gate>>,
+    request: Request,
+) -> Result<Response, Response> {
+    let req: PinRegisterRequest = contract_body(request).await?;
+    let mut checks = ContractChecks::default();
+    let token = req.operator_token.trim();
+    checks.required("operator_token", token);
+    checks.length("operator_token", Some(token), 0, 4096);
+    checks.required_positive("terminal_id", Some(req.terminal_id));
+    checks.finish()?;
+    may_use_a_till(&u)?;
+    let refused = "Failed to change the register";
+    let business = target(&s, &u, None, None).await?.business;
+    let sign_in = gate
+        .current(token, business, u.user_id)
+        .ok_or_else(|| failure(Failure::SignIn, refused))?;
+    let key = Operator {
+        business,
+        location: sign_in.location,
+        user: sign_in.user,
+    };
+    let till = till(&u, Some(req.terminal_id));
+    let allowed = s.till_may_sign_in(&u, key).await;
+    if !allowed.map_err(|e| failure(e, refused))? {
+        return Err(ApiError::permission_denied().into_response());
+    }
+    s.known_register(key, till)
+        .await
+        .map_err(|e| failure(e, refused))?;
+    let operator_token = till
+        .terminal
+        .and_then(|id| gate.at_register(token, business, u.user_id, id))
+        .ok_or_else(|| failure(Failure::SignIn, refused))?;
+    Ok(json_response(
+        StatusCode::OK,
+        &PinRegisterResponse { operator_token },
+    ))
 }
 /// Everything but the time comes from the token this server signed.
 pub(super) async fn sign_out(

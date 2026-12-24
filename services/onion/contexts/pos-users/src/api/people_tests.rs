@@ -7,6 +7,7 @@ const PIN: &str = "728364";
 const WRONG: &str = "915273";
 const VERIFY: &str = "/pos/user/v1/users/verify-pin";
 const RESET: &str = "/pos/user/v1/users/reset-pin";
+const REGISTER: &str = "/pos/user/v1/pin-register";
 const SIGN_OUT: &str = "/pos/user/v1/pin-sign-out";
 
 /// Business 1 has Maya (20) and Rami (22) at location 4 with register 40, and
@@ -286,6 +287,75 @@ async fn a_sign_in_and_its_sign_out_are_each_one_line() {
         (last.branch_id, last.terminal_id, last.employee_id),
         (4, Some(40), 22)
     );
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn a_till_that_becomes_another_register_keeps_the_sign_in() {
+    let shop = shop().await;
+    sqlx::query(
+        "INSERT INTO pos_terminals(id,business_id,branch_id,name,is_active) VALUES (41,1,4,'Terrace',TRUE)",
+    )
+    .execute(&shop.pool)
+    .await
+    .unwrap();
+    let (_, signed_in) = shop.post(&till(), VERIFY, pin(4, 20, PIN, Some(40))).await;
+    let token = signed_in["operator_token"].as_str().unwrap().to_owned();
+    let at = |terminal: i64| json!({"operator_token": token, "terminal_id": terminal.to_string()});
+
+    // Another business's register, another location's, one that does not exist.
+    for terminal in [90, 50, 999] {
+        assert_eq!(shop.post(&till(), REGISTER, at(terminal)).await.0, 404);
+    }
+    for user in [other_till(), device(8, 1, false, false, CASHIER)] {
+        assert_eq!(shop.post(&user, REGISTER, at(41)).await.0, 400);
+    }
+    let no_pos = device(7, 1, false, false, &["pos:products:view"]);
+    assert_eq!(shop.post(&no_pos, REGISTER, at(41)).await.0, 403);
+    for body in [
+        json!({"terminal_id": "41"}),
+        json!({"operator_token": token}),
+        json!({"operator_token": "made.up.token", "terminal_id": "41"}),
+    ] {
+        assert_eq!(shop.post(&till(), REGISTER, body).await.0, 400);
+    }
+
+    let (status, answer) = shop.post(&till(), REGISTER, at(41)).await;
+    assert_eq!(status, 200);
+    let moved = answer["operator_token"].as_str().unwrap().to_owned();
+    let before = shop.gate.sign_in(&token, 1, 7).ok().unwrap();
+    let after = shop.gate.sign_in(&moved, 1, 7).ok().unwrap();
+    assert_eq!(after.terminal, Some(41));
+    assert_eq!(
+        onion_platform::posoperator::SignIn {
+            terminal: Some(40),
+            ..after
+        },
+        before
+    );
+    let out = json!({"operator_token": moved});
+    assert_eq!(shop.post(&till(), SIGN_OUT, out).await.0, 200);
+    let lines: Vec<_> = shop
+        .lines()
+        .await
+        .into_iter()
+        .map(|line| (line.action, line.terminal_id, line.employee_id))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            ("people.signed_in".to_owned(), Some(40), 20),
+            ("people.signed_out".to_owned(), Some(41), 20)
+        ]
+    );
+    assert!(!shop.everything_stored().await.contains(&moved));
+
+    // The till now belongs to another location, so nobody changes register here.
+    sqlx::query("UPDATE pos_member_locations SET location_id=5 WHERE user_id=7")
+        .execute(&shop.pool)
+        .await
+        .unwrap();
+    assert_eq!(shop.post(&till(), REGISTER, at(41)).await.0, 403);
 }
 
 #[tokio::test]

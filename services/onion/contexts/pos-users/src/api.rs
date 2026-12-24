@@ -28,6 +28,10 @@ pub fn router(roster: Roster, orders: Orders, gate: Arc<Gate>) -> Router {
             axum::routing::post(pin::verify).layer(Extension(gate.clone())),
         )
         .route(
+            "/pos/user/v1/pin-register",
+            axum::routing::post(pin::register).layer(Extension(gate.clone())),
+        )
+        .route(
             "/pos/user/v1/pin-sign-out",
             axum::routing::post(pin::sign_out).layer(Extension(gate.clone())),
         )
