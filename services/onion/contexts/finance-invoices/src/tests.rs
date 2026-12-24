@@ -37,6 +37,50 @@ async fn payment_replay_and_balance_guard() -> sqlx::Result<()> {
     Ok(())
 }
 #[tokio::test]
+#[ignore = "isolated Finance schema"]
+async fn a_lira_invoice_is_saved_and_paid_in_full() -> sqlx::Result<()> {
+    use crate::{
+        payments::RecordPaymentRequest,
+        wire::{CreateInvoiceRequest, InvoiceItem},
+    };
+    let s = Store(sqlx::MySqlPool::connect(&fixture_url()).await?);
+    // 150,000,000.00 overflowed decimal(10,2).
+    let input = CreateInvoiceRequest {
+        client_name: "Lira".into(),
+        currency: "LBP".into(),
+        issue_date: "2026-01-01".into(),
+        due_date: "2026-01-02".into(),
+        discount_type: "fixed".into(),
+        items: vec![InvoiceItem {
+            description: "Item".into(),
+            quantity: 1.,
+            unit_price: 150_000_000.,
+            tax_rate: 11.,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let id = s.save(41, 41, None, input).await.unwrap();
+    let invoice = s.detail(41, id).await?.invoice.unwrap();
+    assert_eq!(
+        (invoice.subtotal, invoice.tax_amount, invoice.total),
+        (150_000_000., 16_500_000., 166_500_000.)
+    );
+    let pay = RecordPaymentRequest {
+        invoice_id: id,
+        amount: 166_500_000.,
+        currency: "LBP".into(),
+        method: "cash".into(),
+        payment_date: "2026-01-02".into(),
+        reference: "lira".into(),
+        notes: String::new(),
+    };
+    assert_eq!(s.pay(41, pay).await.unwrap().amount, 166_500_000.);
+    let paid = s.detail(41, id).await?.invoice.unwrap();
+    assert_eq!((paid.status.as_str(), paid.amount_due), ("paid", 0.));
+    Ok(())
+}
+#[tokio::test]
 #[ignore = "isolated Finance and HR schemas"]
 async fn filtered_invoice_history_and_unbilled_time() -> sqlx::Result<()> {
     let pool = sqlx::MySqlPool::connect(&fixture_url()).await?;
