@@ -36,7 +36,7 @@
   },
   "gate": {
     "title": "Finance settings could not be loaded",
-    "message": "Finance stays closed until they load, so nothing is shown or saved in the wrong currency or without your tax. Try again in a moment."
+    "message": "You can still read Finance, but creating invoices, bills, quotes and expenses is off until they load, so nothing is saved in the wrong currency or without your tax. Try again in a moment."
   },
   "shortcuts": {
     "heading": "Shortcuts",
