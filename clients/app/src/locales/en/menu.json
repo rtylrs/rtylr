@@ -5,6 +5,7 @@
   "createItem": "Item",
   "categoryLabel": "Category",
   "noCategory": "No category",
+  "categoriesUnavailable": "Categories could not load. The item keeps its category unless you change it.",
   "savingUnavailable": "Saving is not available yet. Changes here stay in this browser and do not reach your point of sale or your public menu.",
   "savingUnavailableToast": "Saving is not available yet.",
   "saveItem": "Save item",
