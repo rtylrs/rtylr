@@ -266,7 +266,9 @@ export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSes
             operatorToken: employee.operatorToken,
             terminalId: String(terminalId),
           });
-          if (operatorToken && get().employee === employee) {
+          // Someone may have signed out or chosen yet another register meanwhile.
+          const isStillThere = useTerminalContextStore.getState().terminalId === terminalId;
+          if (operatorToken && isStillThere && get().employee === employee) {
             set({ employee: { ...employee, operatorToken } });
           }
         } catch {
@@ -303,6 +305,12 @@ export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSes
           error: null,
           errorKey: null,
         };
+      },
+      onRehydrateStorage: () => (state) => {
+        // A sign-in that ended must not come back when the till opens again.
+        if (state && !state.employee) {
+          useEmployeeSessionStore.setState({ employee: null, isActive: false });
+        }
       },
       partialize: (state) => ({
         employee: state.employee,

@@ -18,6 +18,7 @@ vi.mock('./features/login/LocationSelect', () => ({
   default: ({ onComplete }: { onComplete: (location: number, terminal: number) => void }) => (
     <>
       <button onClick={() => onComplete(3, 13)}>Use the other register</button>
+      <button onClick={() => onComplete(3, 15)}>Use a third register</button>
       <button onClick={() => onComplete(4, 14)}>Use a register elsewhere</button>
     </>
   ),
@@ -120,6 +121,18 @@ describe('App PIN sign-ins', () => {
     expect(await screen.findByText('Selling')).toBeTruthy();
     act(() => useEmployeeSessionStore.getState().endSession());
     await waitFor(() => expect(sentTokens()).toEqual([token]));
+  });
+
+  it('names the register chosen last, whichever answer comes first', async () => {
+    await openTill();
+    const answers: Array<(value: unknown) => void> = [];
+    pinRegister.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    chooseRegister('Use the other register');
+    chooseRegister('Use a third register');
+    const thirdToken = makeTestJwt({ ...claims, tid: 15 });
+    await act(async () => answers[0]({ operatorToken: movedToken }));
+    await act(async () => answers[1]({ operatorToken: thirdToken }));
+    expect(useEmployeeSessionStore.getState().employee?.operatorToken).toBe(thirdToken);
   });
 
   it('never brings back someone who signed out while the register was changing', async () => {

@@ -168,4 +168,15 @@ describe('signOutQueue', () => {
     expect(useEmployeeSessionStore.getState().isActive).toBe(false);
     expect(stored()).toContain(token());
   });
+
+  it('does not bring back a sign-in it ended while no register was chosen', async () => {
+    useEmployeeSessionStore.setState({ employee: maya(), isActive: true });
+    setActiveLocationScope(null);
+    await useEmployeeSessionStore.persist.rehydrate();
+    expect(stored()).toContain(token());
+
+    setActiveLocationScope(3);
+    await useEmployeeSessionStore.persist.rehydrate();
+    expect(useEmployeeSessionStore.getState()).toMatchObject({ employee: null, isActive: false });
+  });
 });
