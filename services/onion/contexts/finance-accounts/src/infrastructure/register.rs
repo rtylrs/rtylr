@@ -176,6 +176,11 @@ fn register_account_spec(
             "Register losses written off".to_string(),
             "expense".to_string(),
         )),
+        "payable" => Ok((
+            "2000".to_string(),
+            "Accounts payable".to_string(),
+            "liability".to_string(),
+        )),
         other => Err(format!("unknown Register account \"{other}\"")),
     }
 }
@@ -349,13 +354,13 @@ async fn register_place_account(
             )
             .await
         }
-        "exchange" => {
+        "exchange" | "payable" => {
             ensure_register_account(
                 pool,
                 posting.business_id,
                 posting.business_id,
                 &posting.currency,
-                "exchange",
+                place,
                 0,
                 "",
             )
@@ -396,6 +401,7 @@ fn register_description(posting: &RegisterPosting) -> String {
         "drop" => "drop to the safe",
         "cash_out" => "cash out",
         "expense" => "expense",
+        "delivery_on_account" => "delivery on account",
         "swap_out" => "currency swap, out",
         "swap_in" => "currency swap, in",
         "cash_in" => {
