@@ -66,6 +66,8 @@ pub fn price(f: &mut CreateInvoiceRequest) -> Result<Totals, Error> {
             item.unit = "unit".into()
         }
         item.sort_order = i as i64;
+        // Priced from the quantity as stored: the column keeps 3 decimals.
+        item.quantity = (item.quantity * 1000.).round() / 1000.;
         let gross = item.quantity * item.unit_price;
         bases.push(round(gross - gross * (item.discount_pct / 100.)));
     }
