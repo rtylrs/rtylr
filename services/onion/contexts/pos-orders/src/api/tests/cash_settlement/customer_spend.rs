@@ -41,9 +41,9 @@ async fn a_refund_comes_off_the_spend_of_a_counted_sale_once() -> sqlx::Result<(
                 note: String::new(),
                 refund: Some(Refund {
                     amount,
-                    approval: "",
                     key: Some(format!("{business}-{key}")),
                 }),
+                approval: "",
                 scope: onion_platform::auth::PosLocationScope::BusinessWide,
             },
         };
