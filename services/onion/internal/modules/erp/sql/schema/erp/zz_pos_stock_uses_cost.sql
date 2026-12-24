@@ -40,7 +40,7 @@ SET @sql := IF(
           AND COLUMN_NAME = 'cost_currency'
     ),
     'SELECT 1',
-    'ALTER TABLE pos_stock_uses ADD COLUMN `cost_currency` char(3) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL AFTER `cost`'
+    'ALTER TABLE pos_stock_uses ADD COLUMN `cost_currency` varchar(10) DEFAULT NULL AFTER `cost`'
 );
 PREPARE stock_use_cost_step FROM @sql;
 EXECUTE stock_use_cost_step;

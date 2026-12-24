@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS `pos_stock_uses` (
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `occurred_at` datetime DEFAULT NULL,
   `cost` decimal(18,3) DEFAULT NULL,
-  `cost_currency` char(3) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `cost_currency` varchar(10) DEFAULT NULL,
   `cost_state` varchar(20) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_pos_stock_uses_client_key` (`business_id`,`client_key`),
