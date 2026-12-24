@@ -231,7 +231,9 @@ async fn register_slip_first_print_writes_one_history_line_for_allowed_tills() -
     )
     .await
     .unwrap();
-    assert_eq!(again["recorded"], false);
+    // Contracts leave a false bool out, so a reprint answers with the entry only.
+    assert_eq!(again.get("recorded"), None);
+    assert!(again["entry_id"].as_str().is_some_and(|id| !id.is_empty()));
 
     let written = lines(&pool, NORTH).await?;
     assert_eq!(written.len(), 3);
