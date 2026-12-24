@@ -6,7 +6,15 @@ const ids = (currencyCount: number, enabled?: readonly string[]) =>
 
 describe('availableRegisterTypes', () => {
   it("offers today's list while the business's choice is unknown", () => {
-    expect(ids(2)).toEqual(['expense', 'paid_out', 'cash_in', 'drop', 'top_up', 'swap']);
+    expect(ids(2)).toEqual([
+      'supplier_payment',
+      'expense',
+      'paid_out',
+      'cash_in',
+      'drop',
+      'top_up',
+      'swap',
+    ]);
   });
 
   it('offers what the owner turned on, in the picker order', () => {

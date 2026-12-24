@@ -31,6 +31,9 @@ vi.mock('../../shared/services/reasons/useReasonList', () => ({
     failed: false,
   }),
 }));
+vi.mock('./useRegisterTypeSelection', () => ({
+  useRegisterTypeSelection: () => ({ enabled: undefined, loading: false }),
+}));
 vi.mock('./receipt/receiptPhotoQueue', () => ({ keepReceiptPhoto, forgetReceiptPhoto }));
 
 import RegisterScreen from './index';
