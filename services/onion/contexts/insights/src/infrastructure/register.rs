@@ -127,7 +127,7 @@ impl Store {
             FROM pos_cash_movements m LEFT JOIN pos_locations l ON l.business_id=m.business_id AND l.id=m.branch_id {join}
             WHERE m.business_id=? AND (? IS NULL OR m.branch_id=?)
             AND ((m.occurred_at>=? AND m.occurred_at<?) OR (m.occurred_at IS NULL AND m.created_at>=? AND m.created_at<?))
-            AND (m.to_place='outside' OR (m.to_place='' AND m.type='cash_out'))
+            AND ((m.from_place IN ('drawer','safe') AND m.to_place IN ('outside','payable')) OR (m.to_place='' AND m.type='cash_out'))
             AND m.type NOT IN ('drop','cash_in','swap_out','swap_in','customer_payment','customer_deposit','adjustment')
             AND m.review_status NOT IN ('voided','rejected','settled') GROUP BY k,label,curr,bc");
         sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
