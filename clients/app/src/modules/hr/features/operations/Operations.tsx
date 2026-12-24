@@ -86,12 +86,14 @@ const Operations: React.FC = () => {
   const startBreak = useStartBreak();
   const endBreak = useEndBreak();
   const { data: overtimeAlerts = [], refetch: refetchOvertimeAlerts } = useOvertimeAlerts();
+  // The break is the signed-in person's own: the API resolves them and refuses
+  // until they have clocked in.
   const handleStartLunchBreak = useCallback((): void => {
     startBreak.mutate(
-      { staffId: staff[0]?.id ?? 0, staffName: staff[0]?.name ?? '', type: 'Lunch' },
+      { type: 'Lunch' },
       { onSuccess: () => toast.success(t('hrOperations.toasts.breakStarted')) }
     );
-  }, [startBreak, staff, t]);
+  }, [startBreak, t]);
   const { data: settings } = useHrSettings();
 
   /* Labor cost */
@@ -545,17 +547,28 @@ const Operations: React.FC = () => {
         {activeTab === 'Breaks' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <Card>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 <Coffee size={14} style={{ color: ACCENT }} />
-                <div style={{ flex: 1, fontSize: 12, color: 'var(--hr-text-muted)' }}>
+                <div
+                  style={{
+                    flex: '1 1 180px',
+                    minWidth: 0,
+                    fontSize: 12,
+                    color: 'var(--hr-text-muted)',
+                  }}
+                >
                   {t('hrOperations.breaksSubtitle')}
                 </div>
-                <Button variant="primary" onClick={handleStartLunchBreak}>
+                <Button
+                  variant="primary"
+                  onClick={handleStartLunchBreak}
+                  disabled={startBreak.isPending}
+                >
                   {t('hrOperations.startLunchBreak')}
                 </Button>
               </div>
             </Card>
-            <Card style={{ padding: 0 }}>
+            <Card style={{ padding: 0, overflowX: 'auto' }}>
               {breaks.length === 0 ? (
                 <EmptyState
                   icon={Coffee}
@@ -621,18 +634,24 @@ const Operations: React.FC = () => {
                     {breaks.map((b) => (
                       <tr key={b.id} style={{ borderTop: '1px solid var(--hr-border)' }}>
                         <td
-                          style={{ padding: '10px 12px', color: 'var(--hr-text)', fontWeight: 600 }}
+                          style={{
+                            padding: '10px 12px',
+                            color: 'var(--hr-text)',
+                            fontWeight: 600,
+                          }}
                         >
                           {b.staffName}
                         </td>
                         <td style={{ padding: '10px 12px', color: 'var(--hr-text-muted)' }}>
-                          {b.type}
+                          {t(`hrOperations.breakTypes.${b.type}`)}
                         </td>
                         <td style={{ padding: '10px 12px', color: 'var(--hr-text-muted)' }}>
                           {new Date(b.start).toLocaleString()}
                         </td>
                         <td style={{ padding: '10px 12px', color: 'var(--hr-text-muted)' }}>
-                          {b.durationMin !== undefined ? `${b.durationMin}m` : 'In progress'}
+                          {b.durationMin !== undefined
+                            ? t('hrOperations.breakMinutes', { count: b.durationMin })
+                            : t('hrOperations.breakInProgress')}
                         </td>
                         <td style={{ padding: '10px 12px' }}>
                           {!b.end && (

@@ -56,7 +56,8 @@ interface ActionModalProps {
     action: StockAction,
     qty: string,
     reason: string,
-    toBranchId?: number | null,
+    toBranchId: number | null,
+    entryKey: string,
   ) => Promise<void>;
 }
 
@@ -74,13 +75,15 @@ function ActionModal({
   const [reason, setReason] = useState('');
   const [toBranchId, setToBranchId] = useState('');
   const [busy, setBusy] = useState(false);
+  // One key per opened form: tapping again after an answer was lost records the entry once.
+  const [entryKey] = useState(() => crypto.randomUUID());
   const destinationLocations = locations.filter((location) => location.id !== currentBranchId);
   const needsDestination = action === 'transfer';
 
   const submit = async () => {
     setBusy(true);
     try {
-      await onSubmit(item.itemId, action, qty, reason, Number(toBranchId) || null);
+      await onSubmit(item.itemId, action, qty, reason, Number(toBranchId) || null, entryKey);
       onClose();
     } catch {
       // Failures are toasted by the parent; the modal stays open so the
@@ -133,6 +136,7 @@ function ActionModal({
           <input
             value={reason}
             onChange={(e) => setReason(e.target.value)}
+            maxLength={action === 'waste' ? 255 : undefined}
             placeholder={t('inventory.modal.reasonPlaceholder')}
             className="w-full h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25"
           />
@@ -212,7 +216,8 @@ const InventoryScreen: React.FC = () => {
     action: StockAction,
     quantityInput: string,
     reason: string,
-    toBranchId?: number | null,
+    toBranchId: number | null,
+    entryKey: string,
   ) => {
     try {
       const built = buildStockAction({
@@ -224,7 +229,8 @@ const InventoryScreen: React.FC = () => {
         toBranchId,
         employeeId: Number(employee?.id) || null,
       });
-      await recordStockAction(built);
+      // Only waste keeps the key across attempts; the server stores it with the entry.
+      await recordStockAction(built, action === 'waste' ? entryKey : undefined);
       toast.success(t(ACTION_RECORDED_KEYS[action]));
       void queryClient.invalidateQueries({ queryKey: ['pos-menu-items'] });
       void load();

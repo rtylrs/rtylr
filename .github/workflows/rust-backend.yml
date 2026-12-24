@@ -137,13 +137,21 @@ jobs:
         env:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
         run: |
+          stock_uses() { docker exec settlement-mysql mysql -uroot -pfixture -N readregression -e 'SHOW CREATE TABLE pos_stock_uses'; }
+          before=$(stock_uses)
+          for run in 1 2; do
+            docker exec -i settlement-mysql mysql -uroot -pfixture readregression < internal/modules/erp/sql/schema/erp/zz_pos_stock_uses.sql
+          done
+          test "$before" = "$(stock_uses)"
           cargo test --locked -p onion-erp-stock-transfers -p onion-erp-stock-takes -p onion-erp-suppliers --lib api::list_tests -- --ignored
           cargo test --locked -p onion-organization-console --test resources -- --ignored
           cargo test --locked -p onion-identity --lib access_tests -- --ignored
           cargo test --locked -p onion-erp-stock-transfers --test paid_stock --test recipe_stock --test batched_reads --test movements -- --ignored
           cargo test --locked -p onion-erp-stock-takes --test counts -- --ignored
+          cargo test --locked -p onion-erp-products --test inventory_value -- --ignored
           cargo test --locked -p onion-pos-settings --lib -- --include-ignored
           cargo test --locked -p onion-pos-sessions --lib -- --include-ignored
+          REDIS_ENABLED=false cargo test --locked -p onion-pos-users --lib location_tests -- --ignored
           cargo test --locked -p onion-hub-currency -p onion-organization-currency --lib --tests -- --include-ignored
           cargo test --locked -p onion-pos-orders --lib register_ -- --ignored
           cargo test --locked -p onion-pos-orders --lib -- --ignored register_quotes batch_tests infrastructure::history::tests
@@ -155,6 +163,7 @@ jobs:
           cargo test --locked -p onion-store-orders --test stock -- --ignored
           cargo test --locked -p onion-api --bin onion-api -- --ignored pos_sessions::tests safe_locations::tests
           cargo test --locked -p onion-api --bin onion-api auth:: -- --include-ignored
+          cargo test --locked -p onion-pos-locations --lib -- --ignored
       - name: Notification recipients on migrated MySQL
         env:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression

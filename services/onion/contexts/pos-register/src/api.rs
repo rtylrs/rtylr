@@ -1,6 +1,8 @@
 use crate::{application::Register, domain::Page};
 mod menu;
 mod stock;
+#[cfg(test)]
+mod waste_tests;
 pub fn public_router(service: Arc<Register>) -> Router {
     Router::new()
         .route("/pos/menu-item/v1/menu-items/public", get(menu::public))

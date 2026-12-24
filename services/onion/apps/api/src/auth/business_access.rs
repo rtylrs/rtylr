@@ -1,3 +1,4 @@
+mod locations;
 mod register_types;
 
 use super::*;
@@ -68,6 +69,8 @@ async fn business_fixture(options: MySqlPoolOptions) -> (sqlx::MySqlPool, Identi
                     "subscriptions",
                     "pos_users",
                     "pos_business_settings",
+                    "pos_locations",
+                    "pos_location_creation_locks",
                 ] {
                     sqlx::Executor::execute(
                         &mut *conn,
