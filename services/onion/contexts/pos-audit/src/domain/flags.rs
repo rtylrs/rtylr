@@ -88,6 +88,16 @@ pub fn short_close(count: &Value, limits: &FlagLimits, base: &str) -> Option<Bre
     (short.0 > 0 && short > limit).then(|| Breach::ShortClose(short, base.to_owned()))
 }
 
+/// A stored decimal without the zeros its column pads it with.
+fn digits(value: &Value) -> Option<&str> {
+    let text = value.as_str()?;
+    Some(if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        text
+    })
+}
+
 /// Whether a review changed the entry. The first review completes it, so a
 /// detail that was still empty is not an edit until the entry is approved.
 pub fn edited(before: &Value, after: &Value) -> bool {
@@ -97,7 +107,6 @@ pub fn edited(before: &Value, after: &Value) -> bool {
     let (Some(old), Some(new)) = (before.as_object(), after.as_object()) else {
         return false;
     };
-    let number = |value: &Value| value.as_str().and_then(|text| text.parse::<f64>().ok());
     old.keys()
         .chain(new.keys())
         .filter(|field| !REVIEW.contains(&field.as_str()))
@@ -105,8 +114,8 @@ pub fn edited(before: &Value, after: &Value) -> bool {
             let (was, now) = (&before[field], &after[field]);
             let same = was == now
                 || (NUMBERS.contains(&field.as_str())
-                    && number(was).is_some()
-                    && number(was) == number(now));
+                    && digits(was).is_some()
+                    && digits(was) == digits(now));
             !same && !(first && was.is_null())
         })
 }
@@ -176,6 +185,16 @@ mod tests {
         let approved = after.clone();
         after["exchange_rate"] = json!("89500.0000000000");
         assert!(!edited(&approved, &after));
+        after["exchange_rate"] = json!("89500.0000000001");
+        assert!(edited(&approved, &after));
+        after["exchange_rate"] = json!("89500");
+        let mut large = after.clone();
+        after["base_amount"] = json!("9007199254740993.001");
+        large["base_amount"] = json!("9007199254740993.002");
+        assert!(edited(&after, &large));
+        large["base_amount"] = json!("9007199254740993.0010");
+        assert!(!edited(&after, &large));
+        after["base_amount"] = json!("0.22");
         after["reference_number"] = json!("INV-7");
         assert!(edited(&approved, &after));
 
