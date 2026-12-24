@@ -2554,6 +2554,7 @@ name = "onion-erp-products"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "onion-erp-inventory",
  "onion-erp-stock-transfers",
  "onion-platform",
  "serde_json",

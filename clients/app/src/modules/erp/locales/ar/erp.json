@@ -582,6 +582,7 @@
     "inventoryOverview": "نظرة عامة على المخزون",
     "newProduct": "منتج جديد",
     "inventoryValue": "قيمة المخزون",
+    "inventoryValueBasis": "المخزون المتوفر بتكلفة الشراء، كما في التقييم",
     "topItems": "أفضل 5 عناصر",
     "noProducts": "لا توجد منتجات بعد",
     "topCategories": "أهم الفئات",

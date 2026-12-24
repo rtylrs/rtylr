@@ -567,6 +567,7 @@
     "inventoryOverview": "Vue d'ensemble du stock",
     "newProduct": "Nouveau produit",
     "inventoryValue": "Valeur du stock",
+    "inventoryValueBasis": "Stock disponible au coût d'achat, comme dans Valorisation",
     "topItems": "Top 5 des articles",
     "noProducts": "Aucun produit pour l'instant",
     "topCategories": "Principales catégories",
