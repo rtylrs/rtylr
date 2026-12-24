@@ -32,17 +32,25 @@ const sendStockUse: SendStockUse = ({ request, businessId, operatorToken }) =>
   );
 
 /**
- * Records one entry now, or keeps it on the till when no answer comes: the
- * server knows its key, so the later send moves the stock once even if this
- * one arrived. A refusal is thrown for the cashier to read.
+ * Records one entry now, or leaves it in line when no answer comes: the server
+ * knows its key, so the later send moves the stock once even if this one
+ * arrived. The entry is stored before it is sent. A refusal takes it out again
+ * and is thrown for the cashier to read.
  */
 export async function recordStockUse(entry: NewStockUse): Promise<{ queued: boolean }> {
+  const { enqueue, markSynced, markWaiting, remove } = useStockUseQueueStore.getState();
+  const id = entry.request.clientKey;
+  enqueue(entry);
   try {
     await sendStockUse(entry);
+    markSynced(id);
     return { queued: false };
   } catch (error) {
-    if (!isRetryableTransportError(error)) throw error;
-    useStockUseQueueStore.getState().enqueue(entry);
+    if (!isRetryableTransportError(error)) {
+      remove(id);
+      throw error;
+    }
+    markWaiting(id, getOneKitErrorMessage(error, 'Sync failed'), { failedAttempts: 0 });
     return { queued: true };
   }
 }

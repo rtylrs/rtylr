@@ -34,10 +34,13 @@ interface StockUseQueueState {
 }
 
 interface StockUseQueueActions {
+  /** Keeps a new entry before its first send, so a reload or a business switch cannot lose it. */
   enqueue: (entry: NewStockUse) => void;
   /** Marks a send as begun. */
   retry: (id: string) => void;
   markSynced: (id: string) => void;
+  /** Takes out an entry the server refused while the cashier still has the form open. */
+  remove: (id: string) => void;
   markFailed: (id: string, error: string) => void;
   /** Keeps an entry that could not be sent in line for another try. */
   markWaiting: (id: string, error: string, tries: FailedTries) => void;
@@ -55,6 +58,7 @@ export const useStockUseQueueStore = create<StockUseQueueState & StockUseQueueAc
     tabs.onLatest((set, get) => {
       const change = (id: string, to: (entry: QueuedStockUse) => Partial<QueuedStockUse>): void =>
         set((s) => ({ queue: s.queue.map((q) => (q.id === id ? { ...q, ...to(q) } : q)) }));
+      const remove = (id: string): void => set((s) => ({ queue: s.queue.filter((q) => q.id !== id) }));
       return {
         queue: [],
         enqueue: (entry) =>
@@ -65,13 +69,14 @@ export const useStockUseQueueStore = create<StockUseQueueState & StockUseQueueAc
                 ...entry,
                 id: entry.request.clientKey,
                 queuedAt: new Date().toISOString(),
-                retries: 0,
-                status: 'pending' as const,
+                retries: 1,
+                status: 'syncing' as const,
               },
             ],
           })),
         retry: (id) => change(id, (q) => ({ retries: q.retries + 1, status: 'syncing' })),
-        markSynced: (id) => set((s) => ({ queue: s.queue.filter((q) => q.id !== id) })),
+        markSynced: remove,
+        remove,
         markFailed: (id, lastError) => change(id, () => ({ status: 'failed', lastError })),
         markWaiting: (id, lastError, tries) => change(id, () => ({ status: 'pending', lastError, ...tries })),
         requeueStalled: () =>
