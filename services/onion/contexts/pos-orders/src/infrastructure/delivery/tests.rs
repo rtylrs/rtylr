@@ -42,7 +42,7 @@ async fn replay_and_refund_preserve_original_stock_and_invoice() -> sqlx::Result
         1
     );
     sqlx::raw_sql(
-        "INSERT INTO crm_customers VALUES(1,42,'Local','Customer',NULL,NULL);
+        "INSERT INTO crm_customers(business_id,id,first_name,last_name) VALUES(1,42,'Local','Customer');
         UPDATE pos_outbox SET payload=JSON_SET(payload,'$.term_days',NULL) WHERE business_id=1 AND subject_id=8 AND relayed_at IS NULL;",
     )
     .execute(&pool)
