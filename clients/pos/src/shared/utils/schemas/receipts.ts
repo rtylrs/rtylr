@@ -43,6 +43,7 @@ const receiptObjectSchema = z.object({
   printedAt: z.string().default(() => new Date().toISOString()),
   items: z.array(receiptItemSchema).default([]),
   payments: z.array(paymentEntrySchema).default([]),
+  paymentStatus: z.enum(['unpaid', 'partial', 'paid', 'refunded']).optional().catch(undefined),
 });
 
 export const receiptSchema = z.preprocess((value) => {
@@ -68,6 +69,7 @@ export const receiptSchema = z.preprocess((value) => {
       raw.order_number ??
       id,
     total,
+    paymentStatus,
     customerName: raw.customerName ?? raw.customer_name,
     printedAt: printedAt ?? raw.printedAt,
     items: Array.isArray(raw.items) ? raw.items : [],

@@ -96,5 +96,13 @@ describe('receiptSchema', () => {
         { method: 'cash', amount: 12.5 },
       ]);
     });
+
+    it.each(['unpaid', 'partial', 'paid', 'refunded'])('keeps the status %s for the printed receipt', (paymentStatus) => {
+      expect(receiptSchema.parse({ ...fromServer, payment_status: paymentStatus }).paymentStatus).toBe(paymentStatus);
+    });
+
+    it('leaves out a status it does not know', () => {
+      expect(receiptSchema.parse({ ...fromServer, paymentStatus: 'settled' }).paymentStatus).toBeUndefined();
+    });
   });
 });
