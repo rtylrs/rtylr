@@ -1637,6 +1637,8 @@
     "settings": {
       "register_types": "Types d’opérations de caisse",
       "tab_term_days": "Délai de paiement des ardoises",
+      "register_reviewers": "Personnes prévenues des signalements",
+      "register_flag_limits": "Seuils de signalement",
       "other": "Un autre paramètre"
     }
   },
