@@ -1511,6 +1511,33 @@
       "tooLarge": "حجم هذه الصورة أكبر من 10 ميغابايت. اختر صورة أصغر.",
       "notAnImage": "اختر ملف صورة.",
       "queuedWithPhoto": "⁨{{message}}⁩. حُفظت العملية وصورتها دون اتصال، وتُرسلان عند عودة الاتصال."
+    },
+    "slip": {
+      "title": "قسيمة الصندوق",
+      "printSlip": "طباعة القسيمة",
+      "printSlipFor": "طباعة القسيمة: {{what}}",
+      "print": "طباعة",
+      "close": "إغلاق",
+      "type": "النوع",
+      "amount": "المبلغ",
+      "method": "طريقة الدفع",
+      "supplier": "المورّد",
+      "bill": "رقم الفاتورة",
+      "purchaseOrder": "رقم أمر الشراء",
+      "reference": "المرجع",
+      "issuedBy": "صادر عن",
+      "description": "مقابل",
+      "cashier": "أمين الصندوق",
+      "time": "الوقت",
+      "entryNumber": "رقم العملية",
+      "cashierSignature": "توقيع أمين الصندوق",
+      "receiverSignature": "المستلم: الاسم والتوقيع",
+      "methods": {
+        "cash": "نقدًا",
+        "card": "بطاقة",
+        "whish": "Whish",
+        "omt": "OMT"
+      }
     }
   },
   "history": {
@@ -1662,7 +1689,8 @@
       "order_discounted": "خصم",
       "order_split": "تقسيم طلب",
       "order_moved": "نقل طلب",
-      "order_changed": "تعديل طلب"
+      "order_changed": "تعديل طلب",
+      "print_register_slip_printed": "طُبعت قسيمة الصندوق"
     },
     "orderItem": "⁨{{quantity}}⁩ × ⁨{{name}}⁩",
     "movedTables": "من ⁨{{from}}⁩ إلى ⁨{{to}}⁩",
