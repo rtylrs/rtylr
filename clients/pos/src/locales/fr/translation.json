@@ -1468,7 +1468,8 @@
         "card": "Carte",
         "whish": "Whish",
         "omt": "OMT"
-      }
+      },
+      "printFailed": "Le bon n’a pas pu être imprimé. Vérifiez l’imprimante et réessayez."
     }
   },
   "history": {
