@@ -1614,6 +1614,8 @@
     "settings": {
       "register_types": "Register entry types",
       "tab_term_days": "Tab payment terms",
+      "register_reviewers": "Who reviews flags",
+      "register_flag_limits": "Limits for flags",
       "other": "Another setting"
     }
   },
