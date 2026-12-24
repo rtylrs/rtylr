@@ -12,7 +12,9 @@ import {
   posBusinessStorage,
   withPersistenceSuppressed,
 } from '../services/storage/posTenantStorage';
+import { queueSignOut } from '../services/auth/signOutQueue';
 import { TranslatableError } from '../utils/translatableError';
+import { useTerminalContextStore } from './terminalContextStore';
 
 const userClient = createOneKitClient(UserServiceClient, 'pos');
 
@@ -63,10 +65,23 @@ function sessionUnavailable(): TranslatableError {
   return new TranslatableError(INVALID_EMPLOYEE_ERROR, 'login.pin.sessionUnavailable');
 }
 
-function isForbidden(error: unknown): boolean {
+function hasStatus(error: unknown, status: number): boolean {
   return (
-    error !== null && typeof error === 'object' && 'statusCode' in error && error.statusCode === 403
+    error !== null &&
+    typeof error === 'object' &&
+    'statusCode' in error &&
+    error.statusCode === status
   );
+}
+
+function isForbidden(error: unknown): boolean {
+  return hasStatus(error, 403);
+}
+
+/** The register this till runs as at a location, for the History to name. */
+function registerAt(locationId: number): string | undefined {
+  const till = useTerminalContextStore.getState();
+  return till.terminalId && till.locationId === locationId ? String(till.terminalId) : undefined;
 }
 
 function isNotAssigned(error: unknown): boolean {
@@ -183,6 +198,7 @@ export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSes
             locationId: String(locationId),
             userId: String(userId),
             pin: normalizedPin,
+            terminalId: registerAt(locationId),
           });
           const employee = readEmployee(data, 'pin');
           if (
@@ -212,6 +228,8 @@ export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSes
             );
             throw refusal;
           }
+          // The register or its location is gone, so the till is set up again.
+          if (hasStatus(err, 404)) useTerminalContextStore.getState().clearTerminalContext();
           // A wrong PIN is a 401. A 403 is about the device's account or the
           // employee's location, so trying the PIN again would never help.
           if (isForbidden(err) || err instanceof TranslatableError) {
@@ -236,6 +254,7 @@ export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSes
       },
 
       endSession: () => {
+        queueSignOut(get().employee?.operatorToken);
         set({ employee: null, isActive: false, loading: false, error: null, errorKey: null });
       },
 
@@ -248,10 +267,12 @@ export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSes
       storage: posBusinessStorage,
       skipHydration: true,
       merge: (saved, current) => {
-        const employee =
-          isRecord(saved) && saved.isActive === true
-            ? readEmployee(saved.employee, 'storage')
-            : null;
+        const wasActive = isRecord(saved) && saved.isActive === true;
+        const employee = wasActive ? readEmployee(saved.employee, 'storage') : null;
+        // The sign-in ended while the till was closed, so nothing else says so.
+        if (wasActive && !employee && isRecord(saved.employee)) {
+          queueSignOut(trimmedText(saved.employee.operatorToken));
+        }
         return {
           ...current,
           employee,
