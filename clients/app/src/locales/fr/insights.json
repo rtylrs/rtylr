@@ -80,13 +80,13 @@
     "moreOverdue_other": "et {{formatted}} autres tâches en retard"
   },
   "revenue": {
-    "title": "Revenue",
-    "subtitle": "Track revenue across all channels",
-    "currentPeriod": "Current Period",
-    "previousPeriod": "Previous Period",
-    "difference": "Difference",
-    "trend": "Revenue Trend",
-    "byApp": "Revenue by App",
+    "title": "Revenus",
+    "subtitle": "Suivez les revenus de toutes vos sources",
+    "currentPeriod": "Période actuelle",
+    "previousPeriod": "Période précédente",
+    "difference": "Écart",
+    "trend": "Tendance des revenus",
+    "byApp": "Revenus par application",
     "emptyTrend": {
       "title": "Aucune tendance de revenus pour l’instant",
       "description": "Les données de revenus s’afficheront ici une fois les transactions enregistrées."
