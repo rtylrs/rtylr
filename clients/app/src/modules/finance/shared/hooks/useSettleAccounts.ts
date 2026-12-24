@@ -13,7 +13,7 @@ export interface SettleAccount {
 
 /**
  * Cash (1000), which is the default, and the accounts the Register keeps
- * itself: approval and recovery, then each drawer and safe.
+ * itself: currency exchange and recovery, then each drawer and safe.
  */
 const NOT_OFFERED = /^(1000|1090|1210|1050-.*|1060-.*)$/;
 
