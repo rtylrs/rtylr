@@ -7,6 +7,7 @@ import { useCartStore } from "../../../../shared/stores/cartStore";
 import { useSettingsStore } from "../../../../shared/stores/settingsStore";
 import { buildMenuItemCartProduct } from "../../../../shared/utils/cart/cartProduct";
 import { formatCurrency } from "../../../../shared/utils/format";
+import { stockBadge } from "../../../../shared/utils/stockBadge";
 import type { MenuItem } from "@voxire/voxie/pos/menu_item/v1/types";
 
 type Product = MenuItem;
@@ -17,11 +18,6 @@ interface ProductGridProps {
 
 const hasFiniteStock = (stock: unknown): stock is number =>
   typeof stock === "number" && Number.isFinite(stock);
-
-const formatStock = (stock: number) =>
-  Number.isInteger(stock)
-    ? String(stock)
-    : stock.toFixed(3).replace(/\.?0+$/, "");
 
 interface ProductTileProps {
   product: Product;
@@ -52,6 +48,7 @@ const ProductTile = React.memo<ProductTileProps>(function ProductTile({
   const stock = product.stock;
   const showStock =
     inventoryEnabled && product.trackInventory !== false && hasFiniteStock(stock);
+  const badge = showStock ? stockBadge(stock) : null;
   return (
     <motion.button
       className={`flex min-h-[13rem] flex-col overflow-hidden rounded-xl bg-pos-card border border-pos-border text-start transition-colors hover:border-white/15 ${
@@ -86,9 +83,11 @@ const ProductTile = React.memo<ProductTileProps>(function ProductTile({
           <span className="text-sm font-semibold text-pos-text">
             {formatCurrency(product.salePrice ?? 0, currency)}
           </span>
-          {showStock && (
+          {badge && (
             <span className="rounded-full bg-white/6 px-2 py-1 text-[10px] font-semibold text-pos-muted">
-              {t("pos.products.inStock", { stock: formatStock(stock) })}
+              {badge.key === "oversold"
+                ? t("pos.products.oversold", { stock: badge.stock })
+                : t("pos.products.inStock", { stock: badge.stock })}
             </span>
           )}
         </div>

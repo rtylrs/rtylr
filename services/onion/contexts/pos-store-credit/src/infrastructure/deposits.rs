@@ -42,6 +42,16 @@ impl Ledger {
             if !value.fits(2) {
                 return Err(DepositError::Invalid);
             }
+            let mut conn = self.0.acquire().await?;
+            // Cash reaches this location's drawer in the journal only while
+            // the business posts its Register there.
+            let location =
+                if onion_platform::feature_flags::register_enabled(&mut conn, b, 0).await? {
+                    row.try_get("branch_id")?
+                } else {
+                    0
+                };
+            drop(conn);
             let left = apply(
                 &self.0,
                 Payment {
@@ -52,6 +62,7 @@ impl Ledger {
                     method: row.try_get("payment_method")?,
                     reference: &reference,
                     day: row.try_get("paid_on")?,
+                    location,
                 },
             )
             .await?;
@@ -124,6 +135,7 @@ impl Ledger {
             .bind(input.register_entry).bind(input.location).bind(input.recorded_by).bind(input.note.trim()).execute(&mut *tx).await?;
         let transaction_id =
             i64::try_from(inserted.last_insert_id()).map_err(|_| DepositError::Storage)?;
+        super::facts::record_fact(&mut tx, b, transaction_id).await?;
         sqlx::query("UPDATE pos_store_credit SET balance=? WHERE business_id=? AND customer_id=? AND currency=?")
             .bind(after.string()).bind(b).bind(c).bind(&code).execute(&mut *tx).await?;
         tx.commit().await?;

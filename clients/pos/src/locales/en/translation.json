@@ -334,6 +334,7 @@
       "addProductFailed": "Failed to add product",
       "addItemFailed": "Failed to add item",
       "inStock": "{{stock}} in stock",
+      "oversold": "Oversold by {{stock}}",
       "outOfStock": "Out of stock",
       "unavailable": "Unavailable"
     }
@@ -445,6 +446,7 @@
     },
     "itemTile": {
       "inStock": "{{stock}} in stock",
+      "oversold": "Oversold by {{stock}}",
       "outOfStock": "Out of stock"
     },
     "quickAccess": {

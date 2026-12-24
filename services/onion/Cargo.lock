@@ -2191,6 +2191,7 @@ dependencies = [
  "sqlx",
  "subtle",
  "tokio",
+ "tower",
  "voxie-contracts",
 ]
 
@@ -2686,6 +2687,7 @@ dependencies = [
  "chrono",
  "onion-platform",
  "onion-pos-sessions",
+ "onion-pos-store-credit",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -3543,6 +3545,7 @@ dependencies = [
  "sqlx",
  "subtle",
  "tokio",
+ "tokio-tungstenite",
  "tower",
  "url",
  "uuid",

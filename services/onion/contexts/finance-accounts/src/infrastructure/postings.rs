@@ -154,12 +154,14 @@ async fn accounts(conn: &mut MySqlConnection, b: i64, currency: &str) -> sqlx::R
 }
 impl Store {
     pub async fn sync(&self, b: i64) -> sqlx::Result<bool> {
-        let rows=sqlx::query_as::<_,Source>("SELECT 'expense' kind,e.id,e.owner_id,DATE_FORMAT(e.expense_date,'%Y-%m-%d') day_key,CONCAT('Expense: ',e.description),CAST(e.amount AS CHAR),COALESCE(NULLIF(e.currency,''),'USD'),COALESCE(e.payment_method,'cash') FROM finance_expenses e LEFT JOIN finance_journal_entries j ON j.business_id=e.business_id AND j.source_type='expense' AND j.source_id=e.id WHERE e.business_id=? AND e.status='approved' AND e.source_type IS NULL AND j.id IS NULL
-        UNION ALL SELECT 'invoice_payment',p.id,p.owner_id,DATE_FORMAT(p.payment_date,'%Y-%m-%d'),CONCAT('Payment for ',i.invoice_number,' · ',i.client_name),CAST(p.amount AS CHAR),COALESCE(NULLIF(p.currency,''),'USD'),p.method FROM finance_payments p JOIN finance_invoices i ON i.id=p.invoice_id AND i.business_id=p.business_id LEFT JOIN finance_journal_entries j ON j.business_id=p.business_id AND j.source_type='invoice_payment' AND j.source_id=p.id WHERE p.business_id=? AND j.id IS NULL ORDER BY kind,day_key,id").bind(b).bind(b).fetch_all(&self.0).await?;
+        let rows=sqlx::query_as::<_,Source>("SELECT 'expense' kind,e.id,e.owner_id,DATE_FORMAT(e.expense_date,'%Y-%m-%d') day_key,CONCAT('Expense: ',e.description),CAST(e.amount AS CHAR),COALESCE(NULLIF(e.currency,''),'USD'),COALESCE(e.payment_method,'cash'),0 location FROM finance_expenses e LEFT JOIN finance_journal_entries j ON j.business_id=e.business_id AND j.source_type='expense' AND j.source_id=e.id WHERE e.business_id=? AND e.status='approved' AND e.source_type IS NULL AND j.id IS NULL
+        UNION ALL SELECT 'invoice_payment',p.id,p.owner_id,DATE_FORMAT(p.payment_date,'%Y-%m-%d'),CONCAT('Payment for ',i.invoice_number,' · ',i.client_name),CAST(p.amount AS CHAR),COALESCE(NULLIF(p.currency,''),'USD'),p.method,COALESCE(p.location_id,0) FROM finance_payments p JOIN finance_invoices i ON i.id=p.invoice_id AND i.business_id=p.business_id LEFT JOIN finance_journal_entries j ON j.business_id=p.business_id AND j.source_type='invoice_payment' AND j.source_id=p.id WHERE p.business_id=? AND j.id IS NULL ORDER BY kind,day_key,id").bind(b).bind(b).fetch_all(&self.0).await?;
         let mut ledger = Ledger {
             pool: &self.0,
             business: b,
             accounts: HashMap::new(),
+            drawers: HashMap::new(),
+            customer_credit: HashMap::new(),
             three_places: false,
         };
         let mut posted = false;
@@ -184,17 +186,76 @@ impl Store {
         failure.map_or(Ok(posted), Err)
     }
 }
-type Source = (String, i64, i64, String, String, String, String, String);
+type Source = (
+    String,
+    i64,
+    i64,
+    String,
+    String,
+    String,
+    String,
+    String,
+    i64,
+);
 struct Ledger<'a> {
     pool: &'a MySqlPool,
     business: i64,
     accounts: HashMap<String, [i64; 4]>,
+    drawers: HashMap<(String, i64), i64>,
+    customer_credit: HashMap<String, i64>,
     three_places: bool,
 }
 impl Ledger<'_> {
+    /// The Register drawer account of a till location, in this currency.
+    async fn drawer(&mut self, currency: &str, location: i64) -> sqlx::Result<i64> {
+        let key = (currency.to_string(), location);
+        if let Some(id) = self.drawers.get(&key) {
+            return Ok(*id);
+        }
+        let name: Option<String> =
+            sqlx::query_scalar("SELECT name FROM pos_locations WHERE business_id=? AND id=?")
+                .bind(self.business)
+                .bind(location)
+                .fetch_optional(self.pool)
+                .await?;
+        let b = self.business;
+        let id = super::register::ensure_register_account(
+            self.pool,
+            b,
+            b,
+            currency,
+            "drawer",
+            location,
+            name.as_deref().unwrap_or_default(),
+        )
+        .await
+        .map_err(sqlx::Error::Protocol)?;
+        self.drawers.insert(key, id);
+        Ok(id)
+    }
+    /// Customer deposits and credit (2300), in this currency.
+    async fn customer_credit(&mut self, currency: &str) -> sqlx::Result<i64> {
+        if let Some(id) = self.customer_credit.get(currency) {
+            return Ok(*id);
+        }
+        let b = self.business;
+        let id = super::register::ensure_register_account(
+            self.pool,
+            b,
+            b,
+            currency,
+            "customer_credit",
+            0,
+            "",
+        )
+        .await
+        .map_err(sqlx::Error::Protocol)?;
+        self.customer_credit.insert(currency.to_string(), id);
+        Ok(id)
+    }
     async fn posting(
         &mut self,
-        (kind, source, owner, day, description, raw, currency, method): Source,
+        (kind, source, owner, day, description, raw, currency, method, location): Source,
     ) -> sqlx::Result<Option<Posting>> {
         let payment = kind == "invoice_payment";
         let amount = if payment {
@@ -212,7 +273,7 @@ impl Ledger<'_> {
                 // A cancelled task must never return a named lock to the pool.
                 conn.close_on_drop();
                 let ids = accounts(&mut conn, self.business, &currency).await?;
-                self.accounts.insert(currency, ids);
+                self.accounts.insert(currency.clone(), ids);
                 ids
             }
         };
@@ -228,7 +289,14 @@ impl Ledger<'_> {
             }
             self.three_places = true;
         }
-        let money = if method == "cash" { cash } else { bank };
+        // Only the till sets a location, so earlier payments keep Cash.
+        let money = match method.as_str() {
+            "cash" if payment && location > 0 => self.drawer(&currency, location).await?,
+            "cash" => cash,
+            // Paid with the customer's credit: the liability falls, no money moves.
+            "store_credit" => self.customer_credit(&currency).await?,
+            _ => bank,
+        };
         let (debit, credit) = if payment {
             (money, sales)
         } else {

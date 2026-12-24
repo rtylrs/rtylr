@@ -339,6 +339,7 @@
       "addProductFailed": "Impossible d’ajouter le produit",
       "addItemFailed": "Impossible d’ajouter l’article",
       "inStock": "{{stock}} en stock",
+      "oversold": "Survendu de {{stock}}",
       "outOfStock": "Rupture de stock",
       "unavailable": "Indisponible"
     }
@@ -455,6 +456,7 @@
     },
     "itemTile": {
       "inStock": "{{stock}} en stock",
+      "oversold": "Survendu de {{stock}}",
       "outOfStock": "Rupture de stock"
     },
     "quickAccess": {

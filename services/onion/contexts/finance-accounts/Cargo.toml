@@ -17,3 +17,6 @@ sha2.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }
+
+[dev-dependencies]
+onion-pos-store-credit = { path = "../pos-store-credit" }
