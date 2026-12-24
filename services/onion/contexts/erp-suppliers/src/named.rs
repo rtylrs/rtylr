@@ -135,6 +135,7 @@ mod tests {
 
     const NORTH: i64 = 99_341_201;
     const SOUTH: i64 = 99_341_202;
+    const CAFE: i64 = 99_341_203;
 
     async fn add(pool: &MySqlPool, business: i64, name: &str) -> sqlx::Result<Named> {
         let mut lock = NameLock::acquire(pool, business, name).await?;
@@ -179,4 +180,34 @@ mod tests {
         Ok(())
     }
 
+    #[tokio::test]
+    #[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+    async fn spellings_the_name_lookup_treats_as_one_add_one_supplier() -> sqlx::Result<()> {
+        let pool = sqlx::mysql::MySqlPoolOptions::new()
+            .max_connections(4)
+            .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+            .await?;
+        let clear = || {
+            sqlx::query("DELETE FROM erp_suppliers WHERE business_id=?")
+                .bind(CAFE)
+                .execute(&pool)
+        };
+        clear().await?;
+        let (one, two, three) = tokio::join!(
+            add(&pool, CAFE, "Café Beans"),
+            add(&pool, CAFE, "CAFE BEANS"),
+            add(&pool, CAFE, "cafe beans"),
+        );
+        let (one, two, three) = (one?, two?, three?);
+        let rows: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM erp_suppliers WHERE business_id=?")
+                .bind(CAFE)
+                .fetch_one(&pool)
+                .await?;
+        clear().await?;
+        assert_eq!([&one, &two, &three].iter().filter(|n| n.3).count(), 1);
+        assert_eq!((one.0, one.0), (two.0, three.0));
+        assert_eq!(rows, 1);
+        Ok(())
+    }
 }
