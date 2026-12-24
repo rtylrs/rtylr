@@ -5,6 +5,7 @@
 # the file, decimal(10,2), adds the seed rows, runs the file twice, and expects
 # the same rows, and the same tables as a fresh install.
 set -euo pipefail
+shopt -s inherit_errexit
 
 fresh=$1 file=$2 seed=$3
 shift 3
@@ -12,16 +13,19 @@ db=moneyupgrade
 sql() { mysql --default-character-set=utf8mb4 -h"${DB_HOST:-127.0.0.1}" -P"${DB_PORT:-33306}" -uroot -N "$@"; }
 definitions() { for t in "${tables[@]}"; do sql "$1" -e "SHOW CREATE TABLE $t" | sed 's/ AUTO_INCREMENT=[0-9]*//'; done; }
 rows() { for t in "${tables[@]}"; do sql "$db" -e "SELECT * FROM $t ORDER BY id"; done; }
-narrow() { sql "$db" -e "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='$db' AND COLUMN_TYPE='decimal(10,2)'"; }
+wide() { sql "$db" -e "SELECT CONCAT(TABLE_NAME,'.',COLUMN_NAME) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA='$db' AND COLUMN_TYPE='decimal(18,2)'"; }
 
 tables=("$@")
 sql -e "DROP DATABASE IF EXISTS $db; CREATE DATABASE $db"
 for t in "${tables[@]}"; do sql "$db" -e "CREATE TABLE $t LIKE $fresh.$t"; done
 sed 's/decimal(18,2)/decimal(10,2)/g; s/NUMERIC_PRECISION < 18/NUMERIC_PRECISION > 10/' "$file" | sql "$db" >/dev/null
-[ "$(narrow)" -gt 0 ] || { echo "the tables were not narrowed, so nothing was checked" >&2; exit 1; }
+missed=$(wide)
+[ -z "$missed" ] || { echo "$file does not widen: $missed" >&2; exit 1; }
 sql "$db" < "$seed"
+for t in "${tables[@]}"; do
+  [ "$(sql "$db" -e "SELECT COUNT(*) FROM $t")" -gt 0 ] || { echo "the seed added no rows to $t" >&2; exit 1; }
+done
 before=$(rows)
-[ -n "$before" ] || { echo "the seed added no rows" >&2; exit 1; }
 
 sql "$db" < "$file" >/dev/null
 once=$(definitions "$db")
