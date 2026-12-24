@@ -102,7 +102,7 @@ async fn the_job_judges_each_business_by_its_own_clock_ins() -> sqlx::Result<()>
     // Business 8902 has an employee 890201 whose staff id is 890101's neighbour, on New York time.
     sqlx::raw_sql("INSERT INTO users(id,email,password_hash) VALUES(8901,'outcomes@example.test','');
         INSERT INTO businesses(id,owner_id,name,slug,timezone) VALUES
-            (8901,8901,'A','outcomes-a','Asia/Beirut'),(8902,8901,'B','outcomes-b','America/New_York');
+            (8901,8901,'Outcomes 8901','outcomes-a','Asia/Beirut'),(8902,8901,'Outcomes 8902','outcomes-b','America/New_York');
         INSERT INTO hr_employees(id,owner_id,business_id,user_id,first_name,last_name,email) VALUES
             (890101,8901,8901,89012,'Sami','A','sami@example.test'),(890102,8901,8901,89011,'Rana','B','rana@example.test'),
             (890103,8901,8901,89013,'Lea','C','lea@example.test'),(890201,8902,8902,89021,'Omar','D','omar@example.test');
