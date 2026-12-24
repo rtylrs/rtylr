@@ -293,7 +293,7 @@
   // finger gets room at any screen size. The list item margin goes because
   // the taller link already supplies the gap.
   @media (pointer: coarse) {
-    .footer-links li {
+    .footer-section .footer-links li {
       margin-bottom: 0;
     }
 
