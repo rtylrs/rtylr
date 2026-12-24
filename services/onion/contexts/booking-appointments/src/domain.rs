@@ -63,6 +63,7 @@ pub struct AppointmentInput {
     pub end_time: String,
     pub status: String,
     pub notes: String,
+    pub marketing_opt_in: bool,
 }
 
 pub fn normalize_status(status: &str) -> String {

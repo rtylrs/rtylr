@@ -62,7 +62,10 @@
     "payment_received": "تسجيل دفعة بقيمة <status>{{status}}</status> على <subject>{{subject}}</subject> من <actor>{{actor}}</actor>",
     "imported": "عملاء محتملون مستوردون لك من <subject>{{subject}}</subject> بواسطة <actor>{{actor}}</actor>: <status>{{status}}</status>",
     "captured": "عميل محتمل جديد من <status>{{status}}</status>: <subject>{{subject}}</subject>",
-    "received": "طلب توظيف جديد لوظيفة <subject>{{subject}}</subject>: <status>{{status}}</status>"
+    "received": "طلب توظيف جديد لوظيفة <subject>{{subject}}</subject>: <status>{{status}}</status>",
+    "voids_flagged": "عدد الطلبات الملغاة في وردية واحدة في <subject>{{subject}}</subject> بواسطة <actor>{{actor}}</actor>: <status>{{status}}</status>",
+    "short_close_flagged": "إغلاق الصندوق في <subject>{{subject}}</subject> بنقص قدره <status>{{status}}</status> بواسطة <actor>{{actor}}</actor>",
+    "edit_flagged": "تعديل من <actor>{{actor}}</actor> على عملية صندوق في <subject>{{subject}}</subject> بعد إغلاق الوردية"
   },
   "status": {
     "backlog": "قائمة الانتظار",
@@ -75,6 +78,7 @@
   "loadMore": "عرض المزيد",
   "more": "إجراءات أخرى",
   "mute": {
+    "pos_location": "كتم هذا الفرع",
     "task": "كتم هذه المهمة",
     "other": "كتم هذا"
   },
@@ -181,6 +185,18 @@
       "recruit_application_received": {
         "label": "طلب توظيف جديد",
         "description": "عندما يتقدّم مرشّح لإحدى وظائفك"
+      },
+      "pos_history_voids_flagged": {
+        "label": "إلغاءات كثيرة في وردية واحدة",
+        "description": "عندما يلغي شخص طلبات أكثر من الحد في وردية واحدة"
+      },
+      "pos_history_short_close_flagged": {
+        "label": "نقص عند الإغلاق",
+        "description": "عندما يُغلق صندوق بنقص يتجاوز الحد"
+      },
+      "pos_history_edit_flagged": {
+        "label": "تعديل بعد الإغلاق",
+        "description": "عندما تُعدَّل عملية صندوق بعد إغلاق ورديتها"
       }
     },
     "email": {

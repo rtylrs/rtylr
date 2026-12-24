@@ -35,5 +35,6 @@
   "fulfillmentDelivery": "Delivery",
   "deliveryAddressPlaceholder": "Delivery address",
   "crmOptInLabel": "Earn loyalty stamps & save order history",
+  "marketingOptInLabel": "Send me offers and news",
   "trackActiveOrder": "Track Order #{{number}}"
 }

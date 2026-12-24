@@ -613,7 +613,38 @@
       "items_other": "{{count}} items"
     },
     "itemsMore_one": "{{preview}}, +{{count}} more",
-    "itemsMore_other": "{{preview}}, +{{count}} more"
+    "itemsMore_other": "{{preview}}, +{{count}} more",
+    "driver": {
+      "title": "Driver for order {{order}}",
+      "hint": "Pick who takes this order to the customer.",
+      "now": "Driver now: {{name}}",
+      "label": "Driver: {{name}}",
+      "unset": "No driver yet",
+      "noLocation": "This order has no location, so it cannot have a driver.",
+      "pick": "Pick driver",
+      "change": "Change driver",
+      "pickFor": "Pick the driver for order {{order}}",
+      "changeFor": "Change the driver for order {{order}}",
+      "none": "No driver",
+      "search": "Search staff",
+      "noMatch": "No one matches this search.",
+      "noStaff": "No active staff at this order's location.",
+      "loading": "Loading staff…",
+      "staffFailed": "The staff list could not be loaded.",
+      "staffDenied": "You cannot see the staff of this order's location. Ask a manager.",
+      "retry": "Try again",
+      "offline": "You are offline. The driver can be saved once the connection is back.",
+      "saving": "Saving…",
+      "saveFailed": "The driver was not saved. Try again.",
+      "unconfirmed": "The save could not be confirmed. Try again, or close this to see the order as it is now.",
+      "staffSignedOut": "Your PIN sign-in ended. Sign in again to see the staff list.",
+      "orderClosed": "The driver was not saved: this order was paid, cancelled or changed. Close this to see it as it is now.",
+      "notHere": "The driver was not saved: this person or this order is no longer available at this location.",
+      "signedOut": "The driver was not saved: your PIN sign-in ended. Sign in again.",
+      "denied": "The driver was not saved: you cannot change orders at this location.",
+      "saved": "{{name}} takes order {{order}}",
+      "cleared": "Order {{order}} has no driver now"
+    }
   },
   "refund": {
     "title": "Refund",
@@ -716,6 +747,7 @@
       "lastName": "Last name",
       "phone": "Phone number",
       "email": "Email address",
+      "marketingOptIn": "Customer agrees to receive offers and news",
       "creating": "Creating…",
       "submit": "Create & Attach"
     },
@@ -1498,6 +1530,8 @@
     "record": "Record",
     "removed": "Removed",
     "fields": {
+      "rule": "Why it was flagged",
+      "void_count": "Orders voided",
       "type": "Type",
       "amount": "Amount",
       "base_amount": "In base currency",
@@ -1528,10 +1562,12 @@
       "discount_type": "Discount type",
       "discount_value": "Discount",
       "discount_amount": "Discount amount",
-      "approval": "Allowed by"
+      "approval": "Allowed by",
+      "driver_name": "Driver"
     },
     "reasonInline": "Reason: {{reason}}",
     "badges": {
+      "flagged": "Flagged",
       "rate": "Rate flagged",
       "receipt": "Receipt photo",
       "foreign": "In {{currency}}",
@@ -1539,6 +1575,11 @@
       "override": "Override"
     },
     "values": {
+      "rule": {
+        "voids": "Many voids in one shift",
+        "short_close": "Drawer short at close",
+        "edit_after_close": "Register entry changed after the shift closed"
+      },
       "type": {
         "drop": "Cash drop",
         "cash_in": "Paid in",
@@ -1586,6 +1627,7 @@
       }
     },
     "actions": {
+      "history_flagged": "Flagged for review",
       "register_entry_recorded": "Register entry recorded",
       "register_entry_receipt_attached": "Receipt photo added",
       "register_entry_rate_flagged": "Exchange rate flagged for review",
@@ -1599,6 +1641,9 @@
       "order_split": "Order split",
       "order_moved": "Order moved",
       "order_changed": "Order changed",
+      "order_driver_assigned": "Driver set",
+      "order_driver_changed": "Driver changed",
+      "order_driver_cleared": "Driver removed",
       "print_register_slip_printed": "Slip printed"
     },
     "orderItem": "{{quantity}} × {{name}}",

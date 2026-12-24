@@ -199,6 +199,7 @@ pub(super) async fn reverse(
                 }
             })?;
         let refund_id = i64::try_from(result.last_insert_id()).map_err(|_| Failure::Internal)?;
+        super::spend::take_back(&mut tx, business, id, &format_cents(amount)).await?;
         if full {
             sqlx::query("UPDATE pos_orders SET status='refunded',payment_status='refunded' WHERE business_id=? AND id=?")
                 .bind(business).bind(id).execute(&mut *tx).await?;

@@ -1,3 +1,6 @@
+pub mod flags;
+pub mod people;
+
 use crate::domain::{encode, history_event, Filter};
 use sqlx::{MySqlPool, QueryBuilder, Row};
 use voxie_contracts::contracts::pos::audit::v1::types::{AuditLog, ListAuditResponse};
@@ -47,6 +50,10 @@ impl Logs {
             if id > 0 {
                 q.push(" AND l.").push(key).push("=").push_bind(id);
             }
+        }
+        if scope == "own" {
+            // Flags are for the reviewers, and would tell a cashier where the limits are.
+            q.push(" AND l.action<>").push_bind(flags::FLAGGED);
         }
         if !r.group.trim().is_empty() {
             q.push(" AND l.action LIKE ")

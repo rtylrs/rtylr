@@ -8,3 +8,6 @@ pub mod slip;
 mod history_tests;
 #[cfg(test)]
 mod slip_tests;
+
+#[cfg(test)]
+mod flag_tests;
