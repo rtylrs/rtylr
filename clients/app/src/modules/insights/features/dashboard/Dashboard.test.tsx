@@ -103,6 +103,51 @@ describe('Dashboard empty state', () => {
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
+  it('shows a dash and a hint, never $0 or 0%, on cards without data', () => {
+    mocks.useInsightsDashboard.mockReturnValue({
+      data: {
+        revenue: { value: 0, deltaPct: 0 },
+        customers: { value: 3, deltaPct: 0 },
+        orders: { value: 0, deltaPct: 0 },
+        margin: { value: 0, deltaPct: 0 },
+      },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    mocks.useInvoiceAging.mockReturnValue({
+      data: { buckets: [{ bucket: 'current', invoiceCount: 1, amountMinorUnits: 6710 }] },
+    });
+
+    const { container } = render(<Dashboard />);
+
+    expect(screen.getByText('No sales or paid invoices yet this month')).toBeInTheDocument();
+    expect(screen.getByText('No orders yet this month')).toBeInTheDocument();
+    expect(screen.getByText('Shows once there is revenue this month')).toBeInTheDocument();
+    expect(screen.getByText('Nothing is overdue')).toBeInTheDocument();
+    expect(screen.queryByText('No new customers yet this month')).not.toBeInTheDocument();
+    expect(container).not.toHaveTextContent('$0');
+    expect(screen.queryByText('0.0%')).not.toBeInTheDocument();
+  });
+
+  it('keeps a real 0% margin when there is revenue', () => {
+    mocks.useInsightsDashboard.mockReturnValue({
+      data: {
+        revenue: { value: 5000, deltaPct: 0 },
+        customers: { value: 0, deltaPct: 0 },
+        orders: { value: 1, deltaPct: 0 },
+        margin: { value: 0, deltaPct: 0 },
+      },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+
+    render(<Dashboard />);
+
+    expect(screen.getByText('0.0%')).toBeInTheDocument();
+  });
+
   it('does not show the empty state once any KPI is non-zero', () => {
     mocks.useInsightsDashboard.mockReturnValue({
       data: {
@@ -251,7 +296,7 @@ describe('Dashboard empty state', () => {
 
     expect(screen.queryByText('No KPI data yet')).not.toBeInTheDocument();
     expect(screen.getByText('Open pipeline').closest('div')?.parentElement).toHaveTextContent(
-      '0 open deals'
+      '–No open deals'
     );
     expect(screen.getByText('Won this month').closest('div')?.parentElement).toHaveTextContent(
       '-100.0% vs prior'
@@ -382,7 +427,7 @@ describe('Dashboard hours logged', () => {
     render(<Dashboard />);
 
     const card = screen.getByText('Hours logged (this month)').closest('div')?.parentElement;
-    expect(card).toHaveTextContent('0 h');
+    expect(card).toHaveTextContent('–No hours logged yet this month');
     expect(card).toHaveTextContent('-100.0% vs prior');
     expect(screen.getByText('12 of 61')).toBeInTheDocument();
   });

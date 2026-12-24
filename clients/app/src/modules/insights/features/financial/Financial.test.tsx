@@ -88,4 +88,39 @@ describe('Financial empty states', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Refresh' })[2]);
     expect(refetchCashFlow).toHaveBeenCalledTimes(1);
   });
+
+  it('treats zero days and zero age bands as no data', () => {
+    mocks.useCashFlow.mockReturnValue({
+      data: { series: [{ date: '2026-12-01', inflowMinorUnits: 0, outflowMinorUnits: 0 }] },
+      isLoading: false,
+      isError: false,
+      refetch: refetchCashFlow,
+    });
+    mocks.useInvoiceAging.mockReturnValue({
+      data: { buckets: [{ bucket: 'current', invoiceCount: 0, amountMinorUnits: 0 }] },
+      isLoading: false,
+      refetch: refetchAging,
+    });
+
+    const { container } = render(<Financial />);
+
+    expect(screen.getByText('No cash flow data yet')).toBeInTheDocument();
+    expect(screen.getByText('No invoice aging data yet')).toBeInTheDocument();
+    expect(container).not.toHaveTextContent('$0');
+  });
+
+  it('shows a dash for the side of a day that had no movement', () => {
+    mocks.useCashFlow.mockReturnValue({
+      data: { series: [{ date: '2026-12-01', inflowMinorUnits: 2500, outflowMinorUnits: 0 }] },
+      isLoading: false,
+      isError: false,
+      refetch: refetchCashFlow,
+    });
+
+    const { container } = render(<Financial />);
+
+    expect(screen.getByText('+$25.00')).toBeInTheDocument();
+    expect(screen.getByText('–')).toBeInTheDocument();
+    expect(container).not.toHaveTextContent('$0.00');
+  });
 });
