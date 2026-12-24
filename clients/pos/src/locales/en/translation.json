@@ -1500,7 +1500,12 @@
       "discount_type": "Discount type",
       "discount_value": "Discount",
       "discount_amount": "Discount amount",
-      "approval": "Allowed by"
+      "approval": "Allowed by",
+      "person": "Employee",
+      "register_name": "Register",
+      "settings": "Settings changed",
+      "ended": "How it ended",
+      "made_at": "Time on the till"
     },
     "reasonInline": "Reason: {{reason}}",
     "badges": {
@@ -1555,6 +1560,9 @@
       "approval": {
         "approved": "Manager approval",
         "override": "Manager override"
+      },
+      "ended": {
+        "expired": "The PIN sign-in ran out"
       }
     },
     "actions": {
@@ -1570,7 +1578,18 @@
       "order_discounted": "Discount",
       "order_split": "Order split",
       "order_moved": "Order moved",
-      "order_changed": "Order changed"
+      "order_changed": "Order changed",
+      "people_signed_in": "Signed in",
+      "people_signed_out": "Signed out",
+      "people_pin_wrong": "Wrong PIN",
+      "people_pin_locked": "PIN tried while locked",
+      "people_pin_reset": "PIN reset",
+      "people_override_allowed": "Manager PIN accepted",
+      "people_override_refused": "Manager PIN refused",
+      "device_terminal_added": "Register added",
+      "device_terminal_removed": "Register removed",
+      "device_settings_changed": "Settings changed",
+      "device_synced_late": "Reached the server late"
     },
     "orderItem": "{{quantity}} × {{name}}",
     "movedTables": "{{from}} to {{to}}",
@@ -1578,7 +1597,16 @@
     "splitInto": "Into {{count}} orders",
     "orderNumber": "Order {{number}}",
     "removedItem": "Removed {{quantity}} × {{name}}",
-    "addedItem": "Added {{quantity}} × {{name}}"
+    "addedItem": "Added {{quantity}} × {{name}}",
+    "otherEvent": "Other activity",
+    "chosenPerson": "Chosen employee",
+    "madeAt": "{{time}} on the till",
+    "listSeparator": ", ",
+    "settings": {
+      "register_types": "Register entry types",
+      "tab_term_days": "Tab payment terms",
+      "other": "Another setting"
+    }
   },
   "reasons": {
     "pick": "Reason",
