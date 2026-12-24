@@ -166,8 +166,7 @@ impl Store {
                 actor_name: event.user_name,
                 occurred_at: event
                     .created_at
-                    .map(|at| at.format("%Y-%m-%dT%H:%M:%SZ").to_string())
-                    .unwrap_or_default(),
+                    .map(|at| at.format("%Y-%m-%dT%H:%M:%SZ").to_string()),
             })
             .collect();
         Ok(GetPurchaseOrderHistoryResponse { events })

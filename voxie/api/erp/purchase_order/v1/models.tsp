@@ -157,8 +157,8 @@ model PurchaseOrderHistoryEvent {
   /** Full name of the person, when they own or have been a member of the business. */
   actor_name?: string;
 
-  /** When it happened, in UTC (RFC 3339). */
-  occurred_at: string;
+  /** When it happened, in UTC (RFC 3339). Left out when the record has no time. */
+  occurred_at?: string;
 }
 
 model GetPurchaseOrderHistoryResponse {
