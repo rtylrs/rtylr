@@ -153,7 +153,7 @@ impl Store {
     ) -> Result<(i64, bool), Error> {
         let b = c.business;
         let p = f.project_id;
-        let key = Some(f.client_key.trim()).filter(|k| !k.is_empty());
+        let key = f.client_key.as_deref().map(str::trim).filter(|k| !k.is_empty());
         let mut tx = begin_read_committed(&self.0).await?;
         Self::lock_open_project(&mut tx, b, p).await?;
         // A repeat waits on the project lock above, so it sees the first create once that commits.

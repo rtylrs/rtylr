@@ -197,7 +197,7 @@ pub async fn create(
     if f.cycle_id.is_some() {
         checks.required_positive("cycle_id", f.cycle_id)
     }
-    checks.length("client_key", Some(&f.client_key), 0, 64);
+    checks.length("client_key", f.client_key.as_deref(), 0, 64);
     checks.finish()?;
     let c = caller(&s, &u, f.assignee_id).await?;
     let p = f.project_id;
