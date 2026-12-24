@@ -7,6 +7,7 @@ import { TerminalServiceClient } from '@voxire/voxie/pos/terminal/v1/client';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useUserStore } from '../../shared/stores/userStore';
+import { isForbidden, isNotAssigned } from '../../shared/stores/employeeSessionStore';
 import { RtylrWordmark } from '../../shared/components/RtylrWordmark';
 import {
   createdLocationId,
@@ -35,6 +36,16 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
   // remains authoritative for the corresponding permission.
   const effectiveAccess = useUserStore((s) => s.effectiveAccess);
   const canCreateLocation = Boolean(effectiveAccess?.isOwner || effectiveAccess?.isAdmin);
+  // Only owners, admins and roles with terminal management register a till, and the
+  // server also requires the location's assignment. Others get a note, not a dead form.
+  const canRegisterTerminal = Boolean(
+    effectiveAccess?.isOwner ||
+      effectiveAccess?.isAdmin ||
+      effectiveAccess?.apps?.some(
+        (app) =>
+          app.appId === 'pos' && app.hasAccess && app.permissions?.includes('pos:terminals:manage')
+      )
+  );
   const [step, setStep] = useState<Step>('location');
   const [locations, setLocations] = useState<LocationOption[]>([]);
   const [terminals, setTerminals] = useState<TerminalOption[]>([]);
@@ -140,7 +151,13 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
       });
       onComplete(selectedLocation.locationId, createdTerminalId(data.terminalId ?? ''));
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('login.location.createTerminalError'));
+      if (isNotAssigned(error)) {
+        toast.error(t('login.location.createTerminalNotAssigned'));
+      } else if (isForbidden(error)) {
+        toast.error(t('login.location.createTerminalNotAllowed'));
+      } else {
+        toast.error(error instanceof Error ? error.message : t('login.location.createTerminalError'));
+      }
     } finally {
       setCreatingTerminal(false);
     }
@@ -318,33 +335,41 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
                 </button>
               ))}
 
+              {!canRegisterTerminal && (
+                <p className="rounded-xl border border-dashed border-pos-border p-5 text-sm text-pos-muted">
+                  {t('login.location.registerNeedsAdmin')}
+                </p>
+              )}
+
               {/* Register new terminal */}
-              <div className="p-5 rounded-xl bg-pos-card border border-dashed border-pos-border">
-                <div className="flex items-center gap-3 mb-3">
-                  <Plus className="w-4 h-4 text-pos-muted" />
-                  <p className="text-sm font-medium text-pos-text">
-                    {terminals.length === 0
-                      ? t('login.location.registerThisTerminal')
-                      : t('login.location.registerNewTerminal')}
-                  </p>
+              {canRegisterTerminal && (
+                <div className="p-5 rounded-xl bg-pos-card border border-dashed border-pos-border">
+                  <div className="flex items-center gap-3 mb-3">
+                    <Plus className="w-4 h-4 text-pos-muted" />
+                    <p className="text-sm font-medium text-pos-text">
+                      {terminals.length === 0
+                        ? t('login.location.registerThisTerminal')
+                        : t('login.location.registerNewTerminal')}
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={newTerminalName}
+                      onChange={(e) => setNewTerminalName(e.target.value)}
+                      placeholder={t('login.location.terminalNamePlaceholder')}
+                      className="flex-1 h-10 px-3 rounded-lg text-sm bg-pos-bg border border-pos-border text-pos-text placeholder:text-pos-muted outline-none focus:border-blue-500/50"
+                    />
+                    <button
+                      onClick={handleCreateTerminal}
+                      disabled={!newTerminalName.trim() || creatingTerminal}
+                      className="h-10 px-4 rounded-lg text-sm font-medium bg-blue-500 text-white disabled:opacity-50"
+                    >
+                      {creatingTerminal ? <Loader2 className="w-4 h-4 animate-spin" /> : t('login.location.add')}
+                    </button>
+                  </div>
                 </div>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={newTerminalName}
-                    onChange={(e) => setNewTerminalName(e.target.value)}
-                    placeholder={t('login.location.terminalNamePlaceholder')}
-                    className="flex-1 h-10 px-3 rounded-lg text-sm bg-pos-bg border border-pos-border text-pos-text placeholder:text-pos-muted outline-none focus:border-blue-500/50"
-                  />
-                  <button
-                    onClick={handleCreateTerminal}
-                    disabled={!newTerminalName.trim() || creatingTerminal}
-                    className="h-10 px-4 rounded-lg text-sm font-medium bg-blue-500 text-white disabled:opacity-50"
-                  >
-                    {creatingTerminal ? <Loader2 className="w-4 h-4 animate-spin" /> : t('login.location.add')}
-                  </button>
-                </div>
-              </div>
+              )}
             </div>
           </div>
         )}
