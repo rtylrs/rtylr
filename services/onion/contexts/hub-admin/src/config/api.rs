@@ -141,6 +141,7 @@ async fn get_config(
         website: record.website.clone(),
         country: record.country.clone(),
         slug: record.business_slug.clone(),
+        account_name: record.business_name.clone(),
         ..Default::default()
     };
     json_response(
@@ -372,6 +373,7 @@ async fn update_config(
         about_content: input.about_content.clone(),
         footer_sub_text: input.footer_sub_text.clone(),
         business_slug: current.business_slug.clone(),
+        business_name: current.business_name.clone(),
     };
     if service.update_config(business_id, input).await.is_err() {
         return error(StatusCode::INTERNAL_SERVER_ERROR, "Failed to update config");

@@ -50,6 +50,7 @@ fn map_config_row(row: &sqlx::mysql::MySqlRow) -> ConfigRecord {
         about_content: row.get::<Option<String>, _>(30).unwrap_or_default(),
         footer_sub_text: row.get::<Option<String>, _>(31).unwrap_or_default(),
         business_slug: String::new(),
+        business_name: String::new(),
     }
 }
 
@@ -108,14 +109,15 @@ impl ConfigRepository {
             return Ok(None);
         };
         let mut record = map_config_row(&row);
-        let slug = sqlx::query_scalar::<_, Option<String>>(
-            "SELECT slug FROM businesses WHERE id = ? ORDER BY id ASC LIMIT 1",
+        let business = sqlx::query_as::<_, (Option<String>, String)>(
+            "SELECT slug, name FROM businesses WHERE id = ? ORDER BY id ASC LIMIT 1",
         )
         .bind(business_id)
         .fetch_optional(&self.pool)
         .await;
-        if let Ok(Some(Some(slug))) = slug {
-            record.business_slug = slug;
+        if let Ok(Some((slug, name))) = business {
+            record.business_slug = slug.unwrap_or_default();
+            record.business_name = name;
         }
         Ok(Some(record))
     }
