@@ -108,10 +108,11 @@ pub(super) async fn record(
     let currency = currency.unwrap_or_default();
     // The action has already committed, so a failed re-read must not drop its
     // line: keep what the action itself says and leave out the order's new state.
+    // `partial` tells History that a field missing here is unknown, not removed.
     let reread = || match &after {
         Some(after) => state(after, &Counts::default(), &currency),
-        None if currency.is_empty() => json!({}),
-        None => json!({ "currency": currency }),
+        None if currency.is_empty() => json!({ "partial": true }),
+        None => json!({ "partial": true, "currency": currency }),
     };
     let mut reason = "";
     let mut note = "";
@@ -375,14 +376,19 @@ mod tests {
             ("wrong order", "guest left")
         );
         assert_eq!(old["total"].as_f64(), Some(20.0));
-        assert_eq!(new, &serde_json::json!({"currency": "LBP"}));
+        assert_eq!(
+            new,
+            &serde_json::json!({"partial": true, "currency": "LBP"})
+        );
         let new = &ours[1].4;
         assert_eq!(
             (new["amount"].as_f64(), new["refund_id"].as_i64()),
             (Some(12.5), Some(4242))
         );
         assert_eq!(new["approval"], "override");
+        assert_eq!(new["partial"], true);
         assert_eq!(ours[2].4["into_order_ids"], serde_json::json!(children));
+        assert_eq!(ours[2].4["partial"], true);
         let (_, reason, note, _, new) = &ours[3];
         assert_eq!((reason.as_str(), note.as_str()), ("regular", "owner"));
         assert_eq!(
@@ -393,6 +399,7 @@ mod tests {
             (Some("fixed"), Some(5.0))
         );
         assert!(new.get("discount_amount").is_none(), "{new}");
+        assert_eq!(new["partial"], true);
 
         let theirs = lines(&pool, other, kept).await?;
         assert_eq!(theirs.len(), 1);
@@ -406,6 +413,7 @@ mod tests {
             ("order.voided", Some("voided"), Some("KWD"))
         );
         assert_eq!(new["total"].as_f64(), Some(35.0));
+        assert!(new.get("partial").is_none(), "{new}");
         assert!(lines(&pool, other, lost).await?.is_empty());
         assert!(lines(&pool, business, kept).await?.is_empty());
 
