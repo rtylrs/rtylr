@@ -610,12 +610,12 @@ async fn crm_changes_reach_the_work_task() {
 
 #[tokio::test]
 #[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
-async fn deleting_a_lead_or_deal_keeps_work_people_did() {
+async fn deleting_in_crm_keeps_work_people_did() {
     let db = database().await;
-    for deal in [false, true] {
+    for from in ["task", "lead", "deal"] {
         let s = Shop::open(&db, 8847).await;
         let mut tasks = vec![];
-        for _ in 0..6 {
+        for _ in 0..9 {
             tasks.push(s.follow_up("todo").await);
         }
         let (b, user) = (s.business, s.user(REP));
@@ -632,17 +632,34 @@ async fn deleting_a_lead_or_deal_keeps_work_people_did() {
         .execute(&db)
         .await
         .unwrap();
-        if deal {
-            s.crm().delete_deal(b, s.deal).await.unwrap();
-        } else {
-            s.crm().remove(b, &[s.lead], true).await.unwrap();
+        insert(&db, format!("INSERT INTO flow_task_links(business_id,task_id,kind,ref,url) VALUES({b},{},'pr','a/b#1','/pr')", id(6))).await;
+        for (n, column) in [(7, "description"), (8, "decision_note")] {
+            sqlx::query(&format!(
+                "UPDATE flow_tasks SET {column}='Asked for a quote' WHERE id={}",
+                id(n)
+            ))
+            .execute(&db)
+            .await
+            .unwrap();
+        }
+        match from {
+            "deal" => s.crm().delete_deal(b, s.deal).await.unwrap(),
+            "lead" => {
+                s.crm().remove(b, &[s.lead], true).await.unwrap();
+            }
+            _ => {
+                for (_, crm) in &tasks {
+                    let gone = Change::Delete(*crm);
+                    s.crm().task(b, user, gone).await.unwrap();
+                }
+            }
         }
         let mut left = vec![];
         for (work, crm) in &tasks {
             assert_eq!(s.count("crm_tasks", *crm).await, 0);
             left.push(s.count("flow_tasks", *work).await);
         }
-        assert_eq!(left, [0, 1, 1, 1, 1, 1]);
+        assert_eq!(left, [0, 1, 1, 1, 1, 1, 1, 1, 1], "{from}");
         // What stays is still its assignee's to finish.
         assert!(s.work().task_visible(s.who(REP), id(1)).await);
         s.work()

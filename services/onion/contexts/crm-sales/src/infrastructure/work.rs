@@ -230,7 +230,8 @@ pub async fn task(
                     onion_follow_ups::set_done(&mut tx, b, actor, work, *done).await?;
                 }
                 (Change::Delete(_), Some(work)) => {
-                    onion_follow_ups::delete_task(&mut tx, b, work).await?;
+                    onion_follow_ups::tasks_deleted(&mut tx, b, &[work]).await?;
+                    onion_follow_ups::release(&mut tx, b, &[work]).await?;
                 }
                 (_, _) => {
                     let query=match &change{
