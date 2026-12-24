@@ -13,14 +13,15 @@ const translations: Record<string, unknown> = {
   hrSetup: enSetup,
 };
 
-function lookup(key: string): string {
+function lookup(key: string, values?: Record<string, unknown>): string {
   const parts = key.split('.');
   let current: unknown = translations;
   for (const part of parts) {
     if (!current || typeof current !== 'object' || !(part in current)) return key;
     current = (current as Record<string, unknown>)[part];
   }
-  return typeof current === 'string' ? current : key;
+  if (typeof current !== 'string') return key;
+  return current.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(values?.[name] ?? ''));
 }
 
 const mocks = vi.hoisted(() => ({
@@ -28,6 +29,15 @@ const mocks = vi.hoisted(() => ({
   clockOutMutate: vi.fn(),
   setPinMutate: vi.fn(),
   refetchLocations: vi.fn(),
+  breaks: [] as Array<{
+    id: number;
+    employeeId?: number;
+    staffId: number;
+    staffName: string;
+    start: string;
+    end?: string;
+    type: 'Lunch' | 'Short' | 'Other';
+  }>,
   locationsState: {
     data: [] as Array<{ id: string; name: string; isDefault: boolean }>,
     isPending: false,
@@ -37,7 +47,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: lookup }),
+  useTranslation: () => ({ t: lookup, i18n: { language: 'en' } }),
 }));
 
 vi.mock('../../shared/hooks/queries/useAttendance', () => ({
@@ -51,7 +61,7 @@ vi.mock('../../shared/hooks/queries/useAttendance', () => ({
 }));
 
 vi.mock('../../shared/hooks/useHrExtras', () => ({
-  useBreaks: () => ({ data: [] }),
+  useBreaks: () => ({ data: mocks.breaks }),
   useStartBreak: () => ({ mutate: vi.fn(), isPending: false }),
   useEndBreak: () => ({ mutate: vi.fn(), isPending: false }),
 }));
@@ -74,6 +84,7 @@ describe('ClockInWidget', () => {
     mocks.clockOutMutate.mockReset();
     mocks.setPinMutate.mockReset();
     mocks.refetchLocations.mockReset();
+    mocks.breaks = [];
     mocks.locationsState = {
       data: [],
       isPending: false,
@@ -142,5 +153,61 @@ describe('ClockInWidget', () => {
       screen.getByRole('button', { name: enAttendance.clockWidget.clockInApp })
     ).toBeDisabled();
     expect(screen.getByRole('alert')).toHaveTextContent(enAttendance.clockWidget.noEmployeeProfile);
+  });
+
+  describe('status line while clocked in', () => {
+    const clockInAt = Date.UTC(2026, 11, 24, 8, 0) / 1000;
+    const breakStart = '2026-12-24T12:30:00Z';
+    const shown = (date: Date): string =>
+      date.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit' });
+    const record = {
+      id: '41',
+      employeeId: '9',
+      clockInAt: String(clockInAt),
+    } as React.ComponentProps<typeof ClockInWidget>['activeRecord'];
+
+    it('shows the clock in time while working', () => {
+      render(<ClockInWidget activeRecord={record} />);
+
+      expect(
+        screen.getByText(`Since ${shown(new Date(clockInAt * 1000))}`, { exact: false })
+      ).toBeInTheDocument();
+    });
+
+    // T-1195: on a break the line still showed the clock in time.
+    it('shows when the open break started while on a break', () => {
+      mocks.breaks = [
+        { id: 3, employeeId: 9, staffId: 0, staffName: 'Jad', start: breakStart, type: 'Lunch' },
+      ];
+
+      render(<ClockInWidget activeRecord={record} />);
+
+      expect(
+        screen.getByText(`On break since ${shown(new Date(breakStart))}`, { exact: false })
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(`Since ${shown(new Date(clockInAt * 1000))}`, { exact: false })
+      ).not.toBeInTheDocument();
+    });
+
+    it('ignores a finished break', () => {
+      mocks.breaks = [
+        {
+          id: 3,
+          employeeId: 9,
+          staffId: 0,
+          staffName: 'Jad',
+          start: breakStart,
+          end: '2026-12-24T12:45:00Z',
+          type: 'Lunch',
+        },
+      ];
+
+      render(<ClockInWidget activeRecord={record} />);
+
+      expect(
+        screen.getByText(`Since ${shown(new Date(clockInAt * 1000))}`, { exact: false })
+      ).toBeInTheDocument();
+    });
   });
 });
