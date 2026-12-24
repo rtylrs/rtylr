@@ -5,14 +5,13 @@ fn at(text: &str) -> NaiveDateTime {
 }
 
 fn shift(date: &str, start: &str, end: &str, timezone: &str) -> Finished {
-    let time = |text| NaiveTime::parse_from_str(text, "%H:%M").unwrap();
     Finished {
         id: 1,
         business_id: 1,
         status: SCHEDULED.into(),
         date: date.parse().unwrap(),
-        start_time: time(start),
-        end_time: time(end),
+        start_time: start.into(),
+        end_time: end.into(),
         timezone: timezone.into(),
         staff_id: 1,
         employee_id: 1,
@@ -42,6 +41,7 @@ fn shift_times_follow_the_local_clock() {
     assert_eq!(hours("2026-12-01", "09:00", "17:00", "Mars/Base"), None);
     assert_eq!(hours("2026-12-01", "09:00", "17:00", ""), None);
     assert_eq!(hours("2026-12-01", "09:00", "09:00", "UTC"), None);
+    assert_eq!(hours("2026-12-01", "16:00:00", "24:00:00", "UTC"), None);
 }
 
 #[test]
@@ -70,6 +70,11 @@ fn a_shift_is_judged_by_the_time_on_the_clock() {
     assert_eq!(worked(&[last_week]), NO_SHOW);
     // Forgot to clock out two days earlier, so could not clock in again.
     assert_eq!(worked(&punch("2026-12-08 09:00", None)), SCHEDULED);
+    // Clocking out the day after does not turn the missed shift into a worked one.
+    assert_eq!(
+        worked(&punch("2026-12-08 09:00", Some("2026-12-11 09:00"))),
+        SCHEDULED
+    );
     // Never clocks in, or stopped doing so over a month ago.
     assert_eq!(worked(&[]), SCHEDULED);
     assert_eq!(
@@ -107,7 +112,7 @@ async fn the_job_judges_each_business_by_its_own_clock_ins() -> sqlx::Result<()>
             (890103,8901,8901,89013,890103,'Lea','C','lea@example.test','staff','2026-01-01'),
             (890201,8902,8902,89021,890201,'Omar','D','omar@example.test','staff','2026-01-01');
         INSERT INTO hr_shifts(id,owner_id,business_id,name,start_time,end_time) VALUES
-            (890101,8901,8901,'Morning','09:00','17:00'),(890201,8902,8902,'Morning','09:00','17:00');
+            (890101,8901,8901,'Morning','09:00','17:00'),(890102,8901,8901,'Broken','16:00','24:00:00'),(890201,8902,8902,'Morning','09:00','17:00');
         INSERT INTO hr_shift_assignments(id,owner_id,business_id,employee_id,shift_id,date,published,status,outcome_source) VALUES
             (890101,8901,8901,890101,890101,'2026-12-10',1,'scheduled',NULL),
             (890102,8901,8901,890102,890101,'2026-12-10',1,'scheduled',NULL),
@@ -118,6 +123,7 @@ async fn the_job_judges_each_business_by_its_own_clock_ins() -> sqlx::Result<()>
             (890107,8901,8901,890102,890101,'2026-12-06',0,'scheduled',NULL),
             (890108,8901,8901,890102,890101,'2026-11-20',1,'scheduled',NULL),
             (890109,8901,8901,890102,890101,'2026-12-11',1,'scheduled',NULL),
+            (890110,8901,8901,890103,890102,'2026-12-09',1,'scheduled',NULL),
             (890201,8902,8902,890201,890201,'2026-12-10',1,'scheduled',NULL);
         INSERT INTO hr_leave_requests(owner_id,business_id,employee_id,leave_type_id,start_date,end_date,total_days,status) VALUES
             (8901,8901,890101,1,'2026-12-09','2026-12-09',1,'approved');
