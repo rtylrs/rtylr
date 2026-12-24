@@ -154,7 +154,7 @@ model PurchaseOrderHistoryEvent {
   /** Whether a person made the change, as opposed to the system. */
   has_actor: boolean;
 
-  /** Full name of the person, while they own or belong to the business. */
+  /** Full name of the person, when they own or have been a member of the business. */
   actor_name?: string;
 
   /** When it happened, in UTC (RFC 3339). */
