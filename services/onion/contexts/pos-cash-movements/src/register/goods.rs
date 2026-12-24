@@ -249,6 +249,17 @@ pub(super) async fn receive(
             });
         }
     }
+    // The till's location is resolved before the products are locked: a POS sale locks the
+    // location first, and resolving it may create the row.
+    let till = if arrivals.is_empty() {
+        None
+    } else {
+        Some(
+            adjustment::till_location(conn, b, e.branch_id)
+                .await
+                .map_err(|_| Failure::Storage)?,
+        )
+    };
     if !gone.is_empty() {
         flag("product_missing", &mut flags);
     }
@@ -296,10 +307,7 @@ pub(super) async fn receive(
         .await?;
     }
     let mut location = None;
-    if !arrivals.is_empty() {
-        let at = adjustment::till_location(conn, b, e.branch_id)
-            .await
-            .map_err(|_| Failure::Storage)?;
+    if let (Some(at), false) = (till, arrivals.is_empty()) {
         let note = format!("Register entry {}", e.id);
         let receipt = Receipt {
             reference_type: "pos_register_entry",
