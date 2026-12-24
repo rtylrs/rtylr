@@ -2,6 +2,7 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => vi.fn(),
@@ -181,5 +182,41 @@ describe('Register Feature Component', () => {
     expect(screen.getAllByPlaceholderText(/characters/i)[0]).toHaveValue('');
     fireEvent.change(business, { target: { value: 'Brio' } });
     expect(business).toHaveValue('Brio');
+  });
+});
+
+describe('Register email field while typing (T-1171)', () => {
+  const INVALID_EMAIL = 'Please enter a valid email address.';
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    captureRedirectLocation('');
+  });
+
+  it('keeps focus in the email field and shows no error while a partial address is typed', async () => {
+    const user = userEvent.setup();
+    render(<Register />);
+    const email = screen.getByLabelText('Email');
+
+    await user.click(email);
+    for (const char of 'alex@acme') {
+      await user.keyboard(char);
+      expect(email).toHaveFocus();
+      expect(screen.queryByText(INVALID_EMAIL)).not.toBeInTheDocument();
+      expect(email).not.toHaveAttribute('aria-invalid');
+    }
+    expect(screen.getAllByPlaceholderText(/characters/i)[0]).toHaveValue('');
+  });
+
+  it('shows the translated error once the field is left with an invalid address', async () => {
+    const user = userEvent.setup();
+    render(<Register />);
+    const email = screen.getByLabelText('Email');
+
+    await user.type(email, 'alex@acme');
+    await user.tab();
+
+    expect(screen.getByText(INVALID_EMAIL)).toBeInTheDocument();
+    expect(email).toHaveAttribute('aria-invalid', 'true');
   });
 });
