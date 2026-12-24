@@ -74,6 +74,8 @@ jobs:
         run: cargo test --locked -p onion-pager --lib
       - name: POS order totals and fulfillment
         run: cargo test --locked -p onion-pos-orders --lib
+      - name: POS receipt email wording
+        run: cargo test --locked -p onion-pos-receipts --lib
       - name: POS roster PIN and paging rules
         run: cargo test --locked -p onion-pos-users --lib
       - name: POS audit boundaries
