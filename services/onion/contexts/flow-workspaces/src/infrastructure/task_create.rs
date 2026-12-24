@@ -153,12 +153,17 @@ impl Store {
     ) -> Result<(i64, bool), Error> {
         let b = c.business;
         let p = f.project_id;
-        let key = f.client_key.as_deref().map(str::trim).filter(|k| !k.is_empty());
+        let key = f
+            .client_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|k| !k.is_empty());
         let mut tx = begin_read_committed(&self.0).await?;
         Self::lock_open_project(&mut tx, b, p).await?;
         // A repeat waits on the project lock above, so it sees the first create once that commits.
         if let Some(key) = key {
             if let Some(id) = Self::keyed_task(&mut tx, c, key).await? {
+                tx.rollback().await?;
                 return Ok((id, false));
             }
         }
@@ -191,13 +196,14 @@ impl Store {
         };
         let id = Self::insert_rows(&mut tx, c, p, &place, std::slice::from_ref(f)).await?;
         if let Some(key) = key {
-            let saved =
-                sqlx::query("UPDATE flow_tasks SET client_key=? WHERE business_id=? AND id=?")
-                    .bind(key)
-                    .bind(b)
-                    .bind(id)
-                    .execute(&mut *tx)
-                    .await;
+            let saved = sqlx::query(
+                "INSERT INTO flow_task_client_keys(business_id,client_key,task_id) VALUES(?,?,?)",
+            )
+            .bind(b)
+            .bind(key)
+            .bind(id)
+            .execute(&mut *tx)
+            .await;
             if let Err(e) = saved {
                 if !e
                     .as_database_error()
@@ -205,7 +211,8 @@ impl Store {
                 {
                     return Err(e.into());
                 }
-                drop(tx);
+                // Another create with this key committed first: undo this copy and answer with it.
+                tx.rollback().await?;
                 let mut db = self.0.acquire().await?;
                 return match Self::keyed_task(&mut db, c, key).await? {
                     Some(id) => Ok((id, false)),
@@ -225,7 +232,8 @@ impl Store {
         key: &str,
     ) -> sqlx::Result<Option<i64>> {
         sqlx::query_scalar(
-            "SELECT id FROM flow_tasks WHERE business_id=? AND client_key=? AND reporter_id=?",
+            "SELECT t.id FROM flow_task_client_keys k JOIN flow_tasks t ON t.id=k.task_id AND t.business_id=k.business_id
+            WHERE k.business_id=? AND k.client_key=? AND t.reporter_id=?",
         )
         .bind(c.business)
         .bind(key)
