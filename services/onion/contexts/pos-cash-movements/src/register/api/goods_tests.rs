@@ -6,18 +6,22 @@ use sqlx::{mysql::MySqlPoolOptions, MySqlPool};
 
 const RULE: &str = "Register goods entry tests";
 
+/// Held by each test that seeds goods: their clean ups and seeds delete and
+/// insert near each other's rows, and InnoDB's gap locks can deadlock them.
+pub(super) static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Each test has its own businesses, so tests can run at once: two with the Register on, and
 /// a third with it off.
-fn businesses(base: i64) -> [i64; 3] {
+pub(super) fn businesses(base: i64) -> [i64; 3] {
     [base + 1, base + 2, base + 3]
 }
 
 /// The till's location, its session, and another location of the business.
-fn till(business: i64) -> (i64, i64, i64) {
+pub(super) fn till(business: i64) -> (i64, i64, i64) {
     (business + 10, business + 30, business + 20)
 }
 
-fn cashier(business: i64, location: i64) -> AuthUser {
+pub(super) fn cashier(business: i64, location: i64) -> AuthUser {
     let mut user = actor(business, false, false, None);
     let app = &mut user.effective_access.as_mut().unwrap().apps[0];
     app.permissions.push("pos:register:use".into());
@@ -31,7 +35,7 @@ fn cashier(business: i64, location: i64) -> AuthUser {
     user
 }
 
-async fn cleanup(pool: &MySqlPool, base: i64) -> sqlx::Result<()> {
+pub(super) async fn cleanup(pool: &MySqlPool, base: i64) -> sqlx::Result<()> {
     let [north, south, dark] = businesses(base);
     let rule = format!("{RULE} {base}");
     // By order id, so the delete locks only these orders' lines and not the other test's.
@@ -105,7 +109,7 @@ async fn cleanup(pool: &MySqlPool, base: i64) -> sqlx::Result<()> {
     Ok(())
 }
 
-async fn seed(pool: &MySqlPool, base: i64) -> sqlx::Result<()> {
+pub(super) async fn seed(pool: &MySqlPool, base: i64) -> sqlx::Result<()> {
     cleanup(pool, base).await?;
     let [north, south, _] = businesses(base);
     for business in businesses(base) {
@@ -151,7 +155,7 @@ async fn seed(pool: &MySqlPool, base: i64) -> sqlx::Result<()> {
     tx.commit().await
 }
 
-async fn insert(pool: &MySqlPool, sql: &str, binds: &[Value]) -> sqlx::Result<i64> {
+pub(super) async fn insert(pool: &MySqlPool, sql: &str, binds: &[Value]) -> sqlx::Result<i64> {
     let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
     for value in binds {
         query = match value {
@@ -163,7 +167,7 @@ async fn insert(pool: &MySqlPool, sql: &str, binds: &[Value]) -> sqlx::Result<i6
     Ok(i64::try_from(query.execute(pool).await?.last_insert_id()).unwrap())
 }
 
-async fn supplier(pool: &MySqlPool, business: i64, name: &str) -> sqlx::Result<i64> {
+pub(super) async fn supplier(pool: &MySqlPool, business: i64, name: &str) -> sqlx::Result<i64> {
     insert(
         pool,
         "INSERT INTO erp_suppliers (owner_id,business_id,name,is_active) VALUES (?,?,?,TRUE)",
@@ -173,7 +177,12 @@ async fn supplier(pool: &MySqlPool, business: i64, name: &str) -> sqlx::Result<i
 }
 
 /// A product without a recipe; a supply is one the shop does not sell.
-async fn product(pool: &MySqlPool, business: i64, name: &str, supply: bool) -> sqlx::Result<i64> {
+pub(super) async fn product(
+    pool: &MySqlPool,
+    business: i64,
+    name: &str,
+    supply: bool,
+) -> sqlx::Result<i64> {
     insert(
         pool,
         "INSERT INTO erp_products (owner_id,business_id,name,cost_price,is_active,track_inventory,is_supply)
@@ -214,7 +223,7 @@ async fn order(
     Ok((id, ids))
 }
 
-async fn enter(
+pub(super) async fn enter(
     service: &Arc<Register>,
     user: AuthUser,
     business: i64,
@@ -240,7 +249,7 @@ async fn enter(
     Ok(serde_json::from_slice(&bytes).unwrap())
 }
 
-fn item(product: i64, quantity: &str) -> Value {
+pub(super) fn item(product: i64, quantity: &str) -> Value {
     json!({"product_id": product.to_string(), "quantity": quantity})
 }
 
@@ -249,7 +258,7 @@ fn ordered(product: i64, quantity: &str, line: i64) -> Value {
 }
 
 /// Stock of a product at a POS location, as stored.
-async fn stock(pool: &MySqlPool, business: i64, location: i64, product: i64) -> String {
+pub(super) async fn stock(pool: &MySqlPool, business: i64, location: i64, product: i64) -> String {
     sqlx::query_scalar::<_, String>(
         "SELECT COALESCE((SELECT CAST(l.on_hand AS CHAR) FROM stock_levels l
            JOIN stock_locations s ON s.id=l.location_id AND s.business_id=l.business_id
@@ -263,7 +272,7 @@ async fn stock(pool: &MySqlPool, business: i64, location: i64, product: i64) -> 
     .unwrap()
 }
 
-async fn count(pool: &MySqlPool, sql: &str, business: i64) -> i64 {
+pub(super) async fn count(pool: &MySqlPool, sql: &str, business: i64) -> i64 {
     sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(business)
         .fetch_one(pool)
@@ -304,6 +313,7 @@ async fn flags(pool: &MySqlPool, business: i64, key: &str) -> Option<String> {
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
 async fn register_goods_raise_stock_at_the_till_once() -> sqlx::Result<()> {
+    let _serial = SERIAL.lock().await;
     const BASE: i64 = 99_342_000;
     let [biz_n, biz_s, biz_d] = businesses(BASE);
     let pool = MySqlPoolOptions::new()
@@ -567,6 +577,7 @@ async fn register_goods_raise_stock_at_the_till_once() -> sqlx::Result<()> {
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
 async fn register_goods_confirm_a_purchase_order_partly_then_fully() -> sqlx::Result<()> {
+    let _serial = SERIAL.lock().await;
     const BASE: i64 = 99_343_000;
     let [biz_n, biz_s, _] = businesses(BASE);
     let pool = MySqlPoolOptions::new()
