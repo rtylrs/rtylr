@@ -1,5 +1,6 @@
 use super::{list, project_admin, Caller, Error, Status, Store};
 use crate::domain::statuses::shown;
+use onion_platform::database::begin_read_committed;
 use sqlx::Row;
 fn closed(bucket: &str) -> bool {
     matches!(bucket, "done" | "cancelled")
@@ -26,7 +27,7 @@ impl Store {
         column_project: Option<i64>,
     ) -> Result<(Status, u64, Vec<i64>), Error> {
         let b = c.business;
-        let mut tx = self.0.begin().await?;
+        let mut tx = begin_read_committed(&self.0).await?;
         let project =
             sqlx::query_scalar("SELECT project_id FROM flow_statuses WHERE business_id=? AND id=?")
                 .bind(b)
