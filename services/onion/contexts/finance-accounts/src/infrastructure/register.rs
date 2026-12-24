@@ -937,6 +937,14 @@ mod tests {
             let spec = register_account_spec(kind, 0, "").unwrap();
             assert_eq!((spec.0.as_str(), spec.2.as_str()), (code, account_type));
         }
+        assert_eq!(
+            register_account_spec("payable", 0, "").unwrap(),
+            (
+                "2000".to_string(),
+                "Accounts payable".to_string(),
+                "liability".to_string()
+            )
+        );
         assert!(register_account_spec("drawer", 0, "").is_err());
         assert!(register_account_spec("bank", 0, "").is_err());
     }
@@ -959,6 +967,17 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(register_description(&posting), "Register cash in");
+        let posting = RegisterPosting {
+            entry_type: "delivery_on_account".into(),
+            from_place: "payable".into(),
+            location_name: "Hamra".into(),
+            description: "Milk crates".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            register_description(&posting),
+            "Register delivery on account at Hamra: Milk crates"
+        );
     }
 }
 
