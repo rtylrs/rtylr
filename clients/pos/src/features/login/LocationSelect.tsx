@@ -43,7 +43,10 @@ const LocationSelect: React.FC<Props> = ({ onComplete }) => {
       effectiveAccess?.isAdmin ||
       effectiveAccess?.apps?.some(
         (app) =>
-          app.appId === 'pos' && app.hasAccess && app.permissions?.includes('pos:terminals:manage')
+          app.appId === 'pos' &&
+          app.licensed &&
+          app.hasAccess &&
+          app.permissions?.includes('pos:terminals:manage')
       )
   );
   const [step, setStep] = useState<Step>('location');
