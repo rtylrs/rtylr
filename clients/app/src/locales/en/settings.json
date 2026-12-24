@@ -267,7 +267,8 @@
     "groups": {
       "out": "Money out",
       "in": "Money in",
-      "drawer": "Drawer and safe"
+      "drawer": "Drawer and safe",
+      "stock": "Stock"
     },
     "types": {
       "expense": {
@@ -293,6 +294,18 @@
       "swap": {
         "label": "Swap currencies",
         "hint": "Change one currency for another in the drawer. Shown only when the business takes more than one currency."
+      },
+      "waste": {
+        "label": "Waste",
+        "hint": "Spoiled, damaged or wasted items leave the stock, with a reason. No cash moves."
+      },
+      "staff_meal": {
+        "label": "Staff meal",
+        "hint": "What a team member ate leaves the stock, with their name. No cash moves and nothing is taken from their pay."
+      },
+      "used_in_service": {
+        "label": "Used in service",
+        "hint": "Items given or used while serving leave the stock. No cash moves."
       }
     }
   },
