@@ -42,6 +42,10 @@ pub trait Repository: Send + Sync {
         &self,
         change: resume::Change<'_, crate::domain::adjustments::Adjustment>,
     ) -> Result<Vec<i64>, crate::domain::resume::Failure>;
+    async fn set_driver(
+        &self,
+        change: resume::Change<'_, crate::domain::driver::DriverChange>,
+    ) -> Result<(Option<crate::domain::driver::Driver>, bool), crate::domain::resume::Failure>;
     async fn register_sale(
         &self,
         business: i64,

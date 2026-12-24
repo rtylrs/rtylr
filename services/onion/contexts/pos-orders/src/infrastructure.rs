@@ -12,6 +12,7 @@ mod checkout;
 pub use checkout::menu_addons;
 mod create;
 pub mod delivery;
+mod driver;
 mod history;
 mod payment;
 pub use payment::load_quotes;
@@ -55,6 +56,12 @@ impl Repository for SqlOrders {
         change: crate::application::resume::Change<'_, crate::domain::adjustments::Adjustment>,
     ) -> Result<Vec<i64>, crate::domain::resume::Failure> {
         adjustments::apply(self, change).await
+    }
+    async fn set_driver(
+        &self,
+        change: crate::application::resume::Change<'_, crate::domain::driver::DriverChange>,
+    ) -> Result<(Option<crate::domain::driver::Driver>, bool), crate::domain::resume::Failure> {
+        driver::set(self, change).await
     }
     async fn register_sale(
         &self,

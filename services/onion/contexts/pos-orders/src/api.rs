@@ -17,6 +17,7 @@ use onion_platform::{
 };
 use std::sync::Arc;
 mod adjustments;
+mod driver;
 mod legacy;
 pub fn operator_header(request: &Request) -> String {
     legacy::operator(request)
@@ -237,6 +238,7 @@ pub fn router(
         .route("/pos/orders", get(legacy::list))
         .route("/pos/orders/v1/orders/{order_id}", get(detail))
         .route("/pos/orders/v1/orders/{order_id}/status", put(update))
+        .route("/pos/orders/v1/orders/{order_id}/driver", put(driver::set))
         .route(
             "/pos/orders/items/v1/orders/{order_id}/items/{item_id}/status",
             put(update_item),

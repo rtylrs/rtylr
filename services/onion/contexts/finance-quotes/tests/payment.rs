@@ -127,9 +127,9 @@ async fn a_till_payment_settles_a_lira_tab_in_its_own_business() -> sqlx::Result
             (other, "sent".into(), "0.00".into(), "120000000.00".into()),
         ]
     );
-    let stored: Vec<String> = sqlx::query_scalar("SELECT CAST(amount AS CHAR) FROM finance_payments WHERE business_id=? UNION ALL SELECT CAST(amount AS CHAR) FROM finance_customer_payments WHERE business_id=?")
-        .bind(b).bind(b).fetch_all(&pool).await?;
-    assert_eq!(stored, ["120000000.00", "150000000.00"]);
+    let stored: (String, String) = sqlx::query_as("SELECT (SELECT CAST(SUM(amount) AS CHAR) FROM finance_payments WHERE business_id=?),(SELECT CAST(SUM(amount) AS CHAR) FROM finance_customer_payments WHERE business_id=?)")
+        .bind(b).bind(b).fetch_one(&pool).await?;
+    assert_eq!(stored, ("120000000.00".into(), "150000000.00".into()));
     sqlx::raw_sql(&clean).execute(&pool).await?;
     Ok(())
 }

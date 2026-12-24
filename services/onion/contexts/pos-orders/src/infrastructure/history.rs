@@ -89,6 +89,11 @@ pub(super) enum Event<'a> {
     Changed,
     Discount(&'a crate::domain::adjustments::Discount),
     Split(&'a [i64]),
+    /// The driver before and after.
+    Driver(
+        Option<&'a crate::domain::driver::Driver>,
+        Option<&'a crate::domain::driver::Driver>,
+    ),
 }
 pub(super) async fn record(
     pool: &MySqlPool,
@@ -171,6 +176,26 @@ pub(super) async fn record(
                 detail,
                 state(before, &Counts::default(), &currency),
                 new,
+            )
+        }
+        Event::Driver(from, to) => {
+            let named = |mut state: Value, driver: Option<&crate::domain::driver::Driver>| {
+                if let Some(driver) = driver {
+                    state["driver_user_id"] = json!(driver.user);
+                    state["driver_name"] = json!(driver.name);
+                }
+                state
+            };
+            (
+                match (from, to) {
+                    (_, None) => "order.driver_cleared",
+                    (None, Some(_)) => "order.driver_assigned",
+                    (Some(_), Some(_)) => "order.driver_changed",
+                },
+                // The same two drivers can swap more than once.
+                uuid::Uuid::new_v4().to_string(),
+                named(state(before, &Counts::default(), &currency), from),
+                named(reread(), to),
             )
         }
     };

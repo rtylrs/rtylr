@@ -77,7 +77,7 @@ impl Reversal {
     }
 }
 /// A location-limited caller may only act on orders at one of their locations.
-fn within(scope: &PosLocationScope, location: i64) -> Result<(), Failure> {
+pub(super) fn within(scope: &PosLocationScope, location: i64) -> Result<(), Failure> {
     match scope {
         PosLocationScope::Restricted(ids) if location <= 0 || !ids.contains(&location) => {
             Err(Failure::Actor(Refusal::Denied))
