@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { projectSettingFailure } from '../projects/useProjectMembers';
 import { projectV2 } from '../../shared/lib/clients';
 
 export type ProjectVisibility = 'private' | 'public';
@@ -28,6 +29,7 @@ export function useSetProjectVisibility() {
       qc.invalidateQueries({ queryKey: ['projects'] });
       toast.success(t('flow.projectSettings.visibilitySaved'));
     },
-    onError: () => toast.error(t('flowToasts.project.visibilityFailed')),
+    onError: (error) =>
+      toast.error(t(projectSettingFailure(error, 'flowToasts.project.visibilityFailed'))),
   });
 }
