@@ -300,6 +300,7 @@ mod tests {
             refund: Some(Refund {
                 amount: 12.5,
                 approval: "override",
+                key: Some("history-refund".into()),
             }),
         };
         let discount = Discount {
