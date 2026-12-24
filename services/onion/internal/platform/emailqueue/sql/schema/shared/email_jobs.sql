@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS `email_jobs` (
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `job_id` varchar(36) DEFAULT NULL,
   `dedupe_key` varchar(191) DEFAULT NULL,
+  `provider_message_id` varchar(100) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_email_jobs_dedupe` (`dedupe_key`),
   KEY `idx_pending_priority` (`status`,`priority` DESC,`scheduled_at`),
