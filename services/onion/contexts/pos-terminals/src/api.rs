@@ -5,7 +5,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::get;
 use axum::{Extension, Router};
-use onion_platform::auth::AuthUser;
+use onion_platform::auth::{AuthUser, PosLocationScope};
 use onion_platform::authorization::APP_POS;
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::pos::terminal::v1::types::{
@@ -15,10 +15,11 @@ use voxie_contracts::contracts::pos::terminal::v1::types::{
 };
 
 use crate::application::TerminalsService;
-use crate::domain::{TerminalError, TerminalInput, TerminalUpdateInput};
+use crate::domain::{Branches, Caller, TerminalError, TerminalInput, TerminalUpdateInput};
 
 const MAX_REQUEST_BODY_BYTES: usize = 4 << 20;
 const PERMISSION_DENIED: &str = "You don't have permission to access this resource";
+const MANAGE: &str = "pos:terminals:manage";
 
 pub fn router(service: Arc<TerminalsService>) -> Router {
     Router::new()
@@ -120,6 +121,38 @@ async fn resolve_business(
         .map_err(|_| onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED))
 }
 
+/// Locations any of the permissions covers for this user's role.
+fn role_branches(auth_user: &AuthUser, permissions: &[&str]) -> Branches {
+    permissions
+        .iter()
+        .map(
+            |permission| match auth_user.pos_location_scope(permission) {
+                Some(PosLocationScope::BusinessWide) => Branches::All,
+                Some(PosLocationScope::Restricted(ids)) => Branches::Only(ids),
+                None => Branches::Only(Vec::new()),
+            },
+        )
+        .fold(Branches::Only(Vec::new()), Branches::union)
+}
+
+fn caller(auth_user: &AuthUser, permissions: &[&str]) -> Caller {
+    Caller {
+        user_id: auth_user.user_id,
+        every_location: auth_user.runs_every_pos_location(),
+        role: role_branches(auth_user, permissions),
+    }
+}
+
+/// The POS tells this apart from a missing permission by its code.
+fn not_assigned() -> Response {
+    let body: std::collections::HashMap<&str, &str> = [
+        ("code", "POS_NOT_ASSIGNED_TO_LOCATION"),
+        ("message", "Not assigned to this location"),
+    ]
+    .into();
+    json_response(StatusCode::FORBIDDEN, &body)
+}
+
 fn terminal_payload(terminal: crate::domain::Terminal) -> Terminal {
     Terminal {
         id: terminal.id,
@@ -137,8 +170,7 @@ async fn list_terminals(
     State(service): State<Arc<TerminalsService>>,
     Extension(auth_user): Extension<AuthUser>,
 ) -> Response {
-    if let Err(response) =
-        require_any_terminal_permission(&auth_user, &["pos:orders:view", "pos:terminals:manage"])
+    if let Err(response) = require_any_terminal_permission(&auth_user, &["pos:orders:view", MANAGE])
     {
         return response;
     }
@@ -146,7 +178,8 @@ async fn list_terminals(
         Ok(id) => id,
         Err(response) => return response,
     };
-    let terminals = match service.list(business_id).await {
+    let caller = caller(&auth_user, &["pos:orders:view", MANAGE]);
+    let terminals = match service.list(business_id, &caller).await {
         Ok(terminals) => terminals,
         Err(_) => {
             return onekit_error_response(
@@ -193,7 +226,7 @@ async fn create_terminal(
     if !violations.is_empty() {
         return validation_error_response(violations);
     }
-    if let Err(response) = require_terminal_permission(&auth_user, "pos:terminals:manage") {
+    if let Err(response) = require_terminal_permission(&auth_user, MANAGE) {
         return response;
     }
     if req.name.trim().is_empty() {
@@ -208,18 +241,25 @@ async fn create_terminal(
     };
     let device_id = req.device_id;
     let id = match service
-        .create(&TerminalInput {
-            business_id,
-            branch_id: req.branch_id.unwrap_or(0),
-            name: req.name,
-            device_id: Some(device_id),
-        })
+        .create(
+            &TerminalInput {
+                business_id,
+                branch_id: req.branch_id.unwrap_or(0),
+                name: req.name,
+                device_id: Some(device_id),
+            },
+            &caller(&auth_user, &[MANAGE]),
+        )
         .await
     {
         Ok(id) => id,
+        Err(TerminalError::NotAllowed) => {
+            return onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED)
+        }
         Err(TerminalError::LocationNotFound) => {
             return onekit_error_response(StatusCode::NOT_FOUND, "Location not found")
         }
+        Err(TerminalError::NotAssigned) => return not_assigned(),
         Err(_) => {
             return onekit_error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -285,7 +325,7 @@ async fn update_terminal(
     if !violations.is_empty() {
         return validation_error_response(violations);
     }
-    if let Err(response) = require_terminal_permission(&auth_user, "pos:terminals:manage") {
+    if let Err(response) = require_terminal_permission(&auth_user, MANAGE) {
         return response;
     }
     let Some(body) = req.body else {
@@ -300,16 +340,24 @@ async fn update_terminal(
     };
     let device_id = body.device_id;
     match service
-        .update(&TerminalUpdateInput {
-            id: req.id,
-            business_id,
-            branch_id: body.branch_id.unwrap_or(0),
-            name: body.name,
-            device_id: Some(device_id),
-            is_active: body.is_active,
-        })
+        .update(
+            &TerminalUpdateInput {
+                id: req.id,
+                business_id,
+                branch_id: body.branch_id.unwrap_or(0),
+                name: body.name,
+                device_id: Some(device_id),
+                is_active: body.is_active,
+                expected_branch_id: None,
+            },
+            &caller(&auth_user, &[MANAGE]),
+        )
         .await
     {
+        Err(TerminalError::NotAllowed) => {
+            onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED)
+        }
+        Err(TerminalError::NotAssigned) => not_assigned(),
         Ok(()) => json_response(
             StatusCode::OK,
             &UpdateTerminalResponse {
@@ -353,7 +401,7 @@ async fn heartbeat_terminal(
     if !violations.is_empty() {
         return validation_error_response(violations);
     }
-    if let Err(response) = require_terminal_permission(&auth_user, "pos:terminals:manage") {
+    if let Err(response) = require_terminal_permission(&auth_user, MANAGE) {
         return response;
     }
     let terminal_id = req.terminal_id.unwrap_or(0);

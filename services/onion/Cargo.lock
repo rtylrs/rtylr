@@ -3939,6 +3939,7 @@ dependencies = [
  "axum",
  "chrono",
  "onion-platform",
+ "onion-pos-access",
  "serde",
  "serde_json",
  "sqlx",
