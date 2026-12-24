@@ -21,7 +21,7 @@ pub struct Workspaces {
     pub backplane: Arc<Backplane>,
     pub github: Option<onion_platform::github::Client>,
 }
-use crate::domain::{Caller, DayError, LineChange};
+use crate::domain::{statuses::Error, Caller, DayError, LineChange};
 impl Caller {
     pub fn for_user(business: i64, u: &AuthUser) -> Self {
         let admin = u
@@ -103,7 +103,7 @@ impl Workspaces {
         }
         Ok((id, workspace))
     }
-    pub async fn archive_project(&self, b: i64, id: i64, restore: bool) -> sqlx::Result<()> {
+    pub async fn archive_project(&self, b: i64, id: i64, restore: bool) -> Result<(), Error> {
         let result = self.store.archive_project(b, id, restore).await;
         if result.is_ok() || !restore {
             self.invalidate(b).await

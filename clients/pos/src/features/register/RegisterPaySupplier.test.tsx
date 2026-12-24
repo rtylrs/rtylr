@@ -24,6 +24,10 @@ vi.mock('../close-session/closeSessionWorkflow', async (importOriginal) => ({
   resolveOpenSessionId: vi.fn(async () => 10),
 }));
 vi.mock('../cash-drop/cashMovementQueueSync', () => ({ syncCashMovementWithApi: syncMovement }));
+// The business never chose, so the till offers every type it knows.
+vi.mock('./useRegisterTypeSelection', () => ({
+  useRegisterTypeSelection: () => ({ enabled: undefined, loading: false }),
+}));
 vi.mock('../../shared/services/reasons/useReasonList', () => ({
   useReasonList: () => ({
     list: { kind: 'cash', reasons: [{ code: 'small_purchase' }] },
