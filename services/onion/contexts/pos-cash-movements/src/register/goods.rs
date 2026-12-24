@@ -122,6 +122,11 @@ fn base_cost(e: &CashMovement, cost: CurrencyAmount) -> Option<f64> {
     (rate > 0.0).then(|| cost.float64() / rate)
 }
 
+/// Whether a cost in the business currency fits a stored cost (below [`MAX_COST`]).
+fn storable(cost: f64) -> bool {
+    cost.is_finite() && (cost * 1000.0).round() < MAX_COST as f64
+}
+
 fn order_failure(error: domain::Error) -> Failure {
     match error {
         domain::Error::Missing => Failure::Missing("Purchase order not found"),
@@ -242,10 +247,17 @@ pub(super) async fn receive(
                 .order_line
                 .and_then(|id| order_lines.get(&id))
                 .map(|(_, cost)| *cost);
+            // A till cost converted at a tiny rate may not fit: the order's or product's cost
+            // is used instead and a manager is told.
+            let converted = line.cost.and_then(|cost| base_cost(e, cost));
+            let cost = converted.filter(|cost| storable(*cost));
+            if converted.is_some() && cost.is_none() {
+                flag("unit_cost_out_of_range", &mut flags);
+            }
             arrivals.push(Arrival {
                 product: line.product,
                 quantity: line.quantity.float64(),
-                cost: line.cost.and_then(|cost| base_cost(e, cost)).or(ordered),
+                cost: cost.or(ordered),
             });
         }
     }
@@ -384,5 +396,21 @@ mod tests {
         assert_eq!(base_cost(&entry("LBP", Some("89500")), cost), Some(2.0));
         assert_eq!(base_cost(&entry("LBP", None), cost), None);
         assert_eq!(base_cost(&entry("LBP", Some("0")), cost), None);
+    }
+
+    #[test]
+    fn a_till_cost_too_large_to_store_is_not_kept() {
+        assert!(storable(999_999_999.999));
+        assert!(!storable(1_000_000_000.0));
+        assert!(!storable(f64::INFINITY));
+        assert!(!storable(f64::NAN));
+        let entry = CashMovement {
+            currency: "LBP".into(),
+            base_currency: "USD".into(),
+            exchange_rate: Some("0.000001".into()),
+            ..Default::default()
+        };
+        let cost = CurrencyAmount::parse("179000").unwrap();
+        assert!(base_cost(&entry, cost).is_some_and(|cost| !storable(cost)));
     }
 }
