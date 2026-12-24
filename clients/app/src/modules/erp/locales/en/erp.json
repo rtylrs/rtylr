@@ -498,7 +498,20 @@
     },
     "refresh": "Refresh"
   },
-  "supplierBills": "{{count}} bill(s)",
+  "supplierHistory": {
+    "title": "History ({{count}})",
+    "bill": "Bill",
+    "expense": "Expense",
+    "due": "due {{date}}",
+    "more": "+{{count}} more",
+    "status": {
+      "pending": "Pending",
+      "overdue": "Overdue",
+      "paid": "Paid",
+      "approved": "Approved",
+      "rejected": "Rejected"
+    }
+  },
   "purchasing": {
     "supplierAndPoRequired": "Supplier and PO number are required",
     "itemRequired": "At least one item with a product and quantity is required",

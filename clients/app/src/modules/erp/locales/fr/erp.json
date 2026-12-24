@@ -503,7 +503,20 @@
     },
     "refresh": "Actualiser"
   },
-  "supplierBills": "{{count}} facture(s)",
+  "supplierHistory": {
+    "title": "Historique ({{count}})",
+    "bill": "Facture",
+    "expense": "Dépense",
+    "due": "échéance {{date}}",
+    "more": "+{{count}} de plus",
+    "status": {
+      "pending": "En attente",
+      "overdue": "En retard",
+      "paid": "Payée",
+      "approved": "Approuvée",
+      "rejected": "Rejetée"
+    }
+  },
   "purchasing": {
     "supplierAndPoRequired": "Le fournisseur et le numéro de commande sont obligatoires",
     "itemRequired": "Au moins un article avec un produit et une quantité est requis",

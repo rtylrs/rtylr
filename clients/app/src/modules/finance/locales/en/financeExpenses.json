@@ -61,11 +61,19 @@
   "rejectAria": "Reject {{description}}",
   "vendor": "Vendor",
   "vendorPlaceholder": "Who was paid (optional)",
+  "supplier": "Supplier",
+  "noSupplier": "No supplier",
+  "allSuppliers": "All suppliers",
+  "supplierDeleted": "Deleted supplier",
+  "supplierUnavailable": "Suppliers could not be loaded. Name who was paid below.",
+  "supplierNone": "No suppliers yet. Add them in Operations > Suppliers, then pick one here.",
   "paymentMethod": "Paid with",
   "paymentMethods": {
     "card": "Card",
     "cash": "Cash",
     "bank_transfer": "Bank transfer",
+    "whish": "Whish",
+    "omt": "OMT",
     "other": "Other"
   },
   "submit": "Submit",
@@ -80,6 +88,7 @@
     "invalidRate": "Enter the exchange rate as a number above zero, such as 89500 or 3.75.",
     "rateNotNeeded": "This expense was paid in your business currency, so it takes no exchange rate.",
     "categoryGone": "This category no longer exists. Choose another one.",
+    "supplierGone": "This supplier no longer exists. Choose another one.",
     "nothingToCorrect": "Nothing was changed. Change something, or close the form."
   },
   "viewReceipt": "View receipt",

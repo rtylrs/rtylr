@@ -518,7 +518,20 @@
     },
     "refresh": "تحديث"
   },
-  "supplierBills": "{{count}} فاتورة",
+  "supplierHistory": {
+    "title": "السجل ({{count}})",
+    "bill": "فاتورة",
+    "expense": "مصروف",
+    "due": "تستحق في {{date}}",
+    "more": "+{{count}} أخرى",
+    "status": {
+      "pending": "قيد الانتظار",
+      "overdue": "متأخرة",
+      "paid": "مدفوعة",
+      "approved": "معتمد",
+      "rejected": "مرفوض"
+    }
+  },
   "purchasing": {
     "supplierAndPoRequired": "المورد ورقم أمر الشراء مطلوبان",
     "itemRequired": "مطلوب عنصر واحد على الأقل بمنتج وكمية",

@@ -17,6 +17,7 @@ const REVIEW_REFUSALS: Record<string, string> = {
   invalid_exchange_rate: 'financeExpenses.reviewRefused.invalidRate',
   exchange_rate_not_needed: 'financeExpenses.reviewRefused.rateNotNeeded',
   expense_category_not_found: 'financeExpenses.reviewRefused.categoryGone',
+  expense_supplier_not_found: 'financeExpenses.reviewRefused.supplierGone',
   nothing_to_correct: 'financeExpenses.reviewRefused.nothingToCorrect',
 };
 

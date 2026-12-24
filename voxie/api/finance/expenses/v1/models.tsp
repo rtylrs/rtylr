@@ -31,10 +31,17 @@ model Expense {
   /** vendor is who was paid, empty when not recorded. */
   vendor: string;
 
+  /** supplier_id is the Operations supplier that was paid. Absent when none was picked: vendor then names who was paid. */
+  @encode(string)
+  supplier_id?: int64;
+
+  /** supplier_name is that supplier's current name. Absent when the expense names no supplier or the supplier was deleted. */
+  supplier_name?: string;
+
   /** receipt_url links the uploaded receipt, empty when none is attached. */
   receipt_url: string;
 
-  /** payment_method is the canonical payment method for accounting. */
+  /** payment_method is how it was paid: cash, card, bank_transfer, whish, omt or other. */
   payment_method: string;
 
   /** is_tax_deductible indicates whether the expense is tax deductible. */
@@ -123,10 +130,14 @@ model CreateExpenseRequest {
   /** vendor is who was paid, empty when not recorded. */
   vendor: string;
 
+  /** supplier_id is the Operations supplier that was paid, one of this business's. Another business's supplier is refused. */
+  @encode(string)
+  supplier_id?: int64;
+
   /** receipt_url links the uploaded receipt, empty when none is attached. */
   receipt_url: string;
 
-  /** payment_method is the canonical payment method for accounting. */
+  /** payment_method is how it was paid: cash, card, bank_transfer, whish, omt or other. */
   payment_method: string;
 
   /** is_tax_deductible indicates whether the expense is tax deductible. */
@@ -313,6 +324,11 @@ model ListExpenseCategoriesResponse {
 }
 
 model ListExpensesRequest {
+  /** supplier_id lists only the expenses paid to this supplier. Absent, every expense is listed. */
+  @query("supplier_id")
+  @encode(string)
+  supplier_id?: int64;
+
   @query("page")
   page: int64;
 
@@ -349,10 +365,14 @@ model UpdateExpenseBody {
   /** vendor is who was paid, empty when not recorded. */
   vendor: string;
 
+  /** supplier_id is the Operations supplier that was paid, one of this business's. Omitted, the expense keeps its supplier; 0 removes it. */
+  @encode(string)
+  supplier_id?: int64;
+
   /** receipt_url links the uploaded receipt, empty when none is attached. */
   receipt_url: string;
 
-  /** payment_method is the canonical payment method for accounting. */
+  /** payment_method is how it was paid: cash, card, bank_transfer, whish, omt or other. */
   payment_method: string;
 
   /** is_tax_deductible indicates whether the expense is tax deductible. */
