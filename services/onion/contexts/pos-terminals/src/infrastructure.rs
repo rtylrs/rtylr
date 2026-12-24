@@ -152,24 +152,14 @@ impl TerminalRepository for SqlxTerminalRepository {
         .await
         .map_err(|error| TerminalError::Other(error.to_string()))?;
         if result.rows_affected() == 0 {
-            let row = sqlx::query(
-                "SELECT CAST(EXISTS( \
-                   SELECT 1 FROM pos_terminals WHERE id = ? AND business_id = ? \
-                     AND (? IS NULL OR branch_id = ?) \
-                 ) AS SIGNED)",
-            )
-            .bind(input.id)
-            .bind(input.business_id)
-            .bind(input.expected_branch_id)
-            .bind(input.expected_branch_id)
-            .fetch_one(&self.pool)
-            .await
-            .map_err(|error| TerminalError::Other(error.to_string()))?;
-            let exists = row
-                .try_get::<i64, _>(0)
-                .map_err(|e| TerminalError::Other(e.to_string()))?;
-            if exists == 0 {
-                return Err(TerminalError::TerminalNotFound);
+            // Nothing changed: the terminal is gone, moved since it was checked, or already
+            // holds these values.
+            match self.branch_of(input.business_id, input.id).await? {
+                None => return Err(TerminalError::TerminalNotFound),
+                Some(branch) if input.expected_branch_id.is_some_and(|id| id != branch) => {
+                    return Err(TerminalError::TerminalMoved)
+                }
+                Some(_) => {}
             }
         }
         Ok(())

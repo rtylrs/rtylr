@@ -367,6 +367,10 @@ async fn update_terminal(
         Err(TerminalError::TerminalNotFound) => {
             onekit_error_response(StatusCode::NOT_FOUND, "Terminal not found")
         }
+        Err(TerminalError::TerminalMoved) => onekit_error_response(
+            StatusCode::CONFLICT,
+            "The terminal was moved meanwhile. Reload and try again.",
+        ),
         Err(TerminalError::LocationNotFound) => {
             onekit_error_response(StatusCode::NOT_FOUND, "Location not found")
         }

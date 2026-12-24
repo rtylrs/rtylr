@@ -3,6 +3,8 @@ use chrono::{Duration, NaiveDateTime, Utc};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TerminalError {
     TerminalNotFound,
+    /// Another request moved the terminal after its location was checked.
+    TerminalMoved,
     LocationNotFound,
     /// The caller's role does not cover the location.
     NotAllowed,
@@ -22,6 +24,7 @@ impl std::fmt::Display for TerminalError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::TerminalNotFound => write!(formatter, "terminal not found"),
+            Self::TerminalMoved => write!(formatter, "terminal moved, try again"),
             Self::LocationNotFound => write!(formatter, "location not found"),
             Self::NotAllowed => write!(formatter, "not allowed at this location"),
             Self::NotAssigned => write!(formatter, "not assigned to this location"),
