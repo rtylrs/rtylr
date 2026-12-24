@@ -4,6 +4,8 @@ use super::*;
 use onion_erp_stock_transfers::infrastructure::pos::{
     apply_payload, lookup_location, lookup_locations,
 };
+use onion_erp_warehouses::application::WarehouseRepository;
+use onion_erp_warehouses::infrastructure::SqlxWarehouseRepository;
 use sqlx::MySqlPool;
 
 const CAFE: i64 = 7_410_003;
@@ -304,8 +306,24 @@ async fn a_location_linked_to_its_warehouse_sells_from_that_warehouse() {
     assert_eq!(stock_source(&service, CAFE, hamra).await, (HAMRA_CAFE, 0));
     sell(&pool, CAFE, 3, hamra, false).await;
     assert_eq!(landed(&pool, CAFE, 3).await, [at_branch(hamra, -1)]);
-    sqlx::query("DELETE FROM erp_warehouses WHERE id = ?")
+    // Deleting the warehouse clears its links in that business only.
+    sqlx::query("UPDATE pos_locations SET warehouse_id = ? WHERE id = ?")
         .bind(HAMRA_CAFE)
+        .bind(neighbour)
+        .execute(&pool)
+        .await
+        .unwrap();
+    SqlxWarehouseRepository::new(pool.clone())
+        .delete_warehouse(CAFE, HAMRA_CAFE)
+        .await
+        .unwrap();
+    assert_eq!(stock_source(&service, CAFE, hamra).await, (0, 0));
+    assert_eq!(
+        stock_source(&service, NEIGHBOUR, neighbour).await.0,
+        HAMRA_CAFE
+    );
+    sqlx::query("UPDATE pos_locations SET warehouse_id = NULL WHERE id = ?")
+        .bind(neighbour)
         .execute(&pool)
         .await
         .unwrap();
