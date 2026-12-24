@@ -62,14 +62,14 @@ impl Store {
     /// - other invoices on the day they were paid.
     ///
     /// Amounts in another currency than the business's are left out. A source that cannot be read
-    /// is named in `missing`, and only when none can is it an error.
+    /// within 10 seconds is named in `missing`, and only when none can is it an error.
     pub async fn revenue(&self, b: i64, s: Span, l: &Locale) -> sqlx::Result<Revenue> {
         // A tab counts when it is rung up, so its invoice is skipped below, and a tab whose
         // invoice was cancelled was never paid. A gift card counts when it is spent, not sold.
         // Older orders keep their location in branch_id or only on their session. A total can be
         // NULL, and a slot of only those would add up to NULL, so it counts as 0.
         let pos = async {
-            sqlx::query_as::<_, (i64, f64)>("SELECT slot,CAST(SUM(net) AS DOUBLE) FROM (
+            sqlx::query_as::<_, (i64, f64)>("SELECT /*+ MAX_EXECUTION_TIME(10000) */ slot,CAST(SUM(net) AS DOUBLE) FROM (
                 SELECT CAST(FLOOR(UNIX_TIMESTAMP(o.paid_at)/900) AS SIGNED) slot,GREATEST(COALESCE(o.total,0)
                 -COALESCE((SELECT SUM(r.amount) FROM pos_refunds r WHERE r.order_id=o.id AND r.business_id=o.business_id),0)
                 -COALESCE((SELECT SUM(g.amount) FROM pos_gift_card_transactions g WHERE g.business_id=o.business_id AND g.type='issue' AND g.order_ref=CONCAT('order:',o.id)),0),0) net
@@ -82,13 +82,13 @@ impl Store {
                 .bind(b).bind(s.from).bind(s.until).bind(&l.currency).bind(&l.currency).fetch_all(&self.0).await
         };
         let store = async {
-            sqlx::query_as::<_, (i64, f64)>("SELECT CAST(FLOOR(UNIX_TIMESTAMP(created_at)/900) AS SIGNED) slot,CAST(SUM(total) AS DOUBLE)
+            sqlx::query_as::<_, (i64, f64)>("SELECT /*+ MAX_EXECUTION_TIME(10000) */ CAST(FLOOR(UNIX_TIMESTAMP(created_at)/900) AS SIGNED) slot,CAST(SUM(total) AS DOUBLE)
                 FROM store_orders WHERE business_id=? AND created_at>=? AND created_at<?
                 AND status IN ('confirmed','processing','shipped','delivered','completed') GROUP BY slot")
                 .bind(b).bind(s.from).bind(s.until).fetch_all(&self.0).await
         };
         let invoices = async {
-            sqlx::query_as::<_, (NaiveDate, f64)>("SELECT reporting_date,CAST(SUM(COALESCE(total,0)) AS DOUBLE) FROM finance_invoices
+            sqlx::query_as::<_, (NaiveDate, f64)>("SELECT /*+ MAX_EXECUTION_TIME(10000) */ reporting_date,CAST(SUM(COALESCE(total,0)) AS DOUBLE) FROM finance_invoices
                 WHERE business_id=? AND status='paid' AND reporting_date BETWEEN ? AND ? AND NOT (source_type<=>'pos_order')
                 AND COALESCE(NULLIF(UPPER(TRIM(currency)),''),'USD')=? GROUP BY reporting_date")
                 .bind(b).bind(s.first).bind(s.last).bind(&l.currency).fetch_all(&self.0).await
@@ -112,7 +112,10 @@ impl Store {
                     }
                 }
                 Err(error) => {
-                    eprintln!("insights: Failed to load {} revenue: {error}", source.app());
+                    eprintln!(
+                        "insights: Failed to load {} revenue of business {b}: {error}",
+                        source.app()
+                    );
                     revenue.missing.insert(source);
                     unread = Some(error);
                 }
