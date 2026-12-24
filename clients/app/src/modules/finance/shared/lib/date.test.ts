@@ -4,6 +4,7 @@ import {
   formatDateShort,
   daysBetween,
   addDays,
+  paymentTermDays,
   monthKey,
   monthLabel,
   fiscalYearStartFromDate,
@@ -172,5 +173,25 @@ describe('quarterOf', () => {
 
   it('returns Q4 for December', () => {
     expect(quarterOf(new Date(2026, 11, 31))).toBe(4);
+  });
+});
+
+describe('paymentTermDays', () => {
+  it('counts the days from issue to due', () => {
+    expect(paymentTermDays('2026-08-01', '2026-08-31')).toBe(30);
+    expect(paymentTermDays('2026-08-01', '2026-08-01')).toBe(0);
+  });
+
+  it('counts calendar days across a change of clocks', () => {
+    expect(paymentTermDays('2026-03-20', '2026-04-04')).toBe(15);
+    expect(paymentTermDays('2026-10-20', '2026-11-04')).toBe(15);
+  });
+
+  it('has no term when a date is missing, unreadable, reversed or over a year', () => {
+    expect(paymentTermDays(undefined, '2026-08-31')).toBeNull();
+    expect(paymentTermDays('2026-08-01', null)).toBeNull();
+    expect(paymentTermDays('not a date', '2026-08-31')).toBeNull();
+    expect(paymentTermDays('2026-08-31', '2026-08-01')).toBeNull();
+    expect(paymentTermDays('2026-01-01', '2027-01-02')).toBeNull();
   });
 });
