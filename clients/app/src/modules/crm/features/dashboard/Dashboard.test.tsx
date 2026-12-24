@@ -237,4 +237,13 @@ describe('CRM dashboard', () => {
     fireEvent.click(screen.getByRole('button', { name: /Import leads/ }));
     expect(mocks.navigate).toHaveBeenLastCalledWith({ to: '/crm/sales/leads/import' });
   });
+
+  it('shows a real zero for open and won deals without a value', () => {
+    activity = { ...activity, dealsWon: 1, wonAmount: '0' };
+    deals = { openDeals: 2, openAmount: '0', weightedAmount: '0' };
+    render(<Dashboard />);
+    const strip = within(document.querySelector<HTMLElement>('.sales-stats')!);
+    expect(strip.getAllByText('$0.00')).toHaveLength(2);
+    expect(strip.queryByText('No open deals')).not.toBeInTheDocument();
+  });
 });

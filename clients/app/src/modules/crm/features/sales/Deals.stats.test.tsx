@@ -60,6 +60,19 @@ describe('deal stat tiles', () => {
     expect(container).not.toHaveTextContent('on average');
   });
 
+  it('shows a real zero for deals without a value', () => {
+    stats = { ...none, openDeals: 2, wonThisMonth: 1, closedDeals: 1, winRate: 100 };
+    render(<Deals />);
+    expect(screen.getAllByText('$0')).toHaveLength(3);
+    expect(screen.queryByText('–')).not.toBeInTheDocument();
+  });
+
+  it('shows the win rate of an API that does not send the closed deals yet', () => {
+    stats = { ...none, closedDeals: undefined, winRate: 50 };
+    render(<Deals />);
+    expect(screen.getByText('50%')).toBeInTheDocument();
+  });
+
   it('shows a real 0% when every closed deal was lost', () => {
     stats = { ...none, closedDeals: 2 };
     const { container } = render(<Deals />);
