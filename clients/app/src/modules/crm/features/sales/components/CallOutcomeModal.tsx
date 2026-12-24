@@ -22,6 +22,9 @@ const CallOutcomeModal: React.FC<{ call: FinishedCall; onClose: () => void }> = 
         </Button>
       }
     >
+      <p className="sales-muted" style={{ margin: '0 0 12px', fontSize: 13 }}>
+        {t('crmSales.activity.alreadyLogged', { skip: t('crmSales.activity.skipOutcome') })}
+      </p>
       <LogActivityPanel subject={subject} taskId={taskId} compact onLogged={onClose} />
     </Modal>
   );
