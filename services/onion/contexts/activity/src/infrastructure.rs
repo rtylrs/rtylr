@@ -32,7 +32,7 @@ impl SqlxActivityRepository {
     }
 }
 
-/// Names of the given users, for those who own or belong to the business.
+/// Names of the given users, for those who own or have been a member of the business.
 async fn actor_names(
     pool: &MySqlPool,
     business_id: i64,
@@ -71,9 +71,9 @@ pub struct EntityEvent {
     /// `status` in the change's new values, when it has one.
     pub status: Option<String>,
     pub user_id: i64,
-    /// Set while the user owns or belongs to the business.
+    /// Set when the user owns or has been a member of the business.
     pub user_name: Option<String>,
-    pub created_at: NaiveDateTime,
+    pub created_at: Option<NaiveDateTime>,
 }
 
 /// The latest `limit` recorded changes to one entity of a business, oldest first. Names
@@ -121,7 +121,7 @@ pub async fn entity_history(
                     .get(&user_id)
                     .map(|name| name.trim().to_string())
                     .filter(|name| !name.is_empty()),
-                created_at: created_at.unwrap_or_default(),
+                created_at,
             }
         })
         .collect())

@@ -164,7 +164,10 @@ impl Store {
                 kind: domain::history_kind(&event.action, event.status.as_deref()).into(),
                 has_actor: event.user_id > 0,
                 actor_name: event.user_name,
-                occurred_at: event.created_at.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+                occurred_at: event
+                    .created_at
+                    .map(|at| at.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+                    .unwrap_or_default(),
             })
             .collect();
         Ok(GetPurchaseOrderHistoryResponse { events })
