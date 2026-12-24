@@ -298,11 +298,11 @@ const MenuCategories: React.FC = () => {
             {t('menu.categories.add')}
           </Button>
         </form>
-      ) : (
+      ) : !canRename && !canDelete ? (
         <p className="text-sm" style={{ color: 'var(--dash-text-muted)' }}>
           {t('menu.categories.readOnly')}
         </p>
-      )}
+      ) : null}
       {createError ? (
         <p id={createErrorId} role="alert" className="text-xs" style={ERROR_STYLE}>
           {message(createError)}
