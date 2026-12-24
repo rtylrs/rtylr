@@ -108,7 +108,9 @@ const GeneralTab: React.FC = () => {
         >
           {t('crm.settings.business')}
         </h4>
-        <div style={{ display: 'grid', gap: '12px' }}>
+        {/* minmax(0, 1fr): the zone names are long, and a native select is as wide as
+            its longest option, which pushed the field past the card at 390px. */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '12px' }}>
           <Select
             label={t('crm.settings.timezone')}
             value={form.timezone}
