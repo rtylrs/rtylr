@@ -12,6 +12,7 @@ const Dashboard = React.lazy(() => import('./features/dashboard/Dashboard'));
 const Inventory = React.lazy(() => import('./features/inventory/Inventory'));
 const Products = React.lazy(() => import('./features/products/Products'));
 const Purchasing = React.lazy(() => import('./features/purchasing/Purchasing'));
+const PurchaseOrderDetail = React.lazy(() => import('./features/purchasing/PurchaseOrderDetail'));
 const Suppliers = React.lazy(() => import('./features/suppliers/Suppliers'));
 const ProductDetail = React.lazy(() => import('./features/products/ProductDetail'));
 const Categories = React.lazy(() => import('./features/categories/Categories'));
@@ -174,6 +175,12 @@ export function createErpRoutes<TParent extends AnyRoute>(parent: TParent) {
     component: wrap(<Purchasing />),
   });
 
+  const purchaseOrderDetailRoute = createRoute({
+    getParentRoute: () => layoutRoute,
+    path: '/purchasing/$id',
+    component: wrap(<PurchaseOrderDetail />),
+  });
+
   const suppliersRoute = createRoute({
     getParentRoute: () => layoutRoute,
     path: '/suppliers',
@@ -211,6 +218,7 @@ export function createErpRoutes<TParent extends AnyRoute>(parent: TParent) {
     expiryRoute,
     valuationRoute,
     purchasingRoute,
+    purchaseOrderDetailRoute,
     suppliersRoute,
     settingsRoute,
     catchAllRoute,

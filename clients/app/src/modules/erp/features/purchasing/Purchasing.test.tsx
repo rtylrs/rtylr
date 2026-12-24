@@ -11,6 +11,7 @@ import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
 const mocks = vi.hoisted(() => ({
   effectiveAccess: undefined as unknown,
   approveMutate: vi.fn(),
+  navigate: vi.fn(),
   products: [] as Array<{ id: string; name: string }>,
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
@@ -28,6 +29,22 @@ const sentOrder = {
 
 vi.mock('@voxire/components', () => ({
   HelmetContainer: () => null,
+}));
+
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({
+    children,
+    to,
+    params,
+    ...props
+  }: React.PropsWithChildren<
+    { to: string; params?: { id: string } } & Record<string, unknown>
+  >) => (
+    <a href={params ? to.replace('$id', params.id) : to} {...props}>
+      {children}
+    </a>
+  ),
+  useNavigate: () => mocks.navigate,
 }));
 
 vi.mock('motion/react', () => ({
@@ -150,6 +167,27 @@ describe('Purchasing list and form', () => {
     const picker = screen.getAllByRole('combobox')[1];
     expect(within(picker).getByRole('option', { name: 'Product 74' })).toBeInTheDocument();
     expect(within(picker).getAllByRole('option')).toHaveLength(76);
+  });
+
+  it('links each PO number to its detail page', () => {
+    render(<Purchasing />);
+
+    const link = screen.getByRole('link', { name: 'Open purchase order ACME-77' });
+    expect(link).toHaveAttribute('href', '/erp/purchasing/po1');
+    expect(link).toHaveTextContent('ACME-77');
+  });
+
+  it('opens the detail page from a row click but not from its action buttons', () => {
+    render(<Purchasing />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(mocks.navigate).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText('Supplier #s1'));
+    expect(mocks.navigate).toHaveBeenCalledWith({
+      to: '/erp/purchasing/$id',
+      params: { id: 'po1' },
+    });
   });
 
   it('names the order by its PO number when approval succeeds', () => {
