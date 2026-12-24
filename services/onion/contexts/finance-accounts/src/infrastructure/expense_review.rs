@@ -201,14 +201,18 @@ async fn post_rejection(pool: &MySqlPool, review: &Review) -> Result<bool, Strin
 }
 
 /// The account a settled expense came back to. It may have been closed or
-/// changed since the manager chose it. The settlement is final by then, so the
+/// changed since the manager chose it, even into one the Register keeps for
+/// its own postings. The settlement is final by then, so the
 /// money goes to Cash, where it can be seen and moved, and not nowhere.
 async fn settled_account(pool: &MySqlPool, review: &Review) -> Result<i64, String> {
     let b = review.business_id;
     if let Some(account) = review.account_id {
         let chosen = sqlx::query_scalar(
             "SELECT id FROM finance_accounts WHERE business_id = ? AND id = ? AND type = 'asset' \
-             AND is_active = TRUE AND COALESCE(NULLIF(TRIM(currency), ''), 'USD') = ?",
+             AND is_active = TRUE AND COALESCE(NULLIF(TRIM(currency), ''), 'USD') = ? \
+             AND TRIM(COALESCE(code, '')) NOT IN ('1090', '1210') \
+             AND TRIM(COALESCE(code, '')) NOT LIKE '1050-%' \
+             AND TRIM(COALESCE(code, '')) NOT LIKE '1060-%'",
         )
         .bind(b)
         .bind(account)
