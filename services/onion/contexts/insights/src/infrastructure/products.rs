@@ -11,12 +11,12 @@ struct Sale {
 }
 impl Store {
     pub async fn performance(&self, b: i64) -> sqlx::Result<GetProductPerformanceResponse> {
-        let (total_skus,active_skus,out_of_stock,margin)=sqlx::query_as("SELECT COUNT(*),COUNT(IF(is_active,1,NULL)),COUNT(IF(track_inventory AND stock_quantity<=0,1,NULL)),CAST(COALESCE(AVG(IF(is_active AND sale_price>0,(sale_price-cost_price)/sale_price*100,NULL)),0) AS DOUBLE) FROM erp_products WHERE business_id=?").bind(b).fetch_one(&self.0).await?;
+        let (total_skus,active_skus,out_of_stock,margin)=sqlx::query_as::<_,(i64,i64,i64,Option<f64>)>("SELECT COUNT(*),COUNT(IF(is_active,1,NULL)),COUNT(IF(track_inventory AND stock_quantity<=0,1,NULL)),CAST(AVG(IF(is_active AND sale_price>0,(sale_price-cost_price)/sale_price*100,NULL)) AS DOUBLE) FROM erp_products WHERE business_id=?").bind(b).fetch_one(&self.0).await?;
         Ok(GetProductPerformanceResponse {
             total_skus,
             active_skus,
             out_of_stock,
-            avg_margin_pct: major(cents(margin)),
+            avg_margin_pct: margin.map(|m| major(cents(m))),
         })
     }
     async fn product_sales(
