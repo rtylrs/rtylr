@@ -260,6 +260,14 @@
     "namePlaceholder": "Par exemple : Centre-ville",
     "address": "Adresse",
     "phone": "Téléphone",
+    "stockFrom": "Stock pris dans",
+    "stockAutomatic": "Automatique : l'entrepôt qui porte le nom de cet emplacement",
+    "stockInactive": "{{name}} (inactif)",
+    "stockMissing": "Un entrepôt supprimé",
+    "stockHelp": "Les ventes du point de vente ici prennent le stock dans cet entrepôt, et les remboursements l'y remettent.",
+    "stockFromChosen": "Stock de {{name}}",
+    "stockFromAutomatic": "Stock de {{name}} (automatique)",
+    "stockNone": "Les ventes du point de vente ici ne sont prises dans aucun entrepôt. Modifiez l'emplacement et choisissez-en un.",
     "add": "Ajouter l'emplacement",
     "save": "Enregistrer",
     "cancel": "Annuler",
@@ -292,7 +300,8 @@
       "forbidden": "Seuls le propriétaire et les administrateurs peuvent modifier les emplacements.",
       "notFound": "Cet emplacement n'existe plus. Rechargez la page.",
       "invalid": "Vérifiez le nom, l'adresse et le téléphone, puis réessayez.",
-      "failed": "Impossible d'enregistrer l'emplacement. Réessayez."
+      "failed": "Impossible d'enregistrer l'emplacement. Réessayez.",
+      "warehouse": "Choisissez un entrepôt actif de cette entreprise."
     }
   },
   "accountPage": {
