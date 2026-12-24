@@ -145,6 +145,21 @@ describe('when an attachment cannot be added', () => {
     expect(await dropAndReadError()).toBe('This image was blocked by the content check.');
   });
 
+  it('says a file could not be read when the CDN cannot tell its type', async () => {
+    // The CDN answers 415 for a file whose type it cannot read or does not keep.
+    api.uploadAsset.mockRejectedValue(new api.UploadError('unsupported or unreadable file', 415));
+    render(<AttachmentUpload attachments={[]} onAdd={vi.fn()} />);
+
+    expect(await dropAndReadError()).toBe('This file could not be read. Try another file.');
+  });
+
+  it('keeps the general message for a storage failure on the CDN', async () => {
+    api.uploadAsset.mockRejectedValue(new api.UploadError('upload failed', 500));
+    render(<AttachmentUpload attachments={[]} onAdd={vi.fn()} />);
+
+    expect(await dropAndReadError()).toBe('Failed to add attachment');
+  });
+
   it('says uploads are unavailable when the server has no file storage', async () => {
     api.uploadAsset.mockRejectedValue(
       new api.UploadError('file uploads are not configured on this server', 501)
