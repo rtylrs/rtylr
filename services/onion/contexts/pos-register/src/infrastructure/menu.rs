@@ -49,6 +49,7 @@ impl Catalog {
         tx.commit().await
     }
     pub async fn menu(&self, b: i64) -> sqlx::Result<Vec<MenuItem>> {
+        // Categories in the business's own order, then by name; uncategorised items last.
         // Stock is totalled on its own so the products do not wait for it. The stock view cannot take
         // the business filter, so it would total every tenant's stock.
         let products=sqlx::query("SELECT p.id,p.owner_id,p.category_id,COALESCE(c.name,'Other') category,p.name,p.sku,p.barcode,p.description,
@@ -56,7 +57,7 @@ impl Catalog {
             CAST(COALESCE(p.stock_quantity,0) AS DOUBLE) stock,p.track_inventory,p.allow_backorder,p.is_active,
             DATE_FORMAT(p.created_at,'%Y-%m-%dT%H:%i:%sZ') created,DATE_FORMAT(p.updated_at,'%Y-%m-%dT%H:%i:%sZ') updated
             FROM erp_products p LEFT JOIN erp_categories c ON c.business_id=p.business_id AND c.id=p.category_id
-            WHERE p.business_id=? AND p.is_active=TRUE AND p.is_supply=FALSE ORDER BY c.name,p.name,p.id").bind(b).fetch_all(&self.0);
+            WHERE p.business_id=? AND p.is_active=TRUE AND p.is_supply=FALSE ORDER BY c.id IS NULL,c.position,c.name,c.id,p.name,p.id").bind(b).fetch_all(&self.0);
         let stock=sqlx::query_as::<_,(i64,f64)>("SELECT product_id,CAST(SUM(on_hand) AS DOUBLE) FROM stock_levels WHERE business_id=? GROUP BY owner_id,product_id ORDER BY owner_id")
             .bind(b).fetch_all(&self.0);
         let images=sqlx::query_as::<_,(i64,String)>("SELECT product_id,url FROM erp_product_images WHERE business_id=? ORDER BY product_id,is_primary DESC,position,id")
