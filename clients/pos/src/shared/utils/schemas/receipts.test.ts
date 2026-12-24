@@ -101,8 +101,10 @@ describe('receiptSchema', () => {
       expect(receiptSchema.parse({ ...fromServer, payment_status: paymentStatus }).paymentStatus).toBe(paymentStatus);
     });
 
-    it('leaves out a status it does not know', () => {
-      expect(receiptSchema.parse({ ...fromServer, paymentStatus: 'settled' }).paymentStatus).toBeUndefined();
+    it('treats a status it does not know like a missing one', () => {
+      const receipt = receiptSchema.parse({ ...fromServer, paymentStatus: 'voided' });
+      expect(receipt.paymentStatus).toBeUndefined();
+      expect(receipt.payments).toMatchObject([{ method: 'cash', amount: 12.5 }]);
     });
   });
 });

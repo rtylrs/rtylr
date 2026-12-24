@@ -56,7 +56,8 @@ export const receiptSchema = z.preprocess((value) => {
   const paymentMethod = text(raw.paymentMethod ?? raw.payment_method);
   const paymentStatus = text(raw.paymentStatus ?? raw.payment_status);
   // An unpaid order still names cash, and the list does not say how much of a partly paid one is in.
-  const settled = !paymentStatus || paymentStatus === 'paid' || paymentStatus === 'refunded';
+  // Any other status, known or not, keeps the payment line as before.
+  const settled = paymentStatus !== 'unpaid' && paymentStatus !== 'partial';
   const existingPayments = Array.isArray(raw.payments) ? raw.payments : undefined;
 
   return {
