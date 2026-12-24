@@ -110,3 +110,137 @@ async fn product_edits_preserve_omitted_fields_and_sync_explicit_stock() -> sqlx
     );
     Ok(())
 }
+
+/// A category delete locks the category, uncategorises its products, then
+/// deletes it. A product write takes the category in shared mode before its own
+/// row, so it waits for the delete instead of pointing at the deleted category,
+/// and the two never lock in opposite orders.
+#[tokio::test]
+#[ignore = "isolated ERP schema"]
+async fn product_writes_wait_for_a_category_being_deleted() -> sqlx::Result<()> {
+    let url = std::env::var("ERP_PRODUCTS_TEST_DATABASE_URL")
+        .unwrap_or_else(|_| "mysql://root:fixture@127.0.0.1:33306/products".into());
+    let pool = sqlx::mysql::MySqlPoolOptions::new()
+        .max_connections(4)
+        .connect(&url)
+        .await?;
+    let u = AuthUser {
+        user_id: 7,
+        business_id: 5,
+        ..Default::default()
+    };
+    sqlx::raw_sql(
+        "DELETE FROM erp_products WHERE business_id=5;
+         DELETE FROM erp_categories WHERE business_id=5;
+         INSERT INTO erp_categories(id,owner_id,business_id,name) VALUES (91,5,5,'Juice'),(92,5,5,'Soup');",
+    )
+    .execute(&pool)
+    .await?;
+    let kept = Store(pool.clone())
+        .create(
+            5,
+            &u,
+            CreateProductRequest {
+                name: "Lentil".into(),
+                is_active: true,
+                category_id: Some(92),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let wait = || tokio::time::sleep(std::time::Duration::from_millis(500));
+    async fn delete_category(
+        pool: &sqlx::MySqlPool,
+        id: i64,
+    ) -> sqlx::Result<sqlx::Transaction<'static, sqlx::MySql>> {
+        let mut tx = pool.begin().await?;
+        sqlx::query("SELECT id FROM erp_categories WHERE business_id=5 AND id=? FOR UPDATE")
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+        Ok(tx)
+    }
+    async fn finish_delete(
+        mut tx: sqlx::Transaction<'static, sqlx::MySql>,
+        id: i64,
+    ) -> sqlx::Result<()> {
+        sqlx::query(
+            "UPDATE erp_products SET category_id=NULL WHERE business_id=5 AND category_id=?",
+        )
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("DELETE FROM erp_categories WHERE business_id=5 AND id=?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await
+    }
+
+    // A new product in the category waits, then is refused once it is gone.
+    let deleting = delete_category(&pool, 91).await?;
+    let creating = {
+        let (pool, u) = (pool.clone(), u.clone());
+        tokio::spawn(async move {
+            Store(pool)
+                .create(
+                    5,
+                    &u,
+                    CreateProductRequest {
+                        name: "Orange".into(),
+                        is_active: true,
+                        category_id: Some(91),
+                        ..Default::default()
+                    },
+                )
+                .await
+        })
+    };
+    wait().await;
+    assert!(
+        !creating.is_finished(),
+        "a product was saved into a category being deleted"
+    );
+    finish_delete(deleting, 91).await?;
+    assert!(matches!(creating.await.unwrap(), Err(Error::Reference)));
+
+    // An edit that keeps the category waits on the category before locking the
+    // product, so the delete can still uncategorise that product.
+    let deleting = delete_category(&pool, 92).await?;
+    let editing = {
+        let (pool, u) = (pool.clone(), u.clone());
+        tokio::spawn(async move {
+            let edit = Edit {
+                body: UpdateProductBody {
+                    name: "Red lentil".into(),
+                    ..Default::default()
+                },
+                present: json!({"name":"Red lentil"}),
+            };
+            Store(pool).modify(5, &u, kept, Some(edit)).await
+        })
+    };
+    wait().await;
+    assert!(
+        !editing.is_finished(),
+        "a product was edited while its category was being deleted"
+    );
+    finish_delete(deleting, 92).await?;
+    editing.await.unwrap().unwrap();
+    let (name, category): (String, Option<i64>) = sqlx::query_as(
+        "SELECT name, CAST(category_id AS SIGNED) FROM erp_products WHERE business_id=5 AND id=?",
+    )
+    .bind(kept)
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!((name.as_str(), category), ("Red lentil", None));
+    let dangling: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM erp_products p LEFT JOIN erp_categories c ON c.id=p.category_id \
+         WHERE p.business_id=5 AND p.category_id IS NOT NULL AND c.id IS NULL",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(dangling, 0);
+    Ok(())
+}
