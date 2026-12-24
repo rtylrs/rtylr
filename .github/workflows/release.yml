@@ -37,10 +37,14 @@ jobs:
       migrate: ${{ steps.applied.outputs.cache-hit == 'true' && 'false' || 'true' }}
     steps:
       # Tags, commits and trees for the version and the changed paths; file
-      # contents only for HEAD, which the release archives come from.
+      # contents only for HEAD, which the release archives come from. The branch
+      # tip, not the commit that started this run: a run can wait in the queue
+      # while main moves, and GitHub refuses (403) a release cut from an older
+      # commit whose workflow files are no longer on any branch or tag.
       - name: Checkout history
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.ref }}
           fetch-depth: 0
           filter: blob:none
 
@@ -48,6 +52,12 @@ jobs:
         id: version
         run: |
           set -euo pipefail
+          # An earlier run already released this commit, so there is nothing to do.
+          released="$(git tag --points-at HEAD --list 'rtylr-v*')"
+          if [ -n "$released" ]; then
+            echo "$(git rev-parse --short HEAD) is already released as" $released
+            exit 0
+          fi
           version="$(.github/scripts/next-app-version.sh rtylr 0.1.0)"
           previous="$(git tag --list 'rtylr-v*' --sort=-v:refname | head -1 || true)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -56,6 +66,7 @@ jobs:
           echo "Cutting rtylr-v$version after ${previous:-<first release>}"
 
       - name: Collect changed components
+        if: steps.version.outputs.version != ''
         id: components
         env:
           PREVIOUS: ${{ steps.version.outputs.previous }}
@@ -103,6 +114,7 @@ jobs:
           echo "$changed" | sed '/^$/d' > components.txt
 
       - name: Build release assets
+        if: steps.version.outputs.version != ''
         env:
           PREVIOUS: ${{ steps.version.outputs.previous }}
         run: |
@@ -144,7 +156,7 @@ jobs:
           jq -n \
             --arg version "${{ steps.version.outputs.version }}" \
             --arg tag "${{ steps.version.outputs.release_tag }}" \
-            --arg sha "$GITHUB_SHA" \
+            --arg sha "$(git rev-parse HEAD)" \
             --arg previous "${PREVIOUS:-}" \
             --argjson files_changed "${{ steps.components.outputs.files_changed }}" \
             --rawfile files changed-files.txt \
@@ -158,6 +170,7 @@ jobs:
             }' > release-assets/release.json
 
       - name: Plan deployments
+        if: steps.version.outputs.version != ''
         id: plan
         run: .github/scripts/plan-deploys.sh files changed-files.txt
 
@@ -167,7 +180,7 @@ jobs:
       # record, a cache error) means migrating, never skipping.
       - name: Compute the migration key
         id: migrations
-        if: steps.plan.outputs.ecs != '[]'
+        if: steps.version.outputs.version != '' && steps.plan.outputs.ecs != '[]'
         continue-on-error: true
         run: |
           set -euo pipefail
@@ -185,6 +198,7 @@ jobs:
           lookup-only: true
 
       - name: Create GitHub release
+        if: steps.version.outputs.version != ''
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.release_tag }}
@@ -202,7 +216,7 @@ jobs:
           else
             gh release create "$TAG" \
               --title "rtylr v$VERSION" \
-              --target "$GITHUB_SHA" \
+              --target "$(git rev-parse HEAD)" \
               --notes "$notes" \
               release-assets/*
           fi
@@ -210,7 +224,7 @@ jobs:
   deploy:
     name: Deploy ${{ needs.release.outputs.release_tag }}
     needs: release
-    if: needs.release.outputs.pages != '[]' || needs.release.outputs.ecs != '[]'
+    if: needs.release.outputs.version != '' && (needs.release.outputs.pages != '[]' || needs.release.outputs.ecs != '[]')
     uses: ./.github/workflows/deploy.yml
     with:
       release_tag: ${{ needs.release.outputs.release_tag }}
