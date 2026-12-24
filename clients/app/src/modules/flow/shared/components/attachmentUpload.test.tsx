@@ -74,6 +74,87 @@ describe('adding a screenshot to a task', () => {
     expect(api.uploadAsset).toHaveBeenCalledWith(file);
   });
 
+  it('attaches one paste to the view on top when a task page and drawer are both open', async () => {
+    // A task page with the task drawer opened over it mounts two uploaders,
+    // and one paste used to upload the file twice, once to each task.
+    const onPage = vi.fn();
+    const onDrawer = vi.fn();
+    render(
+      <>
+        <AttachmentUpload attachments={[]} onAdd={onPage} />
+        <AttachmentUpload attachments={[]} onAdd={onDrawer} />
+      </>
+    );
+    const file = screenshot('image.png');
+
+    fireEvent.paste(document.body, { clipboardData: { files: [file], types: ['Files'] } });
+
+    await waitFor(() => expect(onDrawer).toHaveBeenCalledTimes(1));
+    expect(api.uploadAsset).toHaveBeenCalledTimes(1);
+    expect(onPage).not.toHaveBeenCalled();
+  });
+
+  it('hands pastes back to the page once the drawer closes', async () => {
+    const onPage = vi.fn();
+    const onDrawer = vi.fn();
+    const { rerender } = render(
+      <>
+        <AttachmentUpload attachments={[]} onAdd={onPage} />
+        <AttachmentUpload attachments={[]} onAdd={onDrawer} />
+      </>
+    );
+    rerender(
+      <>
+        <AttachmentUpload attachments={[]} onAdd={onPage} />
+      </>
+    );
+
+    fireEvent.paste(document.body, {
+      clipboardData: { files: [screenshot('image.png')], types: ['Files'] },
+    });
+
+    await waitFor(() => expect(onPage).toHaveBeenCalledTimes(1));
+    expect(onDrawer).not.toHaveBeenCalled();
+  });
+
+  it('leaves a paste alone while another modal is open over the task', () => {
+    const onAdd = vi.fn();
+    render(
+      <>
+        <AttachmentUpload attachments={[]} onAdd={onAdd} />
+        <div role="dialog" aria-modal="true" aria-label="Quick create">
+          <button type="button">Create</button>
+        </div>
+      </>
+    );
+
+    fireEvent.paste(screen.getByRole('button', { name: 'Create' }), {
+      clipboardData: { files: [screenshot('image.png')], types: ['Files'] },
+    });
+
+    expect(api.uploadAsset).not.toHaveBeenCalled();
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it('still takes a paste while a non-modal banner is showing', async () => {
+    // The cookie banner is a dialog too, but it does not cover the task.
+    const onAdd = vi.fn();
+    render(
+      <>
+        <AttachmentUpload attachments={[]} onAdd={onAdd} />
+        <div role="dialog" aria-label="Cookie consent">
+          <button type="button">Decline</button>
+        </div>
+      </>
+    );
+
+    fireEvent.paste(document.body, {
+      clipboardData: { files: [screenshot('image.png')], types: ['Files'] },
+    });
+
+    await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1));
+  });
+
   it('leaves pasted text in a text field alone', () => {
     // Office apps put a picture of the copied cells beside the text; pasting
     // into the description must not also attach that picture.
