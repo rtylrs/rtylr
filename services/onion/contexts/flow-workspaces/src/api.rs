@@ -12,7 +12,7 @@ use axum::{
 };
 use onion_platform::{
     auth::AuthUser,
-    authorization::APP_FLOW,
+    authorization::{APP_CRM, APP_FLOW},
     http::{
         contract_body, first_query_value, json_response, onekit_error_response, parse_query_i32,
         parse_query_i64, ContractChecks,

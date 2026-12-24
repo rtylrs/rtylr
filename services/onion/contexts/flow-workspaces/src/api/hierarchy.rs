@@ -92,6 +92,9 @@ pub async fn detail<const V2: bool>(
             },
         ));
     }
+    crm_tasks(&s, &u, c.business, &mut tasks)
+        .await
+        .map_err(|_| fail())?;
     // The same rule as saving the task.
     let can_edit = u.has_app_permission(APP_FLOW, "flow:tasks:edit")
         && s.store
@@ -110,6 +113,23 @@ pub async fn detail<const V2: bool>(
             can_edit: Some(can_edit),
         },
     ))
+}
+/// Adds each task's CRM task, for people who may see the lead or deal it names.
+pub(super) async fn crm_tasks(
+    s: &Workspaces,
+    u: &AuthUser,
+    b: i64,
+    tasks: &mut [voxie_contracts::contracts::flow::task::v2::types::FlowTask],
+) -> sqlx::Result<()> {
+    if !u.has_app_permission(APP_CRM, "crm:customers:view") {
+        return Ok(());
+    }
+    let ids: Vec<_> = tasks.iter().map(|t| t.id).collect();
+    let mut linked = s.store.crm_tasks(b, &ids).await?;
+    for task in tasks {
+        task.crm_task = linked.remove(&task.id).map(Box::new);
+    }
+    Ok(())
 }
 pub async fn parent(
     State(s): State<Arc<Workspaces>>,
