@@ -236,3 +236,4 @@ shared/zz_authorization_finance_settings.sql	internal/modules/organization/sql/s
 internal/modules/websitelead/sql/migration_20261224_lead_notifications.sql	internal/modules/websitelead/sql/migration_20261224_lead_notifications.sql
 pos/zz_pos_register_reviewers.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_reviewers.sql
 pos/zz_pos_register_flag_limits.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_flag_limits.sql
+pos/zz_pos_history_flag_cursors.sql	internal/modules/pos/sql/schema/pos/zz_pos_history_flag_cursors.sql
