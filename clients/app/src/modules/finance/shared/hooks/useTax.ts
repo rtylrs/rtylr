@@ -28,7 +28,8 @@ export function useCreateTaxConfig() {
       reportClient.createTaxConfig({
         name: data.name,
         rate: data.rate,
-        type: 'sales',
+        // The service stores vat, sales_tax, gst or other; it rejected 'sales'.
+        type: 'vat',
         isDefault: false,
       }),
     onSuccess: () => {
