@@ -1,4 +1,4 @@
-use crate::infrastructure::Store;
+use crate::infrastructure::{Store, UNPRICEABLE};
 use chrono::NaiveDate;
 use onion_platform::{backplane::Backplane, tenant::TenantResolver};
 use std::sync::Arc;
@@ -22,6 +22,10 @@ pub async fn generate(
         match s.generate(b, id, today).await {
             Ok(()) => invalidate(cache, b).await,
             Err(sqlx::Error::RowNotFound) => continue,
+            // Paused, and already logged with its reason: the Portal must show it paused.
+            Err(sqlx::Error::Protocol(ref reason)) if reason == UNPRICEABLE => {
+                invalidate(cache, b).await
+            }
             Err(_) => eprintln!("Failed to generate recurring invoice for schedule {id}"),
         }
     }
