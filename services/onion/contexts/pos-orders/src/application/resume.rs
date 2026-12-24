@@ -13,7 +13,7 @@ pub struct Gate {
     key: Option<[u8; 32]>,
     access: Arc<dyn EmployeeAccess>,
 }
-#[derive(serde::Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Claims {
     bid: i64,
     lid: i64,
@@ -21,7 +21,7 @@ struct Claims {
     puid: i64,
     did: i64,
     /// The register, in tokens issued since tills name it at sign-in.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     tid: Option<i64>,
     iat: i64,
     exp: i64,
@@ -136,6 +136,16 @@ mod tests {
         );
         assert_eq!(gate.current(&token, 7, 11), Some(sign_in));
         assert!(gate.verify(&token, 7, 11, 9).is_ok());
+        let moved = gate.at_register(&token, 7, 11, 5).unwrap();
+        assert_eq!(
+            gate.current(&moved, 7, 11),
+            Some(SignIn {
+                terminal: Some(5),
+                ..sign_in
+            })
+        );
+        assert_eq!(gate.at_register(&token, 6, 11, 5), None);
+        assert_eq!(gate.at_register(&token, 7, 12, 5), None);
         let (older, _) = gate.issue(7, 9, 8, 10, 11).unwrap();
         assert_eq!(gate.sign_in(&older, 7, 11).ok().unwrap().terminal, None);
         for (business, device) in [(6, 11), (7, 12)] {
@@ -159,6 +169,7 @@ mod tests {
             .unwrap()
         };
         let ended = sign(now - 6 * 86400);
+        assert_eq!(gate.at_register(&ended, 7, 11, 5), None);
         assert!(gate.sign_in(&ended, 7, 11).is_ok());
         assert_eq!(gate.current(&ended, 7, 11), None);
         assert!(matches!(
@@ -206,45 +217,58 @@ impl Gate {
         if [bid, lid, uid, puid, did].iter().any(|n| *n <= 0) {
             return None;
         }
-        #[derive(serde::Serialize)]
-        struct Signed {
-            bid: i64,
-            lid: i64,
-            uid: i64,
-            puid: i64,
-            did: i64,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            tid: Option<i64>,
-            iss: &'static str,
-            aud: [&'static str; 1],
-            exp: i64,
-            iat: i64,
-        }
         let iat = chrono::Utc::now().timestamp();
         let exp = iat + 43200;
-        let claims = Signed {
+        let token = self.sign(Claims {
             bid,
             lid,
             uid,
             puid,
             did,
             tid,
-            iss: "rtylr-pos-operator",
-            aud: ["pos-operator"],
-            exp,
             iat,
-        };
-        let token = jsonwebtoken::encode(
-            &jsonwebtoken::Header::default(),
-            &claims,
-            &jsonwebtoken::EncodingKey::from_secret(self.key.as_ref()?),
-        )
-        .ok()?;
+            exp,
+        })?;
         Some((
             token,
             chrono::DateTime::from_timestamp(exp, 0)?
                 .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
         ))
+    }
+    fn sign(&self, claims: Claims) -> Option<String> {
+        #[derive(serde::Serialize)]
+        struct Signed {
+            iss: &'static str,
+            aud: [&'static str; 1],
+            #[serde(flatten)]
+            claims: Claims,
+        }
+        jsonwebtoken::encode(
+            &jsonwebtoken::Header::default(),
+            &Signed {
+                iss: "rtylr-pos-operator",
+                aud: ["pos-operator"],
+                claims,
+            },
+            &jsonwebtoken::EncodingKey::from_secret(self.key.as_ref()?),
+        )
+        .ok()
+    }
+    /// The same sign-in at another register: nobody is signed in for longer, and
+    /// nowhere else. The caller checks that the register is one of its location's.
+    pub fn at_register(
+        &self,
+        token: &str,
+        business: i64,
+        device: i64,
+        terminal: i64,
+    ) -> Option<String> {
+        self.current(token, business, device)?;
+        let claims = self.read(token).ok()?;
+        self.sign(Claims {
+            tid: Some(terminal),
+            ..claims
+        })
     }
     #[cfg(test)]
     fn verify(
