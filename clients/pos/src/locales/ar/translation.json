@@ -1706,6 +1706,8 @@
     "settings": {
       "register_types": "أنواع عمليات الصندوق",
       "tab_term_days": "مهلة سداد الحساب الآجل",
+      "register_reviewers": "مراجعو التنبيهات",
+      "register_flag_limits": "حدود التنبيهات",
       "other": "إعداد آخر"
     }
   },
