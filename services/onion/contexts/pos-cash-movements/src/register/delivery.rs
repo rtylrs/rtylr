@@ -4,7 +4,7 @@
 //! a duplicate before it gets here, and the bill's own source key refuses a
 //! second bill for the entry.
 
-use super::{posting, CashMovement, CurrencyAmount, Failure};
+use super::{history, posting, CashMovement, CurrencyAmount, Failure};
 use chrono::{Days, NaiveDate};
 use onion_erp_suppliers::named;
 use onion_finance_bills::till::{self, TillBill};
@@ -84,9 +84,15 @@ pub(super) async fn open_bill(
     .bind(e.business_id)
     .bind(e.id)
     .bind(id)
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
     e.bill_id = Some(id);
+    // A supplier id of another business sent without a name leaves the bill
+    // without a supplier. The entry may have been made offline, so it is kept,
+    // and a manager is told: the till cannot pay a bill that names no one.
+    if e.supplier_id.is_none() {
+        history::bill_flagged(conn, e, &["bill_without_supplier"]).await?;
+    }
     Ok(())
 }
 

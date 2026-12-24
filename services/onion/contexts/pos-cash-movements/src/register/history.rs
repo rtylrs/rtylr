@@ -152,6 +152,25 @@ pub async fn goods(
     }
     Ok(())
 }
+
+/// Writes why a manager should look at the bill an entry opened, inside the
+/// entry's own transaction.
+pub async fn bill_flagged(
+    conn: &mut sqlx::MySqlConnection,
+    e: &CashMovement,
+    flags: &[&str],
+) -> sqlx::Result<()> {
+    write(
+        conn,
+        e,
+        "register.entry.bill_flagged",
+        &flags.join(","),
+        "",
+        compact(json!({"bill_id": e.bill_id, "supplier_id": e.supplier_id, "flags": flags})),
+    )
+    .await
+}
+
 async fn write<'c>(
     conn: impl sqlx::Executor<'c, Database = sqlx::MySql>,
     e: &CashMovement,
