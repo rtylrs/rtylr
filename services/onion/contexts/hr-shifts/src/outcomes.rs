@@ -52,9 +52,12 @@ fn window(shift: &Finished) -> Option<(NaiveDateTime, NaiveDateTime)> {
 
 /// Judges a finished shift. `scheduled` means there is not enough to go on.
 fn judge(start: NaiveDateTime, end: NaiveDateTime, punches: &[Punch]) -> &'static str {
-    // Somebody clocked in since long before the shift forgot to clock out, even if they did later.
+    // Clocked in long before the shift and still clocked in well after it: they forgot to clock
+    // out, even if they did later. Two shifts back to back on one clock-in are not that.
     let forgotten = |punch: &Punch| {
-        punch.0 < start - Duration::hours(16) && punch.1.is_none_or(|out| out > start)
+        let still_in = |at: NaiveDateTime| punch.1.is_none_or(|out| out > at);
+        (punch.0 < start - Duration::hours(16) && still_in(start))
+            || (punch.0 < start - Duration::hours(4) && still_in(end + Duration::hours(4)))
     };
     let worked =
         |punch: &Punch| !forgotten(punch) && punch.0 < end && punch.1.is_none_or(|out| out > start);

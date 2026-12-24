@@ -70,6 +70,12 @@ fn a_shift_is_judged_by_the_time_on_the_clock() {
     assert_eq!(worked(&[last_week]), NO_SHOW);
     // Forgot to clock out two days earlier, so could not clock in again.
     assert_eq!(worked(&punch("2026-12-08 09:00", None)), SCHEDULED);
+    // Forgot to clock out the evening before, then clocked out the next evening or never.
+    assert_eq!(worked(&punch("2026-12-09 17:55", None)), SCHEDULED);
+    assert_eq!(
+        worked(&punch("2026-12-09 17:55", Some("2026-12-10 22:00"))),
+        SCHEDULED
+    );
     // Clocking out the day after does not turn the missed shift into a worked one.
     assert_eq!(
         worked(&punch("2026-12-08 09:00", Some("2026-12-11 09:00"))),
