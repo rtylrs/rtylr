@@ -31,6 +31,11 @@ async fn register_gift_settlement_blocks_refunds_on_every_route() -> sqlx::Resul
     let session = open_session(&pool, 71).await?;
     let sale = order(&pool, 71, Some(session), true).await?;
     let legacy = order(&pool, 71, Some(session), true).await?;
+    // The cashier refunds only at location 1, where this sale was made.
+    sqlx::query("UPDATE pos_orders SET location_id=1 WHERE business_id=71 AND id=?")
+        .bind(sale)
+        .execute(&pool)
+        .await?;
     sqlx::query("INSERT INTO pos_audit_log (business_id,branch_id,employee_id,action,entity_type,entity_id)
                 VALUES(71,1,1,'gift_card.settled','order',?),(72,1,1,'gift_card.settled','order',?)")
         .bind(sale).bind(legacy).execute(&pool).await?;
@@ -92,6 +97,7 @@ async fn register_gift_settlement_blocks_refunds_on_every_route() -> sqlx::Resul
                 approval: "",
                 key: None,
             }),
+            scope: onion_platform::auth::PosLocationScope::BusinessWide,
         },
     };
     assert!(matches!(repo.reverse(change).await, Ok(Some(_))));

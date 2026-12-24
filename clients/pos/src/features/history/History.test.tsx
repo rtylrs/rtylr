@@ -170,6 +170,37 @@ describe('HistoryScreen', () => {
     expect(screen.queryByText(/customer_(payment|deposit)/)).toBeNull();
   });
 
+  it.each([
+    ['en' as const, /^Paid supplier Abu Ali Dairy · Milk crates/, /^Expense · Taxi/, 'Supplier'],
+    ['fr' as const, /^Fournisseur payé\s: Abu Ali Dairy · Milk crates/, /^Dépense · Taxi/, 'Fournisseur'],
+    ['ar' as const, /^دفع للمورّد \u2068Abu Ali Dairy\u2069 · Milk crates/, /^مصروف · Taxi/, 'المورّد'],
+  ])('names the supplier a payment went to, in %s', async (language, paid, plain, field) => {
+    await switchLanguage(language);
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        line({
+          after: {
+            type: 'expense',
+            amount: '40.00',
+            currency: 'USD',
+            supplier_id: '12',
+            supplier_name: 'Abu Ali Dairy',
+            description: 'Milk crates',
+          },
+        }),
+        line({ id: '2', after: { type: 'expense', amount: '4.00', currency: 'USD', description: 'Taxi' } }),
+      ])
+    );
+    renderScreen();
+
+    const payment = await screen.findByRole('button', { name: paid });
+    expect(within(payment).getByText(/^\u2212.*40/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: plain })).toBeTruthy();
+
+    fireEvent.click(payment);
+    expect(await screen.findByText(field)).toBeTruthy();
+  });
+
   it('opens today at this register and shows a line’s record, reason and note', async () => {
     fetchHistoryPage.mockResolvedValue(page([line({ reason: 'Wrong amount', note: 'Typed 120' })]));
     renderScreen();

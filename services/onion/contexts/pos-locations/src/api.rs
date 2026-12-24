@@ -6,7 +6,7 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
-use onion_platform::authorization::APP_POS;
+use onion_platform::authorization::{APP_ERP, APP_POS};
 use onion_platform::http::{json_response, onekit_error_response, validation_error_response};
 use voxie_contracts::contracts::pos::location::v1::types::{
     CreateLocationRequest, CreateLocationResponse, ListLocationsResponse, Location,
@@ -99,6 +99,33 @@ fn allowed(auth_user: &AuthUser, access: Access) -> bool {
     }
 }
 
+/// Where a location's stock comes from is an inventory decision: owners and admins make it, and
+/// so does a location manager (see [`allowed`]) who also manages the ERP warehouses. Managing
+/// warehouses alone does not let anyone edit a location.
+fn may_choose_warehouse(auth_user: &AuthUser) -> bool {
+    auth_user.is_business_admin() || auth_user.has_app_permission(APP_ERP, "erp:warehouses:manage")
+}
+
+fn write_error(error: LocationError, fallback: &str) -> Response {
+    match error {
+        LocationError::NotFound => {
+            onekit_error_response(StatusCode::NOT_FOUND, "Location not found")
+        }
+        LocationError::WarehouseNotFound => {
+            onekit_error_response(StatusCode::NOT_FOUND, "Warehouse not found")
+        }
+        LocationError::Forbidden => onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED),
+        LocationError::LimitExceeded => onekit_error_response(
+            StatusCode::PAYMENT_REQUIRED,
+            "Your plan's location limit has been reached",
+        ),
+        LocationError::Validation(message) => validation_error_response(vec![message]),
+        LocationError::Other(_) => {
+            onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, fallback)
+        }
+    }
+}
+
 async fn require_location_access(
     service: &LocationsService,
     auth_user: &AuthUser,
@@ -124,6 +151,8 @@ fn location_payload(location: crate::domain::Location) -> Location {
         address: location.address,
         phone: location.phone,
         is_active: location.is_active,
+        warehouse_id: location.warehouse_id,
+        stock_warehouse_id: location.stock_warehouse_id,
         created_at: format_time(location.created_at),
         updated_at: format_time(location.updated_at),
     }
@@ -183,25 +212,13 @@ async fn create_location(
             address: req.address.trim().to_string(),
             phone: req.phone.trim().to_string(),
             is_active,
+            warehouse_id: req.warehouse_id,
+            may_choose_warehouse: may_choose_warehouse(&auth_user),
         })
         .await
     {
         Ok(id) => id,
-        Err(LocationError::LimitExceeded) => {
-            return onekit_error_response(
-                StatusCode::PAYMENT_REQUIRED,
-                "Your plan's location limit has been reached",
-            )
-        }
-        Err(LocationError::Validation(message)) => {
-            return validation_error_response(vec![message]);
-        }
-        Err(_) => {
-            return onekit_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Failed to create location",
-            )
-        }
+        Err(error) => return write_error(error, "Failed to create location"),
     };
     json_response(
         StatusCode::OK,
@@ -256,6 +273,8 @@ async fn update_location(
             address: body.address.trim().to_string(),
             phone: body.phone.trim().to_string(),
             is_active: body.is_active,
+            warehouse_id: body.warehouse_id,
+            may_choose_warehouse: may_choose_warehouse(&auth_user),
         })
         .await
     {
@@ -265,14 +284,7 @@ async fn update_location(
                 message: "Location updated successfully".to_string(),
             },
         ),
-        Err(LocationError::NotFound) => {
-            onekit_error_response(StatusCode::NOT_FOUND, "Location not found")
-        }
-        Err(LocationError::Validation(message)) => validation_error_response(vec![message]),
-        Err(_) => onekit_error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Failed to update location",
-        ),
+        Err(error) => write_error(error, "Failed to update location"),
     }
 }
 

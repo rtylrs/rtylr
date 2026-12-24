@@ -5,8 +5,9 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
+import type { Warehouse } from '@voxire/voxie/erp/warehouse/v1/types';
 import type { Location } from '@voxire/voxie/pos/location/v1/types';
-import { posLocationClient } from '../../lib/clients';
+import { erpWarehouseClient, posLocationClient } from '../../lib/clients';
 
 const businessLocationsKey = ['business-locations'] as const;
 
@@ -15,6 +16,8 @@ export interface LocationFields {
   name: string;
   address: string;
   phone: string;
+  /** The warehouse POS sales take stock from, '0' for automatic. Left out, it stays as it was. */
+  warehouseId?: string;
 }
 
 export interface UpdateLocationInput {
@@ -29,6 +32,19 @@ export const useBusinessLocations = (): UseQueryResult<Location[]> =>
     queryKey: businessLocationsKey,
     queryFn: async (): Promise<Location[]> =>
       (await posLocationClient.listLocations({})).locations ?? [],
+  });
+
+/**
+ * The business's warehouses, for choosing where a location's stock comes from. Fails without
+ * ERP access, and the choice is then not offered.
+ */
+export const useStockWarehouses = (enabled: boolean): UseQueryResult<Warehouse[]> =>
+  useQuery({
+    queryKey: [...businessLocationsKey, 'warehouses'],
+    queryFn: async (): Promise<Warehouse[]> =>
+      (await erpWarehouseClient.listWarehouses({ limit: 100, offset: 0 })).warehouses ?? [],
+    enabled,
+    retry: false,
   });
 
 function useRefreshLocations(): () => void {
