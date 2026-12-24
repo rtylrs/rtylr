@@ -277,6 +277,7 @@ async fn reverse(
             user.has_app_permission(APP_POS, permission) && user.has_any_app_scope(APP_POS),
         )
         .await?;
+    let scope = payment_scope(&user, business, permission).map_err(IntoResponse::into_response)?;
     // A retried refund must not pay out twice, so the till names each one.
     if matches!(action, Refund | ApproveRefund | OverrideRefund) && key.is_none() {
         return Err(ApiError::new(
@@ -314,6 +315,7 @@ async fn reverse(
             approval,
             key,
         }),
+        scope,
     };
     let change = Change {
         business,
