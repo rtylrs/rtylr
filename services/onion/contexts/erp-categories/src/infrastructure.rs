@@ -1,7 +1,8 @@
 use async_trait::async_trait;
 use chrono::NaiveDateTime;
 use sqlx::mysql::{MySql, MySqlPool, MySqlRow};
-use sqlx::{Row, Transaction};
+use sqlx::pool::PoolConnection;
+use sqlx::{Connection, Row, Transaction};
 
 use crate::application::{CategoryRepository, CategoryWriteError};
 use crate::domain::{Category, CategoryInput};
@@ -107,23 +108,29 @@ impl CategoryRepository for SqlxCategoryRepository {
         business_id: i64,
         input: &CategoryInput,
     ) -> Result<i64, CategoryWriteError> {
-        let mut tx = self.pool.begin().await?;
-        if name_taken(&mut tx, business_id, &input.name, None).await? {
-            return Err(CategoryWriteError::NameTaken);
+        let mut lock = lock_names(&self.pool, business_id).await?;
+        let created = async {
+            let mut tx = lock.conn().begin().await?;
+            if name_taken(&mut tx, business_id, &input.name, None).await? {
+                return Err(CategoryWriteError::NameTaken);
+            }
+            let result = sqlx::query(
+                "INSERT INTO erp_categories (owner_id, business_id, name, description) \
+                 VALUES (?, ?, ?, ?)",
+            )
+            .bind(business_id)
+            .bind(business_id)
+            .bind(&input.name)
+            .bind(optional(&input.description))
+            .execute(&mut *tx)
+            .await?;
+            let id = result.last_insert_id() as i64;
+            tx.commit().await?;
+            Ok(id)
         }
-        let result = sqlx::query(
-            "INSERT INTO erp_categories (owner_id, business_id, name, description) \
-             VALUES (?, ?, ?, ?)",
-        )
-        .bind(business_id)
-        .bind(business_id)
-        .bind(&input.name)
-        .bind(optional(&input.description))
-        .execute(&mut *tx)
-        .await?;
-        let id = result.last_insert_id() as i64;
-        tx.commit().await?;
-        Ok(id)
+        .await;
+        lock.release(business_id).await;
+        created
     }
 
     async fn update_category(
@@ -132,27 +139,33 @@ impl CategoryRepository for SqlxCategoryRepository {
         id: i64,
         input: &CategoryInput,
     ) -> Result<(), CategoryWriteError> {
-        let mut tx = self.pool.begin().await?;
-        let current_name = lock_category(&mut tx, business_id, id).await?;
-        // Older data can already hold the same name twice, so a category that
-        // keeps its name is saved without the check.
-        if current_name != input.name
-            && name_taken(&mut tx, business_id, &input.name, Some(id)).await?
-        {
-            return Err(CategoryWriteError::NameTaken);
+        let mut lock = lock_names(&self.pool, business_id).await?;
+        let updated = async {
+            let mut tx = lock.conn().begin().await?;
+            let current_name = lock_category(&mut tx, business_id, id).await?;
+            // Older data can already hold the same name twice, so a category that
+            // keeps its name is saved without the check.
+            if current_name != input.name
+                && name_taken(&mut tx, business_id, &input.name, Some(id)).await?
+            {
+                return Err(CategoryWriteError::NameTaken);
+            }
+            sqlx::query(
+                "UPDATE erp_categories SET name = ?, description = ? \
+                 WHERE business_id = ? AND id = ?",
+            )
+            .bind(&input.name)
+            .bind(optional(&input.description))
+            .bind(business_id)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+            tx.commit().await?;
+            Ok(())
         }
-        sqlx::query(
-            "UPDATE erp_categories SET name = ?, description = ? \
-             WHERE business_id = ? AND id = ?",
-        )
-        .bind(&input.name)
-        .bind(optional(&input.description))
-        .bind(business_id)
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        Ok(())
+        .await;
+        lock.release(business_id).await;
+        updated
     }
 
     async fn delete_category(&self, business_id: i64, id: i64) -> Result<(), CategoryWriteError> {
@@ -181,6 +194,64 @@ impl CategoryRepository for SqlxCategoryRepository {
 impl From<sqlx::Error> for CategoryWriteError {
     fn from(error: sqlx::Error) -> Self {
         Self::Storage(error.to_string())
+    }
+}
+
+fn names_lock(business_id: i64) -> String {
+    format!("erp_categories:names:{business_id}")
+}
+
+/// Takes the business's category name lock, so a name check and the write it
+/// allows are not interleaved with another create or rename in that business.
+/// There is no unique key: older data already holds duplicate names.
+async fn lock_names(pool: &MySqlPool, business_id: i64) -> Result<NamesLock, CategoryWriteError> {
+    let mut lock = NamesLock(Some(pool.acquire().await?));
+    let acquired: Option<i64> = sqlx::query_scalar("SELECT GET_LOCK(?, 10)")
+        .bind(names_lock(business_id))
+        .fetch_one(&mut **lock.conn())
+        .await?;
+    if acquired != Some(1) {
+        // Not held: the connection goes back to the pool as it is.
+        lock.0.take();
+        return Err(CategoryWriteError::Storage(format!(
+            "timed out waiting for the category names of business {business_id}"
+        )));
+    }
+    Ok(lock)
+}
+
+/// A pooled connection holding the business's name lock. The lock belongs to
+/// the connection, so if this is dropped without `release` (the request was
+/// cancelled, or a query failed) the connection is closed, which frees the
+/// lock, instead of going back to the pool still holding it.
+struct NamesLock(Option<PoolConnection<MySql>>);
+
+impl NamesLock {
+    fn conn(&mut self) -> &mut PoolConnection<MySql> {
+        self.0
+            .as_mut()
+            .expect("the connection is kept until release")
+    }
+
+    /// Releases the lock once the write committed, so the next waiter sees it.
+    async fn release(mut self, business_id: i64) {
+        if let Some(mut conn) = self.0.take() {
+            let released: Result<Option<i64>, _> = sqlx::query_scalar("SELECT RELEASE_LOCK(?)")
+                .bind(names_lock(business_id))
+                .fetch_one(&mut *conn)
+                .await;
+            if !matches!(released, Ok(Some(1))) {
+                conn.close_on_drop();
+            }
+        }
+    }
+}
+
+impl Drop for NamesLock {
+    fn drop(&mut self) {
+        if let Some(conn) = self.0.as_mut() {
+            conn.close_on_drop();
+        }
     }
 }
 
