@@ -32,7 +32,7 @@ touching the others — there is no all-or-nothing switch.
 ## Quick start
 
 Requires pnpm 10.33 (pinned in `clients/package.json`), Node 20.19+ or 22.12+
-(Vite 8's floor), and Go 1.27+ if you want the backend.
+(Vite 8's floor), and a current Rust toolchain if you want the backend.
 
 ```sh
 git clone https://github.com/rtylrs/rtylr.git
@@ -66,8 +66,8 @@ pnpm -C clients --filter @rtylr/portal typecheck
 | `clients/mcp/`         | The MCP server — gives AI agents access to Flow, CRM, Finance, ERP and POS.                                                    |
 | `clients/pos/`         | POS terminal: Vite web app plus the Tauri desktop shell in `core/`.                                                            |
 | `clients/packages/`    | Shared `@voxire/*` library layer and the generated contracts package.                                                          |
-| `voxie/`               | API contracts (TypeSpec `.tsp`) plus generated Go and OpenAPI output. In-tree, single source of truth.                         |
-| `services/onion/`      | The Go backend: modules, platform packages, sqlc, worker.                                                                      |
+| `voxie/`               | API contracts (TypeSpec `.tsp`) plus generated Rust, TypeScript and OpenAPI output. In-tree, single source of truth.          |
+| `services/onion/`      | The Rust backend: contexts, platform crates, API and worker.                                                                   |
 
 `rtylrs/infra` and `rtylrs/pipelines` stay separate — infrastructure and the
 reusable build-and-deploy workflows.
@@ -86,7 +86,7 @@ same declaration files, not the same versions.
 
 **Stack:** React 19, Vite 8, Next.js 16 (landing and docs), TypeScript 6 in
 strict mode, Tailwind CSS, TanStack Query v5, Zustand, neverthrow, motion.
-Backend is Go with MySQL, sqlc, and TypeSpec contracts compiled by onekit.
+Backend is Rust with MySQL and TypeSpec contracts compiled by onekit; media processing runs in the C++ media-engine sidecar.
 
 ### Contract-first
 

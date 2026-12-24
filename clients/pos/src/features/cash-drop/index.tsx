@@ -1,4 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { closeIdentity } from '../close-session/closeIdentity';
+import { useCloseIdentity } from '../close-session/useCloseIdentity';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import ScreenLayout from '../../layouts/ScreenLayout';
@@ -28,11 +30,14 @@ type CashScreenAction = Exclude<CashDrawerAction, 'expense'>;
 type ScreenAction = CashScreenAction | 'swap';
 type MovementType = ScreenAction | 'sale' | 'change' | 'refund' | 'swap_out' | 'swap_in';
 
-const ACTIONS: readonly CashScreenAction[] = ['float', 'drop', 'paid_out', 'paid_in'];
+const ACTIONS: readonly CashScreenAction[] = ['drop', 'paid_out', 'paid_in'];
 
-const CashDropScreen: React.FC = () => {
+const CashDropScreen: React.FC = () => <CashDropForm key={useCloseIdentity()} />;
+
+const CashDropForm: React.FC = () => {
   const { t, i18n } = useTranslation();
   const movements = useCashDrawerStore((s) => s.movements);
+  const cashReadable = useCashDrawerStore((s) => s.cashReadable);
   const openingFloat = useCashDrawerStore((s) => s.openingFloat);
   const openDrawer = useCashDrawerStore((s) => s.openDrawer);
   const cashDrop = useCashDrawerStore((s) => s.cashDrop);
@@ -45,7 +50,8 @@ const CashDropScreen: React.FC = () => {
   const terminalId = useTerminalContextStore((s) => s.terminalId);
   const employee = useEmployeeSessionStore((s) => s.employee);
   const activeSessionId = useRegisterSessionStore((s) => s.activeSession?.id ?? null);
-  const drawerSessionId = useCashDrawerStore((s) => s.sessionId);
+  const origin = useCloseIdentity();
+  const sending = useRef(false);
   const [action, setAction] = useState<ScreenAction>('drop');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
@@ -130,8 +136,9 @@ const CashDropScreen: React.FC = () => {
   };
 
   const submit = async () => {
-    if (submitting || action === 'swap') return;
+    if (sending.current || submitting || action === 'swap') return;
     const recorded: CashDrawerAction = action;
+    sending.current = true;
     setSubmitting(true);
     try {
       const result = await processCashDrawerAction({
@@ -144,13 +151,15 @@ const CashDropScreen: React.FC = () => {
           terminalId,
           employeeId: Number(employee?.id) || null,
           operatorToken: employee?.operatorToken ?? null,
-          activeSessionId: activeSessionId ?? drawerSessionId,
+          activeSessionId,
+          origin,
           resolveSessionId: resolveOpenSessionId,
         },
         syncMovement: syncCashMovementWithApi,
         enqueueMovement,
         currency: entryCurrency,
       });
+      if (origin !== closeIdentity()) return;
       const message = successMessage(recorded, result.amount);
       if (result.queued) {
         toast.warning(t('cashDrop.queued', { message }));
@@ -160,25 +169,28 @@ const CashDropScreen: React.FC = () => {
       setAmount('');
       setReason('');
     } catch (error) {
-      toast.error(errorMessage(error));
+      if (origin === closeIdentity()) toast.error(errorMessage(error));
     } finally {
+      sending.current = false;
       setSubmitting(false);
     }
   };
 
   return (
-    <ScreenLayout title={t('cashDrop.title')}>
+    <ScreenLayout title={<span className="block whitespace-normal">{t('cashDrop.title')}</span>}>
       <div className="p-5 max-w-3xl space-y-5">
-        <div className="grid grid-cols-2 gap-3">
-          <div className="p-4 rounded-xl bg-pos-card border border-pos-border">
-            <div className="text-xs text-pos-muted uppercase">{t('cashDrop.openingFloat')}</div>
-            <div className="text-2xl font-bold text-pos-text">{formatCurrency(openingFloat)}</div>
+        {cashReadable && openingFloat != null && expectedCash != null && (
+          <div className="grid grid-cols-2 gap-3">
+            <div className="p-4 rounded-xl bg-pos-card border border-pos-border">
+              <div className="text-xs text-pos-muted uppercase">{t('cashDrop.openingFloat')}</div>
+              <div className="text-2xl font-bold text-pos-text">{formatCurrency(openingFloat)}</div>
+            </div>
+            <div className="p-4 rounded-xl bg-pos-card border border-pos-border">
+              <div className="text-xs text-pos-muted uppercase">{t('cashDrop.expectedCash')}</div>
+              <div className="text-2xl font-bold text-pos-text">{formatCurrency(expectedCash)}</div>
+            </div>
           </div>
-          <div className="p-4 rounded-xl bg-pos-card border border-pos-border">
-            <div className="text-xs text-pos-muted uppercase">{t('cashDrop.expectedCash')}</div>
-            <div className="text-2xl font-bold text-pos-text">{formatCurrency(expectedCash)}</div>
-          </div>
-        </div>
+        )}
         <div className="rounded-xl bg-pos-card border border-pos-border p-4 space-y-3">
           <div className={`grid gap-2 ${actions.length > 4 ? 'grid-cols-3 sm:grid-cols-5' : 'grid-cols-4'}`}>
             {actions.map((a) => (
@@ -253,27 +265,29 @@ const CashDropScreen: React.FC = () => {
           </>
           )}
         </div>
-        <div>
-          <h2 className="text-sm font-bold text-pos-text mb-2">{t('cashDrop.recentMovements')}</h2>
-          {movements.length === 0 ? (
-            <p className="text-xs text-pos-muted">{t('cashDrop.noMovements')}</p>
-          ) : (
-            <ul className="space-y-1.5">
-              {movements.slice(0, 20).map((m) => (
-                <li
-                  key={m.id}
-                  className="flex items-center justify-between p-2 rounded-lg bg-white/5 border border-pos-border text-xs"
-                >
-                  <span className="uppercase text-pos-muted">{movementLabel(m.type)}</span>
-                  <span className="text-pos-text">
-                    {m.currency ? formatCurrency(m.amount, m.currency) : formatCurrency(m.amount)}
-                  </span>
-                  <span className="text-pos-muted">{formatDate(m.at, i18n.language)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        {cashReadable && (
+          <div>
+            <h2 className="text-sm font-bold text-pos-text mb-2">{t('cashDrop.recentMovements')}</h2>
+            {movements.length === 0 ? (
+              <p className="text-xs text-pos-muted">{t('cashDrop.noMovements')}</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {movements.slice(0, 20).map((m) => (
+                  <li
+                    key={m.id}
+                    className="flex items-center justify-between p-2 rounded-lg bg-white/5 border border-pos-border text-xs"
+                  >
+                    <span className="uppercase text-pos-muted">{movementLabel(m.type)}</span>
+                    <span className="text-pos-text">
+                      {m.currency ? formatCurrency(m.amount, m.currency) : formatCurrency(m.amount)}
+                    </span>
+                    <span className="text-pos-muted">{formatDate(m.at, i18n.language)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </div>
     </ScreenLayout>
   );

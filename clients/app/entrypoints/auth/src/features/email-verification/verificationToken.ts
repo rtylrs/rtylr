@@ -4,7 +4,7 @@
  *
  * onion issues `"<userID>.<10 digits>"` and
  * `parseEmailVerificationToken`
- * (services/onion/internal/modules/user/internal/infrastructure/email_verification.go)
+ * (services/onion/contexts/identity/src/security.rs)
  * accepts nothing else: the id must parse as a positive int64 and the code half
  * must be exactly ten digits. The id half is the point of the format — it is
  * what the anonymous endpoint needs to recompute the account-bound digest — so

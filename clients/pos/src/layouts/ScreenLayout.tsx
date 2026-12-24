@@ -6,7 +6,7 @@ import QuickAccessSidebar from '../shared/components/QuickAccessSidebar';
 import OfflineBadge from '../shared/components/OfflineBadge';
 
 interface ScreenLayoutProps {
-  title: string;
+  title: string | React.ReactElement;
   subtitle?: string;
   actions?: React.ReactNode;
   children: React.ReactNode;

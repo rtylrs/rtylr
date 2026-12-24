@@ -1,14 +1,14 @@
 /**
- * The TS-side equivalent of the Go tripwire
- * `services/onion/internal/platform/server/http/idempotency_pos_client_proof_test.go`,
+ * The TS-side equivalent of the backend tripwire
+ * `services/onion/crates/platform/src/idempotency.rs`,
  * for the stock transfer route.
  *
- * The Go test builds a raw request and hands it to the middleware, so it only
+ * The backend test builds a raw request and hands it to the middleware, so it only
  * sees the headers a caller chose to put on that request; it cannot see this
  * app's client at all. This test drives the real `recordStockAction` the
  * inventory screen itself calls, through the real generated client and the real
  * `@voxire/api` transport, and reads the header off the `RequestInit` that
- * reaches `fetch` - the same thing the Go handler reads off the wire.
+ * reaches `fetch` - the same thing the backend handler reads off the wire.
  *
  * Drop the `Idempotency-Key` header in stockActionClient.ts and this fails.
  */
@@ -58,7 +58,7 @@ describe('the POS stock transfer POST carries Idempotency-Key on the wire', () =
     expect(requests).toHaveLength(1);
     expect(requests[0].url).toContain('/pos/stock/v1/transfer');
     expect(requests[0].init.method).toBe('POST');
-    // idempotency.go answers 428 Precondition Required for this route without it.
+    // services/onion/crates/platform/src/idempotency.rs answers 428 Precondition Required for this route without it.
     expect(headerOn(0)).toEqual(expect.any(String));
   });
 

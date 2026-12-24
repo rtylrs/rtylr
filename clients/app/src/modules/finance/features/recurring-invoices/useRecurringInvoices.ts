@@ -29,7 +29,7 @@ export function useRecurringInvoices({ page = 1, pageSize = 50 }: UseRecurringIn
         invoices: z.array(recurringInvoiceSchema).parse(
           (res.recurringInvoices ?? []).map((invoice) => ({
             ...invoice,
-            // The Go JSON encoder omits false for an omitempty bool.
+            // The wire JSON encoder omits false for an omitempty bool.
             isActive: invoice.isActive ?? false,
           }))
         ),

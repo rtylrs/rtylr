@@ -57,7 +57,6 @@ vi.mock('../../shared/hooks/queries/useSubscription', () => ({
   useBillingDetail: () => subscriptionState.billing,
   useListPlans: () => subscriptionState.plans,
   useBillingHistory: () => subscriptionState.history,
-  useCheckout: () => ({ mutate: vi.fn(), isPending: false }),
   centsToDisplay: (cents: number) => `$${(cents / 100).toFixed(2)}`,
   trialDaysLeft: () => 0,
 }));

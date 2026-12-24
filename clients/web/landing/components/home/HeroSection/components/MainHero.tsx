@@ -82,6 +82,8 @@ const MainHero: React.FC = (): React.JSX.Element => {
         delay={0.18}
       />
 
+      <p className={styles.heroSubtitle}>{t('home.hero.subtitle')}</p>
+
       {/* Caret composer */}
       <motion.form
         className={styles.aiCard}
@@ -97,7 +99,7 @@ const MainHero: React.FC = (): React.JSX.Element => {
           id="hero-prompt"
           className={styles.aiCardTextarea}
           placeholder={placeholder}
-          rows={3}
+          rows={2}
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           onKeyDown={handleKeyDown}
@@ -119,6 +121,7 @@ const MainHero: React.FC = (): React.JSX.Element => {
 
           <motion.button
             type="submit"
+            aria-label={t('home.hero.submit')}
             className={styles.aiCardSubmit}
             whileHover={{ scale: 1.03 }}
             whileTap={{ scale: 0.97 }}
@@ -130,7 +133,7 @@ const MainHero: React.FC = (): React.JSX.Element => {
         </div>
       </motion.form>
 
-      {/* Beta reassurance, links straight to sign-up */}
+      {/* Signup reassurance */}
       <motion.p
         className={styles.demoLine}
         initial={{ opacity: 0 }}
@@ -138,21 +141,7 @@ const MainHero: React.FC = (): React.JSX.Element => {
         transition={{ delay: 0.85, duration: 0.7 }}
       >
         <Check size={14} strokeWidth={2.4} aria-hidden="true" />
-        {t('home.hero.demoLinePrefix')}{' '}
-        {/* APP_URLS.auth resolves to the local auth app in the browser on
-            localhost and to production on the server, so the href can differ
-            between the two renders in dev only. */}
-        <a
-          href={`${APP_URLS.auth}/register`}
-          suppressHydrationWarning
-          className={styles.demoLineAnchor}
-          onClick={(e) => {
-            e.preventDefault();
-            goToRegister();
-          }}
-        >
-          {t('home.hero.demoLineLink')}
-        </a>
+        {t('home.hero.demoLinePrefix')}
       </motion.p>
 
       <ProductPreview alt={t('home.hero.productAlt')} />

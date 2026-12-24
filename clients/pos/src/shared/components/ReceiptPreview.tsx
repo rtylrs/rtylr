@@ -3,7 +3,11 @@ import type { Receipt } from '../types/pos';
 import { useSettingsStore } from '../stores/settingsStore';
 import { formatCurrency, formatDate } from '../utils/format';
 import { receiptOrderNumbers } from '../utils/orderNumber';
-import { printedPaymentMethod } from '../../features/payment/receiptArtifact';
+import {
+  printedPaymentMethod,
+  receiptAmountPaid,
+  receiptBalanceDue,
+} from '../../features/payment/receiptArtifact';
 import RenniliQrCode from '../../features/rennili/RenniliQrCode';
 import { PRINTED_QR_CAPTION, printedRenniliLink } from '../../features/rennili/printedQr';
 
@@ -76,6 +80,21 @@ const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({ receipt, businessName, 
               <span>{formatCurrency(p.amount)}</span>
             </div>
           ))}
+        </div>
+      )}
+      {receipt.paymentStatus === 'unpaid' && (
+        <p className="mt-2 text-center font-bold">NOT PAID</p>
+      )}
+      {receipt.paymentStatus === 'partial' && (
+        <div className="mt-1 flex justify-between font-bold">
+          <span>Balance due</span>
+          <span>{formatCurrency(receiptBalanceDue(receipt))}</span>
+        </div>
+      )}
+      {receipt.paymentStatus === 'refunded' && (
+        <div className="mt-1 flex justify-between font-bold">
+          <span>REFUNDED</span>
+          <span>{formatCurrency(-receiptAmountPaid(receipt))}</span>
         </div>
       )}
       <div className="border-t border-dashed border-black my-2" />

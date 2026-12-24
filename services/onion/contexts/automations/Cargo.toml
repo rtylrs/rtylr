@@ -1,0 +1,17 @@
+[package]
+name = "onion-automations"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+onion-platform = { path = "../../crates/platform" }
+
+[dev-dependencies]
+tokio.workspace = true

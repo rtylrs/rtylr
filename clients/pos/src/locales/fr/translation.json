@@ -40,6 +40,7 @@
       "confirmReset": "Confirmer la réinitialisation",
       "resetSuccess": "Le code PIN de {{name}} a été réinitialisé. Un nouveau code PIN lui sera demandé à la prochaine connexion.",
       "resetError": "Impossible de réinitialiser le code PIN",
+      "sessionUnavailable": "Impossible d’ouvrir votre session. Réessayez de vous connecter.",
       "deviceNoAccess": "Le compte de cet appareil n’a pas accès à cet établissement. Demandez à un responsable de lui donner accès."
     },
     "location": {
@@ -87,6 +88,19 @@
     }
   },
   "closeSession": {
+    "verifyDrawer": "Impossible de vérifier cette caisse. Vérifiez votre connexion et vos droits d’accès, puis réessayez.",
+    "draftOffline": "Vous êtes hors ligne. Enregistrez le comptage sur cet appareil et vérifiez-le au retour de la connexion. La caisse reste ouverte.",
+    "draftSave": "Enregistrer le comptage sur cet appareil",
+    "draftSaved": "Comptage enregistré sur cet appareil. La caisse reste ouverte. Vérifiez le comptage et envoyez-le une fois la connexion rétablie.",
+    "draftRestored": "Le comptage est enregistré uniquement sur cet appareil. Recomptez les espèces et vérifiez chaque devise avant de clôturer.",
+    "draftReplace": "Remplacer le comptage enregistré",
+    "draftReview": "Vérifier le comptage enregistré",
+    "draftConfirm": "Confirmez que vous avez recompté les espèces. Les montants ci-dessous seront envoyés avec la demande de clôture.",
+    "draftCurrenciesChanged": "Les devises ou le nombre de décimales ont changé. Saisissez un nouveau comptage. Le précédent reste enregistré jusqu’à son remplacement.",
+    "draftChanged": "Le comptage enregistré a changé dans un autre onglet. Réessayez pour afficher la dernière version.",
+    "draftReadError": "Impossible de lire le comptage sur cet appareil. Vérifiez l’accès au stockage et réessayez.",
+    "draftSaveError": "Impossible d’enregistrer le comptage. Gardez cet écran ouvert et vérifiez l’accès au stockage ou les modifications dans un autre onglet.",
+    "draftReviewError": "Impossible de vérifier le comptage enregistré. Vérifiez la file d’attente et vos droits d’accès, puis réessayez et recomptez les espèces.",
     "title": "Clôturer la caisse",
     "openedOn": "Ouverte le {{date}}",
     "expectedCash": "Espèces attendues dans le tiroir",
@@ -111,7 +125,8 @@
     "figuresChanged": "Les espèces attendues ont changé. Vérifiez-les, puis clôturez à nouveau.",
     "closeAnyway": "Clôturer quand même",
     "otherCountTitle": "Cette caisse était déjà clôturée avec un autre comptage",
-    "otherCount": "Le serveur a enregistré {{recorded}}. Votre comptage était de {{sent}} et n’a pas été enregistré. Prévenez un responsable.",
+    "otherCount": "Le serveur a enregistré {{recorded}}. Comptage envoyé depuis cette caisse : {{sent}}. Il n’a pas été enregistré. Un responsable doit le vérifier.",
+    "otherCountBy": "Le serveur a enregistré {{recorded}}. Comptage de {{name}}, {{when}} : {{sent}}. Il n’a pas été enregistré. Un responsable doit le vérifier.",
     "notCounted": "{{currency}} non compté",
     "otherCountSeen": "OK",
     "zeroTitle": "Clôturer avec {{amount}} d’espèces comptées ?",
@@ -324,6 +339,7 @@
       "addProductFailed": "Impossible d’ajouter le produit",
       "addItemFailed": "Impossible d’ajouter l’article",
       "inStock": "{{stock}} en stock",
+      "oversold": "Survendu de {{stock}}",
       "outOfStock": "Rupture de stock",
       "unavailable": "Indisponible"
     }
@@ -388,6 +404,12 @@
     "businessMismatch": {
       "title": "L’entreprise active a changé",
       "message": "Votre compte est passé à une autre entreprise dans un autre onglet ou une autre session. Rechargez la caisse avant de continuer pour que les ventes et les opérations de tiroir soient attribuées à la bonne entreprise.",
+      "personTitle": "Une autre personne s’est connectée",
+      "personMessage": "Un autre compte s’est connecté dans ce navigateur. Rechargez la caisse et saisissez votre code PIN pour que les ventes et les opérations de tiroir soient attribuées à la bonne personne.",
+      "stored": "Ce qui attend sur cette caisse reste enregistré.",
+      "notStored": "Une partie de ce qui attend sur cette caisse n’est pas enregistrée sur cet appareil, et un rechargement la perd. Notez-la d’abord.",
+      "reloadAndLose": "Recharger et la perdre",
+      "sending": "Fin de l’envoi en cours…",
       "reload": "Recharger la caisse"
     },
     "help": {
@@ -434,6 +456,7 @@
     },
     "itemTile": {
       "inStock": "{{stock}} en stock",
+      "oversold": "Survendu de {{stock}}",
       "outOfStock": "Rupture de stock"
     },
     "quickAccess": {
@@ -572,7 +595,10 @@
       "label": "Reçu de la commande n° {{number}}",
       "title": "Reçu · n° {{number}}",
       "close": "Fermer le reçu",
-      "loading": "Chargement des articles…"
+      "loading": "Chargement des articles…",
+      "unpaid": "Cette commande n’est pas encore payée.",
+      "partlyPaid": "Cette commande est partiellement payée. Reste à payer : {{amount}}",
+      "refunded": "Cette commande a été remboursée."
     },
     "held": {
       "title": "Commandes en attente",
@@ -624,7 +650,9 @@
     "refunding": "Remboursement…",
     "confirm": "Rembourser",
     "processed": "Remboursement effectué",
+    "unconfirmed": "Impossible de confirmer ce remboursement. Consultez l’historique avant d’effectuer un autre remboursement.",
     "failed": "Échec du remboursement",
+    "giftCardUnavailable": "Impossible de rembourser cette commande ici, car une carte cadeau a été utilisée. Aucun montant n’a été remboursé.",
     "errors": {
       "selectOrder": "Sélectionnez une commande valide avant de rembourser.",
       "totalUnknown": "Le total de la commande est inconnu : impossible de calculer un remboursement total.",
@@ -901,10 +929,44 @@
     }
   },
   "offlineQueue": {
+    "held": {
+      "title": "Mouvements d’espèces en attente",
+      "hold": "Un responsable doit vérifier le mouvement dans la file hors ligne avant la clôture de cette caisse. Ne le saisissez pas de nouveau.",
+      "review": "Vérifier le mouvement en attente {{number}}",
+      "instructions": "Vérifiez tout l’historique de caisse et le reçu. Associez uniquement une correspondance certaine et unique. En cas de doute ou d’absence du mouvement, annulez et laissez-le en attente.",
+      "origin": "Caissier {{cashier}} · Site {{branch}} · Terminal {{terminal}} · Session {{session}}",
+      "queued": "Mis en attente le",
+      "occurred": "Saisi sur le terminal le",
+      "movement": "Identifiant du mouvement",
+      "currency": "Code de devise",
+      "evidence": "Justificatif",
+      "confirm": "J’ai vérifié le montant, la devise, le caissier et le reçu d’origine. Un seul mouvement correspond.",
+      "link": "Associer le mouvement existant",
+      "check": "Vérifier le lien enregistré {{number}}",
+      "confirmed": "Le serveur a confirmé le lien enregistré sans modifier les espèces.",
+      "unchecked": "Le lien enregistré reste à confirmer. Laissez le mouvement en attente et ne le saisissez pas de nouveau.",
+      "retry": "Réessayer la même association",
+      "linked": "Mouvement associé sans ajout ni retrait d’espèces.",
+      "wait": "Vérification auprès du serveur…",
+      "offline": "Connectez-vous pour vérifier ce mouvement. Il reste en attente.",
+      "denied": "Accès non vérifié. Utilisez le terminal d’origine et le compte d’un responsable autorisé.",
+      "storage": "Impossible de vérifier le mouvement enregistré. Conservez la file et vérifiez le stockage du terminal.",
+      "unavailable": "Le navigateur doit garantir un accès exclusif. Laissez le mouvement en attente.",
+      "conflict": "Aucune correspondance confirmée. Vérifiez le mouvement d’origine avant de réessayer.",
+      "invalid": "Vérifiez l’identifiant du mouvement, le code de devise et le justificatif.",
+      "uncertain": "Aucune confirmation reçue. Vérifiez les données enregistrées et réessayez uniquement la même association.",
+      "stale": "Le mouvement ou le compte a changé. Reprenez la vérification."
+    },
+    "hiddenCash": "Mouvements d’espèces masqués ({{total}}). Seuls les mouvements de cette caisse que vous pouvez consulter avec le compte actuel sont affichés.",
+    "notStoredTitle": "Non enregistré sur cet appareil",
+    "notStored": "Le navigateur n’a pas enregistré tout ce qui attend sur cette caisse. Ouvrez la file hors ligne et appuyez sur Tout synchroniser. Si vous devez recharger, notez d’abord la vente : ce qui n’est pas enregistré est perdu.",
+    "otherTabTitle": "Un autre onglet de caisse envoie depuis longtemps",
+    "otherTab": "Cet onglet attend son tour. Si rien ne change, fermez l’autre onglet de caisse sur cet appareil.",
+    "warningSeen": "OK",
     "title": "File hors ligne",
     "online": "En ligne",
     "syncAll": "Tout synchroniser",
-    "clear": "Vider",
+    "clear": "Effacer les ventes",
     "retry": "Réessayer",
     "synced": "File synchronisée",
     "syncLeft": "Envoyé(s) : {{synced}}. Non envoyé(s) : {{left}}. Vérifiez les éléments ci-dessous.",
@@ -919,9 +981,8 @@
     "closeNeedsYou_many": "Non clôturée automatiquement : le serveur n’a pas confirmé {{count}} ventes de cette session. Réessayez d’abord ces ventes, ou appuyez ici sur Réessayer pour clôturer sans elles.",
     "closeNeedsYou_other": "Non clôturée automatiquement : le serveur n’a pas confirmé {{count}} ventes de cette session. Réessayez d’abord ces ventes, ou appuyez ici sur Réessayer pour clôturer sans elles.",
     "send": "Envoyer",
-    "failedTitle": "Mouvements d’espèces non envoyés",
-    "failedHint": "Avant d’envoyer un mouvement, vérifiez qu’il n’a pas été saisi à nouveau. S’il l’a été, il sera compté deux fois.",
-    "cannotSend": "Il ne peut pas être envoyé d’ici sans risque. Demandez à un responsable de l’enregistrer dans Finance.",
+    "failedTitle": "Mouvements d’espèces à vérifier",
+    "failedHint": "Consultez l’historique de caisse avant l’envoi. Si le mouvement a été saisi à nouveau, il risque d’être compté deux fois.",
     "emptyTitle": "Rien en attente",
     "emptyMessage": "Les commandes, clôtures de caisse et mouvements d’espèces hors ligne apparaîtront ici.",
     "orderEntry_one": "Commande · {{count}} article",
@@ -943,8 +1004,8 @@
       "expense": "dépense",
       "swap": "change de devises"
     },
-    "confirmTitle": "Vider la file hors ligne ?",
-    "confirmMessage": "Le serveur n’a pas confirmé ces éléments. Vider la file les supprime définitivement de cette caisse :",
+    "confirmTitle": "Effacer les ventes ci-dessous\u00a0?",
+    "confirmMessage": "Les ventes en attente de confirmation seront définitivement supprimées de cet appareil. Les mouvements d’espèces et les demandes de clôture restent dans la file.",
     "clearOrders_one": "{{count}} vente, {{amount}}",
     "clearOrders_many": "{{count}} ventes, {{amount}}",
     "clearOrders_other": "{{count}} ventes, {{amount}}",
@@ -1423,6 +1484,7 @@
       "description": "Description",
       "reason": "Motif",
       "review_status": "Validation",
+      "category": "Catégorie",
       "server_exchange_rate": "Taux du serveur",
       "gap_percent": "Écart avec le taux du serveur",
       "flag": "Contrôle du taux",
@@ -1469,7 +1531,8 @@
       },
       "review_status": {
         "none": "Non requise",
-        "pending": "En attente de validation"
+        "pending": "En attente de validation",
+        "approved": "Validée"
       },
       "rate_flag": {
         "gap": "Éloigné du taux du serveur",
@@ -1500,6 +1563,7 @@
       "register_entry_recorded": "Opération de caisse enregistrée",
       "register_entry_receipt_attached": "Photo du reçu ajoutée",
       "register_entry_rate_flagged": "Taux de change signalé pour vérification",
+      "register_entry_reviewed": "Dépense vérifiée par un responsable",
       "register_currency_swapped": "Change de devises",
       "session_close_counted": "Caisse comptée à la clôture",
       "order_voided": "Commande annulée",

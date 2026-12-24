@@ -76,10 +76,10 @@ make -C ../../voxie generate   # gen/ is generated, not committed
 
 ```bash
 # Edit .tsp files under voxie/api/, regenerate, and prove it end-to-end in the
-# same change. Contracts, generated consumers and Go handlers land together:
+# same change. Contracts, generated consumers and Rust handlers land together:
 make -C ../../voxie generate
 pnpm typecheck
-cd ../../services/onion && go build ./...
+cargo check --manifest-path ../../services/onion/Cargo.toml --locked
 ```
 
 ## API Layer

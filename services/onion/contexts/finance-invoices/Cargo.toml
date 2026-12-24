@@ -1,0 +1,18 @@
+[package]
+name = "onion-finance-invoices"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+onion-platform = { path = "../../crates/platform" }
+onion-notifications = { path = "../notifications" }
+onion-identity = { path = "../identity" }
+onion-finance-quotes = { path = "../finance-quotes" }
+chrono.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+voxie-contracts = { path = "../../crates/voxie" }

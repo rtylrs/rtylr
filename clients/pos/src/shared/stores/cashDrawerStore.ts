@@ -1,3 +1,4 @@
+import type { CloseScope } from '../../features/close-session/closeIdentity';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { posLocationStorage } from '../services/storage/posTenantStorage';
@@ -24,7 +25,10 @@ export interface SwapSide {
 
 interface CashDrawerState {
   sessionId: number | null;
-  openingFloat: number;
+  scope?: CloseScope;
+  openedAt?: string;
+  cashReadable?: boolean;
+  openingFloat: number | null;
   movements: CashMovement[];
   opened: boolean;
 }
@@ -51,7 +55,7 @@ interface CashDrawerActions {
    */
   recordSaleCash: (orderId: string, tendered: SwapSide[], change: SwapSide[]) => void;
   recordCashRefund: (amount: number, orderId: string) => void;
-  expectedCash: () => number;
+  expectedCash: () => number | null;
 }
 
 function normalizeCashAmount(amount: number): number {
@@ -69,11 +73,14 @@ export const useCashDrawerStore = create<CashDrawerState & CashDrawerActions>()(
       openDrawer: (openingFloat) =>
         set({
           sessionId: null,
+          scope: undefined,
+          openedAt: undefined,
+          cashReadable: false,
           openingFloat: normalizeCashAmount(openingFloat),
           opened: true,
           movements: [],
         }),
-      closeDrawer: () => set({ opened: false, sessionId: null }),
+      closeDrawer: () => set({ opened: false, sessionId: null, scope: undefined, cashReadable: false }),
       syncSession: (sessionId, openingFloat) => {
         if (!Number.isInteger(sessionId) || sessionId <= 0) return;
         const normalizedFloat =
@@ -165,6 +172,7 @@ export const useCashDrawerStore = create<CashDrawerState & CashDrawerActions>()(
       },
       expectedCash: () => {
         const s = get();
+        if (s.openingFloat == null) return null;
         const delta = s.movements.reduce((sum, m) => {
           // Cash in another currency is kept apart from the drawer's own.
           if (m.currency) return sum;

@@ -38,10 +38,14 @@ describe('resolvePairing', () => {
     }
   });
 
-  it('every pairing declares heading, body, and googleFonts', () => {
+  it('only custom pairings request Google Fonts', () => {
     for (const pair of Object.values(FONT_PAIRINGS)) {
       expect(pair.heading).toMatch(/^["'].+["']$/);
       expect(pair.body).toMatch(/^["'].+["']$/);
+      if (pair.id === 'default') {
+        expect(pair.googleFonts).toBe('');
+        continue;
+      }
       expect(pair.googleFonts).toMatch(/^family=/);
     }
   });
@@ -71,8 +75,8 @@ describe('loadFontPairing', () => {
 
   it('falls back to default for unknown ids without injecting the wrong link', () => {
     loadFontPairing('nonexistent');
-    // Should have injected the default font's link, not the missing one.
-    expect(document.getElementById('recruit-font-default')).not.toBeNull();
+    // The default is already loaded by the document.
+    expect(document.getElementById('recruit-font-default')).toBeNull();
     expect(document.getElementById('recruit-font-nonexistent')).toBeNull();
   });
 

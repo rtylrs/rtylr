@@ -1,5 +1,5 @@
 /**
- * Every Go handler in `onion` that returns a list wraps the array in an
+ * Every backend handler in `onion` that returns a list wraps the array in an
  * envelope: `{ tasks: [...] }`, `{ projects: [...] }`, `{ members: [...] }`,
  * etc. This matches the voxie proto `ListXResponse` shape.
  *

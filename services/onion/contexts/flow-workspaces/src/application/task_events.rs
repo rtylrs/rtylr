@@ -1,0 +1,183 @@
+use super::{Caller, Workspaces};
+use crate::domain::statuses::TaskNotice;
+use onion_notifications::domain::{Event, Resolution};
+use std::collections::{BTreeSet, HashSet};
+impl Workspaces {
+    pub(super) fn task_notification(
+        c: Caller,
+        t: &TaskNotice,
+        event: &str,
+        title: String,
+        body: &str,
+    ) -> Event {
+        Event {
+            needs_action: matches!(event, "flow.task.mentioned" | "flow.task.assigned"),
+            business: c.business,
+            actor: c.user,
+            app: "flow".into(),
+            event: event.into(),
+            subject_type: "task".into(),
+            subject_id: t.id,
+            subject_title: t.title.clone(),
+            title,
+            body: body.into(),
+            link: format!("/flow/task/{}", t.id),
+            context: t.context.clone(),
+            color: t.color.clone(),
+            ..Default::default()
+        }
+    }
+    /// Tells these users about the task, except the caller. Returns who has a new
+    /// notification in their inbox.
+    pub(super) async fn notify_task(
+        &self,
+        c: Caller,
+        t: &TaskNotice,
+        users: Vec<i64>,
+        event: &str,
+        title: String,
+        body: &str,
+    ) -> Vec<i64> {
+        if users.is_empty() {
+            return users;
+        }
+        let event = Self::task_notification(c, t, event, title, body);
+        match self.inbox.notify(&event, users).await {
+            Ok(reached) => reached,
+            Err(e) => {
+                eprintln!("Flow task notification failed: {e}");
+                Vec::new()
+            }
+        }
+    }
+    pub async fn unblocked(&self, c: Caller, blockers: Vec<i64>) {
+        if blockers.is_empty() {
+            return;
+        }
+        let ids = match self.store.unblocked_ids(c.business, blockers).await {
+            Ok(ids) => ids,
+            Err(e) => {
+                eprintln!("Flow dependency lookup failed: {e}");
+                return;
+            }
+        };
+        for id in ids {
+            let Ok(t) = self.store.task_notice(c.business, id).await else {
+                continue;
+            };
+            self.backplane
+                .publish_as(&format!("task:{id}"), "task.updated", id, c.user)
+                .await;
+            if t.project > 0 {
+                self.backplane
+                    .publish_as(
+                        &format!("project:{}", t.project),
+                        "task.updated",
+                        id,
+                        c.user,
+                    )
+                    .await
+            }
+            let title = format!("T-{id} is no longer blocked");
+            self.notify_task(c, &t, vec![t.assignee], "flow.task.unblocked", title, "")
+                .await;
+        }
+    }
+    pub async fn status_changed(&self, c: Caller, id: i64, status: &str) {
+        if matches!(status, "done" | "cancelled") {
+            if let Err(e) = self
+                .inbox
+                .resolve(Resolution {
+                    business: c.business,
+                    app: "flow",
+                    subject_type: "task",
+                    id,
+                    user: None,
+                    event: None,
+                })
+                .await
+            {
+                eprintln!("Flow notification resolution failed: {e}")
+            }
+        }
+        let Ok(t) = self.store.task_notice(c.business, id).await else {
+            return;
+        };
+        let followers = match self.store.task_followers(c.business, &t, true).await {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("Flow follower lookup failed: {e}");
+                return;
+            }
+        };
+        let others = || followers.iter().copied().filter(|user| *user != c.user);
+        let readers = self
+            .readers(c, others().filter(|user| *user != t.assignee), id)
+            .await;
+        let told = others()
+            .filter(|user| *user == t.assignee || readers.contains(user))
+            .collect();
+        self.notify_task(
+            c,
+            &t,
+            told,
+            "flow.task.status_changed",
+            "Task status changed".into(),
+            status,
+        )
+        .await;
+    }
+    /// Which of `users` can open the task.
+    pub async fn readers(
+        &self,
+        c: Caller,
+        users: impl IntoIterator<Item = i64>,
+        id: i64,
+    ) -> HashSet<i64> {
+        let mut users = users.into_iter().collect::<BTreeSet<_>>();
+        let mut readers = HashSet::new();
+        if users.remove(&c.user) && self.store.task_visible(c, id).await {
+            readers.insert(c.user);
+        }
+        if let Ok(others) = self.other_readers(c, users, id).await {
+            readers.extend(others);
+        }
+        readers
+    }
+    async fn other_readers(
+        &self,
+        c: Caller,
+        mut users: BTreeSet<i64>,
+        id: i64,
+    ) -> sqlx::Result<HashSet<i64>> {
+        let active = self.store.contacts(c.business, users.clone()).await?;
+        users.retain(|user| active.contains_key(user));
+        if users.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let audience = self.store.task_audience(c.business, &users, id).await?;
+        let mut readers = audience.readers;
+        for (user, always) in self
+            .store
+            .possible_team_managers(c.business, &audience.team_only)
+            .await?
+        {
+            if always {
+                readers.insert(user);
+                continue;
+            }
+            let Ok(access) = self.identity.effective_access(c.business, user).await else {
+                continue;
+            };
+            if access.is_owner
+                || access.is_admin
+                || access.apps.iter().any(|a| {
+                    a.app_id == "flow" && a.permissions.iter().any(|p| p == "flow:team:manage")
+                })
+            {
+                readers.insert(user);
+            }
+        }
+        Ok(readers)
+    }
+}

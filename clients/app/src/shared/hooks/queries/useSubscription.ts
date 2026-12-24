@@ -1,4 +1,4 @@
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { subscriptionClient } from '../../lib/clients';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -387,18 +387,6 @@ interface BillingDetailResponse {
   billing: RawBillingDetailPayload | null;
 }
 
-interface CheckoutRequest {
-  planSlug: string;
-  billingCycle?: 'monthly' | 'yearly';
-  seatCount?: number;
-  addons?: string[];
-  email?: string;
-}
-
-interface CheckoutResponse {
-  checkoutUrl: string;
-}
-
 export const useMySubscription = () =>
   useQuery({
     queryKey: ['subscription'],
@@ -429,17 +417,4 @@ export const useBillingHistory = () =>
       (data.history ?? []).map((month) =>
         normalizeBillingHistory(month as unknown as RawBillingHistoryMonth)
       ),
-  });
-
-/** Initiates a Paddle checkout and returns the hosted checkout URL. */
-export const useCheckout = () =>
-  useMutation<CheckoutResponse, Error, CheckoutRequest>({
-    mutationFn: (data: CheckoutRequest) =>
-      subscriptionClient.createCheckout({
-        planSlug: data.planSlug,
-        email: data.email ?? '',
-        billingCycle: data.billingCycle,
-        seatCount: data.seatCount,
-        addons: data.addons ?? [],
-      }) as Promise<CheckoutResponse>,
   });

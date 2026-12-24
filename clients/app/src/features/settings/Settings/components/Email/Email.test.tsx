@@ -10,15 +10,6 @@ vi.mock('@voxire/components', () => ({
   HelmetContainer: () => null,
 }));
 
-vi.mock('@voxire/api', () => ({
-  unwrap: (value: unknown) => value,
-  getOneKitErrorMessage: (_error: unknown, fallback: string) => fallback,
-}));
-
-vi.mock('@tanstack/react-query', () => ({
-  useMutation: () => ({ mutate: vi.fn(), isPending: false }),
-}));
-
 vi.mock('@tanstack/react-router', () => ({
   Link: ({
     to,
@@ -46,10 +37,6 @@ const updateBusinessState = vi.hoisted(() => ({
 
 vi.mock('../../../../../shared/hooks/queries/useBusiness', () => ({
   useUpdateBusiness: () => updateBusinessState,
-}));
-
-vi.mock('../../../../../shared/lib/clients', () => ({
-  rest: { post: vi.fn() },
 }));
 
 import Email from './Email';

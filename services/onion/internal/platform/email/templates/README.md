@@ -2,8 +2,7 @@
 
 Transactional HTML email templates for rtylr, plus their assets. They live in
 the `onion` backend at `internal/platform/email/templates` and are embedded into
-the binary at build time via the `//go:embed` directives in
-`internal/platform/email/render.go`.
+the Rust binary at build time with `include_str!` from the email contexts.
 
 ## Layout
 
@@ -22,8 +21,8 @@ assets/                                Images / static files referenced by absol
 
 New templates go under the matching domain folder in `templates/` (`auth/`,
 `team/`, `billing/`, `welcome/`, …) — create a new folder when a genuinely new
-domain appears. The Go renderer addresses a body template by its path under
-`templates/` without the extension, e.g. `Render("auth/password_reset", data)`.
+domain appears. The backend addresses a body template by its path under
+`templates/` without the extension, e.g. `auth/password_reset`.
 
 ## Template contract
 
@@ -45,17 +44,16 @@ Every other file **must** define exactly one `body` block:
 {{end}}
 ```
 
-The Go renderer (`onion/internal/platform/email/render.go`) executes
-`base.html` + `<domain>/<name>.html` together and passes a per-template data
-struct. The fields each template expects:
+The backend executes `base.html` + `<domain>/<name>.html` together and passes a
+per-template data struct. The fields each template expects:
 
 | Template               | Data fields                                 |
 | ---------------------- | ------------------------------------------- |
 | `welcome/welcome`      | `Name`                                      |
 | `team/invitation`      | `InviterName`, `BusinessName` (either may be empty), `InviteLink`, `ValidDays` |
 | `team/access_request`  | `RequesterName`, `RequesterEmail`, `App`, `TeamLink` |
-| `auth/password_reset`  | (see `email.go` call site)                  |
-| `billing/invoice`      | (see `email.go` call site)                  |
+| `auth/password_reset`  | (see `contexts/identity/src/templates.rs`)  |
+| `billing/invoice`      | (see `contexts/emailtest/src/domain.rs`)    |
 
 `.Subject` is available to every template (used by the base layout).
 
@@ -80,18 +78,18 @@ are filtered like any other `href`.
 
 1. Add `<domain>/<name>.html` here with a single `{{define "body"}}...{{end}}`
    block (create the domain folder if it's new).
-2. In `onion`, add a `Render("<domain>/<name>", data)` call in
-   `internal/platform/email/email.go` with the matching data struct, plus a case
-   in `internal/platform/email/render_test.go`.
+2. In the Rust backend, include it with `include_str!` in the owning context
+   (for example `contexts/identity/src/templates.rs`,
+   `contexts/emailtest/src/domain.rs`, or `contexts/hub-admin/src/email.rs`)
+   and pass the matching data.
 
 ## Assets
 
 HTML email clients don't run JS and have spotty support for embedded data URIs,
 so images are referenced by **absolute hosted URL**, not inlined. Keep source
 images under `assets/` for reference; host the served copies on the CDN and point
-the HTML at those URLs. The `//go:embed` patterns in
-`internal/platform/email/render.go` only embed HTML — if a template ever needs a
-binary asset embedded into the binary, widen those patterns accordingly.
+the HTML at those URLs. The Rust `include_str!` calls embed only the HTML
+templates, not binary assets.
 
 ## Editing
 

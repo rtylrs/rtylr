@@ -17,6 +17,7 @@ import { useTerminalContextStore } from '../../shared/stores/terminalContextStor
 import { useCartStore } from '../../shared/stores/cartStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import NotStoredBanner from '../../features/offline-queue/NotStoredBanner';
 import { RtylrWordmark } from '../../shared/components/RtylrWordmark';
 import { resolveApiBaseUrl } from '../../shared/services/server/serverConfig';
 
@@ -229,6 +230,7 @@ const POSLayout: React.FC<POSLayoutProps> = ({ children }) => {
           </button>
         </div>
       </header>
+      <NotStoredBanner />
       <main className="flex flex-1 min-h-0 overflow-hidden">
         <div className="flex-1 min-w-0 overflow-hidden">{children}</div>
         <div

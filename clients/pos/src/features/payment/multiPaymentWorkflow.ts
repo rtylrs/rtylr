@@ -2,17 +2,14 @@ import type { PaymentEntry } from '../../shared/types/pos';
 import type { ProcessPaymentRequest } from '@voxire/voxie/pos/orders/payments/v1/types';
 import type { ChargeOrderRequest } from './checkoutWorkflow';
 
-interface RedeemGiftCardTenderParams {
-  code: string;
-  orderId: string;
-  amount: number;
-}
+import { type GiftDrawer, type GiftScope, GiftOrderUnconfirmed, pendingGiftForMutation, settleGift } from './giftSettlement';
 
 interface FinalizeMultiPaymentParams {
   orderId: string | undefined;
   payments: PaymentEntry[];
-  redeemGiftCard?: (params: RedeemGiftCardTenderParams) => Promise<void>;
+  gift?: { scope: GiftScope; drawer: GiftDrawer };
   chargeOrder: (request: ChargeOrderRequest) => Promise<void>;
+  settle?: (post: () => Promise<void>) => Promise<void>;
 }
 
 function parseOrderId(orderId: string | undefined): number {
@@ -72,28 +69,24 @@ export function collapsePayments(
 export async function finalizeMultiPayment({
   orderId,
   payments,
-  redeemGiftCard,
+  gift,
   chargeOrder,
+  settle = post => post(),
 }: FinalizeMultiPaymentParams): Promise<void> {
   const parsedOrderId = parseOrderId(orderId);
-  const giftCardEntries = payments.filter((p) => p.method === 'gift_card');
-  if (giftCardEntries.length > 0 && redeemGiftCard) {
-    for (const entry of giftCardEntries) {
-      const code = (entry.reference ?? '').trim();
-      if (!code) {
-        throw new Error('Enter and verify a gift card code for each gift card payment.');
-      }
-      await redeemGiftCard({
-        code,
-        orderId: String(parsedOrderId),
-        amount: entry.amount,
-      });
+  if (payments.some((p) => p.method === 'gift_card')) {
+    if (!Number.isSafeInteger(parsedOrderId) || String(parsedOrderId) !== orderId) {
+      throw new GiftOrderUnconfirmed();
     }
+    return settleGift(orderId, payments, gift, settle);
   }
-  // One key per Finalize press, carried by the request so a retry of the same
-  // press is deduped while the next sale gets its own.
-  await chargeOrder({
-    ...collapsePayments(String(parsedOrderId), payments),
-    idempotencyKey: crypto.randomUUID(),
+  await settle(async () => {
+    if (pendingGiftForMutation(parsedOrderId)) throw new GiftOrderUnconfirmed();
+    // One key per Finalize press, carried by the request so a retry of the same
+    // press is deduped while the next sale gets its own.
+    await chargeOrder({
+      ...collapsePayments(String(parsedOrderId), payments),
+      idempotencyKey: crypto.randomUUID(),
+    });
   });
 }

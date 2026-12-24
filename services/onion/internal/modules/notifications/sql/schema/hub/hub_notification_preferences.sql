@@ -1,4 +1,4 @@
--- Channels are in_app, email or push, checked in Go. Rows that belong to a
+-- Channels are in_app, email or push, checked by the backend. Rows that belong to a
 -- person go with their account: the user foreign keys cascade, so deleting a
 -- user needs no write into these tables from the organization module.
 -- One person's choice for one event on one channel, in one business. A

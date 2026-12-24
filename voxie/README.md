@@ -1,6 +1,6 @@
 # voxie
 
-API contracts for the rtylr platform. Voxie is the source of truth for API request and response shapes shared by the TypeScript frontend and Go backend.
+API contracts for the rtylr platform. Voxie is the source of truth for API request and response shapes shared by the TypeScript frontend and Rust backend.
 
 Contracts are written in [TypeSpec](https://typespec.io) and compiled with [onekit](https://github.com/1homsi/onekit)'s `onkt` CLI. The `@onkt/typespec` emitter adds onekit's decorators (`@Onkt.required`, `@Onkt.http`, ...); `api/main.tsp` imports every contract. Protocol Buffers and onekit's former `.onk` language have both been retired.
 
@@ -14,7 +14,7 @@ voxie/
     hub/business/v1/
     hub/config/v1/    # references business/v1.Business - a cross-package reference
     ...
-  gen/go/            # generated Go types, validation, HTTP server, and client (gitignored)
+  gen/rust/          # generated Rust types, validation and HTTP server (gitignored)
   gen/ts/            # generated TypeScript types, HTTP client, and validation metadata (gitignored)
   gen/openapi/       # generated OpenAPI 3.1 specs, YAML and JSON (gitignored)
 ```
@@ -25,7 +25,7 @@ The base HTTP path for a service is its interface's `@route`, or, without one, i
 
 In `/** */` doc comments, write a literal `@` as `\@` (`\@http`, `\@required`): TypeSpec reads an unescaped `@word` as a doc tag and drops the rest of the comment from the generated docs.
 
-`voxie/` is an in-tree module of the rtylr monorepo. `onion` consumes `gen/go` through the `github.com/voxire/voxie` module (a `replace` directive in `services/onion/go.mod`); the frontends consume the TypeScript half through the `@voxire/voxie` workspace package at `clients/packages/contracts` (`make generate` copies it there). Neither output is committed — `make generate` produces it locally and CI produces it before building.
+`voxie/` is an in-tree module of the rtylr monorepo. The Rust backend consumes `gen/rust` through the `voxie-contracts` crate at `services/onion/crates/voxie`; the frontends consume the TypeScript half through the `@voxire/voxie` workspace package at `clients/packages/contracts` (`make generate` copies it there). Neither output is committed — `make generate` produces it locally and CI produces it before building.
 
 ## Usage
 
@@ -44,9 +44,9 @@ types, including shared types. Directories with multiple services use
 ## Adding or Changing Contracts
 
 1. Create or edit `api/{app-or-common}/{domain}/v1/models.tsp` and `service.tsp`; a new file must also be imported from `api/main.tsp`.
-2. Run `npx onkt check` to validate, then `make generate` to regenerate `gen/go`/`gen/ts`. `npx tsp format "api/**/*.tsp"` formats contracts.
-3. Prove it end-to-end in the same change: compile the generated Go (`go build ./...` in `services/onion`), spin up the server with a test implementation, and exercise it over real HTTP - don't just confirm it generates without errors.
-4. Run `pnpm --filter @voxire/voxie typecheck` and the affected app typechecks. The contract, generated consumers and Go handlers belong in one commit; `gen/` never is.
+2. Run `npx onkt check` to validate, then `make generate` to regenerate `gen/rust`/`gen/ts`/`gen/openapi`. `npx tsp format "api/**/*.tsp"` formats contracts.
+3. Prove it end-to-end in the same change: compile the generated Rust (`cargo check --locked` in `services/onion`), spin up the server with a test implementation, and exercise it over real HTTP - don't just confirm it generates without errors.
+4. Run `pnpm --filter @voxire/voxie typecheck` and the affected app typechecks. The contract, generated consumers and Rust handlers belong in one commit; `gen/` never is.
 
 ## Known gaps
 
@@ -55,5 +55,5 @@ types, including shared types. Directories with multiple services use
 
 ## Tools
 
-- `onkt` (github.com/1homsi/onekit, npm `@onkt/cli`) generates Go/TypeScript types, validation, HTTP server, and client code and OpenAPI from the TypeSpec contracts in `api/`, configured by `onkt.toml`.
+- `onkt` (github.com/1homsi/onekit, npm `@onkt/cli`) generates Rust/TypeScript types, validation, HTTP server, and client code and OpenAPI from the TypeSpec contracts in `api/`, configured by `onkt.toml`.
 - the `@voxire/voxie` workspace package exposes the generated TypeScript to the frontends.

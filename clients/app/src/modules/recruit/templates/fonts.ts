@@ -28,10 +28,10 @@ interface FontPairing {
 export const FONT_PAIRINGS: Record<Exclude<FontPairingId, ''>, FontPairing> = {
   default: {
     id: 'default',
-    fonts: 'Plus Jakarta Sans',
-    heading: '"Plus Jakarta Sans"',
-    body: '"Plus Jakarta Sans"',
-    googleFonts: 'family=Plus+Jakarta+Sans:wght@400;500;600;700',
+    fonts: 'Overbuilt Display + Overbuilt Sans',
+    heading: '"Overbuilt Display"',
+    body: '"Overbuilt Sans"',
+    googleFonts: '',
   },
   'jakarta-fraunces': {
     id: 'jakarta-fraunces',
@@ -85,7 +85,7 @@ export function resolvePairing(id: string | undefined): FontPairing {
  */
 export function loadFontPairing(id: string | undefined): FontPairing {
   const pair = resolvePairing(id);
-  if (typeof document === 'undefined') return pair;
+  if (!pair.googleFonts || typeof document === 'undefined') return pair;
 
   const markerID = `recruit-font-${pair.id}`;
   if (document.getElementById(markerID)) return pair;

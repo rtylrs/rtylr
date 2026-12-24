@@ -7,7 +7,7 @@ import { test, expect, type Page, type Route } from './fixtures';
  * real backend. Auth seeding follows the same pattern as crm-customers.spec.ts:
  * seed a `token` cookie and stub `/hub/user/v1/users/me` before first navigation.
  *
- * Wire shapes use snake_case to mirror the Go backend response format. The
+ * Wire shapes use snake_case to mirror the backend response format. The
  * shared axios interceptor converts them to camelCase before hooks see them.
  */
 

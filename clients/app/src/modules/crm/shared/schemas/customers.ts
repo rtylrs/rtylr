@@ -8,7 +8,7 @@ const finiteNumber = z.preprocess((value) => {
 
 /**
  * Customer wire shape mirrors the backend `crmv1.Customer` proto
- * (onion customers module, customer_list_handler.go → crmv1.Customer).
+ * (services/onion/contexts/crm-customers).
  * The @voxire/api response interceptor converts snake_case → camelCase, so
  * the schema fields below match the proto's `json=` camelCase names:
  * firstName, lastName, visitCount, lastVisitAt, loyaltyTier, isActive, …

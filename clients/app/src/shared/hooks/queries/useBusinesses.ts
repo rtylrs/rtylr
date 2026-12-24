@@ -48,7 +48,7 @@ export const useCreateSubBusiness = () => {
       businessClient.createSubBusiness({
         name: data.name,
         // OneKit wire-encodes int64 request fields as JSON strings. A bare
-        // number 400s with "cannot unmarshal number into Go struct field
+        // number 400s with "cannot unmarshal number into wire struct field
         // .parent_business_id of type string", same as switch-business.
         parentBusinessId: String(data.parentBusinessId),
       }),
@@ -138,7 +138,7 @@ export const useSwitchBusiness = () =>
       const refreshToken = getRefreshToken();
       return userClient.switchBusiness({
         // OneKit serializes int64 request fields as JSON strings so values
-        // remain lossless across JavaScript clients and the Go server.
+        // remain lossless across JavaScript clients and the backend server.
         businessId: String(businessId),
         ...(refreshToken ? { refreshToken } : {}),
       });

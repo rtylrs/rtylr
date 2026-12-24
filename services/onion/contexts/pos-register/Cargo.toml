@@ -1,0 +1,17 @@
+[package]
+name = "onion-pos-register"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+onion-platform = { path = "../../crates/platform" }
+onion-erp-suppliers = { path = "../erp-suppliers" }
+onion-erp-stock-transfers = { path = "../erp-stock-transfers" }
+onion-pos-orders = { path = "../pos-orders" }
+sqlx.workspace = true
+tokio.workspace = true
+voxie-contracts = { path = "../../crates/voxie" }

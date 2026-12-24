@@ -10,7 +10,7 @@ const webhookSchema = z.object({
   id: z.union([z.string(), z.number()]).transform(String),
   url: z.string(),
   events: z.array(z.string()),
-  // The Go contract omits false, so an absent boolean means the webhook is inactive.
+  // The wire contract omits false, so an absent boolean means the webhook is inactive.
   isActive: z.boolean().default(false),
   createdAt: z.string().optional(),
   lastTriggeredAt: z.string().optional(),

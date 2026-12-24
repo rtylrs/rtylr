@@ -27,8 +27,8 @@ export const ERP_RECEIVED_POS_QUERY_KEY = ['erp', 'purchase-orders', 'received']
  * has happened but is not yet in this business's accounts payable (ERP->FIN-03).
  *
  * Honesty note (#850): per-PO "settled by which bill" needs a bill-to-PO
- * link, which the finance.bill.v1 contract does not carry yet (drafted on
- * voxie branch docs/cross-app-round2). Until that lands, this reports the
+ * link, which the finance.bill.v1 contract does not carry yet. Until that
+ * lands, this reports the
  * received set itself, which is the commitment figure; it does not claim
  * per-order billing status.
  *

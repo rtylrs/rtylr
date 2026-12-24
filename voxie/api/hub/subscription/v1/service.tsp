@@ -26,8 +26,4 @@ interface SubscriptionService {
   @post
   @route("/my")
   upsertSubscription(...UpsertSubscriptionRequest): UpsertSubscriptionResponse;
-
-  @post
-  @route("/checkout")
-  createCheckout(...CreateCheckoutRequest): CreateCheckoutResponse;
 }

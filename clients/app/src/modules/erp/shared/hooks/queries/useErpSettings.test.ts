@@ -69,7 +69,7 @@ describe('useErpSettings', () => {
     expect(useSettings.getState().taxRate).toBe(20);
   });
 
-  it('keeps notification flags disabled when Go omits false values', async () => {
+  it('keeps notification flags disabled when the wire omits false values', async () => {
     const {
       notifyOnLowStock: _lowStock,
       notifyOnExpiry: _expiry,

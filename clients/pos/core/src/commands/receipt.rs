@@ -89,6 +89,7 @@ mod tests {
             payment_method: "Cash".to_string(),
             amount_paid: 10.00,
             change_due: 0.97,
+            payment_status: Default::default(),
             footer_message: Some("Thanks!".to_string()),
             rennili_url: None,
             open_drawer: false,
@@ -219,6 +220,26 @@ mod tests {
         let text = String::from_utf8_lossy(&received);
         assert!(text.contains("| Ring twice "));
         assert!(text.contains("Delivery address: 12 Hamra Street\n"));
+    }
+
+    #[test]
+    fn network_receipt_says_not_paid_from_the_frontend_payload() {
+        let receipt: ReceiptData = serde_json::from_value(payload(serde_json::json!({
+            "payment_method": "", "amount_paid": 0, "payment_status": "unpaid",
+        })))
+        .unwrap();
+        let (result, received) = with_tcp_mock(|port| {
+            print_receipt(
+                PrinterConfig {
+                    transport: "network".to_string(),
+                    target: "127.0.0.1".to_string(),
+                    port: Some(port as u32),
+                },
+                receipt,
+            )
+        });
+        assert!(result.is_ok(), "{:?}", result);
+        assert!(String::from_utf8_lossy(&received).contains("NOT PAID"));
     }
 
     #[test]

@@ -44,6 +44,4 @@ export const reasonClient = createOneKitClient(ReasonServiceClient, 'dash');
 export const tableClient = createOneKitClient(TableServiceClient, 'dash');
 export const rest = createRestRouteClient('dash');
 
-// pos/orders/compat/v1 and hub/settings/compat/v1 have no contract in voxie
-// (#894). useOrders and the SMTP test use the REST transport in ./api, which is
-// what they used before the oneKit migration.
+// Non-contract compatibility routes use the REST transport in ./api.

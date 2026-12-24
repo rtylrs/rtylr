@@ -89,15 +89,3 @@ interface OAuthService {
   @Onkt.http
   listAuthorize(...EmptyRequest): EmptyResponse;
 }
-
-/**
- * Billing provider webhooks, served by their original handlers (they verify
- * the raw body signature).
- */
-@route("/subscriptions")
-interface BillingWebhookService {
-  @post
-  @route("/paddle-webhook")
-  @Onkt.http
-  createPaddleWebhook(...EmptyRequest): EmptyResponse;
-}

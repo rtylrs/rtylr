@@ -1,0 +1,26 @@
+[package]
+name = "onion-hub-admin"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+base64.workspace = true
+bcrypt = "0.15"
+chrono.workspace = true
+hex = "0.4"
+onion-platform = { path = "../../crates/platform" }
+rand.workspace = true
+regex.workspace = true
+ring = "0.17"
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+subtle.workspace = true
+tokio.workspace = true
+url.workspace = true
+uuid = { version = "1", features = ["v4"] }
+voxie-contracts = { path = "../../crates/voxie" }

@@ -80,7 +80,6 @@ jobs:
       version: ${{ inputs.version }}
       dockerfile: ${{ matrix.dockerfile }}
       image_repository: ${{ matrix.image_repository }}
-      go_package: ${{ matrix.go_package }}
     secrets: inherit
 
   # Several targets can ship containers of one ECS service (the api task runs

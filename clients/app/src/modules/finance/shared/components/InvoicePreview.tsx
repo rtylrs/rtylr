@@ -4,9 +4,11 @@ import MoneyDisplay from './MoneyDisplay';
 import type { LineItem } from './LineItemRow';
 import type { Client } from './ClientSelect';
 import { useSettings } from '../lib/settings';
+import { priceInvoice } from '../lib/invoiceTotals';
 
 interface InvoicePreviewProps {
-  invoiceNumber: string;
+  /** Absent before the invoice is saved: the server assigns the number. */
+  invoiceNumber?: string;
   client: Client | null;
   issuedDate: string;
   dueDate: string;
@@ -36,19 +38,16 @@ const InvoicePreview: React.FC<InvoicePreviewProps> = ({
 }) => {
   const { t } = useTranslation('financeCommon');
   const settings = useSettings();
-  const calculatedSubtotal = items.reduce((s, it) => s + it.quantity * it.unitPrice, 0);
-  const calculatedTax = items.reduce(
-    (s, it) => s + it.quantity * it.unitPrice * (it.taxRate / 100),
-    0
-  );
-  const subtotal = persistedSubtotal ?? calculatedSubtotal;
-  const tax = persistedTax ?? calculatedTax;
-  const calculatedDiscount =
-    discountType === 'percentage'
-      ? (subtotal * Math.max(discount, 0)) / 100
-      : Math.max(discount, 0);
-  const appliedDiscount = Math.max(discountAmount ?? calculatedDiscount, 0);
-  const total = persistedTotal ?? subtotal + tax - appliedDiscount;
+  const calculated = priceInvoice({
+    items,
+    discountType: discountType === 'percentage' ? 'percentage' : 'fixed',
+    discountValue: Math.max(discount, 0),
+    taxRate: 0,
+  });
+  const subtotal = persistedSubtotal ?? calculated.subtotal;
+  const tax = persistedTax ?? calculated.tax;
+  const appliedDiscount = Math.max(discountAmount ?? calculated.discount, 0);
+  const total = persistedTotal ?? calculated.total;
 
   return (
     <div
@@ -89,7 +88,7 @@ const InvoicePreview: React.FC<InvoicePreviewProps> = ({
             {t('financeInvoices.preview.heading')}
           </div>
           <div style={{ fontSize: 12, color: 'var(--finance-invoice-muted)' }}>
-            #{invoiceNumber}
+            {invoiceNumber ? `#${invoiceNumber}` : t('financeInvoices.preview.numberOnSave')}
           </div>
         </div>
       </div>
@@ -202,19 +201,6 @@ const InvoicePreview: React.FC<InvoicePreviewProps> = ({
             </span>
             <MoneyDisplay amount={subtotal} />
           </div>
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              padding: '4px 0',
-              fontSize: 12,
-            }}
-          >
-            <span style={{ color: 'var(--finance-invoice-muted)' }}>
-              {t('financeInvoices.preview.tax')}
-            </span>
-            <MoneyDisplay amount={tax} />
-          </div>
           {appliedDiscount > 0 && (
             <div
               style={{
@@ -231,6 +217,19 @@ const InvoicePreview: React.FC<InvoicePreviewProps> = ({
               </span>
             </div>
           )}
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              padding: '4px 0',
+              fontSize: 12,
+            }}
+          >
+            <span style={{ color: 'var(--finance-invoice-muted)' }}>
+              {t('financeInvoices.preview.tax')}
+            </span>
+            <MoneyDisplay amount={tax} />
+          </div>
           <div
             style={{
               display: 'flex',

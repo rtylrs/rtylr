@@ -1,5 +1,5 @@
 /**
- * Finance list endpoints return `{ <key>: [...] }` envelopes from the Go backend.
+ * Finance list endpoints return `{ <key>: [...] }` envelopes from the backend.
  * This helper accepts either a raw array or an enveloped response. A malformed
  * success response is an error, not an empty list, so the query can show its
  * error state instead of hiding missing data.

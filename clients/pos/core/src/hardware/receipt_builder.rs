@@ -25,6 +25,16 @@ pub struct ReceiptItem {
     pub notes: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum PaymentStatus {
+    Unpaid,
+    Partial,
+    #[default]
+    Paid,
+    Refunded,
+}
+
 #[derive(Deserialize)]
 pub struct ReceiptData {
     pub business_name: String,
@@ -52,6 +62,8 @@ pub struct ReceiptData {
     pub payment_method: String,
     pub amount_paid: f64,
     pub change_due: f64,
+    #[serde(default)]
+    pub payment_status: PaymentStatus,
     pub footer_message: Option<String>,
     /// Rennili ticket URL, printed as a QR under the footer.
     #[serde(default)]
@@ -192,17 +204,7 @@ pub fn build_receipt(data: &ReceiptData) -> Vec<u8> {
     text(&mut buf, &"-".repeat(RECEIPT_WIDTH));
     push(&mut buf, LF);
 
-    // Payment
-    write_row(
-        &mut buf,
-        &data.payment_method.to_uppercase(),
-        &format!("{:.2}", data.amount_paid),
-        RECEIPT_WIDTH,
-    );
-
-    if data.change_due > 0.0 {
-        write_row(&mut buf, "Change", &format!("{:.2}", data.change_due), RECEIPT_WIDTH);
-    }
+    write_payment(&mut buf, data);
 
     push(&mut buf, LF);
 
@@ -234,6 +236,43 @@ pub fn build_receipt(data: &ReceiptData) -> Vec<u8> {
     push(&mut buf, CUT);
 
     buf
+}
+
+fn write_payment(buf: &mut Vec<u8>, data: &ReceiptData) {
+    if data.payment_status == PaymentStatus::Unpaid {
+        buf.extend_from_slice(ALIGN_CENTER);
+        buf.extend_from_slice(BOLD_ON);
+        buf.extend_from_slice(b"NOT PAID");
+        buf.extend_from_slice(BOLD_OFF);
+        buf.extend_from_slice(LF);
+        buf.extend_from_slice(ALIGN_LEFT);
+        return;
+    }
+
+    write_row(
+        buf,
+        &data.payment_method.to_uppercase(),
+        &format!("{:.2}", data.amount_paid),
+        RECEIPT_WIDTH,
+    );
+    if data.change_due > 0.0 {
+        write_row(buf, "Change", &format!("{:.2}", data.change_due), RECEIPT_WIDTH);
+    }
+
+    let closing_row = match data.payment_status {
+        PaymentStatus::Partial => {
+            Some(("Balance due", format!("{:.2}", data.total - data.amount_paid)))
+        }
+        PaymentStatus::Refunded => {
+            Some(("REFUNDED", format!("-{:.2}", data.amount_paid - data.change_due)))
+        }
+        PaymentStatus::Unpaid | PaymentStatus::Paid => None,
+    };
+    if let Some((label, value)) = closing_row {
+        buf.extend_from_slice(BOLD_ON);
+        write_row(buf, label, &value, RECEIPT_WIDTH);
+        buf.extend_from_slice(BOLD_OFF);
+    }
 }
 
 /// Customers write these, so they are cleaned here rather than refused.
@@ -333,6 +372,7 @@ mod tests {
             payment_method: "Cash".to_string(),
             amount_paid: 10.00,
             change_due: 0.97,
+            payment_status: PaymentStatus::Paid,
             footer_message: Some("Thanks!".to_string()),
             rennili_url: None,
             open_drawer: false,
@@ -472,6 +512,47 @@ mod tests {
         let mut r = sample_receipt();
         r.order_note = Some("\x1Bp\x00\x19\x7Fhi".to_string());
         assert!(contains(&build_receipt(&r), b"\n| phi "));
+    }
+
+    fn printed(status: PaymentStatus, method: &str, amount_paid: f64) -> String {
+        let mut r = sample_receipt();
+        r.payment_status = status;
+        r.payment_method = method.to_string();
+        r.amount_paid = amount_paid;
+        r.change_due = 0.0;
+        String::from_utf8_lossy(&build_receipt(&r)).to_string()
+    }
+
+    #[test]
+    fn an_unpaid_receipt_says_so_and_prints_no_payment_line() {
+        let text = printed(PaymentStatus::Unpaid, "", 0.0);
+        assert!(text.contains("NOT PAID"));
+        assert!(!text.contains("CASH") && !text.contains("0.00"));
+    }
+
+    #[test]
+    fn a_partly_paid_receipt_prints_the_payment_and_the_balance() {
+        let text = printed(PaymentStatus::Partial, "cash", 4.0);
+        let row = |label: &str, value: &str| {
+            format!("{label}{value:>width$}\n", width = RECEIPT_WIDTH - label.len())
+        };
+        assert!(text.contains(&row("CASH", "4.00")));
+        assert!(text.contains(&row("Balance due", "5.03")));
+    }
+
+    #[test]
+    fn a_paid_receipt_prints_the_payment_alone() {
+        let text = printed(PaymentStatus::Paid, "cash", 9.03);
+        assert!(text.contains("CASH"));
+        for other in ["NOT PAID", "Balance due", "REFUNDED"] {
+            assert!(!text.contains(other), "{other}");
+        }
+    }
+
+    #[test]
+    fn a_refunded_receipt_prints_the_money_given_back() {
+        let text = printed(PaymentStatus::Refunded, "cash", 9.03);
+        assert!(text.contains("CASH") && text.contains("REFUNDED") && text.contains("-9.03"));
     }
 
     #[test]

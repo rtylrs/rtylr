@@ -4,7 +4,7 @@
 //! consistent before we waste paper printing it. Catches frontend bugs
 //! like negative tax, mismatched totals, and overflow-priced items.
 
-use crate::hardware::receipt_builder::{ReceiptData, ReceiptItem};
+use crate::hardware::receipt_builder::{PaymentStatus, ReceiptData, ReceiptItem};
 use crate::validation::drawer::validate_drawer_pin;
 use crate::validation::money::{equal_within_cents, validate_amount, validate_quantity};
 use crate::validation::text::{validate_optional, validate_printable};
@@ -76,12 +76,24 @@ pub fn validate_receipt(data: &ReceiptData) -> Result<(), String> {
         ));
     }
 
-    // Payment must cover total
-    if data.amount_paid + 0.005 < data.total {
-        return Err(format!(
-            "amount_paid ({:.2}) is less than total ({:.2})",
-            data.amount_paid, data.total
-        ));
+    match data.payment_status {
+        PaymentStatus::Paid | PaymentStatus::Refunded => {
+            if data.amount_paid + 0.005 < data.total {
+                return Err(format!(
+                    "amount_paid ({:.2}) is less than total ({:.2})",
+                    data.amount_paid, data.total
+                ));
+            }
+        }
+        PaymentStatus::Unpaid => {
+            if data.amount_paid > 0.0 {
+                return Err(format!(
+                    "amount_paid is {:.2} on an unpaid receipt",
+                    data.amount_paid
+                ));
+            }
+        }
+        PaymentStatus::Partial => {}
     }
 
     // Change must equal amount_paid - total
@@ -178,6 +190,7 @@ mod tests {
             payment_method: "Cash".to_string(),
             amount_paid: 10.00,
             change_due: 0.97,
+            payment_status: PaymentStatus::Paid,
             footer_message: None,
             rennili_url: None,
             open_drawer: false,
@@ -222,6 +235,27 @@ mod tests {
         r.amount_paid = 5.00;
         r.change_due = 0.0;
         assert!(validate_receipt(&r).is_err());
+    }
+
+    #[test]
+    fn accepts_an_unpaid_receipt_only_without_money() {
+        let mut r = good_receipt();
+        r.payment_status = PaymentStatus::Unpaid;
+        r.payment_method = String::new();
+        r.amount_paid = 0.0;
+        r.change_due = 0.0;
+        assert!(validate_receipt(&r).is_ok());
+        r.amount_paid = 1.0;
+        assert!(validate_receipt(&r).is_err());
+    }
+
+    #[test]
+    fn accepts_a_partly_paid_receipt() {
+        let mut r = good_receipt();
+        r.payment_status = PaymentStatus::Partial;
+        r.amount_paid = 4.0;
+        r.change_due = 0.0;
+        assert!(validate_receipt(&r).is_ok());
     }
 
     #[test]

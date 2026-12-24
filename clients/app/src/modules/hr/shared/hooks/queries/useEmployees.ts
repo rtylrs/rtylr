@@ -2,7 +2,6 @@ import { unwrap } from '@voxire/api';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { EmployeePayload } from '@voxire/voxie/hr/employee/v1/types';
 import type { ListEmployeesResponse } from '@voxire/voxie/hr/employee/v1/types';
-import type { CreateEmployeeResponse } from '@voxire/voxie/hr/employee/v1/types';
 import type { EmployeeFormData } from '../../schemas/employeeSchema';
 import { hrTransport } from '../../lib/clients';
 import { toast } from 'sonner';
@@ -32,6 +31,10 @@ export interface CreateEmployeePayload {
 
 // /hr/employees returns hr.staff.v1.Staff (firstName/lastName/employmentType/startDate)
 // while older callers typed it as EmployeePayload (jobTitle/contractType/hireDate).
+interface CreateEmployeeResponse {
+  employee: EmployeePayload;
+}
+
 export interface EmployeeRecord extends EmployeePayload {
   firstName?: string;
   lastName?: string;

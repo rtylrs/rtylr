@@ -39,35 +39,8 @@ model CurrentSession {
   @encode(string)
   id: int64;
 
-  /** owner_id identifies the tenant that owns the session. */
   @encode(string)
-  owner_id: int64;
-
-  /** location_id is the active location id. */
-  @encode(string)
-  location_id: int64;
-
-  /** staff_id is the staff member who opened the session. */
-  @encode(string)
-  staff_id: int64;
-
-  /** opening_cash is the cash drawer opening float. */
-  opening_cash: float64;
-
-  /** closing_cash is the cash drawer closing float. */
-  closing_cash: float64;
-
-  /** total_sales is the current session sales total. */
-  total_sales: float64;
-
-  /** status is the current lifecycle state. */
-  status: string;
-
-  /** opened_at is when the session was opened. */
-  opened_at: string;
-
-  /** closed_at is when the session was closed. */
-  closed_at?: string;
+  location_id?: int64;
 }
 
 model GetSessionRequest {
@@ -83,8 +56,11 @@ model GetSessionResponse {
 model GetCurrentSessionRequest {}
 
 model GetCurrentSessionResponse {
-  /** session is the current open register session; null when none is open. */
-  session: CurrentSession;
+  /** Always present, including when no session is open. */
+  has_open_session: boolean;
+
+  /** Present only when has_open_session is true. */
+  session?: CurrentSession;
 }
 
 model ListSessionsRequest {}
@@ -127,8 +103,32 @@ model CloseSessionRequest {
   id: int64;
 
   /** counts is the cash counted in every other currency the drawer holds. A currency left out is recorded as not counted. */
-  @maxItems(20)
+  @maxItems(200)
   counts?: CurrencyCount[];
+}
+
+/** Requires X-Business-Id and the original drawer identity even when replaying a close. */
+model BoundCloseSessionRequest {
+  ...CloseSessionRequest;
+
+  /** verified_current can close the only open drawer. closed_only can only replay a recorded close. */
+  @Onkt.required
+  @pattern("^(verified_current|closed_only)$")
+  mode?: string;
+
+  @Onkt.required
+  @minValueExclusive(0)
+  @encode(string)
+  expected_staff_id?: int64;
+
+  /** True only for a drawer opened without a location. */
+  @Onkt.required
+  locationless?: boolean;
+
+  /** Required exactly when locationless is false. */
+  @minValueExclusive(0)
+  @encode(string)
+  expected_location_id?: int64;
 }
 
 /** CurrencyCount is the cash counted in one currency at close. */
@@ -143,6 +143,9 @@ model CurrencyCount {
 
 model CloseSessionResponse {
   message: string;
+
+  /** True when the session was already closed and its original counts were retained. */
+  replayed?: boolean;
 
   /** counts is what the close recorded per currency, the session's own first. */
   counts?: CloseCurrencyCount[];
@@ -215,4 +218,22 @@ model DrawerCurrencyCash {
 
 model GetSessionCashResponse {
   cash: SessionCash;
+}
+
+/** Currency precision for a physical drawer count. */
+model SessionCountCurrency {
+  currency: string;
+  minor_units: int32;
+}
+
+model GetSessionCountCurrenciesRequest {
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+}
+
+/** The open drawer's currencies without balances or expected amounts. */
+model GetSessionCountCurrenciesResponse {
+  base_currency: SessionCountCurrency;
+  other_currencies: SessionCountCurrency[];
 }

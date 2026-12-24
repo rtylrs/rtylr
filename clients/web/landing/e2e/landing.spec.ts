@@ -16,6 +16,29 @@ test.describe('Landing page', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   });
 
+  test('mobile prompt actions fit inside the composer', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto(LANDING_URL);
+    const form = page.locator('form').filter({ has: page.locator('#hero-prompt') });
+    await form.getByRole('button', { name: 'Try an example' }).click();
+    await expect(form.getByRole('textbox')).not.toHaveValue('');
+    await expect(form.getByRole('button', { name: 'Get started' })).toBeVisible();
+    for (const width of [320, 360, 390, 481]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect
+        .poll(() =>
+          form.evaluate((el) => {
+            const bounds = el.getBoundingClientRect();
+            return Array.from(el.querySelectorAll('button')).every((button) => {
+              const rect = button.getBoundingClientRect();
+              return rect.left >= bounds.left && rect.right <= bounds.right;
+            });
+          }),
+        )
+        .toBe(true);
+    }
+  });
+
   test('pricing page renders the plan heading', async ({ page }) => {
     await page.goto(`${LANDING_URL}/pricing`);
     // Heading is unique per page so it's a stable anchor - beats

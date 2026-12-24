@@ -114,6 +114,7 @@ export {
   readTokenUserId,
   resetBusinessContextForTests,
   tokensHaveDifferentBusiness,
+  tokensHaveDifferentPerson,
 } from './businessContext';
 export type { BusinessMismatchDetail } from './businessContext';
 
@@ -202,7 +203,7 @@ const isOnAuthApp = (): boolean => {
  * 401 bodies that do not mean "your token is no longer valid".
  *
  * The bearer gate answers a bad token with a bare "Unauthorized"
- * (auth_middleware.go). These are 401s the backend raises for other reasons
+ * (services/onion/apps/api/src/auth.rs). These are 401s the backend raises for other reasons
  * while the token is still good: unverified email, an account awaiting
  * activation, outstanding MFA, a failed authorization lookup, or a credential
  * the caller itself submitted and got wrong (a wrong password on the login

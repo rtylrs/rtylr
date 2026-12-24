@@ -13,6 +13,11 @@ interface SessionService {
   @route("/sessions")
   listSessions(...ListSessionsRequest): ListSessionsResponse;
 
+  /** Returns the authenticated staff member's open drawer identity without balances. */
+  @get
+  @route("/sessions/current")
+  getCurrentSession(...GetCurrentSessionRequest): GetCurrentSessionResponse;
+
   /** Opens a new register session. */
   @post
   @route("/sessions/open")
@@ -26,8 +31,18 @@ interface SessionService {
   @route("/sessions/{id}/cash")
   getSessionCash(...GetSessionCashRequest): GetSessionCashResponse;
 
+  /** Lists the currencies a cashier can count without viewing drawer balances. */
+  @get
+  @route("/sessions/{id}/count-currencies")
+  getSessionCountCurrencies(...GetSessionCountCurrenciesRequest): GetSessionCountCurrenciesResponse;
+
   /** Closes an open register session. */
   @post
   @route("/sessions/{id}/close")
   closeSession(...CloseSessionRequest): CloseSessionResponse;
+
+  /** Closes or replays the specified drawer. Success always includes an explicit replayed flag. */
+  @post
+  @route("/sessions/{id}/bound-close")
+  boundCloseSession(...BoundCloseSessionRequest): CloseSessionResponse;
 }

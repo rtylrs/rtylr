@@ -101,6 +101,14 @@
     "addUnavailable": "Impossible de charger la liste des devises.",
     "add": "Ajouter",
     "readOnly": "Seules les personnes qui gèrent les paramètres de l’entreprise peuvent modifier les devises acceptées.",
+    "gapTitle": "Vérification des taux de change",
+    "gapDescription": "Les opérations sont enregistrées immédiatement. Si l’écart entre le taux en caisse et celui de l’entreprise dépasse ce pourcentage, l’opération est signalée pour vérification. Saisissez 0 pour signaler tout écart.",
+    "gapLabel": "Signaler les écarts supérieurs à (%)",
+    "gapSave": "Enregistrer le seuil",
+    "gapLoadFailed": "Impossible de charger le seuil de vérification.",
+    "gapInvalid": "Saisissez un nombre entre 0 et 999,99 avec deux décimales au maximum.",
+    "gapSaveFailed": "Impossible d’enregistrer le seuil de vérification.",
+    "gapSaved": "Seuil de vérification enregistré.",
     "ratesTitle": "Taux de change",
     "ratesDescription": "Ce qu’achète 1\u00a0{{base}} dans chaque devise. Les taux sont actualisés automatiquement chaque jour\u00a0; un taux manuel reste en place jusqu’à ce que vous le retiriez.",
     "noRates": "Ajoutez une devise ci-dessus pour voir son taux.",
@@ -142,7 +150,7 @@
     "overrideCleared": "{{code}} utilise de nouveau le taux automatique"
   },
   "reasons": {
-    "description": "Les motifs que le caissier choisit lorsqu’il annule une commande, la rembourse, y applique une remise ou enregistre un mouvement d’espèces. Chaque choix figure sur la ligne correspondante de l’historique.",
+    "description": "Choisissez et classez les motifs de chaque opération en caisse.",
     "loading": "Chargement des motifs",
     "loadFailed": "Impossible de charger ces motifs.",
     "retry": "Réessayer",
@@ -163,6 +171,18 @@
       "cash": {
         "title": "Entrée d’espèces et Autre sortie",
         "description": "Proposés lorsqu’un caissier enregistre « Entrée d’espèces » ou « Autre sortie » à la caisse."
+      },
+      "waste": {
+        "title": "Pertes",
+        "description": "Motifs de sortie d’un article du stock."
+      },
+      "staff_meal": {
+        "title": "Repas du personnel",
+        "description": "Motifs des repas fournis au personnel."
+      },
+      "correction": {
+        "title": "Modifications et annulations",
+        "description": "Motifs de modification ou d’annulation d’une écriture de caisse."
       }
     },
     "other": "Autre",
@@ -211,7 +231,68 @@
         "delivery_cost": "Livraison ou transport",
         "change_for_till": "Monnaie pour la caisse",
         "count_correction": "Correction d’un comptage"
+      },
+      "waste": {
+        "expired": "Produit périmé",
+        "damaged": "Produit endommagé",
+        "made_wrong": "Erreur de préparation",
+        "sample": "Échantillon"
+      },
+      "staff_meal": {
+        "shift_meal": "Repas de service",
+        "team_meal": "Repas d’équipe"
+      },
+      "correction": {
+        "entered_by_mistake": "Saisie par erreur",
+        "duplicate_entry": "Écriture en double",
+        "wrong_amount": "Montant incorrect",
+        "wrong_item": "Mauvais article"
       }
+    }
+  },
+  "locations": {
+    "description": "Les lieux depuis lesquels votre entreprise travaille. Le point de vente, la caisse, le stock et le menu utilisent tous cette liste.",
+    "readOnly": "Seuls le propriétaire et les administrateurs peuvent ajouter ou modifier des emplacements.",
+    "addTitle": "Ajouter un emplacement",
+    "addDescription": "Ajouter un emplacement ne crée pas à lui seul de terminaux de point de vente, de tiroirs-caisses, de plannings ni de stock.",
+    "listTitle": "Vos emplacements",
+    "name": "Nom",
+    "namePlaceholder": "Par exemple : Centre-ville",
+    "address": "Adresse",
+    "phone": "Téléphone",
+    "add": "Ajouter l'emplacement",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "edit": "Modifier",
+    "editNamed": "Modifier {{name}}",
+    "deactivate": "Désactiver",
+    "deactivateNamed": "Désactiver {{name}}",
+    "reactivate": "Réactiver",
+    "reactivateNamed": "Réactiver {{name}}",
+    "deactivateTitle": "Désactiver {{name}} ?",
+    "deactivateDescription": "Il est masqué dans les listes servant à configurer de nouvelles caisses et du personnel. Les caisses déjà configurées sur place continuent de fonctionner, et les tiroirs-caisses ouverts peuvent toujours être clôturés. Vous pouvez le réactiver à tout moment.",
+    "active": "Actif",
+    "inactive": "Inactif",
+    "empty": "Aucun emplacement pour l'instant.",
+    "loading": "Chargement des emplacements",
+    "loadFailed": "Impossible de charger les emplacements.",
+    "retry": "Réessayer",
+    "added": "Emplacement ajouté",
+    "saved": "Emplacement enregistré",
+    "deactivated": "Emplacement désactivé",
+    "reactivated": "Emplacement réactivé",
+    "problems": {
+      "nameRequired": "Saisissez un nom pour l'emplacement.",
+      "nameTooLong": "Un nom compte au plus 255 caractères.",
+      "addressTooLong": "Une adresse compte au plus 1 000 caractères.",
+      "phoneTooLong": "Un numéro de téléphone compte au plus 50 caractères."
+    },
+    "errors": {
+      "limit": "La limite d'emplacements de votre forfait est atteinte, emplacements inactifs compris. Changez de forfait dans Facturation pour en ajouter.",
+      "forbidden": "Seuls le propriétaire et les administrateurs peuvent modifier les emplacements.",
+      "notFound": "Cet emplacement n'existe plus. Rechargez la page.",
+      "invalid": "Vérifiez le nom, l'adresse et le téléphone, puis réessayez.",
+      "failed": "Impossible d'enregistrer l'emplacement. Réessayez."
     }
   },
   "accountPage": {
@@ -279,13 +360,9 @@
     "notificationsTitle": "Notifications par e-mail",
     "notificationsDescription": "Chacun choisit dans les paramètres de notification ce qu’il reçoit et quand partent les e-mails.",
     "senderRequired": "Un e-mail d'expéditeur est requis",
-    "smtpVerified": "Connexion SMTP à {{host}}:{{port}} vérifiée",
-    "smtpTestFailed": "Échec du test de connexion SMTP",
-    "smtpHostUserRequired": "Un hôte SMTP et un utilisateur sont requis",
     "smtpHostRequired": "Un hôte SMTP est requis",
     "useCustomSmtp": "Utiliser un serveur SMTP personnalisé",
     "sendThroughCustomServer": "Envoyez des e-mails via votre propre serveur de messagerie",
-    "testConnection": "Tester la connexion",
     "notificationsOpen": "Ouvrir les paramètres de notification"
   },
   "aiUsage": {
