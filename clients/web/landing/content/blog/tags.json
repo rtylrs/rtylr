@@ -4,5 +4,13 @@
   "pos": { "en": "Point of sale", "ar": "نقاط البيع" },
   "restaurants": { "en": "Restaurants", "ar": "المطاعم" },
   "inventory": { "en": "Inventory", "ar": "المخزون" },
-  "payroll": { "en": "Payroll", "ar": "الرواتب" }
+  "payroll": { "en": "Payroll", "ar": "الرواتب" },
+  "lebanon": { "en": "Lebanon", "ar": "لبنان" },
+  "multi-currency": { "en": "Multi-currency", "ar": "تعدد العملات" },
+  "crm": { "en": "CRM", "ar": "إدارة العملاء" },
+  "staff": { "en": "Staff", "ar": "فريق العمل" },
+  "erp": { "en": "ERP", "ar": "تخطيط الموارد" },
+  "ai": { "en": "AI", "ar": "الذكاء الاصطناعي" },
+  "qr-menu": { "en": "QR menu", "ar": "قائمة QR" },
+  "retail": { "en": "Retail", "ar": "متاجر التجزئة" }
 }
