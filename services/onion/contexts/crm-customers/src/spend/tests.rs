@@ -15,7 +15,7 @@ async fn a_paid_sale_counts_once_for_its_own_customer() -> sqlx::Result<()> {
     let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
     sqlx::raw_sql(CLEAR).execute(&pool).await?;
     sqlx::raw_sql("INSERT INTO users(id,email,password_hash) VALUES(8891,'spend@example.test','');
-        INSERT INTO businesses(id,owner_id,name,slug,currency) VALUES(8891,8891,'A','spend-a','USD'),(8892,8891,'B','spend-b','USD');
+        INSERT INTO businesses(id,owner_id,name,slug,currency) VALUES(8891,8891,'Spend 8891','spend-a','USD'),(8892,8891,'Spend 8892','spend-b','USD');
         INSERT INTO crm_customers(id,owner_id,business_id,first_name,phone,total_spent,visit_count) VALUES
             (889101,8891,8891,'Ana','111',5,1),(889102,8891,8891,'Ben','222',NULL,NULL),
             (889103,8891,8891,'Cap',NULL,99999990,1),(889201,8891,8892,'Other','111',0,0);

@@ -263,7 +263,7 @@ mod tests {
             DELETE FROM users WHERE id=8911";
         sqlx::raw_sql(clear).execute(&pool).await?;
         sqlx::raw_sql("INSERT INTO users(id,email,password_hash) VALUES(8911,'optin@example.test','');
-            INSERT INTO businesses(id,owner_id,name,slug) VALUES(8911,8911,'A','optin-a'),(8912,8911,'B','optin-b');
+            INSERT INTO businesses(id,owner_id,name,slug) VALUES(8911,8911,'Opt in 8911','optin-a'),(8912,8911,'Opt in 8912','optin-b');
             INSERT INTO crm_customers(owner_id,business_id,first_name,email,consent) VALUES
                 (8911,8911,'Old','old@example.test','{\"sms\":true,\"marketing\":false}'),
                 (8911,8911,'Kept','kept@example.test','{\"marketing\":true}'),
