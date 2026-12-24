@@ -11,6 +11,8 @@ pub const DEPLOYMENT_SOURCE_GITHUB: &str = "deployment";
 pub const DEPLOYMENT_SOURCE_BOT: &str = "comment";
 pub const RELEASE_SOURCE_DEPLOYMENT: &str = "deployment";
 pub const RELEASE_SOURCE_TAG: &str = "release";
+/// Matches flow_github_checks.details_url.
+pub const MAX_CHECK_URL_LENGTH: usize = 500;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WebhookOutcome {
@@ -394,6 +396,27 @@ mod tests {
         ] {
             assert_eq!(web_url(raw).is_some(), ok, "{raw}");
         }
+    }
+
+    #[test]
+    fn a_link_that_does_not_fit_its_column_is_left_out() {
+        use crate::domain::links::web_url_within;
+        use crate::domain::releases::MAX_RELEASE_URL_LENGTH;
+        let base = "https://acme.example/";
+        let fits = format!("{base}{}", "a".repeat(MAX_RELEASE_URL_LENGTH - base.len()));
+        let too_long = format!("{fits}a");
+        assert_eq!(
+            web_url_within(&fits, MAX_RELEASE_URL_LENGTH).as_deref(),
+            Some(fits.as_str())
+        );
+        assert_eq!(web_url_within(&too_long, MAX_RELEASE_URL_LENGTH), None);
+        assert_eq!(web_url_within(&too_long, MAX_CHECK_URL_LENGTH), None);
+        assert_eq!(
+            web_url_within("javascript:alert(1)", MAX_CHECK_URL_LENGTH),
+            None
+        );
+        let wide = format!("{base}{}", "é".repeat(MAX_RELEASE_URL_LENGTH));
+        assert_eq!(web_url_within(&wide, MAX_RELEASE_URL_LENGTH), None);
     }
 
     #[test]

@@ -3,6 +3,8 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 pub const MAX_RELEASE_VERSION_LENGTH: usize = 100;
+/// Matches flow_releases.url.
+pub const MAX_RELEASE_URL_LENGTH: usize = 500;
 
 static VERSION: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^v?[0-9]+(\.[0-9]+)*([-+][0-9A-Za-z.-]+)?$").unwrap());
