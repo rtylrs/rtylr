@@ -1393,7 +1393,7 @@
     },
     "residency": {
       "title": "Where your data lives, and how you can take it with you.",
-      "body": "Customer Data is hosted in the cloud region that best matches your workspace settings. EU-region hosting is available on request for customers with data-residency requirements. You can export your full workspace (CSV, XLSX, or API dump) at any time from settings. On account termination, your data is retained for 30 days for recovery, then deleted within 60 days from live systems and within 90 days from backups."
+      "body": "Customer Data is hosted in the cloud region that best matches your workspace settings. EU-region hosting is available on request for customers with data-residency requirements. You can export your full workspace (CSV) at any time from settings. On account termination, your data is retained for 30 days for recovery, then deleted within 60 days from live systems and within 90 days from backups."
     },
     "packet": {
       "title": "Need our security packet, SIG, or DPA?",
@@ -1515,13 +1515,13 @@
       },
       {
         "benefits": [
-          "Direct inclusion in the rtylr hardware catalog",
-          "Certification program for plug-and-play pairing",
-          "Joint customer fulfillment operations",
-          "SDK access for native driver integration"
+          "A listing on the rtylr hardware page",
+          "Joint testing, so your device is listed as working",
+          "Supply to shared customers, arranged deal by deal",
+          "Direct work with our engineers on device support"
         ],
         "name": "Hardware Partners",
-        "summary": "Printers, card readers, scanners, kiosk terminals, hardware that rtylr ships to the end customer.",
+        "summary": "Printers, scanners, card readers and kiosks for rtylr customers. rtylr does not ship hardware itself today. With the right partner we can supply and support it, so talk to us.",
         "who": "For hardware OEMs and authorized distributors."
       }
     ],
@@ -1659,14 +1659,11 @@
       },
       {
         "articles": [
-          "Connect Stripe for card processing",
-          "Connect Square Reader hardware",
           "Export data to QuickBooks or Xero",
-          "Generate an API key",
           "Webhook reference"
         ],
         "title": "Integrations",
-        "description": "Payments, hardware, email, accounting, and API access."
+        "description": "Accounting exports, email and webhooks."
       },
       {
         "articles": [
