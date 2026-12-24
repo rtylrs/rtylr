@@ -47,6 +47,7 @@ enum Job {
     WebhookDeliver,
     WebhookNotifyDead,
     SessionHistoryRepair,
+    HistoryFlags,
     JournalReplay,
     SubscriptionsExpireTrials,
     SubscriptionsReconcile,
@@ -58,7 +59,7 @@ enum Job {
 }
 
 impl Job {
-    const ALL: [Self; 26] = [
+    const ALL: [Self; 27] = [
         Self::Overdue,
         Self::Recurring,
         Self::Automations,
@@ -77,6 +78,7 @@ impl Job {
         Self::WebhookDeliver,
         Self::WebhookNotifyDead,
         Self::SessionHistoryRepair,
+        Self::HistoryFlags,
         Self::JournalReplay,
         Self::SubscriptionsExpireTrials,
         Self::SubscriptionsReconcile,
@@ -107,6 +109,7 @@ impl Job {
             Self::WebhookDeliver => onion_webhooks::DELIVER_JOB_NAME,
             Self::WebhookNotifyDead => onion_webhooks::NOTIFY_DEAD_JOB_NAME,
             Self::SessionHistoryRepair => "pos.sessions.repair_history",
+            Self::HistoryFlags => onion_pos_audit::application::flags::JOB_NAME,
             Self::JournalReplay => "finance.journal.replay_held_register_facts",
             Self::SubscriptionsExpireTrials => "subscriptions.expire_trials",
             Self::SubscriptionsReconcile => "subscriptions.reconcile",
@@ -149,6 +152,7 @@ impl Job {
                 onion_webhooks::NOTIFY_DEAD_DEFAULT_SCHEDULE,
             ),
             Self::SessionHistoryRepair => ("POS_SESSION_HISTORY_REPAIR_SCHEDULE", "* * * * *"),
+            Self::HistoryFlags => ("POS_HISTORY_FLAGS_SCHEDULE", "* * * * *"),
             Self::JournalReplay => ("JOURNAL_REPLAY_HELD_SCHEDULE", "*/10 * * * *"),
             Self::SubscriptionsExpireTrials => {
                 ("SUBSCRIPTIONS_EXPIRE_TRIALS_SCHEDULE", "0 2 * * *")
@@ -260,6 +264,11 @@ impl Worker {
             Arc::new(onion_activity::infrastructure::ActivitySubscriber::new(
                 pool.clone(),
             )),
+            // Last: a failure stops the subscribers after it until the next run.
+            Arc::new(onion_crm_customers::spend::CustomerSpendSubscriber::new(
+                pool.clone(),
+                self.backplane.clone(),
+            )),
         ];
         let sources: Vec<Arc<dyn FactSource>> = vec![
             Arc::new(OutboxSource::new(
@@ -295,6 +304,23 @@ impl Worker {
             return Err(outcome.relay_errors.join("; "));
         }
         Ok(())
+    }
+
+    fn history_flags(&self) -> onion_pos_audit::application::flags::FlagCheck {
+        use onion_pos_audit::infrastructure::{flags::FlagStore, people::Reviewers};
+        use onion_pos_settings::{
+            application::PosSettingsService, infrastructure::SqlxSettingsRepository,
+        };
+        let pool = self.database.pool().clone();
+        onion_pos_audit::application::flags::FlagCheck {
+            store: FlagStore(pool.clone()),
+            settings: PosSettingsService::new(Arc::new(SqlxSettingsRepository::new(pool.clone()))),
+            reviewers: Reviewers {
+                pool,
+                identity: self.identity.clone(),
+            },
+            inbox: self.invoices.inbox.clone(),
+        }
     }
 
     async fn replay_register_facts(&self) -> Result<(), String> {
@@ -375,6 +401,7 @@ impl Worker {
                 Job::SessionHistoryRepair => {
                     onion_pos_sessions::infrastructure::repair_due_history(&mut conn).await
                 }
+                Job::HistoryFlags => self.history_flags().run().await,
                 Job::JournalReplay => self.replay_register_facts().await,
                 Job::InstantMail => {
                     onion_notifications::application::email::instant(

@@ -813,6 +813,9 @@ model CapturePublicMenuGuestRequest {
   email?: string;
   notes?: string;
   consent: boolean;
+
+  /** The guest ticked an empty marketing box, so campaigns may reach them. */
+  marketing_opt_in?: boolean;
 }
 
 model CapturePublicMenuGuestResponse {

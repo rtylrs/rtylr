@@ -11,6 +11,7 @@ import {
 import { useUserStore } from '../../shared/stores/userStore';
 import { canAccessPortalPath } from '../../shared/utils/canAccessPortalPath';
 import { useFlagShownItems } from '../../shell/navigation';
+import { PortalMenuButton } from '../../shell/PortalMenu';
 import { insightsNavItems } from './navigation';
 import './insights.css';
 import RtylrLogo from '../../shared/components/RtylrLogo';
@@ -31,6 +32,7 @@ export default function InsightsHeader({ actions }: { actions: ReactNode }) {
   return (
     <header className="insights-header">
       <div className="insights-header-start">
+        <PortalMenuButton />
         <Link
           to={pages[0]?.path || '/'}
           className="insights-brand"

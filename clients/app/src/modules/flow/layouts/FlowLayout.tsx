@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, useLocation, useParams } from '@tanstack/react-router';
+import { Link, useParams } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { Menu, PanelLeft, Plus, X } from 'lucide-react';
+import { PanelLeft, Plus } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { useUserStore } from '../../../shared/stores/userStore';
 import { Button } from '../../../shared/components/ui/button';
 import { usePortalHeaderActions } from '../../../shell/PortalHeaderActions';
+import { PortalMenuButton, PortalMenuContent, usePortalMenu } from '../../../shell/PortalMenu';
 import { useSidebarCollapse } from '../../../shell/SidebarCollapseContext';
 import { canAccessPortalPath } from '../../../shared/utils/canAccessPortalPath';
 import { useFlowStore, type Member } from '../shared/stores/flowStore';
@@ -49,7 +50,6 @@ export default function FlowLayout({ children }: { children: ReactNode }) {
   const headerActions = usePortalHeaderActions();
   const { collapsed, setCollapsed } = useSidebarCollapse();
   const user = useUserStore((state) => state.user);
-  const location = useLocation();
   const { projectId } = useParams({ strict: false });
   const showPreviewRoutes = useFeatureFlag(FLAG_KEYS.APP_FLOW_PREVIEW_ROUTES);
   const { preferences, update } = useSidebarPreferences();
@@ -72,8 +72,7 @@ export default function FlowLayout({ children }: { children: ReactNode }) {
   const { data: notifications = [] } = useNotifications();
   const createProject = useCreateProject();
   const sidebarRef = useRef<HTMLDivElement>(null);
-  const mobileRef = useRef<HTMLDialogElement>(null);
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const { setOpen: setMenuOpen } = usePortalMenu();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [color, setColor] = useState(ACCENT_DEFAULT);
@@ -130,11 +129,6 @@ export default function FlowLayout({ children }: { children: ReactNode }) {
       setDeveloperMode(false);
     }
   }, [projectOpen]);
-  useEffect(() => setMobileOpen(false), [location.pathname]);
-  useEffect(() => {
-    if (mobileOpen && !mobileRef.current?.open) mobileRef.current?.showModal();
-    if (!mobileOpen && mobileRef.current?.open) mobileRef.current.close();
-  }, [mobileOpen]);
 
   const activeTasks = myTasks
     .map(apiTaskToTask)
@@ -145,49 +139,39 @@ export default function FlowLayout({ children }: { children: ReactNode }) {
         task.status !== 'cancelled' &&
         isTaskMine(task.assigneeId)
     );
-  const navigation = (mobile = false) => (
-    <>
-      <div className="portal-flow-sidebar-header">
-        <Link to="/" className="portal-wordmark" aria-label="RTYLR">
-          <RtylrLogo />
-        </Link>
-        <div className="flex items-center gap-1">
-          {!mobile && (
-            <button
-              type="button"
-              className="portal-icon-button"
-              onClick={() => setCollapsed(true)}
-              aria-label={t('common.portal.collapseSidebar')}
-              aria-expanded={!collapsed}
-              aria-controls="portal-flow-sidebar"
-              title={t('common.portal.collapseSidebar')}
-            >
-              <PanelLeft size={18} />
-            </button>
-          )}
-          {canCreateTask && (
-            <button
-              type="button"
-              className="portal-icon-button"
-              onClick={() => setQuickCreateOpen(true)}
-              aria-label={t('flow.shell.newTask')}
-              title={t('flow.shell.newTask')}
-            >
-              <Plus size={18} />
-            </button>
-          )}
-          {mobile && (
-            <button
-              type="button"
-              className="portal-icon-button"
-              onClick={() => setMobileOpen(false)}
-              aria-label={t('flow.shell.closeMenu')}
-            >
-              <X size={18} />
-            </button>
-          )}
-        </div>
+  const sidebarHeader = (
+    <div className="portal-flow-sidebar-header">
+      <Link to="/" className="portal-wordmark" aria-label="RTYLR">
+        <RtylrLogo />
+      </Link>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          className="portal-icon-button"
+          onClick={() => setCollapsed(true)}
+          aria-label={t('common.portal.collapseSidebar')}
+          aria-expanded={!collapsed}
+          aria-controls="portal-flow-sidebar"
+          title={t('common.portal.collapseSidebar')}
+        >
+          <PanelLeft size={18} />
+        </button>
+        {canCreateTask && (
+          <button
+            type="button"
+            className="portal-icon-button"
+            onClick={() => setQuickCreateOpen(true)}
+            aria-label={t('flow.shell.newTask')}
+            title={t('flow.shell.newTask')}
+          >
+            <Plus size={18} />
+          </button>
+        )}
       </div>
+    </div>
+  );
+  const navigation = (
+    <>
       {realtimeEnabled && (
         <div className="px-4">
           <RealtimeConnectionIndicator status={realtimeStatus} compact />
@@ -209,7 +193,10 @@ export default function FlowLayout({ children }: { children: ReactNode }) {
         myTasksProjectId={
           personalProject?.projectId === undefined ? undefined : String(personalProject.projectId)
         }
-        onNewProject={() => setProjectOpen(true)}
+        onNewProject={() => {
+          setMenuOpen(false);
+          setProjectOpen(true);
+        }}
         canCreateProject={canCreateProject}
         sidebarRef={sidebarRef}
       />
@@ -235,12 +222,14 @@ export default function FlowLayout({ children }: { children: ReactNode }) {
     <div className="portal-flow">
       {!collapsed && (
         <aside className="portal-flow-sidebar" id="portal-flow-sidebar">
-          {navigation()}
+          {sidebarHeader}
+          {navigation}
         </aside>
       )}
       <div className="portal-flow-content">
         <header className="portal-topbar portal-flow-header">
           <div className="portal-topbar-start">
+            <PortalMenuButton />
             {collapsed && (
               <button
                 type="button"
@@ -255,29 +244,19 @@ export default function FlowLayout({ children }: { children: ReactNode }) {
               </button>
             )}
             <span>{t('appNames.short.flow')}</span>
+            {canCreateTask && (
+              <button
+                type="button"
+                className="portal-icon-button portal-flow-phone-create"
+                onClick={() => setQuickCreateOpen(true)}
+                aria-label={t('flow.shell.newTask')}
+              >
+                <Plus size={19} />
+              </button>
+            )}
           </div>
           {headerActions}
         </header>
-        <div className="portal-flow-mobile-trigger px-3 py-2">
-          <button
-            type="button"
-            className="portal-icon-button"
-            onClick={() => setMobileOpen(true)}
-            aria-label={t('flow.shell.openMenu')}
-          >
-            <Menu size={19} />
-          </button>
-          {canCreateTask && (
-            <button
-              type="button"
-              className="portal-icon-button"
-              onClick={() => setQuickCreateOpen(true)}
-              aria-label={t('flow.shell.newTask')}
-            >
-              <Plus size={19} />
-            </button>
-          )}
-        </div>
         <TrialBanner />
         {isQuietNow(lifePrefs.quietStart, lifePrefs.quietEnd) && (
           <p
@@ -293,14 +272,9 @@ export default function FlowLayout({ children }: { children: ReactNode }) {
         )}
         <div className="portal-flow-page">{children}</div>
       </div>
-      <dialog
-        ref={mobileRef}
-        className="portal-flow-mobile-nav"
-        onCancel={() => setMobileOpen(false)}
-        onClose={() => setMobileOpen(false)}
-      >
-        {mobileOpen && navigation(true)}
-      </dialog>
+      <PortalMenuContent>
+        <div className="portal-flow portal-flow-menu">{navigation}</div>
+      </PortalMenuContent>
       <Dialog open={projectOpen} onOpenChange={setProjectOpen}>
         <DialogContent className="portal-flow-dialog max-w-sm" closeLabel={t('flowCommon.close')}>
           <DialogHeader>
