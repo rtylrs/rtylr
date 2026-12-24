@@ -33,6 +33,7 @@ vi.mock('../../../shared/services/reasons/useReasonList', () => ({
   }),
 }));
 
+import { withPersistenceSuppressed } from '../../../shared/services/storage/posTenantStorage';
 import { useOfflineQueueStore } from '../../../shared/stores/offlineQueueStore';
 import { useStockPickStore } from '../../../shared/stores/stockPickStore';
 import { useStockUseQueueStore } from '../../../shared/stores/stockUseQueueStore';
@@ -204,6 +205,59 @@ describe('recording stock used without a sale', () => {
     expect(screen.getByLabelText('من تناول الوجبة')).toBeTruthy();
     expect(screen.getByLabelText('الكمية')).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'وجبة أثناء الدوام' })).toBeTruthy();
+  });
+});
+
+describe('while the first send is still on its way', () => {
+  let answer: { ok: () => void; drop: () => void };
+
+  async function saveMilk(): Promise<string> {
+    client.wasteStock.mockImplementationOnce(
+      () =>
+        new Promise((resolve, reject) => {
+          answer = { ok: () => resolve({ movements: [] }), drop: () => reject(droppedConnection()) };
+        })
+    );
+    open('waste');
+    pick('Milk');
+    type('Quantity', '1.5');
+    choose('Expired');
+    fireEvent.click(save());
+    await waitFor(() => expect(client.wasteStock).toHaveBeenCalledTimes(1));
+    return sent()[0].clientKey;
+  }
+
+  it('already keeps the entry, so a reload sends the same one again', async () => {
+    const key = await saveMilk();
+    // A reload keeps only what is stored.
+    withPersistenceSuppressed(() => useStockUseQueueStore.setState({ queue: [] }));
+    await useStockUseQueueStore.persist.rehydrate();
+    expect(queue()).toMatchObject([{ id: key, businessId: '101', status: 'syncing' }]);
+
+    await sendWaiting();
+    expect(sent().map((request) => request.clientKey)).toEqual([key, key]);
+    expect(queue()).toEqual([]);
+    answer.ok();
+  });
+
+  it('keeps the entry in its own business when the till switches before the answer', async () => {
+    const key = await saveMilk();
+    setTestBusinessToken(202);
+    business.id = '202';
+    withPersistenceSuppressed(() => useStockUseQueueStore.setState({ queue: [] }));
+    await useStockUseQueueStore.persist.rehydrate();
+    answer.drop();
+    await waitFor(() => expect(save().textContent).toBe('Save'));
+    expect(queue()).toEqual([]);
+
+    setTestBusinessToken(101);
+    business.id = '101';
+    withPersistenceSuppressed(() => useStockUseQueueStore.setState({ queue: [] }));
+    await useStockUseQueueStore.persist.rehydrate();
+    expect(queue()).toMatchObject([{ id: key, businessId: '101' }]);
+    await sendWaiting();
+    expect(sent()[1].clientKey).toBe(key);
+    expect(queue()).toEqual([]);
   });
 });
 
