@@ -608,7 +608,7 @@
       "retry": "Try again",
       "history": "History",
       "historyEmpty": "No history recorded for this order yet.",
-      "historyLag": "A change can take a few seconds to appear here.",
+      "historyLag": "A change can take up to a minute to appear here.",
       "historyFailed": "Could not load the order history.",
       "historyBy": "by {{name}}",
       "historyEvent": {
