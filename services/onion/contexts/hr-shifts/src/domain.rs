@@ -109,6 +109,7 @@ pub struct ShiftAssignmentRecord {
     pub id: i64,
     pub owner_id: i64,
     pub business_id: i64,
+    /// Holds the `hr_staff` id: the roster lists and assigns staff members.
     pub employee_id: i64,
     pub shift_id: i64,
     pub date: String,

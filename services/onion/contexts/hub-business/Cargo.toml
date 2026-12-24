@@ -14,3 +14,6 @@ serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }
+
+[dev-dependencies]
+tokio.workspace = true

@@ -508,6 +508,7 @@ async fn financial_series_and_aging() -> sqlx::Result<()> {
     Ok(())
 }
 
+mod aging;
 #[tokio::test]
 #[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
 async fn margins_add_up_each_products_own_sales() -> sqlx::Result<()> {
