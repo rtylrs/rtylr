@@ -125,7 +125,7 @@ const HeaderMobile: React.FC = () => {
               onClick={handleSignupClick}
               variant="dark-outline"
               width="100px"
-              height="36px"
+              height="44px"
               className={styles['mobile-signup-button']}
             >
               {t('common.nav.signUp')}
