@@ -44,7 +44,7 @@
       "orders": "Aucune commande ce mois-ci",
       "margin": "S’affiche dès qu’il y a un revenu ce mois-ci",
       "openPipeline": "Aucune affaire ouverte",
-      "won": "Aucune affaire gagnée ce mois-ci",
+      "won": "Aucune valeur d’affaires gagnées ce mois-ci",
       "recurringRevenue": "Aucune valeur récurrente dans les contrats actifs",
       "hours": "Aucune heure saisie ce mois-ci",
       "overdueInvoices": "Rien n’est en retard"
