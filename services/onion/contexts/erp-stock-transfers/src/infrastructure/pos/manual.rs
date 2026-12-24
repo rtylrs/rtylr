@@ -96,20 +96,21 @@ async fn recorded(
     input: &StockChange,
     stock_use: &StockUse,
 ) -> Result<StockUseRecorded, StockError> {
-    let (kind, location, product, quantity, movement) = sqlx::query_as::<
+    // The column keeps three decimals, so MySQL rounds the retried quantity
+    // the way it rounded the stored one: 1.2345 is 1.235 both times.
+    let (kind, location, product, same_quantity, movement) = sqlx::query_as::<
         _,
-        (String, i64, i64, f64, Option<i64>),
+        (String, i64, i64, bool, Option<i64>),
     >(
-        "SELECT CAST(use_kind AS CHAR),location_id,product_id,CAST(quantity AS DOUBLE),movement_id
+        "SELECT CAST(use_kind AS CHAR),location_id,product_id,quantity=CAST(? AS DECIMAL(14,3)),movement_id
              FROM pos_stock_uses WHERE business_id=? AND client_key=?",
     )
+    .bind(input.quantity)
     .bind(b)
     .bind(&stock_use.client_key)
     .fetch_one(conn)
     .await
     .map_err(|_| StockError::Storage)?;
-    // The column keeps three decimals.
-    let same_quantity = ((quantity - input.quantity) * 1000.0).abs() < 0.5;
     if kind != stock_use.kind
         || location != input.branch
         || product != input.product

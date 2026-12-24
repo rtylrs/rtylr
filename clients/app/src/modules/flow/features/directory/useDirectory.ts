@@ -28,14 +28,18 @@ export function getDirectoryDenial(error: unknown): DirectoryDenial | null {
 const MAX_RETRIES = 3;
 
 /**
- * The whole business's roster. listStaff is gated server-side: the business
- * must have the directory on and the caller's role must hold view_directory.
- * Departments only label the groups, so their failure must not hide the roster.
+ * The whole business's roster. The directory endpoint carries the company
+ * switch: the business must have it on and the caller's role must hold
+ * view_directory. listStaff answers HR employee managers even while it is off,
+ * because HR plans shifts with it, so ask the directory first and let its
+ * refusal stand. Departments only label the groups, so their failure must not
+ * hide the roster.
  */
 export function useDirectory(search?: string) {
   return useQuery({
     queryKey: ['directory', search],
     queryFn: async (): Promise<DirectoryResult> => {
+      await staffClient.listStaffDirectory({ page: '1', pageSize: '1' });
       const [staffResponse, departmentsResponse] = await Promise.all([
         staffClient.listStaff({ search: search || undefined }),
         departmentClient.listDepartments({}).catch(() => null),

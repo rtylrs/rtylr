@@ -223,6 +223,11 @@ fn finance_feature_permission(method: &str, path: &str) -> Option<&'static str> 
     if path.starts_with("/finance/tax") {
         return Some("finance:tax:configure");
     }
+    // Every Finance member reads the settings: the pages show amounts in their
+    // currency. Saving them is a separate grant.
+    if path.starts_with("/finance/settings") && method != "GET" {
+        return Some("finance:settings:manage");
+    }
     None
 }
 
@@ -692,4 +697,25 @@ fn recruit_feature_permission(method: &str, path: &str) -> Option<&'static str> 
         });
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finance_settings_need_finance_access_to_read_and_a_grant_to_save() {
+        let path = "/finance/settings/v1/settings";
+        assert_eq!(feature_permission_for_request(&Method::GET, path), None);
+        for method in [Method::PUT, Method::POST, Method::PATCH, Method::DELETE] {
+            assert_eq!(
+                feature_permission_for_request(&method, path),
+                Some((APP_FINANCE, "finance:settings:manage"))
+            );
+        }
+        assert_eq!(
+            feature_permission_for_request(&Method::GET, "/finance/tax/v1/tax"),
+            Some((APP_FINANCE, "finance:tax:configure"))
+        );
+    }
 }

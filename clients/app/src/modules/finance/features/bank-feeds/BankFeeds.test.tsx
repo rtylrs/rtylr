@@ -46,7 +46,9 @@ vi.mock('../../shared/components/PageHeader', () => ({
 }));
 
 vi.mock('../../shared/components/MoneyDisplay', () => ({
-  default: ({ amount }: { amount?: number }) => <span>{(amount ?? 0).toFixed(2)}</span>,
+  default: ({ amount, currency }: { amount?: number; currency?: string }) => (
+    <span data-currency={currency}>{(amount ?? 0).toFixed(2)}</span>
+  ),
 }));
 
 vi.mock('../../shared/components/Skeleton', () => ({
@@ -207,6 +209,35 @@ describe('BankFeeds transaction states', () => {
     expect(screen.getByText('2026-09-20')).toBeInTheDocument();
     expect(screen.getByText('12.50')).toBeInTheDocument();
     expect(screen.getByText('Matched')).toBeInTheDocument();
+  });
+
+  it('shows each account and transaction in its own currency', () => {
+    bankAccountsMock.mockReturnValue({
+      ...oneAccount,
+      data: [{ ...oneAccount.data[0], balance: 1.235, currency: 'KWD' }],
+    });
+    bankTransactionsMock.mockReturnValue({
+      data: [
+        {
+          id: 'tx-1',
+          matched: false,
+          description: 'Euro transfer',
+          date: '2026-09-20',
+          category: null,
+          amount: 40,
+          currency: 'EUR',
+        },
+      ],
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+
+    render(<BankFeeds />);
+
+    const balances = screen.getAllByText('1.24').map((el) => el.getAttribute('data-currency'));
+    expect(balances).toContain('KWD');
+    expect(screen.getByText('40.00')).toHaveAttribute('data-currency', 'EUR');
   });
 });
 

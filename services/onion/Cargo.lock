@@ -2099,6 +2099,7 @@ dependencies = [
  "onion-finance-quotes",
  "onion-finance-recurring",
  "onion-finance-reports",
+ "onion-finance-settings",
  "onion-flow-notifications",
  "onion-flow-settings",
  "onion-flow-workspaces",
@@ -2567,6 +2568,7 @@ dependencies = [
 name = "onion-erp-purchases"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "chrono",
  "onion-erp-stock-transfers",
@@ -2780,11 +2782,27 @@ dependencies = [
 name = "onion-finance-reports"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "chrono",
+ "onion-erp-inventory",
  "onion-finance-accounts",
  "onion-finance-expenses",
  "onion-platform",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-finance-settings"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "onion-platform",
+ "serde_json",
  "sqlx",
  "tokio",
  "voxie-contracts",

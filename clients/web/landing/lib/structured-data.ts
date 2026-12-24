@@ -6,6 +6,8 @@
 // hiringOrganization logo URL) only happens in one place, and the
 // per-page code stays to three lines.
 
+import { BRAND_ALTERNATE_NAMES, BRAND_PROFILES } from './brand';
+
 const BASE = 'https://rtylr.com';
 
 // Stable node identity for the publisher. _document.tsx emits the full
@@ -20,7 +22,8 @@ const ORG = {
   name: 'rtylr',
   url: BASE,
   logo: `${BASE}/favicon/android-chrome-512x512.png`,
-  sameAs: ['https://voxire.com'],
+  alternateName: BRAND_ALTERNATE_NAMES,
+  sameAs: BRAND_PROFILES,
 } as const;
 
 interface BreadcrumbInput {
@@ -346,7 +349,8 @@ export function organizationSchema(): Record<string, unknown> {
     description:
       'The rtylr suite for modern teams, connecting sales, inventory, people, customers, finance and operations on one shared data model.',
     foundingDate: '2024',
-    sameAs: ['https://voxire.com'],
+    alternateName: BRAND_ALTERNATE_NAMES,
+    sameAs: BRAND_PROFILES,
     address: {
       '@type': 'PostalAddress',
       addressCountry: 'LB',
@@ -367,6 +371,7 @@ export function webSiteSchema(): Record<string, unknown> {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
     name: 'rtylr',
+    alternateName: BRAND_ALTERNATE_NAMES,
     url: BASE,
     description: 'One rtylr suite for your entire business, on one connected workspace.',
     publisher: { '@type': 'Organization', name: 'rtylr', url: BASE },

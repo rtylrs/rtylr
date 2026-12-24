@@ -20,7 +20,7 @@ import type {
   SupportedCurrency,
 } from '@voxire/voxie/hub/currency/v1/types';
 import { validateSetCurrencySettingsRequest } from '@voxire/voxie/hub/currency/v1/types';
-import { useUserStore } from '../../stores/userStore';
+import { isCurrentBusiness } from '../../utils/isCurrentBusiness';
 import { currencyClient } from '../../lib/clients';
 
 const CURRENCIES_KEY = ['currencies'] as const;
@@ -34,14 +34,6 @@ function checkedSettings(settings: CurrencySettings): CurrencySettings {
   const errors = validateSetCurrencySettingsRequest(settings);
   if (errors.length) throw new Error(errors[0]);
   return settings;
-}
-
-function isCurrentBusiness(businessId: string): boolean {
-  const user = useUserStore.getState().user;
-  return (
-    user?.effectiveAccess?.businessId === businessId &&
-    (user.businessId == null || String(user.businessId) === businessId)
-  );
 }
 
 export function useCurrencySettings(businessId: string): UseQueryResult<CurrencySettings> {

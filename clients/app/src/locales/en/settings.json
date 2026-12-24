@@ -250,6 +250,52 @@
       }
     }
   },
+  "registerTypes": {
+    "description": "Choose what cashiers can record at the till Register.",
+    "title": "Types at the till",
+    "cardDescription": "A type that is off is hidden from the Register at every till of this business. Entries already recorded keep their type.",
+    "loading": "Loading Register types",
+    "loadFailed": "The Register types could not be loaded.",
+    "retry": "Try again",
+    "readOnly": "Only people who manage business settings can change these types.",
+    "noAccess": "You need access to business settings to see these types.",
+    "noneOn": "Every type is off, so the Register offers nothing to record.",
+    "save": "Save",
+    "discard": "Discard changes",
+    "saved": "Register types saved",
+    "saveFailed": "The Register types could not be saved. Your changes are still here, so you can try again.",
+    "groups": {
+      "out": "Money out",
+      "in": "Money in",
+      "drawer": "Drawer and safe"
+    },
+    "types": {
+      "expense": {
+        "label": "Expense",
+        "hint": "Pay a small expense in cash from the drawer, filed under a Finance category."
+      },
+      "paid_out": {
+        "label": "Other payout",
+        "hint": "Cash leaves the drawer for anything else, with a reason."
+      },
+      "cash_in": {
+        "label": "Cash in",
+        "hint": "Cash comes in from outside the business, with a reason."
+      },
+      "drop": {
+        "label": "Drop to safe",
+        "hint": "Cash goes from the drawer to the safe."
+      },
+      "top_up": {
+        "label": "Top up from safe",
+        "hint": "Cash comes from the safe into the drawer."
+      },
+      "swap": {
+        "label": "Swap currencies",
+        "hint": "Change one currency for another in the drawer. Shown only when the business takes more than one currency."
+      }
+    }
+  },
   "locations": {
     "description": "The places your business works from. POS, Register, stock and the menu all use this list.",
     "readOnly": "Only the owner and admins can add or change locations.",

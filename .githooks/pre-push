@@ -21,7 +21,14 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     needs_portal=yes
     break
   fi
-  if git diff --name-only "$base" "$local_sha" | grep -qE '^(clients|voxie)/'; then
+  # --no-renames lists both paths of a move, so a file moved out of clients/
+  # still counts. A diff that fails stops the push rather than reading as "no
+  # client changes": sh has no pipefail, and set -e does not reach into if.
+  if ! changed="$(git diff --name-only --no-renames "$base" "$local_sha")"; then
+    echo "pre-push: could not list the files changed since $base; stopping the push." >&2
+    exit 1
+  fi
+  if printf '%s\n' "$changed" | grep -qE '^(clients|voxie)/'; then
     needs_portal=yes
     break
   fi

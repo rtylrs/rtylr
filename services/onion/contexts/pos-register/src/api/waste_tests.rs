@@ -298,6 +298,43 @@ async fn waste_once_per_client_key_in_each_business() -> sqlx::Result<()> {
     Ok(())
 }
 
+/// A retry with more decimals than the column keeps is still the same entry.
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn waste_retry_with_four_decimals_is_the_same_entry() -> sqlx::Result<()> {
+    let _serial = SERIAL.lock().await;
+    let pool = fixtures().await?;
+    let s = service(&pool, SECRET);
+    // 1.2345 is stored as 1.235; 0.5005 times 1000 is just under 500.5 as a float.
+    for (quantity, key) in [(1.2345, "waste-key-0011"), (0.5005, "waste-key-0012")] {
+        let (status, first) =
+            waste(&s, owner(A, false), None, entry(TILL, FLOUR, quantity, key)).await;
+        assert_eq!(status, StatusCode::OK, "{first}");
+        let (status, again) =
+            waste(&s, owner(A, false), None, entry(TILL, FLOUR, quantity, key)).await;
+        assert_eq!(status, StatusCode::OK, "{quantity}: {again}");
+        assert_eq!(again["movement_id"], first["movement_id"]);
+        assert_eq!(again["duplicate"].as_bool(), Some(true));
+    }
+    let stored: Vec<f64> = sqlx::query_scalar(
+        "SELECT CAST(quantity AS DOUBLE) FROM pos_stock_uses WHERE business_id=? ORDER BY id",
+    )
+    .bind(A)
+    .fetch_all(&pool)
+    .await?;
+    assert_eq!(stored, vec![1.235, 0.501]);
+    // A quantity that rounds to another thousandth is a different entry.
+    let (status, _) = waste(
+        &s,
+        owner(A, false),
+        None,
+        entry(TILL, FLOUR, 1.2344, "waste-key-0011"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    Ok(())
+}
+
 /// The entry is recorded under the PIN employee, never the employee the body names.
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]

@@ -3,12 +3,13 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 
-use crate::domain::{Settings, SettingsInput};
+use crate::domain::{effective_timezone, is_chosen, Settings, SettingsInput};
 
 #[async_trait]
 pub trait SettingsRepository: Send + Sync {
     async fn get(&self, business_id: i64) -> Result<Settings, String>;
     async fn upsert(&self, input: &SettingsInput) -> Result<(), String>;
+    async fn business_timezone(&self, business_id: i64) -> Result<String, String>;
 }
 
 pub struct CrmSettingsService {
@@ -26,7 +27,12 @@ impl CrmSettingsService {
     }
 
     pub async fn get(&self, business_id: i64) -> Result<Settings, String> {
-        self.repository.get(business_id).await
+        let mut settings = self.repository.get(business_id).await?;
+        if !is_chosen(&settings.timezone) {
+            let business = self.repository.business_timezone(business_id).await?;
+            settings.timezone = effective_timezone(&settings.timezone, &business);
+        }
+        Ok(settings)
     }
 
     pub async fn upsert(&self, input: &SettingsInput) -> Result<(), String> {

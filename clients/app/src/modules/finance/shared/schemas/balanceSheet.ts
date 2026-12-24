@@ -24,6 +24,13 @@ export const balanceSheetSchema = z.object({
   cashBalance: amount.default(0),
   accountsReceivable: amount.default(0),
   accountsPayable: amount.default(0),
+  /** Today's stock at cost; absent when the business holds no valued stock. */
+  inventoryValue: z
+    .preprocess(
+      (value) => (value == null ? undefined : Number(value)),
+      z.number().finite().optional()
+    )
+    .catch(undefined),
 });
 
 export type BalanceSheetData = z.infer<typeof balanceSheetSchema>;

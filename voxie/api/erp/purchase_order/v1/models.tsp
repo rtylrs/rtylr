@@ -132,6 +132,12 @@ model GetPurchaseOrderRequest {
 
 model GetPurchaseOrderResponse {
   purchase_order: PurchaseOrder;
+
+  /** Full name of the business member who created the order, when known. */
+  created_by_name?: string;
+
+  /** Name of the business location the order is delivered to, when it has one. */
+  destination_location_name?: string;
 }
 
 model UpdatePurchaseOrderStatusBody {

@@ -1,7 +1,8 @@
 import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect, vi, beforeAll } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import LineItemRow, { LineItem } from './LineItemRow';
 import { initTestI18n } from '../testing/i18n';
+import { FINANCE_SETTINGS_DEFAULTS, useSettings } from '../lib/settings';
 
 // i18next is not mocked here: the real locale files mean an assertion
 // written in English also proves the key resolves (rtylr#1269).
@@ -72,5 +73,28 @@ describe('LineItemRow', () => {
     const removeBtn = screen.getByTitle('Remove line');
     fireEvent.click(removeBtn);
     expect(handleRemove).toHaveBeenCalled();
+  });
+
+  describe('in a currency with three decimals', () => {
+    afterEach(() => {
+      useSettings.setState({ currency: FINANCE_SETTINGS_DEFAULTS.currency });
+    });
+
+    it('keeps the third decimal of a KWD unit price and total', () => {
+      useSettings.setState({ currency: 'KWD' });
+      const handleChange = vi.fn();
+      const item = { ...sampleItem, quantity: 1, unitPrice: 1.5, taxRate: 0 };
+      render(
+        <table>
+          <tbody>
+            <LineItemRow item={item} onChange={handleChange} onRemove={vi.fn()} />
+          </tbody>
+        </table>
+      );
+
+      expect(screen.getByText(/KWD\s1\.500/)).toBeInTheDocument();
+      fireEvent.change(screen.getByDisplayValue('1.5'), { target: { value: '1.235' } });
+      expect(handleChange).toHaveBeenCalledWith({ ...item, unitPrice: 1.235 });
+    });
   });
 });

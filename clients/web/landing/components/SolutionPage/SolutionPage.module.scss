@@ -1,0 +1,234 @@
+// One product page or business-type page. Mobile first: the base rules are
+// the 390px layout, and each min-width block adds room.
+
+.page {
+  background: var(--bg-surface-a);
+}
+
+.muted {
+  color: color-mix(in srgb, var(--ink) 40%, transparent);
+}
+
+// ── Hero ─────────────────────────────────────────────────────────────────────
+
+.hero {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 56px 20px 40px;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+  color: color-mix(in srgb, var(--ink) 55%, transparent);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--area);
+}
+
+.heroTitle {
+  max-width: 900px;
+  margin: 0 0 22px;
+  font-size: clamp(2.1rem, 8vw, 4rem);
+  font-weight: 500;
+  line-height: 1.06;
+  letter-spacing: -0.04em;
+  color: var(--ink);
+}
+
+.heroSubtitle {
+  max-width: 640px;
+  margin: 0 0 30px;
+  font-size: 1.05rem;
+  line-height: 1.6;
+  color: color-mix(in srgb, var(--ink) 65%, transparent);
+}
+
+.heroCtas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+// Fill and colour come from the global button rule (solid ink; outline for
+// the class containing "secondary").
+.ctaPrimary,
+.ctaSecondary {
+  min-height: 44px;
+  padding: 0 22px;
+  border-radius: 999px;
+  font-family: var(--primary-font);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+// ── Sections ─────────────────────────────────────────────────────────────────
+
+.section {
+  padding: 48px 20px;
+  border-block-end: 1px solid var(--hairline);
+}
+
+.narrow,
+.split {
+  max-width: 1160px;
+  margin: 0 auto;
+}
+
+.narrow {
+  max-width: 760px;
+}
+
+.split {
+  display: grid;
+  gap: 32px;
+}
+
+.sectionTitle {
+  margin: 0 0 16px;
+  font-size: clamp(1.5rem, 5vw, 2.25rem);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+
+.sectionIntro {
+  margin: 0 0 24px;
+  font-size: 1.0625rem;
+  line-height: 1.7;
+  color: color-mix(in srgb, var(--ink) 70%, transparent);
+}
+
+.items {
+  display: grid;
+  gap: 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  padding-inline-start: 16px;
+  border-inline-start: 2px solid var(--area);
+}
+
+.itemTitle {
+  margin: 0 0 6px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.itemBody {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.65;
+  color: color-mix(in srgb, var(--ink) 70%, transparent);
+}
+
+.limits {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding-inline-start: 20px;
+  font-size: 1rem;
+  line-height: 1.65;
+  color: color-mix(in srgb, var(--ink) 75%, transparent);
+}
+
+// ── Demo stage ───────────────────────────────────────────────────────────────
+
+.stage {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--hairline);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--area) 6%, var(--bg-surface-a));
+}
+
+// The demos position their contents absolutely, so the frame has to be the
+// positioned box and carry its own height.
+.demo {
+  position: relative;
+  aspect-ratio: 16 / 11;
+  overflow: hidden;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--bg-surface-a);
+}
+
+// ── Related pages ────────────────────────────────────────────────────────────
+
+.related {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.relatedLink {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 44px;
+  padding: 16px;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  color: var(--ink);
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    border-color: var(--ink);
+  }
+}
+
+.relatedName {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.relatedBody {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: color-mix(in srgb, var(--ink) 65%, transparent);
+}
+
+@media (min-width: 768px) {
+  .hero {
+    padding: 96px 32px 56px;
+  }
+
+  .section {
+    padding: 72px 32px;
+  }
+
+  .related {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 56px;
+  }
+
+  .stage {
+    position: sticky;
+    top: 104px;
+  }
+}

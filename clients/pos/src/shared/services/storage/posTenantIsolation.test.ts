@@ -30,6 +30,7 @@ import { useCashMovementQueueStore } from '../../stores/cashMovementQueueStore';
 import { useExpenseCategoryStore } from '../../stores/expenseCategoryStore';
 import { useRegisterSupplierStore } from '../../stores/registerSupplierStore';
 import { useReasonListStore } from '../../stores/reasonListStore';
+import { useRegisterTypeStore } from '../../stores/registerTypeStore';
 import { useSessionCloseQueueStore } from '../../stores/sessionCloseQueueStore';
 import { useRegisterSessionStore } from '../../stores/registerSessionStore';
 import { useEmployeeSessionStore } from '../../stores/employeeSessionStore';
@@ -248,6 +249,20 @@ describe('POS tenant and location state isolation (two businesses)', () => {
     setTestBusinessToken(101);
     await hydratePosBusinessStores('101');
     expect(useReasonListStore.getState()).toMatchObject({ businessId: '101', lists: { cash: list } });
+  });
+
+  it('keeps the Register types of each business to itself and reads them back offline', async () => {
+    setTestBusinessToken(101);
+    await hydratePosBusinessStores('101');
+    useRegisterTypeStore.getState().keep('101', ['drop']);
+
+    setTestBusinessToken(202);
+    await hydratePosBusinessStores('202');
+    expect(useRegisterTypeStore.getState()).toMatchObject({ businessId: null, enabled: null });
+
+    setTestBusinessToken(101);
+    await hydratePosBusinessStores('101');
+    expect(useRegisterTypeStore.getState()).toMatchObject({ businessId: '101', enabled: ['drop'] });
   });
 
   it('records business, location, session, and user on queued items and refuses to drain before token business is known', async () => {
