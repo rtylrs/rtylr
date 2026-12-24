@@ -1,6 +1,7 @@
 import { canSendTwice, cashSessionIds, useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
+import { useStockUseQueueStore } from '../../shared/stores/stockUseQueueStore';
 import { readsAsLostConnection } from '../../shared/utils/errorClassify';
 import { entryMatchesActiveBusiness, getActiveDrainBusinessId } from './queueBusinessGuard';
 
@@ -46,13 +47,17 @@ export function countUnsent(sessionId: number): number {
   return queuedMoney().filter((item) => item.sessions.has(sessionId)).length;
 }
 
+/** Closes, and stock taken without a sale. The latter belongs to no register session. */
+function queuedBesideMoney(): { status: Status }[] {
+  const businessId = getActiveDrainBusinessId();
+  return [...useSessionCloseQueueStore.getState().queue, ...useStockUseQueueStore.getState().queue].filter((entry) =>
+    entryMatchesActiveBusiness(entry.businessId, businessId)
+  );
+}
+
 /** Everything of the active business that is still on this till. */
 export function countQueued(): number {
-  const businessId = getActiveDrainBusinessId();
-  const closes = useSessionCloseQueueStore
-    .getState()
-    .queue.filter((close) => entryMatchesActiveBusiness(close.businessId, businessId));
-  return queuedMoney().length + closes.length;
+  return queuedMoney().length + queuedBesideMoney().length;
 }
 
 /** Whether any sale or cash entry of the active business is waiting to be sent. */
@@ -62,11 +67,5 @@ export function hasWaitingMoney(): boolean {
 
 /** Whether anything at all of the active business is waiting to be sent. */
 export function hasWaiting(): boolean {
-  const businessId = getActiveDrainBusinessId();
-  return (
-    hasWaitingMoney() ||
-    useSessionCloseQueueStore
-      .getState()
-      .queue.some((close) => close.status === 'pending' && entryMatchesActiveBusiness(close.businessId, businessId))
-  );
+  return hasWaitingMoney() || queuedBesideMoney().some((entry) => entry.status === 'pending');
 }
