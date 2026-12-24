@@ -987,12 +987,7 @@ async fn work_days(s: &Store) -> sqlx::Result<()> {
         s.write_line(caller, add()).await.unwrap().0.unwrap().id,
         saved.id
     );
-    s.recalculate(caller, 9002).await?;
     let hours = "SELECT CAST(actual_hours AS CHAR) FROM flow_tasks WHERE id=9002";
-    let before = sqlx::query_scalar::<_, Option<String>>(hours)
-        .fetch_one(&s.0)
-        .await?;
-    assert!(before.is_none());
     let workspace = s.personal(41, 7).await?;
     sqlx::query("UPDATE flow_tasks SET workspace_id=? WHERE id=9002")
         .bind(workspace)
@@ -2671,6 +2666,7 @@ async fn batched_readers_and_contacts_match_identity_for_each_person() {
         assert!(!shared(user), "{user} should not see the shared task");
     }
 }
+mod actual_hours;
 mod create_once;
 mod cycles;
 mod import;
