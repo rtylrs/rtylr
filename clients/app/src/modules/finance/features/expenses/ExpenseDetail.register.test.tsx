@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   expense: undefined as unknown,
   review: vi.fn(),
   reviewing: false,
+  accounts: { data: undefined as unknown, isError: false },
+  accountsFor: vi.fn(),
 }));
 
 vi.mock('@voxire/api', () => ({
@@ -56,6 +58,12 @@ vi.mock('../../shared/hooks/queries/useExpenses', () => ({
   useRejectExpense: () => ({ mutate: vi.fn(), isPending: false }),
   useReviewRegisterExpense: () => ({ mutate: mocks.review, isPending: mocks.reviewing }),
 }));
+vi.mock('../../shared/hooks/useSettleAccounts', () => ({
+  useSettleAccounts: (currency: string, enabled: boolean) => {
+    mocks.accountsFor(currency, enabled);
+    return mocks.accounts;
+  },
+}));
 vi.mock('../../shared/components/ReceiptUpload', () => ({
   default: () => <div>receipt upload</div>,
 }));
@@ -100,6 +108,13 @@ const unvalued: ExpenseData = {
   register: { ...register, needsRate: true },
 };
 
+const rejected: ExpenseData = {
+  ...valued,
+  status: 'rejected',
+  reviewStatus: 'rejected',
+  reviewVersion: 1,
+};
+
 function open(expense: ExpenseData): void {
   mocks.expense = expense;
   render(
@@ -116,6 +131,7 @@ describe('an expense from the register', () => {
     vi.clearAllMocks();
     mocks.permissions = ['finance:expenses:approve'];
     mocks.reviewing = false;
+    mocks.accounts = { data: [{ id: '31', name: '1010 Bank' }], isError: false };
     await initTestI18n('en');
   });
 
@@ -132,13 +148,12 @@ describe('an expense from the register', () => {
     expect(screen.queryByText('receipt upload')).not.toBeInTheDocument();
   });
 
-  it('offers Confirm and Correct, and nothing the server refuses', () => {
+  it('offers Reject, Confirm and Correct, and nothing the server refuses', () => {
     open(valued);
-    for (const refused of ['Approve', 'Reject', 'Delete'])
+    for (const refused of ['Approve', 'Settle', 'Write off', 'Delete'])
       expect(button(refused)).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/it cannot be rejected yet, edited here or deleted/)
-    ).toBeInTheDocument();
+    expect(button('Reject')).toBeInTheDocument();
+    expect(screen.getByText(/it cannot be edited here or deleted/)).toBeInTheDocument();
 
     fireEvent.click(button('Confirm')!);
     expect(mocks.review).toHaveBeenCalledWith({ id: '7', version: 0 });
@@ -152,9 +167,17 @@ describe('an expense from the register', () => {
 
   it('has no buttons for someone who may not approve', () => {
     mocks.permissions = ['finance:expenses:view', 'finance:expenses:create'];
-    for (const expense of [valued, unvalued]) {
+    for (const expense of [valued, unvalued, rejected]) {
       open(expense);
-      for (const name of ['Confirm', 'Correct', 'Approve', 'Reject', 'Delete'])
+      for (const name of [
+        'Confirm',
+        'Correct',
+        'Approve',
+        'Reject',
+        'Settle',
+        'Write off',
+        'Delete',
+      ])
         expect(button(name)).not.toBeInTheDocument();
     }
   });
@@ -164,6 +187,7 @@ describe('an expense from the register', () => {
     open(valued);
     expect(button('Confirm')).toBeDisabled();
     expect(button('Correct')).toBeDisabled();
+    expect(button('Reject')).toBeDisabled();
   });
 
   it('asks for a rate before an expense with no value can be reviewed', () => {
@@ -324,5 +348,143 @@ describe('an expense from the register', () => {
     expect(button(confirm)).toBeInTheDocument();
     expect(button(correct)).toBeInTheDocument();
     expect(screen.getByRole('region', { name: title })).toBeInTheDocument();
+  });
+});
+
+describe('rejecting, settling and writing off', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    mocks.permissions = ['finance:expenses:approve'];
+    mocks.reviewing = false;
+    mocks.accounts = { data: [{ id: '31', name: '1010 Bank' }], isError: false };
+    await initTestI18n('en');
+  });
+
+  const dialog = () => within(screen.getByRole('dialog'));
+  const because = (reason: string) =>
+    fireEvent.change(dialog().getByLabelText('Reason'), { target: { value: reason } });
+  const send = (name: string) => fireEvent.click(dialog().getByRole('button', { name }));
+
+  it('says what rejecting does, and rejects with a reason', () => {
+    open(valued);
+    fireEvent.click(button('Reject')!);
+    expect(dialog().getByText(/kept as money to recover/)).toHaveTextContent(/LBP.1,000,000\.00/);
+    send('Reject expense');
+    expect(dialog().getByRole('alert')).toHaveTextContent('Say why.');
+    expect(mocks.review).not.toHaveBeenCalled();
+
+    because(' Not a business cost ');
+    send('Reject expense');
+    expect(mocks.review.mock.calls[0][0]).toEqual({
+      id: '7',
+      version: 0,
+      decision: { action: 'reject', reason: 'Not a business cost' },
+    });
+    expect(mocks.accountsFor).toHaveBeenLastCalledWith('LBP', false);
+  });
+
+  it('can still reject a confirmed expense', () => {
+    open({ ...valued, reviewStatus: 'approved', reviewVersion: 1 });
+    fireEvent.click(button('Reject')!);
+    because('Not ours');
+    send('Reject expense');
+    expect(mocks.review.mock.calls[0][0].version).toBe(1);
+  });
+
+  it('settles a rejected expense to Cash, or to the account chosen', () => {
+    open(rejected);
+    for (const over of ['Confirm', 'Correct', 'Reject'])
+      expect(button(over)).not.toBeInTheDocument();
+    expect(screen.getByText('Rejected')).toBeInTheDocument();
+    fireEvent.click(button('Settle')!);
+    const account = dialog().getByLabelText('Where the money went');
+    expect(
+      within(account)
+        .getAllByRole('option')
+        .map((o) => o.textContent)
+    ).toEqual(['Cash (LBP)', '1010 Bank']);
+    expect(mocks.accountsFor).toHaveBeenLastCalledWith('LBP', true);
+    because('Returned');
+    send('Settle expense');
+    fireEvent.change(account, { target: { value: '31' } });
+    send('Settle expense');
+    expect(mocks.review.mock.calls.map(([sent]) => sent.decision)).toEqual([
+      { action: 'settle', reason: 'Returned' },
+      { action: 'settle', reason: 'Returned', accountId: '31' },
+    ]);
+  });
+
+  it('still settles to Cash when the accounts cannot be read', () => {
+    mocks.accounts = { data: undefined, isError: true };
+    open(rejected);
+    fireEvent.click(button('Settle')!);
+    expect(dialog().getByText(/You can still settle to Cash/)).toBeInTheDocument();
+    because('Returned');
+    send('Settle expense');
+    expect(mocks.review).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes off a rejected expense, and asks for a rate only when it has no value', () => {
+    open(rejected);
+    fireEvent.click(button('Write off')!);
+    expect(dialog().getByText(/reports count it as a cost/)).toBeInTheDocument();
+    expect(dialog().queryByLabelText(/Exchange rate/)).not.toBeInTheDocument();
+    because('Cashier left');
+    send('Write off expense');
+    expect(mocks.review.mock.calls[0][0]).toEqual({
+      id: '7',
+      version: 1,
+      decision: { action: 'write_off', reason: 'Cashier left' },
+    });
+  });
+
+  it('values an expense with no value as it is written off', () => {
+    open({ ...rejected, amount: 1000000, currency: 'LBP', register: unvalued.register });
+    fireEvent.click(button('Write off')!);
+    because('Cashier left');
+    send('Write off expense');
+    expect(dialog().getByRole('alert')).toHaveTextContent('Enter the exchange rate');
+    fireEvent.change(dialog().getByLabelText('Exchange rate, LBP for 1 USD'), {
+      target: { value: '89500' },
+    });
+    send('Write off expense');
+    expect(mocks.review.mock.calls[0][0].decision.exchangeRate).toBe('89500');
+  });
+
+  it.each([
+    ['expense_review_stale', false],
+    ['register_expense_settled', false],
+    ['register_expense_written_off', false],
+    ['settle_account_invalid', true],
+  ])('after the refusal %s, keeps the form open: %s', (code, stays) => {
+    open(rejected);
+    fireEvent.click(button('Settle')!);
+    because('Returned');
+    mocks.review.mockImplementationOnce((_review, { onError }) => onError({ code }));
+    send('Settle expense');
+    expect(screen.queryByRole('dialog') !== null).toBe(stays);
+  });
+
+  it.each([
+    ['settled', 'rejected', 'Settled', /its money came back/],
+    ['written_off', 'approved', 'Written off', /did not come back\. Reports count it as a cost/],
+    ['voided', 'rejected', 'Rejected', /entry was voided/],
+  ])('has nothing left to do once %s', (reviewStatus, status, badge, explained) => {
+    open({ ...rejected, reviewStatus, status, reviewVersion: 2 });
+    expect(screen.getByText(badge)).toBeInTheDocument();
+    expect(screen.getByText(explained)).toBeInTheDocument();
+    for (const over of ['Confirm', 'Correct', 'Reject', 'Settle', 'Write off', 'Delete'])
+      expect(button(over)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['fr', 'Régler', 'Passer en perte', /argent revient/],
+    ['ar', 'تسوية', 'شطب', /عندما يعود المبلغ/],
+  ])('reads in %s', async (language, settle, writeOff, explained) => {
+    await initTestI18n(language);
+    open(rejected);
+    expect(button(settle)).toBeInTheDocument();
+    expect(button(writeOff)).toBeInTheDocument();
+    expect(screen.getByText(explained)).toBeInTheDocument();
   });
 });
