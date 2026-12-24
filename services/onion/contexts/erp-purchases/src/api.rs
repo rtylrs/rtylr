@@ -323,7 +323,15 @@ async fn status(
         checks.nested("body", body);
     }
     checks.finish()?;
-    let actor = caller(&s, &u, "erp:purchasing:create").await?;
+    // Approving here asks for what the approve route asks for, so this route cannot skip
+    // the approval permission or the rule against approving lines you wrote.
+    let approving = body.as_ref().is_some_and(|f| f.status == "approved");
+    let permission = if approving {
+        "erp:purchasing:approve"
+    } else {
+        "erp:purchasing:create"
+    };
+    let actor = caller(&s, &u, permission).await?;
     let f = body.ok_or_else(|| bad("Status is required"))?;
     if !matches!(
         f.status.as_str(),
@@ -338,9 +346,9 @@ async fn status(
     } else {
         "Failed to update purchase order status"
     };
-    s.change(actor, id, *f, false)
+    s.change(actor, id, *f, approving)
         .await
-        .map_err(|e| failure(e, msg, false))?;
+        .map_err(|e| failure(e, msg, approving))?;
     Ok(json_response(
         StatusCode::OK,
         &UpdatePurchaseOrderStatusResponse {
