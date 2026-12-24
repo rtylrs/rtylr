@@ -40,8 +40,16 @@ impl Store {
             })
             .collect())
     }
+    /// Adds a rate. A rate added as the default takes over from the current one,
+    /// so the business keeps exactly one default.
     pub async fn create_tax(&self, b: i64, f: CreateTaxConfigRequest) -> sqlx::Result<TaxConfig> {
-        let id=sqlx::query("INSERT INTO finance_tax_config(owner_id,business_id,name,rate,type,is_default,is_active) VALUES(?,?,?,?,?,?,TRUE)").bind(b).bind(b).bind(&f.name).bind(format!("{:.2}",f.rate)).bind(&f.r#type).bind(f.is_default).execute(&self.0).await?.last_insert_id() as i64;
+        let mut tx = self.0.begin().await?;
+        if f.is_default {
+            lock_business(&mut tx, b).await?;
+            clear_default(&mut tx, b).await?;
+        }
+        let id=sqlx::query("INSERT INTO finance_tax_config(owner_id,business_id,name,rate,type,is_default,is_active) VALUES(?,?,?,?,?,?,TRUE)").bind(b).bind(b).bind(&f.name).bind(format!("{:.2}",f.rate)).bind(&f.r#type).bind(f.is_default).execute(&mut *tx).await?.last_insert_id() as i64;
+        tx.commit().await?;
         Ok(TaxConfig {
             id,
             owner_id: b,
@@ -51,6 +59,40 @@ impl Store {
             is_default: f.is_default,
             ..Default::default()
         })
+    }
+    /// Makes one of the business's rates the default new invoice lines start
+    /// with, and active, so Finance settings reads it. None when the business
+    /// has no rate with this id.
+    pub async fn set_default_tax(&self, b: i64, id: i64) -> sqlx::Result<Option<TaxConfig>> {
+        let mut tx = self.0.begin().await?;
+        lock_business(&mut tx, b).await?;
+        let row = sqlx::query_as::<_, (i64, i64, String, f64, String)>(
+            "SELECT id,owner_id,name,CAST(rate AS DOUBLE),COALESCE(type,'vat') \
+             FROM finance_tax_config WHERE id=? AND business_id=? FOR UPDATE",
+        )
+        .bind(id)
+        .bind(b)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some((id, owner_id, name, rate, kind)) = row else {
+            return Ok(None);
+        };
+        clear_default(&mut tx, b).await?;
+        sqlx::query("UPDATE finance_tax_config SET is_default=TRUE,is_active=TRUE WHERE id=? AND business_id=?")
+            .bind(id)
+            .bind(b)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(Some(TaxConfig {
+            id,
+            owner_id,
+            name,
+            rate,
+            r#type: kind,
+            is_default: true,
+            ..Default::default()
+        }))
     }
     pub async fn default_tax(&self, b: i64) -> sqlx::Result<tax::TaxConfig> {
         let r=sqlx::query("SELECT id,owner_id,name,CAST(rate AS DOUBLE),is_inclusive,is_active,DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ') FROM finance_tax_config WHERE business_id=? AND is_default=TRUE ORDER BY id LIMIT 1").bind(b).fetch_one(&self.0).await?;
@@ -142,4 +184,25 @@ impl Store {
             pending_expense_count,
         })
     }
+}
+
+/// Changes to the default rate start by locking the business's row, so two of
+/// them run one after the other: locking only the rate rows lets them deadlock,
+/// or both commit a default when the business has no rate yet.
+async fn lock_business(tx: &mut sqlx::MySqlConnection, b: i64) -> sqlx::Result<()> {
+    sqlx::query("SELECT id FROM businesses WHERE id=? FOR UPDATE")
+        .bind(b)
+        .fetch_optional(&mut *tx)
+        .await
+        .map(|_| ())
+}
+
+async fn clear_default(tx: &mut sqlx::MySqlConnection, b: i64) -> sqlx::Result<()> {
+    sqlx::query(
+        "UPDATE finance_tax_config SET is_default=FALSE WHERE business_id=? AND is_default=TRUE",
+    )
+    .bind(b)
+    .execute(&mut *tx)
+    .await
+    .map(|_| ())
 }
