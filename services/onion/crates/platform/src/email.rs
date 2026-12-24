@@ -13,14 +13,21 @@ use tokio::time::{sleep_until, Instant};
 
 pub struct Mailer {
     client: reqwest::Client,
+    base_url: String,
     key: String,
     next: Mutex<Instant>,
 }
 
 impl Mailer {
     pub fn new(key: String) -> Self {
+        Self::with_base_url(key, "https://api.resend.com".into())
+    }
+
+    /// Points the mailer at another provider address, so tests never reach Resend.
+    pub fn with_base_url(key: String, base_url: String) -> Self {
         Self {
             client: reqwest::Client::new(),
+            base_url,
             key,
             next: Mutex::new(Instant::now()),
         }
@@ -37,15 +44,17 @@ impl Mailer {
         html: &str,
         text: &str,
     ) -> Result<(), String> {
-        self.deliver(&queue::Message {
+        let message = queue::Message {
             to: to.into(),
             subject: subject.into(),
             html: html.into(),
             text: text.into(),
             ..Default::default()
-        })
-        .await
-        .map_err(|e| e.message)
+        };
+        self.deliver(&message, "")
+            .await
+            .map(|_| ())
+            .map_err(|e| e.message)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -77,7 +86,7 @@ impl Mailer {
         }
         let response = self
             .client
-            .post("https://api.resend.com/emails")
+            .post(format!("{}/emails", self.base_url))
             .bearer_auth(&self.key)
             .json(&body)
             .send()
@@ -95,7 +104,14 @@ impl Mailer {
         }
     }
 
-    async fn deliver(&self, message: &queue::Message) -> Result<(), SendError> {
+    /// Returns the provider's message id. Resend answers a repeated
+    /// `idempotency_key` with the first send's id for 24 hours instead of
+    /// sending again.
+    async fn deliver(
+        &self,
+        message: &queue::Message,
+        idempotency_key: &str,
+    ) -> Result<String, SendError> {
         if self.key.is_empty() {
             return Err(SendError::new("email sending disabled"));
         }
@@ -107,11 +123,15 @@ impl Mailer {
         if !message.reply_to.is_empty() {
             body["reply_to"] = message.reply_to.clone().into();
         }
-        let response = self
+        let mut request = self
             .client
-            .post("https://api.resend.com/emails")
+            .post(format!("{}/emails", self.base_url))
             .bearer_auth(&self.key)
-            .json(&body)
+            .json(&body);
+        if !idempotency_key.is_empty() {
+            request = request.header("Idempotency-Key", idempotency_key);
+        }
+        let response = request
             .send()
             .await
             .map_err(|err| SendError::new(format!("failed to send email: {err}")))?;
@@ -132,7 +152,7 @@ impl Mailer {
             .error_for_status()
             .map_err(|err| SendError::new(format!("failed to send email: {err}")))?;
         match response.json::<ProviderResponse>().await {
-            Ok(sent) if !sent.id.is_empty() => Ok(()),
+            Ok(sent) if !sent.id.is_empty() => Ok(sent.id),
             _ => Err(SendError::new("failed to send email: missing delivery id")),
         }
     }
