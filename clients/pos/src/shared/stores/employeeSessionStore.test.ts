@@ -147,7 +147,7 @@ describe('employeeSessionStore', () => {
     userClient.verifyPOSUserPIN.mockRejectedValueOnce(gone);
     await expect(getState().authenticatePin(3, 42, '1234')).rejects.toBe(gone);
     expect(useTerminalContextStore.getState()).toMatchObject({ locationId: null, terminalId: null });
-    expect(getState().isActive).toBe(false);
+    expect(getState()).toMatchObject({ isActive: false, error: null });
   });
 
   it('does not accept a pending sign-in after the business changes', async () => {

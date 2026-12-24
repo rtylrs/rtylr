@@ -229,7 +229,8 @@ export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSes
             throw refusal;
           }
           // The register or its location is gone, so the till is set up again.
-          if (hasStatus(err, 404)) useTerminalContextStore.getState().clearTerminalContext();
+          const isGone = hasStatus(err, 404);
+          if (isGone) useTerminalContextStore.getState().clearTerminalContext();
           // A wrong PIN is a 401. A 403 is about the device's account or the
           // employee's location, so trying the PIN again would never help.
           if (isForbidden(err) || err instanceof TranslatableError) {
@@ -248,12 +249,14 @@ export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSes
             });
             throw refusal;
           }
-          set({ loading: false, employee: null, isActive: false, error: 'Incorrect PIN' });
+          const error = isGone ? null : 'Incorrect PIN';
+          set({ loading: false, employee: null, isActive: false, error });
           throw err;
         }
       },
 
       endSession: () => {
+        // Queued first: clearing the session is what sends the waiting sign-outs.
         queueSignOut(get().employee?.operatorToken);
         set({ employee: null, isActive: false, loading: false, error: null, errorKey: null });
       },
