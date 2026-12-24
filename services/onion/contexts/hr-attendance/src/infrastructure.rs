@@ -123,20 +123,27 @@ impl AttendanceRepository for SqlxAttendanceRepository {
                 record.employee_id
             )));
         }
+        // The check, the insert and the read back share one transaction: a
+        // failed read back used to leave an open record behind while the person
+        // was told the clock in failed, and the next clock out closed it a day
+        // or more later (T-1322).
         let work: Result<AttendanceRecord, AttendanceError> = async {
+            let mut tx = sqlx::Connection::begin(&mut *connection)
+                .await
+                .map_err(other)?;
             let active: i64 = sqlx::query_scalar(
                 "SELECT CAST(EXISTS(SELECT 1 FROM hr_attendance_records \
                  WHERE business_id = ? AND employee_id = ? AND clock_out_at IS NULL) AS SIGNED)",
             )
             .bind(business_id)
             .bind(record.employee_id)
-            .fetch_one(&mut *connection)
+            .fetch_one(&mut *tx)
             .await
             .map_err(other)?;
             if active == 1 {
                 return Err(AttendanceError::AlreadyClockedIn);
             }
-            sqlx::query(
+            let inserted = sqlx::query(
                 "INSERT INTO hr_attendance_records \
                  (owner_id, business_id, employee_id, location_id, date, clock_in_at, \
                   clock_in_method, clock_in_lat, clock_in_lng, is_late, late_minutes, status) \
@@ -154,21 +161,22 @@ impl AttendanceRepository for SqlxAttendanceRepository {
             .bind(record.is_late)
             .bind(record.late_minutes)
             .bind(&record.status)
-            .execute(&mut *connection)
+            .execute(&mut *tx)
             .await
             .map_err(other)?;
             let query = format!(
                 "SELECT {RECORD_COLUMNS} FROM hr_attendance_records \
-                 WHERE business_id = ? AND employee_id = ? AND clock_out_at IS NULL \
-                 ORDER BY clock_in_at DESC LIMIT 1"
+                 WHERE id = ? AND business_id = ?"
             );
             let row = sqlx::query(&query)
+                .bind(inserted.last_insert_id())
                 .bind(business_id)
-                .bind(record.employee_id)
-                .fetch_one(&mut *connection)
+                .fetch_one(&mut *tx)
                 .await
                 .map_err(other)?;
-            attendance_from_row(&row)
+            let created = attendance_from_row(&row)?;
+            tx.commit().await.map_err(other)?;
+            Ok(created)
         }
         .await;
         let _ = sqlx::query_scalar::<_, Option<i64>>("SELECT RELEASE_LOCK(?)")
