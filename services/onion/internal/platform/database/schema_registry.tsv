@@ -243,3 +243,4 @@ finance/zz_finance_money_precision.sql	internal/modules/finance/sql/schema/finan
 internal/modules/crm/crm_sales/sql/migration_20261224_crm_task_links.sql	internal/modules/crm/crm_sales/sql/migration_20261224_crm_task_links.sql
 internal/modules/flow/sql/migration_20261224_flow_project_system_key.sql	internal/modules/flow/sql/migration_20261224_flow_project_system_key.sql
 internal/modules/erp/sql/migration_20261224_category_position.sql	internal/modules/erp/sql/migration_20261224_category_position.sql
+finance/zz_finance_tax_single_default.sql	internal/modules/finance/sql/schema/finance/zz_finance_tax_single_default.sql
