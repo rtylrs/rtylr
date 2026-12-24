@@ -1,6 +1,7 @@
 import { Spinner, HelmetContainer } from '@voxire/components';
 import { cdnImageUrl } from '@voxire/config';
 import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { useMenuStore } from '../../shared/stores/menuStore';
@@ -10,6 +11,7 @@ import { Button } from '../../shared/components/ui';
 import { toFiniteNumber } from '@voxire/api';
 import { formatMoney } from '../../shared/lib/money';
 import MenuCategories from './Components/MenuCategories';
+import { useCategories } from '../../modules/erp/features/categories/useCategories';
 
 interface StoreItemDetails {
   name?: string;
@@ -23,6 +25,8 @@ interface StoreItemDetails {
   banner?: { title?: string; bannerImage?: string };
   sku?: string;
   isActive?: boolean;
+  category?: string;
+  categoryId?: string;
 }
 
 interface StoreItem {
@@ -37,8 +41,50 @@ interface GroupedCategory {
   children: StoreItem[];
 }
 
+interface ItemGroup {
+  key: string;
+  name: string;
+  items: StoreItem[];
+}
+
+const UNCATEGORIZED = 'uncategorized';
+
+/**
+ * Groups menu items by category, in the order of the business's category list.
+ * A category the list does not hold (yet) keeps the name the server sent and
+ * comes after the listed ones; items without a category come last.
+ */
+export function groupItemsByCategory(
+  items: StoreItem[],
+  categories: { id?: string; name?: string }[],
+  uncategorizedName: string
+): ItemGroup[] {
+  const order = new Map(categories.map((category, index) => [String(category.id), index]));
+  const groups = new Map<string, ItemGroup>();
+  for (const item of items) {
+    const id = item.details?.categoryId;
+    const key = id ?? UNCATEGORIZED;
+    let group = groups.get(key);
+    if (!group) {
+      const listed = id ? categories.find((category) => String(category.id) === id) : undefined;
+      group = {
+        key,
+        name: id ? (listed?.name ?? item.details?.category ?? '') : uncategorizedName,
+        items: [],
+      };
+      groups.set(key, group);
+    }
+    group.items.push(item);
+  }
+  const rank = (group: ItemGroup) =>
+    group.key === UNCATEGORIZED ? Infinity : (order.get(group.key) ?? categories.length);
+  return [...groups.values()].sort((a, b) => rank(a) - rank(b));
+}
+
 const Menu: React.FC = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
+  const { data: categories = [] } = useCategories();
   const { user, userId } = useUserStore();
   const {
     items: storeItems,
@@ -147,7 +193,7 @@ const Menu: React.FC = () => {
   };
 
   const renderFlatItem = (item: StoreItem) => (
-    <div
+    <li
       key={item._id}
       className="flex items-center justify-between py-2.5 px-3 rounded-lg hover:bg-[var(--dash-hover)] transition-colors"
       style={{ borderBottom: '1px solid var(--dash-border)' }}
@@ -191,8 +237,16 @@ const Menu: React.FC = () => {
           {item.details?.isActive === false ? 'Activate' : 'Hide'}
         </button>
       </div>
-    </div>
+    </li>
   );
+
+  const renderItemGroups = (items: StoreItem[]) =>
+    groupItemsByCategory(items, categories, t('menu.items.uncategorized')).map((group) => (
+      <section key={group.key} aria-label={group.name} data-category-group className="space-y-1">
+        <h2 className="text-sm font-semibold text-muted pt-2">{group.name}</h2>
+        <ul>{group.items.map(renderFlatItem)}</ul>
+      </section>
+    ));
 
   const renderCategory = (category: StoreItem) => {
     return (
@@ -334,9 +388,6 @@ const Menu: React.FC = () => {
           return renderCategory(item);
         }
       }
-      if (item.type === 'item') {
-        return renderFlatItem(item);
-      }
       return null;
     });
   };
@@ -369,7 +420,10 @@ const Menu: React.FC = () => {
         </div>
         <MenuCategories />
         {items.length > 0 ? (
-          <div className="space-y-2">{renderSections(items as StoreItem[])}</div>
+          <div className="space-y-2">
+            {renderSections(items as StoreItem[])}
+            {renderItemGroups((items as StoreItem[]).filter((item) => item.type === 'item'))}
+          </div>
         ) : (
           <div
             className="rounded-xl border p-8 text-center text-sm space-y-3"
