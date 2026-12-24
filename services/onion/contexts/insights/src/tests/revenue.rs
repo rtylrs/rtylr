@@ -77,6 +77,8 @@ async fn every_revenue_figure_adds_up_the_same_sales() -> sqlx::Result<()> {
         INSERT INTO pos_orders(id,owner_id,business_id,order_number,location_id,branch_id,session_id,total,payment_status,payment_method,paid_at) VALUES
         (984112,9841,9841,'other currency by branch',0,984102,NULL,800000,'paid','cash','2026-03-14 10:00:00'),
         (984113,9841,9841,'other currency by session',NULL,NULL,984101,700000,'paid','cash','2026-03-14 10:00:00');
+        INSERT INTO pos_orders(id,owner_id,business_id,order_number,total,payment_status,payment_method,paid_at) VALUES
+        (984114,9841,9841,'no total, alone in its slot',NULL,'paid','cash','2026-03-20 10:00:00');
         INSERT INTO pos_refunds(owner_id,business_id,order_id,amount,refunded_at) VALUES(9841,9841,984103,20,'2026-04-02'),(9841,9841,984104,25,'2026-04-02'),(9842,9842,984101,5,'2026-03-02');
         INSERT INTO pos_gift_card_transactions(gift_card_id,owner_id,business_id,type,order_ref,amount,balance_after,created_by) VALUES
         (984101,9841,9841,'issue','order:984107',30.05,30.05,1),(984101,9841,9841,'redeem','order:984108',30.05,0,1),(984201,9842,9842,'issue','order:984101',5,5,1);
@@ -90,6 +92,7 @@ async fn every_revenue_figure_adds_up_the_same_sales() -> sqlx::Result<()> {
         (9841,9841,'3','x','paid','2026-03-01','2026-03-01','2026-03-15','EUR',77,NULL,NULL),
         (9841,9841,'4','x','paid','2026-03-31','2026-03-31','2026-04-05','USD',60,'pos_order',984105),
         (9841,9841,'5','x','void','2026-03-12','2026-03-12',NULL,'USD',70,'pos_order',984106),
+        (9841,9841,'6','no total, alone on its day','paid','2026-03-20','2026-03-20','2026-03-20','USD',NULL,NULL,NULL),
         (9842,9842,'1','x','paid','2026-03-01','2026-03-01','2026-03-15','USD',4,NULL,NULL),
         (9842,9842,'2','x','void','2026-03-01','2026-03-01',NULL,'USD',60,'pos_order',984105);
         INSERT INTO finance_expenses(owner_id,business_id,description,amount,currency,expense_date,status) VALUES
