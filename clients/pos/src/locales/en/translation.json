@@ -1419,6 +1419,33 @@
       "tooLarge": "This photo is larger than 10 MB. Choose a smaller one.",
       "notAnImage": "Choose a photo (an image file).",
       "queuedWithPhoto": "{{message}}. Kept offline with its photo; both are sent when the connection returns."
+    },
+    "slip": {
+      "title": "Register slip",
+      "printSlip": "Print slip",
+      "printSlipFor": "Print slip: {{what}}",
+      "print": "Print",
+      "close": "Close",
+      "type": "Type",
+      "amount": "Amount",
+      "method": "Method",
+      "supplier": "Supplier",
+      "bill": "Bill no.",
+      "purchaseOrder": "PO no.",
+      "reference": "Reference",
+      "issuedBy": "Issued by",
+      "description": "For",
+      "cashier": "Cashier",
+      "time": "Time",
+      "entryNumber": "Entry no.",
+      "cashierSignature": "Cashier signature",
+      "receiverSignature": "Received by: name and signature",
+      "methods": {
+        "cash": "Cash",
+        "card": "Card",
+        "whish": "Whish",
+        "omt": "OMT"
+      }
     }
   },
   "history": {
@@ -1570,7 +1597,8 @@
       "order_discounted": "Discount",
       "order_split": "Order split",
       "order_moved": "Order moved",
-      "order_changed": "Order changed"
+      "order_changed": "Order changed",
+      "print_register_slip_printed": "Slip printed"
     },
     "orderItem": "{{quantity}} × {{name}}",
     "movedTables": "{{from}} to {{to}}",
