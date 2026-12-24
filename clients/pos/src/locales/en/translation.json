@@ -1445,7 +1445,8 @@
         "card": "Card",
         "whish": "Whish",
         "omt": "OMT"
-      }
+      },
+      "printFailed": "The slip could not be printed. Check the printer and try again."
     }
   },
   "history": {
