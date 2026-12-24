@@ -289,7 +289,7 @@
   },
   "hardware": {
     "route": "/hardware/",
-    "headline": "Plug it in. Ring it up."
+    "headline": "What the register works with today."
   },
   "hr": {
     "route": "/hr/",
@@ -301,7 +301,7 @@
   },
   "integrations": {
     "route": "/integrations/",
-    "headline": "Plug in what you already use."
+    "headline": "What rtylr connects to today."
   },
   "legal-privacy-policy": {
     "route": "/legal/privacy-policy/",
