@@ -172,3 +172,30 @@ async fn public_lookup_lists_each_active_branch_once_with_a_routable_slug() {
 
     reset(&db).await;
 }
+
+fn location(id: i64, name: &str, slug: &str) -> crate::domain::PublicLocation {
+    crate::domain::PublicLocation {
+        id,
+        name: name.to_string(),
+        slug: slug.to_string(),
+        address: String::new(),
+        timezone: "UTC".to_string(),
+        is_active: true,
+    }
+}
+
+#[test]
+fn hr_slugs_are_trimmed_before_they_are_compared() {
+    let merged = crate::infrastructure::merge_public_locations(
+        vec![location(11, "Jbeil", "jbeil")],
+        vec![
+            location(1, "Jbeil old sign", " Jbeil "),
+            location(2, "Back office", "   "),
+            location(3, "Popup", " popup "),
+        ],
+    );
+    let slugs: Vec<&str> = merged.iter().map(|l| l.slug.as_str()).collect();
+    assert_eq!(slugs, ["jbeil", "popup"]);
+    assert_eq!(merged[0].id, 11);
+    assert_eq!(merged[1].id, 3);
+}
