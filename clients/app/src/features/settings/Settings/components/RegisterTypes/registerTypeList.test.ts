@@ -3,7 +3,6 @@ import { TILL_TYPES, sameSelection, withType } from './registerTypeList';
 
 /** What the API returns for a business that never saved a selection. */
 const DEFAULTS = [
-  'supplier_payment',
   'expense',
   'paid_out',
   'cash_in',
@@ -30,7 +29,6 @@ describe('Register type selection', () => {
 
   it('turns a type off and keeps the types this page does not show', () => {
     expect(withType(DEFAULTS, 'paid_out', false)).toEqual([
-      'supplier_payment',
       'expense',
       'cash_in',
       'drop',
@@ -40,6 +38,10 @@ describe('Register type selection', () => {
       'customer_payment',
       'customer_deposit',
     ]);
+  });
+
+  it('turns Pay a supplier on first, keeping the types this page does not show', () => {
+    expect(withType(DEFAULTS, 'supplier_payment', true)).toEqual(['supplier_payment', ...DEFAULTS]);
   });
 
   it('turns a type back on in the order the till shows it', () => {
