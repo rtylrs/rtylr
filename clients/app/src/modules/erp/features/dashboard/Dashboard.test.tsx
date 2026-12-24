@@ -151,9 +151,10 @@ vi.mock('../../shared/hooks/useActivity', () => ({
     data: [
       {
         id: 'a1',
-        type: 'product',
-        title: 'Espresso Beans updated',
-        timestamp: new Date().toISOString(),
+        entityType: 'product',
+        action: 'updated',
+        description: '',
+        createdAt: new Date().toISOString(),
       },
     ],
   }),
@@ -195,6 +196,12 @@ describe('Dashboard layout', () => {
 
     expect(screen.getByText('$245,561.20')).toBeInTheDocument();
     expect(screen.getByText('Stock on hand at purchase cost, as in Valuation')).toBeInTheDocument();
+  });
+
+  it('describes a Recent Activity row that has no stored description', () => {
+    renderDashboard();
+
+    expect(screen.getByText('Product updated')).toBeInTheDocument();
   });
 
   it('shows an error state instead of fabricated dashboard values', () => {
