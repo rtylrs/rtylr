@@ -51,6 +51,26 @@ describe('Revenue empty states', () => {
     mocks.useInsightsSettings.mockReturnValue({ data: { defaultCurrency: 'USD' } });
   });
 
+  it('names every source missing from any figure, once, and nothing when all loaded', () => {
+    const { rerender } = render(<Revenue />);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    mocks.useRevenueByApp.mockReturnValue({
+      data: { byApp: [], missingSources: ['finance', 'pos'] },
+      isLoading: false,
+      refetch: refetchByApp,
+    });
+    mocks.useRevenueComparison.mockReturnValue({
+      data: { thisPeriod: 0, lastPeriod: 0, deltaPct: 0, missingSources: ['pos'] },
+      isLoading: false,
+    });
+    rerender(<Revenue />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Revenue on this page is incomplete. These could not be loaded: POS sales · invoices.'
+    );
+  });
+
   it('shows a distinct title, description and working refresh action for the revenue trend', () => {
     render(<Revenue />);
 
