@@ -132,17 +132,12 @@ async fn read(
 ) -> Result<Response, Response> {
     let id = path(&raw)?;
     let a = caller(&s, &u, "erp:purchasing:view").await?;
-    let po = s
+    let detail = s
         .store
-        .get(a.business, id)
+        .view(a.business, id)
         .await
         .map_err(|e| failure(e, "Failed to get purchase order", false))?;
-    Ok(json_response(
-        StatusCode::OK,
-        &GetPurchaseOrderResponse {
-            purchase_order: Some(Box::new(po)),
-        },
-    ))
+    Ok(json_response(StatusCode::OK, &detail))
 }
 async fn create(
     State(s): State<Arc<Purchases>>,
@@ -264,3 +259,5 @@ async fn status(
         },
     ))
 }
+#[cfg(test)]
+mod read_tests;

@@ -15,4 +15,5 @@ sqlx.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }
 
 [dev-dependencies]
+async-trait.workspace = true
 tokio.workspace = true
