@@ -2,6 +2,7 @@ use super::{AuthUser, OrderObserver, Orders, Repository, APP_POS};
 use crate::domain::resume::{Edit, Failure, Refusal};
 use hmac::{Hmac, Mac};
 use jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
+use onion_platform::posoperator::{SignIn, SignIns};
 use std::sync::Arc;
 
 #[async_trait::async_trait]
@@ -19,9 +20,14 @@ struct Claims {
     uid: i64,
     puid: i64,
     did: i64,
+    /// The register, in tokens issued since tills name it at sign-in.
+    #[serde(default)]
+    tid: Option<i64>,
     iat: i64,
     exp: i64,
 }
+/// How long after it ended a sign-in still names who made a late request.
+const LATE_DAYS: i64 = 7;
 pub struct Actor {
     pub employee: i64,
     pub roster: Option<i64>,
@@ -114,6 +120,52 @@ mod tests {
             Err(Refusal::Invalid)
         ));
     }
+    #[test]
+    fn a_sign_in_names_its_register_and_outlives_its_token_only_to_be_ended() {
+        let gate = Gate::new("test-only", Arc::new(Unused));
+        let (token, _) = gate.issue_at(7, 9, Some(4), 8, 10, 11).unwrap();
+        let sign_in = gate.sign_in(&token, 7, 11).ok().unwrap();
+        assert_eq!(
+            (
+                sign_in.location,
+                sign_in.terminal,
+                sign_in.user,
+                sign_in.roster
+            ),
+            (9, Some(4), 8, 10)
+        );
+        assert_eq!(gate.current(&token, 7, 11), Some(sign_in));
+        assert!(gate.verify(&token, 7, 11, 9).is_ok());
+        let (older, _) = gate.issue(7, 9, 8, 10, 11).unwrap();
+        assert_eq!(gate.sign_in(&older, 7, 11).ok().unwrap().terminal, None);
+        for (business, device) in [(6, 11), (7, 12)] {
+            assert!(matches!(
+                gate.sign_in(&token, business, device),
+                Err(Refusal::Invalid)
+            ));
+            assert_eq!(gate.current(&token, business, device), None);
+        }
+        assert!(Gate::new("another", Arc::new(Unused))
+            .sign_in(&token, 7, 11)
+            .is_err());
+        let now = chrono::Utc::now().timestamp();
+        let sign = |exp: i64| {
+            jsonwebtoken::encode(
+                &jsonwebtoken::Header::default(),
+                &serde_json::json!({"iss":"rtylr-pos-operator","aud":["pos-operator"],
+                    "bid":7,"lid":9,"uid":8,"puid":10,"did":11,"iat":exp-43200,"exp":exp}),
+                &jsonwebtoken::EncodingKey::from_secret(gate.key.as_ref().unwrap()),
+            )
+            .unwrap()
+        };
+        let ended = sign(now - 6 * 86400);
+        assert!(gate.sign_in(&ended, 7, 11).is_ok());
+        assert_eq!(gate.current(&ended, 7, 11), None);
+        assert!(matches!(
+            gate.sign_in(&sign(now - 8 * 86400), 7, 11),
+            Err(Refusal::Expired)
+        ));
+    }
 }
 impl Gate {
     pub fn new(secret: &str, access: Arc<dyn EmployeeAccess>) -> Self {
@@ -139,6 +191,18 @@ impl Gate {
         puid: i64,
         did: i64,
     ) -> Option<(String, String)> {
+        self.issue_at(bid, lid, None, uid, puid, did)
+    }
+    /// The token names the register too, so later requests need not say it again.
+    pub fn issue_at(
+        &self,
+        bid: i64,
+        lid: i64,
+        tid: Option<i64>,
+        uid: i64,
+        puid: i64,
+        did: i64,
+    ) -> Option<(String, String)> {
         if [bid, lid, uid, puid, did].iter().any(|n| *n <= 0) {
             return None;
         }
@@ -149,6 +213,8 @@ impl Gate {
             uid: i64,
             puid: i64,
             did: i64,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            tid: Option<i64>,
             iss: &'static str,
             aud: [&'static str; 1],
             exp: i64,
@@ -162,6 +228,7 @@ impl Gate {
             uid,
             puid,
             did,
+            tid,
             iss: "rtylr-pos-operator",
             aud: ["pos-operator"],
             exp,
@@ -201,14 +268,7 @@ impl Gate {
         self.verify_at(token, business, device, location, None)
             .map(|claims| (claims.uid, claims.puid))
     }
-    fn verify_at(
-        &self,
-        token: &str,
-        business: i64,
-        device: i64,
-        location: i64,
-        occurred: Option<chrono::DateTime<chrono::Utc>>,
-    ) -> Result<Claims, Refusal> {
+    fn read(&self, token: &str) -> Result<Claims, Refusal> {
         let mut validation = Validation::new(Algorithm::HS256);
         validation.set_issuer(&["rtylr-pos-operator"]);
         validation.set_audience(&["pos-operator"]);
@@ -226,10 +286,40 @@ impl Gate {
         {
             return Err(Refusal::Invalid);
         }
+        Ok(c)
+    }
+    /// The sign-in a token stands for, wherever it was and even when it ended up
+    /// to 7 days ago. It says who signed in, not what they may do now.
+    pub fn sign_in(&self, token: &str, business: i64, device: i64) -> Result<SignIn, Refusal> {
+        let c = self.read(token)?;
+        if c.bid != business || c.did != device {
+            return Err(Refusal::Invalid);
+        }
+        if chrono::Utc::now().timestamp() > c.exp.saturating_add(LATE_DAYS * 86400) {
+            return Err(Refusal::Expired);
+        }
+        Ok(SignIn {
+            location: c.lid,
+            terminal: c.tid.filter(|id| *id > 0),
+            user: c.uid,
+            roster: c.puid,
+            issued_at: c.iat,
+            expires_at: c.exp,
+        })
+    }
+    fn verify_at(
+        &self,
+        token: &str,
+        business: i64,
+        device: i64,
+        location: i64,
+        occurred: Option<chrono::DateTime<chrono::Utc>>,
+    ) -> Result<Claims, Refusal> {
+        let c = self.read(token)?;
         let now = chrono::Utc::now();
         let when = occurred.unwrap_or(now);
         let expiry = chrono::DateTime::from_timestamp(c.exp, 0).ok_or(Refusal::Invalid)?;
-        if now.signed_duration_since(expiry) > chrono::Duration::days(7)
+        if now.signed_duration_since(expiry) > chrono::Duration::days(LATE_DAYS)
             || when > expiry
             || when.timestamp() < c.iat.saturating_sub(600)
             || when > now + chrono::Duration::minutes(10)
@@ -243,6 +333,13 @@ impl Gate {
             return Err(Refusal::Location);
         }
         Ok(c)
+    }
+}
+impl SignIns for Gate {
+    fn current(&self, token: &str, business: i64, device: i64) -> Option<SignIn> {
+        self.sign_in(token, business, device)
+            .ok()
+            .filter(|s| s.expires_at > chrono::Utc::now().timestamp())
     }
 }
 pub struct Change<'a, T = Edit> {
