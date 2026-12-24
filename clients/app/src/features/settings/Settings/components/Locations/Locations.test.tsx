@@ -348,6 +348,26 @@ describe('Where POS sales at a location take stock from', () => {
     );
   });
 
+  it('shows the stored warehouse when the list arrives after the edit form opened', async () => {
+    let arrive: (value: { warehouses: unknown[] }) => void = () => {};
+    warehouses.listWarehouses.mockReturnValue(
+      new Promise((resolve) => {
+        arrive = resolve;
+      })
+    );
+    client.listLocations.mockResolvedValue({
+      locations: [{ ...DOWNTOWN, warehouseId: '21', stockWarehouseId: '21' }],
+    });
+    signIn({ isOwner: true });
+    const user = userEvent.setup();
+    renderPage();
+    const list = await listRegion();
+    await user.click(list.getByRole('button', { name: 'Edit [test] Downtown' }));
+    expect(list.queryByLabelText('Stock comes from')).toBeNull();
+    arrive({ warehouses: [HAMRA_CAFE, ROASTERY] });
+    expect(await list.findByLabelText('Stock comes from')).toHaveProperty('value', '21');
+  });
+
   it('leaves the warehouse out when deactivating, so the link stays', async () => {
     signIn({ isOwner: true });
     const user = userEvent.setup();
