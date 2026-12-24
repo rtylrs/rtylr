@@ -150,6 +150,8 @@ export const LOCALISED_ROUTES: string[] = [
   '/retail/',
   '/services/',
   '/gyms/',
+  '/integrations/',
+  '/hardware/',
 ];
 
 /** Whether one route is translated in the non-default locales. */
