@@ -130,7 +130,7 @@ const Revenue: React.FC = (): React.JSX.Element => {
 
   const appRows = byApp?.byApp ?? [];
   const barData = {
-    labels: appRows.map((a) => a.app),
+    labels: appRows.map((a) => t(`appNames.short.${a.app}`)),
     datasets: [
       {
         data: appRows.map((a) => a.amountMinorUnits / 100),
