@@ -1,4 +1,5 @@
 use super::{safe_tests::actor, safe_tests::register, *};
+use onion_erp_stock_transfers::infrastructure::adjustment::Arrival;
 use onion_platform::authorization::Scope;
 use serde_json::{json, Value};
 use sqlx::{mysql::MySqlPoolOptions, MySqlPool};
@@ -807,6 +808,49 @@ async fn register_goods_confirm_a_purchase_order_partly_then_fully() -> sqlx::Re
     assert!(a.is_ok() && b.is_ok());
     assert_eq!(received(&pool, open_lines[0]).await, "1.500");
     assert_eq!(status(&pool, open_po).await, "partial");
+
+    cleanup(&pool, BASE).await?;
+    Ok(())
+}
+
+/// The entry's products are first read without a lock, so one can be deleted before the stock
+/// write locks them. The locked read must not find it, so the entry flags it instead of adding
+/// stock to a product that is gone.
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn a_product_deleted_after_the_first_read_is_not_found_under_the_lock() -> sqlx::Result<()> {
+    const BASE: i64 = 99_344_000;
+    let [biz_n, _, _] = businesses(BASE);
+    let pool = MySqlPoolOptions::new()
+        .max_connections(2)
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await?;
+    seed(&pool, BASE).await?;
+    let milk = product(&pool, biz_n, "Milk", false).await?;
+    let gone = product(&pool, biz_n, "Gone", false).await?;
+
+    let mut tx = pool.begin().await?;
+    let seen: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM erp_products WHERE business_id=? AND id IN (?,?)")
+            .bind(biz_n)
+            .bind(milk)
+            .bind(gone)
+            .fetch_one(&mut *tx)
+            .await?;
+    assert_eq!(seen, 2);
+    sqlx::query("DELETE FROM erp_products WHERE id=?")
+        .bind(gone)
+        .execute(&pool)
+        .await?;
+    let arrivals = [milk, gone].map(|product| Arrival {
+        product,
+        quantity: 1.0,
+        cost: None,
+    });
+    let locked = super::super::goods::overflowing(&mut tx, biz_n, &arrivals).await?;
+    assert_eq!(locked.found, std::collections::BTreeSet::from([milk]));
+    assert!(locked.full.is_empty());
+    tx.rollback().await?;
 
     cleanup(&pool, BASE).await?;
     Ok(())
