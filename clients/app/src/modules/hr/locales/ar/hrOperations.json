@@ -55,6 +55,13 @@
     "duration": "المدة"
   },
   "endBreak": "إنهاء",
+  "breakInProgress": "جارية",
+  "breakMinutes": "{{count}} دقيقة",
+  "breakTypes": {
+    "Lunch": "غداء",
+    "Short": "قصيرة",
+    "Other": "أخرى"
+  },
   "toasts": {
     "breakStarted": "بدأت الاستراحة",
     "breakEnded": "انتهت الاستراحة",

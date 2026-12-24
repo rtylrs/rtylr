@@ -14,6 +14,7 @@ import {
   KeyRound,
   LayoutDashboard,
   Mail,
+  MapPin,
   Megaphone,
   Palette,
   QrCode,
@@ -76,6 +77,7 @@ export const settingsNavItems: PortalNavItem[] = [
   { key: 'notifications', path: '/settings/notifications', icon: Bell, section: 'account' },
   { key: 'businesses', path: '/settings/businesses', icon: Building2, section: 'account' },
   { key: 'general', path: '/settings/general', icon: Building2, section: 'business' },
+  { key: 'locations', path: '/settings/locations', icon: MapPin, section: 'business' },
   {
     key: 'currencies',
     path: '/settings/currencies',

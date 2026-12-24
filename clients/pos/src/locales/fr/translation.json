@@ -41,7 +41,8 @@
       "resetSuccess": "Le code PIN de {{name}} a été réinitialisé. Un nouveau code PIN lui sera demandé à la prochaine connexion.",
       "resetError": "Impossible de réinitialiser le code PIN",
       "sessionUnavailable": "Impossible d’ouvrir votre session. Réessayez de vous connecter.",
-      "deviceNoAccess": "Le compte de cet appareil n’a pas accès à cet établissement. Demandez à un responsable de lui donner accès."
+      "deviceNoAccess": "Le compte de cet appareil n’a pas accès à cet établissement. Demandez à un responsable de lui donner accès.",
+      "notAssigned": "Vous n’êtes pas affecté à cet établissement. Demandez à un responsable de vous y ajouter."
     },
     "location": {
       "selectLocation": "Sélectionnez votre établissement",
@@ -339,6 +340,7 @@
       "addProductFailed": "Impossible d’ajouter le produit",
       "addItemFailed": "Impossible d’ajouter l’article",
       "inStock": "{{stock}} en stock",
+      "oversold": "Survendu de {{stock}}",
       "outOfStock": "Rupture de stock",
       "unavailable": "Indisponible"
     }
@@ -455,6 +457,7 @@
     },
     "itemTile": {
       "inStock": "{{stock}} en stock",
+      "oversold": "Survendu de {{stock}}",
       "outOfStock": "Rupture de stock"
     },
     "quickAccess": {

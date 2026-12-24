@@ -118,6 +118,10 @@ impl Gate {
         };
         Self { key, access }
     }
+    /// The employee's current access in the business, as the gate judges a PIN token.
+    pub async fn employee(&self, business: i64, user: i64) -> Option<AuthUser> {
+        self.access.load_employee(business, user).await
+    }
     pub fn issue(
         &self,
         bid: i64,
