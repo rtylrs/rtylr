@@ -65,6 +65,22 @@ pub struct Reversal {
     pub reason: String,
     pub note: String,
     pub refund: Option<Refund>,
+    /// Where the caller holds the action's permission.
+    pub scope: PosLocationScope,
+}
+impl Reversal {
+    pub fn authorize(&self, location: i64) -> Result<(), Failure> {
+        within(&self.scope, location)
+    }
+}
+/// A location-limited caller may only act on orders at one of their locations.
+fn within(scope: &PosLocationScope, location: i64) -> Result<(), Failure> {
+    match scope {
+        PosLocationScope::Restricted(ids) if location <= 0 || !ids.contains(&location) => {
+            Err(Failure::Actor(Refusal::Denied))
+        }
+        _ => Ok(()),
+    }
 }
 pub struct Refund {
     pub amount: f64,
@@ -139,14 +155,7 @@ impl<'a> PaymentRequest<'a> {
             Self::Standard(_, scope) => std::slice::from_ref(scope),
             Self::WithGift(gift) => gift.scopes.as_slice(),
         };
-        for scope in scopes {
-            if let PosLocationScope::Restricted(ids) = scope {
-                if location <= 0 || !ids.contains(&location) {
-                    return Err(Failure::Actor(Refusal::Denied));
-                }
-            }
-        }
-        Ok(())
+        scopes.iter().try_for_each(|scope| within(scope, location))
     }
 }
 

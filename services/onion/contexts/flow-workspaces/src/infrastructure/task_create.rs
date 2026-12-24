@@ -16,7 +16,7 @@ impl Store {
     ) -> sqlx::Result<()> {
         if let Some(user) = assignee.filter(|v| *v > 0 && *v != c.user) {
             sqlx::query("INSERT INTO flow_project_members(project_id,user_id,role)
-                SELECT p.id,?,'member' FROM flow_projects p WHERE p.id=? AND p.business_id=? AND ? NOT IN (p.owner_id,p.created_by)
+                SELECT p.id,?,'member' FROM flow_projects p WHERE p.id=? AND p.business_id=? AND p.system_key IS NULL AND ? NOT IN (p.owner_id,p.created_by)
                 AND NOT EXISTS(SELECT 1 FROM flow_workspace_members wm WHERE wm.workspace_id=p.workspace_id AND wm.user_id=?)
                 ON DUPLICATE KEY UPDATE role=flow_project_members.role")
                 .bind(user).bind(p).bind(c.business).bind(user).bind(user).execute(tx).await?;
@@ -166,6 +166,15 @@ impl Store {
                 tx.rollback().await?;
                 return Ok((id, false));
             }
+            // A key whose task is gone no longer protects anything, so a resend may use it again.
+            sqlx::query(
+                "DELETE k FROM flow_task_client_keys k LEFT JOIN flow_tasks t ON t.id=k.task_id AND t.business_id=k.business_id
+                WHERE k.business_id=? AND k.client_key=? AND t.id IS NULL",
+            )
+            .bind(b)
+            .bind(key)
+            .execute(&mut *tx)
+            .await?;
         }
         if !Self::valid_labels(&mut tx, b, &f.labels.iter().copied().collect()).await? {
             return Err(Error::Invalid("One or more labels were not found".into()));

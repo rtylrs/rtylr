@@ -584,10 +584,10 @@ impl ShiftRepository for SqlxShiftRepository {
         Ok(items)
     }
 
-    async fn list_published_employee_assignments_in_range(
+    async fn list_published_staff_assignments_in_range(
         &self,
         business_id: i64,
-        employee_id: i64,
+        staff_id: i64,
         week_start: &str,
         week_end: &str,
     ) -> Result<Vec<MyScheduleShift>, ShiftError> {
@@ -606,7 +606,7 @@ impl ShiftRepository for SqlxShiftRepository {
              ORDER BY a.date ASC, s.start_time ASC, a.id ASC LIMIT 5000 OFFSET 0",
         )
         .bind(business_id)
-        .bind(employee_id)
+        .bind(staff_id)
         .bind(ws)
         .bind(we)
         .fetch_all(&self.pool)
@@ -1112,19 +1112,22 @@ impl ShiftRepository for SqlxShiftRepository {
     async fn has_approved_leave(
         &self,
         business_id: i64,
-        employee_id: i64,
+        staff_id: i64,
         date: &str,
     ) -> Result<bool, ShiftError> {
         let Some(day) = parse_date_strict(date) else {
             return Ok(false);
         };
         let row = sqlx::query(
-            "SELECT 1 FROM hr_leave_requests \
-             WHERE business_id = ? AND employee_id = ? AND status = 'approved' \
-               AND start_date <= ? AND end_date >= ? LIMIT 1",
+            "SELECT 1 FROM hr_staff s \
+             LEFT JOIN hr_employees e ON e.business_id = s.business_id AND e.user_id = s.user_id \
+             JOIN hr_leave_requests l ON l.business_id = s.business_id \
+               AND l.employee_id = COALESCE(NULLIF(s.employee_id, 0), e.id) \
+             WHERE s.business_id = ? AND s.id = ? AND l.status = 'approved' \
+               AND l.start_date <= ? AND l.end_date >= ? LIMIT 1",
         )
         .bind(business_id)
-        .bind(employee_id)
+        .bind(staff_id)
         .bind(day)
         .bind(day)
         .fetch_optional(&self.pool)

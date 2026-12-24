@@ -36,8 +36,16 @@ async fn write(
         ("erp_brands", Some(p.brand_id)),
     ] {
         if let Some(key) = key.filter(|v| *v > 0) {
+            // A shared lock holds the category until this write commits, so a
+            // category delete (which locks it, then uncategorises its products)
+            // cannot finish in between and leave this product pointing at it.
+            let lock = if table == "erp_categories" {
+                " FOR SHARE"
+            } else {
+                ""
+            };
             sqlx::query(&format!(
-                "SELECT id FROM {table} WHERE business_id=? AND id=?"
+                "SELECT id FROM {table} WHERE business_id=? AND id=?{lock}"
             ))
             .bind(b)
             .bind(key)
@@ -139,6 +147,51 @@ async fn write(
             .map_err(|_| Error::Storage),
     }
 }
+/// The categories a product write must hold before it locks the product row:
+/// the product's current category (an edit moving it out, or deleting it, also
+/// changes that category's index entries) and the one an edit sets. Read before
+/// the transaction, so its snapshot is not taken before the lock waits.
+async fn categories_to_share(
+    pool: &MySqlPool,
+    b: i64,
+    id: i64,
+    edit: Option<&domain::Edit>,
+) -> Result<Vec<i64>, Error> {
+    let current = sqlx::query_scalar::<_, Option<i64>>(
+        "SELECT CAST(category_id AS SIGNED) FROM erp_products WHERE business_id=? AND id=?",
+    )
+    .bind(b)
+    .bind(id)
+    .fetch_optional(pool)
+    .await?
+    .flatten();
+    let target = edit
+        .filter(|e| e.present.get("category_id").is_some())
+        .and_then(|e| e.body.category_id);
+    let mut ids: Vec<i64> = [current, target]
+        .into_iter()
+        .flatten()
+        .filter(|v| *v > 0)
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    Ok(ids)
+}
+
+/// Takes the categories in shared mode, in id order, before the product row:
+/// a category delete locks the category and then its products, so taking them
+/// the other way round could deadlock with it. A category that is gone by then
+/// is left to `write`, which checks it again against the product as locked.
+async fn share_categories(conn: &mut MySqlConnection, b: i64, ids: &[i64]) -> Result<(), Error> {
+    for category in ids {
+        sqlx::query("SELECT id FROM erp_categories WHERE business_id=? AND id=? FOR SHARE")
+            .bind(b)
+            .bind(category)
+            .fetch_optional(&mut *conn)
+            .await?;
+    }
+    Ok(())
+}
 async fn image(
     conn: &mut MySqlConnection,
     b: i64,
@@ -198,17 +251,29 @@ impl Store {
         id: i64,
         edit: Option<domain::Edit>,
     ) -> Result<(), Error> {
-        let mut tx = self.0.begin().await?;
         let stock = edit
             .as_ref()
             .is_some_and(|e| e.present.get("stock_quantity").is_some());
-        let row = sqlx::query(&format!("{BASE}{DETAIL} AND p.id=? FOR UPDATE"))
-            .bind(b)
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or(Error::Missing)?;
-        let current = product(row, false)?;
+        let mut attempt = 0;
+        let (mut tx, current) = loop {
+            let categories = categories_to_share(&self.0, b, id, edit.as_ref()).await?;
+            let mut tx = self.0.begin().await?;
+            share_categories(&mut tx, b, &categories).await?;
+            let row = sqlx::query(&format!("{BASE}{DETAIL} AND p.id=? FOR UPDATE"))
+                .bind(b)
+                .bind(id)
+                .fetch_optional(&mut *tx)
+                .await?
+                .ok_or(Error::Missing)?;
+            let current = product(row, false)?;
+            attempt += 1;
+            // Another edit moved the product after the categories were read:
+            // start again, so its category is locked before the product too.
+            let moved = current.category_id > 0 && !categories.contains(&current.category_id);
+            if !moved || attempt == 3 {
+                break (tx, current);
+            }
+        };
         let old = domain::snapshot(&current);
         let (action, new) = if let Some(edit) = edit {
             let replace = edit.present.get("image_url").is_some();

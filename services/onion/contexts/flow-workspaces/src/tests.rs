@@ -181,12 +181,13 @@ async fn project_purge_requires_archived_owned_board() -> sqlx::Result<()> {
             ..Default::default()
         },
     )
-    .await?;
+    .await
+    .unwrap();
     assert_eq!(
         s.workspace_projects(127, 0, &Page::new(1, 5)).await?.0[0].name,
         "Renamed"
     );
-    s.archive_project(127, id, false).await?;
+    s.archive_project(127, id, false).await.unwrap();
     assert!(matches!(
         s.purge_project(Caller { user: 22, ..c }, id).await,
         Err(Error::Denied)

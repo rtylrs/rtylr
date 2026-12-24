@@ -28,6 +28,7 @@ import { useTerminalContextStore } from '../../stores/terminalContextStore';
 import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
 import { useCashMovementQueueStore } from '../../stores/cashMovementQueueStore';
 import { useExpenseCategoryStore } from '../../stores/expenseCategoryStore';
+import { useRegisterSupplierStore } from '../../stores/registerSupplierStore';
 import { useReasonListStore } from '../../stores/reasonListStore';
 import { useRegisterTypeStore } from '../../stores/registerTypeStore';
 import { useSessionCloseQueueStore } from '../../stores/sessionCloseQueueStore';
@@ -186,6 +187,20 @@ describe('POS tenant and location state isolation (two businesses)', () => {
     setTestBusinessToken(101);
     await hydratePosBusinessStores('101');
     expect(useExpenseCategoryStore.getState().categories).toEqual([{ id: '31', name: 'Cleaning A' }]);
+  });
+
+  it('keeps the suppliers of each business to itself and reads them back offline', async () => {
+    setTestBusinessToken(101);
+    await hydratePosBusinessStores('101');
+    useRegisterSupplierStore.setState({ suppliers: [{ id: '5', name: 'Dairy A', phone: '' }] });
+
+    setTestBusinessToken(202);
+    await hydratePosBusinessStores('202');
+    expect(useRegisterSupplierStore.getState().suppliers).toEqual([]);
+
+    setTestBusinessToken(101);
+    await hydratePosBusinessStores('101');
+    expect(useRegisterSupplierStore.getState().suppliers).toEqual([{ id: '5', name: 'Dairy A', phone: '' }]);
   });
 
   it('isolates queued closes, receipts and late answers by business', async () => {
