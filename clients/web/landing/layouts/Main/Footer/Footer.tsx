@@ -10,6 +10,7 @@ import { fadeInUp, staggerContainer, viewportOnce } from '../../../lib/animation
 import { navigateExternal } from '../../../lib/navigation';
 import { localeFromPath, navPath } from '../../../lib/locales';
 import { track, EV_SIGNUP_CLICK, EV_CTA_CLICK } from '../../../lib/analytics';
+import { INDUSTRY_IDS, PRODUCT_IDS, SOLUTIONS } from '../../../lib/solutions';
 import styles from './Footer.module.scss';
 
 const Footer: React.FC = () => {
@@ -38,9 +39,21 @@ const Footer: React.FC = () => {
       title: t('footer.group.product'),
       links: [
         { to: '/workspace/', label: t('footer.link.workspace') },
+        ...PRODUCT_IDS.map((id) => ({
+          to: SOLUTIONS[id].path,
+          label: t(`pages.${id}.meta.name`),
+        })),
         { to: navPath('/pricing', locale), label: t('footer.link.pricing') },
         { to: '/hardware', label: t('footer.link.hardware') },
       ],
+    },
+    {
+      id: 'solutions',
+      title: t('footer.group.solutions'),
+      links: INDUSTRY_IDS.map((id) => ({
+        to: SOLUTIONS[id].path,
+        label: t(`pages.${id}.meta.name`),
+      })),
     },
     {
       id: 'resources',
