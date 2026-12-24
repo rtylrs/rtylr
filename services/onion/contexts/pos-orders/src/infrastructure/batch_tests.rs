@@ -66,9 +66,11 @@ async fn sale_lines_are_priced_and_stored_in_order() -> sqlx::Result<()> {
     // More lines than one insert holds.
     edit.items
         .extend((0..resume::BATCH).map(|_| line(82_001_002, 0, &[])));
-    assert!(resume::reprice(&mut tx, BUSINESS, 9, &mut edit)
-        .await
-        .is_ok());
+    assert!(
+        resume::reprice(&mut tx, BUSINESS, resume::Discounter::Account(9), &mut edit)
+            .await
+            .is_ok()
+    );
     assert!(resume::insert_lines(&mut tx, 82_004_001, &edit)
         .await
         .is_ok());
@@ -177,7 +179,9 @@ async fn unavailable_items_are_reported_once_in_order() -> sqlx::Result<()> {
         ],
         ..Default::default()
     };
-    let Err(Failure::Prices(bad)) = resume::reprice(&mut tx, BUSINESS, 9, &mut edit).await else {
+    let Err(Failure::Prices(bad)) =
+        resume::reprice(&mut tx, BUSINESS, resume::Discounter::Account(9), &mut edit).await
+    else {
         panic!("unavailable items must be refused")
     };
     assert_eq!(
@@ -193,7 +197,7 @@ async fn unavailable_items_are_reported_once_in_order() -> sqlx::Result<()> {
     edit.items = vec![line(82_001_005, 0, &[]), line(82_001_001, 0, &[])];
     edit.items[1].discount_pct = 5.0;
     assert!(matches!(
-        resume::reprice(&mut tx, BUSINESS, 9, &mut edit).await,
+        resume::reprice(&mut tx, BUSINESS, resume::Discounter::Account(9), &mut edit).await,
         Err(Failure::Discount)
     ));
     tx.rollback().await

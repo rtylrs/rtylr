@@ -133,6 +133,8 @@ pub enum Failure {
     Discount,
     Limit,
     Prices(MissingPrices),
+    /// The PIN user's own POS settings do not allow this.
+    Setting(&'static str),
     Actor(Refusal),
     Internal,
 }

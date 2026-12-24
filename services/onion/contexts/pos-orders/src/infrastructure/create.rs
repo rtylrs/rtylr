@@ -45,7 +45,10 @@ pub(super) async fn register(
         .into();
     }
     let number = allocate(&mut tx, business).await?;
-    super::resume::reprice(&mut tx, business, staff, &mut edit).await?;
+    // Order creates never read the PIN token: a queued sale reaches the server
+    // under whoever is signed in when it is sent, not who made it.
+    let who = super::resume::Discounter::Account(staff);
+    super::resume::reprice(&mut tx, business, who, &mut edit).await?;
     let (subtotal, tax, total) = edit.totals(0.0);
     let result=sqlx::query("INSERT INTO pos_orders (owner_id,business_id,session_id,table_id,location_id,order_number,type,status,
         customer_id,customer_name,staff_id,subtotal,tax_amount,total,payment_method,notes,kitchen_notes)

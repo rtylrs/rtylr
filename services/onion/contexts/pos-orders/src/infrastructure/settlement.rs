@@ -113,10 +113,21 @@ pub(super) async fn reverse(
     let terminal = row
         .try_get::<Option<i64>, _>("terminal_id")?
         .filter(|v| *v > 0);
+    // With a PIN sign-in, the PIN user's own settings decide too.
+    let pin = if change.edit.own {
+        resume::Pin::of(&change, &actor, branch)?
+    } else {
+        None
+    };
     let refund_id = if let Some(refund) = &change.edit.refund {
         if let Some(key) = refund.key.as_deref() {
             if let Some(refund_id) = replayed(&mut tx, business, id, key, refund.cents()).await? {
                 return Ok(Some(refund_id));
+            }
+        }
+        if let Some(pin) = pin {
+            if !resume::settings(&mut tx, business, pin).await?.refund {
+                return Err(Failure::Setting(NO_REFUNDS));
             }
         }
         let method = row
@@ -208,6 +219,11 @@ pub(super) async fn reverse(
         Some(refund_id)
     } else {
         if voidable(&before.status, &payment)? {
+            if let Some(pin) = pin {
+                if !resume::settings(&mut tx, business, pin).await?.void {
+                    return Err(Failure::Setting(NO_VOIDS));
+                }
+            }
             sqlx::query("UPDATE pos_orders SET status='voided',notes=CONCAT(COALESCE(notes,''),?) WHERE business_id=? AND id=? AND status<>'voided'")
                 .bind(format!(" [Voided: {}]",change.edit.reason)).bind(business).bind(id).execute(&mut *tx).await?;
         }
@@ -233,6 +249,8 @@ pub(super) async fn reverse(
     Ok(refund_id)
 }
 
+const NO_REFUNDS: &str = "Your POS settings do not allow refunds";
+const NO_VOIDS: &str = "Your POS settings do not allow voids";
 const REUSED_KEY: &str = "This refund key was already used for a different refund";
 
 // Runs under the order lock, so a retry waits for the first attempt to commit.

@@ -67,6 +67,9 @@ pub struct Reversal {
     pub refund: Option<Refund>,
     /// Where the caller holds the action's permission.
     pub scope: PosLocationScope,
+    /// A void or refund the operator makes on their own authority, as opposed
+    /// to approving or overriding one: a PIN user's own settings must allow it.
+    pub own: bool,
 }
 impl Reversal {
     pub fn authorize(&self, location: i64) -> Result<(), Failure> {

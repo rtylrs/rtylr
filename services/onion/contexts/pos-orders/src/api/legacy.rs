@@ -229,6 +229,7 @@ pub(super) fn failure(err: crate::domain::resume::Failure, internal: &str) -> Re
             Refusal::Roster => ApiError::forbidden(PIN_NOT_HERE),
             Refusal::Unchecked => ApiError::internal("Could not check the PIN sign-in"),
         },
+        Failure::Setting(msg) => ApiError::forbidden(msg),
         Failure::Prices(missing) => {
             let mut details = serde_json::json!(missing);
             details["code"] = "unresolved_item_price".into();

@@ -1,8 +1,8 @@
 use super::{history, reads, SqlOrders};
 use crate::{
-    application::resume::Change,
+    application::resume::{Actor, Change},
     domain::{
-        resume::{valid_type, Edit, Failure, MissingPrices},
+        resume::{valid_type, Edit, Failure, MissingPrices, Refusal},
         OrderError,
     },
 };
@@ -131,12 +131,106 @@ async fn priced(
     Ok(found)
 }
 
+/// Whose POS settings decide a discount.
+#[derive(Clone, Copy)]
+pub(super) enum Discounter {
+    /// The signed-in account, at the order's location (no PIN sign-in).
+    Account(i64),
+    /// The PIN user, at the location of the order they act on.
+    Pin(Pin),
+    /// A PIN token that could not be tied to a place on the roster: refused
+    /// if the change needs a discount right.
+    Unplaced,
+}
+
+impl Discounter {
+    pub(super) fn of<T>(change: &Change<'_, T>, actor: &Actor, location: i64) -> Self {
+        match Pin::of(change, actor, location) {
+            Ok(Some(pin)) => Self::Pin(pin),
+            Ok(None) => Self::Account(change.user.user_id),
+            Err(_) => Self::Unplaced,
+        }
+    }
+}
+
+/// A PIN user's place on the roster: who they are and where they act.
+#[derive(Clone, Copy)]
+pub(super) struct Pin {
+    pub roster: i64,
+    pub employee: i64,
+    pub location: i64,
+}
+
+impl Pin {
+    /// The PIN user of a change, or None when no PIN token was sent. A token
+    /// that could not be tied to a place on the roster is refused.
+    pub(super) fn of<T>(
+        change: &Change<'_, T>,
+        actor: &Actor,
+        location: i64,
+    ) -> Result<Option<Self>, Failure> {
+        if change.token.is_empty() {
+            return Ok(None);
+        }
+        let roster = actor
+            .roster
+            .filter(|_| location > 0)
+            .ok_or(Failure::Actor(Refusal::Roster))?;
+        Ok(Some(Self {
+            roster,
+            employee: actor.employee,
+            location,
+        }))
+    }
+}
+
+/// The PIN user's own POS settings where they act.
+pub(super) struct Settings {
+    pub void: bool,
+    pub refund: bool,
+    pub discount: bool,
+    pub limit: f64,
+}
+
+pub(super) async fn settings(
+    conn: &mut MySqlConnection,
+    business: i64,
+    pin: Pin,
+) -> Result<Settings, Failure> {
+    let (void, refund, discount, limit) = sqlx::query_as::<_, (i64, i64, i64, String)>(
+        "SELECT CAST(COALESCE(can_void,FALSE) AS SIGNED),CAST(COALESCE(can_refund,FALSE) AS SIGNED),
+            CAST(COALESCE(can_apply_discount,FALSE) AS SIGNED),CAST(COALESCE(max_discount_pct,0) AS CHAR)
+         FROM pos_users WHERE business_id=? AND id=? AND user_id=? AND location_id=? AND is_active=TRUE",
+    )
+    .bind(business)
+    .bind(pin.roster)
+    .bind(pin.employee)
+    .bind(pin.location)
+    .fetch_optional(conn)
+    .await?
+    .ok_or(Failure::Actor(Refusal::Roster))?;
+    Ok(Settings {
+        void: void != 0,
+        refund: refund != 0,
+        discount: discount != 0,
+        limit: limit.parse::<f64>().unwrap_or_default().min(100.0),
+    })
+}
+
 pub(super) async fn capability(
     conn: &mut MySqlConnection,
     business: i64,
-    staff: i64,
+    who: Discounter,
     location: i64,
 ) -> Result<(bool, f64), Failure> {
+    let staff = match who {
+        Discounter::Account(staff) => staff,
+        Discounter::Pin(pin) => {
+            let own = settings(conn, business, pin).await?;
+            return Ok((own.discount, own.limit));
+        }
+        Discounter::Unplaced => return Err(Failure::Actor(Refusal::Roster)),
+    };
     let (can,limit)=sqlx::query_as::<_,(i64,String)>("SELECT CAST(COALESCE(can_apply_discount,FALSE) AS SIGNED),CAST(COALESCE(max_discount_pct,0) AS CHAR)
         FROM pos_users WHERE business_id=? AND user_id=? AND is_active=TRUE AND (location_id=? OR ?=0)
         ORDER BY CASE WHEN location_id=? THEN 0 ELSE 1 END,id LIMIT 1")
@@ -149,7 +243,7 @@ pub(super) async fn capability(
 pub(super) async fn reprice(
     conn: &mut MySqlConnection,
     business: i64,
-    staff: i64,
+    who: Discounter,
     edit: &mut Edit,
 ) -> Result<(), Failure> {
     let location = edit.location_id;
@@ -160,7 +254,7 @@ pub(super) async fn reprice(
         .iter()
         .any(|l| l.discount_pct > 0.0 || l.discount_amount > 0.0)
     {
-        (allowed, max) = capability(conn, business, staff, location).await?;
+        (allowed, max) = capability(conn, business, who, location).await?;
     }
     let combo_prices = priced(
         conn,
@@ -338,6 +432,7 @@ pub(super) async fn save(repo: &SqlOrders, mut change: Change<'_>) -> Result<(),
     {
         return Err(Failure::Locked);
     }
+    let who = Discounter::of(&change, &actor, branch);
     let edit = &mut change.edit;
     verify_references(&mut tx, business, edit).await?;
     if edit.location_id <= 0 {
@@ -356,7 +451,7 @@ pub(super) async fn save(repo: &SqlOrders, mut change: Change<'_>) -> Result<(),
         .try_get::<Option<String>, _>("discount")?
         .and_then(|s| s.parse().ok())
         .unwrap_or_default();
-    reprice(&mut tx, business, change.user.user_id, edit).await?;
+    reprice(&mut tx, business, who, edit).await?;
     let (subtotal, tax, total) = edit.totals(discount);
     sqlx::query("DELETE FROM pos_order_items WHERE order_id=?")
         .bind(id)

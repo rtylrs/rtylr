@@ -366,7 +366,7 @@ async fn refunds_and_voids_stay_at_the_callers_locations() -> sqlx::Result<()> {
     let mut rosters = [0; 3];
     for location in [1, 2] {
         let id = sqlx::query(
-            "INSERT INTO pos_users(owner_id,business_id,user_id,location_id,name) VALUES(?,?,?,?,'Sam')",
+            "INSERT INTO pos_users(owner_id,business_id,user_id,location_id,name,can_void,can_refund) VALUES(?,?,?,?,'Sam',TRUE,TRUE)",
         )
         .bind(business)
         .bind(business)

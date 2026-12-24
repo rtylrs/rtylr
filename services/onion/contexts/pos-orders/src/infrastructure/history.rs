@@ -295,6 +295,7 @@ mod tests {
             note: "guest left".into(),
             refund: None,
             scope: onion_platform::auth::PosLocationScope::BusinessWide,
+            own: true,
         };
         let refund = Reversal {
             reason: "returned".into(),
@@ -305,6 +306,7 @@ mod tests {
                 key: Some("history-refund".into()),
             }),
             scope: onion_platform::auth::PosLocationScope::BusinessWide,
+            own: true,
         };
         let discount = Discount {
             kind: "fixed",

@@ -316,6 +316,7 @@ async fn reverse(
             key,
         }),
         scope,
+        own: matches!(action, Void | Refund),
     };
     let change = Change {
         business,
