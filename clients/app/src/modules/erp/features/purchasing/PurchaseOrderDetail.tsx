@@ -144,6 +144,10 @@ const PurchaseOrderDetail: React.FC = () => {
   const receivedAt = knownDate(order.receivedAt);
   const notSet = t('erp.purchasing.detail.notSet');
   const canEditLines = order.status === 'draft' && canErpPermission('erp:purchasing:create');
+  // Receiving changes the order, which the server allows only with create.
+  const canReceive =
+    ['sent', 'approved', 'partial'].includes(order.status ?? '') &&
+    canErpPermission('erp:purchasing:create');
 
   return (
     <div className="w-full min-w-0 space-y-4">
@@ -167,6 +171,19 @@ const PurchaseOrderDetail: React.FC = () => {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <PurchaseOrderActions order={order} large />
+          {canReceive && order.id ? (
+            <Link
+              to="/erp/receiving"
+              search={{ order: order.id }}
+              className="inline-flex items-center rounded-lg px-3 py-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2"
+              style={{
+                background: 'color-mix(in srgb, var(--erp-success) 15%, transparent)',
+                color: 'var(--erp-success)',
+              }}
+            >
+              {t('erp.purchasing.detail.receive')}
+            </Link>
+          ) : null}
           <PrintPOButton
             order={order}
             supplierName={supplierName}
