@@ -335,7 +335,7 @@
   },
   "locations": {
     "description": "The places your business works from. POS, Register, stock and the menu all use this list.",
-    "readOnly": "Only the owner and admins can add or change locations.",
+    "readOnly": "Only the owner, admins and POS managers for the whole business can add or change locations.",
     "addTitle": "Add a location",
     "addDescription": "Adding a location does not set up POS terminals, cash drawers, staff schedules or stock by itself.",
     "listTitle": "Your locations",
