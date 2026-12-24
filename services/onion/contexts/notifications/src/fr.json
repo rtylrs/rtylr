@@ -29,7 +29,10 @@
     "crm.lead.captured": "un nouveau prospect arrive du site web",
     "crm.deal.assigned": "une affaire m’est confiée",
     "crm.deal.stage_changed": "quelqu’un déplace une de mes affaires",
-    "recruit.application.received": "une nouvelle candidature arrive"
+    "recruit.application.received": "une nouvelle candidature arrive",
+    "pos.history.voids_flagged": "une personne annule de nombreuses commandes en une session",
+    "pos.history.short_close_flagged": "une caisse est clôturée avec un manque",
+    "pos.history.edit_flagged": "une opération de caisse est modifiée après la clôture"
   },
   "sentences": {
     "assigned": "%[1]s vous a confié %[2]s",
@@ -53,7 +56,10 @@
     "payment_received": "%[1]s a enregistré un paiement de %[3]s sur %[2]s",
     "imported": "%[1]s a importé des prospects pour vous depuis %[2]s : %[3]s",
     "captured": "Nouveau prospect venu de %[3]s : %[2]s",
-    "received": "Nouvelle candidature pour %[2]s\\u00a0: %[3]s"
+    "received": "Nouvelle candidature pour %[2]s\\u00a0: %[3]s",
+    "voids_flagged": "Commandes annulées par %[1]s en une seule session à %[2]s : %[3]s",
+    "short_close_flagged": "%[1]s a clôturé la caisse à %[2]s avec un manque de %[3]s",
+    "edit_flagged": "%[1]s a modifié une opération de caisse à %[2]s après la clôture de la session"
   },
   "status": {
     "backlog": "Backlog",
