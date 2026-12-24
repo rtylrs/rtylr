@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS `hr_shift_assignments` (
   KEY `idx_shift_assignments_owner` (`owner_id`),
   KEY `idx_shift_assignments_employee` (`owner_id`,`employee_id`),
   KEY `idx_shift_assignments_date` (`owner_id`,`date`),
+  KEY `idx_hr_shift_assignments_date` (`date`),
   KEY `idx_hr_shift_assignments_business_employee_date` (`business_id`,`employee_id`,`date`),
   KEY `idx_hr_shift_assignments_business_shift_date` (`business_id`,`shift_id`,`date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
