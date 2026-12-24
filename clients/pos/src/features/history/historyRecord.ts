@@ -33,6 +33,7 @@ export const RECORD_FIELDS = [
   'quantity',
   'status',
   'table_name',
+  'driver_name',
   'total',
   'discount_type',
   'discount_value',
@@ -155,6 +156,9 @@ export interface OrderDetail {
   /** The tables an order moved between, by the names they had then. */
   fromTable: string | null;
   toTable: string | null;
+  /** Who takes a delivery to the customer, before and after the change. */
+  fromDriver: string | null;
+  toDriver: string | null;
   /** How many orders an order was split into. */
   splitInto: number | null;
   /** Items an order lost or gained when it was saved again. */
@@ -259,6 +263,8 @@ function orderDetail(
     item: name ? { name, quantity: numberIn(item, 'quantity') } : null,
     fromTable: action === 'order.moved' ? word(before, 'table_name') : null,
     toTable: action === 'order.moved' ? word(after, 'table_name') : null,
+    fromDriver: word(before, 'driver_name'),
+    toDriver: word(after, 'driver_name'),
     splitInto: Array.isArray(into) ? into.length : null,
     removed: itemCounts(after, 'removed_items'),
     added: itemCounts(after, 'added_items'),
