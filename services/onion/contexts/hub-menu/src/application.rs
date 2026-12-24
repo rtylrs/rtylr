@@ -212,6 +212,7 @@ pub trait GuestCapturer: Send + Sync {
         phone: &str,
         email: &str,
         notes: &str,
+        marketing_opt_in: bool,
     ) -> Result<(), String>;
 }
 
@@ -1408,6 +1409,7 @@ impl HubMenuService {
         email: &str,
         notes: &str,
         consent: bool,
+        marketing_opt_in: bool,
     ) -> Result<(), MenuError> {
         if business_id <= 0 {
             return Err(MenuError::guest_invalid("business_id is required"));
@@ -1453,7 +1455,15 @@ impl HubMenuService {
         }
         if let Some(capturer) = &self.guest_capturer {
             capturer
-                .capture(business_id, location_id, &name, &phone, &email, &notes)
+                .capture(
+                    business_id,
+                    location_id,
+                    &name,
+                    &phone,
+                    &email,
+                    &notes,
+                    marketing_opt_in,
+                )
                 .await
                 .map_err(MenuError::storage)?;
         }
