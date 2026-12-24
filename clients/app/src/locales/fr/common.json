@@ -191,6 +191,7 @@
     "currencies": "Devises",
     "reasons": "Motifs",
     "registerTypes": "Opérations de caisse",
+    "historyFlags": "Signalements de caisse",
     "industry": "Secteur",
     "customDomain": "Domaine personnalisé",
     "emailSettings": "Paramètres d'e-mail",
