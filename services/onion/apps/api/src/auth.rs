@@ -151,7 +151,7 @@ fn has_menu_category_access(method: &Method, path: &str, user: &AuthUser) -> boo
     };
     let one_category = rest
         .strip_prefix('/')
-        .is_some_and(|id| !id.is_empty() && !id.contains('/'));
+        .is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()));
     let permission = match *method {
         Method::GET if rest.is_empty() => "menu:menus:view",
         Method::POST if rest.is_empty() => "menu:menus:edit",
