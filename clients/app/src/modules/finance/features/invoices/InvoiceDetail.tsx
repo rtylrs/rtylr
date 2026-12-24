@@ -356,6 +356,7 @@ const InvoiceDetail: React.FC = () => {
           subtotal={invoice.subtotal}
           tax={invoice.tax}
           total={invoice.amount}
+          currency={invoice.currency || undefined}
         />
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
