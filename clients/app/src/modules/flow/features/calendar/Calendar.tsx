@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useOpenTask } from '../../shared/lib/useOpenTask';
 import { motion, AnimatePresence } from 'motion/react';
 import { X } from 'lucide-react';
@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { useMediaQuery } from '@voxire/utils';
 import { HelmetContainer } from '@voxire/components';
 import { useTasks, useCreateTask } from '../tasks/useTasks';
+import { newClientKey } from '../time/useWorkDay';
 import { useLabels } from '../tasks/useLabels';
 import { useFlowStore } from '../../shared/stores/flowStore';
 import PriorityIcon from '../../shared/components/PriorityIcon';
@@ -65,6 +66,12 @@ const Calendar: React.FC = () => {
   const [newTitle, setNewTitle] = useState('');
   const [newProjectId, setNewProjectId] = useState('');
   const [newLabelId, setNewLabelId] = useState('');
+  // Set before the request leaves, so a second Enter or click in the same tick
+  // is refused before React publishes isPending.
+  const sendingRef = useRef(false);
+  // One key per task: kept after a failure, so a retry of a request that did
+  // reach the server returns that task instead of making a second one.
+  const clientKeyRef = useRef<string | null>(null);
   // null until the user chooses, so the default can follow the width.
   const [panelChoice, setPanelChoice] = useState<boolean | null>(null);
   const panelOpen = panelChoice ?? isLarge;
@@ -125,13 +132,14 @@ const Calendar: React.FC = () => {
   const openCreate = (cell: MonthCell) => {
     if (!cell.inMonth) return;
     setCreateModal({ date: cell.iso });
+    clientKeyRef.current = null;
     setNewTitle('');
     setNewProjectId(projects[0]?.id ?? '');
     setNewLabelId(labels[0] ? String(labels[0].id) : '');
   };
 
   const submitCreate = () => {
-    if (createTask.isPending) return;
+    if (createTask.isPending || sendingRef.current) return;
     if (!newTitle.trim()) {
       toast.error(t('flowErrors.generic'));
       return;
@@ -146,19 +154,26 @@ const Calendar: React.FC = () => {
       toast.error(t('flowToasts.task.selectProjectFirst'));
       return;
     }
+    sendingRef.current = true;
+    clientKeyRef.current ??= newClientKey();
     createTask.mutate(
       {
         projectId,
         title: newTitle.trim(),
         dueDate: createModal!.date,
         ...(newLabelId ? { labels: [newLabelId] } : {}),
+        clientKey: clientKeyRef.current,
       },
       {
         onSuccess: () => {
+          clientKeyRef.current = null;
           toast.success(t('flowToasts.task.created'));
           setCreateModal(null);
         },
         onError: () => toast.error(t('flowToasts.task.createFailed')),
+        onSettled: () => {
+          sendingRef.current = false;
+        },
       }
     );
   };

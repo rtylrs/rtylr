@@ -10,6 +10,7 @@ import {
   HandCoins,
   ReceiptText,
   Trash2,
+  Truck,
   Utensils,
   Vault,
 } from 'lucide-react';
@@ -20,6 +21,7 @@ import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useExpenseCategoryStore } from '../../shared/stores/expenseCategoryStore';
 import { useStockPickStore } from '../../shared/stores/stockPickStore';
+import { useRegisterSupplierStore } from '../../shared/stores/registerSupplierStore';
 import { useReasonList } from '../../shared/services/reasons/useReasonList';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { formatCurrency, formatDate } from '../../shared/utils/format';
@@ -36,6 +38,7 @@ import {
 } from './registerTypes';
 
 const TYPE_ICON: Record<RegisterTypeId, LucideIcon> = {
+  supplier_payment: Truck,
   expense: ReceiptText,
   paid_out: ArrowUpFromLine,
   cash_in: ArrowDownToLine,
@@ -49,6 +52,7 @@ const TYPE_ICON: Record<RegisterTypeId, LucideIcon> = {
 };
 
 const TYPE_LABEL: Record<RegisterTypeId, string> = {
+  supplier_payment: 'register.types.supplierPayment',
   expense: 'register.types.expense',
   paid_out: 'register.types.paidOut',
   cash_in: 'register.types.cashIn',
@@ -62,6 +66,7 @@ const TYPE_LABEL: Record<RegisterTypeId, string> = {
 };
 
 const TYPE_HINT: Record<RegisterTypeId, string> = {
+  supplier_payment: 'register.hints.supplierPayment',
   expense: 'register.hints.expense',
   paid_out: 'register.hints.paidOut',
   cash_in: 'register.hints.cashIn',
@@ -108,6 +113,7 @@ const RegisterForDrawer: React.FC = () => {
   const operatorToken = useEmployeeSessionStore((s) => s.employee?.operatorToken ?? null);
   const refreshCategories = useExpenseCategoryStore((s) => s.refresh);
   const refreshStockPicks = useStockPickStore((s) => s.refresh);
+  const refreshSuppliers = useRegisterSupplierStore((s) => s.refresh);
   // Read when the screen opens, so a till that goes offline later still offers it.
   // A server that gives the cash list also takes notes.
   const takesNotes = useReasonList('cash').list !== undefined;
@@ -140,10 +146,12 @@ const RegisterForDrawer: React.FC = () => {
   }, [refreshCurrencies]);
 
   useEffect(() => {
-    // Read when the screen opens, not the form, so an expense made offline
-    // later still has the list. Who may read it is the PIN employee.
-    if (locationId) refreshCategories(locationId).catch(() => undefined);
-  }, [refreshCategories, locationId, operatorToken]);
+    // Read when the screen opens, not the form, so an expense or a supplier
+    // paid offline later still has the lists. Who may read them is the PIN employee.
+    if (!locationId) return;
+    refreshCategories(locationId).catch(() => undefined);
+    refreshSuppliers(locationId).catch(() => undefined);
+  }, [refreshCategories, refreshSuppliers, locationId, operatorToken]);
 
   useEffect(() => {
     // Read with the screen too, so stock can still be picked after the till goes offline.

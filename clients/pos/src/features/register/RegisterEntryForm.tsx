@@ -20,12 +20,17 @@ import {
   type ReasonChoice,
 } from '../../shared/services/reasons/reasonChoice';
 import { NoOpenRegisterSessionError, resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
-import { processCashDrawerAction, type EntryCurrency } from '../cash-drop/cashDrawerWorkflow';
+import {
+  processCashDrawerAction,
+  type EntryCurrency,
+  type EntrySupplier,
+} from '../cash-drop/cashDrawerWorkflow';
 import { syncCashMovementWithApi } from '../cash-drop/cashMovementQueueSync';
 import { resolveTenantBusinessId } from '@voxire/api';
 import type { CashRegisterType, CashTypeId } from './registerTypes';
 import ReceiptFields, { EMPTY_RECEIPT, type ReceiptValue } from './receipt/ReceiptFields';
 import { forgetReceiptPhoto, keepReceiptPhoto } from './receipt/receiptPhotoQueue';
+import SupplierPicker from './supplier/SupplierPicker';
 import { TranslatableError } from '../../shared/utils/translatableError';
 
 interface RegisterEntryFormProps {
@@ -39,6 +44,7 @@ interface RegisterEntryFormProps {
 }
 
 const RECORDED_KEY: Record<CashTypeId, string> = {
+  supplier_payment: 'register.recorded.supplierPayment',
   expense: 'register.recorded.expense',
   paid_out: 'register.recorded.paidOut',
   cash_in: 'register.recorded.cashIn',
@@ -77,6 +83,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
   const [pickedCurrency, setPickedCurrency] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptValue>(EMPTY_RECEIPT);
+  const [supplier, setSupplier] = useState<EntrySupplier | null>(null);
 
   // The opening float is the drawer's own count, always in its own currency.
   const offersCurrencies = currencies.length > 1 && type.id !== 'float';
@@ -102,8 +109,13 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (sending.current || submitting || missingReason) return;
-    // Whoever reviews an expense must be able to tell what it was.
-    if (type.category && !categoryId && !receipt.description.trim()) {
+    if (type.supplier && !supplier) {
+      toast.error(t('register.errors.supplierRequired'));
+      return;
+    }
+    // Whoever reviews an expense must be able to tell what it was. A
+    // supplier payment is told by its supplier.
+    if (type.category && !type.supplier && !categoryId && !receipt.description.trim()) {
       toast.error(
         t(categories.length > 0 ? 'register.errors.categoryOrDescription' : 'register.errors.descriptionRequired'),
       );
@@ -140,6 +152,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
             }
           : undefined,
         categoryId: type.category ? categoryId || null : null,
+        supplier: type.supplier ? supplier : null,
         action: type.action,
         amountInput: amount,
         // An older server drops a note without a word, so it gets the words as the reason.
@@ -165,6 +178,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
         // With one currency (or the float) no entry currency is picked, and the
         // amount is in the drawer's own currency, which need not be USD.
         amount: formatCurrency(result.amount, entryCurrency?.code ?? drawerCurrency ?? undefined),
+        supplier: supplier?.name ?? '',
       });
       if (result.queued) {
         toast.warning(
@@ -177,6 +191,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
       setChoice(NO_CHOICE);
       setCategoryId('');
       setReceipt(EMPTY_RECEIPT);
+      setSupplier(null);
     } catch (error) {
       if (keptPhoto) await forgetReceiptPhoto(clientEntryId).catch(() => undefined);
       if (origin !== closeIdentity()) return;
@@ -193,6 +208,9 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
 
   return (
     <form onSubmit={(event) => void submit(event)} className="space-y-4">
+      {type.supplier && (
+        <SupplierPicker value={supplier} onChange={setSupplier} disabled={submitting} />
+      )}
       {entryCurrency && (
         <div className="space-y-2" role="group" aria-label={t('register.currency')}>
           <div className="text-xs text-pos-muted uppercase">{t('register.currency')}</div>
@@ -259,7 +277,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
       {type.needsReason && (
         <ReasonPicker kind="cash" value={choice} onChange={setChoice} disabled={submitting} />
       )}
-      {type.id !== 'float' && !type.category && !type.needsReason && (
+      {type.id !== 'float' && (!type.category || type.supplier) && !type.needsReason && (
         <div className="space-y-1.5">
           <label htmlFor={noteId} className="block text-xs text-pos-muted uppercase">
             {t('register.note')}

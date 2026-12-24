@@ -4,7 +4,15 @@ import type { CashDrawerAction } from '../cash-drop/cashDrawerWorkflow';
 export type RegisterGroup = 'out' | 'in' | 'drawer' | 'stock';
 
 /** What moves money. */
-export type CashTypeId = 'expense' | 'paid_out' | 'cash_in' | 'drop' | 'top_up' | 'swap' | 'float';
+export type CashTypeId =
+  | 'supplier_payment'
+  | 'expense'
+  | 'paid_out'
+  | 'cash_in'
+  | 'drop'
+  | 'top_up'
+  | 'swap'
+  | 'float';
 
 /** What takes stock without a sale, as the server names it. No cash moves. */
 export type StockUseKind = 'waste' | 'staff_meal' | 'used_in_service';
@@ -33,6 +41,11 @@ export interface CashRegisterType {
    * "what it was for" then stands in for the note.
    */
   category?: boolean;
+  /**
+   * Names the supplier paid, picked from the business's list or typed as a
+   * new name. The supplier then says what the payment was for.
+   */
+  supplier?: boolean;
 }
 
 /**
@@ -47,6 +60,16 @@ export interface StockRegisterType {
 export type RegisterType = CashRegisterType | StockRegisterType;
 
 export const REGISTER_TYPES: readonly RegisterType[] = [
+  // A Finance expense with its supplier, not a type of its own on the server.
+  {
+    id: 'supplier_payment',
+    group: 'out',
+    action: 'expense',
+    needsReason: false,
+    receipt: true,
+    category: true,
+    supplier: true,
+  },
   { id: 'expense', group: 'out', action: 'expense', needsReason: false, receipt: true, category: true },
   { id: 'paid_out', group: 'out', action: 'paid_out', needsReason: true, receipt: true },
   { id: 'cash_in', group: 'in', action: 'paid_in', needsReason: true },
