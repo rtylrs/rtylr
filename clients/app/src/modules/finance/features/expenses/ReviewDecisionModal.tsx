@@ -40,7 +40,7 @@ const ReviewDecisionModal: React.FC<ReviewDecisionModalProps> = ({
   const [tried, setTried] = useState(false);
 
   const paid = expense.originalAmount ?? expense.amount;
-  const currency = expense.originalCurrency || register.baseCurrency;
+  const currency = expense.originalCurrency || expense.currency || register.baseCurrency;
   // A loss is a cost, and reports count a cost at its value.
   const asksRate = action === 'write_off' && register.needsRate;
   const parsedRate = parseRate(rate);
