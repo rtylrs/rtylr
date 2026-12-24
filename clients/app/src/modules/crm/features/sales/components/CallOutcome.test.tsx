@@ -36,7 +36,7 @@ const call: SalesTask = {
   leadId: '41',
   dueDate: '2026-12-24',
 };
-const allow = (...permissions: string[]): void =>
+const allow = (...permissions: string[]): void => {
   useUserStore.setState({
     user: {
       id: 7,
@@ -45,6 +45,7 @@ const allow = (...permissions: string[]): void =>
       }),
     },
   });
+};
 const saved = (mutate: typeof log): void => (mutate.mock.lastCall?.[1] as Saved).onSuccess?.();
 const button = (name: string) => screen.getByRole('button', { name });
 

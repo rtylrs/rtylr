@@ -955,7 +955,7 @@ describe('TaskDetail of a CRM follow-up', () => {
     renderTaskDetail();
   };
   const title = () => screen.getByRole('textbox', { name: 'flow.taskDetail.taskTitle' });
-  const canSaveCalls = (allowed: boolean): void =>
+  const canSaveCalls = (allowed: boolean): void => {
     useUserStore.setState({
       user: {
         id: 7,
@@ -964,6 +964,7 @@ describe('TaskDetail of a CRM follow-up', () => {
         }),
       },
     });
+  };
   const finish = async (): Promise<void> => {
     await chooseFlowOption('flow.taskDetail.status', STATUS_LABEL_KEYS.done);
     const options = updateTaskMutate.mock.calls[0][1] as { onSuccess: () => void };
