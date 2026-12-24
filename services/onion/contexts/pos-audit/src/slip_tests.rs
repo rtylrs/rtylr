@@ -189,8 +189,7 @@ async fn lines(pool: &MySqlPool, business: i64) -> sqlx::Result<Vec<(String, i64
 
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
-async fn register_slip_first_print_writes_one_history_line_for_allowed_tills() -> sqlx::Result<()>
-{
+async fn register_slip_first_print_writes_one_history_line_for_allowed_tills() -> sqlx::Result<()> {
     let pool = MySqlPoolOptions::new()
         .max_connections(2)
         .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
@@ -223,9 +222,15 @@ async fn register_slip_first_print_writes_one_history_line_for_allowed_tills() -
     }
 
     // A reprint, by anyone allowed, writes nothing.
-    let again = print(&service, user(NORTH, false, false, Some(north)), north, "north-slip-entry-1", at)
-        .await
-        .unwrap();
+    let again = print(
+        &service,
+        user(NORTH, false, false, Some(north)),
+        north,
+        "north-slip-entry-1",
+        at,
+    )
+    .await
+    .unwrap();
     assert_eq!(again["recorded"], false);
 
     let written = lines(&pool, NORTH).await?;
@@ -234,11 +239,14 @@ async fn register_slip_first_print_writes_one_history_line_for_allowed_tills() -
     assert_eq!((key.as_str(), *employee), ("north-slip-entry-1", 7));
     assert_eq!(
         state,
-        &json!({"type":"expense","amount":"12.50","currency":"USD","supplier_name":"Grain Mill","client_entry_id":"north-slip-entry-1"})
+        &json!({"type":"expense","amount":"12.50","currency":"USD","supplier_name":"Grain Mill",
+            "client_entry_id":"north-slip-entry-1","printed_at":"2026-12-20T09:05:00Z"})
     );
-    // An entry with no "recorded" line still gets its slip line, with only its id.
-    assert_eq!(written[1].2["client_entry_id"], "north-slip-entry-2");
-    assert_eq!(written[1].2["amount"], Value::Null);
+    // An entry with no "recorded" line still gets its slip line, with only its id and time.
+    assert_eq!(
+        written[1].2,
+        json!({"client_entry_id":"north-slip-entry-2","printed_at":"2026-12-20T09:05:00Z"})
+    );
 
     // Another business's entry is never found, at its location or this one.
     let owner = || user(NORTH, true, false, None);
@@ -255,10 +263,17 @@ async fn register_slip_first_print_writes_one_history_line_for_allowed_tills() -
     assert!(lines(&pool, SOUTH).await?.is_empty());
     assert_eq!(lines(&pool, NORTH).await?.len(), 3);
 
-    // A print time before the entry, or one that is not a time, is refused.
-    for bad in ["2026-12-20T08:00:00Z", "yesterday"] {
+    // A print time before the entry, in the future, or not a time, is refused.
+    for bad in ["2026-12-20T08:00:00Z", "2099-01-01T00:00:00Z", "yesterday"] {
         assert_eq!(
-            print(&service, user(SOUTH, true, false, None), location(SOUTH), "south-slip-entry-2", bad).await,
+            print(
+                &service,
+                user(SOUTH, true, false, None),
+                location(SOUTH),
+                "south-slip-entry-2",
+                bad
+            )
+            .await,
             Err(StatusCode::BAD_REQUEST),
             "{bad}"
         );
