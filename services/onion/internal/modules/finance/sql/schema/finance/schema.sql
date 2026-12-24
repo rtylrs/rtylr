@@ -181,6 +181,21 @@ CREATE TABLE IF NOT EXISTS `finance_expenses` (
   FULLTEXT KEY `idx_finance_expenses_search` (`description`,`vendor`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `finance_expense_review_events` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `business_id` bigint NOT NULL,
+  `expense_id` bigint NOT NULL,
+  `review_version` int NOT NULL,
+  `action` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `amount` decimal(19,3) NOT NULL,
+  `currency` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `account_id` bigint DEFAULT NULL,
+  `actor_id` bigint NOT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_finance_expense_review_events_version` (`business_id`,`expense_id`,`review_version`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `finance_tax_config` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `owner_id` bigint NOT NULL,
