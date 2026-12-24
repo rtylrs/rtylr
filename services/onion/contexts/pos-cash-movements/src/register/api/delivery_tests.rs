@@ -217,6 +217,44 @@ async fn a_delivery_on_account_opens_one_bill_and_leaves_the_drawer() -> sqlx::R
     );
     assert_eq!(stock(&pool, biz_n, north, milk).await, "4.000");
 
+    // The same entry sent twice at once, by supplier id alone so no name lock
+    // orders them, still makes one entry, one bill, one link and one fact. An
+    // amount near the most an entry takes keeps its cents on the bill.
+    let mut open = Vec::new();
+    for _ in 0..6 {
+        open.push(pool.acquire().await?);
+    }
+    drop(open);
+    let large = || delivery(json!({"supplier_id": dairy.to_string(), "amount": 9876543210987.65}));
+    let (first, second) = tokio::join!(
+        enter(&service, owner(), biz_n, "racing-001", large()),
+        enter(&service, owner(), biz_n, "racing-001", large()),
+    );
+    let (first, second) = (first.unwrap(), second.unwrap());
+    let mut duplicates = [
+        first["duplicate"].as_bool().unwrap_or(false),
+        second["duplicate"].as_bool().unwrap_or(false),
+    ];
+    duplicates.sort();
+    assert_eq!(duplicates, [false, true]);
+    assert!(first["entry"]["bill_id"].is_string());
+    assert_eq!(first["entry"]["bill_id"], second["entry"]["bill_id"]);
+    for (sql, expected) in [
+        ("SELECT COUNT(*) FROM pos_cash_movements WHERE business_id=? AND client_entry_id='racing-001'", 1),
+        ("SELECT COUNT(*) FROM finance_bills b JOIN pos_cash_movements m ON m.business_id=b.business_id AND m.id=b.source_id
+          WHERE b.business_id=? AND b.source_type='pos_register_entry' AND m.client_entry_id='racing-001'", 1),
+        ("SELECT COUNT(*) FROM pos_register_entry_links k JOIN pos_cash_movements m ON m.business_id=k.business_id AND m.id=k.entry_id
+          WHERE k.business_id=? AND k.kind='finance_bill' AND m.client_entry_id='racing-001'", 1),
+        ("SELECT COUNT(*) FROM pos_outbox o JOIN pos_cash_movements m ON m.business_id=o.business_id AND m.id=o.subject_id
+          WHERE o.business_id=? AND o.subject_type='pos_register_entry' AND m.client_entry_id='racing-001'", 1),
+    ] {
+        assert_eq!(count(&pool, sql, biz_n).await, expected, "{sql}");
+    }
+    assert_eq!(
+        bill(&pool, biz_n, &first["entry"]).await.2,
+        "9876543210987.65"
+    );
+
     // No cash moved: the drawer expects what it did, and the bill, not an
     // expense, is the Finance record.
     assert_eq!(drawer().await, before);
@@ -338,6 +376,37 @@ async fn a_delivery_on_account_follows_its_due_date_supplier_and_rules() -> sqlx
     assert_eq!(typed_bill.0, Some(own));
     assert_eq!(typed_bill.4, due(&pool, biz_n, &typed["entry"], 30).await);
 
+    // Another business's supplier and no name: the entry is kept, since it
+    // may have been made offline, and History flags its bill, which has no
+    // supplier to pay from the till.
+    let unnamed = enter(
+        &service,
+        owner(),
+        biz_n,
+        "foreign-02",
+        delivery(json!({"supplier_id": foreign.to_string()})),
+    )
+    .await
+    .unwrap();
+    let unnamed_bill = bill(&pool, biz_n, &unnamed["entry"]).await;
+    assert_eq!((unnamed_bill.0, unnamed_bill.1.as_str()), (None, ""));
+    let flagged: Option<String> = sqlx::query_scalar(
+        "SELECT reason FROM pos_audit_log WHERE business_id=? AND action='register.entry.bill_flagged' AND entity_id=?",
+    )
+    .bind(biz_n)
+    .bind(unnamed["entry"]["id"].as_str().unwrap())
+    .fetch_optional(&pool)
+    .await?;
+    assert_eq!(flagged.as_deref(), Some("bill_without_supplier"));
+    let unflagged: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pos_audit_log WHERE business_id=? AND action='register.entry.bill_flagged' AND entity_id=?",
+    )
+    .bind(biz_n)
+    .bind(typed["entry"]["id"].as_str().unwrap())
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(unflagged, 0);
+
     // Refused before anything is written: a third decimal, no supplier, a
     // method other than on account, a due date on another type or not a
     // date, and a business without the Register.
@@ -432,7 +501,7 @@ async fn a_delivery_on_account_follows_its_due_date_supplier_and_rules() -> sqlx
             biz_n
         )
         .await,
-        5
+        6
     );
 
     // The invoice photo taken after the entry reaches its bill.
