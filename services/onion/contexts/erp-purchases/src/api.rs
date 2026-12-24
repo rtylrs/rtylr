@@ -67,7 +67,7 @@ fn failure(e: Error, msg: &str, approve: bool) -> Response {
         ),
         Error::SelfApproval => (
             StatusCode::FORBIDDEN,
-            "Purchase order creators cannot approve their own orders",
+            "Whoever created or last edited a purchase order cannot approve it",
         ),
         Error::Approved => (StatusCode::CONFLICT, "Purchase order is already approved"),
         Error::Received => (

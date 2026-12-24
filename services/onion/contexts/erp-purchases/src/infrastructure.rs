@@ -257,8 +257,18 @@ impl Store {
         let b = a.business;
         let mut tx = self.0.begin().await?;
         let po = detail(&mut tx, b, id, true).await?;
-        if approving && po.created_by == a.id {
-            return Err(Error::SelfApproval);
+        if approving {
+            // Whoever wrote the lines, at creation or by a later edit, cannot approve them.
+            let editor: i64 = sqlx::query_scalar(
+                "SELECT COALESCE(last_edited_by,0) FROM erp_purchase_orders WHERE business_id=? AND id=?",
+            )
+            .bind(b)
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+            if po.created_by == a.id || editor == a.id {
+                return Err(Error::SelfApproval);
+            }
         }
         let (next, action, old) = if f.status == "received" {
             match po.status.as_str() {
