@@ -26,6 +26,8 @@ mod comments;
 mod cycles;
 mod dashboard;
 mod days;
+#[cfg(test)]
+mod days_tests;
 mod fields;
 mod follows;
 mod github;

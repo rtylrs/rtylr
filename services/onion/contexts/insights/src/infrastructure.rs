@@ -116,7 +116,7 @@ impl Store {
             WHEN DATEDIFF(CURDATE(),due_date)<=30 THEN '1-30' WHEN DATEDIFF(CURDATE(),due_date)<=60 THEN '31-60'
             WHEN DATEDIFF(CURDATE(),due_date)<=90 THEN '61-90' ELSE '90+' END AS bucket,COUNT(*),CAST(SUM(amount_due) AS DOUBLE)
             FROM finance_invoices WHERE business_id=? AND created_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 12 MONTH)
-            AND status NOT IN ('paid','cancelled','void') AND amount_due>0 GROUP BY bucket").bind(b).fetch_all(&self.0).await?;
+            AND status NOT IN ('draft','paid','cancelled','void') AND amount_due>0 GROUP BY bucket").bind(b).fetch_all(&self.0).await?;
         let total_outstanding = major(rows.iter().map(|r| cents(r.2)).sum());
         let buckets = ["current", "1-30", "31-60", "61-90", "90+"]
             .into_iter()
