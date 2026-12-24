@@ -204,10 +204,9 @@ async fn drafts_keep_every_line_in_order() -> sqlx::Result<()> {
 #[ignore = "isolated Finance schema"]
 async fn invoice_payments_spent_from_customer_credit_lower_2300() -> sqlx::Result<()> {
     let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/accounts").await?;
-    // The method store credit spending will add: the journal must book it to
-    // Customer deposits and credit, never to Bank.
-    sqlx::raw_sql("ALTER TABLE finance_payments MODIFY COLUMN `method` enum('cash','bank_transfer','card','cheque','online','other','whish','omt','store_credit') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL;
-        INSERT INTO finance_invoices(id,owner_id,business_id,invoice_number,client_name,issue_date,due_date) VALUES(3101,31,31,'T3101','Example','2026-01-01','2026-01-02');
+    // Spent from store credit: the journal must book it to Customer deposits
+    // and credit, never to Bank. The schema itself must take the method.
+    sqlx::raw_sql("INSERT INTO finance_invoices(id,owner_id,business_id,invoice_number,client_name,issue_date,due_date) VALUES(3101,31,31,'T3101','Example','2026-01-01','2026-01-02');
         INSERT INTO finance_payments(owner_id,business_id,invoice_id,amount,currency,payment_date,method) VALUES(31,31,3101,4.50,'USD','2026-01-01','store_credit')").execute(&pool).await?;
     assert!(Store(pool.clone()).sync(31).await?);
     let lines: Vec<(String, String, String, String)> = sqlx::query_as(
