@@ -165,6 +165,15 @@ async fn write_lines(
     Ok(())
 }
 
+fn lines_json(p: &PurchaseOrder) -> Value {
+    let items = p
+        .items
+        .iter()
+        .map(|i| json!({"product_id":i.product_id,"quantity_ordered":i.quantity_ordered,"unit_cost":i.unit_cost,"total_cost":i.total_cost}))
+        .collect::<Vec<_>>();
+    json!({"items":items,"subtotal":p.subtotal,"total":p.total})
+}
+
 impl Store {
     pub async fn list(
         &self,
@@ -246,6 +255,67 @@ impl Store {
         audit(&mut tx,a,id,"created",Value::Null,json!({"supplier_id":f.supplier_id,"po_number":f.po_number,"tax_amount":f.tax_amount,"expected_delivery":f.expected_delivery,"notes":f.notes,"items":items})).await?;
         tx.commit().await?;
         Ok(id)
+    }
+    /// Replaces a draft's lines. Returns false when they already match, so a repeated save
+    /// writes nothing and adds nothing to the history.
+    pub async fn replace_items(
+        &self,
+        a: &Actor<'_>,
+        id: i64,
+        items: &[CreatePurchaseOrderItemRequest],
+    ) -> Result<bool, Error> {
+        let b = a.business;
+        let mut tx = self.0.begin().await?;
+        let po = detail(&mut tx, b, id, true).await?;
+        if po.status != "draft" || po.items.iter().any(|line| line.quantity_received > 0.) {
+            return Err(Error::NotDraft);
+        }
+        let mut stored = po.items.clone();
+        stored.sort_by_key(|line| line.id);
+        let same =
+            |x: f64, y: f64, places: f64| ((x * places).round() - (y * places).round()).abs() < 0.5;
+        if stored.len() == items.len()
+            && stored.iter().zip(items).all(|(old, new)| {
+                Some(old.product_id) == new.product_id
+                    && same(old.quantity_ordered, new.quantity_ordered, 1000.)
+                    && same(old.unit_cost, new.unit_cost, 100.)
+            })
+        {
+            return Ok(false);
+        }
+        check_products(&mut tx, b, items).await?;
+        sqlx::query(
+            "DELETE i FROM erp_purchase_order_items i JOIN erp_purchase_orders po
+               ON po.id=i.purchase_order_id WHERE po.business_id=? AND po.id=?",
+        )
+        .bind(b)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        write_lines(&mut tx, b, id, items).await?;
+        sqlx::query("UPDATE erp_purchase_orders SET last_edited_by=?,updated_at=CURRENT_TIMESTAMP WHERE business_id=? AND id=?")
+            .bind(a.id)
+            .bind(b)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        let mut after = detail(&mut tx, b, id, false).await?;
+        after.items.sort_by_key(|line| line.id);
+        let before = PurchaseOrder {
+            items: stored,
+            ..po
+        };
+        audit(
+            &mut tx,
+            a,
+            id,
+            "items_changed",
+            lines_json(&before),
+            lines_json(&after),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(true)
     }
     pub async fn change(
         &self,

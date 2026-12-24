@@ -8,6 +8,7 @@ pub enum Error {
     Received,
     Approved,
     SelfApproval,
+    NotDraft,
     Invalid,
     Quantity(String),
     Stock(adjustment::Error),

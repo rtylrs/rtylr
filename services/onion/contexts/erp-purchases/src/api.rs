@@ -7,7 +7,7 @@ use axum::{
     extract::{Path, RawQuery, Request, State},
     http::StatusCode,
     response::Response,
-    routing::{get, patch, post},
+    routing::{get, patch, post, put},
     Extension, Router,
 };
 use onion_platform::{
@@ -26,6 +26,10 @@ pub fn router(s: Arc<Purchases>) -> Router {
             get(list).post(create),
         )
         .route("/erp/purchase-order/v1/purchase-orders/{id}", get(read))
+        .route(
+            "/erp/purchase-order/v1/purchase-orders/{id}/items",
+            put(replace_items),
+        )
         .route(
             "/erp/purchase-order/v1/purchase-orders/{id}/approve",
             post(approve),
@@ -68,6 +72,10 @@ fn failure(e: Error, msg: &str, approve: bool) -> Response {
         Error::SelfApproval => (
             StatusCode::FORBIDDEN,
             "Whoever created or last edited a purchase order cannot approve it",
+        ),
+        Error::NotDraft => (
+            StatusCode::CONFLICT,
+            "Only draft purchase orders can be edited",
         ),
         Error::Approved => (StatusCode::CONFLICT, "Purchase order is already approved"),
         Error::Received => (
@@ -159,6 +167,55 @@ fn check_line_sizes(items: &[CreatePurchaseOrderItemRequest], tax: f64) -> Resul
         return Err(bad("invalid purchase order: the order total is too large"));
     }
     Ok(())
+}
+async fn replace_items(
+    State(s): State<Arc<Purchases>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+    req: Request,
+) -> Result<Response, Response> {
+    let body: Option<Box<ReplacePurchaseOrderItemsBody>> =
+        contract_optional_body(req).await?.map(Box::new);
+    let mut checks = ContractChecks::default();
+    let id = checks.positive_path_id("id", &raw)?;
+    if let Some(f) = &body {
+        let mut nested = ContractChecks::default();
+        nested.min_items("items", f.items.len(), 1);
+        for item in &f.items {
+            let mut line = ContractChecks::default();
+            line.required_positive("product_id", item.product_id);
+            line.required_nonnegative("quantity_ordered", Some(item.quantity_ordered));
+            line.required_nonnegative("unit_cost", Some(item.unit_cost));
+            nested.nested("items", line);
+        }
+        checks.nested("body", nested);
+    }
+    checks.finish()?;
+    let a = caller(&s, &u, "erp:purchasing:create").await?;
+    let f = body.ok_or_else(|| bad("Items are required"))?;
+    if f.items.len() > 500 {
+        return Err(bad("invalid purchase order: at most 500 items"));
+    }
+    if f.items.iter().any(|i| i.quantity_ordered <= 0.) {
+        return Err(bad(
+            "invalid purchase order: item quantity must be positive",
+        ));
+    }
+    check_line_sizes(&f.items, 0.)?;
+    let changed = s
+        .store
+        .replace_items(&a, id, &f.items)
+        .await
+        .map_err(|e| failure(e, "Failed to update purchase order lines", false))?;
+    if changed {
+        s.invalidate(a.business).await;
+    }
+    Ok(json_response(
+        StatusCode::OK,
+        &ReplacePurchaseOrderItemsResponse {
+            message: "Purchase order lines updated successfully".into(),
+        },
+    ))
 }
 async fn create(
     State(s): State<Arc<Purchases>>,
