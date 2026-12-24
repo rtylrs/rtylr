@@ -202,7 +202,7 @@ describe('CRM dashboard', () => {
     expect(rows[1]).toHaveTextContent('Sam Test');
     expect(rows[1]).toHaveTextContent('40%');
     expect(rows[2]).toHaveTextContent('Unassigned');
-    expect(rows[2]).toHaveTextContent('—');
+    expect(rows[2]).toHaveTextContent('–');
   });
 
   it('reads the calls chart day by day from the keyboard, with a table behind it', () => {
