@@ -207,7 +207,11 @@ async fn only_drafts_have_their_lines_replaced_and_totals_follow_the_stored_line
     assert_eq!(facts().await, 2);
     let stored = s.store.get(71, id).await.unwrap();
     assert_eq!(
-        (stored.items[1].unit_cost, stored.items[1].total_cost, stored.subtotal),
+        (
+            stored.items[1].unit_cost,
+            stored.items[1].total_cost,
+            stored.subtotal
+        ),
         (1.01, 3.03, 9.03)
     );
 
@@ -218,7 +222,10 @@ async fn only_drafts_have_their_lines_replaced_and_totals_follow_the_stored_line
         (lines(&[(40, 1., -1.)]), "negative cost"),
         (lines(&[(40, 10_000_000., 1.)]), "quantity too large"),
         (lines(&[(40, 1_000_000., 1_000.)]), "line total too large"),
-        (lines(&[(40, 1., 99_999_999.99)]), "total with the stored tax too large"),
+        (
+            lines(&[(40, 1., 99_999_999.99)]),
+            "total with the stored tax too large",
+        ),
         (
             json!({"items": vec![json!({"product_id": "40", "quantity_ordered": 1, "unit_cost": 1}); 501]}),
             "too many lines",
@@ -254,6 +261,29 @@ async fn only_drafts_have_their_lines_replaced_and_totals_follow_the_stored_line
         s.store.change(&edited_by, id, approve.clone(), true).await,
         Err(Error::SelfApproval)
     ));
+    // The status route approves only with the approval permission, and not for the editor.
+    let approve_by_status = |u: AuthUser| {
+        let s = s.clone();
+        async move {
+            let request = Request::new(Body::from(json!({"status": "approved"}).to_string()));
+            match status(State(s), Extension(u), Path(id.to_string()), request).await {
+                Ok(response) | Err(response) => response.status(),
+            }
+        }
+    };
+    assert_eq!(
+        approve_by_status(user(9, 71, &["erp:purchasing:create"])).await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        approve_by_status(user(
+            9,
+            71,
+            &["erp:purchasing:create", "erp:purchasing:approve"]
+        ))
+        .await,
+        StatusCode::FORBIDDEN
+    );
     let send = UpdatePurchaseOrderStatusBody {
         status: "sent".into(),
         ..Default::default()
