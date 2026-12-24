@@ -2855,6 +2855,7 @@ dependencies = [
  "http-body-util",
  "onion-cdn",
  "onion-flow-insights",
+ "onion-follow-ups",
  "onion-hr-leave",
  "onion-hr-timesheets",
  "onion-identity",
