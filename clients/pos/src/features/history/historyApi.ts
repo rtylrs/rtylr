@@ -144,16 +144,19 @@ export async function fetchLocationStaff(
   locationId: number,
   operatorToken?: string | null
 ): Promise<StaffMember[]> {
-  const res = await userClient.listRegisterStaff(
-    { locationId: String(locationId), pageSize: 200 },
-    { headers: operatorHeaders(operatorToken) }
-  );
-  return (res.staff ?? [])
-    .filter((member) => member.userId && member.name)
-    .map((member) => ({
-      userId: member.userId as string,
-      name: (member.name as string).trim(),
-    }));
+  const members: StaffMember[] = [];
+  for (let page = 1; ; page++) {
+    const res = await userClient.listRegisterStaff(
+      { locationId: String(locationId), page, pageSize: 200 },
+      { headers: operatorHeaders(operatorToken) }
+    );
+    for (const member of res.staff ?? []) {
+      if (member.userId && member.name) {
+        members.push({ userId: member.userId, name: member.name.trim() });
+      }
+    }
+    if (!res.hasMore) return members;
+  }
 }
 
 /** The location's registers by id, so a line can name its register. */

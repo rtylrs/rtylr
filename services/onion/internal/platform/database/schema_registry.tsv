@@ -235,6 +235,7 @@ pos/zz_pos_register_flag_limits.sql	internal/modules/pos/sql/schema/pos/zz_pos_r
 pos/zz_pos_history_flag_cursors.sql	internal/modules/pos/sql/schema/pos/zz_pos_history_flag_cursors.sql
 finance/zz_finance_bill_payments.sql	internal/modules/finance/sql/schema/finance/zz_finance_bill_payments.sql
 erp/zz_pos_stock_uses.sql	internal/modules/erp/sql/schema/erp/zz_pos_stock_uses.sql
+pos/zz_pos_order_drivers.sql	internal/modules/pos/sql/schema/pos/zz_pos_order_drivers.sql
 finance/zz_finance_settings.sql	internal/modules/finance/sql/schema/finance/zz_finance_settings.sql
 shared/zz_authorization_finance_settings.sql	internal/modules/organization/sql/schema/shared/zz_authorization_finance_settings.sql
 internal/modules/websitelead/sql/migration_20261224_lead_notifications.sql	internal/modules/websitelead/sql/migration_20261224_lead_notifications.sql
