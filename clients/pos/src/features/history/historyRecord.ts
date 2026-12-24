@@ -30,6 +30,13 @@ export const RECORD_FIELDS = [
   'order_number',
   'name',
   'quantity',
+  'staff_name',
+  'staff_state',
+  'actor_state',
+  'product_state',
+  'stock_state',
+  'cost',
+  'cost_state',
   'status',
   'table_name',
   'total',
@@ -71,6 +78,11 @@ const CODED_VALUES: Partial<Record<RecordField, readonly string[]>> = {
   ],
   discount_type: ['percentage', 'fixed'],
   approval: ['approved', 'override'],
+  staff_state: ['left'],
+  actor_state: ['left'],
+  product_state: ['inactive'],
+  stock_state: ['below_zero', 'not_counted'],
+  cost_state: ['partial', 'none', 'other_currency'],
 };
 
 /** Where a field's codes are named: a flagged rate's line stores its flag as `flag`. */
@@ -114,6 +126,9 @@ function text(state: Record<string, unknown> | null, field: RecordField): string
   if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean')
     return null;
   const shown = String(value);
+  // A full cost speaks for itself; anything less is said in words.
+  if (field === 'cost_state' && shown === 'full') return null;
+  if (field === 'cost' && typeof state.cost_currency === 'string') return `${shown} ${state.cost_currency}`;
   if (field === 'gap_percent') return `${shown}%`;
   if (COUNT_FIELDS.has(field) && typeof state.currency === 'string')
     return `${shown} ${state.currency}`;
@@ -201,6 +216,7 @@ export interface LineSummary {
 }
 
 const ORDER_PREFIX = 'order.';
+const STOCK_PREFIX = 'stock.';
 
 /** The item an item-voided line is about, kept under its own key beside the order. */
 function voidedItem(state: Record<string, unknown>): Record<string, unknown> {
@@ -296,6 +312,9 @@ function word(state: Record<string, unknown>, key: string): string | null {
 export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after'>): LineSummary {
   if (line.action.startsWith(ORDER_PREFIX)) return orderSummary(line);
   const state = line.after ?? line.before ?? {};
+  const stockUsed = line.action.startsWith(STOCK_PREFIX)
+    ? [word(state, 'quantity'), word(state, 'name')].filter(Boolean).join(' ')
+    : '';
   const type = word(state, 'type');
   const closing = line.action === 'session.close.counted';
   const rawAmount = closing ? state.difference : state.amount;
@@ -333,7 +352,7 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
 
   return {
     type,
-    description: word(state, 'description'),
+    description: stockUsed || word(state, 'description'),
     reason: word(state, 'reason'),
     receiptName: word(state, 'receipt_name'),
     amount,
@@ -346,13 +365,15 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
   };
 }
 
-/** The reason list each order change or cash entry picks from. */
+/** The reason list each order change, cash entry or stock use picks from. */
 const REASON_LISTS: Partial<Record<string, ReasonKind>> = {
   'order.voided': 'void',
   'order.refunded': 'refund',
   'order.discounted': 'discount',
   'register.entry.recorded': 'cash',
   'register.entry.receipt_attached': 'cash',
+  'stock.wasted': 'waste',
+  'stock.staff_meal': 'staff_meal',
 };
 
 /**
@@ -368,7 +389,7 @@ export function personName(
 
 /**
  * A line's reason in words: a flagged rate's line gives its flag code as the
- * reason, and an order change or cash entry gives a built-in reason's code. Anything else is
+ * reason, and an order change, cash entry or stock use gives a built-in reason's code. Anything else is
  * free text and is shown as written.
  */
 export function reasonKey(line: Pick<HistoryLine, 'action'>, reason: string): string | null {
