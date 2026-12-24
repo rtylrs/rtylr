@@ -1152,6 +1152,57 @@ async fn the_outcome_of_a_call_fills_in_the_one_its_task_logged() {
 
 #[tokio::test]
 #[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn saving_an_outcome_keeps_the_notes_that_are_there() {
+    let db = database().await;
+    let s = Shop::open(&db, 8913).await;
+    let away = Shop::open(&db, 8914).await;
+    let save = |shop: &Shop, who: i64, task: i64, notes: &str| {
+        let (crm, b, user) = (shop.crm(), shop.business, shop.user(who));
+        let call = LogActivityRequest {
+            lead_id: Some(shop.lead),
+            r#type: "call".into(),
+            outcome: "busy".into(),
+            notes: notes.into(),
+            task_id: Some(task),
+            ..Default::default()
+        };
+        async move {
+            let saved = crm.log(b, user, call, 1_900_000_000).await?;
+            Ok::<String, SalesError>(saved.activity.unwrap().notes)
+        }
+    };
+    let (_, task) = s.follow_up("call").await;
+    let (_, theirs) = away.follow_up("call").await;
+    save(&away, REP, theirs, "Theirs").await.unwrap();
+
+    // Each step: who saves, what the form says, and the notes afterwards.
+    for (who, notes, after) in [
+        (REP, "", ""),
+        (REP, "Meeting booked", "Meeting booked"),
+        (REP, "Meeting booked", "Meeting booked"),
+        // Only a part of a word is there already.
+        (OTHER_REP, "ok", "Meeting booked\nok"),
+        (OTHER_REP, "ok", "Meeting booked\nok"),
+        (REP, "", "Meeting booked\nok"),
+        (REP, "Meeting booked", "Meeting booked\nok"),
+        (REP, "OK\r\nMonday ", "Meeting booked\nok\nOK\r\nMonday"),
+        // The same lines with other line endings and spaces around them.
+        (REP, " OK \nMonday", "Meeting booked\nok\nOK\r\nMonday"),
+    ] {
+        assert_eq!(save(&s, who, task, notes).await.unwrap(), after, "{notes}");
+    }
+    // Notes that no longer fit are refused rather than cut, and a retry is still fine.
+    let long = |letter: &str| letter.repeat(10_000);
+    let before = save(&away, REP, theirs, &long("\u{1F600}")).await.unwrap();
+    let full = save(&away, REP, theirs, &long("\u{1F601}")).await;
+    assert!(matches!(full, Err(SalesError::Invalid(_))));
+    let kept = save(&away, REP, theirs, &long("\u{1F600}")).await.unwrap();
+    assert!(kept == before && kept.starts_with("Theirs\n"));
+    assert_eq!((s.calls().await, away.calls().await), (1, 1));
+}
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
 async fn removing_a_status_reaches_a_task_linked_while_it_waited() {
     let db = database().await;
     let s = Shop::open(&db, 8907).await;
