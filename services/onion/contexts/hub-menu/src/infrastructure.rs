@@ -1730,6 +1730,10 @@ impl GuestCapturer for SqlGuestCapturer {
             .map_err(|error| error.to_string())?;
             i64::try_from(result.last_insert_id()).unwrap_or_default()
         };
+        // The form only sends guests who ticked "send me updates and offers".
+        onion_platform::customers::opt_in(&mut tx, business_id, customer_id)
+            .await
+            .map_err(|error| error.to_string())?;
         tx.commit().await.map_err(|error| error.to_string())?;
         if customer_id > 0 {
             self.backplane
