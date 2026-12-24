@@ -8,9 +8,11 @@ use sqlx::{pool::PoolConnection, MySql, MySqlConnection, MySqlPool};
 /// was added.
 pub type Named = (i64, String, String, bool);
 
-/// Holds the business's lock on one supplier name (letter case ignored), so
-/// two tills, or one entry sent twice, add that supplier once. Release it
-/// after the transaction that adds the supplier commits.
+/// Holds the business's lock on one supplier name, so two tills, or one entry
+/// sent twice, add that supplier once. Names are folded by the name column's
+/// own collation, so every spelling [`find`] treats as the same name (letter
+/// case, accents) takes the same lock. Release it after the transaction that
+/// adds the supplier commits.
 pub struct NameLock {
     conn: PoolConnection<MySql>,
     key: String,
@@ -19,9 +21,18 @@ pub struct NameLock {
 
 impl NameLock {
     pub async fn acquire(pool: &MySqlPool, business: i64, name: &str) -> sqlx::Result<Self> {
-        let hash = Sha256::digest(format!("{business}\0{}", name.trim().to_lowercase()));
+        let mut conn = pool.acquire().await?;
+        // The sort key of `erp_suppliers.name`'s collation: equal for every
+        // spelling the `name=?` lookup matches, unlike a lowercase in Rust.
+        let folded: String = sqlx::query_scalar(
+            "SELECT HEX(WEIGHT_STRING(CONVERT(? USING utf8mb4) COLLATE utf8mb4_unicode_ci))",
+        )
+        .bind(name.trim())
+        .fetch_one(&mut *conn)
+        .await?;
+        let hash = Sha256::digest(format!("{business}\0{folded}"));
         let mut lock = Self {
-            conn: pool.acquire().await?,
+            conn,
             key: format!("erp_supplier:{:.32}", format!("{hash:x}")),
             held: false,
         };
@@ -167,4 +178,5 @@ mod tests {
         assert_eq!(foreign, None);
         Ok(())
     }
+
 }
