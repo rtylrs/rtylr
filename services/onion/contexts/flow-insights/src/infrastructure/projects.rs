@@ -122,10 +122,25 @@ impl Reader<'_> {
         id: i64,
         [(start, end), (a, z)]: [(NaiveDateTime, NaiveDateTime); 2],
     ) -> sqlx::Result<(i64, i64, i64)> {
-        sqlx::query_as("SELECT CAST(COALESCE(SUM(l.duration_minutes),0) AS SIGNED),
-            CAST(COALESCE(SUM(IF(l.logged_at BETWEEN ? AND ?,l.duration_minutes,0)),0) AS SIGNED),
-            CAST(COALESCE(SUM(IF(l.logged_at BETWEEN ? AND ?,l.duration_minutes,0)),0) AS SIGNED)
-            FROM flow_time_logs l JOIN flow_tasks t ON t.id=l.task_id WHERE t.business_id=? AND t.project_id=? AND l.time_entry_id IS NULL")
-            .bind(start).bind(end).bind(a).bind(z).bind(b).bind(id).fetch_one(self.0).await
+        let ever = chrono::NaiveDate::from_ymd_opt(1970, 1, 1).unwrap();
+        let sql = format!(
+            "SELECT CAST(COALESCE(SUM(w.minutes),0) AS SIGNED),
+            CAST(COALESCE(SUM(IF(w.at BETWEEN ? AND ?,w.minutes,0)),0) AS SIGNED),
+            CAST(COALESCE(SUM(IF(w.at BETWEEN ? AND ?,w.minutes,0)),0) AS SIGNED)
+            FROM ({WORKED}) w WHERE w.project_id=? AND w.at<=?"
+        );
+        sqlx::query_as(&sql)
+            .bind(start)
+            .bind(end)
+            .bind(a)
+            .bind(z)
+            .bind(b)
+            .bind(ever)
+            .bind(b)
+            .bind(ever)
+            .bind(id)
+            .bind(end)
+            .fetch_one(self.0)
+            .await
     }
 }
