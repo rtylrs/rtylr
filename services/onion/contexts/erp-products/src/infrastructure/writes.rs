@@ -251,19 +251,29 @@ impl Store {
         id: i64,
         edit: Option<domain::Edit>,
     ) -> Result<(), Error> {
-        let categories = categories_to_share(&self.0, b, id, edit.as_ref()).await?;
-        let mut tx = self.0.begin().await?;
-        share_categories(&mut tx, b, &categories).await?;
         let stock = edit
             .as_ref()
             .is_some_and(|e| e.present.get("stock_quantity").is_some());
-        let row = sqlx::query(&format!("{BASE}{DETAIL} AND p.id=? FOR UPDATE"))
-            .bind(b)
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or(Error::Missing)?;
-        let current = product(row, false)?;
+        let mut attempt = 0;
+        let (mut tx, current) = loop {
+            let categories = categories_to_share(&self.0, b, id, edit.as_ref()).await?;
+            let mut tx = self.0.begin().await?;
+            share_categories(&mut tx, b, &categories).await?;
+            let row = sqlx::query(&format!("{BASE}{DETAIL} AND p.id=? FOR UPDATE"))
+                .bind(b)
+                .bind(id)
+                .fetch_optional(&mut *tx)
+                .await?
+                .ok_or(Error::Missing)?;
+            let current = product(row, false)?;
+            attempt += 1;
+            // Another edit moved the product after the categories were read:
+            // start again, so its category is locked before the product too.
+            let moved = current.category_id > 0 && !categories.contains(&current.category_id);
+            if !moved || attempt == 3 {
+                break (tx, current);
+            }
+        };
         let old = domain::snapshot(&current);
         let (action, new) = if let Some(edit) = edit {
             let replace = edit.present.get("image_url").is_some();
