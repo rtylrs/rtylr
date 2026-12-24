@@ -39,6 +39,7 @@ import { capturePinnedBusinessId } from '@voxire/api';
 import { BusinessMismatchPrompt } from './shared/components/BusinessMismatchPrompt';
 import { LegacyQuarantineBanner } from './shared/components/LegacyQuarantineBanner';
 import { useTokenBusinessWatcher } from './shared/hooks/useTokenBusinessWatcher';
+import { useSignOutSync } from './shared/hooks/useSignOutSync';
 import {
   hydratePosBusinessStores,
   hydratePosLocationStores,
@@ -111,6 +112,7 @@ const AppShell = (): React.JSX.Element => {
 
   useTokenBusinessWatcher();
   useQueueWarnings();
+  useSignOutSync(hydratedBusinessId);
 
   useEffect(() => {
     runDesktopAutoUpdater();
@@ -239,6 +241,8 @@ const AppShell = (): React.JSX.Element => {
     return (
       <LocationSelect
         onComplete={(locId, termId) => {
+          // A PIN sign-in names its register, so another register needs a new one.
+          endSession();
           setTerminalContext(locId, termId, businessId ?? hydratedBusinessId);
         }}
       />
