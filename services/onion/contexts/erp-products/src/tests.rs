@@ -132,7 +132,7 @@ async fn product_writes_wait_for_a_category_being_deleted() -> sqlx::Result<()> 
     sqlx::raw_sql(
         "DELETE FROM erp_products WHERE business_id=5;
          DELETE FROM erp_categories WHERE business_id=5;
-         INSERT INTO erp_categories(id,owner_id,business_id,name) VALUES (91,5,5,'Juice'),(92,5,5,'Soup');",
+         INSERT INTO erp_categories(id,owner_id,business_id,name) VALUES (91,5,5,'Juice'),(92,5,5,'Soup'),(93,5,5,'Salad'),(94,5,5,'Bowls'),(95,5,5,'Bread');",
     )
     .execute(&pool)
     .await?;
@@ -235,6 +235,69 @@ async fn product_writes_wait_for_a_category_being_deleted() -> sqlx::Result<()> 
     .fetch_one(&pool)
     .await?;
     assert_eq!((name.as_str(), category), ("Red lentil", None));
+    // An edit moving a product out of the category being deleted, and a
+    // product delete, also wait on that category instead of deadlocking with it.
+    let new_product = |name: &str, category: i64| {
+        let (pool, u, name) = (pool.clone(), u.clone(), name.to_string());
+        async move {
+            Store(pool)
+                .create(
+                    5,
+                    &u,
+                    CreateProductRequest {
+                        name,
+                        is_active: true,
+                        category_id: Some(category),
+                        ..Default::default()
+                    },
+                )
+                .await
+                .unwrap()
+        }
+    };
+    let moving = new_product("Greek", 93).await;
+    let deleting = delete_category(&pool, 93).await?;
+    let editing = {
+        let (pool, u) = (pool.clone(), u.clone());
+        tokio::spawn(async move {
+            let edit = Edit {
+                body: UpdateProductBody {
+                    category_id: Some(94),
+                    ..Default::default()
+                },
+                present: json!({"category_id":94}),
+            };
+            Store(pool).modify(5, &u, moving, Some(edit)).await
+        })
+    };
+    wait().await;
+    assert!(
+        !editing.is_finished(),
+        "a product left a category while it was being deleted"
+    );
+    finish_delete(deleting, 93).await?;
+    editing.await.unwrap().unwrap();
+    let category: Option<i64> =
+        sqlx::query_scalar("SELECT CAST(category_id AS SIGNED) FROM erp_products WHERE id=?")
+            .bind(moving)
+            .fetch_one(&pool)
+            .await?;
+    assert_eq!(category, Some(94));
+
+    let removed = new_product("Rye", 95).await;
+    let deleting = delete_category(&pool, 95).await?;
+    let removing = {
+        let (pool, u) = (pool.clone(), u.clone());
+        tokio::spawn(async move { Store(pool).modify(5, &u, removed, None).await })
+    };
+    wait().await;
+    assert!(
+        !removing.is_finished(),
+        "a product was deleted while its category was being deleted"
+    );
+    finish_delete(deleting, 95).await?;
+    removing.await.unwrap().unwrap();
+
     let dangling: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM erp_products p LEFT JOIN erp_categories c ON c.id=p.category_id \
          WHERE p.business_id=5 AND p.category_id IS NOT NULL AND c.id IS NULL",
