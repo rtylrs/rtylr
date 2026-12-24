@@ -260,6 +260,14 @@
     "namePlaceholder": "For example: Downtown",
     "address": "Address",
     "phone": "Phone",
+    "stockFrom": "Stock comes from",
+    "stockAutomatic": "Automatic: the warehouse with this location's name",
+    "stockInactive": "{{name}} (inactive)",
+    "stockMissing": "A deleted warehouse",
+    "stockHelp": "POS sales here take stock from this warehouse, and refunds put it back there.",
+    "stockFromChosen": "Stock from {{name}}",
+    "stockFromAutomatic": "Stock from {{name}} (automatic)",
+    "stockNone": "POS sales here are not taken from any warehouse. Edit the location and choose one.",
     "add": "Add location",
     "save": "Save",
     "cancel": "Cancel",
@@ -292,7 +300,8 @@
       "forbidden": "Only the owner and admins can change locations.",
       "notFound": "This location no longer exists. Reload the page.",
       "invalid": "Check the name, address and phone, then try again.",
-      "failed": "The location could not be saved. Try again."
+      "failed": "The location could not be saved. Try again.",
+      "warehouse": "Choose an active warehouse of this business."
     }
   },
   "accountPage": {
