@@ -52,9 +52,26 @@ function statusOf(error: unknown): number | undefined {
   return typeof status === 'number' ? status : undefined;
 }
 
+// Set by every trigger and cleared when a drain starts. A print noted while a
+// drain runs joins that drain, so the flag is still set when it ends and one
+// more drain sends the new print, as the receipt photo queue does.
+let drainRequested = false;
+
 /** Sends every first print of the active business that is waiting. */
 export function syncPendingSlipPrints(deps: SlipPrintDeps = defaultDeps): Promise<SlipPrintResult> {
-  return runExclusiveDrain('register-slips', () => drainOnce(deps));
+  drainRequested = true;
+  return runExclusiveDrain('register-slips', () => {
+    drainRequested = false;
+    return drainOnce(deps);
+  }).then(async (result) => {
+    if (!drainRequested) return result;
+    const more = await syncPendingSlipPrints(deps);
+    return {
+      sent: result.sent + more.sent,
+      failed: result.failed + more.failed,
+      ...(result.tryAgain || more.tryAgain ? { tryAgain: true } : {}),
+    };
+  });
 }
 
 async function drainOnce(deps: SlipPrintDeps): Promise<SlipPrintResult> {
