@@ -5,10 +5,12 @@ use crate::domain::github_webhook::{
     parse_preview_comment, truncate_chars, CheckUpdate, CommentDeletion, DeploymentUpdate,
     PullRequestUpdate, ReleaseUpdate, WebhookEffect, WebhookInstallation, WebhookOutcome,
     DEPLOYMENT_BUILDING, DEPLOYMENT_READY, DEPLOYMENT_SOURCE_BOT, DEPLOYMENT_SOURCE_GITHUB,
-    RELEASE_SOURCE_DEPLOYMENT, RELEASE_SOURCE_TAG,
+    MAX_CHECK_URL_LENGTH, RELEASE_SOURCE_DEPLOYMENT, RELEASE_SOURCE_TAG,
 };
-use crate::domain::links::web_url;
-use crate::domain::releases::{release_version_from_deployment, MAX_RELEASE_VERSION_LENGTH};
+use crate::domain::links::{web_url, web_url_within};
+use crate::domain::releases::{
+    release_version_from_deployment, MAX_RELEASE_URL_LENGTH, MAX_RELEASE_VERSION_LENGTH,
+};
 use chrono::{DateTime, NaiveDateTime, Timelike, Utc};
 use serde::Deserialize;
 use std::collections::HashSet;
@@ -479,7 +481,7 @@ impl Workspaces {
             source: RELEASE_SOURCE_DEPLOYMENT.to_owned(),
             version,
             environment,
-            url,
+            url: web_url_within(&url, MAX_RELEASE_URL_LENGTH).unwrap_or_default(),
             released_at: effect.received_at,
             pr_numbers,
         });
@@ -533,7 +535,7 @@ impl Workspaces {
             source: RELEASE_SOURCE_TAG.to_owned(),
             version: truncate_chars(&release.tag_name, MAX_RELEASE_VERSION_LENGTH),
             environment: String::new(),
-            url: web_url(&release.html_url).unwrap_or_default(),
+            url: web_url_within(&release.html_url, MAX_RELEASE_URL_LENGTH).unwrap_or_default(),
             released_at,
             pr_numbers,
         });
@@ -727,7 +729,7 @@ fn handle_check_run(payload: &WebhookPayload, effect: &mut WebhookEffect) {
         name: truncate_chars(&run.name, 255),
         status: run.status.clone(),
         conclusion: run.conclusion.clone(),
-        details_url: details.clone(),
+        details_url: web_url_within(details, MAX_CHECK_URL_LENGTH).unwrap_or_default(),
     });
 }
 
@@ -753,7 +755,7 @@ fn handle_status(payload: &WebhookPayload, effect: &mut WebhookEffect) {
         name: truncate_chars(&payload.context, 255),
         status: status.to_owned(),
         conclusion: conclusion.to_owned(),
-        details_url: payload.target_url.clone(),
+        details_url: web_url_within(&payload.target_url, MAX_CHECK_URL_LENGTH).unwrap_or_default(),
     });
 }
 
