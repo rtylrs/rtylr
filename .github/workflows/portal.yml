@@ -77,6 +77,24 @@ jobs:
       - name: Unit tests
         run: pnpm --filter @rtylr/portal test
 
+  # Two POS pull requests can each pass alone and break each other's tests once
+  # both are merged, so the POS suite runs here too.
+  pos:
+    name: POS unit tests
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: clients
+    steps:
+      - *checkout
+      - *setup-pnpm
+      - *setup-node
+      - *install
+      - *contracts
+
+      - name: Unit tests
+        run: pnpm --filter rtylr-pos test
+
   # Pull requests and manual runs only: it is the slowest job, and a push to main
   # has already passed it on the PR.
   e2e:

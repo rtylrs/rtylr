@@ -16,7 +16,7 @@ impl Store {
     ) -> sqlx::Result<()> {
         if let Some(user) = assignee.filter(|v| *v > 0 && *v != c.user) {
             sqlx::query("INSERT INTO flow_project_members(project_id,user_id,role)
-                SELECT p.id,?,'member' FROM flow_projects p WHERE p.id=? AND p.business_id=? AND ? NOT IN (p.owner_id,p.created_by)
+                SELECT p.id,?,'member' FROM flow_projects p WHERE p.id=? AND p.business_id=? AND p.system_key IS NULL AND ? NOT IN (p.owner_id,p.created_by)
                 AND NOT EXISTS(SELECT 1 FROM flow_workspace_members wm WHERE wm.workspace_id=p.workspace_id AND wm.user_id=?)
                 ON DUPLICATE KEY UPDATE role=flow_project_members.role")
                 .bind(user).bind(p).bind(c.business).bind(user).bind(user).execute(tx).await?;
