@@ -23,37 +23,108 @@ impl SqlxActivityRepository {
         Self { pool }
     }
 
-    /// Names of the given users, for those who own or belong to the business.
     async fn actor_names(
         &self,
         business_id: i64,
         user_ids: HashSet<i64>,
     ) -> sqlx::Result<HashMap<i64, String>> {
-        if user_ids.is_empty() {
-            return Ok(HashMap::new());
-        }
-        let mut query = QueryBuilder::<MySql>::new(
-            "SELECT u.id, COALESCE(u.full_name, '') FROM users u \
+        actor_names(&self.pool, business_id, user_ids).await
+    }
+}
+
+/// Names of the given users, for those who own or belong to the business.
+async fn actor_names(
+    pool: &MySqlPool,
+    business_id: i64,
+    user_ids: HashSet<i64>,
+) -> sqlx::Result<HashMap<i64, String>> {
+    if user_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let mut query = QueryBuilder::<MySql>::new(
+        "SELECT u.id, COALESCE(u.full_name, '') FROM users u \
              JOIN businesses b ON b.id = ",
-        );
-        query.push_bind(business_id).push(
-            " WHERE (b.owner_id = u.id OR EXISTS ( \
+    );
+    query.push_bind(business_id).push(
+        " WHERE (b.owner_id = u.id OR EXISTS ( \
                  SELECT 1 FROM authorization_business_members m \
                  WHERE m.business_id = b.id AND m.user_id = u.id \
                )) AND u.id IN (",
-        );
-        let mut ids = query.separated(", ");
-        for user_id in user_ids {
-            ids.push_bind(user_id);
-        }
-        query.push(")");
-        Ok(query
-            .build_query_as::<(i64, String)>()
-            .fetch_all(&self.pool)
-            .await?
-            .into_iter()
-            .collect())
+    );
+    let mut ids = query.separated(", ");
+    for user_id in user_ids {
+        ids.push_bind(user_id);
     }
+    query.push(")");
+    Ok(query
+        .build_query_as::<(i64, String)>()
+        .fetch_all(pool)
+        .await?
+        .into_iter()
+        .collect())
+}
+
+/// One recorded change to an entity.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EntityEvent {
+    pub action: String,
+    /// `status` in the change's new values, when it has one.
+    pub status: Option<String>,
+    pub user_id: i64,
+    /// Set while the user owns or belongs to the business.
+    pub user_name: Option<String>,
+    pub created_at: NaiveDateTime,
+}
+
+/// The latest `limit` recorded changes to one entity of a business, oldest first. Names
+/// follow the activity page: anyone who owns or ever belonged to the business, so a
+/// revoked member is still named for what they did.
+pub async fn entity_history(
+    pool: &MySqlPool,
+    business_id: i64,
+    app: &str,
+    entity_type: &str,
+    entity_id: i64,
+    limit: i64,
+) -> sqlx::Result<Vec<EntityEvent>> {
+    let rows = sqlx::query_as::<_, (String, Option<String>, Option<i64>, Option<NaiveDateTime>)>(
+        "SELECT action, CAST(JSON_UNQUOTE(JSON_EXTRACT(new_values, '$.status')) AS CHAR(64)), user_id, \
+                CAST(created_at AS DATETIME) \
+         FROM activity_log \
+         WHERE business_id = ? AND entity_type = ? AND entity_id = ? AND app = ? \
+         ORDER BY created_at DESC, id DESC LIMIT ?",
+    )
+    .bind(business_id)
+    .bind(entity_type)
+    .bind(entity_id)
+    .bind(app)
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    let mut rows = rows;
+    rows.reverse();
+    let users = rows
+        .iter()
+        .filter_map(|row| row.2)
+        .filter(|id| *id > 0)
+        .collect();
+    let names = actor_names(pool, business_id, users).await?;
+    Ok(rows
+        .into_iter()
+        .map(|(action, status, user_id, created_at)| {
+            let user_id = user_id.unwrap_or(0).max(0);
+            EntityEvent {
+                action,
+                status: status.filter(|status| status != "null"),
+                user_id,
+                user_name: names
+                    .get(&user_id)
+                    .map(|name| name.trim().to_string())
+                    .filter(|name| !name.is_empty()),
+                created_at: created_at.unwrap_or_default(),
+            }
+        })
+        .collect())
 }
 
 #[async_trait]
