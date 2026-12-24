@@ -192,7 +192,7 @@ async fn series<const CASH: bool>(
             .store
             .flow(b, r)
             .await
-            .map_err(|_| failure("Failed to load cash flow analytics"))?;
+            .map_err(|e| unreadable("Failed to load cash flow analytics", e))?;
         Ok(json_response(StatusCode::OK, &result))
     } else {
         let result = s

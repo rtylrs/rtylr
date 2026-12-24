@@ -19,7 +19,7 @@ impl Store {
         b: i64,
         span: Span,
         locale: &sales::Locale,
-    ) -> sqlx::Result<(i64, i64, i64, i64)> {
+    ) -> sqlx::Result<(sales::Revenue, i64, i64, i64)> {
         let counts = async {
             sqlx::query_as::<_, (i64, i64)>("SELECT
             (SELECT COUNT(*) FROM pos_orders WHERE business_id=? AND created_at>=? AND created_at<?),
@@ -31,12 +31,7 @@ impl Store {
             counts,
             self.spending(b, span, locale)
         )?;
-        Ok((
-            revenue.values().sum(),
-            orders,
-            customers,
-            expenses.values().sum(),
-        ))
+        Ok((revenue, orders, customers, expenses.values().sum()))
     }
     pub async fn settings(&self, b: i64) -> sqlx::Result<InsightsSettings> {
         use sqlx::types::Json;
@@ -95,7 +90,7 @@ impl Store {
                 }
             })
             .collect();
-        let inflows = revenue.values().sum::<i64>();
+        let inflows = revenue.total();
         let outflows = spending.values().sum::<i64>();
         Ok(GetCashFlowAnalyticsResponse {
             analytics: Some(Box::new(CashFlowAnalytics {
@@ -104,6 +99,7 @@ impl Store {
                 net: major(inflows - outflows),
                 trend,
             })),
+            missing_sources: sales::missing_sources(&[&revenue]),
         })
     }
     pub async fn expenses(&self, b: i64, r: Range) -> sqlx::Result<GetExpenseAnalyticsResponse> {
