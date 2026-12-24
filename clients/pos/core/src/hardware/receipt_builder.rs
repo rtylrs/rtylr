@@ -121,7 +121,6 @@ pub fn build_receipt(data: &ReceiptData) -> Vec<u8> {
     write_order_note(&mut buf, data.order_note.as_deref());
 
     // Order meta
-
     if let Some(ref ot) = data.order_type {
         text(&mut buf, ot);
         push(&mut buf, LF);
