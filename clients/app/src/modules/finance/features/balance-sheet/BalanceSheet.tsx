@@ -7,7 +7,6 @@ import { CheckCircle, AlertTriangle } from 'lucide-react';
 import PageHeader from '../../shared/components/PageHeader';
 import { SkeletonRow } from '../../shared/components/Skeleton';
 import { useBalanceSheet } from './useBalanceSheet';
-import { useErpInventoryValuation } from '../../shared/hooks/queries/useErpInventoryValuation';
 import type { BalanceSheetLine } from '../../shared/schemas/balanceSheet';
 import { cardStyle, ghostBtn, inputStyle } from '../../shared/lib/tokens';
 import { formatDate, todayIso } from '../../shared/lib/date';
@@ -105,9 +104,6 @@ const BalanceSheet: React.FC = () => {
   const currency = useSettings((s) => s.currency);
   const [asOf, setAsOf] = useState(todayIso);
   const { data, isLoading, isError, isFetching, refetch } = useBalanceSheet(asOf);
-  // ERP->FIN-02: inventory is shown only when ERP answers; it is valued
-  // outside the ledger, so it sits with the other figures beside the statement.
-  const { data: inventory } = useErpInventoryValuation();
 
   const header = (
     <PageHeader
@@ -196,15 +192,16 @@ const BalanceSheet: React.FC = () => {
       amount: data.accountsReceivable,
     },
     { key: 'payable', label: t('finance.balanceSheet.memo.payable'), amount: data.accountsPayable },
-    ...(inventory
-      ? [
+    // Inventory is valued outside the ledger, so it sits beside the statement.
+    ...(data.inventoryValue === undefined
+      ? []
+      : [
           {
             key: 'inventory',
             label: t('finance.balanceSheet.inventory'),
-            amount: inventory.totalValue,
+            amount: data.inventoryValue,
           },
-        ]
-      : []),
+        ]),
   ];
 
   return (

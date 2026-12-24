@@ -1,10 +1,11 @@
 import { createOneKitClient } from '@voxire/api';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { PurchaseOrderServiceClient } from '@voxire/voxie/erp/purchase_order/v1/client';
+import { ApiError, PurchaseOrderServiceClient } from '@voxire/voxie/erp/purchase_order/v1/client';
 import type {
   ApprovePurchaseOrderResponse,
   CreatePurchaseOrderRequest,
   CreatePurchaseOrderResponse,
+  GetPurchaseOrderResponse,
   ListPurchaseOrdersResponse,
   PurchaseOrder,
   UpdatePurchaseOrderStatusRequest,
@@ -14,7 +15,7 @@ import { invalidateStockDerivedQueries } from '../../shared/lib/stockInvalidatio
 
 const purchaseOrderClient = createOneKitClient(PurchaseOrderServiceClient, 'erp');
 
-export type { CreatePurchaseOrderRequest, PurchaseOrder };
+export type { CreatePurchaseOrderRequest, GetPurchaseOrderResponse, PurchaseOrder };
 
 export interface UsePurchaseOrdersParams {
   page?: number;
@@ -53,21 +54,35 @@ export function usePurchaseOrders(params: UsePurchaseOrdersParams = {}) {
   });
 }
 
+/** True when the server says the order does not exist in this business. */
+export function isPurchaseOrderNotFound(error: unknown): boolean {
+  return error instanceof ApiError && error.statusCode === 404;
+}
+
+function purchaseOrderDetailQuery(id: string | undefined) {
+  return {
+    queryKey: ['purchase-orders', 'detail', id],
+    enabled: !!id,
+    queryFn: () => purchaseOrderClient.getPurchaseOrder({ id: id ?? '' }),
+    retry: (failures: number, error: Error) => !isPurchaseOrderNotFound(error) && failures < 2,
+  };
+}
+
 /**
  * Detail fetch for one purchase order. The list response carries no line
  * items, so screens that need the lines (Receiving) must load the order
  * through getPurchaseOrder.
  */
 export function usePurchaseOrder(id: string | undefined) {
-  return useQuery<PurchaseOrder | null>({
-    queryKey: ['purchase-orders', 'detail', id],
-    enabled: !!id,
-    queryFn: async () => {
-      if (!id) return null;
-      const response = await purchaseOrderClient.getPurchaseOrder({ id });
-      return response.purchaseOrder ?? null;
-    },
+  return useQuery<GetPurchaseOrderResponse, Error, PurchaseOrder | null>({
+    ...purchaseOrderDetailQuery(id),
+    select: (response) => response.purchaseOrder ?? null,
   });
+}
+
+/** The order with its creator and delivery location names, for the detail page. */
+export function usePurchaseOrderDetail(id: string | undefined) {
+  return useQuery<GetPurchaseOrderResponse, Error>(purchaseOrderDetailQuery(id));
 }
 
 export function useAllPurchaseOrders() {
