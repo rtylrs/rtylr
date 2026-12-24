@@ -43,6 +43,8 @@ export interface Invoice {
   discountType?: string | null;
   discountAmount?: number;
   tax?: number;
+  /** A rate on the invoice as a whole; invoices made in the Portal tax per line. */
+  taxRate?: number | null;
   subtotal?: number;
   number?: string;
   /** Work project the invoice bills; null or absent when untagged. */
