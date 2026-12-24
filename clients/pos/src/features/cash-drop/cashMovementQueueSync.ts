@@ -74,6 +74,8 @@ export function buildRegisterEntryRequest(
   if (payload.receipt_name) request.receiptName = payload.receipt_name;
   if (payload.description) request.description = payload.description;
   if (payload.category_id) request.categoryId = payload.category_id;
+  if (payload.supplier_id) request.supplierId = payload.supplier_id;
+  if (payload.supplier_name) request.supplierName = payload.supplier_name;
   if (payload.operator_token) request.operatorToken = payload.operator_token;
   return request;
 }

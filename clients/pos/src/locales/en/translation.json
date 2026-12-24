@@ -1343,6 +1343,7 @@
     },
     "types": {
       "expense": "Expense",
+      "supplierPayment": "Pay a supplier",
       "paidOut": "Other payout",
       "cashIn": "Cash in",
       "drop": "Drop to safe",
@@ -1352,6 +1353,7 @@
     },
     "hints": {
       "expense": "Pay a small expense in cash from the drawer",
+      "supplierPayment": "A delivery paid on the spot, in cash from the drawer",
       "paidOut": "Cash leaves the drawer for anything else",
       "cashIn": "Cash comes in from outside the business",
       "drop": "Cash goes from the drawer to the safe",
@@ -1365,11 +1367,19 @@
     "amount": "Amount",
     "category": "Category",
     "chooseCategory": "Choose a category",
+    "supplier": {
+      "label": "Supplier",
+      "hint": "Search by name or phone, or type a new name to add it.",
+      "add": "Add “{{name}}”",
+      "change": "Change supplier",
+      "new": "New supplier, a manager completes it later"
+    },
     "note": "Note (optional)",
     "save": "Save",
     "saving": "Saving…",
     "recorded": {
       "expense": "Expense of {{amount}} saved",
+      "supplierPayment": "Payment of {{amount}} to {{supplier}} saved",
       "paidOut": "Payout of {{amount}} saved",
       "cashIn": "Cash in of {{amount}} saved",
       "drop": "Drop of {{amount}} to the safe saved",
@@ -1380,6 +1390,7 @@
     "queued": "{{message}}. Kept offline and sent when the connection returns.",
     "errors": {
       "categoryOrDescription": "Choose a category or say what it was for.",
+      "supplierRequired": "Choose a supplier or add one by name.",
       "descriptionRequired": "Say what it was for.",
       "recordFailed": "Could not save this entry."
     },
@@ -1443,6 +1454,7 @@
     "loadMore": "Show more",
     "loadMoreFailed": "Could not load more. Try again.",
     "swapFor": "{{out}} for {{in}}",
+    "paidSupplier": "Paid supplier {{name}}",
     "countedOf": "Counted {{counted}} of {{expected}} {{currency}}",
     "expectedOnly": "Expected {{expected}} {{currency}}, not counted",
     "loading": "Loading…",
@@ -1468,6 +1480,7 @@
       "rate_flag": "Rate check",
       "reference_number": "Reference",
       "receipt_name": "Receipt name",
+      "supplier_name": "Supplier",
       "description": "Description",
       "reason": "Reason",
       "review_status": "Review",

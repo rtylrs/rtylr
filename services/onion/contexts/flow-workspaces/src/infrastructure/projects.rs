@@ -153,6 +153,7 @@ impl Store {
             "flow_task_field_values",
             "flow_cycle_tasks",
             "flow_cycle_carryovers",
+            "flow_task_client_keys",
         ] {
             let affected=sqlx::query(&format!("DELETE x FROM {table} x JOIN flow_tasks t ON t.id=x.task_id WHERE t.project_id=? AND t.business_id=?"))
                 .bind(id).bind(b).execute(&mut *tx).await?.rows_affected();

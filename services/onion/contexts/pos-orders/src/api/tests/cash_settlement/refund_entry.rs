@@ -12,6 +12,10 @@ impl OrderObserver for Quiet {
 
 // Behind the real idempotency middleware, which must leave refunds to the stored key.
 fn refund_app(pool: &MySqlPool) -> Router {
+    app_with(pool, Gate::new("test", Arc::new(NoAccess)))
+}
+
+fn app_with(pool: &MySqlPool, gate: Gate) -> Router {
     use onion_platform::idempotency::{idempotency_middleware, IdempotencyState};
     router(
         Orders {
@@ -20,7 +24,7 @@ fn refund_app(pool: &MySqlPool) -> Router {
         },
         Arc::new(Tenant),
         Arc::new(Quiet),
-        Arc::new(Gate::new("test", Arc::new(NoAccess))),
+        Arc::new(gate),
     )
     .layer(axum::middleware::from_fn_with_state(
         Arc::new(IdempotencyState::new(None)),
@@ -58,9 +62,23 @@ async fn refund_at(
     key: Option<&str>,
     amount: f64,
 ) -> (StatusCode, Value) {
+    send(app, user, path, key, None, amount).await
+}
+
+async fn send(
+    app: &Router,
+    user: AuthUser,
+    path: String,
+    key: Option<&str>,
+    token: Option<&str>,
+    amount: f64,
+) -> (StatusCode, Value) {
     let mut request = Request::post(path);
     if let Some(key) = key {
         request = request.header("Idempotency-Key", key);
+    }
+    if let Some(token) = token {
+        request = request.header("X-POS-Operator-Token", token);
     }
     let response = app
         .clone()
@@ -219,6 +237,17 @@ async fn refund_entry_pays_cash_once_from_an_open_drawer_at_the_order_location()
         );
         assert_eq!(a.1["refund_id"], b.1["refund_id"]);
         assert_eq!(refunds(&pool, business, second).await?, (1, "5.00".into()));
+        // The same key for another amount is refused as on the refund route.
+        let (status, body) = refund_at(&app, owner(), path.clone(), Some(action), 6.).await;
+        assert_eq!(
+            (status, body["message"].as_str()),
+            (
+                StatusCode::CONFLICT,
+                Some("This refund key was already used for a different refund")
+            ),
+            "{action}"
+        );
+        assert_eq!(refunds(&pool, business, second).await?, (1, "5.00".into()));
     }
 
     // Cash never leaves a drawer at another location.
@@ -273,6 +302,212 @@ async fn refund_entry_pays_cash_once_from_an_open_drawer_at_the_order_location()
                 .execute(&mut *cleanup)
                 .await?;
         }
+    }
+    cleanup.commit().await?;
+    Ok(())
+}
+
+struct Staff(AuthUser);
+#[async_trait::async_trait]
+impl crate::application::resume::EmployeeAccess for Staff {
+    async fn load_employee(&self, _: i64, _: i64) -> Option<AuthUser> {
+        Some(self.0.clone())
+    }
+}
+
+/// A member holding each permission only at the listed locations.
+fn limited(business: i64, grants: &[(&str, &[&str])]) -> AuthUser {
+    let mut user = cashier(business, "cashier");
+    let app = &mut user.effective_access.as_mut().unwrap().apps[0];
+    app.permissions = grants.iter().map(|(p, _)| (*p).to_owned()).collect();
+    app.permission_scopes = grants
+        .iter()
+        .map(|(p, ids)| {
+            let scopes = ids
+                .iter()
+                .map(|id| Scope {
+                    scope_type: "pos_location".into(),
+                    id: (*id).to_owned(),
+                })
+                .collect();
+            ((*p).to_owned(), scopes)
+        })
+        .collect();
+    user
+}
+
+async fn open_at(
+    pool: &MySqlPool,
+    business: i64,
+    session: i64,
+    location: i64,
+) -> sqlx::Result<i64> {
+    let id = order(pool, business, Some(session), false).await?;
+    sqlx::query("UPDATE pos_orders SET location_id=? WHERE business_id=? AND id=?")
+        .bind(location)
+        .bind(business)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(id)
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn refunds_and_voids_stay_at_the_callers_locations() -> sqlx::Result<()> {
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    let business = i64::try_from(uuid::Uuid::new_v4().as_u128() >> 66).unwrap() + 1000000;
+    let employee = business + 7;
+    let app = app_with(
+        &pool,
+        Gate::new("test", Arc::new(Staff(cashier(business, "cashier")))),
+    );
+    let issuer = Gate::new("test", Arc::new(NoAccess));
+    let mut rosters = [0; 3];
+    for location in [1, 2] {
+        let id = sqlx::query(
+            "INSERT INTO pos_users(owner_id,business_id,user_id,location_id,name) VALUES(?,?,?,?,'Sam')",
+        )
+        .bind(business)
+        .bind(business)
+        .bind(employee)
+        .bind(location)
+        .execute(&pool)
+        .await?
+        .last_insert_id();
+        rosters[location as usize] = i64::try_from(id).unwrap();
+    }
+    // The account runs a till at both locations but may void and refund only at 1.
+    let tills = [
+        0,
+        drawer(&pool, business, business, 1).await?,
+        drawer(&pool, business, business, 2).await?,
+    ];
+    let one: &[&str] = &["1"];
+    let manager = || {
+        limited(
+            business,
+            &[
+                ("pos:orders:create", &["1", "2"][..]),
+                ("pos:orders:void", one),
+                ("pos:orders:void:approve", one),
+                ("pos:orders:void:override", one),
+                ("pos:orders:refund", one),
+                ("pos:orders:refund:approve", one),
+                ("pos:orders:refund:override", one),
+            ],
+        )
+    };
+    let status = |id: i64| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, String>(
+                "SELECT status FROM pos_orders WHERE business_id=? AND id=?",
+            )
+            .bind(business)
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+        }
+    };
+    let routes = [
+        "/pos/orders/refunds/v1/orders/{}/refund",
+        "/pos/orders/{}/refund/approve",
+        "/pos/orders/{}/refund/override",
+        "/pos/orders/v1/orders/{}/void",
+        "/pos/orders/{}/void/approve",
+        "/pos/orders/{}/void/override",
+    ];
+    for with_token in [false, true] {
+        for route in routes {
+            let void = route.contains("void");
+            for location in [2, 1] {
+                let id = if void {
+                    open_at(&pool, business, tills[location as usize], location).await?
+                } else {
+                    place(&pool, business, Some(tills[location as usize]), location).await?
+                };
+                let token = with_token.then(|| {
+                    issuer
+                        .issue(
+                            business,
+                            location,
+                            employee,
+                            rosters[location as usize],
+                            business,
+                        )
+                        .unwrap()
+                        .0
+                });
+                let key = format!("{route}-{with_token}-{location}");
+                let (code, _) = send(
+                    &app,
+                    manager(),
+                    route.replace("{}", &id.to_string()),
+                    Some(&key),
+                    token.as_deref(),
+                    5.,
+                )
+                .await;
+                let case = format!("{route} at {location}, token {with_token}");
+                if location == 1 {
+                    assert_eq!(code, StatusCode::OK, "{case}");
+                } else {
+                    assert_eq!(code, StatusCode::FORBIDDEN, "{case}");
+                    assert_eq!(refunds(&pool, business, id).await?.0, 0, "{case}");
+                    let expected = if void { "pending" } else { "paid" };
+                    assert_eq!(status(id).await?, expected, "{case}");
+                }
+            }
+        }
+    }
+
+    // An order with no location is at none of the member's locations.
+    let loose = order(&pool, business, Some(tills[1]), false).await?;
+    let paid = order(&pool, business, Some(tills[1]), true).await?;
+    for (path, id) in [
+        (format!("/pos/orders/v1/orders/{loose}/void"), loose),
+        (format!("/pos/orders/refunds/v1/orders/{paid}/refund"), paid),
+    ] {
+        let (code, _) = send(&app, manager(), path, Some("loose"), None, 5.).await;
+        assert_eq!(code, StatusCode::FORBIDDEN, "{id}");
+    }
+    assert_eq!(refunds(&pool, business, paid).await?.0, 0);
+    assert_eq!(status(loose).await?, "pending");
+    let path = format!("/pos/orders/v1/orders/{loose}/void");
+    let (code, _) = send(&app, member(business, "owner"), path, None, None, 0.).await;
+    assert_eq!(code, StatusCode::OK);
+
+    // Owners, admins and business wide grants keep every location.
+    let wide = limited(business, &[("pos:orders:refund", &[][..])]);
+    for (who, user) in [
+        ("owner", member(business, "owner")),
+        ("admin", member(business, "admin")),
+        ("business wide", wide),
+    ] {
+        let id = place(&pool, business, Some(tills[2]), 2).await?;
+        let path = format!("/pos/orders/refunds/v1/orders/{id}/refund");
+        let (code, _) = send(&app, user, path, Some(who), None, 5.).await;
+        assert_eq!(code, StatusCode::OK, "{who}");
+    }
+    let id = open_at(&pool, business, tills[2], 2).await?;
+    let path = format!("/pos/orders/v1/orders/{id}/void");
+    let (code, _) = send(&app, member(business, "owner"), path, None, None, 0.).await;
+    assert_eq!(code, StatusCode::OK);
+
+    let mut cleanup = pool.begin().await?;
+    for table in [
+        "pos_refunds",
+        "pos_audit_log",
+        "pos_outbox",
+        "pos_orders",
+        "pos_sessions",
+        "pos_users",
+    ] {
+        sqlx::query(&format!("DELETE FROM {table} WHERE business_id=?"))
+            .bind(business)
+            .execute(&mut *cleanup)
+            .await?;
     }
     cleanup.commit().await?;
     Ok(())

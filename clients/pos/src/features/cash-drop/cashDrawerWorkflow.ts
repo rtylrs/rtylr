@@ -46,8 +46,25 @@ interface RecordCashDrawerActionParams {
   receipt?: Pick<CashMovementPayload, "reference_number" | "receipt_name" | "description">;
   /** The Finance category of an expense. */
   categoryId?: string | null;
+  /** The supplier an expense paid: picked from the list (with its id) or typed as a new name. */
+  supplier?: EntrySupplier | null;
   /** Set by a caller that keeps something under the entry's id (a receipt photo) before it is sent. */
   clientEntryId?: string;
+}
+
+/** A supplier as the cashier chose it; id is null for a name typed at the till. */
+export interface EntrySupplier {
+  id: string | null;
+  name: string;
+}
+
+function supplierFields(
+  supplier: EntrySupplier | null | undefined,
+): Pick<CashMovementPayload, "supplier_id" | "supplier_name"> {
+  const name = supplier?.name.trim();
+  if (!supplier || !name) return {};
+  // Both go: an id the server no longer knows falls back to the name.
+  return supplier.id ? { supplier_id: supplier.id, supplier_name: name } : { supplier_name: name };
 }
 
 interface RecordCashDrawerActionResult {
@@ -202,6 +219,7 @@ export async function processCashDrawerAction({
   note,
   receipt,
   categoryId,
+  supplier,
   clientEntryId: givenClientEntryId,
 }: ProcessCashDrawerActionParams): Promise<ProcessCashDrawerActionResult> {
   if (action === "float") throw new DrawerTradeError();
@@ -233,6 +251,7 @@ export async function processCashDrawerAction({
     ...(source ? { source } : {}),
     ...trimmedReceipt(receipt),
     ...(categoryId ? { category_id: categoryId } : {}),
+    ...supplierFields(supplier),
     // Fixed now: a retry from the queue keeps the rate the till had when
     // the cash moved, however long it waits offline.
     ...currencyFields,

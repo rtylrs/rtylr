@@ -51,8 +51,12 @@ function headline(
   summary: LineSummary,
   t: (key: string, options?: Record<string, string>) => string
 ): string {
-  const typeKey = line.action === RECORDED && summary.type ? valueKey('type', summary.type) : null;
-  const what = typeKey ? t(typeKey) : t(actionKey(line.action), { defaultValue: line.action });
+  const recorded = line.action === RECORDED;
+  const typeKey = recorded && summary.type ? valueKey('type', summary.type) : null;
+  let what = typeKey ? t(typeKey) : t(actionKey(line.action), { defaultValue: line.action });
+  // A supplier payment is an expense on the server; the line names who was paid.
+  if (recorded && summary.type === 'expense' && summary.supplierName)
+    what = t('history.paidSupplier', { name: summary.supplierName });
   let about = summary.description ?? summary.receiptName;
   if (summary.swap) about = t('history.swapFor', { out: summary.swap.out, in: summary.swap.in });
   if (summary.closeCount) {

@@ -43,6 +43,7 @@ const receiptObjectSchema = z.object({
   printedAt: z.string().default(() => new Date().toISOString()),
   items: z.array(receiptItemSchema).default([]),
   payments: z.array(paymentEntrySchema).default([]),
+  paymentStatus: z.enum(['unpaid', 'partial', 'paid', 'refunded']).optional().catch(undefined),
 });
 
 export const receiptSchema = z.preprocess((value) => {
@@ -53,6 +54,10 @@ export const receiptSchema = z.preprocess((value) => {
   const printedAt = text(raw.printedAt ?? raw.printed_at ?? raw.paidAt ?? raw.paid_at);
   const total = number(raw.total);
   const paymentMethod = text(raw.paymentMethod ?? raw.payment_method);
+  const paymentStatus = text(raw.paymentStatus ?? raw.payment_status);
+  // An unpaid order still names cash, and the list does not say how much of a partly paid one is in.
+  // Any other status, known or not, keeps the payment line as before.
+  const settled = paymentStatus !== 'unpaid' && paymentStatus !== 'partial';
   const existingPayments = Array.isArray(raw.payments) ? raw.payments : undefined;
 
   return {
@@ -65,12 +70,13 @@ export const receiptSchema = z.preprocess((value) => {
       raw.order_number ??
       id,
     total,
+    paymentStatus,
     customerName: raw.customerName ?? raw.customer_name,
     printedAt: printedAt ?? raw.printedAt,
     items: Array.isArray(raw.items) ? raw.items : [],
     payments:
       existingPayments ??
-      (paymentMethod
+      (paymentMethod && settled
         ? [
             {
               id: `payment-${id}`,
