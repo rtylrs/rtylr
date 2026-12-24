@@ -82,6 +82,23 @@ describe('CRM settings in Portal', () => {
       expect.any(Object)
     );
   });
+  it('saves a UTC browser as Etc/UTC so the choice is kept on the next load', () => {
+    mocks.settings.timezone = '';
+    const resolved = Intl.DateTimeFormat().resolvedOptions();
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
+      ...resolved,
+      timeZone: 'UTC',
+    });
+    render(<SettingsScreen />);
+    const timezone = screen.getByLabelText('Timezone');
+    expect(timezone).toHaveValue('Etc/UTC');
+    expect(screen.queryByRole('option', { name: 'UTC' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(mocks.save).toHaveBeenCalledWith(
+      expect.objectContaining({ timezone: 'Etc/UTC' }),
+      expect.any(Object)
+    );
+  });
   it('keeps a saved timezone even when it is not in the usual list', () => {
     mocks.settings.timezone = 'Asia/Calcutta';
     render(<SettingsScreen />);
