@@ -148,6 +148,39 @@ async fn member(pool: &MySqlPool, business: i64, name: &str, app: &str, role: Op
     user
 }
 
+/// A member whose only right to manage employees is a legacy HR role
+/// (`hr_roles` and `hr_employee_roles`), next to the plain HR employee role.
+async fn legacy_hr_admin(pool: &MySqlPool, business: i64) -> i64 {
+    let user = member(pool, business, "legacy", "hr", Some("hr.employee")).await;
+    let employee = insert(
+        pool,
+        format!(
+            "INSERT INTO hr_employees (owner_id, business_id, user_id, first_name, last_name, email, status) \
+             VALUES ({business}, {business}, {user}, 'Legacy', 'Admin', \
+               'legacy-{business}@example.invalid', 'active')"
+        ),
+    )
+    .await;
+    let role = insert(
+        pool,
+        format!(
+            "INSERT INTO hr_roles (owner_id, business_id, name, permissions) \
+             VALUES ({business}, {business}, 'Legacy HR admin', \
+               '{{\"manage_employees\": true, \"view_directory\": true}}')"
+        ),
+    )
+    .await;
+    insert(
+        pool,
+        format!(
+            "INSERT INTO hr_employee_roles (owner_id, business_id, employee_id, role_id) \
+             VALUES ({business}, {business}, {employee}, {role})"
+        ),
+    )
+    .await;
+    user
+}
+
 fn shown(value: &Value) -> bool {
     match value {
         Value::Number(number) => number.as_f64().is_some_and(|amount| amount != 0.0),
@@ -239,6 +272,12 @@ async fn staff_list_follows_the_role_and_the_directory_switch() {
             directory: off,
             sensitive: false,
         };
+        // Legacy grants stay behind the switch; past it they still see pay,
+        // as they did before.
+        let legacy = Want {
+            sensitive: true,
+            ..reads
+        };
         let pay = Want {
             sensitive: true,
             ..manages
@@ -265,6 +304,13 @@ async fn staff_list_follows_the_role_and_the_directory_switch() {
                 "HR viewer",
                 member(&pool, first, "viewer", "hr", Some("hr.viewer")).await,
                 reads,
+            ),
+            // Legacy grants are left out of the exception on purpose: the
+            // switch still applies to them.
+            (
+                "legacy HR admin",
+                legacy_hr_admin(&pool, first).await,
+                legacy,
             ),
         ];
 
