@@ -2425,6 +2425,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "chrono",
+ "onion-follow-ups",
  "onion-platform",
  "serde",
  "serde_json",
