@@ -197,6 +197,12 @@ describe('Dashboard layout', () => {
     expect(screen.getByText('Stock on hand at purchase cost, as in Valuation')).toBeInTheDocument();
   });
 
+  it('counts the low stock badge through the locale', () => {
+    renderDashboard();
+
+    expect(screen.getByText('1 item')).toBeInTheDocument();
+  });
+
   it('shows an error state instead of fabricated dashboard values', () => {
     dashboardState.error = true;
 
