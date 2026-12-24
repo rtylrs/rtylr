@@ -481,7 +481,7 @@ async fn insert(
     )?;
     super::goods::receive(&mut tx, &mut stored, &items, order).await?;
     if stored.r#type == super::delivery::KIND {
-        super::delivery::open_bill(&mut tx, &mut stored, due, &name, &zone).await?;
+        super::delivery::open_bill(&mut tx, &mut stored, amount, due, &name, &zone).await?;
     }
     if posts {
         posting::publish(&mut tx, &stored, name, zone).await?

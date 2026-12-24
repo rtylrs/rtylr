@@ -4,7 +4,7 @@
 //! a duplicate before it gets here, and the bill's own source key refuses a
 //! second bill for the entry.
 
-use super::{history::formatted, posting, CashMovement, Failure};
+use super::{posting, CashMovement, CurrencyAmount, Failure};
 use chrono::{Days, NaiveDate};
 use onion_erp_suppliers::named;
 use onion_finance_bills::till::{self, TillBill};
@@ -28,11 +28,13 @@ fn due_date(day: NaiveDate, set: Option<NaiveDate>, terms: Option<&str>) -> Naiv
 }
 
 /// Opens the bill of the stored entry `e` for its supplier and links it to the
-/// entry. `location` and `zone` are the till's location name and the
+/// entry. `amount` is the entry's exact amount, at most two decimals when
+/// drafted; `location` and `zone` are the till's location name and the
 /// business's time zone.
 pub(super) async fn open_bill(
     conn: &mut MySqlConnection,
     e: &mut CashMovement,
+    amount: CurrencyAmount,
     due: Option<NaiveDate>,
     location: &str,
     zone: &str,
@@ -57,7 +59,7 @@ pub(super) async fn open_bill(
     if !note.is_empty() {
         parts.push(note);
     }
-    let amount = formatted(e.amount, 2)?;
+    let amount = amount.format(2);
     let id = till::create_from_register(
         &mut *conn,
         &TillBill {
