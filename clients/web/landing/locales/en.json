@@ -14,7 +14,7 @@
         },
         "work": {
           "title": "Work",
-          "desc": "Projects, tasks and automations for every team."
+          "desc": "Projects, tasks and sprints for every team."
         },
         "finance": {
           "title": "Finance",
@@ -444,7 +444,7 @@
         },
         {
           "question": "What is Caret?",
-          "answer": "Caret is the AI assistant built into rtylr. Ask it about your business, like which invoices are overdue or how sales did this week, and it can act on the answer, like sending reminders or drafting an invoice. It also works as an everyday assistant for writing, research and questions about anything else."
+          "answer": "Caret is the AI assistant built into rtylr. Ask it about your business, like which invoices are overdue or how sales did this week, and it answers from your own records. It does not carry out actions on its own yet. It also works as an everyday assistant for writing, research and questions about anything else."
         },
         {
           "question": "Is my data mine?",
@@ -504,19 +504,19 @@
         },
         {
           "question": "What can the workspace do that separate tools cannot?",
-          "answer": "Assign a task to a staff member who already exists in HR, attach it to a customer who already exists in CRM, and push billable hours onto an invoice in Finance, without copying anything between tools. The tasks, boards, comments and automations you would expect are all there; the connection to real business records is the part a separate tracker cannot have."
+          "answer": "Sell a dish and its ingredients leave stock. Receive a purchase order and it appears as a bill in Finance. Log hours on a task and they are the same time entries HR keeps. Open a customer and see what they still owe. Separate tools need an integration for each of those. Here they are one set of records."
         },
         {
           "question": "Does checkout work offline?",
-          "answer": "Yes. rtylr POS keeps a full local copy of the menu, modifiers and active orders. When the internet drops, the register keeps taking orders, printing tickets and processing cash. Card transactions queue and settle automatically once the connection returns, so a Saturday night outage does not stop the floor."
+          "answer": "For cash, yes. When the internet drops, the register keeps taking cash sales and stores them on the device, then syncs when the connection returns. Register closes queue the same way. Card, QR and gift card payments need a connection, so during an outage you take cash or use your bank's own terminal."
         },
         {
           "question": "Does it support multiple currencies?",
-          "answer": "Yes. Invoice in any currency, and rtylr converts using the exchange rate at invoice time. P&L reports can be read in any reporting currency, with FX lines shown explicitly rather than folded into the totals."
+          "answer": "At the register, yes: take cash and give change in dollars and lira in one sale, at a rate you set, with the rate stored on each payment. Invoices can be issued in US dollars, euros, sterling and five other major currencies. Lebanese pounds are not an invoice currency yet, and statements are per currency."
         },
         {
           "question": "Does it handle multiple locations?",
-          "answer": "Yes. Every item can be stocked at multiple locations with per-location counts, reorder thresholds and transfer tracking. A purchase order can be split across warehouses, and staff see only their assigned location by default."
+          "answer": "Yes. Each branch has its own register and its own warehouse, and stock is counted per warehouse. You can transfer stock between locations and run counts for each one. Product and customer reports cover every branch, so an owner sees the whole business from one login."
         }
       ]
     }
@@ -734,7 +734,7 @@
         {
           "label": "Finance",
           "title": "Money, handled.",
-          "body": "Invoices, expenses, budgets and a live P&L that updates as you work."
+          "body": "Invoices, expenses, bills and a live P&L that updates as you record."
         },
         {
           "label": "Customers",
@@ -862,12 +862,12 @@
         {
           "label": "Work",
           "title": "Work that moves through one system.",
-          "description": "Boards, lists and automations, with every task linked to the client, invoice or teammate it's actually about. Nothing slips between tools."
+          "description": "Boards, lists, timelines and sprints, with hours logged on the task and the project's cost and invoices beside it."
         },
         {
           "label": "Finance",
           "title": "A live P&L, not a month-end scramble.",
-          "description": "Recurring invoices, expenses captured as they happen, and a P&L that updates with every sale and bill."
+          "description": "Quotes, invoices and recurring drafts, expenses and supplier bills, and a P&L built from what you record."
         },
         {
           "label": "Customers",
@@ -877,7 +877,7 @@
         {
           "label": "Team",
           "title": "The people side, without the paperwork.",
-          "description": "Schedules, time off and payroll that pulls in hours automatically, with permissions so everyone sees the right part."
+          "description": "Rosters, clock in, time off and payroll runs, with permissions so everyone sees the right part."
         },
         {
           "label": "Operations",
@@ -887,7 +887,7 @@
         {
           "label": "Sales",
           "title": "Checkout that feeds everything else.",
-          "description": "A point of sale that updates stock, revenue and the customer profile the moment a sale goes through."
+          "description": "A point of sale that takes dollars and lira and takes each sale out of stock."
         },
         {
           "label": "Insights",
@@ -1102,7 +1102,7 @@
         },
         {
           "title": "Printer paper runs low.",
-          "effect": "A reorder task and a purchase order appear."
+          "effect": "It shows up in low stock with a reorder suggestion."
         }
       ]
     },
@@ -1215,7 +1215,7 @@
       },
       {
         "title": "Always available offline",
-        "body": "POS and critical workflows work without internet. Sync happens automatically when you reconnect."
+        "body": "Cash sales at the register keep working without internet and sync when you reconnect. Card payments need a connection."
       }
     ],
     "hero": {
@@ -1416,7 +1416,7 @@
           "Priority partner support channel"
         ],
         "name": "Technology Partners",
-        "summary": "Software that integrates with rtylr, delivery marketplaces, payment processors, loyalty engines, BI tools.",
+        "summary": "For software companies that want to build an integration with rtylr: delivery, payments, loyalty or reporting.",
         "who": "For SaaS companies adjacent to commerce, POS, HR, or finance."
       },
       {
@@ -2063,41 +2063,41 @@
           },
           {
             "title": "Tasks that link to reality.",
-            "body": "Attach a task to a customer, a supplier, an invoice or a shift. When it moves, everything updates."
+            "body": "Subtasks, relations, labels and custom fields, with the hours logged on a task stored as HR time entries."
           },
           {
-            "title": "Automations built in.",
-            "body": "When a purchase order is approved, a task lands on purchasing. When payroll closes, HR gets a reminder."
+            "title": "Sprints with capacity.",
+            "body": "Start a sprint, set what the team can take on, and close it when it ends. Milestones mark the dates that matter."
           }
         ]
       },
       "finance": {
         "label": "Finance",
         "title": "Money, handled.\nThe books keep up on their own.",
-        "body": "Invoices, expenses, tax and a live P&L, fed by everything else in the workspace.",
+        "body": "Quotes, invoices, expenses, bills and live statements, on the same records as the rest of the workspace.",
         "features": [
           {
-            "title": "Invoices that collect themselves.",
-            "body": "Recurring schedules, automatic reminders and one-click payment. Paid invoices reconcile against the books."
+            "title": "Quotes that become invoices.",
+            "body": "Accept a quote and convert it. Recurring invoices are drafted on schedule for you to review and send, and payments are recorded against each one."
           },
           {
-            "title": "Expenses captured at source.",
-            "body": "Snap the receipt, categorise it by policy, and take it from approved to paid in the same place."
+            "title": "Expenses and supplier bills.",
+            "body": "Record expenses by category and bills by due date. A purchase order received in Operations shows up as a bill."
           },
           {
             "title": "A live P&L.",
-            "body": "Every sale, invoice and payroll run rolls into the profit-and-loss as it happens, not at month-end."
+            "body": "Invoice payments and expenses post as you record them, and payroll posts when you choose. Till sales are reported in Insights and do not post to the ledger yet."
           },
           {
-            "title": "Tax without the scramble.",
-            "body": "Jurisdiction-aware sales tax, quarter-end snapshots and one export for your accountant."
+            "title": "Tax rates and an export.",
+            "body": "Set your own tax rates per line, read a tax summary, and export invoices as CSV for your accountant. rtylr does not file returns."
           }
         ]
       },
       "customers": {
         "label": "Customers",
         "title": "Every customer.\nRemembered.",
-        "body": "Profiles, segments, loyalty and campaigns, updated by every sale and conversation.",
+        "body": "Profiles, segments, loyalty and email campaigns, with a sales pipeline for leads and deals.",
         "features": [
           {
             "title": "Segments that make sense.",
@@ -2105,30 +2105,30 @@
           },
           {
             "title": "Loyalty built in.",
-            "body": "Points, tiers and rewards, applied automatically at checkout."
+            "body": "An earn rate, tiers and rewards, with points awarded or redeemed by staff when a case needs it."
           },
           {
-            "title": "Messages that read personal.",
-            "body": "Email and SMS templates with personalisation, sent on triggers like a birthday, a lapse or a first visit."
+            "title": "Email campaigns.",
+            "body": "Saved templates sent by email to a segment, with an unsubscribe link on every message. SMS and WhatsApp are not available yet."
           }
         ]
       },
       "team": {
         "label": "Team",
         "title": "Your people.\nLooked after.",
-        "body": "Schedules, time, payroll and time off in one place, with permissions for who sees what.",
+        "body": "Rosters, clock in, time off and payroll runs in one place, with permissions for who sees what.",
         "features": [
           {
-            "title": "Schedules that publish themselves.",
-            "body": "Drag, drop, publish. People are notified the moment a shift posts, and conflicts are caught first."
+            "title": "Rosters you publish when ready.",
+            "body": "Define shifts, lay out the week and publish it. Staff see their own schedule and can ask to swap a shift."
           },
           {
             "title": "Time and attendance.",
-            "body": "Clock in with a PIN or a geofence, with rounding and break rules built in."
+            "body": "Clock in and out from the app or with a PIN on a shared screen, with breaks recorded."
           },
           {
-            "title": "Payroll from real hours.",
-            "body": "Hours, tips, deductions and taxes roll up automatically, with pay stubs for everyone."
+            "title": "Payroll runs and payslips.",
+            "body": "Salaries or hourly pay plus approved overtime, with a payslip for everyone. Income tax and NSSF are not calculated yet."
           },
           {
             "title": "Time off, clearly.",
@@ -2143,45 +2143,45 @@
         "features": [
           {
             "title": "Every item, every variant.",
-            "body": "Real-time counts as sales happen, down to the component."
+            "body": "Stock falls as the register sells, and a dish with a recipe deducts its ingredients."
           },
           {
             "title": "Suppliers and purchase orders.",
-            "body": "Reorder at a threshold, compare supplier prices and track arrivals line by line."
+            "body": "Raise a purchase order, have a second person approve it, and receive deliveries in full or in part."
           },
           {
             "title": "Multi-location transfers.",
             "body": "Move stock between sites with a full audit trail."
           },
           {
-            "title": "Low-stock alerts.",
-            "body": "Thresholds based on how fast things sell, routed to the right person."
+            "title": "Low stock and reorder suggestions.",
+            "body": "See what is running low or close to expiry, with suggestions for what to reorder. You raise the order."
           }
         ]
       },
       "sales": {
         "label": "Sales",
         "title": "Checkout that keeps up.\nAnd feeds everything else.",
-        "body": "A point of sale that updates stock, revenue and the customer the moment a sale goes through.",
+        "body": "A point of sale that takes dollars and lira and takes each sale out of stock.",
         "features": [
           {
-            "title": "Every payment method.",
-            "body": "Card, Apple Pay, Google Pay, cash, gift cards and house accounts on one register."
+            "title": "Cash in two currencies.",
+            "body": "Take dollars and lira in one sale at the rate you set. Card payments are taken on your bank's terminal and recorded at the register."
           },
           {
-            "title": "Splits, tabs and tips.",
-            "body": "Split by item or seat, run tabs, and send tips straight to payroll."
+            "title": "Tables and split bills.",
+            "body": "Open a table, hold the order, split the bill, and send it to a kitchen display."
           },
           {
             "title": "Works offline.",
-            "body": "Sales queue locally when the internet drops and sync the moment it's back."
+            "body": "Cash sales queue on the device when the internet drops and sync when it is back. Card payments need a connection."
           }
         ]
       },
       "insights": {
         "label": "Insights",
         "title": "The numbers.\nAlways current.",
-        "body": "Revenue, customers and margins across the whole workspace, with Caret on hand to explain what changed.",
+        "body": "Revenue, products, customers, cash and team on dashboards that read the records you already keep.",
         "features": [
           {
             "title": "One view of the business.",
@@ -2189,11 +2189,11 @@
           },
           {
             "title": "Ask instead of digging.",
-            "body": "Ask Caret why a number moved and get an answer from your own records."
+            "body": "Ask Caret a question in plain language and get an answer from your own records."
           },
           {
-            "title": "Live, not nightly.",
-            "body": "Numbers update as the business runs, not after an overnight sync."
+            "title": "Nothing to connect.",
+            "body": "The dashboards read the workspace directly, so there is no data source to wire up and no nightly import."
           }
         ]
       }
