@@ -354,6 +354,7 @@
       "addProductFailed": "تعذّرت إضافة المنتج",
       "addItemFailed": "تعذّرت إضافة الصنف",
       "inStock": "المخزون: ⁨{{stock}}⁩",
+      "oversold": "بيع زائد: ⁨{{stock}}⁩",
       "outOfStock": "نفد من المخزون",
       "unavailable": "غير متاح"
     }
@@ -485,6 +486,7 @@
     },
     "itemTile": {
       "inStock": "المخزون: ⁨{{stock}}⁩",
+      "oversold": "بيع زائد: ⁨{{stock}}⁩",
       "outOfStock": "نفد من المخزون"
     },
     "quickAccess": {

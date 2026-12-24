@@ -112,9 +112,13 @@ impl Backplane {
             .and_then(Result::ok)
             .flatten();
         }
+        // A Redis write that timed out may still have landed, so the same
+        // ticket can sit in both stores: always drop the local copy so it
+        // cannot be used a second time.
+        let local = self.tickets.lock().await.remove(&key);
         let record: Ticket = match stored {
             Some(value) => serde_json::from_slice(&value).ok()?,
-            None => self.tickets.lock().await.remove(&key)?,
+            None => local?,
         };
         (record.expires_at_unix_nano > now() && record.user_id > 0).then_some(record.user_id)
     }

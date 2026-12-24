@@ -35,6 +35,8 @@ mod insights;
 mod labels;
 mod links;
 mod logs;
+#[cfg(test)]
+mod logs_tests;
 mod milestones;
 mod project_members;
 mod projects;

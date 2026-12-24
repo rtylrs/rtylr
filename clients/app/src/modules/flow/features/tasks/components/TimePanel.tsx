@@ -4,6 +4,7 @@ import { Timer, Trash2, RotateCcw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@voxire/ui';
 import { useTimeLogs, useLogTime, useDeleteTimeLog } from '../useTimeLogs';
+import type { ApiTimeLog } from '../../../shared/services/flowApi';
 import { hasQueryFailed } from '../../../shared/lib/queryFailureUtils';
 import { useFlowTeam } from '../../../shared/hooks/queries/useFlowTeam';
 import { initialsFromName } from '../../../shared/lib/memberUtils';
@@ -78,9 +79,12 @@ const TimePanel = ({
       ? Math.round(estimateHours * 60)
       : null;
 
+  // The entry carries its author's name. The team list, which needs the
+  // team-view permission, only covers entries that predate that field.
   const nameFor = useMemo(() => {
     const byId = new Map((team ?? []).map((m) => [m.id, m.name]));
-    return (userId: number): string => byId.get(String(userId)) ?? t('flow.time.unknownAuthor');
+    return (log: ApiTimeLog): string =>
+      log.actorName.trim() || byId.get(String(log.userId)) || t('flow.time.unknownAuthor');
   }, [team, t]);
 
   // The mutation's own in-flight variables are the optimistic row. Holding a
@@ -284,7 +288,7 @@ const TimePanel = ({
       {(logs.length > 0 || pendingMinutes !== null) && (
         <ul className="mt-2 space-y-1">
           {logs.map((log) => {
-            const authorName = nameFor(log.userId);
+            const authorName = nameFor(log);
             // Ownership is necessary but not sufficient: the server also
             // requires project-admin authorization.
             const canDeleteEntry =

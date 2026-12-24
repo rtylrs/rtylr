@@ -441,6 +441,22 @@ describe('flowApi.getTimeLogs coerces the int64 wire string (#1079)', () => {
     expect(logs[0].durationMinutes).toBe(195);
   });
 
+  it('keeps the author name, and reads an omitted one as empty', async () => {
+    // The server leaves an empty name out of the body: its author left the business.
+    (taskV2.getTimeLogs as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      timeLogs: [
+        { id: '1', taskId: '42', userId: '7', durationMinutes: '5', actorName: 'Rami Haddad' },
+        { id: '2', taskId: '42', userId: '8', durationMinutes: '5' },
+      ],
+    });
+
+    const logs = (await flowApi.getTimeLogs('42'))._unsafeUnwrap().timeLogs;
+    expect(logs.map((log) => [log.actorName, log.actorInitials])).toEqual([
+      ['Rami Haddad', ''],
+      ['', ''],
+    ]);
+  });
+
   it('survives a response with no time logs', async () => {
     (taskV2.getTimeLogs as ReturnType<typeof vi.fn>).mockResolvedValueOnce({});
     expect((await flowApi.getTimeLogs('42'))._unsafeUnwrap().timeLogs).toEqual([]);

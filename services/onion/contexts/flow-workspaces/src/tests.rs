@@ -2306,7 +2306,7 @@ async fn github_webhook_persists_delivery_effects_and_releases() -> sqlx::Result
     Ok(())
 }
 /// Flow on a migrated database, with no Redis or GitHub.
-fn workspaces(db: &sqlx::MySqlPool) -> crate::application::Workspaces {
+pub(crate) fn workspaces(db: &sqlx::MySqlPool) -> crate::application::Workspaces {
     use crate::application::Workspaces;
     use onion_identity::{application::IdentityService, infrastructure::IdentityRepository};
     use std::{sync::Arc, time::Duration};
