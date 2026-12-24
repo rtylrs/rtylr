@@ -237,6 +237,17 @@ async fn refund_entry_pays_cash_once_from_an_open_drawer_at_the_order_location()
         );
         assert_eq!(a.1["refund_id"], b.1["refund_id"]);
         assert_eq!(refunds(&pool, business, second).await?, (1, "5.00".into()));
+        // The same key for another amount is refused as on the refund route.
+        let (status, body) = refund_at(&app, owner(), path.clone(), Some(action), 6.).await;
+        assert_eq!(
+            (status, body["message"].as_str()),
+            (
+                StatusCode::CONFLICT,
+                Some("This refund key was already used for a different refund")
+            ),
+            "{action}"
+        );
+        assert_eq!(refunds(&pool, business, second).await?, (1, "5.00".into()));
     }
 
     // Cash never leaves a drawer at another location.
