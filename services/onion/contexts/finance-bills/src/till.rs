@@ -1,7 +1,5 @@
 //! Bills the till opens: a delivery on account at the POS Register leaves an
-//! open bill for its supplier. Both functions run on the Register entry's own
-//! connection, inside its transaction, so the bill and the entry are recorded
-//! together, once.
+//! open bill for its supplier.
 
 use chrono::NaiveDate;
 use sqlx::MySqlConnection;
@@ -32,8 +30,11 @@ fn text(value: Option<&str>) -> Option<&str> {
     value.map(str::trim).filter(|value| !value.is_empty())
 }
 
-/// Opens the bill of a Register entry and returns its id. The bill's source
-/// key refuses a second bill for the same entry.
+/// Opens the bill of a Register entry and returns its id. Call it only inside
+/// the entry's own insert transaction, after the insert, so the bill and the
+/// entry are recorded together and a retried entry, a duplicate before it gets
+/// here, opens none. The bill's source key refuses a second bill for the same
+/// entry.
 pub async fn create_from_register(
     conn: &mut MySqlConnection,
     bill: &TillBill<'_>,
