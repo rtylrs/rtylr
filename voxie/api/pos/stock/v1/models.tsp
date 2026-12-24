@@ -19,7 +19,7 @@ model StockMovement {
   @encode(string)
   product_id: int64;
 
-  /** type is the type value for this contract. */
+  /** type is receive, adjust, sale, return, waste, staff_meal, used_in_service, transfer_in or transfer_out. */
   type: string;
 
   quantity: float64;
@@ -225,7 +225,11 @@ model WasteStockRequest {
   @minValueExclusive(0)
   quantity?: float64;
 
-  /** reason is why the stock was wasted, such as expired or damaged. A reason or a note is required. */
+  /** use_kind says what the stock was used for: waste (the default), staff_meal or used_in_service. The last two are Register entries, so they need from_register. */
+  @maxLength(20)
+  use_kind?: string;
+
+  /** reason is a reason code or the business's own reason, such as expired or shift_meal. A reason or a note is required for waste and staff_meal. A Register entry with the reason other needs a note. */
   @maxLength(255)
   reason?: string;
 
@@ -236,6 +240,23 @@ model WasteStockRequest {
   @minLength(8)
   @maxLength(64)
   client_key?: string;
+
+  /** from_register is true for an entry kept by the POS Register. It says what already happened, so it is recorded even when the count shows too little stock (the level goes below zero) or the product was turned off since. Without it such an entry is refused. */
+  from_register?: boolean;
+
+  /** occurred_at is when the till recorded the entry, as an RFC 3339 time, for one sent later. At most 7 days old. Defaults to now. */
+  @maxLength(64)
+  occurred_at?: string;
+
+  /** related_user_id is the staff member who had the meal, from listRegisterStaff at this location. Required for staff_meal and only for it. */
+  @minValue(0)
+  @encode(string)
+  related_user_id?: int64;
+
+  /** order_id is the order of this location the stock was used for. Only for used_in_service. */
+  @minValue(0)
+  @encode(string)
+  order_id?: int64;
 
   /** employee_id is ignored: the entry is recorded under the employee of the X-POS-Operator-Token header, or the signed-in account without one. */
   @encode(string)
