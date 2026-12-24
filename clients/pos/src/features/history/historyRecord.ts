@@ -111,6 +111,8 @@ const SETTING_LABELS: Partial<Record<string, string>> = {
   cash_drawer: 'settings.features.cashDrawer',
   register_types: 'history.settings.register_types',
   tab_term_days: 'history.settings.tab_term_days',
+  register_reviewers: 'history.settings.register_reviewers',
+  register_flag_limits: 'history.settings.register_flag_limits',
 };
 
 /** The i18n keys of the settings a line says changed. One this till does not know is "another setting". */
