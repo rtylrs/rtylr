@@ -13,6 +13,11 @@ const mocks = vi.hoisted(() => ({
   useInsightsSettings: vi.fn(),
 }));
 
+vi.mock('react-chartjs-2', () => ({
+  Line: () => null,
+  Bar: ({ data }: { data: { labels: string[] } }) => <p>{data.labels.join(', ')}</p>,
+}));
+
 vi.mock('@voxire/components', () => ({
   HelmetContainer: () => null,
 }));
@@ -75,5 +80,18 @@ describe('Revenue empty states', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Refresh' })[1]);
     expect(refetchByApp).toHaveBeenCalledTimes(1);
+  });
+
+  it('names each app the way the rest of the Portal does', () => {
+    mocks.useRevenueByApp.mockReturnValue({
+      data: {
+        byApp: ['pos', 'finance', 'erp', 'crm'].map((app) => ({ app, amountMinorUnits: 100 })),
+      },
+      isLoading: false,
+      refetch: refetchByApp,
+    });
+    render(<Revenue />);
+
+    expect(screen.getByText('POS, Finance, Operations, CRM')).toBeInTheDocument();
   });
 });
