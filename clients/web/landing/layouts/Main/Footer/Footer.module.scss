@@ -288,6 +288,28 @@
     }
   }
 
+  // Touch devices get a 44px target on every footer control. Keyed on the
+  // pointer rather than the width, so a mouse keeps the tight list and a
+  // finger gets room at any screen size. The list item margin goes because
+  // the taller link already supplies the gap.
+  @media (pointer: coarse) {
+    .footer-links li {
+      margin-bottom: 0;
+    }
+
+    .footer-link,
+    .legal-link {
+      display: inline-flex;
+      align-items: center;
+      min-width: 44px;
+      min-height: 44px;
+    }
+
+    .footer-cta .cta-button {
+      height: 44px;
+    }
+  }
+
   @media print {
     .footer {
       background: white !important;
