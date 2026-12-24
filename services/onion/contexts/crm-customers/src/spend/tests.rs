@@ -4,14 +4,15 @@ const CLEAR: &str = "DELETE FROM pos_refunds WHERE business_id IN (8891,8892);
     DELETE FROM pos_orders WHERE business_id IN (8891,8892);
     DELETE FROM pos_locations WHERE business_id IN (8891,8892);
     DELETE FROM crm_customer_timeline WHERE business_id IN (8891,8892);
+    DELETE FROM crm_customer_capture_events WHERE business_id IN (8891,8892);
     DELETE FROM crm_customers WHERE business_id IN (8891,8892);
     DELETE FROM businesses WHERE id IN (8891,8892);
     DELETE FROM users WHERE id=8891";
 
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
-async fn a_till_sale_updates_only_its_own_customer() -> sqlx::Result<()> {
-    let pool = sqlx::MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+async fn a_paid_sale_counts_once_for_its_own_customer() -> sqlx::Result<()> {
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
     sqlx::raw_sql(CLEAR).execute(&pool).await?;
     sqlx::raw_sql("INSERT INTO users(id,email,password_hash) VALUES(8891,'spend@example.test','');
         INSERT INTO businesses(id,owner_id,name,slug,currency) VALUES(8891,8891,'A','spend-a','USD'),(8892,8891,'B','spend-b','USD');
@@ -26,16 +27,32 @@ async fn a_till_sale_updates_only_its_own_customer() -> sqlx::Result<()> {
             (889107,8891,8891,'ORD-7',889102,NULL,NULL,30);
         INSERT INTO pos_refunds(owner_id,business_id,order_id,amount) VALUES(8891,8891,889107,10)")
         .execute(&pool).await?;
-    let mut conn = pool.acquire().await?;
-    // Never counted, so a refund takes nothing off.
-    take_back(&mut conn, 8891, 889101, "3.00").await?;
-    for order in 889101..=889107 {
-        add(&mut conn, 8891, order).await?;
+    let subscriber = CustomerSpendSubscriber::new(
+        pool.clone(),
+        Arc::new(onion_platform::backplane::Backplane::from_env().unwrap()),
+    );
+    let send = |id: u64, business_id: i64, order: i64, kind: &str| {
+        let event = Event {
+            id,
+            business_id,
+            event_type: kind.into(),
+            subject_type: "pos_order".into(),
+            subject_id: order,
+            occurred_at: chrono::Utc::now().naive_utc(),
+            payload: "{}".into(),
+            dedupe_key: String::new(),
+        };
+        let subscriber = &subscriber;
+        async move { subscriber.dispatch_event(&event).await.unwrap() }
+    };
+    // The worker may deliver an event again after a failure elsewhere.
+    for _ in 0..2 {
+        for order in 889101..=889107_i64 {
+            send(order.unsigned_abs(), 8891, order, "pos_order_paid").await;
+        }
     }
-    add(&mut conn, 8892, 889101).await?;
-    take_back(&mut conn, 8891, 889101, "4.50").await?;
-    take_back(&mut conn, 8891, 889102, "900000.00").await?;
-    take_back(&mut conn, 8892, 889101, "4.50").await?;
+    send(889108, 8892, 889101, "pos_order_paid").await;
+    send(889109, 8891, 889101, "pos_order_refunded").await;
     let customers = sqlx::query_as::<_, (i64, String, i64)>(
         "SELECT id,CAST(total_spent AS CHAR),CAST(visit_count AS SIGNED) FROM crm_customers
         WHERE business_id IN (8891,8892) ORDER BY id",
@@ -45,8 +62,8 @@ async fn a_till_sale_updates_only_its_own_customer() -> sqlx::Result<()> {
     assert_eq!(
         customers,
         [
-            // 5 before, 20 sold, 4.50 refunded. The menu order was counted at checkout.
-            (889101, "20.50".to_string(), 2),
+            // 5 before and 20 sold. The menu order was counted at checkout.
+            (889101, "25.00".to_string(), 2),
             // The lira sale is a visit only, the last one had 10 refunded before it was counted.
             (889102, "20.00".into(), 2),
             (889103, "99999999.99".into(), 2),

@@ -32,9 +32,6 @@ async fn apply(pool: &MySqlPool, b: i64, order: i64, kind: &str) -> sqlx::Result
                 kind == RETURN,
             )
             .await?;
-            if kind == PAID {
-                super::spend::add(&mut tx, b, order).await?;
-            }
         }
         ACCOUNT => {
             let charge = serde_json::from_str(&raw).map_err(|e| sqlx::Error::Decode(e.into()))?;

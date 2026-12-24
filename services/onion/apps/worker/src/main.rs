@@ -216,6 +216,10 @@ impl Worker {
                     self.backplane.clone(),
                 ),
             ),
+            Arc::new(onion_crm_customers::spend::CustomerSpendSubscriber::new(
+                pool.clone(),
+                self.backplane.clone(),
+            )),
             Arc::new(
                 onion_crm_sales::infrastructure::LinkedCustomerSubscriber::new(
                     pool.clone(),

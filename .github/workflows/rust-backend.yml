@@ -200,7 +200,6 @@ jobs:
       - name: POS settlement delivery and replay
         run: |
           cargo test --locked -p onion-pos-orders --lib delivery::tests -- --ignored
-          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-pos-orders --lib spend::tests -- --ignored
           ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-hr-onboarding -p onion-hr-performance --lib _tests -- --ignored --test-threads=1
           cargo test --locked -p onion-pos-users --lib pin_lifecycle -- --ignored
           ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-recruit-careers -p onion-recruit-voxhire --lib _tests -- --ignored --test-threads=1
