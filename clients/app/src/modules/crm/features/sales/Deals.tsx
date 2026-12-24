@@ -342,7 +342,8 @@ const Deals: React.FC = () => {
   const pipeline = board.data?.pipeline;
   const columns = board.data?.columns ?? [];
   const figures = stats.data;
-  const amountOrDash = (value?: string): string => (amountOf(value) > 0 ? money(value) : NO_DATA);
+  const amountOrDash = (value?: string, deals?: number): string =>
+    deals ? money(amountOf(value)) : NO_DATA;
   // An API that predates closedDeals still sends a win rate above zero once one was won.
   const closedDeals = figures?.closedDeals || (figures?.winRate ? 1 : 0);
   const allDeals = columns.reduce((sum, column) => sum + (column.deals ?? 0), 0);
@@ -378,7 +379,7 @@ const Deals: React.FC = () => {
       <div className="sales-stats">
         <StatTile
           label={t('crmSales.deals.stats.open')}
-          value={amountOrDash(figures?.openAmount)}
+          value={amountOrDash(figures?.openAmount, figures?.openDeals)}
           hint={
             figures &&
             (figures.openDeals
@@ -388,12 +389,12 @@ const Deals: React.FC = () => {
         />
         <StatTile
           label={t('crmSales.deals.stats.weighted')}
-          value={amountOrDash(figures?.weightedAmount)}
+          value={amountOrDash(figures?.weightedAmount, figures?.openDeals)}
           hint={t('crmSales.deals.stats.weightedHint')}
         />
         <StatTile
           label={t('crmSales.deals.stats.wonThisMonth')}
-          value={amountOrDash(figures?.wonAmountThisMonth)}
+          value={amountOrDash(figures?.wonAmountThisMonth, figures?.wonThisMonth)}
           hint={
             figures &&
             (figures.wonThisMonth
