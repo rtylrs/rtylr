@@ -139,6 +139,27 @@ async fn read(
         .map_err(|e| failure(e, "Failed to get purchase order", false))?;
     Ok(json_response(StatusCode::OK, &detail))
 }
+/// Refuses lines the order columns cannot hold, which MySQL would otherwise reject as a
+/// server error: quantities above DECIMAL(10,3), costs and totals above DECIMAL(10,2).
+fn check_line_sizes(items: &[CreatePurchaseOrderItemRequest], tax: f64) -> Result<(), Response> {
+    const MONEY: f64 = 99_999_999.99;
+    let mut subtotal = 0.;
+    for line in items {
+        let quantity = (line.quantity_ordered * 1000.).round() / 1000.;
+        let cost = (line.unit_cost * 100.).round() / 100.;
+        let total = (quantity * cost * 100.).round() / 100.;
+        if quantity > 9_999_999.999 || cost > MONEY || total > MONEY {
+            return Err(bad(
+                "invalid purchase order: an item quantity or cost is too large",
+            ));
+        }
+        subtotal += total;
+    }
+    if subtotal + tax > MONEY {
+        return Err(bad("invalid purchase order: the order total is too large"));
+    }
+    Ok(())
+}
 async fn create(
     State(s): State<Arc<Purchases>>,
     Extension(u): Extension<AuthUser>,
@@ -176,6 +197,7 @@ async fn create(
             "invalid purchase order: item quantity must be positive",
         ));
     }
+    check_line_sizes(&f.items, f.tax_amount)?;
     let purchase_order_id = s
         .store
         .create(&a, f)
