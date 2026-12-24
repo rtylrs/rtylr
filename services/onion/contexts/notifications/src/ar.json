@@ -29,7 +29,10 @@
     "crm.lead.captured": "يصل عميل محتمل جديد من الموقع",
     "crm.deal.assigned": "تُسند إليّ صفقة",
     "crm.deal.stage_changed": "تُنقل إحدى صفقاتي",
-    "recruit.application.received": "يصل طلب توظيف جديد"
+    "recruit.application.received": "يصل طلب توظيف جديد",
+    "pos.history.voids_flagged": "تُلغى طلبات كثيرة في وردية واحدة",
+    "pos.history.short_close_flagged": "يُغلق صندوق بنقص",
+    "pos.history.edit_flagged": "تُعدَّل عملية صندوق بعد إغلاق ورديتها"
   },
   "sentences": {
     "assigned": "مهمة مسندة إليك من %[1]s: %[2]s",
@@ -53,7 +56,10 @@
     "payment_received": "تسجيل دفعة بقيمة %[3]s على %[2]s من %[1]s",
     "imported": "عملاء محتملون مستوردون لك من %[2]s بواسطة %[1]s: %[3]s",
     "captured": "عميل محتمل جديد من %[3]s: %[2]s",
-    "received": "طلب توظيف جديد لوظيفة %[2]s: %[3]s"
+    "received": "طلب توظيف جديد لوظيفة %[2]s: %[3]s",
+    "voids_flagged": "عدد الطلبات الملغاة في وردية واحدة في %[2]s بواسطة %[1]s: %[3]s",
+    "short_close_flagged": "إغلاق الصندوق في %[2]s بنقص قدره %[3]s بواسطة %[1]s",
+    "edit_flagged": "تعديل من %[1]s على عملية صندوق في %[2]s بعد إغلاق الوردية"
   },
   "status": {
     "backlog": "قائمة الانتظار",

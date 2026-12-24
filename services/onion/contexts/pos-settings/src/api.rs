@@ -1,3 +1,4 @@
+mod flags;
 mod register_types;
 pub use register_types::RegisterAccess;
 
@@ -15,20 +16,25 @@ use voxie_contracts::contracts::pos::settings::v1::types::{
     UpdatePOSSettingsResponse,
 };
 
-use crate::application::PosSettingsService;
+use crate::application::{PosSettingsService, ReviewerDirectory};
 use crate::domain::{
     normalize_profile, normalize_theme, FeatureSettings, Settings, UpdateSettingsInput,
 };
 
 const MAX_REQUEST_BODY_BYTES: usize = 4 << 20;
 
-pub fn router(service: Arc<PosSettingsService>, access: Arc<dyn RegisterAccess>) -> Router {
+pub fn router(
+    service: Arc<PosSettingsService>,
+    access: Arc<dyn RegisterAccess>,
+    reviewers: Arc<dyn ReviewerDirectory>,
+) -> Router {
     Router::new()
         .route(
             "/pos/settings/v1/settings",
             get(get_pos_settings).put(update_pos_settings),
         )
         .merge(register_types::router(access))
+        .merge(flags::router(reviewers))
         .with_state(service)
 }
 

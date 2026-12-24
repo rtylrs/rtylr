@@ -230,6 +230,9 @@ erp/stock_pos_sales.sql	internal/modules/erp/sql/schema/erp/stock_pos_sales.sql
 pos/zz_pos_register_types.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_types.sql
 pos/zz_pos_tab_terms.sql	internal/modules/pos/sql/schema/pos/zz_pos_tab_terms.sql
 pos/zz_pos_register_deliveries.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_deliveries.sql
+pos/zz_pos_register_reviewers.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_reviewers.sql
+pos/zz_pos_register_flag_limits.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_flag_limits.sql
+pos/zz_pos_history_flag_cursors.sql	internal/modules/pos/sql/schema/pos/zz_pos_history_flag_cursors.sql
 finance/zz_finance_bill_payments.sql	internal/modules/finance/sql/schema/finance/zz_finance_bill_payments.sql
 erp/zz_pos_stock_uses.sql	internal/modules/erp/sql/schema/erp/zz_pos_stock_uses.sql
 finance/zz_finance_settings.sql	internal/modules/finance/sql/schema/finance/zz_finance_settings.sql

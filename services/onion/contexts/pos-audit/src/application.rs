@@ -1,3 +1,5 @@
+pub mod flags;
+
 use crate::{domain::Filter, infrastructure::Logs};
 use onion_platform::{
     auth::{has_scoped_app_permission, AuthUser},
