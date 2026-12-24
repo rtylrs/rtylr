@@ -4,7 +4,10 @@ import { useParams, useNavigate, useRouter, Link } from '@tanstack/react-router'
 import { FullScreenLoader, HelmetContainer } from '@voxire/components';
 import { EmptyState } from '@voxire/ui';
 import { SearchX } from 'lucide-react';
-import { usePublicBusinessBySlug } from '../../../shared/hooks/usePublicMenu';
+import {
+  usePublicBusinessBySlug,
+  type PublicLocationSummary,
+} from '../../../shared/hooks/usePublicMenu';
 import { menuByBusinessIdPath, menuLocationPath } from '../../../menuPaths';
 import ActiveOrderBanner from '../../../features/cart/ActiveOrderBanner';
 
@@ -19,6 +22,17 @@ import ActiveOrderBanner from '../../../features/cart/ActiveOrderBanner';
  * matching location by slug.
  */
 
+/** A card without a slug, or a second card for the same slug, would lead nowhere new. */
+function routableLocations(locations: PublicLocationSummary[]): PublicLocationSummary[] {
+  const seen = new Set<string>();
+  return locations.filter((location) => {
+    const key = location.slug.trim().toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 const SlugLanding: React.FC<{ slugOverride?: string }> = ({ slugOverride }): React.JSX.Element => {
   const { t } = useTranslation('sluglanding');
   const { slug: raw } = useParams({ strict: false });
@@ -27,27 +41,25 @@ const SlugLanding: React.FC<{ slugOverride?: string }> = ({ slugOverride }): Rea
   const slug = (slugOverride ?? raw ?? '').toLowerCase();
 
   const { data, isLoading, isError } = usePublicBusinessBySlug(slug);
+  const locations = React.useMemo(() => routableLocations(data?.locations ?? []), [data]);
 
   React.useEffect(() => {
     if (!data) return;
-    if (data.locations.length === 1) {
-      const loc = data.locations[0];
-      if (loc.slug) {
-        navigate({
-          to: menuLocationPath(slug, loc.slug),
-          replace: true,
-        });
-      }
+    if (locations.length === 1) {
+      navigate({
+        to: menuLocationPath(slug, locations[0].slug),
+        replace: true,
+      });
       return;
     }
-    if (data.locations.length === 0 && data.business.id > 0) {
+    if (locations.length === 0 && data.business.id > 0) {
       const search = typeof window !== 'undefined' ? window.location.search : '';
       navigate({
         to: `${menuByBusinessIdPath(data.business.id)}${search}`,
         replace: true,
       });
     }
-  }, [data, slug, navigate]);
+  }, [data, locations, slug, navigate]);
 
   if (isLoading) return <FullScreenLoader />;
 
@@ -103,7 +115,7 @@ const SlugLanding: React.FC<{ slugOverride?: string }> = ({ slugOverride }): Rea
             gap: 10,
           }}
         >
-          {data.locations.length === 0 && (
+          {locations.length === 0 && (
             <li
               style={{
                 padding: 16,
@@ -116,7 +128,7 @@ const SlugLanding: React.FC<{ slugOverride?: string }> = ({ slugOverride }): Rea
               {t('sluglanding.noLocations')}
             </li>
           )}
-          {data.locations.map((loc) => (
+          {locations.map((loc) => (
             <li key={loc.id}>
               <Link
                 to={menuLocationPath(slug, loc.slug)}

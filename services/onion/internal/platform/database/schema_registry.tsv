@@ -122,6 +122,7 @@ finance/zz_finance_reconciliation_constraints.sql	internal/modules/finance/sql/s
 finance/zz_finance_tax_config_canonical.sql	internal/modules/finance/sql/schema/finance/zz_finance_tax_config_canonical.sql
 finance/zz_payroll_account_mappings.sql	internal/modules/finance/sql/schema/finance/zz_payroll_account_mappings.sql
 finance/zz_finance_payment_location.sql	internal/modules/finance/sql/schema/finance/zz_finance_payment_location.sql
+finance/zz_finance_payment_store_credit.sql	internal/modules/finance/sql/schema/finance/zz_finance_payment_store_credit.sql
 flow/schema.sql	internal/modules/flow/sql/schema/flow/schema.sql
 flow/v10_task_personal_state.sql	internal/modules/flow/sql/schema/flow/v10_task_personal_state.sql
 flow/v11_project_owner_members.sql	internal/modules/flow/sql/schema/flow/v11_project_owner_members.sql
@@ -233,3 +234,7 @@ finance/zz_finance_bill_payments.sql	internal/modules/finance/sql/schema/finance
 erp/zz_pos_stock_uses.sql	internal/modules/erp/sql/schema/erp/zz_pos_stock_uses.sql
 finance/zz_finance_settings.sql	internal/modules/finance/sql/schema/finance/zz_finance_settings.sql
 shared/zz_authorization_finance_settings.sql	internal/modules/organization/sql/schema/shared/zz_authorization_finance_settings.sql
+internal/modules/websitelead/sql/migration_20261224_lead_notifications.sql	internal/modules/websitelead/sql/migration_20261224_lead_notifications.sql
+finance/zz_finance_money_precision.sql	internal/modules/finance/sql/schema/finance/zz_finance_money_precision.sql
+internal/modules/crm/crm_sales/sql/migration_20261224_crm_task_links.sql	internal/modules/crm/crm_sales/sql/migration_20261224_crm_task_links.sql
+internal/modules/flow/sql/migration_20261224_flow_project_system_key.sql	internal/modules/flow/sql/migration_20261224_flow_project_system_key.sql

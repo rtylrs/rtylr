@@ -60,10 +60,10 @@ pub trait ShiftRepository: Send + Sync {
         week_start: &str,
         week_end: &str,
     ) -> Result<Vec<ShiftRecord>, ShiftError>;
-    async fn list_published_employee_assignments_in_range(
+    async fn list_published_staff_assignments_in_range(
         &self,
         business_id: i64,
-        employee_id: i64,
+        staff_id: i64,
         week_start: &str,
         week_end: &str,
     ) -> Result<Vec<MyScheduleShift>, ShiftError>;
@@ -146,7 +146,7 @@ pub trait ShiftRepository: Send + Sync {
     async fn has_approved_leave(
         &self,
         business_id: i64,
-        employee_id: i64,
+        staff_id: i64,
         date: &str,
     ) -> Result<bool, ShiftError>;
 }
@@ -516,19 +516,11 @@ impl ShiftService {
     async fn detect_availability_conflicts(
         &self,
         business_id: i64,
-        employee_id: i64,
+        staff_id: i64,
         date: &str,
         shift_start: &str,
         shift_end: &str,
     ) -> Vec<ConflictInfo> {
-        let staff_id = match self
-            .repository
-            .staff_id_by_employee_id(business_id, employee_id)
-            .await
-        {
-            Ok(id) => id,
-            Err(_) => return Vec::new(),
-        };
         let day = match parse_date_strict(date) {
             Some(value) => value,
             None => return Vec::new(),
@@ -567,7 +559,7 @@ impl ShiftService {
             if let Some(window) = parse_window(&blocked_entry.start_time, &blocked_entry.end_time) {
                 if windows_overlap(&shift_window, &window) {
                     return vec![ConflictInfo {
-                        employee_id,
+                        employee_id: staff_id,
                         date: date.to_string(),
                         conflict_type: "availability".to_string(),
                         description: format!(
@@ -589,7 +581,7 @@ impl ShiftService {
             }
         }
         vec![ConflictInfo {
-            employee_id,
+            employee_id: staff_id,
             date: date.to_string(),
             conflict_type: "availability".to_string(),
             description: format!(
@@ -672,12 +664,17 @@ impl ShiftService {
         let caller_employee_id = self
             .resolve_caller_employee_id(business_id, caller_user_id)
             .await;
-        let employee_id = if input.employee_id > 0 {
-            input.employee_id
-        } else if input.staff_id > 0 {
+        let staff_employee_id = if input.staff_id > 0 {
             self.repository
                 .employee_id_by_staff_id(business_id, input.staff_id)
                 .await?
+        } else {
+            0
+        };
+        let employee_id = if input.employee_id > 0 {
+            input.employee_id
+        } else if input.staff_id > 0 {
+            staff_employee_id
         } else {
             caller_employee_id
         };
@@ -703,7 +700,9 @@ impl ShiftService {
             return Err(ShiftError::NotClockedIn);
         }
         input.employee_id = employee_id;
-        if input.staff_id <= 0 {
+        // A named staff row is kept only when it is this employee's own;
+        // otherwise the break takes the employee's staff row.
+        if staff_employee_id != employee_id {
             input.staff_id = match self
                 .repository
                 .staff_id_by_employee_id(business_id, employee_id)
@@ -828,13 +827,11 @@ impl ShiftService {
                     published: true,
                 });
             }
-        }
-        if caller_employee_id > 0 {
             let assignments = self
                 .repository
-                .list_published_employee_assignments_in_range(
+                .list_published_staff_assignments_in_range(
                     business_id,
-                    caller_employee_id,
+                    caller_staff_id,
                     &week_start,
                     &week_end,
                 )

@@ -1,0 +1,313 @@
+{
+  "slug": "staff-roster-restaurant-shop",
+  "locale": "en",
+  "title": "How do you build a staff roster that actually works?",
+  "metaTitle": "How to Build a Staff Roster That Actually Works | rtylr",
+  "description": "A practical guide to building a staff roster for a restaurant or shop: hourly demand, shift patterns, swaps, attendance, overtime and labour cost against sales.",
+  "excerpt": "Build the roster from hourly demand, publish it early, give swaps one rule, then check it every week against attendance and labour cost as a share of sales.",
+  "keyword": "staff roster",
+  "segment": "small",
+  "type": "guide",
+  "format": "search",
+  "tags": [
+    "staff",
+    "restaurants",
+    "retail"
+  ],
+  "author": "abed-el-fattah-amouneh",
+  "date": "2026-12-24",
+  "readingMinutes": 7,
+  "cover": {
+    "motif": "schedule",
+    "title": "HR / Roster",
+    "rows": [
+      {
+        "label": "Week of 4 January",
+        "value": "Published",
+        "tone": "good"
+      },
+      {
+        "label": "Friday, 19:00 to 23:00",
+        "value": "2 on floor"
+      },
+      {
+        "label": "Swap requests",
+        "value": "1 pending",
+        "tone": "warn"
+      },
+      {
+        "label": "Planned hours",
+        "value": "218 h",
+        "tone": "muted"
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "type": "p",
+      "text": "A staff roster works when it starts from demand, not from habit. Count how busy each hour really is, staff to that count, publish the week early, write down one rule for swaps, then compare the plan with who actually worked and what those hours cost against sales. Repeat every week."
+    },
+    {
+      "type": "p",
+      "text": "The roster decides how fast customers are served, how much you pay in wages and whether your best people stay. This guide is for a restaurant, cafe or shop with five to forty staff, and nothing in it needs software."
+    },
+    {
+      "type": "h2",
+      "text": "How do you forecast how many people you need each hour?"
+    },
+    {
+      "type": "p",
+      "text": "Start from what already happened. A food service management textbook published by BCcampus explains that [point of sale reports](https://workforce.libretexts.org/Bookshelves/Food_Production_Service_and_Culinary_Arts/Basic_Kitchen_and_Food_Service_Management_%28BC_Campus%29/05%3A_Budget_and_Business_Planning/5.04%3A_Interpreting_Point-of-Sale_Information) can break sales down by hour, by meal period and by day, which lets an operator see the busy periods exactly and project staffing from past trends. Its [chapter on labour](https://workforce.libretexts.org/Bookshelves/Food_Production_Service_and_Culinary_Arts/Basic_Kitchen_and_Food_Service_Management_%28BC_Campus%29/04%3A_Labour_Costing/4.01%3A_Productivity) makes the same point from the other side: forecast customer numbers and peak periods first, because more staff than you need pushes labour cost too high."
+    },
+    {
+      "type": "p",
+      "text": "If your register cannot show sales by hour, keep a tally sheet next to it for two weeks. One mark per order, one row per hour."
+    },
+    {
+      "type": "ol",
+      "items": [
+        "List every hour you are open, for each day of the week.",
+        "Write the number of orders or customers you counted in each hour.",
+        "Measure how many orders one person in each role can handle in an hour without quality dropping. Watch a real shift. Do not guess.",
+        "Divide the orders by that capacity to get the people needed per hour, per role.",
+        "Add your fixed minimum: the people you need for opening, closing and safety even when the room is empty."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Then adjust for what you know is coming. In Lebanon that usually means the end of the month when salaries are paid, Ramadan evenings, public holidays, big match nights and the summer weeks when families visit from abroad."
+    },
+    {
+      "type": "h2",
+      "text": "Should shifts be fixed or rotating?"
+    },
+    {
+      "type": "p",
+      "text": "Fixed shifts put the same people in the same slots every week. Staff can plan studies, a second job or family around them, and regular customers see familiar faces. The weakness is that the unpopular shifts, such as Saturday close or Sunday opening, always land on the same people."
+    },
+    {
+      "type": "p",
+      "text": "Rotating shifts share the load and train more people on every slot, but they are harder on sleep and on life outside work. The UK Health and Safety Executive's [good practice guidelines for shift design](https://www.hse.gov.uk/humanfactors/topics/good-practice-guidelines.htm) suggest offering a choice of permanent or rotating shifts where possible, rotating forward from earlier to later shifts, limiting consecutive working days to between five and seven, and building regular free weekends into the schedule. It is written for shift work in general, but the principles carry over to a bakery or a late bar."
+    },
+    {
+      "type": "p",
+      "text": "For a small venue I would use a fixed core with a rotation only for the shifts nobody wants. Employment New Zealand's [rostering guidance](https://www.employment.govt.nz/pay-and-hours/hours-and-breaks/rostering) recommends asking each employee which shifts they like most and least, then sharing popular and unpopular shifts fairly, without favourites."
+    },
+    {
+      "type": "h2",
+      "text": "What does Lebanese labour law say about hours, overtime and rest?"
+    },
+    {
+      "type": "p",
+      "text": "The Labour Code of 23 September 1946 sets the frame. In [the Arabic text published by the Ministry of Labour](https://www.labor.gov.lb/Temp/Files/574b61dd-1233-4507-9da1-d4a3e3a6129a.pdf), Article 31 caps the working week at 48 hours. Article 34 requires a break of at least one hour in the middle of the working day once it runs past six hours for men or five for women, and nine consecutive hours of rest in every 24. Article 36 gives every employee a weekly rest of at least 36 hours without interruption, on a day the employer chooses."
+    },
+    {
+      "type": "p",
+      "text": "On overtime, Article 33 of [the same code](https://www.labor.gov.lb/Temp/Files/574b61dd-1233-4507-9da1-d4a3e3a6129a.pdf) allows the working day to be extended to twelve hours in urgent cases, on conditions that include informing the Ministry of Labour within 24 hours and paying the extra hours at 50 percent above the normal hourly wage. Article 32 adds that hours can be increased for some activities, with restaurants and cafes named as examples, by decision of the Minister of Labour. Article 35 requires a statement of working hours to be posted in a visible place."
+    },
+    {
+      "type": "p",
+      "text": "I am not a lawyer, and the ministry's consolidated copy may not show every later amendment or ministerial decision. Check with your lawyer or accountant before you build shift lengths around these numbers, especially for a restaurant or cafe. On the roster, the checks are simple: nobody planned above the weekly cap, a real block of rest for everyone each week, and nobody closing late then opening early the next morning."
+    },
+    {
+      "type": "h2",
+      "text": "How far ahead should you publish, and how should swaps work?"
+    },
+    {
+      "type": "p",
+      "text": "The same [Employment New Zealand guidance](https://www.employment.govt.nz/pay-and-hours/hours-and-breaks/rostering) treats telling staff as far ahead as possible as best practice, and asks employers to make sure everyone knows where and when the roster appears and how changes are made. I would pick one fixed day, for example every Thursday for the week that starts on Monday, and never miss it."
+    },
+    {
+      "type": "p",
+      "text": "Swaps will happen whatever you do, so give them one written rule:"
+    },
+    {
+      "type": "ul",
+      "items": [
+        "A swap is between two people who can do the same job.",
+        "It is requested in one place only. A group chat is fine if it is the only place.",
+        "It does not count until the manager says yes.",
+        "Whoever accepts the shift owns it, including being late for it.",
+        "No swap may break someone's weekly rest or push them into overtime.",
+        "Nobody is pressured into taking a shift they did not want."
+      ]
+    },
+    {
+      "type": "h2",
+      "text": "How do you track attendance against the roster?"
+    },
+    {
+      "type": "p",
+      "text": "The roster is the plan. Attendance is what happened. You need both side by side. Record the real start and end time of every shift, with a sign in sheet, an app or a PIN at the register."
+    },
+    {
+      "type": "p",
+      "text": "Once a week, compare the two and look for three things: late arrivals and no shows, hours worked that were never planned, and shifts where people stood idle. Use the result to fix the roster before you use it to judge people. If Friday close runs over every single week, the roster is wrong, not the closer."
+    },
+    {
+      "type": "p",
+      "text": "In rtylr, [the HR app](/hr/) holds rosters with shift swaps, clock in by app or PIN, leave balances and payroll runs with payslips. It does not calculate income tax or NSSF, so your accountant still owns that part."
+    },
+    {
+      "type": "h2",
+      "text": "What is labour cost as a share of sales, and how do you calculate it?"
+    },
+    {
+      "type": "p",
+      "text": "It is the one number that tells you whether the roster fits the business. The BCcampus textbook gives [the formula](https://workforce.libretexts.org/Bookshelves/Food_Production_Service_and_Culinary_Arts/Basic_Kitchen_and_Food_Service_Management_%28BC_Campus%29/05%3A_Budget_and_Business_Planning/5.02%3A_The_Basic_Calculation_of_Operating_Costs): labour cost percentage equals the cost of labour divided by total sales, multiplied by 100. In its worked example, $850 of labour against $2,500 of sales gives 34 percent. Use the same period for both figures, and calculate it by week and by day, not only by month."
+    },
+    {
+      "type": "p",
+      "text": "Count everything the hours cost you: wages, overtime, paid leave, transport and meal allowances and employer contributions. If you work shifts yourself, I would include a wage for your own hours, or the number will flatter you. The table below is an invented example in USD, only to show how to read the result."
+    },
+    {
+      "type": "table",
+      "caption": "Illustrative example with invented numbers: one week in a small cafe, in USD",
+      "head": [
+        "Period",
+        "Sales",
+        "Labour cost",
+        "Labour share of sales"
+      ],
+      "rows": [
+        [
+          "Monday to Thursday",
+          "$2,400",
+          "$840",
+          "35%"
+        ],
+        [
+          "Friday and Saturday",
+          "$2,600",
+          "$650",
+          "25%"
+        ],
+        [
+          "Sunday",
+          "$1,000",
+          "$310",
+          "31%"
+        ],
+        [
+          "Whole week",
+          "$6,000",
+          "$1,800",
+          "30%"
+        ]
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Read the rows, not only the total. The week looks fine, but the quiet days carry a much heavier share than the weekend, because the same crew is serving fewer customers. Shorten one weekday shift and the weekly figure moves. There is no universal correct share, so compare yourself with your own past weeks, not with a benchmark from another country."
+    },
+    {
+      "type": "h2",
+      "text": "What does a weekly roster template look like?"
+    },
+    {
+      "type": "p",
+      "text": "Rows are shifts, columns are days, and each cell holds the people on that shift. The example uses letters in place of names: A, B and F in the kitchen, C, D and E on the floor, and G as part time cover for the peak."
+    },
+    {
+      "type": "table",
+      "caption": "Weekly roster template for a cafe with seven staff. Letters stand for people. Replace the hours and names with your own.",
+      "head": [
+        "Shift",
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "rows": [
+        [
+          "Kitchen, 08:00 to 16:00",
+          "A",
+          "A",
+          "A",
+          "A",
+          "A",
+          "F",
+          "F"
+        ],
+        [
+          "Kitchen, 16:00 to 23:00",
+          "F",
+          "B",
+          "B",
+          "B",
+          "B",
+          "B",
+          "B"
+        ],
+        [
+          "Floor, 08:00 to 16:00",
+          "C",
+          "C",
+          "C",
+          "C",
+          "C",
+          "D",
+          "D"
+        ],
+        [
+          "Floor, 16:00 to 23:00",
+          "D",
+          "D",
+          "D",
+          "E",
+          "E",
+          "E",
+          "E"
+        ],
+        [
+          "Peak cover, 19:00 to 23:00",
+          "",
+          "",
+          "",
+          "",
+          "G",
+          "G",
+          ""
+        ],
+        [
+          "Day off",
+          "B, E, G",
+          "E, F, G",
+          "E, F, G",
+          "D, F, G",
+          "D, F",
+          "A, C",
+          "A, C, G"
+        ]
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Before you publish, run five checks on it: total hours per person, a full block of rest for everyone, no late close followed by an early start, extra hands on the peak hours you counted, and at least one experienced person on every shift."
+    },
+    {
+      "type": "cta"
+    },
+    {
+      "type": "p",
+      "text": "A roster is a weekly loop: count, plan, publish, compare, adjust. If you want the roster, the clock and the till in one workspace, rtylr is free to start during the beta, with a [register](/pos/) for [restaurants](/restaurants/) and [shops](/retail/) next to the HR app."
+    }
+  ],
+  "faq": [
+    {
+      "question": "How many weeks ahead should a staff roster be published?",
+      "answer": "As far ahead as you reliably can. A few days before the week starts is the minimum I would accept, and a full week or two is better for staff who study or have a second job. What matters more than the length is the habit: the same day every week, in the same place, with changes after that going through one written swap rule."
+    },
+    {
+      "question": "Can I build a staff roster in a spreadsheet?",
+      "answer": "Yes. A spreadsheet or a printed grid handles a small team well: shifts in rows, days in columns, names in cells and a total of hours per person at the side. It starts to strain when swaps are frequent, when several managers edit it, or when you want actual clock times compared with planned ones automatically."
+    },
+    {
+      "question": "What is a good labour cost percentage for a restaurant or shop?",
+      "answer": "There is no single correct figure. It depends on your format, your prices, how much preparation you do in house and local wages. The useful comparison is with your own history: the same day last week, the same week last month. A share that climbs while sales stay flat means the roster has drifted away from demand."
+    }
+  ]
+}

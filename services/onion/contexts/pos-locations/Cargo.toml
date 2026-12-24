@@ -9,9 +9,13 @@ publish.workspace = true
 async-trait.workspace = true
 axum.workspace = true
 chrono.workspace = true
+onion-erp-stock-transfers = { path = "../erp-stock-transfers" }
 onion-platform = { path = "../../crates/platform" }
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }
+
+[dev-dependencies]
+onion-erp-warehouses = { path = "../erp-warehouses" }

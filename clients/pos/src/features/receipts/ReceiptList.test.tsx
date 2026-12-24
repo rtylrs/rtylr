@@ -2,6 +2,7 @@ import React from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useReceiptsStore } from '../../shared/stores/receiptsStore';
+import { useUserStore } from '../../shared/stores/userStore';
 
 const getOrderDetail = vi.hoisted(() => vi.fn());
 const listReceipts = vi.hoisted(() => vi.fn());
@@ -42,6 +43,21 @@ it('shows what the customer wrote on a receipt from the server', async () => {
   for (const words of ['no onion', 'Ring twice', '12 Hamra Street']) {
     expect(await screen.findByText(words)).toBeTruthy();
   }
+});
+
+it('heads the receipt with the workspace name when the till has none', async () => {
+  useUserStore.setState({ businessId: '7', businessProfile: { id: '7', accountName: 'Voxire' } });
+  listReceipts.mockResolvedValue({
+    receipts: [{ id: '43', orderNumber: 'ORD-43', total: 10, paidAt: '2026-12-17T08:00:00Z' }],
+  });
+  getOrderDetail.mockResolvedValue({
+    order: { id: '43', total: 10, items: [{ name: 'Burger', quantity: 1, unitPrice: 10 }] },
+  });
+  render(<ReceiptList />);
+  fireEvent.click(await screen.findByText(/ORD-43/));
+
+  expect(await screen.findByText('Voxire')).toBeTruthy();
+  expect(screen.queryByText('My Business')).toBeNull();
 });
 
 it('takes the payment of a server receipt from the order, so an unpaid one shows none', async () => {

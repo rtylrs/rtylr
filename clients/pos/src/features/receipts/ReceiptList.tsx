@@ -12,7 +12,7 @@ import ReceiptPreview from '../../shared/components/ReceiptPreview';
 import PrintButton from '../../shared/components/PrintButton';
 import { useReceipts } from './useReceipts';
 import { buildReceiptFromOrder } from './orderReceipt';
-import { useSettingsStore } from '../../shared/stores/settingsStore';
+import { useBusinessName } from '../../shared/hooks/useBusinessName';
 import { formatCurrency, formatDate } from '../../shared/utils/format';
 import type { Receipt } from '../../shared/types/pos';
 
@@ -21,7 +21,7 @@ const orderClient = createOneKitClient(OrderServiceClient, 'pos');
 const ReceiptsScreen: React.FC = () => {
   const { t, i18n } = useTranslation();
   const { receipts, loading, email } = useReceipts();
-  const businessName = useSettingsStore((s) => s.business.name.trim()) || undefined;
+  const businessName = useBusinessName();
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Receipt | null>(null);
   const [emailInput, setEmailInput] = useState('');

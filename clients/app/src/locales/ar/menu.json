@@ -19,6 +19,9 @@
   "prepTimePlaceholder": "غير محدد",
   "prepTimeInvalid": "يجب أن يكون وقت التحضير عددًا صحيحًا من 0 إلى {{max}} دقيقة",
   "prepTimeSaveFailed": "تم حفظ العنصر، لكن لم يتم حفظ وقت التحضير",
+  "items": {
+    "uncategorized": "بدون فئة"
+  },
   "categories": {
     "title": "الفئات",
     "description": "تجمع الفئات عناصرك في نقطة البيع وفي قائمتك العامة.",

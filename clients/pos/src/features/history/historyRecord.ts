@@ -22,6 +22,7 @@ export const RECORD_FIELDS = [
   'rate_flag',
   'flag',
   'category',
+  'supplier_name',
   'reference_number',
   'receipt_name',
   'description',
@@ -123,13 +124,20 @@ function text(state: Record<string, unknown> | null, field: RecordField): string
   return shown;
 }
 
-/** The fields of the line's record, as it was and as it became. */
+/**
+ * The fields of the line's record, as it was and as it became. When the server
+ * could not read the order again after its action, the state it kept is marked
+ * partial: a field missing from it is unknown, so it is left out rather than
+ * shown as removed.
+ */
 export function recordRows(line: Pick<HistoryLine, 'before' | 'after'>): RecordRow[] {
+  const partial = line.after?.partial === true;
   const rows: RecordRow[] = [];
   for (const field of RECORD_FIELDS) {
     const before = text(line.before, field);
     const after = text(line.after, field);
     if (before === null && after === null) continue;
+    if (partial && after === null) continue;
     rows.push({ field, before: line.before ? before : null, after });
   }
   return rows;
@@ -176,6 +184,8 @@ export interface LineSummary {
   /** The entry type code (drop, cash_in, cash_out) when the record has one. */
   type: string | null;
   description: string | null;
+  /** The supplier a payment went to, by the name it had when the line was written. */
+  supplierName: string | null;
   /** The reason given with the record itself, such as a Register entry's. */
   reason: string | null;
   receiptName: string | null;
@@ -265,6 +275,7 @@ function orderSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after'>): L
   return {
     type: null,
     description: null,
+    supplierName: null,
     reason: null,
     receiptName: null,
     amount,
@@ -327,6 +338,7 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
   return {
     type,
     description: word(state, 'description'),
+    supplierName: word(state, 'supplier_name'),
     reason: word(state, 'reason'),
     receiptName: word(state, 'receipt_name'),
     amount,

@@ -67,6 +67,7 @@ vi.mock("../../shared/services/hardware/hardwareDiscovery", () => ({
 
 import SettingsScreen from "./index";
 import { useSettingsStore } from "../../shared/stores/settingsStore";
+import { useUserStore } from "../../shared/stores/userStore";
 import { switchLanguage } from "../../test/i18n";
 
 describe("SettingsScreen", () => {
@@ -88,6 +89,16 @@ describe("SettingsScreen", () => {
     expect(
       await screen.findByText("1 printer · 2 serial ports detected"),
     ).toBeTruthy();
+  });
+
+  it("hints at the workspace name while the till has none of its own", () => {
+    useUserStore.setState({ businessId: "7", businessProfile: { id: "7", accountName: "Voxire" } });
+    render(<SettingsScreen />);
+
+    const name = screen.getByPlaceholderText("Voxire") as HTMLInputElement;
+    expect(name.value).toBe("");
+    fireEvent.change(name, { target: { value: "Voxire Cafe" } });
+    expect(useSettingsStore.getState().business.name).toBe("Voxire Cafe");
   });
 
   it("renders in Arabic and still saves the untranslated profile id", async () => {

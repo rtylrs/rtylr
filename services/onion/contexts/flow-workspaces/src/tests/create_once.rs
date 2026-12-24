@@ -240,3 +240,68 @@ async fn only_people_who_may_create_tasks_can_send_a_keyed_create() {
         }
     }
 }
+
+async fn keys(db: &MySqlPool, key: &str) -> Vec<i64> {
+    sqlx::query_scalar(
+        "SELECT task_id FROM flow_task_client_keys WHERE business_id=? AND client_key=?",
+    )
+    .bind(ONE)
+    .bind(key)
+    .fetch_all(db)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn a_key_is_free_again_once_its_task_is_deleted_or_purged() {
+    use crate::domain::Caller;
+    let url = std::env::var("ONION_TEST_DATABASE_URL").expect("ONION_TEST_DATABASE_URL");
+    let db = MySqlPool::connect(&url).await.unwrap();
+    let (project, _) = seed(&db).await;
+    let s = Arc::new(workspaces(&db));
+    let owner = person(ONE, OWNER, true, false, &[]);
+
+    // Deleting the task removes its key, so resending that submit makes a new task.
+    let (_, first) = post(&s, &owner, project, "gone-1").await;
+    assert_eq!(keys(&db, "gone-1").await, vec![first]);
+    s.store.delete_task(ONE, first).await.unwrap();
+    assert!(
+        keys(&db, "gone-1").await.is_empty(),
+        "delete removes the key"
+    );
+    let (status, again) = post(&s, &owner, project, "gone-1").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_ne!(again, 0);
+    assert_ne!(again, first);
+    assert_eq!(keys(&db, "gone-1").await, vec![again]);
+
+    // A key left behind by a task deleted before this cleanup is taken over.
+    sqlx::query("INSERT INTO flow_task_client_keys(business_id,client_key,task_id) VALUES(?,'orphan-1',999999999)")
+        .bind(ONE).execute(&db).await.unwrap();
+    let (status, adopted) = post(&s, &owner, project, "orphan-1").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_ne!(adopted, 0);
+    assert_eq!(keys(&db, "orphan-1").await, vec![adopted]);
+
+    // Purging the project removes the keys of all its tasks.
+    sqlx::query("UPDATE flow_projects SET archived_at=NOW() WHERE id=?")
+        .bind(project)
+        .execute(&db)
+        .await
+        .unwrap();
+    let c = Caller {
+        business: ONE,
+        user: OWNER,
+        admin: false,
+        team: false,
+    };
+    s.store.purge_project(c, project).await.unwrap();
+    let left: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM flow_task_client_keys WHERE business_id=?")
+            .bind(ONE)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(left, 0, "purge removes the keys of the project's tasks");
+}

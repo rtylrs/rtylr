@@ -1,0 +1,262 @@
+{
+  "slug": "pos-system-lebanon",
+  "locale": "en",
+  "title": "How do you choose a POS system in Lebanon?",
+  "metaTitle": "How to Choose a POS System in Lebanon | rtylr",
+  "description": "Five tests for a POS system in Lebanon: selling through power and internet cuts, dollars and lira at the till, Arabic, support, stock and reports. With a demo checklist.",
+  "excerpt": "The tests that matter for a point of sale in Lebanon, a checklist to take into a demo, and an honest note on what a register alone cannot do.",
+  "keyword": "POS system Lebanon",
+  "segment": "small",
+  "type": "guide",
+  "format": "search",
+  "tags": [
+    "pos",
+    "lebanon",
+    "retail",
+    "restaurants"
+  ],
+  "author": "abed-el-fattah-amouneh",
+  "date": "2026-12-24",
+  "readingMinutes": 8,
+  "cover": {
+    "motif": "receipt",
+    "title": "Register / Demo test",
+    "rows": [
+      {
+        "label": "Wi-Fi off, ten cash sales",
+        "value": "Synced once",
+        "tone": "good"
+      },
+      {
+        "label": "Paid in dollars and lira",
+        "value": "Rate stored",
+        "tone": "good"
+      },
+      {
+        "label": "Arabic receipt",
+        "value": "Printed"
+      },
+      {
+        "label": "Card payment offline",
+        "value": "Needs connection",
+        "tone": "warn"
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "type": "p",
+      "text": "Choose a POS system in Lebanon by testing it against local conditions before you compare features. It should keep selling when the power or the internet cuts, take dollars and lira in one sale at a rate you set, work properly in Arabic, come with support you can reach, and leave stock and reports correct afterwards."
+    },
+    {
+      "type": "p",
+      "text": "Most buying advice for point of sale software is written for places with a steady grid, one currency and customers who pay by card. A shop in Hamra or a cafe in Zahle has none of the three. Below are the five tests I would run, a checklist you can take into a demo, and a plain note on what a register cannot do on its own."
+    },
+    {
+      "type": "h2",
+      "text": "Why does a POS system in Lebanon need its own tests?"
+    },
+    {
+      "type": "p",
+      "text": "Start with electricity. In a report published in March 2023, Human Rights Watch found that the state was supplying power for [only one to three hours a day on average](https://www.hrw.org/report/2023/03/09/cut-life-itself/lebanons-failure-right-electricity). Supply has moved up and down since, but most businesses still live with a generator, a battery, or both, and with the few seconds of darkness when one hands over to the other."
+    },
+    {
+      "type": "p",
+      "text": "Then the money. The World Bank estimated the dollarized cash economy at [US$9.9 billion in 2022, or 45.7 percent of GDP](https://www.worldbank.org/en/news/press-release/2023/05/16/lebanon-normalization-of-crisis-is-no-road-to-stabilization). For a till, that means most payments are banknotes, and they arrive in two currencies, often inside the same sale."
+    },
+    {
+      "type": "p",
+      "text": "Then the connection. In January 2022 the Associated Press reported that a station of the state internet provider in west Beirut [ran out of diesel and went offline](https://www.arabnews.com/node/2005386/middle-east), cutting service to more than 26,000 subscribers until fuel arrived. That was an extreme day. It is still the day your register should be designed for."
+    },
+    {
+      "type": "h2",
+      "text": "Will it keep selling when the power or the internet cuts?"
+    },
+    {
+      "type": "p",
+      "text": "These are two different failures, and vendors like to blur them. A power cut is a hardware question. A laptop or tablet rides through the generator switch on its own battery. A desktop computer does not, and neither do the router, the receipt printer or the cash drawer that opens through the printer. Budget for a small battery backup for those, whatever software you choose."
+    },
+    {
+      "type": "p",
+      "text": "An internet cut is a software question. \"Works offline\" can mean anything from \"you can still read the menu\" to \"you can trade all day\". Ask exactly what keeps working:"
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Can I open a new sale and take cash with no connection at all?",
+        "Do orders still reach the kitchen printer or screen on the local network?",
+        "What happens to card and QR payments, which need a connection by nature?",
+        "When the line comes back, does everything sync on its own, and can I see what is still waiting?",
+        "If the device restarts before it has synced, are the offline sales still there?"
+      ]
+    },
+    {
+      "type": "p",
+      "text": "I would test this first, and in person. Turn off the Wi-Fi during the demo, ring up ten cash sales, restart the device, reconnect, and check that all ten appear once in the sales report and that stock dropped once. Duplicates and missing tickets are the two classic failures."
+    },
+    {
+      "type": "p",
+      "text": "While you are at the hardware, ask which printers it supports. Many receipt printers understand [ESC/POS, a command set for receipt printers at the point of sale](https://en.wikipedia.org/wiki/ESC/P). A system that prints to any ESC/POS printer lets you keep the printer you own and replace a dead one from any shop in town."
+    },
+    {
+      "type": "h2",
+      "text": "Can it take dollars and lira in the same sale?"
+    },
+    {
+      "type": "p",
+      "text": "Pricing in dollars while accepting lira has been normal at the checkout for years. When supermarkets were allowed to price in dollars in March 2023, Agence France-Presse reported that customers could pay in either currency and that [each store had to announce the exchange rate it was using each day](https://www.al-monitor.com/originals/2023/03/lebanese-supermarkets-mark-prices-dollars-local-currency-tanks). Your register should make that routine instead of leaving it to a calculator beside the drawer."
+    },
+    {
+      "type": "p",
+      "text": "Ask to see one sale paid partly in dollars and partly in lira, with change given in lira. The screen should show the total in both currencies and work out the change for you. Then ask the important question: is the rate saved on each payment? Change the rate in settings and reopen yesterday's sale. If its figures moved, the reports cannot be trusted, because every rate change rewrites your history."
+    },
+    {
+      "type": "p",
+      "text": "Check the end of the day as well. The closing report should tell you how many dollars and how many lira should be in the drawer, as two separate numbers. A single converted total is useless when you are counting two piles of notes."
+    },
+    {
+      "type": "h2",
+      "text": "Does it really work in Arabic?"
+    },
+    {
+      "type": "p",
+      "text": "\"Arabic supported\" hides three separate things: the screens your cashier reads, the product names you type, and the receipt the customer takes home. Test all three. Switch the interface to Arabic and check that the layout runs right to left and that buttons are fully translated, not half in English."
+    },
+    {
+      "type": "p",
+      "text": "Type a product name that mixes Arabic with a Latin brand name and a number, then search for it. Finally, print it. Arabic on paper is harder than Arabic on a screen, because the letters join and the line runs the other way, and not every pairing of software and printer gets it right. One printed receipt settles the question."
+    },
+    {
+      "type": "h2",
+      "text": "What should you ask about support?"
+    },
+    {
+      "type": "p",
+      "text": "A register breaks at the worst time by definition, because the worst time is when you are using it most. So ask who answers, in which language, through which channel, and during which hours. \"Business hours\" is not much help to a restaurant whose business hours are Saturday night."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Can I change prices, the menu, the exchange rate and staff permissions myself, or does each change need a technician?",
+        "Does setup require an implementation partner, and what does that cost on top of the software?",
+        "Can I export my products, customers and sales as ordinary files whenever I want?",
+        "What happens to my data if I stop paying?",
+        "Is the price quoted in dollars, and what exactly does it include?"
+      ]
+    },
+    {
+      "type": "h2",
+      "text": "What happens to stock and reports after the sale?"
+    },
+    {
+      "type": "p",
+      "text": "Taking the money is half the job. The other half is what the sale does next. Each item sold should come off your stock count without anyone typing it again. In a kitchen, selling a dish should deduct its ingredients according to the recipe, otherwise your food stock is a guess by the weekend."
+    },
+    {
+      "type": "p",
+      "text": "For reports, look for three things: sales split by payment method and by currency, a list of discounts, voids and refunds with the name of the person who made each one, and sales made offline landing on the day they happened, not the day they synced. Ask to see those reports with the demo sales you just rang up, not a polished sample."
+    },
+    {
+      "type": "h2",
+      "text": "What checklist should you take into a demo?"
+    },
+    {
+      "type": "p",
+      "text": "Print this and fill it in while the salesperson watches. A vendor who is confident in the product will not mind."
+    },
+    {
+      "type": "table",
+      "caption": "A demo checklist for a POS system in Lebanon",
+      "head": [
+        "Test",
+        "What to do in the demo",
+        "What a pass looks like"
+      ],
+      "rows": [
+        [
+          "Internet cut",
+          "Turn off the Wi-Fi and ring up ten cash sales",
+          "All ten complete with no error and show as waiting to sync"
+        ],
+        [
+          "Recovery",
+          "Restart the device, then reconnect",
+          "Ten sales in the report, none missing, none doubled"
+        ],
+        [
+          "Power cut",
+          "Ask which parts need a battery backup",
+          "A clear list: printer, router, drawer, any desktop computer"
+        ],
+        [
+          "Two currencies",
+          "Pay one bill partly in dollars and partly in lira",
+          "Total shown in both, change calculated in the currency you pick"
+        ],
+        [
+          "Rate history",
+          "Change the rate, then reopen an older sale",
+          "The old sale keeps the rate it was paid at"
+        ],
+        [
+          "Drawer close",
+          "Run the end of day report",
+          "Expected cash listed separately for dollars and for lira"
+        ],
+        [
+          "Arabic",
+          "Switch language, add an Arabic product, print a receipt",
+          "Right to left layout, searchable name, readable receipt"
+        ],
+        [
+          "Printer",
+          "Ask if it prints to the ESC/POS printer you own",
+          "Yes, with no vendor hardware required"
+        ],
+        [
+          "Stock",
+          "Sell an item and open its stock card",
+          "Quantity dropped once, with the sale listed as the reason"
+        ],
+        [
+          "Your data",
+          "Ask for an export of products and sales",
+          "A file you can open in a spreadsheet, on the spot"
+        ]
+      ]
+    },
+    {
+      "type": "h2",
+      "text": "What can a register alone not do?"
+    },
+    {
+      "type": "p",
+      "text": "Be honest with yourself about the limits. A standalone register records sales. It does not count the drawer, it only tells you what should be in it. It does not keep your books, pay your staff or file your taxes. It does not take cards without a terminal from your bank and a working connection. And it does not make stock accurate if deliveries from suppliers are never entered."
+    },
+    {
+      "type": "p",
+      "text": "For transparency about our own product: the [rtylr register](/pos/) keeps cash sales working offline and syncs them later, while card, QR and gift card payments need a connection. It takes dollars and lira in one sale and stores the rate you set on each payment, prints to ESC/POS printers, and runs in Arabic, French or English for [shops](/retail/) and [restaurants](/restaurants/). It does not connect to card terminals or delivery apps, so those remain separate steps. It is free to start during the beta."
+    },
+    {
+      "type": "cta"
+    },
+    {
+      "type": "p",
+      "text": "Whichever system you look at, run the same tests on each one, on your own counter if you can, with your own products. A system that passes with the Wi-Fi off, two currencies in the drawer and an Arabic receipt in your hand has earned a place on your shortlist."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Does a POS system in Lebanon need to work offline?",
+      "answer": "Yes, at least for cash. Connections still drop, and a register that freezes without internet stops your sales with it. Check that new cash sales can be opened and completed offline, that they sync by themselves later, and that nothing is lost if the device restarts first. Card and QR payments need a connection whatever the software."
+    },
+    {
+      "question": "Can I use the receipt printer I already have?",
+      "answer": "Often, yes. Many receipt printers use the ESC/POS command set, and many POS systems can print to any printer that understands it. Ask the vendor directly, and test with your own printer during the demo, including one receipt in Arabic. Be careful with systems that only work with hardware sold by the same vendor."
+    },
+    {
+      "question": "What is the single most important test before buying?",
+      "answer": "The offline test with real sales. Turn off the Wi-Fi, ring up ten cash sales in mixed currencies, restart the device, reconnect, then check the sales report, the drawer report and the stock count. It takes ten minutes and it exercises almost everything that goes wrong in daily use."
+    }
+  ]
+}
