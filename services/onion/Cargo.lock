@@ -2773,6 +2773,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "onion-finance-invoices",
  "onion-platform",
  "sqlx",
  "tokio",
