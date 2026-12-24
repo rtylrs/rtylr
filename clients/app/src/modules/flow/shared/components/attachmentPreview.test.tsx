@@ -8,7 +8,7 @@ vi.mock('react-i18next', () => ({
 }));
 const signAssetUrl = vi.hoisted(() => vi.fn());
 const uploadAsset = vi.hoisted(() => vi.fn());
-vi.mock('@voxire/api', () => ({ uploadAsset, signAssetUrl }));
+vi.mock('@voxire/api', () => ({ uploadAsset, signAssetUrl, UploadError: class extends Error {} }));
 vi.mock('@voxire/config', () => ({ getCdnBaseUrl: () => 'https://api.voxire.com' }));
 vi.mock('../stores/flowStore', () => ({
   useFlowStore: (selector: (s: { members: [] }) => unknown) => selector({ members: [] }),
@@ -200,6 +200,8 @@ describe('thumbnail fallback', () => {
       target: { files: [new File(['png'], 'evidence.png', { type: 'image/png' })] },
     });
 
-    expect(await screen.findByText('Permission denied')).toBeInTheDocument();
+    // The server's own wording is not shown: it is English and may be internal.
+    expect(await screen.findByText('flowToasts.attachment.addFailed')).toBeInTheDocument();
+    expect(screen.queryByText('Permission denied')).toBeNull();
   });
 });

@@ -6,7 +6,7 @@ use axum::response::Response;
 use axum::routing::get;
 use axum::{Extension, Router};
 use onion_platform::auth::AuthUser;
-use onion_platform::authorization::APP_ERP;
+use onion_platform::authorization::{APP_ERP, APP_MENU};
 use onion_platform::http::{
     json_response, onekit_error_response, parse_query_i64, validation_error_response,
 };
@@ -17,11 +17,15 @@ use voxie_contracts::contracts::erp::category::v1::types::{
     UpdateCategoryRequest, UpdateCategoryResponse,
 };
 
-use crate::application::CategoryService;
+use crate::application::{CategoryService, CategoryWriteError};
 use crate::domain::CategoryInput;
 
 const MAX_REQUEST_BODY_BYTES: usize = 4 << 20;
 const PERMISSION_DENIED: &str = "You don't have permission to access this resource";
+/// The width of erp_categories.name.
+const MAX_NAME_CHARS: usize = 255;
+/// The size of the TEXT description column, in bytes.
+const MAX_DESCRIPTION_BYTES: usize = 65_535;
 
 pub fn router(service: Arc<CategoryService>) -> Router {
     Router::new()
@@ -38,6 +42,62 @@ pub fn router(service: Arc<CategoryService>) -> Router {
 
 fn permission_denied() -> Response {
     onekit_error_response(StatusCode::FORBIDDEN, PERMISSION_DENIED)
+}
+
+/// Categories are shared by the ERP catalogue and the menu, so either app's
+/// permission lets a member work with them.
+fn may(auth_user: &AuthUser, erp_permission: &str, menu_permission: &str) -> bool {
+    auth_user.has_app_permission(APP_ERP, erp_permission)
+        || auth_user.has_app_permission(APP_MENU, menu_permission)
+}
+
+fn coded_error(status: StatusCode, code: &str, message: &str) -> Response {
+    json_response(
+        status,
+        &serde_json::json!({ "code": code, "message": message }),
+    )
+}
+
+fn write_error(error: CategoryWriteError, failure: &str) -> Response {
+    match error {
+        CategoryWriteError::NotFound => coded_error(
+            StatusCode::NOT_FOUND,
+            "category_not_found",
+            "Category not found",
+        ),
+        CategoryWriteError::NameTaken => coded_error(
+            StatusCode::CONFLICT,
+            "category_name_taken",
+            "A category with this name already exists",
+        ),
+        CategoryWriteError::Storage(_) => {
+            onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, failure)
+        }
+    }
+}
+
+/// Returns the trimmed name, or the violations of the name and description.
+fn checked_input(name: &str, description: String) -> Result<CategoryInput, Vec<String>> {
+    let name = name.trim();
+    let mut violations = Vec::new();
+    if name.is_empty() {
+        violations.push("name is required".to_string());
+    } else if name.chars().count() > MAX_NAME_CHARS {
+        violations.push(format!("name must be at most {MAX_NAME_CHARS} characters"));
+    }
+    if description.len() > MAX_DESCRIPTION_BYTES {
+        violations.push(format!(
+            "description must be at most {MAX_DESCRIPTION_BYTES} bytes"
+        ));
+    }
+    if violations.is_empty() {
+        Ok(CategoryInput {
+            name: name.to_string(),
+            description,
+        })
+    } else {
+        Err(violations)
+    }
 }
 
 fn format_time(value: Option<chrono::NaiveDateTime>) -> String {
@@ -248,7 +308,7 @@ async fn list_categories(
     };
     let req = ListCategoriesRequest { limit, offset };
     let _ = req.validate();
-    if !auth_user.has_app_permission(APP_ERP, "erp:products:view") {
+    if !may(&auth_user, "erp:products:view", "menu:menus:view") {
         return permission_denied();
     }
     let business_id = match resolve_business(&service, &auth_user).await {
@@ -296,37 +356,20 @@ async fn create_category(
         Ok(value) => value,
         Err(response) => return response,
     };
-    let mut violations = Vec::new();
-    if req.name.is_empty() {
-        violations.push("name is required".to_string());
-    }
-    if !violations.is_empty() {
-        return validation_error_response(violations);
-    }
-    if !auth_user.has_app_permission(APP_ERP, "erp:products:create") {
+    let input = match checked_input(&req.name, req.description) {
+        Ok(input) => input,
+        Err(violations) => return validation_error_response(violations),
+    };
+    if !may(&auth_user, "erp:products:create", "menu:menus:edit") {
         return permission_denied();
     }
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,
     };
-    let id = match service
-        .create_category(
-            business_id,
-            &CategoryInput {
-                name: req.name.trim().to_string(),
-                description: req.description,
-            },
-        )
-        .await
-    {
+    let id = match service.create_category(business_id, &input).await {
         Ok(id) => id,
-        Err(_) => {
-            return onekit_error_response(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Failed to create category",
-            )
-        }
+        Err(error) => return write_error(error, "Failed to create category"),
     };
     json_response(
         StatusCode::OK,
@@ -360,44 +403,31 @@ async fn update_category(
     if req.id <= 0 {
         violations.push("id must be greater than 0".to_string());
     }
-    if let Some(body) = &req.body {
-        let mut body_violations = Vec::new();
-        if body.name.is_empty() {
-            body_violations.push("name is required");
-        }
-        if !body_violations.is_empty() {
-            violations.push(format!("body: {}", body_violations.join("; ")));
-        }
-    }
+    let input = match req.body {
+        Some(body) => match checked_input(&body.name, body.description) {
+            Ok(input) => Some(input),
+            Err(body_violations) => {
+                violations.push(format!("body: {}", body_violations.join("; ")));
+                None
+            }
+        },
+        None => None,
+    };
     if !violations.is_empty() {
         return validation_error_response(violations);
     }
-    if !auth_user.has_app_permission(APP_ERP, "erp:products:edit") {
+    if !may(&auth_user, "erp:products:edit", "menu:menus:edit") {
         return permission_denied();
     }
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,
     };
-    let Some(body) = req.body else {
+    let Some(input) = input else {
         return onekit_error_response(StatusCode::BAD_REQUEST, "Category body is required");
     };
-    if service
-        .update_category(
-            business_id,
-            req.id,
-            &CategoryInput {
-                name: body.name.trim().to_string(),
-                description: body.description,
-            },
-        )
-        .await
-        .is_err()
-    {
-        return onekit_error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Failed to update category",
-        );
+    if let Err(error) = service.update_category(business_id, req.id, &input).await {
+        return write_error(error, "Failed to update category");
     }
     json_response(
         StatusCode::OK,
@@ -420,18 +450,15 @@ async fn delete_category(
     if req.id <= 0 {
         return validation_error_response(vec!["id must be greater than 0".to_string()]);
     }
-    if !auth_user.has_app_permission(APP_ERP, "erp:products:delete") {
+    if !may(&auth_user, "erp:products:delete", "menu:menus:edit") {
         return permission_denied();
     }
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
         Err(response) => return response,
     };
-    if service.delete_category(business_id, req.id).await.is_err() {
-        return onekit_error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Failed to delete category",
-        );
+    if let Err(error) = service.delete_category(business_id, req.id).await {
+        return write_error(error, "Failed to delete category");
     }
     json_response(
         StatusCode::OK,
@@ -440,3 +467,6 @@ async fn delete_category(
         }),
     )
 }
+
+#[cfg(test)]
+mod write_tests;

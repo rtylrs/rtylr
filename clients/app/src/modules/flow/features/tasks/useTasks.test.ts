@@ -85,6 +85,14 @@ describe('useTasks (remote mode)', () => {
     expect(result.current.data).toEqual([{ id: '1' }, { id: '2' }]);
     expect(flowApi.getTasks).toHaveBeenNthCalledWith(2, { projectId: '7', page: 2, limit: 500 });
   });
+  it('shows a task once when a new task shifts it onto the next page between reads', async () => {
+    vi.mocked(flowApi.getTasks)
+      .mockResolvedValueOnce({ tasks: [{ id: '1' }, { id: '2' }], pagination: { hasNext: true } })
+      .mockResolvedValueOnce({ tasks: [{ id: '2' }, { id: '3' }], pagination: { hasNext: false } });
+    const { result } = renderHook(() => useTasks({ projectId: '7' }), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toEqual([{ id: '1' }, { id: '2' }, { id: '3' }]);
+  });
   it('does not report a partial task list as successful when a later page fails', async () => {
     vi.mocked(flowApi.getTasks)
       .mockResolvedValueOnce({ tasks: [{ id: '1' }], pagination: { hasNext: true } })
@@ -199,6 +207,21 @@ describe('useCreateTask', () => {
     });
     const input = { projectId: 'p-1', title: 'New task' };
     await act(() => result.current.mutateAsync(input));
+    expect(flowApi.createTask).toHaveBeenCalledWith(input);
+  });
+
+  it('sends a create once even where mutations retry by default', async () => {
+    vi.mocked(flowApi.createTask).mockRejectedValue(new Error('timeout'));
+    const client = new QueryClient({
+      defaultOptions: { mutations: { retry: 3, retryDelay: 0 } },
+    });
+    const { result } = renderHook(() => useCreateTask(), {
+      wrapper: ({ children }: { children: React.ReactNode }) =>
+        React.createElement(QueryClientProvider, { client }, children),
+    });
+    const input = { projectId: 'p-1', title: 'New task', clientKey: 'key-1' };
+    await act(() => result.current.mutateAsync(input).catch(() => undefined));
+    expect(flowApi.createTask).toHaveBeenCalledTimes(1);
     expect(flowApi.createTask).toHaveBeenCalledWith(input);
   });
 

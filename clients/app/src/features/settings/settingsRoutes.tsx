@@ -29,6 +29,7 @@ const Account = React.lazy(() => import('./Settings/components/Account'));
 const NotificationSettings = React.lazy(() => import('./Settings/components/Notifications'));
 const Businesses = React.lazy(() => import('./Settings/components/Businesses'));
 const General = React.lazy(() => import('./Settings/components/General'));
+const Locations = React.lazy(() => import('./Settings/components/Locations'));
 const Currencies = React.lazy(() => import('./Settings/components/Currencies'));
 const Reasons = React.lazy(() => import('./Settings/components/Reasons'));
 const Industry = React.lazy(() => import('./Settings/components/BusinessType'));
@@ -99,6 +100,7 @@ export function createSettingsRoutes<TParent extends AnyRoute>(
     settingsChild('/notifications', <NotificationSettings />),
     settingsChild('/businesses', <Businesses />),
     settingsChild('/general', <General />),
+    settingsChild('/locations', <Locations />),
     appSettings('/currencies', FLAG_KEYS.APP_POS_REGISTER, <Currencies />),
     appSettings('/reasons', FLAG_KEYS.APP_POS_REGISTER, <Reasons />),
     settingsChild('/industry', <Industry />),

@@ -12,7 +12,8 @@ import { useCapabilities } from '../../shared/hooks/useCapabilities';
 type ActionId = 'void' | 'refund' | 'discount' | 'reopen';
 const ACTIONS: { id: ActionId; route: string; cap: keyof ReturnType<typeof useCapabilities> }[] = [
   { id: 'void', route: '/orders?reopen=1', cap: 'canVoid' },
-  { id: 'refund', route: '/orders', cap: 'canRefund' },
+  // Paid orders, each with its Refund button, live under Past.
+  { id: 'refund', route: '/orders?view=past', cap: 'canRefund' },
   { id: 'discount', route: '/orders', cap: 'canApplyDiscount' },
   { id: 'reopen', route: '/orders?reopen=1', cap: 'canVoid' },
 ];
