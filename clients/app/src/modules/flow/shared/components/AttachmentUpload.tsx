@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { uploadAsset, UploadError } from '@voxire/api';
 import { getCdnBaseUrl } from '@voxire/config';
 import {
@@ -303,10 +303,12 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
   // A screenshot pasted anywhere on the open task is attached, unless it is
   // pasted into a text field together with text, which belongs to that field.
   // Registered once per mount, so the order of pasteTargets stays the order the
-  // views opened in; the latest state is read through a ref.
+  // views opened in; the latest committed state is read through a ref.
   const rootRef = useRef<HTMLDivElement>(null);
   const pasteState = useRef({ addFiles, canAdd });
-  pasteState.current = { addFiles, canAdd };
+  useLayoutEffect(() => {
+    pasteState.current = { addFiles, canAdd };
+  }, [addFiles, canAdd]);
   useEffect(() => {
     const token = Symbol('paste target');
     pasteTargets.push(token);
