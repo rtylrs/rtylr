@@ -1170,7 +1170,7 @@ impl ShiftRepository for SqlxShiftRepository {
             "SELECT 1 FROM hr_staff s \
              LEFT JOIN hr_employees e ON e.business_id = s.business_id AND e.user_id = s.user_id \
              JOIN hr_leave_requests l ON l.business_id = s.business_id \
-               AND l.employee_id = COALESCE(s.employee_id, e.id) \
+               AND l.employee_id = COALESCE(NULLIF(s.employee_id, 0), e.id) \
              WHERE s.business_id = ? AND s.id = ? AND l.status = 'approved' \
                AND l.start_date <= ? AND l.end_date >= ? LIMIT 1",
         )
