@@ -1,4 +1,7 @@
 import React from 'react';
+import fs from 'node:fs';
+import path from 'node:path';
+import i18next from 'i18next';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -197,6 +200,12 @@ describe('Dashboard layout', () => {
     expect(screen.getByText('Stock on hand at purchase cost, as in Valuation')).toBeInTheDocument();
   });
 
+  it('counts the low stock badge through the locale', () => {
+    renderDashboard();
+
+    expect(screen.getByText('1 item')).toBeInTheDocument();
+  });
+
   it('shows an error state instead of fabricated dashboard values', () => {
     dashboardState.error = true;
 
@@ -208,5 +217,32 @@ describe('Dashboard layout', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(dashboardState.refetch).toHaveBeenCalled();
+  });
+});
+
+describe('Low Stock badge count in each language', () => {
+  const read = (lang: string) =>
+    JSON.parse(fs.readFileSync(path.resolve(__dirname, `../../locales/${lang}/erp.json`), 'utf8'));
+  const count = async (lang: string, n: number) => {
+    const i18n = i18next.createInstance();
+    await i18n.init({ lng: lang, resources: { [lang]: { translation: read(lang) } } });
+    return i18n.t('dashboard.lowStockCount', { count: n });
+  };
+
+  it.each(['en', 'ar', 'fr'])('has a %s key for every plural form the language uses', (lang) => {
+    const keys = Object.keys(read(lang).dashboard);
+    for (const form of new Intl.PluralRules(lang).resolvedOptions().pluralCategories) {
+      expect(keys).toContain(`lowStockCount_${form}`);
+    }
+  });
+
+  it.each([
+    ['en', 18, '18 items'],
+    ['ar', 3, '3 أصناف'],
+    ['ar', 18, '18 صنفًا'],
+    ['ar', 100, '100 صنف'],
+    ['fr', 18, '18 articles'],
+  ])('reads %s %i as "%s"', async (lang, n, text) => {
+    expect(await count(lang, n)).toBe(text);
   });
 });
