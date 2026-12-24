@@ -1,10 +1,11 @@
 import { createOneKitClient } from '@voxire/api';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { QueryClient, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ApiError, PurchaseOrderServiceClient } from '@voxire/voxie/erp/purchase_order/v1/client';
 import type {
   ApprovePurchaseOrderResponse,
   CreatePurchaseOrderRequest,
   CreatePurchaseOrderResponse,
+  GetPurchaseOrderHistoryResponse,
   GetPurchaseOrderResponse,
   ListPurchaseOrdersResponse,
   PurchaseOrder,
@@ -85,11 +86,27 @@ export function usePurchaseOrderDetail(id: string | undefined) {
   return useQuery<GetPurchaseOrderResponse, Error>(purchaseOrderDetailQuery(id));
 }
 
+/** Who created, sent, approved and received the order, oldest first. */
+export function usePurchaseOrderHistory(id: string | undefined) {
+  return useQuery<GetPurchaseOrderHistoryResponse, Error>({
+    queryKey: ['purchase-orders', 'history', id],
+    enabled: !!id,
+    queryFn: () => purchaseOrderClient.getPurchaseOrderHistory({ id: id ?? '' }),
+    retry: (failures, error) => !isPurchaseOrderNotFound(error) && failures < 2,
+  });
+}
+
 export function useAllPurchaseOrders() {
   return useQuery<PurchaseOrder[]>({
     queryKey: ['purchase-orders', 'all'],
     queryFn: () => fetchAllPurchaseOrders(),
   });
+}
+
+// The history comes from a log the worker fills a moment after the change, so it is
+// fetched again once that has had time to happen.
+function refreshHistoryLater(qc: QueryClient) {
+  setTimeout(() => void qc.invalidateQueries({ queryKey: ['purchase-orders', 'history'] }), 3000);
 }
 
 // Mutations leave error reporting to the screen that triggered them, which
@@ -109,6 +126,7 @@ export function useUpdatePurchaseOrderStatus() {
     mutationFn: (data) => purchaseOrderClient.updatePurchaseOrderStatus(data),
     onSuccess: (_response, request) => {
       void qc.invalidateQueries({ queryKey: ['purchase-orders'] });
+      refreshHistoryLater(qc);
       // Receiving adds stock, so every stock-derived view is stale.
       if (request.body?.status === 'received') invalidateStockDerivedQueries(qc);
     },
@@ -119,6 +137,9 @@ export function useApprovePurchaseOrder() {
   const qc = useQueryClient();
   return useMutation<ApprovePurchaseOrderResponse, Error, string>({
     mutationFn: (id) => purchaseOrderClient.approvePurchaseOrder({ id }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['purchase-orders'] }),
+    onSuccess: () => {
+      refreshHistoryLater(qc);
+      return qc.invalidateQueries({ queryKey: ['purchase-orders'] });
+    },
   });
 }
