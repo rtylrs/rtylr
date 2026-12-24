@@ -642,6 +642,21 @@
     "topCategories": "أهم الفئات",
     "noCategories": "لا توجد فئات بعد",
     "recentActivity": "النشاط الأخير",
+    "activitySubjects": {
+      "product": "منتج",
+      "purchase_order": "أمر شراء",
+      "stock_take": "جرد مخزون",
+      "record": "سجل"
+    },
+    "activityActions": {
+      "created": "تم إنشاء {{subject}}",
+      "updated": "تم تحديث {{subject}}",
+      "deleted": "تم حذف {{subject}}",
+      "approved": "تمت الموافقة على {{subject}}",
+      "received": "تم استلام {{subject}}",
+      "status_changed": "تم تغيير حالة {{subject}}",
+      "changed": "تم تعديل {{subject}}"
+    },
     "noRecentActivity": "لا يوجد نشاط حديث",
     "lowStockAlert": "تنبيه انخفاض المخزون",
     "noLowStockItems": "لا توجد عناصر منخفضة المخزون",
