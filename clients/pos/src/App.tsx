@@ -26,8 +26,11 @@ import {
   useStockAlerts,
 } from './shared/hooks';
 import { restoreUserSessionFromCookie } from './shared/services/auth/sessionRestore';
+import { endPreviousPersonSession } from './shared/services/auth/previousPerson';
 import { useCloseCountNotices } from './features/close-session/useCloseCountNotices';
 import { useOfflineQueueAutoSync } from './features/offline-queue/useOfflineQueueAutoSync';
+import NotStoredBanner from './features/offline-queue/NotStoredBanner';
+import { useQueueWarnings } from './features/offline-queue/useQueueWarnings';
 import { reportReactError } from './shared/services/observability/appErrors';
 import { useTerminalHeartbeat } from './shared/services/terminal/useTerminalHeartbeat';
 import { buildCartContext } from './shared/services/terminal/cartContext';
@@ -107,6 +110,7 @@ const AppShell = (): React.JSX.Element => {
   const hasRestoredSession = useRef(false);
 
   useTokenBusinessWatcher();
+  useQueueWarnings();
 
   useEffect(() => {
     runDesktopAutoUpdater();
@@ -123,6 +127,7 @@ const AppShell = (): React.JSX.Element => {
     const start = async (): Promise<void> => {
       if (pinnedBusinessId) {
         await hydratePosBusinessStores(pinnedBusinessId);
+        endPreviousPersonSession(cookieToken ?? token);
         if (active) {
           setHydratedBusinessId(pinnedBusinessId);
         }
@@ -250,7 +255,12 @@ const AppShell = (): React.JSX.Element => {
 
   // Step 2: Location + terminal set but no employee session → show PinLogin
   if (!isActive) {
-    return <PinLogin />;
+    return (
+      <>
+        <NotStoredBanner />
+        <PinLogin />
+      </>
+    );
   }
 
   // Step 3: Everything ready → main POS app

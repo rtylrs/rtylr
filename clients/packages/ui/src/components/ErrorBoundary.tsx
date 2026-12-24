@@ -1,4 +1,5 @@
 import React from "react";
+import { replaceWronglyKeptAssets } from "./pageAssets";
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -30,11 +31,30 @@ function dynamicImportReloadKey(): string {
 export function isDynamicImportError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error ?? "");
 
-  return /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk \d+ failed|ChunkLoadError|error loading dynamically imported module/i.test(
+  return /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk \d+ failed|ChunkLoadError|error loading dynamically imported module|is not a valid JavaScript MIME type|Unable to preload CSS for/i.test(
     message,
   );
 }
 
+let reloading: Promise<void> | undefined;
+
+/**
+ * Reloads the page after replacing the files the browser keeps wrongly.
+ * Pressing a button while that runs does not start it twice.
+ */
+function reloadWithFreshAssets(error: unknown): Promise<void> {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  reloading ??= replaceWronglyKeptAssets(message).then(() => {
+    reloading = undefined;
+    window.location.reload();
+  });
+  return reloading;
+}
+
+/**
+ * Starts one reload for a page whose script did not load. Returns false when
+ * the error is another one, or when this page was reloaded a moment ago.
+ */
 export function recoverFromDynamicImportError(error: unknown): boolean {
   if (!isDynamicImportError(error) || typeof window === "undefined")
     return false;
@@ -71,7 +91,7 @@ export function recoverFromDynamicImportError(error: unknown): boolean {
     return false;
   }
 
-  window.location.reload();
+  void reloadWithFreshAssets(error);
   return true;
 }
 
@@ -91,7 +111,10 @@ export class ErrorBoundary extends React.Component<
   }
 
   reset = (): void => {
-    this.setState({ error: null });
+    const { error } = this.state;
+    // A script that failed stays failed until the page is loaded again.
+    if (isDynamicImportError(error)) void reloadWithFreshAssets(error);
+    else this.setState({ error: null });
   };
 
   render(): React.ReactNode {
@@ -116,6 +139,7 @@ export function DefaultErrorFallback({
   error,
   reset,
 }: FallbackProps): React.JSX.Element {
+  const notLoaded = isDynamicImportError(error);
   return (
     <div
       role="alert"
@@ -131,7 +155,7 @@ export function DefaultErrorFallback({
       }}
     >
       <p style={{ fontWeight: 600, fontSize: 16, color: "var(--text, #111)" }}>
-        Something went wrong
+        {notLoaded ? "This page did not load" : "Something went wrong"}
       </p>
       <p
         style={{
@@ -140,8 +164,10 @@ export function DefaultErrorFallback({
           maxWidth: 420,
         }}
       >
-        {error.message ||
-          "An unexpected error occurred. Try again or refresh the page."}
+        {notLoaded
+          ? "We are loading it again. If this message stays, check your connection and press Reload. If that does not help, wait a few minutes and press it again."
+          : error.message ||
+            "An unexpected error occurred. Try again or refresh the page."}
       </p>
       <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
         <button
@@ -159,7 +185,10 @@ export function DefaultErrorFallback({
           Try again
         </button>
         <button
-          onClick={() => window.location.reload()}
+          onClick={() => {
+            if (notLoaded) void reloadWithFreshAssets(error);
+            else window.location.reload();
+          }}
           style={{
             padding: "8px 16px",
             borderRadius: 8,
@@ -198,7 +227,8 @@ export function WidgetErrorFallback({
       }}
     >
       <p style={{ fontSize: 12, color: "var(--text-muted, #6b7280)" }}>
-        {error.message || "Widget failed to load"}
+        {(!isDynamicImportError(error) && error.message) ||
+          "Widget failed to load"}
       </p>
       <button
         onClick={reset}

@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/react";
+import { cleanAddresses, cleanReport } from "./addresses";
 
 /**
  * Sentry initialisation shared across every rtylr frontend app.
@@ -60,6 +61,13 @@ function syncSentryConsent(): void {
   Sentry.captureSession();
 }
 
+/** Keeps keys and emails in addresses out of a report. */
+function cleanEvent<T extends Sentry.Event>(event: T): T {
+  const cleaned = cleanReport({ ...event, sdkProcessingMetadata: undefined });
+  // Sentry's own working data: it is not sent, and it has to stay itself.
+  return { ...cleaned, sdkProcessingMetadata: event.sdkProcessingMetadata };
+}
+
 export function createSentryOptions(
   opts: InitSentryOptions,
   dsn: string,
@@ -111,16 +119,33 @@ export function createSentryOptions(
       "Load failed",
       "NetworkError",
     ],
+    beforeBreadcrumb(breadcrumb) {
+      // The rest of a breadcrumb is cleaned with the event that carries it.
+      // Until then it can hold live objects of the app.
+      const data = Object.entries(breadcrumb.data ?? {}).map(
+        ([name, value]): [string, unknown] => [
+          name,
+          typeof value === "string" ? cleanAddresses(value) : value,
+        ],
+      );
+      return {
+        ...breadcrumb,
+        ...(breadcrumb.message && {
+          message: cleanAddresses(breadcrumb.message),
+        }),
+        ...(breadcrumb.data && { data: Object.fromEntries(data) }),
+      };
+    },
     beforeSend(event) {
       // Tag every event with the calling app so the dashboard can
       // filter errors by subdomain.
       event.tags = { ...(event.tags ?? {}), app: opts.app };
-      return event;
+      return cleanEvent(event);
     },
     beforeSendTransaction(event) {
       if (!isConsented()) return null;
       event.tags = { ...(event.tags ?? {}), app: opts.app };
-      return event;
+      return cleanEvent(event);
     },
   };
 }

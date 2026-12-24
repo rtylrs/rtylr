@@ -1,5 +1,5 @@
-// Local type definitions for /insights/* responses. These mirror the Go
-// payload structs under onion/internal/modules/insights/internal/application
+// Local type definitions for /insights/* responses. These mirror the
+// payload structs under services/onion/contexts/insights/src/application.rs
 // and handlers, with snake_case keys automatically converted to camelCase by
 // the @voxire/api response interceptor.
 

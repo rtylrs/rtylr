@@ -1,5 +1,5 @@
 import { createOneKitClient } from '@voxire/api';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ChevronLeft, ChevronRight, Globe, ReceiptText, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -30,7 +30,10 @@ import { isOrderFinalized, isVoidable, orderStatusLabel } from '../../shared/uti
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { ReceiptServiceClient } from '@voxire/voxie/pos/receipt/v1/client';
 import type { Order } from '@voxire/voxie/pos/orders/v1/types';
-import { resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
+import { closeIdentity } from '../close-session/closeIdentity';
+import { useCloseIdentity } from '../close-session/useCloseIdentity';
+import { resolveViewedSessionId } from '../close-session/closeSessionWorkflow';
+import { receiptBalanceDue } from '../payment/receiptArtifact';
 import { buildReceiptFromOrder } from '../receipts/orderReceipt';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { receiptOrderNumbers, shortOrderNumber } from '../../shared/utils/orderNumber';
@@ -100,7 +103,11 @@ function orderItemsPreview(
   return remaining > 0 ? t('orders.itemsMore', { preview, count: remaining }) : preview;
 }
 
-const OrdersScreen: React.FC = () => {
+const OrdersScreen: React.FC = () => <OrdersForOperator key={useCloseIdentity()} />;
+
+const OrdersForOperator: React.FC = () => {
+  const latest = useRef(0);
+  useEffect(() => () => { latest.current++; }, []);
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -144,6 +151,9 @@ const OrdersScreen: React.FC = () => {
   const pastPage = view === 'past' ? page : 1;
 
   const loadOrders = useCallback(async () => {
+    const request = ++latest.current;
+    const origin = closeIdentity();
+    const current = () => request === latest.current && origin === closeIdentity();
     setLoading(true);
     setError(null);
     setNoSession(false);
@@ -151,7 +161,8 @@ const OrdersScreen: React.FC = () => {
       // Only scope by open register session on "This Shift"; "All Orders" and
       // "Online Menu" omit sessionId so public digital menu orders (session_id IS NULL)
       // appear directly in POS alongside register orders.
-      const sessionId = scope === 'shift' ? String(await resolveOpenSessionId()) : undefined;
+      const sessionId = scope === 'shift' ? String(await resolveViewedSessionId()) : undefined;
+      if (!current()) return;
       const online = scope === 'online';
       const query = {
         ...(sessionId ? { sessionId } : {}),
@@ -185,6 +196,7 @@ const OrdersScreen: React.FC = () => {
         pastCountRequest,
       ]);
 
+      if (!current()) return;
       const fetchedActive = activePages.flatMap((res) => res.orders ?? []);
       const nextActive = online ? fetchedActive.filter(isOnlineMenuOrder) : fetchedActive;
       setActiveOrders(nextActive);
@@ -205,6 +217,7 @@ const OrdersScreen: React.FC = () => {
         past: pastCount,
       });
     } catch (e) {
+      if (!current()) return;
       if (scope === 'shift' && e instanceof Error && e.message.includes('No open register session')) {
         setNoSession(true);
         setActiveOrders([]);
@@ -223,7 +236,7 @@ const OrdersScreen: React.FC = () => {
       // Unknown is not zero.
       setCounts({ active: null, past: null });
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   }, [debouncedSearch, pastFilter, pastPage, scope, view]);
 
@@ -678,6 +691,17 @@ const OrdersScreen: React.FC = () => {
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
+            {activeReceipt.paymentStatus && activeReceipt.paymentStatus !== 'paid' && (
+              <p role="status" className="text-center text-sm font-semibold text-amber-500">
+                {activeReceipt.paymentStatus === 'unpaid'
+                  ? t('orders.receiptDialog.unpaid')
+                  : activeReceipt.paymentStatus === 'partial'
+                    ? t('orders.receiptDialog.partlyPaid', {
+                        amount: formatCurrency(receiptBalanceDue(activeReceipt)),
+                      })
+                    : t('orders.receiptDialog.refunded')}
+              </p>
+            )}
             {loadingReceipt ? (
               <p className="text-center text-xs text-pos-muted py-4">{t('orders.receiptDialog.loading')}</p>
             ) : (

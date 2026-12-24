@@ -198,6 +198,7 @@ CREATE TABLE IF NOT EXISTS `hr_leave_balances` (
   `used_days` decimal(10,2) NOT NULL DEFAULT '0.00',
   `pending_days` decimal(10,2) NOT NULL DEFAULT '0.00',
   `last_accrual_month` int NOT NULL DEFAULT '0',
+  `carryover_applied` tinyint(1) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),

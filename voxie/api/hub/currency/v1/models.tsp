@@ -173,3 +173,18 @@ model ListExchangeRateChangesResponse {
   @encode(string)
   next_before_id?: int64;
 }
+
+model GetCurrencySettingsRequest {}
+
+model SetCurrencySettingsRequest {
+  /** Flag a till rate only when its percentage gap exceeds this value. */
+  @Onkt.required
+  @pattern("^[0-9]{1,3}$|^[0-9]{1,3}[.][0-9]{1,2}$")
+  register_rate_gap_percent: string;
+}
+
+model CurrencySettings {
+  /** Exact percentage from 0 to 999.99. Defaults to 5 before the first save. */
+  @Onkt.required
+  register_rate_gap_percent: string;
+}

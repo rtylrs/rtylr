@@ -2,8 +2,16 @@ import {
   broadcastWorkspaceSessionChange,
   clearBusinessStorageOnSignOut,
   readTokenBusinessId,
+  tokensHaveDifferentPerson,
 } from '@voxire/api';
-import { getDefaultCookieDomain, removeCookie, setCookie, signOut, type AppId } from '@voxire/auth';
+import {
+  getCookie,
+  getDefaultCookieDomain,
+  removeCookie,
+  setCookie,
+  signOut,
+  type AppId,
+} from '@voxire/auth';
 import { useCaretStore, useChatsStore } from '@voxire/caret';
 import { queryClient } from '../lib/react-query';
 import { useBusinessStore } from '../stores/businessStore';
@@ -52,12 +60,20 @@ export interface SwitchPortalWorkspaceOptions {
  * Settings > Businesses, and onboarding. Clears query cache and stores before
  * replacing the token cookie, broadcasts the switch to other open tabs, and
  * reloads.
+ *
+ * Returns false, and only reloads, when the person who asked for the switch is
+ * no longer the one signed in: their token must not replace someone else's.
  */
 export function switchPortalWorkspace(
   token: string,
   options: SwitchPortalWorkspaceOptions = {}
-): void {
+): boolean {
   const { reload = true } = options;
+  const currentToken = getCookie('token');
+  if (!currentToken || tokensHaveDifferentPerson(currentToken, token)) {
+    window.location.reload();
+    return false;
+  }
   const nextBusinessId = readTokenBusinessId(token);
 
   // Reset in-memory caches and stores BEFORE swapping the cookie so no reset
@@ -77,6 +93,7 @@ export function switchPortalWorkspace(
   if (reload) {
     window.location.reload();
   }
+  return true;
 }
 
 export interface SignOutPortalOptions {

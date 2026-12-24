@@ -13,9 +13,12 @@ arg="${2:?missing argument}"
 
 case "$mode" in
   files)
-    changed="$(jq -R . "$arg" | jq -sc 'map(select(length > 0))')"
-    selected="$(jq -c --argjson files "$changed" '
-      map(select(. as $t
+    changed_file="$(mktemp)"
+    trap 'rm -f "$changed_file"' EXIT
+    jq -R . "$arg" | jq -sc 'map(select(length > 0))' > "$changed_file"
+    selected="$(jq -c --slurpfile changed "$changed_file" '
+      ($changed[0]) as $files
+      | map(select(. as $t
         | any($files[]; . as $f
             | any($t.paths[]; . as $p | $f | startswith($p))
               and (any(($t.ignore // [])[]; . as $i | $f | startswith($i)) | not))))' "$targets")"

@@ -10,6 +10,7 @@ import { Download } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import PageHeader from '../../shared/components/PageHeader';
 import { cardStyle, ghostBtn, ACCENT } from '../../shared/lib/tokens';
+import { canFinancePermission } from '../../shared/lib/financePermissions';
 import { taxReportSchema } from '../../shared/schemas/tax';
 import { todayIso } from '../../shared/lib/date';
 import { formatMoney } from '../../shared/lib/money';
@@ -29,6 +30,7 @@ const PERIODS: Period[] = ['month', 'quarter', 'year'];
 const TaxReport: React.FC = () => {
   const { t } = useTranslation('financeCommon');
   const currency = useSettings((s) => s.currency);
+  const canManageTax = canFinancePermission('finance:tax:configure');
   const [period, setPeriod] = useState<Period>('month');
   const reportDate = todayIso();
   const {
@@ -180,9 +182,11 @@ const TaxReport: React.FC = () => {
               }}
             >
               {t('financeTax.report.nothingYet', { period: periodLabel.toLowerCase() })}{' '}
-              <Link to="/finance/tax" style={{ color: 'var(--finance-accent)', fontWeight: 600 }}>
-                {t('financeTax.report.manageRates')}
-              </Link>
+              {canManageTax && (
+                <Link to="/finance/tax" style={{ color: 'var(--finance-accent)', fontWeight: 600 }}>
+                  {t('financeTax.report.manageRates')}
+                </Link>
+              )}
             </div>
           )}
         </>

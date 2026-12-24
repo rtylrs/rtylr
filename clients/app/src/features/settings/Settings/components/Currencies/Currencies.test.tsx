@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { ReactNode } from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +11,8 @@ import { useUserStore } from '../../../../../shared/stores/userStore';
 vi.mock('@voxire/components', () => ({ HelmetContainer: () => null }));
 
 const client = vi.hoisted(() => ({
+  getCurrencySettings: vi.fn(),
+  setCurrencySettings: vi.fn(),
   listCurrencies: vi.fn(),
   listSupportedCurrencies: vi.fn(),
   listExchangeRates: vi.fn(),
@@ -28,7 +30,9 @@ import Currencies from './Currencies';
 const locales = path.resolve(import.meta.dirname, '../../../../../locales');
 
 function renderPage(): void {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 300_000 } },
+  });
   const wrapper = ({ children }: { children: ReactNode }): ReactNode => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
@@ -56,6 +60,8 @@ function signInPosManager(scope: 'business' | 'one location'): void {
 beforeEach(async () => {
   vi.clearAllMocks();
   await initTestI18nFrom(locales, 'en');
+  client.getCurrencySettings.mockResolvedValue({ registerRateGapPercent: '5' });
+  client.setCurrencySettings.mockResolvedValue({ registerRateGapPercent: '2.5' });
   client.listCurrencies.mockResolvedValue({
     currencies: [
       { code: 'USD', minorUnits: 2, isBase: true },
@@ -333,5 +339,173 @@ describe('Currencies settings', () => {
 
     expect(await screen.findByText('1 USD = 90,000 LBP')).toBeInTheDocument();
     expect(screen.queryAllByRole('button', { name: /^Override rate for / })).toHaveLength(0);
+  });
+});
+
+describe('Register rate review', () => {
+  const label = 'Flag differences above (%)';
+  const save = () => screen.getByRole('button', { name: 'Save threshold' });
+
+  it.each([
+    { isOwner: true },
+    { isAdmin: true },
+    { dashPermissions: ['hub:business:settings:manage'] },
+  ])('saves an exact threshold and reloads the setting for %o', async (role) => {
+    signIn(role);
+    const ui = userEvent.setup();
+    renderPage();
+    const input = await screen.findByLabelText(label);
+    expect(input).toHaveValue('5');
+    expect(save()).toBeDisabled();
+    await ui.clear(input);
+    await ui.type(input, '2.50');
+    client.getCurrencySettings.mockResolvedValue({ registerRateGapPercent: '2.5' });
+    await ui.click(save());
+    expect(client.setCurrencySettings).toHaveBeenCalledWith({ registerRateGapPercent: '2.50' });
+    await waitFor(() => expect(client.getCurrencySettings).toHaveBeenCalledTimes(2));
+    expect(input).toHaveValue('2.5');
+  });
+
+  it.each([
+    ['fr', 'Signaler les écarts supérieurs à (%)', 'Enregistrer le seuil', '2,50'],
+    ['ar', 'مراجعة الفروق التي تتجاوز (%)', 'حفظ الحدّ', '٢٫٥٠'],
+  ])('accepts localized review thresholds in %s', async (lang, field, action, value) => {
+    await initTestI18nFrom(locales, lang);
+    signIn({ isAdmin: true });
+    const ui = userEvent.setup();
+    renderPage();
+    const input = await screen.findByLabelText(field);
+    await ui.clear(input);
+    await ui.type(input, value);
+    await ui.click(screen.getByRole('button', { name: action }));
+    expect(client.setCurrencySettings).toHaveBeenCalledWith({ registerRateGapPercent: '2.50' });
+  });
+
+  it('lets a POS rate approver with view access read a saved zero but never edit it', async () => {
+    signInPosManager('business');
+    client.getCurrencySettings.mockResolvedValue({ registerRateGapPercent: '0' });
+    renderPage();
+    expect(await screen.findByLabelText(label)).toHaveValue('0');
+    expect(screen.getByLabelText(label)).toHaveAttribute('readonly');
+    expect(screen.queryByRole('button', { name: 'Save threshold' })).toBeNull();
+  });
+
+  it('never requests settings without view or manage access', async () => {
+    signIn({});
+    renderPage();
+    await screen.findByText('1 USD = 90,000 LBP');
+    expect(client.getCurrencySettings).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText(label)).toBeNull();
+  });
+
+  it('offers retry rather than assuming the default when the read fails', async () => {
+    signIn({ isAdmin: true });
+    client.getCurrencySettings.mockRejectedValueOnce(new Error('offline'));
+    const ui = userEvent.setup();
+    renderPage();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The review threshold could not be loaded.'
+    );
+    expect(screen.queryByLabelText(label)).toBeNull();
+    await ui.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByLabelText(label)).toHaveValue('5');
+  });
+
+  it('rejects excess precision and retains zero for retry when saving fails', async () => {
+    signIn({ isOwner: true });
+    client.setCurrencySettings.mockRejectedValueOnce(new Error('offline'));
+    const ui = userEvent.setup();
+    renderPage();
+    const input = await screen.findByLabelText(label);
+    await ui.clear(input);
+    await ui.type(input, '0.001');
+    expect(save()).toBeDisabled();
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    await ui.clear(input);
+    expect(save()).toBeDisabled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(input).toHaveAttribute('aria-invalid', 'false');
+    await ui.type(input, '0');
+    await ui.click(save());
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The review threshold could not be saved.'
+    );
+    expect(input).toHaveValue('0');
+    expect(save()).toBeEnabled();
+    expect(client.setCurrencySettings).toHaveBeenCalledWith({ registerRateGapPercent: '0' });
+  });
+
+  it('does not write an equivalent percentage or trust malformed settings', async () => {
+    signIn({ isOwner: true });
+    client.getCurrencySettings
+      .mockResolvedValueOnce({ registerRateGapPercent: 'oops' })
+      .mockResolvedValue({ registerRateGapPercent: '2.5' });
+    const ui = userEvent.setup();
+    renderPage();
+    await ui.click(await screen.findByRole('button', { name: 'Try again' }));
+    const input = await screen.findByLabelText(label);
+    await ui.clear(input);
+    await ui.type(input, '002.50');
+    expect(save()).toBeDisabled();
+    expect(client.setCurrencySettings).not.toHaveBeenCalled();
+  });
+
+  it('cancels a pending read when changing to a different business', async () => {
+    signIn({ isOwner: true });
+    client.getCurrencySettings.mockImplementationOnce(() => new Promise(() => {}));
+    renderPage();
+    await waitFor(() => expect(client.getCurrencySettings).toHaveBeenCalledTimes(1));
+    const signal = client.getCurrencySettings.mock.calls[0]?.[1]?.signal;
+    act(() =>
+      useUserStore.setState({
+        user: {
+          businessId: 2,
+          effectiveAccess: {
+            ...createEffectiveAccess(undefined, { isOwner: true }),
+            businessId: '2',
+          },
+        },
+      })
+    );
+    expect(await screen.findByLabelText(label)).toHaveValue('5');
+    expect(signal.aborted).toBe(true);
+  });
+
+  it('blocks overlapping edits and isolates a late save after switching businesses', async () => {
+    signIn({ isAdmin: true });
+    let finish = () => {};
+    client.setCurrencySettings.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ registerRateGapPercent: '3' });
+        })
+    );
+    const ui = userEvent.setup();
+    renderPage();
+    const input = await screen.findByLabelText(label);
+    await ui.clear(input);
+    await ui.type(input, '3');
+    await ui.dblClick(save());
+    expect(input).toBeDisabled();
+    expect(client.setCurrencySettings).toHaveBeenCalledTimes(1);
+    client.getCurrencySettings.mockResolvedValue({ registerRateGapPercent: '8' });
+    act(() =>
+      useUserStore.setState({
+        user: {
+          businessId: 2,
+          effectiveAccess: {
+            ...createEffectiveAccess(undefined, { isOwner: true }),
+            businessId: '2',
+          },
+        },
+      })
+    );
+    expect(await screen.findByDisplayValue('8')).toBeEnabled();
+    await act(async () => finish());
+    expect(screen.getByLabelText(label)).toHaveValue('8');
+    expect(client.getCurrencySettings).toHaveBeenCalledTimes(2);
+    client.getCurrencySettings.mockResolvedValue({ registerRateGapPercent: '3' });
+    act(() => signIn({ isAdmin: true }));
+    expect(await screen.findByDisplayValue('3')).toBeEnabled();
   });
 });

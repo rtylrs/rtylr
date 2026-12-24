@@ -5,9 +5,6 @@ import { HelmetContainer } from '@voxire/components';
 import { Mail, Server, Bell } from 'lucide-react';
 import { toast } from 'sonner';
 import { Link } from '@tanstack/react-router';
-import { useMutation } from '@tanstack/react-query';
-import { unwrap, getOneKitErrorMessage } from '@voxire/api';
-import { rest } from '../../../../../shared/lib/clients';
 import { cn } from '../../../../../shared/lib/utils';
 import { useUpdateBusiness } from '../../../../../shared/hooks/queries/useBusiness';
 import {
@@ -160,30 +157,6 @@ const Email: React.FC = () => {
         senderEmail: sender.fromEmail,
         replyTo: sender.replyTo,
       },
-    });
-  };
-
-  const testSmtpMutation = useMutation({
-    mutationFn: (data: { host: string; port: number; username: string }) =>
-      // hub/settings/compat/v1 has no contract in voxie (#894).
-      unwrap(rest.post('/hub/settings/email/test', data)),
-    onSuccess: () => {
-      toast.success(t('settings.email.smtpVerified', { host: smtp.host, port: smtp.port || 587 }));
-    },
-    onError: (err) => {
-      toast.error(getOneKitErrorMessage(err, t('settings.email.smtpTestFailed')));
-    },
-  });
-
-  const handleTestSmtp = (): void => {
-    if (!smtp.host || !smtp.username) {
-      toast.error(t('settings.email.smtpHostUserRequired'));
-      return;
-    }
-    testSmtpMutation.mutate({
-      host: smtp.host,
-      port: Number(smtp.port) || 587,
-      username: smtp.username,
     });
   };
 
@@ -347,9 +320,6 @@ const Email: React.FC = () => {
                 </div>
 
                 <div className="flex items-center gap-2 justify-end pt-1">
-                  <Button variant="outline" size="sm" onClick={handleTestSmtp}>
-                    {t('settings.email.testConnection')}
-                  </Button>
                   <Button size="sm" onClick={handleSaveSmtp}>
                     Save changes
                   </Button>

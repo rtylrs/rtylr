@@ -201,7 +201,7 @@ describe('getTransactionIcon', () => {
   });
 });
 
-// rtylr#942: int64 travels as a string on the wire (docs/cross-app/07-plumbing.md).
+// rtylr#942: int64 travels as a string on the wire.
 // Every fixture above uses already-numeric values, which is exactly why this
 // bug shipped: none of them exercise the real wire shape.
 describe('loyalty schemas accept int64-as-string wire values (rtylr#942)', () => {

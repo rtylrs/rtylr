@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
 /**
- * Stock transfer contract — mirrors the onion backend `StockTransferPayload`.
+ * Stock transfer contract — mirrors the backend `StockTransferPayload`.
  * @voxire/api converts snake_case responses to camelCase, so the schema uses
- * the camelCase form of the Go json tags.
+ * the camelCase form of the wire JSON tags.
  *
  * Status is a lowercase backend enum: 'draft' | 'in_transit' | 'received' | 'cancelled'.
  */

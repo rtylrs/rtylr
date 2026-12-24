@@ -112,7 +112,7 @@ const StockTakes: React.FC = () => {
     const items: UpdateStockTakeItemBody[] = [];
     for (const item of sourceItems) {
       const countedQty = getCountValue(st, item);
-      // Go JSON omitempty omits zero expected_qty; treat omitted values as 0.
+      // wire JSON omitempty omits zero expected_qty; treat omitted values as 0.
       if (!item.productId || countedQty == null) return null;
       items.push({ productId: item.productId, expectedQty: item.expectedQty ?? 0, countedQty });
     }

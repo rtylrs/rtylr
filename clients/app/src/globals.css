@@ -151,7 +151,7 @@
     box-sizing: border-box;
   }
   html {
-    font-family: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
+    font-family: var(--font-sans);
     background: var(--dash-bg);
     height: 100%;
     overflow: hidden;
@@ -196,7 +196,7 @@
   --admin-bg: var(--dash-bg);
   --primary-color: var(--dash-text);
   --accent-color: var(--accent);
-  --primary-font: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
+  --primary-font: var(--font-sans);
 }
 
 /* Shepherd.js tour overrides */

@@ -17,6 +17,7 @@
     "clearFilter": "Effacer le filtre",
     "refresh": "Actualiser",
     "rolesNone": "Aucun poste pour le moment. Créez votre première offre pour commencer à recevoir des candidatures.",
+    "rolesNoneViewer": "Aucun poste pour le moment. Un recruteur, un responsable du recrutement ou un administrateur peut créer la première offre.",
     "createRole": "Nouveau poste",
     "sectionsNone": "Aucune section pour le moment. Ajoutez-en une pour commencer à construire cette page.",
     "addSection": "Ajouter une section",

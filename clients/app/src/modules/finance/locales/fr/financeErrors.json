@@ -1,5 +1,7 @@
 {
   "generic": "Une erreur est survenue. Veuillez réessayer.",
   "notFound": "Introuvable",
-  "unauthorized": "Vous n'êtes pas autorisé à accéder à cette ressource"
+  "unauthorized": "Vous n'êtes pas autorisé à accéder à cette ressource",
+  "reportDeniedTitle": "Vous n’avez pas accès à ce rapport",
+  "reportDeniedDescription": "Demandez au propriétaire ou à un administrateur de modifier vos autorisations."
 }

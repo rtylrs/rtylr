@@ -1,0 +1,17 @@
+[package]
+name = "onion-pos-users"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+onion-pos-orders = { path = "../pos-orders" }
+axum.workspace = true
+chrono.workspace = true
+onion-platform = { path = "../../crates/platform" }
+onion-pos-access = { path = "../pos-access" }
+onion-pos-manager = { path = "../pos-manager" }
+sqlx.workspace = true
+tokio.workspace = true
+voxie-contracts = { path = "../../crates/voxie" }

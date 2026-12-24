@@ -13,7 +13,8 @@ const loyaltyClient = vi.hoisted(() => ({
   redeemPoints: vi.fn(),
 }));
 
-vi.mock('@voxire/api', () => ({
+vi.mock('@voxire/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@voxire/api')>()),
   createOneKitClient: () => loyaltyClient,
 }));
 

@@ -4,12 +4,12 @@
  * with no tolerance: ComputeChange rejects `amountPaid < total`. A cent low
  * strands the sale as "payment insufficient"; a cent high overstates the change
  * due. So the reconstruction has to agree with
- * services/onion/internal/modules/pos_orders/internal/domain.ComputeTotals to
+ * `Edit::totals` in `services/onion/contexts/pos-orders/src/domain/resume.rs` to
  * the cent.
  *
- * The expected totals below were produced by running the Go implementation
- * (ComputeTotals, then fmt.Sprintf("%.2f") as FloatToDecimal persists it), not by
- * running this arithmetic. They are the contract: if the server's totals change,
+ * The expected totals below were produced by running the backend implementation
+ * (`Edit::totals`, then its two-decimal persistence formatting), not by running
+ * this arithmetic. They are the contract: if the server's totals change,
  * these fail rather than letting the two drift apart silently.
  */
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
@@ -33,7 +33,7 @@ vi.mock('@voxire/api', async (importOriginal) => {
 
 type Item = { unitPrice: number; quantity: number; discountPct?: number; taxRate?: number };
 
-/** Totals generated from the Go ComputeTotals, keyed by fixture name. */
+/** Totals generated from the backend Edit::totals, keyed by fixture name. */
 const SERVER_TOTAL: Record<string, number> = {
   'single cash line': 16.2,
   'percentage discount and tax': 220.15,

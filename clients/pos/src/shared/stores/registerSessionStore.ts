@@ -1,15 +1,19 @@
+import type { CloseScope } from '../../features/close-session/closeIdentity';
 import { create } from 'zustand';
 
 export type RegisterSessionStatus = 'unknown' | 'open' | 'none';
 
 export interface ActiveRegisterSession {
   id: number;
-  openingFloat: number;
+  scope?: CloseScope;
+  openingFloat: number | null;
   openedAt?: string;
 }
 
 interface RegisterSessionState {
   status: RegisterSessionStatus;
+  submittingOrigin?: string;
+  cashRevision: number;
   activeSession: ActiveRegisterSession | null;
   setStatus: (status: RegisterSessionStatus) => void;
   setActiveSession: (session: ActiveRegisterSession | null) => void;
@@ -19,6 +23,7 @@ interface RegisterSessionState {
 // again after every sign-in instead of trusted from a previous shift.
 export const useRegisterSessionStore = create<RegisterSessionState>()((set) => ({
   status: 'unknown',
+  cashRevision: 0,
   activeSession: null,
   setStatus: (status) =>
     set((state) => ({

@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import type { ReceiptPaymentStatus } from '../../types/pos';
 import { canUseNativeHardware } from '../../utils/platform';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -35,6 +36,8 @@ export interface ReceiptData {
   paymentMethod: string;
   amountPaid: number;
   changeDue: number;
+  /** Paid when absent. An unpaid receipt prints no payment line. */
+  paymentStatus?: ReceiptPaymentStatus;
   footerMessage?: string;
   /** Rennili ticket URL, printed as a QR under the footer. */
   renniliUrl?: string;
@@ -134,6 +137,7 @@ function toSnakeCase(receipt: ReceiptData): Record<string, unknown> {
     payment_method: receipt.paymentMethod,
     amount_paid: receipt.amountPaid,
     change_due: receipt.changeDue,
+    payment_status: receipt.paymentStatus ?? 'paid',
     footer_message: receipt.footerMessage ?? null,
     rennili_url: receipt.renniliUrl ?? null,
     open_drawer: receipt.openDrawer ?? false,

@@ -23,8 +23,8 @@
   --recruit-border: #e7e5e4;
 
   /* Typography - swapped per-business by loadFontPairing(). */
-  --recruit-font-body: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
-  --recruit-font-display: 'Plus Jakarta Sans', Inter, system-ui, sans-serif;
+  --recruit-font-body: var(--font-sans);
+  --recruit-font-display: var(--font-display);
 
   /* Admin console chrome - the operator-facing /admin screens are a
      fixed dark UI, unrelated to the --recruit-* template tokens above

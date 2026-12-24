@@ -1,44 +1,11 @@
 /** Exact string-based decimal formatting for multi-currency register reports. */
 
+import { resolveMinorUnits } from '../../../../shared/lib/minorUnits';
+
 export interface ExactCurrencyAmount {
   currency: string;
   amount: string;
   minorUnits: number;
-}
-
-const THREE_DECIMAL_CURRENCIES = new Set(['BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND']);
-const ZERO_DECIMAL_CURRENCIES = new Set([
-  'BIF',
-  'CLP',
-  'DJF',
-  'GNF',
-  'ISK',
-  'JPY',
-  'KMF',
-  'KRW',
-  'PYG',
-  'RWF',
-  'UGX',
-  'VND',
-  'VUV',
-  'XAF',
-  'XOF',
-  'XPF',
-]);
-
-export function resolveMinorUnits(currencyCode: string, minorUnits?: number): number {
-  if (
-    typeof minorUnits === 'number' &&
-    Number.isInteger(minorUnits) &&
-    minorUnits >= 0 &&
-    minorUnits <= 3
-  ) {
-    return minorUnits;
-  }
-  const code = currencyCode.trim().toUpperCase();
-  if (THREE_DECIMAL_CURRENCIES.has(code)) return 3;
-  if (ZERO_DECIMAL_CURRENCIES.has(code)) return 0;
-  return 2;
 }
 
 function groupDigits(whole: string, separator: string): string {

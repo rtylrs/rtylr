@@ -18,6 +18,14 @@ export function printedPaymentMethod(method: string): string {
   return method === 'on_account' ? 'on account' : method;
 }
 
+export function receiptAmountPaid(receipt: Receipt): number {
+  return receipt.payments.reduce((sum, payment) => sum + payment.amount, 0);
+}
+
+export function receiptBalanceDue(receipt: Receipt): number {
+  return Math.max(0, receipt.total - receiptAmountPaid(receipt));
+}
+
 interface BuildReceiptFromOrderParams {
   order: Order;
   method: CheckoutPaymentMethod;

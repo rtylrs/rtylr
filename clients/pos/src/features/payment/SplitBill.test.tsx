@@ -8,9 +8,11 @@
  * the mode ships.
  */
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const getCurrentSession = vi.hoisted(() => vi.fn());
+const persist = vi.hoisted(() => vi.fn());
 const splitOrder = vi.hoisted(() => vi.fn());
 const createOrder = vi.hoisted(() => vi.fn());
 const getOrderDetail = vi.hoisted(() => vi.fn());
@@ -33,11 +35,12 @@ const cartState = vi.hoisted(() => ({
   kitchenNotes: '',
 }));
 
-vi.mock('@voxire/api', () => ({
+vi.mock('@voxire/api', async original => ({
+  ...(await original<typeof import('@voxire/api')>()),
   createOneKitClient: (client: { name?: string }) =>
     client.name === 'OrderServiceClient'
       ? { createOrder, getOrderDetail }
-      : { splitOrder },
+      : { splitOrder, getCurrentSession },
 }));
 
 vi.mock('react-router-dom', () => ({
@@ -54,7 +57,9 @@ vi.mock('../../layouts/ScreenLayout', () => ({
 }));
 
 vi.mock('../../shared/stores/cartStore', () => ({
-  useCartStore: (selector: (state: unknown) => unknown) => selector(cartState),
+  useCartStore: Object.assign((selector: (state: unknown) => unknown) => selector(cartState), {
+    getState: () => cartState,
+  }),
 }));
 
 vi.mock('../../shared/stores/settingsStore', () => ({
@@ -62,23 +67,17 @@ vi.mock('../../shared/stores/settingsStore', () => ({
     selector({ features: { tables: true } }),
 }));
 
-vi.mock('../../shared/stores/terminalContextStore', () => ({
-  useTerminalContextStore: (selector: (state: unknown) => unknown) =>
-    selector({ locationId: 7 }),
-}));
-
-vi.mock('../close-session/closeSessionWorkflow', () => ({
-  resolveOpenSessionId: vi.fn(() => Promise.resolve(9)),
-}));
-
 vi.mock('../orders/orderCompatWorkflow', () => ({
   buildOrderCompatPayload: vi.fn(),
   buildResumeOrderPayload: vi.fn(),
   createOrderCompat: vi.fn(),
-  persistResumedOrder: vi.fn(),
+  persistResumedOrder: persist,
   requiresCompatOrder: () => false,
 }));
 
+import { openTradeDrawer, resetTradeDrawer } from '../cash-drop/tradeFixture';
+import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
+import { discoverRegister } from '../open-session/registerDiscovery';
 import SplitBillScreen from './SplitBill';
 import { switchLanguage } from '../../test/i18n';
 
@@ -157,6 +156,10 @@ describe('SplitBill amount mode', () => {
 
 describe('SplitBill new order confirm flow', () => {
   beforeEach(() => {
+    resetTradeDrawer();
+    openTradeDrawer(9, '7', 7);
+    getCurrentSession.mockResolvedValue({ hasOpenSession: true, session: { id: '9', locationId: '7' } });
+    cartState.setServerOrderId.mockImplementation((id: number) => { cartState.serverOrderId = id; });
     routeParams.orderId = 'current';
     cartState.serverOrderId = null;
     cartState.items = [
@@ -194,16 +197,18 @@ describe('SplitBill new order confirm flow', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    resetTradeDrawer();
+    vi.useRealTimers();
     routeParams.orderId = '42';
     cartState.serverOrderId = 42;
     cartState.items = [];
   });
 
-  it('saves a new order, splits it on the server, clears cart, and navigates to pay ticket 1', async () => {
+  beforeEach(() => {
     createOrder.mockResolvedValue({ orderId: '300', orderNumber: 'ORD-300' });
     getOrderDetail.mockResolvedValue({
       order: {
-        id: '300',
+        id: '300', sessionId: '9', locationId: '7',
         items: [
           { id: '901', menuItemId: '101', name: 'Espresso', quantity: 1 },
           { id: '902', menuItemId: '102', name: 'Croissant', quantity: 1 },
@@ -211,17 +216,22 @@ describe('SplitBill new order confirm flow', () => {
       },
     });
     splitOrder.mockResolvedValue({ orderIds: ['501', '502'] });
+  });
 
+  function confirm() {
     render(<SplitBillScreen />);
     const selects = screen.getAllByRole('combobox');
     fireEvent.change(selects[1], { target: { value: '1' } });
     fireEvent.click(screen.getByText('Confirm Split'));
+  }
 
+  it('saves a new order, splits it on the server, clears cart, and navigates to pay ticket 1', async () => {
+    confirm();
     await waitFor(() => {
       expect(splitOrder).toHaveBeenCalledWith({
         orderId: '300',
         splits: [{ itemIds: ['901'] }, { itemIds: ['902'] }],
-      });
+      }, expect.objectContaining({ headers: expect.objectContaining({ 'X-Business-Id': '101' }) }));
     });
 
     expect(createOrder).toHaveBeenCalledTimes(1);
@@ -229,5 +239,67 @@ describe('SplitBill new order confirm flow', () => {
     expect(navigate).toHaveBeenCalledWith('/payment/501', {
       state: { splitTickets: ['501', '502'], splitIndex: 0 },
     });
+  });
+
+  it.each(['close', 'drawer', 'PIN', 'account', 'denied'])('stops the split after %s while reading items', async change => {
+    const detail = await getOrderDetail();
+    getOrderDetail.mockClear();
+    getOrderDetail.mockImplementationOnce(async () => {
+      if (change === 'close') useSessionCloseQueueStore.getState().enqueue({ sessionId: 9, closingFloat: 5 });
+      if (change === 'drawer') openTradeDrawer(10, '7', 7);
+      if (change === 'PIN') openTradeDrawer(9, '8', 7);
+      if (change === 'account') openTradeDrawer(9, '7', 7, 'another-token', 202);
+      if (change === 'denied') getCurrentSession.mockRejectedValueOnce(Object.assign(new Error('Denied'), { statusCode: 403 }));
+      return detail;
+    });
+    confirm();
+    await waitFor(() => expect(getOrderDetail).toHaveBeenCalledOnce());
+    expect(splitOrder).not.toHaveBeenCalled();
+    expect(cartState.setServerOrderId).toHaveBeenCalledWith(300);
+    expect(cartState.newOrder).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('keeps the acknowledged order through online rediscovery during create', async () => {
+    let resolve!: () => void;
+    createOrder.mockImplementationOnce(() => new Promise(done => {
+      resolve = () => done({ orderId: '300' });
+    }));
+    confirm();
+    await waitFor(() => expect(createOrder).toHaveBeenCalledOnce());
+    await act(async () => {
+      await discoverRegister(() => true);
+      resolve();
+    });
+    expect(cartState.setServerOrderId).toHaveBeenCalledWith(300);
+    expect(splitOrder).toHaveBeenCalledOnce();
+    expect(cartState.newOrder).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a confirmed order id after detail timeout and never continues on late items', async () => {
+    vi.useFakeTimers();
+    const detail = await getOrderDetail();
+    getOrderDetail.mockClear();
+    let release!: () => void;
+    getOrderDetail.mockImplementationOnce(() => new Promise(done => { release = () => done(detail); }));
+    confirm();
+    await act(async () => { await vi.advanceTimersByTimeAsync(61000); });
+    expect(cartState.serverOrderId).toBe(300);
+    expect(toastMock.error).toHaveBeenCalledOnce();
+    await act(async () => { release(); });
+    expect(splitOrder).not.toHaveBeenCalled();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])('rejects a foreign saved ticket before split or resume with server lines %s', async synced => {
+    routeParams.orderId = '300';
+    cartState.serverOrderId = 300;
+    if (synced) cartState.items = cartState.items.map((item, i) => ({ ...item, id: String(i + 901) }));
+    getOrderDetail.mockResolvedValueOnce({ order: { id: '300', sessionId: '8' } });
+    confirm();
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalledOnce());
+    expect(persist).not.toHaveBeenCalled();
+    expect(splitOrder).not.toHaveBeenCalled();
+    expect(cartState.newOrder).not.toHaveBeenCalled();
   });
 });

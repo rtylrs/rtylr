@@ -1,32 +1,27 @@
 import { createOneKitClient } from '@voxire/api';
 import { SessionServiceClient } from '@voxire/voxie/pos/session/v1/client';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
-import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
-import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
-import { useUserStore } from '../../shared/stores/userStore';
 import { formatCurrency } from '../../shared/utils/format';
-import { positiveInteger, resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
 import { openRegisterErrorKey, openRegisterSession } from './openSessionWorkflow';
 
 const sessionClient = createOneKitClient(SessionServiceClient, 'pos');
 
 const OpenRegisterScreen: React.FC = () => {
   const { t } = useTranslation();
-  const locationId = useTerminalContextStore((s) => s.locationId);
-  const staffId = useUserStore((s) => s.userId);
-  const openDrawer = useCashDrawerStore((s) => s.openDrawer);
-  const setStatus = useRegisterSessionStore((s) => s.setStatus);
-  const setActiveSession = useRegisterSessionStore((s) => s.setActiveSession);
   const endSession = useEmployeeSessionStore((s) => s.endSession);
   const [openingFloat, setOpeningFloat] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Two submits inside one tick would race to open two sessions.
   const openingRef = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   const open = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -35,38 +30,20 @@ const OpenRegisterScreen: React.FC = () => {
     setBusy(true);
     setError(null);
     try {
-      let openedSessionId: number | undefined;
       const result = await openRegisterSession({
         floatInput: openingFloat,
-        locationId,
-        staffId,
-        openSession: async (payload) => {
-          const res = await sessionClient.openSession(payload);
-          openedSessionId = positiveInteger(res?.sessionId);
-          return res;
-        },
-        resolveSessionId: resolveOpenSessionId,
-        openDrawer,
+        openSession: (payload) => sessionClient.openSession(payload),
+        mounted: () => mounted.current,
       });
       if (result.status === 'opened') {
-        if (openedSessionId != null) {
-          useCashDrawerStore.getState().syncSession(openedSessionId, result.openingFloat);
-          setActiveSession({
-            id: openedSessionId,
-            openingFloat: result.openingFloat,
-            openedAt: new Date().toISOString(),
-          });
-        } else {
-          setStatus('open');
-        }
         toast.success(
           t('openSession.openedToast', { amount: formatCurrency(result.openingFloat) })
         );
       } else {
-        setStatus('open');
         toast.success(t('openSession.alreadyOpenToast'));
       }
     } catch (err) {
+      if (!mounted.current) return;
       setError(t(openRegisterErrorKey(err)));
       openingRef.current = false;
       setBusy(false);

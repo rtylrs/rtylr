@@ -50,6 +50,38 @@ describe('useExpenseById', () => {
     });
   });
 
+  it('keeps what a manager needs to review an expense from the register', async () => {
+    client.getExpense.mockResolvedValue({
+      expense: {
+        id: '3',
+        description: 'Taxi',
+        amount: 1000000,
+        currency: 'LBP',
+        sourceType: 'pos_register_entry',
+        reviewStatus: 'pending',
+        reviewVersion: 1,
+        originalAmount: 1000000,
+        originalCurrency: 'LBP',
+        reference: 'R-1',
+      },
+      register: { cashierName: 'Rana', baseCurrency: 'USD', needsRate: true },
+    });
+
+    const { result } = renderHook(() => useExpenseById('3'), { wrapper });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(result.current.data).toMatchObject({
+      sourceType: 'pos_register_entry',
+      reviewStatus: 'pending',
+      reviewVersion: 1,
+      originalAmount: 1000000,
+      originalCurrency: 'LBP',
+      exchangeRate: null,
+      reference: 'R-1',
+      register: { cashierName: 'Rana', locationName: '', baseCurrency: 'USD', needsRate: true },
+    });
+  });
+
   it('rejects a successful envelope with no expense', async () => {
     client.getExpense.mockResolvedValue({ expense: undefined });
 

@@ -1,9 +1,38 @@
 #!/usr/bin/env sh
 
-echo "Running tests, typecheck and build before push..."
 set -e
 GIT_WORK_TREE="$(git rev-parse --show-toplevel)"
 export GIT_WORK_TREE
+
+# The Portal suite and build only depend on clients/ and the voxie/ contracts
+# they generate from. A push that changes neither (a Rust-only branch, for
+# example) skips them; CI still runs every suite on the pull request.
+zero=0000000000000000000000000000000000000000
+needs_portal=no
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue
+  base=""
+  if [ "$remote_sha" != "$zero" ] && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+    base="$remote_sha"
+  else
+    base="$(git merge-base "$local_sha" origin/main 2>/dev/null || true)"
+  fi
+  if [ -z "$base" ]; then
+    needs_portal=yes
+    break
+  fi
+  if git diff --name-only "$base" "$local_sha" | grep -qE '^(clients|voxie)/'; then
+    needs_portal=yes
+    break
+  fi
+done
+
+if [ "$needs_portal" = no ]; then
+  echo "No changes under clients/ or voxie/: skipping the Portal tests and build."
+  exit 0
+fi
+
+echo "Running tests, typecheck and build before push..."
 # -P: in sh a plain cd fails when a parent folder is only a mount point, as it can be on Windows.
 cd -P "$GIT_WORK_TREE/clients/app"
 pnpm test && pnpm build

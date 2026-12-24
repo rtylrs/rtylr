@@ -10,6 +10,8 @@ import type { Order as ServerHeldOrder } from "@voxire/voxie/pos/orders/v1/types
 import ScreenLayout from "../../layouts/ScreenLayout";
 import EmptyState from "../../shared/components/EmptyState";
 import ConfirmModal from "../../shared/components/ConfirmModal";
+import { useOrderTrade } from "./useOrderTrade";
+import { errorText } from "../../shared/utils/translatableError";
 import { useHeldOrdersStore } from "../../shared/stores/heldOrdersStore";
 import { useCartStore } from "../../shared/stores/cartStore";
 import { usePosQueryScope } from "../../shared/hooks/usePosQueryScope";
@@ -44,6 +46,7 @@ const HeldOrdersScreen: React.FC = () => {
   const setKitchenNotes = useCartStore((s) => s.setKitchenNotes);
   const setOrderType = useCartStore((s) => s.setOrderType);
 
+  const trade = useOrderTrade();
   const queryClient = useQueryClient();
   const { businessId, locationId } = usePosQueryScope();
   const [discarding, setDiscarding] = useState<string | null>(null);
@@ -113,45 +116,30 @@ const HeldOrdersScreen: React.FC = () => {
 
     setResuming(resume.orderId);
     try {
-      // The server operation both validates the tenant and atomically moves
-      // held -> pending. Do not expose a local cart until that write succeeds.
-      await persistResumedOrder(
-        buildResumeOrderPayload({
-          orderId: resume.orderId,
-          items: resume.products,
-          locationId: resume.locationId,
-          tableId: resume.tableId,
-          orderType: resume.orderType,
-          customerId: resume.customerId,
-          customerName: resume.customerName,
-          notes: resume.notes,
-          kitchenNotes: resume.kitchenNotes,
-        }),
-      );
-      replaceItemsFromProducts(resume.products);
-      setServerOrderId(resume.orderId);
-      setOrderNumber(o.orderNumber ?? "");
-      setTableNumber(resume.tableId != null ? String(resume.tableId) : null);
-      setCustomer(resume.customerId ?? null, resume.customerName ?? null);
-      setOrderDiscount(
-        resume.discountAmount != null
-          ? { type: "fixed", value: resume.discountAmount }
-          : null,
-      );
-      setNotes(resume.notes ?? "");
-      setKitchenNotes(resume.kitchenNotes ?? "");
-      setOrderType(resume.orderType ?? "takeaway");
-      await queryClient.invalidateQueries({ queryKey: ["pos", "held-orders"] });
-      toast.success(
-        t("orders.held.resumed", { number: o.orderNumber ?? "" }),
-      );
-      navigate("/");
+      await trade.run(async ({ detail, write, check }) => {
+        await detail(resume.orderId, o);
+        const payload = buildResumeOrderPayload({ ...resume, items: resume.products });
+        await write(options => persistResumedOrder(payload, options));
+        check();
+        replaceItemsFromProducts(resume.products);
+        setServerOrderId(resume.orderId);
+        setOrderNumber(o.orderNumber ?? "");
+        setTableNumber(resume.tableId != null ? String(resume.tableId) : null);
+        setCustomer(resume.customerId ?? null, resume.customerName ?? null);
+        setOrderDiscount(
+          resume.discountAmount != null
+            ? { type: "fixed", value: resume.discountAmount }
+            : null,
+        );
+        setNotes(resume.notes ?? "");
+        setKitchenNotes(resume.kitchenNotes ?? "");
+        setOrderType(resume.orderType ?? "takeaway");
+        void queryClient.invalidateQueries({ queryKey: ["pos", "held-orders", businessId, locationId] });
+        toast.success(t("orders.held.resumed", { number: o.orderNumber ?? "" }));
+        navigate("/");
+      });
     } catch (error) {
-      toast.error(
-        error instanceof Error && error.message
-          ? error.message
-          : t("orders.held.resumeFailed"),
-      );
+      if (trade.current()) toast.error(errorText(error, t, "orders.held.resumeFailed"));
     } finally {
       setResuming(null);
     }

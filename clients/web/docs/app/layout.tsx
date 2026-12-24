@@ -23,6 +23,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
+      <head>
+        <link rel="stylesheet" href="https://cdn.overbuilt.sh/fonts/v1/font.css" />
+      </head>
       <body>
         <SiteHeader searchEntries={getSearchEntries()} />
         {children}

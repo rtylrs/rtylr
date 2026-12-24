@@ -36,7 +36,6 @@ export const REGISTER_TYPES: readonly RegisterType[] = [
   { id: 'drop', group: 'drawer', action: 'drop', needsReason: false },
   { id: 'top_up', group: 'drawer', action: 'paid_in', source: 'safe', needsReason: false },
   { id: 'swap', group: 'drawer', needsReason: false, needsSecondCurrency: true },
-  { id: 'float', group: 'drawer', action: 'float', needsReason: false },
 ];
 
 export const REGISTER_GROUPS: readonly RegisterGroup[] = ['out', 'in', 'drawer'];

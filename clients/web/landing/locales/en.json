@@ -399,57 +399,13 @@
       "keywords": "business workspace, all-in-one business software, AI assistant, Caret, project management, invoicing, CRM, HR, inventory, point of sale, business analytics",
       "schemaDescription": "rtylr brings work, finance, customers, team, operations and sales into one workspace on shared records, with Caret, an AI assistant that answers questions and gets work done across all of it."
     },
-    "howItWorks": {
-      "eyebrow": "How it works",
-      "title": "From sign-up to running.\nIn three steps.",
-      "steps": [
-        {
-          "title": "Create your workspace",
-          "description": "Sign up with your email. It's free during the beta and needs no card."
-        },
-        {
-          "title": "Let Caret set it up",
-          "description": "Describe your business and Caret drafts your workspace: areas, lists and settings, ready for you to adjust."
-        },
-        {
-          "title": "Bring your team in",
-          "description": "Invite people and choose what each one sees, from the full picture to just their own work."
-        }
-      ],
-      "visuals": {
-        "email": "Work email",
-        "create": "Create workspace",
-        "created": "Workspace ready",
-        "brief": "We're a 12-person design studio. We invoice clients monthly and track projects.",
-        "areas": [
-          "Projects board",
-          "Monthly invoicing",
-          "Client list",
-          "Team and roles"
-        ],
-        "people": [
-          {
-            "name": "Marc Khoury",
-            "access": "Admin"
-          },
-          {
-            "name": "Lina Rahme",
-            "access": "Finance only"
-          },
-          {
-            "name": "Jad Daou",
-            "access": "Own work"
-          }
-        ]
-      }
-    },
     "cta": {
-      "title": "Run everything from one place.\nStart free today.",
+      "title": "Start free today.",
       "subtitle": "Free during the beta. No card needed."
     },
     "products": {
       "badge": "The rtylr workspace",
-      "title": "Everything your business runs on.\nIn one place.",
+      "title": "Explore the workspace.",
       "subtitle": "Work, money, customers, people and operations share one set of records, so an update in one place shows up everywhere else. No exports, no copy-paste.",
       "areas": [
         {
@@ -483,19 +439,17 @@
           "body": "Live numbers across everything, and Caret to explain what changed."
         }
       ],
-      "explore": "Explore",
       "exploreLabel": "Explore {{capability}}"
     },
     "hero": {
       "announcePill": "Beta",
-      "announceText": "rtylr is in beta. Free while we build it with you",
-      "title": "Run everything.\nFrom one rtylr workspace.",
+      "announceText": "Free during beta",
+      "title": "Run your business.\nFrom one workspace.",
       "promptPlaceholder": "Ask Caret anything about your work, or tell it what to get done",
       "caretLabel": "Caret",
       "moreOptions": "Try an example",
       "submit": "Get started",
-      "demoLinePrefix": "Free during the beta. No card needed.",
-      "demoLineLink": "Create your account",
+      "demoLinePrefix": "No credit card needed.",
       "promptLabel": "Ask Caret",
       "promptExamples": [
         "Draft an invoice for Voxire and send it Friday",
@@ -578,12 +532,13 @@
         "eventDay": "Friday",
         "eventTitle": "Client call",
         "eventTime": "10:00 – 10:45"
-      }
+      },
+      "subtitle": "Manage projects, invoices, customers and your team with Caret built in."
     },
     "features": {
       "badge": "Inside rtylr",
-      "title": "See it working.",
-      "titleAccent": "Every part, one workspace.",
+      "title": "Try a workflow.",
+      "titleAccent": "Pick a business area.",
       "openCta": "Explore {{capability}}",
       "items": [
         {

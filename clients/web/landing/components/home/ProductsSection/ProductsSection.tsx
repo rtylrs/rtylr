@@ -80,12 +80,8 @@ const ProductsSection: React.FC = (): React.JSX.Element => {
               <p className={styles.cellText}>
                 <strong>{copy[i].title}</strong> {copy[i].body}
               </p>
-              <Link
-                href={href}
-                className={styles.cellLink}
-                aria-label={t('home.products.exploreLabel', { capability: copy[i].label })}
-              >
-                {t('home.products.explore')}
+              <Link href={href} className={styles.cellLink}>
+                {t('home.products.exploreLabel', { capability: copy[i].label })}
                 <ArrowRight size={14} aria-hidden="true" />
               </Link>
             </motion.div>

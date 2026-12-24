@@ -101,6 +101,14 @@
     "addUnavailable": "The list of currencies could not be loaded.",
     "add": "Add",
     "readOnly": "Only people who manage business settings can change the accepted currencies.",
+    "gapTitle": "Exchange rate review",
+    "gapDescription": "Entries post immediately. If the till rate differs from the business rate by more than this percentage, the entry is flagged for review. Set it to 0 to flag any difference.",
+    "gapLabel": "Flag differences above (%)",
+    "gapSave": "Save threshold",
+    "gapLoadFailed": "The review threshold could not be loaded.",
+    "gapInvalid": "Enter a number from 0 to 999.99 with up to two decimal places.",
+    "gapSaveFailed": "The review threshold could not be saved.",
+    "gapSaved": "Review threshold saved.",
     "ratesTitle": "Exchange rates",
     "ratesDescription": "How much of each currency 1 {{base}} buys. Rates refresh automatically every day. An override stays until you clear it.",
     "noRates": "Add a currency above to see its rate.",
@@ -142,7 +150,7 @@
     "overrideCleared": "{{code}} uses the automatic rate again"
   },
   "reasons": {
-    "description": "The reasons a cashier picks from when voiding, refunding or discounting an order, or recording cash at the Register. Each pick is kept on its History line.",
+    "description": "Choose and order the reasons for each action at the till.",
     "loading": "Loading reasons",
     "loadFailed": "These reasons could not be loaded.",
     "retry": "Try again",
@@ -163,6 +171,18 @@
       "cash": {
         "title": "Cash in and Other payout",
         "description": "Offered when a cashier records Cash in or Other payout at the Register."
+      },
+      "waste": {
+        "title": "Waste",
+        "description": "Why an item was taken out of stock."
+      },
+      "staff_meal": {
+        "title": "Staff meals",
+        "description": "Why a meal was provided to staff."
+      },
+      "correction": {
+        "title": "Edits and undos",
+        "description": "Why a Register entry was changed or undone."
       }
     },
     "other": "Other",
@@ -211,6 +231,22 @@
         "delivery_cost": "Delivery or transport",
         "change_for_till": "Change for the till",
         "count_correction": "Correcting a count"
+      },
+      "waste": {
+        "expired": "Expired",
+        "damaged": "Damaged",
+        "made_wrong": "Made incorrectly",
+        "sample": "Sample"
+      },
+      "staff_meal": {
+        "shift_meal": "Shift meal",
+        "team_meal": "Team meal"
+      },
+      "correction": {
+        "entered_by_mistake": "Entered by mistake",
+        "duplicate_entry": "Duplicate entry",
+        "wrong_amount": "Wrong amount",
+        "wrong_item": "Wrong item"
       }
     }
   },
@@ -279,13 +315,9 @@
     "notificationsTitle": "Email notifications",
     "notificationsDescription": "Who hears about what, and when email goes out, is chosen by each person in notification settings.",
     "senderRequired": "A sender email is required",
-    "smtpVerified": "SMTP connection to {{host}}:{{port}} verified",
-    "smtpTestFailed": "Failed to test the SMTP connection",
-    "smtpHostUserRequired": "An SMTP host and user are required",
     "smtpHostRequired": "An SMTP host is required",
     "useCustomSmtp": "Use custom SMTP server",
     "sendThroughCustomServer": "Send emails through your own mail server",
-    "testConnection": "Test Connection",
     "notificationsOpen": "Open notification settings"
   },
   "aiUsage": {

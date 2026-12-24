@@ -32,7 +32,7 @@ export const scheduleShiftSchema = z.object({
  *   the same conversion `useTimeOff` applies to its staff ids.
  * - `staffName` is joined in from the staff service. The payload carries only
  *   `staff_id`, so the name cannot come from this endpoint.
- * - `isAvailable` defaults to false instead of being optional. The generated Go
+ * - `isAvailable` defaults to false instead of being optional. The generated server
  *   server tags every scalar `omitempty`, so a false `is_available` is dropped
  *   from the response body entirely, and the contract states that an absent key
  *   reads as false. Defaulting here keeps that rule in one place rather than at

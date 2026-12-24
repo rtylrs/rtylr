@@ -248,7 +248,7 @@ test.describe('Auth real-backend login + tenant isolation', () => {
       ['hr', '/hr/work-schedule/v1/work-schedules'],
       ['finance', '/finance/tax/v1/tax'],
       ['insights', '/insights/dashboard/v1/summary'],
-      ['recruit', '/recruit/career/v1/submissions'],
+      ['recruit', '/recruit/submissions'],
       ['menu', '/hub/menu/v1/menu'],
       ['crm', '/crm/customers?page_size=1'],
       ['flow', '/flow/task/v2/tasks/my'],

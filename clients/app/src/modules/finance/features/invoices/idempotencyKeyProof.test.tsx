@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 /**
- * The TS-side equivalent of the Go tripwire
- * `services/onion/internal/platform/server/http/idempotency_pos_client_proof_test.go`,
+ * The TS-side equivalent of the backend tripwire
+ * `services/onion/crates/platform/src/idempotency.rs`,
  * for the two finance routes the predicate also covers.
  *
- * That Go test covers the POS order-payment route only. It builds a raw request
+ * That backend test covers the POS order-payment route only. It builds a raw request
  * and hands it to the middleware, so it cannot see these clients at all. These
  * tests drive the real generated clients through the real `@voxire/api`
  * transport and read the headers off the `RequestInit` that reaches `fetch` -
- * the same thing the Go handler reads off the wire.
+ * the same thing the backend handler reads off the wire.
  *
  * Drop the `Idempotency-Key` header at either call site and these fail.
  */
@@ -91,7 +91,7 @@ describe('the invoice payment POST carries Idempotency-Key on the wire', () => {
     expect(requests).toHaveLength(1);
     expect(requests[0].url).toContain('/finance/invoices/payments/v1/invoices/42/payment');
     expect(requests[0].init.method).toBe('POST');
-    // idempotency.go answers 428 Precondition Required for this route without it.
+    // services/onion/crates/platform/src/idempotency.rs answers 428 Precondition Required for this route without it.
     expect(headerOn(0)).toEqual(expect.any(String));
   });
 
@@ -131,7 +131,7 @@ describe('the invoice send POST carries Idempotency-Key on the wire', () => {
     expect(requests).toHaveLength(1);
     expect(requests[0].url).toContain('/finance/invoices/v1/invoices/9/send');
     expect(requests[0].init.method).toBe('POST');
-    // idempotency.go answers 428 Precondition Required for this route without it.
+    // services/onion/crates/platform/src/idempotency.rs answers 428 Precondition Required for this route without it.
     expect(headerOn(0)).toEqual(expect.any(String));
   });
 

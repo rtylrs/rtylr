@@ -17,7 +17,7 @@ function bankAccountRows(payload: unknown): BankAccount[] {
     if (Array.isArray(record.accounts)) {
       return record.accounts as BankAccount[];
     }
-    // OneKit's Go JSON serializer omits empty repeated slices, so an empty page
+    // OneKit's wire JSON serializer omits empty repeated slices, so an empty page
     // arrives as `{ pagination: { page, limit } }` without an `accounts` key.
     if (
       record.accounts === undefined &&
@@ -43,7 +43,7 @@ export function useBankAccounts() {
           id: a.id,
           name: a.name ?? '',
           type: a.accountType ?? null,
-          // Go omits zero balances on the wire; treat omitted balance as 0.
+          // The wire omits zero balances; treat an omitted balance as 0.
           balance: a.balance ?? 0,
           currency: a.currency ?? null,
           institution: a.bankName ?? null,

@@ -91,6 +91,7 @@ vi.mock('./useExpenses', () => ({
 vi.mock('../../shared/hooks/queries/useExpenses', () => ({
   useApproveExpense: () => ({ mutate: vi.fn(), isPending: false }),
   useRejectExpense: () => ({ mutate: vi.fn(), isPending: false }),
+  useReviewRegisterExpense: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 vi.mock('../../shared/components/PageHeader', () => ({
@@ -166,7 +167,29 @@ describe('ExpenseDetail', () => {
     expect(screen.getByText('Reject')).toBeInTheDocument();
   });
 
+  it('shows Approve, Reject and Delete for a Finance Manager', () => {
+    mocks.effectiveAccess = createEffectiveAccess('finance', {
+      permissions: ['finance:expenses:view', 'finance:expenses:create', 'finance:expenses:approve'],
+    });
+    renderDetail();
+
+    expect(screen.getByText('Approve')).toBeInTheDocument();
+    expect(screen.getByText('Reject')).toBeInTheDocument();
+    expect(screen.getByText('Delete')).toBeInTheDocument();
+  });
+
+  it('offers no Delete or receipt change to a member who cannot change expenses', () => {
+    renderDetail();
+
+    expect(screen.queryByText('Delete')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Attach receipt' })).not.toBeInTheDocument();
+    expect(screen.getByText('No receipt attached.')).toBeInTheDocument();
+  });
+
   it('persists a receipt change before updating the displayed value', async () => {
+    mocks.effectiveAccess = createEffectiveAccess('finance', {
+      permissions: ['finance:expenses:view', 'finance:expenses:create'],
+    });
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
     renderDetail();
 
@@ -216,6 +239,20 @@ describe('ExpenseDetail', () => {
     const signed = `${bare}?expires=${expiresAt}&sig=abc`;
     mocks.signAssetUrl.mockResolvedValue({ url: signed, expiresAt });
     mocks.expenseQuery.data = { ...expense, status: 'approved', receiptUrl: bare };
+
+    renderDetail();
+
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: /view receipt/i })).toHaveAttribute('href', signed)
+    );
+  });
+
+  it('signs the receipt link a member who cannot change the expense views', async () => {
+    const bare = 'https://api.voxire.com/files/0f1e2d3c-4b5a-4678-9abc-def012345678';
+    const expiresAt = Math.floor(Date.now() / 1000) + 7200;
+    const signed = `${bare}?expires=${expiresAt}&sig=abc`;
+    mocks.signAssetUrl.mockResolvedValue({ url: signed, expiresAt });
+    mocks.expenseQuery.data = { ...expense, receiptUrl: bare };
 
     renderDetail();
 

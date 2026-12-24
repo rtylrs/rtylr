@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
+import { describe, expect, it, vi, afterEach } from 'vitest';
 import { collapsePayments, finalizeMultiPayment } from './multiPaymentWorkflow';
 import type { PaymentEntry } from '../../shared/types/pos';
 
@@ -74,9 +75,12 @@ describe('finalizeMultiPayment', () => {
     expect(chargeOrder).not.toHaveBeenCalled();
   });
 
+  afterEach(clearTestBusinessToken);
+
   it('charges a valid order with a collapsed single-method payload', async () => {
     const chargeOrder = vi.fn(async () => undefined);
 
+    setTestBusinessToken(88);
     await finalizeMultiPayment({
       orderId: '42',
       payments,

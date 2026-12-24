@@ -15,7 +15,7 @@ import { test, expect } from './fixtures';
 
 const RECRUIT_URL = process.env.RECRUIT_URL ?? 'http://localhost:5184';
 
-// Fake data matching the Go payload shapes in `careers` module.
+// Fake data matching the backend payload shapes in the `careers` module.
 const FAKE_CUSTOMIZATION = {
   id: 1,
   owner_id: 1,

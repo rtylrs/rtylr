@@ -105,6 +105,20 @@ describe('order placed screen', () => {
     });
   });
 
+  it('prints no payment for a receipt that has none', async () => {
+    store.receipts = [receipt({ payments: [], paymentStatus: 'unpaid' })];
+    render(<Receipt />);
+
+    expect(screen.getByText('NOT PAID')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Print/ }));
+    await waitFor(() => expect(printReceipt).toHaveBeenCalledTimes(1));
+    expect(printReceipt.mock.calls[0][1]).toMatchObject({
+      paymentMethod: '',
+      amountPaid: 0,
+      paymentStatus: 'unpaid',
+    });
+  });
+
   it('shows the Rennili QR for a counter order and prints it apart from the venue footer', async () => {
     openOrderTicket.mockResolvedValue({ publicToken: 'tok-counter' });
     store.receipts = [receipt({ counterTicketOrderId: '301' })];
