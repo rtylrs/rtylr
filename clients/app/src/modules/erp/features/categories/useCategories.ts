@@ -1,5 +1,5 @@
 import { createOneKitClient } from '@voxire/api';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { CategoryServiceClient } from '@voxire/voxie/erp/category/v1/client';
 import type {
   Category,
@@ -41,6 +41,24 @@ export function useCategories() {
   });
 }
 
+/**
+ * The menu and the product screens show each item's category name, so a
+ * rename or a delete refreshes them as well as the category list.
+ */
+function refreshCategoryReaders(qc: QueryClient) {
+  for (const queryKey of [
+    ['categories'],
+    ['menus'],
+    ['menu'],
+    ['menu-builder', 'catalog-items'],
+    ['products'],
+    ['product'],
+    ['product-full'],
+  ]) {
+    void qc.invalidateQueries({ queryKey });
+  }
+}
+
 export function useCreateCategory() {
   const qc = useQueryClient();
   return useMutation<CreateCategoryResponse, Error, CreateCategoryRequest>({
@@ -53,7 +71,7 @@ export function useDeleteCategory() {
   const qc = useQueryClient();
   return useMutation<DeleteCategoryResponse, Error, string>({
     mutationFn: (id) => categoryClient.deleteCategory({ id }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['categories'] }),
+    onSuccess: () => refreshCategoryReaders(qc),
   });
 }
 
@@ -61,6 +79,6 @@ export function useUpdateCategory() {
   const qc = useQueryClient();
   return useMutation<UpdateCategoryResponse, Error, UpdateCategoryRequest>({
     mutationFn: (data) => categoryClient.updateCategory(data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['categories'] }),
+    onSuccess: () => refreshCategoryReaders(qc),
   });
 }
