@@ -728,6 +728,7 @@
       "lastName": "Nom",
       "phone": "Numéro de téléphone",
       "email": "Adresse e-mail",
+      "marketingOptIn": "Le client accepte de recevoir des offres et des nouvelles",
       "creating": "Création…",
       "submit": "Créer et associer"
     },

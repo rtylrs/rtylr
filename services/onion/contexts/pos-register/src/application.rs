@@ -21,8 +21,12 @@ impl Register {
         b: i64,
         owner: i64,
         mut customer: Customer,
+        marketing_opt_in: bool,
     ) -> sqlx::Result<Customer> {
-        customer.id = self.catalog.create_contact(b, owner, &customer).await?;
+        customer.id = self
+            .catalog
+            .create_contact(b, owner, &customer, marketing_opt_in)
+            .await?;
         self.orders
             .backplane
             .invalidate(&[

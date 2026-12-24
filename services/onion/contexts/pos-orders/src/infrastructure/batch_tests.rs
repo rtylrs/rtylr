@@ -205,8 +205,8 @@ async fn split_moves_each_group_or_fails() -> sqlx::Result<()> {
     let pool = pool().await;
     let mut tx = pool.begin().await?;
     sqlx::raw_sql(
-        "INSERT INTO pos_orders(id,owner_id,business_id,order_number,status,total) VALUES
-         (82004001,8201,8201,'SPLIT-1','pending',30),(82004002,8201,8201,'SPLIT-2','pending',5);
+        "INSERT INTO pos_orders(id,owner_id,business_id,order_number,status,total,customer_phone) VALUES
+         (82004001,8201,8201,'SPLIT-1','pending',30,'70111222'),(82004002,8201,8201,'SPLIT-2','pending',5,NULL);
          INSERT INTO pos_order_items(id,order_id,name,quantity,unit_price,tax_rate,total) VALUES
          (82005001,82004001,'A',1,10,10,11),(82005002,82004001,'B',2,5,0,10),(82005003,82004001,'C',1,9,0,9),
          (82005004,82004002,'D',1,5,0,5);",
@@ -228,12 +228,13 @@ async fn split_moves_each_group_or_fails() -> sqlx::Result<()> {
                 .fetch_all(&mut *tx)
                 .await?;
         assert_eq!(moved, items);
-        let stored: String =
-            sqlx::query_scalar("SELECT CAST(total AS CHAR) FROM pos_orders WHERE id=?")
+        // The phone tells the worker that a guest's menu order was counted at checkout.
+        let stored: (String, Option<String>) =
+            sqlx::query_as("SELECT CAST(total AS CHAR),customer_phone FROM pos_orders WHERE id=?")
                 .bind(child)
                 .fetch_one(&mut *tx)
                 .await?;
-        assert_eq!(stored, total);
+        assert_eq!(stored, (total.into(), Some("70111222".into())));
     }
     let status: String = sqlx::query_scalar("SELECT status FROM pos_orders WHERE id=82004001")
         .fetch_one(&mut *tx)
