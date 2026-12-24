@@ -4,6 +4,7 @@ import { canSendClose, sameQueuedClose, useSessionCloseQueueStore } from '../../
 import { retryCashMovement, syncPendingCashMovements } from '../cash-drop/cashMovementQueueSync';
 import { retrySessionClose, syncPendingSessionCloses } from '../close-session/sessionCloseQueueSync';
 import { syncPendingReceiptPhotos } from '../register/receipt/receiptPhotoQueue';
+import { syncPendingSlipPrints } from '../register/slip/slipPrintQueue';
 import { isDraining, runExclusiveDrain, runNextDrain } from './drainGuard';
 import { retryOfflineOrder, syncPendingOfflineOrders } from './offlineQueueSync';
 import { getActiveDrainBusinessId } from './queueBusinessGuard';
@@ -13,7 +14,7 @@ import { countUnanswered, countWaiting, unresolvedLegacyCash } from './sessionQu
 
 /**
  * Everything the till sends from its queues goes through here, one at a time
- * and always in this order: sales, cash entries, photos, closes. The server
+ * and always in this order: sales, cash entries, photos, slip prints, closes. The server
  * refuses an entry once its session is closed, so the close has to be last.
  */
 
@@ -81,6 +82,8 @@ async function sendInOrder(sales: WhichSales): Promise<PassResult> {
   if (!getActiveDrainBusinessId()) return { ...total(), photosWaiting: false };
   const money = await sendMoney(sales);
   const photos = hasTurn() ? await step(() => withinLimit(syncPendingReceiptPhotos())) : null;
+  // A slip print waits for its entry, sent just above.
+  if (hasTurn()) await step(() => withinLimit(syncPendingSlipPrints()));
   useCashMovementQueueStore.getState().latest();
   const closes = await step(() => syncPendingSessionCloses());
   return { ...total(money, closes), photosWaiting: photos ? Boolean(photos.tryAgain) : true };

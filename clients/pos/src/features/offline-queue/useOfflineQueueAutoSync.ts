@@ -7,6 +7,7 @@ import {
 import { getActiveDrainBusinessId } from './queueBusinessGuard';
 import { startResending } from './resendTimer';
 import { syncPendingReceiptPhotos } from '../register/receipt/receiptPhotoQueue';
+import { syncPendingSlipPrints } from '../register/slip/slipPrintQueue';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 
 export function useOfflineQueueAutoSync(): void {
@@ -32,11 +33,12 @@ export function useOfflineQueueAutoSync(): void {
     };
   }, [online, hydratedBusinessId]);
 
-  // A receipt photo refused for an expired or wrong sign-in waits for the next
-  // one: each new PIN sign-in sends the waiting photos again.
+  // A receipt photo or slip print refused for an expired or wrong sign-in waits
+  // for the next one: each new PIN sign-in sends them again.
   useEffect(() => {
     if (!online || !hydratedBusinessId || !operatorToken) return;
     if (!getActiveDrainBusinessId()) return;
     void syncPendingReceiptPhotos();
+    void syncPendingSlipPrints().catch(() => undefined);
   }, [online, hydratedBusinessId, operatorToken]);
 }
