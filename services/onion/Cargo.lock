@@ -3960,6 +3960,7 @@ dependencies = [
  "onion-pos-access",
  "onion-pos-manager",
  "onion-pos-orders",
+ "serde_json",
  "sqlx",
  "tokio",
  "voxie-contracts",
