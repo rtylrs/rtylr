@@ -25,156 +25,65 @@ import Lines from '../../components/text/Lines';
 import styles from './integrations.module.scss';
 
 // ── Integration catalog ───────────────────────────────────────────────────
+// What the product connects to today, read from the app and the API, not
+// from a roadmap. An entry is `live` when it works for a customer now,
+// `export` when it is a file the customer downloads, and `none` when it is
+// not connected. The `none` entries are here on purpose: a reader asking
+// whether rtylr works with a card terminal deserves the answer on the page.
+// Names and summaries live in integrations.items.<key>.
+type Category = 'Payments' | 'Accounting' | 'Delivery' | 'Comms' | 'Hardware' | 'Productivity';
+type Status = 'live' | 'export' | 'none';
+
 interface Integration {
-  name: string;
-  category: 'Payments' | 'Accounting' | 'Delivery' | 'Comms' | 'Hardware' | 'Productivity';
-  summary: string;
-  status: 'live' | 'beta' | 'soon';
+  key: string;
+  category: Category;
+  status: Status;
 }
 
 const INTEGRATIONS: Integration[] = [
-  {
-    name: 'Stripe',
-    category: 'Payments',
-    summary: 'Card processing, Apple Pay, Google Pay, ACH.',
-    status: 'soon',
-  },
-  {
-    name: 'Square',
-    category: 'Payments',
-    summary: 'In-person and card-present processing.',
-    status: 'soon',
-  },
-  {
-    name: 'Apple Pay',
-    category: 'Payments',
-    summary: 'Native tap-to-pay at checkout.',
-    status: 'soon',
-  },
-  { name: 'Google Pay', category: 'Payments', summary: 'Mobile wallet payments.', status: 'soon' },
-  {
-    name: 'QuickBooks',
-    category: 'Accounting',
-    summary: 'Nightly chart-of-accounts export.',
-    status: 'soon',
-  },
-  {
-    name: 'Xero',
-    category: 'Accounting',
-    summary: 'Bi-directional bridge for small business.',
-    status: 'soon',
-  },
-  {
-    name: 'Sage',
-    category: 'Accounting',
-    summary: 'Journal-entry export on a schedule.',
-    status: 'soon',
-  },
-  {
-    name: 'Uber Eats',
-    category: 'Delivery',
-    summary: 'Menu sync, order intake, ticket firing.',
-    status: 'soon',
-  },
-  {
-    name: 'DoorDash',
-    category: 'Delivery',
-    summary: 'Orders flow straight into POS.',
-    status: 'soon',
-  },
-  {
-    name: 'Deliveroo',
-    category: 'Delivery',
-    summary: 'EU and UK delivery marketplace.',
-    status: 'soon',
-  },
-  {
-    name: 'Mailchimp',
-    category: 'Comms',
-    summary: 'Export CRM segments for email campaigns.',
-    status: 'soon',
-  },
-  {
-    name: 'Resend',
-    category: 'Comms',
-    summary: 'Transactional email relay for receipts.',
-    status: 'soon',
-  },
-  {
-    name: 'Twilio SMS',
-    category: 'Comms',
-    summary: 'Send reservation reminders and alerts.',
-    status: 'soon',
-  },
-  {
-    name: 'Slack',
-    category: 'Comms',
-    summary: 'Route critical alerts to a channel.',
-    status: 'soon',
-  },
-  {
-    name: 'Google Workspace',
-    category: 'Comms',
-    summary: 'SSO plus calendar sync for shifts.',
-    status: 'soon',
-  },
-  {
-    name: 'Microsoft 365',
-    category: 'Comms',
-    summary: 'SSO and identity for Scale customers.',
-    status: 'soon',
-  },
-  {
-    name: 'Star Micronics',
-    category: 'Hardware',
-    summary: 'Thermal receipt printers.',
-    status: 'soon',
-  },
-  {
-    name: 'Epson',
-    category: 'Hardware',
-    summary: 'Kitchen and receipt printer series.',
-    status: 'soon',
-  },
-  {
-    name: 'Zebra',
-    category: 'Hardware',
-    summary: 'Barcode scanners and label printers.',
-    status: 'soon',
-  },
-  { name: 'Ingenico', category: 'Hardware', summary: 'EMV card readers.', status: 'soon' },
-  {
-    name: 'OpenTable',
-    category: 'Productivity',
-    summary: 'Reservations flow into your host stand.',
-    status: 'soon',
-  },
-  {
-    name: 'Resy',
-    category: 'Productivity',
-    summary: 'Reservations and guest data.',
-    status: 'soon',
-  },
-  {
-    name: 'Notion',
-    category: 'Productivity',
-    summary: 'Task sync with Flow for cross-tool teams.',
-    status: 'soon',
-  },
-  {
-    name: 'Zapier',
-    category: 'Productivity',
-    summary: 'Trigger any app from 6,000+ services.',
-    status: 'soon',
-  },
+  { key: 'email', category: 'Comms', status: 'live' },
+  { key: 'webPush', category: 'Comms', status: 'live' },
+  { key: 'receiptPrinters', category: 'Hardware', status: 'live' },
+  { key: 'cashDrawer', category: 'Hardware', status: 'live' },
+  { key: 'kitchenDisplay', category: 'Hardware', status: 'live' },
+  { key: 'googleSignIn', category: 'Productivity', status: 'live' },
+  { key: 'github', category: 'Productivity', status: 'live' },
+  { key: 'csv', category: 'Productivity', status: 'live' },
+  { key: 'webhooks', category: 'Productivity', status: 'live' },
+  { key: 'quickbooks', category: 'Accounting', status: 'export' },
+  { key: 'xero', category: 'Accounting', status: 'export' },
+  { key: 'reportsCsv', category: 'Accounting', status: 'export' },
+  { key: 'cardTerminals', category: 'Payments', status: 'none' },
+  { key: 'paymentGateways', category: 'Payments', status: 'none' },
+  { key: 'deliveryApps', category: 'Delivery', status: 'none' },
+  { key: 'sms', category: 'Comms', status: 'none' },
+  { key: 'workTools', category: 'Productivity', status: 'none' },
 ];
 
+const STATUS_CLASS: Record<Status, string> = {
+  live: styles.status_live,
+  export: styles.status_beta,
+  none: styles.status_soon,
+};
+
+// The events a registered webhook receives today, and the header that signs
+// each delivery. Identifiers, not copy.
+const WEBHOOK_SAMPLE = [
+  'X-Rtylr-Signature: sha256=...',
+  '',
+  'order_created',
+  'menu.order.created',
+  'menu.profile.published',
+  'menu.table.action_requested',
+  'menu.loyalty.stamp_earned',
+].join('\n');
+
 const CATEGORIES: {
-  id: Integration['category'] | 'all';
+  id: Category | 'all';
   key: string;
   icon: React.FC<React.SVGProps<SVGSVGElement>>;
 }[] = [
-  // The id is the filter value and matches Integration['category']; the
+  // The id is the filter value and matches Category; the
   // visible label comes from integrations.categories.<key>.
   { id: 'all', key: 'all', icon: Globe },
   { id: 'Payments', key: 'payments', icon: CreditCard },
@@ -191,18 +100,31 @@ const IntegrationsPage = (): React.JSX.Element => {
   const [query, setQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<(typeof CATEGORIES)[number]['id']>('all');
 
+  const catalogue = useMemo(
+    () =>
+      INTEGRATIONS.map((i) => ({
+        ...i,
+        name: t(`integrations.items.${i.key}.name`),
+        summary: t(`integrations.items.${i.key}.summary`),
+        categoryLabel: t(
+          `integrations.categories.${CATEGORIES.find((c) => c.id === i.category)?.key ?? 'all'}`
+        ),
+      })),
+    [t]
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return INTEGRATIONS.filter((i) => {
+    return catalogue.filter((i) => {
       if (activeCategory !== 'all' && i.category !== activeCategory) return false;
       if (!q) return true;
       return (
         i.name.toLowerCase().includes(q) ||
         i.summary.toLowerCase().includes(q) ||
-        i.category.toLowerCase().includes(q)
+        i.categoryLabel.toLowerCase().includes(q)
       );
     });
-  }, [query, activeCategory]);
+  }, [catalogue, query, activeCategory]);
 
   const goRegister = (): void => {
     navigateExternal(`${APP_URLS.auth}/register`);
@@ -222,11 +144,12 @@ const IntegrationsPage = (): React.JSX.Element => {
           structuredData={itemListSchema({
             name: 'Integrations',
             path: '/integrations/',
-            description:
-              'Every service rtylr connects to, payments, accounting, delivery, comms, hardware, and productivity.',
+            description: t('integrations.meta.description'),
             // Generated from the array the page renders, so the list in
-            // the markup and the list on screen cannot drift apart.
-            items: INTEGRATIONS.map((i) => i.name),
+            // the markup and the list on screen cannot drift apart. Only
+            // what is connected: a list of integrations must not name the
+            // ones that do not exist.
+            items: catalogue.filter((i) => i.status !== 'none').map((i) => i.name),
           })}
         />
 
@@ -294,13 +217,13 @@ const IntegrationsPage = (): React.JSX.Element => {
             >
               {filtered.length === 0 ? (
                 <div className={styles.empty}>
-                  No integrations match. Try clearing the filter, or email{' '}
-                  <a href="mailto:support@voxire.com">support@voxire.com</a> to request one.
+                  {t('integrations.empty')}{' '}
+                  <a href="mailto:support@voxire.com">support@voxire.com</a>
                 </div>
               ) : (
                 filtered.map((integration) => (
                   <motion.div
-                    key={integration.name}
+                    key={integration.key}
                     className={styles.card}
                     variants={blurFadeIn}
                     whileHover={{ y: -3 }}
@@ -314,13 +237,13 @@ const IntegrationsPage = (): React.JSX.Element => {
                           .join('')}
                       </div>
                       <span
-                        className={cn(styles.statusPill, styles[`status_${integration.status}`])}
+                        className={cn(styles.statusPill, STATUS_CLASS[integration.status])}
                       >
                         {t(`integrations.status.${integration.status}`)}
                       </span>
                     </div>
                     <div className={styles.cardName}>{integration.name}</div>
-                    <div className={styles.cardCategory}>{integration.category}</div>
+                    <div className={styles.cardCategory}>{integration.categoryLabel}</div>
                     <p className={styles.cardSummary}>{integration.summary}</p>
                   </motion.div>
                 ))
@@ -360,17 +283,9 @@ const IntegrationsPage = (): React.JSX.Element => {
               <div className={styles.apiSample} aria-hidden="true">
                 <div className={styles.apiSampleHead}>
                   <span className={styles.apiSampleMethod}>POST</span>
-                  <span className={styles.apiSampleUrl}>/v1/orders</span>
+                  <span className={styles.apiSampleUrl}>{t('integrations.api.sampleTarget')}</span>
                 </div>
-                <pre className={styles.apiSampleBody}>{`{
-  "location_id": "loc_terrace",
-  "items": [
-    { "sku": "PIZ-MARG", "qty": 1 },
-    { "sku": "WIN-RED-02", "qty": 1 }
-  ],
-  "customer": { "email": "m@rtylr.com" },
-  "source": "integrations.delivery.uber"
-}`}</pre>
+                <pre className={styles.apiSampleBody}>{WEBHOOK_SAMPLE}</pre>
               </div>
             </motion.div>
           </motion.section>
@@ -384,16 +299,14 @@ const IntegrationsPage = (): React.JSX.Element => {
             variants={staggerBlur}
           >
             <motion.h2 className={styles.ctaTitle} variants={blurFadeIn}>
-              Connect everything
-              <br />
-              you already run on.
+              <Lines text={t('integrations.cta.title')} />
             </motion.h2>
             <motion.div className={styles.ctaButtons} variants={blurFadeIn}>
               <button type="button" onClick={goRegister} className={styles.ctaPrimary}>
-                Get started
+                {t('integrations.cta.primary')}
               </button>
               <button type="button" onClick={goContact} className={styles.ctaSecondary}>
-                Request an integration
+                {t('integrations.cta.secondary')}
               </button>
             </motion.div>
           </motion.section>

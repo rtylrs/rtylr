@@ -2103,6 +2103,7 @@ dependencies = [
  "onion-flow-notifications",
  "onion-flow-settings",
  "onion-flow-workspaces",
+ "onion-follow-ups",
  "onion-hr-attendance",
  "onion-hr-benefits",
  "onion-hr-core",
@@ -2424,6 +2425,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "chrono",
+ "onion-follow-ups",
  "onion-platform",
  "serde",
  "serde_json",
@@ -2772,6 +2774,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "onion-finance-invoices",
  "onion-platform",
  "sqlx",
  "tokio",
@@ -2855,6 +2858,7 @@ dependencies = [
  "http-body-util",
  "onion-cdn",
  "onion-flow-insights",
+ "onion-follow-ups",
  "onion-hr-leave",
  "onion-hr-timesheets",
  "onion-identity",
@@ -2869,6 +2873,19 @@ dependencies = [
  "sqlx",
  "tokio",
  "url",
+ "voxie-contracts",
+]
+
+[[package]]
+name = "onion-follow-ups"
+version = "0.1.0"
+dependencies = [
+ "onion-crm-sales",
+ "onion-flow-insights",
+ "onion-flow-workspaces",
+ "onion-platform",
+ "sqlx",
+ "tokio",
  "voxie-contracts",
 ]
 
@@ -3260,6 +3277,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
+ "tokio",
  "voxie-contracts",
 ]
 
@@ -3736,6 +3754,8 @@ dependencies = [
  "async-trait",
  "axum",
  "chrono",
+ "onion-erp-stock-transfers",
+ "onion-erp-warehouses",
  "onion-platform",
  "serde",
  "serde_json",

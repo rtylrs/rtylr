@@ -2,7 +2,7 @@ import React, { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Folder, Pencil, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronUp, Folder, Pencil, Trash2 } from 'lucide-react';
 import { canEffectiveAccess } from '@voxire/permissions';
 import type { PermissionKey } from '@voxire/types';
 import { ApiError } from '@voxire/voxie/erp/category/v1/client';
@@ -10,6 +10,7 @@ import {
   useCategories,
   useCreateCategory,
   useDeleteCategory,
+  useReorderCategories,
   useUpdateCategory,
   type Category,
 } from '../../../modules/erp/features/categories/useCategories';
@@ -28,7 +29,15 @@ type SavedCategory = Category & { id: string };
 const isSaved = (category: Category): category is SavedCategory => Boolean(category.id);
 
 type ErrorKey =
-  'required' | 'tooLong' | 'taken' | 'notFound' | 'forbidden' | 'saveFailed' | 'deleteFailed';
+  | 'required'
+  | 'tooLong'
+  | 'taken'
+  | 'notFound'
+  | 'forbidden'
+  | 'saveFailed'
+  | 'deleteFailed'
+  | 'listChanged'
+  | 'reorderFailed';
 
 function nameProblem(name: string, categories: Category[], ownId?: string): ErrorKey | null {
   const trimmed = name.trim();
@@ -45,6 +54,7 @@ function nameProblem(name: string, categories: Category[], ownId?: string): Erro
 function serverProblem(error: unknown, fallback: ErrorKey): ErrorKey {
   if (!(error instanceof ApiError)) return fallback;
   if (error.code === 'category_name_taken') return 'taken';
+  if (error.code === 'category_list_changed') return 'listChanged';
   if (error.statusCode === 404) return 'notFound';
   if (error.statusCode === 403) return 'forbidden';
   return fallback;
@@ -70,6 +80,9 @@ const MenuCategories: React.FC = () => {
   const createMutation = useCreateCategory();
   const updateMutation = useUpdateCategory();
   const deleteMutation = useDeleteCategory();
+  const reorderMutation = useReorderCategories();
+  // Reordering is an edit of the categories, as a rename is.
+  const canReorder = canRename;
 
   const nameRef = useRef<HTMLInputElement>(null);
   const [newName, setNewName] = useState('');
@@ -95,11 +108,19 @@ const MenuCategories: React.FC = () => {
         return t('menu.categories.errors.saveFailed');
       case 'deleteFailed':
         return t('menu.categories.errors.deleteFailed');
+      case 'listChanged':
+        return t('menu.categories.errors.listChanged');
+      case 'reorderFailed':
+        return t('menu.categories.errors.reorderFailed');
     }
   };
 
+  // A category that is gone, a name taken or a list changed meanwhile means
+  // the list is stale.
   const refreshAfter = (problem: ErrorKey) => {
-    if (problem === 'notFound') void queryClient.invalidateQueries({ queryKey: ['categories'] });
+    if (problem === 'notFound' || problem === 'taken' || problem === 'listChanged') {
+      void queryClient.invalidateQueries({ queryKey: ['categories'] });
+    }
   };
 
   const handleCreate = async (event: React.FormEvent) => {
@@ -117,7 +138,9 @@ const MenuCategories: React.FC = () => {
       setNewName('');
       toast.success(t('menu.categories.created', { name }));
     } catch (error) {
-      setCreateError(serverProblem(error, 'saveFailed'));
+      const failure = serverProblem(error, 'saveFailed');
+      setCreateError(failure);
+      refreshAfter(failure);
     }
   };
 
@@ -153,12 +176,27 @@ const MenuCategories: React.FC = () => {
     }
   };
 
+  const move = async (index: number, by: -1 | 1) => {
+    const target = index + by;
+    if (reorderMutation.isPending || target < 0 || target >= categories.length) return;
+    const ordered = [...categories];
+    [ordered[index], ordered[target]] = [ordered[target], ordered[index]];
+    setListError(null);
+    try {
+      await reorderMutation.mutateAsync(ordered);
+    } catch (error) {
+      const failure = serverProblem(error, 'reorderFailed');
+      setListError(failure);
+      refreshAfter(failure);
+    }
+  };
+
   const startEditing = (category: SavedCategory) => {
     setEditError(null);
     setEditing({ id: category.id, name: category.name ?? '' });
   };
 
-  const renderRow = (category: SavedCategory) => {
+  const renderRow = (category: SavedCategory, index: number) => {
     const name = category.name ?? '';
     const isEditing = editing?.id === category.id;
     const editErrorId = `${formId}-edit-error`;
@@ -218,7 +256,33 @@ const MenuCategories: React.FC = () => {
               </div>
             </div>
             {canRename || canDelete ? (
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                {canReorder && categories.length > 1 ? (
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      aria-label={t('menu.categories.moveUp', { name })}
+                      title={t('menu.categories.moveUp', { name })}
+                      disabled={index === 0 || reorderMutation.isPending}
+                      onClick={() => void move(index, -1)}
+                    >
+                      <ChevronUp size={14} aria-hidden="true" />
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      aria-label={t('menu.categories.moveDown', { name })}
+                      title={t('menu.categories.moveDown', { name })}
+                      disabled={index === categories.length - 1 || reorderMutation.isPending}
+                      onClick={() => void move(index, 1)}
+                    >
+                      <ChevronDown size={14} aria-hidden="true" />
+                    </Button>
+                  </>
+                ) : null}
                 {canRename ? (
                   <Button
                     type="button"
@@ -298,11 +362,11 @@ const MenuCategories: React.FC = () => {
             {t('menu.categories.add')}
           </Button>
         </form>
-      ) : (
+      ) : !canRename && !canDelete ? (
         <p className="text-sm" style={{ color: 'var(--dash-text-muted)' }}>
           {t('menu.categories.readOnly')}
         </p>
-      )}
+      ) : null}
       {createError ? (
         <p id={createErrorId} role="alert" className="text-xs" style={ERROR_STYLE}>
           {message(createError)}

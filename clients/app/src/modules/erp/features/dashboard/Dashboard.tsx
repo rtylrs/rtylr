@@ -402,7 +402,7 @@ const Dashboard: React.FC = () => {
                 ? '…'
                 : dashboardStats?.lowStockCount == null
                   ? '—'
-                  : `${dashboardStats.lowStockCount} items`}
+                  : t('erp.dashboard.lowStockCount', { count: dashboardStats.lowStockCount })}
             </span>
           </div>
           <div className={`${SCROLL_AREA_CLASS} space-y-1`}>

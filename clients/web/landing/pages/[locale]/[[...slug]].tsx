@@ -10,6 +10,22 @@ import TermsPage from '../legal/terms';
 import PrivacyPage from '../legal/privacy-policy';
 import SecurityPage from '../legal/security';
 import TrustPage from '../trust';
+import AboutPage from '../about';
+import WorkspacePage from '../workspace';
+import PosPage from '../pos';
+import ErpPage from '../erp';
+import CrmPage from '../crm';
+import HrPage from '../hr';
+import FinancePage from '../finance';
+import FlowPage from '../flow';
+import InsightsPage from '../insights';
+import CaretPage from '../caret';
+import RestaurantsPage from '../restaurants';
+import RetailPage from '../retail';
+import ServicesPage from '../services';
+import GymsPage from '../gyms';
+import IntegrationsPage from '../integrations';
+import HardwarePage from '../hardware';
 
 /**
  * One catch-all that serves every localised route.
@@ -42,6 +58,22 @@ const PAGES: Record<string, React.ComponentType> = {
   '/legal/privacy-policy/': PrivacyPage,
   '/legal/security/': SecurityPage,
   '/trust/': TrustPage,
+  '/about/': AboutPage,
+  '/workspace/': WorkspacePage,
+  '/pos/': PosPage,
+  '/erp/': ErpPage,
+  '/crm/': CrmPage,
+  '/hr/': HrPage,
+  '/finance/': FinancePage,
+  '/flow/': FlowPage,
+  '/insights/': InsightsPage,
+  '/caret/': CaretPage,
+  '/restaurants/': RestaurantsPage,
+  '/retail/': RetailPage,
+  '/services/': ServicesPage,
+  '/gyms/': GymsPage,
+  '/integrations/': IntegrationsPage,
+  '/hardware/': HardwarePage,
 };
 
 interface Props {

@@ -5,30 +5,9 @@ use voxie_contracts::contracts::flow::task::v2::types::EpicRollup;
 impl Store {
     pub async fn delete_task(&self, b: i64, id: i64) -> sqlx::Result<i32> {
         let mut tx = self.0.begin().await?;
-        if sqlx::query("DELETE FROM flow_tasks WHERE id=? AND business_id=?")
-            .bind(id)
-            .bind(b)
-            .execute(&mut *tx)
-            .await?
-            .rows_affected()
-            == 0
-        {
-            return Ok(0);
-        }
-        for sql in ["DELETE FROM flow_task_field_values WHERE task_id=? AND business_id=?",
-            "DELETE ct FROM flow_cycle_tasks ct JOIN flow_cycles cy ON cy.id=ct.cycle_id WHERE ct.task_id=? AND cy.business_id=?",
-            "DELETE FROM flow_cycle_carryovers WHERE task_id=? AND business_id=?"]{
-            sqlx::query(sql).bind(id).bind(b).execute(&mut *tx).await?;
-        }
-        let detached =
-            sqlx::query("UPDATE flow_tasks SET epic_id=NULL WHERE epic_id=? AND business_id=?")
-                .bind(id)
-                .bind(b)
-                .execute(&mut *tx)
-                .await?
-                .rows_affected();
+        let detached = onion_follow_ups::delete_task(&mut tx, b, id).await?;
         tx.commit().await?;
-        Ok(detached as i32)
+        Ok(detached.unwrap_or_default() as i32)
     }
     pub async fn move_under(&self, b: i64, id: i64, parent: Option<i64>) -> Result<(), Error> {
         let mut tx = self.0.begin().await?;

@@ -223,6 +223,13 @@ impl WarehouseRepository for SqlxWarehouseRepository {
             return Err(WAREHOUSE_NOT_FOUND.to_string());
         };
         let _old = warehouse_from_row(&row)?;
+        // POS locations that took their stock from here go back to the automatic rules.
+        sqlx::query("UPDATE pos_locations SET warehouse_id = NULL WHERE business_id = ? AND warehouse_id = ?")
+            .bind(business_id)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|error| error.to_string())?;
         sqlx::query("DELETE FROM erp_warehouses WHERE business_id = ? AND id = ?")
             .bind(business_id)
             .bind(id)

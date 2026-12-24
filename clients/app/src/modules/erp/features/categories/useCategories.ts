@@ -6,6 +6,7 @@ import type {
   CreateCategoryRequest,
   CreateCategoryResponse,
   DeleteCategoryResponse,
+  ReorderCategoriesResponse,
   UpdateCategoryRequest,
   UpdateCategoryResponse,
 } from '@voxire/voxie/erp/category/v1/types';
@@ -72,6 +73,30 @@ export function useDeleteCategory() {
   return useMutation<DeleteCategoryResponse, Error, string>({
     mutationFn: (id) => categoryClient.deleteCategory({ id }),
     onSuccess: () => refreshCategoryReaders(qc),
+  });
+}
+
+/**
+ * Sends the business's categories in their new order. The list shows the new
+ * order at once and goes back if the server refuses it.
+ */
+export function useReorderCategories() {
+  const qc = useQueryClient();
+  return useMutation<ReorderCategoriesResponse, Error, Category[], { previous?: Category[] }>({
+    mutationFn: (ordered) =>
+      categoryClient.reorderCategories({
+        body: { categoryIds: ordered.map((category) => category.id ?? '') },
+      }),
+    onMutate: async (ordered) => {
+      await qc.cancelQueries({ queryKey: ['categories'] });
+      const previous = qc.getQueryData<Category[]>(['categories']);
+      qc.setQueryData<Category[]>(['categories'], ordered);
+      return { previous };
+    },
+    onError: (_error, _ordered, context) => {
+      if (context?.previous) qc.setQueryData(['categories'], context.previous);
+    },
+    onSettled: () => refreshCategoryReaders(qc),
   });
 }
 

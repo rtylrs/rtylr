@@ -140,6 +140,26 @@ describe('cashMovementQueueSync', () => {
     expect(buildRegisterEntryRequest('expense', { ...payload, category_id: null }).categoryId).toBeUndefined();
   });
 
+  it('sends the supplier an expense paid by id and by name', () => {
+    const payload = {
+      branch_id: 4,
+      session_id: 10,
+      employee_id: 1,
+      amount: 5,
+      client_entry_id: 'entry-0005',
+      supplier_id: '12',
+      supplier_name: 'Abu Ali Dairy',
+    };
+    expect(buildRegisterEntryRequest('expense', payload)).toMatchObject({
+      type: 'expense',
+      supplierId: '12',
+      supplierName: 'Abu Ali Dairy',
+    });
+    const typed = buildRegisterEntryRequest('expense', { ...payload, supplier_id: null });
+    expect(typed.supplierId).toBeUndefined();
+    expect(typed.supplierName).toBe('Abu Ali Dairy');
+  });
+
   it('never sends an expense without an entry id to the older cash endpoints', async () => {
     await expect(
       syncCashMovementWithApi('expense', { branch_id: 4, session_id: 10, employee_id: 1, amount: 5 })

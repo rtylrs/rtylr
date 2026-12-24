@@ -33,7 +33,14 @@ impl LocationLimitReader for TwoForTheShop {
     }
 }
 
+mod stock;
+
 async fn service() -> Arc<LocationsService> {
+    service_and_pool().await.0
+}
+
+/// One connection, so the location table below stays this test's own.
+async fn service_and_pool() -> (Arc<LocationsService>, sqlx::MySqlPool) {
     let pool = MySqlPoolOptions::new()
         .max_connections(1)
         .after_connect(|conn, _| {
@@ -52,12 +59,13 @@ async fn service() -> Arc<LocationsService> {
         .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
         .await
         .unwrap();
-    let repository =
-        SqlxLocationRepository::new(pool).with_location_limit_reader(Arc::new(TwoForTheShop));
-    Arc::new(LocationsService::new(
+    let repository = SqlxLocationRepository::new(pool.clone())
+        .with_location_limit_reader(Arc::new(TwoForTheShop));
+    let service = Arc::new(LocationsService::new(
         Arc::new(repository),
         Arc::new(TestTenant),
-    ))
+    ));
+    (service, pool)
 }
 
 /// A business member as the auth middleware binds them. Nobody here holds the
