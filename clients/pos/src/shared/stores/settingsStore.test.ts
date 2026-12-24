@@ -48,6 +48,15 @@ beforeEach(() => {
 });
 
 describe('settingsStore', () => {
+  it.each([
+    ['the old placeholder', 'My Business', ''],
+    ['a name typed on the till', 'Voxire Cafe', 'Voxire Cafe'],
+  ])('restores %s', async (_case, saved, restored) => {
+    const { merge } = useSettingsStore.persist.getOptions();
+    const state = merge?.({ business: { name: saved, phone: '111' } }, getState());
+    expect(state?.business).toEqual({ name: restored, address: '', phone: '111' });
+  });
+
   // ── Initial state ──────────────────────────────────────────────
 
   it('has correct default values', () => {

@@ -8,6 +8,7 @@ import POSLayout from '../../layouts/POSLayout';
 import ReceiptPreview from '../../shared/components/ReceiptPreview';
 import { useReceiptsStore } from '../../shared/stores/receiptsStore';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
+import { useBusinessName } from '../../shared/hooks/useBusinessName';
 import { printReceipt } from '../../shared/services/hardware/receiptPrinter';
 import type { PrinterTransport } from '../../shared/services/hardware/receiptPrinter';
 import { receiptOrderNumbers } from '../../shared/utils/orderNumber';
@@ -22,6 +23,7 @@ const Receipt: React.FC = () => {
   const receipt = useReceiptsStore((s) => s.receipts[0]);
   const printer = useSettingsStore((s) => s.printer);
   const business = useSettingsStore((s) => s.business);
+  const businessName = useBusinessName();
   const receiptFooter = useSettingsStore((s) => s.receiptFooter);
   const [placedAt] = useState(() => new Date());
   const [printing, setPrinting] = useState(false);
@@ -40,7 +42,7 @@ const Receipt: React.FC = () => {
 
       const { short, full } = receiptOrderNumbers(receipt);
       const result = await printReceipt(transport, {
-        businessName: business.name,
+        businessName: businessName ?? 'Receipt',
         businessAddress: business.address || undefined,
         businessPhone: business.phone || undefined,
         orderNumber: short,
@@ -127,7 +129,7 @@ const Receipt: React.FC = () => {
           </div>
 
           <div className="space-y-5">
-            <ReceiptPreview receipt={receipt} businessName={business.name} renniliUrl={renniliUrl} />
+            <ReceiptPreview receipt={receipt} businessName={businessName} renniliUrl={renniliUrl} />
 
             <div className="flex gap-3">
               <button
