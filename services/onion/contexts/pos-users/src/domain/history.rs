@@ -63,7 +63,8 @@ pub fn pin_reset(k: Operator, till: Till, roster: i64, name: String) -> Line {
     }
 }
 
-/// Both ends of a sign-in are named after its token, so a repeat adds nothing.
+/// Both ends are named after the sign-in and not its register, which may change
+/// before it ends: a repeat adds nothing, from either register.
 fn session(action: &'static str, business: i64, account: i64, s: SignIn, state: Value) -> Line {
     Line {
         business,
@@ -79,12 +80,8 @@ fn session(action: &'static str, business: i64, account: i64, s: SignIn, state: 
         entity: Some(s.roster),
         state,
         key: format!(
-            "{action}:{}:{}:{}:{}:{}",
-            s.location,
-            s.user,
-            account,
-            s.terminal.unwrap_or_default(),
-            s.issued_at
+            "{action}:{}:{}:{account}:{}",
+            s.location, s.user, s.issued_at
         ),
     }
 }

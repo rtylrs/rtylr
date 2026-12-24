@@ -333,8 +333,11 @@ async fn a_till_that_becomes_another_register_keeps_the_sign_in() {
         },
         before
     );
-    let out = json!({"operator_token": moved});
-    assert_eq!(shop.post(&till(), SIGN_OUT, out).await.0, 200);
+    // One sign-in ends once, whichever of its tokens says so.
+    for ended in [&moved, &token, &moved] {
+        let out = json!({"operator_token": ended});
+        assert_eq!(shop.post(&till(), SIGN_OUT, out).await.0, 200);
+    }
     let lines: Vec<_> = shop
         .lines()
         .await
