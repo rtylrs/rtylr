@@ -613,7 +613,7 @@
       "retry": "Réessayer",
       "history": "Historique",
       "historyEmpty": "Aucun historique enregistré pour cette commande.",
-      "historyLag": "Une modification peut mettre quelques secondes à apparaître ici.",
+      "historyLag": "Une modification peut mettre jusqu’à une minute à apparaître ici.",
       "historyFailed": "Impossible de charger l’historique de la commande.",
       "historyBy": "par {{name}}",
       "historyEvent": {
