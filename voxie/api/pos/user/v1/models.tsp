@@ -136,6 +136,11 @@ model VerifyPOSUserPINRequest {
   /** pin is the operator PIN. Sensitive: do not log this field. */
   @Onkt.required
   pin: string;
+
+  /** terminal_id is the register the till runs as. It must be one of this business at location_id; the History names it. */
+  @minValueExclusive(0)
+  @encode(string)
+  terminal_id?: int64;
 }
 
 model VerifyPOSUserPINResponse {
@@ -218,9 +223,29 @@ model ResetPINRequest {
   @minValueExclusive(0)
   @encode(string)
   location_id?: int64;
+
+  /** terminal_id is the register the till runs as. It must be one of this business at location_id; the History names it. */
+  @minValueExclusive(0)
+  @encode(string)
+  terminal_id?: int64;
 }
 
 model ResetPINResponse {
+  success: boolean;
+}
+
+model PinSignOutRequest {
+  /** operator_token is the token verify-pin returned: it says who signs out, where and on which register. An ended token is accepted for 7 more days, so a till that was offline can still send it. Sensitive: do not log this field. */
+  @Onkt.required
+  @maxLength(4096)
+  operator_token: string;
+
+  /** occurred_at is when the employee signed out on the device (RFC 3339); it defaults to now. */
+  @maxLength(64)
+  occurred_at?: string;
+}
+
+model PinSignOutResponse {
   success: boolean;
 }
 
