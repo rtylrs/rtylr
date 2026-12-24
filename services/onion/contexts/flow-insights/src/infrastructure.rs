@@ -3,6 +3,15 @@ use crate::domain::*;
 use chrono::NaiveDateTime;
 pub use projects::MANAGED;
 pub struct Reader<'a>(pub &'a sqlx::MySqlPool);
+/// All logged time since a date: time logged on a task, plus My day and timesheet lines.
+/// A task log that made its own time entry is counted once, through that entry.
+/// Binds: business, since, business, since.
+const WORKED: &str = "SELECT t.project_id,l.logged_at at,l.duration_minutes minutes
+    FROM flow_time_logs l JOIN flow_tasks t ON t.id=l.task_id
+    WHERE t.business_id=? AND l.time_entry_id IS NULL AND l.logged_at>=?
+    UNION ALL SELECT COALESCE(NULLIF(e.project_id,0),t.project_id),CAST(e.date AS DATETIME),e.duration_minutes
+    FROM hr_time_entries e LEFT JOIN flow_tasks t ON t.id=e.task_id AND t.business_id=e.business_id
+    WHERE e.business_id=? AND e.status<>'rejected' AND e.date>=?";
 impl Reader<'_> {
     pub async fn delivery(&self, b: i64) -> sqlx::Result<Delivery> {
         let (total,completed,overdue,active,cycle_days,this_week,last_week)=sqlx::query_as("SELECT COUNT(*),COUNT(IF(status='done',1,NULL)),
@@ -62,12 +71,31 @@ impl Reader<'_> {
         b: i64,
         [(start, end), (a, z)]: [(NaiveDateTime, NaiveDateTime); 2],
     ) -> sqlx::Result<Vec<Logged>> {
-        let rows=sqlx::query_as::<_,(i64,String,String,String,i64,i64)>("SELECT p.id,p.name,p.visibility,p.status,
-            CAST(COALESCE(SUM(IF(l.logged_at BETWEEN ? AND ?,l.duration_minutes,0)),0) AS SIGNED) minutes,
-            CAST(COALESCE(SUM(IF(l.logged_at BETWEEN ? AND ?,l.duration_minutes,0)),0) AS SIGNED)
-            FROM flow_time_logs l JOIN flow_tasks t ON t.id=l.task_id JOIN flow_projects p ON p.id=t.project_id
-            WHERE t.business_id=? AND p.business_id=? AND l.time_entry_id IS NULL AND (l.logged_at BETWEEN ? AND ? OR l.logged_at BETWEEN ? AND ?)
-            GROUP BY p.id,p.name,p.visibility,p.status ORDER BY minutes DESC,p.id").bind(start).bind(end).bind(a).bind(z).bind(b).bind(b).bind(start).bind(end).bind(a).bind(z).fetch_all(self.0).await?;
+        // Rows with no project, or a deleted one, come back as project 0.
+        let sql = format!(
+            "SELECT COALESCE(p.id,0) project,COALESCE(p.name,''),COALESCE(p.visibility,''),COALESCE(p.status,''),
+            CAST(COALESCE(SUM(IF(w.at BETWEEN ? AND ?,w.minutes,0)),0) AS SIGNED) minutes,
+            CAST(COALESCE(SUM(IF(w.at BETWEEN ? AND ?,w.minutes,0)),0) AS SIGNED)
+            FROM ({WORKED}) w LEFT JOIN flow_projects p ON p.id=w.project_id AND p.business_id=?
+            WHERE w.at BETWEEN ? AND ? OR w.at BETWEEN ? AND ?
+            GROUP BY p.id,p.name,p.visibility,p.status ORDER BY minutes DESC,project"
+        );
+        let rows = sqlx::query_as::<_, (i64, String, String, String, i64, i64)>(&sql)
+            .bind(start)
+            .bind(end)
+            .bind(a)
+            .bind(z)
+            .bind(b)
+            .bind(a.min(start))
+            .bind(b)
+            .bind(a.min(start).date())
+            .bind(b)
+            .bind(start)
+            .bind(end)
+            .bind(a)
+            .bind(z)
+            .fetch_all(self.0)
+            .await?;
         Ok(rows
             .into_iter()
             .map(
