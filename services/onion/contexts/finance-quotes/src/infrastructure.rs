@@ -675,8 +675,9 @@ impl QuoteRepository for SqlxQuoteRepository {
             "INSERT INTO finance_invoices \
                (owner_id, business_id, invoice_number, client_name, client_email, status, \
                 issue_date, due_date, subtotal, tax_amount, discount_amount, total, \
-                amount_due, notes) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                amount_due, notes, currency) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \
+                COALESCE((SELECT NULLIF(UPPER(TRIM(currency)), '') FROM businesses WHERE id = ?), 'USD'))",
         )
         .bind(business_id)
         .bind(business_id)
@@ -692,6 +693,7 @@ impl QuoteRepository for SqlxQuoteRepository {
         .bind(&total_raw)
         .bind(&total_raw)
         .bind(optional(&notes))
+        .bind(business_id)
         .execute(&mut *tx)
         .await
         .map_err(|e| QuoteError::Other(e.to_string()))?;
