@@ -16,6 +16,7 @@ import { formatMoney, type Currency } from '../../shared/utils/money';
 import { formatPercent } from '../../shared/lib/format';
 import { CardSkeleton, SkeletonBlock } from '../../shared/components/Skeleton';
 import ErrorState from '../../shared/components/ErrorState';
+import IncompleteRevenue from '../../shared/components/IncompleteRevenue';
 
 const Revenue: React.FC = (): React.JSX.Element => {
   const { t } = useTranslation();
@@ -160,6 +161,10 @@ const Revenue: React.FC = (): React.JSX.Element => {
           </p>
         </div>
       </div>
+
+      <IncompleteRevenue
+        missing={[series?.missingSources, byApp?.missingSources, comparison?.missingSources]}
+      />
 
       {compLoading ? (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
