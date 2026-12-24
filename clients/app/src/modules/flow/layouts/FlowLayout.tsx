@@ -42,6 +42,7 @@ import TrialBanner from '../shared/components/TrialBanner';
 import GateNotice from '../shared/components/GateNotice';
 import BulkEditBar from '../shared/components/BulkEditBar';
 import TaskDrawer from '../shared/components/TaskDrawer';
+import { CallOutcomePrompt } from '../../crm/features/sales/components/CallOutcomePrompt';
 import RtylrLogo from '../../../shared/components/RtylrLogo';
 
 export default function FlowLayout({ children }: { children: ReactNode }) {
@@ -400,6 +401,7 @@ export default function FlowLayout({ children }: { children: ReactNode }) {
       </Dialog>
       <BulkEditBar />
       <TaskDrawer />
+      <CallOutcomePrompt />
     </div>
   );
 }
