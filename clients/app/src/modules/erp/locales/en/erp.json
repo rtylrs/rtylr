@@ -613,6 +613,7 @@
       "historyBy": "by {{name}}",
       "historyEvent": {
         "created": "Created",
+        "edited": "Lines edited",
         "sent": "Sent to the supplier",
         "approved": "Approved",
         "cancelled": "Cancelled",
