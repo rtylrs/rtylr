@@ -113,6 +113,18 @@ pub async fn linked(c: &mut MySqlConnection, business: i64, task: i64) -> sqlx::
         .map(|row| row.is_some())
 }
 
+/// Whether the CRM task linked to the Work task is still open.
+pub async fn open(c: &mut MySqlConnection, business: i64, task: i64) -> sqlx::Result<bool> {
+    sqlx::query(
+        "SELECT id FROM crm_tasks WHERE flow_task_id=? AND business_id=? AND completed_at IS NULL",
+    )
+    .bind(task)
+    .bind(business)
+    .fetch_optional(c)
+    .await
+    .map(|row| row.is_some())
+}
+
 /// Whether the project holds the CRM follow-ups of this business and the user has one of them.
 pub async fn assigned_in(
     c: &mut MySqlConnection,

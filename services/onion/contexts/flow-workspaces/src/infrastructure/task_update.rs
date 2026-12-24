@@ -21,6 +21,14 @@ impl Store {
                 "This project is in the recycle bin. Restore it first.",
             ));
         }
+        if f.archived == Some(true)
+            && !row.try_get::<bool, _>(4)?
+            && onion_follow_ups::open(&mut tx, b, id).await?
+        {
+            return Err(Error::Conflict(
+                "This task is an open CRM follow-up, so it cannot be archived. Finish or cancel it first.",
+            ));
+        }
         let old = row.try_get::<&str, _>(0)?;
         let kind = if f.task_type.is_empty() {
             old
