@@ -60,7 +60,8 @@ function attachmentErrorMessage(err: unknown, t: TFunction): string {
         return t('flow.taskDetail.attachmentErrors.blocked');
       case 501:
         return t('flow.taskDetail.attachmentErrors.unavailable');
-      case 400:
+      // The CDN's answer for a file whose type it cannot read or does not keep.
+      case 415:
         return t('flow.taskDetail.attachmentErrors.unreadable');
     }
   }
