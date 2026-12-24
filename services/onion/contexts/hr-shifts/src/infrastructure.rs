@@ -467,7 +467,9 @@ impl ShiftRepository for SqlxShiftRepository {
     ) -> Result<ShiftAssignmentRecord, ShiftError> {
         let date = parse_date_strict(&assignment.date)
             .ok_or_else(|| ShiftError::Other("invalid date".to_string()))?;
-        let mut tx = self.pool.begin().await.map_err(other)?;
+        let mut tx = onion_platform::database::begin_read_committed(&self.pool)
+            .await
+            .map_err(other)?;
         // A cancelled shift gives its day back.
         sqlx::query(
             "DELETE FROM hr_shift_assignments \
