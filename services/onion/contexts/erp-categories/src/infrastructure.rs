@@ -133,8 +133,12 @@ impl CategoryRepository for SqlxCategoryRepository {
         input: &CategoryInput,
     ) -> Result<(), CategoryWriteError> {
         let mut tx = self.pool.begin().await?;
-        lock_category(&mut tx, business_id, id).await?;
-        if name_taken(&mut tx, business_id, &input.name, Some(id)).await? {
+        let current_name = lock_category(&mut tx, business_id, id).await?;
+        // Older data can already hold the same name twice, so a category that
+        // keeps its name is saved without the check.
+        if current_name != input.name
+            && name_taken(&mut tx, business_id, &input.name, Some(id)).await?
+        {
             return Err(CategoryWriteError::NameTaken);
         }
         sqlx::query(
@@ -180,18 +184,20 @@ impl From<sqlx::Error> for CategoryWriteError {
     }
 }
 
+/// Locks the category and returns its current name.
 async fn lock_category(
     tx: &mut Transaction<'_, MySql>,
     business_id: i64,
     id: i64,
-) -> Result<(), CategoryWriteError> {
-    sqlx::query("SELECT id FROM erp_categories WHERE business_id = ? AND id = ? FOR UPDATE")
-        .bind(business_id)
-        .bind(id)
-        .fetch_optional(&mut **tx)
-        .await?
-        .map(|_| ())
-        .ok_or(CategoryWriteError::NotFound)
+) -> Result<String, CategoryWriteError> {
+    sqlx::query_scalar(
+        "SELECT name FROM erp_categories WHERE business_id = ? AND id = ? FOR UPDATE",
+    )
+    .bind(business_id)
+    .bind(id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(CategoryWriteError::NotFound)
 }
 
 /// Compares with the column's case-insensitive collation, as the POS groups by name.
