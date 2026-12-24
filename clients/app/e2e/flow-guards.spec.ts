@@ -29,30 +29,24 @@ async function primeAuthCookie(context: import('@playwright/test').BrowserContex
 }
 
 test.describe('Flow - Auth & Guard Verification', () => {
-  // Regression test for FLOW-BUG-001: onion's committed database default must
-  // not point at a remote host.
+  // Regression test for FLOW-BUG-001: the backend's committed database default
+  // must not point at a remote host.
   //
-  // This used to read `process.env.UNOVERRIDDEN_DB_HOST ?? '127.0.0.1'` and
-  // assert that same '127.0.0.1', so it supplied its own answer and could not
-  // fail whatever onion actually shipped (#1026). It now reads onion's source.
-  //
-  // What a test living in rtylr can police is onion's *committed* default. A
-  // developer's own `.env` is gitignored and is their business, so it is
-  // deliberately not asserted on here; onion has a runtime guard,
-  // checkProductionSafety, that refuses a production host unless the run
-  // declares that intent, which is the right place for that check.
-  test('FLOW-BUG-001: onion ships a local database default, not a remote one', async () => {
-    const onionDir =
+  // This reads the Rust backend's source instead of supplying its own answer,
+  // so it fails if the shipped default is remote. A developer's own `.env` is
+  // gitignored and is their business; the Rust config has the production guard.
+  test('FLOW-BUG-001: backend ships a local database default, not a remote one', async () => {
+    const backendDir =
       process.env.ONION_DIR ??
       path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../services/onion');
-    const envExample = path.join(onionDir, '.env.example');
-    const mysqlSource = path.join(onionDir, 'internal/platform/database/dbclient/mysql.go');
+    const envExample = path.join(backendDir, '.env.example');
+    const configSource = path.join(backendDir, 'crates/platform/src/config.rs');
 
     // Skip rather than pass when there is nothing to inspect, so a green run on
-    // a machine without the onion checkout is not mistaken for evidence.
+    // a machine without the backend checkout is not mistaken for evidence.
     test.skip(
-      !fs.existsSync(envExample) || !fs.existsSync(mysqlSource),
-      `onion checkout not found at ${onionDir}; set ONION_DIR to inspect it`
+      !fs.existsSync(envExample) || !fs.existsSync(configSource),
+      `Rust backend checkout not found at ${backendDir}; set ONION_DIR to inspect it`
     );
 
     const isLocalHost = (value: string): boolean =>
@@ -66,10 +60,10 @@ test.describe('Flow - Auth & Guard Verification', () => {
 
     // The compiled-in fallback used when DB_HOST is unset entirely.
     const codeDefault = fs
-      .readFileSync(mysqlSource, 'utf8')
-      .match(/DefaultDBHost\s*=\s*"([^"]*)"/)?.[1];
-    expect(codeDefault, 'DefaultDBHost must exist in mysql.go').toBeDefined();
-    expect(isLocalHost(codeDefault as string), 'DefaultDBHost is not local').toBe(true);
+      .readFileSync(configSource, 'utf8')
+      .match(/DEFAULT_DB_HOST:\s*&str\s*=\s*"([^"]*)"/)?.[1];
+    expect(codeDefault, 'DEFAULT_DB_HOST must exist in config.rs').toBeDefined();
+    expect(isLocalHost(codeDefault as string), 'DEFAULT_DB_HOST is not local').toBe(true);
   });
 
   // Regression test for the Flow catch-all: TanStack Router v1 uses '$' as its

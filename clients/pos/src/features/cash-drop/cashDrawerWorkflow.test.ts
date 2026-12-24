@@ -1,10 +1,17 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   processCashDrawerAction,
   recordCashDrawerAction,
 } from "./cashDrawerWorkflow";
 import { NoOpenRegisterSessionError } from "../close-session/closeSessionWorkflow";
-import type { CashMovementPayload } from "../../shared/stores/cashMovementQueueStore";
+import { useCashMovementQueueStore, type CashMovementPayload } from "../../shared/stores/cashMovementQueueStore";
+import { openTradeDrawer, resetTradeDrawer } from "./tradeFixture";
+
+beforeEach(() => {
+  resetTradeDrawer();
+  openTradeDrawer();
+});
+afterEach(resetTradeDrawer);
 
 const actions = () => ({
   openDrawer: vi.fn(),
@@ -17,25 +24,22 @@ const context = {
   branchId: 1,
   terminalId: 2,
   employeeId: 3,
+  activeSessionId: 10,
+  operatorToken: "signed.employee.token",
   resolveSessionId: vi.fn(async () => 10),
 };
 
 describe("recordCashDrawerAction", () => {
-  it("opens the drawer for a valid float", () => {
+  it("rejects a stale local float without resetting movements", () => {
     const drawer = actions();
 
-    const result = recordCashDrawerAction({
+    expect(() => recordCashDrawerAction({
       action: "float",
       amountInput: "125.50",
       reason: "",
       drawer,
-    });
-
-    expect(result).toEqual({
-      amount: 125.5,
-      message: "Opening float set to $125.50",
-    });
-    expect(drawer.openDrawer).toHaveBeenCalledWith(125.5);
+    })).toThrow();
+    expect(drawer.openDrawer).not.toHaveBeenCalled();
   });
 
   it("rejects non-finite amounts before mutating drawer state", () => {
@@ -82,10 +86,10 @@ describe("recordCashDrawerAction", () => {
 });
 
 describe("processCashDrawerAction", () => {
-  it("syncs manual cash movements after recording them locally", async () => {
+  it("records a manual cash movement on confirmed sync", async () => {
     const drawer = actions();
     const syncMovement = vi.fn(async () => undefined);
-    const enqueueMovement = vi.fn();
+    const enqueueMovement = vi.fn(useCashMovementQueueStore.getState().enqueue);
 
     const resolveSessionId = vi.fn(async () => 10);
 
@@ -94,7 +98,7 @@ describe("processCashDrawerAction", () => {
       amountInput: "15",
       reason: "Petty cash",
       drawer,
-      context: { branchId: 1, terminalId: 2, employeeId: 3, resolveSessionId },
+      context: { ...context, resolveSessionId },
       syncMovement,
       enqueueMovement,
     });
@@ -111,15 +115,15 @@ describe("processCashDrawerAction", () => {
       reason: "Petty cash",
       client_entry_id: expect.any(String),
       occurred_at: expect.any(String),
-      operator_token: null,
+      operator_token: "signed.employee.token",
     };
-    expect(syncMovement).toHaveBeenCalledWith("paid_out", expectedPayload);
-    expect(enqueueMovement).not.toHaveBeenCalled();
+    expect(syncMovement).toHaveBeenCalledWith("paid_out", expectedPayload, "101");
+    expect(useCashMovementQueueStore.getState().latest()).toEqual([]);
   });
 
   it("enqueues manual cash movements when backend sync fails", async () => {
     const drawer = actions();
-    const enqueueMovement = vi.fn();
+    const enqueueMovement = vi.fn(useCashMovementQueueStore.getState().enqueue);
     const resolveSessionId = vi.fn(async () => 10);
 
     const result = await processCashDrawerAction({
@@ -127,7 +131,7 @@ describe("processCashDrawerAction", () => {
       amountInput: "20",
       reason: "Safe deposit",
       drawer,
-      context: { branchId: 1, terminalId: 2, employeeId: 3, resolveSessionId },
+      context: { ...context, resolveSessionId },
       syncMovement: vi.fn(async () => {
         throw new Error("offline");
       }),
@@ -141,6 +145,8 @@ describe("processCashDrawerAction", () => {
     });
     expect(drawer.cashDrop).toHaveBeenCalledWith(20, "Safe deposit");
     expect(enqueueMovement).toHaveBeenCalledWith({
+      reserve: true,
+      businessId: "101",
       action: "drop",
       payload: expect.objectContaining({
         branch_id: 1,
@@ -154,47 +160,41 @@ describe("processCashDrawerAction", () => {
     const syncMovement = vi.fn(async (_action: string, _payload: CashMovementPayload) => {
       throw new Error("offline");
     });
-    const enqueueMovement = vi.fn();
+    const enqueueMovement = vi.fn(useCashMovementQueueStore.getState().enqueue);
 
     await processCashDrawerAction({
       action: "paid_out",
       amountInput: "7.50",
       reason: "Ice",
       drawer: actions(),
-      context: { branchId: 1, terminalId: 2, employeeId: 3, resolveSessionId: vi.fn(async () => 10) },
+      context,
       syncMovement,
       enqueueMovement,
     });
 
     const sent = syncMovement.mock.calls[0][1];
-    const queued = enqueueMovement.mock.calls[0][0].payload as CashMovementPayload;
+    const queued = enqueueMovement.mock.calls[0][0].payload;
     expect(sent.client_entry_id).toMatch(/^[0-9a-f-]{36}$/);
     expect(queued.client_entry_id).toBe(sent.client_entry_id);
     expect(queued.occurred_at).toBe(sent.occurred_at);
   });
 
   it("queues the PIN employee token with the entry", async () => {
-    const enqueueMovement = vi.fn();
+    const enqueueMovement = vi.fn(useCashMovementQueueStore.getState().enqueue);
 
     await processCashDrawerAction({
       action: "drop",
       amountInput: "3",
       reason: "Safe",
       drawer: actions(),
-      context: {
-        branchId: 1,
-        terminalId: 2,
-        employeeId: 3,
-        operatorToken: "signed.employee.token",
-        resolveSessionId: vi.fn(async () => 10),
-      },
+      context,
       syncMovement: vi.fn(async () => {
         throw new Error("offline");
       }),
       enqueueMovement,
     });
 
-    const queued = enqueueMovement.mock.calls[0][0].payload as CashMovementPayload;
+    const queued = enqueueMovement.mock.calls[0][0].payload;
     expect(queued.operator_token).toBe("signed.employee.token");
   });
 
@@ -206,9 +206,9 @@ describe("processCashDrawerAction", () => {
         amountInput: "5",
         reason: "Safe",
         drawer: actions(),
-        context: { branchId: 1, terminalId: 2, employeeId: 3, resolveSessionId: vi.fn(async () => 10) },
+        context,
         syncMovement,
-        enqueueMovement: vi.fn(),
+        enqueueMovement: vi.fn(useCashMovementQueueStore.getState().enqueue),
       });
     await run();
     await run();
@@ -219,7 +219,7 @@ describe("processCashDrawerAction", () => {
 
   it("does not mutate or enqueue when no register session is open", async () => {
     const drawer = actions();
-    const enqueueMovement = vi.fn();
+    const enqueueMovement = vi.fn(useCashMovementQueueStore.getState().enqueue);
 
     await expect(
       processCashDrawerAction({
@@ -228,9 +228,7 @@ describe("processCashDrawerAction", () => {
         reason: "Safe deposit",
         drawer,
         context: {
-          branchId: 1,
-          terminalId: 2,
-          employeeId: 3,
+          ...context,
           resolveSessionId: async () => {
             throw new NoOpenRegisterSessionError();
           },
@@ -241,12 +239,12 @@ describe("processCashDrawerAction", () => {
     ).rejects.toThrow("No open register session found.");
 
     expect(drawer.cashDrop).not.toHaveBeenCalled();
-    expect(enqueueMovement).not.toHaveBeenCalled();
+    expect(useCashMovementQueueStore.getState().latest()).toEqual([]);
   });
 
   it("rolls back the local drawer when the server definitively rejects a movement", async () => {
     const drawer = actions();
-    const enqueueMovement = vi.fn();
+    const enqueueMovement = vi.fn(useCashMovementQueueStore.getState().enqueue);
     const rejection = Object.assign(new Error("permission denied"), {
       statusCode: 403,
     });
@@ -258,9 +256,7 @@ describe("processCashDrawerAction", () => {
         reason: "Petty cash",
         drawer,
         context: {
-          branchId: 1,
-          terminalId: 2,
-          employeeId: 3,
+          ...context,
           resolveSessionId: async () => 10,
         },
         syncMovement: vi.fn(async () => {
@@ -271,23 +267,24 @@ describe("processCashDrawerAction", () => {
     ).rejects.toBe(rejection);
 
     expect(drawer.paidOut).not.toHaveBeenCalled();
-    expect(enqueueMovement).not.toHaveBeenCalled();
+    expect(useCashMovementQueueStore.getState().latest()).toEqual([]);
   });
 
   it("does not sync opening float as a cash movement", async () => {
     const drawer = actions();
     const syncMovement = vi.fn();
 
-    await processCashDrawerAction({
+    await expect(processCashDrawerAction({
       action: "float",
       amountInput: "100",
       reason: "",
       drawer,
       context,
       syncMovement,
-      enqueueMovement: vi.fn(),
-    });
+      enqueueMovement: vi.fn(useCashMovementQueueStore.getState().enqueue),
+    })).rejects.toThrow();
 
+    expect(drawer.openDrawer).not.toHaveBeenCalled();
     expect(syncMovement).not.toHaveBeenCalled();
   });
 });

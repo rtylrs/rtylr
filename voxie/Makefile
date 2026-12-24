@@ -7,8 +7,8 @@
 # the release binary on first use and checks it against the release's
 # checksums.txt. Generated output is gitignored; see `make generate`.
 
-# Go/OpenAPI stay next to the contracts; the TypeScript half belongs to the
-# clients workspace package that publishes it.
+# Rust/TypeScript/OpenAPI stay next to the contracts; the TypeScript half
+# belongs to the clients workspace package that publishes it.
 CONTRACTS_DIR := ../clients/packages/contracts
 
 # Clean generated code
@@ -19,9 +19,9 @@ clean:
 install-onkt:
 	npm ci --no-audit --no-fund
 
-# Regenerate gen/go, gen/openapi and the contracts package's TypeScript from
+# Regenerate gen/rust, gen/openapi and the contracts package's TypeScript from
 # api/**/*.tsp. Output is gitignored. onkt.toml sets api/ as the schema root, so
-# generated import paths mirror the schema path exactly (gen/go/hub/business/v1,
+# generated import paths mirror the schema path exactly (gen/rust/hub/business/v1,
 # no "api/" prefix) - matching what every consumer already imports.
 # onkt requires output inside this project, so the TypeScript half is copied
 # into the clients workspace package that exposes it.

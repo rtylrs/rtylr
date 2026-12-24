@@ -12,11 +12,17 @@
 #
 # DATABASE_URL is accepted instead, and is what production actually sets: the
 # deployed task definition carries a DSN and no DB_* variables at all (see
-# resolveMainDSN in internal/platform/database/dbclient/mysql.go). Without this
+# resolve_main_database_settings in crates/platform/src/config.rs). Without this
 # the container would default DB_HOST to localhost and cheerfully migrate
 # nothing. An explicitly set DB_* still wins over the DSN.
 
 set -eo pipefail
+
+# Migration tasks borrow the API task's container environment, where TMPDIR
+# points at the shared media volume that this task does not mount.
+if [ -z "${TMPDIR:-}" ] || [ ! -d "$TMPDIR" ]; then
+    export TMPDIR=/tmp
+fi
 
 SCRIPT_DIR_EARLY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./dsn.sh
@@ -164,8 +170,9 @@ while IFS=$'\t' read -r filename source_paths; do
     apply_migration "$filename" "$MIGRATION_SQL_FILE"
 done < "$SCHEMA_REGISTRY"
 
-# Module-owned migrations live beside their sqlc input, including capabilities
-# nested beneath bounded-context roots. Apply them after canonical schemas.
+# Module-owned migrations live under internal/modules beside their schemas,
+# including capabilities nested beneath bounded-context roots. Apply them after
+# canonical schemas.
 while IFS= read -r f; do
     apply_migration "${f#"$PROJECT_ROOT/"}" "$f"
 done < <(find "$PROJECT_ROOT/internal/modules" -type f -path '*/sql/migration_*.sql' | sort)

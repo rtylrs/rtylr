@@ -93,6 +93,12 @@ model VerifyInviteResponse {
   full_name: string;
   valid: boolean;
 
+  /** The invitation was accepted before. Nothing else is said about it then. */
+  accepted: boolean;
+
+  /** The business that invited the person. Set only while the invitation is valid. */
+  business_name: string;
+
   /** App IDs for which the invitation reserves a license. */
   licensed_app_ids: string[];
 

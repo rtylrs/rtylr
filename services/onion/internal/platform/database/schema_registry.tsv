@@ -26,6 +26,7 @@ shared/zz_authorization_finance_bills.sql	internal/modules/organization/sql/sche
 shared/zz_authorization_finance_reconciliation.sql	internal/modules/organization/sql/schema/shared/zz_authorization_finance_reconciliation.sql
 shared/zz_authorization_finance_custom_reconcile.sql	internal/modules/organization/sql/schema/shared/zz_authorization_finance_custom_reconcile.sql
 shared/zz_authorization_finance_tax.sql	internal/modules/organization/sql/schema/shared/zz_authorization_finance_tax.sql
+shared/zz_authorization_finance_expense_approve.sql	internal/modules/organization/sql/schema/shared/zz_authorization_finance_expense_approve.sql
 shared/zz_authorization_hr_manager.sql	internal/modules/organization/sql/schema/shared/zz_authorization_hr_manager.sql
 shared/zz_authorization_hr_employee_leave.sql	internal/modules/organization/sql/schema/shared/zz_authorization_hr_employee_leave.sql
 shared/zz_authorization_insights_settings.sql	internal/modules/insights/sql/schema/shared/zz_authorization_insights_settings.sql
@@ -35,6 +36,7 @@ shared/zz_authorization_pos_history.sql	internal/modules/organization/sql/schema
 shared/zz_authorization_recruit_jobs.sql	internal/modules/organization/sql/schema/shared/zz_authorization_recruit_jobs.sql
 shared/zz_authorization_provisioning.sql	internal/modules/organization/sql/schema/shared/zz_authorization_provisioning.sql
 shared/zz_authorization_unique_assignments.sql	internal/modules/organization/sql/schema/shared/zz_authorization_unique_assignments.sql
+shared/zz_authorization_hr_employee_access.sql	internal/modules/organization/sql/schema/shared/zz_authorization_hr_employee_access.sql
 shared/zz_business_currencies.sql	internal/modules/organization/sql/schema/shared/zz_business_currencies.sql
 shared/zz_business_currency_settings.sql	internal/modules/organization/sql/schema/shared/zz_business_currency_settings.sql
 shared/zz_business_exchange_rates.sql	internal/modules/organization/sql/schema/shared/zz_business_exchange_rates.sql
@@ -118,6 +120,7 @@ finance/zz_finance_payment_wallets.sql	internal/modules/finance/sql/schema/finan
 finance/zz_finance_reconciliation_constraints.sql	internal/modules/finance/sql/schema/finance/zz_finance_reconciliation_constraints.sql
 finance/zz_finance_tax_config_canonical.sql	internal/modules/finance/sql/schema/finance/zz_finance_tax_config_canonical.sql
 finance/zz_payroll_account_mappings.sql	internal/modules/finance/sql/schema/finance/zz_payroll_account_mappings.sql
+finance/zz_finance_payment_location.sql	internal/modules/finance/sql/schema/finance/zz_finance_payment_location.sql
 flow/schema.sql	internal/modules/flow/sql/schema/flow/schema.sql
 flow/v10_task_personal_state.sql	internal/modules/flow/sql/schema/flow/v10_task_personal_state.sql
 flow/v11_project_owner_members.sql	internal/modules/flow/sql/schema/flow/v11_project_owner_members.sql
@@ -221,3 +224,8 @@ erp/recipes.sql	internal/modules/erp/sql/schema/erp/recipes.sql
 pos/zz_pos_order_cash_lines.sql	internal/modules/pos/sql/schema/pos/zz_pos_order_cash_lines.sql
 pos/zz_pos_reason_lists.sql	internal/modules/pos/sql/schema/pos/zz_pos_reason_lists.sql
 pos/zz_pos_register_notes.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_notes.sql
+erp/stock_pos_sales.sql	internal/modules/erp/sql/schema/erp/stock_pos_sales.sql
+pos/zz_pos_register_types.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_types.sql
+pos/zz_pos_tab_terms.sql	internal/modules/pos/sql/schema/pos/zz_pos_tab_terms.sql
+pos/zz_pos_register_deliveries.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_deliveries.sql
+finance/zz_finance_bill_payments.sql	internal/modules/finance/sql/schema/finance/zz_finance_bill_payments.sql

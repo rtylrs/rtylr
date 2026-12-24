@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # scripts/dsn.sh
 #
-# Derive DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME from a Go MySQL DSN.
+# Derive DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME from a MySQL DSN.
 #
 # Production sets only DATABASE_URL; it has no DB_* variables at all. See the
-# comment on resolveMainDSN in internal/platform/database/dbclient/mysql.go,
+# comment on resolve_main_database_settings in crates/platform/src/config.rs,
 # which says so directly. scripts/migrate.sh needs DB_*, so without this the
 # migration container would either refuse to start ("DB_USER is required") or,
 # worse, fall back to the localhost defaults and report success against nothing.
 #
-# Two shapes are accepted, matching what the Go layer connects with
-# (dbclient/mysql.go normalizeDSN):
+# Two shapes are accepted, matching what the Rust API connects with
+# (config::parse_mysql_dsn):
 #
 #   native: [username[:password]@][protocol[(address)]]/dbname[?param=value]
 #   URL:    mysql://username[:password]@host[:port]/dbname[?param=value]

@@ -2,6 +2,7 @@ import { createOneKitClient, getOneKitErrorMessage } from '@voxire/api';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RecipeServiceClient } from '@voxire/voxie/erp/recipe/v1/client';
 import type { Recipe, RecipeLine, SaveRecipeLine } from '@voxire/voxie/erp/recipe/v1/types';
+import { plainDecimal } from '../../../../shared/lib/decimalInput';
 
 const recipeClient = createOneKitClient(RecipeServiceClient, 'erp');
 
@@ -76,11 +77,7 @@ const MAX_RECIPE_QUANTITY = 99_999_999_999.999;
  * comma or Arabic decimal mark. Returns null when it is not one.
  */
 export function parseRecipeQuantity(text: string): number | null {
-  const latin = text
-    .trim()
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/[,٫]/, '.');
+  const latin = plainDecimal(text);
   if (!/^\d+(\.\d{1,3})?$/.test(latin)) return null;
   const value = Number(latin);
   return Number.isFinite(value) && value > 0 && value <= MAX_RECIPE_QUANTITY ? value : null;

@@ -1,10 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { processCurrencySwap, suggestedSwapAmount, type ProcessCurrencySwapParams } from './currencySwapWorkflow';
 import { buildCurrencySwapRequest } from './cashMovementQueueSync';
 import type { EntryCurrency } from './cashDrawerWorkflow';
-import type { CashMovementPayload, CurrencySwapPayload } from '../../shared/stores/cashMovementQueueStore';
+import { useCashMovementQueueStore, type CashMovementPayload, type CurrencySwapPayload } from '../../shared/stores/cashMovementQueueStore';
+import { openTradeDrawer, resetTradeDrawer } from './tradeFixture';
 
-vi.mock('@voxire/api', () => ({ createOneKitClient: () => ({}), BUSINESS_ID_HEADER: 'x-business-id' }));
+beforeEach(() => {
+  resetTradeDrawer();
+  openTradeDrawer(10, '3', 1, 'pin-token');
+});
+afterEach(resetTradeDrawer);
 
 const USD: EntryCurrency = { code: 'USD', minorUnits: 2, rate: '1', isBase: true, isDrawerCurrency: true };
 const LBP: EntryCurrency = { code: 'LBP', minorUnits: 2, rate: '89500', isBase: false, isDrawerCurrency: false };
@@ -18,9 +23,12 @@ function params(overrides: Partial<ProcessCurrencySwapParams> = {}): ProcessCurr
     inAmountInput: '895000',
     reason: ' Customer change ',
     drawer: { currencySwap: vi.fn() },
-    context: { branchId: 1, terminalId: 2, employeeId: 3, operatorToken: 'pin-token', resolveSessionId: vi.fn(async () => 10) },
+    context: {
+      branchId: 1, terminalId: 2, employeeId: 3, activeSessionId: 10,
+      operatorToken: 'pin-token', resolveSessionId: vi.fn(async () => 10),
+    },
     syncMovement: vi.fn(async () => undefined),
-    enqueueMovement: vi.fn(),
+    enqueueMovement: vi.fn(useCashMovementQueueStore.getState().enqueue),
     ...overrides,
   };
 }
@@ -104,7 +112,7 @@ describe('processCurrencySwap', () => {
 
     expect(result.queued).toBe(true);
     const sent = sentSwap(syncMovement);
-    expect(p.enqueueMovement).toHaveBeenCalledWith({ action: 'swap', payload: sent });
+    expect(p.enqueueMovement).toHaveBeenCalledWith({ action: 'swap', payload: sent, businessId: '101', reserve: true });
     expect(p.drawer.currencySwap).toHaveBeenCalledTimes(1);
   });
 
@@ -112,7 +120,7 @@ describe('processCurrencySwap', () => {
     const refused = Object.assign(new Error('Currency not accepted at this location'), { statusCode: 400 });
     const p = params({ syncMovement: vi.fn(async () => Promise.reject(refused)) });
     await expect(processCurrencySwap(p)).rejects.toBe(refused);
-    expect(p.enqueueMovement).not.toHaveBeenCalled();
+    expect(useCashMovementQueueStore.getState().latest()).toEqual([]);
     expect(p.drawer.currencySwap).not.toHaveBeenCalled();
   });
 });

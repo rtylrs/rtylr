@@ -28,7 +28,12 @@ import { formatDate, formatDateShort, monthKey } from '../../shared/lib/date';
 import { useSettings } from '../../shared/lib/settings';
 import { canFinancePermission } from '../../shared/lib/financePermissions';
 import { exportExpensesCsv } from '../../shared/lib/exports';
-import { expenseStatusStyle } from './expenseDisplay';
+import {
+  expenseStatusStyle,
+  formatExact,
+  isFromRegister,
+  needsRegisterReview,
+} from './expenseDisplay';
 
 const PAGE_SIZE = 25;
 const UNCATEGORIZED_COLOR = 'var(--finance-gray)';
@@ -64,7 +69,7 @@ function formatTotal(rows: Expense[], home: Currency): string {
   if (totals.size === 0) return formatMoney(0, home);
   return [...totals]
     .sort(([a], [b]) => (a === home ? -1 : b === home ? 1 : a.localeCompare(b)))
-    .map(([currency, amount]) => formatMoney(amount, currency as Currency))
+    .map(([currency, amount]) => formatExact(amount, currency))
     .join(' + ');
 }
 
@@ -229,6 +234,7 @@ const Expenses: React.FC = () => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [registerOnly, setRegisterOnly] = useState(false);
   const {
     data,
     isLoading: loading,
@@ -261,6 +267,13 @@ const Expenses: React.FC = () => {
     () => allExpenses.filter((e) => e.expenseDate.slice(0, 7) === month).sort(byNewest),
     [allExpenses, month]
   );
+  // What cashiers paid and no manager has looked at, from every month: one
+  // left over from last month still has to be reviewed.
+  const toReview = useMemo(
+    () => allExpenses.filter(needsRegisterReview).sort(byNewest),
+    [allExpenses]
+  );
+  const scopeRows = registerOnly ? toReview : monthRows;
   const counted = monthRows.filter((e) => e.status !== 'rejected');
   const pending = monthRows.filter((e) => e.status === 'pending');
   const missingReceipts = counted.filter((e) => !e.receiptUrl).length;
@@ -280,10 +293,11 @@ const Expenses: React.FC = () => {
   }, [counted, homeCurrency, categoryById, t]);
 
   // Search and the filters narrow the table only; the cards above keep
-  // describing the whole month so they do not jump while typing.
+  // describing the whole month so they do not jump while typing. The register
+  // review leaves them out: it is a list to work through, not a month.
   const query = search.trim().toLowerCase();
-  const visibleRows = monthRows.filter((e) => {
-    if (statusFilter !== 'all' && e.status !== statusFilter) return false;
+  const visibleRows = scopeRows.filter((e) => {
+    if (!registerOnly && statusFilter !== 'all' && e.status !== statusFilter) return false;
     if (categoryFilter === 'none' && e.categoryId != null) return false;
     if (
       categoryFilter !== 'all' &&
@@ -297,7 +311,8 @@ const Expenses: React.FC = () => {
       .toLowerCase()
       .includes(query);
   });
-  const filtered = query !== '' || statusFilter !== 'all' || categoryFilter !== 'all';
+  const filtered =
+    query !== '' || (!registerOnly && statusFilter !== 'all') || categoryFilter !== 'all';
 
   const start = (page - 1) * PAGE_SIZE;
   const rows = visibleRows.slice(start, start + PAGE_SIZE);
@@ -315,10 +330,14 @@ const Expenses: React.FC = () => {
     setCategoryFilter('all');
     setPage(1);
   };
+  const toggleRegisterOnly = (): void => {
+    resetFilters();
+    setRegisterOnly((on) => !on);
+  };
   const addExpense = (): void => void navigate({ to: '/finance/expenses/new' });
   const exportMonth = (): void =>
     exportExpensesCsv(
-      `expenses-${month}.csv`,
+      registerOnly ? 'expenses-to-review.csv' : `expenses-${month}.csv`,
       visibleRows.map((e) => ({
         date: e.expenseDate,
         description: e.description,
@@ -332,6 +351,49 @@ const Expenses: React.FC = () => {
       }))
     );
 
+  const monthPicker = (
+    <>
+      <button
+        type="button"
+        style={{ ...ghostBtn, padding: 7 }}
+        onClick={() => goToMonth(shiftMonth(month, -1))}
+        aria-label={t('financeExpenses.previousMonth')}
+      >
+        <ChevronLeft size={15} className="rtl:rotate-180" />
+      </button>
+      <h3
+        aria-live="polite"
+        style={{
+          margin: 0,
+          minWidth: 150,
+          textAlign: 'center',
+          fontSize: 15,
+          fontWeight: 600,
+          color: 'var(--hub-text)',
+        }}
+      >
+        {monthName}
+      </h3>
+      <button
+        type="button"
+        style={{ ...ghostBtn, padding: 7 }}
+        onClick={() => goToMonth(shiftMonth(month, 1))}
+        aria-label={t('financeExpenses.nextMonth')}
+      >
+        <ChevronRight size={15} className="rtl:rotate-180" />
+      </button>
+      {!isCurrentMonth && (
+        <button
+          type="button"
+          style={{ ...ghostBtn, padding: '6px 12px', fontSize: 12 }}
+          onClick={() => goToMonth(monthKey(new Date()))}
+        >
+          {t('financeExpenses.thisMonth')}
+        </button>
+      )}
+    </>
+  );
+
   const toolbar = (
     <div
       style={{
@@ -342,47 +404,24 @@ const Expenses: React.FC = () => {
         gap: 12,
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <button
-          type="button"
-          style={{ ...ghostBtn, padding: 7 }}
-          onClick={() => goToMonth(shiftMonth(month, -1))}
-          aria-label={t('financeExpenses.previousMonth')}
-        >
-          <ChevronLeft size={15} className="rtl:rotate-180" />
-        </button>
-        <h3
-          aria-live="polite"
-          style={{
-            margin: 0,
-            minWidth: 150,
-            textAlign: 'center',
-            fontSize: 15,
-            fontWeight: 600,
-            color: 'var(--hub-text)',
-          }}
-        >
-          {monthName}
-        </h3>
-        <button
-          type="button"
-          style={{ ...ghostBtn, padding: 7 }}
-          onClick={() => goToMonth(shiftMonth(month, 1))}
-          aria-label={t('financeExpenses.nextMonth')}
-        >
-          <ChevronRight size={15} className="rtl:rotate-180" />
-        </button>
-        {!isCurrentMonth && (
+      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+        {!registerOnly && monthPicker}
+        {(toReview.length > 0 || registerOnly) && (
           <button
             type="button"
-            style={{ ...ghostBtn, padding: '6px 12px', fontSize: 12 }}
-            onClick={() => goToMonth(monthKey(new Date()))}
+            onClick={toggleRegisterOnly}
+            aria-pressed={registerOnly}
+            style={{
+              ...ghostBtn,
+              borderColor: registerOnly ? 'var(--finance-accent)' : 'var(--hub-border)',
+              color: registerOnly ? 'var(--finance-accent)' : 'var(--hub-text-muted)',
+            }}
           >
-            {t('financeExpenses.thisMonth')}
+            {t('financeExpenses.register.filter', { total: toReview.length })}
           </button>
         )}
       </div>
-      {monthRows.length > 0 && (
+      {scopeRows.length > 0 && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <div style={{ position: 'relative' }}>
             <Search
@@ -407,22 +446,24 @@ const Expenses: React.FC = () => {
               style={{ ...inputStyle, width: 200, paddingInlineStart: 30 }}
             />
           </div>
-          <select
-            value={statusFilter}
-            onChange={(e) => {
-              setStatusFilter(e.target.value);
-              setPage(1);
-            }}
-            aria-label={t('financeCommon.status')}
-            style={{ ...inputStyle, width: 'auto' }}
-          >
-            <option value="all">{t('financeExpenses.allStatuses')}</option>
-            {STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {statusLabel(s)}
-              </option>
-            ))}
-          </select>
+          {!registerOnly && (
+            <select
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
+              aria-label={t('financeCommon.status')}
+              style={{ ...inputStyle, width: 'auto' }}
+            >
+              <option value="all">{t('financeExpenses.allStatuses')}</option>
+              {STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {statusLabel(s)}
+                </option>
+              ))}
+            </select>
+          )}
           <select
             value={categoryFilter}
             onChange={(e) => {
@@ -511,50 +552,64 @@ const Expenses: React.FC = () => {
         <>
           {toolbar}
 
-          {monthRows.length === 0 ? (
+          {scopeRows.length === 0 ? (
             <EmptyState
               icon={Receipt}
-              title={t('financeExpenses.emptyMonthTitle', { month: monthName })}
-              description={t('financeExpenses.emptyMonthDescription')}
+              title={
+                registerOnly
+                  ? t('financeExpenses.register.emptyTitle')
+                  : t('financeExpenses.emptyMonthTitle', { month: monthName })
+              }
+              description={
+                registerOnly
+                  ? t('financeExpenses.register.emptyDescription')
+                  : t('financeExpenses.emptyMonthDescription')
+              }
             />
           ) : (
             <>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                  gap: 12,
-                }}
-              >
-                <SummaryCard
-                  label={t('financeExpenses.spent')}
-                  value={formatTotal(counted, homeCurrency)}
-                  hint={t('financeExpenses.expenseCount', { count: counted.length })}
-                />
-                <SummaryCard
-                  label={t('financeExpenses.awaitingApproval')}
-                  value={formatTotal(pending, homeCurrency)}
-                  hint={
-                    pending.length > 0
-                      ? t('financeExpenses.awaitingApprovalHint', { count: pending.length })
-                      : t('financeExpenses.expenseCount', { count: 0 })
-                  }
-                  active={statusFilter === 'pending'}
-                  onClick={
-                    pending.length > 0
-                      ? () => {
-                          setStatusFilter(statusFilter === 'pending' ? 'all' : 'pending');
-                          setPage(1);
-                        }
-                      : undefined
-                  }
-                />
-                <SummaryCard
-                  label={t('financeExpenses.missingReceipts')}
-                  value={String(missingReceipts)}
-                  hint={t('financeExpenses.missingReceiptsHint', { count: counted.length })}
-                />
-              </div>
+              {registerOnly ? (
+                <p style={{ margin: 0, fontSize: 13, color: 'var(--hub-text-muted)' }}>
+                  {t('financeExpenses.register.filterHint')}
+                </p>
+              ) : (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                    gap: 12,
+                  }}
+                >
+                  <SummaryCard
+                    label={t('financeExpenses.spent')}
+                    value={formatTotal(counted, homeCurrency)}
+                    hint={t('financeExpenses.expenseCount', { count: counted.length })}
+                  />
+                  <SummaryCard
+                    label={t('financeExpenses.awaitingApproval')}
+                    value={formatTotal(pending, homeCurrency)}
+                    hint={
+                      pending.length > 0
+                        ? t('financeExpenses.awaitingApprovalHint', { count: pending.length })
+                        : t('financeExpenses.expenseCount', { count: 0 })
+                    }
+                    active={statusFilter === 'pending'}
+                    onClick={
+                      pending.length > 0
+                        ? () => {
+                            setStatusFilter(statusFilter === 'pending' ? 'all' : 'pending');
+                            setPage(1);
+                          }
+                        : undefined
+                    }
+                  />
+                  <SummaryCard
+                    label={t('financeExpenses.missingReceipts')}
+                    value={String(missingReceipts)}
+                    hint={t('financeExpenses.missingReceiptsHint', { count: counted.length })}
+                  />
+                </div>
+              )}
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20 }}>
                 <div style={{ ...cardStyle, flex: '999 1 560px', minWidth: 0, overflowX: 'auto' }}>
@@ -592,7 +647,12 @@ const Expenses: React.FC = () => {
                         {rows.map((exp, i) => {
                           const category = categoryOf(exp.categoryId);
                           const rejected = exp.status === 'rejected';
-                          const details = [exp.vendor, paymentLabel(exp.paymentMethod)]
+                          const registerReview = needsRegisterReview(exp);
+                          const details = [
+                            isFromRegister(exp) && t('financeExpenses.register.source'),
+                            exp.vendor,
+                            paymentLabel(exp.paymentMethod),
+                          ]
                             .filter(Boolean)
                             .join(' · ');
                           const reviewing =
@@ -667,7 +727,24 @@ const Expenses: React.FC = () => {
                                 <CategoryChip name={category.name} color={category.color} />
                               </td>
                               <td style={tdStyle}>
-                                {exp.status === 'pending' && canApprove ? (
+                                {registerReview && canApprove ? (
+                                  <Link
+                                    to="/finance/expenses/$id"
+                                    params={{ id: String(exp.id) }}
+                                    style={{
+                                      ...smallBtn,
+                                      display: 'inline-flex',
+                                      textDecoration: 'none',
+                                    }}
+                                    aria-label={t('financeExpenses.register.reviewAria', {
+                                      description: exp.description,
+                                    })}
+                                  >
+                                    {t('financeExpenses.register.review')}
+                                  </Link>
+                                ) : exp.status === 'pending' &&
+                                  canApprove &&
+                                  !isFromRegister(exp) ? (
                                   <div style={{ display: 'flex', gap: 6 }}>
                                     <button
                                       type="button"
@@ -700,11 +777,15 @@ const Expenses: React.FC = () => {
                                       fontSize: 11,
                                       fontWeight: 600,
                                       whiteSpace: 'nowrap',
-                                      ...(expenseStatusStyle[exp.status] ??
-                                        expenseStatusStyle.pending),
+                                      ...(registerReview
+                                        ? expenseStatusStyle.pending
+                                        : (expenseStatusStyle[exp.status] ??
+                                          expenseStatusStyle.pending)),
                                     }}
                                   >
-                                    {statusLabel(exp.status)}
+                                    {registerReview
+                                      ? t('financeExpenses.register.toReview')
+                                      : statusLabel(exp.status)}
                                   </span>
                                 )}
                               </td>
@@ -719,7 +800,7 @@ const Expenses: React.FC = () => {
                                   textDecoration: rejected ? 'line-through' : 'none',
                                 }}
                               >
-                                {formatMoney(
+                                {(isFromRegister(exp) ? formatExact : formatMoney)(
                                   exp.amount,
                                   (exp.currency || homeCurrency) as Currency
                                 )}
@@ -762,14 +843,18 @@ const Expenses: React.FC = () => {
                   )}
                 </div>
 
-                {slices.length > 0 && <CategoryBreakdown slices={slices} currency={homeCurrency} />}
+                {!registerOnly && slices.length > 0 && (
+                  <CategoryBreakdown slices={slices} currency={homeCurrency} />
+                )}
               </div>
               {filtered && (
                 <p style={{ margin: 0, fontSize: 12, color: 'var(--hub-text-dim)' }}>
-                  {t('financeExpenses.showingFiltered', {
-                    shown: visibleRows.length,
-                    total: monthRows.length,
-                  })}
+                  {t(
+                    registerOnly
+                      ? 'financeExpenses.register.showingFiltered'
+                      : 'financeExpenses.showingFiltered',
+                    { shown: visibleRows.length, total: scopeRows.length }
+                  )}
                 </p>
               )}
             </>

@@ -1,14 +1,14 @@
+import { markDrawerMovement, queuedDrawerId } from '../close-session/drawerMovement';
 import { BUSINESS_ID_HEADER, createOneKitClient } from '@voxire/api';
 import { CashServiceClient } from '@voxire/voxie/pos/cash/v1/client';
 import type {
-  CashAdjustRequest,
-  CashDropRequest,
-  CashPickupRequest,
   CreateCurrencySwapRequest,
   CreateRegisterEntryRequest,
 } from '@voxire/voxie/pos/cash/v1/types';
 import {
   canSendTwice,
+  cashReservationStorage,
+  storedCashReservation,
   useCashMovementQueueStore,
   type CashMovementPayload,
   type CurrencySwapPayload,
@@ -24,6 +24,12 @@ import {
   entryMatchesActiveBusiness,
   getActiveDrainBusinessId,
 } from '../offline-queue/queueBusinessGuard';
+import { canDispatchCash, captureCashReservation, recoverCashReservations } from './cashReservation';
+import { ownsSendTurn } from '../offline-queue/tabTurn';
+import { withinLimit } from '../offline-queue/sendLimit';
+import { activeCloseScope, closeIdentity, ownsCashEntry, trustedSessionId } from '../close-session/closeIdentity';
+import { readSessionCount } from '../close-session/sessionCount';
+import { readableCurrency } from '../open-session/drawerAccess';
 import { receiptEntryRecorded } from '../register/receipt/receiptPhotoQueue';
 
 type SyncMovement = (
@@ -36,19 +42,6 @@ const cashClient = createOneKitClient(CashServiceClient, 'pos');
 
 function id(value: unknown): string {
   return value == null || value === '' ? '0' : String(value);
-}
-
-function buildCashRequest(
-  payload: CashMovementPayload
-): CashDropRequest | CashPickupRequest | CashAdjustRequest {
-  return {
-    branchId: id(payload.branch_id),
-    terminalId: id(payload.terminal_id),
-    sessionId: id(payload.session_id),
-    employeeId: id(payload.employee_id),
-    amount: payload.amount,
-    reason: payload.reason ?? '',
-  };
 }
 
 /** The Register entry type each Cash screen action is stored as. A swap is two entries of its own. */
@@ -112,6 +105,9 @@ export const syncCashMovementWithApi: SyncMovement = async (action, payload, bus
   if (!Number.isInteger(payload.session_id) || payload.session_id <= 0) {
     throw new UnsendableEntryError('Queued cash movement is missing its originating register session ID.');
   }
+  if (!canSendTwice({ action, payload })) {
+    throw new UnsendableEntryError('Queued cash movement requires an original entry or swap ID.');
+  }
   const opts = businessId ? { headers: { [BUSINESS_ID_HEADER]: businessId } } : undefined;
 
   if (action === 'swap') {
@@ -127,100 +123,112 @@ export const syncCashMovementWithApi: SyncMovement = async (action, payload, bus
     return;
   }
 
-  // Entries queued before this version carry no id; they keep the endpoints
-  // they were made for, which now store the same types.
-  if (payload.client_entry_id) {
-    const clientEntryId = payload.client_entry_id;
-    const entry = buildRegisterEntryRequest(action, { ...payload, client_entry_id: clientEntryId });
-    const response = opts
-      ? await cashClient.createRegisterEntry(entry, opts)
-      : await cashClient.createRegisterEntry(entry);
-    // A receipt photo kept for this entry can be attached now that it has an
-    // id. A failed attach stays on the device for the next drain; it never
-    // fails the entry, which is already recorded.
-    const entryId = response.entry?.id;
-    if (entryId) void receiptEntryRecorded(clientEntryId, String(entryId)).catch(() => undefined);
-    return;
-  }
-
-  // The older endpoints have no expense, and would store it as cash in.
-  if (action === 'expense') {
-    throw new UnsendableEntryError('Queued expense is missing its entry ID.');
-  }
-
-  const request = buildCashRequest(payload);
-
-  if (action === 'drop') {
-    if (opts) {
-      await cashClient.cashDrop(request, opts);
-    } else {
-      await cashClient.cashDrop(request);
-    }
-    return;
-  }
-
-  if (action === 'paid_out') {
-    if (opts) {
-      await cashClient.cashPickup(request, opts);
-    } else {
-      await cashClient.cashPickup(request);
-    }
-    return;
-  }
-
-  if (opts) {
-    await cashClient.cashAdjust(request, opts);
-  } else {
-    await cashClient.cashAdjust(request);
-  }
+  const clientEntryId = payload.client_entry_id;
+  if (!clientEntryId) throw new UnsendableEntryError('Queued cash movement is missing its entry ID.');
+  const entry = buildRegisterEntryRequest(action, { ...payload, client_entry_id: clientEntryId });
+  const response = opts
+    ? await cashClient.createRegisterEntry(entry, opts)
+    : await cashClient.createRegisterEntry(entry);
+  // A receipt photo kept for this entry can be attached now that it has an
+  // id. A failed attach stays on the device for the next drain; it never
+  // fails the entry, which is already recorded.
+  const entryId = response.entry?.id;
+  if (entryId) void receiptEntryRecorded(clientEntryId, String(entryId)).catch(() => undefined);
 };
 
-function sendEntries(entries: QueuedCashMovement[], syncMovement: SyncMovement) {
-  const { retry, markSynced, markFailed, markWaiting } = useCashMovementQueueStore.getState();
+function sendEntries(entries: QueuedCashMovement[], syncMovement: SyncMovement, askFirst = true) {
+  const { retry, markSynced, markFailed, markWaiting, latest } = useCashMovementQueueStore.getState();
   const gate = createServerGate();
+  const identity = closeIdentity();
   return syncQueuedCashMovements({
     entries,
     syncMovement,
+    beforeRetry: (entry) => {
+      const sessionId = queuedDrawerId(entry.sessionId, entry.payload.session_id);
+      return entryMatchesActiveBusiness(entry.businessId, getActiveDrainBusinessId()) &&
+        (sessionId === 0 || (identity === closeIdentity() && markDrawerMovement(entry.businessId, sessionId)));
+    },
     retry,
     markSynced,
     markFailed,
     keepWaiting: createRetryRule<QueuedCashMovement>({ canSendTwice, markWaiting, gate }),
-    gate,
-    readEntry: (entryId) => useCashMovementQueueStore.getState().queue.find((q) => q.id === entryId),
+    gate: askFirst ? gate : undefined,
+    readEntry: (entryId) => {
+      const entry = latest().find((q) => q.id === entryId);
+      if (entry && canDispatchCash(entry) && entryMatchesActiveBusiness(entry.businessId, getActiveDrainBusinessId())) return entry;
+    },
   });
 }
 
 export async function syncPendingCashMovements(
   syncMovement: SyncMovement = syncCashMovementWithApi
 ): Promise<{ attempted: number; synced: number; failed: number }> {
-  return runExclusiveDrain('cash-movements', () => {
+  return runExclusiveDrain('cash-movements', async () => {
     const activeBusinessId = getActiveDrainBusinessId();
     if (!activeBusinessId) {
-      return Promise.resolve({ attempted: 0, synced: 0, failed: 0 });
+      return { attempted: 0, synced: 0, failed: 0 };
     }
     // Recover entries stranded in 'syncing' by a crash before filtering.
-    useCashMovementQueueStore.getState().requeueStalled();
+    const store = useCashMovementQueueStore.getState();
+    store.requeueStalled(activeBusinessId);
+    const holds = useCashMovementQueueStore.getState().queue;
+    if (holds.some(entry => entry.staged && entry.businessId === activeBusinessId)) {
+      await recoverCashReservations();
+    }
+    if (getActiveDrainBusinessId() !== activeBusinessId) return { attempted: 0, synced: 0, failed: 0 };
     const pending = useCashMovementQueueStore
       .getState()
       .queue.filter(
         (entry) =>
-          entry.status === 'pending' && entryMatchesActiveBusiness(entry.businessId, activeBusinessId)
+          entry.status === 'pending' && entryMatchesActiveBusiness(entry.businessId, activeBusinessId) && canDispatchCash(entry)
       );
     return sendEntries(oldestFirst(pending), syncMovement);
   });
 }
 
+async function reviewInterruptedPost(entry: QueuedCashMovement, send: SyncMovement): Promise<boolean> {
+  const { payload, action } = entry;
+  const origin = closeIdentity();
+  const scope = activeCloseScope();
+  const storage = cashReservationStorage(entry);
+  const key = action === 'swap' ? payload.swap?.swap_key : payload.client_entry_id;
+  if (!scope || !storage || entry.status !== 'failed' || !ownsCashEntry(scope, entry) ||
+      entry.staged?.accountId !== scope.accountId || entry.staged.posUserId !== scope.posUserId ||
+      typeof key !== 'string' || key.trim().length < 8 || !payload.operator_token ||
+      payload.terminal_id !== scope.terminalId) return false;
+  const current = () => ownsSendTurn() && origin === closeIdentity() && trustedSessionId() === scope.sessionId &&
+    storage.readOutcome() === null && storedCashReservation(entry) &&
+    useCashMovementQueueStore.getState().latest().some(row => JSON.stringify(row) === JSON.stringify(entry));
+  try {
+    if (!current()) return false;
+    const count = await withinLimit(readSessionCount(origin));
+    if (count.kind !== 'cash' || !readableCurrency(scope) || !current()) return false;
+    const finish = captureCashReservation(entry);
+    if (!markDrawerMovement(scope.businessId, scope.sessionId) || !current()) return false;
+    await withinLimit(send(action, payload, scope.businessId));
+    return await finish(false);
+  } catch {
+    // An explicit retry with no confirmation stays on hold for the same operator.
+    return false;
+  }
+}
+
+/** Sends one entry without asking first whether the server answers: somebody pressed its button. */
 export async function retryCashMovement(
   id: string,
   syncMovement: SyncMovement = syncCashMovementWithApi
 ): Promise<boolean> {
   const activeBusinessId = getActiveDrainBusinessId();
   if (!activeBusinessId) return false;
-  const entry = useCashMovementQueueStore.getState().queue.find((item) => item.id === id);
+  const entry = useCashMovementQueueStore.getState().latest().find((item) => item.id === id);
   if (!entry || !entryMatchesActiveBusiness(entry.businessId, activeBusinessId)) return false;
-  // Sent twice, it would be recorded twice.
-  if (entry.status === 'failed' && !canSendTwice(entry)) return false;
+  if (!canSendTwice(entry)) {
+    if (entry.status !== 'failed') useCashMovementQueueStore.getState().requeueStalled(activeBusinessId, id);
+    return false;
+  }
+  if (entry.staged && entry.status === 'failed') return reviewInterruptedPost(entry, syncMovement);
+  if (!canDispatchCash(entry)) return false;
 
-  const result = await sendEntries([entry], syncMovement);
+  const result = await sendEntries([entry], syncMovement, false);
   return result.synced === 1;
 }

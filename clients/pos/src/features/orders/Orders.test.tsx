@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ListOrdersRequest, Order } from '@voxire/voxie/pos/orders/v1/types';
 import { switchLanguage } from '../../test/i18n';
@@ -10,7 +10,7 @@ const getOrderDetailMock = vi.hoisted(() => vi.fn());
 const updateOrderStatusMock = vi.hoisted(() => vi.fn());
 const voidOrderMock = vi.hoisted(() => vi.fn());
 const emailReceiptMock = vi.hoisted(() => vi.fn());
-const resolveOpenSessionIdMock = vi.hoisted(() => vi.fn());
+const resolveViewedSessionIdMock = vi.hoisted(() => vi.fn());
 const flag = vi.hoisted(() => ({ on: false }));
 
 vi.mock('@voxire/config', async (importOriginal) => ({
@@ -26,7 +26,8 @@ vi.mock('../../shared/services/reasons/useReasonList', () => ({
   }),
 }));
 
-vi.mock('@voxire/api', () => ({
+vi.mock('@voxire/api', async (original) => ({
+  ...(await original<typeof import('@voxire/api')>()),
   createOneKitClient: () => ({
     listOrders: listOrdersMock,
     getOrderDetail: getOrderDetailMock,
@@ -37,7 +38,7 @@ vi.mock('@voxire/api', () => ({
 }));
 
 vi.mock('../close-session/closeSessionWorkflow', () => ({
-  resolveOpenSessionId: resolveOpenSessionIdMock,
+  resolveViewedSessionId: resolveViewedSessionIdMock,
 }));
 
 vi.mock('../../layouts/ScreenLayout', () => ({
@@ -118,7 +119,7 @@ describe('POS OrdersScreen', () => {
     updateOrderStatusMock.mockReset();
     voidOrderMock.mockReset();
     emailReceiptMock.mockReset();
-    resolveOpenSessionIdMock.mockReset();
+    resolveViewedSessionIdMock.mockReset();
   });
 
   afterEach(() => {
@@ -167,6 +168,53 @@ describe('POS OrdersScreen', () => {
     expect(within(dialog).getByText('no pickles')).toBeTruthy();
     expect(within(dialog).getByText('Ring the bell')).toBeTruthy();
     expect(within(dialog).getByText('12 Hamra St')).toBeTruthy();
+  });
+
+  async function openReceipt(money: Partial<Order>) {
+    stubOrders([
+      order('4', 'pending', '2026-12-02T08:30:00Z', {
+        sessionId: '0',
+        total: 4.5,
+        paymentMethod: 'cash',
+        items: [{ id: '4-1', name: 'Flat White', quantity: 1, unitPrice: 4.5 }],
+        ...money,
+      }),
+    ]);
+    renderOrders();
+    fireEvent.click(await screen.findByRole('button', { name: 'Receipt' }));
+    return screen.findByRole('dialog', { name: 'Receipt for order #4' });
+  }
+
+  it('says an unpaid order is not paid and shows no payment', async () => {
+    const dialog = await openReceipt({ paymentStatus: 'unpaid', amountPaid: 0 });
+
+    expect(within(dialog).queryByText('cash')).toBeNull();
+    expect(within(dialog).getByText('NOT PAID')).toBeTruthy();
+    expect(within(dialog).getByText('This order is not paid yet.')).toBeTruthy();
+  });
+
+  it('shows what is paid and what is left on a partly paid order', async () => {
+    const dialog = await openReceipt({ paymentStatus: 'partial', amountPaid: 1.5 });
+
+    expect(within(dialog).getByText('cash').parentElement?.textContent).toBe('cash$1.50');
+    expect(within(dialog).getByText('Balance due').parentElement?.textContent).toBe('Balance due$3.00');
+    expect(within(dialog).getByText('This order is partly paid. Left to pay: $3.00')).toBeTruthy();
+  });
+
+  it('shows the payment alone on a paid order', async () => {
+    const dialog = await openReceipt({ paymentStatus: 'paid', amountPaid: 4.5 });
+
+    expect(within(dialog).getByText('cash').parentElement?.textContent).toBe('cash$4.50');
+    expect(within(dialog).queryByText(/not paid|balance due|refunded/i)).toBeNull();
+  });
+
+  it('says a refunded order was refunded, in the language of the till', async () => {
+    const dialog = await openReceipt({ paymentStatus: 'refunded', amountPaid: 4.5 });
+    expect(within(dialog).getByText('REFUNDED').parentElement?.textContent).toBe('REFUNDED-$4.50');
+    expect(within(dialog).getByText('This order was refunded.')).toBeTruthy();
+
+    await act(() => switchLanguage('ar'));
+    expect(within(dialog).getByText('تم استرداد مبلغ هذا الطلب.')).toBeTruthy();
   });
 
   it('asks for a reason from the owner list before voiding, with the Register on', async () => {
@@ -378,7 +426,7 @@ describe('POS OrdersScreen', () => {
   });
 
   it('shows incoming online menu orders without an open shift and confirms them to the kitchen', async () => {
-    resolveOpenSessionIdMock.mockRejectedValue(new Error('No open register session'));
+    resolveViewedSessionIdMock.mockRejectedValue(new Error('No open register session'));
     stubOrders([
       order('2', 'pending', '2026-11-26T22:11:06Z', {
         sessionId: '0',
@@ -416,7 +464,7 @@ describe('POS OrdersScreen', () => {
   });
 
   it('scopes by open register session when This Shift is selected', async () => {
-    resolveOpenSessionIdMock.mockResolvedValue(4);
+    resolveViewedSessionIdMock.mockResolvedValue(4);
     stubOrders([]);
 
     renderOrders();

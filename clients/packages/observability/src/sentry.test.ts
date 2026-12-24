@@ -87,7 +87,9 @@ describe("Sentry consent lifecycle", () => {
     consentGranted = true;
     expect(options.tracesSampler({})).toBe(0.1);
     const transaction = { tags: {} };
-    expect(options.beforeSendTransaction(transaction)).toBe(transaction);
+    expect(options.beforeSendTransaction(transaction)).toEqual({
+      tags: { app: "flow" },
+    });
     await transport.send(sessionEnvelope);
     expect(sentryMock.baseSend).toHaveBeenCalledOnce();
 

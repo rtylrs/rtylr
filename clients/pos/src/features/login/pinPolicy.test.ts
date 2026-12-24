@@ -1,6 +1,6 @@
 /**
  * The client mirror of the server PIN policy
- * (services/onion/.../pos_users/internal/domain/validate.go: MinPINLength=6,
+ * (services/onion/contexts/pos-users: MinPINLength=6,
  * MaxPINLength=12, ASCII digits, enforced on set/rotate but not on verify).
  * If these drift, the client either offers PINs the server refuses or refuses
  * PINs staff are already using.

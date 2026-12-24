@@ -19,7 +19,7 @@ import {
 } from '../../shared/components/AuthField';
 
 import { getCookie } from '@voxire/auth';
-import { getEmailError } from '../../shared/lib/validation';
+import { useEmailField } from '../../shared/hooks/useEmailField';
 import { resolveSignInDestination } from '../../shared/lib/signInDestination';
 
 const Login: React.FC = (): React.JSX.Element => {
@@ -29,10 +29,15 @@ const Login: React.FC = (): React.JSX.Element => {
   const loginMutation = useLogin();
 
   // A page that already knows who is signing in passes the email along.
-  const { signInEmail: knownEmail = '' } = useHistoryState();
-  const [email, setEmail] = useState(knownEmail);
+  const { signInEmail: knownEmail = '', invited = false } = useHistoryState();
+  const {
+    email,
+    setEmail,
+    invalid: emailInvalid,
+    error: emailError,
+    reveal,
+  } = useEmailField(knownEmail);
   const [password, setPassword] = useState('');
-  const emailError = getEmailError(email);
 
   const redirectParam = useMemo((): string | null => {
     const params = new URLSearchParams(window.location.search);
@@ -47,7 +52,10 @@ const Login: React.FC = (): React.JSX.Element => {
   }, [redirectParam]);
 
   const handleSubmit = (): void => {
-    if (emailError) return;
+    if (emailInvalid) {
+      reveal();
+      return;
+    }
     loginMutation.mutate({ email, password }, { onSuccess: () => void redirectTo() });
   };
 
@@ -93,26 +101,28 @@ const Login: React.FC = (): React.JSX.Element => {
         title={title}
         subtitle={subtitle}
         footer={
-          <p className="text-center">
-            {t('auth.login.noAccount')}{' '}
-            <button
-              type="button"
-              className={authLinkClass}
-              onClick={() => {
-                // Signing up instead finishes where signing in would have.
-                const current = new URLSearchParams(window.location.search);
-                const next = new URLSearchParams();
-                for (const key of ['redirect', 'returnTo']) {
-                  const value = current.get(key);
-                  if (value) next.set(key, value);
-                }
-                const query = next.toString();
-                void navigate({ to: query ? `/register?${query}` : '/register' });
-              }}
-            >
-              {t('auth.login.createOne')}
-            </button>
-          </p>
+          !invited && (
+            <p className="text-center">
+              {t('auth.login.noAccount')}{' '}
+              <button
+                type="button"
+                className={authLinkClass}
+                onClick={() => {
+                  // Signing up instead finishes where signing in would have.
+                  const current = new URLSearchParams(window.location.search);
+                  const next = new URLSearchParams();
+                  for (const key of ['redirect', 'returnTo']) {
+                    const value = current.get(key);
+                    if (value) next.set(key, value);
+                  }
+                  const query = next.toString();
+                  void navigate({ to: query ? `/register?${query}` : '/register' });
+                }}
+              >
+                {t('auth.login.createOne')}
+              </button>
+            </p>
+          )
         }
       >
         <form
@@ -127,12 +137,15 @@ const Login: React.FC = (): React.JSX.Element => {
             label={t('auth.common.email')}
             type="email"
             placeholder={t('auth.login.emailPlaceholder')}
-            autoComplete="email"
+            autoComplete="username"
+            inputMode="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
+            onBlur={reveal}
             autoFocus={!knownEmail}
             required
             error={emailError}
+            reserveErrorSpace
           />
 
           <AuthPasswordField

@@ -91,3 +91,18 @@ model UpdatePOSSettingsResponse {
   settings: POSBusinessSettings;
   message: string;
 }
+
+model GetRegisterTypesRequest {
+  /** Send the signed employee token in X-POS-Operator-Token. */
+  @query("location_id")
+  @Onkt.required
+  @minValueExclusive(0)
+  @encode(string)
+  location_id: int64;
+}
+
+/** Business picker IDs visible to the signed-in employee. */
+model RegisterTypes {
+  @maxItems(20)
+  enabled_types: string[];
+}

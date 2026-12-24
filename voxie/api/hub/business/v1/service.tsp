@@ -71,4 +71,24 @@ interface BusinessService {
   @delete
   @route("/businesses/{business_id}")
   deleteBusiness(...DeleteBusinessRequest): DeleteBusinessResponse;
+
+  /** Returns the active business's Register picker selection. */
+  @get
+  @route("/register-types")
+  getRegisterTypes(...GetRegisterTypesRequest): RegisterTypes;
+
+  /** Replaces the selection with business settings management access. */
+  @put
+  @route("/register-types")
+  setRegisterTypes(...RegisterTypes): RegisterTypes;
+
+  /** Returns the active business's tab terms, defaulting to 30 days. */
+  @get
+  @route("/tab-terms")
+  getTabTerms(...GetTabTermsRequest): TabTerms;
+
+  /** Changes the terms for future charges with business settings management access. */
+  @put
+  @route("/tab-terms")
+  setTabTerms(...TabTerms): TabTerms;
 }

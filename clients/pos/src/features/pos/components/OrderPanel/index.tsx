@@ -9,7 +9,6 @@ import { OrderServiceClient } from "@voxire/voxie/pos/orders/v1/client";
 import { useCartStore } from "../../../../shared/stores/cartStore";
 import { useHeldOrdersStore } from "../../../../shared/stores/heldOrdersStore";
 import { useSettingsStore } from "../../../../shared/stores/settingsStore";
-import { useTerminalContextStore } from "../../../../shared/stores/terminalContextStore";
 import ConfirmModal from "../../../../shared/components/ConfirmModal";
 import QuickNoteModal from "../../../../shared/components/QuickNoteModal";
 import OfflineBadge from "../../../../shared/components/OfflineBadge";
@@ -25,7 +24,8 @@ import {
   requiresCompatOrder,
   persistResumedOrder,
 } from "../../../orders/orderCompatWorkflow";
-import { resolveOpenSessionId } from "../../../close-session/closeSessionWorkflow";
+import { useOrderTrade } from "../../../orders/useOrderTrade";
+import { errorText } from "../../../../shared/utils/translatableError";
 
 const orderClient = createOneKitClient(OrderServiceClient, "pos");
 
@@ -141,7 +141,7 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
   const hold = useHeldOrdersStore((s) => s.hold);
   const tablesEnabled = useSettingsStore((s) => s.features.tables);
   const customersEnabled = useSettingsStore((s) => s.features.customers);
-  const locationId = useTerminalContextStore((s) => s.locationId);
+  const trade = useOrderTrade();
 
   const subtotal = useMemo(
     () => subtotalFn(),
@@ -220,90 +220,40 @@ const OrderPanel: React.FC<OrderPanelProps> = ({ tableNumber }) => {
   const handleCompleteOrder = async (): Promise<void> => {
     if (items.length === 0 || submittingOrder) return;
 
-    const submittedItems = items;
-    const submittedNotes = notes;
-    const submittedKitchenNotes = kitchenNotes;
-    const submittedOrderDiscount = orderDiscount;
-    const submittedTipAmount = tipAmount;
-    const submittedCustomerId = customerId;
-    const submittedCustomerName = customerName;
-    const submittedTableId = tableId;
-    const submittedOrderType = orderType;
+    const submitted = useCartStore.getState();
+    const order = {
+      items, tableId: activeTableId, customerId, customerName, orderType, notes, kitchenNotes,
+    };
     setSubmittingOrder(true);
     try {
-      if (serverOrderId) {
-        await persistResumedOrder(
-          buildResumeOrderPayload({
-            orderId: serverOrderId,
-            items: submittedItems,
-            locationId,
-            tableId: activeTableId,
-            customerId: submittedCustomerId,
-            customerName: submittedCustomerName,
-            orderType: submittedOrderType,
-            notes: submittedNotes,
-            kitchenNotes: submittedKitchenNotes,
-          }),
-        );
-      } else {
-        const sessionId = await resolveOpenSessionId();
-        if (requiresCompatOrder(submittedItems)) {
-          const created = await createOrderCompat(
-            buildOrderCompatPayload({
-              items: submittedItems,
-              sessionId,
-              locationId,
-              tableId: activeTableId,
-              customerId: submittedCustomerId,
-              customerName: submittedCustomerName,
-              orderType: submittedOrderType,
-              notes: submittedNotes,
-              kitchenNotes: submittedKitchenNotes,
-            }),
-          );
-          extractCreatedOrderId({ orderId: String(created.orderId ?? "") });
+      await trade.run(async ({ sessionId, locationId, detail, write }) => {
+        if (serverOrderId) {
+          const saved = await detail(serverOrderId);
+          const payload = buildResumeOrderPayload({
+            ...order, orderId: serverOrderId, locationId: Number(saved.locationId ?? 0),
+          });
+          await write(options => persistResumedOrder(payload, options));
         } else {
-          const created = await orderClient.createOrder(
-            buildOrderSubmitPayload({
-              items: submittedItems,
-              sessionId,
-              locationId,
-              tableId: activeTableId,
-              customerId: submittedCustomerId,
-              customerName: submittedCustomerName,
-              orderType: submittedOrderType,
-              notes: submittedNotes,
-              kitchenNotes: submittedKitchenNotes,
-            }),
-          );
+          const input = { ...order, sessionId, locationId };
+          const created = await write(options => requiresCompatOrder(items)
+            ? createOrderCompat(buildOrderCompatPayload(input), options)
+            : orderClient.createOrder(buildOrderSubmitPayload(input), options));
           extractCreatedOrderId(created);
         }
-      }
 
-      const current = useCartStore.getState();
-      const cartChanged =
-        current.items !== submittedItems ||
-        current.notes !== submittedNotes ||
-        current.kitchenNotes !== submittedKitchenNotes ||
-        current.orderDiscount !== submittedOrderDiscount ||
-        current.tipAmount !== submittedTipAmount ||
-        current.customerId !== submittedCustomerId ||
-        current.customerName !== submittedCustomerName ||
-        current.tableId !== submittedTableId ||
-        current.orderType !== submittedOrderType;
-      if (cartChanged) {
-        toast.success(t("pos.order.savedKeptChanges"));
-      } else {
-        clearCart();
-        toast.success(t("pos.order.savedToOrders"));
-      }
-      navigate("/orders");
+        const current = useCartStore.getState();
+        if (!trade.current() || current.localOrderId !== submitted.localOrderId ||
+            current.serverOrderId !== submitted.serverOrderId) return;
+        if (current !== submitted) {
+          toast.success(t("pos.order.savedKeptChanges"));
+        } else {
+          clearCart();
+          toast.success(t("pos.order.savedToOrders"));
+        }
+        navigate("/orders");
+      });
     } catch (error) {
-      toast.error(
-        error instanceof Error && error.message
-          ? error.message
-          : t("pos.order.completeFailed"),
-      );
+      if (trade.current()) toast.error(errorText(error, t, "pos.order.completeFailed"));
     } finally {
       setSubmittingOrder(false);
     }

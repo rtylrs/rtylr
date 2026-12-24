@@ -1,7 +1,10 @@
+import type { LinkLegacyCashMovementRequest } from '@voxire/voxie/pos/cash/v1/types';
+import { storedRows } from '../services/storage/storedRows';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { resolveTenantBusinessId } from '@voxire/api';
-import { posBusinessStorage } from '../services/storage/posTenantStorage';
+import { createTenantStateStorage, getTenantKey, readTenantItem, resolveTenantBusinessId, writeTenantItem } from '@voxire/api';
+import { shareAcrossTabs, type SharedLists } from '../services/storage/acrossTabs';
+import { posBusinessStorage, withPersistenceSuppressed } from '../services/storage/posTenantStorage';
 import { useTerminalContextStore } from './terminalContextStore';
 import { useRegisterSessionStore } from './registerSessionStore';
 import { useEmployeeSessionStore } from './employeeSessionStore';
@@ -81,7 +84,17 @@ export interface CashMovementPayload {
   category_id?: string | null;
 }
 
+export interface LegacyCashLink {
+  request: Omit<LinkLegacyCashMovementRequest, 'operatorToken'>;
+  deviceId: string;
+  managerId: string;
+  rosterId: string;
+  cashierId: string;
+  queuedAt: string;
+}
+
 export interface QueuedCashMovement {
+  legacyLink?: LegacyCashLink;
   id: string;
   businessId?: string | null;
   locationId?: number | null;
@@ -98,14 +111,18 @@ export interface QueuedCashMovement {
   failedAttempts?: number;
   failingSince?: string;
   status: 'pending' | 'syncing' | 'failed';
+  /** Original operator, retained through the first timeout until a retry actually starts. */
+  staged?: { accountId: string | null; posUserId: string | null };
 }
 
 /**
  * Whether the server recognises a second send of the same entry. An entry from
  * before client entry ids is recorded again each time it arrives.
  */
-export function canSendTwice({ payload }: Pick<QueuedCashMovement, 'payload'>): boolean {
-  return Boolean(payload.client_entry_id || payload.swap?.swap_key);
+export function canSendTwice({ action, payload }: Pick<QueuedCashMovement, 'action' | 'payload'>): boolean {
+  const key = action === 'swap' ? payload.swap?.swap_key : payload.client_entry_id;
+  if (typeof key !== 'string' || key.trim() !== key || key.length < 8 || key.length > 64) return false;
+  return new TextEncoder().encode(key).length <= 64;
 }
 
 interface CashMovementQueueState {
@@ -119,28 +136,141 @@ interface CashMovementQueueActions {
       locationId?: number | null;
       sessionId?: number | null;
       userId?: string | null;
+      reserve?: boolean;
     }
   ) => QueuedCashMovement;
+  finishReservation: (claim: QueuedCashMovement, next: 'pending' | 'failed' | 'retired') => boolean;
   retry: (id: string) => void;
   markSynced: (id: string) => void;
   markFailed: (id: string, error: string) => void;
   /** Keep an entry that could not be sent in line for another try. */
   markWaiting: (id: string, error: string, tries: FailedTries) => void;
-  /**
-   * Reset entries stranded in 'syncing' by a crash back to 'pending', or to
-   * 'failed' when sending one twice would record it twice.
-   */
-  requeueStalled: () => void;
-  clear: () => void;
+  /** A lost first response can leave even a zero-retry cash entry in doubt. */
+  requeueStalled: (businessId?: string | null, onlyId?: string) => void;
+  /** The queue as it is stored now, also when another tab has just changed it. */
+  latest: () => QueuedCashMovement[];
+  setLink: (entry: QueuedCashMovement, link?: LegacyCashLink) => boolean;
+  finishLink: (entry: QueuedCashMovement) => boolean;
+}
+
+const STORED_AS = 'pos-cash-movement-queue';
+const rows = storedRows(posBusinessStorage, STORED_AS, ['queue']);
+const recovery = storedRows(posBusinessStorage, STORED_AS, ['recovery']);
+const recoveryScope = (id: string, expectedBusinessId: string) => ({
+  expectedBusinessId,
+  getScopeParts: () => ['recovery', id],
+  onUnavailable: (): never => { throw new Error('Unavailable cash recovery storage'); },
+});
+
+// Only an explicit link or acknowledgement can change a recovery row. Older tabs
+// can finish the ordinary queue row while the request is still in flight.
+const originalBySnapshot = new WeakMap<QueuedCashMovement, QueuedCashMovement | undefined>();
+
+// A recovery proof can mask a different movement reusing the same local ID.
+// Hold both drawers until the conflicting rows can be reconciled.
+export function cashSessionIds(entry: QueuedCashMovement): Set<number> {
+  const ordinary = originalBySnapshot.get(entry);
+  const ids = new Set([Number(entry.payload.session_id)]);
+  if (entry.sessionId) ids.add(Number(entry.sessionId));
+  if (ordinary && ordinary.businessId === entry.businessId) {
+    ids.add(Number(ordinary.payload.session_id));
+    if (ordinary.sessionId) ids.add(Number(ordinary.sessionId));
+  }
+  return ids;
+}
+
+function ordinaryCash({ queue }: CashMovementQueueState): CashMovementQueueState {
+  return {
+    queue: queue.flatMap((item) => (originalBySnapshot.has(item) ? (originalBySnapshot.get(item) ?? []) : item)),
+  };
+}
+
+function withRecoveredCash(queue: QueuedCashMovement[], shown: QueuedCashMovement[]) {
+  const businessId = resolveTenantBusinessId();
+  if (!businessId) return queue;
+  const snapshots = recovery.read().rows;
+  if (!snapshots.size) return queue;
+  const result = new Map(queue.map((item) => [item.id, item]));
+  const visible = new Map(shown.map((item) => [item.id, item]));
+  for (const [key, text] of snapshots) {
+    const snapshot: QueuedCashMovement = JSON.parse(text);
+    if (
+      key !== 'recovery:' + snapshot.id ||
+      snapshot.businessId !== businessId ||
+      snapshot.status !== 'failed' ||
+      !snapshot.payload ||
+      canSendTwice(snapshot)
+    )
+      continue;
+    const previous = visible.get(snapshot.id);
+    // A manager's selection is tied to this exact object while its proof stays unchanged.
+    const item =
+      previous && originalBySnapshot.has(previous) && JSON.stringify(previous) === text ? previous : snapshot;
+    originalBySnapshot.set(item, result.get(item.id));
+    result.set(item.id, item);
+  }
+  return [...result.values()].sort((a, b) => (a.queuedAt ?? '').localeCompare(b.queuedAt ?? ''));
+}
+
+function showCash({ queue }: Partial<CashMovementQueueState> = {}) {
+  const state = useCashMovementQueueStore.getState();
+  const next = withRecoveredCash(queue ?? ordinaryCash(state).queue, state.queue);
+  if (next.length !== state.queue.length || next.some((item, index) => item !== state.queue[index]))
+    withPersistenceSuppressed(() => useCashMovementQueueStore.setState({ queue: next }));
+}
+
+function sameMovement(entry: QueuedCashMovement, stored: QueuedCashMovement): boolean {
+  if (!stored.payload) return false;
+  const details = (payload: CashMovementPayload) =>
+    Object.entries(payload)
+      .filter(([key]) => key !== 'operator_token')
+      .sort(([a], [b]) => a.localeCompare(b));
+  return (
+    stored.id === entry.id &&
+    stored.businessId === entry.businessId &&
+    stored.locationId === entry.locationId &&
+    stored.sessionId === entry.sessionId &&
+    stored.userId === entry.userId &&
+    stored.action === entry.action &&
+    stored.queuedAt === entry.queuedAt &&
+    JSON.stringify(details(stored.payload)) === JSON.stringify(details(entry.payload))
+  );
+}
+
+export function storedCashMatches(entry: QueuedCashMovement): boolean {
+  if (!entry.businessId || entry.businessId !== resolveTenantBusinessId()) return false;
+  if (entry.legacyLink && !originalBySnapshot.has(entry)) return false;
+  const protectedText = readTenantItem(STORED_AS, recoveryScope(entry.id, entry.businessId));
+  const key = 'queue:' + entry.id;
+  const stored = rows.read(true);
+  const ordinary = stored.rows.get(key);
+  if (protectedText === null && !originalBySnapshot.has(entry)) return ordinary === JSON.stringify(entry);
+  if (protectedText !== JSON.stringify(entry)) return false;
+  // Discard may have removed the original. A different movement reusing its ID must survive.
+  if (stored.finished.includes(key)) return true;
+  const text = ordinary ?? stored.onlyInList.get(key);
+  return text === undefined ? !stored.keys.has(key) : sameMovement(entry, JSON.parse(text));
+}
+
+const tabs: SharedLists = shareAcrossTabs(posBusinessStorage, STORED_AS, ['queue'], () => ({
+  getState: () => ordinaryCash(useCashMovementQueueStore.getState()),
+  setState: showCash,
+}));
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    const base = getTenantKey(STORED_AS);
+    if (base && event.key?.startsWith(base + ':recovery:')) showCash();
+  });
 }
 
 export const useCashMovementQueueStore = create<
   CashMovementQueueState & CashMovementQueueActions
 >()(
   persist(
-    (set) => ({
+    tabs.onLatest((set, get) => ({
       queue: [],
-      enqueue: ({ action, payload, businessId, locationId, sessionId, userId }) => {
+      enqueue: ({ action, payload, businessId, locationId, sessionId, userId, reserve }) => {
         const resolvedLocationId =
           locationId ??
           positiveIntOrNull(payload.branch_id) ??
@@ -158,59 +288,181 @@ export const useCashMovementQueueStore = create<
           nonEmptyStringOrNull(useUserStore.getState().userId);
 
         const queued: QueuedCashMovement = {
-          id: 'cm_' + Math.random().toString(36).slice(2, 10),
+          id: 'cm_' + crypto.randomUUID(),
           businessId: businessId ?? resolveTenantBusinessId(),
           locationId: resolvedLocationId,
           sessionId: resolvedSessionId,
           userId: resolvedUserId,
           ...(employee && employee.id === resolvedUserId ? { cashierName: employee.name } : {}),
           action,
-          payload,
+          payload: structuredClone(payload),
           queuedAt: new Date().toISOString(),
-          retries: 0,
-          status: 'pending',
+          ...(reserve ? { staged: {
+            accountId: useUserStore.getState().userId,
+            posUserId: employee?.posUserId ?? null,
+          } } : {}),
+          retries: reserve ? 1 : 0,
+          status: reserve ? 'syncing' : 'pending',
         };
         set((state) => ({ queue: [...state.queue, queued] }));
         return queued;
       },
+      finishReservation: (claim, next) => {
+        let matched = false;
+        if (claim.businessId !== resolveTenantBusinessId() || !claim.staged) return false;
+        set(state => {
+          const current = state.queue.find(row => row.id === claim.id);
+          if (!current || JSON.stringify(current) !== JSON.stringify(claim)) return state;
+          matched = true;
+          return { queue: next === 'retired'
+            ? state.queue.filter(row => row !== current)
+            : state.queue.map(row => row === current ? { ...row, status: next } : row) };
+        });
+        return matched;
+      },
       retry: (id) =>
         set((state) => ({
           queue: state.queue.map((item) =>
-            item.id === id
-              ? { ...item, retries: item.retries + 1, status: 'syncing' as const }
+            item.id === id && canSendTwice(item) && !originalBySnapshot.has(item)
+              ? { ...item, staged: undefined, retries: item.retries + 1, status: 'syncing' as const }
               : item
           ),
         })),
       markSynced: (id) =>
-        set((state) => ({ queue: state.queue.filter((item) => item.id !== id) })),
+        set((state) => ({
+          queue: state.queue.filter((item) => item.id !== id || !canSendTwice(item)),
+        })),
       markFailed: (id, error) =>
         set((state) => ({
           queue: state.queue.map((item) =>
-            item.id === id ? { ...item, status: 'failed' as const, lastError: error } : item
+            item.id === id && !originalBySnapshot.has(item)
+              ? { ...item, status: 'failed' as const, lastError: error }
+              : item
           ),
         })),
       markWaiting: (id, error, tries) =>
         set((state) => ({
           queue: state.queue.map((item) =>
-            item.id === id
+            item.id === id && !originalBySnapshot.has(item)
               ? { ...item, status: 'pending' as const, lastError: error, ...tries }
               : item
           ),
         })),
-      requeueStalled: () =>
+      requeueStalled: (businessId = resolveTenantBusinessId(), onlyId) =>
         set((state) => ({
-          queue: state.queue.map((item) =>
-            item.status !== 'syncing'
-              ? item
-              : { ...item, status: canSendTwice(item) ? ('pending' as const) : ('failed' as const) }
-          ),
+          queue: state.queue.map((item) => {
+            if (onlyId && item.id !== onlyId) return item;
+            if (!businessId || item.businessId?.trim() !== businessId || item.status === 'failed') return item;
+            if (!canSendTwice(item) || (item.staged && item.status === 'syncing')) return { ...item, status: 'failed' as const };
+            return item.status === 'syncing' ? { ...item, status: 'pending' as const } : item;
+          }),
         })),
-      clear: () => set({ queue: [] }),
-    }),
+      latest: () => {
+        tabs.readLatest();
+        showCash();
+        return get().queue;
+      },
+      setLink: (entry, link) => {
+        if (!entry.businessId || !get().latest().includes(entry) || !storedCashMatches(entry)) return false;
+        if (entry.legacyLink && link && JSON.stringify(entry.legacyLink) !== JSON.stringify(link)) return false;
+        const { operator_token, ...payload } = entry.payload;
+        const text = JSON.stringify({ ...entry, payload, legacyLink: link });
+        const key = recoveryScope(entry.id, entry.businessId);
+        if (readTenantItem(STORED_AS, key) !== text) writeTenantItem(STORED_AS, text, key);
+        if (readTenantItem(STORED_AS, key) !== text) return false;
+        showCash();
+        return true;
+      },
+      finishLink: (entry) => {
+        const key = 'queue:' + entry.id;
+        if (
+          !entry.legacyLink ||
+          !originalBySnapshot.has(entry) ||
+          !get().latest().includes(entry) ||
+          !storedCashMatches(entry)
+        )
+          return false;
+        // Store the completion first so a storage failure cannot resurrect a lost row after restart.
+        if (!rows.writeFinished([...rows.read(true).finished, key])) return false;
+        // Rebuild the compatibility list from unfinished rows, including those without a key.
+        const remaining = rows.read(true);
+        if (!remaining.older) rows.write(remaining, remaining.rows);
+        tabs.readLatest();
+        const cleaned = rows.read(true);
+        if (
+          !cleaned.finished.includes(key) ||
+          cleaned.keys.has(key) ||
+          cleaned.onlyInList.has(key) ||
+          !storedCashMatches(entry)
+        )
+          return false;
+        recovery.removeRow('recovery:' + entry.id);
+        showCash();
+        return !get().queue.some((item) => item.id === entry.id);
+      },
+    })),
     {
-      name: 'pos-cash-movement-queue',
-      storage: posBusinessStorage,
+      name: STORED_AS,
+      storage: tabs.storage,
+      partialize: (state) => ordinaryCash(state),
+      // The shared storage exchanges ordinary rows with this store during getItem.
+      merge: (_, state) => ({
+        ...state,
+        queue: withRecoveredCash(ordinaryCash(state).queue, state.queue),
+      }),
       skipHydration: true,
     }
   )
 );
+
+export function cashReservationStorage(claim: QueuedCashMovement) {
+  const businessId = claim.businessId;
+  if (!businessId || businessId !== resolveTenantBusinessId() || !claim.staged) return null;
+  const storage = (list: 'queue' | 'outcome') => createTenantStateStorage({
+    expectedBusinessId: businessId,
+    getScopeParts: () => [list, claim.id],
+    onUnavailable: (): never => { throw new Error('Unavailable cash reservation storage'); },
+  });
+  const row = storage('queue');
+  const outcome = storage('outcome');
+  return {
+    readRow: () => row.getItem(STORED_AS),
+    readOutcome: () => outcome.getItem(STORED_AS),
+    writeOutcome: (text: string) => outcome.setItem(STORED_AS, text),
+    removeOutcome: () => outcome.removeItem(STORED_AS),
+  };
+}
+
+export function storedCashReservation(claim: QueuedCashMovement): boolean {
+  return cashReservationStorage(claim)?.readRow() === JSON.stringify(claim);
+}
+
+// An interrupted first post or an old entry with no retry key may already be on the server.
+export function stagedCashBlocksClose(businessId: string, sessionId: number): boolean {
+  if (businessId !== resolveTenantBusinessId()) return true;
+  try {
+    const { rows: stored, onlyInList, finished } = rows.read(true);
+    const protectedKeys = recovery.read().keys;
+    const matches = (entry: QueuedCashMovement) =>
+      entry.businessId?.trim() === businessId &&
+      (entry.staged || protectedKeys.has('recovery:' + entry.id) || !canSendTwice(entry)) &&
+      cashSessionIds(entry).has(sessionId);
+    for (const [key, text] of new Map([...onlyInList, ...stored])) {
+      if (!finished.includes(key) && matches(JSON.parse(text))) return true;
+    }
+    // Recovery uses separate keys beside a queue-only compatibility list.
+    // An older tab can remove the ordinary row while its proof is still pending.
+    for (const key of protectedKeys) {
+      const id = key.slice('recovery:'.length);
+      const text = readTenantItem(STORED_AS, recoveryScope(id, businessId));
+      if (!text) return true;
+      const snapshot: QueuedCashMovement = JSON.parse(text);
+      if (snapshot.id !== id || snapshot.businessId !== businessId || snapshot.status !== 'failed' ||
+          !snapshot.payload || canSendTwice(snapshot) || matches(snapshot)) return true;
+    }
+    return useCashMovementQueueStore.getState().queue.some(matches);
+  } catch {
+    console.warn('Could not check unresolved cash reservations before closing');
+    return true;
+  }
+}

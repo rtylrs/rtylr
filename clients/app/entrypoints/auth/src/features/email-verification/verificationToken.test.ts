@@ -10,7 +10,7 @@ import {
 /**
  * These cases are the server's, not the form's: they are taken from
  * `parseEmailVerificationToken` and its table test in
- * services/onion/internal/modules/user/internal/infrastructure/email_verification_test.go.
+ * services/onion/contexts/identity/src/security.rs.
  * A shape this accepts that the server refuses is a wasted round trip and, on a
  * wrong guess, an attempt charged against the user's budget; a shape this
  * refuses that the server accepts is a user who cannot activate their account.

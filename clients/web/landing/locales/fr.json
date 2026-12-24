@@ -1367,57 +1367,13 @@
       "keywords": "espace de travail entreprise, logiciel tout-en-un, assistant IA, Caret, gestion de projet, facturation, CRM, RH, gestion des stocks, caisse enregistreuse, analyse commerciale",
       "schemaDescription": "rtylr réunit gestion de projet, finance, clients, équipe, opérations et ventes dans un seul espace, propulsé par l’assistant IA Caret."
     },
-    "howItWorks": {
-      "eyebrow": "Fonctionnement",
-      "title": "De l’inscription au lancement.\nEn trois étapes.",
-      "steps": [
-        {
-          "title": "Créez votre espace",
-          "description": "Inscrivez-vous avec votre e-mail. C’est gratuit pendant la bêta et sans carte bancaire."
-        },
-        {
-          "title": "Laissez Caret le configurer",
-          "description": "Décrivez votre activité : Caret prépare vos domaines, listes et réglages, prêts à être ajustés."
-        },
-        {
-          "title": "Invitez votre équipe",
-          "description": "Ajoutez vos collaborateurs et choisissez ce que chacun voit, de la vision globale à son seul périmètre."
-        }
-      ],
-      "visuals": {
-        "email": "E-mail professionnel",
-        "create": "Créer l’espace",
-        "created": "Espace de travail prêt",
-        "brief": "Nous sommes un studio de design de 12 personnes. Nous facturons nos clients au mois et suivons des projets.",
-        "areas": [
-          "Tableau de projets",
-          "Facturation mensuelle",
-          "Liste des clients",
-          "Équipe et rôles"
-        ],
-        "people": [
-          {
-            "name": "Marc Khoury",
-            "access": "Admin"
-          },
-          {
-            "name": "Lina Rahme",
-            "access": "Finance uniquement"
-          },
-          {
-            "name": "Jad Daou",
-            "access": "Son propre travail"
-          }
-        ]
-      }
-    },
     "cta": {
-      "title": "Pilotez tout depuis un seul endroit.\nCommencez gratuitement.",
+      "title": "Commencez gratuitement.",
       "subtitle": "Gratuit pendant la période bêta. Aucune carte bancaire requise."
     },
     "products": {
       "badge": "L’espace de travail rtylr",
-      "title": "Tout ce qui fait tourner votre entreprise.\nEn un seul endroit.",
+      "title": "Explorez votre espace.",
       "subtitle": "Projets, finance, clients, équipes et opérations partagent les mêmes enregistrements : toute mise à jour se diffuse partout. Zéro export, zéro copier-coller.",
       "areas": [
         {
@@ -1451,19 +1407,17 @@
           "body": "Chiffre d’affaires, marges et tendances en temps réel, avec Caret pour expliquer chaque variation."
         }
       ],
-      "explore": "Explorer",
       "exploreLabel": "Explorer {{capability}}"
     },
     "hero": {
       "announcePill": "Bêta",
-      "announceText": "rtylr est en version bêta. Gratuit pendant que nous le construisons avec vous",
-      "title": "Pilotez tout.\nDepuis un seul espace rtylr.",
+      "announceText": "Gratuit pendant la bêta",
+      "title": "Gérez votre activité.\nUn seul espace.",
       "promptPlaceholder": "Interrogez Caret sur votre activité ou confiez-lui une action à accomplir",
       "caretLabel": "Caret",
       "moreOptions": "Essayer un exemple",
       "submit": "Démarrer",
-      "demoLinePrefix": "Gratuit pendant la bêta. Aucune carte requise.",
-      "demoLineLink": "Créer votre compte",
+      "demoLinePrefix": "Sans carte bancaire.",
       "promptLabel": "Demander à Caret",
       "promptExamples": [
         "Prépare une facture pour Voxire et envoie-la vendredi",
@@ -1546,12 +1500,13 @@
         "eventDay": "Vendredi",
         "eventTitle": "Appel client",
         "eventTime": "10:00 – 10:45"
-      }
+      },
+      "subtitle": "Gérez vos projets, factures, clients et équipes avec Caret intégré."
     },
     "features": {
       "badge": "Au cœur de rtylr",
-      "title": "Voyez-le en action.",
-      "titleAccent": "Chaque module, un seul espace.",
+      "title": "Essayez une démo.",
+      "titleAccent": "Choisissez un domaine.",
       "openCta": "Explorer {{capability}}",
       "items": [
         {

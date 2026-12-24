@@ -30,6 +30,11 @@ export function withPersistenceSuppressed<T>(fn: () => T): T {
   }
 }
 
+/** Whether a store is being changed in memory only, see `withPersistenceSuppressed`. */
+export function isPersistenceSuppressed(): boolean {
+  return persistenceSuppressed;
+}
+
 function wrapWithSuppression(inner: TenantStateStorage): TenantStateStorage {
   return {
     getItem: (name) => inner.getItem(name),

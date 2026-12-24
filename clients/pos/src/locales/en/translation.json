@@ -40,6 +40,7 @@
       "confirmReset": "Confirm reset",
       "resetSuccess": "{{name}}'s PIN was reset. They will choose a new PIN at next sign-in.",
       "resetError": "Could not reset PIN",
+      "sessionUnavailable": "Could not start your session. Try signing in again.",
       "deviceNoAccess": "This device's account has no access to this location. Ask a manager to give it access."
     },
     "location": {
@@ -87,6 +88,19 @@
     }
   },
   "closeSession": {
+    "verifyDrawer": "Could not verify this drawer. Check your connection and access, then try again.",
+    "draftOffline": "You’re offline. Save the count here and review it when you reconnect. The drawer stays open.",
+    "draftSave": "Save count on this device",
+    "draftSaved": "Count saved on this device. The drawer stays open. Reconnect to review and send it.",
+    "draftRestored": "This count is saved on this device only. Recount the drawer and check each currency before closing.",
+    "draftReplace": "Replace saved count",
+    "draftReview": "Review saved count",
+    "draftConfirm": "Confirm you’ve recounted the drawer. This sends the amounts below and requests closure.",
+    "draftCurrenciesChanged": "Currencies or decimal places changed. Enter a new count for this drawer. Your previous count stays saved until you replace it.",
+    "draftChanged": "Another tab changed the saved count. Retry to load the latest version.",
+    "draftReadError": "Could not read the count on this device. Check storage access and try again.",
+    "draftSaveError": "Could not save the count. Keep this screen open and check storage access or changes in another tab.",
+    "draftReviewError": "Could not verify the saved count. Check the queue and your access, then retry and recount the drawer.",
     "title": "Close Session",
     "openedOn": "Opened {{date}}",
     "expectedCash": "Expected cash in drawer",
@@ -109,7 +123,8 @@
     "figuresChanged": "The expected cash changed. Check it, then close again.",
     "closeAnyway": "Close anyway",
     "otherCountTitle": "This register was already closed with another count",
-    "otherCount": "The server has {{recorded}}. Your count was {{sent}}, and it was not saved. Tell a manager.",
+    "otherCount": "The server has {{recorded}}. Count sent from this till: {{sent}}. It was not saved. A manager should check it.",
+    "otherCountBy": "The server has {{recorded}}. Count by {{name}}, {{when}}: {{sent}}. It was not saved. A manager should check it.",
     "notCounted": "{{currency}} not counted",
     "otherCountSeen": "OK",
     "zeroTitle": "Close with {{amount}} counted cash?",
@@ -319,6 +334,7 @@
       "addProductFailed": "Failed to add product",
       "addItemFailed": "Failed to add item",
       "inStock": "{{stock}} in stock",
+      "oversold": "Oversold by {{stock}}",
       "outOfStock": "Out of stock",
       "unavailable": "Unavailable"
     }
@@ -378,6 +394,12 @@
     "businessMismatch": {
       "title": "Active business changed",
       "message": "Your account switched to a different business in another tab or session. Reload POS before continuing so sales and drawer actions go to the right business.",
+      "personTitle": "Someone else signed in",
+      "personMessage": "Another account signed in on this browser. Reload POS and enter your PIN, so that sales and drawer actions go under the right person.",
+      "stored": "What waits on this till stays saved.",
+      "notStored": "Something that waits on this till is not saved on this device, and a reload loses it. Write it down first.",
+      "reloadAndLose": "Reload and lose it",
+      "sending": "Finishing what is being sent…",
       "reload": "Reload POS"
     },
     "help": {
@@ -424,6 +446,7 @@
     },
     "itemTile": {
       "inStock": "{{stock}} in stock",
+      "oversold": "Oversold by {{stock}}",
       "outOfStock": "Out of stock"
     },
     "quickAccess": {
@@ -562,7 +585,10 @@
       "label": "Receipt for order #{{number}}",
       "title": "Receipt · #{{number}}",
       "close": "Close receipt",
-      "loading": "Loading order items…"
+      "loading": "Loading order items…",
+      "unpaid": "This order is not paid yet.",
+      "partlyPaid": "This order is partly paid. Left to pay: {{amount}}",
+      "refunded": "This order was refunded."
     },
     "held": {
       "title": "Held Orders",
@@ -612,7 +638,9 @@
     "refunding": "Refunding…",
     "confirm": "Refund",
     "processed": "Refund processed",
+    "unconfirmed": "We couldn’t confirm this refund. Check History before issuing another refund.",
     "failed": "Refund failed",
+    "giftCardUnavailable": "This order used a gift card and can’t be refunded here. No money was returned.",
     "errors": {
       "selectOrder": "Select a valid order before refunding.",
       "totalUnknown": "The order total is unknown, so a full refund is not possible.",
@@ -888,10 +916,44 @@
     }
   },
   "offlineQueue": {
+    "held": {
+      "title": "Held cash entries",
+      "hold": "A manager must review the cash entry in Offline Queue before this drawer can close. Do not record it again.",
+      "review": "Review held entry {{number}}",
+      "instructions": "Check the full register history and receipt. Link only one verified match. If the movement is missing or unclear, cancel and leave it on hold.",
+      "origin": "Cashier {{cashier}} · Location {{branch}} · Till {{terminal}} · Session {{session}}",
+      "queued": "Queued",
+      "occurred": "Recorded on the till",
+      "movement": "Movement ID",
+      "currency": "Currency code",
+      "evidence": "Evidence",
+      "confirm": "I checked the amount, currency, cashier and original receipt. Exactly one movement matches.",
+      "link": "Link existing movement",
+      "check": "Check saved link {{number}}",
+      "confirmed": "The server confirmed the saved link. No cash changed.",
+      "unchecked": "The saved link could not be confirmed. Keep it on hold. Do not record the cash again.",
+      "retry": "Retry exact link",
+      "linked": "Movement linked. No cash was added or removed.",
+      "wait": "Checking with the server…",
+      "offline": "Connect to review this entry. It stays on hold.",
+      "denied": "Access could not be verified. Use the original till and an authorized manager sign-in.",
+      "storage": "The device could not verify the saved entry. Keep the queue intact and check device storage.",
+      "unavailable": "An exclusive browser lock is required. Keep the entry on hold.",
+      "conflict": "The movement could not be matched. Check the original record before trying again.",
+      "invalid": "Check the movement ID, currency code and evidence.",
+      "uncertain": "No confirmation was received. Review the saved details and retry only this same link.",
+      "stale": "The entry or sign-in changed. Review it again."
+    },
+    "hiddenCash": "Hidden cash entries ({{total}}). Only entries you can view for this drawer and sign-in appear here.",
+    "notStoredTitle": "Not saved on this device",
+    "notStored": "The browser did not store everything that waits on this till. Open Offline Queue and press Sync All. If you must reload, write the sale down first: what is not saved is lost.",
+    "otherTabTitle": "Another till tab has been sending for a long time",
+    "otherTab": "This tab waits for it. If nothing changes, close the other till tab on this device.",
+    "warningSeen": "OK",
     "title": "Offline Queue",
     "online": "Online",
     "syncAll": "Sync All",
-    "clear": "Clear",
+    "clear": "Clear sales",
     "retry": "Retry",
     "synced": "Queue synced",
     "syncLeft": "Sent {{synced}}. Not sent: {{left}}. Check the entries below.",
@@ -904,9 +966,8 @@
     "closeNeedsYou_one": "Not closed by itself: the server did not confirm {{count}} sale of this session. Retry the sale first, or press Retry here to close without it.",
     "closeNeedsYou_other": "Not closed by itself: the server did not confirm {{count}} sales of this session. Retry them first, or press Retry here to close without them.",
     "send": "Send",
-    "failedTitle": "Cash entries that were not sent",
-    "failedHint": "Check that an entry was not typed again before you send it. If it was, sending it counts it twice.",
-    "cannotSend": "It cannot be sent safely from here. Ask a manager to record it in Finance.",
+    "failedTitle": "Cash entries to review",
+    "failedHint": "Check the register history before sending. If the entry was recorded again, sending it could count it twice.",
     "emptyTitle": "Nothing queued",
     "emptyMessage": "Offline orders, session closes, and cash movements will appear here.",
     "orderEntry_one": "Order · {{count}} item",
@@ -927,8 +988,8 @@
       "expense": "expense",
       "swap": "currency swap"
     },
-    "confirmTitle": "Clear the offline queue?",
-    "confirmMessage": "The server has not confirmed these. Clearing deletes them from this till for good:",
+    "confirmTitle": "Clear the sales shown below?",
+    "confirmMessage": "These unconfirmed sales will be permanently deleted from this device. Cash entries and session closes stay in the queue.",
     "clearOrders_one": "{{count}} sale, {{amount}}",
     "clearOrders_other": "{{count}} sales, {{amount}}",
     "clearCloses_one": "{{count}} session close",
@@ -1400,6 +1461,7 @@
       "description": "Description",
       "reason": "Reason",
       "review_status": "Review",
+      "category": "Category",
       "server_exchange_rate": "Server rate",
       "gap_percent": "Gap from the server rate",
       "flag": "Rate check",
@@ -1446,7 +1508,8 @@
       },
       "review_status": {
         "none": "Not needed",
-        "pending": "Waiting for review"
+        "pending": "Waiting for review",
+        "approved": "Reviewed"
       },
       "rate_flag": {
         "gap": "Far from the server rate",
@@ -1477,6 +1540,7 @@
       "register_entry_recorded": "Register entry recorded",
       "register_entry_receipt_attached": "Receipt photo added",
       "register_entry_rate_flagged": "Exchange rate flagged for review",
+      "register_entry_reviewed": "Expense reviewed by a manager",
       "register_currency_swapped": "Currency swapped",
       "session_close_counted": "Drawer counted at close",
       "order_voided": "Order voided",

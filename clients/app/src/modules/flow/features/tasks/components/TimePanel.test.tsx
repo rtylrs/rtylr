@@ -30,13 +30,17 @@ vi.mock('../useTimeLogs', () => ({
   useDeleteTimeLog: () => ({ mutate: deleteTimeLogMutate, isPending: false }),
 }));
 
+const TEAM = [
+  { id: '7', name: 'Maya Krishnan' },
+  { id: '9', name: 'Sam Okafor' },
+];
+// The business team list is only readable with the team-view permission.
+const teamState = vi.hoisted(() => ({
+  data: undefined as Array<{ id: string; name: string }> | undefined,
+}));
+
 vi.mock('../../../shared/hooks/queries/useFlowTeam', () => ({
-  useFlowTeam: () => ({
-    data: [
-      { id: '7', name: 'Maya Krishnan' },
-      { id: '9', name: 'Sam Okafor' },
-    ],
-  }),
+  useFlowTeam: () => teamState,
 }));
 
 import TimePanel from './TimePanel';
@@ -50,6 +54,8 @@ function makeLog(over: Partial<ApiTimeLog> = {}): ApiTimeLog {
     id: 1,
     taskId: 42,
     userId: 7,
+    actorName: '',
+    actorInitials: '',
     durationMinutes: 195,
     description: 'Rewrote the migration and reran it against staging',
     loggedAt: '2026-08-11T09:00:00Z',
@@ -82,6 +88,7 @@ beforeEach(() => {
     refetch,
   };
   logTimeState.value = { mutate: logTimeMutate, isPending: false, variables: undefined };
+  teamState.data = TEAM;
   useTimeSettingsStore.setState({ ...DEFAULT_TIME_SETTINGS });
 });
 
@@ -204,6 +211,35 @@ describe('TimePanel: entries', () => {
     renderPanel();
 
     expect(screen.getByText('Sam Okafor')).toBeInTheDocument();
+  });
+
+  it('names the author from the entry when the team list is not readable', () => {
+    teamState.data = undefined;
+    timeLogsState.value = {
+      data: { timeLogs: [makeLog({ userId: 12, actorName: 'Rami Haddad' })] },
+      isLoading: false,
+      isError: false,
+      refetch,
+    };
+
+    renderPanel({ currentUserId: '12' });
+
+    expect(screen.getByText('Rami Haddad')).toBeInTheDocument();
+    expect(screen.queryByText('flow.time.unknownAuthor')).not.toBeInTheDocument();
+  });
+
+  it('still says the author is unknown when nobody can name them', () => {
+    teamState.data = undefined;
+    timeLogsState.value = {
+      data: { timeLogs: [makeLog({ userId: 12, actorName: '' })] },
+      isLoading: false,
+      isError: false,
+      refetch,
+    };
+
+    renderPanel();
+
+    expect(screen.getByText('flow.time.unknownAuthor')).toBeInTheDocument();
   });
 
   it('renders entry durations in clock notation, so the column aligns', () => {

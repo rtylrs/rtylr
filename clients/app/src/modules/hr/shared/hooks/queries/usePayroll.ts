@@ -13,11 +13,9 @@ import { useTranslation } from 'react-i18next';
 /* ── Local config type (no contract exists) ── */
 
 /**
- * The `hr.employees.payroll.runs.v1.RunsService` proto exists but is never
- * registered as an onekit service in onion (see hr_payroll/module.go - only
- * `RegisterRoutes` is implemented, no `RegisterAPI`). Approval is served by
- * the legacy chi route only, with a body shape that doesn't match the
- * generated `ApprovePayrollRunRequest` (which assumes a live onekit rpc).
+ * Payroll run endpoints are served by the legacy HR routes. The
+ * `hr.employees.payroll.runs.v1` service contract was never mounted, so its
+ * endpoint declaration was removed; only its shared payload types remain.
  */
 interface ApprovePayrollRunRequest {
   runId: number;

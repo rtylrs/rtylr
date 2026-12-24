@@ -8,7 +8,10 @@ import type {
   ExpenseCategory as ApiExpenseCategory,
 } from '@voxire/voxie/finance/expenses/v1/types';
 import type { Expense, ExpenseCategory } from '../../shared/services/financeApi';
-import { invalidateExpenseQueries } from '../../shared/hooks/queries/useExpenses';
+import {
+  expenseErrorMessage,
+  invalidateExpenseQueries,
+} from '../../shared/hooks/queries/useExpenses';
 
 const expensesClient = createOneKitClient(ExpensesServiceClient, 'finance');
 const EXPENSES_PAGE_SIZE = 500;
@@ -60,6 +63,13 @@ function fromApiExpense(e: ApiExpense): Expense {
     expenseDate: e.expenseDate ?? '',
     notes: e.notes ?? '',
     status: e.status ?? '',
+    reference: e.reference ?? null,
+    sourceType: e.sourceType ?? null,
+    reviewStatus: e.reviewStatus ?? null,
+    reviewVersion: e.reviewVersion ?? 0,
+    originalAmount: e.originalAmount != null ? toFiniteNumber(e.originalAmount) : null,
+    originalCurrency: e.originalCurrency ?? null,
+    exchangeRate: e.exchangeRate ?? null,
     createdAt: e.createdAt,
     updatedAt: e.updatedAt,
   };
@@ -153,7 +163,7 @@ export function useUpdateExpense() {
       return { message: res.message ?? '' };
     },
     onSuccess: () => invalidateExpenseQueries(qc),
-    onError: (error) => toast.error(getOneKitErrorMessage(error, t('financeErrors.generic'))),
+    onError: (error) => toast.error(expenseErrorMessage(error, t)),
   });
 }
 
@@ -166,6 +176,6 @@ export function useDeleteExpense() {
       return { message: res.message ?? '' };
     },
     onSuccess: () => invalidateExpenseQueries(qc),
-    onError: (error) => toast.error(getOneKitErrorMessage(error, t('financeErrors.generic'))),
+    onError: (error) => toast.error(expenseErrorMessage(error, t)),
   });
 }

@@ -1,12 +1,12 @@
 /**
- * The TS-side equivalent of the Go tripwire
- * `services/onion/internal/platform/server/http/idempotency_pos_client_proof_test.go`.
+ * The TS-side equivalent of the backend tripwire
+ * `services/onion/crates/platform/src/idempotency.rs`.
  *
- * The Go test builds a raw request and hands it to the middleware, so it only
+ * The backend test builds a raw request and hands it to the middleware, so it only
  * sees the headers a caller chose to put on that request; it cannot see this
  * app's client at all. These tests drive the real generated client through the
  * real `@voxire/api` transport and read the headers off the `RequestInit` that
- * reaches `fetch` - the same thing the Go handler reads off the wire.
+ * reaches `fetch` - the same thing the backend handler reads off the wire.
  *
  * Drop the `Idempotency-Key` header at either charge call site and these fail.
  */
@@ -98,7 +98,7 @@ describe('the POS payment POST carries Idempotency-Key on the wire', () => {
 
     expect(requests).toHaveLength(1);
     expect(requests[0].url).toContain('/pos/orders/payments/v1/orders/42/payment');
-    // idempotency.go answers 428 Precondition Required for this route without it.
+    // services/onion/crates/platform/src/idempotency.rs answers 428 Precondition Required for this route without it.
     expect(headerOn(0)).toBe('wire-key-1');
   });
 

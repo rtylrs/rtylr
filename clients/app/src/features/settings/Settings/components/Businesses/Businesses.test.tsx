@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('react-i18next', () => ({
@@ -38,14 +38,25 @@ const businessesData = vi.hoisted(() => ({
 }));
 
 const setBusinessLogoMock = vi.hoisted(() => ({ mutateAsync: vi.fn(), isPending: false }));
+const deleteBusinessMock = vi.hoisted(() => ({ mutateAsync: vi.fn(), isPending: false }));
+const switchBusinessMock = vi.hoisted(() => ({
+  mutate: vi.fn(),
+  mutateAsync: vi.fn(),
+  isPending: false,
+}));
+const switchPortalWorkspaceMock = vi.hoisted(() => vi.fn());
+
+vi.mock('../../../../../shared/services/workspaceSession', () => ({
+  switchPortalWorkspace: switchPortalWorkspaceMock,
+}));
 
 vi.mock('../../../../../shared/hooks/queries/useBusinesses', () => ({
   useListMyBusinesses: () => businessesData,
   useCreateSubBusiness: () => ({ mutate: vi.fn(), isPending: false }),
   useRenameBusiness: () => ({ mutate: vi.fn(), isPending: false }),
   useSetBusinessLogo: () => setBusinessLogoMock,
-  useDeleteBusiness: () => ({ mutateAsync: vi.fn(), isPending: false }),
-  useSwitchBusiness: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
+  useDeleteBusiness: () => deleteBusinessMock,
+  useSwitchBusiness: () => switchBusinessMock,
 }));
 
 vi.mock('../../../../../shared/stores/userStore', () => ({
@@ -91,6 +102,29 @@ describe('Businesses list empty state', () => {
     // "Acme" is the only business and also the current business, so it renders in
     // both the list row and the current-business side panel.
     expect(screen.getAllByText('Acme').length).toBeGreaterThan(0);
+  });
+});
+
+describe('Deleting the business someone works in', () => {
+  it('deletes nothing when the person signed in has changed since', async () => {
+    businessesData.data = {
+      businesses: [
+        { id: 1, name: 'Acme' },
+        { id: 2, name: 'Beta' },
+      ],
+    };
+    switchBusinessMock.mutateAsync.mockResolvedValue({ token: 'made-up' });
+    switchPortalWorkspaceMock.mockReturnValue(false);
+    render(<Businesses />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'businesses.delete Acme' }));
+    const dialog = await screen.findByRole('dialog');
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'businesses.delete' }));
+    });
+
+    await waitFor(() => expect(switchPortalWorkspaceMock).toHaveBeenCalledOnce());
+    expect(deleteBusinessMock.mutateAsync).not.toHaveBeenCalled();
   });
 });
 

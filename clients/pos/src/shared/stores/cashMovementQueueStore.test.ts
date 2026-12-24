@@ -31,7 +31,7 @@ describe('cashMovementQueueStore', () => {
   it('marks a cash movement as syncing when retried', () => {
     const queued = getState().enqueue({
       action: 'paid_out',
-      payload: { branch_id: 1, session_id: 0, employee_id: 1, amount: 10, reason: 'Petty cash' },
+      payload: { branch_id: 1, session_id: 0, employee_id: 1, amount: 10, reason: 'Petty cash', client_entry_id: 'entry-21' },
     });
 
     getState().retry(queued.id);
@@ -42,7 +42,7 @@ describe('cashMovementQueueStore', () => {
   it('removes synced cash movements', () => {
     const queued = getState().enqueue({
       action: 'paid_in',
-      payload: { branch_id: 1, session_id: 0, employee_id: 1, amount: 10, reason: 'Correction' },
+      payload: { branch_id: 1, session_id: 0, employee_id: 1, amount: 10, reason: 'Cash', client_entry_id: 'entry-10' },
     });
 
     getState().markSynced(queued.id);
@@ -63,12 +63,16 @@ describe('cashMovementQueueStore', () => {
 
   it('sends an entry again after a crash only when the server would recognise it', () => {
     const payload = { branch_id: 1, session_id: 10, employee_id: 1, amount: 10 };
-    const withId = getState().enqueue({ action: 'drop', payload: { ...payload, client_entry_id: 'entry-1' } });
-    const withoutId = getState().enqueue({ action: 'drop', payload });
+    const withId = getState().enqueue({
+      businessId: '101',
+      action: 'drop',
+      payload: { ...payload, client_entry_id: 'entry-01' },
+    });
+    const withoutId = getState().enqueue({ businessId: '101', action: 'drop', payload });
     getState().retry(withId.id);
     getState().retry(withoutId.id);
 
-    getState().requeueStalled();
+    getState().requeueStalled('101');
 
     expect(getState().queue.map((item) => item.status)).toEqual(['pending', 'failed']);
   });

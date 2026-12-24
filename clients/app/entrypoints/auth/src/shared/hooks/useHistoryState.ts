@@ -5,6 +5,8 @@ declare module '@tanstack/react-router' {
   interface HistoryState {
     /** Who is about to sign in, to fill in the email. */
     signInEmail?: string;
+    /** They were invited, so they have an account and need not create one. */
+    invited?: boolean;
     /** The invitation on this entry was accepted, so its link is spent. */
     invitePasswordSet?: boolean;
   }

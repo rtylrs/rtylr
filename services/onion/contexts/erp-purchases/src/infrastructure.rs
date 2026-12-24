@@ -1,0 +1,250 @@
+use crate::{
+    domain::{self, Actor, Error},
+    wire::*,
+};
+use onion_erp_stock_transfers::infrastructure::adjustment;
+use onion_platform::erp_outbox::Mutation;
+use serde_json::{json, Value};
+use sqlx::{mysql::MySqlRow, MySql, MySqlConnection, MySqlPool, QueryBuilder, Row};
+use std::collections::BTreeSet;
+pub struct Store(pub MySqlPool);
+const SELECT:&str="SELECT id,owner_id,supplier_id,po_number,CAST(status AS CHAR),CAST(subtotal AS DOUBLE),CAST(tax_amount AS DOUBLE),CAST(total AS DOUBLE),
+ DATE_FORMAT(expected_delivery,'%Y-%m-%d'),DATE_FORMAT(received_at,'%Y-%m-%dT%H:%i:%sZ'),notes,created_by,
+ DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),DATE_FORMAT(updated_at,'%Y-%m-%dT%H:%i:%sZ') FROM erp_purchase_orders WHERE business_id=?";
+fn order(row: MySqlRow) -> sqlx::Result<PurchaseOrder> {
+    let stamp = |i: usize| {
+        row.try_get::<Option<String>, _>(i)
+            .map(|v| v.unwrap_or_else(|| "0001-01-01T00:00:00Z".into()))
+    };
+    Ok(PurchaseOrder {
+        id: row.try_get(0)?,
+        owner_id: row.try_get(1)?,
+        supplier_id: row.try_get(2)?,
+        po_number: row.try_get(3)?,
+        status: row.try_get::<Option<String>, _>(4)?.unwrap_or_default(),
+        subtotal: row.try_get::<Option<f64>, _>(5)?.unwrap_or_default(),
+        tax_amount: row.try_get::<Option<f64>, _>(6)?.unwrap_or_default(),
+        total: row.try_get::<Option<f64>, _>(7)?.unwrap_or_default(),
+        expected_delivery: row.try_get(8)?,
+        received_at: row.try_get(9)?,
+        notes: row.try_get::<Option<String>, _>(10)?.unwrap_or_default(),
+        created_by: row.try_get::<Option<i64>, _>(11)?.unwrap_or_default(),
+        created_at: stamp(12)?,
+        updated_at: stamp(13)?,
+        items: vec![],
+    })
+}
+async fn detail(
+    conn: &mut MySqlConnection,
+    b: i64,
+    id: i64,
+    lock: bool,
+) -> Result<PurchaseOrder, Error> {
+    let sql = format!("{SELECT} AND id=? {}", if lock { "FOR UPDATE" } else { "" });
+    let mut po = order(
+        sqlx::query(&sql)
+            .bind(b)
+            .bind(id)
+            .fetch_optional(&mut *conn)
+            .await?
+            .ok_or(Error::Missing)?,
+    )?;
+    let rows=sqlx::query_as::<_,(i64,i64,f64,Option<f64>,f64,f64)>("SELECT id,product_id,CAST(quantity_ordered AS DOUBLE),CAST(quantity_received AS DOUBLE),CAST(unit_cost AS DOUBLE),CAST(total_cost AS DOUBLE) FROM erp_purchase_order_items WHERE purchase_order_id=?").bind(id).fetch_all(conn).await?;
+    for (line, product_id, quantity_ordered, received, unit_cost, total_cost) in rows {
+        po.items.push(PurchaseOrderItem {
+            id: line,
+            purchase_order_id: id,
+            product_id,
+            quantity_ordered,
+            quantity_received: received.unwrap_or_default(),
+            unit_cost,
+            total_cost,
+        });
+    }
+    Ok(po)
+}
+fn snapshot(b: i64, p: &PurchaseOrder) -> Value {
+    let items=p.items.iter().map(|i|json!({"id":i.id,"purchase_order_id":p.id,"product_id":i.product_id,"quantity_ordered":i.quantity_ordered,"quantity_received":i.quantity_received,"unit_cost":i.unit_cost,"total_cost":i.total_cost})).collect::<Vec<_>>();
+    json!({"id":p.id,"business_id":b,"owner_id":p.owner_id,"supplier_id":p.supplier_id,"po_number":p.po_number,"status":p.status,"subtotal":p.subtotal,"tax_amount":p.tax_amount,"total":p.total,"expected_delivery":p.expected_delivery.as_ref().map(|v|format!("{v}T00:00:00Z")),"received_at":p.received_at,"notes":p.notes,"created_by":p.created_by,"created_at":p.created_at,"updated_at":p.updated_at,"items":items})
+}
+async fn audit(
+    conn: &mut MySqlConnection,
+    a: &Actor<'_>,
+    id: i64,
+    action: &str,
+    old: Value,
+    new: Value,
+) -> sqlx::Result<()> {
+    Mutation {
+        business_id: a.business,
+        actor_id: a.id,
+        ip: a.ip,
+        entity: "purchase_order",
+        entity_id: id,
+        action,
+        old,
+        new,
+    }
+    .append(conn)
+    .await
+}
+impl Store {
+    pub async fn list(
+        &self,
+        b: i64,
+        status: &str,
+        page: i32,
+        size: i32,
+    ) -> sqlx::Result<ListPurchaseOrdersResponse> {
+        let offset = (page - 1).wrapping_mul(size);
+        let sql = format!(
+            "{SELECT} AND (?='' OR status=?) ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?"
+        );
+        let mut rows = sqlx::query(&sql)
+            .bind(b)
+            .bind(status)
+            .bind(status)
+            .bind(size + 1)
+            .bind(offset)
+            .fetch_all(&self.0)
+            .await?;
+        let has_more = rows.len() > size as usize;
+        rows.truncate(size as usize);
+        let purchase_orders = rows.into_iter().map(order).collect::<sqlx::Result<_>>()?;
+        Ok(ListPurchaseOrdersResponse {
+            purchase_orders,
+            page,
+            page_size: size,
+            has_more,
+        })
+    }
+    pub async fn get(&self, b: i64, id: i64) -> Result<PurchaseOrder, Error> {
+        let mut conn = self.0.acquire().await?;
+        detail(&mut conn, b, id, false).await
+    }
+    pub async fn create(&self, a: &Actor<'_>, f: CreatePurchaseOrderRequest) -> Result<i64, Error> {
+        let b = a.business;
+        let mut tx = self.0.begin().await?;
+        sqlx::query("SELECT id FROM erp_suppliers WHERE business_id=? AND id=?")
+            .bind(b)
+            .bind(f.supplier_id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(Error::Reference)?;
+        let products = f
+            .items
+            .iter()
+            .map(|line| line.product_id)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>();
+        for batch in products.chunks(500) {
+            let mut query =
+                QueryBuilder::<MySql>::new("SELECT COUNT(*) FROM erp_products WHERE business_id=");
+            query.push_bind(b).push(" AND id IN (");
+            let mut ids = query.separated(",");
+            for id in batch {
+                ids.push_bind(*id);
+            }
+            let found: i64 = query
+                .push(")")
+                .build_query_scalar()
+                .fetch_one(&mut *tx)
+                .await?;
+            if found != batch.len() as i64 {
+                return Err(Error::Reference);
+            }
+        }
+        let mut subtotal = 0.;
+        let mut items = Vec::new();
+        for line in &f.items {
+            subtotal += line.quantity_ordered * line.unit_cost;
+            items.push(json!({"product_id":line.product_id,"quantity_ordered":line.quantity_ordered,"unit_cost":line.unit_cost}));
+        }
+        let result=sqlx::query("INSERT INTO erp_purchase_orders(owner_id,business_id,supplier_id,po_number,status,subtotal,tax_amount,total,expected_delivery,notes,created_by) VALUES(?,?,?,?,'draft',?,?,?,?,NULLIF(?,''),?)")
+        .bind(a.id).bind(b).bind(f.supplier_id).bind(&f.po_number).bind(format!("{subtotal:.2}")).bind(format!("{:.2}",f.tax_amount)).bind(format!("{:.2}",subtotal+f.tax_amount)).bind(&f.expected_delivery).bind(&f.notes).bind(a.id).execute(&mut *tx).await?;
+        let id = i64::try_from(result.last_insert_id()).map_err(|_| Error::Storage)?;
+        for batch in f.items.chunks(500) {
+            QueryBuilder::<MySql>::new("INSERT INTO erp_purchase_order_items(purchase_order_id,product_id,quantity_ordered,quantity_received,unit_cost,total_cost) ")
+                .push_values(batch, |mut row, line| {
+                    row.push_bind(id)
+                        .push_bind(line.product_id)
+                        .push_bind(line.quantity_ordered.to_string())
+                        .push("0")
+                        .push_bind(line.unit_cost.to_string())
+                        .push_bind((line.quantity_ordered * line.unit_cost).to_string());
+                })
+                .build()
+                .execute(&mut *tx)
+                .await?;
+        }
+        audit(&mut tx,a,id,"created",Value::Null,json!({"supplier_id":f.supplier_id,"po_number":f.po_number,"tax_amount":f.tax_amount,"expected_delivery":f.expected_delivery,"notes":f.notes,"items":items})).await?;
+        tx.commit().await?;
+        Ok(id)
+    }
+    pub async fn change(
+        &self,
+        a: &Actor<'_>,
+        id: i64,
+        f: UpdatePurchaseOrderStatusBody,
+        approving: bool,
+    ) -> Result<(), Error> {
+        let b = a.business;
+        let mut tx = self.0.begin().await?;
+        let po = detail(&mut tx, b, id, true).await?;
+        if approving && po.created_by == a.id {
+            return Err(Error::SelfApproval);
+        }
+        let (next, action, old) = if f.status == "received" {
+            match po.status.as_str() {
+                "received" => return Err(Error::Received),
+                "cancelled" => return Err(Error::Invalid),
+                _ => {}
+            }
+            let location =
+                adjustment::receiving_location(&mut tx, b, f.warehouse_id.unwrap_or_default())
+                    .await?;
+            let plan = domain::plan(&po.items, &f.items)?;
+            for batch in plan.updates.chunks(200) {
+                let mut query = QueryBuilder::<MySql>::new(
+                    "UPDATE erp_purchase_order_items SET quantity_received=CASE id",
+                );
+                for (line, qty) in batch {
+                    query
+                        .push(" WHEN ")
+                        .push_bind(*line)
+                        .push(" THEN ")
+                        .push_bind(qty.to_string());
+                }
+                query
+                    .push(" END WHERE purchase_order_id=")
+                    .push_bind(id)
+                    .push(" AND id IN (");
+                let mut ids = query.separated(",");
+                for (line, _) in batch {
+                    ids.push_bind(*line);
+                }
+                query.push(")").build().execute(&mut *tx).await?;
+            }
+            adjustment::receive(&mut tx, b, location, id, plan.lines.into_values()).await?;
+            (plan.status, "received", snapshot(b, &po))
+        } else {
+            if !domain::transition(&po.status, &f.status, approving)? {
+                return Ok(());
+            }
+            (
+                f.status.as_str(),
+                if approving {
+                    "approved"
+                } else {
+                    "status_changed"
+                },
+                json!({"status":po.status}),
+            )
+        };
+        sqlx::query("UPDATE erp_purchase_orders SET status=?,received_at=IF(?='received',NOW(),received_at) WHERE business_id=? AND id=?").bind(next).bind(next).bind(b).bind(id).execute(&mut *tx).await?;
+        audit(&mut tx, a, id, action, old, json!({"status":next})).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+}

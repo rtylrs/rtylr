@@ -1,0 +1,10 @@
+[package]
+name = "onion-flow-insights"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono.workspace = true
+sqlx.workspace = true

@@ -40,8 +40,7 @@ vi.mock('@voxire/api', async (importOriginal) => ({
 
 import RegisterScreen from '../index';
 import { useTillCurrencyStore } from '../../../shared/stores/tillCurrencyStore';
-import { useTerminalContextStore } from '../../../shared/stores/terminalContextStore';
-import { useEmployeeSessionStore } from '../../../shared/stores/employeeSessionStore';
+import { openTradeDrawer, resetTradeDrawer } from '../../cash-drop/tradeFixture';
 import { useExpenseCategoryStore } from '../../../shared/stores/expenseCategoryStore';
 import { useCashDrawerStore } from '../../../shared/stores/cashDrawerStore';
 
@@ -66,10 +65,8 @@ describe('Register receipt step', () => {
       refresh: vi.fn(async () => undefined),
     });
     useExpenseCategoryStore.setState({ categories: [], refresh: vi.fn(async () => undefined) });
-    useTerminalContextStore.setState({ locationId: 4, terminalId: 2 });
-    useEmployeeSessionStore.setState({
-      employee: { id: '7', name: 'Fadi', operatorToken: 'signed.employee.token' } as never,
-    });
+    resetTradeDrawer();
+    openTradeDrawer(10, '7', 4);
     useCashDrawerStore.setState({ sessionId: 10, movements: [], openingFloat: 0 });
     URL.createObjectURL = vi.fn(() => 'blob:receipt');
     URL.revokeObjectURL = vi.fn();
@@ -77,6 +74,7 @@ describe('Register receipt step', () => {
 
   afterEach(() => {
     cleanup();
+    resetTradeDrawer();
     vi.clearAllMocks();
   });
 

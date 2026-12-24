@@ -28,7 +28,7 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding: 72px 24px 96px;
+  padding: 32px 24px 76px;
   width: 100%;
   max-width: 1280px;
   margin: 0 auto;
@@ -41,7 +41,7 @@
   align-items: center;
   gap: 8px;
   padding: 4px 10px 4px 4px;
-  margin-bottom: 28px;
+  margin-bottom: 12px;
   border-radius: 999px;
   background: var(--bg-surface-a);
   box-shadow:
@@ -81,7 +81,7 @@
 }
 
 .announceArrow {
-  color: rgba(19, 19, 19, 0.45);
+  color: rgba(19, 19, 19, 0.68);
   transition: transform 0.2s var(--ease-out-soft);
 }
 
@@ -92,16 +92,24 @@
   font-size: clamp(2.4rem, 5vw, 4.25rem);
   font-weight: 500;
   line-height: 1.04;
-  letter-spacing: -0.045em;
+  letter-spacing: normal;
   color: var(--ink);
-  margin: 0 0 36px;
+  margin: 0;
   max-width: 860px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
+.heroSubtitle {
+  margin: 8px 0 22px;
+  max-width: 36rem;
+  text-wrap: balance;
+  line-height: 1.45;
+  color: rgba(19, 19, 19, 0.75);
+}
+
 .heroTitleMuted {
-  color: rgba(19, 19, 19, 0.4);
+  color: rgba(19, 19, 19, 0.68);
 }
 
 // ── Screen-reader-only label ─────────────────────────────────────────────────
@@ -233,7 +241,7 @@
   caret-color: var(--ink);
 
   &::placeholder {
-    color: rgba(19, 19, 19, 0.38);
+    color: rgba(19, 19, 19, 0.68);
   }
 }
 
@@ -339,29 +347,16 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin: 20px 0 0;
+  margin: 12px 0 0;
   font-size: 0.84rem;
-  color: rgba(19, 19, 19, 0.5);
+  color: rgba(19, 19, 19, 0.68);
   letter-spacing: -0.005em;
 
   svg {
-    color: rgba(19, 19, 19, 0.45);
+    color: rgba(19, 19, 19, 0.68);
   }
 }
 
-.demoLineAnchor {
-  color: var(--ink);
-  font-weight: 500;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  text-decoration-thickness: 1px;
-  text-decoration-color: rgba(19, 19, 19, 0.25);
-  transition: text-decoration-color 0.2s ease;
-
-  &:hover {
-    text-decoration-color: rgba(19, 19, 19, 0.7);
-  }
-}
 
 // ── Product preview under the prompt ────────────────────────────────────────
 // Perspective lives on the stage so the window can tilt back and flatten on
@@ -372,7 +367,7 @@
   position: relative;
   width: 100%;
   max-width: 1120px;
-  margin: 64px auto 0;
+  margin: 54px auto 0;
   padding: 0 24px;
   perspective: 1600px;
   z-index: 1;
@@ -425,7 +420,7 @@
   border-radius: 6px;
   background: var(--bg-surface-a);
   font-size: 0.72rem;
-  color: rgba(19, 19, 19, 0.45);
+  color: rgba(19, 19, 19, 0.68);
   letter-spacing: 0;
 }
 
@@ -493,7 +488,7 @@
   margin-bottom: 6px;
 
   svg {
-    color: rgba(19, 19, 19, 0.5);
+    color: rgba(19, 19, 19, 0.68);
     flex-shrink: 0;
   }
 }
@@ -516,7 +511,7 @@
   margin-inline-start: auto;
   font-size: 0.72rem;
   font-weight: 500;
-  color: rgba(19, 19, 19, 0.45);
+  color: rgba(19, 19, 19, 0.68);
 }
 
 .floatBody {
@@ -556,7 +551,7 @@
 }
 
 .floatDone {
-  color: rgba(19, 19, 19, 0.4);
+  color: rgba(19, 19, 19, 0.68);
   text-decoration: line-through;
 }
 
@@ -567,7 +562,7 @@
   background: rgba(19, 19, 19, 0.06);
   font-size: 0.7rem;
   font-weight: 500;
-  color: rgba(19, 19, 19, 0.6);
+  color: rgba(19, 19, 19, 0.68);
 }
 
 .floatAmount {
@@ -621,16 +616,15 @@
 
 @media (max-width: 768px) {
   .mainHero {
-    padding: 40px 20px 64px;
+    padding: 24px 20px 44px;
   }
 
   .heroTitle {
-    margin-bottom: 28px;
-    letter-spacing: -0.04em;
+    font-size: clamp(1.6rem, 8.5vw, 2.4rem);
   }
 
   .aiCardTextarea {
-    min-height: 80px;
+    min-height: 60px;
   }
 
   .demoLine {
@@ -639,12 +633,34 @@
   }
 
   .productStage {
-    margin-top: 40px;
+    margin-top: 28px;
     padding: 0 16px;
   }
 }
 
 @media (max-width: 480px) {
+  .aiCardSubmit {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+
+    span {
+      display: none;
+    }
+  }
+
+  .aiCardIcons {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .aiCardChip {
+    white-space: normal;
+    height: auto;
+    min-height: 36px;
+    padding: 4px 8px;
+  }
+
   .announceText {
     font-size: 0.74rem;
   }

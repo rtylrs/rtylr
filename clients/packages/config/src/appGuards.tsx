@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { posthog } from '@voxire/observability';
 import { FLAG_KEYS, FLAG_PROD_DEFAULTS, FLAG_ENV_OVERRIDES, type FlagKey } from './flags';
 import { resolveApiBase } from './serviceUrls';
 
@@ -8,16 +7,15 @@ import { resolveApiBase } from './serviceUrls';
  *
  * Order:
  *   1. Server-side Super-Admin flag (authoritative platform kill-switch
- *      matching the Go backend): `POST /hub/feature/v1/features/me` for a
+ *      matching the backend): `POST /hub/feature/v1/features/me` for a
  *      signed-in user, so flags turned on for their business or for them
  *      apply, otherwise `POST /hub/feature/v1/features`
- *   2. PostHog flag value (live, overridable per cohort)
- *   3. VITE_APP_*_ENABLED env var from the build
- *   4. Hard-coded prod default.
+ *   2. VITE_APP_*_ENABLED env var from the build
+ *   3. Hard-coded prod default.
  *
- * Both server flags and PostHog load asynchronously on browser mount;
- * `useFeatureFlag` falls through to env/default immediately and
- * re-evaluates as soon as either source updates.
+ * The server flags load asynchronously on browser mount; `useFeatureFlag`
+ * falls through to env/default immediately and re-evaluates as soon as they
+ * arrive.
  */
 
 // Local env accessor - keeps consumers' tsconfigs free of a
@@ -158,33 +156,18 @@ function readEnvOverride(flag: FlagKey): boolean | null {
   return null;
 }
 
-function readPostHog(flag: FlagKey): boolean | null {
-  // posthog-js returns `undefined` when flags haven't loaded, a
-  // boolean when the flag exists, or a string (multi-variant) that
-  // we treat as truthy except 'off'/'false'.
-  try {
-    const value = posthog.isFeatureEnabled?.(flag);
-    if (typeof value === 'boolean') return value;
-  } catch {
-    // posthog not initialised yet - consent probably wasn't granted.
-  }
-  return null;
-}
-
 export function resolveFlag(flag: FlagKey): boolean {
   const server = readServerFlag(flag);
   if (server !== null) return server;
-  const ph = readPostHog(flag);
-  if (ph !== null) return ph;
   const env = readEnvOverride(flag);
   if (env !== null) return env;
   return FLAG_PROD_DEFAULTS[flag];
 }
 
 /**
- * React hook - re-renders when Super-Admin server flags or PostHog
- * report new flag values. Use this inside components. For route-level
- * gating prefer `<AppFlagGuard>` below, which handles the fallback UI.
+ * React hook - re-renders when Super-Admin server flags report new
+ * values. Use this inside components. For route-level gating prefer
+ * `<AppFlagGuard>` below, which handles the fallback UI.
  */
 export function useFeatureFlag(flag: FlagKey): boolean {
   const [enabled, setEnabled] = useState<boolean>(() => resolveFlag(flag));
@@ -196,16 +179,8 @@ export function useFeatureFlag(flag: FlagKey): boolean {
     if (typeof window !== 'undefined' && !isTestRuntime()) {
       void hydrateServerFlags();
     }
-
-    let unsub: (() => void) | undefined;
-    try {
-      unsub = posthog.onFeatureFlags?.(onUpdate);
-    } catch {
-      // PostHog not initialised - fall through, server/env/default already applied.
-    }
     return () => {
       serverFlagListeners.delete(onUpdate);
-      if (unsub) unsub();
     };
   }, [flag]);
 

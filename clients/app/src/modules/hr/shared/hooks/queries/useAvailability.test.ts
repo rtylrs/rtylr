@@ -102,7 +102,7 @@ describe('useAvailability', () => {
     ]);
   });
 
-  // The generated Go server tags every scalar omitempty, so a false
+  // The generated backend server tags every scalar omitempty, so a false
   // is_available never arrives. Treating the absent key as undefined would show
   // a deliberately blocked window as available.
   it('reads an absent isAvailable as blocked rather than available', async () => {

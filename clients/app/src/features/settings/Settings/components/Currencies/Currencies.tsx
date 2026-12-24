@@ -21,14 +21,16 @@ import {
   useAcceptedCurrencies,
   useAddCurrency,
   useClearExchangeRate,
+  useCurrencySettings,
   useExchangeRateChanges,
   useExchangeRates,
   useRemoveCurrency,
+  useSetCurrencySettings,
   useSetExchangeRate,
   useSupportedCurrencies,
 } from '../../../../../shared/hooks/queries/useCurrencies';
 import { useUserStore } from '../../../../../shared/stores/userStore';
-import { currencyName, formatRate, normalizeRate } from './rate';
+import { currencyName, formatRate, normalizeRate, normalizeRateGap } from './rate';
 
 /** Who may change the accepted currencies, and override rates, from Dash. */
 export const MANAGE_PERMISSION = 'hub:business:settings:manage';
@@ -56,6 +58,9 @@ const Currencies: React.FC = () => {
   const access = user?.effectiveAccess;
   const canManage = canEffectiveAccess(access, MANAGE_PERMISSION);
   const canOverride = canManage || canEffectiveAccessBusinessWide(access, POS_RATE_PERMISSION);
+
+  const canViewSettings = canManage || canEffectiveAccess(access, 'hub:business:settings:view');
+  const businessId = access?.businessId;
 
   const currencies = useAcceptedCurrencies();
   const rates = useExchangeRates();
@@ -109,12 +114,111 @@ const Currencies: React.FC = () => {
               canManage={canOverride}
               locale={locale}
             />
+            {businessId && canViewSettings ? (
+              <RateGapCard
+                key={`${businessId}:${canManage}`}
+                businessId={businessId}
+                canManage={canManage}
+                locale={locale}
+              />
+            ) : null}
           </>
         )}
       </div>
     </>
   );
 };
+
+function hundredths(percent: string): string {
+  const [whole, fraction = ''] = percent.split('.');
+  return whole.padStart(3, '0') + fraction.padEnd(2, '0');
+}
+
+function RateGapCard({
+  businessId,
+  canManage,
+  locale,
+}: {
+  businessId: string;
+  canManage: boolean;
+  locale: string;
+}) {
+  const { t } = useTranslation();
+  const settings = useCurrencySettings(businessId);
+  const save = useSetCurrencySettings(businessId);
+  const [draft, setDraft] = useState<string | null>(null);
+  const saved = settings.data?.registerRateGapPercent;
+  const value = canManage && draft !== null ? draft : saved ? formatRate(saved, locale) : '';
+  const normalized = normalizeRateGap(value, locale);
+  const invalid = draft !== null && draft.trim() !== '' && normalized === null;
+  const canSave =
+    canManage &&
+    !save.isPending &&
+    normalized !== null &&
+    saved !== undefined &&
+    hundredths(normalized) !== hundredths(saved);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t('settings.currencies.gapTitle')}</CardTitle>
+        <CardDescription>{t('settings.currencies.gapDescription')}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {settings.isPending ? (
+          <p role="status">{t('settings.currencies.loading')}</p>
+        ) : settings.isError ? (
+          <>
+            <p role="alert">{t('settings.currencies.gapLoadFailed')}</p>
+            <Button variant="outline" className={TOUCH} onClick={() => void settings.refetch()}>
+              {t('settings.currencies.retry')}
+            </Button>
+          </>
+        ) : (
+          <form
+            className="space-y-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!canSave || normalized === null) return;
+              save.mutate(normalized, { onSuccess: () => setDraft(null) });
+            }}
+          >
+            <Label htmlFor="register-rate-gap">{t('settings.currencies.gapLabel')}</Label>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input
+                id="register-rate-gap"
+                className="h-11 text-base sm:w-40 sm:text-base"
+                dir="ltr"
+                inputMode="decimal"
+                autoComplete="off"
+                readOnly={!canManage}
+                disabled={save.isPending}
+                value={value}
+                aria-invalid={invalid}
+                aria-describedby={invalid ? 'register-rate-gap-error' : undefined}
+                onChange={(event) => {
+                  save.reset();
+                  setDraft(event.target.value);
+                }}
+              />
+              {canManage ? (
+                <Button type="submit" className={TOUCH} disabled={!canSave}>
+                  {t('settings.currencies.gapSave')}
+                </Button>
+              ) : null}
+            </div>
+            {invalid ? (
+              <p role="alert" id="register-rate-gap-error">
+                {t('settings.currencies.gapInvalid')}
+              </p>
+            ) : null}
+            {save.isError ? <p role="alert">{t('settings.currencies.gapSaveFailed')}</p> : null}
+            {save.isSuccess ? <p role="status">{t('settings.currencies.gapSaved')}</p> : null}
+          </form>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
 
 interface AcceptedCurrenciesCardProps {
   accepted: AcceptedCurrency[];

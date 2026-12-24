@@ -153,6 +153,22 @@ describe('Portal workspace switch, sign-out, cross-tab sync, and two-business is
     expect(signal).toMatchObject({ kind: 'business_switched', nextBusinessId: '202' });
   });
 
+  it.each<[string, string | null]>([
+    ['someone else signed in', makeJwt(101, 2)],
+    ['the person signed out', null],
+  ])('does not switch when %s while the switch was under way', (_, current) => {
+    const reload = vi.spyOn(window.location, 'reload').mockImplementation(() => undefined);
+    if (current) setTokenCookie(current);
+
+    expect(switchPortalWorkspace(makeJwt(202, 1), { reload: false })).toBe(false);
+
+    const tokens = document.cookie.split('; ').filter((one) => /^token=./.test(one));
+    expect(tokens).toEqual(current ? [`token=${current}`] : []);
+    expect(localStorage.getItem(WORKSPACE_SESSION_EVENT_KEY)).toBeNull();
+    expect(reload).toHaveBeenCalledOnce();
+    reload.mockRestore();
+  });
+
   it('signOutPortal removes every business-data key (including drafts, filters, timers) while keeping device prefs', async () => {
     setTokenCookie(makeJwt(101));
     queryClient.setQueryData(['orders'], [{ id: 'ord-a' }]);

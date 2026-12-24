@@ -204,7 +204,7 @@ const Account: React.FC = () => {
           method: formatMethod(entry.method ?? ''),
           ip: entry.ip ?? '',
           userAgent,
-          // Generated Go booleans use `omitempty`, so a persisted false is
+          // Generated wire booleans use `omitempty`, so a persisted false is
           // absent on the wire. Treat missing as failed rather than hiding a
           // failed sign-in as successful.
           success: entry.success ?? false,

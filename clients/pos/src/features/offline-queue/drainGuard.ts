@@ -1,5 +1,7 @@
 const inFlight = new Map<string, Promise<unknown>>();
 
+export const isDraining = (key: string): boolean => inFlight.has(key);
+
 /**
  * Runs `fn` under an exclusive per-key guard. While a drain for `key` is in
  * flight, concurrent triggers (online event, reconnect broadcast, manual

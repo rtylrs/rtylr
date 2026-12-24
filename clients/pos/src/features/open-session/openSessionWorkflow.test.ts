@@ -1,7 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('@voxire/api', () => ({
-  createOneKitClient: () => ({ listSessions: vi.fn() }),
+import { signInForClose } from '../close-session/closeTestIdentity';
+import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
+import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
+
+const current = vi.hoisted(() => vi.fn());
+vi.mock('@voxire/api', async (original) => ({
+  ...(await original<typeof import('@voxire/api')>()),
+  createOneKitClient: () => ({ getCurrentSession: current }),
 }));
 
 import i18n, { switchLanguage } from '../../test/i18n';
@@ -12,122 +18,57 @@ import {
   parseOpeningFloat,
 } from './openSessionWorkflow';
 
-const noSession = async (): Promise<number> => {
-  throw new Error('No open register session found.');
-};
-
 describe('openRegisterSession', () => {
-  it('opens a session for the signed-in staff member and sets the drawer float', async () => {
+  beforeEach(() => {
+    signInForClose(42, '8', 7);
+    useRegisterSessionStore.getState().setStatus('none');
+    useCashDrawerStore.getState().closeDrawer();
+    current.mockReset();
+  });
+
+  it.each([['150.50', 150.5], [' ', 0]] as const)('binds acknowledged float %s to the authenticated account', async (floatInput, amount) => {
     const openSession = vi.fn(async () => ({ sessionId: '42' }));
-    const openDrawer = vi.fn();
-
-    const result = await openRegisterSession({
-      floatInput: '150.50',
-      locationId: 3,
-      staffId: '7',
-      openSession,
-      resolveSessionId: noSession,
-      openDrawer,
-    });
-
-    expect(result).toEqual({ status: 'opened', openingFloat: 150.5 });
-    expect(openSession).toHaveBeenCalledWith({
-      locationId: '3',
-      staffId: '7',
-      openingFloat: 150.5,
-    });
-    expect(openDrawer).toHaveBeenCalledWith(150.5);
+    await openRegisterSession({ floatInput, openSession });
+    expect(openSession).toHaveBeenCalledWith({ locationId: '4', staffId: '7', openingFloat: amount });
+    expect(useCashDrawerStore.getState()).toMatchObject({ openingFloat: amount, sessionId: 42 });
   });
 
-  it('treats a blank float as an empty drawer', async () => {
-    const openSession = vi.fn(async () => ({}));
-    const openDrawer = vi.fn();
-
-    const result = await openRegisterSession({
-      floatInput: '  ',
-      locationId: 3,
-      staffId: '7',
-      openSession,
-      resolveSessionId: noSession,
-      openDrawer,
-    });
-
-    expect(result).toEqual({ status: 'opened', openingFloat: 0 });
-    expect(openDrawer).toHaveBeenCalledWith(0);
-  });
-
-  it('rejects a malformed float before calling the server', async () => {
+  it('rejects invalid float locally', async () => {
     const openSession = vi.fn();
-    const openDrawer = vi.fn();
-
-    await expect(
-      openRegisterSession({
-        floatInput: '-5',
-        locationId: 3,
-        staffId: '7',
-        openSession,
-        resolveSessionId: noSession,
-        openDrawer,
-      })
-    ).rejects.toThrow('Enter a valid opening float.');
-
-    expect(openSession).not.toHaveBeenCalled();
-    expect(openDrawer).not.toHaveBeenCalled();
-  });
-
-  it('refuses to open without a location or a signed-in staff member', async () => {
-    const openSession = vi.fn();
-
-    await expect(
-      openRegisterSession({
-        floatInput: '10',
-        locationId: null,
-        staffId: null,
-        openSession,
-        resolveSessionId: noSession,
-        openDrawer: vi.fn(),
-      })
-    ).rejects.toThrow('Select a location and sign in before opening the register.');
-
+    await expect(openRegisterSession({ floatInput: '-1', openSession })).rejects.toThrow('Enter a valid opening float.');
     expect(openSession).not.toHaveBeenCalled();
   });
 
-  it('continues without resetting the drawer when a session is already open', async () => {
-    const openDrawer = vi.fn();
-
-    const result = await openRegisterSession({
-      floatInput: '20',
-      locationId: 3,
-      staffId: '7',
-      openSession: vi.fn(async () => {
-        throw Object.assign(new Error('Failed to open session'), { statusCode: 409 });
-      }),
-      resolveSessionId: async () => 42,
-      openDrawer,
-    });
-
-    expect(result).toEqual({ status: 'already_open' });
-    expect(openDrawer).not.toHaveBeenCalled();
+  it.each([403, 401, 422])('never recovers from refusal %s', async (statusCode) => {
+    const rejection = Object.assign(new Error('refused'), { statusCode });
+    const openSession = vi.fn().mockRejectedValue(rejection);
+    await expect(openRegisterSession({ floatInput: '50', openSession })).rejects.toBe(rejection);
+    expect(current).not.toHaveBeenCalled();
   });
 
-  it('surfaces the open failure when no session exists afterwards', async () => {
-    const rejection = Object.assign(new Error('Forbidden'), { statusCode: 403 });
-    const openDrawer = vi.fn();
+  it.each([{}, { sessionId: '0' }])('requires matching evidence after an uncertain open %j', async (response) => {
+    current.mockResolvedValue({ hasOpenSession: true, session: { id: '42', locationId: '5' } });
+    const openSession = vi.fn().mockResolvedValue(response);
+    await expect(openRegisterSession({ floatInput: '50', openSession })).rejects.toThrow();
+    expect(useRegisterSessionStore.getState().activeSession).toBeNull();
+  });
 
-    await expect(
-      openRegisterSession({
-        floatInput: '20',
-        locationId: 3,
-        staffId: '7',
-        openSession: vi.fn(async () => {
-          throw rejection;
-        }),
-        resolveSessionId: noSession,
-        openDrawer,
-      })
-    ).rejects.toBe(rejection);
+  it.each([new TypeError('Failed to fetch'), Object.assign(new Error('conflict'), { statusCode: 409 })])(
+    'recovers without inventing a float from the attempted open', async (error) => {
+      current.mockResolvedValue({ hasOpenSession: true, session: { id: '42', locationId: '4' } });
+      const openSession = vi.fn().mockRejectedValue(error);
+      await openRegisterSession({ floatInput: '50', openSession });
+      expect(useCashDrawerStore.getState()).toMatchObject({ sessionId: 42, openingFloat: null });
+    }
+  );
 
-    expect(openDrawer).not.toHaveBeenCalled();
+  it('ignores an acknowledgment after another drawer was selected', async () => {
+    const openSession = vi.fn(async () => {
+      useRegisterSessionStore.getState().setActiveSession({ id: 19, openingFloat: 11 });
+      return { sessionId: '42' };
+    });
+    await expect(openRegisterSession({ floatInput: '50', openSession })).rejects.toThrow();
+    expect(useRegisterSessionStore.getState().activeSession).toEqual({ id: 19, openingFloat: 11 });
   });
 });
 

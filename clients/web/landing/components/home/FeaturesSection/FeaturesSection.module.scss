@@ -3,7 +3,7 @@
 // opens to show its copy; a hairline under it fills while it auto-advances.
 
 .featuresSection {
-  padding: 128px 0;
+  padding: 64px 0 96px;
   background: var(--bg-surface-a);
 }
 
@@ -24,7 +24,7 @@
 .badge {
   display: inline-block;
   margin-bottom: 18px;
-  color: rgba(19, 19, 19, 0.55);
+  color: rgba(19, 19, 19, 0.68);
   font-size: 0.85rem;
   font-weight: 500;
 }
@@ -41,7 +41,7 @@
 // Own line, so the follow-up never breaks mid-phrase after the claim.
 .sectionTitleAccent {
   display: block;
-  color: rgba(19, 19, 19, 0.4);
+  color: rgba(19, 19, 19, 0.68);
 }
 
 // ── Layout ───────────────────────────────────────────────────────────────────
@@ -72,7 +72,7 @@
   padding: 16px 0;
   border: 0;
   background: transparent;
-  color: rgba(19, 19, 19, 0.45);
+  color: rgba(19, 19, 19, 0.68);
   font-family: var(--primary-font);
   font-size: 1.05rem;
   font-weight: 500;
@@ -107,7 +107,7 @@
   margin: 0 0 16px;
   font-size: 0.95rem;
   line-height: 1.55;
-  color: rgba(19, 19, 19, 0.55);
+  color: rgba(19, 19, 19, 0.68);
 
   strong {
     font-weight: 600;
