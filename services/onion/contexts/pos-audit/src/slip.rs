@@ -5,7 +5,7 @@ use axum::{
     response::{IntoResponse, Response},
     Extension,
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use onion_platform::{
     auth::AuthUser,
     errors::ApiError,
@@ -50,6 +50,10 @@ pub(crate) async fn record(
     checks.length("operator_token", r.operator_token.as_deref(), 0, 4096);
     checks.finish()?;
     let at = printed_at(r.printed_at.as_deref().unwrap_or_default().trim())?;
+    // A till clock a little ahead is fine; a print in the future is not.
+    if at > Utc::now() + Duration::minutes(10) {
+        return Err(ApiError::bad_request("printed_at is in the future").into_response());
+    }
     let business = s
         .tenant
         .resolve_business_id(user.business_id, user.user_id)
@@ -66,7 +70,8 @@ pub(crate) async fn record(
     };
     // The print time, not now: a print sent later from the queue keeps the
     // PIN sign-in it was made under.
-    let actor = onion_pos_orders::api::register_actor(&s.orders, change, location, Some(at)).await?;
+    let actor =
+        onion_pos_orders::api::register_actor(&s.orders, change, location, Some(at)).await?;
     let key = r.client_entry_id.as_deref().unwrap_or_default();
     let (entry_id, early) = s
         .logs
@@ -81,7 +86,12 @@ pub(crate) async fn record(
     }
     let recorded = s
         .logs
-        .slip_printed(business, entry_id, actor.employee, actor.roster, user.user_id)
+        .slip_printed(
+            business,
+            entry_id,
+            (actor.employee, actor.roster, user.user_id),
+            &at.to_rfc3339_opts(SecondsFormat::Secs, true),
+        )
         .await
         .map_err(|_| failed())?;
     Ok(json_response(

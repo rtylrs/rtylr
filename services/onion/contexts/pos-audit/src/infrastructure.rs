@@ -142,29 +142,30 @@ impl Logs {
         &self,
         b: i64,
         entry: i64,
-        employee: i64,
-        roster: Option<i64>,
-        device: i64,
+        (employee, roster, device): (i64, Option<i64>, i64),
+        printed: &str,
     ) -> sqlx::Result<bool> {
         let key = format!("{}:{entry}", crate::slip::ACTION);
         // The driver counts a duplicate key as an affected row, so a reprint
         // is told apart by reading first. Two first prints at once still
         // write one line.
-        let written = sqlx::query("SELECT id FROM pos_audit_log WHERE business_id=? AND history_key=?")
-            .bind(b)
-            .bind(&key)
-            .fetch_optional(&self.0)
-            .await?;
-        if written.is_some() {
+        let found =
+            sqlx::query("SELECT id FROM pos_audit_log WHERE business_id=? AND history_key=?")
+                .bind(b)
+                .bind(&key)
+                .fetch_optional(&self.0)
+                .await?;
+        if found.is_some() {
             return Ok(false);
         }
-        sqlx::query(
+        // Merging into {} drops the fields the entry's line did not have.
+        let written = sqlx::query(
             "INSERT INTO pos_audit_log(business_id,branch_id,terminal_id,session_id,employee_id,pos_user_id,recorded_by_user_id,
                 action,entity_type,entity_id,details,reason,note,before_state,after_state,history_key)
              SELECT m.business_id,m.branch_id,m.terminal_id,m.session_id,?,?,?,?,'register_entry',m.id,'{}','','',NULL,
-                JSON_OBJECT('type',JSON_EXTRACT(r.after_state,'$.type'),'amount',JSON_EXTRACT(r.after_state,'$.amount'),
+                JSON_MERGE_PATCH('{}',JSON_OBJECT('type',JSON_EXTRACT(r.after_state,'$.type'),'amount',JSON_EXTRACT(r.after_state,'$.amount'),
                     'currency',JSON_EXTRACT(r.after_state,'$.currency'),'supplier_name',JSON_EXTRACT(r.after_state,'$.supplier_name'),
-                    'client_entry_id',m.client_entry_id),?
+                    'client_entry_id',m.client_entry_id,'printed_at',?)),?
              FROM pos_cash_movements m
              LEFT JOIN pos_audit_log r ON r.business_id=m.business_id AND r.history_key=CONCAT('register.entry.recorded:',m.id)
              WHERE m.business_id=? AND m.id=?
@@ -174,11 +175,12 @@ impl Logs {
         .bind(roster)
         .bind(device)
         .bind(crate::slip::ACTION)
+        .bind(printed)
         .bind(&key)
         .bind(b)
         .bind(entry)
         .execute(&self.0)
         .await?;
-        Ok(true)
+        Ok(written.rows_affected() > 0)
     }
 }
