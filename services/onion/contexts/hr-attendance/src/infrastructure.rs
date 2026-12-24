@@ -423,6 +423,7 @@ impl AttendanceRepository for SqlxAttendanceRepository {
         record: AttendanceRecord,
     ) -> Result<AttendanceRecord, AttendanceError> {
         let closed = record.clock_out_at.is_some();
+        let mut tx = self.pool.begin().await.map_err(other)?;
         let result = sqlx::query(
             "UPDATE hr_attendance_records \
              SET clock_out_at = ?, duration_minutes = ?, status = ?, updated_at = NOW() \
@@ -438,9 +439,38 @@ impl AttendanceRepository for SqlxAttendanceRepository {
         .bind(record.id)
         .bind(business_id)
         .bind(record.employee_id)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
         .map_err(other)?;
+        if closed && result.rows_affected() == 1 {
+            // Clocking out ends the breaks taken during this session, at the
+            // clock out time: an open break used to run on for days (T-1238).
+            // Breaks that started before this clock in belong to an older
+            // session and are left alone. The second of margin covers the clock
+            // in time being rounded up to whole seconds while a break started
+            // with NOW() is cut down. Keep in step with end_break in hr-shifts,
+            // which owns hr_breaks.
+            sqlx::query(
+                "UPDATE hr_breaks \
+                 SET ended_at = GREATEST(started_at, ?), \
+                     duration_minutes = GREATEST(0, TIMESTAMPDIFF(MINUTE, started_at, ?)), \
+                     updated_at = NOW() \
+                 WHERE business_id = ? AND employee_id = ? AND ended_at IS NULL \
+                   AND started_at >= (SELECT clock_in_at - INTERVAL 1 SECOND \
+                                      FROM hr_attendance_records \
+                                      WHERE id = ? AND business_id = ?)",
+            )
+            .bind(record.clock_out_at)
+            .bind(record.clock_out_at)
+            .bind(business_id)
+            .bind(record.employee_id)
+            .bind(record.id)
+            .bind(business_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(other)?;
+        }
+        tx.commit().await.map_err(other)?;
         if result.rows_affected() == 0 {
             let still_open: i64 = sqlx::query_scalar(
                 "SELECT CAST(EXISTS(SELECT 1 FROM hr_attendance_records \
