@@ -193,6 +193,24 @@ async fn a_task_names_its_lead_or_deal_and_says_who_may_edit_it() {
 
 #[tokio::test]
 #[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn work_insights_total_leaves_follow_ups_out() {
+    let (db, s) = workspaces().await;
+    sqlx::raw_sql(
+        "INSERT INTO flow_projects(id,workspace_id,owner_id,created_by,business_id,name) VALUES(887302,0,887001,887001,8873,'Board');
+        INSERT INTO flow_tasks(id,project_id,workspace_id,owner_id,business_id,title,reporter_id,status) VALUES
+            (887204,887302,0,887001,8873,'Paint',887001,'done'),(887205,887302,0,887001,8873,'Sand',887001,'todo');
+        UPDATE flow_tasks SET status='done' WHERE id=887203;",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let owner = crate::domain::Caller::for_user(8873, &person(8873, 887001, true, &[], &[]));
+    let (insights, _) = s.flow_insights_v2(owner).await.unwrap();
+    assert_eq!((insights.done_tasks, insights.total_tasks), (1, 2));
+}
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
 async fn sharing_the_follow_ups_project_says_why_it_is_refused() {
     let (db, s) = workspaces().await;
     sqlx::raw_sql(

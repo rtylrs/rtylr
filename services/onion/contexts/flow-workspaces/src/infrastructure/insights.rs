@@ -314,6 +314,14 @@ WHERE ct.cycle_id = ? AND COALESCE(t.archived, FALSE) = FALSE
             })
             .collect())
     }
+    /// The project that holds the business's CRM follow-ups, once it has one.
+    pub async fn follow_ups_project(&self, business: i64) -> sqlx::Result<Option<i64>> {
+        sqlx::query_scalar("SELECT id FROM flow_projects WHERE business_id=? AND system_key=?")
+            .bind(business)
+            .bind(onion_follow_ups::PROJECT_KEY)
+            .fetch_optional(&self.0)
+            .await
+    }
     pub async fn insights_v2(
         &self,
         business: i64,
@@ -326,12 +334,7 @@ WHERE ct.cycle_id = ? AND COALESCE(t.archived, FALSE) = FALSE
             return Ok(snapshot);
         }
         // CRM follow-ups are not project work, so they say nothing about delivery.
-        let follow_ups: Option<i64> =
-            sqlx::query_scalar("SELECT id FROM flow_projects WHERE business_id=? AND system_key=?")
-                .bind(business)
-                .bind(onion_follow_ups::PROJECT_KEY)
-                .fetch_optional(&self.0)
-                .await?;
+        let follow_ups = self.follow_ups_project(business).await?;
         let delivering: Vec<_> = project_ids
             .iter()
             .filter(|id| Some(**id) != follow_ups)
