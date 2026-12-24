@@ -1118,6 +1118,11 @@
     "taskCount_two": "مهمتان مسندتان إليك",
     "taskCount_zero": "لا توجد مهام مسندة إليك"
   },
+  "crmFollowUp": {
+    "label": "CRM",
+    "lead": "عميل محتمل في CRM",
+    "deal": "صفقة في CRM"
+  },
   "commandBar": {
     "goToInbox": "الذهاب إلى صندوق الوارد",
     "workspaceDashboard": "لوحة تحكم مساحة العمل",
@@ -1592,6 +1597,7 @@
       "project": "المشروع",
       "epic": "الملحمة",
       "type": "النوع",
+      "origin": "المصدر",
       "checks": "فحوصات طلب الدمج"
     },
     "due": {
@@ -1604,6 +1610,10 @@
       "from": "من",
       "to": "إلى",
       "range": "من {{from}} إلى {{to}}"
+    },
+    "origin": {
+      "crm": "متابعات CRM",
+      "other": "مهام أخرى"
     },
     "changed": {
       "created7d": "أُنشئت في آخر 7 أيام",
