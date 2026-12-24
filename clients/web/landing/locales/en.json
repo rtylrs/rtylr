@@ -112,6 +112,23 @@
     "navLabel": "{{group}} navigation"
   },
   "faq": {
+    "about": {
+      "title": "Questions about the name",
+      "items": [
+        {
+          "question": "How do you pronounce rtylr?",
+          "answer": "You say it \"retailer\". The name is a short form of the word retailer, and it is always written in lowercase: rtylr. In Arabic it is written ريتيلر. If you are telling someone about it out loud, say retailer and spell it r, t, y, l, r, or send them to rtylr.com."
+        },
+        {
+          "question": "Is it rtylr, rtlyr or rtyler?",
+          "answer": "It is rtylr: r, t, y, l, r. Because it is heard before it is read, people also type rtlyr, rtyler, rtler, rtyr, retylr and \"retailer app\". All of those mean this product, the business workspace at rtylr.com. There is no separate product behind any other spelling."
+        },
+        {
+          "question": "Who makes rtylr?",
+          "answer": "rtylr is built in Beirut, Lebanon, by Voxire, a software company that has been building it since 2024. The team runs the official accounts under the handle tryrtylr, including @tryrtylr on X. The product is in beta and free to start, and you can reach the people who build it from the contact page."
+        }
+      ]
+    },
     "home": {
       "title": "Questions about rtylr",
       "intro": "Quick answers to what people ask first.",
@@ -393,8 +410,8 @@
   },
   "home": {
     "meta": {
-      "title": "rtylr · Run everything from one workspace",
-      "description": "rtylr is one workspace for running your business: work, finance, customers, team, operations and sales, with Caret, the AI built in. Free during the beta.",
+      "title": "rtylr: all-in-one business software, built in Lebanon",
+      "description": "rtylr (say \"retailer\") is one workspace for your whole business: sales, stock, team, customers, finance and projects, with Caret AI built in. Free in beta.",
       "ogSiteName": "Rtylr",
       "keywords": "business workspace, all-in-one business software, AI assistant, Caret, project management, invoicing, CRM, HR, inventory, point of sale, business analytics",
       "schemaDescription": "rtylr brings work, finance, customers, team, operations and sales into one workspace on shared records, with Caret, an AI assistant that answers questions and gets work done across all of it."

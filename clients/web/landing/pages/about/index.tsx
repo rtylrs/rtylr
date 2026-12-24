@@ -7,6 +7,8 @@ import { navigateExternal } from '../../lib/navigation';
 import AppLayout from '../../components/Layout/AppLayout';
 import MainLayout from '../../layouts/Main/MainLayout';
 import HelmetContainer from '../../components/HelmetContainer';
+import FaqSection from '../../components/FaqSection/FaqSection';
+import { useFaq } from '../../lib/faqs';
 import { aboutPageSchema } from '../../lib/structured-data';
 import {
   blurFadeIn,
@@ -28,6 +30,7 @@ const CLUSTER_APPS: string[][] = [
 
 const AboutPage = (): React.JSX.Element => {
   const { t } = useTranslation();
+  const faq = useFaq('about');
   const clusters = t('about.clusters', { returnObjects: true }) as unknown as {
     label: string;
     description: string;
@@ -209,6 +212,8 @@ const AboutPage = (): React.JSX.Element => {
               </div>
             </div>
           </motion.section>
+
+          <FaqSection title={faq.title} intro={faq.intro} faqs={faq.items} />
 
           {/* CTA */}
           <motion.section
