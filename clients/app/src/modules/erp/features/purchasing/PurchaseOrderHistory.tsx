@@ -6,6 +6,7 @@ import { formatDateTime } from '../../shared/lib/format';
 
 const KINDS = [
   'created',
+  'edited',
   'sent',
   'approved',
   'cancelled',

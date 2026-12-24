@@ -121,6 +121,7 @@ pub fn plan(stored: &[PurchaseOrderItem], submitted: &[PurchaseOrderItem]) -> Re
 pub fn history_kind(action: &str, status: Option<&str>) -> &'static str {
     match (action, status) {
         ("created", _) => "created",
+        ("items_changed", _) => "edited",
         ("approved", _) | ("status_changed", Some("approved")) => "approved",
         ("received", Some("partial")) => "partially_received",
         ("received", _) => "received",
