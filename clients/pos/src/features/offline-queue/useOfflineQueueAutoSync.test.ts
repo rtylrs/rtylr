@@ -6,6 +6,7 @@ const { drains, activeBusiness } = vi.hoisted(() => ({
     orders: vi.fn(async () => undefined),
     closes: vi.fn(async () => undefined),
     cash: vi.fn(async () => undefined),
+    signOuts: vi.fn(async () => undefined),
     receipts: vi.fn<() => Promise<{ attached: number; failed: number; tryAgain?: boolean }>>(async () => ({
       attached: 0,
       failed: 0,
@@ -18,6 +19,10 @@ vi.mock('./offlineQueueSync', () => ({ syncPendingOfflineOrders: drains.orders }
 vi.mock('../close-session/sessionCloseQueueSync', () => ({ syncPendingSessionCloses: drains.closes }));
 vi.mock('../cash-drop/cashMovementQueueSync', () => ({ syncPendingCashMovements: drains.cash }));
 vi.mock('../register/receipt/receiptPhotoQueue', () => ({ syncPendingReceiptPhotos: drains.receipts }));
+vi.mock('../../shared/services/auth/signOutQueue', () => ({
+  queueSignOut: vi.fn(),
+  sendSignOuts: drains.signOuts,
+}));
 vi.mock('./queueBusinessGuard', () => ({
   getActiveDrainBusinessId: () => activeBusiness.id,
   entryMatchesActiveBusiness: (entry: string | null, active: string | null) => entry === active,
@@ -91,6 +96,17 @@ describe('useOfflineQueueAutoSync receipt photos', () => {
     await act(async () => vi.advanceTimersByTimeAsync(60_000));
     expect(drains.receipts).toHaveBeenCalledTimes(2);
     vi.useRealTimers();
+  });
+
+  it('sends waiting sign-outs as someone signs out, and when the till comes online', async () => {
+    useOfflineQueueStore.setState({ online: false });
+    renderHook(() => useOfflineQueueAutoSync());
+    expect(drains.signOuts).not.toHaveBeenCalled();
+    act(() => useOfflineQueueStore.setState({ online: true }));
+    expect(drains.signOuts).toHaveBeenCalledTimes(1);
+    act(() => useEmployeeSessionStore.setState({ employee: signedIn('first.sign.in') }));
+    act(() => useEmployeeSessionStore.getState().endSession());
+    expect(drains.signOuts).toHaveBeenCalledTimes(3);
   });
 
   it('sends nothing while no business is active', async () => {
