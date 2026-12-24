@@ -1,0 +1,94 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import type { WasteStockRequest } from '@voxire/voxie/pos/stock/v1/types';
+import { shareAcrossTabs, type SharedLists } from '../services/storage/acrossTabs';
+import { posBusinessStorage } from '../services/storage/posTenantStorage';
+import type { FailedTries } from '../types/pos';
+
+/** Waste, a staff meal or stock used in service that the server does not have yet. */
+export interface QueuedStockUse extends Partial<FailedTries> {
+  /** The entry's client key: the server records one key once, however often it is sent. */
+  id: string;
+  businessId: string;
+  /** The PIN sign-in the entry was made under, so it is recorded under that employee. */
+  operatorToken: string | null;
+  request: WasteStockRequest;
+  /** What the queue screen shows of it. */
+  productName: string;
+  unit: string;
+  staffName?: string;
+  cashierName?: string;
+  queuedAt: string;
+  retries: number;
+  status: 'pending' | 'syncing' | 'failed';
+  lastError?: string;
+}
+
+export type NewStockUse = Pick<
+  QueuedStockUse,
+  'businessId' | 'operatorToken' | 'request' | 'productName' | 'unit' | 'staffName' | 'cashierName'
+> & { request: { clientKey: string } };
+
+interface StockUseQueueState {
+  queue: QueuedStockUse[];
+}
+
+interface StockUseQueueActions {
+  enqueue: (entry: NewStockUse) => void;
+  /** Marks a send as begun. */
+  retry: (id: string) => void;
+  markSynced: (id: string) => void;
+  markFailed: (id: string, error: string) => void;
+  /** Keeps an entry that could not be sent in line for another try. */
+  markWaiting: (id: string, error: string, tries: FailedTries) => void;
+  /** Puts entries whose send was cut off by a crash back in line: the server knows a repeat. */
+  requeueStalled: () => void;
+  /** The queue as it is stored now, also when another tab has just changed it. */
+  latest: () => QueuedStockUse[];
+}
+
+const STORED_AS = 'pos-stock-use-queue';
+const tabs: SharedLists = shareAcrossTabs(posBusinessStorage, STORED_AS, ['queue'], () => useStockUseQueueStore);
+
+export const useStockUseQueueStore = create<StockUseQueueState & StockUseQueueActions>()(
+  persist(
+    tabs.onLatest((set, get) => {
+      const change = (id: string, to: (entry: QueuedStockUse) => Partial<QueuedStockUse>): void =>
+        set((s) => ({ queue: s.queue.map((q) => (q.id === id ? { ...q, ...to(q) } : q)) }));
+      return {
+        queue: [],
+        enqueue: (entry) =>
+          set((s) => ({
+            queue: [
+              ...s.queue,
+              {
+                ...entry,
+                id: entry.request.clientKey,
+                queuedAt: new Date().toISOString(),
+                retries: 0,
+                status: 'pending' as const,
+              },
+            ],
+          })),
+        retry: (id) => change(id, (q) => ({ retries: q.retries + 1, status: 'syncing' })),
+        markSynced: (id) => set((s) => ({ queue: s.queue.filter((q) => q.id !== id) })),
+        markFailed: (id, lastError) => change(id, () => ({ status: 'failed', lastError })),
+        markWaiting: (id, lastError, tries) => change(id, () => ({ status: 'pending', lastError, ...tries })),
+        requeueStalled: () =>
+          set((s) => ({
+            queue: s.queue.map((q) => (q.status === 'syncing' ? { ...q, status: 'pending' as const } : q)),
+          })),
+        latest: () => {
+          tabs.readLatest();
+          return get().queue;
+        },
+      };
+    }),
+    {
+      name: STORED_AS,
+      storage: tabs.storage,
+      skipHydration: true,
+      partialize: (state) => ({ queue: state.queue }),
+    }
+  )
+);
