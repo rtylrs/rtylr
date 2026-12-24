@@ -673,6 +673,9 @@ export interface ApiTimeLog {
   id: number;
   taskId: number;
   userId: number;
+  /** The author's name in this business, empty when they are no longer in it. */
+  actorName: string;
+  actorInitials: string;
   durationMinutes: number;
   description: string;
   loggedAt: string;
@@ -1199,6 +1202,8 @@ export const flowApi = {
       (response) => ({
         timeLogs: (response.timeLogs ?? []).map((log) => ({
           ...log,
+          actorName: log.actorName ?? '',
+          actorInitials: log.actorInitials ?? '',
           durationMinutes: Number(log.durationMinutes),
         })),
       })

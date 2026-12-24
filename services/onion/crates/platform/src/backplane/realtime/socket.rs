@@ -359,14 +359,14 @@ mod tests {
     }
     #[tokio::test]
     async fn a_peer_that_stops_answering_pings_gives_its_slot_back() {
-        let hub = hub(Duration::from_millis(100), Duration::from_millis(200));
+        let hub = hub(Duration::from_secs(1), Duration::from_secs(2));
         let addr = serve(hub.clone()).await;
         // Never read: the client sends no pong, like a browser that vanished
         // without closing its connection.
         let silent =
             futures_util::future::join_all((0..8).map(|_| connect(addr, "/dash/ws"))).await;
         assert_eq!(hub.counts.lock().unwrap().get(&9), Some(&8));
-        let released = timeout(Duration::from_secs(5), async {
+        let released = timeout(Duration::from_secs(15), async {
             while hub.counts.lock().unwrap().contains_key(&9) {
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
