@@ -481,8 +481,8 @@ describe('HistoryScreen', () => {
   });
 
   it.each([
-    ['ar', /تنبيه للمراجعة/, 'للمراجعة', /إلغاءات كثيرة في وردية واحدة/],
-    ['fr', /Signalé pour vérification/, 'Signalé', /Nombreuses annulations en une seule session/],
+    ['ar' as const, /تنبيه للمراجعة/, 'للمراجعة', /إلغاءات كثيرة في وردية واحدة/],
+    ['fr' as const, /Signalé pour vérification/, 'Signalé', /Nombreuses annulations en une seule session/],
   ])('reads a flagged line in %s', async (language, name, badge, reason) => {
     await switchLanguage(language);
     fetchHistoryPage.mockResolvedValue(page([flaggedLine({ rule: 'voids', void_count: 4 })]));
