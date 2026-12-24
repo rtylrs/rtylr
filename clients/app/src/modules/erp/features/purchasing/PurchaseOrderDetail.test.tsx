@@ -353,7 +353,7 @@ describe('Editing the lines of a draft', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save lines' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Each line needs a product and a quantity above zero.'
+      'Each line needs a product and a quantity of at least 0.001.'
     );
     expect(mocks.replaceItems).not.toHaveBeenCalled();
 
@@ -375,6 +375,34 @@ describe('Editing the lines of a draft', () => {
     );
     await waitFor(() =>
       expect(screen.queryByTestId('purchase-order-line-fields')).not.toBeInTheDocument()
+    );
+  });
+
+  it('refuses a quantity stored as zero, and names a total that is too large', async () => {
+    mocks.effectiveAccess = canCreate();
+    mocks.replaceItems.mockImplementation(async () => {
+      const { ApiError } = await import('@voxire/voxie/erp/purchase_order/v1/client');
+      throw new ApiError(
+        400,
+        JSON.stringify({ message: 'invalid purchase order: the order total is too large' })
+      );
+    });
+    await openAt('/erp/purchasing/103');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit lines' }, { timeout: 5000 }));
+    const row = screen.getAllByTestId('purchase-order-line-fields')[0];
+    fireEvent.change(within(row).getByPlaceholderText('Qty'), { target: { value: '0.0004' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save lines' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Each line needs a product and a quantity of at least 0.001.'
+    );
+    expect(mocks.replaceItems).not.toHaveBeenCalled();
+
+    fireEvent.change(within(row).getByPlaceholderText('Qty'), { target: { value: '0.001' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save lines' }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'A quantity, a cost or the order total is too large.'
+      )
     );
   });
 
