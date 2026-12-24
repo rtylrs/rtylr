@@ -12,6 +12,7 @@ import { OrderPaymentServiceClient } from "@voxire/voxie/pos/orders/payments/v1/
 import POSLayout from "../../layouts/POSLayout";
 import { useCartStore } from "../../shared/stores/cartStore";
 import { useSettingsStore } from "../../shared/stores/settingsStore";
+import { useBusinessName } from "../../shared/hooks/useBusinessName";
 import { useOfflineQueueStore } from "../../shared/stores/offlineQueueStore";
 import { useOrderTrade } from "../orders/useOrderTrade";
 import { errorText } from "../../shared/utils/translatableError";
@@ -112,7 +113,7 @@ const Payment: React.FC = () => {
   // would change the QR code under the customer's camera.
   const [localOrderRef] = useState(() => `local-${Date.now().toString(36)}`);
   const printer = useSettingsStore((s) => s.printer);
-  const business = useSettingsStore((s) => s.business);
+  const businessName = useBusinessName();
   const tablesEnabled = useSettingsStore((s) => s.features.tables);
   const cashDrawerEnabled = useSettingsStore((s) => s.features.cashDrawer);
   const giftCardsEnabled = useSettingsStore((s) => s.features.giftCards);
@@ -466,7 +467,7 @@ const Payment: React.FC = () => {
         fullOrderNumber,
         orderNote: receipt.note,
         deliveryAddress: receipt.deliveryAddress,
-        businessName: business.name,
+        businessName: businessName ?? 'Receipt',
         // Never hold the receipt for long: a slow ticket prints without the QR.
         renniliUrl: ticketUrl ?? undefined,
         kickDrawer: isCash && cashDrawerEnabled && printer.cashDrawerKick,

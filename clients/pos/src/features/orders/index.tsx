@@ -35,7 +35,7 @@ import { useCloseIdentity } from '../close-session/useCloseIdentity';
 import { resolveViewedSessionId } from '../close-session/closeSessionWorkflow';
 import { receiptBalanceDue } from '../payment/receiptArtifact';
 import { buildReceiptFromOrder } from '../receipts/orderReceipt';
-import { useSettingsStore } from '../../shared/stores/settingsStore';
+import { useBusinessName } from '../../shared/hooks/useBusinessName';
 import { receiptOrderNumbers, shortOrderNumber } from '../../shared/utils/orderNumber';
 import OrderViewSwitch, { orderViewTabId } from './OrderViewSwitch';
 import {
@@ -155,7 +155,7 @@ const OrdersForOperator: React.FC = () => {
   const [loadingReceipt, setLoadingReceipt] = useState(false);
   const [receiptEmail, setReceiptEmail] = useState('');
   const [emailingReceipt, setEmailingReceipt] = useState(false);
-  const businessName = useSettingsStore((s) => s.business.name.trim()) || undefined;
+  const businessName = useBusinessName();
 
   // Active chips filter the loaded active orders in place; only Past pages
   // through the server.
