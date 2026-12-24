@@ -74,6 +74,7 @@ describe('Finance pages and the business settings', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Impossible de charger les paramètres Finance');
     expect(alert).toHaveTextContent('Vous pouvez toujours consulter Finance');
+    expect(alert).toHaveTextContent("les montants peuvent s'afficher dans la mauvaise devise");
     expect(screen.getByText('opened with USD INV, saving off')).toBeInTheDocument();
 
     client.getFinanceSettings.mockResolvedValue({
