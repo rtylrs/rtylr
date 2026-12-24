@@ -226,13 +226,15 @@ export function useSaveFinanceSettings(): UseMutationResult<
       const request = toRequest(input);
       const errors = validateUpdateFinanceSettingsRequest(request);
       if (errors.length) throw new Error(errors[0]);
-      return fromApi(await settingsClient.updateFinanceSettings(request));
-    },
-    onSuccess: (settings) => {
+      // The business the save is for, read before the request goes out: the
+      // member may switch business while it is in flight.
       const key = currentBusinessId();
-      if (!key) return;
-      queryClient.setQueryData(financeSettingsKey(key), settings);
-      useSettings.getState().apply(key, settings);
+      const settings = fromApi(await settingsClient.updateFinanceSettings(request));
+      if (key) {
+        queryClient.setQueryData(financeSettingsKey(key), settings);
+        if (currentBusinessId() === key) useSettings.getState().apply(key, settings);
+      }
+      return settings;
     },
   });
 }
