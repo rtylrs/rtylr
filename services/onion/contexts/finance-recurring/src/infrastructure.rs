@@ -69,8 +69,8 @@ impl Store {
         let next = advance(date, &frequency)
             .ok_or_else(|| sqlx::Error::Protocol("invalid invoice frequency".into()))?;
         let number = format!("REC-{id}-{}", date.format("%Y%m%d"));
-        let r=sqlx::query("INSERT INTO finance_invoices(owner_id,business_id,invoice_number,client_name,client_email,client_address,client_tax_id,status,issue_date,due_date,currency,subtotal,discount_type,discount_value,discount_amount,tax_rate,tax_amount,total,amount_paid,amount_due,notes,terms)
-        SELECT business_id,business_id,?,client_name,client_email,client_address,client_tax_id,'draft',?,ADDDATE(?,DATEDIFF(due_date,issue_date)),currency,subtotal,discount_type,discount_value,discount_amount,tax_rate,tax_amount,total,0,total,notes,terms FROM finance_invoices WHERE business_id=? AND id=? AND subtotal IS NOT NULL AND discount_value IS NOT NULL AND discount_amount IS NOT NULL AND tax_rate IS NOT NULL AND tax_amount IS NOT NULL AND total IS NOT NULL")
+        let r=sqlx::query("INSERT INTO finance_invoices(owner_id,business_id,invoice_number,customer_id,client_name,client_email,client_address,client_tax_id,status,issue_date,due_date,currency,subtotal,discount_type,discount_value,discount_amount,tax_rate,tax_amount,total,amount_paid,amount_due,notes,terms)
+        SELECT business_id,business_id,?,customer_id,client_name,client_email,client_address,client_tax_id,'draft',?,ADDDATE(?,DATEDIFF(due_date,issue_date)),currency,subtotal,discount_type,discount_value,discount_amount,tax_rate,tax_amount,total,0,total,notes,terms FROM finance_invoices WHERE business_id=? AND id=? AND subtotal IS NOT NULL AND discount_value IS NOT NULL AND discount_amount IS NOT NULL AND tax_rate IS NOT NULL AND tax_amount IS NOT NULL AND total IS NOT NULL")
             .bind(number).bind(date).bind(date).bind(b).bind(template).execute(&mut *tx).await?;
         if r.rows_affected() != 1 {
             return Err(sqlx::Error::Protocol(
