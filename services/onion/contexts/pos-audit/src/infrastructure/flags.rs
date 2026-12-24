@@ -155,7 +155,8 @@ impl FlagStore {
     }
 
     /// The register and shift of a reviewed entry whose shift had closed by the
-    /// time of the review. The line itself may be written later than that.
+    /// time of the review. The line may be written later than that, so an older
+    /// version takes its time from what Finance recorded.
     pub async fn closed_entry(
         &self,
         business: i64,
@@ -166,9 +167,16 @@ impl FlagStore {
              JOIN pos_cash_movements m ON m.business_id=l.business_id AND m.id=l.entity_id
              JOIN pos_sessions s ON s.business_id=m.business_id AND s.id=m.session_id
              WHERE l.business_id=? AND l.id=? AND s.status='closed'
-               AND s.closed_at<=IF(m.reviewed_at IS NOT NULL
-                   AND l.history_key=CONCAT(l.action,':',m.id,':v',m.review_version),
-                   m.reviewed_at,l.created_at)",
+               AND s.closed_at<=COALESCE(
+                   IF(l.history_key=CONCAT(l.action,':',m.id,':v',m.review_version),
+                      m.reviewed_at,NULL),
+                   (SELECT o.occurred_at FROM finance_expenses e
+                    JOIN finance_outbox o ON o.business_id=e.business_id AND o.subject_id=e.id
+                      AND o.dedupe_key=CONCAT('register_expense_reviewed:',e.id,':v',
+                          SUBSTRING_INDEX(l.history_key,':v',-1)) COLLATE utf8mb4_0900_ai_ci
+                    WHERE e.business_id=m.business_id AND e.source_type='pos_register_entry'
+                      AND e.source_id=m.id),
+                   l.created_at)",
         )
         .bind(business)
         .bind(line.id)

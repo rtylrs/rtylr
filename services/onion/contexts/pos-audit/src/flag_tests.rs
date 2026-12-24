@@ -148,6 +148,18 @@ impl Shop {
         insert(&self.pool, format!("INSERT INTO pos_audit_log (business_id,branch_id,employee_id,action,entity_type,entity_id,before_state,after_state,history_key) VALUES ({id},{here},{employee},'register.entry.reviewed','register_entry',{entry},'{{\"review_status\":\"approved\",\"reference_number\":\"1\"}}','{{\"review_status\":\"approved\",\"reference_number\":\"2\"}}','register.entry.reviewed:{entry}:v2')")).await
     }
 
+    /// Finance's own record of when a version of `line`'s entry was reviewed.
+    async fn reviewed(&self, line: i64, version: i32, hours_ago: i32) {
+        let entry: i64 = sqlx::query_scalar("SELECT entity_id FROM pos_audit_log WHERE id=?")
+            .bind(line)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap();
+        let (id, owner) = (self.id, self.owner);
+        insert(&self.pool, format!("INSERT INTO finance_expenses (business_id,owner_id,description,expense_date,amount,currency,status,source_type,source_id) VALUES ({id},{owner},'Milk',CURDATE(),5,'USD','approved','pos_register_entry',{entry})")).await;
+        insert(&self.pool, format!("INSERT INTO finance_outbox (business_id,event_type,subject_type,subject_id,payload,dedupe_key,occurred_at) SELECT {id},'finance_register_expense_reviewed','finance_expense',id,'{{}}',CONCAT('register_expense_reviewed:',id,':v{version}'),NOW()-INTERVAL {hours_ago} HOUR FROM finance_expenses WHERE business_id={id} AND source_type='pos_register_entry' AND source_id={entry}")).await;
+    }
+
     /// A line is read by the second run after it was written.
     async fn run(&self) {
         for _ in 0..2 {
@@ -438,4 +450,26 @@ async fn a_cashier_does_not_see_flags_among_their_own_lines() {
     };
     assert_eq!(read("location").await, (1, 4));
     assert_eq!(read("own").await, (0, 4));
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn an_edit_from_before_the_close_is_not_flagged_when_its_line_arrives_late() {
+    let (pool, _turn) = turn().await;
+    let shop = Shop::open(&pool, "USD").await;
+    let manager = shop
+        .member("Manager", "pos:cash:approve", Some(shop.here))
+        .await;
+    shop.run().await;
+
+    let closed = shop.shift(shop.here, "closed").await;
+    let before = shop.edit(manager, closed).await;
+    shop.reviewed(before, 2, 2).await;
+    let after = shop.edit(manager, closed).await;
+    shop.reviewed(after, 2, 0).await;
+    shop.run().await;
+
+    let flags = shop.flags().await;
+    assert_eq!(flags.len(), 1);
+    assert_eq!(flags[0].3["line_id"], after);
 }
