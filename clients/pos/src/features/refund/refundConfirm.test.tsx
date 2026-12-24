@@ -404,6 +404,30 @@ describe('RefundScreen reason, with the Register on', () => {
     flag.on = false;
   });
 
+  it('freezes a partial amount and the chosen reason while the refund is unconfirmed', async () => {
+    refundClient.processRefund
+      .mockRejectedValueOnce(new ApiError(503, 'Retry later'))
+      .mockResolvedValueOnce(refundAck);
+    render(<RefundScreen />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Partial Refund' }));
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Cold coffee' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Issue / }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Refund' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Check History/);
+
+    const amount = screen.getByPlaceholderText('0.00');
+    expect(amount).toHaveProperty('disabled', true);
+    expect(screen.getByRole('radio', { name: 'Cold coffee' }).closest('fieldset')).toHaveProperty('disabled', true);
+    expect(screen.getByLabelText('Note (optional)')).toHaveProperty('disabled', true);
+    fireEvent.click(screen.getByRole('button', { name: 'Try the same refund again' }));
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/receipts'));
+    const [first, second] = refundClient.processRefund.mock.calls;
+    expect(first[0]).toMatchObject({ amount: 12, reason: 'Cold coffee' });
+    expect(second).toEqual(first);
+  });
+
   it("sends the owner's reason and the note", async () => {
     render(<RefundScreen />);
     const issue = await screen.findByRole('button', { name: 'Issue Full Refund' });
