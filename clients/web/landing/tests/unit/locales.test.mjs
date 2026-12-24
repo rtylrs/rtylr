@@ -241,7 +241,7 @@ describe('coverage is per page, not just per locale', () => {
   // would have advertised alternates for all 21 pages while five were
   // translated. Sixteen would 404, and one broken member voids the set.
   it('only routes listed as localised get alternates', () => {
-    for (const p of ['/integrations/', '/hardware/', '/partners/', '/support/', '/blog/']) {
+    for (const p of ['/partners/', '/support/', '/demo/', '/blog/']) {
       assert.equal(isLocalisedRoute(p), false, `${p} claims to be translated`);
       assert.deepEqual(alternatesFor(p), [], `${p} would advertise dead alternates`);
     }

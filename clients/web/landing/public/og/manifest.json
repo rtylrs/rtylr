@@ -119,6 +119,10 @@
     "route": "/ar/gyms/",
     "headline": "الجانب الإداري من النادي، بصراحة تامة."
   },
+  "ar-hardware": {
+    "route": "/ar/hardware/",
+    "headline": "الأجهزة التي تعمل مع الكاشير اليوم."
+  },
   "ar-hr": {
     "route": "/ar/hr/",
     "headline": "موظفوك وساعاتهم ورواتبهم."
@@ -126,6 +130,10 @@
   "ar-insights": {
     "route": "/ar/insights/",
     "headline": "الأرقام أمامك، من دون أن تبني التقرير."
+  },
+  "ar-integrations": {
+    "route": "/ar/integrations/",
+    "headline": "ما الذي يتصل به rtylr اليوم؟"
   },
   "ar-legal-privacy-policy": {
     "route": "/ar/legal/privacy-policy/",
