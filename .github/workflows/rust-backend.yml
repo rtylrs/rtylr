@@ -133,6 +133,12 @@ jobs:
         env:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
         run: |
+          stock_uses() { docker exec settlement-mysql mysql -uroot -pfixture -N readregression -e 'SHOW CREATE TABLE pos_stock_uses'; }
+          before=$(stock_uses)
+          for run in 1 2; do
+            docker exec -i settlement-mysql mysql -uroot -pfixture readregression < internal/modules/erp/sql/schema/erp/zz_pos_stock_uses.sql
+          done
+          test "$before" = "$(stock_uses)"
           cargo test --locked -p onion-erp-stock-transfers -p onion-erp-stock-takes -p onion-erp-suppliers --lib api::list_tests -- --ignored
           cargo test --locked -p onion-organization-console --test resources -- --ignored
           cargo test --locked -p onion-identity --lib access_tests -- --ignored

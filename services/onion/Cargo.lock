@@ -3830,14 +3830,20 @@ dependencies = [
 name = "onion-pos-register"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "chrono",
+ "hmac 0.12.1",
+ "jsonwebtoken",
  "onion-erp-stock-transfers",
  "onion-erp-suppliers",
  "onion-platform",
  "onion-pos-orders",
+ "serde_json",
+ "sha2 0.10.9",
  "sqlx",
  "tokio",
+ "uuid",
  "voxie-contracts",
 ]
 
