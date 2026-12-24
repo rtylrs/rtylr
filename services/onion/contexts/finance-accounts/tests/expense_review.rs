@@ -597,3 +597,72 @@ async fn a_review_is_dated_the_day_it_was_made_where_the_business_is() {
     assert_eq!(description, "Register expense rejected: Ice");
     till.clean().await;
 }
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn an_account_changed_after_the_review_never_strands_the_money() {
+    let _turn = SERIAL.lock().await;
+    let a = 9_616_009_i64;
+    let till = Till::open(&[a]).await;
+    let entries: Vec<i64> = (1..=5).map(|n| a * 100 + n).collect();
+    for entry in &entries {
+        till.pay(a, *entry, "1000000.00", "LBP", Some(("11.170", "89500")))
+            .await;
+    }
+    till.deliver().await;
+    // The cost account is relabelled as dollars: what was paid stays in pounds.
+    till.run(&format!(
+        "UPDATE finance_accounts SET currency='USD' WHERE business_id={a} AND code='6000'"
+    ))
+    .await;
+    for entry in &entries {
+        till.review(a, *entry, 0, "reject", None).await;
+    }
+    till.deliver().await;
+    assert_eq!(
+        till.balance(a, "1210").await,
+        [("LBP".to_string(), "5000000.000".to_string())]
+    );
+
+    // Each chosen account stops qualifying before the worker posts.
+    let mut chosen = Vec::new();
+    for (code, entry) in ["1011", "1012", "1013", "1014"].into_iter().zip(&entries) {
+        let account = till.account(a, code, "LBP").await;
+        till.review(a, *entry, 1, "settle", Some(account)).await;
+        chosen.push(account);
+    }
+    for (change, account) in [
+        "DELETE FROM finance_accounts",
+        "UPDATE finance_accounts SET is_active=0",
+        "UPDATE finance_accounts SET currency='USD'",
+        "UPDATE finance_accounts SET type='expense'",
+    ]
+    .into_iter()
+    .zip(chosen)
+    {
+        till.run(&format!("{change} WHERE business_id={a} AND id={account}"))
+            .await;
+    }
+    // The cost account is gone too: the last expense is a loss all the same.
+    till.run(&format!(
+        "DELETE FROM finance_accounts WHERE business_id={a} AND code='6000'"
+    ))
+    .await;
+    till.review(a, entries[4], 1, "write_off", None).await;
+    till.deliver().await;
+    for entry in &entries[..4] {
+        assert_eq!(
+            till.review_lines(a, *entry, 2).await,
+            pair("1000", "1210", "LBP", "1000000.000")
+        );
+    }
+    assert_eq!(
+        till.review_lines(a, entries[4], 2).await,
+        pair("6900", "1210", "LBP", "1000000.000")
+    );
+    assert_eq!(
+        till.balance(a, "1210").await,
+        [("LBP".to_string(), "0.000".to_string())]
+    );
+    till.clean().await;
+}
