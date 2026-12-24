@@ -102,7 +102,9 @@ async fn every_revenue_figure_adds_up_the_same_sales() -> sqlx::Result<()> {
     let march = || period("2026-03-01,2026-03-31", day(3, 31), false).unwrap();
     let evening: DateTime<Utc> = "2026-03-31T20:00:00Z".parse().unwrap();
 
-    let overview = s.overview(9841, march()).await?.overview.unwrap();
+    let overview = s.overview(9841, march()).await?;
+    assert!(overview.missing_sources.is_empty());
+    let overview = overview.overview.unwrap();
     assert_eq!(overview.total, 493.10);
     let on = |d: &str| overview.trend.iter().find(|p| p.date == d).unwrap().amount;
     assert_eq!(overview.trend.len(), 31);
@@ -138,5 +140,69 @@ async fn every_revenue_figure_adds_up_the_same_sales() -> sqlx::Result<()> {
     let other = s.overview(9842, march()).await?.overview.unwrap();
     assert_eq!(other.total, 7.);
     sqlx::raw_sql(clean).execute(&db).await?;
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn a_source_that_cannot_be_read_is_named_and_the_others_still_count() -> sqlx::Result<()> {
+    // A database that never got the gift card ledger, as production did not.
+    let db = migrated().await?;
+    let drop = "DROP DATABASE IF EXISTS insights_no_ledger";
+    sqlx::raw_sql(drop).execute(&db).await?;
+    sqlx::raw_sql("CREATE DATABASE insights_no_ledger")
+        .execute(&db)
+        .await?;
+    for table in [
+        "businesses",
+        "crm_customers",
+        "finance_expenses",
+        "finance_invoices",
+        "pos_locations",
+        "pos_orders",
+        "pos_refunds",
+        "pos_sessions",
+        "store_orders",
+    ] {
+        let copy = format!("CREATE TABLE insights_no_ledger.{table} LIKE {table}");
+        sqlx::raw_sql(&copy).execute(&db).await?;
+    }
+    let options = (*db.connect_options())
+        .clone()
+        .database("insights_no_ledger");
+    let bare = sqlx::MySqlPool::connect_with(options).await?;
+    sqlx::raw_sql("INSERT INTO businesses(id,owner_id,name,currency,timezone) VALUES(9851,9851,'Insights 9851','USD','UTC');
+        INSERT INTO pos_orders(owner_id,business_id,order_number,total,payment_status,payment_method,paid_at,created_at) VALUES
+        (9851,9851,'mine',10,'paid','cash','2026-03-10 10:00:00','2026-03-10 10:00:00'),
+        (9852,9852,'other business',10,'paid','cash','2026-03-10 10:00:00','2026-03-10 10:00:00');
+        INSERT INTO crm_customers(owner_id,business_id,first_name,created_at) VALUES(9851,9851,'New','2026-03-10 10:00:00');
+        INSERT INTO finance_invoices(owner_id,business_id,invoice_number,client_name,status,issue_date,due_date,paid_date,currency,total) VALUES
+        (9851,9851,'1','x','paid','2026-03-01','2026-03-01','2026-03-15','USD',200),(9852,9852,'1','x','paid','2026-03-01','2026-03-01','2026-03-15','USD',4)")
+        .execute(&bare).await?;
+    let s = Store(bare.clone());
+    let march = || period("2026-03-01,2026-03-31", day(3, 31), false).unwrap();
+    let evening: DateTime<Utc> = "2026-03-31T20:00:00Z".parse().unwrap();
+    // The till cannot be read: the invoice still counts and every figure names what it lacks.
+    let overview = s.overview(9851, march()).await?;
+    assert_eq!(overview.missing_sources, ["pos"]);
+    assert_eq!(overview.overview.unwrap().total, 200.);
+    let apps = s.apps(9851, evening).await?;
+    assert_eq!(apps.missing_sources, ["pos"]);
+    let compared = s.compare(9851, march(), false, String::new()).await?;
+    assert_eq!(compared.missing_sources, ["pos"]);
+    let flow = s.flow(9851, march()).await?;
+    assert_eq!(flow.missing_sources, ["pos"]);
+    let summary = s.summary(9851, evening).await?;
+    assert_eq!(summary.missing_sources, ["pos"]);
+    assert_eq!(summary.revenue.unwrap().value, 20_000);
+    assert_eq!(summary.orders.unwrap().value, 1);
+    assert_eq!(summary.customers.unwrap().value, 1);
+    // With no source left there is no figure to show.
+    sqlx::raw_sql("DROP TABLE store_orders; DROP TABLE finance_invoices")
+        .execute(&bare)
+        .await?;
+    assert!(s.overview(9851, march()).await.is_err());
+    bare.close().await;
+    sqlx::raw_sql(drop).execute(&db).await?;
     Ok(())
 }
