@@ -113,6 +113,26 @@ pub async fn linked(c: &mut MySqlConnection, business: i64, task: i64) -> sqlx::
         .map(|row| row.is_some())
 }
 
+/// Whether the project holds the CRM follow-ups of this business and the user has one of them.
+pub async fn assigned_in(
+    c: &mut MySqlConnection,
+    business: i64,
+    project: i64,
+    user: i64,
+) -> sqlx::Result<bool> {
+    sqlx::query(
+        "SELECT t.id FROM flow_projects p JOIN flow_tasks t ON t.project_id=p.id AND t.business_id=p.business_id
+        WHERE p.id=? AND p.business_id=? AND p.system_key=? AND t.assignee_id=? LIMIT 1",
+    )
+    .bind(project)
+    .bind(business)
+    .bind(PROJECT_KEY)
+    .bind(user)
+    .fetch_optional(c)
+    .await
+    .map(|row| row.is_some())
+}
+
 /// The CRM task of a Work task, and the deal or lead it is about.
 pub struct Linked {
     pub work: i64,
