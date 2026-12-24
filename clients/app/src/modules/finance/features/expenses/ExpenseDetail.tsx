@@ -54,12 +54,15 @@ const ExpenseDetail: React.FC = () => {
   const [receipt, setReceipt] = React.useState<string | null>(null);
   const [savingReceipt, setSavingReceipt] = React.useState(false);
   const canApproveExpense = canFinancePermission('finance:expenses:approve');
+  const canChangeExpense = canFinancePermission('finance:expenses:create');
   const navigate = useNavigate();
   const deleteMut = useDeleteExpense();
   const [confirmDelete, setConfirmDelete] = React.useState(false);
   const homeCurrency = useSettings((st) => st.currency);
   const signedApprovedReceipt = useSignedAssetUrl(
-    expense && (expense.status === 'approved' || isFromRegister(expense)) ? receipt : null,
+    expense && (expense.status === 'approved' || isFromRegister(expense) || !canChangeExpense)
+      ? receipt
+      : null,
     'original'
   );
 
@@ -222,7 +225,7 @@ const ExpenseDetail: React.FC = () => {
                 )}
               </>
             )}
-            {!isApproved && !fromRegister && (
+            {!isApproved && !fromRegister && canChangeExpense && (
               <button
                 type="button"
                 style={{ ...ghostBtn, color: 'var(--finance-danger)' }}
@@ -342,7 +345,7 @@ const ExpenseDetail: React.FC = () => {
           >
             {t('financeCommon.receipt')}
           </div>
-          {isApproved || fromRegister ? (
+          {isApproved || fromRegister || !canChangeExpense ? (
             // Locked, so the receipt can be viewed but not changed.
             receipt ? (
               <a

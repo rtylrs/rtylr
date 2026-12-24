@@ -2,6 +2,7 @@ use crate::{domain, wire::*};
 use sqlx::{MySqlPool, Row};
 pub struct Store(pub MySqlPool);
 mod bank;
+pub mod customer_money;
 mod feeds;
 mod journal;
 mod postings;

@@ -56,7 +56,7 @@ fn money_from_customer(posting: &RegisterPosting) -> bool {
     )
 }
 
-fn parse_thousandths(value: &str) -> Result<i64, String> {
+pub(super) fn parse_thousandths(value: &str) -> Result<i64, String> {
     let s = value.trim();
     if s.is_empty() || s.starts_with('-') || s.starts_with('+') {
         return Err(format!(
@@ -161,6 +161,11 @@ fn register_account_spec(
             "Register cash in, to classify".to_string(),
             "liability".to_string(),
         )),
+        "customer_credit" => Ok((
+            "2300".to_string(),
+            "Customer deposits and credit".to_string(),
+            "liability".to_string(),
+        )),
         other => Err(format!("unknown Register account \"{other}\"")),
     }
 }
@@ -245,7 +250,7 @@ async fn ensure_account(
     result
 }
 
-async fn ensure_register_account(
+pub(super) async fn ensure_register_account(
     pool: &MySqlPool,
     owner_id: i64,
     business_id: i64,
@@ -271,7 +276,8 @@ async fn ensure_register_account(
     Ok(id)
 }
 
-async fn ensure_ledger_accounts(
+/// Cash 1000, Bank 1010, Sales 4000 and Operating expenses 6000, in this order.
+pub(super) async fn ensure_ledger_accounts(
     pool: &MySqlPool,
     owner_id: i64,
     business_id: i64,
@@ -420,17 +426,51 @@ async fn require_three_places(pool: &MySqlPool) -> Result<(), String> {
     Ok(())
 }
 
-async fn post_operational_entry(
+/// One journal line: the account and its debit and credit in thousandths.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct JournalLine {
+    pub account_id: i64,
+    pub debit: i64,
+    pub credit: i64,
+}
+
+pub(super) struct JournalEntry<'a> {
+    pub business_id: i64,
+    pub source_type: &'a str,
+    pub source_id: i64,
+    pub day: &'a str,
+    pub description: &'a str,
+}
+
+/// Posts a balanced entry once per business and source. Returns false when
+/// the source was already posted.
+pub(super) async fn post_journal_entry(
     pool: &MySqlPool,
-    posting: &RegisterPosting,
-    amount: i64,
-    debit_account_id: i64,
-    credit_account_id: i64,
+    entry: &JournalEntry<'_>,
+    lines: &[JournalLine],
 ) -> Result<bool, String> {
-    if amount <= 0 {
-        return Ok(false);
+    let total = |side: fn(&JournalLine) -> i64| {
+        lines
+            .iter()
+            .try_fold(0i64, |sum, line| sum.checked_add(side(line)))
+    };
+    let debit = total(|line| line.debit);
+    if lines.is_empty()
+        || debit.is_none()
+        || debit != total(|line| line.credit)
+        || lines
+            .iter()
+            .any(|line| line.debit < 0 || line.credit < 0 || (line.debit > 0) == (line.credit > 0))
+    {
+        return Err(format!(
+            "{} {} of business {} does not balance",
+            entry.source_type, entry.source_id, entry.business_id
+        ));
     }
-    if amount % 10 != 0 {
+    if lines
+        .iter()
+        .any(|line| line.debit % 10 != 0 || line.credit % 10 != 0)
+    {
         require_three_places(pool).await?;
     }
     let mut tx = pool.begin().await.map_err(|error| error.to_string())?;
@@ -439,12 +479,12 @@ async fn post_operational_entry(
            (owner_id, business_id, date, description, status, source_type, source_id, posted_at) \
          VALUES (?, ?, ?, ?, 'posted', ?, ?, CURRENT_TIMESTAMP)",
     )
-    .bind(posting.business_id)
-    .bind(posting.business_id)
-    .bind(&posting.occurred_on)
-    .bind(register_description(posting))
-    .bind(SOURCE_REGISTER_ENTRY)
-    .bind(posting.entry_id)
+    .bind(entry.business_id)
+    .bind(entry.business_id)
+    .bind(entry.day)
+    .bind(entry.description)
+    .bind(entry.source_type)
+    .bind(entry.source_id)
     .execute(&mut *tx)
     .await;
     let result = match result {
@@ -459,22 +499,57 @@ async fn post_operational_entry(
         Err(error) => return Err(error.to_string()),
     };
     let entry_id = i64::try_from(result.last_insert_id()).map_err(|error| error.to_string())?;
-    let value = format_thousandths(amount);
-    sqlx::query(
-        "INSERT INTO finance_journal_lines (entry_id, account_id, debit, credit) \
-         VALUES (?, ?, ?, 0), (?, ?, 0, ?)",
+    QueryBuilder::<MySql>::new(
+        "INSERT INTO finance_journal_lines (entry_id, account_id, debit, credit) ",
     )
-    .bind(entry_id)
-    .bind(debit_account_id)
-    .bind(&value)
-    .bind(entry_id)
-    .bind(credit_account_id)
-    .bind(&value)
+    .push_values(lines, |mut row, line| {
+        row.push_bind(entry_id)
+            .push_bind(line.account_id)
+            .push_bind(format_thousandths(line.debit))
+            .push_bind(format_thousandths(line.credit));
+    })
+    .build()
     .execute(&mut *tx)
     .await
     .map_err(|error| error.to_string())?;
     tx.commit().await.map_err(|error| error.to_string())?;
     Ok(true)
+}
+
+async fn post_operational_entry(
+    pool: &MySqlPool,
+    posting: &RegisterPosting,
+    amount: i64,
+    debit_account_id: i64,
+    credit_account_id: i64,
+) -> Result<bool, String> {
+    if amount <= 0 {
+        return Ok(false);
+    }
+    let description = register_description(posting);
+    post_journal_entry(
+        pool,
+        &JournalEntry {
+            business_id: posting.business_id,
+            source_type: SOURCE_REGISTER_ENTRY,
+            source_id: posting.entry_id,
+            day: &posting.occurred_on,
+            description: &description,
+        },
+        &[
+            JournalLine {
+                account_id: debit_account_id,
+                debit: amount,
+                credit: 0,
+            },
+            JournalLine {
+                account_id: credit_account_id,
+                debit: 0,
+                credit: amount,
+            },
+        ],
+    )
+    .await
 }
 
 /// Posts the cash a Register entry moved. Money from a customer is left to
@@ -743,6 +818,14 @@ mod tests {
         let (_, name, _) = register_account_spec("drawer", 3, &long).unwrap();
         assert_eq!(name.chars().count(), 255);
         assert_eq!(register_account_spec("exchange", 0, "").unwrap().0, "1090");
+        assert_eq!(
+            register_account_spec("customer_credit", 0, "").unwrap(),
+            (
+                "2300".to_string(),
+                "Customer deposits and credit".to_string(),
+                "liability".to_string()
+            )
+        );
         assert!(register_account_spec("drawer", 0, "").is_err());
         assert!(register_account_spec("bank", 0, "").is_err());
     }
