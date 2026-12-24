@@ -68,7 +68,7 @@ impl Store {
                 "This status still has tasks. Choose a status to move them to.",
             ))?;
             if !closed(&source.bucket) && closed(&to.bucket) {
-                blockers = tasks
+                blockers = tasks.clone()
             }
             sqlx::query("INSERT INTO flow_task_activity(task_id,user_id,action,old_value,new_value) SELECT id,?,'status_changed',?,? FROM flow_tasks WHERE status_id=? AND business_id=?").bind(c.user).bind(&source.name).bind(&to.name).bind(id).bind(b).execute(&mut *tx).await?;
             moved=sqlx::query("UPDATE flow_tasks SET status_id=?,section_id=?,status=?,completed_at=IF(?='done',COALESCE(completed_at,NOW()),NULL) WHERE status_id=? AND business_id=?")
@@ -87,6 +87,7 @@ impl Store {
                 sqlx::query("UPDATE flow_statuses SET is_default=(id=?) WHERE project_id=? AND business_id=?").bind(next.id).bind(project).bind(b).execute(&mut *tx).await?;
             }
         }
+        onion_follow_ups::tasks_changed(&mut tx, b, c.user, &tasks).await?;
         tx.commit().await?;
         Ok((source, moved, blockers))
     }
@@ -208,6 +209,7 @@ impl Store {
             !closed(&bucket) && closed(dest.map(|v| v.bucket.as_str()).unwrap_or(&status));
         sqlx::query("UPDATE flow_tasks SET status_id=?,section_id=?,status=NULLIF(?,''),completed_at=CASE WHEN ?=0 THEN completed_at WHEN ?='done' THEN COALESCE(completed_at,NOW()) ELSE NULL END WHERE id=? AND business_id=?")
             .bind(next).bind(next).bind(&status).bind(target!=0||legacy.is_some()).bind(&status).bind(id).bind(b).execute(&mut *tx).await?;
+        onion_follow_ups::tasks_changed(&mut tx, b, c.user, &[id]).await?;
         tx.commit().await?;
         let mut from = shown(&old, &old_name);
         let mut to = shown(&status, dest.map(|v| v.name.as_str()).unwrap_or_default());

@@ -255,7 +255,7 @@ export const WinDealModal: React.FC<{
       billing: deal.billing || 'one_time',
       startDate: todayISO(),
       endDate: '',
-      signedAt: '',
+      signedAt: todayISO(),
       signedByName: deal.contactName ?? '',
     });
     setError('');
@@ -347,7 +347,7 @@ export const WinDealModal: React.FC<{
                 <TextInput id={id} type="date" value={terms.endDate} onChange={set('endDate')} />
               )}
             </Field>
-            <Field label={t('crmSales.fields.signedAt')} hint={t('crmSales.win.signedHint')}>
+            <Field label={t('crmSales.fields.signedAt')} hint={t('crmSales.win.signedTodayHint')}>
               {(id) => (
                 <TextInput id={id} type="date" value={terms.signedAt} onChange={set('signedAt')} />
               )}
