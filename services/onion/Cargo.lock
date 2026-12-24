@@ -2191,6 +2191,7 @@ dependencies = [
  "sqlx",
  "subtle",
  "tokio",
+ "tower",
  "voxie-contracts",
 ]
 

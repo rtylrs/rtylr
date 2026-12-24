@@ -368,3 +368,6 @@ mod tests {
 
 #[cfg(test)]
 mod business_access;
+
+#[cfg(test)]
+mod hr_self_service;
