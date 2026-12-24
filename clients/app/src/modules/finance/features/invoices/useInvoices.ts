@@ -80,6 +80,7 @@ function fromApiDetail(inv: InvoiceDetail, payments: Payment[] = []): Invoice {
     discountType: inv.discountType,
     discountAmount: inv.discountAmount,
     tax: inv.taxAmount,
+    taxRate: inv.taxRate,
     subtotal: inv.subtotal,
     number: inv.invoiceNumber,
     projectId: inv.projectId ?? null,
