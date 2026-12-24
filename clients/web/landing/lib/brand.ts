@@ -14,4 +14,8 @@
  */
 export const BRAND_ALTERNATE_NAMES: readonly string[] = ['RTYLR', 'Rtylr', 'ريتيلر'];
 
-export const BRAND_PROFILES: readonly string[] = ['https://voxire.com', 'https://x.com/tryrtylr'];
+export const BRAND_PROFILES: readonly string[] = [
+  'https://voxire.com',
+  'https://x.com/tryrtylr',
+  'https://www.linkedin.com/company/rtylr',
+];
