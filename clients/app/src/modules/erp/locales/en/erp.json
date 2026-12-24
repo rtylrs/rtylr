@@ -605,7 +605,14 @@
       "notFoundDescription": "It may have been removed, or it belongs to another business.",
       "loadFailed": "Could not load this purchase order",
       "loadFailedDescription": "Check your connection and try again.",
-      "retry": "Try again"
+      "retry": "Try again",
+      "editLines": "Edit lines",
+      "editSave": "Save lines",
+      "editSaved": "Lines of {{label}} saved",
+      "editIncomplete": "Each line needs a product and a quantity above zero.",
+      "editNotDraft": "This order is no longer a draft, so its lines cannot change. Reload the page to see it.",
+      "editProductMissing": "One of these products is no longer in this business. Choose another.",
+      "editFailed": "Could not save the lines. Try again."
     }
   },
   "dashboard": {
