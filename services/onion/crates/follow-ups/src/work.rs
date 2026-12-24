@@ -141,7 +141,7 @@ pub async fn delete_task(
 }
 
 /// Deletes locked Work tasks whose CRM tasks are gone. One that holds anything people added, such
-/// as time, comments, files, links, notes or subtasks, stays as an ordinary task.
+/// as time, comments, files, links, field values, notes or subtasks, stays as an ordinary task.
 pub async fn release(c: &mut MySqlConnection, business: i64, tasks: &[i64]) -> sqlx::Result<()> {
     if tasks.is_empty() {
         return Ok(());
@@ -151,6 +151,7 @@ pub async fn release(c: &mut MySqlConnection, business: i64, tasks: &[i64]) -> s
         AND NOT EXISTS(SELECT 1 FROM flow_task_comments WHERE task_id=t.id)
         AND NOT EXISTS(SELECT 1 FROM flow_task_attachments WHERE task_id=t.id)
         AND NOT EXISTS(SELECT 1 FROM flow_task_links WHERE task_id=t.id AND business_id=t.business_id)
+        AND NOT EXISTS(SELECT 1 FROM flow_task_field_values WHERE task_id=t.id AND business_id=t.business_id)
         AND NOT EXISTS(SELECT 1 FROM flow_tasks sub WHERE sub.parent_task_id=t.id)
         AND COALESCE(t.description,'')='' AND COALESCE(t.decision_note,'')=''
         AND t.business_id=";

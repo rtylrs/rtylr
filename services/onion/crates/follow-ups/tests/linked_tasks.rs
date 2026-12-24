@@ -615,7 +615,7 @@ async fn deleting_in_crm_keeps_work_people_did() {
     for from in ["task", "lead", "deal"] {
         let s = Shop::open(&db, 8847).await;
         let mut tasks = vec![];
-        for _ in 0..9 {
+        for _ in 0..10 {
             tasks.push(s.follow_up("todo").await);
         }
         let (b, user) = (s.business, s.user(REP));
@@ -633,6 +633,7 @@ async fn deleting_in_crm_keeps_work_people_did() {
         .await
         .unwrap();
         insert(&db, format!("INSERT INTO flow_task_links(business_id,task_id,kind,ref,url,added_by) VALUES({b},{},'pr','a/b#1','/pr',{user})", id(6))).await;
+        insert(&db, format!("INSERT INTO flow_task_field_values(business_id,task_id,field_id,value_text) VALUES({b},{},1,'Large')", id(9))).await;
         for (n, column) in [(7, "description"), (8, "decision_note")] {
             sqlx::query(&format!(
                 "UPDATE flow_tasks SET {column}='Asked for a quote' WHERE id={}",
@@ -659,7 +660,7 @@ async fn deleting_in_crm_keeps_work_people_did() {
             assert_eq!(s.count("crm_tasks", *crm).await, 0);
             left.push(s.count("flow_tasks", *work).await);
         }
-        assert_eq!(left, [0, 1, 1, 1, 1, 1, 1, 1, 1], "{from}");
+        assert_eq!(left, [0, 1, 1, 1, 1, 1, 1, 1, 1, 1], "{from}");
         // What stays is still its assignee's to finish.
         assert!(s.work().task_visible(s.who(REP), id(1)).await);
         s.work()
