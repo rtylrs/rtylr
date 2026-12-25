@@ -115,13 +115,13 @@
     "moreOverdue_other": "و{{formatted}} مهمة متأخرة أخرى"
   },
   "revenue": {
-    "title": "Revenue",
-    "subtitle": "Track revenue across all channels",
-    "currentPeriod": "Current Period",
-    "previousPeriod": "Previous Period",
-    "difference": "Difference",
-    "trend": "Revenue Trend",
-    "byApp": "Revenue by App",
+    "title": "الإيرادات",
+    "subtitle": "تابع الإيرادات من كل مصادرها",
+    "currentPeriod": "الفترة الحالية",
+    "previousPeriod": "الفترة السابقة",
+    "difference": "الفرق",
+    "trend": "اتجاه الإيرادات",
+    "byApp": "الإيرادات حسب التطبيق",
     "emptyTrend": {
       "title": "لا توجد بيانات اتجاه إيرادات حتى الآن",
       "description": "ستظهر بيانات الإيرادات هنا بعد تسجيل المعاملات."

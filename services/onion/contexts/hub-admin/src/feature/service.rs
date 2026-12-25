@@ -2,7 +2,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use onion_platform::backplane::Backplane;
-use onion_platform::tenant::TenantResolver;
 
 use crate::feature::domain::{Condition, EvalContext, Flag, Resolution, Rule, Target};
 use crate::feature::repo::FeatureRepository;
@@ -14,7 +13,6 @@ const LANDING_FLAG_KEY: &str = "landing";
 pub struct FeatureService {
     pub repo: FeatureRepository,
     pub backplane: Arc<Backplane>,
-    pub tenant: Arc<dyn TenantResolver>,
 }
 
 fn bucket_of(salt: &str, subject: &str) -> u32 {
@@ -166,16 +164,8 @@ fn resolve_one(
 }
 
 impl FeatureService {
-    pub fn new(
-        repo: FeatureRepository,
-        backplane: Arc<Backplane>,
-        tenant: Arc<dyn TenantResolver>,
-    ) -> Self {
-        Self {
-            repo,
-            backplane,
-            tenant,
-        }
+    pub fn new(repo: FeatureRepository, backplane: Arc<Backplane>) -> Self {
+        Self { repo, backplane }
     }
 
     async fn invalidate_all(&self) {
