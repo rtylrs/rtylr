@@ -253,13 +253,15 @@ async fn the_tax_page_keeps_exactly_one_default_rate_per_business() {
         make_default(&s, manager(NO_ROW), vat).await.0,
         StatusCode::NOT_FOUND
     );
-    let (status, _) = add(
-        &s,
-        manager(NO_ROW),
-        json!({"name": "Orphan", "rate": 1, "type": "vat", "is_default": true}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
+    for default in [true, false] {
+        let (status, _) = add(
+            &s,
+            manager(NO_ROW),
+            json!({"name": "Orphan", "rate": 1, "type": "vat", "is_default": default}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "is_default {default}");
+    }
     assert!(rates(&pool, NO_ROW).await.is_empty());
 }
 
