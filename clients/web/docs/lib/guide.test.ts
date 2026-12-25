@@ -175,6 +175,7 @@ describe('languages', () => {
     expect(pathInLanguage('/ar/', 'en')).toBe('/guide/');
     expect(pathInLanguage('/ar', 'en')).toBe('/guide/');
     expect(pathInLanguage('/fr', 'ar')).toBe('/ar/');
+    expect(pathInLanguage('/ar/', 'fr')).toBe('/fr/');
   });
 
   it('stays on the page when the language is already in use', () => {
