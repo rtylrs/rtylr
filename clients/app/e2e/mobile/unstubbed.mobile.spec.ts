@@ -13,6 +13,15 @@ const askLater = (page: Page, method: string, path: string, delay: number): Prom
     [method, `http://localhost:9999${path}`, delay] as const
   );
 
+/** An empty page of its own, for tests that need the network and no screen. */
+async function openBlankPage(page: Page): Promise<void> {
+  const url = 'http://localhost/blank';
+  await page.route(url, (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<p>blank</p>' })
+  );
+  await page.goto(url);
+}
+
 test.describe('unstubbed call recorder', () => {
   for (const delay of [0, 300]) {
     test(`catches a call made ${delay}ms after the page went idle`, async ({ page, context }) => {
@@ -41,6 +50,42 @@ test.describe('unstubbed call recorder', () => {
       );
     });
   }
+
+  test('forgets a call the page left behind on a reload', async ({ page, context }) => {
+    const unstubbed = await recordUnstubbedCalls(context);
+    await openBlankPage(page);
+    // Held open for the whole test: nothing ever answers it.
+    await page.route('**/finance/held', () => {});
+    const held = page.waitForRequest('**/finance/held');
+    await askLater(page, 'GET', '/finance/held', 0);
+    await held;
+
+    await page.reload();
+    await expectNoUnstubbedCalls(page, unstubbed);
+  });
+
+  test('catches a call the page gave up on before the answer', async ({ page, context }) => {
+    const unstubbed = await recordUnstubbedCalls(context);
+    await openBlankPage(page);
+    // Lets the recorder answer only once the page has given up.
+    await page.route('**/finance/not-stubbed', async (route) => {
+      const failed = page.waitForEvent('requestfailed');
+      await page.evaluate(() => window.dispatchEvent(new Event('give-up')));
+      await failed;
+      await route.fallback();
+    });
+    await page.evaluate(() => {
+      const controller = new AbortController();
+      window.addEventListener('give-up', () => controller.abort());
+      fetch('http://localhost:9999/finance/not-stubbed', { signal: controller.signal }).catch(
+        () => undefined
+      );
+    });
+
+    await expect(expectNoUnstubbedCalls(page, unstubbed)).rejects.toThrow(
+      'GET /finance/not-stubbed'
+    );
+  });
 });
 
 test.describe('smoke failures', () => {
