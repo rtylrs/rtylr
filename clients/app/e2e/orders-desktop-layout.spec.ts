@@ -1,5 +1,5 @@
 import type { Locator } from '@playwright/test';
-import { boxOf, expectHeight, expectOneLine, expectUnder } from './desktop-layout';
+import { boxOf, expectHeight, expectOneLine, expectUnder, shownText } from './desktop-layout';
 import { expect, test } from './fixtures';
 import { menuUrl, stubMenuWorkspace, type MenuWorkspace } from './mobile/support/menu';
 import {
@@ -34,7 +34,7 @@ test('orders stay a table with the actions on each row', async ({ page }) => {
   await expectOneLine(['Order #', 'Customer', 'Total', 'Status', 'Actions'].map(header));
   await expectOneLine([
     row.getByRole('cell', { name: 'Karim Nassar', exact: true }),
-    row.getByText('Preparing', { exact: true }),
+    shownText(row, 'Preparing'),
     row.getByRole('button', { name: 'View' }),
   ]);
   await expectUnder(header('Customer'), row.getByRole('cell', { name: 'Karim Nassar' }));
@@ -46,8 +46,12 @@ test('orders stay a table with the actions on each row', async ({ page }) => {
 test('order counts share one row and the tabs sit beside the title', async ({ page }) => {
   await page.goto(menuUrl('/orders'));
   const main = page.getByRole('main').last();
+  // One order of each kind, so a card reads as its label then 1, and nothing else.
   const count = (label: string): Locator =>
-    main.getByText(label, { exact: true }).first().locator('xpath=../..');
+    main
+      .locator('div')
+      .filter({ hasText: new RegExp(`^\\s*${label}\\s*1\\s*$`) })
+      .last();
 
   await expectOneLine([count('Pending'), count('In Progress'), count('Completed')]);
   const widths = await Promise.all(
@@ -58,7 +62,7 @@ test('order counts share one row and the tabs sit beside the title', async ({ pa
     ['All', 'Pending', 'In Progress', 'Completed'].map((name) => main.getByRole('tab', { name }))
   );
 
-  const title = await boxOf(main.getByText('All Orders', { exact: true }));
+  const title = await boxOf(shownText(main, 'All Orders'));
   const tabs = await boxOf(main.getByRole('tablist'));
   expect(title.x + title.width).toBeLessThan(tabs.x);
   expect(title.y + title.height / 2).toBeGreaterThan(tabs.y);
