@@ -249,12 +249,13 @@ const StatusSettingsPanel = ({
 
         {canManage && statusesReady && (
           <div
-            className="mt-4 space-y-2 rounded-md p-3"
+            className="mt-4 space-y-2 rounded-md p-2 md:p-3"
             style={{ background: 'var(--flow-hover)' }}
           >
-            <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="flex flex-col gap-2 md:flex-row">
               <input
                 aria-label={t('flow.status.newStatusName')}
+                dir="auto"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 onKeyDown={(e) => {
@@ -264,7 +265,7 @@ const StatusSettingsPanel = ({
                   }
                 }}
                 placeholder={t('flow.status.newStatusPlaceholder')}
-                className="flow-focus min-h-[44px] min-w-0 flex-1 rounded-sm px-2 text-flow-title md:min-h-0 md:py-1.5 md:text-flow-body"
+                className="flow-focus min-h-[44px] min-w-0 flex-1 rounded-sm px-2 text-left [[dir='rtl']_&]:text-right text-flow-title md:min-h-0 md:py-1.5 md:text-flow-body"
                 style={{
                   background: 'var(--flow-input-bg)',
                   border: '1px solid var(--flow-border-control)',
@@ -290,23 +291,18 @@ const StatusSettingsPanel = ({
               </select>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {STATUS_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setNewColor(c)}
-                  aria-label={t('flow.status.chooseColorLabel', { color: c })}
-                  aria-pressed={newColor === c}
-                  className="flow-focus h-6 w-6 shrink-0 rounded-full transition-all"
-                  style={{
-                    background: c,
-                    outline: newColor === c ? `2px solid ${c}` : 'none',
-                    outlineOffset: 2,
-                    boxShadow: newColor === c ? '0 0 0 2px var(--flow-bg)' : 'none',
-                  }}
-                  title={c}
-                />
-              ))}
+              <div className="flex flex-wrap items-center md:gap-2">
+                {STATUS_COLORS.map((c) => (
+                  <ColorSwatch
+                    key={c}
+                    color={c}
+                    selected={newColor === c}
+                    label={t('flow.status.chooseColorLabel', { color: c })}
+                    size="form"
+                    onClick={() => setNewColor(c)}
+                  />
+                ))}
+              </div>
               <button
                 type="button"
                 disabled={!newName.trim() || createStatus.isPending}
@@ -378,108 +374,109 @@ const StatusRow = ({
 
   return (
     <li className="rounded-md p-2" style={{ background: 'var(--flow-hover)' }}>
-      <div className="flex items-center gap-2">
-        <span
-          aria-hidden="true"
-          className="h-2.5 w-2.5 shrink-0 rounded-full"
-          style={{ background: status.color }}
-        />
-        <input
-          aria-label={t('flow.status.statusName')}
-          value={draft}
-          disabled={!canManage}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={() => onRename(status, draft, () => setDraft(status.name))}
-          onKeyDown={(e) => {
-            if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-              e.preventDefault();
-              if (canManage) moveWithDraft(e.key === 'ArrowUp' ? -1 : 1);
-              return;
-            }
-            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-          }}
-          className="flow-focus min-h-[44px] min-w-0 flex-1 rounded-sm bg-transparent px-2 text-flow-title disabled:opacity-70 md:min-h-0 md:py-1 md:text-flow-body"
-          style={{ color: 'var(--flow-text)' }}
-        />
-        <select
-          aria-label={t('flow.status.bucketFor', { name: status.name })}
-          value={status.bucket}
-          disabled={!canManage}
-          onChange={(e) => {
-            const name = currentDraftName();
-            if (name) onRebucket(status, e.target.value as Bucket, name);
-          }}
-          className="flow-focus min-h-[44px] rounded-sm px-1.5 text-flow-body disabled:opacity-70 md:min-h-0 md:py-1"
-          style={{
-            background: 'var(--flow-input-bg)',
-            border: '1px solid var(--flow-border-control)',
-            color: 'var(--flow-text)',
-          }}
-        >
-          {BUCKETS.map((b) => (
-            <option key={b} value={b}>
-              {t(`flow.status.bucket.${b}`)}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          onClick={() => moveWithDraft(-1)}
-          disabled={!canManage || index === 0}
-          aria-label={t('flow.status.moveUpLabel', { name: status.name })}
-          className="flow-focus flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-sm disabled:opacity-30 md:h-8 md:w-8"
-          style={{ color: 'var(--flow-text-muted)' }}
-        >
-          <ChevronUp size={14} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          onClick={() => moveWithDraft(1)}
-          disabled={!canManage || index === total - 1}
-          aria-label={t('flow.status.moveDownLabel', { name: status.name })}
-          className="flow-focus flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-sm disabled:opacity-30 md:h-8 md:w-8"
-          style={{ color: 'var(--flow-text-muted)' }}
-        >
-          <ChevronDown size={14} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          onClick={onRequestDelete}
-          disabled={!canManage || deleteBlocked}
-          aria-label={t('flow.status.removeStatusLabel', { name: status.name })}
-          className="flow-focus flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-sm disabled:opacity-30 md:h-8 md:w-8"
-          style={{ color: 'var(--flow-text-muted)' }}
-        >
-          <X size={14} aria-hidden="true" />
-        </button>
+      <div className="flex flex-col gap-2 md:flex-row md:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="h-2.5 w-2.5 shrink-0 rounded-full"
+            style={{ background: status.color }}
+          />
+          {/* dir="auto" lets a name in the other script start at its own first
+              letter. The alignment then follows the page, not the name, so the
+              text stays beside its dot. */}
+          <input
+            aria-label={t('flow.status.statusName')}
+            dir="auto"
+            value={draft}
+            disabled={!canManage}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={() => onRename(status, draft, () => setDraft(status.name))}
+            onKeyDown={(e) => {
+              if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+                e.preventDefault();
+                if (canManage) moveWithDraft(e.key === 'ArrowUp' ? -1 : 1);
+                return;
+              }
+              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+            }}
+            className="flow-focus min-h-[44px] min-w-0 flex-1 rounded-sm bg-transparent px-2 text-left [[dir='rtl']_&]:text-right text-flow-title disabled:opacity-70 md:min-h-0 md:py-1 md:text-flow-body"
+            style={{ color: 'var(--flow-text)' }}
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          <select
+            aria-label={t('flow.status.bucketFor', { name: status.name })}
+            value={status.bucket}
+            disabled={!canManage}
+            onChange={(e) => {
+              const name = currentDraftName();
+              if (name) onRebucket(status, e.target.value as Bucket, name);
+            }}
+            className="flow-focus min-h-[44px] min-w-0 flex-1 rounded-sm px-1.5 text-flow-body disabled:opacity-70 md:min-h-0 md:flex-none md:py-1"
+            style={{
+              background: 'var(--flow-input-bg)',
+              border: '1px solid var(--flow-border-control)',
+              color: 'var(--flow-text)',
+            }}
+          >
+            {BUCKETS.map((b) => (
+              <option key={b} value={b}>
+                {t(`flow.status.bucket.${b}`)}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => moveWithDraft(-1)}
+            disabled={!canManage || index === 0}
+            aria-label={t('flow.status.moveUpLabel', { name: status.name })}
+            className="flow-focus flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-sm disabled:opacity-30 md:h-8 md:w-8"
+            style={{ color: 'var(--flow-text-muted)' }}
+          >
+            <ChevronUp size={14} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => moveWithDraft(1)}
+            disabled={!canManage || index === total - 1}
+            aria-label={t('flow.status.moveDownLabel', { name: status.name })}
+            className="flow-focus flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-sm disabled:opacity-30 md:h-8 md:w-8"
+            style={{ color: 'var(--flow-text-muted)' }}
+          >
+            <ChevronDown size={14} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={onRequestDelete}
+            disabled={!canManage || deleteBlocked}
+            aria-label={t('flow.status.removeStatusLabel', { name: status.name })}
+            className="flow-focus flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-sm disabled:opacity-30 md:h-8 md:w-8"
+            style={{ color: 'var(--flow-text-muted)' }}
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
-      <div className="mt-2 flex items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="mt-2 flex flex-col md:flex-row md:items-center md:justify-between md:gap-3">
+        <div className="flex flex-wrap items-center md:gap-1.5">
           {STATUS_COLORS.map((c) => (
-            <button
+            <ColorSwatch
               key={c}
-              type="button"
+              color={c}
+              selected={status.color === c}
+              label={t('flow.status.chooseColorLabel', { color: c })}
+              size="row"
               disabled={!canManage}
               onClick={() => {
                 const name = currentDraftName();
                 if (name) onRecolor(status, c, name);
               }}
-              aria-label={t('flow.status.chooseColorLabel', { color: c })}
-              aria-pressed={status.color === c}
-              className="flow-focus h-5 w-5 shrink-0 rounded-full disabled:opacity-40"
-              style={{
-                background: c,
-                outline: status.color === c ? `2px solid ${c}` : 'none',
-                outlineOffset: 2,
-                boxShadow: status.color === c ? '0 0 0 2px var(--flow-bg)' : 'none',
-              }}
-              title={c}
             />
           ))}
         </div>
         <label
-          className="flex items-center gap-1.5 text-flow-meta"
+          className="flex min-h-[44px] items-center gap-1.5 self-start text-flow-meta md:min-h-0 md:self-auto"
           style={{ color: 'var(--flow-text-muted)' }}
         >
           <input
@@ -505,5 +502,55 @@ const StatusRow = ({
     </li>
   );
 };
+
+interface ColorSwatchProps {
+  color: string;
+  selected: boolean;
+  label: string;
+  /** Desktop drawing: 20px in a status row, 24px in the add form. */
+  size: 'row' | 'form';
+  disabled?: boolean;
+  onClick: () => void;
+}
+
+const SWATCH_SIZE = {
+  row: 'md:h-5 md:w-5',
+  form: 'md:h-6 md:w-6',
+} as const;
+
+/**
+ * A colour that applies on the tap. On a phone the button is the 44px target
+ * and the colour is drawn inside it, so neighbours never share a pixel and
+ * the touch height floor in the Flow stylesheet cannot stretch the circle.
+ */
+const ColorSwatch = ({
+  color,
+  selected,
+  label,
+  size,
+  disabled = false,
+  onClick,
+}: ColorSwatchProps): React.JSX.Element => (
+  <button
+    type="button"
+    disabled={disabled}
+    onClick={onClick}
+    aria-label={label}
+    aria-pressed={selected}
+    title={color}
+    className={`flow-focus flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full disabled:opacity-40 ${SWATCH_SIZE[size]}`}
+  >
+    <span
+      aria-hidden="true"
+      className={`h-8 w-8 rounded-full transition-all ${SWATCH_SIZE[size]}`}
+      style={{
+        background: color,
+        outline: selected ? `2px solid ${color}` : 'none',
+        outlineOffset: 2,
+        boxShadow: selected ? '0 0 0 2px var(--flow-bg)' : 'none',
+      }}
+    />
+  </button>
+);
 
 export default StatusSettingsPanel;
