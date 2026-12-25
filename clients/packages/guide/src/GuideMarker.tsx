@@ -20,10 +20,11 @@ import {
   Tooltip,
   cn,
 } from '@voxire/ui';
-import { CircleHelp } from 'lucide-react';
+import { CircleHelp, ExternalLink } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import { moduleOfTopic } from './catalogue/topicId';
+import { guideDocsUrl } from './docsUrl';
 import type { GuideTopicId } from './generated/topics';
 import { useGuide } from './GuideProvider';
 import { loadCachedGuideModule, loadGuideModule } from './loadGuide';
@@ -206,7 +207,17 @@ function VisibleMarker({
       >
         <ReactMarkdown components={markdownComponents}>{body}</ReactMarkdown>
       </div>
-      <Button className="mt-4 h-11 w-full" style={primaryAction} onClick={act}>
+      <a
+        href={guideDocsUrl(topic, guide.language)}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={t('guide.popup.readMoreLabel')}
+        className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium underline"
+      >
+        {t('guide.popup.readMore')}
+        <ExternalLink size={14} aria-hidden="true" className="rtl:-scale-x-100" />
+      </a>
+      <Button className="mt-2 h-11 w-full" style={primaryAction} onClick={act}>
         {t(isDismissed ? 'guide.popup.showAgain' : 'guide.popup.gotIt')}
       </Button>
     </>
