@@ -1,11 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
   ChevronDown,
+  ChevronUp,
   Eye,
   EyeOff,
-  GripVertical,
   Link as LinkIcon,
   PanelLeft,
   Pencil,
@@ -79,15 +79,123 @@ const moveGroupInPreferences = (
   return next;
 };
 
+/** Swaps an item with its neighbour in the list that holds it: a group, or the top level. */
+export const moveItemInPreferences = (
+  current: SidebarPreferences,
+  itemId: string,
+  offset: -1 | 1
+): SidebarPreferences => {
+  const next = updatePreferencesCopy(current);
+  if (next.items.find((item) => item.id === itemId)?.lockedGroup) return next;
+  const ids =
+    next.groups.find((group) => group.itemIds.includes(itemId))?.itemIds ?? next.topLevelItemIds;
+  const index = ids.indexOf(itemId);
+  const destination = index + offset;
+  if (index < 0 || destination < 0 || destination >= ids.length) return next;
+  [ids[index], ids[destination]] = [ids[destination], ids[index]];
+  return next;
+};
+
 const itemName = (item: SidebarItemPreference, t: (key: string) => string): string =>
   item.kind === 'builtin' ? t(item.label) : item.label;
+
+const iconButton =
+  'flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-[var(--flow-hover)] disabled:cursor-not-allowed disabled:opacity-35 md:h-10 md:w-10';
+
+const ItemRow: React.FC<{
+  item: SidebarItemPreference;
+  index: number;
+  total: number;
+  update: (mutator: (draft: SidebarPreferences) => SidebarPreferences) => void;
+  announce: (message: string) => void;
+}> = ({ item, index, total, update, announce }) => {
+  const { t } = useTranslation();
+  const upRef = useRef<HTMLButtonElement>(null);
+  const downRef = useRef<HTMLButtonElement>(null);
+  const pressed = useRef<-1 | 1 | null>(null);
+  const name = itemName(item, t);
+
+  // The row changes place in the page, which drops focus. Put it back on the
+  // button that was pressed, or on the other one once the item is at an end.
+  useLayoutEffect(() => {
+    if (pressed.current === null) return;
+    const [first, second] = pressed.current === -1 ? [upRef, downRef] : [downRef, upRef];
+    pressed.current = null;
+    (first.current?.disabled ? second : first).current?.focus();
+  }, [index]);
+
+  const move = (offset: -1 | 1): void => {
+    pressed.current = offset;
+    update((draft) => moveItemInPreferences(draft, item.id, offset));
+    announce(t('flow.status.movedAnnouncement', { name, position: index + offset + 1, total }));
+  };
+  // Every move is saved at once, so a key held down must not repeat it.
+  const ignoreRepeat = (event: React.KeyboardEvent): void => {
+    if (event.repeat) event.preventDefault();
+  };
+
+  return (
+    <div className="flex min-h-11 items-center gap-2 rounded-lg px-2 hover:bg-[var(--flow-hover)]">
+      <span
+        dir="auto"
+        className="line-clamp-2 min-w-0 flex-1 break-words text-left [[dir='rtl']_&]:text-right text-flow-meta md:block md:truncate"
+        style={{ color: item.visible ? 'var(--flow-text)' : 'var(--flow-text-dim)' }}
+      >
+        {name}
+      </span>
+      <button
+        ref={upRef}
+        type="button"
+        aria-label={t('flow.status.moveUpLabel', { name })}
+        disabled={item.lockedGroup || index === 0}
+        onClick={() => move(-1)}
+        onKeyDown={ignoreRepeat}
+        className={iconButton}
+        style={{ color: 'var(--flow-text-muted)' }}
+      >
+        <ChevronUp size={15} aria-hidden="true" />
+      </button>
+      <button
+        ref={downRef}
+        type="button"
+        aria-label={t('flow.status.moveDownLabel', { name })}
+        disabled={item.lockedGroup || index === total - 1}
+        onClick={() => move(1)}
+        onKeyDown={ignoreRepeat}
+        className={iconButton}
+        style={{ color: 'var(--flow-text-muted)' }}
+      >
+        <ChevronDown size={15} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        aria-label={item.visible ? t('flow.sidebar.hideItem') : t('flow.sidebar.showItem')}
+        disabled={item.lockedVisibility}
+        onClick={() =>
+          update((draft) => {
+            const next = updatePreferencesCopy(draft);
+            const candidate = next.items.find((entry) => entry.id === item.id);
+            if (candidate && !candidate.lockedVisibility) candidate.visible = !candidate.visible;
+            return next;
+          })
+        }
+        className={iconButton}
+        style={{ color: 'var(--flow-text-muted)' }}
+      >
+        {item.visible ? <Eye size={15} /> : <EyeOff size={15} />}
+      </button>
+      {item.lockedVisibility && <Check size={14} style={{ color: 'var(--accent)' }} />}
+    </div>
+  );
+};
 
 const GroupEditor: React.FC<{
   group: SidebarGroupPreference;
   preferences: SidebarPreferences;
   update: (mutator: (draft: SidebarPreferences) => SidebarPreferences) => void;
   onMove: (offset: number) => void;
-}> = ({ group, preferences, update, onMove }) => {
+  announce: (message: string) => void;
+}> = ({ group, preferences, update, onMove, announce }) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(true);
   const [editing, setEditing] = useState(false);
@@ -106,12 +214,20 @@ const GroupEditor: React.FC<{
       className="rounded-xl border p-3"
       style={{ borderColor: 'var(--flow-border)', background: 'var(--flow-surface)' }}
     >
-      <div className="flex min-h-11 items-center gap-2">
-        <GripVertical size={16} style={{ color: 'var(--flow-text-dim)' }} />
+      <div
+        className={cn(
+          'flex min-h-11 items-center gap-2',
+          // Five buttons leave no room for the name on a phone, so it gets its own line.
+          group.kind === 'custom' && 'flex-wrap justify-end md:flex-nowrap'
+        )}
+      >
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
-          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-start"
+          className={cn(
+            'flex min-h-11 min-w-0 flex-1 items-center gap-2 text-start',
+            group.kind === 'custom' && 'basis-full md:basis-0'
+          )}
         >
           <PanelLeft size={15} style={{ color: 'var(--accent)' }} />
           {editing ? (
@@ -159,7 +275,7 @@ const GroupEditor: React.FC<{
           type="button"
           aria-label={t('flow.sidebar.moveGroupUp')}
           onClick={() => onMove(-1)}
-          className="flex h-10 w-10 items-center justify-center rounded-md hover:bg-[var(--flow-hover)]"
+          className={iconButton}
           style={{ color: 'var(--flow-text-muted)' }}
         >
           ↑
@@ -169,7 +285,7 @@ const GroupEditor: React.FC<{
             type="button"
             aria-label={t('flow.sidebar.editGroup')}
             onClick={() => setEditing(true)}
-            className="flex h-10 w-10 items-center justify-center rounded-md hover:bg-[var(--flow-hover)]"
+            className={iconButton}
             style={{ color: 'var(--flow-text-muted)' }}
           >
             <Pencil size={15} />
@@ -179,7 +295,7 @@ const GroupEditor: React.FC<{
           type="button"
           aria-label={t('flow.sidebar.moveGroupDown')}
           onClick={() => onMove(1)}
-          className="flex h-10 w-10 items-center justify-center rounded-md hover:bg-[var(--flow-hover)]"
+          className={iconButton}
           style={{ color: 'var(--flow-text-muted)' }}
         >
           ↓
@@ -196,7 +312,7 @@ const GroupEditor: React.FC<{
               return next;
             })
           }
-          className="flex h-10 w-10 items-center justify-center rounded-md hover:bg-[var(--flow-hover)] disabled:cursor-not-allowed disabled:opacity-35"
+          className={iconButton}
           style={{ color: 'var(--flow-text-muted)' }}
         >
           {group.visible ? <Eye size={15} /> : <EyeOff size={15} />}
@@ -206,7 +322,7 @@ const GroupEditor: React.FC<{
             type="button"
             aria-label={t('flow.sidebar.deleteGroup')}
             onClick={() => setDeleteConfirm((value) => !value)}
-            className="flex h-10 w-10 items-center justify-center rounded-md hover:bg-[var(--flow-hover)]"
+            className={iconButton}
             style={{ color: 'var(--flow-text-muted)' }}
           >
             <Trash2 size={15} />
@@ -321,38 +437,15 @@ const GroupEditor: React.FC<{
       )}
       {open && (
         <div className="mt-2 space-y-1 border-t pt-2" style={{ borderColor: 'var(--flow-border)' }}>
-          {items.map((item) => (
-            <div
+          {items.map((item, index) => (
+            <ItemRow
               key={item.id}
-              className="flex min-h-11 items-center gap-2 rounded-lg px-2 hover:bg-[var(--flow-hover)]"
-            >
-              <GripVertical size={14} style={{ color: 'var(--flow-text-dim)' }} />
-              <span
-                className="min-w-0 flex-1 truncate text-flow-meta"
-                style={{ color: item.visible ? 'var(--flow-text)' : 'var(--flow-text-dim)' }}
-              >
-                {itemName(item, t)}
-              </span>
-              <button
-                type="button"
-                aria-label={item.visible ? t('flow.sidebar.hideItem') : t('flow.sidebar.showItem')}
-                disabled={item.lockedVisibility}
-                onClick={() =>
-                  update((draft) => {
-                    const next = updatePreferencesCopy(draft);
-                    const candidate = next.items.find((entry) => entry.id === item.id);
-                    if (candidate && !candidate.lockedVisibility)
-                      candidate.visible = !candidate.visible;
-                    return next;
-                  })
-                }
-                className="flex h-10 w-10 items-center justify-center rounded-md hover:bg-[var(--flow-hover)] disabled:cursor-not-allowed disabled:opacity-35"
-                style={{ color: 'var(--flow-text-muted)' }}
-              >
-                {item.visible ? <Eye size={15} /> : <EyeOff size={15} />}
-              </button>
-              {item.lockedVisibility && <Check size={14} style={{ color: 'var(--accent)' }} />}
-            </div>
+              item={item}
+              index={index}
+              total={items.length}
+              update={update}
+              announce={announce}
+            />
           ))}
           {items.length === 0 && (
             <p className="px-2 py-2 text-flow-meta" style={{ color: 'var(--flow-text-dim)' }}>
@@ -377,10 +470,14 @@ const SidebarSettingsSection: React.FC = () => {
   const [linkMode, setLinkMode] = useState<'route' | 'external'>('route');
   const [linkError, setLinkError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'group' | 'link' | null>(null);
+  const [announcement, setAnnouncement] = useState('');
 
   const groups = preferences.groupOrder
     .map((id) => preferences.groups.find((group) => group.id === id))
     .filter((group): group is SidebarGroupPreference => Boolean(group));
+  const topItems = preferences.topLevelItemIds
+    .map((id) => preferences.items.find((item) => item.id === id))
+    .filter((item): item is SidebarItemPreference => Boolean(item));
   const createGroup = (): void => {
     const label = newGroupName.trim();
     if (!label) {
@@ -469,7 +566,10 @@ const SidebarSettingsSection: React.FC = () => {
       </div>
     );
   return (
-    <div className="flex flex-col gap-6 p-4 sm:p-6">
+    <div className="flex flex-col gap-6 sm:p-6">
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-flow-title font-semibold" style={{ color: 'var(--flow-text)' }}>
@@ -522,49 +622,21 @@ const SidebarSettingsSection: React.FC = () => {
         style={{ borderColor: 'var(--flow-border)', background: 'var(--flow-surface)' }}
       >
         <div className="mb-2 flex items-center gap-2">
-          <GripVertical size={16} style={{ color: 'var(--flow-text-dim)' }} />
           <h3 className="text-flow-body font-semibold" style={{ color: 'var(--flow-text)' }}>
             {t('flow.sidebar.topItems')}
           </h3>
         </div>
         <div className="space-y-1">
-          {preferences.topLevelItemIds
-            .map((id) => preferences.items.find((item) => item.id === id))
-            .filter((item): item is SidebarItemPreference => Boolean(item))
-            .map((item) => (
-              <div
-                key={item.id}
-                className="flex min-h-11 items-center gap-2 rounded-lg px-2 hover:bg-[var(--flow-hover)]"
-              >
-                <GripVertical size={14} style={{ color: 'var(--flow-text-dim)' }} />
-                <span
-                  className="min-w-0 flex-1 truncate text-flow-meta"
-                  style={{ color: item.visible ? 'var(--flow-text)' : 'var(--flow-text-dim)' }}
-                >
-                  {itemName(item, t)}
-                </span>
-                <button
-                  type="button"
-                  aria-label={
-                    item.visible ? t('flow.sidebar.hideItem') : t('flow.sidebar.showItem')
-                  }
-                  disabled={item.lockedVisibility}
-                  onClick={() =>
-                    update((draft) => {
-                      const next = updatePreferencesCopy(draft);
-                      const candidate = next.items.find((entry) => entry.id === item.id);
-                      if (candidate && !candidate.lockedVisibility)
-                        candidate.visible = !candidate.visible;
-                      return next;
-                    })
-                  }
-                  className="flex h-10 w-10 items-center justify-center rounded-md hover:bg-[var(--flow-hover)] disabled:cursor-not-allowed disabled:opacity-35"
-                  style={{ color: 'var(--flow-text-muted)' }}
-                >
-                  {item.visible ? <Eye size={15} /> : <EyeOff size={15} />}
-                </button>
-              </div>
-            ))}
+          {topItems.map((item, index) => (
+            <ItemRow
+              key={item.id}
+              item={item}
+              index={index}
+              total={topItems.length}
+              update={update}
+              announce={setAnnouncement}
+            />
+          ))}
         </div>
       </section>
 
@@ -575,6 +647,7 @@ const SidebarSettingsSection: React.FC = () => {
             group={group}
             preferences={preferences}
             update={update}
+            announce={setAnnouncement}
             onMove={(offset) => update((draft) => moveGroupInPreferences(draft, group.id, offset))}
           />
         ))}
