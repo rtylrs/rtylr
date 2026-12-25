@@ -10,25 +10,30 @@ export function slugifyHeading(value: string) {
     .replace(/-+/g, '-');
 }
 
+type RenderOptions = {
+  takenIds?: Set<string>; // ids the page already uses; the ids of this text are added
+  headingShift?: number; // how many levels every heading moves down
+};
+
 // The page and its table of contents both read their heading ids from here.
-function parseBody(body: string) {
+function parseBody(body: string, { takenIds = new Set(), headingShift = 0 }: RenderOptions = {}) {
   const headings: { title: string; id: string; level: number }[] = [];
-  const taken = new Set<string>();
   const renderer = new marked.Renderer();
   renderer.heading = ({ tokens, depth, text }) => {
     const slug = slugifyHeading(text);
     let id = slug;
-    for (let count = 2; taken.has(id); count += 1) id = `${slug}-${count}`;
-    taken.add(id);
-    headings.push({ title: text.replace(/[`*_]/g, '').trim(), id, level: depth });
-    return `<h${depth} id="${id}">${renderer.parser.parseInline(tokens)}</h${depth}>\n`;
+    for (let count = 2; takenIds.has(id); count += 1) id = `${slug}-${count}`;
+    takenIds.add(id);
+    const level = Math.min(depth + headingShift, 6);
+    headings.push({ title: text.replace(/[`*_]/g, '').trim(), id, level });
+    return `<h${level} id="${id}">${renderer.parser.parseInline(tokens)}</h${level}>\n`;
   };
   const html = marked.parse(body, { async: false, gfm: true, breaks: false, renderer });
   return { html, headings };
 }
 
-export function renderMarkdown(body: string) {
-  return parseBody(body).html;
+export function renderMarkdown(body: string, options?: RenderOptions) {
+  return parseBody(body, options).html;
 }
 
 export function getTableOfContents(body: string) {
