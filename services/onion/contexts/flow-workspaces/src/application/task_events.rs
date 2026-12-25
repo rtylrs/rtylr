@@ -1,6 +1,6 @@
 use super::{Caller, Workspaces};
 use crate::domain::statuses::TaskNotice;
-use onion_notifications::domain::{Event, Resolution};
+use onion_notifications::domain::{Event, Resolution, Resolutions};
 use onion_platform::{auth::AuthUser, authorization::APP_FLOW};
 use std::collections::{BTreeSet, HashSet};
 impl Workspaces {
@@ -37,6 +37,39 @@ impl Workspaces {
                 .is_empty()
         {
             self.assignment(c, &t, 0).await;
+        }
+        Ok(())
+    }
+    /// Clears the notifications of tasks whose follow-ups CRM finished or deleted. A task that is
+    /// still to do was kept for what people added to it, so only its assignment is cleared.
+    pub async fn follow_ups_closed(&self, business: i64, tasks: &[i64]) -> Result<(), String> {
+        if tasks.is_empty() {
+            return Ok(());
+        }
+        let open = onion_follow_ups::open_tasks(&self.store.0, business, tasks);
+        let open = open.await.map_err(|e| e.to_string())?;
+        let gone = tasks.iter().filter(|id| !open.contains(id));
+        let gone: Vec<_> = gone.map(|id| (*id, None)).collect();
+        let (app, subject_type) = ("flow", "task");
+        self.inbox
+            .resolve_many(Resolutions {
+                business,
+                app,
+                subject_type,
+                subjects: &gone,
+                event: "",
+            })
+            .await?;
+        for id in open {
+            let kept = Resolution {
+                business,
+                app,
+                subject_type,
+                id,
+                user: None,
+                event: Some("flow.task.assigned"),
+            };
+            self.inbox.resolve(kept).await?;
         }
         Ok(())
     }
