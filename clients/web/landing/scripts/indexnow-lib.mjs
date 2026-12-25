@@ -5,6 +5,15 @@
 /** Every address a sitemap file lists. */
 export const locs = (xml) => [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 
+/** The most addresses IndexNow takes in one request. */
+export const MAX_URLS = 10000;
+
+/** The addresses in groups small enough for one request each. */
+export const batches = (urls, size = MAX_URLS) =>
+  Array.from({ length: Math.ceil(urls.length / size) }, (_, i) =>
+    urls.slice(i * size, (i + 1) * size)
+  );
+
 /**
  * Reads the live address list until it holds every address the build that was
  * just deployed expects, then returns it.

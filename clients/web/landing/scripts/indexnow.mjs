@@ -29,7 +29,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { locs, waitForLive } from './indexnow-lib.mjs';
+import { batches, locs, waitForLive } from './indexnow-lib.mjs';
 
 const BUILD = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist/landing');
 const ATTEMPTS = 16;
@@ -74,13 +74,15 @@ const main = async () => {
   });
   if (urlList.length === 0) throw new Error('the live sitemap lists no URLs');
 
-  const res = await fetch(ENDPOINT, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json; charset=utf-8' },
-    body: JSON.stringify({ host: HOST, key: KEY, keyLocation, urlList }),
-  });
-  if (!res.ok) throw new Error(`IndexNow answered ${res.status}: ${await res.text()}`);
-  process.stdout.write(`[indexnow] ${urlList.length} URLs submitted, answer ${res.status}\n`);
+  for (const batch of batches(urlList)) {
+    const res = await fetch(ENDPOINT, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json; charset=utf-8' },
+      body: JSON.stringify({ host: HOST, key: KEY, keyLocation, urlList: batch }),
+    });
+    if (!res.ok) throw new Error(`IndexNow answered ${res.status}: ${await res.text()}`);
+    process.stdout.write(`[indexnow] ${batch.length} URLs submitted, answer ${res.status}\n`);
+  }
   if (missing.length > 0) {
     throw new Error(
       `${missing.length} built URLs were not live after ${(ATTEMPTS * DELAY_MS) / 60000} minutes and were left out, starting with ${missing[0]}`
