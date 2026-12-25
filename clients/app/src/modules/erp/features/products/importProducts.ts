@@ -105,7 +105,8 @@ export type ImportStop =
   | { kind: 'refused'; repeated: CSVRow[]; existing: CSVRow[] }
   | { kind: 'lookupFailed'; error: unknown }
   | { kind: 'rowFailed'; row: CSVRow; error: unknown }
-  | { kind: 'rowUnclear'; row: CSVRow };
+  | { kind: 'rowUnclear'; row: CSVRow }
+  | { kind: 'left' };
 
 export interface ProductImportResult {
   saved: number;
@@ -140,7 +141,9 @@ async function findExisting(rows: CSVRow[], skuExists: SkuExists): Promise<Set<C
 export async function importProducts(
   rows: CSVRow[],
   createProduct: CreateProduct,
-  skuExists: SkuExists
+  skuExists: SkuExists,
+  /** False once the person left the page: they could start the same file again. */
+  isOpen: () => boolean = () => true
 ): Promise<ProductImportResult> {
   // Validate every row before creating anything so one bad row cannot leave earlier rows behind.
   const inputs = rows.map((row) => toCreateProductInput(row.values, row.number));
@@ -167,6 +170,7 @@ export async function importProducts(
   }
 
   for (const [index, row] of rows.entries()) {
+    if (!isOpen()) return { saved: index, remaining: rows.slice(index), stop: { kind: 'left' } };
     try {
       await createProduct(inputs[index]);
     } catch (error) {
