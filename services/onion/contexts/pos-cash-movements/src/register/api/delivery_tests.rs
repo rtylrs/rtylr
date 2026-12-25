@@ -1,7 +1,7 @@
 use super::{
     goods_tests::{
-        businesses, cashier, cleanup, count, enter, insert, item, product, seed, stock, supplier,
-        till, SERIAL,
+        businesses, cashier, cleanup, count, enter, insert, item, order, ordered, product, seed,
+        stock, supplier, till, SERIAL,
     },
     safe_tests::{actor, register},
     *,
@@ -352,6 +352,48 @@ async fn a_delivery_on_account_follows_its_due_date_supplier_and_rules() -> sqlx
     .await
     .unwrap();
     assert_eq!(bill(&pool, biz_n, &net["entry"]).await.4, "2026-12-16");
+    // The bill names the purchase order its goods counted against, and leaves
+    // off one the goods skipped as another supplier's.
+    let bread = product(&pool, biz_n, "Bread", false).await?;
+    let mill = supplier(&pool, biz_n, "Mill").await?;
+    let bill_order = |entry: Value| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, Option<i64>>(
+                "SELECT purchase_order_id FROM finance_bills WHERE business_id=? AND id=?",
+            )
+            .bind(biz_n)
+            .bind(entry["bill_id"].as_str().unwrap().parse::<i64>().unwrap())
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let (own_po, own_lines) =
+        order(&pool, biz_n, terms, "sent", None, &[(bread, "5", "2.00")]).await?;
+    let counted = enter(
+        &service,
+        owner(),
+        biz_n,
+        "po-own-01",
+        delivery(json!({"supplier_id": terms.to_string(), "supplier_name": "Bakery", "purchase_order_id": own_po.to_string(), "items": [ordered(bread, "2", own_lines[0])]})),
+    )
+    .await
+    .unwrap();
+    assert_eq!(bill_order(counted["entry"].clone()).await, Some(own_po));
+    let (mill_po, mill_lines) =
+        order(&pool, biz_n, mill, "sent", None, &[(bread, "5", "2.00")]).await?;
+    let skipped = enter(
+        &service,
+        owner(),
+        biz_n,
+        "po-mill-01",
+        delivery(json!({"supplier_id": terms.to_string(), "supplier_name": "Bakery", "purchase_order_id": mill_po.to_string(), "items": [ordered(bread, "2", mill_lines[0])]})),
+    )
+    .await
+    .unwrap();
+    assert_eq!(skipped["entry"]["purchase_order_id"], mill_po.to_string());
+    assert_eq!(bill_order(skipped["entry"].clone()).await, None);
 
     // Another business's supplier is ignored: the typed name is this
     // business's own supplier, added once.

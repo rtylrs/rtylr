@@ -193,7 +193,7 @@ pub(super) async fn product(
 }
 
 /// A purchase order with lines of (product, ordered, unit cost); returns it and its line ids.
-async fn order(
+pub(super) async fn order(
     pool: &MySqlPool,
     business: i64,
     supplier: i64,
@@ -253,7 +253,7 @@ pub(super) fn item(product: i64, quantity: &str) -> Value {
     json!({"product_id": product.to_string(), "quantity": quantity})
 }
 
-fn ordered(product: i64, quantity: &str, line: i64) -> Value {
+pub(super) fn ordered(product: i64, quantity: &str, line: i64) -> Value {
     json!({"product_id": product.to_string(), "quantity": quantity, "purchase_order_item_id": line.to_string()})
 }
 
