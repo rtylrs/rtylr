@@ -494,9 +494,9 @@ export const TaskRow: React.FC<{
   );
 };
 
-/** The open tasks of a lead or deal. */
+/** The open tasks of a lead or deal, all in one page: 200 is the most the server returns. */
 function useSubjectTasks(subject: Subject, enabled = true) {
-  const tasks = useTaskList({ scope: 'open', rep: 'all', due: '', ...subject }, 20, enabled);
+  const tasks = useTaskList({ scope: 'open', rep: 'all', due: '', ...subject }, 200, enabled);
   return { tasks, items: tasks.data?.pages.flatMap((page) => page.tasks ?? []) ?? [] };
 }
 
