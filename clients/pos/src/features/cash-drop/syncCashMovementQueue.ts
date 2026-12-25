@@ -5,7 +5,7 @@ import {
   type QueuedCashMovementAction,
 } from '../../shared/stores/cashMovementQueueStore';
 import { getOneKitErrorMessage } from '@voxire/api';
-import { isRetryableTransportError, isSignedOutError } from '../../shared/utils/errorClassify';
+import { isRetryableTransportError, isSignedOutError, refusalCode } from '../../shared/utils/errorClassify';
 import type { KeepWaiting, ServerGate } from '../offline-queue/retryRule';
 import { withinLimit } from '../offline-queue/sendLimit';
 import { hasTurn } from '../offline-queue/tabTurn';
@@ -20,7 +20,7 @@ interface SyncQueuedCashMovementsParams {
   beforeRetry?: (entry: QueuedCashMovement) => boolean;
   retry: (id: string) => void;
   markSynced: (id: string) => void;
-  markFailed: (id: string, error: string) => void;
+  markFailed: (id: string, error: string, refusal?: string | null) => void;
   /** Without it every failure is final. */
   keepWaiting?: KeepWaiting<QueuedCashMovement>;
   /** Asked before each send. While the server does not answer, the rest stay as they are. */
@@ -71,7 +71,7 @@ export async function syncQueuedCashMovements({
     } catch (error) {
       const message = getOneKitErrorMessage(error, 'Sync failed');
       if (isRetryableTransportError(error) || isSignedOutError(error)) gate?.lost();
-      if (!(await keepWaiting?.(current, error, message))) markFailed(current.id, message);
+      if (!(await keepWaiting?.(current, error, message))) markFailed(current.id, message, refusalCode(error));
       result.failed += 1;
     }
   }
