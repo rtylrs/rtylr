@@ -6,6 +6,7 @@
 //! anything here. Two callers differ: deleting a deal locks the deal and its CRM tasks before the
 //! lead, and changing or removing a status locks the statuses before the Work tasks.
 use sqlx::{mysql::MySqlRow, types::Json, MySqlConnection, QueryBuilder, Row};
+pub mod statuses;
 mod work;
 pub use work::{delete_task, edit_task, lock_tasks, release, set_done, tasks_in_status};
 
