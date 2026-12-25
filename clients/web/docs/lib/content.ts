@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { marked } from 'marked';
+import { getGuidePages } from './guide';
+import { localPath, type DocLanguage } from './languages';
 
 export type Doc = {
   slug: string[];
@@ -84,10 +86,30 @@ export function getDoc(slug: string[]) {
   return docs.find((doc) => doc.route === route);
 }
 
-export function getSearchEntries(): SearchEntry[] {
-  return docs
-    .filter((doc) => doc.route !== '/')
-    .map(({ title, description, route }) => ({ title, description, route }));
+function guideSearchEntries(language: DocLanguage): SearchEntry[] {
+  return getGuidePages().flatMap((page) => {
+    const route = localPath(language, `/guide/${page.id.split('.').join('/')}/`);
+    const { title, summary } = page.text[language];
+    return [
+      { title, description: summary, route },
+      ...page.sections.map((section) => ({
+        title: section.text[language].title,
+        description: section.text[language].summary,
+        route: `${route}#${section.anchor}`,
+      })),
+    ];
+  });
+}
+
+/** The pages outside the guide are written in English only. */
+export function getSearchEntries(language: DocLanguage): SearchEntry[] {
+  const englishPages =
+    language === 'en'
+      ? docs
+          .filter((doc) => doc.route !== '/')
+          .map(({ title, description, route }) => ({ title, description, route }))
+      : [];
+  return [...englishPages, ...guideSearchEntries(language)];
 }
 
 export function slugifyHeading(value: string) {

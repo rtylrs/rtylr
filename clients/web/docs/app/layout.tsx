@@ -27,7 +27,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <link rel="stylesheet" href="https://cdn.overbuilt.sh/fonts/v1/font.css" />
       </head>
       <body>
-        <SiteHeader searchEntries={getSearchEntries()} />
+        <SiteHeader searchEntries={getSearchEntries('en')} />
         {children}
         <SiteFooter />
       </body>
