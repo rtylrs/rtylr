@@ -24,6 +24,8 @@ export interface QueuedStockUse extends Partial<FailedTries> {
   retries: number;
   status: 'pending' | 'syncing' | 'failed';
   lastError?: string;
+  /** It failed because no answer came, so the server may have it. */
+  unanswered?: boolean;
 }
 
 export type NewStockUse = Pick<
@@ -50,7 +52,7 @@ interface StockUseQueueActions {
   markSynced: (id: string) => void;
   /** Takes out an entry the server refused while the cashier still has the form open. */
   remove: (id: string) => void;
-  markFailed: (id: string, error: string) => void;
+  markFailed: (id: string, error: string, unanswered?: boolean) => void;
   /** Keeps an entry that could not be sent in line for another try. */
   markWaiting: (id: string, error: string, tries: FailedTries) => void;
   /** Puts entries whose send was cut off by a crash back in line: the server knows a repeat. */
@@ -86,7 +88,8 @@ export const useStockUseQueueStore = create<StockUseQueueState & StockUseQueueAc
         retry: (id) => change(id, (q) => ({ retries: q.retries + 1, status: 'syncing' })),
         markSynced: remove,
         remove,
-        markFailed: (id, lastError) => change(id, () => ({ status: 'failed', lastError })),
+        markFailed: (id, lastError, unanswered = false) =>
+          change(id, () => ({ status: 'failed', lastError, unanswered })),
         markWaiting: (id, lastError, tries) => change(id, () => ({ status: 'pending', lastError, ...tries })),
         requeueStalled: () =>
           set((s) => ({

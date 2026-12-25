@@ -80,7 +80,9 @@ async function sendEntries(ids: string[], askFirst: boolean): Promise<SendResult
     } catch (error) {
       const message = getOneKitErrorMessage(error, 'Sync failed');
       if (isRetryableTransportError(error) || isSignedOutError(error)) gate.lost();
-      if (!(await keepWaiting(entry, error, message))) markFailed(id, message);
+      if (!(await keepWaiting(entry, error, message))) {
+        markFailed(id, message, isRetryableTransportError(error));
+      }
       result.failed += 1;
     }
   }

@@ -446,4 +446,14 @@ describe('without a connection', () => {
       expect(discard()).toBeTruthy();
     });
   });
+
+  it('says that no answer came instead of calling the entry refused', async () => {
+    open('waste');
+    await wasteMilk();
+    const [{ id }] = queue();
+    act(() => useStockUseQueueStore.getState().markFailed(id, 'Sync failed', true));
+    expect(waitingRow().textContent).toContain('No answer from the server');
+    act(() => useStockUseQueueStore.getState().markFailed(id, 'Not turned on'));
+    expect(waitingRow().textContent).not.toContain('No answer from the server');
+  });
 });

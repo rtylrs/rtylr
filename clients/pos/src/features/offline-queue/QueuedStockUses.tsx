@@ -19,6 +19,11 @@ const KIND_LABEL: Record<StockUseKind, string> = {
   used_in_service: 'register.types.usedInService',
 };
 
+const stateKey = ({ status, unanswered }: QueuedStockUse): string => {
+  if (status !== 'failed') return 'offlineQueue.stockUseWaiting';
+  return unanswered ? 'offlineQueue.stockUseUnanswered' : 'offlineQueue.stockUseRefused';
+};
+
 const isKind = (kind: string | undefined): kind is StockUseKind => kind !== undefined && kind in KIND_LABEL;
 
 /**
@@ -104,7 +109,7 @@ const QueuedStockUses: React.FC<{ entries: QueuedStockUse[] }> = ({ entries }) =
                   ))}
                 </div>
                 <div className="text-xs font-semibold text-pos-text mt-1">
-                  {t(entry.status === 'failed' ? 'offlineQueue.stockUseRefused' : 'offlineQueue.stockUseWaiting')}
+                  {t(stateKey(entry))}
                 </div>
                 <NotStoredMark id={entry.id} />
                 {entry.status === 'failed' && entry.lastError && (
