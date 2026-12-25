@@ -134,14 +134,32 @@ test.describe('Flow - Cycles & Milestones', () => {
       await page.clock.setFixedTime(new Date('2026-08-10T12:00:00Z'));
       const project = {
         id: '1',
-        name: 'New branch: Jounieh',
+        name: 'New branch: Jounieh — Retail operations and launch readiness',
         color: '#64C5B9',
         status: 'active',
         visibility: 'private',
         icon: 'folder',
         task_count: 1,
       };
-      const cycle = { ...FAKE_CYCLES[0], name: 'Cycle 1', scope: 1, completed: 0 };
+      const cycle = {
+        ...FAKE_CYCLES[0],
+        name: 'Cycle 1',
+        scope: 1,
+        completed: 0,
+        committed_points: 5,
+      };
+      const prior = {
+        ...cycle,
+        id: '3',
+        name: 'July launch',
+        status: 'completed',
+        start_date: '2026-07-01',
+        end_date: '2026-07-15',
+        completed_points: 3,
+      };
+      await page.route(/localhost:9999\/flow\/cycle\/v2\/cycles\/1$/, (r) =>
+        r.fulfill({ json: { cycle } })
+      );
       const tasks = [
         {
           id: '101',
@@ -155,6 +173,7 @@ test.describe('Flow - Cycles & Milestones', () => {
           identifier: 'T-101',
           archived: false,
           subtask_count: 2,
+          story_points: 5,
           completed_subtasks: 1,
           created_at: '2026-08-02T10:00:00Z',
         },
@@ -187,7 +206,9 @@ test.describe('Flow - Cycles & Milestones', () => {
         r.fulfill({
           json: {
             cycles:
-              new URL(r.request().url()).searchParams.get('project_id') === '1' ? [cycle] : [],
+              new URL(r.request().url()).searchParams.get('project_id') === '1'
+                ? [cycle, prior]
+                : [],
           },
         })
       );
@@ -199,10 +220,37 @@ test.describe('Flow - Cycles & Milestones', () => {
         { timeout: 30000 }
       );
       await expect(page.locator('select').filter({ hasText: 'Jounieh' })).toHaveValue('1');
-      await captureForPR(page, `cycles-${language}`);
-      await page.setViewportSize({ width: 390, height: 844 });
-      await captureForPR(page, `mobile-${language}`);
+      const select = page.locator('select').filter({ hasText: 'Jounieh' });
+      await expect(select).toHaveAccessibleName(/.+/);
+      await expect(select.getByRole('option', { name: project.name, exact: true })).toHaveCount(1);
+      await select.focus();
+      await select.press('ArrowUp');
+      await expect(select).toHaveValue('2');
+      await select.press('ArrowDown');
+      await expect(select).toHaveValue('1');
+      await expect(page.getByText('July launch').first()).toBeVisible();
+      for (const width of [1280, 390, 640, 768, 320]) {
+        await page.setViewportSize({ width, height: 844 });
+        await captureForPR(page, `long-${language}-${width}`);
+        const controls = await select.evaluate((el) =>
+          [el, el.parentElement.nextElementSibling].map((node) => {
+            const r = node.getBoundingClientRect();
+            return {
+              left: r.left,
+              right: r.right,
+              width: r.width,
+              clipped: node.scrollWidth > node.clientWidth + 1,
+            };
+          })
+        );
+        console.log(language, width, JSON.stringify(controls));
+        for (const c of controls)
+          expect.soft(c.left >= 0 && c.right <= width && c.width >= 44).toBeTruthy();
+      }
       await page.setViewportSize({ width: 1280, height: 844 });
+      await page.goto(`${FLOW_URL}/cycles/1`);
+      await page.waitForLoadState('networkidle');
+      await captureForPR(page, `points-${language}`);
       await page.goto(`${FLOW_URL}/p/1/dashboard`);
       await expect(page.getByText('Cycle 1', { exact: true }).first()).toBeVisible({
         timeout: 15000,
