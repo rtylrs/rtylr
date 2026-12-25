@@ -145,13 +145,7 @@ const LeaveCalendarInner = (): React.JSX.Element => {
       ) : (
         <Card style={{ padding: 0, overflow: 'hidden' }}>
           <div style={{ overflowX: 'auto' }}>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(7, minmax(96px, 1fr))',
-                minWidth: 672,
-              }}
-            >
+            <div className="grid min-w-[672px] grid-cols-[repeat(7,minmax(96px,1fr))] md:min-w-0 md:grid-cols-[repeat(7,1fr)]">
               {DAYS_OF_WEEK_KEYS.map((key) => (
                 <div
                   key={key}
