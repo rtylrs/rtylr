@@ -13,7 +13,7 @@ import {
 } from '../../shared/hooks/queries/useInsightsProducts';
 import { useInsightsSettings } from '../../shared/hooks/queries/useInsightsSettings';
 import { formatMoney, type Currency } from '../../shared/utils/money';
-import { formatNumber } from '../../shared/lib/format';
+import { formatNumber, NO_DATA } from '../../shared/lib/format';
 import { CardSkeleton, SkeletonRow } from '../../shared/components/Skeleton';
 import ErrorState from '../../shared/components/ErrorState';
 
@@ -50,7 +50,7 @@ const Products: React.FC = (): React.JSX.Element => {
   const totalSkus = kpis?.totalSkus ?? 0;
   const activeSkus = kpis?.activeSkus ?? 0;
   const outOfStock = kpis?.outOfStock ?? 0;
-  const avgMarginPct = kpis?.avgMarginPct ?? 0;
+  const avgMarginPct = kpis?.avgMarginPct;
   const best = bestRes?.products ?? [];
   const slow = slowRes?.products ?? [];
   const margins = marginRes?.buckets ?? [];
@@ -82,7 +82,8 @@ const Products: React.FC = (): React.JSX.Element => {
       id: 'avgMargin',
 
       label: t('insights.products.kpis.avgMargin'),
-      value: `${avgMarginPct.toFixed(1)}%`,
+      value: avgMarginPct === undefined ? NO_DATA : `${avgMarginPct.toFixed(1)}%`,
+      hint: avgMarginPct === undefined ? t('insights.products.noData.avgMargin') : undefined,
       icon: BarChart3,
     },
   ];
@@ -126,6 +127,11 @@ const Products: React.FC = (): React.JSX.Element => {
                 <p className="text-2xl font-bold" style={{ color: 'var(--hub-text)' }}>
                   {stat.value}
                 </p>
+                {stat.hint && (
+                  <p className="text-xs mt-1" style={{ color: 'var(--hub-text-muted)' }}>
+                    {stat.hint}
+                  </p>
+                )}
               </div>
             );
           })}
