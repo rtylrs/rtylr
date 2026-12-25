@@ -103,6 +103,9 @@ model GetCashFlowAnalyticsRequest {
 model GetCashFlowAnalyticsResponse {
   /** analytics is the analytics value for this contract. */
   analytics: CashFlowAnalytics;
+
+  /** missing_sources names the apps whose sales could not be loaded, so the figures are short of them: pos, erp, finance. Empty when complete. */
+  missing_sources: string[];
 }
 
 model GetExpenseAnalyticsRequest {

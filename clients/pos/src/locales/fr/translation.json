@@ -68,7 +68,10 @@
       "terminalNamePlaceholder": "Nom du terminal (ex. : Caisse 1)",
       "defaultTerminalName": "Caisse 1",
       "add": "Ajouter",
-      "createTerminalError": "Échec de l’enregistrement du terminal"
+      "createTerminalError": "Échec de l’enregistrement du terminal",
+      "registerNeedsAdmin": "Seul le propriétaire ou un administrateur POS peut enregistrer un terminal. Demandez-lui d’enregistrer cet appareil.",
+      "createTerminalNotAssigned": "Vous n’êtes pas affecté à cet établissement, vous ne pouvez donc pas y enregistrer de terminal.",
+      "createTerminalNotAllowed": "Votre rôle ne permet pas d’enregistrer des terminaux dans cet établissement."
     }
   },
   "openSession": {
@@ -1474,6 +1477,34 @@
       "tooLarge": "Cette photo dépasse 10 Mo. Choisissez-en une plus légère.",
       "notAnImage": "Choisissez une photo (un fichier image).",
       "queuedWithPhoto": "{{message}}. Saisie et photo conservées hors ligne, envoyées au retour de la connexion."
+    },
+    "slip": {
+      "title": "Bon de caisse",
+      "printSlip": "Imprimer le bon",
+      "printSlipFor": "Imprimer le bon : {{what}}",
+      "print": "Imprimer",
+      "close": "Fermer",
+      "type": "Type",
+      "amount": "Montant",
+      "method": "Moyen de paiement",
+      "supplier": "Fournisseur",
+      "bill": "N° de facture",
+      "purchaseOrder": "N° de bon de commande",
+      "reference": "Référence",
+      "issuedBy": "Émis par",
+      "description": "Objet",
+      "cashier": "Caissier",
+      "time": "Heure",
+      "entryNumber": "N° d’opération",
+      "cashierSignature": "Signature du caissier",
+      "receiverSignature": "Reçu par : nom et signature",
+      "methods": {
+        "cash": "Espèces",
+        "card": "Carte",
+        "whish": "Whish",
+        "omt": "OMT"
+      },
+      "printFailed": "Le bon n’a pas pu être imprimé. Vérifiez l’imprimante et réessayez."
     }
   },
   "history": {
@@ -1641,7 +1672,8 @@
       "order_changed": "Commande modifiée",
       "order_driver_assigned": "Livreur choisi",
       "order_driver_changed": "Livreur changé",
-      "order_driver_cleared": "Livreur retiré"
+      "order_driver_cleared": "Livreur retiré",
+      "print_register_slip_printed": "Bon de caisse imprimé"
     },
     "orderItem": "{{quantity}} × {{name}}",
     "movedTables": "{{from}} vers {{to}}",
