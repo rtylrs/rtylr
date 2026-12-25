@@ -67,7 +67,7 @@ const REVIEWS: &str = "SELECT v.id, v.business_id, v.expense_id, v.review_versio
      WHERE v.business_id = ?";
 
 async fn review(pool: &MySqlPool, business_id: i64, id: i64) -> Result<Review, String> {
-    sqlx::query(&format!("{REVIEWS} AND v.id = ?"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("{REVIEWS} AND v.id = ?")))
         .bind(business_id)
         .bind(id)
         .try_map(from_row)
@@ -79,10 +79,10 @@ async fn review(pool: &MySqlPool, business_id: i64, id: i64) -> Result<Review, S
 
 /// The rejection a settled or written off expense ends.
 async fn rejection_before(pool: &MySqlPool, ending: &Review) -> Result<Review, String> {
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "{REVIEWS} AND v.expense_id = ? AND v.action = 'reject' AND v.review_version < ? \
          ORDER BY v.review_version DESC LIMIT 1"
-    ))
+    )))
     .bind(ending.business_id)
     .bind(ending.expense_id)
     .bind(ending.review_version)

@@ -12,7 +12,12 @@ async fn missing_balances_are_added_whatever_other_balances_exist() {
         .unwrap();
     let run = |sql: String| {
         let pool = pool.clone();
-        async move { sqlx::raw_sql(&sql).execute(&pool).await.unwrap() }
+        async move {
+            sqlx::raw_sql(sqlx::AssertSqlSafe(sql.as_str()))
+                .execute(&pool)
+                .await
+                .unwrap()
+        }
     };
     let clear = || async {
         for table in ["hr_leave_balances", "hr_leave_types", "hr_employees"] {

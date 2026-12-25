@@ -41,7 +41,7 @@ impl Store {
             )
             .bind(b)
             .fetch_one(&self.0),
-            sqlx::query(&sql)
+            sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
                 .bind(b)
                 .bind(f.limit)
                 .bind(i64::from(f.page - 1) * i64::from(f.limit))
@@ -54,7 +54,7 @@ impl Store {
     }
     pub async fn bank(&self, b: i64, id: i64) -> sqlx::Result<BankAccount> {
         bank(
-            sqlx::query(&format!("{SELECT} AND id=?"))
+            sqlx::query(sqlx::AssertSqlSafe(format!("{SELECT} AND id=?")))
                 .bind(b)
                 .bind(id)
                 .fetch_one(&self.0)

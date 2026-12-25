@@ -391,14 +391,14 @@ impl Store {
         if cycle.status == "completed" {
             return Err(Error::Completed);
         }
-        let locked = sqlx::query(&format!(
+        let locked = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT t.id, COALESCE(t.status,'todo'), t.status_id, COALESCE(fs.name,'')
  FROM flow_cycle_tasks ct
  JOIN flow_tasks t ON t.id = ct.task_id AND t.business_id = ?
  LEFT JOIN flow_statuses fs ON fs.id = t.status_id AND fs.project_id = t.project_id
  WHERE ct.cycle_id = ? AND COALESCE({TASK_BUCKET}, '') NOT IN ('done', 'cancelled')
  ORDER BY ct.sort_rank, ct.added_at, ct.task_id FOR UPDATE OF ct, t"
-        ))
+        )))
         .bind(c.business)
         .bind(cycle.id)
         .fetch_all(&mut *tx)

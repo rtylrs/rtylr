@@ -254,7 +254,7 @@ impl ShiftRepository for SqlxShiftRepository {
                     OR (? = 'attendance' AND staff_id IS NOT NULL)) \
              ORDER BY date DESC, start_time ASC, name ASC, id ASC LIMIT ? OFFSET ?"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(staff_filter)
             .bind(staff_filter)
@@ -305,7 +305,7 @@ impl ShiftRepository for SqlxShiftRepository {
     async fn get_shift(&self, business_id: i64, id: i64) -> Result<ShiftRecord, ShiftError> {
         let query =
             format!("SELECT {SHIFT_COLUMNS} FROM hr_shifts WHERE business_id = ? AND id = ?");
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(id)
             .fetch_optional(&self.pool)
@@ -446,7 +446,7 @@ impl ShiftRepository for SqlxShiftRepository {
              WHERE business_id = ? AND date >= ? AND date < ? \
              ORDER BY date ASC, employee_id ASC LIMIT 5000 OFFSET 0"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(ws)
             .bind(we)
@@ -506,7 +506,7 @@ impl ShiftRepository for SqlxShiftRepository {
             "SELECT {ASSIGNMENT_COLUMNS} FROM hr_shift_assignments \
              WHERE business_id = ? AND id = ?"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(id)
             .fetch_optional(&self.pool)
@@ -567,7 +567,7 @@ impl ShiftRepository for SqlxShiftRepository {
             "SELECT {ASSIGNMENT_COLUMNS} FROM hr_shift_assignments \
              WHERE business_id = ? AND id = ?"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(id)
             .fetch_optional(&self.pool)
@@ -589,7 +589,7 @@ impl ShiftRepository for SqlxShiftRepository {
             "SELECT {ASSIGNMENT_COLUMNS} FROM hr_shift_assignments \
              WHERE business_id = ? AND employee_id = ? AND date = ? LIMIT 100 OFFSET 0"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(employee_id)
             .bind(day)
@@ -619,7 +619,7 @@ impl ShiftRepository for SqlxShiftRepository {
              WHERE business_id = ? AND staff_id = ? AND date >= ? AND date < ? \
              ORDER BY date ASC, start_time ASC, id ASC LIMIT 5000 OFFSET 0"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(staff_id)
             .bind(ws)
@@ -720,7 +720,7 @@ impl ShiftRepository for SqlxShiftRepository {
              ORDER BY staff_id ASC, day_of_week ASC, specific_date ASC, start_time ASC \
              LIMIT ? OFFSET ?"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(staff_filter)
             .bind(staff_filter)
@@ -774,7 +774,7 @@ impl ShiftRepository for SqlxShiftRepository {
             "SELECT {AVAILABILITY_COLUMNS} FROM hr_staff_availability \
              WHERE business_id = ? AND id = ?"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(id)
             .fetch_optional(&self.pool)
@@ -885,7 +885,7 @@ impl ShiftRepository for SqlxShiftRepository {
                AND (specific_date = ? OR (specific_date IS NULL AND day_of_week = ?)) \
              ORDER BY specific_date IS NULL ASC, start_time ASC LIMIT 100 OFFSET 0"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(staff_id)
             .bind(parse_optional_date(date))
@@ -911,7 +911,7 @@ impl ShiftRepository for SqlxShiftRepository {
              WHERE business_id = ? AND (? IS NULL OR employee_id = ?) \
              ORDER BY started_at DESC, id DESC LIMIT ? OFFSET ?"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(employee_filter)
             .bind(employee_filter)
@@ -930,7 +930,7 @@ impl ShiftRepository for SqlxShiftRepository {
     async fn get_break(&self, business_id: i64, id: i64) -> Result<BreakRecord, ShiftError> {
         let query =
             format!("SELECT {BREAK_COLUMNS} FROM hr_breaks WHERE business_id = ? AND id = ?");
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(id)
             .fetch_optional(&self.pool)
@@ -952,7 +952,7 @@ impl ShiftRepository for SqlxShiftRepository {
              WHERE business_id = ? AND employee_id = ? AND ended_at IS NULL \
              ORDER BY started_at DESC, id DESC LIMIT 1"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(employee_id)
             .fetch_optional(&self.pool)

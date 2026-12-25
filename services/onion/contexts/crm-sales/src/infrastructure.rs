@@ -1246,7 +1246,7 @@ impl Repository for SqlSales {
         Err(crate::domain::SalesError::Busy)
     }
     async fn lead(&self, business: i64, id: i64) -> sqlx::Result<Option<Record>> {
-        sqlx::query(&format!("{LEADS} AND id=?"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("{LEADS} AND id=?")))
             .bind(business)
             .bind(id)
             .fetch_optional(&self.0)
@@ -1256,7 +1256,7 @@ impl Repository for SqlSales {
     }
     async fn facets(&self, business: i64) -> sqlx::Result<ListLeadFacetsResponse> {
         let values = |column: &'static str| async move {
-            sqlx::query_scalar(&format!("SELECT DISTINCT {column} FROM crm_leads WHERE business_id=? AND {column}<>'' ORDER BY {column} LIMIT 500")).bind(business).fetch_all(&self.0).await
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT DISTINCT {column} FROM crm_leads WHERE business_id=? AND {column}<>'' ORDER BY {column} LIMIT 500"))).bind(business).fetch_all(&self.0).await
         };
         let (sources, industries, sizes, countries, cities) = tokio::try_join!(
             values("source"),

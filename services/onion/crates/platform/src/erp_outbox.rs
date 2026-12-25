@@ -40,7 +40,7 @@ impl Mutation<'_> {
         } else {
             "erp_outbox"
         };
-        sqlx::query(&format!("INSERT INTO {table}(business_id,event_type,subject_type,subject_id,payload,dedupe_key,occurred_at) VALUES(?,'entity_mutated',?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("INSERT INTO {table}(business_id,event_type,subject_type,subject_id,payload,dedupe_key,occurred_at) VALUES(?,'entity_mutated',?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id")))
         .bind(self.business_id).bind(self.entity).bind(self.entity_id).bind(text.trim_end()).bind(format!("mutation:{}",uuid::Uuid::new_v4())).bind(chrono::Utc::now().naive_utc()).execute(conn).await?;
         Ok(())
     }

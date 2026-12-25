@@ -94,7 +94,7 @@ impl SupplierRepository for SqlxSupplierRepository {
             "SELECT {SUPPLIER_COLUMNS} FROM erp_suppliers \
              WHERE business_id = ? ORDER BY name ASC, id ASC LIMIT ? OFFSET ?"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(i64::from(limit) + 1)
             .bind(i64::from(offset))
@@ -118,7 +118,7 @@ impl SupplierRepository for SqlxSupplierRepository {
             "SELECT {SUPPLIER_COLUMNS} FROM erp_suppliers \
              WHERE business_id = ? AND id = ? ORDER BY id ASC LIMIT 1"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(id)
             .fetch_optional(&self.pool)

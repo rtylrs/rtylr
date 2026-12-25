@@ -121,7 +121,7 @@ mod tests {
             format!("CREATE TABLE {table} (id INT)"),
             format!("LOCK TABLES {table} READ"),
         ] {
-            sqlx::raw_sql(&statement)
+            sqlx::raw_sql(sqlx::AssertSqlSafe(statement.as_str()))
                 .execute(&mut migration)
                 .await
                 .unwrap();
@@ -132,14 +132,16 @@ mod tests {
             .await
             .unwrap();
         let insert = format!("INSERT INTO {table} VALUES (1)");
-        let write = sqlx::raw_sql(&insert).execute(&pool);
+        let write = sqlx::raw_sql(sqlx::AssertSqlSafe(insert.as_str())).execute(&pool);
         let blocked = tokio::time::timeout(Duration::from_secs(10), write).await;
         // The only connection is free again before another request gives up on it.
         let next = sqlx::query("SELECT 1").execute(&pool).await;
-        sqlx::raw_sql(&format!("UNLOCK TABLES; DROP TABLE {table}"))
-            .execute(&mut migration)
-            .await
-            .unwrap();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "UNLOCK TABLES; DROP TABLE {table}"
+        )))
+        .execute(&mut migration)
+        .await
+        .unwrap();
         let error = blocked.expect("the write never gave up").unwrap_err();
         assert!(error.to_string().contains("1205"), "{error}");
         assert!(next.is_ok());

@@ -394,10 +394,10 @@ async fn split_moves_each_group_or_fails() -> sqlx::Result<()> {
 
 async fn shadow(pool: &MySqlPool, tables: &[&str]) -> sqlx::Result<()> {
     for table in tables {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE test_{table} SELECT * FROM {table} LIMIT 0;
              ALTER TABLE test_{table} RENAME TO {table};"
-        ))
+        )))
         .execute(pool)
         .await?;
     }

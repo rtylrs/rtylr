@@ -33,16 +33,18 @@ fn record(row: MySqlRow) -> sqlx::Result<Contract> {
     })
 }
 pub async fn latest(c: &mut MySqlConnection, b: i64, deal: i64) -> sqlx::Result<Option<Contract>> {
-    sqlx::query(&format!("{SELECT} AND deal_id=? ORDER BY id DESC LIMIT 1"))
-        .bind(b)
-        .bind(deal)
-        .fetch_optional(c)
-        .await?
-        .map(record)
-        .transpose()
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{SELECT} AND deal_id=? ORDER BY id DESC LIMIT 1"
+    )))
+    .bind(b)
+    .bind(deal)
+    .fetch_optional(c)
+    .await?
+    .map(record)
+    .transpose()
 }
 pub async fn read(c: &mut MySqlConnection, b: i64, id: i64) -> Result<Contract, SalesError> {
-    let row = sqlx::query(&format!("{SELECT} AND id=?"))
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!("{SELECT} AND id=?")))
         .bind(b)
         .bind(id)
         .fetch_optional(c)
@@ -65,12 +67,14 @@ pub async fn list(
     let page = format!("{SELECT}{filter} ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?");
     let count = format!("SELECT COUNT(*) FROM crm_contracts WHERE business_id=?{filter}");
     let (rows, total) = tokio::try_join!(
-        sqlx::query(&page)
+        sqlx::query(sqlx::AssertSqlSafe(page.as_str()))
             .bind(b)
             .bind(limit)
             .bind(offset)
             .fetch_all(pool),
-        sqlx::query_scalar(&count).bind(b).fetch_one(pool)
+        sqlx::query_scalar(sqlx::AssertSqlSafe(count.as_str()))
+            .bind(b)
+            .fetch_one(pool)
     )?;
     Ok(ListContractsResponse {
         contracts: rows.into_iter().map(record).collect::<sqlx::Result<_>>()?,

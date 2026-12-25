@@ -86,7 +86,7 @@ impl Site {
             .await
             .unwrap();
         for sql in ["DROP DATABASE IF EXISTS", "CREATE DATABASE"] {
-            sqlx::raw_sql(&format!("{sql} lead_{name}"))
+            sqlx::raw_sql(sqlx::AssertSqlSafe(format!("{sql} lead_{name}")))
                 .execute(&admin)
                 .await
                 .unwrap();
@@ -174,11 +174,17 @@ impl Site {
     }
 
     async fn count(&self, sql: &str) -> i64 {
-        sqlx::query_scalar(sql).fetch_one(&self.pool).await.unwrap()
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
     }
 
     async fn run_sql(&self, sql: &str) {
-        sqlx::raw_sql(sql).execute(&self.pool).await.unwrap();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+            .execute(&self.pool)
+            .await
+            .unwrap();
     }
 
     async fn wait(&self, what: &str, sql: &str, expected: i64, seconds: u64) {

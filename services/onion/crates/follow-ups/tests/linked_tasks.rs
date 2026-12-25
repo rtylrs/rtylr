@@ -49,7 +49,7 @@ async fn database() -> MySqlPool {
 }
 
 async fn insert(db: &MySqlPool, sql: String) -> i64 {
-    sqlx::query(&sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .execute(db)
         .await
         .unwrap()
@@ -60,7 +60,10 @@ async fn value<T>(db: &MySqlPool, sql: String) -> T
 where
     T: for<'r> sqlx::Decode<'r, sqlx::MySql> + sqlx::Type<sqlx::MySql> + Send + Unpin,
 {
-    sqlx::query_scalar(&sql).fetch_one(db).await.unwrap()
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql.as_str()))
+        .fetch_one(db)
+        .await
+        .unwrap()
 }
 
 impl Shop {
@@ -83,20 +86,22 @@ impl Shop {
             "flow_cycle_carryovers",
             "authorization_business_members",
         ] {
-            sqlx::query(&format!("DELETE FROM {table} WHERE business_id={business}"))
-                .execute(db)
-                .await
-                .unwrap();
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "DELETE FROM {table} WHERE business_id={business}"
+            )))
+            .execute(db)
+            .await
+            .unwrap();
         }
         let user = |n: i64| business * 100 + n;
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "DELETE FROM user_provisioning_states WHERE user_id BETWEEN {business}00 AND {business}99;
              DELETE FROM flow_project_members WHERE user_id BETWEEN {business}00 AND {business}99;
              DELETE FROM users WHERE id BETWEEN {business}00 AND {business}99;
              DELETE FROM businesses WHERE id={business};
              INSERT INTO businesses(id,name,owner_id) VALUES({business},'Follow {business}',{});",
             user(OWNER)
-        ))
+        )))
         .execute(db)
         .await
         .unwrap();
@@ -169,9 +174,9 @@ impl Shop {
     }
     async fn set_next(&self, date: &str) {
         for (table, id) in [("crm_leads", self.lead), ("crm_deals", self.deal)] {
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "UPDATE {table} SET next_follow_up={date} WHERE id={id}"
-            ))
+            )))
             .execute(&self.db)
             .await
             .unwrap();
@@ -234,7 +239,7 @@ async fn waits<T>(db: &MySqlPool, change: &tokio::task::JoinHandle<T>) {
 /// Title, due date, assignee and whether it is done, as CRM reads them.
 type Shown = (String, String, Option<i64>, bool);
 async fn shown(db: &MySqlPool, id: i64) -> Shown {
-    sqlx::query_as(&format!("SELECT title,DATE_FORMAT(due_date,'%Y-%m-%d'),assigned_to,completed_at IS NOT NULL FROM crm_tasks WHERE id={id}"))
+    sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT title,DATE_FORMAT(due_date,'%Y-%m-%d'),assigned_to,completed_at IS NOT NULL FROM crm_tasks WHERE id={id}")))
         .fetch_one(db)
         .await
         .unwrap()
@@ -448,9 +453,9 @@ async fn a_finished_call_is_logged_once_from_either_side() {
     store.legacy_status(rep, work, "cancelled").await.unwrap();
     assert_eq!(s.calls().await, 0);
     // Cancelled yesterday, then done after all.
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE crm_tasks SET completed_at=NOW()-INTERVAL 1 DAY WHERE id={id}"
-    ))
+    )))
     .execute(&db)
     .await
     .unwrap();
@@ -499,8 +504,8 @@ async fn a_finished_call_is_logged_once_from_either_side() {
 
     // A task that was done before it was linked is history: editing it logs nothing.
     let (work, id) = s.follow_up("call").await;
-    sqlx::raw_sql(&format!("UPDATE flow_tasks SET status='done',status_id=NULL,completed_at='2029-01-01' WHERE id={work};
-        UPDATE crm_tasks SET completed_at='2029-01-01' WHERE id={id};"))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("UPDATE flow_tasks SET status='done',status_id=NULL,completed_at='2029-01-01' WHERE id={work};
+        UPDATE crm_tasks SET completed_at='2029-01-01' WHERE id={id};")))
         .execute(&db)
         .await
         .unwrap();
@@ -528,9 +533,9 @@ async fn crm_changes_reach_the_work_task() {
     let (crm, actor) = (s.crm(), s.user(OWNER));
     let (work, id) = s.follow_up("todo").await;
     let task = || async {
-        sqlx::query_as::<_, (String, String, Option<i64>, String, Option<i64>, bool)>(&format!(
+        sqlx::query_as::<_, (String, String, Option<i64>, String, Option<i64>, bool)>(sqlx::AssertSqlSafe(format!(
             "SELECT title,DATE_FORMAT(due_date,'%Y-%m-%d'),assignee_id,status,status_id,completed_at IS NOT NULL FROM flow_tasks WHERE id={work}"
-        ))
+        )))
         .fetch_one(&db)
         .await
         .unwrap()
@@ -642,20 +647,20 @@ async fn deleting_in_crm_keeps_work_people_did() {
         insert(&db, format!("INSERT INTO flow_task_attachments(task_id,owner_id,business_id,name,url,uploaded_by) VALUES({},{user},{b},'Quote','/f',{user})", id(3))).await;
         insert(&db, format!("INSERT INTO hr_time_entries(owner_id,business_id,employee_id,date,task_id,duration_minutes,logged_by,source) VALUES({b},{b},{user},'2030-01-01',{},15,{user},'flow')", id(4))).await;
         let sub = s.task(s.project).await;
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE flow_tasks SET parent_task_id={} WHERE id={sub}",
             id(5)
-        ))
+        )))
         .execute(&db)
         .await
         .unwrap();
         insert(&db, format!("INSERT INTO flow_task_links(business_id,task_id,kind,ref,url,added_by) VALUES({b},{},'pr','a/b#1','/pr',{user})", id(6))).await;
         insert(&db, format!("INSERT INTO flow_task_field_values(business_id,task_id,field_id,value_text) VALUES({b},{},1,'Large')", id(9))).await;
         for (n, column) in [(7, "description"), (8, "decision_note")] {
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "UPDATE flow_tasks SET {column}='Asked for a quote' WHERE id={}",
                 id(n)
-            ))
+            )))
             .execute(&db)
             .await
             .unwrap();
@@ -684,9 +689,9 @@ async fn deleting_in_crm_keeps_work_people_did() {
             .legacy_status(s.who(REP), id(1), "done")
             .await
             .unwrap();
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "DELETE FROM hr_time_entries WHERE business_id={b}"
-        ))
+        )))
         .execute(&db)
         .await
         .unwrap();
@@ -781,10 +786,10 @@ async fn only_the_assignee_and_team_managers_open_a_follow_up() {
     assert!(!store.task_writer(visitor, work, false).await.unwrap());
 
     // An ordinary project does not open to an assignee who is not a member.
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE flow_projects SET system_key=NULL WHERE id={}",
         s.project
-    ))
+    )))
     .execute(&db)
     .await
     .unwrap();
@@ -827,10 +832,10 @@ async fn a_follow_up_keeps_its_due_date_and_its_project() {
         assert!(matches!(refused, Err(StatusError::Conflict(m)) if m.contains("CRM follow-ups")));
     }
     // Even once it is in the bin some other way.
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE flow_projects SET archived_at=NOW() WHERE id={}",
         s.project
-    ))
+    )))
     .execute(&db)
     .await
     .unwrap();
@@ -838,7 +843,7 @@ async fn a_follow_up_keeps_its_due_date_and_its_project() {
     assert_eq!(s.count("flow_tasks", work).await, 1);
 
     // One follow-ups project per business.
-    let second = sqlx::query(&format!("INSERT INTO flow_projects(workspace_id,owner_id,business_id,name,created_by,system_key) VALUES(0,1,{},'Again',1,'crm_follow_ups')", s.business)).execute(&db).await;
+    let second = sqlx::query(sqlx::AssertSqlSafe(format!("INSERT INTO flow_projects(workspace_id,owner_id,business_id,name,created_by,system_key) VALUES(0,1,{},'Again',1,'crm_follow_ups')", s.business))).execute(&db).await;
     assert!(second.is_err());
 }
 
@@ -1133,7 +1138,10 @@ async fn the_outcome_of_a_call_fills_in_the_one_its_task_logged() {
             "UPDATE crm_leads SET next_follow_up='2030-01-01' WHERE id={}",
             s.lead
         );
-        sqlx::query(&next).execute(&db).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(next.as_str()))
+            .execute(&db)
+            .await
+            .unwrap();
         for _ in 0..2 {
             save(&s, call(id, "busy", "")).await.unwrap();
         }

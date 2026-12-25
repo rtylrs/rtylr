@@ -25,9 +25,9 @@ struct Scope<'a> {
 }
 impl Scope<'_> {
     /// Starts from the projects the caller can see instead of testing every project of the business.
-    fn push(&self, q: &mut QueryBuilder<'static, MySql>) {
+    fn push(&self, q: &mut QueryBuilder<MySql>) {
         let c = self.c;
-        let people = |q: &mut QueryBuilder<'static, MySql>, me: bool| {
+        let people = |q: &mut QueryBuilder<MySql>, me: bool| {
             q.push(" IN (");
             let mut list = q.separated(",");
             for id in me.then_some(&c.user).into_iter().chain(self.managed) {
@@ -158,7 +158,7 @@ impl Store {
             "flow_cycle_carryovers",
             "flow_task_client_keys",
         ] {
-            let affected=sqlx::query(&format!("DELETE x FROM {table} x JOIN flow_tasks t ON t.id=x.task_id WHERE t.project_id=? AND t.business_id=?"))
+            let affected=sqlx::query(sqlx::AssertSqlSafe(format!("DELETE x FROM {table} x JOIN flow_tasks t ON t.id=x.task_id WHERE t.project_id=? AND t.business_id=?")))
                 .bind(id).bind(b).execute(&mut *tx).await?.rows_affected();
             if table == "flow_task_attachments" {
                 files = affected
@@ -188,9 +188,9 @@ impl Store {
             "flow_milestones",
             "flow_cycles",
         ] {
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "DELETE FROM {table} WHERE project_id=? AND business_id=?"
-            ))
+            )))
             .bind(id)
             .bind(b)
             .execute(&mut *tx)
@@ -222,7 +222,7 @@ impl Store {
         .bind(b)
         .fetch_one(&self.0)
         .await?;
-        let projects=sqlx::query(&format!("{SELECT}SELECT * FROM flow_projects WHERE workspace_id=? AND business_id=? ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?{COUNTS} ORDER BY p.created_at DESC,p.id DESC"))
+        let projects=sqlx::query(sqlx::AssertSqlSafe(format!("{SELECT}SELECT * FROM flow_projects WHERE workspace_id=? AND business_id=? ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?{COUNTS} ORDER BY p.created_at DESC,p.id DESC")))
             .bind(w).bind(b).bind(page.limit).bind(page.offset().min(i32::MAX.into())).try_map(project).fetch_all(&self.0).await?;
         Ok((projects, total))
     }
@@ -338,9 +338,9 @@ impl Store {
         Ok((projects, total))
     }
     pub async fn project(&self, b: i64, id: i64) -> sqlx::Result<Project> {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "{SELECT}SELECT * FROM flow_projects WHERE business_id=? AND id=?{COUNTS}"
-        ))
+        )))
         .bind(b)
         .bind(id)
         .try_map(project)

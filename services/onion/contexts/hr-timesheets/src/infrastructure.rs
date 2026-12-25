@@ -66,7 +66,7 @@ impl TimesheetRepository for SqlxTimesheetRepository {
                 "{base_select} GROUP BY s.staff_id, staff_name, week_start \
                  ORDER BY week_start DESC, staff_name ASC"
             );
-            sqlx::query(&query)
+            sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
                 .bind(business_id)
                 .fetch_all(&self.pool)
                 .await
@@ -83,7 +83,7 @@ impl TimesheetRepository for SqlxTimesheetRepository {
                  GROUP BY s.staff_id, staff_name, week_start \
                  ORDER BY week_start DESC, staff_name ASC"
             );
-            sqlx::query(&query)
+            sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
                 .bind(business_id)
                 .bind(parsed)
                 .bind(next_week)

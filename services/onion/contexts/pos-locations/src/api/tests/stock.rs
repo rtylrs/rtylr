@@ -32,12 +32,14 @@ const TABLES: [&str; 8] = [
 
 async fn clean(pool: &MySqlPool) {
     for table in TABLES {
-        sqlx::query(&format!("DELETE FROM {table} WHERE business_id IN (?, ?)"))
-            .bind(CAFE)
-            .bind(NEIGHBOUR)
-            .execute(pool)
-            .await
-            .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE business_id IN (?, ?)"
+        )))
+        .bind(CAFE)
+        .bind(NEIGHBOUR)
+        .execute(pool)
+        .await
+        .unwrap();
     }
 }
 

@@ -17,9 +17,9 @@ fn decode(r: sqlx::mysql::MySqlRow) -> sqlx::Result<WorkType> {
 }
 impl Store {
     pub async fn work_types(&self, b: i64, all: bool) -> sqlx::Result<Vec<WorkType>> {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "{READ} AND (archived=FALSE OR ?) ORDER BY sort_order,name"
-        ))
+        )))
         .bind(b)
         .bind(all)
         .try_map(decode)
@@ -52,7 +52,7 @@ impl Store {
             sqlx::query("UPDATE flow_work_types SET parent_id=?,name=?,description=NULLIF(?,''),hr_category_id=?,sort_order=?,archived=? WHERE business_id=? AND id=?").bind(parent).bind(f.name).bind(f.description).bind(category).bind(f.sort_order).bind(f.archived).bind(b).bind(f.id).execute(&mut *tx).await?;
             f.id
         };
-        let saved = sqlx::query(&format!("{READ} AND id=?"))
+        let saved = sqlx::query(sqlx::AssertSqlSafe(format!("{READ} AND id=?")))
             .bind(b)
             .bind(id)
             .try_map(decode)

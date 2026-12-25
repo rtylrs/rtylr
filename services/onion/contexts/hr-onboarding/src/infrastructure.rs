@@ -252,7 +252,7 @@ async fn fetch_items_by_template(
          WHERE business_id = ? AND template_id IN ({placeholders}) \
          ORDER BY due_offset_days ASC, id ASC"
     );
-    let mut statement = sqlx::query(&query).bind(business_id);
+    let mut statement = sqlx::query(sqlx::AssertSqlSafe(query.as_str())).bind(business_id);
     for id in template_ids {
         statement = statement.bind(*id);
     }
@@ -278,7 +278,7 @@ async fn fetch_items_by_employee_checklist(
          WHERE business_id = ? AND employee_checklist_id IN ({placeholders}) \
          ORDER BY due_date ASC, id ASC"
     );
-    let mut statement = sqlx::query(&query).bind(business_id);
+    let mut statement = sqlx::query(sqlx::AssertSqlSafe(query.as_str())).bind(business_id);
     for id in checklist_ids {
         statement = statement.bind(*id);
     }
@@ -326,7 +326,7 @@ impl OnboardingRepository for SqlxOnboardingRepository {
                 "SELECT {TEMPLATE_COLUMNS} FROM hr_onboarding_checklist_templates \
                  WHERE business_id = ? AND id = ?"
             );
-            let row = sqlx::query(&query)
+            let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
                 .bind(business_id)
                 .bind(id)
                 .fetch_optional(&mut *tx)
@@ -363,7 +363,7 @@ impl OnboardingRepository for SqlxOnboardingRepository {
             "SELECT {TEMPLATE_COLUMNS} FROM hr_onboarding_checklist_templates \
              WHERE business_id = ? AND id = ?"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(id)
             .fetch_optional(&self.pool)
@@ -405,7 +405,7 @@ impl OnboardingRepository for SqlxOnboardingRepository {
              WHERE business_id = ? AND (? IS NULL OR trigger_type = ?) \
              ORDER BY name ASC, id ASC LIMIT ? OFFSET ?"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(trigger)
             .bind(trigger)
@@ -508,7 +508,7 @@ impl OnboardingRepository for SqlxOnboardingRepository {
                 "SELECT {CHECKLIST_ITEM_COLUMNS} FROM hr_onboarding_checklist_items \
                  WHERE business_id = ? AND id = ?"
             );
-            let row = sqlx::query(&query)
+            let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
                 .bind(business_id)
                 .bind(id)
                 .fetch_optional(&mut *tx)
@@ -596,7 +596,7 @@ impl OnboardingRepository for SqlxOnboardingRepository {
                 "SELECT {EMPLOYEE_CHECKLIST_COLUMNS} FROM hr_onboarding_employee_checklists \
                  WHERE business_id = ? AND employee_id = ? AND id = ?"
             );
-            let row = sqlx::query(&query)
+            let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
                 .bind(business_id)
                 .bind(employee_id)
                 .bind(checklist_id)
@@ -636,7 +636,7 @@ impl OnboardingRepository for SqlxOnboardingRepository {
             "SELECT {EMPLOYEE_CHECKLIST_COLUMNS} FROM hr_onboarding_employee_checklists \
              WHERE business_id = ? AND employee_id = ? AND id = ?"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(employee_id)
             .bind(checklist_id)
@@ -662,7 +662,7 @@ impl OnboardingRepository for SqlxOnboardingRepository {
              WHERE business_id = ? AND employee_id = ? \
              ORDER BY triggered_at DESC, id DESC LIMIT 1"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(employee_id)
             .fetch_optional(&self.pool)
@@ -774,7 +774,7 @@ impl OnboardingRepository for SqlxOnboardingRepository {
              FROM hr_onboarding_employee_checklist_items \
              WHERE business_id = ? AND id = ?"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(item_id)
             .fetch_optional(&self.pool)
@@ -810,7 +810,7 @@ impl OnboardingRepository for SqlxOnboardingRepository {
                  FROM hr_onboarding_employee_checklist_items \
                  WHERE business_id = ? AND id = ?"
             );
-            let row = sqlx::query(&query)
+            let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
                 .bind(business_id)
                 .bind(item_id)
                 .fetch_optional(&mut *tx)

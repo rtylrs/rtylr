@@ -124,7 +124,7 @@ async fn lines(
 
 pub(super) async fn detail(pool: &MySqlPool, business: i64, id: i64) -> Result<Order, OrderError> {
     let query = format!("{SELECT}? AND id=?");
-    let record = sqlx::query(&query)
+    let record = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
         .bind(business)
         .bind(id)
         .try_map(order)
@@ -137,7 +137,7 @@ pub(super) async fn detail(pool: &MySqlPool, business: i64, id: i64) -> Result<O
     Ok(record)
 }
 
-fn filtered<'a>(prefix: &str, business: i64, q: &'a ListOrdersRequest) -> QueryBuilder<'a, MySql> {
+fn filtered<'a>(prefix: &str, business: i64, q: &'a ListOrdersRequest) -> QueryBuilder<MySql> {
     let mut sql = QueryBuilder::new(prefix);
     sql.push_bind(business);
     if let Some(session) = q.session_id.filter(|v| *v > 0) {
@@ -230,9 +230,9 @@ pub(super) async fn list(
     })
 }
 pub(super) async fn held(pool: &MySqlPool, business: i64) -> sqlx::Result<Vec<Order>> {
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "{SELECT}? AND status='held' ORDER BY o.created_at DESC LIMIT 200"
-    ))
+    )))
     .bind(business)
     .try_map(order)
     .fetch_all(pool)

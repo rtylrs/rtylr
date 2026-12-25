@@ -167,11 +167,13 @@ async fn register_tab_terms_are_fixed_at_settlement_and_survive_retries() -> sql
         "pos_orders",
         "crm_customers",
     ] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE business_id IN (?,?)"))
-            .bind(business)
-            .bind(other)
-            .execute(&pool)
-            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE business_id IN (?,?)"
+        )))
+        .bind(business)
+        .bind(other)
+        .execute(&pool)
+        .await?;
     }
     sqlx::query("DELETE FROM businesses WHERE id IN (?,?)")
         .bind(business)

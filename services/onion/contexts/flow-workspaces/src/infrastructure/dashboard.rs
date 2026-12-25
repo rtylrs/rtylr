@@ -17,7 +17,7 @@ impl Store {
     ) -> sqlx::Result<(Vec<i64>, i64)> {
         let cutoff = (Utc::now() - Days::new(14)).naive_utc();
         let count = format!("SELECT COUNT(*){ASSIGNED}");
-        let total = sqlx::query_scalar(&count)
+        let total = sqlx::query_scalar(sqlx::AssertSqlSafe(count.as_str()))
             .bind(b)
             .bind(user)
             .bind(None::<i64>)
@@ -25,7 +25,7 @@ impl Store {
             .bind(cutoff)
             .fetch_one(&self.0);
         let page_sql = format!("SELECT t.id{ASSIGNED} ORDER BY t.due_date IS NULL,t.due_date,t.created_at DESC LIMIT ? OFFSET ?");
-        let ids = sqlx::query_scalar(&page_sql)
+        let ids = sqlx::query_scalar(sqlx::AssertSqlSafe(page_sql.as_str()))
             .bind(b)
             .bind(user)
             .bind(None::<i64>)
@@ -80,7 +80,7 @@ impl Store {
     ) -> sqlx::Result<(Vec<Task>, i64)> {
         let cutoff = (Utc::now() - Days::new(14)).naive_utc();
         let count = format!("SELECT COUNT(*){ASSIGNED}");
-        let total = sqlx::query_scalar(&count)
+        let total = sqlx::query_scalar(sqlx::AssertSqlSafe(count.as_str()))
             .bind(b)
             .bind(user)
             .bind(w)
@@ -88,11 +88,11 @@ impl Store {
             .bind(cutoff)
             .fetch_one(&self.0)
             .await?;
-        let tasks=sqlx::query(&format!("SELECT t.id,t.project_id,t.workspace_id,t.owner_id,t.title,COALESCE(t.description,''),COALESCE(t.status,'todo'),COALESCE(t.priority,'none'),t.assignee_id,t.reporter_id,
+        let tasks=sqlx::query(sqlx::AssertSqlSafe(format!("SELECT t.id,t.project_id,t.workspace_id,t.owner_id,t.title,COALESCE(t.description,''),COALESCE(t.status,'todo'),COALESCE(t.priority,'none'),t.assignee_id,t.reporter_id,
             DATE_FORMAT(t.due_date,'%Y-%m-%dT%H:%i:%sZ'),DATE_FORMAT(t.start_date,'%Y-%m-%dT%H:%i:%sZ'),DATE_FORMAT(t.completed_at,'%Y-%m-%dT%H:%i:%sZ'),
             CAST(t.estimated_hours AS DOUBLE),CAST(t.actual_hours AS DOUBLE),t.sort_order,t.labels,DATE_FORMAT(t.created_at,'%Y-%m-%dT%H:%i:%sZ'),DATE_FORMAT(t.updated_at,'%Y-%m-%dT%H:%i:%sZ'),
             COALESCE(p.name,''),COALESCE(p.color,''),(SELECT COUNT(*) FROM flow_tasks st WHERE st.parent_task_id=t.id),t.section_id,t.archived
-            {ASSIGNED} ORDER BY t.due_date IS NULL,t.due_date,t.created_at DESC LIMIT ? OFFSET ?"))
+            {ASSIGNED} ORDER BY t.due_date IS NULL,t.due_date,t.created_at DESC LIMIT ? OFFSET ?")))
             .bind(b).bind(user).bind(w).bind(w).bind(cutoff).bind(limit).bind(offset)
             .try_map(|r:sqlx::mysql::MySqlRow|{
                 let id:i64=r.try_get(0)?;
