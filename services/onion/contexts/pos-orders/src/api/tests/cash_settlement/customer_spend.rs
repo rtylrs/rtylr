@@ -114,11 +114,8 @@ async fn refund(pool: &MySqlPool, business: i64, id: i64, amount: f64) {
         edit: Reversal {
             reason: "returned".into(),
             note: String::new(),
-            refund: Some(Refund {
-                amount,
-                approval: "",
-                key: None,
-            }),
+            refund: Some(Refund { amount, key: None }),
+            approval: "",
             scope: onion_platform::auth::PosLocationScope::BusinessWide,
         },
     };
