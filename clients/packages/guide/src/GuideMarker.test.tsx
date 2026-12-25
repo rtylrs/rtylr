@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createInstance } from 'i18next';
 import { I18nextProvider, initReactI18next } from 'react-i18next';
@@ -92,6 +92,8 @@ function StatefulGuide() {
 beforeEach(() => setViewportWidth(DESKTOP_WIDTH));
 
 afterEach(() => {
+  // Unmounted first, so resetting the viewport does not re-render a marker.
+  cleanup();
   resetGuideCache();
   resetViewport();
 });
