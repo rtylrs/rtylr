@@ -4,13 +4,20 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import type { SearchEntry } from '../lib/content';
-import { navGroups } from './navigation-data';
+import { localPath, type DocLanguage } from '../lib/languages';
+import { strings } from '../lib/strings';
+import { LanguageLinks, LanguageSwitcher } from './language-switcher';
+import type { NavGroup } from './navigation-data';
 
 type SiteHeaderProps = {
+  language: DocLanguage;
+  navGroups: NavGroup[];
   searchEntries: SearchEntry[];
 };
 
-export function SiteHeader({ searchEntries }: SiteHeaderProps) {
+export function SiteHeader({ language, navGroups, searchEntries }: SiteHeaderProps) {
+  const text = strings(language);
+  const home = localPath(language, '/');
   const pathname = usePathname();
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -56,18 +63,18 @@ export function SiteHeader({ searchEntries }: SiteHeaderProps) {
         <div className="site-header__inner">
           <button
             className="mobile-menu-button"
-            aria-label="Toggle navigation bar"
+            aria-label={text.openNavigation}
             aria-expanded={mobileOpen}
             onClick={() => setMobileOpen(true)}
           >
             <span aria-hidden="true">☰</span>
           </button>
 
-          <Link href="/" className="site-logo" aria-label="rtylr Docs home">
+          <Link href={home} className="site-logo" aria-label={text.homeLabel}>
             <img src="/logo-light.png" alt="rtylr" />
           </Link>
 
-          <nav className="desktop-nav" aria-label="Main navigation">
+          <nav className="desktop-nav" aria-label={text.mainNavigation}>
             {navGroups.map((group) => (
               <div className="nav-group" key={group.label}>
                 <button
@@ -82,9 +89,9 @@ export function SiteHeader({ searchEntries }: SiteHeaderProps) {
                     <div className="nav-dropdown__eyebrow">{group.label}</div>
                     <div className="nav-dropdown__items">
                       {group.items.map((item) => (
-                        <Link href={item.href} key={`${group.label}-${item.label}`} onClick={() => setOpenMenu(null)}>
+                        <Link href={item.href} lang={item.lang} key={`${group.label}-${item.label}`} onClick={() => setOpenMenu(null)}>
                           <span>{item.label}</span>
-                          <small>{item.detail}</small>
+                          {item.detail && <small>{item.detail}</small>}
                         </Link>
                       ))}
                     </div>
@@ -95,40 +102,43 @@ export function SiteHeader({ searchEntries }: SiteHeaderProps) {
           </nav>
 
           <div className="site-header__actions">
-            <Link className="get-started-link" href="/getting-started/introduction">
-              Get started <span aria-hidden="true">⌄</span>
-            </Link>
-            <button className="theme-button" aria-label="Toggle dark mode">
+            {language === 'en' && (
+              <Link className="get-started-link" href="/getting-started/introduction">
+                Get started <span aria-hidden="true">⌄</span>
+              </Link>
+            )}
+            <LanguageSwitcher language={language} />
+            <button className="theme-button" aria-label={text.toggleTheme}>
               ◐
             </button>
-            <button className="search-button" aria-label="Open Search" onClick={() => setSearchOpen(true)}>
-              <span aria-hidden="true">⌕</span> SEARCH <kbd>/</kbd>
+            <button className="search-button" aria-label={text.openSearch} onClick={() => setSearchOpen(true)}>
+              <span aria-hidden="true">⌕</span> {text.searchButton} <kbd>/</kbd>
             </button>
           </div>
 
           <button
             className="mobile-search-button"
-            aria-label="Open Search"
+            aria-label={text.openSearch}
             onClick={() => setSearchOpen(true)}
           >
-            ⌕ <span>SEARCH</span> <kbd>/</kbd>
+            ⌕ <span>{text.searchButton}</span> <kbd>/</kbd>
           </button>
         </div>
 
         {mobileOpen && (
-          <div className="mobile-drawer" role="dialog" aria-label="Mobile navigation">
+          <div className="mobile-drawer" role="dialog" aria-label={text.mobileNavigation}>
             <div className="mobile-drawer__top">
-              <Link href="/" className="site-logo" aria-label="rtylr Docs home">
+              <Link href={home} className="site-logo" aria-label={text.homeLabel}>
                 <img src="/logo-light.png" alt="rtylr" />
               </Link>
               <div className="mobile-drawer__actions">
-                <button className="theme-button" aria-label="Toggle dark mode">◔</button>
-                <button className="drawer-close" aria-label="Close navigation bar" onClick={() => setMobileOpen(false)}>
+                <button className="theme-button" aria-label={text.toggleTheme}>◔</button>
+                <button className="drawer-close" aria-label={text.closeNavigation} onClick={() => setMobileOpen(false)}>
                   ×
                 </button>
               </div>
             </div>
-            <nav aria-label="Mobile navigation">
+            <nav aria-label={text.mobileNavigation}>
               {navGroups.map((group) => (
                 <div className="mobile-nav-group" key={group.label}>
                   <button onClick={() => toggleMenu(group.label)} aria-expanded={openMenu === group.label}>
@@ -136,9 +146,11 @@ export function SiteHeader({ searchEntries }: SiteHeaderProps) {
                   </button>
                   {openMenu === group.label && (
                     <div className="mobile-nav-submenu">
-                      <button className="mobile-back" onClick={() => setOpenMenu(null)}>← Back to main menu</button>
+                      <button className="mobile-back" onClick={() => setOpenMenu(null)}>
+                        <span><span className="direction-arrow" aria-hidden="true">←</span> {text.backToMainMenu}</span>
+                      </button>
                       {group.items.map((item) => (
-                        <Link href={item.href} key={`${group.label}-${item.label}`}>
+                        <Link href={item.href} lang={item.lang} key={`${group.label}-${item.label}`}>
                           {item.label}
                         </Link>
                       ))}
@@ -147,24 +159,25 @@ export function SiteHeader({ searchEntries }: SiteHeaderProps) {
                 </div>
               ))}
             </nav>
+            <LanguageLinks language={language} />
           </div>
         )}
       </header>
 
       {searchOpen && (
-        <div className="search-overlay" role="dialog" aria-modal="true" aria-label="Search rtylr docs">
-          <button className="search-overlay__backdrop" aria-label="Close search" onClick={() => setSearchOpen(false)} />
+        <div className="search-overlay" role="dialog" aria-modal="true" aria-label={text.searchTitle}>
+          <button className="search-overlay__backdrop" aria-label={text.closeSearch} onClick={() => setSearchOpen(false)} />
           <div className="search-panel">
             <div className="search-panel__top">
-              <span>Search rtylr docs</span>
-              <button onClick={() => setSearchOpen(false)} aria-label="Close search">×</button>
+              <span>{text.searchTitle}</span>
+              <button onClick={() => setSearchOpen(false)} aria-label={text.closeSearch}>×</button>
             </div>
             <input
               autoFocus
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search documentation..."
-              aria-label="Search documentation"
+              placeholder={text.searchPlaceholder}
+              aria-label={text.searchInputLabel}
             />
             <div className="search-results">
               {results.map((entry) => (
@@ -173,7 +186,7 @@ export function SiteHeader({ searchEntries }: SiteHeaderProps) {
                   <span>{entry.description}</span>
                 </Link>
               ))}
-              {!results.length && <p className="search-empty">No documentation matches that search.</p>}
+              {!results.length && <p className="search-empty">{text.noSearchResults}</p>}
             </div>
           </div>
         </div>

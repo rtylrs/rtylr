@@ -1,39 +1,24 @@
 import Link from 'next/link';
 import { getTableOfContents, renderMarkdown, type Doc } from '../lib/content';
-import { sidebarGroups } from './navigation-data';
+import { strings } from '../lib/strings';
+import { DocsSidebar } from './docs-sidebar';
 
 type DocsPageProps = {
   doc: Doc;
 };
 
-function isActive(route: string, currentRoute: string) {
-  return route === currentRoute;
-}
-
 export function DocsPage({ doc }: DocsPageProps) {
+  const text = strings('en');
   const toc = getTableOfContents(doc.body);
 
   return (
     <>
       <div className="docs-frame">
-        <aside className="docs-sidebar" aria-label="Docs sidebar">
-          {sidebarGroups.map((group) => (
-            <section key={group.label}>
-              <h2>{group.label}</h2>
-              <ul>
-                {group.items.map(([label, href]) => (
-                  <li key={href}>
-                    <Link className={isActive(href, doc.route) ? 'is-active' : ''} href={href}>{label}</Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </aside>
+        <DocsSidebar language="en" currentRoute={doc.route} />
 
         <main className="doc-main">
-          <nav className="breadcrumbs" aria-label="Breadcrumbs">
-            <Link href="/">HOME</Link><span>›</span><span>{doc.slug[0]?.replace(/-/g, ' ').toUpperCase() ?? 'DOCS'}</span><span>›</span><strong>{doc.title.toUpperCase()}</strong>
+          <nav className="breadcrumbs" aria-label={text.breadcrumbs}>
+            <Link href="/">{text.breadcrumbHome}</Link><span>›</span><span>{doc.slug[0]?.replace(/-/g, ' ').toUpperCase() ?? 'DOCS'}</span><span>›</span><strong>{doc.title.toUpperCase()}</strong>
           </nav>
           <article className="prose" dangerouslySetInnerHTML={{ __html: renderMarkdown(doc.body) }} />
           <div className="need-help">
@@ -42,8 +27,8 @@ export function DocsPage({ doc }: DocsPageProps) {
           </div>
         </main>
 
-        <aside className="doc-toc" aria-label="On this page">
-          {toc.length > 0 && <p>On this page</p>}
+        <aside className="doc-toc" aria-label={text.onThisPage}>
+          {toc.length > 0 && <p>{text.onThisPage}</p>}
           <ul>
             {toc.map((item) => (
               <li className={item.level === 3 ? 'toc-subitem' : ''} key={item.id}>
