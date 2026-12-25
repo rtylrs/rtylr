@@ -224,11 +224,13 @@ erp/zz_assign_unassigned_stock_to_only_warehouse.sql	internal/modules/erp/sql/sc
 erp/zz_erp_products_supply.sql	internal/modules/erp/sql/schema/erp/zz_erp_products_supply.sql
 erp/recipes.sql	internal/modules/erp/sql/schema/erp/recipes.sql
 pos/zz_pos_order_cash_lines.sql	internal/modules/pos/sql/schema/pos/zz_pos_order_cash_lines.sql
+internal/modules/pos/sql/migration_20261225_gift_card_transactions.sql	internal/modules/pos/sql/migration_20261225_gift_card_transactions.sql
 pos/zz_pos_reason_lists.sql	internal/modules/pos/sql/schema/pos/zz_pos_reason_lists.sql
 pos/zz_pos_register_notes.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_notes.sql
 erp/stock_pos_sales.sql	internal/modules/erp/sql/schema/erp/stock_pos_sales.sql
 pos/zz_pos_register_types.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_types.sql
 pos/zz_pos_tab_terms.sql	internal/modules/pos/sql/schema/pos/zz_pos_tab_terms.sql
+internal/modules/hr/hr_shifts/sql/migration_20261224_hr_shift_outcomes.sql	internal/modules/hr/hr_shifts/sql/migration_20261224_hr_shift_outcomes.sql
 pos/zz_pos_register_deliveries.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_deliveries.sql
 pos/zz_pos_register_reviewers.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_reviewers.sql
 pos/zz_pos_register_flag_limits.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_flag_limits.sql
@@ -244,3 +246,4 @@ pos/zz_pos_session_money_precision.sql	internal/modules/pos/sql/schema/pos/zz_po
 internal/modules/crm/crm_sales/sql/migration_20261224_crm_task_links.sql	internal/modules/crm/crm_sales/sql/migration_20261224_crm_task_links.sql
 internal/modules/flow/sql/migration_20261224_flow_project_system_key.sql	internal/modules/flow/sql/migration_20261224_flow_project_system_key.sql
 internal/modules/erp/sql/migration_20261224_category_position.sql	internal/modules/erp/sql/migration_20261224_category_position.sql
+finance/zz_finance_tax_single_default.sql	internal/modules/finance/sql/schema/finance/zz_finance_tax_single_default.sql

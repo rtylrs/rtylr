@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import Link from 'next/link';
+import { useRouter } from 'next/router';
 import {
   Search,
   Book,
@@ -19,6 +20,7 @@ import {
 import AppLayout from '../../components/Layout/AppLayout';
 import MainLayout from '../../layouts/Main/MainLayout';
 import HelmetContainer from '../../components/HelmetContainer';
+import { localeFromPath, navPath } from '../../lib/locales';
 import { webPageSchema } from '../../lib/structured-data';
 import { blurFadeIn, staggerBlur, viewportOnce } from '../../lib/animations';
 import styles from './support.module.scss';
@@ -27,6 +29,13 @@ import styles from './support.module.scss';
 // Icons only. Titles, descriptions and article lists resolve from
 // support.topics, matched by position.
 const TOPIC_ICONS = [Rocket, CreditCard, Users, Settings, Zap, KeyRound];
+
+// The anchors the translated sentences wrap their link text in. The copy
+// names the tag, so a translator can move the link inside the sentence.
+const EMAIL_LINK = <a href="mailto:support@voxire.com" dir="ltr" />;
+const DOCS_LINK = (
+  <a href="https://docs.rtylr.com" target="_blank" rel="noopener noreferrer" dir="ltr" />
+);
 
 // Icon, href and target only. Title, detail and cta resolve from
 // support.channels, matched by position. One channel has no href: live
@@ -50,6 +59,8 @@ const SupportPage = (): React.JSX.Element => {
     cta: string;
   }[];
   const [query, setQuery] = useState('');
+  const router = useRouter();
+  const locale = localeFromPath(router.asPath).code;
 
   // Flatten article list for client-side search
   const results = useMemo(() => {
@@ -101,9 +112,7 @@ const SupportPage = (): React.JSX.Element => {
               {t('support.hero.title')}
             </motion.h1>
               <motion.p className={styles.heroSubtitle} variants={blurFadeIn}>
-                Search our docs, or browse the topics below. Stuck? Email{' '}
-                <a href="mailto:support@voxire.com">support@voxire.com</a> and we&apos;ll get back
-                to you within a business day.
+                <Trans i18nKey="support.hero.subtitle" components={{ email: EMAIL_LINK }} />
               </motion.p>
 
               <motion.div className={styles.searchBox} variants={blurFadeIn}>
@@ -117,7 +126,7 @@ const SupportPage = (): React.JSX.Element => {
                 />
                 {query && (
                   <button type="button" className={styles.searchClear} onClick={() => setQuery('')}>
-                    Clear
+                    {t('support.hero.clear')}
                   </button>
                 )}
               </motion.div>
@@ -132,8 +141,9 @@ const SupportPage = (): React.JSX.Element => {
                   {results.length === 0 ? (
                     <div className={styles.searchEmpty}>
                       <FileQuestion size={18} strokeWidth={1.8} />
-                      No matches. Try a different term or email{' '}
-                      <a href="mailto:support@voxire.com">support@voxire.com</a>.
+                      <span>
+                        <Trans i18nKey="support.hero.empty" components={{ email: EMAIL_LINK }} />
+                      </span>
                     </div>
                   ) : (
                     <ul>
@@ -232,13 +242,9 @@ const SupportPage = (): React.JSX.Element => {
               <Book size={22} strokeWidth={1.8} className={styles.docsIcon} />
               <h2 className={styles.docsTitle}>{t('support.docs.title')}</h2>
               <p className={styles.docsCopy}>
-                Full API reference, webhook events, and SDK usage, at{' '}
-                <a href="https://docs.rtylr.com" target="_blank" rel="noopener noreferrer">
-                  docs.rtylr.com
-                </a>
-                . Public for everyone, no login required.
+                <Trans i18nKey="support.docs.copy" components={{ docs: DOCS_LINK }} />
               </p>
-              <Link href="/contact" className={styles.docsLinkBtn}>
+              <Link href={navPath('/contact/', locale)} className={styles.docsLinkBtn}>
               {t('support.docs.link')}
             </Link>
             </motion.div>

@@ -1,71 +1,60 @@
-use super::{
-    major,
-    sales::{Revenue, Source},
-    Range, Store,
-};
-use crate::domain::span::Span;
-use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
-use std::collections::BTreeMap;
+use super::{cents, major, Range, Store};
+use chrono::{Datelike, Days, NaiveDate, NaiveDateTime};
 use voxie_contracts::contracts::insights::revenue::v1::types::*;
-pub(super) fn by_day(revenue: &Revenue) -> BTreeMap<NaiveDate, i64> {
-    let mut days = BTreeMap::new();
-    for ((day, _), amount) in revenue {
-        *days.entry(*day).or_default() += amount;
-    }
-    days
-}
 impl Store {
     pub async fn overview(&self, b: i64, r: Range) -> sqlx::Result<GetRevenueOverviewResponse> {
-        let locale = self.locale(b).await?;
-        let revenue = self.revenue(b, Span::range(&r, locale.tz), &locale).await?;
-        let days = by_day(&revenue);
-        let trend = r
-            .start
-            .iter_days()
-            .take_while(|day| *day <= r.end)
-            .map(|day| RevenuePoint {
-                date: day.to_string(),
-                amount: major(days.get(&day).copied().unwrap_or_default()),
+        let daily = super::Reports(self.0.clone()).daily(b, r).await?;
+        let trend = daily
+            .days
+            .into_iter()
+            .map(|d| RevenuePoint {
+                date: d.date,
+                amount: d.inflow,
             })
             .collect();
         Ok(GetRevenueOverviewResponse {
             overview: Some(Box::new(RevenueOverview {
-                total: major(revenue.values().sum()),
+                total: daily.inflows,
                 change: 0.,
                 trend,
             })),
         })
     }
-    pub async fn apps(&self, b: i64, now: DateTime<Utc>) -> sqlx::Result<GetRevenueByAppResponse> {
-        let locale = self.locale(b).await?;
-        let [month, _] = Span::month_to_date(now, locale.tz);
-        let revenue = self.revenue(b, month, &locale).await?;
-        let total = revenue.values().sum::<i64>();
+    pub async fn apps(&self, b: i64, now: NaiveDateTime) -> sqlx::Result<GetRevenueByAppResponse> {
+        let start = Range::new("month".into(), &now.date().to_string()).start;
+        let pos = async {
+            sqlx::query_scalar::<_,f64>("SELECT CAST(COALESCE(SUM(net),0) AS DOUBLE) FROM
+            (SELECT GREATEST(o.total-COALESCE(SUM(r.amount),0),0) net FROM pos_orders o
+            LEFT JOIN pos_refunds r ON r.order_id=o.id AND r.business_id=o.business_id
+            WHERE o.business_id=? AND o.payment_status IN ('paid','refunded') AND o.paid_at BETWEEN ? AND ? GROUP BY o.id,o.total) orders")
+            .bind(b).bind(start).bind(now).fetch_one(&self.0).await
+        };
+        let finance = async {
+            sqlx::query_scalar::<_,f64>("SELECT CAST(COALESCE(SUM(total),0) AS DOUBLE) FROM finance_invoices WHERE business_id=? AND status='paid' AND reporting_date BETWEEN ? AND ?").bind(b).bind(start).bind(now).fetch_one(&self.0).await
+        };
+        let (pos, finance) = tokio::try_join!(pos, finance)?;
+        let total = cents(pos) + cents(finance);
         let apps = [
-            ("pos", Some(Source::Pos)),
-            ("finance", Some(Source::Invoices)),
-            ("erp", Some(Source::Store)),
-            ("crm", None),
+            ("pos", cents(pos)),
+            ("finance", cents(finance)),
+            ("erp", 0),
+            ("crm", 0),
         ]
         .into_iter()
-        .map(|(app, source)| {
-            let amount = revenue
-                .iter()
-                .filter(|((_, s), _)| Some(*s) == source)
-                .map(|(_, v)| v)
-                .sum::<i64>();
-            RevenueByApp {
-                app: app.into(),
-                amount: major(amount),
-                percentage: if total > 0 {
-                    amount as f64 / total as f64 * 100.
-                } else {
-                    0.
-                },
-            }
+        .map(|(app, v)| RevenueByApp {
+            app: app.into(),
+            amount: major(v),
+            percentage: if total > 0 {
+                v as f64 / total as f64 * 100.
+            } else {
+                0.
+            },
         })
         .collect();
         Ok(GetRevenueByAppResponse { apps })
+    }
+    async fn paid(&self, b: i64, start: NaiveDate, end: NaiveDate) -> sqlx::Result<i64> {
+        sqlx::query_scalar("SELECT CAST(COALESCE(SUM(total),0) AS DOUBLE) FROM finance_invoices WHERE business_id=? AND status='paid' AND reporting_date BETWEEN ? AND ?").bind(b).bind(start).bind(end).fetch_one(&self.0).await.map(cents)
     }
     pub async fn compare(
         &self,
@@ -85,15 +74,8 @@ impl Store {
             let end = r.start - Days::new(1);
             (end - (r.end - r.start), end)
         };
-        let locale = self.locale(b).await?;
-        let (current, previous) = tokio::try_join!(
-            self.revenue(b, Span::range(&r, locale.tz), &locale),
-            self.revenue(b, Span::days(start, end, locale.tz), &locale)
-        )?;
-        let (current, previous) = (
-            current.values().sum::<i64>(),
-            previous.values().sum::<i64>(),
-        );
+        let (current, previous) =
+            tokio::try_join!(self.paid(b, r.start, r.end), self.paid(b, start, end))?;
         let change = if previous > 0 {
             (current - previous) as f64 / previous as f64 * 100.
         } else {

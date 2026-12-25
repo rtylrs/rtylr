@@ -136,3 +136,73 @@ async fn balance_sheet_carries_inventory_value_for_finance_readers_only() {
     assert_eq!(refused.status(), StatusCode::FORBIDDEN);
     assert!(body(refused).await.get("inventory_value").is_none());
 }
+
+const RECEIVABLE: i64 = 93104;
+
+/// T-1350: Two Shots showed $90.50 owed on the Balance Sheet against $67.10 on
+/// the Finance dashboard, because a draft counted as owed.
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn balance_sheet_counts_only_what_clients_owe_as_receivable() {
+    let pool = MySqlPoolOptions::new()
+        .max_connections(2)
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let b = RECEIVABLE;
+    let invoice = |n: i64, status: &str, due: &str, currency: &str| {
+        format!("({b},{b},'BS-{n}','Client','{status}','2026-12-01','2026-12-31','{currency}',{due},{due})")
+    };
+    let rows = [
+        invoice(1, "draft", "23.40", "USD"),
+        invoice(2, "sent", "45.00", "USD"),
+        invoice(3, "viewed", "10.00", "USD"),
+        invoice(4, "partial", "7.10", "USD"),
+        invoice(5, "overdue", "5.00", "USD"),
+        invoice(6, "paid", "0.00", "USD"),
+        invoice(7, "cancelled", "100.00", "USD"),
+        invoice(8, "void", "100.00", "USD"),
+        // Sent but settled to nothing, and owed in another currency.
+        invoice(9, "sent", "0.00", "USD"),
+        invoice(10, "sent", "999.00", "LBP"),
+    ]
+    .join(",");
+    sqlx::raw_sql(&format!(
+        "DELETE FROM finance_invoices WHERE business_id={b};
+         DELETE FROM businesses WHERE id={b};
+         INSERT INTO businesses (id,name,owner_id,currency,is_active) VALUES ({b},'Balance sheet receivable',{b},'USD',TRUE);
+         INSERT INTO finance_invoices
+           (owner_id,business_id,invoice_number,client_name,status,issue_date,due_date,currency,total,amount_due)
+         VALUES {rows};"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let backplane = Arc::new(Backplane::from_env().unwrap());
+    let tenant: Arc<dyn TenantResolver> = Arc::new(TestTenant);
+    let reports = Arc::new(Reports {
+        ledger: Arc::new(onion_finance_accounts::application::Accounts {
+            store: onion_finance_accounts::infrastructure::Store(pool.clone()),
+            backplane: backplane.clone(),
+            tenant: tenant.clone(),
+        }),
+        tenant,
+        backplane,
+        store: Store(pool.clone()),
+    });
+
+    let response = sheet(
+        State(reports),
+        Extension(user(b, false, false, &["finance:reports:view"])),
+        RawQuery(None),
+    )
+    .await
+    .unwrap_or_else(|r| r);
+    assert_eq!(response.status(), StatusCode::OK);
+    let json = body(response).await;
+    // Sent, viewed, partial and overdue: 45.00 + 10.00 + 7.10 + 5.00.
+    assert_eq!(
+        json.get("accounts_receivable").and_then(|v| v.as_f64()),
+        Some(67.1)
+    );
+}

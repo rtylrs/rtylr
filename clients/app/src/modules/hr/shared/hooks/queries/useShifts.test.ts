@@ -106,7 +106,10 @@ describe('useGetRoster', () => {
               employeeId: '4',
               shiftId: '9',
               date: '2026-08-20',
+              status: 'no_show',
             },
+            // An API from before shift outcomes sends no status.
+            { id: '13', employeeId: '4', shiftId: '9', date: '2026-08-21' },
           ],
           conflicts: [{ employeeId: '4', date: '2026-08-20' }],
         });
@@ -149,8 +152,10 @@ describe('useGetRoster', () => {
             startTime: '09:00',
             endTime: '17:00',
             color: '#10b981',
+            status: 'no_show',
             conflict: true,
           },
+          expect.objectContaining({ id: 13, status: 'scheduled' }),
         ],
       },
     ]);
