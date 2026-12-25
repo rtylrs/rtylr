@@ -327,7 +327,7 @@ const StockTakes: React.FC = () => {
                           className="flex items-center gap-3 text-xs"
                           style={{ color: 'var(--hub-text-muted)' }}
                         >
-                          <span className="min-w-0 flex-1 truncate">{productName}</span>
+                          <span className="min-w-0 flex-1 truncate leading-5">{productName}</span>
                           <span
                             className="shrink-0 text-[10px]"
                             style={{ color: 'var(--hub-text-dim)' }}
