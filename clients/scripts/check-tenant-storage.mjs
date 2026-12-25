@@ -64,14 +64,14 @@ const ALLOWED_DIRECT_STORAGE_FILES = new Set([
   'app/src/modules/public-menu/shared/hooks/usePublicBrandBundle.ts',
   // Legacy unkeyed POS quarantine migration
   'pos/src/shared/storage/legacyQuarantine.ts',
+  // Removes the views each browser kept before the account did
+  'app/src/modules/flow/shared/lib/removeOldViewKeys.ts',
   // Existing UI display/banner/per-project preferences (ratchet down only;
   // new business data must use tenantStorage)
   'app/src/modules/crm/shared/lib/storage.ts',
   'app/src/modules/erp/shared/components/TrialBanner.tsx',
   'app/src/modules/finance/features/expenses/expenseDisplay.ts',
   'app/src/modules/finance/shared/components/TrialBanner.tsx',
-  'app/src/modules/flow/features/projects/ProjectList.tsx',
-  'app/src/modules/flow/features/projects/boardViewSettings.ts',
   'app/src/modules/flow/features/tasks/components/TaskActivityTabs.tsx',
   'app/src/modules/flow/features/time/AddHours.tsx',
   'app/src/modules/flow/features/time/PlannedWorkload.tsx',
@@ -80,7 +80,6 @@ const ALLOWED_DIRECT_STORAGE_FILES = new Set([
   'app/src/modules/flow/shared/filters/useShowCompleted.ts',
   'app/src/modules/flow/shared/filters/useTaskFilters.ts',
   'app/src/modules/flow/shared/lib/lifePreferences.ts',
-  'app/src/modules/flow/shared/lib/userProjectStorage.ts',
 ]);
 
 const TENANT_STORAGE_MARKER =
