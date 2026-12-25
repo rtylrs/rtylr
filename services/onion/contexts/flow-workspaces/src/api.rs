@@ -1,6 +1,6 @@
 use crate::{
     application::Workspaces,
-    domain::{role, Change, Page},
+    domain::{role, Change, Page, MAX_COLOR_CHARS},
     wire::*,
 };
 use axum::{
@@ -21,6 +21,8 @@ use onion_platform::{
 use std::sync::Arc;
 mod activity;
 mod attachments;
+#[cfg(test)]
+mod colors_tests;
 mod columns;
 mod comments;
 mod cycles;
@@ -678,6 +680,9 @@ fn page(q: Option<&str>) -> Result<Page, Response> {
         parse_query_i32(q, "limit")?,
     ))
 }
+fn color_fits(c: &mut ContractChecks, color: &str) {
+    c.max_chars("color", color, MAX_COLOR_CHARS)
+}
 fn fields(name: &str, description: &str, icon: &str, color: &str) -> ContractChecks {
     let mut c = ContractChecks::default();
     for (k, v) in [
@@ -688,6 +693,7 @@ fn fields(name: &str, description: &str, icon: &str, color: &str) -> ContractChe
     ] {
         c.required(k, v)
     }
+    color_fits(&mut c, color);
     c
 }
 async fn list(
