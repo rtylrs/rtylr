@@ -80,6 +80,10 @@ async fn workspaces() -> (sqlx::MySqlPool, Arc<Workspaces>) {
     // 8874 is owned by 887004 and has a CRM task that points at a task of the first one.
     sqlx::raw_sql(
         "DELETE FROM crm_tasks WHERE business_id IN (8873,8874);
+        DELETE FROM authorization_role_assignments WHERE business_id=8873;
+        DELETE FROM authorization_license_assignments WHERE business_id=8873;
+        DELETE FROM authorization_role_permissions WHERE role_id=887901;
+        DELETE FROM authorization_roles WHERE id=887901;
         DELETE FROM crm_leads WHERE business_id IN (8873,8874);
         DELETE FROM crm_deals WHERE business_id IN (8873,8874);
         DELETE FROM flow_tasks WHERE business_id IN (8873,8874);
@@ -303,4 +307,102 @@ async fn a_refused_archive_moves_nothing() {
             .await
             .unwrap();
     assert_eq!(parent, None);
+}
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn a_follow_up_is_not_duplicated() {
+    let (db, s) = workspaces().await;
+    let owner = person(8873, 887001, true, &[], &[]);
+    let duplicate = |task: i64| {
+        let request = Request::builder()
+            .method("POST")
+            .uri("/")
+            .header("content-type", "application/json")
+            .body(Body::from("{}"))
+            .unwrap();
+        let (state, user) = (State(s.clone()), Extension(owner.clone()));
+        task_create::duplicate(state, user, Path(task.to_string()), request)
+    };
+    let tasks = || {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM flow_tasks WHERE business_id=8873")
+            .fetch_one(&db)
+    };
+    let (status, body) = read(duplicate(DEAL_CALL).await).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert!(body.to_string().contains("CRM follow-up"), "{body}");
+    assert_eq!(tasks().await.unwrap(), 3);
+    // Only a CRM task of another business points at this one.
+    let (status, body) = read(duplicate(PLAIN).await).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(tasks().await.unwrap(), 4);
+}
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn a_new_follow_up_is_announced_to_somebody_else_who_opens_work() {
+    let (db, s) = workspaces().await;
+    // Both reps have a follow-up, and only 887002 may see tasks in Work.
+    sqlx::raw_sql(
+        "DELETE FROM flow_task_activity WHERE task_id BETWEEN 887201 AND 887203;
+        DELETE FROM hub_notifications WHERE business_id IN (8873,8874);
+        DELETE FROM hub_notification_follows WHERE business_id IN (8873,8874);
+        INSERT INTO authorization_roles(id,business_id,app_id,role_key,display_name) VALUES(887901,8873,'flow','rep','Rep');
+        INSERT INTO authorization_role_permissions(role_id,permission_key) VALUES(887901,'flow:tasks:view');
+        INSERT INTO authorization_role_assignments(id,business_id,user_id,source,role_id,app_id,status) VALUES(887901,8873,887002,'explicit',887901,'flow','active');
+        INSERT INTO authorization_license_assignments(business_id,user_id,app_id,source) VALUES(8873,887002,'flow','explicit'),(8873,887003,'flow','explicit');
+        UPDATE flow_tasks SET assignee_id=887003 WHERE id=887202;",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let list = |sql: &'static str| {
+        let rows = sqlx::query_as::<_, (i64, i64, String)>(sql).fetch_all(&db);
+        async move { rows.await.unwrap() }
+    };
+    let told = || {
+        list("SELECT user_id,actor_id,CAST(CONCAT_WS(' ',business_id,event_type,subject_id,needs_action,subject_title) AS CHAR) FROM hub_notifications WHERE business_id IN (8873,8874) ORDER BY id")
+    };
+    let followed = || {
+        list("SELECT user_id,subject_id,CAST(reason AS CHAR) FROM hub_notification_follows WHERE business_id IN (8873,8874) ORDER BY user_id,subject_id")
+    };
+    let history = || {
+        list("SELECT task_id,user_id,CAST(CONCAT(action,' ',new_value) AS CHAR) FROM flow_task_activity WHERE task_id BETWEEN 887201 AND 887203 ORDER BY id")
+    };
+    let created = |task: i64, user: i64, title: &str| (task, user, format!("created_task {title}"));
+
+    s.follow_up_created(8873, 887001, 887601).await.unwrap();
+    let notice = "8873 flow.task.assigned 887201 1 Call about the machine";
+    let first = vec![(887002, 887001, notice.to_owned())];
+    assert_eq!(told().await, first);
+    let mut follows = vec![(887002, DEAL_CALL, "assignee".to_owned())];
+    assert_eq!(followed().await, follows);
+
+    // Not somebody who cannot open Work, although the task has its history.
+    s.follow_up_created(8873, 887001, 887602).await.unwrap();
+    assert_eq!(
+        (told().await, followed().await),
+        (first.clone(), follows.clone())
+    );
+    // Not the person who made it.
+    s.follow_up_created(8873, 887003, 887602).await.unwrap();
+    assert_eq!(told().await, first);
+    follows.push((887003, LEAD_CALL, "assignee".into()));
+    assert_eq!(followed().await, follows);
+    let made = vec![
+        created(DEAL_CALL, 887001, "Call about the machine"),
+        created(LEAD_CALL, 887001, "Call Ada"),
+        created(LEAD_CALL, 887003, "Call Ada"),
+    ];
+    assert_eq!(history().await, made);
+
+    // Another business reaches neither its CRM tasks nor its Work tasks.
+    s.follow_up_created(8874, 887004, 887601).await.unwrap();
+    assert!(s.follow_up_created(8874, 887004, 887603).await.is_err());
+    // Without the permission to see tasks, the same person hears nothing.
+    sqlx::raw_sql("DELETE FROM authorization_role_permissions WHERE role_id=887901; INSERT INTO authorization_role_permissions(role_id,permission_key) VALUES(887901,'flow:projects:view')")
+        .execute(&db).await.unwrap();
+    s.follow_up_created(8873, 887001, 887601).await.unwrap();
+    assert_eq!((told().await, followed().await), (first, follows));
+    assert_eq!(history().await.len(), 4);
 }

@@ -39,6 +39,7 @@
     "startBreakBtn": "بدء استراحة",
     "endBreakBtn": "إنهاء الاستراحة",
     "onBreak": "في استراحة",
+    "onBreakSince": "في استراحة منذ {{time}}",
     "clockInApp": "تسجيل الحضور (التطبيق)",
     "clockInQR": "مسح رمز QR",
     "clockInPin": "تسجيل الحضور (PIN)",

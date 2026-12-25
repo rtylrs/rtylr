@@ -7,6 +7,10 @@ use sqlx::MySqlPool;
 const MIGRATION: &str =
     include_str!("../../../internal/modules/websitelead/sql/migration_20261225_forms_to_crm.sql");
 
+const INDEX: &str = include_str!(
+    "../../../internal/modules/websitelead/sql/migration_20261225_forms_to_crm_index.sql"
+);
+
 struct Crm(MySqlPool);
 
 impl Crm {
@@ -46,6 +50,13 @@ impl Crm {
     }
     async fn text(&self, sql: &str) -> String {
         sqlx::query_scalar(sql).fetch_one(&self.0).await.unwrap()
+    }
+    async fn shape(&self, table: &str) -> String {
+        sqlx::query_as::<_, (String, String)>(&format!("SHOW CREATE TABLE {table}"))
+            .fetch_one(&self.0)
+            .await
+            .unwrap()
+            .1
     }
     async fn copy(&self) -> Copied {
         let copied = run(&self.0).await.unwrap();
@@ -106,6 +117,89 @@ async fn a_known_person_keeps_one_lead_and_gains_an_activity() {
         )
         .await,
         "Contact form #1\n\nCall me"
+    );
+    // The request counts as contact, so the lead leaves "Never contacted".
+    assert_eq!(crm.count("SELECT COUNT(*) FROM crm_leads l JOIN voxire_website_leads f ON f.crm_lead_id=l.id AND l.last_activity_at=f.created_at").await, 2);
+}
+
+#[tokio::test]
+#[ignore = "requires isolated MySQL"]
+async fn an_old_request_does_not_move_the_last_activity_back() {
+    let crm = Crm::new("activity").await;
+    crm.sql("INSERT INTO crm_leads(id,owner_id,business_id,first_name,email,status,last_activity_at) VALUES(5,10,1,'Rana','rana@example.invalid','connected','2026-12-01 08:00:00');
+        INSERT INTO voxire_website_leads(name,email,created_at) VALUES('Rana','rana@example.invalid','2026-10-14 08:00:00')").await;
+    crm.copy().await;
+    assert_eq!(
+        crm.count("SELECT COUNT(*) FROM crm_touchpoints WHERE lead_id=5")
+            .await,
+        1
+    );
+    assert_eq!(
+        crm.count("SELECT COUNT(*) FROM crm_leads WHERE last_activity_at='2026-12-01 08:00:00'")
+            .await,
+        1
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires isolated MySQL"]
+async fn the_migrations_bring_older_tables_to_the_current_shape() {
+    let crm = Crm::new("upgrade").await;
+    let tables = ["voxire_website_leads", "voxire_newsletter_subscribers"];
+    let fresh = [crm.shape(tables[0]).await, crm.shape(tables[1]).await];
+    crm.sql("ALTER TABLE voxire_website_leads DROP KEY idx_website_leads_crm_due, DROP COLUMN crm_copied_at, DROP COLUMN crm_lead_id;
+        ALTER TABLE voxire_newsletter_subscribers DROP KEY idx_newsletter_crm_due, DROP COLUMN crm_copied_at, DROP COLUMN crm_lead_id").await;
+    for _ in 0..2 {
+        crm.sql(MIGRATION).await;
+        crm.sql(INDEX).await;
+    }
+    assert_eq!(
+        [crm.shape(tables[0]).await, crm.shape(tables[1]).await],
+        fresh
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires isolated MySQL"]
+async fn the_index_migration_dates_leads_whose_forms_were_already_copied() {
+    let crm = Crm::new("backfill").await;
+    crm.sql("INSERT INTO crm_leads(id,owner_id,business_id,first_name,status,last_activity_at,updated_at) VALUES
+        (5,10,1,'Behind','new',NULL,'2026-12-20 08:00:00'),(6,10,1,'Newer','new','2026-12-24 08:00:00','2026-12-20 08:00:00'),
+        (7,10,1,'No form','new',NULL,'2026-12-20 08:00:00'),(8,10,1,'First form','new',NULL,'2026-12-20 08:00:00');
+        INSERT INTO crm_touchpoints(owner_id,business_id,lead_id,type,created_by,occurred_at) VALUES
+        (10,1,5,'note',10,'2026-12-01 08:00:00'),(10,1,5,'note',10,'2026-12-02 08:00:00'),(10,1,6,'note',10,'2026-12-02 08:00:00'),(10,1,7,'note',10,'2026-12-02 08:00:00');
+        INSERT INTO voxire_website_leads(name,email,crm_copied_at,crm_lead_id) VALUES('A','a@example.invalid',NOW(),5),('B','b@example.invalid',NOW(),6),('C','c@example.invalid',NOW(),8)").await;
+    crm.sql(INDEX).await;
+    assert_eq!(
+        crm.text("SELECT GROUP_CONCAT(id,' ',COALESCE(last_activity_at,'none') ORDER BY id) FROM crm_leads WHERE updated_at='2026-12-20 08:00:00'").await,
+        "5 2026-12-02 08:00:00,6 2026-12-24 08:00:00,7 none,8 none"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires isolated MySQL"]
+async fn a_local_number_finds_the_lead_saved_with_a_country_code() {
+    let crm = Crm::new("phone").await;
+    crm.sql(
+        "INSERT INTO crm_leads(id,owner_id,business_id,first_name,phone,phone_digits) VALUES
+        (4,20,2,'Other','+961 3 849 744','9613849744'),
+        (5,10,1,'No number',NULL,NULL),
+        (6,10,1,'Rana','+961 3 849 744','9613849744'),
+        (7,10,1,'Sami','+966 3 849 744','9663849744')",
+    )
+    .await;
+    crm.sql(
+        "INSERT INTO voxire_website_leads(name,email,phone) VALUES
+        ('Rana','','00961 3 849 744'),('Nour','','03 111 222'),('Nour','','+961 3 111 222')",
+    )
+    .await;
+    let copied = crm.copy().await;
+    let ids: Vec<i64> = copied.announce.iter().map(|l| l.id).collect();
+    assert_eq!((ids[0], ids[1] == ids[2]), (6, true));
+    assert_eq!(crm.count(LEADS).await, 5);
+    assert_eq!(
+        crm.text("SELECT phone FROM crm_leads WHERE id=6").await,
+        "+961 3 849 744"
     );
 }
 
@@ -186,6 +280,24 @@ async fn daily_checks_are_left_out_and_odd_contacts_are_kept_as_typed() {
         crm.count("SELECT COUNT(*) FROM crm_leads WHERE first_name='Website form #4'")
             .await,
         1
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires isolated MySQL"]
+async fn a_signup_without_a_usable_address_is_left_out_once() {
+    let crm = Crm::new("signups").await;
+    crm.sql("INSERT INTO voxire_newsletter_subscribers(email,source) VALUES('','a'),('no address','a'),('a@b.invalid,c@d.invalid','a'),(' Rana@Example.invalid ','a')").await;
+    crm.copy().await;
+    assert_eq!(crm.count(DUE).await, 0);
+    assert_eq!(
+        crm.count("SELECT COUNT(*) FROM voxire_newsletter_subscribers WHERE crm_lead_id IS NULL")
+            .await,
+        3
+    );
+    assert_eq!(
+        crm.text("SELECT email FROM crm_leads").await,
+        "rana@example.invalid"
     );
 }
 

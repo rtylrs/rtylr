@@ -291,8 +291,8 @@ async fn reverse(
         None => parse()?,
     };
     let approval = match action {
-        ApproveRefund => "approved",
-        OverrideRefund => "override",
+        ApproveVoid | ApproveRefund => "approved",
+        OverrideVoid | OverrideRefund => "override",
         _ => "",
     };
     let refund = matches!(action, Refund | ApproveRefund | OverrideRefund);
@@ -310,11 +310,8 @@ async fn reverse(
     let edit = Reversal {
         reason,
         note,
-        refund: refund.then_some(crate::domain::settlement::Refund {
-            amount,
-            approval,
-            key,
-        }),
+        refund: refund.then_some(crate::domain::settlement::Refund { amount, key }),
+        approval,
         scope,
     };
     let change = Change {
@@ -330,7 +327,8 @@ async fn reverse(
         .reverse(change, api.observer.as_ref())
         .await
         .map_err(|e| {
-            if !approval.is_empty()
+            if refund
+                && !approval.is_empty()
                 && !matches!(
                     e,
                     Failure::Actor(_)

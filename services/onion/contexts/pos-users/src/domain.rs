@@ -1,3 +1,5 @@
+pub mod history;
+
 use onion_pos_manager::domain::validate_pin;
 
 pub enum Failure {
@@ -7,11 +9,22 @@ pub enum Failure {
     Forbidden,
     AlreadySet,
     Credentials,
+    /// The PIN was compared and is not the employee's.
+    WrongPin,
+    /// The PIN was not looked at: too many wrong ones came before it.
+    Locked(Lockout),
+    Terminal,
+    SignIn,
     Invalid,
     WeakPin,
     User,
     Location,
     Storage,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lockout {
+    pub failures: i32,
+    pub last_failure: i64,
 }
 #[derive(Clone, Copy)]
 pub struct Operator {

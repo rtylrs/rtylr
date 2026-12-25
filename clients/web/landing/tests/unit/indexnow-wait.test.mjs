@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { locs, waitForLive } from '../../scripts/indexnow-lib.mjs';
+import { batches, locs, MAX_URLS, waitForLive } from '../../scripts/indexnow-lib.mjs';
 
 const OLD = ['https://rtylr.com/', 'https://rtylr.com/pos/'];
 const NEW = [...OLD, 'https://rtylr.com/fr/', 'https://rtylr.com/fr/pos/'];
@@ -19,6 +19,16 @@ describe('locs', () => {
   it('lists the addresses in a sitemap file', () => {
     const xml = '<urlset><url><loc>https://rtylr.com/</loc></url><url><loc>https://rtylr.com/fr/</loc></url></urlset>';
     assert.deepEqual(locs(xml), ['https://rtylr.com/', 'https://rtylr.com/fr/']);
+  });
+});
+
+describe('batches', () => {
+  it('sends every address once and never more than one request takes', () => {
+    const urls = Array.from({ length: MAX_URLS * 2 + 1 }, (_, i) => `https://rtylr.com/${i}/`);
+    const sent = batches(urls);
+    assert.deepEqual(sent.map((b) => b.length), [MAX_URLS, MAX_URLS, 1]);
+    assert.deepEqual(sent.flat(), urls);
+    assert.deepEqual(batches([]), []);
   });
 });
 

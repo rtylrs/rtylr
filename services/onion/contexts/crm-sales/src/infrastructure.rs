@@ -158,10 +158,24 @@ mod tests {
             CREATE TABLE crm_leads(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,business_id BIGINT,first_name TEXT,last_name TEXT,job_title TEXT,email TEXT,phone TEXT,phone_digits TEXT,company_name TEXT,website TEXT,source TEXT,status TEXT,billing TEXT,notes TEXT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);").execute(&pool).await?;
         sqlx::raw_sql("ALTER TABLE crm_leads ADD industry TEXT,ADD size TEXT,ADD country TEXT,ADD city TEXT,ADD linkedin TEXT,ADD disqualify_reason TEXT,ADD assigned_to BIGINT,ADD value DECIMAL(12,2),ADD attempt_count INT DEFAULT 0,ADD last_activity_at TIMESTAMP NULL,ADD next_follow_up DATE,ADD customer_id BIGINT,ADD company_id BIGINT,ADD deal_id BIGINT,ADD converted_at TIMESTAMP NULL,ADD import_batch_id BIGINT,ADD updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
             CREATE TABLE crm_tasks(id BIGINT PRIMARY KEY AUTO_INCREMENT,business_id BIGINT,owner_id BIGINT,lead_id BIGINT,deal_id BIGINT,title TEXT,type ENUM('call','email','meeting','todo'),due_date DATE,assigned_to BIGINT,completed_at TIMESTAMP NULL,created_by BIGINT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,flow_task_id BIGINT,KEY idx_crm_tasks_lead(business_id,lead_id),KEY idx_crm_tasks_deal(business_id,deal_id));
+            CREATE TABLE flow_projects(id BIGINT PRIMARY KEY AUTO_INCREMENT,workspace_id BIGINT,owner_id BIGINT,business_id BIGINT,name TEXT,visibility TEXT,created_by BIGINT,system_key VARCHAR(32),UNIQUE(business_id,system_key));
+            CREATE TABLE flow_status_templates(id BIGINT PRIMARY KEY AUTO_INCREMENT,business_id BIGINT,name TEXT,bucket VARCHAR(16),legacy_status VARCHAR(16),color TEXT,sort_order INT);
+            CREATE TABLE flow_statuses(id BIGINT PRIMARY KEY AUTO_INCREMENT,business_id BIGINT,project_id BIGINT,name TEXT,bucket VARCHAR(16),legacy_status VARCHAR(16),color TEXT,sort_order INT,is_default BOOLEAN,created_by BIGINT);
+            CREATE TABLE flow_tasks(id BIGINT PRIMARY KEY AUTO_INCREMENT,project_id BIGINT,workspace_id BIGINT,owner_id BIGINT,business_id BIGINT,title TEXT,assignee_id BIGINT,reporter_id BIGINT,due_date DATE,labels JSON,section_id BIGINT,status_id BIGINT,status VARCHAR(16),completed_at TIMESTAMP NULL,archived BOOLEAN DEFAULT FALSE,parent_task_id BIGINT,epic_id BIGINT,description TEXT,decision_note TEXT);
+            CREATE TABLE flow_time_logs(task_id BIGINT);
+            CREATE TABLE hr_time_entries(task_id BIGINT,business_id BIGINT);
+            CREATE TABLE flow_task_comments(task_id BIGINT);
+            CREATE TABLE flow_task_attachments(task_id BIGINT);
+            CREATE TABLE flow_task_links(task_id BIGINT,business_id BIGINT);
+            CREATE TABLE flow_task_field_values(task_id BIGINT,business_id BIGINT);
+            CREATE TABLE flow_cycles(id BIGINT,business_id BIGINT);
+            CREATE TABLE flow_cycle_tasks(task_id BIGINT,cycle_id BIGINT);
+            CREATE TABLE flow_cycle_carryovers(task_id BIGINT,business_id BIGINT);
+            CREATE TABLE flow_task_client_keys(task_id BIGINT,business_id BIGINT);
             CREATE TABLE crm_pipelines(id BIGINT AUTO_INCREMENT PRIMARY KEY,business_id BIGINT,name TEXT,position INT,default_marker TINYINT,UNIQUE(business_id,default_marker));
             CREATE TABLE crm_pipeline_stages(id BIGINT AUTO_INCREMENT PRIMARY KEY,business_id BIGINT,pipeline_id BIGINT,name TEXT,position INT,probability TINYINT UNSIGNED,kind ENUM('open','won','lost'));
             CREATE TABLE crm_deals(id BIGINT AUTO_INCREMENT PRIMARY KEY,business_id BIGINT,lead_id BIGINT,title TEXT,customer_id BIGINT,assigned_to BIGINT,status TEXT,last_activity_at TIMESTAMP NULL,next_follow_up DATE,pipeline_id BIGINT,stage_id BIGINT,owner_id BIGINT,company_id BIGINT,contact_name TEXT,company_name TEXT,value DECIMAL(12,2),billing ENUM('one_time','monthly','yearly'),expected_close_date DATE,source TEXT,lost_reason TEXT,closed_at TIMESTAMP NULL,notes TEXT,stage_changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
-            CREATE TABLE crm_touchpoints(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,customer_id BIGINT,business_id BIGINT,lead_id BIGINT,deal_id BIGINT,type VARCHAR(50),outcome TEXT,notes TEXT,duration_seconds INT,created_by BIGINT,occurred_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);").execute(&pool).await?;
+            CREATE TABLE crm_touchpoints(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,customer_id BIGINT,business_id BIGINT,lead_id BIGINT,deal_id BIGINT,type VARCHAR(50),outcome TEXT,notes TEXT,duration_seconds INT,created_by BIGINT,occurred_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,task_id BIGINT UNIQUE);").execute(&pool).await?;
         let repo = SqlSales(pool.clone());
         let (left, right) = tokio::join!(repo.pipelines(1), repo.pipelines(1));
         let left = left.unwrap();
@@ -314,6 +328,9 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(again.deal.lost_reason, "Price");
+        // A lost deal is a real 0%, unlike a pipeline that has closed nothing.
+        let stats = repo.deal_stats(1, board, day).await.unwrap();
+        assert_eq!((stats.closed_deals, stats.win_rate), (1, 0.0));
         let history = repo
             .timeline(1, true, opened.id, String::new(), 50)
             .await
@@ -349,6 +366,7 @@ mod tests {
         let stats = repo.deal_stats(1, board, day).await.unwrap();
         assert_eq!(stats.won_amount_this_month, "148.08");
         assert_eq!(stats.win_rate, 100.0);
+        assert_eq!(stats.closed_deals, 1);
         assert_eq!(contract.mrr, "12.34");
         assert_eq!(contract.plan, "Example");
         assert_eq!(

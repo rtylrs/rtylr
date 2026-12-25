@@ -9,18 +9,19 @@ use onion_platform::auth::AuthUser;
 use onion_platform::http::{
     contract_body, first_query_value, json_response, onekit_error_response,
 };
-use onion_platform::posoperator::HEADER as TOKEN;
+use onion_platform::pos_history::Who;
+use onion_platform::posoperator::{SignIns, HEADER as TOKEN};
 use voxie_contracts::contracts::hub::business::v1::types::{RegisterTypes, TabTerms};
 use voxie_contracts::contracts::pos::settings::v1::types::GetRegisterTypesRequest;
 
 use crate::application::PosSettingsService;
-use crate::domain::SettingsError;
+use crate::domain::{Author, SettingsError};
 
 const MANAGE: &str = "hub:business:settings:manage";
 const VIEW: &str = "hub:business:settings:view";
 
 #[async_trait::async_trait]
-pub trait RegisterAccess: Send + Sync {
+pub trait RegisterAccess: SignIns {
     async fn authorize(
         &self,
         user: &AuthUser,
@@ -120,6 +121,13 @@ pub(super) fn dash_business(
     Ok(business)
 }
 
+pub(super) fn dash_author(user: &AuthUser) -> Author {
+    Author {
+        who: Who::account(user.user_id),
+        terminal: None,
+    }
+}
+
 async fn read(
     State(service): State<Arc<PosSettingsService>>,
     Extension(user): Extension<AuthUser>,
@@ -144,7 +152,7 @@ async fn save(
     let RegisterTypes { enabled_types } =
         serde_json::from_value(body).map_err(|_| failure(SettingsError::InvalidRegisterTypes))?;
     service
-        .save_register_types(business, &enabled_types)
+        .save_register_types(business, dash_author(&user), &enabled_types)
         .await
         .map_err(failure)?;
     Ok(selection(&enabled_types))
@@ -184,7 +192,7 @@ async fn save_terms(
     input.validate().map_err(|_| invalid())?;
     let days = u16::try_from(input.term_days.ok_or_else(invalid)?).map_err(|_| invalid())?;
     service
-        .save_tab_term_days(business, days)
+        .save_tab_term_days(business, dash_author(&user), days)
         .await
         .map_err(failure)?;
     Ok(terms(days))

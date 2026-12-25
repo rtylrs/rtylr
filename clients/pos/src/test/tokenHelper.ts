@@ -15,6 +15,6 @@ export function setTestBusinessToken(businessId: number | string, userId = 1): s
 }
 
 export function clearTestBusinessToken(): void {
-  document.cookie = 'token=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; path=/';
+  document.cookie = 'token=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
   resetBusinessContextForTests();
 }

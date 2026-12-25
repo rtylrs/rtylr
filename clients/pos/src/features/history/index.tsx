@@ -20,6 +20,7 @@ import {
 } from './historyApi';
 import {
   lineSummary,
+  namesChosenPerson,
   personName,
   reasonKey,
   recordRows,
@@ -39,8 +40,19 @@ function seenAsLines(people: StaffMember[]): Pick<HistoryLine, 'employeeId' | 'e
   return people.map((member) => ({ employeeId: member.userId, employeeName: member.name }));
 }
 
-function actionKey(action: string): string {
-  return `history.actions.${action.replace(/\./g, '_')}`;
+type Translate = (key: string, options?: Record<string, string>) => string;
+
+/** What happened, in words. An action this till does not know yet never shows its code. */
+function actionText(action: string, t: Translate): string {
+  return t(`history.actions.${action.replace(/\./g, '_')}`, { defaultValue: t('history.otherEvent') });
+}
+
+function whoText(line: HistoryLine, t: Translate): string {
+  return personName(line) ?? t('history.unknownPerson', { id: line.employeeId });
+}
+
+function listText(keys: string[], t: Translate): string {
+  return keys.map((key) => t(key)).join(t('history.listSeparator'));
 }
 
 const RECORDED = 'register.entry.recorded';
@@ -49,11 +61,12 @@ const RECORDED = 'register.entry.recorded';
 function headline(
   line: HistoryLine,
   summary: LineSummary,
-  t: (key: string, options?: Record<string, string>) => string
+  t: Translate,
+  language: string
 ): string {
   const recorded = line.action === RECORDED;
   const typeKey = recorded && summary.type ? valueKey('type', summary.type) : null;
-  let what = typeKey ? t(typeKey) : t(actionKey(line.action), { defaultValue: line.action });
+  let what = typeKey ? t(typeKey) : actionText(line.action, t);
   // A supplier payment is an expense on the server; the line names who was paid.
   if (recorded && summary.type === 'expense' && summary.supplierName)
     what = t('history.paidSupplier', { name: summary.supplierName });
@@ -67,6 +80,10 @@ function headline(
       : t('history.expectedOnly', { expected, currency });
   }
   if (summary.order) about = orderAbout(summary.order, t);
+  if (namesChosenPerson(line)) about = whoText(line, t);
+  if (summary.subject) about = summary.subject;
+  if (summary.settings.length > 0) about = listText(summary.settings, t);
+  if (summary.madeAt) about = t('history.madeAt', { time: formatDate(summary.madeAt, language) });
   return about ? `${what} · ${about}` : what;
 }
 
@@ -135,8 +152,14 @@ function registerName(
 
 /** The reason as the reader should see it: a stored code in words, free text as written. */
 function reasonText(line: HistoryLine, reason: string, t: (key: string) => string): string {
-  const key = reasonKey(line, reason);
-  return key ? t(key) : reason;
+  // Flagged goods carry every flag, comma separated.
+  const codes = line.action === 'register.entry.goods_flagged' ? reason.split(',') : [reason];
+  return codes
+    .map((code) => {
+      const key = reasonKey(line, code);
+      return key ? t(key) : code;
+    })
+    .join(', ');
 }
 
 const LineRow: React.FC<{
@@ -150,7 +173,8 @@ const LineRow: React.FC<{
   const amount = signedAmount(summary);
   const reason = line.reason ?? summary.reason;
   const details = [
-    personName(line) ?? t('history.unknownPerson', { id: line.employeeId }),
+    // The headline of a refused PIN already says whose it was.
+    namesChosenPerson(line) ? null : whoText(line, t),
     registerName(line, registers, t),
     reason ? t('history.reasonInline', { reason: reasonText(line, reason, t) }) : null,
     // A drop or a top-up has no reason, and Other says nothing without its note.
@@ -169,7 +193,7 @@ const LineRow: React.FC<{
     >
       <span className="flex items-baseline justify-between gap-3">
         <span className="min-w-0 truncate text-sm font-semibold text-pos-text" dir="auto">
-          {headline(line, summary, t)}
+          {headline(line, summary, t, i18n.language)}
         </span>
         {amount !== null && (
           <span
@@ -224,6 +248,8 @@ const LineDetail: React.FC<{
   // The reason is shown above the record, so the record does not repeat it.
   const rows = recordRows(line).filter((row) => row.field !== 'reason' || !line.reason);
   const shown = (field: RecordField, value: string): string => {
+    if (field === 'settings') return listText(value.split(' '), t);
+    if (field === 'made_at') return formatDate(value, i18n.language);
     const key = field === 'reason' ? reasonKey(line, value) : valueKey(field, value);
     return key ? t(key) : value;
   };
@@ -235,7 +261,7 @@ const LineDetail: React.FC<{
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id="history-detail-title" className="text-base font-semibold text-pos-text">
-            {t(actionKey(line.action), { defaultValue: line.action })}
+            {actionText(line.action, t)}
           </h2>
           <p className="text-sm text-pos-muted">{formatDate(line.createdAt, i18n.language)}</p>
         </div>
@@ -249,10 +275,10 @@ const LineDetail: React.FC<{
         </button>
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-        <dt className="text-pos-muted">{t('history.who')}</dt>
-        <dd className="text-pos-text">
-          {personName(line) ?? t('history.unknownPerson', { id: line.employeeId })}
-        </dd>
+        <dt className="text-pos-muted">
+          {t(namesChosenPerson(line) ? 'history.chosenPerson' : 'history.who')}
+        </dt>
+        <dd className="text-pos-text">{whoText(line, t)}</dd>
         {line.terminalId && (
           <>
             <dt className="text-pos-muted">{t('history.register')}</dt>

@@ -269,6 +269,7 @@
     "description": "Recevez les articles des commandes ouvertes",
     "receiveFor": "Recevoir les articles de {{label}}",
     "closeDetails": "Fermer les détails de réception",
+    "notOpen": "Cette commande n’attend pas de marchandises, elle ne peut donc pas être réceptionnée. Ouvrez la commande pour voir son statut.",
     "expected": "Attendu : {{count}}",
     "ok": "OK",
     "markReceived": "Marquer reçu",
@@ -613,6 +614,7 @@
       "loadFailed": "Impossible de charger ce bon de commande",
       "loadFailedDescription": "Vérifiez votre connexion et réessayez.",
       "retry": "Réessayer",
+      "receive": "Réceptionner",
       "history": "Historique",
       "historyEmpty": "Aucun historique enregistré pour cette commande.",
       "historyLag": "Une modification peut mettre jusqu’à une minute à apparaître ici.",
@@ -653,6 +655,21 @@
     "topCategories": "Principales catégories",
     "noCategories": "Aucune catégorie pour l'instant",
     "recentActivity": "Activité récente",
+    "activitySubjects": {
+      "product": "Produit",
+      "purchase_order": "Bon de commande",
+      "stock_take": "Inventaire physique",
+      "record": "Enregistrement"
+    },
+    "activityActions": {
+      "created": "{{subject}} créé",
+      "updated": "{{subject}} mis à jour",
+      "deleted": "{{subject}} supprimé",
+      "approved": "{{subject}} approuvé",
+      "received": "{{subject}} reçu",
+      "status_changed": "{{subject}} : statut modifié",
+      "changed": "{{subject}} modifié"
+    },
     "noRecentActivity": "Aucune activité récente",
     "lowStockAlert": "Alerte de stock bas",
     "noLowStockItems": "Aucun article en stock bas",

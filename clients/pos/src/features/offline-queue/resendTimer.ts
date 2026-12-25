@@ -1,5 +1,6 @@
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
+import { useRegisterSlipStore } from '../../shared/stores/registerSlipStore';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
 import { sendWaiting } from './sendQueues';
 import { hasWaiting } from './sessionQueue';
@@ -9,6 +10,8 @@ const GAPS_MS = [15_000, 30_000, 60_000, 120_000, 300_000];
 const queues = [useOfflineQueueStore, useCashMovementQueueStore, useSessionCloseQueueStore];
 
 const queueLength = (): number => queues.reduce((sum, store) => sum + store.getState().queue.length, 0);
+
+const slipCount = (): number => useRegisterSlipStore.getState().prints.length;
 
 export interface ResendTimer {
   /** Sends now and starts again from the shortest gap. */
@@ -27,10 +30,12 @@ export function startResending(): ResendTimer {
   let sending = false;
   let stopped = false;
   let photosWaiting = false;
+  let slipsWaiting = false;
   let length = queueLength();
+  let slips = slipCount();
 
   const schedule = (): void => {
-    if (stopped || sending || timer !== undefined || !(photosWaiting || hasWaiting())) return;
+    if (stopped || sending || timer !== undefined || !(photosWaiting || slipsWaiting || hasWaiting())) return;
     timer = setTimeout(() => void send(), GAPS_MS[Math.min(gap, GAPS_MS.length - 1)]);
     gap += 1;
   };
@@ -46,6 +51,7 @@ export function startResending(): ResendTimer {
     const result = await sendWaiting();
     sending = false;
     photosWaiting = result.photosWaiting;
+    slipsWaiting = result.slipsWaiting;
     if (result.synced > 0) gap = 0;
     schedule();
   };
@@ -55,6 +61,22 @@ export function startResending(): ResendTimer {
       const changed = queueLength() !== length;
       length = queueLength();
       if (changed && !sending) {
+        gap = 0;
+        cancel();
+      }
+      schedule();
+    })
+  );
+
+  // A slip print noted while online is sent at once; if that fails, the
+  // timer keeps trying it like any other waiting write.
+  unsubscribes.push(
+    useRegisterSlipStore.subscribe(() => {
+      const added = slipCount() > slips;
+      slips = slipCount();
+      if (!added) return;
+      slipsWaiting = true;
+      if (!sending) {
         gap = 0;
         cancel();
       }
