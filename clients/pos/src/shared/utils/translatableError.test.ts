@@ -42,6 +42,7 @@ describe('refusalText', () => {
     ['Your POS settings do not allow refunds', 'pinSettings.noRefunds'],
     ['You cannot apply discounts', 'pinSettings.noDiscounts'],
     ['Discount exceeds your allowed limit', 'pinSettings.overLimit'],
+    ['Your discount limit is 0', 'pinSettings.zeroLimit'],
     ['Your PIN is not set up at this location', 'pinSettings.notHere'],
   ] as const;
 
