@@ -29,3 +29,19 @@ interface PortalLayoutService {
   @route("/portal/layout/reset")
   resetPortalLayout(...ResetPortalLayoutRequest): ResetPortalLayoutResponse;
 }
+
+/**
+ * The signed-in person's choices for the in-app guide: whether markers show,
+ * which topics they dismissed, and whether they saw the introduction.
+ */
+@route("/")
+interface PortalGuideService {
+  @get
+  @route("/portal/guide")
+  getGuidePreferences(...GetGuidePreferencesRequest): GetGuidePreferencesResponse;
+
+  /** Applies the changes sent; fields left out keep their saved value. */
+  @put
+  @route("/portal/guide")
+  saveGuidePreferences(...SaveGuidePreferencesRequest): SaveGuidePreferencesResponse;
+}

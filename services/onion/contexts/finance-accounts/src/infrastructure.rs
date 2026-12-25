@@ -8,6 +8,7 @@ mod feeds;
 mod journal;
 mod postings;
 pub mod register;
+mod register_void;
 pub mod stock_use;
 impl Store {
     pub async fn list(&self, b: i64, limit: i64, offset: i64) -> sqlx::Result<Vec<Account>> {

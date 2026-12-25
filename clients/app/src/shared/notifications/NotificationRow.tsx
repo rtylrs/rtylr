@@ -163,7 +163,7 @@ function Sentence({ notification }: { notification: Notification }) {
   const kind = kindOf(notification);
   const subject = notification.subjectTitle || notification.body || notification.title;
   if (kind === 'other' || !notification.subjectTitle) {
-    return <strong>{notification.title}</strong>;
+    return <strong dir="auto">{notification.title}</strong>;
   }
   const actor = notification.actorName || t('notifications.someone');
   const day = kind === 'due_changed' ? dueDay(notification.body, i18n.language) : null;
@@ -198,7 +198,13 @@ function Sentence({ notification }: { notification: Notification }) {
     <Trans
       i18nKey={key}
       values={{ actor, subject, status }}
-      components={{ actor: <strong />, subject: <strong />, status: <strong /> }}
+      // Each value takes its direction from its own text, so an English title in
+      // an Arabic sentence keeps its brackets and full stops where they were typed.
+      components={{
+        actor: <strong dir="auto" />,
+        subject: <strong dir="auto" />,
+        status: <strong dir="auto" />,
+      }}
       tOptions={{ interpolation: { escapeValue: false } }}
       shouldUnescape
     />

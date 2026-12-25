@@ -1025,7 +1025,8 @@
       "paidOut": "paid out",
       "paidIn": "paid in",
       "expense": "expense",
-      "swap": "currency swap"
+      "swap": "currency swap",
+      "void": "Undo"
     },
     "confirmTitle": "Clear the sales shown below?",
     "confirmMessage": "These unconfirmed sales will be permanently deleted from this device. Cash entries and session closes stay in the queue.",
@@ -1040,7 +1041,9 @@
     "stockUseRefused": "Not accepted",
     "stockUseDiscardTitle": "Discard this entry?",
     "stockUseDiscardMessage": "It will be deleted from this till and never sent. If you are not sure whether it arrived, press Retry first: it is never recorded twice.",
-    "stockUseFor": "For {{name}}"
+    "stockUseFor": "For {{name}}",
+    "undoFailed": "The undo was not accepted, so the entry still counts. If the register has closed or a manager already decided, a manager has to correct it.",
+    "undoAfterEntry": "Send the entry it undoes first, then this undo."
   },
   "giftCards": {
     "title": "Gift Cards",
@@ -1558,6 +1561,26 @@
         "omt": "OMT"
       },
       "printFailed": "The slip could not be printed. Check the printer and try again."
+    },
+    "undo": {
+      "undo": "Undo",
+      "undoFor": "Undo: {{what}}",
+      "title": "Undo this entry?",
+      "message": "{{type}}, {{amount}}. Put the cash back where it was first. The entry stays in History, marked as undone.",
+      "confirm": "Undo entry",
+      "undone": "Undone: {{type}}, {{amount}}",
+      "state": {
+        "waiting": "Undo waiting to be sent",
+        "done": "Undone",
+        "refused": "Undo not accepted"
+      },
+      "errors": {
+        "notYours": "Only the employee who recorded this entry can undo it.",
+        "closed": "The register has closed. Ask a manager to correct this entry.",
+        "needsManager": "This entry cannot be undone at the till. Ask a manager to correct it.",
+        "reviewed": "A manager already decided on this entry. Ask them to correct it.",
+        "failed": "Could not undo this entry."
+      }
     }
   },
   "history": {
@@ -1693,7 +1716,8 @@
         "approved": "Reviewed",
         "rejected": "Rejected",
         "settled": "Settled",
-        "written_off": "Written off"
+        "written_off": "Written off",
+        "voided": "Undone"
       },
       "rate_flag": {
         "gap": "Far from the server rate",
@@ -1777,7 +1801,8 @@
       "order_driver_cleared": "Driver removed",
       "register_entry_goods_received": "Goods received",
       "register_entry_goods_flagged": "Delivery flagged for review",
-      "print_register_slip_printed": "Slip printed"
+      "print_register_slip_printed": "Slip printed",
+      "register_entry_voided": "Register entry undone"
     },
     "orderItem": "{{quantity}} × {{name}}",
     "movedTables": "{{from}} to {{to}}",
@@ -1851,6 +1876,12 @@
     "staff_meal": {
       "shift_meal": "Shift meal",
       "team_meal": "Team meal"
+    },
+    "correction": {
+      "entered_by_mistake": "Entered by mistake",
+      "duplicate_entry": "Duplicate entry",
+      "wrong_amount": "Wrong amount",
+      "wrong_item": "Wrong item"
     }
   },
   "pinSettings": {

@@ -9,7 +9,11 @@ import ConfirmModal from '../../shared/components/ConfirmModal';
 import { canSendClose } from '../../shared/stores/sessionCloseQueueStore';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
-import { canSendTwice, useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import {
+  canSendTwice,
+  useCashMovementQueueStore,
+  type QueuedCashMovementAction,
+} from '../../shared/stores/cashMovementQueueStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { activeCloseScope, closeIdentity, ownsCashEntry, trustedSessionId } from '../close-session/closeIdentity';
 import { readSessionCount } from '../close-session/sessionCount';
@@ -104,8 +108,8 @@ const OfflineQueueScreen: React.FC = () => {
   };
 
   /** A built-in reason in words; anything else is shown as written. */
-  const cashReason = (reason: string): string => {
-    const key = builtInReasonKey('cash', reason);
+  const cashReason = (reason: string, action: QueuedCashMovementAction): string => {
+    const key = builtInReasonKey(action === 'void' ? 'correction' : 'cash', reason);
     return key ? t(key) : reason;
   };
 
@@ -328,7 +332,7 @@ const OfflineQueueScreen: React.FC = () => {
                   </div>
                   {q.payload.reason && (
                     <div className="text-xs text-pos-muted mt-1 break-words">
-                      <bdi>{cashReason(q.payload.reason)}</bdi>
+                      <bdi>{cashReason(q.payload.reason, q.action)}</bdi>
                     </div>
                   )}
                   {q.payload.note && (

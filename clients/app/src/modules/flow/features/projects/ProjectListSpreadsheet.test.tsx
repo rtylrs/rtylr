@@ -1,11 +1,12 @@
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { initTestI18n } from '../../shared/testing/i18n';
 import type { ApiStatus, ApiTask, ApiTaskDetail } from '../../shared/services/flowApi';
 import { useFlowStore } from '../../shared/stores/flowStore';
 import ProjectList from './ProjectList';
+import { accountViews } from '../../shared/lib/accountViewsFake';
 
 const remote = vi.hoisted(() => ({
   tasks: [] as ApiTask[],
@@ -18,6 +19,8 @@ const remote = vi.hoisted(() => ({
   download: vi.fn(),
 }));
 
+// The person's view comes from their account; it has its own tests.
+vi.mock('../../shared/lib/projectViewSync', () => import('../../shared/lib/accountViewsFake'));
 vi.mock('../views/useSaveFiltersAsView', () => ({
   projectFiltersForView: (filters: unknown) => filters,
   useSaveFiltersAsView: () => ({ save: vi.fn(), pending: false }),
@@ -141,7 +144,7 @@ const apiTask = (id: string, title: string, extra: Partial<ApiTask> = {}): ApiTa
   ...extra,
 });
 
-const PREFS_KEY = 'flow:list:columns:42:7';
+const PREFS_KEY = 'list-columns:42:7';
 
 const renderList = () =>
   render(
@@ -167,6 +170,7 @@ beforeEach(async () => {
   await initTestI18n();
   vi.clearAllMocks();
   localStorage.clear();
+  accountViews.clear();
   remote.canEdit = true;
   remote.detail = undefined;
   remote.updateTask.mockResolvedValue(undefined);
@@ -192,7 +196,9 @@ describe('Project list as a spreadsheet', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Status' }));
     expect(headers()).toContain('status');
     expect(within(cell('Bravo task', 'status')).getByText('Release review')).toBeInTheDocument();
-    expect(JSON.parse(localStorage.getItem(PREFS_KEY)!).columns).toContain('status');
+    expect(accountViews.get(PREFS_KEY)).toMatchObject({
+      columns: expect.arrayContaining(['status']),
+    });
 
     unmount();
     renderList();
@@ -217,10 +223,39 @@ describe('Project list as a spreadsheet', () => {
     fireEvent.click(due);
     // Descending still leaves the task with no due date at the bottom.
     expect(rowTitles()).toEqual(['Alpha task', 'Bravo task']);
-    expect(JSON.parse(localStorage.getItem(PREFS_KEY)!).sort).toEqual({
-      column: 'dueDate',
-      direction: 'desc',
+    expect(accountViews.get(PREFS_KEY)).toMatchObject({
+      sort: { column: 'dueDate', direction: 'desc' },
     });
+  });
+
+  it('shows a column at its new width while dragging and saves it once, on letting go', () => {
+    renderList();
+    const header = screen.getByRole('columnheader', { name: /Due Date/ });
+    const edge = within(header).getByRole('separator');
+    const start = Number(edge.getAttribute('aria-valuenow'));
+    const save = vi.spyOn(accountViews, 'set');
+
+    fireEvent.pointerDown(edge, { clientX: 100, pointerId: 1 });
+    fireEvent.pointerMove(edge, { clientX: 120, pointerId: 1 });
+    fireEvent.pointerMove(edge, { clientX: 140, pointerId: 1 });
+    expect(header).toHaveStyle({ width: `${start + 40}px` });
+    expect(cell('Bravo task', 'dueDate')).toHaveStyle({ width: `${start + 40}px` });
+    expect(accountViews.get(PREFS_KEY)).toBeUndefined();
+
+    fireEvent.pointerUp(edge, { clientX: 140, pointerId: 1 });
+    expect(header).toHaveStyle({ width: `${start + 40}px` });
+    expect(accountViews.get(PREFS_KEY)).toMatchObject({ widths: { dueDate: start + 40 } });
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws no rows until the account says how this person set the list up', async () => {
+    accountViews.set(PREFS_KEY, { columns: ['title', 'status'] });
+    const answer = accountViews.hold();
+    renderList();
+    expect(screen.queryByRole('columnheader')).toBeNull();
+
+    await act(async () => answer());
+    expect(await screen.findByRole('columnheader', { name: /Status/ })).toBeInTheDocument();
   });
 
   it('edits the priority in place with Enter, through the task update', async () => {
@@ -235,7 +270,7 @@ describe('Project list as a spreadsheet', () => {
   });
 
   it('assigns from the cell and changes the status through the status endpoint', async () => {
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ columns: ['title', 'status', 'assignee'] }));
+    accountViews.set(PREFS_KEY, { columns: ['title', 'status', 'assignee'] });
     renderList();
 
     fireEvent.click(cell('Bravo task', 'assignee'));
@@ -263,7 +298,7 @@ describe('Project list as a spreadsheet', () => {
   });
 
   it('saves an estimate and clears it when emptied', () => {
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ columns: ['title', 'estimate'] }));
+    accountViews.set(PREFS_KEY, { columns: ['title', 'estimate'] });
     remote.tasks = [apiTask('1', 'Bravo task', { estimatedHours: 3 })];
     renderList();
     expect(cell('Bravo task', 'estimate')).toHaveTextContent('3h');
@@ -275,7 +310,7 @@ describe('Project list as a spreadsheet', () => {
   });
 
   it('toggles several labels in one opening of the menu', async () => {
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ columns: ['title', 'labels'] }));
+    accountViews.set(PREFS_KEY, { columns: ['title', 'labels'] });
     renderList();
     fireEvent.keyDown(cell('Bravo task', 'labels'), { key: 'Enter' });
     // The shared label checklist (T-338), the same as the task panel's.

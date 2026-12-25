@@ -9,7 +9,13 @@ const LEAD_CALL: i64 = 887202;
 const PLAIN: i64 = 887203;
 
 /// Somebody with these Work and CRM permissions.
-fn person(business: i64, user: i64, owner: bool, flow: &[&str], crm: &[&str]) -> AuthUser {
+pub(super) fn person(
+    business: i64,
+    user: i64,
+    owner: bool,
+    flow: &[&str],
+    crm: &[&str],
+) -> AuthUser {
     let app = |id: &str, permissions: &[&str]| {
         let scope = Scope {
             scope_type: "business".into(),
@@ -40,7 +46,7 @@ fn person(business: i64, user: i64, owner: bool, flow: &[&str], crm: &[&str]) ->
     }
 }
 
-async fn read(response: Result<Response, Response>) -> (StatusCode, Value) {
+pub(super) async fn read(response: Result<Response, Response>) -> (StatusCode, Value) {
     let response = response.unwrap_or_else(|refused| refused);
     let status = response.status();
     let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)

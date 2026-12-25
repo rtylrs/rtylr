@@ -388,6 +388,8 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
   const swapOut = swapLeg(state, 'out');
   const swapIn = swapLeg(state, 'in');
   const expected = word(state, 'expected');
+  // An undone entry moved nothing in the end, whatever its type.
+  const undone = line.action === 'register.entry.voided';
   // A close count's amount is how far the count is from what was expected.
   const direction = closing
     ? amount !== null && amount < 0
@@ -395,11 +397,13 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
       : amount !== null && amount > 0
         ? 'in'
         : null
-    : type && IN_TYPES.has(type)
-      ? 'in'
-      : type && OUT_TYPES.has(type)
-        ? 'out'
-        : null;
+    : undone
+      ? null
+      : type && IN_TYPES.has(type)
+        ? 'in'
+        : type && OUT_TYPES.has(type)
+          ? 'out'
+          : null;
 
   const badges: LineBadge[] = [];
   if (line.action === FLAGGED) badges.push('flagged');
@@ -444,6 +448,7 @@ const REASON_LISTS: Partial<Record<string, ReasonKind>> = {
   'register.entry.receipt_attached': 'cash',
   'stock.wasted': 'waste',
   'stock.staff_meal': 'staff_meal',
+  'register.entry.voided': 'correction',
 };
 
 /**

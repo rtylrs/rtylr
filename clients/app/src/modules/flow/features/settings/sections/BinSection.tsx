@@ -154,29 +154,34 @@ const BinSection = (): React.JSX.Element => {
                 className="flex items-center gap-2 rounded-lg border px-3 py-2"
                 style={{ borderColor: 'var(--flow-border)', background: 'var(--flow-surface)' }}
               >
-                <input
-                  type="checkbox"
-                  checked={p.id !== undefined && selected.has(p.id)}
-                  onChange={() => p.id && toggle(p.id)}
-                  className="h-4 w-4"
-                  aria-label={t('flow.settings.bin.selectProject', { name: p.name })}
-                />
-                <span
-                  className="flex-1 min-w-0 truncate text-flow-body"
-                  style={{ color: 'var(--flow-text)' }}
-                >
-                  {p.name}
-                </span>
-                {p.purgeAt ? (
-                  <span className="text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
-                    {t('flow.settings.bin.purgesOn', { date: p.purgeAt.slice(0, 10) })}
+                <label className="-ms-3 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center md:contents">
+                  <input
+                    type="checkbox"
+                    checked={p.id !== undefined && selected.has(p.id)}
+                    onChange={() => p.id && toggle(p.id)}
+                    className="h-4 w-4"
+                    aria-label={t('flow.settings.bin.selectProject', { name: p.name })}
+                  />
+                </label>
+                <div className="flex min-w-0 flex-1 flex-col md:flex-row md:items-center md:gap-2">
+                  <span
+                    dir="auto"
+                    className="line-clamp-2 min-w-0 break-words text-left [[dir='rtl']_&]:text-right text-flow-body md:block md:flex-1 md:truncate"
+                    style={{ color: 'var(--flow-text)' }}
+                  >
+                    {p.name}
                   </span>
-                ) : null}
+                  {p.purgeAt ? (
+                    <span className="text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
+                      {t('flow.settings.bin.purgesOn', { date: p.purgeAt.slice(0, 10) })}
+                    </span>
+                  ) : null}
+                </div>
                 <button
                   type="button"
                   onClick={() => p.id && restore.mutate(p.id)}
                   disabled={restore.isPending}
-                  className="h-11 w-11 rounded-lg flex items-center justify-center hover:bg-[var(--flow-hover)]"
+                  className="h-11 w-11 shrink-0 rounded-lg flex items-center justify-center hover:bg-[var(--flow-hover)]"
                   style={{ color: 'var(--flow-text-muted)' }}
                   aria-label={t('flow.bin.restore', { name: p.name })}
                 >

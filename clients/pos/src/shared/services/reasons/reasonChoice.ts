@@ -6,6 +6,7 @@ export type ReasonKind =
   | "refund"
   | "discount"
   | "cash"
+  | "correction"
   | "waste"
   | "staff_meal";
 
@@ -44,6 +45,12 @@ export const BUILT_IN_REASONS: Record<ReasonKind, readonly string[]> = {
   ],
   waste: ["expired", "damaged", "made_wrong", "sample"],
   staff_meal: ["shift_meal", "team_meal"],
+  correction: [
+    "entered_by_mistake",
+    "duplicate_entry",
+    "wrong_amount",
+    "wrong_item",
+  ],
 };
 
 /** The translation key for a reason the till names itself, or null for the owner's own words. */

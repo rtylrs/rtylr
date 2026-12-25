@@ -4,6 +4,7 @@ import { CashServiceClient } from '@voxire/voxie/pos/cash/v1/client';
 import type {
   CreateCurrencySwapRequest,
   CreateRegisterEntryRequest,
+  VoidRegisterEntryRequest,
 } from '@voxire/voxie/pos/cash/v1/types';
 import {
   canSendTwice,
@@ -15,8 +16,10 @@ import {
   type QueuedCashMovement,
   type QueuedCashMovementAction,
 } from '../../shared/stores/cashMovementQueueStore';
+import { queuedOriginal } from '../../shared/stores/undoneEntries';
+import type { UndoTarget } from '../../shared/stores/cashDrawerStore';
 import { syncQueuedCashMovements } from './syncCashMovementQueue';
-import { UnsendableEntryError } from '../../shared/utils/errorClassify';
+import { UnsendableEntryError, refusalCode } from '../../shared/utils/errorClassify';
 import { runExclusiveDrain } from '../offline-queue/drainGuard';
 import { oldestFirst } from '../offline-queue/queueOrder';
 import { createRetryRule, createServerGate } from '../offline-queue/retryRule';
@@ -24,7 +27,12 @@ import {
   entryMatchesActiveBusiness,
   getActiveDrainBusinessId,
 } from '../offline-queue/queueBusinessGuard';
-import { canDispatchCash, captureCashReservation, recoverCashReservations } from './cashReservation';
+import {
+  canDispatchCash,
+  captureCashReservation,
+  recoverCashReservations,
+  releaseRefusedUndo,
+} from './cashReservation';
 import { ownsSendTurn } from '../offline-queue/tabTurn';
 import { withinLimit } from '../offline-queue/sendLimit';
 import { activeCloseScope, closeIdentity, ownsCashEntry, trustedSessionId } from '../close-session/closeIdentity';
@@ -44,8 +52,10 @@ function id(value: unknown): string {
   return value == null || value === '' ? '0' : String(value);
 }
 
+type EntryAction = Exclude<QueuedCashMovementAction, 'swap' | 'void'>;
+
 /** The Register entry type each Cash screen action is stored as. A swap is two entries of its own. */
-export const REGISTER_ENTRY_TYPE: Record<Exclude<QueuedCashMovementAction, 'swap'>, string> = {
+export const REGISTER_ENTRY_TYPE: Record<EntryAction, string> = {
   drop: 'drop',
   paid_out: 'cash_out',
   paid_in: 'cash_in',
@@ -53,7 +63,7 @@ export const REGISTER_ENTRY_TYPE: Record<Exclude<QueuedCashMovementAction, 'swap
 };
 
 export function buildRegisterEntryRequest(
-  action: Exclude<QueuedCashMovementAction, 'swap'>,
+  action: EntryAction,
   payload: CashMovementPayload & { client_entry_id: string }
 ): CreateRegisterEntryRequest {
   const request: CreateRegisterEntryRequest = {
@@ -111,6 +121,23 @@ export function buildCurrencySwapRequest(
   return request;
 }
 
+export function buildVoidEntryRequest(
+  payload: CashMovementPayload & { client_entry_id: string; undoes: UndoTarget }
+): VoidRegisterEntryRequest {
+  const { undoes } = payload;
+  const request: VoidRegisterEntryRequest = {
+    voidKey: payload.client_entry_id,
+    ...('swap_key' in undoes ? { swapKey: undoes.swap_key } : { clientEntryId: undoes.client_entry_id }),
+    branchId: id(payload.branch_id),
+    sessionId: id(payload.session_id),
+    reason: payload.reason ?? '',
+    operatorToken: payload.operator_token ?? '',
+  };
+  if (payload.note) request.note = payload.note;
+  if (payload.occurred_at) request.occurredAt = payload.occurred_at;
+  return request;
+}
+
 export const syncCashMovementWithApi: SyncMovement = async (action, payload, businessId) => {
   // Never re-bind a queued movement to whatever session happens to be open.
   if (!Number.isInteger(payload.session_id) || payload.session_id <= 0) {
@@ -136,6 +163,21 @@ export const syncCashMovementWithApi: SyncMovement = async (action, payload, bus
 
   const clientEntryId = payload.client_entry_id;
   if (!clientEntryId) throw new UnsendableEntryError('Queued cash movement is missing its entry ID.');
+  if (action === 'void') {
+    if (!payload.undoes) throw new UnsendableEntryError('Queued undo does not say what it undoes.');
+    const undo = buildVoidEntryRequest({ ...payload, client_entry_id: clientEntryId, undoes: payload.undoes });
+    try {
+      if (opts) {
+        await cashClient.voidRegisterEntry(undo, opts);
+      } else {
+        await cashClient.voidRegisterEntry(undo);
+      }
+    } catch (error) {
+      // Undone from another tab or till: the entry no longer counts, which is what was asked.
+      if (refusalCode(error) !== 'register_entry_undone') throw error;
+    }
+    return;
+  }
   const entry = buildRegisterEntryRequest(action, { ...payload, client_entry_id: clientEntryId });
   const response = opts
     ? await cashClient.createRegisterEntry(entry, opts)
@@ -146,6 +188,22 @@ export const syncCashMovementWithApi: SyncMovement = async (action, payload, bus
   const entryId = response.entry?.id;
   if (entryId) void receiptEntryRecorded(clientEntryId, String(entryId)).catch(() => undefined);
 };
+
+/**
+ * An undo waits while the entry it undoes is on this till. Once that entry has
+ * failed, the undo fails with it, so it does not hold the close: both are then
+ * sent by their own button, the entry first.
+ */
+function waitsForOriginal(entry: QueuedCashMovement): boolean {
+  const { latest, retry, markFailed } = useCashMovementQueueStore.getState();
+  const original = queuedOriginal(entry.payload.undoes, latest());
+  if (original?.status === 'failed' && entry.status === 'pending') {
+    // Taking it up drops the first send's reservation, which would hold the close.
+    retry(entry.id);
+    markFailed(entry.id, 'The entry it undoes has not been sent');
+  }
+  return !!original;
+}
 
 function sendEntries(entries: QueuedCashMovement[], syncMovement: SyncMovement, askFirst = true) {
   const { retry, markSynced, markFailed, markWaiting, latest } = useCashMovementQueueStore.getState();
@@ -166,7 +224,8 @@ function sendEntries(entries: QueuedCashMovement[], syncMovement: SyncMovement, 
     gate: askFirst ? gate : undefined,
     readEntry: (entryId) => {
       const entry = latest().find((q) => q.id === entryId);
-      if (entry && canDispatchCash(entry) && entryMatchesActiveBusiness(entry.businessId, getActiveDrainBusinessId())) return entry;
+      if (entry && canDispatchCash(entry) && entryMatchesActiveBusiness(entry.businessId, getActiveDrainBusinessId()) &&
+          !waitsForOriginal(entry)) return entry;
     },
   });
 }
@@ -218,8 +277,9 @@ async function reviewInterruptedPost(entry: QueuedCashMovement, send: SyncMoveme
     if (!markDrawerMovement(scope.businessId, scope.sessionId) || !current()) return false;
     await withinLimit(send(action, payload, scope.businessId));
     return await finish(false);
-  } catch {
+  } catch (error) {
     // An explicit retry with no confirmation stays on hold for the same operator.
+    if (current()) releaseRefusedUndo(entry, error);
     return false;
   }
 }
