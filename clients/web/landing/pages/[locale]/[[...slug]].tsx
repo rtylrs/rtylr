@@ -26,6 +26,8 @@ import ServicesPage from '../services';
 import GymsPage from '../gyms';
 import IntegrationsPage from '../integrations';
 import HardwarePage from '../hardware';
+import PartnersPage from '../partners';
+import SupportPage from '../support';
 
 /**
  * One catch-all that serves every localised route.
@@ -74,6 +76,8 @@ const PAGES: Record<string, React.ComponentType> = {
   '/gyms/': GymsPage,
   '/integrations/': IntegrationsPage,
   '/hardware/': HardwarePage,
+  '/partners/': PartnersPage,
+  '/support/': SupportPage,
 };
 
 interface Props {

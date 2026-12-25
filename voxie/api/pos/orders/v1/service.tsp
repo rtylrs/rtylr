@@ -47,4 +47,9 @@ interface OrderService {
   @post
   @route("/orders/{order_id}/void")
   voidOrder(...VoidOrderRequest): VoidOrderResponse;
+
+  /** SetOrderDriver sets, changes or clears the driver of an unpaid delivery order. */
+  @put
+  @route("/orders/{order_id}/driver")
+  setOrderDriver(...SetOrderDriverRequest): SetOrderDriverResponse;
 }

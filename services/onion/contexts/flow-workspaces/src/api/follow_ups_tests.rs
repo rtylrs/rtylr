@@ -214,8 +214,8 @@ async fn work_insights_total_leaves_follow_ups_out() {
 async fn sharing_the_follow_ups_project_says_why_it_is_refused() {
     let (db, s) = workspaces().await;
     sqlx::raw_sql(
-        "DELETE FROM flow_workspaces WHERE id=887801;
-        INSERT INTO flow_workspaces(id,owner_id,business_id,name,created_by) VALUES(887801,887001,8873,'Other',887001);",
+        "DELETE FROM flow_workspaces WHERE id IN (887801,887803);
+        INSERT INTO flow_workspaces(id,owner_id,business_id,name,created_by) VALUES(887801,887001,8873,'Other',887001),(887803,887003,8873,'Theirs',887003);",
     )
     .execute(&db)
     .await
@@ -267,6 +267,42 @@ async fn sharing_the_follow_ups_project_says_why_it_is_refused() {
         assert_eq!(status, StatusCode::CONFLICT, "{what} {body}");
         assert!(body.to_string().contains("CRM follow-ups"), "{what} {body}");
     }
+    // Somebody else gets the same answer as for any project of another person.
+    let other = Extension(person(8873, 887003, true, &[], &[]));
+    let moved = json!({"project_id": p, "workspace_id": "887803"});
+    let answer = project_members::move_project(State(s.clone()), other, request(moved)).await;
+    assert_eq!(read(answer).await.0, StatusCode::OK);
+    let workspace: i64 = sqlx::query_scalar("SELECT workspace_id FROM flow_projects WHERE id=?")
+        .bind(PROJECT)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(workspace, 0);
+}
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn a_refused_archive_moves_nothing() {
+    let (db, s) = workspaces().await;
+    let owner = person(8873, 887001, true, &[], &[]);
+    let body = json!({"parent_task_id": LEAD_CALL.to_string(), "archived": true});
+    let request = Request::builder()
+        .method("PUT")
+        .uri("/")
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let task = Path(DEAL_CALL.to_string());
+    let answer = task_create::update::<true>(State(s), Extension(owner), task, request).await;
+    let (status, body) = read(answer).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    let parent: Option<i64> =
+        sqlx::query_scalar("SELECT parent_task_id FROM flow_tasks WHERE id=?")
+            .bind(DEAL_CALL)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(parent, None);
 }
 
 #[tokio::test]

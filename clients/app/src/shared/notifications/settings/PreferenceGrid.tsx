@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
 import { hasEffectiveAppAccess, type TenantAppId } from '@voxire/permissions';
 import { useUserStore } from '../../stores/userStore';
 import {
@@ -66,8 +67,12 @@ export const PreferenceGrid: React.FC<PreferenceGridProps> = ({
   const access = useUserStore((state) => state.user?.effectiveAccess);
   // Only apps the person can open; before access is known, every app.
   const canUse = (app: string) => !access || hasEffectiveAppAccess(access, app as TenantAppId);
+  const register = useFeatureFlag(FLAG_KEYS.APP_POS_REGISTER);
   const shown = NOTIFICATION_APPS.filter(
-    (group) => (!apps || apps.includes(group.app)) && canUse(group.app)
+    ({ app, alsoFor, flag }) =>
+      (!apps || apps.includes(app)) &&
+      (canUse(app) || (alsoFor !== undefined && canUse(alsoFor))) &&
+      (flag !== FLAG_KEYS.APP_POS_REGISTER || register)
   );
 
   return (

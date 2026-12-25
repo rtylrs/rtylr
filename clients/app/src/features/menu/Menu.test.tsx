@@ -47,6 +47,7 @@ vi.mock('../../modules/erp/features/categories/useCategories', () => {
     useCreateCategory: () => mutation,
     useUpdateCategory: () => mutation,
     useDeleteCategory: () => mutation,
+    useReorderCategories: () => mutation,
   };
 });
 

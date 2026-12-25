@@ -245,6 +245,7 @@ async fn publish_outbox(
             email: &input.customer_email,
             phone: &input.customer_phone,
         },
+        input.marketing_opt_in,
         dedupe_suffix,
     )
     .await

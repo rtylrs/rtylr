@@ -1,3 +1,4 @@
+import { oneKitResult, unwrap } from '@voxire/api';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -19,7 +20,11 @@ export function useSetProjectVisibility() {
   const { t } = useTranslation();
   return useMutation({
     mutationFn: async (vars: { id: string; visibility: ProjectVisibility }) => {
-      await projectV2.setProjectVisibility({ id: vars.id, visibility: vars.visibility });
+      await unwrap(
+        oneKitResult(() =>
+          projectV2.setProjectVisibility({ id: vars.id, visibility: vars.visibility })
+        )
+      );
     },
     onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: ['project-v2', vars.id] });
