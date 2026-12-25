@@ -290,12 +290,8 @@ const Account: React.FC = () => {
       <HelmetContainer title={t('settings.accountPage.pageTitle')} />
       <div className="portal-management-page space-y-6">
         <PageHeader
-          title={
-            <span className="inline-flex items-center gap-2">
-              {t('settings.accountPage.heading')}
-              <GuideMarker topic="hub.account" />
-            </span>
-          }
+          title={t('settings.accountPage.heading')}
+          titleAdornment={<GuideMarker topic="hub.account" />}
           description={t('settings.accountPage.subheading')}
         />
 
