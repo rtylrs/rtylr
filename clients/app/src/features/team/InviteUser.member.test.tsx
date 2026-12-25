@@ -105,7 +105,7 @@ describe.each(LANGUAGES)('inviting an active member in %s', (language, team) => 
 
     await screen.findByText(copy.resultExisting);
     expect(screen.getByText(copy.resultInvited)).toBeTruthy();
-    expect(screen.getByText(copy.alreadyMember)).toBeTruthy();
+    expect(screen.getByText(copy.resultExistingNote)).toBeTruthy();
     expect(screen.queryByText('already a member of this business')).toBeNull();
     await waitFor(() => expect(assignLocation).toHaveBeenCalled());
     expect(assignLocation.mock.calls.map(([call]) => call.userId)).toEqual([8]);
