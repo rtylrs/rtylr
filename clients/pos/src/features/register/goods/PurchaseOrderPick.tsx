@@ -13,7 +13,7 @@ interface PurchaseOrderPickProps {
   onCancel: () => void;
 }
 
-/** The most orders the server returns in one page; a supplier rarely has more open. */
+/** Orders read at a time; a supplier rarely has more open, and more can be shown. */
 const PAGE_SIZE = 20;
 
 const orderClient = createOneKitClient(PurchaseOrderServiceClient, 'pos');
@@ -22,7 +22,13 @@ type Load =
   | { state: 'loading' }
   | { state: 'offline' }
   | { state: 'failed' }
-  | { state: 'ready'; orders: RegisterPurchaseOrder[] };
+  | { state: 'ready'; orders: RegisterPurchaseOrder[]; page: number; hasMore: boolean; more?: 'loading' | 'failed' };
+
+const readPage = (supplierId: string, locationId: number, page: number) =>
+  orderClient.listRegisterOpenPurchaseOrders(
+    { locationId: String(locationId), supplierId, page, pageSize: PAGE_SIZE },
+    { headers: operatorTokenHeader() }
+  );
 
 /**
  * Lists the supplier's open purchase orders for this location. The list is
@@ -41,13 +47,11 @@ const PurchaseOrderPick: React.FC<PurchaseOrderPickProps> = ({ supplierId, locat
       return;
     }
     setLoad({ state: 'loading' });
-    orderClient
-      .listRegisterOpenPurchaseOrders(
-        { locationId: String(locationId), supplierId, page: 1, pageSize: PAGE_SIZE },
-        { headers: operatorTokenHeader() }
-      )
+    readPage(supplierId, locationId, 1)
       .then((response) => {
-        if (live) setLoad({ state: 'ready', orders: response.purchaseOrders ?? [] });
+        if (live) {
+          setLoad({ state: 'ready', orders: response.purchaseOrders ?? [], page: 1, hasMore: !!response.hasMore });
+        }
       })
       .catch((error: unknown) => {
         if (live) setLoad({ state: isRetryableTransportError(error) ? 'offline' : 'failed' });
@@ -56,6 +60,20 @@ const PurchaseOrderPick: React.FC<PurchaseOrderPickProps> = ({ supplierId, locat
       live = false;
     };
   }, [supplierId, locationId, attempt]);
+
+  const showMore = () => {
+    if (load.state !== 'ready' || load.more === 'loading') return;
+    const shown = load;
+    const page = shown.page + 1;
+    setLoad({ ...shown, more: 'loading' });
+    readPage(supplierId, locationId, page)
+      .then((response) => {
+        const seen = new Set(shown.orders.map((order) => order.id));
+        const added = (response.purchaseOrders ?? []).filter((order) => !seen.has(order.id));
+        setLoad({ state: 'ready', orders: [...shown.orders, ...added], page, hasMore: !!response.hasMore });
+      })
+      .catch(() => setLoad({ ...shown, more: 'failed' }));
+  };
 
   return (
     <div className="space-y-2 rounded-lg border border-pos-border bg-white/5 p-3">
@@ -112,6 +130,21 @@ const PurchaseOrderPick: React.FC<PurchaseOrderPickProps> = ({ supplierId, locat
             </li>
           ))}
         </ul>
+      )}
+      {load.state === 'ready' && load.more === 'failed' && (
+        <p className="text-sm text-pos-muted" role="alert">
+          {t('register.goods.orders.failed')}
+        </p>
+      )}
+      {load.state === 'ready' && load.hasMore && (
+        <button
+          type="button"
+          disabled={load.more === 'loading'}
+          onClick={showMore}
+          className="h-11 w-full rounded-lg bg-white/8 px-3 text-sm font-semibold text-pos-text disabled:opacity-50"
+        >
+          {t(load.more === 'loading' ? 'register.goods.orders.loading' : 'register.goods.orders.more')}
+        </button>
       )}
     </div>
   );
