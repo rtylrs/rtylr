@@ -44,8 +44,10 @@ impl Store {
     /// so the business keeps exactly one default.
     pub async fn create_tax(&self, b: i64, f: CreateTaxConfigRequest) -> sqlx::Result<TaxConfig> {
         let mut tx = self.0.begin().await?;
+        // Every rate belongs to a business that exists; the table has no
+        // foreign key to refuse one that does not.
+        lock_business(&mut tx, b).await?;
         if f.is_default {
-            lock_business(&mut tx, b).await?;
             clear_default(&mut tx, b).await?;
         }
         let id=sqlx::query("INSERT INTO finance_tax_config(owner_id,business_id,name,rate,type,is_default,is_active) VALUES(?,?,?,?,?,?,TRUE)").bind(b).bind(b).bind(&f.name).bind(format!("{:.2}",f.rate)).bind(&f.r#type).bind(f.is_default).execute(&mut *tx).await?.last_insert_id() as i64;
