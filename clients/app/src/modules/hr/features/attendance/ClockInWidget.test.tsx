@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   clockOutMutate: vi.fn(),
   setPinMutate: vi.fn(),
   refetchLocations: vi.fn(),
+  i18n: { language: 'en' },
   breaks: [] as Array<{
     id: number;
     employeeId?: number;
@@ -47,7 +48,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: lookup, i18n: { language: 'en' } }),
+  useTranslation: () => ({ t: lookup, i18n: mocks.i18n }),
 }));
 
 vi.mock('../../shared/hooks/queries/useAttendance', () => ({
@@ -85,6 +86,7 @@ describe('ClockInWidget', () => {
     mocks.setPinMutate.mockReset();
     mocks.refetchLocations.mockReset();
     mocks.breaks = [];
+    mocks.i18n.language = 'en';
     mocks.locationsState = {
       data: [],
       isPending: false,
@@ -158,8 +160,8 @@ describe('ClockInWidget', () => {
   describe('status line while clocked in', () => {
     const clockInAt = Date.UTC(2026, 11, 24, 8, 0) / 1000;
     const breakStart = '2026-12-24T12:30:00Z';
-    const shown = (date: Date): string =>
-      date.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit' });
+    const shown = (date: Date, language = 'en'): string =>
+      date.toLocaleTimeString(language, { hour: '2-digit', minute: '2-digit' });
     const record = {
       id: '41',
       employeeId: '9',
@@ -188,6 +190,45 @@ describe('ClockInWidget', () => {
       expect(
         screen.queryByText(`Since ${shown(new Date(clockInAt * 1000))}`, { exact: false })
       ).not.toBeInTheDocument();
+    });
+
+    it('formats the break start in the app language, not the browser one', () => {
+      mocks.i18n.language = 'ar';
+      mocks.breaks = [
+        { id: 3, employeeId: 9, staffId: 0, staffName: 'Jad', start: breakStart, type: 'Lunch' },
+      ];
+
+      render(<ClockInWidget activeRecord={record} />);
+
+      const arabic = shown(new Date(breakStart), 'ar');
+      expect(arabic).not.toBe(shown(new Date(breakStart)));
+      expect(screen.getByText(`On break since ${arabic}`, { exact: false })).toBeInTheDocument();
+    });
+
+    // Managers list everyone's breaks: another employee's open break is not ours.
+    it("ignores another employee's open break", () => {
+      mocks.breaks = [
+        { id: 4, employeeId: 10, staffId: 0, staffName: 'Omar', start: breakStart, type: 'Lunch' },
+      ];
+
+      render(<ClockInWidget activeRecord={record} />);
+
+      expect(
+        screen.getByText(`Since ${shown(new Date(clockInAt * 1000))}`, { exact: false })
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/On break since/)).not.toBeInTheDocument();
+    });
+
+    it('puts the late badge on the inline start side, so it follows right to left', () => {
+      render(
+        <ClockInWidget
+          activeRecord={{ ...record, isLate: true, lateMinutes: 12 } as typeof record}
+        />
+      );
+
+      const badge = screen.getByText(/12/);
+      expect(badge.style.marginInlineStart).toBe('8px');
+      expect(badge.style.marginLeft).toBe('');
     });
 
     it('ignores a finished break', () => {
