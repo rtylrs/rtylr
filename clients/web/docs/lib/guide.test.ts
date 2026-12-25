@@ -52,6 +52,16 @@ describe('languages', () => {
     expect(pathInLanguage('/ar/', 'ar')).toBe('/ar/');
   });
 
+  it('keeps the section only on a translation of the same page', () => {
+    expect(pathInLanguage('/guide/hub/account/', 'ar', '#phone')).toBe(
+      '/ar/guide/hub/account/#phone'
+    );
+    expect(pathInLanguage('/fr/guide/hub/account/', 'fr', '#phone')).toBe(
+      '/fr/guide/hub/account/#phone'
+    );
+    expect(pathInLanguage('/faq/', 'fr', '#is-there-an-api')).toBe('/fr/');
+  });
+
   it('names the module that has no translated name', () => {
     expect(() => moduleName('fr', 'nothing')).toThrow('"nothing"');
   });

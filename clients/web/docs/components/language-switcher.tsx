@@ -21,6 +21,10 @@ export function LanguageLinks({ language }: LanguageProps) {
             href={pathInLanguage(pathname, target)}
             lang={target}
             hrefLang={target}
+            onClick={({ currentTarget }) => {
+              // Only the browser knows the section; without JavaScript the plain address works.
+              currentTarget.href = pathInLanguage(pathname, target, window.location.hash);
+            }}
             aria-current={target === language ? 'true' : undefined}
           >
             {LANGUAGE_NAMES[target]}
