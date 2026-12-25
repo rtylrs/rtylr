@@ -77,6 +77,11 @@ const TimeLogging = (): React.JSX.Element => {
     setFormOpen(true);
   }, []);
 
+  // Without an employee profile nothing can be saved, so offer no timer or new
+  // entry: a timer run now would be lost when the form refuses to save it.
+  const noEmployeeProfile =
+    employeeLookupFailed && isEmployeeProfileMissingError(employeeLookupError);
+
   const entries = useMemo(() => data?.entries ?? [], [data]);
   const grouped = useMemo(() => groupByDate(entries), [entries]);
   const totalMinutes = entries.reduce((sum, e) => sum + (e.durationMinutes ?? 0), 0);
@@ -98,9 +103,9 @@ const TimeLogging = (): React.JSX.Element => {
           })}
         />
 
-        <ActiveTimer onStop={handleTimerStop} />
+        {!noEmployeeProfile && <ActiveTimer onStop={handleTimerStop} />}
 
-        {employeeLookupFailed && isEmployeeProfileMissingError(employeeLookupError) ? (
+        {noEmployeeProfile ? (
           <EmptyState
             icon={Clock}
             title={t('hrAttendance.noEmployeeProfileTitle')}
@@ -265,30 +270,32 @@ const TimeLogging = (): React.JSX.Element => {
         )}
 
         {/* Floating add button */}
-        <button
-          type="button"
-          onClick={handleNewEntry}
-          style={{
-            position: 'fixed',
-            bottom: 24,
-            right: 24,
-            width: 48,
-            height: 48,
-            borderRadius: '50%',
-            background: ACCENT,
-            color: 'var(--hr-on-accent, #fff)',
-            border: 'none',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: '0 4px 12px var(--accent-border)',
-            zIndex: 40,
-          }}
-          aria-label={t('hrTimeLogging.addEntry')}
-        >
-          <Plus size={22} />
-        </button>
+        {!noEmployeeProfile && (
+          <button
+            type="button"
+            onClick={handleNewEntry}
+            style={{
+              position: 'fixed',
+              bottom: 24,
+              right: 24,
+              width: 48,
+              height: 48,
+              borderRadius: '50%',
+              background: ACCENT,
+              color: 'var(--hr-on-accent, #fff)',
+              border: 'none',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              boxShadow: '0 4px 12px var(--accent-border)',
+              zIndex: 40,
+            }}
+            aria-label={t('hrTimeLogging.addEntry')}
+          >
+            <Plus size={22} />
+          </button>
+        )}
 
         <TimeEntryForm open={formOpen} onClose={() => setFormOpen(false)} prefill={prefill} />
       </div>
