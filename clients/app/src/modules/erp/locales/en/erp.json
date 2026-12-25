@@ -648,6 +648,21 @@
     "topCategories": "Top Categories",
     "noCategories": "No categories yet",
     "recentActivity": "Recent Activity",
+    "activitySubjects": {
+      "product": "Product",
+      "purchase_order": "Purchase order",
+      "stock_take": "Stock take",
+      "record": "Record"
+    },
+    "activityActions": {
+      "created": "{{subject}} created",
+      "updated": "{{subject}} updated",
+      "deleted": "{{subject}} deleted",
+      "approved": "{{subject}} approved",
+      "received": "{{subject}} received",
+      "status_changed": "{{subject}} status changed",
+      "changed": "{{subject}} changed"
+    },
     "noRecentActivity": "No recent activity",
     "lowStockAlert": "Low Stock Alert",
     "noLowStockItems": "No low stock items",
