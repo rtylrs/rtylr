@@ -31,9 +31,8 @@ const PIPELINE: Pipeline = {
 /** Stubs what the dashboard and the Deals page read, and returns any call that was missed. */
 async function stubDashboard(page: Page): Promise<string[]> {
   const unstubbed: string[] = [];
-  page.on('response', async (response) => {
-    if (response.status() !== 500) return;
-    if ((await response.text()).includes('TEST_LEAK')) unstubbed.push(response.url());
+  page.on('response', (response) => {
+    if (response.status() === 500) unstubbed.push(response.url());
   });
   await stubMobileSession(page, page.context(), { appIds: ['crm'] });
 
@@ -138,6 +137,7 @@ test.describe('CRM dashboard links', () => {
           .getByRole('region', { name: 'Qualified' })
           .getByRole('button', { name: /Cedar Bakery/ })
       ).toBeVisible();
+      await page.waitForLoadState('networkidle');
       expect(unstubbed).toEqual([]);
     });
   }
