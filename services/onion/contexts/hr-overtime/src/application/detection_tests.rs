@@ -16,7 +16,7 @@ async fn detection_flags_each_employee_over_the_threshold_once() {
         .fetch_one(&pool)
         .await
         .unwrap();
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "CREATE TEMPORARY TABLE test_entries LIKE hr_time_entries;
          INSERT INTO test_entries (owner_id,business_id,employee_id,date,duration_minutes,status)
          VALUES (7,{business},1,'2001-01-02',300,'approved'),(7,{business},1,'2001-01-02',240,'submitted'),
@@ -30,7 +30,7 @@ async fn detection_flags_each_employee_over_the_threshold_once() {
          ALTER TABLE test_config RENAME TO hr_overtime_config;
          INSERT INTO hr_overtime_requests (owner_id,business_id,employee_id,date,planned_extra_minutes,status)
          VALUES (7,{business},4,'2001-01-02',5,'pending'),(7,{business},5,'2001-01-02',5,'rejected');"
-    ))
+    )))
     .execute(&pool)
     .await
     .unwrap();
@@ -91,6 +91,70 @@ async fn detection_flags_each_employee_over_the_threshold_once() {
             (1, 60, "flagged", "auto-detected overtime"),
             (5, 30, "flagged", "auto-detected overtime"),
             (8, 9, "flagged", "auto-detected overtime"),
+        ]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn the_daily_job_flags_only_yesterday_for_businesses_that_opted_in() {
+    let pool = MySqlPoolOptions::new()
+        .max_connections(1)
+        .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let business: i64 = sqlx::query_scalar("SELECT CAST(UUID_SHORT() >> 8 AS SIGNED)")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let (second, opted_out) = (business + 1, business + 2);
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "CREATE TEMPORARY TABLE test_entries LIKE hr_time_entries;
+         INSERT INTO test_entries (owner_id,business_id,employee_id,date,duration_minutes,status)
+         VALUES (7,{business},1,UTC_DATE() - INTERVAL 1 DAY,540,'approved'),
+                (7,{business},2,UTC_DATE() - INTERVAL 2 DAY,900,'approved'),
+                (7,{business},3,UTC_DATE(),900,'approved'),
+                (7,{second},4,UTC_DATE() - INTERVAL 1 DAY,700,'submitted'),
+                (7,{opted_out},5,UTC_DATE() - INTERVAL 1 DAY,900,'approved');
+         ALTER TABLE test_entries RENAME TO hr_time_entries;
+         CREATE TEMPORARY TABLE test_config LIKE hr_overtime_config;
+         INSERT INTO test_config (owner_id,business_id,daily_threshold_minutes,default_multiplier,auto_detect_enabled)
+         VALUES (8,{second},600,1.5,TRUE),(7,{business},480,1.5,TRUE),(9,{opted_out},480,1.5,FALSE);
+         ALTER TABLE test_config RENAME TO hr_overtime_config;"
+    )))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repository = SqlxOvertimeRepository::new(pool.clone());
+    let mut runs = Vec::new();
+    for _ in 0..2 {
+        runs.push(OvertimeService::run_daily_detection(&repository).await);
+    }
+    let flagged: Vec<(i64, i64, i32, String, bool)> = sqlx::query_as(
+        "SELECT business_id, employee_id, planned_extra_minutes, status, \
+                date = UTC_DATE() - INTERVAL 1 DAY \
+         FROM hr_overtime_requests WHERE business_id BETWEEN ? AND ? ORDER BY employee_id",
+    )
+    .bind(business)
+    .bind(opted_out)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    sqlx::query("DELETE FROM hr_overtime_requests WHERE business_id BETWEEN ? AND ?")
+        .bind(business)
+        .bind(opted_out)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    for run in runs {
+        run.unwrap();
+    }
+    assert_eq!(
+        flagged,
+        [
+            (business, 1, 60, "flagged".to_string(), true),
+            (second, 4, 100, "flagged".to_string(), true),
         ]
     );
 }

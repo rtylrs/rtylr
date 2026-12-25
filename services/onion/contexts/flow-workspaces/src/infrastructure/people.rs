@@ -52,8 +52,8 @@ impl Store {
         id: i64,
     ) -> sqlx::Result<Audience> {
         let mut audience = Audience::default();
-        let Some(task) = sqlx::query_as::<_, (i64, i64, i64, i64, i64, Option<i64>)>(
-            "SELECT t.project_id,t.workspace_id,t.owner_id,t.business_id,COALESCE(w.business_id,0),w.owner_id
+        let Some(task) = sqlx::query_as::<_, (i64, i64, i64, i64, i64, Option<i64>, Option<i64>)>(
+            "SELECT t.project_id,t.workspace_id,t.owner_id,t.business_id,COALESCE(w.business_id,0),w.owner_id,t.assignee_id
             FROM flow_tasks t LEFT JOIN flow_workspaces w ON w.id=t.workspace_id WHERE t.id=? AND t.business_id IN (0,?)",
         )
         .bind(id)
@@ -63,7 +63,8 @@ impl Store {
         else {
             return Ok(audience);
         };
-        let (project, workspace, owner, stamp, workspace_business, workspace_owner) = task;
+        let (project, workspace, owner, stamp, workspace_business, workspace_owner, assignee) =
+            task;
         if project == 0 {
             let tenant = if stamp == 0 {
                 workspace_business
@@ -83,10 +84,10 @@ impl Store {
                 .collect();
             return Ok(audience);
         }
-        let Some((owner, creator, personal, workspace, tenant)) =
-            sqlx::query_as::<_, (i64, i64, bool, i64, i64)>(
+        let Some((owner, creator, personal, workspace, tenant, system)) =
+            sqlx::query_as::<_, (i64, i64, bool, i64, i64, Option<String>)>(
                 "SELECT p.owner_id,p.created_by,p.is_personal,p.workspace_id,
-                CAST(IF(p.business_id=0 OR (p.is_personal AND p.business_id=p.owner_id),COALESCE(w.business_id,0),p.business_id) AS SIGNED)
+                CAST(IF(p.business_id=0 OR (p.is_personal AND p.business_id=p.owner_id),COALESCE(w.business_id,0),p.business_id) AS SIGNED),p.system_key
                 FROM flow_projects p LEFT JOIN flow_workspaces w ON w.id=p.workspace_id WHERE p.id=?",
             )
             .bind(project)
@@ -108,10 +109,13 @@ impl Store {
         .await?
         .into_iter()
         .collect::<HashSet<_>>();
+        let follow_up = system.as_deref() == Some(onion_follow_ups::PROJECT_KEY);
         let mut others = BTreeSet::new();
         for &user in users {
             let owns = user == owner || user == creator;
-            if owns || (everyone && members.contains(&user)) {
+            if owns
+                || (everyone && (members.contains(&user) || (follow_up && assignee == Some(user))))
+            {
                 audience.readers.insert(user);
             } else if everyone && !personal {
                 others.insert(user);
@@ -181,26 +185,29 @@ impl Store {
         if users.is_empty() {
             return Ok(vec![]);
         }
+        // The joins are in this order because MySQL otherwise reads every assignment in the
+        // business once for each person.
         sqlx::query_as(
             "WITH RECURSIVE granting AS (
                 SELECT r.id FROM authorization_role_permissions rp JOIN authorization_roles r ON r.id=rp.role_id
                 WHERE rp.permission_key='flow:team:manage' AND r.business_id IN (0,?)
                 UNION SELECT r.id FROM authorization_roles r JOIN granting g ON r.parent_role_id=g.id
-            ), assigned AS (
-                SELECT a.user_id,a.group_id FROM authorization_role_assignments a JOIN granting g ON g.id=a.role_id
-                WHERE a.business_id=? AND a.app_id='flow' AND a.status='active'
             )
             SELECT * FROM (SELECT j.uid,(EXISTS(SELECT 1 FROM businesses b WHERE b.id=? AND b.owner_id=j.uid)
                 OR EXISTS(SELECT 1 FROM authorization_business_members m WHERE m.business_id=? AND m.user_id=j.uid AND m.member_type='admin' AND m.status='active')) always
                 FROM JSON_TABLE(?,'$[*]' COLUMNS(uid BIGINT PATH '$')) j) u
-            WHERE u.always OR EXISTS(SELECT 1 FROM assigned a WHERE a.user_id=u.uid)
-            OR EXISTS(SELECT 1 FROM assigned a JOIN user_group_members g ON g.group_id=a.group_id AND g.business_id=? WHERE g.user_id=u.uid)",
+            WHERE u.always OR EXISTS(SELECT 1 FROM authorization_role_assignments a STRAIGHT_JOIN granting r ON r.id=a.role_id
+                WHERE a.business_id=? AND a.user_id=u.uid AND a.app_id='flow' AND a.status='active')
+            OR EXISTS(SELECT 1 FROM user_group_members g
+                STRAIGHT_JOIN authorization_role_assignments a ON a.business_id=g.business_id AND a.group_id=g.group_id AND a.app_id='flow' AND a.status='active'
+                STRAIGHT_JOIN granting r ON r.id=a.role_id
+                WHERE g.business_id=? AND g.user_id=u.uid)",
         )
         .bind(b)
         .bind(b)
         .bind(b)
-        .bind(b)
         .bind(Json(users))
+        .bind(b)
         .bind(b)
         .fetch_all(&self.0)
         .await

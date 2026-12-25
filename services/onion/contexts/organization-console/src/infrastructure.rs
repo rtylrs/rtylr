@@ -339,7 +339,7 @@ impl SqlxConsoleRepository {
     async fn check_user_deletable_on(
         conn: &mut MySqlConnection,
         id: i64,
-        owned_query: &str,
+        owned_query: &'static str,
     ) -> Result<Vec<BusinessRef>, ConsoleError> {
         let billed_row = sqlx::query(
             "SELECT COUNT(*) FROM subscriptions \
@@ -434,7 +434,7 @@ impl SqlxConsoleRepository {
     }
 }
 
-fn push_condition(q: &mut QueryBuilder<'_, MySql>, first: &mut bool) {
+fn push_condition(q: &mut QueryBuilder<MySql>, first: &mut bool) {
     if *first {
         q.push(" WHERE ");
         *first = false;
@@ -485,7 +485,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
         let offset = if offset < 0 { 0 } else { offset };
         let quoted_table = quote_identifier(table);
         let count_sql = format!("SELECT COUNT(*) FROM {quoted_table}");
-        let total: i64 = sqlx::query_scalar(&count_sql)
+        let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(count_sql.as_str()))
             .fetch_one(&self.pool)
             .await
             .map_err(db_error)?;
@@ -506,7 +506,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
             "SELECT {selected} FROM {quoted_table} ORDER BY {} DESC LIMIT ? OFFSET ?",
             quote_identifier(&order_column)
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(limit)
             .bind(offset)
             .fetch_all(&self.pool)
@@ -557,7 +557,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
             "SELECT {selected} FROM {quoted_table} WHERE {} = ? LIMIT 1",
             quote_identifier(&primary_key)
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(id)
             .fetch_optional(&self.pool)
             .await
@@ -601,7 +601,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
             quote_identifier(table),
             insert_columns.join(", ")
         );
-        let mut request = sqlx::query(&query);
+        let mut request = sqlx::query(sqlx::AssertSqlSafe(query.as_str()));
         for argument in args {
             request = request.bind(argument);
         }
@@ -645,7 +645,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
             sets.join(", "),
             quote_identifier(&primary_key)
         );
-        let mut request = sqlx::query(&query);
+        let mut request = sqlx::query(sqlx::AssertSqlSafe(query.as_str()));
         for argument in args {
             request = request.bind(argument);
         }
@@ -669,7 +669,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
             quote_identifier(table),
             quote_identifier(&primary_key)
         );
-        sqlx::query(&query)
+        sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(id)
             .execute(&self.pool)
             .await
@@ -978,7 +978,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
             .iter()
             .map(|row| row.try_get::<i64, _>(0).map_err(db_error))
             .collect::<Result<Vec<_>, _>>()?;
-        for statement in USER_ERASURE_STATEMENTS {
+        for &statement in USER_ERASURE_STATEMENTS {
             sqlx::query(statement)
                 .bind(id)
                 .execute(&mut *tx)

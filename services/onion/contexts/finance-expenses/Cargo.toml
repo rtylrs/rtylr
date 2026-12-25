@@ -13,6 +13,7 @@ chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 onion-cdn = { path = "../cdn" }
+onion-erp-suppliers = { path = "../erp-suppliers" }
 onion-pos-sessions = { path = "../pos-sessions" }
 onion-pos-orders = { path = "../pos-orders" }
 onion-platform = { path = "../../crates/platform" }

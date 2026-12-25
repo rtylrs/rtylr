@@ -1,10 +1,12 @@
 mod api;
 mod application;
 mod domain;
+mod goods;
 mod history;
 mod infrastructure;
 mod posting;
 mod swap;
+mod void;
 use axum::{
     extract::{Request, State},
     http::StatusCode,
@@ -28,6 +30,7 @@ use onion_pos_store_credit::infrastructure::Ledger;
 use std::sync::Arc;
 use voxie_contracts::contracts::pos::cash::v1::types::{
     CashMovement, CreateRegisterEntryRequest as Input, CreateRegisterEntryResponse,
+    LinkLegacyCashMovementRequest, LinkLegacyCashMovementResponse,
 };
 
 #[async_trait::async_trait]
@@ -52,11 +55,18 @@ pub fn router(service: Register) -> Router {
         .route("/pos/cash/v1/swaps", post(swap::create))
         .route("/pos/cash/v1/safe-balances", axum::routing::get(api::safe))
         .route("/pos/cash/v1/movements", axum::routing::get(api::movements))
+        .route("/pos/cash/v1/legacy-links", post(api::link_legacy))
+        .route("/pos/cash/v1/legacy-links/review", post(api::review_legacy))
+        .route(
+            "/pos/cash/v1/legacy-links/confirm",
+            post(api::confirm_legacy),
+        )
         .route("/pos/cash/v1/drop", post(api::drop_cash))
         .route("/pos/cash/v1/pickup", post(api::pickup))
         .route("/pos/cash/v1/adjust", post(api::adjust))
         .route("/pos/cash/v1/entries", post(create))
         .route("/pos/cash/v1/entries/receipt", post(receipt::attach))
+        .route("/pos/cash/v1/entries/void", post(void::create))
         .with_state(Arc::new(service))
 }
 fn validate(r: &Input) -> Result<(), Response> {
@@ -81,6 +91,7 @@ fn validate(r: &Input) -> Result<(), Response> {
         ("source", &r.source, 16),
         ("reference_number", &r.reference_number, 100),
         ("receipt_name", &r.receipt_name, 255),
+        ("supplier_name", &r.supplier_name, 255),
         ("attachment_url", &r.attachment_url, 1024),
         ("description", &r.description, 2000),
         ("reason", &r.reason, 2000),
@@ -162,13 +173,26 @@ async fn create(
         .await
         .map_err(failure)?;
     if !duplicate {
-        if entry.r#type == "expense" && posting::expense(&s.ledger.0, &entry).await.is_err() {
-            eprintln!("register expense deferred to Finance outbox");
+        if entry.r#type == "expense" {
+            let filed = match s.ledger.0.acquire().await {
+                Ok(mut conn) => posting::expense(&mut conn, &entry).await,
+                Err(error) => Err(error),
+            };
+            if filed.is_err() {
+                eprintln!("register expense deferred to Finance outbox");
+            }
         }
-        s.orders
-            .backplane
-            .invalidate(&[format!("cache:pos_cash_movements:{business}:*")])
-            .await;
+        let mut stale = vec![format!("cache:pos_cash_movements:{business}:*")];
+        if entry.supplier_id.is_some() {
+            stale.push(
+                onion_erp_suppliers::application::SupplierService::cache_scope_pattern(business),
+            );
+        }
+        if !entry.items.is_empty() || entry.purchase_order_id.is_some() {
+            stale.push(format!("purchase_orders:{business}:*"));
+            stale.push(format!("cache:product:{business}:*"));
+        }
+        s.orders.backplane.invalidate(&stale).await;
     }
     let applied = if domain::customer(&entry.r#type) {
         let ok = s
@@ -197,6 +221,9 @@ async fn create(
         .into_response());
     }
     if duplicate {
+        goods::load(&s.ledger.0, &mut entry)
+            .await
+            .map_err(|_| ApiError::internal("Failed to read the entry's goods").into_response())?;
         if let Some(link) = photo {
             s.attach(&mut entry, link, employee, roster, u.user_id, true)
                 .await?;

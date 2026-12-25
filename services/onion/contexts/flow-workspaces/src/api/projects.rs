@@ -204,7 +204,7 @@ pub async fn update<const V2: bool>(
     dates(&f.start_date, &f.due_date)?;
     let result = s.store.update_project(c.business, id, &f).await;
     s.invalidate(c.business).await;
-    result.map_err(|_| failure("Failed to update project"))?;
+    result.map_err(|e| statuses::error(e, "Failed to update project"))?;
     if V2 {
         s.backplane
             .publish_as(
@@ -333,7 +333,7 @@ async fn recycle(
     };
     s.archive_project(c.business, id, restore)
         .await
-        .map_err(|_| failure(message))?;
+        .map_err(|e| statuses::error(e, message))?;
     if !v2 {
         return Ok(json_response(
             StatusCode::OK,
@@ -525,7 +525,10 @@ async fn setting(
             .store
             .apply_setting(c, &p, change, &u.ip)
             .await
-            .map_err(|_| bad(message))?;
+            .map_err(|e| match e {
+                crate::domain::statuses::Error::Conflict(_) => statuses::error(e, message),
+                _ => bad(message),
+            })?;
         s.invalidate(c.business).await;
     }
     s.backplane

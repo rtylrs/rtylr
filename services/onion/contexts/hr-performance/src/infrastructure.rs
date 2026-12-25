@@ -201,9 +201,9 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         &self,
         owner_id: i64,
     ) -> Result<Option<PerformanceConfigRecord>, PerformanceError> {
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {CONFIG_COLUMNS} FROM hr_performance_config WHERE business_id = ?"
-        ))
+        )))
         .bind(owner_id)
         .fetch_optional(&self.pool)
         .await
@@ -239,9 +239,9 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         .execute(&self.pool)
         .await
         .map_err(other)?;
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {CONFIG_COLUMNS} FROM hr_performance_config WHERE business_id = ?"
-        ))
+        )))
         .bind(owner_id)
         .fetch_optional(&self.pool)
         .await
@@ -286,10 +286,10 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         owner_id: i64,
         id: i64,
     ) -> Result<ReviewCycleRecord, PerformanceError> {
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {CYCLE_COLUMNS} FROM hr_performance_review_cycles \
              WHERE business_id = ? AND id = ?"
-        ))
+        )))
         .bind(owner_id)
         .bind(id)
         .fetch_optional(&self.pool)
@@ -308,10 +308,10 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         offset: i32,
     ) -> Result<(Vec<ReviewCycleRecord>, i64), PerformanceError> {
         let (limit, offset) = normalize_list_page(limit, offset);
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {CYCLE_COLUMNS} FROM hr_performance_review_cycles \
              WHERE business_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
-        ))
+        )))
         .bind(owner_id)
         .bind(limit)
         .bind(offset)
@@ -336,58 +336,34 @@ impl PerformanceRepository for SqlxPerformanceRepository {
     }
 
     async fn open_review_cycle(&self, owner_id: i64, id: i64) -> Result<(), PerformanceError> {
-        let mut tx = self.pool.begin().await.map_err(other)?;
-        let outcome: Result<(), PerformanceError> = async {
-            sqlx::query(
-                "UPDATE hr_performance_review_cycles SET status = 'open' \
-                 WHERE business_id = ? AND id = ?",
-            )
-            .bind(owner_id)
-            .bind(id)
-            .execute(&mut *tx)
+        // This level does not lock the employees while their reviews are added.
+        let mut tx = onion_platform::database::begin_read_committed(&self.pool)
             .await
             .map_err(other)?;
-            let rows = sqlx::query(
-                "SELECT CAST(id AS SIGNED) FROM hr_employees \
-                 WHERE business_id = ? AND status = 'active' ORDER BY id LIMIT 500",
-            )
-            .bind(owner_id)
-            .fetch_all(&mut *tx)
-            .await
-            .map_err(other)?;
-            if rows.is_empty() {
-                return Ok(());
-            }
-            let mut employee_ids = Vec::with_capacity(rows.len());
-            for row in rows {
-                employee_ids.push(row.try_get::<i64, _>(0).map_err(other)?);
-            }
-            let mut insert = QueryBuilder::<MySql>::new(
-                "INSERT INTO hr_performance_reviews \
-                   (owner_id, business_id, employee_id, review_cycle_id, \
-                    reviewer_employee_id, review_type, status) ",
-            );
-            insert.push_values(&employee_ids, |mut review, employee_id| {
-                review
-                    .push_bind(owner_id)
-                    .push_bind(owner_id)
-                    .push_bind(employee_id)
-                    .push_bind(id)
-                    .push_bind(employee_id)
-                    .push("'self'")
-                    .push("'draft'");
-            });
-            insert.build().execute(&mut *tx).await.map_err(other)?;
-            Ok(())
-        }
-        .await;
-        match outcome {
-            Ok(()) => tx.commit().await.map_err(other),
-            Err(error) => {
-                let _ = tx.rollback().await;
-                Err(error)
-            }
-        }
+        sqlx::query(
+            "UPDATE hr_performance_review_cycles SET status = 'open' \
+             WHERE business_id = ? AND id = ?",
+        )
+        .bind(owner_id)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(other)?;
+        sqlx::query(
+            "INSERT INTO hr_performance_reviews \
+               (owner_id, business_id, employee_id, review_cycle_id, \
+                reviewer_employee_id, review_type, status) \
+             SELECT ?, ?, id, ?, id, 'self', 'draft' FROM hr_employees \
+             WHERE business_id = ? AND status = 'active'",
+        )
+        .bind(owner_id)
+        .bind(owner_id)
+        .bind(id)
+        .bind(owner_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(other)?;
+        tx.commit().await.map_err(other)
     }
 
     async fn get_review(
@@ -395,10 +371,10 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         owner_id: i64,
         id: i64,
     ) -> Result<PerformanceReviewRecord, PerformanceError> {
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {REVIEW_COLUMNS} FROM hr_performance_reviews \
              WHERE business_id = ? AND id = ?"
-        ))
+        )))
         .bind(owner_id)
         .bind(id)
         .fetch_optional(&self.pool)
@@ -417,11 +393,11 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         limit: i32,
         offset: i32,
     ) -> Result<(Vec<PerformanceReviewRecord>, i64), PerformanceError> {
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {REVIEW_COLUMNS} FROM hr_performance_reviews \
              WHERE business_id = ? AND review_cycle_id = ? \
              ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
-        ))
+        )))
         .bind(owner_id)
         .bind(cycle_id)
         .bind(limit)
@@ -457,11 +433,11 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         limit: i32,
         offset: i32,
     ) -> Result<(Vec<PerformanceReviewRecord>, i64), PerformanceError> {
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {REVIEW_COLUMNS} FROM hr_performance_reviews \
              WHERE business_id = ? AND review_cycle_id = ? AND employee_id = ? \
              ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
-        ))
+        )))
         .bind(owner_id)
         .bind(cycle_id)
         .bind(employee_id)
@@ -572,10 +548,10 @@ impl PerformanceRepository for SqlxPerformanceRepository {
     }
 
     async fn get_goal(&self, owner_id: i64, id: i64) -> Result<ReviewGoalRecord, PerformanceError> {
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {GOAL_COLUMNS} FROM hr_performance_review_goals \
              WHERE business_id = ? AND id = ?"
-        ))
+        )))
         .bind(owner_id)
         .bind(id)
         .fetch_optional(&self.pool)
@@ -622,13 +598,13 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         let (limit, offset) = normalize_list_page(limit, offset);
         let employee_id = if employee_id < 0 { 0 } else { employee_id };
         let cycle_id = if cycle_id < 0 { 0 } else { cycle_id };
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {GOAL_COLUMNS} FROM hr_performance_review_goals \
              WHERE business_id = ? \
                AND (? = 0 OR employee_id = ?) \
                AND (? = 0 OR review_cycle_id = ?) \
              ORDER BY created_at ASC, id ASC LIMIT ? OFFSET ?"
-        ))
+        )))
         .bind(owner_id)
         .bind(employee_id)
         .bind(employee_id)

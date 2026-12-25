@@ -17,6 +17,10 @@ export interface TenantStorageOptions {
    * than falling back to a broader or unkeyed key.
    */
   getScopeParts?: () => ReadonlyArray<string | number | null | undefined>;
+  /** Refuse access if this operation started under a different business. */
+  expectedBusinessId?: string;
+  /** Throw a caller-specific error when storage cannot be used. A missing item still reads as null. */
+  onUnavailable?: () => never;
   /** Override backing Storage (defaults to window.localStorage). */
   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 }
@@ -72,12 +76,13 @@ function normalizeScopePart(part: string | number | null | undefined): string | 
  */
 export function getTenantKey(
   baseKey: string,
-  scopeParts?: ReadonlyArray<string | number | null | undefined>
+  scopeParts?: ReadonlyArray<string | number | null | undefined>,
+  expectedBusinessId?: string
 ): string | null {
   const trimmedBase = baseKey.trim();
   if (!trimmedBase) return null;
   const businessId = resolveTenantBusinessId();
-  if (!businessId) return null;
+  if (!businessId || (expectedBusinessId !== undefined && businessId !== expectedBusinessId)) return null;
   if (!scopeParts || scopeParts.length === 0) {
     return `${trimmedBase}:${businessId}`;
   }
@@ -108,43 +113,28 @@ function resolveBackingStorage(
  * unknown or in conflict.
  */
 export function createTenantStateStorage(options?: TenantStorageOptions): TenantStateStorage {
-  const resolveKey = (name: string): string | null =>
-    getTenantKey(name, options?.getScopeParts?.());
+  function access<T>(
+    name: string,
+    fallback: T,
+    operation: (store: NonNullable<TenantStorageOptions['storage']>, key: string) => T
+  ): T {
+    const key = getTenantKey(name, options?.getScopeParts?.(), options?.expectedBusinessId);
+    const store = key && resolveBackingStorage(options?.storage);
+    if (key && store) {
+      try {
+        return operation(store, key);
+      } catch {
+        // Optional storage tolerates browser privacy restrictions and quota errors.
+      }
+    }
+    options?.onUnavailable?.();
+    return fallback;
+  }
 
   return {
-    getItem: (name: string): string | null => {
-      const key = resolveKey(name);
-      if (!key) return null;
-      const store = resolveBackingStorage(options?.storage);
-      if (!store) return null;
-      try {
-        return store.getItem(key);
-      } catch {
-        return null;
-      }
-    },
-    setItem: (name: string, value: string): void => {
-      const key = resolveKey(name);
-      if (!key) return;
-      const store = resolveBackingStorage(options?.storage);
-      if (!store) return;
-      try {
-        store.setItem(key, value);
-      } catch {
-        // Ignore storage quota / privacy-mode errors.
-      }
-    },
-    removeItem: (name: string): void => {
-      const key = resolveKey(name);
-      if (!key) return;
-      const store = resolveBackingStorage(options?.storage);
-      if (!store) return;
-      try {
-        store.removeItem(key);
-      } catch {
-        // Ignore storage errors.
-      }
-    },
+    getItem: (name) => access(name, null, (store, key) => store.getItem(key)),
+    setItem: (name, value) => access(name, undefined, (store, key) => store.setItem(key, value)),
+    removeItem: (name) => access(name, undefined, (store, key) => store.removeItem(key)),
   };
 }
 

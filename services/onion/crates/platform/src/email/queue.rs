@@ -1,4 +1,5 @@
 use super::{crypto::Keys, Mailer, SendError};
+use sha2::{Digest, Sha256};
 use sqlx::MySqlPool;
 use std::{sync::Arc, time::Duration};
 use tokio::{
@@ -25,7 +26,7 @@ pub async fn enqueue(pool: &MySqlPool, msg: &Message) -> sqlx::Result<()> {
     if !msg.dedupe_key.is_empty() {
         sql.push_str(" ON DUPLICATE KEY UPDATE id=id")
     }
-    sqlx::query(&sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(msg.priority.max(1))
         .bind(&msg.to)
         .bind(&msg.subject)
@@ -40,8 +41,12 @@ pub async fn enqueue(pool: &MySqlPool, msg: &Message) -> sqlx::Result<()> {
 }
 
 /// Queues all of the messages in one statement, or none of them if it fails.
-/// Messages whose `dedupe_key` is already queued are left as they are.
-pub async fn enqueue_all(pool: &MySqlPool, messages: &[Message]) -> sqlx::Result<()> {
+/// Messages whose `dedupe_key` is already queued are left as they are. Pass a
+/// transaction to queue them together with the change they announce.
+pub async fn enqueue_all<'e, E>(executor: E, messages: &[Message]) -> sqlx::Result<()>
+where
+    E: sqlx::Executor<'e, Database = sqlx::MySql>,
+{
     if messages.is_empty() {
         return Ok(());
     }
@@ -60,7 +65,7 @@ pub async fn enqueue_all(pool: &MySqlPool, messages: &[Message]) -> sqlx::Result
     });
     // Not id=id: MySQL refuses that when one insert mixes new and queued rows.
     query.push(" ON DUPLICATE KEY UPDATE dedupe_key=email_jobs.dedupe_key");
-    query.build().execute(pool).await?;
+    query.build().execute(executor).await?;
     Ok(())
 }
 
@@ -76,6 +81,27 @@ async fn claim(pool: &MySqlPool, token: &str) -> sqlx::Result<bool> {
     Ok(sqlx::query("UPDATE email_jobs SET job_id=?,status='processing' WHERE status='pending' AND job_id IS NULL AND scheduled_at<=NOW() ORDER BY (priority+LEAST(TIMESTAMPDIFF(MINUTE,created_at,NOW()) DIV 60,10)) DESC, scheduled_at ASC LIMIT 1").bind(token).execute(pool).await?.rows_affected()==1)
 }
 
+/// Jobs created before 1 January 2027 keep the key without the content part, so
+/// a worker from before this change and its replacement agree on it. Drop this
+/// check once those jobs are gone.
+const CONTENT_KEYS_FROM: i64 = 1_798_761_600;
+
+/// The same for every attempt of a job, so a retry after a timeout or a lost
+/// worker cannot send twice. The stored content keeps two databases that share
+/// one Resend account apart, even when a job has the same id and second in both.
+fn idempotency_key(id: u64, created: i64, to: &str, subject: &str, html: &str) -> String {
+    if created < CONTENT_KEYS_FROM {
+        return format!("email-job/{id}/{created}");
+    }
+    let mut content = Sha256::new();
+    for part in [to, subject, html] {
+        content.update((part.len() as u64).to_be_bytes());
+        content.update(part);
+    }
+    let content = hex::encode(&content.finalize()[..16]);
+    format!("email-job/{id}/{created}/{content}")
+}
+
 async fn process(
     pool: &MySqlPool,
     mailer: &Mailer,
@@ -85,14 +111,15 @@ async fn process(
     if !claim(pool, &token).await? {
         return Ok(false);
     }
-    let row=sqlx::query_as::<_,(u64,String,String,String,Option<String>,Option<String>,Option<String>,u8,u8)>("SELECT id,to_email,subject,html,text_body,from_email,reply_to,attempts,max_attempts FROM email_jobs WHERE job_id=? AND status='processing'").bind(&token).fetch_one(pool).await;
-    let (id, to, subject, html, text, from, reply_to, attempts, max) = match row {
+    let row=sqlx::query_as::<_,(u64,String,String,String,Option<String>,Option<String>,Option<String>,u8,u8,i64)>("SELECT id,to_email,subject,html,text_body,from_email,reply_to,attempts,max_attempts,CAST(UNIX_TIMESTAMP(created_at) AS SIGNED) FROM email_jobs WHERE job_id=? AND status='processing'").bind(&token).fetch_one(pool).await;
+    let (id, to, subject, html, text, from, reply_to, attempts, max, created) = match row {
         Ok(row) => row,
         Err(e) => {
             release(pool, &token).await?;
             return Err(e);
         }
     };
+    let idempotency_key = idempotency_key(id, created, &to, &subject, &html);
     let keys = Keys::load();
     let mut attempt = attempts.saturating_add(1);
     let result = match (keys.open(&html), keys.open(&text.unwrap_or_default())) {
@@ -109,7 +136,7 @@ async fn process(
             tokio::select! {
                 biased;
                 _=stop.changed()=>{release(pool,&token).await?;return Ok(false)},
-                sent=timeout(Duration::from_secs(120),mailer.deliver(&msg))=>sent.unwrap_or_else(|_|Err(SendError::new("email delivery timed out"))),
+                sent=timeout(Duration::from_secs(120),mailer.deliver(&msg,&idempotency_key))=>sent.unwrap_or_else(|_|Err(SendError::new("email delivery timed out"))),
             }
         }
         _ => {
@@ -121,8 +148,8 @@ async fn process(
         }
     };
     let saved=match result{
-        Ok(())=>sqlx::query("UPDATE email_jobs SET status='sent',sent_at=NOW(),attempts=?,job_id=NULL WHERE id=? AND status='processing' AND job_id=?")
-            .bind(attempt).bind(id).bind(&token).execute(pool).await?,
+        Ok(provider_id)=>sqlx::query("UPDATE email_jobs SET status='sent',sent_at=NOW(),provider_message_id=LEFT(?,100),attempts=?,job_id=NULL WHERE id=? AND status='processing' AND job_id=?")
+            .bind(provider_id).bind(attempt).bind(id).bind(&token).execute(pool).await?,
         Err(error)=>{
             let delay=error.retry.unwrap_or(match attempt{1=>30,2=>120,_=>300});
             sqlx::query("UPDATE email_jobs SET status=?,attempts=?,last_error=?,job_id=NULL,scheduled_at=DATE_ADD(NOW(),INTERVAL ? SECOND) WHERE id=? AND status='processing' AND job_id=?")
@@ -177,11 +204,30 @@ pub async fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn idempotency_keys_differ_between_databases_and_not_between_attempts() {
+        let key = |to, subject, html| idempotency_key(7, CONTENT_KEYS_FROM, to, subject, html);
+        let first = key("a@example.invalid", "Hello", "body");
+        assert_eq!(first, key("a@example.invalid", "Hello", "body"));
+        assert_ne!(first, key("b@example.invalid", "Hello", "body"));
+        assert_ne!(first, key("a@example.invalid", "Hello", "other"));
+        assert_ne!(first, key("a@example.invalid", "Hellob", "ody"));
+        assert_eq!(
+            idempotency_key(
+                7,
+                CONTENT_KEYS_FROM - 1,
+                "a@example.invalid",
+                "Hello",
+                "body"
+            ),
+            format!("email-job/7/{}", CONTENT_KEYS_FROM - 1)
+        );
+    }
     #[tokio::test]
     #[ignore = "requires isolated MySQL"]
     async fn claims_are_exclusive_and_recovery_fences_stale_workers() -> sqlx::Result<()> {
         let pool = MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/mailqueue").await?;
-        sqlx::query("CREATE TABLE email_jobs(id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT, priority TINYINT, to_email TEXT,subject TEXT,html TEXT,text_body TEXT,from_email TEXT,reply_to TEXT,dedupe_key VARCHAR(191) UNIQUE,attempts TINYINT UNSIGNED DEFAULT 0,max_attempts TINYINT UNSIGNED DEFAULT 3,status VARCHAR(16) DEFAULT 'pending',job_id VARCHAR(36),last_error TEXT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,scheduled_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,sent_at TIMESTAMP NULL)").execute(&pool).await?;
+        sqlx::query("CREATE TABLE email_jobs(id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT, priority TINYINT, to_email TEXT,subject TEXT,html TEXT,text_body TEXT,from_email TEXT,reply_to TEXT,dedupe_key VARCHAR(191) UNIQUE,attempts TINYINT UNSIGNED DEFAULT 0,max_attempts TINYINT UNSIGNED DEFAULT 3,status VARCHAR(16) DEFAULT 'pending',job_id VARCHAR(36),last_error TEXT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,scheduled_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,sent_at TIMESTAMP NULL,provider_message_id VARCHAR(100))").execute(&pool).await?;
         let msg = Message {
             to: "fixture@example.invalid".into(),
             html: "body".into(),

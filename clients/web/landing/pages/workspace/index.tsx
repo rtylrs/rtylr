@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, useInView } from 'motion/react';
 import { useTranslation } from 'react-i18next';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { APP_URLS } from '@voxire/config';
 import AppLayout from '../../components/Layout/AppLayout';
@@ -19,6 +20,8 @@ import { POSDemo } from '../../components/home/FeaturesSection/demos/POSDemo';
 import { InsightsDemo } from '../../components/home/FeaturesSection/demos/InsightsDemo';
 import { cn } from '../../lib/cn';
 import { useFaq } from '../../lib/faqs';
+import { SOLUTIONS, type ProductId } from '../../lib/solutions';
+import { localeFromPath, navPath } from '../../lib/locales';
 import { productWithBreadcrumbs } from '../../lib/structured-data';
 import { navigateExternal } from '../../lib/navigation';
 import { blurFadeIn, staggerBlur, viewportOnce } from '../../lib/animations';
@@ -27,17 +30,24 @@ import styles from './workspace.module.scss';
 
 type AreaId = 'work' | 'finance' | 'customers' | 'team' | 'operations' | 'sales' | 'insights';
 
-// One section per area, in the same order as the homepage. The id is the
-// URL fragment the old module pages redirect to (see cloudflare/_worker.js),
-// so renaming one breaks inbound links.
-const AREAS: { id: AreaId; color: string; Demo: React.ComponentType<{ isActive: boolean }> }[] = [
-  { id: 'work', color: '#ef4444', Demo: FlowDemo },
-  { id: 'finance', color: '#f59e0b', Demo: FinanceDemo },
-  { id: 'customers', color: '#8b5cf6', Demo: CRMDemo },
-  { id: 'team', color: '#10b981', Demo: HRDemo },
-  { id: 'operations', color: '#64c5b9', Demo: ERPDemo },
-  { id: 'sales', color: '#3b82f6', Demo: POSDemo },
-  { id: 'insights', color: '#6fa3db', Demo: InsightsDemo },
+// One section per area, in the same order as the homepage. The id is a URL
+// fragment other pages link to, so renaming one breaks inbound links. The
+// page is the product page that covers the area in depth.
+const AREAS: {
+  id: AreaId;
+  page: ProductId;
+  /** A second product this area introduces. */
+  also?: ProductId;
+  color: string;
+  Demo: React.ComponentType<{ isActive: boolean }>;
+}[] = [
+  { id: 'work', page: 'flow', color: '#ef4444', Demo: FlowDemo },
+  { id: 'finance', page: 'finance', color: '#f59e0b', Demo: FinanceDemo },
+  { id: 'customers', page: 'crm', color: '#8b5cf6', Demo: CRMDemo },
+  { id: 'team', page: 'hr', color: '#10b981', Demo: HRDemo },
+  { id: 'operations', page: 'erp', color: '#64c5b9', Demo: ERPDemo },
+  { id: 'sales', page: 'pos', color: '#3b82f6', Demo: POSDemo },
+  { id: 'insights', page: 'insights', also: 'caret', color: '#6fa3db', Demo: InsightsDemo },
 ];
 
 interface AreaCopy {
@@ -49,11 +59,14 @@ interface AreaCopy {
 
 const AreaSection: React.FC<{
   id: AreaId;
+  page: ProductId;
+  also?: ProductId;
   color: string;
   Demo: React.ComponentType<{ isActive: boolean }>;
   flip: boolean;
-}> = ({ id, color, Demo, flip }) => {
+}> = ({ id, page, also, color, Demo, flip }) => {
   const { t } = useTranslation();
+  const locale = localeFromPath(useRouter().asPath).code;
   const copy = t(`workspace.areas.${id}`, { returnObjects: true }) as unknown as AreaCopy;
   const stageRef = useRef<HTMLDivElement>(null);
   const inView = useInView(stageRef, { margin: '-15% 0px' });
@@ -92,6 +105,17 @@ const AreaSection: React.FC<{
             </li>
           ))}
         </motion.ul>
+        <motion.div className={styles.areaLinks} variants={blurFadeIn}>
+          {[page, ...(also ? [also] : [])].map((product) => (
+            <Link
+              key={product}
+              href={navPath(SOLUTIONS[product].path, locale)}
+              className={styles.areaLink}
+            >
+              {t('workspace.areaLink', { name: t(`pages.${product}.meta.name`) })}
+            </Link>
+          ))}
+        </motion.div>
       </motion.div>
 
       <div className={styles.stage} ref={stageRef} aria-hidden="true">

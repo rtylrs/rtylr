@@ -1,21 +1,11 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { motion, type Variants } from 'motion/react';
-import {
-  Plus,
-  FileText,
-  Send,
-  CheckCircle,
-  Clock as ClockIcon,
-  ThumbsUp,
-  Trash2,
-} from 'lucide-react';
+import { Plus } from 'lucide-react';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { HelmetContainer } from '@voxire/components';
-import { useUserStore } from '../../../../shared/stores/userStore';
 import {
   type PurchaseOrder,
   usePurchaseOrders,
-  useApprovePurchaseOrder,
-  useUpdatePurchaseOrderStatus,
   useCreatePurchaseOrder,
   fetchAllPurchaseOrders,
   useAllPurchaseOrders,
@@ -29,12 +19,17 @@ import {
   type PurchaseOrderFilter,
   type PurchaseOrderStatusCard,
 } from './purchaseOrderStatusUtils';
+import PurchaseOrderStatusBadge, {
+  purchaseOrderStatusLabel,
+  purchaseOrderStatusStyle,
+} from './PurchaseOrderStatusBadge';
+import PurchaseOrderActions from './PurchaseOrderActions';
+import PurchaseOrderLineFields, { EMPTY_LINE, type LineDraft } from './PurchaseOrderLineFields';
 import { useSuppliers } from '../suppliers/useSuppliers';
 import { useAllProducts } from '../products/useProducts';
 import PrintPOButton from '../../shared/components/PrintPOButton';
 import ExportButton from '../../shared/components/ExportButton';
 import PaginationControls from '../../shared/components/PaginationControls';
-import { canErpPermission } from '../../shared/lib/erpPermissions';
 import { toast } from 'sonner';
 import { apiErrorMessage } from '../../shared/lib/apiErrorMessage';
 import { toIsoDate } from '../../shared/lib/dateUtils';
@@ -43,47 +38,8 @@ import { useErpCurrency } from '../../shared/hooks/useErpCurrency';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { routeLabels } from '../../shared/lib/routeLabels';
 import { useTranslation } from 'react-i18next';
-import type { TFunction } from 'i18next';
 
 const ACCENT = 'var(--erp-accent)';
-
-type DisplayStatus = ReturnType<typeof displayPurchaseOrderStatus>;
-
-const statusConfig: Record<
-  DisplayStatus,
-  {
-    color: string;
-    bg: string;
-    icon: React.ComponentType<{ size?: number; style?: React.CSSProperties }>;
-  }
-> = {
-  Draft: { color: 'var(--hub-text-muted)', bg: 'var(--hub-hover)', icon: FileText },
-  Partial: {
-    color: 'var(--erp-purple)',
-    bg: 'color-mix(in srgb, var(--erp-purple) 12%, transparent)',
-    icon: ClockIcon,
-  },
-  Approved: {
-    color: 'var(--erp-info)',
-    bg: 'color-mix(in srgb, var(--erp-info) 12%, transparent)',
-    icon: ThumbsUp,
-  },
-  Sent: {
-    color: ACCENT,
-    bg: 'color-mix(in srgb, var(--erp-accent) 10%, transparent)',
-    icon: Send,
-  },
-  Received: {
-    color: 'var(--erp-success)',
-    bg: 'color-mix(in srgb, var(--erp-success) 10%, transparent)',
-    icon: CheckCircle,
-  },
-  Cancelled: {
-    color: 'var(--erp-danger)',
-    bg: 'color-mix(in srgb, var(--erp-danger) 12%, transparent)',
-    icon: Trash2,
-  },
-};
 
 const containerVariants: Variants = {
   hidden: {},
@@ -96,10 +52,6 @@ const itemVariants: Variants = {
 };
 
 const columns = ['order', 'supplier', 'expected', 'items', 'total', 'status', 'actions'] as const;
-
-export function purchaseOrderStatusLabel(t: TFunction, status: DisplayStatus): string {
-  return t(`erp.purchasing.status.${status.toLowerCase()}`);
-}
 
 const SkeletonTableRow: React.FC = () => (
   <div
@@ -200,8 +152,7 @@ const Purchasing: React.FC = () => {
   const { data: allOrders = [], isLoading: isLoadingAllOrders } = useAllPurchaseOrders();
   const orders = ordersResult?.purchaseOrders ?? [];
   const hasMore = ordersResult?.hasMore ?? false;
-  const approveMut = useApprovePurchaseOrder();
-  const updateStatusMut = useUpdatePurchaseOrderStatus();
+  const navigate = useNavigate();
   const createMut = useCreatePurchaseOrder();
   const { data: supplierResult } = useSuppliers();
   const suppliers = supplierResult?.suppliers ?? [];
@@ -212,7 +163,6 @@ const Purchasing: React.FC = () => {
     [products]
   );
   const currency = useErpCurrency();
-  const canApprovePO = canErpPermission('erp:purchasing:approve');
   const [showCreate, setShowCreate] = useState(false);
   const [newSupplierId, setNewSupplierId] = useState('');
   const [newPoNumber, setNewPoNumber] = useState('');
@@ -220,9 +170,7 @@ const Purchasing: React.FC = () => {
     toIsoDate(new Date(Date.now() + 7 * 86400000))
   );
   const [newNotes, setNewNotes] = useState('');
-  const [newItems, setNewItems] = useState<
-    Array<{ productId: string; quantityOrdered: string; unitCost: string }>
-  >([{ productId: '', quantityOrdered: '', unitCost: '' }]);
+  const [newItems, setNewItems] = useState<LineDraft[]>([{ ...EMPTY_LINE }]);
 
   const supplierNameById = useMemo(
     () =>
@@ -261,27 +209,6 @@ const Purchasing: React.FC = () => {
 
   const statusCounts = getPurchaseOrderStatusCounts(allOrders);
 
-  const handleApprove = (order: PurchaseOrder): void => {
-    const label = purchaseOrderLabel(order);
-    approveMut.mutate(order.id ?? '', {
-      onSuccess: () => toast.success(t('erp.purchasing.toast.approved', { label })),
-      onError: (error) =>
-        toast.error(apiErrorMessage(error, t('erp.purchasing.toast.approveFailed', { label }))),
-    });
-  };
-
-  const handleSend = (order: PurchaseOrder): void => {
-    const label = purchaseOrderLabel(order);
-    updateStatusMut.mutate(
-      { id: order.id ?? '', body: { status: 'sent' } },
-      {
-        onSuccess: () => toast.success(t('erp.purchasing.toast.sent', { label })),
-        onError: (error) =>
-          toast.error(apiErrorMessage(error, t('erp.purchasing.toast.sendFailed', { label }))),
-      }
-    );
-  };
-
   const handleCreatePO = async (): Promise<void> => {
     if (!newSupplierId || !newPoNumber.trim()) {
       toast.error(t('erp.purchasing.supplierAndPoRequired'));
@@ -311,7 +238,7 @@ const Purchasing: React.FC = () => {
       setNewPoNumber('');
       setNewExpectedDelivery(toIsoDate(new Date(Date.now() + 7 * 86400000)));
       setNewNotes('');
-      setNewItems([{ productId: '', quantityOrdered: '', unitCost: '' }]);
+      setNewItems([{ ...EMPTY_LINE }]);
     } catch (error) {
       toast.error(apiErrorMessage(error, t('erp.purchasing.createFailed')));
     }
@@ -350,7 +277,7 @@ const Purchasing: React.FC = () => {
       <motion.div variants={itemVariants} className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         {(Object.entries(statusCounts) as [PurchaseOrderStatusCard, number][]).map(
           ([status, count]) => {
-            const sc = statusConfig[status];
+            const sc = purchaseOrderStatusStyle[status];
             if (!sc) return null;
             const Icon = sc.icon;
             const active = filter === status;
@@ -417,13 +344,19 @@ const Purchasing: React.FC = () => {
           {isLoading
             ? Array.from({ length: 6 }).map((_, i) => <SkeletonTableRow key={i} />)
             : filteredOrders.map((order) => {
-                const status = displayPurchaseOrderStatus(order.status ?? '');
-                const sc = statusConfig[status] || statusConfig['Draft'];
+                const orderId = order.id ?? '';
                 return (
                   <div
                     key={order.id}
-                    className="grid px-4 py-3 items-center transition-colors"
+                    data-testid="purchase-order-row"
+                    className="grid px-4 py-3 items-center transition-colors cursor-pointer"
                     style={{ gridTemplateColumns: '1fr 1.5fr 1fr 0.6fr 0.9fr 1fr 1.2fr' }}
+                    onClick={(e) => {
+                      // The number is the keyboard and screen reader route in;
+                      // a click anywhere else on the row is a mouse shortcut.
+                      if (!orderId || (e.target as HTMLElement).closest('a, button')) return;
+                      void navigate({ to: '/erp/purchasing/$id', params: { id: orderId } });
+                    }}
                     onMouseEnter={(e) => {
                       (e.currentTarget as HTMLElement).style.background = 'var(--hub-hover)';
                     }}
@@ -431,12 +364,26 @@ const Purchasing: React.FC = () => {
                       (e.currentTarget as HTMLElement).style.background = 'transparent';
                     }}
                   >
-                    <span
-                      className="text-xs font-mono font-medium"
-                      style={{ color: 'var(--hub-text)' }}
-                    >
-                      {purchaseOrderLabel(order)}
-                    </span>
+                    {orderId ? (
+                      <Link
+                        to="/erp/purchasing/$id"
+                        params={{ id: orderId }}
+                        className="text-xs font-mono font-medium hover:underline underline-offset-2 rounded focus-visible:outline focus-visible:outline-2"
+                        style={{ color: 'var(--hub-text)', outlineColor: ACCENT }}
+                        aria-label={t('erp.purchasing.detail.openOrder', {
+                          label: purchaseOrderLabel(order),
+                        })}
+                      >
+                        {purchaseOrderLabel(order)}
+                      </Link>
+                    ) : (
+                      <span
+                        className="text-xs font-mono font-medium"
+                        style={{ color: 'var(--hub-text)' }}
+                      >
+                        {purchaseOrderLabel(order)}
+                      </span>
+                    )}
                     <span
                       className="text-sm truncate pr-2"
                       style={{ color: 'var(--hub-text-muted)' }}
@@ -453,40 +400,10 @@ const Purchasing: React.FC = () => {
                       {formatCurrency(order.total ?? 0, currency)}
                     </span>
                     <span>
-                      <span
-                        className="text-[10px] font-medium px-2 py-0.5 rounded-full"
-                        style={{ background: sc.bg, color: sc.color }}
-                      >
-                        {purchaseOrderStatusLabel(t, status)}
-                      </span>
+                      <PurchaseOrderStatusBadge status={order.status} />
                     </span>
                     <div className="flex items-center gap-1">
-                      {status === 'Sent' && canApprovePO && (
-                        <button
-                          type="button"
-                          onClick={() => handleApprove(order)}
-                          className="text-[10px] font-semibold px-2 py-1 rounded-md"
-                          style={{
-                            background: 'color-mix(in srgb, var(--erp-info) 15%, transparent)',
-                            color: 'var(--erp-info)',
-                          }}
-                        >
-                          {t('erp.purchasing.approve')}
-                        </button>
-                      )}
-                      {status === 'Draft' && (
-                        <button
-                          type="button"
-                          onClick={() => handleSend(order)}
-                          className="text-[10px] font-semibold px-2 py-1 rounded-md"
-                          style={{
-                            background: 'color-mix(in srgb, var(--erp-accent) 15%, transparent)',
-                            color: ACCENT,
-                          }}
-                        >
-                          {t('erp.purchasing.send')}
-                        </button>
-                      )}
+                      <PurchaseOrderActions order={order} />
                       <PurchaseOrderPrintAction
                         order={order}
                         supplierName={supplierName(order.supplierId)}
@@ -571,91 +488,7 @@ const Purchasing: React.FC = () => {
             >
               {t('erp.purchasing.form.items')}
             </p>
-            {newItems.map((item, idx) => (
-              <div key={idx} className="flex gap-1 items-center">
-                <select
-                  value={item.productId}
-                  onChange={(e) =>
-                    setNewItems((prev) =>
-                      prev.map((it, i) => (i === idx ? { ...it, productId: e.target.value } : it))
-                    )
-                  }
-                  className="min-w-0 flex-1 px-2 py-1.5 rounded-lg text-xs outline-none"
-                  style={{
-                    background: 'var(--hub-input-bg)',
-                    border: '1px solid var(--hub-border)',
-                    color: 'var(--hub-text)',
-                  }}
-                >
-                  <option value="">{t('erpCommon.product')}</option>
-                  {products.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  min="1"
-                  value={item.quantityOrdered}
-                  onChange={(e) =>
-                    setNewItems((prev) =>
-                      prev.map((it, i) =>
-                        i === idx ? { ...it, quantityOrdered: e.target.value } : it
-                      )
-                    )
-                  }
-                  placeholder={t('erpCommon.qtyShort')}
-                  className="w-14 px-2 py-1.5 rounded-lg text-xs outline-none"
-                  style={{
-                    background: 'var(--hub-input-bg)',
-                    border: '1px solid var(--hub-border)',
-                    color: 'var(--hub-text)',
-                  }}
-                />
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={item.unitCost}
-                  onChange={(e) =>
-                    setNewItems((prev) =>
-                      prev.map((it, i) => (i === idx ? { ...it, unitCost: e.target.value } : it))
-                    )
-                  }
-                  placeholder={t('erp.purchasing.cost')}
-                  className="w-16 px-2 py-1.5 rounded-lg text-xs outline-none"
-                  style={{
-                    background: 'var(--hub-input-bg)',
-                    border: '1px solid var(--hub-border)',
-                    color: 'var(--hub-text)',
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setNewItems((prev) => prev.filter((_, i) => i !== idx))}
-                  disabled={newItems.length === 1}
-                  aria-label={t('erp.purchasing.form.removeItem')}
-                  className="p-1 rounded disabled:opacity-30"
-                  style={{ color: 'var(--hub-text-muted)' }}
-                >
-                  <Trash2 size={12} />
-                </button>
-              </div>
-            ))}
-            <button
-              type="button"
-              onClick={() =>
-                setNewItems((prev) => [
-                  ...prev,
-                  { productId: '', quantityOrdered: '', unitCost: '' },
-                ])
-              }
-              className="text-xs"
-              style={{ color: 'var(--hub-text-muted)' }}
-            >
-              {t('erp.purchasing.form.addItem')}
-            </button>
+            <PurchaseOrderLineFields items={newItems} onChange={setNewItems} products={products} />
             <div className="flex gap-2 justify-end">
               <button
                 type="button"

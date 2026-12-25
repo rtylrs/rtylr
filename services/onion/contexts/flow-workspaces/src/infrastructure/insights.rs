@@ -180,7 +180,7 @@ WHERE cy.business_id = ? AND cy.project_id IN (SELECT cid FROM JSON_TABLE(?,'$[*
 ORDER BY {order}
 LIMIT ?"
         );
-        sqlx::query(&query)
+        sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business)
             .bind(Json(project_ids.to_vec()))
             .bind(status)
@@ -218,7 +218,7 @@ JOIN JSON_TABLE(?,'$[*]' COLUMNS(cid BIGINT PATH '$')) j ON j.cid = ct.cycle_id
 WHERE COALESCE(t.archived, FALSE) = FALSE
 GROUP BY ct.cycle_id"
         );
-        let rows = sqlx::query_as::<_, (i64, i64, i64)>(&query)
+        let rows = sqlx::query_as::<_, (i64, i64, i64)>(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business)
             .bind(Json(cycle_ids.to_vec()))
             .fetch_all(&self.0)
@@ -302,7 +302,7 @@ LEFT JOIN flow_statuses fs ON fs.id = t.status_id AND fs.project_id = t.project_
 WHERE ct.cycle_id = ? AND COALESCE(t.archived, FALSE) = FALSE
   AND COALESCE({BUCKET}, '') <> 'cancelled'"
         );
-        let rows = sqlx::query_scalar::<_, Option<String>>(&query)
+        let rows = sqlx::query_scalar::<_, Option<String>>(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business)
             .bind(cycle_id)
             .fetch_all(&self.0)
@@ -313,6 +313,14 @@ WHERE ct.cycle_id = ? AND COALESCE(t.archived, FALSE) = FALSE
                 raw.and_then(|text| NaiveDateTime::parse_from_str(&text, "%Y-%m-%d %H:%M:%S").ok())
             })
             .collect())
+    }
+    /// The project that holds the business's CRM follow-ups, once it has one.
+    pub async fn follow_ups_project(&self, business: i64) -> sqlx::Result<Option<i64>> {
+        sqlx::query_scalar("SELECT id FROM flow_projects WHERE business_id=? AND system_key=?")
+            .bind(business)
+            .bind(onion_follow_ups::PROJECT_KEY)
+            .fetch_optional(&self.0)
+            .await
     }
     pub async fn insights_v2(
         &self,
@@ -325,6 +333,12 @@ WHERE ct.cycle_id = ? AND COALESCE(t.archived, FALSE) = FALSE
         if project_ids.is_empty() {
             return Ok(snapshot);
         }
+        // CRM follow-ups are not project work, so they say nothing about delivery.
+        let follow_ups = self.follow_ups_project(business).await?;
+        let delivering: Vec<_> = project_ids
+            .iter()
+            .filter(|id| Some(**id) != follow_ups)
+            .collect();
         let since = week_start(now.date())
             .checked_sub_days(Days::new((7 * (THROUGHPUT_WEEKS as i64 - 1)) as u64))
             .unwrap_or(now.date())
@@ -337,12 +351,14 @@ WHERE t.business_id = ? AND t.project_id IN (SELECT cid FROM JSON_TABLE(?,'$[*]'
   AND {BUCKET} = 'done' AND t.completed_at >= ?
 GROUP BY DATE_FORMAT(t.completed_at, '%Y-%m-%d')"
         );
-        let rows = sqlx::query_as::<_, (Option<String>, i64)>(&throughput_query)
-            .bind(business)
-            .bind(Json(project_ids.to_vec()))
-            .bind(since)
-            .fetch_all(&self.0)
-            .await?;
+        let rows = sqlx::query_as::<_, (Option<String>, i64)>(sqlx::AssertSqlSafe(
+            throughput_query.as_str(),
+        ))
+        .bind(business)
+        .bind(Json(&delivering))
+        .bind(since)
+        .fetch_all(&self.0)
+        .await?;
         let by_day = rows
             .into_iter()
             .filter_map(|(day, count)| day.map(|day| (day, count)))
@@ -356,12 +372,13 @@ LEFT JOIN flow_statuses fs ON fs.id = t.status_id AND fs.project_id = t.project_
 WHERE t.business_id = ? AND t.project_id IN (SELECT cid FROM JSON_TABLE(?,'$[*]' COLUMNS(cid BIGINT PATH '$')) j) AND {PROGRESS_TASK}
   AND {BUCKET} = 'done' AND t.completed_at >= ? AND t.completed_at >= t.created_at"
         );
-        let average: Option<f64> = sqlx::query_scalar(&cycle_time_query)
-            .bind(business)
-            .bind(Json(project_ids.to_vec()))
-            .bind(cutoff)
-            .fetch_one(&self.0)
-            .await?;
+        let average: Option<f64> =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(cycle_time_query.as_str()))
+                .bind(business)
+                .bind(Json(&delivering))
+                .bind(cutoff)
+                .fetch_one(&self.0)
+                .await?;
         snapshot.cycle_time = round1(average.unwrap_or(0.0) / 86400.0);
         snapshot.velocity = self.insights_v2_velocity(business, project_ids).await?;
         let active = self
@@ -429,7 +446,7 @@ JOIN flow_tasks t ON t.id = e.task_id
 WHERE e.business_id = ? AND e.source = 'flow' AND {scope}
 GROUP BY e.employee_id"
         );
-        let mut query = sqlx::query_as::<_, (i64, i64)>(&sql)
+        let mut query = sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(business)
             .bind(workspace.unwrap_or(business));
         if workspace.is_none() {

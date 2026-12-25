@@ -118,9 +118,9 @@ const CycleDetail: React.FC = () => {
         </Link>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
-            <Timer size={16} style={{ color: 'var(--flow-text-muted)' }} />
+            <Timer size={16} className="shrink-0" style={{ color: 'var(--flow-text-muted)' }} />
             <h1
-              className="text-flow-title font-semibold truncate"
+              className="min-w-0 text-flow-title font-semibold break-words sm:truncate"
               style={{ color: 'var(--flow-text)' }}
             >
               {cycle.name}

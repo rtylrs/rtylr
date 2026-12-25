@@ -38,13 +38,17 @@ enum Job {
     NotificationPush,
     PagerSweep,
     Newsletter,
+    LeadAlerts,
+    LeadsToCrm,
     CleanUnsubscribeLinks,
     LeaveAccrual,
     OvertimeDetection,
+    ShiftOutcomes,
     CaretBuddy,
     WebhookDeliver,
     WebhookNotifyDead,
     SessionHistoryRepair,
+    HistoryFlags,
     JournalReplay,
     SubscriptionsExpireTrials,
     SubscriptionsReconcile,
@@ -56,7 +60,7 @@ enum Job {
 }
 
 impl Job {
-    const ALL: [Self; 24] = [
+    const ALL: [Self; 28] = [
         Self::Overdue,
         Self::Recurring,
         Self::Automations,
@@ -66,13 +70,17 @@ impl Job {
         Self::NotificationPush,
         Self::PagerSweep,
         Self::Newsletter,
+        Self::LeadAlerts,
+        Self::LeadsToCrm,
         Self::CleanUnsubscribeLinks,
         Self::LeaveAccrual,
         Self::OvertimeDetection,
+        Self::ShiftOutcomes,
         Self::CaretBuddy,
         Self::WebhookDeliver,
         Self::WebhookNotifyDead,
         Self::SessionHistoryRepair,
+        Self::HistoryFlags,
         Self::JournalReplay,
         Self::SubscriptionsExpireTrials,
         Self::SubscriptionsReconcile,
@@ -93,14 +101,18 @@ impl Job {
             Self::NotificationPush => "notifications.send_due_pushes",
             Self::PagerSweep => "pager.sweep",
             Self::Newsletter => "websitelead.sync_newsletter_audience",
+            Self::LeadAlerts => onion_websitelead::alerts::JOB_NAME,
+            Self::LeadsToCrm => onion_websitelead::crm::JOB_NAME,
             Self::CleanUnsubscribeLinks => "notifications.clean_unsubscribe_links",
             Self::LeaveAccrual => "hr_leave.monthly_accrual",
             Self::OvertimeDetection => "hr_overtime.daily_detection",
+            Self::ShiftOutcomes => onion_hr_shifts::outcomes::JOB_NAME,
             Self::EventDispatch => onion_platform::eventbus::JOB_NAME,
             Self::CaretBuddy => BUDDY_SCHEDULE_JOB_NAME,
             Self::WebhookDeliver => onion_webhooks::DELIVER_JOB_NAME,
             Self::WebhookNotifyDead => onion_webhooks::NOTIFY_DEAD_JOB_NAME,
             Self::SessionHistoryRepair => "pos.sessions.repair_history",
+            Self::HistoryFlags => onion_pos_audit::application::flags::JOB_NAME,
             Self::JournalReplay => "finance.journal.replay_held_register_facts",
             Self::SubscriptionsExpireTrials => "subscriptions.expire_trials",
             Self::SubscriptionsReconcile => "subscriptions.reconcile",
@@ -122,8 +134,11 @@ impl Job {
             Self::NotificationPush => ("NOTIFICATIONS_PUSH_SCHEDULE", "* * * * *"),
             Self::PagerSweep => ("PAGER_SWEEP_SCHEDULE", "*/15 * * * *"),
             Self::Newsletter => ("NEWSLETTER_AUDIENCE_SYNC_SCHEDULE", "*/5 * * * *"),
+            Self::LeadAlerts => ("WEBSITE_LEAD_ALERT_SCHEDULE", "* * * * *"),
+            Self::LeadsToCrm => ("WEBSITE_LEAD_CRM_SCHEDULE", "* * * * *"),
             Self::LeaveAccrual => ("HR_LEAVE_MONTHLY_ACCRUAL_SCHEDULE", "0 0 1 * *"),
             Self::OvertimeDetection => ("HR_OVERTIME_DAILY_DETECTION_SCHEDULE", "0 0 * * *"),
+            Self::ShiftOutcomes => ("HR_SHIFT_OUTCOMES_SCHEDULE", "*/15 * * * *"),
             Self::CleanUnsubscribeLinks => {
                 ("NOTIFICATIONS_UNSUBSCRIBE_CLEANUP_SCHEDULE", "17 3 * * *")
             }
@@ -141,6 +156,7 @@ impl Job {
                 onion_webhooks::NOTIFY_DEAD_DEFAULT_SCHEDULE,
             ),
             Self::SessionHistoryRepair => ("POS_SESSION_HISTORY_REPAIR_SCHEDULE", "* * * * *"),
+            Self::HistoryFlags => ("POS_HISTORY_FLAGS_SCHEDULE", "* * * * *"),
             Self::JournalReplay => ("JOURNAL_REPLAY_HELD_SCHEDULE", "*/10 * * * *"),
             Self::SubscriptionsExpireTrials => {
                 ("SUBSCRIPTIONS_EXPIRE_TRIALS_SCHEDULE", "0 2 * * *")
@@ -238,13 +254,32 @@ impl Worker {
                 ),
             ),
             Arc::new(
+                onion_finance_accounts::infrastructure::customer_money::CustomerMoneySubscriber::new(
+                    pool.clone(),
+                    self.backplane.clone(),
+                ),
+            ),
+            Arc::new(
                 onion_finance_expenses::infrastructure::register::ExpensesSubscriber::new(
+                    pool.clone(),
+                    self.backplane.clone(),
+                ),
+            ),
+            // After ExpensesSubscriber: a review that waits for its entry to be
+            // posted still reaches the till and its History.
+            Arc::new(
+                onion_finance_accounts::infrastructure::expense_review::ExpenseReviewSubscriber::new(
                     pool.clone(),
                     self.backplane.clone(),
                 ),
             ),
             Arc::new(onion_activity::infrastructure::ActivitySubscriber::new(
                 pool.clone(),
+            )),
+            // Last: a failure stops the subscribers after it until the next run.
+            Arc::new(onion_crm_customers::spend::CustomerSpendSubscriber::new(
+                pool.clone(),
+                self.backplane.clone(),
             )),
         ];
         let sources: Vec<Arc<dyn FactSource>> = vec![
@@ -283,6 +318,53 @@ impl Worker {
         Ok(())
     }
 
+    async fn copy_leads_to_crm(&self) -> Result<(), String> {
+        let copied = onion_websitelead::crm::run(self.database.pool()).await?;
+        let mut failed = copied.failed;
+        if let Some(business) = copied.business {
+            self.backplane
+                .invalidate(&[format!("cache:crm_sales:{business}:*")])
+                .await;
+        }
+        for lead in copied.announce {
+            // The lead is saved either way, and the team email still goes out.
+            if let Err(error) = onion_crm_sales::announce::captured(
+                &self.invoices.inbox,
+                &self.identity,
+                lead.business,
+                lead.id,
+                lead.title,
+                lead.source,
+            )
+            .await
+            {
+                failed += 1;
+                eprintln!("crm lead_id={} saved but not announced: {error}", lead.id);
+            }
+        }
+        if failed > 0 {
+            return Err(format!("{failed} form(s) not copied or not announced"));
+        }
+        Ok(())
+    }
+
+    fn history_flags(&self) -> onion_pos_audit::application::flags::FlagCheck {
+        use onion_pos_audit::infrastructure::{flags::FlagStore, people::Reviewers};
+        use onion_pos_settings::{
+            application::PosSettingsService, infrastructure::SqlxSettingsRepository,
+        };
+        let pool = self.database.pool().clone();
+        onion_pos_audit::application::flags::FlagCheck {
+            store: FlagStore(pool.clone()),
+            settings: PosSettingsService::new(Arc::new(SqlxSettingsRepository::new(pool.clone()))),
+            reviewers: Reviewers {
+                pool,
+                identity: self.identity.clone(),
+            },
+            inbox: self.invoices.inbox.clone(),
+        }
+    }
+
     async fn replay_register_facts(&self) -> Result<(), String> {
         let default_since = chrono::NaiveDate::from_ymd_opt(2026, 12, 15)
             .and_then(|date| date.and_hms_opt(0, 0, 0))
@@ -293,17 +375,49 @@ impl Worker {
             state.clone().unwrap_or(default_since)
         };
         let started = Utc::now();
-        let outcome = onion_finance_accounts::infrastructure::register::replay_held_register_facts(
-            self.database.pool(),
-            since.naive_utc(),
-        )
-        .await;
+        let mut outcome =
+            onion_finance_accounts::infrastructure::register::replay_held_register_facts(
+                self.database.pool(),
+                since.naive_utc(),
+            )
+            .await;
         if outcome.result.posted > 0 || outcome.result.failed > 0 {
             eprintln!(
                 "finance: replayed held register facts posted={} failed={}",
                 outcome.result.posted, outcome.result.failed
             );
         }
+        let customer_money =
+            onion_finance_accounts::infrastructure::customer_money::replay_held_customer_money_facts(
+                self.database.pool(),
+                since.naive_utc(),
+            )
+            .await;
+        if customer_money.result.posted > 0 || customer_money.result.failed > 0 {
+            eprintln!(
+                "finance: replayed held store credit facts posted={} failed={}",
+                customer_money.result.posted, customer_money.result.failed
+            );
+        }
+        outcome
+            .result
+            .businesses
+            .extend(customer_money.result.businesses);
+        outcome.errors.extend(customer_money.errors);
+        let reviews =
+            onion_finance_accounts::infrastructure::expense_review::replay_held_expense_reviews(
+                self.database.pool(),
+                since.naive_utc(),
+            )
+            .await;
+        if reviews.result.posted > 0 || reviews.result.failed > 0 {
+            eprintln!(
+                "finance: replayed held expense reviews posted={} failed={}",
+                reviews.result.posted, reviews.result.failed
+            );
+        }
+        outcome.result.businesses.extend(reviews.result.businesses);
+        outcome.errors.extend(reviews.errors);
         if !outcome.result.businesses.is_empty() {
             let mut patterns = Vec::with_capacity(outcome.result.businesses.len() * 2);
             for business in &outcome.result.businesses {
@@ -343,6 +457,7 @@ impl Worker {
                 Job::SessionHistoryRepair => {
                     onion_pos_sessions::infrastructure::repair_due_history(&mut conn).await
                 }
+                Job::HistoryFlags => self.history_flags().run().await,
                 Job::JournalReplay => self.replay_register_facts().await,
                 Job::InstantMail => {
                     onion_notifications::application::email::instant(
@@ -395,6 +510,14 @@ impl Worker {
                     )
                     .await
                 }
+                Job::LeadAlerts => {
+                    onion_websitelead::alerts::run(
+                        pool,
+                        &onion_websitelead::alerts::recipients(&env_trimmed("LEAD_NOTIFY_EMAILS")),
+                    )
+                    .await
+                }
+                Job::LeadsToCrm => self.copy_leads_to_crm().await,
                 Job::CleanUnsubscribeLinks => {
                     clean_unsubscribe_links(&SqlxUnsubscribeLinks(pool.clone()), Utc::now()).await
                 }
@@ -408,6 +531,10 @@ impl Worker {
                         .await
                         .map_err(|err| format!("{err:?}"))
                 }
+                Job::ShiftOutcomes => onion_hr_shifts::outcomes::run(pool, Utc::now())
+                    .await
+                    .map(|_| ())
+                    .map_err(|err| err.to_string()),
                 Job::SubscriptionsExpireTrials => SubscriptionService::new(Arc::new(
                     SqlxSubscriptionRepository::new(pool.clone()),
                 ))
@@ -493,12 +620,31 @@ impl Worker {
         .map_err(|_| "worker shutdown timed out".to_string())?
     }
 
+    async fn catch_up_exchange_rates(&self) {
+        let job = Job::CurrencyRefresh;
+        let result = match onion_organization_currency::overdue(self.database.pool()).await {
+            Ok(true) => self.run(job).await,
+            Ok(false) => Ok(()),
+            Err(error) => Err(error.to_string()),
+        };
+        if let Err(error) = result {
+            eprintln!("{} on start-up: {error}", job.name());
+        }
+    }
+
     async fn schedule_job(
         &self,
         job: Job,
         cron: Cron,
         mut stop: tokio::sync::watch::Receiver<bool>,
     ) -> Result<(), String> {
+        if matches!(job, Job::CurrencyRefresh) {
+            tokio::select! {
+                biased;
+                _=stop.changed()=>return Ok(()),
+                _=self.catch_up_exchange_rates()=>{}
+            }
+        }
         loop {
             let now = Local::now();
             let next = cron

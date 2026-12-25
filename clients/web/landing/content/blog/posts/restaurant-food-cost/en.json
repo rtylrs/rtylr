@@ -1,0 +1,258 @@
+{
+  "slug": "restaurant-food-cost",
+  "locale": "en",
+  "title": "How do you calculate food cost in a restaurant?",
+  "metaTitle": "How to Calculate Restaurant Food Cost | rtylr",
+  "description": "The restaurant food cost formula, how to cost a plate from its recipe, why actual cost drifts from ideal, how often to count, and what two currencies change.",
+  "excerpt": "The formula, plate costing from a recipe, the gap between ideal and actual cost, and why a kitchen that buys in dollars and sells partly in lira has to record the rate.",
+  "keyword": "restaurant food cost",
+  "segment": "small",
+  "type": "guide",
+  "format": "search",
+  "tags": [
+    "restaurants",
+    "inventory"
+  ],
+  "author": "abed-el-fattah-amouneh",
+  "date": "2026-12-24",
+  "readingMinutes": 8,
+  "cover": {
+    "motif": "stock",
+    "title": "Stock / Food cost",
+    "rows": [
+      {
+        "label": "Opening stock",
+        "value": "Counted"
+      },
+      {
+        "label": "Purchases this month",
+        "value": "14 bills"
+      },
+      {
+        "label": "Closing stock",
+        "value": "Count due",
+        "tone": "warn"
+      },
+      {
+        "label": "Actual against ideal",
+        "value": "Gap open",
+        "tone": "muted"
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "type": "p",
+      "text": "Add your opening stock to the purchases of the period, subtract the closing stock, and divide the result by food sales for the same period. That is your actual food cost percentage. To cost one plate, add up every ingredient in its recipe at the portion you really serve, then divide by the menu price."
+    },
+    {
+      "type": "h2",
+      "text": "What is the food cost formula?"
+    },
+    {
+      "type": "p",
+      "text": "The version taught in kitchen management courses is short. The open textbook Basic Kitchen and Food Service Management gives it in [its section on monthly food costs](https://workforce.libretexts.org/Bookshelves/Food_Production_Service_and_Culinary_Arts/Basic_Kitchen_and_Food_Service_Management_%28BC_Campus%29/03%3A_Food_Costing/3.04%3A_Monthly_Food_Costs): cost of food equals opening inventory plus purchases minus closing inventory, and food cost percentage equals net food cost divided by food sales."
+    },
+    {
+      "type": "p",
+      "text": "The word \"net\" matters. The same section explains that food given to staff, or given away as a promotion, is usually taken out of the figure so that it reflects only what was sold. Decide once how you treat staff meals and comped dishes, then do the same thing every month. A food cost number is only useful when you can compare it with the one before."
+    },
+    {
+      "type": "p",
+      "text": "Two conditions make the result trustworthy. The stock counts, the purchases and the sales must cover exactly the same dates. And the closing stock must be a real count, on the shelf and in the fridge, not an estimate from memory."
+    },
+    {
+      "type": "h2",
+      "text": "How do you cost one plate from its recipe?"
+    },
+    {
+      "type": "p",
+      "text": "Start from a standard recipe. The textbook's [section on controlling food costs](https://workforce.libretexts.org/Bookshelves/Food_Production_Service_and_Culinary_Arts/Basic_Kitchen_and_Food_Service_Management_%28BC_Campus%29/03%3A_Food_Costing/3.01%3A_Controlling_Food_Costs) describes one as a recipe that lists every ingredient with an exact quantity and states how many portions it yields. It also gives the basic arithmetic: the cost of a standard portion is the unit cost divided by the number of portions in the unit."
+    },
+    {
+      "type": "ol",
+      "items": [
+        "Write the recipe in weights and volumes. \"A handful of cheese\" cannot be costed.",
+        "Price each ingredient per gram, milliliter or piece, using your latest supplier invoice.",
+        "Correct for yield, so that you cost what reaches the plate and not what arrived in the box.",
+        "Add the small items people forget: frying oil, bread, sauces and garnish.",
+        "Add it up to get the plate cost, then divide by the menu price before VAT to get the plate's food cost percentage."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Yield is the step most kitchens skip. The textbook's [yield testing section](https://workforce.libretexts.org/Bookshelves/Food_Production_Service_and_Culinary_Arts/Basic_Kitchen_and_Food_Service_Management_%28BC_Campus%29/03%3A_Food_Costing/3.02%3A_Yield_Testing) works through a tenderloin that weighs 2,500 grams as purchased and loses 750 grams of trim, leaving 1,750 grams to serve: a yield of 70 percent. You paid for the whole piece, so every kilo you can actually serve costs roughly 1.4 times the price on the invoice. Run the same test on anything you trim, peel, bone or reduce."
+    },
+    {
+      "type": "h2",
+      "text": "What is the difference between ideal and actual food cost?"
+    },
+    {
+      "type": "p",
+      "text": "Ideal food cost, sometimes called theoretical cost, is what the food should have cost if every dish sold had been made exactly to its recipe with nothing wasted. You get it by multiplying each dish's plate cost by the number sold, adding the results, and dividing by food sales. Actual food cost is the formula above: it comes from counting. The difference between the two is the number worth chasing."
+    },
+    {
+      "type": "p",
+      "text": "Each figure answers a different question. A high ideal cost means the menu itself is the problem: prices too low or recipes too generous. A wide gap between ideal and actual means the kitchen is not following the recipes, or food is leaving without being sold."
+    },
+    {
+      "type": "h2",
+      "text": "What does a worked example look like?"
+    },
+    {
+      "type": "p",
+      "text": "The table below uses invented round numbers for one month in an imaginary cafe. It shows the arithmetic and nothing else. These are not benchmarks and they are not any real restaurant's figures."
+    },
+    {
+      "type": "table",
+      "caption": "Example only: invented round numbers for one month",
+      "head": [
+        "Line",
+        "How you get it",
+        "Example amount"
+      ],
+      "rows": [
+        [
+          "Opening stock",
+          "Count on the first day, valued at cost",
+          "$4,000"
+        ],
+        [
+          "Purchases",
+          "Supplier invoices received during the month",
+          "$9,000"
+        ],
+        [
+          "Closing stock",
+          "Count on the last day, valued at cost",
+          "$3,500"
+        ],
+        [
+          "Staff meals and comps",
+          "Recorded at cost and taken out",
+          "$500"
+        ],
+        [
+          "Net food cost",
+          "Opening plus purchases, minus closing, minus staff meals and comps",
+          "$9,000"
+        ],
+        [
+          "Food sales",
+          "Register report for the same dates, before VAT",
+          "$30,000"
+        ],
+        [
+          "Actual food cost",
+          "Net food cost divided by food sales",
+          "30%"
+        ],
+        [
+          "Ideal food cost",
+          "Plate cost times units sold, added up for every dish",
+          "$7,800 (26%)"
+        ],
+        [
+          "Gap",
+          "Actual minus ideal",
+          "$1,200 (4 points)"
+        ]
+      ]
+    },
+    {
+      "type": "p",
+      "text": "The last row is the one to act on. In this made-up month the kitchen spent more than its own recipes say it should have. I am deliberately not giving a target percentage: a grill house and a coffee shop land far apart for good reasons, and the honest comparison is your own restaurant last month."
+    },
+    {
+      "type": "cta"
+    },
+    {
+      "type": "h2",
+      "text": "Where does the gap between ideal and actual come from?"
+    },
+    {
+      "type": "p",
+      "text": "There are four usual places to look, and most kitchens have some of each."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "**Waste.** A study of UK hospitality by the charity WRAP found that, on average, [21% of food waste came from spoilage, 45% from preparation and 34% from customers' plates](https://www.wrap.ngo/resources/report/overview-waste-hospitality-and-food-service-sector), and that 75% of it was avoidable. Those are British figures, not Lebanese ones, but the hint is useful: look at the prep table before the dining room.",
+        "**Portioning.** The textbook's own example is an order of bacon and eggs that goes out with six rashers one time and three the next, which makes the true cost of the dish impossible to know. Scales, measured ladles and scoops are cheap.",
+        "**Theft and unrecorded use.** The textbook's [section on basic inventory procedures](https://workforce.libretexts.org/Bookshelves/Food_Production_Service_and_Culinary_Arts/Basic_Kitchen_and_Food_Service_Management_%28BC_Campus%29/02%3A_Inventory_Control/2.01%3A_Basic_Inventory_Procedures) notes that watching inventory can reveal pilferage, and advises a secure store with access limited to a few people. Dishes that leave the kitchen without being rung up belong in this group too.",
+        "**Price changes.** A recipe costed in spring is wrong by autumn if the supplier's prices moved. Ideal cost built on old prices looks better than reality, so the gap appears to grow when nothing in the kitchen changed."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Price changes deserve extra attention here. The World Bank reported that [inflation in Lebanon averaged 171.2% in 2022](https://www.worldbank.org/en/news/press-release/2023/05/16/lebanon-normalization-of-crisis-is-no-road-to-stabilization), driven mainly by food and non-alcoholic drinks. The pace has changed since, but the habit it taught is still right: update ingredient prices from the newest invoice, and recost the dishes that use them."
+    },
+    {
+      "type": "p",
+      "text": "One local source of waste is worth naming. When a long power cut warms a fridge, write down what you throw away as waste on the day. If it simply vanishes into the next count, it becomes an unexplained gap and you will go looking for a thief who does not exist."
+    },
+    {
+      "type": "h2",
+      "text": "How often should you count stock?"
+    },
+    {
+      "type": "p",
+      "text": "The inventory section of the same textbook says a physical inventory should be taken at least monthly, and on the same day each month so that the monthly food cost can be calculated properly. It also separates two kinds of record. A perpetual inventory is a running balance of what should be on hand, which small operations usually keep only for expensive items. A physical inventory is the actual count, and it is what checks the running balance."
+    },
+    {
+      "type": "p",
+      "text": "For a new restaurant, or one with a gap it cannot explain, I would count the costly items every week: meat, chicken, fish, cheese, alcohol and coffee. Keep the full count monthly."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Count when the kitchen is closed, before the first delivery of the day.",
+        "Use two people for the walk-in fridge and the bar: one counts, one writes.",
+        "Lay out the count sheet in shelf order, so nothing is skipped.",
+        "Value the stock the same way every month, for example at the last price paid."
+      ]
+    },
+    {
+      "type": "h2",
+      "text": "Why does the exchange rate have to be recorded on each sale?"
+    },
+    {
+      "type": "p",
+      "text": "The formula divides a cost by a sales figure, so both sides must be in the same currency. In Lebanon they often are not. Many ingredients are priced in dollars, while guests pay in dollars, in lira, or in both on one bill. The World Bank estimated the [dollarized cash economy at US$9.9 billion, or 45.7 percent of GDP, in 2022](https://www.worldbank.org/en/news/press-release/2023/05/16/lebanon-normalization-of-crisis-is-no-road-to-stabilization), which is a fair description of what a restaurant till looks like."
+    },
+    {
+      "type": "p",
+      "text": "If lira takings are converted to dollars at whatever rate you remember at the end of the month, your sales figure is partly a guess, and so is your food cost. The kitchen can do everything right and still see its percentage move."
+    },
+    {
+      "type": "p",
+      "text": "The IMF's [statement after its 2023 mission to Lebanon](https://www.imf.org/en/News/Articles/2023/03/23/lebanon-staff-concluding-statement-of-the-2023-article-iv-mission) called for exchange rates to be unified. Until a business can rely on one rate for everything, the rate that counts is the one you applied at the counter. So store three things on every payment: the currency, the amount, and the rate used. Do the same for any supplier bill settled in lira. Then the month converts back to dollars at the rates that were really applied, and the percentage means something."
+    },
+    {
+      "type": "h2",
+      "text": "What should you use to keep track of it?"
+    },
+    {
+      "type": "p",
+      "text": "A spreadsheet is enough to begin with: one sheet for recipes, one for ingredient prices, one for counts. Its weakness is that nothing happens on its own: someone has to retype prices and copy the number of each dish sold out of the register every month."
+    },
+    {
+      "type": "p",
+      "text": "This is one of the jobs we built rtylr for, so here is what it does and does not do. In [rtylr for restaurants](/restaurants/), recipes are versioned and their ingredients are deducted from [stock](/erp/) when the dish is sold on the [register](/pos/). Stock counts are built in, and a sale can take cash in dollars and lira together, with the rate you set stored on each payment. It suggests reorders but does not place them, it has no delivery app integration, and it will not decide what your food cost should be. It is free to start during the beta."
+    }
+  ],
+  "faq": [
+    {
+      "question": "What is a good food cost percentage for a restaurant?",
+      "answer": "There is no single right number. It depends on what you serve, your rent, your labor and your prices. A concept built on expensive protein runs higher than one built on dough or coffee and can still be healthy. Compare your actual cost with your own ideal cost and your own previous months."
+    },
+    {
+      "question": "Should staff meals be included in food cost?",
+      "answer": "Record them, then take them out. Kitchen management textbooks treat food given to staff or given away as a promotion as a deduction, so that food cost reflects what was sold to guests. Whatever you choose, do it the same way every month."
+    },
+    {
+      "question": "Do I need a full stock count every week?",
+      "answer": "No. A full count once a month, on the same day, is the usual minimum. What helps more is a short weekly count of the few items that carry most of your spending, such as meat, cheese, alcohol and coffee. If those do not match the records, you find out early."
+    }
+  ]
+}

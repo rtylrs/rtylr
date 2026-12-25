@@ -1,11 +1,13 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
+import { useRouter } from 'next/router';
 import Link from 'next/link';
 import { ArrowRight, BarChart2, Briefcase, Package, Users, Wallet, Heart } from 'lucide-react';
 import { blurFadeIn, blurFadeInSlow, staggerBlur, viewportOnce } from '../../../lib/animations';
 import { SplitWords } from '../../motion/SplitWords';
 import styles from './ProductsSection.module.scss';
+import { localeFromPath, navPath } from '../../../lib/locales';
 
 // Structure only. Each area's label, title and body live in the locale files
 // under home.products.areas, matched by position.
@@ -15,12 +17,12 @@ interface Area {
 }
 
 const AREAS: Area[] = [
-  { href: '/workspace/#work', Icon: Briefcase },
-  { href: '/workspace/#finance', Icon: Wallet },
-  { href: '/workspace/#customers', Icon: Heart },
-  { href: '/workspace/#team', Icon: Users },
-  { href: '/workspace/#operations', Icon: Package },
-  { href: '/workspace/#insights', Icon: BarChart2 },
+  { href: '/flow/', Icon: Briefcase },
+  { href: '/finance/', Icon: Wallet },
+  { href: '/crm/', Icon: Heart },
+  { href: '/hr/', Icon: Users },
+  { href: '/erp/', Icon: Package },
+  { href: '/insights/', Icon: BarChart2 },
 ];
 
 interface AreaCopy {
@@ -36,6 +38,7 @@ interface AreaCopy {
  */
 const ProductsSection: React.FC = (): React.JSX.Element => {
   const { t } = useTranslation();
+  const locale = localeFromPath(useRouter().asPath).code;
   const copy = t('home.products.areas', { returnObjects: true }) as unknown as AreaCopy[];
 
   return (
@@ -80,7 +83,7 @@ const ProductsSection: React.FC = (): React.JSX.Element => {
               <p className={styles.cellText}>
                 <strong>{copy[i].title}</strong> {copy[i].body}
               </p>
-              <Link href={href} className={styles.cellLink}>
+              <Link href={navPath(href, locale)} className={styles.cellLink}>
                 {t('home.products.exploreLabel', { capability: copy[i].label })}
                 <ArrowRight size={14} aria-hidden="true" />
               </Link>

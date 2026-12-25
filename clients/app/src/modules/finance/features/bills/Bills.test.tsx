@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Bills from './Bills';
+import { FinanceSettingsReadyContext } from '../../shared/lib/financeSettingsReady';
 import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
 
 /**
@@ -82,10 +83,15 @@ vi.mock('../../shared/components/PageHeader', () => ({
   default: ({ actions }: { actions?: React.ReactNode }) => <div>{actions}</div>,
 }));
 vi.mock('../../shared/components/MoneyDisplay', () => ({
-  default: ({ amount }: { amount?: number }) => <span>{amount}</span>,
+  default: ({ amount, currency }: { amount?: number; currency?: string }) => (
+    <span data-currency={currency}>{amount}</span>
+  ),
 }));
 vi.mock('../../shared/components/Skeleton', () => ({ SkeletonRow: () => null }));
-vi.mock('../../shared/components/Modal', () => ({ default: () => null }));
+vi.mock('../../shared/components/Modal', () => ({
+  default: ({ open, footer }: { open?: boolean; footer?: React.ReactNode }) =>
+    open ? <div role="dialog">{footer}</div> : null,
+}));
 vi.mock('../../shared/components/CurrencyInput', () => ({ default: () => null }));
 
 /** Select every row, then press the bulk pay control. */
@@ -120,6 +126,12 @@ describe('Bills bulk mark-as-paid (rtylr#944)', () => {
     // The field is @required, and it carries the vendor name. An empty string
     // both fails validation and destroys data.
     expect(sent.body.description).toBe(bill.description);
+  });
+
+  it('shows each bill in its own currency', () => {
+    render(<Bills />);
+
+    expect(screen.getByText('1250')).toHaveAttribute('data-currency', 'EUR');
   });
 
   it('keeps the stored currency rather than assuming USD', async () => {
@@ -203,5 +215,18 @@ describe('Bills bulk mark-as-paid (rtylr#944)', () => {
 
     expect(screen.getByRole('button', { name: 'financeBills.new' })).toBeInTheDocument();
     expect(useErpReceivedPurchaseOrdersMock).toHaveBeenCalledWith({ enabled: false });
+  });
+});
+
+describe('New bill without the business settings', () => {
+  it('keeps Create off so no bill is saved in a default currency', () => {
+    render(
+      <FinanceSettingsReadyContext.Provider value={false}>
+        <Bills />
+      </FinanceSettingsReadyContext.Provider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'financeBills.new' }));
+
+    expect(screen.getByRole('button', { name: /financeBills\.create/ })).toBeDisabled();
   });
 });

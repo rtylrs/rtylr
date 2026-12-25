@@ -1,6 +1,8 @@
 use crate::{application::Register, domain::Page};
 mod menu;
 mod stock;
+#[cfg(test)]
+mod waste_tests;
 pub fn public_router(service: Arc<Register>) -> Router {
     Router::new()
         .route("/pos/menu-item/v1/menu-items/public", get(menu::public))
@@ -115,10 +117,11 @@ async fn create_customer(
     checks.required("first_name", &input.first_name);
     checks.finish()?;
     let b = business(&s, &u).await?;
+    let marketing_opt_in = input.marketing_opt_in == Some(true);
     let customer = crate::domain::contact(input)
         .map_err(|message| ApiError::bad_request(message).into_response())?;
     let saved = s
-        .add_customer(b, u.user_id, customer)
+        .add_customer(b, u.user_id, customer, marketing_opt_in)
         .await
         .map_err(|_| ApiError::internal("Failed to create customer").into_response())?;
     Ok(json_response(

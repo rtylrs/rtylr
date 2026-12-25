@@ -25,16 +25,25 @@ pub(super) async fn split(
     for group in groups {
         let number = create::allocate(conn, business).await?;
         let result=sqlx::query("INSERT INTO pos_orders
-            (owner_id,business_id,session_id,table_id,location_id,order_number,type,status,customer_id,customer_name,staff_id,
+            (owner_id,business_id,session_id,table_id,location_id,order_number,type,status,customer_id,customer_name,customer_phone,staff_id,
              subtotal,tax_amount,total,payment_method,notes,kitchen_notes)
             SELECT business_id,business_id,NULLIF(session_id,0),NULLIF(table_id,0),NULLIF(location_id,0),?,type,'pending',
-            NULLIF(customer_id,0),NULLIF(customer_name,''),NULLIF(staff_id,0),0,0,0,NULLIF(payment_method,''),NULLIF(notes,''),NULLIF(kitchen_notes,'')
+            NULLIF(customer_id,0),NULLIF(customer_name,''),NULLIF(customer_phone,''),NULLIF(staff_id,0),0,0,0,NULLIF(payment_method,''),NULLIF(notes,''),NULLIF(kitchen_notes,'')
             FROM pos_orders WHERE business_id=? AND id=?")
             .bind(number).bind(business).bind(id).execute(&mut *conn).await?;
         let child = i64::try_from(result.last_insert_id()).map_err(|_| Failure::Internal)?;
         if child <= 0 {
             return Err(Failure::Internal);
         }
+        sqlx::query(
+            "INSERT INTO pos_order_drivers(business_id,order_id,driver_user_id)
+            SELECT business_id,?,driver_user_id FROM pos_order_drivers WHERE business_id=? AND order_id=?",
+        )
+        .bind(child)
+        .bind(business)
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
         let mut moved = 0;
         for items in group.chunks(resume::BATCH) {
             let mut update = QueryBuilder::<MySql>::new("UPDATE pos_order_items SET order_id=");
@@ -118,11 +127,9 @@ pub(super) async fn apply(
                     "Paid or refunded orders cannot be discounted",
                 ));
             }
-            let (allowed, limit) =
-                resume::capability(&mut tx, business, staff, row.try_get("location_id")?).await?;
-            if !allowed {
-                return Err(Failure::Discount);
-            }
+            let who = resume::Discounter::of(&change, &actor, branch);
+            let limit =
+                resume::capability(&mut tx, business, who, row.try_get("location_id")?).await?;
             let (subtotal, tax) = totals(&mut tx, id).await?;
             let (discount, total) = d.apply(
                 subtotal.parse().map_err(|_| Failure::Internal)?,

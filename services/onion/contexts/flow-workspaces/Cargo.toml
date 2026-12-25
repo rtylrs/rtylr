@@ -8,9 +8,11 @@ publish.workspace = true
 [dependencies]
 axum.workspace = true
 chrono = { workspace = true, features = ["serde"] }
+futures-util = "0.3"
 onion-identity = { path = "../identity" }
 onion-cdn = { path = "../cdn" }
 onion-flow-insights = { path = "../flow-insights" }
+onion-follow-ups = { path = "../../crates/follow-ups" }
 onion-hr-timesheets = { path = "../hr-timesheets" }
 onion-notifications = { path = "../notifications" }
 onion-hr-leave = { path = "../hr-leave" }

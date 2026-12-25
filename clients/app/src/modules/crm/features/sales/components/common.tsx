@@ -110,6 +110,9 @@ export const DueDate: React.FC<{ date?: string; emptyLabel?: string }> = ({ date
 };
 
 /** One cell of a stats strip; with onClick it opens the list it counts. */
+/** What a tile shows in place of a figure it has no data for. */
+export const NO_DATA = '–';
+
 export const StatTile: React.FC<{
   label: string;
   value: React.ReactNode;

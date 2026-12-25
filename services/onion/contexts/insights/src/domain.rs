@@ -32,9 +32,9 @@ pub fn period(raw: &str, today: NaiveDate, calendar: bool) -> Option<Range> {
     })
 }
 use voxie_contracts::contracts::insights::setting::v1::types::InsightsSettings;
-pub fn settings_defaults(s: &mut InsightsSettings) {
+pub fn settings_defaults(s: &mut InsightsSettings, currency: &str) {
     for (field, value) in [
-        (&mut s.currency, "USD"),
+        (&mut s.currency, currency),
         (&mut s.timezone, "UTC"),
         (&mut s.default_period, "this_month"),
         (&mut s.fiscal_year_start, "01-01"),
@@ -55,6 +55,7 @@ pub fn validate_settings(s: &InsightsSettings) -> Result<(), &'static str> {
 }
 pub mod register;
 pub mod reports;
+pub mod span;
 pub struct Ranking {
     pub page: i32,
     pub limit: i32,

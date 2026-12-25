@@ -242,11 +242,6 @@
     "saveChanges": "Enregistrer les modifications",
     "business": "Entreprise",
     "timezone": "Fuseau horaire",
-    "tzLosAngeles": "Heure du Pacifique (Los Angeles)",
-    "tzNewYork": "Heure de l’Est (New York)",
-    "tzLondon": "Londres",
-    "tzParis": "Paris",
-    "tzTokyo": "Tokyo",
     "messaging": "Messagerie",
     "fromEmail": "E-mail d’expéditeur",
     "fromName": "Nom d’expéditeur",
@@ -340,7 +335,10 @@
       "customers": "Clients",
       "customersHint_one": "+{{value}} ce mois-ci",
       "customersHint_many": "+{{value}} ce mois-ci",
-      "customersHint_other": "+{{value}} ce mois-ci"
+      "customersHint_other": "+{{value}} ce mois-ci",
+      "noOpenDeals": "Aucune affaire ouverte",
+      "noneWon": "Aucune affaire gagnée sur cette période",
+      "noCalls": "Aucun appel enregistré sur cette période"
     },
     "calls": {
       "title": "Appels",

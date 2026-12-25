@@ -180,7 +180,7 @@ const Reconcile: React.FC = () => {
                     color: (t.amount ?? 0) >= 0 ? ACCENT : 'var(--hub-text)',
                   }}
                 >
-                  <MoneyDisplay amount={t.amount ?? 0} signed />
+                  <MoneyDisplay amount={t.amount ?? 0} currency={t.currency || undefined} signed />
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

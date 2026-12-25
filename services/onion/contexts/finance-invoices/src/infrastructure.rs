@@ -32,8 +32,9 @@ impl Store {
         &self,
         today: chrono::NaiveDate,
     ) -> sqlx::Result<Vec<crate::domain::Candidate>> {
-        sqlx::query("SELECT id,business_id,invoice_number,client_name,COALESCE(currency,''),CAST(amount_due AS DOUBLE),due_date,created_by,overdue_notice_stage FROM finance_invoices WHERE status IN ('sent','viewed','partial','overdue') AND amount_due>0 AND due_date BETWEEN DATE_SUB(?,INTERVAL 32 DAY) AND DATE_SUB(?,INTERVAL 1 DAY) AND overdue_notice_stage<3 ORDER BY business_id,id LIMIT 1000")
-            .bind(today).bind(today).fetch_all(&self.0).await?.into_iter().map(|r|Ok(crate::domain::Candidate{id:r.try_get(0)?,business:r.try_get(1)?,number:r.try_get(2)?,client:r.try_get(3)?,currency:r.try_get(4)?,amount:r.try_get(5)?,due:r.try_get(6)?,creator:r.try_get(7)?,previous:r.try_get(8)?})).collect()
+        // The same days as `Candidate::stage`, so invoices already notified do not come back.
+        sqlx::query("SELECT id,business_id,invoice_number,client_name,COALESCE(currency,''),CAST(amount_due AS DOUBLE),due_date,created_by,overdue_notice_stage FROM finance_invoices WHERE status IN ('sent','viewed','partial','overdue') AND amount_due>0 AND overdue_notice_stage<CASE WHEN DATEDIFF(?,due_date) BETWEEN 1 AND 3 THEN 1 WHEN DATEDIFF(?,due_date) BETWEEN 7 AND 9 THEN 2 WHEN DATEDIFF(?,due_date) BETWEEN 30 AND 32 THEN 3 ELSE 0 END ORDER BY business_id,id")
+            .bind(today).bind(today).bind(today).fetch_all(&self.0).await?.into_iter().map(|r|Ok(crate::domain::Candidate{id:r.try_get(0)?,business:r.try_get(1)?,number:r.try_get(2)?,client:r.try_get(3)?,currency:r.try_get(4)?,amount:r.try_get(5)?,due:r.try_get(6)?,creator:r.try_get(7)?,previous:r.try_get(8)?})).collect()
     }
     pub async fn claim(&self, b: i64, id: i64, stage: i8) -> sqlx::Result<bool> {
         Ok(sqlx::query("UPDATE finance_invoices SET overdue_notice_stage=?,updated_at=updated_at WHERE business_id=? AND id=? AND overdue_notice_stage<?").bind(stage).bind(b).bind(id).bind(stage).execute(&self.0).await?.rows_affected()==1)
@@ -219,12 +220,12 @@ impl Store {
         let summary =
             format!("SELECT COUNT(*),CAST(COALESCE(SUM(duration_minutes),0) AS SIGNED) {filter}");
         let (rows, (total, total_minutes)) = tokio::try_join!(
-            sqlx::query(&page)
+            sqlx::query(sqlx::AssertSqlSafe(page.as_str()))
                 .bind(b)
                 .bind(p.limit + 1)
                 .bind(p.offset)
                 .fetch_all(&self.0),
-            sqlx::query_as::<_, (i64, i64)>(&summary)
+            sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(summary.as_str()))
                 .bind(b)
                 .fetch_one(&self.0),
         )?;
@@ -256,12 +257,12 @@ impl Store {
         })
     }
     pub async fn detail(&self, b: i64, id: i64) -> sqlx::Result<GetInvoiceResponse> {
-        let r=sqlx::query(&format!("{SUMMARY},owner_id,customer_id,COALESCE(client_email,'') email,COALESCE(client_address,'') address,COALESCE(client_tax_id,'') tax_id,
+        let r=sqlx::query(sqlx::AssertSqlSafe(format!("{SUMMARY},owner_id,customer_id,COALESCE(client_email,'') email,COALESCE(client_address,'') address,COALESCE(client_tax_id,'') tax_id,
         CAST(COALESCE(subtotal,0) AS DOUBLE) subtotal,COALESCE(discount_type,'') discount_type,
         CAST(COALESCE(discount_value,0) AS DOUBLE) discount_value,CAST(COALESCE(discount_amount,0) AS DOUBLE) discount_amount,
         CAST(COALESCE(tax_rate,0) AS DOUBLE) tax_rate,CAST(COALESCE(tax_amount,0) AS DOUBLE) tax_amount,
         COALESCE(notes,'') notes,COALESCE(terms,'') terms,COALESCE(DATE_FORMAT(updated_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') updated
-        FROM finance_invoices WHERE business_id=? AND id=?")).bind(b).bind(id).fetch_one(&self.0).await?;
+        FROM finance_invoices WHERE business_id=? AND id=?"))).bind(b).bind(id).fetch_one(&self.0).await?;
         let v = summary(&r)?;
         let items = async {
             sqlx::query("SELECT description,CAST(quantity AS DOUBLE),COALESCE(unit,''),CAST(unit_price AS DOUBLE),CAST(COALESCE(tax_rate,0) AS DOUBLE),CAST(COALESCE(discount_pct,0) AS DOUBLE),CAST(COALESCE(sort_order,0) AS SIGNED),CAST(total AS DOUBLE) FROM finance_invoice_items WHERE invoice_id=? ORDER BY sort_order,id LIMIT 500").bind(id).fetch_all(&self.0).await

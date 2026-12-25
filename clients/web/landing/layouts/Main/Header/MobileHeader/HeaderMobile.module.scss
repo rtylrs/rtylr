@@ -38,6 +38,7 @@
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  min-height: 44px;
   transition: transform 0.2s ease;
 
   img {
@@ -58,12 +59,12 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  height: 40px;
+  height: 44px;
 }
 
 .mobile-signup-button {
   font-size: 14px !important;
-  height: 40px !important;
+  height: 44px !important;
 }
 
 .mobile-menu-toggle {
@@ -76,8 +77,8 @@
   padding: 8px;
   border-radius: 8px;
   transition: all 0.2s ease;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -136,8 +137,8 @@
   padding: 8px;
   border-radius: 8px;
   transition: all 0.2s ease;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;

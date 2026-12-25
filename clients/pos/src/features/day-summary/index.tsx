@@ -51,18 +51,18 @@ const DaySummaryScreen: React.FC = () => {
       <button
         type="button"
         onClick={() => navigate('/')}
-        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-pos-text text-pos-bg text-xs font-semibold hover:opacity-90 transition"
+        className="inline-flex min-h-11 items-center gap-1.5 px-3.5 py-2 rounded-lg bg-pos-text text-pos-bg text-xs font-semibold hover:opacity-90 transition"
       >
         <DoorOpen className="h-4 w-4" aria-hidden="true" />
         {t('daySummary.openRegister')}
       </button>
     ) : (
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {cashDrawerEnabled && (
           <button
             type="button"
             onClick={() => navigate('/cash-drop')}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/8 hover:bg-white/14 border border-pos-border text-pos-text text-xs font-medium transition"
+            className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 rounded-lg bg-white/8 hover:bg-white/14 border border-pos-border text-pos-text text-xs font-medium transition"
           >
             <Banknote className="h-4 w-4" aria-hidden="true" />
             {t('daySummary.cashDrop')}
@@ -71,7 +71,7 @@ const DaySummaryScreen: React.FC = () => {
         <button
           type="button"
           onClick={() => navigate('/close-session')}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-pos-text text-pos-bg text-xs font-semibold hover:opacity-90 transition"
+          className="inline-flex min-h-11 items-center gap-1.5 px-3.5 py-2 rounded-lg bg-pos-text text-pos-bg text-xs font-semibold hover:opacity-90 transition"
         >
           <DoorClosed className="h-4 w-4" aria-hidden="true" />
           {t('daySummary.closeRegister')}
@@ -80,8 +80,12 @@ const DaySummaryScreen: React.FC = () => {
     );
 
   return (
-    <ScreenLayout title={t('daySummary.title')} subtitle={summary?.date} actions={headerActions}>
+    <ScreenLayout
+      title={<span className="block whitespace-normal">{t('daySummary.title')}</span>}
+      subtitle={summary?.date}
+    >
       <div className="p-5 space-y-4">
+        {registerStatus !== 'unknown' && headerActions}
         {hasPriorDayOpenSession && (
           <div
             role="status"
@@ -99,33 +103,41 @@ const DaySummaryScreen: React.FC = () => {
         )}
         {loading ? (
           <Skeleton rows={8} />
-        ) : error ? (
-          <EmptyState icon={AlertTriangle} title={t('daySummary.loadError')} message={error} />
         ) : summary ? (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 max-w-5xl">
-            <Stat label={t('daySummary.stats.grossSales')} value={formatCurrency(summary.grossSales, summary.currency)} tone="positive" />
-            <Stat label={t('daySummary.stats.netSales')} value={formatCurrency(summary.netSales, summary.currency)} />
-            <Stat label={t('daySummary.stats.tax')} value={formatCurrency(summary.taxCollected, summary.currency)} />
-            <Stat label={t('daySummary.stats.tips')} value={formatCurrency(summary.tips, summary.currency)} tone="positive" />
-            <Stat label={t('daySummary.stats.refunds')} value={formatCurrency(summary.refunds, summary.currency)} tone="negative" />
-            <Stat label={t('daySummary.stats.voids')} value={formatCurrency(summary.voids, summary.currency)} tone="negative" />
-            <Stat label={t('daySummary.stats.orders')} value={String(summary.orderCount)} />
-            <Stat label={t('daySummary.stats.averageTicket')} value={formatCurrency(summary.averageTicket, summary.currency)} />
-            <Stat label={t('daySummary.stats.openingFloat')} value={formatCurrency(summary.openingFloat, summary.currency)} />
-            <Stat label={t('daySummary.stats.cashDrops')} value={formatCurrency(summary.cashDrops, summary.currency)} />
-            <Stat
-              label={
-                summary.expectedCashSource === 'server'
-                  ? t('daySummary.stats.expectedCashServer')
-                  : t('daySummary.stats.expectedCashOffline')
-              }
-              value={formatCurrency(summary.closingCash, summary.currency)}
-            />
-            <Stat
-              label={t('daySummary.stats.cashSalesAllRegisters')}
-              value={formatCurrency(summary.cashSalesAllRegisters, summary.currency)}
-            />
+            {!error && (
+              <>
+                <Stat label={t('daySummary.stats.grossSales')} value={formatCurrency(summary.grossSales, summary.currency)} tone="positive" />
+                <Stat label={t('daySummary.stats.netSales')} value={formatCurrency(summary.netSales, summary.currency)} />
+                <Stat label={t('daySummary.stats.tax')} value={formatCurrency(summary.taxCollected, summary.currency)} />
+                <Stat label={t('daySummary.stats.tips')} value={formatCurrency(summary.tips, summary.currency)} tone="positive" />
+                <Stat label={t('daySummary.stats.refunds')} value={formatCurrency(summary.refunds, summary.currency)} tone="negative" />
+                <Stat label={t('daySummary.stats.voids')} value={formatCurrency(summary.voids, summary.currency)} tone="negative" />
+                <Stat label={t('daySummary.stats.orders')} value={String(summary.orderCount)} />
+                <Stat label={t('daySummary.stats.averageTicket')} value={formatCurrency(summary.averageTicket, summary.currency)} />
+                <Stat
+                  label={t('daySummary.stats.cashSalesAllRegisters')}
+                  value={formatCurrency(summary.cashSalesAllRegisters, summary.currency)}
+                />
+              </>
+            )}
+            {summary.openingFloat != null && summary.cashDrops != null && summary.closingCash != null && (
+              <>
+                <Stat label={t('daySummary.stats.openingFloat')} value={formatCurrency(summary.openingFloat, summary.currency)} />
+                <Stat label={t('daySummary.stats.cashDrops')} value={formatCurrency(summary.cashDrops, summary.currency)} />
+                <Stat
+                  label={
+                    summary.expectedCashSource === 'server'
+                      ? t('daySummary.stats.expectedCashServer')
+                      : t('daySummary.stats.expectedCashOffline')
+                  }
+                  value={formatCurrency(summary.closingCash, summary.currency)}
+                />
+              </>
+            )}
           </div>
+        ) : error ? (
+          <EmptyState icon={AlertTriangle} title={t('daySummary.loadError')} message={error} />
         ) : (
           <EmptyState icon={ChartNoAxesCombined} title={t('daySummary.noData')} />
         )}

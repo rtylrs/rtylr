@@ -101,6 +101,14 @@
     "addUnavailable": "The list of currencies could not be loaded.",
     "add": "Add",
     "readOnly": "Only people who manage business settings can change the accepted currencies.",
+    "gapTitle": "Exchange rate review",
+    "gapDescription": "Entries post immediately. If the till rate differs from the business rate by more than this percentage, the entry is flagged for review. Set it to 0 to flag any difference.",
+    "gapLabel": "Flag differences above (%)",
+    "gapSave": "Save threshold",
+    "gapLoadFailed": "The review threshold could not be loaded.",
+    "gapInvalid": "Enter a number from 0 to 999.99 with up to two decimal places.",
+    "gapSaveFailed": "The review threshold could not be saved.",
+    "gapSaved": "Review threshold saved.",
     "ratesTitle": "Exchange rates",
     "ratesDescription": "How much of each currency 1 {{base}} buys. Rates refresh automatically every day. An override stays until you clear it.",
     "noRates": "Add a currency above to see its rate.",
@@ -242,6 +250,143 @@
       }
     }
   },
+  "historyFlags": {
+    "description": "Decide what is flagged in POS History, and who is told.",
+    "loading": "Loading history flags",
+    "loadFailed": "These settings could not be loaded.",
+    "retry": "Try again",
+    "readOnly": "Only people who manage business settings can change this.",
+    "noAccess": "You need access to business settings to see history flags.",
+    "save": "Save",
+    "discard": "Discard changes",
+    "saved": "Saved",
+    "saveFailed": "This could not be saved. Your changes are still here, so you can try again.",
+    "limits": {
+      "title": "Limits",
+      "description": "Going above a limit flags the History line within a few minutes. A changed limit applies from then on, not to lines already there.",
+      "never": "Never",
+      "voids": "Orders one person voids in a shift",
+      "voidsHint": "With 3, the fourth void is flagged. Leave empty to never flag voids.",
+      "voidsInvalid": "Enter a whole number from 0 to {{max}}, or leave it empty.",
+      "short": "Short at close ({{currency}})",
+      "shortHint": "Only the {{currency}} count is compared, because a close does not keep an exchange rate. Leave empty to never flag a short close.",
+      "shortInvalid": "Enter an amount in {{currency}}, such as 5, or leave it empty.",
+      "edits": "Changes after close",
+      "editsHint": "Flag every Register entry that is changed after its shift closed."
+    },
+    "reviewers": {
+      "title": "Reviewers",
+      "description": "They get a notification for each flag. Someone who approves cash at certain locations hears only about those. Someone who approves expenses hears about every location. If none of them can review a location, its manager is told. Nobody is told about their own flag.",
+      "default": "Nobody is chosen, so the location’s manager is told. Without one, everyone who can approve expenses is told.",
+      "chosen": "{{number}} of {{max}} chosen",
+      "search": "Search people",
+      "nobody": "Nobody matches. Only people who can approve cash or expenses are listed."
+    }
+  },
+  "registerTypes": {
+    "description": "Choose what cashiers can record at the till Register.",
+    "title": "Types at the till",
+    "cardDescription": "A type that is off is hidden from the Register at every till of this business. Entries already recorded keep their type.",
+    "loading": "Loading Register types",
+    "loadFailed": "The Register types could not be loaded.",
+    "retry": "Try again",
+    "readOnly": "Only people who manage business settings can change these types.",
+    "noAccess": "You need access to business settings to see these types.",
+    "noneOn": "Every type is off, so the Register offers nothing to record.",
+    "save": "Save",
+    "discard": "Discard changes",
+    "saved": "Register types saved",
+    "saveFailed": "The Register types could not be saved. Your changes are still here, so you can try again.",
+    "groups": {
+      "out": "Money out",
+      "in": "Money in",
+      "drawer": "Drawer and safe"
+    },
+    "types": {
+      "supplier_payment": {
+        "label": "Pay a supplier",
+        "hint": "Pay a supplier for a delivery in cash from the drawer, and record what arrived."
+      },
+      "expense": {
+        "label": "Expense",
+        "hint": "Pay a small expense in cash from the drawer, filed under a Finance category."
+      },
+      "paid_out": {
+        "label": "Other payout",
+        "hint": "Cash leaves the drawer for anything else, with a reason."
+      },
+      "cash_in": {
+        "label": "Cash in",
+        "hint": "Cash comes in from outside the business, with a reason."
+      },
+      "drop": {
+        "label": "Drop to safe",
+        "hint": "Cash goes from the drawer to the safe."
+      },
+      "top_up": {
+        "label": "Top up from safe",
+        "hint": "Cash comes from the safe into the drawer."
+      },
+      "swap": {
+        "label": "Swap currencies",
+        "hint": "Change one currency for another in the drawer. Shown only when the business takes more than one currency."
+      }
+    }
+  },
+  "locations": {
+    "description": "The places your business works from. POS, Register, stock and the menu all use this list.",
+    "readOnly": "Only the owner, admins and POS managers for the whole business can add or change locations.",
+    "addTitle": "Add a location",
+    "addDescription": "Adding a location does not set up POS terminals, cash drawers, staff schedules or stock by itself.",
+    "listTitle": "Your locations",
+    "name": "Name",
+    "namePlaceholder": "For example: Downtown",
+    "address": "Address",
+    "phone": "Phone",
+    "stockFrom": "Stock comes from",
+    "stockAutomatic": "Automatic: the warehouse with this location's name",
+    "stockInactive": "{{name}} (inactive)",
+    "stockMissing": "A deleted warehouse",
+    "stockHelp": "POS sales here take stock from this warehouse, and refunds put it back there.",
+    "stockFromChosen": "Stock from {{name}}",
+    "stockFromAutomatic": "Stock from {{name}} (automatic)",
+    "stockNone": "POS sales here are not taken from any warehouse. Edit the location and choose one.",
+    "add": "Add location",
+    "save": "Save",
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "editNamed": "Edit {{name}}",
+    "deactivate": "Deactivate",
+    "deactivateNamed": "Deactivate {{name}}",
+    "reactivate": "Reactivate",
+    "reactivateNamed": "Reactivate {{name}}",
+    "deactivateTitle": "Deactivate {{name}}?",
+    "deactivateDescription": "It is hidden from the lists used to set up new tills and staff. Tills already set up there keep working, and cash drawers open there can still be closed. You can reactivate it at any time.",
+    "active": "Active",
+    "inactive": "Inactive",
+    "empty": "No locations yet.",
+    "loading": "Loading locations",
+    "loadFailed": "The locations could not be loaded.",
+    "retry": "Try again",
+    "added": "Location added",
+    "saved": "Location saved",
+    "deactivated": "Location deactivated",
+    "reactivated": "Location reactivated",
+    "problems": {
+      "nameRequired": "Enter a name for the location.",
+      "nameTooLong": "A name is at most 255 characters.",
+      "addressTooLong": "An address is at most 1,000 characters.",
+      "phoneTooLong": "A phone number is at most 50 characters."
+    },
+    "errors": {
+      "limit": "Your plan's location limit is reached, inactive locations included. Change the plan in Billing to add more.",
+      "forbidden": "Only the owner, admins and POS managers for the whole business can change locations.",
+      "notFound": "This location no longer exists. Reload the page.",
+      "invalid": "Check the name, address and phone, then try again.",
+      "failed": "The location could not be saved. Try again.",
+      "warehouse": "Choose an active warehouse of this business."
+    }
+  },
   "accountPage": {
     "pageTitle": "Account",
     "heading": "Account",
@@ -274,6 +419,13 @@
     "invalidateAllSessions": "Invalidate all sessions",
     "invalidateSessionsConfirm": "Invalidate sessions",
     "loadingLoginHistory": "Loading login history…",
+    "invalidateAllSessionsDescription": "Invalidate all sessions for your account. This will log you out everywhere.",
+    "invalidateDialogDescription": "This will sign you out and revoke every active session for your account.",
+    "recentLoginActivity": "Recent login activity for your account",
+    "signInsRecorded_one": "{{count}} sign-in recorded for your account",
+    "signInsRecorded_other": "{{count}} sign-ins recorded for your account",
+    "showingRange": "Showing {{from}} to {{to}} of {{total}}",
+    "methodUnknown": "Unknown",
     "statusSuccessful": "Successful",
     "statusFailed": "Failed",
     "hrContactTitle": "Contact & emergency information",

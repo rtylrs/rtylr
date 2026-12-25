@@ -15,6 +15,17 @@ function statusOf(error: unknown): number | null {
   return typeof error.statusCode === 'number' ? error.statusCode : null;
 }
 
+/** The code the server gave its refusal, when it gave one. */
+export function refusalCode(error: unknown): string | null {
+  if (!error || typeof error !== 'object' || !('body' in error) || typeof error.body !== 'string') return null;
+  try {
+    const answer: { code?: unknown } | null = JSON.parse(error.body);
+    return typeof answer?.code === 'string' ? answer.code : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Whether the server's idempotency check refused with this text, which it puts under `error`. */
 function isKeyRefusal(error: unknown, text: string): boolean {
   if (statusOf(error) !== 409 || !error || typeof error !== 'object' || !('body' in error)) return false;

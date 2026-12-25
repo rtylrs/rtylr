@@ -187,6 +187,9 @@ pub(super) async fn resume(
     ))
 }
 
+/// A PIN user with no active place on the roster where they act.
+pub const PIN_NOT_HERE: &str = "Your PIN is not set up at this location";
+
 pub(super) fn failure(err: crate::domain::resume::Failure, internal: &str) -> Response {
     use crate::domain::resume::{Failure, Refusal};
     match err {
@@ -194,9 +197,17 @@ pub(super) fn failure(err: crate::domain::resume::Failure, internal: &str) -> Re
         Failure::Cash(msg) => ApiError::bad_request(&format!("Invalid cash line: {msg}")),
         Failure::Conflict(msg) => ApiError::new(StatusCode::CONFLICT, msg),
         Failure::SessionCheck => ApiError::bad_request("Could not verify the register session"),
+        Failure::GiftRefund => ApiError::new(
+            StatusCode::CONFLICT,
+            "Gift card payments cannot be refunded",
+        ),
         Failure::ClosedSession => {
             ApiError::bad_request("The register session is not open for this cashier")
         }
+        Failure::RefundDrawer => ApiError::new(
+            StatusCode::CONFLICT,
+            "Open a register at this location to refund cash",
+        ),
         Failure::Missing(msg) => ApiError::not_found(msg),
         Failure::Locked => ApiError::new(
             StatusCode::CONFLICT,
@@ -215,7 +226,10 @@ pub(super) fn failure(err: crate::domain::resume::Failure, internal: &str) -> Re
             }
             Refusal::Location => ApiError::forbidden("PIN sign-in is for another location"),
             Refusal::Denied => ApiError::permission_denied(),
+            Refusal::Roster => ApiError::forbidden(PIN_NOT_HERE),
+            Refusal::Unchecked => ApiError::internal("Could not check the PIN sign-in"),
         },
+        Failure::Setting(msg) => ApiError::forbidden(msg),
         Failure::Prices(missing) => {
             let mut details = serde_json::json!(missing);
             details["code"] = "unresolved_item_price".into();

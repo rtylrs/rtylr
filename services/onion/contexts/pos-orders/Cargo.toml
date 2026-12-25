@@ -9,6 +9,7 @@ publish.workspace = true
 onion-erp-stock-transfers = { path = "../erp-stock-transfers" }
 onion-finance-quotes = { path = "../finance-quotes" }
 num-bigint = "0.4"
+onion-pos-gift-cards = { path = "../pos-gift-cards" }
 onion-pos-sessions = { path = "../pos-sessions" }
 async-trait.workspace = true
 axum.workspace = true
@@ -26,4 +27,5 @@ serde_json.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+onion-crm-customers = { path = "../crm-customers" }
 tower = { version = "0.5", features = ["util"] }

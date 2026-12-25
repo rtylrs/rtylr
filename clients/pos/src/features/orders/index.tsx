@@ -1,6 +1,6 @@
 import { createOneKitClient } from '@voxire/api';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ChevronLeft, ChevronRight, Globe, ReceiptText, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Bike, ChevronLeft, ChevronRight, Globe, ReceiptText, Undo2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -30,12 +30,17 @@ import { isOrderFinalized, isVoidable, orderStatusLabel } from '../../shared/uti
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import { ReceiptServiceClient } from '@voxire/voxie/pos/receipt/v1/client';
 import type { Order } from '@voxire/voxie/pos/orders/v1/types';
-import { resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
+import { closeIdentity } from '../close-session/closeIdentity';
+import { useCloseIdentity } from '../close-session/useCloseIdentity';
+import { resolveViewedSessionId } from '../close-session/closeSessionWorkflow';
 import { receiptBalanceDue } from '../payment/receiptArtifact';
 import { buildReceiptFromOrder } from '../receipts/orderReceipt';
-import { useSettingsStore } from '../../shared/stores/settingsStore';
+import { useBusinessName } from '../../shared/hooks/useBusinessName';
 import { receiptOrderNumbers, shortOrderNumber } from '../../shared/utils/orderNumber';
+import DriverPicker from './DriverPicker';
+import { driverId, driverLocation, takesDriver } from './orderDriver';
 import OrderViewSwitch, { orderViewTabId } from './OrderViewSwitch';
+import { refusalText } from '../../shared/utils/translatableError';
 import {
   ACTIVE_ORDER_STATUSES,
   orderViewOf,
@@ -49,6 +54,15 @@ import {
 /** Orders cannot be charged again once settled ('completed' is a legacy server value). */
 function isSettled(status: string | undefined): boolean {
   return isOrderFinalized((status ?? '') as OrderStatus) || status === 'completed';
+}
+
+/** What the server can still refund: paid, not reversed, and not on a customer's account. */
+function isRefundable(order: Order): boolean {
+  return (
+    order.paymentStatus === 'paid' &&
+    !['voided', 'cancelled', 'refunded'].includes(String(order.status ?? '')) &&
+    order.paymentMethod !== 'on_account'
+  );
 }
 
 const SCOPES = ['all', 'online', 'shift'] as const;
@@ -101,13 +115,17 @@ function orderItemsPreview(
   return remaining > 0 ? t('orders.itemsMore', { preview, count: remaining }) : preview;
 }
 
-const OrdersScreen: React.FC = () => {
+const OrdersScreen: React.FC = () => <OrdersForOperator key={useCloseIdentity()} />;
+
+const OrdersForOperator: React.FC = () => {
+  const latest = useRef(0);
+  useEffect(() => () => { latest.current++; }, []);
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   // Reopening PAID orders is a manager capability, not a URL toggle: without
   // this gate any cashier could append ?reopen=1 and un-pay an order.
-  const { canVoid } = useCapabilities();
+  const { canVoid, canRefund } = useCapabilities();
   const reopenMode = params.get('reopen') === '1' && canVoid;
 
   const [activeOrders, setActiveOrders] = useState<Order[]>([]);
@@ -120,7 +138,9 @@ const OrdersScreen: React.FC = () => {
   const debouncedSearch = useDebounce(search, 250);
   const [scope, setScope] = useState<OrderScope>('all');
   // The reopen override is for paid orders, which live under Past.
-  const [view, setView] = useState<OrderView>(() => (reopenMode ? 'past' : 'active'));
+  const [view, setView] = useState<OrderView>(() =>
+    reopenMode || params.get('view') === 'past' ? 'past' : 'active'
+  );
   const [filter, setFilter] = useState<OrderFilter>('all');
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
@@ -132,12 +152,14 @@ const OrdersScreen: React.FC = () => {
   const reasonLists = useFeatureFlag(FLAG_KEYS.APP_POS_REGISTER);
   const [voidTarget, setVoidTarget] = useState<Order | null>(null);
   const [voidChoice, setVoidChoice] = useState<ReasonChoice>(NO_CHOICE);
+  const [driverTarget, setDriverTarget] = useState<Order | null>(null);
   const [noSession, setNoSession] = useState(false);
   const [activeReceipt, setActiveReceipt] = useState<Receipt | null>(null);
+  const [receiptOrder, setReceiptOrder] = useState<Order | null>(null);
   const [loadingReceipt, setLoadingReceipt] = useState(false);
   const [receiptEmail, setReceiptEmail] = useState('');
   const [emailingReceipt, setEmailingReceipt] = useState(false);
-  const businessName = useSettingsStore((s) => s.business.name.trim()) || undefined;
+  const businessName = useBusinessName();
 
   // Active chips filter the loaded active orders in place; only Past pages
   // through the server.
@@ -145,6 +167,9 @@ const OrdersScreen: React.FC = () => {
   const pastPage = view === 'past' ? page : 1;
 
   const loadOrders = useCallback(async () => {
+    const request = ++latest.current;
+    const origin = closeIdentity();
+    const current = () => request === latest.current && origin === closeIdentity();
     setLoading(true);
     setError(null);
     setNoSession(false);
@@ -152,7 +177,8 @@ const OrdersScreen: React.FC = () => {
       // Only scope by open register session on "This Shift"; "All Orders" and
       // "Online Menu" omit sessionId so public digital menu orders (session_id IS NULL)
       // appear directly in POS alongside register orders.
-      const sessionId = scope === 'shift' ? String(await resolveOpenSessionId()) : undefined;
+      const sessionId = scope === 'shift' ? String(await resolveViewedSessionId()) : undefined;
+      if (!current()) return;
       const online = scope === 'online';
       const query = {
         ...(sessionId ? { sessionId } : {}),
@@ -186,6 +212,7 @@ const OrdersScreen: React.FC = () => {
         pastCountRequest,
       ]);
 
+      if (!current()) return;
       const fetchedActive = activePages.flatMap((res) => res.orders ?? []);
       const nextActive = online ? fetchedActive.filter(isOnlineMenuOrder) : fetchedActive;
       setActiveOrders(nextActive);
@@ -206,6 +233,7 @@ const OrdersScreen: React.FC = () => {
         past: pastCount,
       });
     } catch (e) {
+      if (!current()) return;
       if (scope === 'shift' && e instanceof Error && e.message.includes('No open register session')) {
         setNoSession(true);
         setActiveOrders([]);
@@ -224,7 +252,7 @@ const OrdersScreen: React.FC = () => {
       // Unknown is not zero.
       setCounts({ active: null, past: null });
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
   }, [debouncedSearch, pastFilter, pastPage, scope, view]);
 
@@ -336,7 +364,7 @@ const OrdersScreen: React.FC = () => {
         response?: { data?: { message?: string } };
         message?: string;
       };
-      toast.error(e?.response?.data?.message ?? t('orders.toast.voidFailed'));
+      toast.error(refusalText(err, t) ?? e?.response?.data?.message ?? t('orders.toast.voidFailed'));
       return false;
     } finally {
       setVoiding(null);
@@ -360,10 +388,23 @@ const OrdersScreen: React.FC = () => {
     if (await voidOrder(voidTarget, choicePayload(voidChoice))) setVoidTarget(null);
   };
 
+  const applyDriver = (order: Order, driverUserId?: string, driverName?: string) => {
+    const update = (orders: Order[]) =>
+      orders.map((o) => (o.id === order.id ? { ...o, driverUserId, driverName } : o));
+    setActiveOrders(update);
+    setPastOrders(update);
+    setDriverTarget(null);
+    const values = { order: orderLabel(order), name: driverName ?? '' };
+    toast.success(
+      driverUserId ? t('orders.driver.saved', values) : t('orders.driver.cleared', values)
+    );
+  };
+
   const handleOpenReceipt = async (e: React.MouseEvent, order: Order) => {
     e.stopPropagation();
     const initialReceipt = buildReceiptFromOrder(order);
     setActiveReceipt(initialReceipt);
+    setReceiptOrder(order);
     setReceiptEmail('');
 
     const hasPricedItems = initialReceipt.items.some((item) => item.price > 0);
@@ -595,6 +636,19 @@ const OrdersScreen: React.FC = () => {
                               {reopening === String(o.id) ? '...' : t('orders.reopen')}
                             </button>
                           )}
+                          {!reopenMode && canRefund && isRefundable(o) && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigate(`/refund/${o.id}`);
+                              }}
+                              className="h-8 px-3 rounded-lg bg-destructive/15 border border-destructive/30 text-destructive text-xs font-semibold hover:bg-destructive/25 inline-flex items-center gap-1.5 transition-colors"
+                            >
+                              <Undo2 className="pos-directional-icon w-3.5 h-3.5" aria-hidden="true" />
+                              {t('orders.refund')}
+                            </button>
+                          )}
                           {!reopenMode && isVoidable(o.status as OrderStatus) && (
                             <button
                               type="button"
@@ -611,6 +665,35 @@ const OrdersScreen: React.FC = () => {
                         <div className="text-[11px] text-pos-muted">{formatDate(o.createdAt ?? '', i18n.language)}</div>
                         {preview && <div className="text-xs text-pos-muted truncate">{preview}</div>}
                       </div>
+                      {!reopenMode && takesDriver(o) && (
+                        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-pos-text">
+                          <Bike className="h-4 w-4 shrink-0 text-pos-muted" aria-hidden="true" />
+                          <span className="min-w-0 break-words">
+                            {driverId(o)
+                              ? t('orders.driver.label', { name: o.driverName || driverId(o) })
+                              : driverLocation(o)
+                                ? t('orders.driver.unset')
+                                : t('orders.driver.noLocation')}
+                          </span>
+                          {driverLocation(o) && (
+                            <button
+                              type="button"
+                              aria-label={
+                                driverId(o)
+                                  ? t('orders.driver.changeFor', { order: orderLabel(o) })
+                                  : t('orders.driver.pickFor', { order: orderLabel(o) })
+                              }
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDriverTarget(o);
+                              }}
+                              className="h-9 px-3 rounded-lg bg-white/10 border border-pos-border text-pos-text text-xs font-semibold hover:bg-white/20 transition-colors"
+                            >
+                              {driverId(o) ? t('orders.driver.change') : t('orders.driver.pick')}
+                            </button>
+                          )}
+                        </div>
+                      )}
                       <OrderNotes {...parseOrderNotes(o.notes)} items={o.items} className="mt-2" />
                     </li>
                   );
@@ -699,6 +782,16 @@ const OrdersScreen: React.FC = () => {
             )}
             <div className="flex flex-wrap gap-2">
               <PrintButton targetId="order-receipt-target" className="h-10 px-4 text-xs" />
+              {canRefund && receiptOrder && isRefundable(receiptOrder) && (
+                <button
+                  type="button"
+                  onClick={() => navigate(`/refund/${receiptOrder.id}`)}
+                  className="h-10 px-4 rounded-lg bg-destructive/15 border border-destructive/30 text-destructive text-xs font-semibold hover:bg-destructive/25 inline-flex items-center gap-1.5"
+                >
+                  <Undo2 className="pos-directional-icon w-3.5 h-3.5" aria-hidden="true" />
+                  {t('orders.refund')}
+                </button>
+              )}
               <input
                 type="email"
                 value={receiptEmail}
@@ -717,6 +810,25 @@ const OrdersScreen: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+      {driverTarget && driverLocation(driverTarget) && (
+        <DriverPicker
+          key={driverTarget.id}
+          order={orderLabel(driverTarget)}
+          locationId={driverLocation(driverTarget) ?? 0}
+          current={{ userId: driverId(driverTarget), name: driverTarget.driverName ?? '' }}
+          save={(userId) =>
+            orderClient.setOrderDriver({
+              orderId: String(driverTarget.id),
+              driverUserId: userId || '0',
+            })
+          }
+          onSaved={(saved) => applyDriver(driverTarget, saved.driverUserId, saved.driverName)}
+          onClose={(stale) => {
+            setDriverTarget(null);
+            if (stale) void loadOrders();
+          }}
+        />
       )}
       <ConfirmModal
         open={voidTarget !== null}

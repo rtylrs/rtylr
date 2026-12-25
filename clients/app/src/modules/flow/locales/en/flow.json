@@ -16,8 +16,6 @@
     "members": "Members",
     "insights": "Insights",
     "archive": "Archive",
-    "openMenu": "Open menu",
-    "closeMenu": "Close menu",
     "newTask": "New task",
     "searchPlaceholder": "Search…",
     "plan": "Plan",
@@ -202,6 +200,18 @@
     "uploadingAttachment": "Uploading...",
     "openOriginal": "Open original",
     "fileUnavailable": "File is unavailable.",
+    "attachmentDropHint": "Drop a file here or paste a screenshot",
+    "attachmentsLoadFailed": "Attachments could not be loaded.",
+    "attachmentErrors": {
+      "tooLarge": "This file is too large to attach.",
+      "empty": "This file is empty.",
+      "network": "Could not reach the server. Check your connection and try again.",
+      "blocked": "This image was blocked by the content check.",
+      "unavailable": "File uploads are not available right now.",
+      "signedOut": "Your session has ended. Sign in again to attach files.",
+      "denied": "You do not have permission to attach files here.",
+      "unreadable": "This file could not be read. Try another file."
+    },
     "development": "Development",
     "developmentEmpty": "Branches, pull requests and deploys linked to this task will show here.",
     "devType": "Type",
@@ -785,7 +795,6 @@
     "groupByLabel": "Group:",
     "addTask": "Add task",
     "emptyColumn": "Nothing here yet.",
-    "emptyLane": "None",
     "noLabel": "No label",
     "noCycle": "No cycle",
     "noMilestone": "No milestone",
@@ -1033,6 +1042,11 @@
     "quickAddPlaceholder": "Add a personal task and press Enter",
     "taskCount_one": "{{count}} task assigned to you",
     "taskCount_other": "{{count}} tasks assigned to you"
+  },
+  "crmFollowUp": {
+    "label": "CRM",
+    "lead": "CRM lead",
+    "deal": "CRM deal"
   },
   "commandBar": {
     "goToInbox": "Go to Inbox",
@@ -1472,6 +1486,7 @@
       "project": "Project",
       "epic": "Epic",
       "type": "Type",
+      "origin": "Source",
       "checks": "PR checks"
     },
     "due": {
@@ -1484,6 +1499,10 @@
       "from": "From",
       "to": "To",
       "range": "{{from}} to {{to}}"
+    },
+    "origin": {
+      "crm": "CRM follow-ups",
+      "other": "Other tasks"
     },
     "changed": {
       "created7d": "Created in the last 7 days",

@@ -149,7 +149,7 @@ const defaults: SettingsState = {
     networkPort: 9100,
   },
   business: {
-    name: 'My Business',
+    name: '',
     address: '',
     phone: '',
   },
@@ -195,6 +195,9 @@ function isPOSBusinessProfile(value: unknown): value is POSBusinessProfile {
   return value === 'retail' || value === 'restaurant' || value === 'quick_service';
 }
 
+// Tills saved this default as if someone had typed it.
+const OLD_PLACEHOLDER_NAME = 'My Business';
+
 function mergeSettings(
   persistedState: unknown,
   currentState: SettingsState & SettingsActions
@@ -203,12 +206,14 @@ function mergeSettings(
   const businessProfile = isPOSBusinessProfile(persisted.businessProfile)
     ? persisted.businessProfile
     : currentState.businessProfile;
+  const business = { ...currentState.business, ...(persisted.business ?? {}) };
+  if (business.name === OLD_PLACEHOLDER_NAME) business.name = '';
   return {
     ...currentState,
     ...persisted,
     businessProfile,
     printer: { ...currentState.printer, ...(persisted.printer ?? {}) },
-    business: { ...currentState.business, ...(persisted.business ?? {}) },
+    business,
     kdsHardware: { ...currentState.kdsHardware, ...(persisted.kdsHardware ?? {}) },
     features: { ...profileFeatureDefaults[businessProfile], ...(persisted.features ?? {}) },
   };

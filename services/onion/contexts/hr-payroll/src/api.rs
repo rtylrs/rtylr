@@ -780,6 +780,14 @@ fn map_export_error(error: PayrollError) -> Response {
             StatusCode::SERVICE_UNAVAILABLE,
             "Finance integration is unavailable",
         ),
+        PayrollError::PayrollAccountUnavailable => onekit_error_response(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "A payroll account is missing or inactive in Finance",
+        ),
+        PayrollError::PayrollNothingToPost => onekit_error_response(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Payroll run has no pay to post",
+        ),
         _ => onekit_error_response(
             StatusCode::INTERNAL_SERVER_ERROR,
             "Failed to export payroll",

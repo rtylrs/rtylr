@@ -156,7 +156,7 @@ async fn fetch_bills(
     query: &str,
     business_id: i64,
 ) -> Result<Vec<Bill>, BillError> {
-    let rows = sqlx::query(query)
+    let rows = sqlx::query(sqlx::AssertSqlSafe(query))
         .bind(business_id)
         .fetch_all(pool)
         .await
@@ -188,7 +188,7 @@ impl BillRepository for SqlxBillRepository {
             "SELECT {BILL_COLUMNS} FROM finance_bills WHERE business_id = ? \
              ORDER BY due_date ASC, id ASC LIMIT ? OFFSET ?"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(i64::from(limit))
             .bind(i64::from(offset))
@@ -245,7 +245,7 @@ impl BillRepository for SqlxBillRepository {
              WHERE business_id = ? AND purchase_order_id = ? \
              ORDER BY due_date ASC, id ASC LIMIT 500"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(purchase_order_id)
             .fetch_all(&self.pool)
@@ -278,7 +278,7 @@ impl BillRepository for SqlxBillRepository {
 
     async fn sum_by_status(&self, business_id: i64, status: &str) -> Result<i64, BillError> {
         let row = sqlx::query(
-            "SELECT CAST(COALESCE(SUM(CAST(amount AS DECIMAL(14,2))), 0) AS CHAR) \
+            "SELECT CAST(COALESCE(SUM(CAST(amount AS DECIMAL(20,2))), 0) AS CHAR) \
              FROM finance_bills WHERE business_id = ? AND status = ?",
         )
         .bind(business_id)
@@ -322,7 +322,7 @@ impl BillRepository for SqlxBillRepository {
     async fn get(&self, business_id: i64, id: i64) -> Result<Bill, BillError> {
         let query =
             format!("SELECT {BILL_COLUMNS} FROM finance_bills WHERE id = ? AND business_id = ?");
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(id)
             .bind(business_id)
             .fetch_optional(&self.pool)

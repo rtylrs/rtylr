@@ -136,6 +136,18 @@ describe('DaySummaryScreen', () => {
     expect(navigateMock).toHaveBeenCalledWith('/');
   });
 
+  it('shows only verified local estimates when business totals are unavailable', () => {
+    useDaySummaryMock.mockReturnValue({
+      loading: false, error: 'Failed to fetch',
+      summary: { openingFloat: 50, closingCash: 55, cashDrops: 2, expectedCashSource: 'device', currency: 'KWD' },
+    });
+    render(<DaySummaryScreen />);
+    expect(screen.getByText('Expected cash, this device (offline)')).toBeTruthy();
+    expect(screen.getByText(/KWD\s?55\.000/)).toBeTruthy();
+    expect(screen.queryByText(/all registers/i)).toBeNull();
+    expect(screen.queryByText('Gross sales')).toBeNull();
+  });
+
   it('renders the summary in Arabic', async () => {
     await switchLanguage('ar');
 

@@ -28,6 +28,14 @@ pub fn router(roster: Roster, orders: Orders, gate: Arc<Gate>) -> Router {
             axum::routing::post(pin::verify).layer(Extension(gate.clone())),
         )
         .route(
+            "/pos/user/v1/pin-register",
+            axum::routing::post(pin::register).layer(Extension(gate.clone())),
+        )
+        .route(
+            "/pos/user/v1/pin-sign-out",
+            axum::routing::post(pin::sign_out).layer(Extension(gate.clone())),
+        )
+        .route(
             "/pos/user/v1/register-staff",
             get(staff).layer(Extension((orders, gate))),
         )
@@ -36,6 +44,8 @@ pub fn router(roster: Roster, orders: Orders, gate: Arc<Gate>) -> Router {
         .route("/pos/user/v1/users/deactivate", patch(deactivate))
         .with_state(Arc::new(roster))
 }
+#[cfg(test)]
+mod people_tests;
 mod pin;
 async fn staff(
     State(s): State<Arc<Roster>>,
@@ -91,18 +101,33 @@ fn dash() -> Option<Box<RoleManagementManagedInDash>> {
     }))
 }
 fn failure(e: Failure, message: &str) -> Response {
+    if let Failure::NotAssignedHere = e {
+        // The POS tells this apart from a till account without access by its code.
+        let body: std::collections::HashMap<&str, &str> = [
+            ("code", "POS_NOT_ASSIGNED_TO_LOCATION"),
+            ("message", "Not assigned to this location"),
+        ]
+        .into();
+        return json_response(StatusCode::FORBIDDEN, &body);
+    }
     match e {
+        Failure::NotAssignedHere => ApiError::permission_denied(),
         Failure::NotAssigned => ApiError::bad_request("Not assigned to this location"),
         Failure::Forbidden => ApiError::permission_denied(),
         Failure::AlreadySet => ApiError::new(
             StatusCode::CONFLICT,
             "A PIN is already set. Ask a manager to reset it.",
         ),
-        Failure::Credentials => ApiError::unauthorized("Invalid credentials"),
+        Failure::Credentials | Failure::WrongPin | Failure::Locked(_) => {
+            ApiError::unauthorized("Invalid credentials")
+        }
         Failure::WeakPin => ApiError::bad_request("PIN must be 6 to 12 digits"),
         Failure::Invalid => ApiError::bad_request("Invalid input"),
         Failure::User => ApiError::not_found("User not found"),
         Failure::Location => ApiError::not_found("Location not found"),
+        Failure::Terminal => ApiError::not_found("Register not found"),
+        // Not a 401: the device is signed in, and no later try would be accepted.
+        Failure::SignIn => ApiError::bad_request("Invalid PIN sign-in"),
         Failure::Storage => ApiError::internal(message),
     }
     .into_response()
@@ -172,7 +197,7 @@ async fn update(
     checks.required_nonnegative("hourly_rate", Some(req.hourly_rate));
     checks.finish()?;
     let b = business(&s, &u).await?;
-    s.update(b, req)
+    s.update(b, u.user_id, req)
         .await
         .map_err(|e| failure(e, "Failed to update POS user"))?;
     Ok(json_response(

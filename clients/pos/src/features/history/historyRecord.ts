@@ -7,6 +7,8 @@ import type { HistoryLine, StaffMember } from './historyApi';
  * Amounts are shown with their currency.
  */
 export const RECORD_FIELDS = [
+  'rule',
+  'void_count',
   'type',
   'swap_out',
   'swap_in',
@@ -22,6 +24,7 @@ export const RECORD_FIELDS = [
   'rate_flag',
   'flag',
   'category',
+  'supplier_name',
   'reference_number',
   'receipt_name',
   'description',
@@ -32,17 +35,24 @@ export const RECORD_FIELDS = [
   'quantity',
   'status',
   'table_name',
+  'driver_name',
   'total',
   'discount_type',
   'discount_value',
   'discount_amount',
   'approval',
+  'person',
+  'register_name',
+  'settings',
+  'ended',
+  'made_at',
 ] as const;
 
 export type RecordField = (typeof RECORD_FIELDS)[number];
 
 /** Fields that store a code rather than words, with the codes the server writes. */
 const CODED_VALUES: Partial<Record<RecordField, readonly string[]>> = {
+  rule: ['voids', 'short_close', 'edit_after_close'],
   type: [
     'drop',
     'cash_in',
@@ -54,7 +64,7 @@ const CODED_VALUES: Partial<Record<RecordField, readonly string[]>> = {
     'customer_deposit',
   ],
   payment_method: ['cash', 'card', 'online', 'split'],
-  review_status: ['none', 'pending', 'approved'],
+  review_status: ['none', 'pending', 'approved', 'rejected', 'settled', 'written_off'],
   rate_flag: ['gap', 'no_server_rate'],
   flag: ['gap', 'no_server_rate'],
   status: [
@@ -71,6 +81,7 @@ const CODED_VALUES: Partial<Record<RecordField, readonly string[]>> = {
   ],
   discount_type: ['percentage', 'fixed'],
   approval: ['approved', 'override'],
+  ended: ['expired'],
 };
 
 /** Where a field's codes are named: a flagged rate's line stores its flag as `flag`. */
@@ -83,6 +94,33 @@ export function valueKey(field: RecordField, value: string): string | null {
   return CODED_VALUES[field]?.includes(value)
     ? `history.values.${codeNamespace(field)}.${value}`
     : null;
+}
+
+/** Where each setting a line can name has its label. */
+const SETTING_LABELS: Partial<Record<string, string>> = {
+  business_profile: 'settings.experience.workflow',
+  theme: 'settings.experience.defaultTheme',
+  receipt_footer: 'settings.receipt.footer',
+  tables: 'settings.features.tables',
+  kitchen_display: 'settings.features.kitchenDisplay',
+  modifiers: 'settings.features.modifiers',
+  combos: 'settings.features.combos',
+  tips: 'settings.features.tips',
+  gift_cards: 'settings.features.giftCards',
+  customers: 'settings.features.customers',
+  inventory: 'settings.features.inventory',
+  cash_drawer: 'settings.features.cashDrawer',
+  register_types: 'history.settings.register_types',
+  tab_term_days: 'history.settings.tab_term_days',
+  register_reviewers: 'history.settings.register_reviewers',
+  register_flag_limits: 'history.settings.register_flag_limits',
+};
+
+/** The i18n keys of the settings a line says changed. One this till does not know is "another setting". */
+export function settingKeys(state: Record<string, unknown> | null): string[] {
+  if (!Array.isArray(state?.settings)) return [];
+  const names = state.settings.filter((name): name is string => typeof name === 'string');
+  return [...new Set(names.map((name) => SETTING_LABELS[name] ?? 'history.settings.other'))];
 }
 
 export interface RecordRow {
@@ -109,6 +147,7 @@ function text(state: Record<string, unknown> | null, field: RecordField): string
   if (!state) return null;
   if (field === 'swap_out') return swapLeg(state, 'out');
   if (field === 'swap_in') return swapLeg(state, 'in');
+  if (field === 'settings') return settingKeys(state).join(' ') || null;
   const value = state[field];
   if (value === null || value === undefined || value === '') return null;
   if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean')
@@ -123,20 +162,27 @@ function text(state: Record<string, unknown> | null, field: RecordField): string
   return shown;
 }
 
-/** The fields of the line's record, as it was and as it became. */
+/**
+ * The fields of the line's record, as it was and as it became. When the server
+ * could not read the order again after its action, the state it kept is marked
+ * partial: a field missing from it is unknown, so it is left out rather than
+ * shown as removed.
+ */
 export function recordRows(line: Pick<HistoryLine, 'before' | 'after'>): RecordRow[] {
+  const partial = line.after?.partial === true;
   const rows: RecordRow[] = [];
   for (const field of RECORD_FIELDS) {
     const before = text(line.before, field);
     const after = text(line.after, field);
     if (before === null && after === null) continue;
+    if (partial && after === null) continue;
     rows.push({ field, before: line.before ? before : null, after });
   }
   return rows;
 }
 
 /** A mark shown on a History line when the record needs attention or differs from usual. */
-export type LineBadge = 'rate' | 'receipt' | 'foreign' | 'kitchen' | 'override';
+export type LineBadge = 'flagged' | 'rate' | 'receipt' | 'foreign' | 'kitchen' | 'override';
 
 /** What a History line says in the list, read from its record. */
 /** What a line about an order says beyond its action. */
@@ -147,6 +193,9 @@ export interface OrderDetail {
   /** The tables an order moved between, by the names they had then. */
   fromTable: string | null;
   toTable: string | null;
+  /** Who takes a delivery to the customer, before and after the change. */
+  fromDriver: string | null;
+  toDriver: string | null;
   /** How many orders an order was split into. */
   splitInto: number | null;
   /** Items an order lost or gained when it was saved again. */
@@ -176,6 +225,8 @@ export interface LineSummary {
   /** The entry type code (drop, cash_in, cash_out) when the record has one. */
   type: string | null;
   description: string | null;
+  /** The supplier a payment went to, by the name it had when the line was written. */
+  supplierName: string | null;
   /** The reason given with the record itself, such as a Register entry's. */
   reason: string | null;
   receiptName: string | null;
@@ -190,10 +241,18 @@ export interface LineSummary {
   closeCount: { expected: string; counted: string | null } | null;
   /** What an order line is about, or null for a line that is not about an order. */
   order: OrderDetail | null;
+  /** Whom or what a people or device line is about, by name. */
+  subject: string | null;
+  /** The settings that changed, as i18n keys. */
+  settings: string[];
+  /** When the till says it was made, on a line that reached the server late. */
+  madeAt: string | null;
   badges: LineBadge[];
 }
 
 const ORDER_PREFIX = 'order.';
+/** Written by the server when other lines go above the business's limits. */
+const FLAGGED = 'history.flagged';
 
 /** The item an item-voided line is about, kept under its own key beside the order. */
 function voidedItem(state: Record<string, unknown>): Record<string, unknown> {
@@ -249,6 +308,8 @@ function orderDetail(
     item: name ? { name, quantity: numberIn(item, 'quantity') } : null,
     fromTable: action === 'order.moved' ? word(before, 'table_name') : null,
     toTable: action === 'order.moved' ? word(after, 'table_name') : null,
+    fromDriver: word(before, 'driver_name'),
+    toDriver: word(after, 'driver_name'),
     splitInto: Array.isArray(into) ? into.length : null,
     removed: itemCounts(after, 'removed_items'),
     added: itemCounts(after, 'added_items'),
@@ -265,6 +326,7 @@ function orderSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after'>): L
   return {
     type: null,
     description: null,
+    supplierName: null,
     reason: null,
     receiptName: null,
     amount,
@@ -273,6 +335,9 @@ function orderSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after'>): L
     swap: null,
     closeCount: null,
     order: orderDetail(line.action, before, after),
+    subject: null,
+    settings: [],
+    madeAt: null,
     badges,
   };
 }
@@ -304,6 +369,8 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
   const swapOut = swapLeg(state, 'out');
   const swapIn = swapLeg(state, 'in');
   const expected = word(state, 'expected');
+  // An undone entry moved nothing in the end, whatever its type.
+  const undone = line.action === 'register.entry.voided';
   // A close count's amount is how far the count is from what was expected.
   const direction = closing
     ? amount !== null && amount < 0
@@ -311,13 +378,16 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
       : amount !== null && amount > 0
         ? 'in'
         : null
-    : type && IN_TYPES.has(type)
-      ? 'in'
-      : type && OUT_TYPES.has(type)
-        ? 'out'
-        : null;
+    : undone
+      ? null
+      : type && IN_TYPES.has(type)
+        ? 'in'
+        : type && OUT_TYPES.has(type)
+          ? 'out'
+          : null;
 
   const badges: LineBadge[] = [];
+  if (line.action === FLAGGED) badges.push('flagged');
   if (word(state, 'rate_flag') !== null || word(state, 'flag') !== null) badges.push('rate');
   if (word(state, 'attachment_url') !== null || line.action === 'register.entry.receipt_attached')
     badges.push('receipt');
@@ -327,6 +397,7 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
   return {
     type,
     description: word(state, 'description'),
+    supplierName: word(state, 'supplier_name'),
     reason: word(state, 'reason'),
     receiptName: word(state, 'receipt_name'),
     amount,
@@ -335,8 +406,18 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
     swap: swapOut !== null && swapIn !== null ? { out: swapOut, in: swapIn } : null,
     closeCount: closing && expected !== null ? { expected, counted: word(state, 'counted') } : null,
     order: null,
+    subject: word(state, 'person') ?? word(state, 'register_name'),
+    settings: settingKeys(state),
+    madeAt: word(state, 'made_at'),
     badges,
   };
+}
+
+const PIN_NOT_ACCEPTED = new Set(['people.pin_wrong', 'people.pin_locked']);
+
+/** Whether the line's person was only chosen on screen: nobody proved it was them. */
+export function namesChosenPerson(line: Pick<HistoryLine, 'action'>): boolean {
+  return PIN_NOT_ACCEPTED.has(line.action);
 }
 
 /** The reason list each order change or cash entry picks from. */
@@ -346,6 +427,7 @@ const REASON_LISTS: Partial<Record<string, ReasonKind>> = {
   'order.discounted': 'discount',
   'register.entry.recorded': 'cash',
   'register.entry.receipt_attached': 'cash',
+  'register.entry.voided': 'correction',
 };
 
 /**
@@ -359,13 +441,30 @@ export function personName(
   return line.employeeName ?? word(line.after ?? {}, 'reviewed_by');
 }
 
+/** Why goods that came with a Register entry were flagged for a manager. */
+const GOODS_FLAGS = [
+  'purchase_order_closed',
+  'purchase_order_supplier',
+  'purchase_order_location',
+  'purchase_order_exceeded',
+  'product_missing',
+  'stock_overflow',
+  'unit_cost_zero',
+  'unit_cost_out_of_range',
+];
+
 /**
  * A line's reason in words: a flagged rate's line gives its flag code as the
- * reason, and an order change or cash entry gives a built-in reason's code. Anything else is
- * free text and is shown as written.
+ * reason, flagged goods give one flag code each, a flagged line gives the rule that raised it,
+ * and an order change or cash entry gives a built-in reason's code. Anything else is free text
+ * and is shown as written.
  */
 export function reasonKey(line: Pick<HistoryLine, 'action'>, reason: string): string | null {
   if (line.action === 'register.entry.rate_flagged') return valueKey('rate_flag', reason);
+  if (line.action === 'register.entry.goods_flagged') {
+    return GOODS_FLAGS.includes(reason) ? `history.goodsFlags.${reason}` : null;
+  }
+  if (line.action === FLAGGED) return valueKey('rule', reason);
   const kind = REASON_LISTS[line.action];
   return kind ? builtInReasonKey(kind, reason) : null;
 }

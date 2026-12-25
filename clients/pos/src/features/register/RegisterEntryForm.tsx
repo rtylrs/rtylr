@@ -1,6 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import { closeIdentity } from '../close-session/closeIdentity';
+import { useCloseIdentity } from '../close-session/useCloseIdentity';
+import React, { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { slipToastId } from './slip/printSlip';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useExpenseCategoryStore } from '../../shared/stores/expenseCategoryStore';
@@ -18,12 +21,19 @@ import {
   type ReasonChoice,
 } from '../../shared/services/reasons/reasonChoice';
 import { NoOpenRegisterSessionError, resolveOpenSessionId } from '../close-session/closeSessionWorkflow';
-import { processCashDrawerAction, type EntryCurrency } from '../cash-drop/cashDrawerWorkflow';
+import {
+  processCashDrawerAction,
+  type EntryCurrency,
+  type EntrySupplier,
+} from '../cash-drop/cashDrawerWorkflow';
 import { syncCashMovementWithApi } from '../cash-drop/cashMovementQueueSync';
 import { resolveTenantBusinessId } from '@voxire/api';
 import type { RegisterType, RegisterTypeId } from './registerTypes';
 import ReceiptFields, { EMPTY_RECEIPT, type ReceiptValue } from './receipt/ReceiptFields';
 import { forgetReceiptPhoto, keepReceiptPhoto } from './receipt/receiptPhotoQueue';
+import SupplierPicker from './supplier/SupplierPicker';
+import WhatArrived from './goods/WhatArrived';
+import { NO_GOODS, entryGoods, goodsProblem, type ArrivedGoods } from './goods/arrivedGoods';
 import { TranslatableError } from '../../shared/utils/translatableError';
 
 interface RegisterEntryFormProps {
@@ -34,9 +44,18 @@ interface RegisterEntryFormProps {
   drawerCurrency: string | null;
   /** Whether the server is known to keep a note apart from the reason. */
   takesNotes: boolean;
+  /**
+   * Opens the slip of the entry just recorded, or gives null when it has none.
+   * When given, the message that confirms the entry offers "Print slip".
+   */
+  slipFor?: (clientEntryId: string) => (() => void) | null;
 }
 
+/** Long enough to reach for the button after the message appears. */
+const SLIP_TOAST_MS = 10_000;
+
 const RECORDED_KEY: Record<RegisterTypeId, string> = {
+  supplier_payment: 'register.recorded.supplierPayment',
   expense: 'register.recorded.expense',
   paid_out: 'register.recorded.paidOut',
   cash_in: 'register.recorded.cashIn',
@@ -54,13 +73,15 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
   currencies,
   drawerCurrency,
   takesNotes,
+  slipFor,
 }) => {
   const { t } = useTranslation();
   const openDrawer = useCashDrawerStore((s) => s.openDrawer);
   const cashDrop = useCashDrawerStore((s) => s.cashDrop);
   const paidOut = useCashDrawerStore((s) => s.paidOut);
   const paidIn = useCashDrawerStore((s) => s.paidIn);
-  const drawerSessionId = useCashDrawerStore((s) => s.sessionId);
+  const origin = useCloseIdentity();
+  const sending = useRef(false);
   const enqueueMovement = useCashMovementQueueStore((s) => s.enqueue);
   const branchId = useTerminalContextStore((s) => s.locationId);
   const terminalId = useTerminalContextStore((s) => s.terminalId);
@@ -74,6 +95,16 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
   const [pickedCurrency, setPickedCurrency] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptValue>(EMPTY_RECEIPT);
+  const [supplier, setSupplier] = useState<EntrySupplier | null>(null);
+  const [goods, setGoods] = useState<ArrivedGoods>(NO_GOODS);
+
+  const changeSupplier = (next: EntrySupplier | null) => {
+    setSupplier(next);
+    // An order belongs to the supplier it was picked for; lines typed by hand stay.
+    if (goods.order && next?.id !== supplier?.id) {
+      setGoods({ order: null, lines: goods.lines.filter((line) => !line.orderLineId) });
+    }
+  };
 
   // The opening float is the drawer's own count, always in its own currency.
   const offersCurrencies = currencies.length > 1 && type.id !== 'float';
@@ -98,15 +129,26 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (submitting || missingReason) return;
-    // Whoever reviews an expense must be able to tell what it was.
-    if (type.category && !categoryId && !receipt.description.trim()) {
+    if (sending.current || submitting || missingReason) return;
+    if (type.supplier && !supplier) {
+      toast.error(t('register.errors.supplierRequired'));
+      return;
+    }
+    const goodsError = type.supplier ? goodsProblem(goods) : null;
+    if (goodsError) {
+      toast.error(t(goodsError));
+      return;
+    }
+    // Whoever reviews an expense must be able to tell what it was. A
+    // supplier payment is told by its supplier.
+    if (type.category && !type.supplier && !categoryId && !receipt.description.trim()) {
       toast.error(
         t(categories.length > 0 ? 'register.errors.categoryOrDescription' : 'register.errors.descriptionRequired'),
       );
       return;
     }
     const categoryName = categories.find((category) => category.id === categoryId)?.name;
+    sending.current = true;
     setSubmitting(true);
     // The photo is kept under the entry's own id before the entry is sent, so
     // it can be attached once the server has the entry, now or after a sync.
@@ -136,6 +178,8 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
             }
           : undefined,
         categoryId: type.category ? categoryId || null : null,
+        supplier: type.supplier ? supplier : null,
+        goods: type.supplier ? entryGoods(goods) : null,
         action: type.action,
         amountInput: amount,
         // An older server drops a note without a word, so it gets the words as the reason.
@@ -148,43 +192,69 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
           terminalId,
           employeeId: Number(employee?.id) || null,
           operatorToken: employee?.operatorToken ?? null,
-          activeSessionId: activeSessionId ?? drawerSessionId,
+          activeSessionId,
+          origin,
           resolveSessionId: resolveOpenSessionId,
         },
         syncMovement: syncCashMovementWithApi,
         enqueueMovement,
         currency: entryCurrency,
       });
+      if (origin !== closeIdentity()) return;
       const message = t(RECORDED_KEY[type.id], {
         // With one currency (or the float) no entry currency is picked, and the
         // amount is in the drawer's own currency, which need not be USD.
         amount: formatCurrency(result.amount, entryCurrency?.code ?? drawerCurrency ?? undefined),
+        supplier: supplier?.name ?? '',
       });
+      // The entry is saved: a slip that cannot be built only loses the button,
+      // and must never reach the catch below, which treats the save as failed.
+      let openSlip: (() => void) | null = null;
+      try {
+        openSlip = slipFor?.(clientEntryId) ?? null;
+      } catch {
+        openSlip = null;
+      }
+      const slipAction = openSlip
+        ? {
+            id: slipToastId(clientEntryId),
+            action: { label: t('register.slip.printSlip'), onClick: openSlip },
+            duration: SLIP_TOAST_MS,
+          }
+        : undefined;
       if (result.queued) {
         toast.warning(
           t(keptPhoto ? 'register.receipt.queuedWithPhoto' : 'register.queued', { message }),
+          slipAction,
         );
       } else {
-        toast.success(message);
+        toast.success(message, slipAction);
       }
       setAmount('');
       setChoice(NO_CHOICE);
       setCategoryId('');
       setReceipt(EMPTY_RECEIPT);
+      setSupplier(null);
+      setGoods(NO_GOODS);
     } catch (error) {
       if (keptPhoto) await forgetReceiptPhoto(clientEntryId).catch(() => undefined);
+      if (origin !== closeIdentity()) return;
       toast.error(
         error instanceof NoOpenRegisterSessionError
           ? t('closeSession.noOpenSession')
           : errorText(error, t, 'register.errors.recordFailed'),
       );
     } finally {
+      sending.current = false;
       setSubmitting(false);
     }
   };
 
   return (
     <form onSubmit={(event) => void submit(event)} className="space-y-4">
+      {type.supplier && (
+        <SupplierPicker value={supplier} onChange={changeSupplier} disabled={submitting} />
+      )}
       {entryCurrency && (
         <div className="space-y-2" role="group" aria-label={t('register.currency')}>
           <div className="text-xs text-pos-muted uppercase">{t('register.currency')}</div>
@@ -251,7 +321,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
       {type.needsReason && (
         <ReasonPicker kind="cash" value={choice} onChange={setChoice} disabled={submitting} />
       )}
-      {type.id !== 'float' && !type.category && !type.needsReason && (
+      {type.id !== 'float' && (!type.category || type.supplier) && !type.needsReason && (
         <div className="space-y-1.5">
           <label htmlFor={noteId} className="block text-xs text-pos-muted uppercase">
             {t('register.note')}
@@ -264,6 +334,15 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
             className={inputClass}
           />
         </div>
+      )}
+      {type.supplier && (
+        <WhatArrived
+          value={goods}
+          onChange={setGoods}
+          supplier={supplier}
+          locationId={branchId}
+          disabled={submitting}
+        />
       )}
       {type.receipt && (
         <ReceiptFields

@@ -8,6 +8,9 @@ pub enum Error {
     Received,
     Approved,
     SelfApproval,
+    NotDraft,
+    /// The order total, with its stored tax, would not fit its column.
+    TooLarge,
     Invalid,
     Quantity(String),
     Stock(adjustment::Error),
@@ -111,4 +114,19 @@ pub fn plan(stored: &[PurchaseOrderItem], submitted: &[PurchaseOrderItem]) -> Re
         r.cost = total / r.quantity;
     }
     Ok(out)
+}
+
+/// How the order page names a recorded change. Receiving that leaves lines short is a
+/// partial receipt; a status change the page has no name for is `other`.
+pub fn history_kind(action: &str, status: Option<&str>) -> &'static str {
+    match (action, status) {
+        ("created", _) => "created",
+        ("items_changed", _) => "edited",
+        ("approved", _) | ("status_changed", Some("approved")) => "approved",
+        ("received", Some("partial")) => "partially_received",
+        ("received", _) => "received",
+        ("status_changed", Some("sent")) => "sent",
+        ("status_changed", Some("cancelled")) => "cancelled",
+        _ => "other",
+    }
 }

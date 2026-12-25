@@ -7,6 +7,26 @@ use redis::{
 use std::{env, time::Duration};
 use tokio::{sync::OnceCell, time::timeout};
 
+/// Everything stored under `cache:`. Clearing a pattern means reading every key in Redis, so
+/// `invalidate` only does it for these, and `cache_string` stores no other `cache:` key.
+const CACHED: [&str; 3] = [
+    "cache:careers:",
+    "cache:careers_public:",
+    "cache:subscription:business:",
+];
+
+fn is_cacheable(key: &str) -> bool {
+    !key.starts_with("cache:") || CACHED.iter().any(|prefix| key.starts_with(prefix))
+}
+
+/// Whether anything stored could match the pattern.
+fn may_be_cached(pattern: &str) -> bool {
+    let start = pattern.split('*').next().unwrap_or_default();
+    CACHED
+        .iter()
+        .any(|prefix| start.starts_with(prefix) || prefix.starts_with(start))
+}
+
 struct Node {
     client: Client,
     manager: OnceCell<ConnectionManager>,
@@ -25,6 +45,9 @@ impl Node {
 
     async fn delete(&self, pattern: &str) -> RedisResult<()> {
         let mut conn = self.connection().await?;
+        if !pattern.contains('*') {
+            return redis::cmd("DEL").arg(pattern).query_async(&mut conn).await;
+        }
         let mut cursor = 0u64;
         loop {
             let (next, keys): (u64, Vec<Vec<u8>>) = redis::cmd("SCAN")
@@ -60,6 +83,11 @@ pub struct Backplane {
 
 impl Backplane {
     pub async fn cache_string(&self, key: &str, value: &str, ttl: Duration) {
+        if !is_cacheable(key) {
+            debug_assert!(false, "add {key} to CACHED, or it will never be cleared");
+            eprintln!("Not cached because it would never be cleared: {key}");
+            return;
+        }
         let key = format!("string-{key}");
         let expires = tokio::time::Instant::now() + ttl;
         let write = async {
@@ -202,6 +230,12 @@ impl Backplane {
         Ok(Self::new(clients))
     }
 
+    /// A backplane whose only Redis node refuses every connection.
+    #[cfg(test)]
+    pub(crate) fn unreachable_for_tests() -> Self {
+        Self::new(vec![Client::open("redis://127.0.0.1:1/").unwrap()])
+    }
+
     fn new(clients: Vec<Client>) -> Self {
         Self {
             tickets: Default::default(),
@@ -217,7 +251,12 @@ impl Backplane {
         }
     }
 
+    /// Clears cached strings. Patterns nothing is stored under cost nothing.
     pub async fn invalidate(&self, patterns: &[String]) {
+        let patterns: Vec<_> = patterns.iter().filter(|p| may_be_cached(p)).collect();
+        if patterns.is_empty() {
+            return;
+        }
         {
             let mut local = self.local_strings.lock().await;
             let keys: Vec<String> = local
@@ -234,16 +273,11 @@ impl Backplane {
                 local.remove(&key);
             }
         }
-        for pattern in patterns
-            .iter()
-            .filter(|p| p.starts_with("cache:") || p.starts_with("crm:dashboard:"))
-        {
+        for pattern in patterns {
             let result = timeout(Duration::from_secs(3), async {
                 let mut failed = false;
                 for node in &self.nodes {
-                    if node.delete(pattern).await.is_err()
-                        || node.delete(&format!("*{pattern}")).await.is_err()
-                    {
+                    if node.delete(&format!("string-{pattern}")).await.is_err() {
                         failed = true;
                     }
                 }
@@ -405,28 +439,50 @@ impl Backplane {
         self.publish_as(topic, kind, entity, 0).await
     }
     pub async fn publish_as(&self, topic: &str, kind: &str, entity: i64, actor_id: i64) {
-        let event = realtime::Event {
-            topic: topic.into(),
-            kind: kind.into(),
-            entity_id: entity,
-            actor_id,
-        };
+        self.publish_all(actor_id, [(topic.into(), kind, entity)])
+            .await
+    }
+    /// Publishes the topic, kind and entity of each event in order, many at a time.
+    pub async fn publish_all(
+        &self,
+        actor_id: i64,
+        events: impl IntoIterator<Item = (String, &str, i64)>,
+    ) {
+        let events: Vec<_> = events
+            .into_iter()
+            .map(|(topic, kind, entity_id)| realtime::Event {
+                topic,
+                kind: kind.into(),
+                entity_id,
+                actor_id,
+            })
+            .collect();
         let Some(node) = self.nodes.first() else {
-            let _ = self.events.send(event);
+            for event in events {
+                let _ = self.events.send(event);
+            }
             return;
         };
-        let result = timeout(Duration::from_secs(3), async {
-            let mut conn = node.connection().await?;
-            redis::cmd("PUBLISH")
-                .arg("wsbus-events")
-                .arg(serde_json::to_string(&event).expect("event fields are JSON scalars"))
-                .query_async::<i64>(&mut conn)
-                .await
-        })
-        .await;
-        if !matches!(result, Ok(Ok(_))) {
-            let _ = self.events.send(event);
-            eprintln!("Redis event publication failed");
+        for events in events.chunks(200) {
+            let result = timeout(Duration::from_secs(3), async {
+                let mut conn = node.connection().await?;
+                let mut pipeline = redis::pipe();
+                for event in events {
+                    pipeline
+                        .cmd("PUBLISH")
+                        .arg("wsbus-events")
+                        .arg(serde_json::to_string(event).expect("event fields are JSON scalars"))
+                        .ignore();
+                }
+                pipeline.query_async::<()>(&mut conn).await
+            })
+            .await;
+            if !matches!(result, Ok(Ok(_))) {
+                for event in events {
+                    let _ = self.events.send(event.clone());
+                }
+                eprintln!("Redis event publication failed");
+            }
         }
     }
 }
@@ -462,6 +518,45 @@ fn cache_pattern_matches(pattern: &str, key: &str) -> bool {
 mod tests {
     use super::*;
     use futures_util::StreamExt;
+
+    /// How many times the server has been asked to list keys.
+    async fn client_scans(conn: &mut redis::aio::MultiplexedConnection) -> u64 {
+        let stats: String = redis::cmd("INFO")
+            .arg("commandstats")
+            .query_async(conn)
+            .await
+            .unwrap();
+        stats
+            .lines()
+            .find_map(|line| line.strip_prefix("cmdstat_scan:calls="))
+            .and_then(|line| line.split(',').next())
+            .map_or(0, |calls| calls.parse().unwrap())
+    }
+
+    #[test]
+    fn only_keys_that_can_be_cleared_are_cached() {
+        for key in [
+            crate::subscription::subscription_access_cache_key(7),
+            "cache:careers:live".into(),
+            "cache:careers_public:7:list".into(),
+            "pos:public-order-token:7:9".into(),
+        ] {
+            assert!(is_cacheable(&key), "{key}");
+        }
+        assert!(!is_cacheable("cache:order:7:list"));
+        for (pattern, expected) in [
+            ("cache:subscription:business:7:*", true),
+            ("cache:subscription:business:7", true),
+            ("cache:careers:*", true),
+            ("cache:*", true),
+            ("cache:c*", true),
+            ("cache:customer:7:*", false),
+            ("cache:user:*:business:7:me", false),
+            ("crm:dashboard:7|domain=v2", false),
+        ] {
+            assert_eq!(may_be_cached(pattern), expected, "{pattern}");
+        }
+    }
 
     #[tokio::test]
     #[ignore = "requires a private Redis Unix socket"]
@@ -524,31 +619,48 @@ mod tests {
                 None
             );
         }
-        for key in [
-            "cache:user:7:profile",
-            "typed:cache:user:7:inbox",
-            "cache:user:70:profile",
-            "session:7",
-        ] {
-            redis::cmd("SET")
-                .arg(key)
-                .arg(1)
-                .query_async::<()>(&mut conn)
-                .await
-                .unwrap();
+        let access = "cache:subscription:business:7:access";
+        let other = "cache:subscription:business:70:access";
+        for key in [access, other, "cache:careers:live"] {
+            backplane
+                .cache_string(key, "stored", Duration::from_secs(60))
+                .await;
         }
-        backplane.invalidate(&["cache:user:7:*".into()]).await;
-        let remaining: Vec<Option<i64>> = redis::cmd("MGET")
-            .arg(&[
-                "cache:user:7:profile",
-                "typed:cache:user:7:inbox",
-                "cache:user:70:profile",
-                "session:7",
+        // Enough other keys that a scan needs several round trips.
+        let mut fill = redis::pipe();
+        for n in 0..1000 {
+            fill.cmd("SET").arg(format!("session:{n}")).arg(1).ignore();
+        }
+        fill.query_async::<()>(&mut conn).await.unwrap();
+        let mut scans = client_scans(&mut conn).await;
+        backplane
+            .invalidate(&[
+                "cache:order:7:*".into(),
+                "cache:user:*:business:7:me".into(),
             ])
+            .await;
+        assert_eq!(client_scans(&mut conn).await, scans, "nothing to look for");
+        backplane
+            .invalidate(&["cache:subscription:business:7:*".into()])
+            .await;
+        assert!(client_scans(&mut conn).await > scans);
+        for (key, expected) in [(access, None), (other, Some("stored"))] {
+            // The other process has no local copy, so this reads Redis.
+            assert_eq!(reader.cached_string(key).await.as_deref(), expected);
+            assert_eq!(backplane.cached_string(key).await.as_deref(), expected);
+        }
+        // A name without a wildcard is deleted directly.
+        scans = client_scans(&mut conn).await;
+        backplane.invalidate(&["cache:careers:live".into()]).await;
+        assert_eq!(client_scans(&mut conn).await, scans);
+        let live = backplane.cached_string("cache:careers:live").await;
+        assert_eq!(live, None);
+        let kept: i64 = redis::cmd("EXISTS")
+            .arg("session:7")
             .query_async(&mut conn)
             .await
             .unwrap();
-        assert_eq!(remaining, [None, None, Some(1), Some(1)]);
+        assert_eq!(kept, 1);
         backplane.notification_updated(7).await;
         let message = timeout(Duration::from_secs(3), receiver.on_message().next())
             .await
@@ -559,5 +671,24 @@ mod tests {
             value,
             serde_json::json!({"topic":"user:7","type":"notification.updated","entity_id":7})
         );
+        // More events than fit in one round trip.
+        backplane
+            .publish_all(
+                9,
+                (1..=450).map(|n| (format!("task:{n}"), "task.created", n)),
+            )
+            .await;
+        for n in 1..=450 {
+            let message = timeout(Duration::from_secs(3), receiver.on_message().next())
+                .await
+                .unwrap()
+                .unwrap();
+            let value: serde_json::Value =
+                serde_json::from_slice(message.get_payload_bytes()).unwrap();
+            assert_eq!(
+                value,
+                serde_json::json!({"topic":format!("task:{n}"),"type":"task.created","entity_id":n,"actor_id":9})
+            );
+        }
     }
 }

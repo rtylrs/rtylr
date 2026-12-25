@@ -38,8 +38,9 @@ fn caller(business_id: i64, user_id: i64, permission: Option<&str>) -> AuthUser 
 
 fn service(pool: sqlx::MySqlPool) -> Arc<CurrencyService> {
     Arc::new(CurrencyService::new(
-        Arc::new(SqlxCurrencyRepository::new(pool)),
+        Arc::new(SqlxCurrencyRepository::new(pool.clone())),
         Arc::new(Tenant),
+        onion_organization_currency::refresher(&pool),
     ))
 }
 

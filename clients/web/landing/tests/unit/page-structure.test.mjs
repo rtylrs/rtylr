@@ -5,7 +5,8 @@ import { globSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-import { basePathOf } from '../../lib/locales.ts';
+import { LOCALISED_ROUTES, localisePath } from '../../lib/locales.ts';
+import { INDUSTRY_IDS, PRODUCT_IDS } from '../../lib/solutions.ts';
 
 // ---------------------------------------------------------------------------
 // Standing gates, asserted against the build output rather than the source.
@@ -201,9 +202,96 @@ describe('structured data', () => {
     assert.ok(sub, 'workspace has no applicationSubCategory');
   });
 
-  it('no retired module page is exported', () => {
-    for (const mod of ['pos', 'erp', 'crm', 'hr', 'finance', 'flow']) {
-      assert.ok(!pages.includes(`${mod}/index.html`), `${mod} is still exported; it should redirect`);
+  // One page cannot rank for "POS system" and "payroll software" at once.
+  // Each product and each business type has its own page, and each one says
+  // what it is in its own schema.
+  const nodesOf = (page) =>
+    jsonLd(read(page)).flatMap((b) => {
+      const d = JSON.parse(b);
+      return d['@graph'] ?? [d];
+    });
+
+  it('every product page is exported with its own applicationSubCategory', () => {
+    const seen = new Map();
+    for (const id of PRODUCT_IDS) {
+      const page = `${id}/index.html`;
+      assert.ok(pages.includes(page), `${id} is not exported`);
+      const sub = nodesOf(page).find((n) => n.applicationSubCategory)?.applicationSubCategory;
+      assert.ok(sub, `${id} has no applicationSubCategory`);
+      assert.ok(!seen.has(sub), `${id} shares "${sub}" with ${seen.get(sub)}`);
+      seen.set(sub, id);
+    }
+  });
+
+  it('a business-type page is a web page, not a software application', () => {
+    for (const id of INDUSTRY_IDS) {
+      const page = `${id}/index.html`;
+      assert.ok(pages.includes(page), `${id} is not exported`);
+      const types = nodesOf(page).map((n) => n['@type']);
+      assert.ok(types.includes('WebPage'), `${id} has no WebPage node`);
+      assert.ok(!types.includes('SoftwareApplication'), `${id} claims to be software`);
+    }
+  });
+
+  it('every product and business-type page states what it does not do yet', () => {
+    for (const id of [...PRODUCT_IDS, ...INDUSTRY_IDS]) {
+      const html = stripScripts(read(`${id}/index.html`));
+      assert.match(html, /<h2[^>]*>[^<]*(not do yet|not built yet)/i, `${id} has no limits section`);
+    }
+  });
+
+  it('the workspace overview links to every product page', () => {
+    // The header and footer link to them on every page, so only the page's
+    // own content counts.
+    const html = read('workspace/index.html')
+      .replace(/<header class="[^"]*[Hh]eader.*?<\/header>/gs, '')
+      .replace(/<footer.*?<\/footer>/s, '');
+    for (const id of PRODUCT_IDS) {
+      assert.ok(html.includes(`href="/${id}/"`), `workspace does not link to /${id}/`);
+    }
+  });
+});
+
+// rtylr is said "retailer", so people type what they hear. Search Console
+// showed impressions for rtler, rtyr and rtyrr with no clicks. These pin the
+// three places that tell a search engine those spellings mean this product.
+describe('brand names', () => {
+  const orgNodes = (html) =>
+    jsonLd(html)
+      .map((raw) => JSON.parse(raw))
+      .flatMap((doc) => (doc['@graph'] ? doc['@graph'] : [doc]))
+      .filter((n) => String(n['@id'] ?? '').endsWith('#organization') && n.sameAs);
+
+  it('the home page states the Arabic spelling and the alternate names', () => {
+    const html = read('index.html');
+    const [org] = orgNodes(html);
+    assert.ok(org, 'home page emits an Organization with sameAs');
+    assert.ok(org.alternateName.includes('ريتيلر'), 'alternateName carries the Arabic spelling');
+    assert.ok(org.sameAs.includes('https://x.com/tryrtylr'), 'sameAs carries the X profile');
+  });
+
+  it('every Organization node agrees with the home page', () => {
+    const [home] = orgNodes(read('index.html'));
+    const offenders = pages.filter((p) =>
+      orgNodes(read(p)).some(
+        (n) =>
+          JSON.stringify(n.sameAs) !== JSON.stringify(home.sameAs) ||
+          JSON.stringify(n.alternateName) !== JSON.stringify(home.alternateName)
+      )
+    );
+    assert.deepEqual(offenders, []);
+  });
+
+  it('the home title names the country and the description the pronunciation', () => {
+    const html = read('index.html');
+    assert.match(decode(html.match(TITLE)[1]), /Lebanon/);
+    assert.match(decode(html.match(DESCRIPTION)[1]), /retailer/);
+  });
+
+  it('the about page says the name out loud, in visible text', () => {
+    const text = stripScripts(read('about/index.html'));
+    for (const word of ['ريتيلر', 'rtlyr', 'retailer']) {
+      assert.ok(text.includes(word), `about page mentions ${word}`);
     }
   });
 });
@@ -214,8 +302,8 @@ describe('FAQ answers reach a crawler', () => {
   // regression is back in the other direction.
   const CASES = [
     ['pricing/index.html', 'Upgrade and the new features unlock instantly'],
-    ['workspace/index.html', 'keeps a full local copy of the menu'],
-    ['workspace/index.html', 'without copying anything between tools'],
+    ['workspace/index.html', 'stores them on the device'],
+    ['workspace/index.html', 'Here they are one set of records'],
     ['index.html', 'so an update in one place shows up everywhere else'],
     ['demo/index.html', 'the questions a signup page cannot answer'],
   ];
@@ -253,28 +341,26 @@ describe('Open Graph images', () => {
     assert.deepEqual(broken, [], 'og:image URLs pointing at files that do not exist');
   });
 
-  // A page's export path, as basePathOf() expects it: 'ar/pricing/index.html'
-  // -> '/ar/pricing/', 'index.html' -> '/'.
-  const routeOf = (p) => `/${p.replace(/index\.html$/, '')}`;
+  it('a translated page shows its own card, not the English one', () => {
+    for (const route of LOCALISED_ROUTES) {
+      for (const code of ['ar', 'fr']) {
+        const at = localisePath(route, code);
+        const slug = at.split('/').filter(Boolean).join('-');
+        assert.equal(ogOf(read(`${at.slice(1)}index.html`)), `https://rtylr.com/og/${slug}.png`);
+      }
+    }
+  });
 
   it('no two indexable pages share the same og:image', () => {
     // The defect this replaces: one og-default.png on all 24 pages, so
     // every shared link looked the same. 404 is allowed the default.
-    //
-    // A locale sibling of the same route is allowed to share: /pricing/,
-    // /ar/pricing/ and /fr/pricing/ all cover one route and one image is
-    // generated for it, not one per route per locale. basePathOf() is what
-    // tells apart "same route, different locale" (fine) from "different
-    // route, same image" (the actual bug this test exists to catch).
     const byImage = new Map();
     for (const p of pages.filter((x) => x !== '404/index.html')) {
       const url = ogOf(read(p));
       byImage.set(url, [...(byImage.get(url) ?? []), p]);
     }
-    const shared = [...byImage]
-      .filter(([, ps]) => ps.length > 1)
-      .filter(([, ps]) => new Set(ps.map((p) => basePathOf(routeOf(p)))).size > 1);
-    assert.deepEqual(shared, [], 'pages sharing an OG image across different routes');
+    const shared = [...byImage].filter(([, ps]) => ps.length > 1);
+    assert.deepEqual(shared, [], 'pages sharing an OG image');
   });
 
   it('the og image dimensions match the declared width and height', () => {

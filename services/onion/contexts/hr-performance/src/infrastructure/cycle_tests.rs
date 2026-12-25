@@ -14,9 +14,9 @@ async fn opening_a_cycle_gives_each_active_employee_one_self_review() {
         "hr_performance_review_cycles",
         "hr_performance_reviews",
     ] {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE test_copy LIKE {table}; ALTER TABLE test_copy RENAME TO {table};"
-        ))
+        )))
         .execute(&pool)
         .await
         .unwrap();
@@ -77,6 +77,22 @@ async fn opening_a_cycle_gives_each_active_employee_one_self_review() {
             .unwrap()
             .1,
         2
+    );
+
+    let mut staff = sqlx::QueryBuilder::<sqlx::MySql>::new(
+        "INSERT INTO hr_employees (owner_id,business_id,first_name,last_name,email,status) ",
+    );
+    staff.push_values(0..501, |mut row, n| {
+        row.push("74,74,'A','A'")
+            .push_bind(format!("{n}@example.test"))
+            .push("'active'");
+    });
+    staff.build().execute(&repository.pool).await.unwrap();
+    let large = repository.create_review_cycle(74, &params).await.unwrap();
+    repository.open_review_cycle(74, large.id).await.unwrap();
+    assert_eq!(
+        repository.list_reviews(74, large.id, 1, 0).await.unwrap().1,
+        501
     );
 
     let empty = repository.create_review_cycle(73, &params).await.unwrap();

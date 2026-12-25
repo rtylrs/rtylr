@@ -19,11 +19,13 @@ fn project((id, name, status, visibility): ProjectRow) -> DashboardProject {
 }
 impl Reader<'_> {
     pub async fn managed_users(&self, b: i64, user: i64) -> sqlx::Result<Vec<i64>> {
-        sqlx::query_scalar(&format!("{MANAGED} SELECT DISTINCT user_id FROM managed"))
-            .bind(b)
-            .bind(user)
-            .fetch_all(self.0)
-            .await
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "{MANAGED} SELECT DISTINCT user_id FROM managed"
+        )))
+        .bind(b)
+        .bind(user)
+        .fetch_all(self.0)
+        .await
     }
     pub async fn projects(&self, b: i64, user: i64) -> sqlx::Result<Vec<DashboardProject>> {
         // Flow's sidebar and Insights' public list each have their own 500-project cap.
@@ -43,7 +45,7 @@ impl Reader<'_> {
             ORDER BY p.created_at DESC,p.id DESC LIMIT 500)
         SELECT id,name,status,visibility FROM available WHERE status<>'archived' AND
             (id IN (SELECT id FROM direct) OR id IN (SELECT id FROM sidebar)) ORDER BY name,id");
-        let rows = sqlx::query_as::<_, ProjectRow>(&sql)
+        let rows = sqlx::query_as::<_, ProjectRow>(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(b)
             .bind(user)
             .bind(b)
@@ -74,7 +76,7 @@ impl Reader<'_> {
             OR EXISTS(SELECT 1 FROM managed m WHERE m.user_id IN (p.created_by,p.owner_id)
                 OR EXISTS(SELECT 1 FROM flow_project_members pm WHERE pm.project_id=p.id AND pm.user_id=m.user_id)
                 OR EXISTS(SELECT 1 FROM flow_workspace_members wm WHERE wm.workspace_id=p.workspace_id AND wm.user_id=m.user_id)))");
-        sqlx::query_as::<_, ProjectRow>(&sql)
+        sqlx::query_as::<_, ProjectRow>(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(b)
             .bind(user)
             .bind(b)
@@ -122,10 +124,35 @@ impl Reader<'_> {
         id: i64,
         [(start, end), (a, z)]: [(NaiveDateTime, NaiveDateTime); 2],
     ) -> sqlx::Result<(i64, i64, i64)> {
-        sqlx::query_as("SELECT CAST(COALESCE(SUM(l.duration_minutes),0) AS SIGNED),
-            CAST(COALESCE(SUM(IF(l.logged_at BETWEEN ? AND ?,l.duration_minutes,0)),0) AS SIGNED),
-            CAST(COALESCE(SUM(IF(l.logged_at BETWEEN ? AND ?,l.duration_minutes,0)),0) AS SIGNED)
-            FROM flow_time_logs l JOIN flow_tasks t ON t.id=l.task_id WHERE t.business_id=? AND t.project_id=? AND l.time_entry_id IS NULL")
-            .bind(start).bind(end).bind(a).bind(z).bind(b).bind(id).fetch_one(self.0).await
+        // The same rules as WORKED, with each source looked up by project so its index is used.
+        sqlx::query_as(
+            "SELECT CAST(COALESCE(SUM(w.minutes),0) AS SIGNED),
+            CAST(COALESCE(SUM(IF(w.at BETWEEN ? AND ?,w.minutes,0)),0) AS SIGNED),
+            CAST(COALESCE(SUM(IF(w.at BETWEEN ? AND ?,w.minutes,0)),0) AS SIGNED)
+            FROM (SELECT l.logged_at at,l.duration_minutes minutes
+                FROM flow_tasks t JOIN flow_time_logs l ON l.task_id=t.id
+                WHERE t.business_id=? AND t.project_id=? AND l.time_entry_id IS NULL AND l.logged_at<=?
+                UNION ALL SELECT CAST(e.date AS DATETIME),e.duration_minutes FROM hr_time_entries e
+                WHERE e.business_id=? AND e.project_id=? AND e.status<>'rejected' AND e.date<=?
+                UNION ALL SELECT CAST(e.date AS DATETIME),e.duration_minutes
+                FROM hr_time_entries e JOIN flow_tasks t ON t.id=e.task_id AND t.business_id=e.business_id
+                WHERE e.business_id=? AND (e.project_id IS NULL OR e.project_id=0) AND t.project_id=?
+                AND e.status<>'rejected' AND e.date<=?) w",
+        )
+        .bind(start)
+        .bind(end)
+        .bind(a)
+        .bind(z)
+        .bind(b)
+        .bind(id)
+        .bind(end)
+        .bind(b)
+        .bind(id)
+        .bind(end.date())
+        .bind(b)
+        .bind(id)
+        .bind(end.date())
+        .fetch_one(self.0)
+        .await
     }
 }

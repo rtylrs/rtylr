@@ -1,5 +1,5 @@
 use onion_platform::tenant::TenantResolver;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -12,14 +12,13 @@ use crate::domain::{
     remaining_balance, total_allocated_days, validate_date_range, validate_leave_type,
     ApprovalChainInfo, ApprovalLevelInfo, EmployeeRef, LeaveBalanceError, LeaveBalanceRecord,
     LeaveCalendarParams, LeaveDayAllocation, LeaveError, LeaveRequestRecord, LeaveTypePatch,
-    LeaveTypeRecord, ListLeaveRequestsParams, ListLeaveTypesParams, ACCRUAL_RULE_ANNUAL,
-    ACCRUAL_RULE_MONTHLY, DASH_PERMISSION_APPROVE_TIME_OFF, LEAVE_NOTICE_APPROVED,
-    LEAVE_NOTICE_REJECTED, LEAVE_NOTICE_REQUESTED, LEAVE_STATUS_APPROVED, LEAVE_STATUS_CANCELED,
-    LEAVE_STATUS_PENDING, PERMISSION_APPROVE_TIME_OFF,
+    LeaveTypeRecord, ListLeaveRequestsParams, ListLeaveTypesParams,
+    DASH_PERMISSION_APPROVE_TIME_OFF, LEAVE_NOTICE_APPROVED, LEAVE_NOTICE_REJECTED,
+    LEAVE_NOTICE_REQUESTED, LEAVE_STATUS_APPROVED, LEAVE_STATUS_CANCELED, LEAVE_STATUS_PENDING,
+    PERMISSION_APPROVE_TIME_OFF,
 };
 
 const MAX_LEAVE_APPROVER_SCAN: i64 = 500;
-const ACCRUAL_BATCH_SIZE: usize = 500;
 pub const MAX_LISTED_LEAVE_BALANCES: usize = 500;
 
 #[async_trait]
@@ -192,25 +191,21 @@ pub trait LeaveRepository: Send + Sync {
         year: i32,
     ) -> Result<(), LeaveError>;
 
+    /// Zero for `employee_id` or `leave_type_id` means all of them.
     async fn seed_missing_leave_balances(
         &self,
         business_id: i64,
         employee_id: i64,
-        year: i32,
-    ) -> Result<i64, LeaveError>;
-    async fn list_balances_for_accrual(
-        &self,
-        owner_id: i64,
-        year: i32,
-        current_month: i32,
-    ) -> Result<Vec<LeaveBalanceRecord>, LeaveError>;
-    async fn add_to_entitled_days(
-        &self,
-        owner_id: i64,
-        employee_ids: &[i64],
         leave_type_id: i64,
         year: i32,
-        days: f64,
+    ) -> Result<i64, LeaveError>;
+    /// Adds the days this leave type owes up to `month`. Zero for `employee_id` means everyone.
+    async fn grant_accrued_days(
+        &self,
+        business_id: i64,
+        employee_id: i64,
+        leave_type: &LeaveTypeRecord,
+        year: i32,
         month: i32,
     ) -> Result<(), LeaveError>;
     async fn apply_year_end_carryover(
@@ -350,7 +345,9 @@ impl LeaveService {
             .repository
             .create_leave_type(business_id, &leave_type)
             .await?;
-        let _ = self.ensure_leave_balances(business_id, 0).await;
+        let _ = self
+            .refresh_leave_entitlements(business_id, created.id)
+            .await;
         Ok(created)
     }
 
@@ -418,7 +415,9 @@ impl LeaveService {
             || patch.accrual_amount.is_some()
             || patch.is_active.is_some()
         {
-            let _ = self.refresh_leave_entitlements(business_id).await;
+            let _ = self
+                .refresh_leave_entitlements(business_id, leave_type_id)
+                .await;
         }
         self.repository
             .get_leave_type(business_id, leave_type_id)
@@ -788,7 +787,7 @@ impl LeaveService {
         let mut errors = Vec::new();
         for owner_id in owner_ids {
             if let Err(error) =
-                Self::accrue_for_owner(repository, owner_id, current_year, current_month).await
+                Self::accrue(repository, owner_id, 0, 0, current_year, current_month).await
             {
                 errors.push(format!(
                     "leave accrual failed for owner {owner_id}: {error}"
@@ -1043,85 +1042,74 @@ impl LeaveService {
         let year = now.year();
         let seeded = self
             .repository
-            .seed_missing_leave_balances(business_id, employee_id, year)
+            .seed_missing_leave_balances(business_id, employee_id, 0, year)
             .await?;
         if seeded == 0 {
             return Ok(());
         }
-        Self::accrue_for_owner(
+        Self::accrue(
             self.repository.as_ref(),
             business_id,
+            employee_id,
+            0,
             year,
             now.month() as i32,
         )
         .await
     }
 
-    async fn refresh_leave_entitlements(&self, business_id: i64) -> Result<(), LeaveError> {
+    /// Gives everyone a balance of one leave type, with the days it has granted so far.
+    async fn refresh_leave_entitlements(
+        &self,
+        business_id: i64,
+        leave_type_id: i64,
+    ) -> Result<(), LeaveError> {
         let now = Utc::now();
         let year = now.year();
-        let _ = self
-            .repository
-            .seed_missing_leave_balances(business_id, 0, year)
+        self.repository
+            .seed_missing_leave_balances(business_id, 0, leave_type_id, year)
             .await?;
-        Self::accrue_for_owner(
+        Self::accrue(
             self.repository.as_ref(),
             business_id,
+            0,
+            leave_type_id,
             year,
             now.month() as i32,
         )
         .await
     }
 
-    async fn accrue_for_owner(
+    /// Zero for `employee_id` or `leave_type_id` means all of them.
+    pub(crate) async fn accrue(
         repository: &dyn LeaveRepository,
-        owner_id: i64,
+        business_id: i64,
+        employee_id: i64,
+        leave_type_id: i64,
         year: i32,
         month: i32,
     ) -> Result<(), LeaveError> {
         if month == 1 {
             repository
-                .apply_year_end_carryover(owner_id, year - 1, year)
+                .apply_year_end_carryover(business_id, year - 1, year)
                 .await?;
         }
         let leave_types = repository
-            .list_all_active_leave_types_for_owner(owner_id)
+            .list_all_active_leave_types_for_owner(business_id)
             .await?;
-        let balances = repository
-            .list_balances_for_accrual(owner_id, year, month)
-            .await?;
-        let mut balances_by_type: HashMap<i64, Vec<LeaveBalanceRecord>> = HashMap::new();
-        for balance in balances {
-            balances_by_type
-                .entry(balance.leave_type_id)
-                .or_default()
-                .push(balance);
-        }
         let mut errors = Vec::new();
-        for leave_type in leave_types {
-            let Some(type_balances) = balances_by_type.get(&leave_type.id) else {
-                continue;
-            };
-            for grant in accrual_grants(&leave_type, type_balances, month) {
-                for employee_ids in grant.employee_ids.chunks(ACCRUAL_BATCH_SIZE) {
-                    if let Err(error) = repository
-                        .add_to_entitled_days(
-                            owner_id,
-                            employee_ids,
-                            leave_type.id,
-                            year,
-                            grant.days,
-                            grant.month,
-                        )
-                        .await
-                    {
-                        errors.push(format!(
-                            "add entitled days for owner {owner_id}, {} employees, leave type {}: {error}",
-                            employee_ids.len(),
-                            leave_type.id
-                        ));
-                    }
-                }
+        for leave_type in leave_types
+            .iter()
+            .filter(|leave_type| leave_type_id == 0 || leave_type.id == leave_type_id)
+        {
+            if let Err(error) = repository
+                .grant_accrued_days(business_id, employee_id, leave_type, year, month)
+                .await
+            {
+                errors.push(format!(
+                    "grant leave days for business {business_id}, leave type {}: {error}",
+                    leave_type.id
+                ));
             }
         }
         if errors.is_empty() {
@@ -1300,52 +1288,6 @@ fn approval_level(current_level: i32, levels: &[ApprovalLevelInfo]) -> Option<&A
         .iter()
         .find(|level| level.level_order == target_level)
         .or_else(|| levels.get(usize::try_from(current_level).ok()?))
-}
-
-#[derive(Debug, PartialEq)]
-struct AccrualGrant {
-    days: f64,
-    month: i32,
-    employee_ids: Vec<i64>,
-}
-
-/// Groups the employees owed the same number of days, so each group is one update.
-fn accrual_grants(
-    leave_type: &LeaveTypeRecord,
-    balances: &[LeaveBalanceRecord],
-    month: i32,
-) -> Vec<AccrualGrant> {
-    let monthly = leave_type.accrual_rule == ACCRUAL_RULE_MONTHLY;
-    if leave_type.accrual_amount <= 0.0
-        || !(monthly || leave_type.accrual_rule == ACCRUAL_RULE_ANNUAL)
-    {
-        return Vec::new();
-    }
-    // One update covers every balance an employee has for the type, so a second
-    // balance must not grant the days again.
-    let mut granted = HashSet::new();
-    let mut employees_by_months_owed: BTreeMap<i32, Vec<i64>> = BTreeMap::new();
-    for balance in balances {
-        let months_owed = if monthly {
-            month - balance.last_accrual_month.max(0)
-        } else {
-            i32::from(balance.last_accrual_month <= 0)
-        };
-        if months_owed > 0 && granted.insert(balance.employee_id) {
-            employees_by_months_owed
-                .entry(months_owed)
-                .or_default()
-                .push(balance.employee_id);
-        }
-    }
-    employees_by_months_owed
-        .into_iter()
-        .map(|(months_owed, employee_ids)| AccrualGrant {
-            days: f64::from(months_owed) * leave_type.accrual_amount,
-            month: if monthly { month } else { 12 },
-            employee_ids,
-        })
-        .collect()
 }
 
 pub fn has_dash_leave_approve_permission(auth_user: &AuthUser) -> bool {

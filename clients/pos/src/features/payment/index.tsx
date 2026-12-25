@@ -5,24 +5,29 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
 import { toast } from "sonner";
-import { createOneKitClient } from "@voxire/api";
+import { BUSINESS_ID_HEADER, createOneKitClient } from "@voxire/api";
 import { FLAG_KEYS, useFeatureFlag } from "@voxire/config";
-import { GiftCardServiceClient } from "@voxire/voxie/pos/gift_card/v1/client";
 import { OrderServiceClient } from "@voxire/voxie/pos/orders/v1/client";
 import { OrderPaymentServiceClient } from "@voxire/voxie/pos/orders/payments/v1/client";
 import POSLayout from "../../layouts/POSLayout";
 import { useCartStore } from "../../shared/stores/cartStore";
 import { useSettingsStore } from "../../shared/stores/settingsStore";
+import { useBusinessName } from "../../shared/hooks/useBusinessName";
 import { useOfflineQueueStore } from "../../shared/stores/offlineQueueStore";
-import { useTerminalContextStore } from "../../shared/stores/terminalContextStore";
+import { useOrderTrade } from "../orders/useOrderTrade";
+import { errorText } from "../../shared/utils/translatableError";
 import {
   buildCashTender,
   buildCheckoutOrder,
   buildCreateOrderPayload,
   buildOfflineTender,
   processCheckout,
+  queuesOffline,
   type CheckoutPaymentMethod,
 } from "./checkoutWorkflow";
+import { roundCents } from "../../shared/utils/orderCalc";
+import { giftScope, GiftOrderUnconfirmed, hasPendingGift, priorGift, settleGift } from "./giftSettlement";
+import { useGiftVerification } from "./useGiftVerification";
 import { buildReceiptFromOrder, printedPaymentMethod } from "./receiptArtifact";
 import { useReceiptsStore } from "../../shared/stores/receiptsStore";
 import { useCashDrawerStore, type SwapSide } from "../../shared/stores/cashDrawerStore";
@@ -40,7 +45,6 @@ import {
 } from "../rennili/counterTicket";
 import QrPayPanel from "./QrPayPanel";
 import { earnPointsAfterPayment } from "../loyalty/loyaltyWorkflow";
-import { resolveOpenSessionId } from "../close-session/closeSessionWorkflow";
 import {
   buildOrderCompatPayload,
   buildResumeOrderPayload,
@@ -57,7 +61,6 @@ import {
 
 const orderClient = createOneKitClient(OrderServiceClient, "pos");
 const orderPaymentClient = createOneKitClient(OrderPaymentServiceClient, "pos");
-const giftCardClient = createOneKitClient(GiftCardServiceClient, "pos");
 
 const RENNILI_PRINT_WAIT_MS = 2500;
 
@@ -105,33 +108,28 @@ const Payment: React.FC = () => {
   const tableId = useCartStore((s) => s.tableId);
   const notes = useCartStore((s) => s.notes);
   const kitchenNotes = useCartStore((s) => s.kitchenNotes);
-  const locationId = useTerminalContextStore((s) => s.locationId);
+  const trade = useOrderTrade("checkout");
   // Stable local reference for the QR panel - regenerating it per render
   // would change the QR code under the customer's camera.
   const [localOrderRef] = useState(() => `local-${Date.now().toString(36)}`);
   const printer = useSettingsStore((s) => s.printer);
-  const business = useSettingsStore((s) => s.business);
+  const businessName = useBusinessName();
   const tablesEnabled = useSettingsStore((s) => s.features.tables);
   const cashDrawerEnabled = useSettingsStore((s) => s.features.cashDrawer);
   const giftCardsEnabled = useSettingsStore((s) => s.features.giftCards);
   const onAccountEnabled = useFeatureFlag(FLAG_KEYS.APP_POS_REGISTER);
   const enqueueOffline = useOfflineQueueStore((s) => s.enqueue);
-  const setServerOrderId = useCartStore((s) => s.setServerOrderId);
   const addReceipt = useReceiptsStore((s) => s.add);
   const recordCashSale = useCashDrawerStore((s) => s.recordCashSale);
   const recordSaleCash = useCashDrawerStore((s) => s.recordSaleCash);
   const [method, setMethod] = useState<CheckoutPaymentMethod>("card");
   const [processing, setProcessing] = useState(false);
+  const [paidGiftOrder, setPaidGiftOrder] = useState<number | null>(null);
   const [cashAmount, setCashAmount] = useState("");
   const [cardAttested, setCardAttested] = useState(false);
   const [qrAttested, setQrAttested] = useState(false);
-  const [giftCardCode, setGiftCardCode] = useState("");
-  const [verifyingGiftCard, setVerifyingGiftCard] = useState(false);
-  const [verifiedGiftCard, setVerifiedGiftCard] = useState<{
-    code: string;
-    balance: number;
-    active: boolean;
-  } | null>(null);
+  const gift = useGiftVerification();
+  const { code: giftCardCode, checking: verifyingGiftCard, card: verifiedGiftCard } = gift;
   const [giftCardError, setGiftCardError] = useState<string | null>(null);
   const [unresolvedPriceIds, setUnresolvedPriceIds] =
     useState<UnresolvedPricedItemIds | null>(null);
@@ -211,6 +209,7 @@ const Payment: React.FC = () => {
   }, [refreshTillCurrencies]);
   const serverOrderId = useCartStore((s) => s.serverOrderId);
   const cartOrderNumber = useCartStore((s) => s.orderNumber);
+  const alreadyPaid = paidGiftOrder !== null && paidGiftOrder === serverOrderId;
 
   // There is no card terminal or payment provider wired into this app, so
   // "card" and "qr" are recorded on the operator's word alone. An attestation
@@ -223,11 +222,11 @@ const Payment: React.FC = () => {
 
   const attested =
     method === "card" ? cardAttested : method === "qr" ? qrAttested : false;
+  const recoveringGift = method === "gift_card" && hasPendingGift(serverOrderId);
   const giftCardSatisfied =
     method === "gift_card" &&
     verifiedGiftCard != null &&
-    verifiedGiftCard.active &&
-    verifiedGiftCard.balance + 0.001 >= grandTotal;
+    (recoveringGift || (verifiedGiftCard.active && verifiedGiftCard.balance + 0.001 >= grandTotal));
   // An order on account is owed by its customer, so it needs one.
   const hasCustomer = Boolean(customerId);
   // A fully discounted order owes nothing, so there is nothing to put on account.
@@ -244,21 +243,16 @@ const Payment: React.FC = () => {
           : attested;
 
   const handleVerifyGiftCard = async (): Promise<void> => {
-    const code = giftCardCode.trim();
-    if (!code) return;
-    setVerifyingGiftCard(true);
     setGiftCardError(null);
     try {
-      const res = await giftCardClient.getGiftCardByCode({ code });
-      const card = res.giftCard;
-      if (!card) {
-        setVerifiedGiftCard(null);
+      const verified = await gift.verify();
+      if (verified === undefined) return;
+      if (!verified) {
         setGiftCardError(t("payment.giftCard.notFoundSentence"));
         return;
       }
-      const balance = card.currentBalance ?? 0;
-      const active = Boolean(card.isActive);
-      setVerifiedGiftCard({ code: card.code ?? code, balance, active });
+      const { active, balance } = verified;
+      if (recoveringGift) return;
       if (!active) {
         setGiftCardError(t("payment.giftCard.inactiveSentence"));
       } else if (balance + 0.001 < grandTotal) {
@@ -270,10 +264,7 @@ const Payment: React.FC = () => {
         );
       }
     } catch {
-      setVerifiedGiftCard(null);
       setGiftCardError(t("payment.giftCard.verifyFailed"));
-    } finally {
-      setVerifyingGiftCard(false);
     }
   };
 
@@ -281,7 +272,7 @@ const Payment: React.FC = () => {
     // The disabled button is only one way in; never let an unattested card/QR
     // tender reach the API, which would mark the order paid with no evidence
     // that money moved.
-    if (!tenderSatisfied) {
+    if (!tenderSatisfied || (method === "gift_card" && !gift.isCurrent())) {
       toast.error(
         method === "cash"
           ? t("payment.checkout.cashRequired")
@@ -295,10 +286,11 @@ const Payment: React.FC = () => {
       );
       return;
     }
-    if (chargeInFlight.current) return;
+    if (chargeInFlight.current || alreadyPaid) return;
     chargeInFlight.current = true;
     setProcessing(true);
     setUnresolvedPriceIds(null);
+    let confirmedGift: number | null = null;
     try {
       const order = buildCheckoutOrder({
         id: localOrderRef,
@@ -312,127 +304,112 @@ const Payment: React.FC = () => {
         createdAt: new Date().toISOString(),
       });
 
-      const sessionId = serverOrderId ? null : await resolveOpenSessionId();
-      const payload = buildCreateOrderPayload({
-        items,
-        method,
-        locationId,
-        sessionId,
-        tableId: tablesEnabled ? tableId : null,
-        orderType,
-        customerId,
-        customerName,
-        notes,
-        kitchenNotes,
-      });
-
-      const result = await processCheckout({
-        order,
-        payload,
-        method,
-        existingOrderId: serverOrderId,
-        persistExistingOrder: serverOrderId
-          ? async () => {
-              await persistResumedOrder(
-                buildResumeOrderPayload({
-                  orderId: serverOrderId,
-                  items,
-                  locationId,
-                  tableId: tablesEnabled ? tableId : null,
-                  orderType,
-                  customerId,
-                  customerName,
-                  notes,
-                  kitchenNotes,
-                }),
-              );
-            }
-          : undefined,
-        createOrder: async (generatedPayload) => {
-          if (requiresCompatOrder(items)) {
-            return createOrderCompat(
-              buildOrderCompatPayload({
-                items,
-                sessionId,
-                locationId,
-                tableId: tablesEnabled ? tableId : null,
-                orderType,
-                customerId,
-                customerName,
-                paymentMethod: method,
-                notes,
-                kitchenNotes,
-              }),
-            );
-          }
-          return orderClient.createOrder(generatedPayload);
-        },
-        redeemGiftCard:
-          method === "gift_card" && verifiedGiftCard
-            ? async (createdOrderId) => {
-                await giftCardClient.redeemGiftCard({
-                  code: verifiedGiftCard.code,
-                  orderId: String(createdOrderId),
-                  amount: grandTotal,
-                });
+      const verifiedScope = method === "gift_card" ? giftScope(verifiedGiftCard?.scope) : undefined;
+      const completed = await trade.run(async ({
+        sessionId, locationId, businessId, settle, write, detail, rememberOrder, check,
+      }) => {
+        if (verifiedScope) giftScope(verifiedScope);
+        const prior = verifiedScope && serverOrderId
+          ? await priorGift(String(serverOrderId), verifiedScope, sessionId, locationId, recoveringGift,
+              () => write(options => orderClient.getOrderDetail({ orderId: String(serverOrderId) }, options)).then(res => res.order))
+          : undefined;
+        if (prior?.replay && verifiedScope) {
+          await settleGift(
+            String(serverOrderId),
+            [{ method: "gift_card", amount: roundCents(order.total), reference: verifiedGiftCard?.code }],
+            { scope: verifiedScope, items, drawer: prior.replay, replayOnly: true },
+            async post => {
+              check();
+              if (!gift.isCurrent()) throw new GiftOrderUnconfirmed();
+              await post();
+            },
+          );
+          return null;
+        }
+        const saved = serverOrderId ? await detail(serverOrderId, prior?.order) : undefined;
+        const input = {
+          items, locationId, tableId: tablesEnabled ? tableId : null,
+          orderType, customerId, customerName, notes, kitchenNotes,
+        };
+        const headers = { [BUSINESS_ID_HEADER]: businessId };
+        const checkout = await processCheckout({
+          order,
+          payload: buildCreateOrderPayload({ ...input, method, sessionId: serverOrderId ? null : sessionId }),
+          method,
+          existingOrderId: serverOrderId,
+          persistExistingOrder: serverOrderId
+            ? () => write(options => persistResumedOrder(buildResumeOrderPayload({
+                ...input, orderId: serverOrderId, locationId: Number(saved?.locationId ?? 0),
+              }), options))
+            : undefined,
+          createOrder: generatedPayload => write(options => requiresCompatOrder(items)
+            ? createOrderCompat(buildOrderCompatPayload({ ...input, sessionId, paymentMethod: generatedPayload.paymentMethod }), options)
+            : orderClient.createOrder(generatedPayload, options)),
+          giftCartItems: items,
+          giftDrawer: verifiedScope ? {
+            sessionId,
+            orderSessionId: saved ? (saved.sessionId ?? "0") : String(sessionId),
+            expectedProof: prior?.proof ?? null,
+          } : undefined,
+          giftCardCode: verifiedGiftCard?.code,
+          verifiedScope,
+          settle: (post, kind) => settle(async () => {
+            if (verifiedScope && !gift.isCurrent()) throw new GiftOrderUnconfirmed();
+            const id = verifiedScope ? useCartStore.getState().serverOrderId : null;
+            await post();
+            confirmedGift = id;
+          }, kind),
+          chargeOrder: async ({ idempotencyKey, ...chargePayload }) => {
+            await orderPaymentClient.processPayment(chargePayload, {
+              headers: { ...headers, "Idempotency-Key": idempotencyKey },
+            });
+          },
+          enqueueOffline: offlinePayload => {
+            if (requiresCompatOrder(items)) throw new Error(t("payment.checkout.comboOffline"));
+            enqueueOffline(offlinePayload, {
+              businessId, sessionId, locationId, tender: buildOfflineTender(method, order, saleCash),
+            });
+          },
+          recordCashSale: (amount, id) => { check(); recordCashSale(amount, id); },
+          saleCash,
+          recordSaleCash: saleCash
+            ? () => {
+                check();
+                recordSaleCash(
+                  order.id,
+                  drawerSides(saleCash.tendered, drawerCurrency),
+                  drawerSides(saleCash.change, drawerCurrency),
+                );
               }
             : undefined,
-        chargeOrder: async ({ idempotencyKey, ...chargePayload }) => {
-          // The generated client already accepts per-call RequestOptions, so the
-          // key reaches the wire without a contract change. Without it the
-          // server answers this POST with 428 and the sale never happens.
-          await orderPaymentClient.processPayment(chargePayload, {
-            headers: { "Idempotency-Key": idempotencyKey },
-          });
-        },
-        enqueueOffline: (offlinePayload) => {
-          if (requiresCompatOrder(items)) {
-            throw new Error(t("payment.checkout.comboOffline"));
-          }
-          // Tender and key go in with the entry, in one write, so the drain
-          // can never find a queued sale it cannot charge or cannot key.
-          enqueueOffline(offlinePayload, {
-            tender: buildOfflineTender(method, order, saleCash),
-          });
-        },
-        recordCashSale,
-        saleCash,
-        recordSaleCash: saleCash
-          ? () =>
-              recordSaleCash(
-                order.id,
-                drawerSides(saleCash.tendered, drawerCurrency),
-                drawerSides(saleCash.change, drawerCurrency),
-              )
-          : undefined,
-        onOrderCreated: setServerOrderId,
-      });
+          onOrderCreated: rememberOrder,
+        });
+        if (verifiedScope && checkout.status === "online") setPaidGiftOrder(checkout.orderId);
+        check();
+        const posOrderNumber = checkout.status === "online" ? (checkout.orderNumber ?? cartOrderNumber ?? undefined) : undefined;
+        const counterTicketOrderId = checkout.status === "online" &&
+          isCounterTicketOrder(orderType, tablesEnabled ? tableId : null) ? String(checkout.orderId) : undefined;
+        const receipt = buildReceiptFromOrder({
+          order: { ...order, number: posOrderNumber, notes }, method, printedAt: new Date().toISOString(),
+        });
+        addReceipt({ ...receipt, counterTicketOrderId });
+        check();
+        resetAfterCheckout({ newOrder, clearCart });
+        return { result: checkout, receipt, counterTicketOrderId, posOrderNumber, current: trade.unchangedCart() };
+      }, !serverOrderId && queuesOffline(method));
 
+      if (!completed) {
+        if (trade.current()) {
+          setPaidGiftOrder(serverOrderId);
+          gift.edit("");
+          toast.success(t("payment.multi.paymentComplete"));
+        }
+        return;
+      }
+      const { result, receipt, counterTicketOrderId, posOrderNumber, current } = completed;
+      if (!current()) return;
       const isCash = method === "cash";
-      // A resumed held order keeps the number it was rung up with.
-      const posOrderNumber =
-        result.status === "online"
-          ? (result.orderNumber ?? cartOrderNumber ?? undefined)
-          : undefined;
-      const counterTicketOrderId =
-        result.status === "online" &&
-        isCounterTicketOrder(orderType, tablesEnabled ? tableId : null)
-          ? String(result.orderId)
-          : undefined;
-      const renniliUrl = counterTicketOrderId
-        ? openCounterTicket(counterTicketOrderId)
-        : Promise.resolve(null);
-
-      const receipt = buildReceiptFromOrder({
-        order: { ...order, number: posOrderNumber, notes },
-        method,
-        printedAt: new Date().toISOString(),
-      });
-      addReceipt({
-        ...receipt,
-        counterTicketOrderId,
-      });
-      resetAfterCheckout({ newOrder, clearCart });
+      const renniliUrl = counterTicketOrderId ? openCounterTicket(counterTicketOrderId) : Promise.resolve(null);
       if (result.status === "queued") {
         toast.warning(t("payment.checkout.savedOffline"));
       }
@@ -445,7 +422,7 @@ const Payment: React.FC = () => {
           totalAmount: grandTotal,
         })
           .then((earn) => {
-            if (earn && earn.earned > 0) {
+            if (current() && earn && earn.earned > 0) {
               toast.success(
                 t("payment.checkout.loyaltyEarned", { count: earn.earned }),
               );
@@ -459,6 +436,8 @@ const Payment: React.FC = () => {
 
       // Print receipt + open drawer via configured hardware
       const fullOrderNumber = posOrderNumber ?? order.id;
+      const ticketUrl = await settleWithin(renniliUrl, RENNILI_PRINT_WAIT_MS);
+      if (!current()) return;
       const hwResult = await printReceiptAndOpenDrawer({
         printer,
         items,
@@ -488,13 +467,13 @@ const Payment: React.FC = () => {
         fullOrderNumber,
         orderNote: receipt.note,
         deliveryAddress: receipt.deliveryAddress,
-        businessName: business.name,
+        businessName: businessName ?? 'Receipt',
         // Never hold the receipt for long: a slow ticket prints without the QR.
-        renniliUrl:
-          (await settleWithin(renniliUrl, RENNILI_PRINT_WAIT_MS)) ?? undefined,
+        renniliUrl: ticketUrl ?? undefined,
         kickDrawer: isCash && cashDrawerEnabled && printer.cashDrawerKick,
       });
 
+      if (!current()) return;
       if (hwResult.kind === "print_failed") {
         toast.warning(
           t("payment.checkout.receiptNotPrinted", { error: hwResult.error }),
@@ -502,7 +481,7 @@ const Payment: React.FC = () => {
         // Still open drawer if printing failed but drawer was requested
         if (isCash && cashDrawerEnabled && printer.cashDrawerKick) {
           const dr = await openDrawer(printer);
-          if (dr.kind === "drawer_failed") {
+          if (current() && dr.kind === "drawer_failed") {
             toast.warning(
               t("payment.checkout.drawerFailed", { error: dr.error }),
             );
@@ -514,9 +493,18 @@ const Payment: React.FC = () => {
         );
       }
 
-      navigate("/receipt");
+      if (current()) navigate("/receipt");
     } catch (error) {
-      if (error instanceof UnresolvedPriceError) {
+      if (!trade.current()) return;
+      if (confirmedGift !== null) {
+        setPaidGiftOrder(confirmedGift);
+        gift.edit("");
+        toast.success(t("payment.multi.paymentComplete"));
+        return;
+      }
+      if (error instanceof GiftOrderUnconfirmed) {
+        toast.error(t("payment.multi.reopenHint"));
+      } else if (error instanceof UnresolvedPriceError) {
         setUnresolvedPriceIds(error.ids);
         const failing = findFailingCartItems(items, error.ids);
         const names = formatFailingItemNames(failing);
@@ -526,11 +514,7 @@ const Payment: React.FC = () => {
             : t("payment.unresolved.toast"),
         );
       } else {
-        toast.error(
-          error instanceof Error
-            ? error.message
-            : t("payment.paymentFailed"),
-        );
+        toast.error(errorText(error, t, "payment.paymentFailed"));
       }
     } finally {
       setProcessing(false);
@@ -553,10 +537,10 @@ const Payment: React.FC = () => {
   };
 
   useEffect(() => {
-    if (items.length === 0) {
+    if (items.length === 0 && !(paidGiftOrder && chargeInFlight.current)) {
       navigate("/", { replace: true });
     }
-  }, [items.length, navigate]);
+  }, [items.length, navigate, paidGiftOrder]);
 
   if (items.length === 0) return null;
 
@@ -799,9 +783,9 @@ const Payment: React.FC = () => {
                 <input
                   id="checkout-gift-card-code"
                   value={giftCardCode}
+                  disabled={processing}
                   onChange={(e) => {
-                    setGiftCardCode(e.target.value);
-                    setVerifiedGiftCard(null);
+                    gift.edit(e.target.value);
                     setGiftCardError(null);
                   }}
                   placeholder="GC-XXXX-XXXX"
@@ -810,7 +794,7 @@ const Payment: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void handleVerifyGiftCard()}
-                  disabled={verifyingGiftCard || !giftCardCode.trim()}
+                  disabled={processing || verifyingGiftCard || !giftCardCode.trim()}
                   className="px-4 rounded-xl bg-white/10 hover:bg-white/20 text-pos-text text-xs font-semibold disabled:opacity-50"
                 >
                   {verifyingGiftCard
@@ -858,7 +842,7 @@ const Payment: React.FC = () => {
           <button
             className="w-full py-3.5 rounded-xl bg-pos-text text-pos-bg font-bold text-sm hover:opacity-90 disabled:opacity-40 transition-opacity"
             onClick={handleCharge}
-            disabled={processing || !tenderSatisfied}
+            disabled={processing || alreadyPaid || !tenderSatisfied}
           >
             {processing ? (
               <span className="inline-flex items-center gap-2">

@@ -197,6 +197,7 @@ pub async fn create(
     if f.cycle_id.is_some() {
         checks.required_positive("cycle_id", f.cycle_id)
     }
+    checks.length("client_key", f.client_key.as_deref(), 0, 64);
     checks.finish()?;
     let c = caller(&s, &u, f.assignee_id).await?;
     let p = f.project_id;
@@ -293,10 +294,18 @@ async fn finish_create(
     f: v2::CreateTaskRequest,
 ) -> Result<Response, Response> {
     let (milestone, cycle, points) = (f.milestone_id, f.cycle_id, f.story_points);
-    let mut task = s
-        .create_task(c, 0, f)
+    let (mut task, created) = s
+        .create_task_once(c, 0, f)
         .await
         .map_err(|e| error(e, "Failed to create task"))?;
+    if !created {
+        return Ok(json_response(
+            StatusCode::OK,
+            &v2::CreateTaskResponse {
+                task: Some(Box::new(task)),
+            },
+        ));
+    }
     s.store
         .attach_new_task(c.business, &mut task, milestone, cycle, points)
         .await;
@@ -399,8 +408,14 @@ pub async fn update<const V2: bool>(
     }
     links(&s, c, p, f.milestone_id, f.cycle_id, true).await?;
     if f.parent_task_id.is_some() {
+        if f.archived == Some(true) {
+            s.store
+                .check_archive(c.business, id)
+                .await
+                .map_err(|e| error(e, fail))?;
+        }
         s.store
-            .move_under(c.business, id, f.parent_task_id)
+            .move_under(c, id, f.parent_task_id)
             .await
             .map_err(|e| match e {
                 crate::domain::statuses::Error::Missing => {

@@ -906,7 +906,9 @@ impl MenuRepository for SqlMenuRepository {
              WHERE business_id = ? AND location_id IN (?, 0) AND prep_minutes IS NOT NULL \
                AND menu_item_id IN ({placeholders})"
         );
-        let mut query = sqlx::query(&sql).bind(business_id).bind(location_id);
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(business_id)
+            .bind(location_id);
         for id in menu_item_ids {
             query = query.bind(*id);
         }
@@ -1641,6 +1643,7 @@ impl GuestCapturer for SqlGuestCapturer {
         phone: &str,
         email: &str,
         _notes: &str,
+        marketing_opt_in: bool,
     ) -> Result<(), String> {
         let name = name.trim();
         let email = email.trim().to_lowercase();
@@ -1730,6 +1733,12 @@ impl GuestCapturer for SqlGuestCapturer {
             .map_err(|error| error.to_string())?;
             i64::try_from(result.last_insert_id()).unwrap_or_default()
         };
+        // `consent` alone is not enough: older pages sent it with the box ticked for the guest.
+        if marketing_opt_in {
+            onion_platform::customers::opt_in(&mut tx, business_id, customer_id)
+                .await
+                .map_err(|error| error.to_string())?;
+        }
         tx.commit().await.map_err(|error| error.to_string())?;
         if customer_id > 0 {
             self.backplane

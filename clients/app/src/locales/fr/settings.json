@@ -101,6 +101,14 @@
     "addUnavailable": "Impossible de charger la liste des devises.",
     "add": "Ajouter",
     "readOnly": "Seules les personnes qui gèrent les paramètres de l’entreprise peuvent modifier les devises acceptées.",
+    "gapTitle": "Vérification des taux de change",
+    "gapDescription": "Les opérations sont enregistrées immédiatement. Si l’écart entre le taux en caisse et celui de l’entreprise dépasse ce pourcentage, l’opération est signalée pour vérification. Saisissez 0 pour signaler tout écart.",
+    "gapLabel": "Signaler les écarts supérieurs à (%)",
+    "gapSave": "Enregistrer le seuil",
+    "gapLoadFailed": "Impossible de charger le seuil de vérification.",
+    "gapInvalid": "Saisissez un nombre entre 0 et 999,99 avec deux décimales au maximum.",
+    "gapSaveFailed": "Impossible d’enregistrer le seuil de vérification.",
+    "gapSaved": "Seuil de vérification enregistré.",
     "ratesTitle": "Taux de change",
     "ratesDescription": "Ce qu’achète 1\u00a0{{base}} dans chaque devise. Les taux sont actualisés automatiquement chaque jour\u00a0; un taux manuel reste en place jusqu’à ce que vous le retiriez.",
     "noRates": "Ajoutez une devise ci-dessus pour voir son taux.",
@@ -242,6 +250,143 @@
       }
     }
   },
+  "historyFlags": {
+    "description": "Choisissez ce qui est signalé dans l’historique de la caisse et qui est prévenu.",
+    "loading": "Chargement des signalements de caisse",
+    "loadFailed": "Impossible de charger ces paramètres.",
+    "retry": "Réessayer",
+    "readOnly": "Seules les personnes qui gèrent les paramètres de l’entreprise peuvent modifier ces réglages.",
+    "noAccess": "Vous devez avoir accès aux paramètres de l’entreprise pour voir les signalements de caisse.",
+    "save": "Enregistrer",
+    "discard": "Annuler les modifications",
+    "saved": "Enregistré",
+    "saveFailed": "Enregistrement impossible. Vos modifications sont conservées, vous pouvez réessayer.",
+    "limits": {
+      "title": "Limites",
+      "description": "Tout dépassement signale la ligne de l’historique en quelques minutes. Une limite modifiée s’applique à partir de ce moment, pas aux lignes déjà présentes.",
+      "never": "Jamais",
+      "voids": "Commandes annulées par une personne en une session",
+      "voidsHint": "Avec 3, la quatrième annulation est signalée. Laissez vide pour ne jamais signaler les annulations.",
+      "voidsInvalid": "Saisissez un nombre entier de 0 à {{max}} ou laissez vide.",
+      "short": "Manque à la clôture ({{currency}})",
+      "shortHint": "Seul le comptage en {{currency}} est comparé, car la clôture ne conserve pas de taux de change. Laissez vide pour ne jamais signaler un manque.",
+      "shortInvalid": "Saisissez un montant en {{currency}}, par exemple 5, ou laissez vide.",
+      "edits": "Modifications après la clôture",
+      "editsHint": "Signaler toute opération de caisse modifiée après la clôture de sa session."
+    },
+    "reviewers": {
+      "title": "Personnes prévenues",
+      "description": "Elles reçoivent une notification à chaque signalement. Une personne qui approuve les espèces dans certains points de vente n’est prévenue que pour ceux-là. Une personne qui approuve les dépenses est prévenue pour tous. Si aucune d’elles ne peut vérifier un point de vente, son responsable est prévenu. Personne n’est prévenu de son propre signalement.",
+      "default": "Personne n’est choisi : le responsable du point de vente est prévenu. À défaut, toutes les personnes qui peuvent approuver les dépenses le sont.",
+      "chosen": "Sélection : {{number}} sur {{max}}",
+      "search": "Rechercher une personne",
+      "nobody": "Aucun résultat. Seules les personnes qui peuvent approuver les espèces ou les dépenses sont proposées."
+    }
+  },
+  "registerTypes": {
+    "description": "Choisissez ce que les caissiers peuvent enregistrer à la caisse.",
+    "title": "Opérations proposées à la caisse",
+    "cardDescription": "Une opération désactivée est masquée à toutes les caisses de cette entreprise. Les opérations déjà enregistrées gardent leur type.",
+    "loading": "Chargement des opérations de caisse",
+    "loadFailed": "Impossible de charger les opérations de caisse.",
+    "retry": "Réessayer",
+    "readOnly": "Seules les personnes qui gèrent les paramètres de l’entreprise peuvent modifier ces opérations.",
+    "noAccess": "Vous devez avoir accès aux paramètres de l’entreprise pour voir ces opérations.",
+    "noneOn": "Toutes les opérations sont désactivées, la caisse ne propose donc rien à enregistrer.",
+    "save": "Enregistrer",
+    "discard": "Annuler les modifications",
+    "saved": "Opérations de caisse enregistrées",
+    "saveFailed": "Impossible d’enregistrer les opérations de caisse. Vos modifications sont conservées, vous pouvez réessayer.",
+    "groups": {
+      "out": "Sorties d’argent",
+      "in": "Entrées d’argent",
+      "drawer": "Tiroir et coffre"
+    },
+    "types": {
+      "supplier_payment": {
+        "label": "Payer un fournisseur",
+        "hint": "Régler une livraison en espèces du tiroir et noter ce qui est arrivé."
+      },
+      "expense": {
+        "label": "Dépense",
+        "hint": "Régler une petite dépense avec les espèces du tiroir, classée dans une catégorie Finance."
+      },
+      "paid_out": {
+        "label": "Autre sortie",
+        "hint": "Des espèces sortent du tiroir pour autre chose, avec un motif."
+      },
+      "cash_in": {
+        "label": "Entrée d’espèces",
+        "hint": "Des espèces arrivent de l’extérieur de l’entreprise, avec un motif."
+      },
+      "drop": {
+        "label": "Dépôt au coffre",
+        "hint": "Des espèces passent du tiroir au coffre."
+      },
+      "top_up": {
+        "label": "Appoint depuis le coffre",
+        "hint": "Des espèces passent du coffre au tiroir."
+      },
+      "swap": {
+        "label": "Change de devises",
+        "hint": "Changer une devise contre une autre dans le tiroir. Proposé seulement si l’entreprise accepte plusieurs devises."
+      }
+    }
+  },
+  "locations": {
+    "description": "Les lieux depuis lesquels votre entreprise travaille. Le point de vente, la caisse, le stock et le menu utilisent tous cette liste.",
+    "readOnly": "Seuls le propriétaire, les administrateurs et les responsables PDV de toute l’entreprise peuvent ajouter ou modifier des emplacements.",
+    "addTitle": "Ajouter un emplacement",
+    "addDescription": "Ajouter un emplacement ne crée pas à lui seul de terminaux de point de vente, de tiroirs-caisses, de plannings ni de stock.",
+    "listTitle": "Vos emplacements",
+    "name": "Nom",
+    "namePlaceholder": "Par exemple : Centre-ville",
+    "address": "Adresse",
+    "phone": "Téléphone",
+    "stockFrom": "Stock pris dans",
+    "stockAutomatic": "Automatique : l'entrepôt qui porte le nom de cet emplacement",
+    "stockInactive": "{{name}} (inactif)",
+    "stockMissing": "Un entrepôt supprimé",
+    "stockHelp": "Les ventes du point de vente ici prennent le stock dans cet entrepôt, et les remboursements l'y remettent.",
+    "stockFromChosen": "Stock de {{name}}",
+    "stockFromAutomatic": "Stock de {{name}} (automatique)",
+    "stockNone": "Les ventes du point de vente ici ne sont prises dans aucun entrepôt. Modifiez l'emplacement et choisissez-en un.",
+    "add": "Ajouter l'emplacement",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "edit": "Modifier",
+    "editNamed": "Modifier {{name}}",
+    "deactivate": "Désactiver",
+    "deactivateNamed": "Désactiver {{name}}",
+    "reactivate": "Réactiver",
+    "reactivateNamed": "Réactiver {{name}}",
+    "deactivateTitle": "Désactiver {{name}} ?",
+    "deactivateDescription": "Il est masqué dans les listes servant à configurer de nouvelles caisses et du personnel. Les caisses déjà configurées sur place continuent de fonctionner, et les tiroirs-caisses ouverts peuvent toujours être clôturés. Vous pouvez le réactiver à tout moment.",
+    "active": "Actif",
+    "inactive": "Inactif",
+    "empty": "Aucun emplacement pour l'instant.",
+    "loading": "Chargement des emplacements",
+    "loadFailed": "Impossible de charger les emplacements.",
+    "retry": "Réessayer",
+    "added": "Emplacement ajouté",
+    "saved": "Emplacement enregistré",
+    "deactivated": "Emplacement désactivé",
+    "reactivated": "Emplacement réactivé",
+    "problems": {
+      "nameRequired": "Saisissez un nom pour l'emplacement.",
+      "nameTooLong": "Un nom compte au plus 255 caractères.",
+      "addressTooLong": "Une adresse compte au plus 1 000 caractères.",
+      "phoneTooLong": "Un numéro de téléphone compte au plus 50 caractères."
+    },
+    "errors": {
+      "limit": "La limite d'emplacements de votre forfait est atteinte, emplacements inactifs compris. Changez de forfait dans Facturation pour en ajouter.",
+      "forbidden": "Seuls le propriétaire, les administrateurs et les responsables PDV de toute l’entreprise peuvent modifier les emplacements.",
+      "notFound": "Cet emplacement n'existe plus. Rechargez la page.",
+      "invalid": "Vérifiez le nom, l'adresse et le téléphone, puis réessayez.",
+      "failed": "Impossible d'enregistrer l'emplacement. Réessayez.",
+      "warehouse": "Choisissez un entrepôt actif de cette entreprise."
+    }
+  },
   "accountPage": {
     "pageTitle": "Compte",
     "heading": "Compte",
@@ -274,6 +419,14 @@
     "invalidateAllSessions": "Invalider toutes les sessions",
     "invalidateSessionsConfirm": "Invalider les sessions",
     "loadingLoginHistory": "Chargement de l’historique des connexions…",
+    "invalidateAllSessionsDescription": "Invalide toutes les sessions de votre compte et vous déconnecte partout.",
+    "invalidateDialogDescription": "Cette action vous déconnecte et révoque toutes les sessions actives de votre compte.",
+    "recentLoginActivity": "Connexions récentes à votre compte",
+    "signInsRecorded_one": "{{count}} connexion enregistrée pour votre compte",
+    "signInsRecorded_many": "{{count}} connexions enregistrées pour votre compte",
+    "signInsRecorded_other": "{{count}} connexions enregistrées pour votre compte",
+    "showingRange": "Affichage de {{from}} à {{to}} sur {{total}}",
+    "methodUnknown": "Inconnue",
     "statusSuccessful": "Réussie",
     "statusFailed": "Échouée",
     "hrContactTitle": "Coordonnées et contact d’urgence",

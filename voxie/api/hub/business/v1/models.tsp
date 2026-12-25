@@ -33,6 +33,9 @@ model Business {
 
   /** URL-safe slug. Powers public surfaces like portal.rtylr.com/<business-slug>/menu. Reserved words are rejected. */
   slug: string;
+
+  /** Name the workspace was registered with. Unlike name, set even when no site name was chosen. */
+  account_name: string;
 }
 
 /** BusinessEntry is a compact business row for ownership listings. */
@@ -242,4 +245,71 @@ model DeleteBusinessRequest {
 
 model DeleteBusinessResponse {
   message: string;
+}
+
+model GetRegisterTypesRequest {}
+
+/** The complete business selection. An empty array explicitly disables every type. */
+model RegisterTypes {
+  /** Picker IDs: expense, paid_out, cash_in, drop, top_up, swap, float, customer_payment, customer_deposit, supplier_payment, bill_payment, staff_cash, owner_draw, driver_handover, delivery_on_account, supplier_return, waste, staff_meal, used_in_service, bank_deposit. */
+  @maxItems(20)
+  enabled_types: string[];
+}
+
+model GetTabTermsRequest {}
+
+/** Invoice terms for future orders placed on a customer tab. */
+model TabTerms {
+  /** Whole days after the charge. Zero means due on the charge date. */
+  @Onkt.required
+  @minValue(0)
+  @maxValue(365)
+  term_days?: int32;
+}
+
+model GetRegisterReviewersRequest {}
+
+/** Someone who may be chosen to review flagged History lines. */
+model RegisterReviewerOption {
+  @encode(string)
+  user_id: int64;
+
+  name: string;
+}
+
+/** Who is told when a History line is flagged. */
+model RegisterReviewers {
+  /** Chosen people who can still approve. Empty means the location's manager, otherwise whoever can approve expenses. */
+  @Onkt.encode("string")
+  reviewer_ids: int64[];
+
+  /** The first 500 people of the business, by name, who can approve cash or expenses. */
+  options: RegisterReviewerOption[];
+}
+
+model SetRegisterReviewersRequest {
+  /** Active people of the business who can approve cash or expenses. Empty goes back to the default. */
+  @maxItems(20)
+  @Onkt.encode("string")
+  reviewer_ids: int64[];
+}
+
+model GetRegisterFlagLimitsRequest {}
+
+/** The limits a History line must go above to be flagged. A missing limit is never flagged. */
+model RegisterFlagLimits {
+  /** Orders one person may void in one shift. */
+  @minValue(0)
+  @maxValue(1000)
+  voids_per_shift?: int32;
+
+  /** How far short a count may be at close, in the base currency, as a decimal such as 5.00. */
+  short_close?: string;
+
+  /** The base currency of short_close. A save must repeat it, so an amount never changes currency. */
+  currency: string;
+
+  /** Whether changing a Register entry after its shift closed is flagged. */
+  @Onkt.required
+  edits_after_close?: boolean;
 }

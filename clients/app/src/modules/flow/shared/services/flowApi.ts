@@ -179,6 +179,8 @@ export interface ApiTask {
   waitingOn?: string;
   decisionNote?: string;
   focusPin?: boolean;
+  // The CRM task behind a follow-up, for people who may see customers.
+  crmTask?: ContractTask['crmTask'];
   // Custom field values keyed by field id. Pinned to the contract like
   // archived above, so a wire change fails here instead of drifting.
   fieldValues?: ContractTask['fieldValues'];
@@ -673,6 +675,9 @@ export interface ApiTimeLog {
   id: number;
   taskId: number;
   userId: number;
+  /** The author's name in this business, empty when they are no longer in it. */
+  actorName: string;
+  actorInitials: string;
   durationMinutes: number;
   description: string;
   loggedAt: string;
@@ -680,6 +685,8 @@ export interface ApiTimeLog {
 }
 
 export interface ApiTaskDetail {
+  /** Whether the reader may change the task, which its assignee can without being a member. */
+  canEdit?: boolean;
   task: ApiTask;
   subtasks: ApiSubtask[];
   comments: ApiTaskComment[];
@@ -992,6 +999,8 @@ export const flowApi = {
     epicColor?: string;
     cycleId?: string;
     storyPoints?: number;
+    /** Made once per submit, so a create sent twice returns the first task. */
+    clientKey?: string;
   }) =>
     flowResult<{ task: ApiTask }>(() => {
       const payload = toTaskCreatePayload(data);
@@ -1015,6 +1024,7 @@ export const flowApi = {
         epicColor: data.epicColor || undefined,
         cycleId: data.cycleId || undefined,
         storyPoints: data.storyPoints || undefined,
+        clientKey: data.clientKey || undefined,
       });
     }),
 
@@ -1199,6 +1209,8 @@ export const flowApi = {
       (response) => ({
         timeLogs: (response.timeLogs ?? []).map((log) => ({
           ...log,
+          actorName: log.actorName ?? '',
+          actorInitials: log.actorInitials ?? '',
           durationMinutes: Number(log.durationMinutes),
         })),
       })

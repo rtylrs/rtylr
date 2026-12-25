@@ -13,6 +13,7 @@ impl onion_pager::application::Activation for Activation {
 pub struct Notices {
     pub inbox: Inbox,
     pub identity: Arc<IdentityService>,
+    pub work: Arc<onion_flow_workspaces::application::Workspaces>,
 }
 impl Notices {
     async fn can_open(&self, business: i64, user: i64) -> Result<bool, String> {
@@ -61,6 +62,9 @@ fn assignment(
 }
 #[async_trait::async_trait]
 impl onion_crm_sales::application::Notices for Notices {
+    async fn follow_up_created(&self, business: i64, actor: i64, id: i64) -> Result<(), String> {
+        self.work.follow_up_created(business, actor, id).await
+    }
     async fn imported(
         &self,
         business: i64,
@@ -199,36 +203,14 @@ impl onion_crm_sales::application::Notices for Notices {
         title: String,
         source: String,
     ) -> Result<(), String> {
-        let audience = self
-            .inbox
-            .audience(business)
-            .await
-            .map_err(|e| e.to_string())?;
-        let managers = self
-            .identity
-            .allowed_users(business, &audience, |account| {
-                account.has_app_access(APP_CRM)
-                    && account.has_app_permission(APP_CRM, "crm:customers:edit")
-            })
-            .await?;
-        self.inbox
-            .notify(
-                &Event {
-                    business,
-                    app: "crm".into(),
-                    event: "crm.lead.captured".into(),
-                    subject_type: "crm_lead".into(),
-                    subject_id: id,
-                    subject_title: title,
-                    title: "New lead to assign".into(),
-                    body: source,
-                    needs_action: true,
-                    link: format!("/crm/sales/leads/{id}"),
-                    ..Default::default()
-                },
-                managers,
-            )
-            .await?;
-        Ok(())
+        onion_crm_sales::announce::captured(
+            &self.inbox,
+            &self.identity,
+            business,
+            id,
+            title,
+            source,
+        )
+        .await
     }
 }

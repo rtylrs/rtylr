@@ -170,6 +170,37 @@ describe('HistoryScreen', () => {
     expect(screen.queryByText(/customer_(payment|deposit)/)).toBeNull();
   });
 
+  it.each([
+    ['en' as const, /^Paid supplier Abu Ali Dairy · Milk crates/, /^Expense · Taxi/, 'Supplier'],
+    ['fr' as const, /^Fournisseur payé\s: Abu Ali Dairy · Milk crates/, /^Dépense · Taxi/, 'Fournisseur'],
+    ['ar' as const, /^دفع للمورّد \u2068Abu Ali Dairy\u2069 · Milk crates/, /^مصروف · Taxi/, 'المورّد'],
+  ])('names the supplier a payment went to, in %s', async (language, paid, plain, field) => {
+    await switchLanguage(language);
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        line({
+          after: {
+            type: 'expense',
+            amount: '40.00',
+            currency: 'USD',
+            supplier_id: '12',
+            supplier_name: 'Abu Ali Dairy',
+            description: 'Milk crates',
+          },
+        }),
+        line({ id: '2', after: { type: 'expense', amount: '4.00', currency: 'USD', description: 'Taxi' } }),
+      ])
+    );
+    renderScreen();
+
+    const payment = await screen.findByRole('button', { name: paid });
+    expect(within(payment).getByText(/^\u2212.*40/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: plain })).toBeTruthy();
+
+    fireEvent.click(payment);
+    expect(await screen.findByText(field)).toBeTruthy();
+  });
+
   it('opens today at this register and shows a line’s record, reason and note', async () => {
     fetchHistoryPage.mockResolvedValue(page([line({ reason: 'Wrong amount', note: 'Typed 120' })]));
     renderScreen();
@@ -306,6 +337,34 @@ describe('HistoryScreen', () => {
     expect(screen.getByText('Table 6')).toBeTruthy();
   });
 
+  it('says who took a delivery order, in English and Arabic', async () => {
+    const order = { order_number: 'A-12', status: 'ready', total: 30 };
+    const change = (id: string, action: string, from?: string, to?: string) =>
+      line({
+        id,
+        action,
+        entityType: 'order',
+        before: { ...order, ...(from ? { driver_name: from } : {}) },
+        after: { ...order, ...(to ? { driver_name: to } : {}) },
+      });
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        change('1', 'order.driver_assigned', undefined, 'Rami'),
+        change('2', 'order.driver_changed', 'Rami', 'Sara'),
+        change('3', 'order.driver_cleared', 'Sara'),
+      ])
+    );
+    renderScreen();
+    expect(await screen.findByText('Driver set · Rami · Order A-12')).toBeTruthy();
+    expect(screen.getByText('Driver changed · Rami to Sara · Order A-12')).toBeTruthy();
+    fireEvent.click(screen.getByText('Driver removed · Sara · Order A-12'));
+    expect(screen.getByText('Driver')).toBeTruthy();
+    cleanup();
+    await switchLanguage('ar');
+    renderScreen();
+    expect(await screen.findByText(/^إزالة السائق/)).toBeTruthy();
+  });
+
   it('says what happened to an order on its line, without opening it', async () => {
     fetchHistoryPage.mockResolvedValue(
       page([
@@ -403,6 +462,182 @@ describe('HistoryScreen', () => {
     expect(within(detail).getByText('10.61%')).toBeTruthy();
     expect(within(detail).getByText('89500')).toBeTruthy();
     expect(within(detail).queryByText('gap')).toBeNull();
+  });
+
+  const peopleLines = () =>
+    page(
+      [
+        line({ id: '1', action: 'people.signed_in', after: {} }),
+        line({
+          id: '2',
+          action: 'people.signed_out',
+          after: { ended: 'expired', made_at: '2026-12-13T20:00:00Z' },
+        }),
+        line({ id: '3', action: 'people.pin_wrong', employeeName: 'Maya', after: {} }),
+        line({ id: '4', action: 'people.pin_locked', employeeName: 'Maya', after: {} }),
+        line({ id: '5', action: 'people.pin_reset', after: { person: 'Fadi' } }),
+        line({ id: '6', action: 'people.override_allowed', after: { asked_by: 20 } }),
+        line({ id: '7', action: 'people.override_refused', after: {} }),
+        line({ id: '8', action: 'device.terminal_added', after: { register_name: 'Bar' } }),
+        line({ id: '9', action: 'device.terminal_removed', after: { register_name: 'Bar' } }),
+        line({
+          id: '10',
+          action: 'device.settings_changed',
+          after: { settings: ['theme', 'gift_cards', 'register_reviewers', 'register_flag_limits', 'a_newer_setting'] },
+        }),
+        line({
+          id: '11',
+          action: 'device.synced_late',
+          after: { type: 'expense', made_at: '2026-12-14T06:00:00Z' },
+        }),
+        line({ id: '12', action: 'people.something_newer', after: {} }),
+      ],
+      'location'
+    );
+
+  it('reads people and device lines as words', async () => {
+    fetchHistoryPage.mockResolvedValue(peopleLines());
+    renderScreen();
+    for (const name of [
+      /^Signed in/,
+      /^Signed out · .+ on the till/,
+      /^Wrong PIN · Maya/,
+      /^PIN tried while locked · Maya/,
+      /^PIN reset · Fadi/,
+      /^Manager PIN accepted/,
+      /^Manager PIN refused/,
+      /^Register added · Bar/,
+      /^Register removed · Bar/,
+      /^Settings changed · Default theme, Gift cards, Who reviews flags, Limits for flags, Another setting/,
+      /^Reached the server late · .+ on the till/,
+      /^Other activity/,
+    ]) {
+      expect(await screen.findByRole('button', { name })).toBeTruthy();
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: /^Signed out/ }));
+    const ended = screen.getByRole('region', { name: 'Signed out' });
+    expect(within(ended).getByText('The PIN sign-in ran out')).toBeTruthy();
+    expect(within(ended).getByText('Time on the till')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Settings changed/ }));
+    expect(
+      within(screen.getByRole('region')).getByText(
+        'Default theme, Gift cards, Who reviews flags, Limits for flags, Another setting'
+      )
+    ).toBeTruthy();
+  });
+
+  it('names matched older entries instead of calling them other activity', async () => {
+    const actions = ['cash.legacy.linked', 'device.legacy.linked'];
+    fetchHistoryPage.mockResolvedValue(
+      page(actions.map((action, index) => line({ id: String(index + 1), action, reason: '', after: {} })), 'location')
+    );
+    renderScreen();
+    for (const name of [/^Older cash entry matched/, /^Older till entry matched/]) {
+      expect(await screen.findByRole('button', { name })).toBeTruthy();
+    }
+    expect(screen.queryByRole('button', { name: /^Other activity/ })).toBeNull();
+  });
+
+  it('says a refused PIN was tried for someone, never that they tried it', async () => {
+    fetchHistoryPage.mockResolvedValue(peopleLines());
+    renderScreen();
+    const row = await screen.findByRole('button', { name: /^Wrong PIN/ });
+    expect(within(row).getAllByText(/Maya/)).toHaveLength(1);
+    fireEvent.click(row);
+    const detail = screen.getByRole('region', { name: 'Wrong PIN' });
+    expect(within(detail).getByText('Chosen employee')).toBeTruthy();
+    expect(within(detail).queryByText('Who')).toBeNull();
+  });
+
+  it.each(['en', 'ar', 'fr'] as const)('never shows a code in %s', async (language) => {
+    await switchLanguage(language);
+    fetchHistoryPage.mockResolvedValue(peopleLines());
+    renderScreen();
+    const rows = await screen.findAllByRole('button', { name: /Rania|Maya/ });
+    expect(rows).toHaveLength(12);
+    for (const row of rows) {
+      fireEvent.click(row);
+      const words = `${row.textContent} ${screen.getByRole('region').textContent}`;
+      expect(words).not.toMatch(/people[._]|device[._]|history[._]|settings\.|_/);
+    }
+  });
+
+  it('names goods that arrived, and every flag a manager should check, in words', async () => {
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        line({
+          id: '1',
+          action: 'register.entry.goods_flagged',
+          reason: 'purchase_order_exceeded,unit_cost_zero',
+          after: { purchase_order_id: '77', flags: ['purchase_order_exceeded', 'unit_cost_zero'] },
+        }),
+        line({ id: '2', action: 'register.entry.goods_received', reason: '', after: { purchase_order_id: '77' } }),
+      ])
+    );
+    renderScreen();
+
+    const flagged = await screen.findByRole('button', { name: /Delivery flagged for review/ });
+    expect(
+      within(flagged).getByText('Reason: More than the order still expected, A unit cost of 0')
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Goods received/ })).toBeTruthy();
+  });
+
+  const flaggedLine = (after: Record<string, unknown>) =>
+    line({
+      action: 'history.flagged',
+      reason: String(after.rule),
+      after: { line_id: 91, ...after },
+    });
+
+  it('marks a flagged line and says why, without the limit or the raw code', async () => {
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        flaggedLine({ rule: 'voids', void_count: 4 }),
+        {
+          ...flaggedLine({
+            rule: 'short_close',
+            amount: '5.01',
+            currency: 'USD',
+          }),
+          id: '12',
+        },
+        { ...flaggedLine({ rule: 'edit_after_close' }), id: '13' },
+      ])
+    );
+    renderScreen();
+
+    const rows = await screen.findAllByRole('button', {
+      name: /Flagged for review/,
+    });
+    expect(rows).toHaveLength(3);
+    for (const row of rows) expect(within(row).getByText('Flagged')).toBeTruthy();
+    expect(within(rows[0]).getByText('Reason: Many voids in one shift')).toBeTruthy();
+    expect(within(rows[1]).getByText('Reason: Drawer short at close')).toBeTruthy();
+    expect(
+      within(rows[2]).getByText('Reason: Register entry changed after the shift closed')
+    ).toBeTruthy();
+
+    fireEvent.click(rows[0]);
+    const detail = screen.getByRole('region', { name: 'Flagged for review' });
+    expect(within(detail).getByText('Orders voided')).toBeTruthy();
+    expect(within(detail).getByText('4')).toBeTruthy();
+    expect(within(detail).queryByText('voids')).toBeNull();
+    fireEvent.click(rows[1]);
+    expect(within(screen.getByRole('region')).getByText('5.01 USD')).toBeTruthy();
+  });
+
+  it.each([
+    ['ar' as const, /تنبيه للمراجعة/, 'للمراجعة', /إلغاءات كثيرة في وردية واحدة/],
+    ['fr' as const, /Signalé pour vérification/, 'Signalé', /Nombreuses annulations en une seule session/],
+  ])('reads a flagged line in %s', async (language, name, badge, reason) => {
+    await switchLanguage(language);
+    fetchHistoryPage.mockResolvedValue(page([flaggedLine({ rule: 'voids', void_count: 4 })]));
+    renderScreen();
+    const row = await screen.findByRole('button', { name });
+    expect(within(row).getByText(badge)).toBeTruthy();
+    expect(within(row).getByText(reason)).toBeTruthy();
   });
 
   it('says what a swap and a close count were on their lines', async () => {

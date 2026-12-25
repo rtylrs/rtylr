@@ -1,0 +1,17 @@
+[package]
+name = "onion-follow-ups"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sqlx.workspace = true
+voxie-contracts = { path = "../voxie" }
+
+[dev-dependencies]
+onion-crm-sales = { path = "../../contexts/crm-sales" }
+onion-flow-insights = { path = "../../contexts/flow-insights" }
+onion-flow-workspaces = { path = "../../contexts/flow-workspaces" }
+onion-platform = { path = "../platform" }
+tokio.workspace = true

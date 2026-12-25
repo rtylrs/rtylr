@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { useUserStore } from './userStore';
+import { businessDisplayName, useUserStore } from './userStore';
 
 const oauthClient = vi.hoisted(() => ({
   me: vi.fn(),
@@ -145,6 +145,19 @@ describe('userStore', () => {
     expect(getState().isAuthenticated).toBe(true);
     expect(getState().businessProfile?.name).toBe('Alice Store');
     expect(getState().loading).toBe(false);
+  });
+
+  it('keeps the workspace name of a business without a site name', async () => {
+    oauthClient.me.mockResolvedValueOnce({ userId: 'u1', businessId: '7' });
+    configClient.getConfig.mockResolvedValueOnce({
+      maintenance: false,
+      business: { id: '7', name: '', accountName: 'Voxire' },
+    });
+
+    await getState().getUserInfo();
+
+    expect(getState().businessProfile?.accountName).toBe('Voxire');
+    expect(businessDisplayName(getState().businessProfile)).toBeNull();
   });
 
   it('restores user info when config lookup fails', async () => {

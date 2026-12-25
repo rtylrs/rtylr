@@ -83,13 +83,15 @@ impl Venues for SqlxVenues {
         Ok(())
     }
     async fn order_ticket(&self, business: i64, id: i64) -> Result<Option<Ticket>, PagerError> {
-        sqlx::query(&format!("{TICKETS} WHERE business_id=? AND pos_order_id=?"))
-            .bind(business)
-            .bind(id)
-            .try_map(ticket)
-            .fetch_optional(&self.0)
-            .await
-            .map_err(|_| PagerError::Internal)
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "{TICKETS} WHERE business_id=? AND pos_order_id=?"
+        )))
+        .bind(business)
+        .bind(id)
+        .try_map(ticket)
+        .fetch_optional(&self.0)
+        .await
+        .map_err(|_| PagerError::Internal)
     }
     async fn create_order(&self, t: &Ticket, fulfillment: &str) -> Result<Option<i64>, PagerError> {
         match sqlx::query("INSERT INTO pager_tickets (business_id,label,label_kind,status,source,public_token,phone_linked,created_at,
@@ -169,14 +171,16 @@ impl Venues for SqlxVenues {
         Ok(())
     }
     async fn staff_ticket(&self, business: i64, id: i64) -> Result<Ticket, PagerError> {
-        sqlx::query(&format!("{TICKETS} WHERE business_id=? AND id=?"))
-            .bind(business)
-            .bind(id)
-            .try_map(ticket)
-            .fetch_optional(&self.0)
-            .await
-            .map_err(|_| PagerError::Internal)?
-            .ok_or(PagerError::TicketNotFound)
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "{TICKETS} WHERE business_id=? AND id=?"
+        )))
+        .bind(business)
+        .bind(id)
+        .try_map(ticket)
+        .fetch_optional(&self.0)
+        .await
+        .map_err(|_| PagerError::Internal)?
+        .ok_or(PagerError::TicketNotFound)
     }
     async fn label(
         &self,
@@ -249,7 +253,7 @@ impl Venues for SqlxVenues {
         let sql=format!("{TICKETS} WHERE business_id=? AND status IN ('waiting','ready')
             AND ((pos_order_id IS NULL AND created_at>=? AND (label_kind IS NOT NULL OR created_at>=?))
             OR (pos_order_id IS NOT NULL AND created_at>=?)) ORDER BY id");
-        let mut rows = sqlx::query(&sql)
+        let mut rows = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(business)
             .bind(now - Duration::hours(1))
             .bind(now - Duration::minutes(15))
@@ -268,13 +272,15 @@ impl Venues for SqlxVenues {
         Ok(rows)
     }
     async fn by_token(&self, token: &str) -> Result<Ticket, PagerError> {
-        sqlx::query(&format!("{TICKETS} WHERE public_token=?"))
-            .bind(token)
-            .try_map(ticket)
-            .fetch_optional(&self.0)
-            .await
-            .map_err(|_| PagerError::Internal)?
-            .ok_or(PagerError::TicketNotFound)
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "{TICKETS} WHERE public_token=?"
+        )))
+        .bind(token)
+        .try_map(ticket)
+        .fetch_optional(&self.0)
+        .await
+        .map_err(|_| PagerError::Internal)?
+        .ok_or(PagerError::TicketNotFound)
     }
     async fn profile(&self, business: i64) -> Result<(String, String), PagerError> {
         sqlx::query_as(
@@ -344,9 +350,9 @@ impl Venues for SqlxVenues {
             "business_id=? AND status IN ('waiting','ready') AND {filter} AND created_at<?"
         );
         // Read IDs first so concurrent scans don't lock the entire venue range.
-        let ids = sqlx::query_scalar::<_, i64>(&format!(
+        let ids = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
             "SELECT id FROM pager_tickets WHERE {condition}"
-        ))
+        )))
         .bind(business)
         .bind(since)
         .fetch_all(&self.0)
@@ -355,7 +361,7 @@ impl Venues for SqlxVenues {
         let update =
             format!("UPDATE pager_tickets SET status='expired' WHERE id=? AND {condition}");
         for id in ids {
-            sqlx::query(&update)
+            sqlx::query(sqlx::AssertSqlSafe(update.as_str()))
                 .bind(id)
                 .bind(business)
                 .bind(since)

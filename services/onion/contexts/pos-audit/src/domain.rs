@@ -1,6 +1,24 @@
+pub mod flags;
+
 use chrono::{DateTime, Duration, NaiveDateTime};
 pub use onion_platform::cursor::encode;
-use voxie_contracts::contracts::pos::audit::v1::types::ListAuditRequest;
+use voxie_contracts::contracts::pos::audit::v1::types::{AuditLog, ListAuditRequest};
+
+// Link claims are retry evidence, even when the History reader made the link.
+pub(crate) fn history_event(mut event: AuditLog) -> AuditLog {
+    if matches!(
+        event.action.as_str(),
+        "cash.legacy.linked" | "device.legacy.linked"
+    ) {
+        event.entity_id = None;
+        event.details = None;
+        event.reason = None;
+        event.note = None;
+        event.before_state = None;
+        event.after_state = None;
+    }
+    event
+}
 
 pub struct Filter {
     pub from: NaiveDateTime,

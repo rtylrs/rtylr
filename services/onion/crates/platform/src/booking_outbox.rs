@@ -31,6 +31,14 @@ pub fn contact_payload(contact: &CustomerContact<'_>) -> String {
     )
 }
 
+/// Adds to a contact payload that the person ticked the marketing box on the form.
+pub fn with_opt_in(payload: String, ticked: bool) -> String {
+    match payload.strip_suffix('}') {
+        Some(fields) if ticked => format!("{fields},\"marketing_opt_in\":true}}"),
+        _ => payload,
+    }
+}
+
 pub fn contact_dedupe_key(subject_type: &str, subject_id: i64, payload: &str) -> String {
     let digest = Sha256::digest(payload.as_bytes());
     let mut hex = String::with_capacity(24);
@@ -56,12 +64,13 @@ pub async fn publish_customer_contact(
     subject_type: &str,
     subject_id: i64,
     contact: &CustomerContact<'_>,
+    marketing_opt_in: bool,
     dedupe_suffix: Option<String>,
 ) -> Result<(), String> {
     if business_id <= 0 || subject_type.is_empty() || subject_id <= 0 {
         return Err(format!("eventbus: incomplete fact \"{OUTBOX_EVENT_TYPE}\""));
     }
-    let payload = contact_payload(contact);
+    let payload = with_opt_in(contact_payload(contact), marketing_opt_in);
     let mut dedupe_key = contact_dedupe_key(subject_type, subject_id, &payload);
     if let Some(suffix) = dedupe_suffix {
         dedupe_key.push(':');

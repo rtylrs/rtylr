@@ -1,5 +1,5 @@
 use super::Store;
-use crate::domain::{Caller, ProjectSetting};
+use crate::domain::{statuses::Error, Caller, ProjectSetting};
 use serde_json::json;
 use sqlx::{MySql, QueryBuilder, Row};
 use voxie_contracts::contracts::flow::project::v2::types::Project;
@@ -11,6 +11,11 @@ n.total,n.done,(SELECT COUNT(*) FROM flow_project_members pm WHERE pm.project_id
 const COUNTS:&str=") p JOIN LATERAL (SELECT COUNT(IF(COALESCE(s.bucket,t.status,'todo')<>'cancelled',1,NULL)) total,COUNT(IF(COALESCE(s.bucket,t.status)='done',1,NULL)) done
 FROM flow_tasks t LEFT JOIN flow_statuses s ON s.id=t.status_id AND s.project_id=t.project_id
 WHERE t.project_id=p.id AND t.parent_task_id IS NULL AND NOT COALESCE(t.archived,FALSE)) n";
+const SYSTEM_PROJECT: Error =
+    Error::Conflict("This project holds the CRM follow-ups, so it cannot be archived or deleted.");
+pub(super) const CLOSED_PROJECT: Error = Error::Conflict(
+    "This project holds the CRM follow-ups, so it cannot be moved, transferred or shared.",
+);
 /// Everything a project list needs besides the page itself.
 struct Scope<'a> {
     c: Caller,
@@ -20,9 +25,9 @@ struct Scope<'a> {
 }
 impl Scope<'_> {
     /// Starts from the projects the caller can see instead of testing every project of the business.
-    fn push(&self, q: &mut QueryBuilder<'static, MySql>) {
+    fn push(&self, q: &mut QueryBuilder<MySql>) {
         let c = self.c;
-        let people = |q: &mut QueryBuilder<'static, MySql>, me: bool| {
+        let people = |q: &mut QueryBuilder<MySql>, me: bool| {
             q.push(" IN (");
             let mut list = q.separated(",");
             for id in me.then_some(&c.user).into_iter().chain(self.managed) {
@@ -126,16 +131,14 @@ impl Store {
         }
         Ok((id, true))
     }
-    pub async fn purge_project(
-        &self,
-        c: Caller,
-        id: i64,
-    ) -> Result<u64, crate::domain::statuses::Error> {
-        use crate::domain::statuses::Error;
+    pub async fn purge_project(&self, c: Caller, id: i64) -> Result<u64, Error> {
         let mut tx = self.0.begin().await?;
         let b = c.business;
-        let (owner,creator,archived)=sqlx::query_as::<_,(i64,i64,bool)>("SELECT owner_id,created_by,archived_at IS NOT NULL FROM flow_projects WHERE id=? AND business_id=? FOR UPDATE")
+        let (owner,creator,archived,system)=sqlx::query_as::<_,(i64,i64,bool,bool)>("SELECT owner_id,created_by,archived_at IS NOT NULL,system_key IS NOT NULL FROM flow_projects WHERE id=? AND business_id=? FOR UPDATE")
             .bind(id).bind(b).fetch_one(&mut *tx).await?;
+        if system {
+            return Err(SYSTEM_PROJECT);
+        }
         if !archived {
             return Err(Error::Conflict("only archived projects can be purged"));
         }
@@ -153,8 +156,9 @@ impl Store {
             "flow_task_field_values",
             "flow_cycle_tasks",
             "flow_cycle_carryovers",
+            "flow_task_client_keys",
         ] {
-            let affected=sqlx::query(&format!("DELETE x FROM {table} x JOIN flow_tasks t ON t.id=x.task_id WHERE t.project_id=? AND t.business_id=?"))
+            let affected=sqlx::query(sqlx::AssertSqlSafe(format!("DELETE x FROM {table} x JOIN flow_tasks t ON t.id=x.task_id WHERE t.project_id=? AND t.business_id=?")))
                 .bind(id).bind(b).execute(&mut *tx).await?.rows_affected();
             if table == "flow_task_attachments" {
                 files = affected
@@ -168,6 +172,13 @@ impl Store {
             "DELETE x FROM flow_release_tasks x JOIN flow_releases y ON y.id=x.release_id WHERE y.project_id=? AND y.business_id=?",
             "UPDATE flow_tasks x JOIN flow_tasks t ON t.id=x.parent_task_id AND x.business_id=t.business_id SET x.parent_task_id=NULL WHERE t.project_id=? AND t.business_id=?"
         ]{sqlx::query(sql).bind(id).bind(b).execute(&mut *tx).await?;}
+        let tasks = sqlx::query_scalar::<_, i64>(
+            "SELECT id FROM flow_tasks WHERE project_id=? AND business_id=? ORDER BY id FOR UPDATE",
+        )
+        .bind(id)
+        .bind(b)
+        .fetch_all(&mut *tx)
+        .await?;
         for table in [
             "flow_custom_fields",
             "flow_releases",
@@ -177,9 +188,9 @@ impl Store {
             "flow_milestones",
             "flow_cycles",
         ] {
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "DELETE FROM {table} WHERE project_id=? AND business_id=?"
-            ))
+            )))
             .bind(id)
             .bind(b)
             .execute(&mut *tx)
@@ -194,6 +205,7 @@ impl Store {
             .bind(b)
             .execute(&mut *tx)
             .await?;
+        onion_follow_ups::tasks_deleted(&mut tx, b, &tasks).await?;
         tx.commit().await?;
         Ok(files)
     }
@@ -210,7 +222,7 @@ impl Store {
         .bind(b)
         .fetch_one(&self.0)
         .await?;
-        let projects=sqlx::query(&format!("{SELECT}SELECT * FROM flow_projects WHERE workspace_id=? AND business_id=? ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?{COUNTS} ORDER BY p.created_at DESC,p.id DESC"))
+        let projects=sqlx::query(sqlx::AssertSqlSafe(format!("{SELECT}SELECT * FROM flow_projects WHERE workspace_id=? AND business_id=? ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?{COUNTS} ORDER BY p.created_at DESC,p.id DESC")))
             .bind(w).bind(b).bind(page.limit).bind(page.offset().min(i32::MAX.into())).try_map(project).fetch_all(&self.0).await?;
         Ok((projects, total))
     }
@@ -227,7 +239,7 @@ impl Store {
             .change_project_member(c, id, c.user, Some("admin"), true)
             .await
         {
-            eprintln!("Flow owner membership failed: {e}")
+            eprintln!("Flow owner membership failed: {e:?}")
         }
         if let Err(e) = self.statuses(c, id).await {
             eprintln!("Flow project status seeding failed: {e:?}")
@@ -239,12 +251,28 @@ impl Store {
         b: i64,
         id: i64,
         f: &voxie_contracts::contracts::flow::project::v2::types::UpdateProjectBody,
-    ) -> sqlx::Result<()> {
+    ) -> Result<(), Error> {
+        if f.status.trim().eq_ignore_ascii_case("archived") && self.system_project(b, id).await? {
+            return Err(SYSTEM_PROJECT);
+        }
         sqlx::query("UPDATE flow_projects SET name=?,description=NULLIF(?,''),icon=NULLIF(?,''),color=NULLIF(?,''),status=COALESCE(NULLIF(?,''),'active'),start_date=NULLIF(?,''),due_date=NULLIF(?,'') WHERE id=? AND business_id=?")
             .bind(&f.name).bind(&f.description).bind(&f.icon).bind(&f.color).bind(&f.status).bind(&f.start_date).bind(&f.due_date).bind(id).bind(b).execute(&self.0).await?;
         Ok(())
     }
-    pub async fn archive_project(&self, b: i64, id: i64, restore: bool) -> sqlx::Result<()> {
+    pub(super) async fn system_project(&self, b: i64, id: i64) -> sqlx::Result<bool> {
+        Ok(sqlx::query(
+            "SELECT id FROM flow_projects WHERE id=? AND business_id=? AND system_key IS NOT NULL",
+        )
+        .bind(id)
+        .bind(b)
+        .fetch_optional(&self.0)
+        .await?
+        .is_some())
+    }
+    pub async fn archive_project(&self, b: i64, id: i64, restore: bool) -> Result<(), Error> {
+        if !restore && self.system_project(b, id).await? {
+            return Err(SYSTEM_PROJECT);
+        }
         let sql = if restore {
             "UPDATE flow_projects SET status='active',archived_at=NULL,purge_at=NULL,updated_at=NOW() WHERE id=? AND business_id=?"
         } else {
@@ -310,9 +338,9 @@ impl Store {
         Ok((projects, total))
     }
     pub async fn project(&self, b: i64, id: i64) -> sqlx::Result<Project> {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "{SELECT}SELECT * FROM flow_projects WHERE business_id=? AND id=?{COUNTS}"
-        ))
+        )))
         .bind(b)
         .bind(id)
         .try_map(project)
@@ -349,8 +377,11 @@ impl Store {
         p: &Project,
         change: ProjectSetting,
         ip: &str,
-    ) -> sqlx::Result<Project> {
+    ) -> Result<Project, Error> {
         use ProjectSetting::*;
+        if matches!(change, Visibility(_)) && self.system_project(c.business, p.id).await? {
+            return Err(CLOSED_PROJECT);
+        }
         let mut conn = self.0.acquire().await?;
         let (query,audit)=match change{
             Visibility(v)=>(sqlx::query("UPDATE flow_projects SET visibility=?,updated_at=NOW() WHERE id=? AND business_id=?").bind(v),None),
@@ -384,7 +415,7 @@ impl Store {
             }
         }
         drop(conn);
-        self.project(c.business, p.id).await
+        Ok(self.project(c.business, p.id).await?)
     }
 }
 

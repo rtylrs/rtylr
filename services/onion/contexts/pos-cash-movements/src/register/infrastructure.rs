@@ -1,5 +1,6 @@
 use super::{application::SessionLocation, posting, CashMovement, CurrencyAmount, Failure};
 use chrono::{DateTime, NaiveDateTime, SecondsFormat, Utc};
+use onion_erp_suppliers::named::{self, NameLock};
 use onion_platform::auth::PosLocationScope;
 use onion_pos_sessions::domain::minor_units;
 use sqlx::{MySqlConnection, MySqlPool, Row};
@@ -14,7 +15,9 @@ fn timestamp(at: NaiveDateTime) -> String {
     at.and_utc().to_rfc3339_opts(SecondsFormat::Secs, true)
 }
 const SELECT:&str="SELECT m.*,CAST(amount AS CHAR) amt,CAST(exchange_rate AS CHAR) rate,CAST(server_exchange_rate AS CHAR) server_rate,CAST(base_amount AS CHAR) base_amt,
-    CAST(occurred_at AS DATETIME) occurrence_time,CAST(created_at AS DATETIME) creation_time FROM pos_cash_movements m WHERE business_id=?";
+    CAST(occurred_at AS DATETIME) occurrence_time,CAST(created_at AS DATETIME) creation_time,
+    (SELECT s.name FROM erp_suppliers s WHERE s.business_id=m.business_id AND s.id=m.supplier_id) supplier_name
+    FROM pos_cash_movements m WHERE business_id=?";
 pub(super) async fn list(
     pool: &MySqlPool,
     b: i64,
@@ -35,7 +38,9 @@ pub(super) async fn list(
         }
     };
     sql.push_str(" ORDER BY created_at DESC LIMIT 200");
-    let mut query = sqlx::query(&sql).bind(b).bind(session);
+    let mut query = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+        .bind(b)
+        .bind(session);
     for id in ids {
         query = query.bind(id);
     }
@@ -52,34 +57,109 @@ pub(super) async fn list(
         })
         .collect()
 }
+
+#[cfg(test)]
+pub(super) mod safe_snapshot;
+pub(super) mod void;
+
+struct SafeConnection {
+    conn: sqlx::pool::PoolConnection<sqlx::MySql>,
+    isolation_pending: bool,
+}
+
+impl Drop for SafeConnection {
+    fn drop(&mut self) {
+        // Cancellation before BEGIN must not change the next borrower's isolation.
+        if self.isolation_pending {
+            self.conn.close_on_drop();
+        }
+    }
+}
+
+impl SafeConnection {
+    async fn prepare(pool: &MySqlPool) -> sqlx::Result<Self> {
+        let mut reader = Self {
+            conn: pool.acquire().await?,
+            isolation_pending: true,
+        };
+        sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            .execute(&mut *reader.conn)
+            .await?;
+        Ok(reader)
+    }
+
+    async fn begin(&mut self) -> sqlx::Result<sqlx::mysql::MySqlTransaction<'_>> {
+        let tx = sqlx::Connection::begin(&mut *self.conn).await?;
+        self.isolation_pending = false;
+        Ok(tx)
+    }
+}
+
 pub(super) async fn balances(
     pool: &MySqlPool,
     b: i64,
     loc: i64,
-) -> Result<Vec<(String, CurrencyAmount)>, Failure> {
-    let rows=sqlx::query_as::<_,(String,String)>("SELECT currency,CAST(SUM(IF(to_place='safe' AND to_place_id=?,amount,0))-SUM(IF(from_place='safe' AND from_place_id=?,amount,0)) AS CHAR)
-        FROM pos_cash_movements WHERE business_id=? AND ((to_place='safe' AND to_place_id=?) OR (from_place='safe' AND from_place_id=?)) GROUP BY currency ORDER BY currency LIMIT 50")
-        .bind(loc).bind(loc).bind(b).bind(loc).bind(loc).fetch_all(pool).await?;
-    rows.into_iter()
-        .map(|(code, raw)| {
-            Ok((
-                code,
-                CurrencyAmount::parse(&raw).map_err(|_| Failure::Storage)?,
-            ))
-        })
-        .collect()
+) -> sqlx::Result<Vec<(String, CurrencyAmount)>> {
+    let mut connection = SafeConnection::prepare(pool).await?;
+    let mut tx = connection.begin().await?;
+    let mut balances = Vec::new();
+    while read_balance_page(&mut tx, b, loc, &mut balances).await? {}
+    tx.commit().await?;
+    Ok(balances)
 }
+
+async fn read_balance_page(
+    tx: &mut sqlx::mysql::MySqlTransaction<'_>,
+    b: i64,
+    loc: i64,
+    balances: &mut Vec<(String, CurrencyAmount)>,
+) -> sqlx::Result<bool> {
+    const PAGE_SIZE: usize = 50;
+    let after = balances.last().map(|(code, _)| code.as_str());
+    let rows = sqlx::query_as::<_, (String, String)>(
+        "SELECT currency,
+                    CAST(SUM(IF(to_place='safe' AND to_place_id=?,amount,0))
+                       - SUM(IF(from_place='safe' AND from_place_id=?,amount,0)) AS CHAR)
+             FROM pos_cash_movements
+             WHERE business_id=? AND ((to_place='safe' AND to_place_id=?)
+                                   OR (from_place='safe' AND from_place_id=?))
+               AND (? IS NULL OR currency > ?)
+             GROUP BY currency ORDER BY currency LIMIT ?",
+    )
+    .bind(loc)
+    .bind(loc)
+    .bind(b)
+    .bind(loc)
+    .bind(loc)
+    .bind(after)
+    .bind(after)
+    .bind(PAGE_SIZE as i64)
+    .fetch_all(&mut **tx)
+    .await?;
+    let full_page = rows.len() == PAGE_SIZE;
+    for (code, raw) in rows {
+        let amount = CurrencyAmount::parse(&raw).map_err(|error| sqlx::Error::ColumnDecode {
+            index: "balance".into(),
+            source: Box::new(error),
+        })?;
+        balances.push((code, amount));
+    }
+    Ok(full_page)
+}
+
 pub(super) async fn existing(
     conn: &mut MySqlConnection,
     b: i64,
     location: i64,
     key: &str,
 ) -> Result<Option<CashMovement>, Failure> {
-    let Some(r) = sqlx::query(&format!("{SELECT} AND client_entry_id=? LIMIT 1"))
-        .bind(b)
-        .bind(key)
-        .fetch_optional(conn)
-        .await?
+    let Some(r) = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{SELECT} AND client_entry_id=? LIMIT 1"
+    )))
+    .bind(b)
+    .bind(key)
+    .fetch_optional(conn)
+    .await?
     else {
         return Ok(None);
     };
@@ -122,6 +202,7 @@ fn movement_at(r: sqlx::mysql::MySqlRow, branch_id: i64) -> sqlx::Result<CashMov
         recorded_by_user_id: r.try_get("recorded_by_user_id")?,
         client_entry_id: r.try_get("client_entry_id")?,
         swap_key: r.try_get("swap_key")?,
+        void_of_id: r.try_get("void_of_id")?,
         r#type: r.try_get("type")?,
         customer_id: r.try_get("customer_id")?,
         amount: amount("amt")?.ok_or_else(|| sqlx::Error::ColumnDecode {
@@ -138,6 +219,10 @@ fn movement_at(r: sqlx::mysql::MySqlRow, branch_id: i64) -> sqlx::Result<CashMov
         base_currency: base,
         payment_method: r.try_get("payment_method")?,
         category_id: r.try_get("category_id")?,
+        supplier_id: r.try_get("supplier_id")?,
+        supplier_name: r.try_get("supplier_name")?,
+        purchase_order_id: None,
+        items: Vec::new(),
         from_place: r
             .try_get::<Option<String>, _>("from_place")?
             .filter(|v| !v.is_empty()),
@@ -179,8 +264,34 @@ pub(super) async fn record_with_session_policy(
     occurred: Option<DateTime<Utc>>,
     policy: SessionLocation,
 ) -> Result<(CashMovement, bool), Failure> {
-    let mut conn = pool.acquire().await?;
-    insert(&mut conn, m, amount, occurred, policy).await
+    let Some(name) = m.supplier_name.clone() else {
+        let mut conn = pool.acquire().await?;
+        return insert(&mut conn, m, amount, occurred, policy).await;
+    };
+    // Held until the entry commits, so a supplier the entry adds is added once.
+    let mut lock = NameLock::acquire(pool, m.business_id, &name).await?;
+    let recorded = insert(lock.connection(), m, amount, occurred, policy).await;
+    let _ = lock.release().await;
+    recorded
+}
+
+/// Keeps the supplier id when it is the business's own; otherwise the
+/// supplier of the typed name, added when the business has none. Never
+/// refuses the entry, which may have been made offline.
+async fn supplier(conn: &mut MySqlConnection, m: &mut CashMovement) -> Result<(), Failure> {
+    if let Some(id) = m.supplier_id {
+        if named::name_of(&mut *conn, m.business_id, id)
+            .await?
+            .is_some()
+        {
+            return Ok(());
+        }
+        m.supplier_id = None;
+    }
+    if let Some(name) = &m.supplier_name {
+        m.supplier_id = Some(named::find_or_add(conn, m.business_id, name, "").await?.0);
+    }
+    Ok(())
 }
 async fn insert(
     mut conn: &mut MySqlConnection,
@@ -254,18 +365,26 @@ async fn insert(
             }
         }
     }
-    if let Some(t) = m.terminal_id.filter(|v| *v > 0) {
-        if sqlx::query("SELECT id FROM pos_terminals WHERE business_id=? AND id=?")
-            .bind(b)
-            .bind(t)
-            .fetch_optional(&mut *conn)
-            .await?
-            .is_none()
+    let mut tx = sqlx::Connection::begin(&mut *conn).await?;
+    if let Some(terminal) = m.terminal_id {
+        if sqlx::query(
+            "SELECT id FROM pos_terminals WHERE business_id=? AND id=? AND branch_id=? FOR SHARE",
+        )
+        .bind(b)
+        .bind(terminal)
+        .bind(loc)
+        .fetch_optional(&mut *tx)
+        .await
+        .inspect_err(|error| {
+            eprintln!(
+                "Failed to check terminal {terminal} at branch {loc} for business {b}: {error}"
+            )
+        })?
+        .is_none()
         {
             return Err(Failure::Missing("Terminal not found"));
         }
     }
-    let mut tx = sqlx::Connection::begin(&mut *conn).await?;
     if sqlx::query(
         "SELECT id FROM pos_sessions
          WHERE id=? AND business_id=? AND staff_id=? AND status='open'
@@ -288,15 +407,18 @@ async fn insert(
     {
         return Err(Failure::Missing("Session not found"));
     }
+    supplier(&mut *tx, &mut m).await?;
+    let items = std::mem::take(&mut m.items);
+    let order = m.purchase_order_id;
     let inserted=sqlx::query("INSERT INTO pos_cash_movements
         (business_id,branch_id,terminal_id,session_id,employee_id,recorded_by_user_id,pos_user_id,client_entry_id,swap_key,type,amount,currency,
         exchange_rate,server_exchange_rate,rate_flag,base_amount,base_currency,payment_method,category_id,from_place,from_place_id,to_place,to_place_id,
-        customer_id,reference_number,receipt_name,attachment_url,description,reason,note,review_status,approved_by,occurred_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?, ?,?,?,?,?,?,?, ?,?,?,?, ?,?,?,?,?,?,?,?,?,?)")
+        customer_id,reference_number,receipt_name,attachment_url,description,reason,note,review_status,approved_by,occurred_at,supplier_id)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?, ?,?,?,?,?,?,?, ?,?,?,?, ?,?,?,?,?,?,?,?,?,?,?)")
         .bind(b).bind(loc).bind(m.terminal_id).bind(m.session_id).bind(m.employee_id).bind(m.recorded_by_user_id).bind(m.pos_user_id).bind(&key).bind(&m.swap_key)
         .bind(m.r#type).bind(amount.string()).bind(m.currency).bind(rate).bind(server).bind(flag).bind(converted).bind(quotes.base).bind(m.payment_method).bind(m.category_id)
         .bind(m.from_place).bind(m.from_place_id).bind(m.to_place).bind(m.to_place_id).bind(m.customer_id).bind(m.reference_number).bind(m.receipt_name)
-        .bind(m.attachment_url).bind(m.description).bind(m.reason).bind(m.note).bind(m.review_status).bind(m.approved_by).bind(occurred.map(|at|at.naive_utc())).execute(&mut *tx).await;
+        .bind(m.attachment_url).bind(m.description).bind(m.reason).bind(m.note).bind(m.review_status).bind(m.approved_by).bind(occurred.map(|at|at.naive_utc())).bind(m.supplier_id).execute(&mut *tx).await;
     let id = match inserted {
         Ok(result) => result.last_insert_id(),
         Err(e) => {
@@ -318,13 +440,14 @@ async fn insert(
             ));
         }
     };
-    let stored = movement(
-        sqlx::query(&format!("{SELECT} AND id=?"))
+    let mut stored = movement(
+        sqlx::query(sqlx::AssertSqlSafe(format!("{SELECT} AND id=?")))
             .bind(b)
             .bind(id)
             .fetch_one(&mut *tx)
             .await?,
     )?;
+    super::goods::receive(&mut tx, &mut stored, &items, order).await?;
     if posts {
         posting::publish(&mut tx, &stored, name, zone).await?
     }
@@ -339,11 +462,13 @@ async fn stored_swap(
     session: i64,
     key: &str,
 ) -> Result<Option<[CashMovement; 2]>, Failure> {
-    let rows = sqlx::query(&format!("{SELECT} AND swap_key=? ORDER BY id LIMIT 2"))
-        .bind(b)
-        .bind(key)
-        .fetch_all(conn)
-        .await?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{SELECT} AND swap_key=? ORDER BY id LIMIT 2"
+    )))
+    .bind(b)
+    .bind(key)
+    .fetch_all(conn)
+    .await?;
     if rows.is_empty() {
         return Ok(None);
     }
@@ -400,4 +525,240 @@ pub async fn swap(
         .ok_or(Failure::Storage)?;
     tx.commit().await?;
     Ok((saved, false))
+}
+
+pub(super) async fn review_till(
+    pool: &MySqlPool,
+    business: i64,
+    device: i64,
+    till: &super::domain::LegacyTill,
+    policy: SessionLocation,
+) -> sqlx::Result<bool> {
+    let mut tx = pool.begin().await?;
+    let allowed = lock_till(&mut tx, business, device, till, &policy).await?;
+    tx.commit().await?;
+    Ok(allowed)
+}
+
+// For sessions without a terminal, only an original device posting can establish it.
+async fn lock_till(
+    conn: &mut MySqlConnection,
+    business: i64,
+    device: i64,
+    till: &super::domain::LegacyTill,
+    policy: &SessionLocation,
+) -> sqlx::Result<bool> {
+    let id = sqlx::query_scalar::<_, i64>(
+        "SELECT s.id FROM pos_terminals t
+         JOIN pos_sessions s ON s.business_id=t.business_id
+         WHERE t.business_id=? AND t.id=? AND t.branch_id=? AND t.is_active=TRUE
+           AND s.id=? AND s.staff_id=?
+           AND (s.location_id=t.branch_id OR (? AND s.location_id IS NULL))
+           AND (s.terminal_id=t.id OR (s.terminal_id IS NULL AND EXISTS (
+             SELECT 1 FROM pos_cash_movements m
+             WHERE m.business_id=s.business_id AND m.session_id=s.id
+               AND m.branch_id=t.branch_id AND m.terminal_id=t.id
+               AND m.recorded_by_user_id=s.staff_id AND m.employee_id=s.staff_id
+               AND m.client_entry_id IS NULL AND m.swap_key IS NULL AND m.pos_user_id IS NULL
+               AND m.payment_method='cash' LIMIT 1
+           ))) FOR SHARE",
+    )
+    .bind(business)
+    .bind(till.terminal)
+    .bind(till.branch)
+    .bind(till.session)
+    .bind(device)
+    .bind(matches!(policy, SessionLocation::Optional))
+    .fetch_optional(conn)
+    .await?;
+    Ok(id.is_some())
+}
+
+pub(super) async fn link_legacy(
+    pool: &MySqlPool,
+    business: i64,
+    device: i64,
+    manager: &onion_pos_orders::application::resume::Actor,
+    link: &super::domain::LegacyLink,
+    policy: SessionLocation,
+) -> sqlx::Result<Option<bool>> {
+    let mut retries = 0;
+    loop {
+        let result = link_once(pool, business, device, manager, link, &policy).await;
+        let deadlock = result
+            .as_ref()
+            .err()
+            .and_then(sqlx::Error::as_database_error)
+            .and_then(|db| db.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>())
+            .is_some_and(|db| db.number() == 1213);
+        if !deadlock || retries == 2 {
+            return result;
+        }
+        retries += 1;
+        eprintln!("Retrying rolled back cash link after deadlock for business {business}");
+        tokio::time::sleep(std::time::Duration::from_millis(5 * retries)).await;
+    }
+}
+
+async fn link_once(
+    pool: &MySqlPool,
+    business: i64,
+    device: i64,
+    manager: &onion_pos_orders::application::resume::Actor,
+    link: &super::domain::LegacyLink,
+    policy: &SessionLocation,
+) -> sqlx::Result<Option<bool>> {
+    let mut tx = pool.begin().await?;
+    if !lock_till(&mut tx, business, device, &link.till, policy).await? {
+        return Ok(None);
+    }
+    let original = sqlx::query_as::<_, (String, String, String, Option<String>)>(
+        "SELECT m.type, CAST(m.amount AS CHAR), m.currency, m.reason
+         FROM pos_cash_movements m
+         WHERE m.business_id=? AND m.session_id=? AND m.branch_id=?
+           AND m.id=? AND m.terminal_id=? AND m.recorded_by_user_id=? AND m.employee_id=?
+           AND m.client_entry_id IS NULL AND m.swap_key IS NULL AND m.pos_user_id IS NULL
+           AND m.payment_method='cash' FOR UPDATE",
+    )
+    .bind(business)
+    .bind(link.till.session)
+    .bind(link.till.branch)
+    .bind(link.movement)
+    .bind(link.till.terminal)
+    .bind(device)
+    .bind(device)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((kind, amount, currency, reason)) = original else {
+        return Ok(None);
+    };
+    let amount = CurrencyAmount::parse(&amount)
+        .map_err(|_| sqlx::Error::Decode("invalid legacy cash amount".into()))?;
+    if kind != link.kind
+        || amount != link.amount
+        || currency != link.currency
+        || reason.as_ref() != Some(&link.reason)
+    {
+        return Ok(None);
+    }
+    let claims = LinkClaims::new(link);
+    // Insert both claims in one statement so a collision cannot leave a partial link.
+    let mut insert = sqlx::QueryBuilder::new(
+        "INSERT INTO pos_audit_log (business_id,branch_id,session_id,terminal_id,
+         recorded_by_user_id,employee_id,pos_user_id,action,entity_type,entity_id,details,history_key) ");
+    insert.push_values(&claims.keys, |mut row, (key, action)| {
+        row.push_bind(business)
+            .push_bind(link.till.branch)
+            .push_bind(link.till.session)
+            .push_bind(link.till.terminal)
+            .push_bind(device)
+            .push_bind(manager.employee)
+            .push_bind(manager.roster)
+            .push_bind(*action)
+            .push_bind("register_entry")
+            .push_bind(link.movement)
+            .push_bind(&claims.details)
+            .push_bind(key);
+    });
+    let duplicate = match insert.build().execute(&mut *tx).await {
+        Ok(_) => false,
+        Err(error)
+            if error
+                .as_database_error()
+                .is_some_and(|db| db.is_unique_violation()) =>
+        {
+            if !claims
+                .matches(&mut tx, business, device, manager, link, policy)
+                .await?
+            {
+                return Ok(None);
+            }
+            true
+        }
+        Err(error) => return Err(error),
+    };
+    tx.commit().await?;
+    Ok(Some(duplicate))
+}
+
+struct LinkClaims {
+    keys: [(String, &'static str); 2],
+    details: serde_json::Value,
+}
+
+impl LinkClaims {
+    fn new(link: &super::domain::LegacyLink) -> Self {
+        let keys = [
+            (
+                format!("cash.legacy.movement:{}", link.movement),
+                "cash.legacy.linked",
+            ),
+            (
+                format!("cash.legacy.queue:{}", link.queue),
+                "device.legacy.linked",
+            ),
+        ];
+        let details = serde_json::json!({
+            "queue_id":link.queue,"movement_id":link.movement,"type":link.kind,
+            "amount":link.amount.format(3),"currency":link.currency,"reason":link.reason,
+            "evidence":link.evidence,
+        });
+
+        Self { keys, details }
+    }
+
+    async fn matches(
+        &self,
+        conn: &mut MySqlConnection,
+        business: i64,
+        device: i64,
+        manager: &onion_pos_orders::application::resume::Actor,
+        link: &super::domain::LegacyLink,
+        policy: &SessionLocation,
+    ) -> sqlx::Result<bool> {
+        let rows = sqlx::query_as::<_, (String, String, serde_json::Value)>(
+            "SELECT a.history_key,a.action,a.details FROM pos_audit_log a
+             JOIN pos_sessions s ON s.business_id=a.business_id AND s.id=a.session_id
+             WHERE a.business_id=? AND a.history_key IN (?,?) AND a.branch_id=? AND a.session_id=?
+               AND a.terminal_id=? AND a.recorded_by_user_id=? AND a.employee_id=? AND a.pos_user_id=?
+               AND a.entity_type='register_entry' AND a.entity_id=? AND a.details IS NOT NULL
+               AND s.staff_id=a.recorded_by_user_id
+               AND (s.terminal_id IS NULL OR s.terminal_id=a.terminal_id)
+               AND (s.location_id=a.branch_id OR (? AND s.location_id IS NULL))
+             LIMIT 2 FOR SHARE",
+        )
+        .bind(business)
+        .bind(&self.keys[0].0)
+        .bind(&self.keys[1].0)
+        .bind(link.till.branch)
+        .bind(link.till.session)
+        .bind(link.till.terminal)
+        .bind(device)
+        .bind(manager.employee)
+        .bind(manager.roster)
+        .bind(link.movement)
+        .bind(matches!(policy, SessionLocation::Optional))
+        .fetch_all(conn)
+        .await?;
+        Ok(self.keys.iter().all(|(key, action)| {
+            rows.iter().any(|(stored, name, data)| {
+                stored == key && name == action && data == &self.details
+            })
+        }))
+    }
+}
+
+// Confirmation checks a committed pair on its original session, even if the terminal has moved.
+pub(super) async fn confirm_legacy(
+    pool: &MySqlPool,
+    business: i64,
+    device: i64,
+    manager: &onion_pos_orders::application::resume::Actor,
+    link: &super::domain::LegacyLink,
+    policy: SessionLocation,
+) -> sqlx::Result<bool> {
+    let mut conn = pool.acquire().await?;
+    LinkClaims::new(link)
+        .matches(&mut conn, business, device, manager, link, &policy)
+        .await
 }

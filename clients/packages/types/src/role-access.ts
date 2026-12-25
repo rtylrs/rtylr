@@ -124,6 +124,7 @@ export const KNOWN_PERMISSION_KEYS = [
   "finance:reports:view",
   "finance:reports:export",
   "finance:tax:configure",
+  "finance:settings:manage",
   "crm:customers:view",
   "crm:customers:create",
   "crm:customers:edit",

@@ -1,4 +1,8 @@
+import { useTillCurrencyStore } from '../../stores/tillCurrencyStore';
+import { activeCloseScope } from '../../../features/close-session/closeIdentity';
 import React from 'react';
+import { signInForClose } from '../../../features/close-session/closeTestIdentity';
+import { retrySessionClose } from '../../../features/close-session/sessionCloseQueueSync';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -13,6 +17,7 @@ import {
   hydratePosLocationStores,
   resetPosHydrationStateForTests,
 } from './tenantHydration';
+import { useUserStore } from '../../stores/userStore';
 import { useCartStore } from '../../stores/cartStore';
 import { useHeldOrdersStore } from '../../stores/heldOrdersStore';
 import { useCashDrawerStore } from '../../stores/cashDrawerStore';
@@ -23,7 +28,9 @@ import { useTerminalContextStore } from '../../stores/terminalContextStore';
 import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
 import { useCashMovementQueueStore } from '../../stores/cashMovementQueueStore';
 import { useExpenseCategoryStore } from '../../stores/expenseCategoryStore';
+import { useRegisterSupplierStore } from '../../stores/registerSupplierStore';
 import { useReasonListStore } from '../../stores/reasonListStore';
+import { useRegisterTypeStore } from '../../stores/registerTypeStore';
 import { useSessionCloseQueueStore } from '../../stores/sessionCloseQueueStore';
 import { useRegisterSessionStore } from '../../stores/registerSessionStore';
 import { useEmployeeSessionStore } from '../../stores/employeeSessionStore';
@@ -46,6 +53,7 @@ describe('POS tenant and location state isolation (two businesses)', () => {
     clearTestBusinessToken();
     resetBusinessContextForTests();
     resetPosHydrationStateForTests();
+    useUserStore.setState({ userId: null, businessId: null });
     useCartStore.getState().clearCart();
     useHeldOrdersStore.setState({ orders: [] });
     useCashDrawerStore.setState({ sessionId: null, openingFloat: 0, movements: [], opened: false });
@@ -55,7 +63,7 @@ describe('POS tenant and location state isolation (two businesses)', () => {
     useTerminalContextStore.setState({ businessId: null, locationId: null, terminalId: null });
     useOfflineQueueStore.setState({ queue: [], online: true });
     useCashMovementQueueStore.setState({ queue: [] });
-    useSessionCloseQueueStore.setState({ queue: [], countNotices: [] });
+    useSessionCloseQueueStore.setState({ queue: [], receipts: [] });
     useRegisterSessionStore.setState({ status: 'unknown', activeSession: null });
     useEmployeeSessionStore.setState({ employee: null, isActive: false, loading: false, error: null });
     vi.restoreAllMocks();
@@ -144,6 +152,29 @@ describe('POS tenant and location state isolation (two businesses)', () => {
     expect(useReceiptsStore.getState().receipts.map((r) => r.id)).toEqual(['rcpt-a1']);
   });
 
+  it('clears drawer evidence before merging a legacy drawer for another business', async () => {
+    setTestBusinessToken(101);
+    await hydratePosBusinessStores('101');
+    signInForClose(77);
+    await hydratePosLocationStores('101', 4);
+    useCashDrawerStore.setState({
+      sessionId: 77, scope: activeCloseScope() ?? undefined, openedAt: '2026-10-21T12:00:00Z',
+      openingFloat: 199, cashReadable: true, opened: true,
+    });
+    useTillCurrencyStore.setState({ drawerCurrency: 'KWD' });
+    setTestBusinessToken(202);
+    localStorage.setItem('pos-cash-drawer:202:4', JSON.stringify({
+      version: 0, state: { sessionId: 77, openingFloat: 22, opened: true, movements: [] },
+    }));
+    await hydratePosBusinessStores('202');
+    signInForClose(77, '8', 1, 202);
+    await hydratePosLocationStores('202', 4);
+    expect(useCashDrawerStore.getState()).toMatchObject({
+      scope: undefined, openedAt: undefined, openingFloat: 22, cashReadable: false,
+    });
+    expect(useTillCurrencyStore.getState().drawerCurrency).toBeNull();
+  });
+
   it('keeps the expense categories of each business to itself and reads them back offline', async () => {
     setTestBusinessToken(101);
     await hydratePosBusinessStores('101');
@@ -158,29 +189,51 @@ describe('POS tenant and location state isolation (two businesses)', () => {
     expect(useExpenseCategoryStore.getState().categories).toEqual([{ id: '31', name: 'Cleaning A' }]);
   });
 
-  it('keeps the notice of another count to the business that closed', async () => {
-    const notices = () => useSessionCloseQueueStore.getState().countNotices;
+  it('keeps the suppliers of each business to itself and reads them back offline', async () => {
     setTestBusinessToken(101);
     await hydratePosBusinessStores('101');
-    useSessionCloseQueueStore.getState().addCountNotice([{ currency: 'USD', sent: 150, recorded: 90 }]);
+    useRegisterSupplierStore.setState({ suppliers: [{ id: '5', name: 'Dairy A', phone: '' }] });
 
+    setTestBusinessToken(202);
+    await hydratePosBusinessStores('202');
+    expect(useRegisterSupplierStore.getState().suppliers).toEqual([]);
+
+    setTestBusinessToken(101);
+    await hydratePosBusinessStores('101');
+    expect(useRegisterSupplierStore.getState().suppliers).toEqual([{ id: '5', name: 'Dairy A', phone: '' }]);
+  });
+
+  it('isolates queued closes, receipts and late answers by business', async () => {
+    const store = useSessionCloseQueueStore;
+    setTestBusinessToken(101);
+    await hydratePosBusinessStores('101');
+    signInForClose(77);
+    const payload = { sessionId: 77, closingFloat: 150, expected: 150, variance: 0 };
+    const first = store.getState().enqueue(payload);
+    const current = () => Response.json({ has_open_session: false });
+    const replay = () => Response.json({ message: 'Session closed successfully', replayed: true });
+    const fetch = vi.spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new Error('Unexpected request'))
+      .mockResolvedValueOnce(current())
+      .mockResolvedValueOnce(replay());
+    expect(await retrySessionClose(first.id)).toBe(true);
+    const late = store.getState().enqueue(payload);
+    let release!: (response: Response) => void;
+    fetch.mockResolvedValueOnce(current()).mockImplementationOnce(() => new Promise<Response>((resolve) => { release = resolve; }));
+    const pending = retrySessionClose(late.id);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
     setTestBusinessToken(102);
     await hydratePosBusinessStores('102');
-    expect(notices()).toEqual([]);
-
-    // The answer to a close of the first business comes after the switch.
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response(JSON.stringify({ counts: [{ currency: 'USD', expected: 150, counted: 90 }] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    );
-    await syncCloseWithApi({ sessionId: 77, closingFloat: 150, expected: 150, variance: 0 }, '101');
-    expect(notices()).toEqual([]);
+    signInForClose(77, '8', 1, 102);
+    release(replay());
+    expect(await pending).toBe(false);
+    expect(store.getState().receipts).toEqual([]);
+    expect(store.getState().queue).toEqual([]);
 
     setTestBusinessToken(101);
     await hydratePosBusinessStores('101');
-    expect(notices()).toHaveLength(1);
+    expect(store.getState().receipts).toMatchObject([{ id: first.id }]);
+    expect(store.getState().queue).toMatchObject([{ id: late.id }]);
   });
 
   it('keeps the reason lists of each business to itself and reads them back offline', async () => {
@@ -196,6 +249,20 @@ describe('POS tenant and location state isolation (two businesses)', () => {
     setTestBusinessToken(101);
     await hydratePosBusinessStores('101');
     expect(useReasonListStore.getState()).toMatchObject({ businessId: '101', lists: { cash: list } });
+  });
+
+  it('keeps the Register types of each business to itself and reads them back offline', async () => {
+    setTestBusinessToken(101);
+    await hydratePosBusinessStores('101');
+    useRegisterTypeStore.getState().keep('101', ['drop']);
+
+    setTestBusinessToken(202);
+    await hydratePosBusinessStores('202');
+    expect(useRegisterTypeStore.getState()).toMatchObject({ businessId: null, enabled: null });
+
+    setTestBusinessToken(101);
+    await hydratePosBusinessStores('101');
+    expect(useRegisterTypeStore.getState()).toMatchObject({ businessId: '101', enabled: ['drop'] });
   });
 
   it('records business, location, session, and user on queued items and refuses to drain before token business is known', async () => {
@@ -348,7 +415,7 @@ describe('POS tenant and location state isolation (two businesses)', () => {
     resetBusinessContextForTests();
     const tokenA2 = setTestBusinessToken(101);
     capturePinnedBusinessId(tokenA2);
-    document.cookie = 'token=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; path=/';
+    document.cookie = 'token=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
     expect(checkTokenCookieBusinessMismatch()).toBe(true);
     expect(hasBusinessMismatch()).toBe(true);
   });

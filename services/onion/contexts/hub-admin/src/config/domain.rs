@@ -35,6 +35,7 @@ pub struct ConfigRecord {
     pub about_content: String,
     pub footer_sub_text: String,
     pub business_slug: String,
+    pub business_name: String,
 }
 
 #[derive(Debug, Clone, Default)]

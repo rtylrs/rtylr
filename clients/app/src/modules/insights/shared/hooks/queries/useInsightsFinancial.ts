@@ -21,6 +21,7 @@ export const useCashFlow = (params?: DateRangeParams): UseQueryResult<CashFlowRe
           inflowMinorUnits: majorToMinor(point.inflow ?? 0),
           outflowMinorUnits: majorToMinor(point.outflow ?? 0),
         })),
+        missingSources: res.missingSources ?? [],
       };
     },
   });

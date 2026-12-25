@@ -79,13 +79,19 @@ impl Topics {
         .await
     }
     async fn task(&self, user: i64, id: i64) -> sqlx::Result<bool> {
-        let (b, owner, project, workspace) =
-            sqlx::query_as::<_, (i64, i64, Option<i64>, Option<i64>)>(
-                "SELECT business_id,owner_id,project_id,workspace_id FROM flow_tasks WHERE id=?",
+        let (b, owner, project, workspace, follow_up) =
+            sqlx::query_as::<_, (i64, i64, Option<i64>, Option<i64>, bool)>(
+                "SELECT t.business_id,t.owner_id,t.project_id,t.workspace_id,COALESCE(t.assignee_id=? AND p.system_key=? AND p.business_id=t.business_id,FALSE)
+                FROM flow_tasks t LEFT JOIN flow_projects p ON p.id=t.project_id WHERE t.id=?",
             )
+            .bind(user)
+            .bind(onion_follow_ups::PROJECT_KEY)
             .bind(id)
             .fetch_one(&self.pool)
             .await?;
+        if follow_up {
+            return Ok(self.identity.effective_access(b, user).await.is_ok());
+        }
         if let Some(p) = project.filter(|p| *p > 0) {
             return self.project(user, p, b).await;
         }
@@ -93,5 +99,59 @@ impl Topics {
             return self.workspace(user, w, b).await;
         }
         Ok(owner == user && (b == 0 || self.identity.effective_access(b, user).await.is_ok()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use onion_identity::infrastructure::IdentityRepository;
+    use std::time::Duration;
+
+    #[tokio::test]
+    #[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+    async fn a_follow_up_streams_to_its_assignee_only() {
+        let url = std::env::var("ONION_TEST_DATABASE_URL").expect("ONION_TEST_DATABASE_URL");
+        let pool = MySqlPool::connect(&url).await.unwrap();
+        // 885301 owns business 8853. 885302 and 885303 work there, 885304 only in 8854.
+        sqlx::raw_sql("DELETE FROM authorization_business_members WHERE business_id IN (8853,8854);
+            DELETE FROM user_provisioning_states WHERE user_id BETWEEN 885301 AND 885304;
+            DELETE FROM users WHERE id BETWEEN 885301 AND 885304;
+            DELETE FROM businesses WHERE id IN (8853,8854);
+            DELETE FROM flow_tasks WHERE business_id=8853;
+            DELETE FROM flow_projects WHERE business_id=8853;
+            INSERT INTO businesses(id,name,owner_id) VALUES(8853,'Topic 8853',885301),(8854,'Topic 8854',885304);
+            INSERT INTO users(id,email,full_name,password_hash) VALUES(885301,'1@topic.test','O','x'),(885302,'2@topic.test','A','x'),(885303,'3@topic.test','B','x'),(885304,'4@topic.test','C','x');
+            INSERT INTO user_provisioning_states(user_id,business_id,mode,state) VALUES(885301,8853,'invitation','active'),(885302,8853,'invitation','active'),(885303,8853,'invitation','active'),(885304,8854,'invitation','active');
+            INSERT INTO authorization_business_members(business_id,user_id,member_type,status) VALUES(8853,885302,'member','active'),(8853,885303,'member','active');
+            INSERT INTO flow_projects(id,workspace_id,owner_id,business_id,name,created_by,system_key) VALUES(885301,0,885301,8853,'CRM follow-ups',885301,'crm_follow_ups'),(885302,0,885301,8853,'Board',885301,NULL);
+            INSERT INTO flow_tasks(id,project_id,workspace_id,owner_id,business_id,title,assignee_id,reporter_id) VALUES(885301,885301,0,885301,8853,'Call',885302,885301),
+                (885302,885301,0,885301,8853,'Forged',885304,885301),(885303,885302,0,885301,8853,'Board task',885302,885301);")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let topics = Topics {
+            identity: Arc::new(IdentityService::new(
+                IdentityRepository::new(pool.clone()),
+                String::new(),
+                Duration::ZERO,
+            )),
+            pool,
+        };
+        for (user, task, allowed) in [
+            (885301, 885301, true),
+            (885302, 885301, true),
+            (885303, 885301, false),
+            (885304, 885301, false),
+            (885304, 885302, false),
+            (885302, 885303, false),
+        ] {
+            assert_eq!(
+                topics.allowed(user, "task", task).await,
+                allowed,
+                "{user} on {task}"
+            );
+        }
+        assert!(!topics.allowed(885302, "project", 885301).await);
     }
 }

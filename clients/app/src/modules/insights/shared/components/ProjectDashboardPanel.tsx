@@ -19,6 +19,7 @@ import type { ProjectOverdueTask } from '../hooks/queries/types';
 import { formatMoney, type Currency } from '../utils/money';
 import { formatHours, formatNumber, formatPercent } from '../lib/format';
 import { CardSkeleton } from './Skeleton';
+import { Figure, FigureGrid } from './Figures';
 import ErrorState from './ErrorState';
 
 interface ProjectDashboardPanelProps {
@@ -63,11 +64,11 @@ const StatCard = ({
   children,
 }: StatCardProps): React.JSX.Element => (
   <div
-    className="rounded-xl p-5 min-w-0"
+    className="rounded-xl p-3.5 sm:p-5"
     style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
   >
     <div className="flex items-center justify-between gap-2 mb-3">
-      <span className="text-xs font-medium truncate" style={{ color: 'var(--hub-text-muted)' }}>
+      <span className="text-xs font-medium" style={{ color: 'var(--hub-text-muted)' }}>
         {label}
       </span>
       <span
@@ -77,9 +78,7 @@ const StatCard = ({
         <Icon size={14} style={{ color: 'var(--accent-on-muted)' }} aria-hidden />
       </span>
     </div>
-    <p className="text-2xl font-bold truncate" style={{ color: 'var(--hub-text)' }}>
-      {value}
-    </p>
+    <Figure>{value}</Figure>
     {detail && (
       <p className="text-xs mt-1" style={{ color: 'var(--hub-text-muted)' }}>
         {detail}
@@ -261,7 +260,7 @@ const ProjectDashboardPanel: React.FC<ProjectDashboardPanelProps> = ({
   return (
     <div className="space-y-6">
       <section aria-label={t('insights.projectDashboard.workTitle')}>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <FigureGrid>
           <StatCard
             label={t('insights.projectDashboard.progress')}
             value={t('insights.projectDashboard.progressValue', { percent: pct })}
@@ -306,7 +305,7 @@ const ProjectDashboardPanel: React.FC<ProjectDashboardPanelProps> = ({
             })}
             icon={Hourglass}
           />
-        </div>
+        </FigureGrid>
       </section>
 
       {invoices && (
@@ -323,7 +322,7 @@ const ProjectDashboardPanel: React.FC<ProjectDashboardPanelProps> = ({
               {t('insights.projectDashboard.noInvoices')}
             </p>
           ) : (
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <FigureGrid>
               <StatCard
                 label={t('insights.projectDashboard.invoiced')}
                 value={formatMoney(invoices.invoiced, currency)}
@@ -352,7 +351,7 @@ const ProjectDashboardPanel: React.FC<ProjectDashboardPanelProps> = ({
                   formatted: formatNumber(invoices.overdueCount),
                 })}
               />
-            </div>
+            </FigureGrid>
           )}
         </section>
       )}

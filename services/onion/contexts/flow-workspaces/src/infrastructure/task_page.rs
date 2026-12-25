@@ -1,7 +1,7 @@
 use super::Store;
 use crate::domain::releases::version_name;
 use sqlx::{types::Json, Row};
-use voxie_contracts::contracts::flow::task::v2::types::FlowTask;
+use voxie_contracts::contracts::flow::task::v2::types::{FlowTask, LinkedCrmTask};
 impl Store {
     pub async fn legacy_project_member(
         &self,
@@ -31,8 +31,8 @@ impl Store {
         let scope=format!(" FROM flow_tasks WHERE business_id=? AND {column}=? AND parent_task_id IS NULL AND (?='' OR status=?) AND (?='' OR priority=?) AND (? IS NULL OR assignee_id=?)");
         let count = format!("SELECT COUNT(*){scope}");
         let rows = format!("SELECT id{scope} ORDER BY {order} LIMIT ? OFFSET ?");
-        let bind = |sql| {
-            sqlx::query(sql)
+        let bind = |sql: &str| {
+            sqlx::query(sqlx::AssertSqlSafe(sql))
                 .bind(b)
                 .bind(key)
                 .bind(&f.status)
@@ -85,6 +85,35 @@ impl Store {
         }
         Ok(tasks)
     }
+    /// The CRM task of each of these tasks that has one, by task ID.
+    pub async fn crm_tasks(
+        &self,
+        b: i64,
+        ids: &[i64],
+    ) -> sqlx::Result<std::collections::HashMap<i64, LinkedCrmTask>> {
+        let linked = onion_follow_ups::records(&self.0, b, ids).await?;
+        let linked = linked.into_iter().map(|c| {
+            let deal = c.deal.map(|(id, name)| ("deal", id, name));
+            let record = deal.or(c.lead.map(|(id, name)| ("lead", id, name)));
+            let (kind, id, name) = match record {
+                Some((kind, id, name)) => (Some(kind.into()), Some(id), Some(name)),
+                None => (None, None, None),
+            };
+            let task = LinkedCrmTask {
+                id: c.id,
+                r#type: c.kind,
+                record_kind: kind,
+                record_id: id,
+                record_name: name,
+            };
+            (c.work, task)
+        });
+        Ok(linked.collect())
+    }
+    /// Whether a CRM task of this business is linked to the task.
+    pub async fn follow_up(&self, b: i64, id: i64) -> sqlx::Result<bool> {
+        onion_follow_ups::linked(&mut *self.0.acquire().await?, b, id).await
+    }
     pub fn without_memberships(task: &mut FlowTask) {
         task.cycle_id = None;
         task.cycle_name.clear();
@@ -111,8 +140,8 @@ impl Store {
             AND (t.workspace_id=? OR (? IS NULL AND EXISTS(SELECT 1 FROM flow_projects p WHERE p.id=t.project_id AND (p.created_by=? OR p.owner_id=? OR EXISTS(SELECT 1 FROM flow_project_members m WHERE m.project_id=p.id AND m.user_id=?)))))";
         let count = format!("SELECT COUNT(*){scope}");
         let rows = format!("SELECT t.id{scope} ORDER BY t.updated_at DESC LIMIT ? OFFSET ?");
-        let bind = |sql| {
-            sqlx::query(sql)
+        let bind = |sql: &str| {
+            sqlx::query(sqlx::AssertSqlSafe(sql))
                 .bind(c.business)
                 .bind(&query)
                 .bind(w)

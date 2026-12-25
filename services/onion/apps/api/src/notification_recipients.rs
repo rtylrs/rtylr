@@ -25,7 +25,7 @@ const APPS: [(&str, &str); 4] = [
 ];
 
 async fn insert(pool: &MySqlPool, sql: String) -> i64 {
-    sqlx::query(&sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .execute(pool)
         .await
         .unwrap()
@@ -344,6 +344,17 @@ async fn events_notify_only_people_whose_access_allows_it_now() {
     let sales = Notices {
         inbox: inbox.clone(),
         identity: identity.clone(),
+        work: Arc::new(onion_flow_workspaces::application::Workspaces {
+            files: onion_cdn::file_links::FileLinks {
+                base: String::new(),
+                secret: String::new(),
+            },
+            inbox: inbox.clone(),
+            identity: identity.clone(),
+            backplane: backplane.clone(),
+            github: None,
+            store: onion_flow_workspaces::infrastructure::Store(b.pool.clone()),
+        }),
     };
     let invoices = Invoices {
         identity: identity.clone(),
@@ -452,7 +463,7 @@ async fn events_notify_only_people_whose_access_allows_it_now() {
             "UPDATE authorization_business_members SET status='suspended' WHERE business_id=? AND user_id=?",
             "UPDATE authorization_license_assignments SET status='revoked' WHERE business_id=? AND user_id=?",
         ]
-        .iter()
+        .into_iter()
         .zip(["admin", "role"])
         {
             sqlx::query(sql.0)

@@ -51,6 +51,8 @@ const timeLog = (id: number, minutes: number, createdAt: string): ApiTimeLog => 
   id,
   taskId: 1,
   userId: 31,
+  actorName: '',
+  actorInitials: '',
   durationMinutes: minutes,
   description: 'Pairing on the print view',
   loggedAt: createdAt,
@@ -204,6 +206,20 @@ describe('TaskActivityTabs', () => {
       within(panel()).getByText(/flow\.taskDetail\.activityTabs\.timeLogged\(Mohamad Homsi\|1:30\)/)
     ).toBeInTheDocument();
     expect(within(panel()).getByText('Pairing on the print view')).toBeInTheDocument();
+  });
+
+  it('names a time entry author the page has no name for from the entry itself', () => {
+    timeLogs.data = {
+      timeLogs: [
+        { ...timeLog(5, 90, '2026-11-18T11:00:00Z'), userId: 44, actorName: 'Rami Haddad' },
+      ],
+    };
+    renderTabs();
+    fireEvent.click(screen.getByRole('tab', { name: /flow\.taskDetail\.activityTabs\.time/ }));
+    expect(
+      within(panel()).getByText(/flow\.taskDetail\.activityTabs\.timeLogged\(Rami Haddad\|1:30\)/)
+    ).toBeInTheDocument();
+    expect(within(panel()).queryByText(/flow\.time\.unknownAuthor/)).not.toBeInTheDocument();
   });
 
   it('says so when no time has been logged', () => {

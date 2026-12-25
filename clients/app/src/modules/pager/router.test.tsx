@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
 import { routeTree } from './router';
 
@@ -37,6 +37,13 @@ vi.mock('./screens/Staff/Display', () => ({ default: () => <h1>Pager display</h1
 vi.mock('./screens/Staff/Setup', () => ({ default: () => <h1>Pager setup</h1> }));
 vi.mock('./screens/Staff/Insights', () => ({ default: () => <h1>Pager insights</h1> }));
 
+// The staff pages sit behind a lazy gate that is not mocked. Importing it once
+// here, with room to spare, keeps its first transform (well over 5 seconds on a
+// busy machine) out of the per-test timeouts below.
+beforeAll(async () => {
+  await import('./shared/components/RenniliStaffGate');
+}, 60_000);
+
 async function open(url: string) {
   const router = createRouter({
     routeTree,
@@ -60,7 +67,9 @@ describe('Rennili routes', () => {
   ])('serves %s with no sign in', async (url, heading) => {
     gate.portalPaths = [];
     const router = await open(url);
-    expect(await screen.findByRole('heading', { name: heading }, { timeout: 5000 })).toBeVisible();
+    expect(
+      await screen.findByRole('heading', { name: heading }, { timeout: 20_000 })
+    ).toBeVisible();
     expect(router.state.location.pathname).toBe(url);
     expect(gate.portalPaths).toEqual([]);
   });
@@ -74,7 +83,9 @@ describe('Rennili routes', () => {
   ])('serves %s behind the account checks', async (url, heading, portalPath) => {
     gate.portalPaths = [];
     await open(url);
-    expect(await screen.findByRole('heading', { name: heading }, { timeout: 5000 })).toBeVisible();
+    expect(
+      await screen.findByRole('heading', { name: heading }, { timeout: 20_000 })
+    ).toBeVisible();
     expect(gate.portalPaths).toContain(portalPath);
   });
 });

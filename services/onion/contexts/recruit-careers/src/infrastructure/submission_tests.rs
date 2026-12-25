@@ -8,9 +8,9 @@ async fn repository(tables: &[&str]) -> Repository {
         .await
         .unwrap();
     for table in tables {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE test_copy LIKE {table}; ALTER TABLE test_copy RENAME TO {table};"
-        ))
+        )))
         .execute(&pool)
         .await
         .unwrap();
@@ -19,7 +19,10 @@ async fn repository(tables: &[&str]) -> Repository {
 }
 
 async fn run(repository: &Repository, sql: &str) {
-    sqlx::raw_sql(sql).execute(&repository.pool).await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+        .execute(&repository.pool)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

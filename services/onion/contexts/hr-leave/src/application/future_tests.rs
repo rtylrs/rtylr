@@ -26,12 +26,12 @@ async fn future_allowances_recover_once_and_roll_back_failed_grants() {
         .await
         .unwrap();
     let db = format!("leave_test_{id}");
-    sqlx::raw_sql(&format!("CREATE DATABASE {db}"))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE DATABASE {db}")))
         .execute(&pool)
         .await
         .unwrap();
     let result = tokio::spawn(run_in_test_database(pool.clone(), db.clone())).await;
-    sqlx::raw_sql(&format!("DROP DATABASE {db}"))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP DATABASE {db}")))
         .execute(&pool)
         .await
         .unwrap();
@@ -39,7 +39,7 @@ async fn future_allowances_recover_once_and_roll_back_failed_grants() {
 }
 
 async fn run_in_test_database(pool: sqlx::MySqlPool, db: String) {
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "CREATE TABLE {db}.hr_leave_balances LIKE hr_leave_balances;
       CREATE TABLE {db}.hr_leave_requests LIKE hr_leave_requests;
       CREATE TABLE {db}.hr_leave_types LIKE hr_leave_types;
@@ -48,7 +48,7 @@ async fn run_in_test_database(pool: sqlx::MySqlPool, db: String) {
       CREATE TABLE {db}.hr_employee_roles LIKE hr_employee_roles;
       CREATE TABLE {db}.hr_approval_chains LIKE hr_approval_chains;
       CREATE TABLE {db}.hr_approval_chain_levels LIKE hr_approval_chain_levels;"
-    ))
+    )))
     .execute(&pool)
     .await
     .unwrap();
@@ -68,7 +68,7 @@ async fn run_in_test_database(pool: sqlx::MySqlPool, db: String) {
 
 async fn check_future_balances(pool: sqlx::MySqlPool) {
     let year = current_leave_year() + 1;
-    sqlx::raw_sql(&format!("INSERT INTO hr_employees(id,business_id,owner_id,user_id,first_name,last_name,email)
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("INSERT INTO hr_employees(id,business_id,owner_id,user_id,first_name,last_name,email)
         VALUES(1,71,7,9,'A','A','a@example.test'),(2,71,7,10,'B','B','b@example.test'),(3,72,7,11,'C','C','c@example.test');
         INSERT INTO hr_leave_types(id,business_id,owner_id,name,accrual_rule,accrual_amount,is_active)
         VALUES(1,71,7,'Annual','annual',15,1),(2,71,7,'Monthly','monthly',1.5,1),
@@ -76,7 +76,7 @@ async fn check_future_balances(pool: sqlx::MySqlPool) {
         INSERT INTO hr_leave_balances(business_id,owner_id,employee_id,leave_type_id,year,entitled_days,used_days,pending_days,last_accrual_month)
         VALUES(71,71,1,1,{year},0,0,0,0),(71,71,1,2,{year},3,2,1,-1),
         (71,71,1,3,{year},4,0,0,3),(71,71,1,4,{year},0,0,0,0),
-        (71,71,2,1,{year},0,0,0,0),(72,72,3,5,{year},0,0,0,0),(71,71,1,6,{year},9,0,0,0);"))
+        (71,71,2,1,{year},0,0,0,0),(72,72,3,5,{year},0,0,0,0),(71,71,1,6,{year},9,0,0,0);")))
         .execute(&pool).await.unwrap();
     let service = LeaveService::new(
         Arc::new(SqlxLeaveRepository::new(pool.clone())),
@@ -307,7 +307,7 @@ async fn check_future_balances(pool: sqlx::MySqlPool) {
 async fn check_carryover(pool: sqlx::MySqlPool) {
     let year = current_leave_year() + 1;
     let prev = year - 1;
-    sqlx::raw_sql(&format!("INSERT INTO hr_employees(id,business_id,owner_id,first_name,last_name,email)
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("INSERT INTO hr_employees(id,business_id,owner_id,first_name,last_name,email)
         VALUES(4,73,7,'D','D','d@example.test'),(5,73,7,'E','E','e@example.test');
         INSERT INTO hr_leave_types(id,business_id,owner_id,name,accrual_rule,accrual_amount,max_carryover_days)
         VALUES(800,73,7,'Vacation','annual',15,5),(801,73,7,'Sick','monthly',1,4),
@@ -317,7 +317,7 @@ async fn check_carryover(pool: sqlx::MySqlPool) {
               (73,7,4,802,{prev},10,0,0,12),(73,7,4,803,{prev},9,7,2,12),
               (73,7,5,800,{prev},6,0,0,12),(73,7,5,801,{prev},3,0,0,12),
               (73,73,4,800,{year},0,0,0,0),(73,73,4,802,{year},12,0,0,12),
-              (73,73,5,800,{year},0,0,0,0);"))
+              (73,73,5,800,{year},0,0,0,0);")))
         .execute(&pool).await.unwrap();
     let repo = SqlxLeaveRepository::new(pool.clone());
     repo.prepare_future_balances(73, 4, year).await.unwrap();
@@ -371,7 +371,7 @@ async fn check_carryover(pool: sqlx::MySqlPool) {
 async fn check_ambiguous_carryover(pool: sqlx::MySqlPool) {
     let year = current_leave_year() + 1;
     let prev = year - 1;
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "INSERT INTO hr_employees(id,business_id,owner_id,first_name,last_name,email)
          VALUES(6,74,7,'F','F','f@example.test');
          INSERT INTO hr_leave_types(id,business_id,owner_id,name,max_carryover_days)
@@ -383,7 +383,7 @@ async fn check_ambiguous_carryover(pool: sqlx::MySqlPool) {
                (74,7,6,811,{prev},7,12),(74,74,6,811,{prev},4,12),(74,74,6,811,{year},0,0),
                (74,7,6,812,{prev},7,12),(74,7,6,812,{year},2,0),(74,74,6,812,{year},3,0),
                (74,7,6,813,{prev},6,12),(74,7,6,814,{prev},6,12);"
-    )).execute(&pool).await.unwrap();
+    ))).execute(&pool).await.unwrap();
     let repo = SqlxLeaveRepository::new(pool.clone());
     for _ in 0..2 {
         repo.apply_year_end_carryover(74, prev, year).await.unwrap();
@@ -407,17 +407,25 @@ async fn check_ambiguous_carryover(pool: sqlx::MySqlPool) {
 async fn check_current_year_accrual(pool: sqlx::MySqlPool) {
     let year = current_leave_year();
     let prev = year - 1;
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "INSERT INTO hr_employees(id,business_id,owner_id,first_name,last_name,email)
          VALUES(7,75,7,'G','G','g@example.test'),(8,75,7,'H','H','h@example.test');
          INSERT INTO hr_leave_types(id,business_id,owner_id,name,accrual_rule,accrual_amount,max_carryover_days)
          VALUES(820,75,7,'Yearly','annual',15,5);
          INSERT INTO hr_leave_balances(business_id,owner_id,employee_id,leave_type_id,year,entitled_days,last_accrual_month)
          VALUES(75,7,7,820,{prev},6,12),(75,7,8,820,{prev},3,12);"
-    )).execute(&pool).await.unwrap();
+    ))).execute(&pool).await.unwrap();
     let repo = SqlxLeaveRepository::new(pool.clone());
-    repo.seed_missing_leave_balances(75, 0, year).await.unwrap();
-    repo.add_to_entitled_days(75, &[7], 820, year, 15.0, 12)
+    let yearly = LeaveTypeRecord {
+        id: 820,
+        accrual_rule: "annual".into(),
+        accrual_amount: 15.0,
+        ..Default::default()
+    };
+    repo.seed_missing_leave_balances(75, 0, 0, year)
+        .await
+        .unwrap();
+    repo.grant_accrued_days(75, 7, &yearly, year, 12)
         .await
         .unwrap();
     repo.apply_year_end_carryover(75, prev, year).await.unwrap();
@@ -435,7 +443,7 @@ async fn check_current_year_accrual(pool: sqlx::MySqlPool) {
             ("3.00".into(), -1, Some(true))
         ]
     );
-    repo.add_to_entitled_days(75, &[8], 820, year, 15.0, 12)
+    repo.grant_accrued_days(75, 8, &yearly, year, 12)
         .await
         .unwrap();
     repo.apply_year_end_carryover(75, prev, year).await.unwrap();
@@ -455,7 +463,7 @@ async fn check_current_year_accrual(pool: sqlx::MySqlPool) {
 
 async fn check_grouped_accrual(pool: sqlx::MySqlPool) {
     let year = current_leave_year() - 1;
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "INSERT INTO hr_leave_types(id,business_id,owner_id,name,accrual_rule,accrual_amount)
          VALUES(830,76,7,'Grouped monthly','monthly',1.5),(831,76,7,'Grouped annual','annual',10),
                (832,76,7,'Grouped none','none',9),(833,76,7,'Grouped unset','monthly',0);
@@ -465,13 +473,13 @@ async fn check_grouped_accrual(pool: sqlx::MySqlPool) {
                (76,7,1,831,{year},0,0),(76,7,2,831,{year},1,-1),(76,7,3,831,{year},7,3),
                (76,7,1,832,{year},0,0),(76,7,1,833,{year},0,0),
                (77,77,1,830,{year},0,0);"
-    ))
+    )))
     .execute(&pool)
     .await
     .unwrap();
     let repo = SqlxLeaveRepository::new(pool.clone());
     for _ in 0..2 {
-        LeaveService::accrue_for_owner(&repo, 76, year, 6)
+        LeaveService::accrue(&repo, 76, 0, 0, year, 6)
             .await
             .unwrap();
     }
@@ -490,9 +498,9 @@ async fn check_grouped_accrual(pool: sqlx::MySqlPool) {
             (76, 830, 2, "9.00".into(), 6),
             (76, 830, 3, "11.00".into(), 6),
             (76, 830, 4, "9.00".into(), 6),
-            // Both balances take the first one's two months, never a second grant.
+            // Each balance takes the months it is owed, two and one.
             (76, 830, 5, "3.00".into(), 6),
-            (76, 830, 5, "4.00".into(), 6),
+            (76, 830, 5, "2.50".into(), 6),
             (76, 831, 1, "10.00".into(), 12),
             (76, 831, 2, "11.00".into(), 12),
             (76, 831, 3, "7.00".into(), 3),

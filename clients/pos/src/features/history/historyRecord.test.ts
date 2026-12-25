@@ -38,6 +38,15 @@ describe('recordRows', () => {
     ]);
   });
 
+  it('leaves out what a partial record does not know instead of calling it removed', () => {
+    const rows = recordRows({
+      before: { order_number: 'A-12', status: 'pending', total: 30, currency: 'USD' },
+      after: { partial: true, currency: 'USD', refund_id: 55, amount: 4.5 },
+    });
+    expect(rows).toEqual([{ field: 'amount', before: null, after: '4.5 USD' }]);
+    expect(rows.some((row) => row.after === null)).toBe(false);
+  });
+
   it('leaves out nested values it cannot show as text', () => {
     expect(
       recordRows({
@@ -53,6 +62,8 @@ describe('valueKey', () => {
     expect(valueKey('type', 'cash_out')).toBe('history.values.type.cash_out');
     expect(valueKey('review_status', 'pending')).toBe('history.values.review_status.pending');
     expect(valueKey('rate_flag', 'no_server_rate')).toBe('history.values.rate_flag.no_server_rate');
+    for (const status of ['rejected', 'settled', 'written_off'])
+      expect(valueKey('review_status', status)).toBe(`history.values.review_status.${status}`);
   });
 
   it('leaves free text and unknown codes as they are', () => {
@@ -114,6 +125,21 @@ describe('lineSummary', () => {
     expect(valueKey('type', 'expense')).toBe('history.values.type.expense');
   });
 
+  it('reads the supplier an expense paid, and none on an expense without one', () => {
+    const paid = lineSummary({
+      action: recorded,
+      before: null,
+      after: { type: 'expense', amount: '40.00', supplier_id: '12', supplier_name: ' Abu Ali Dairy ' },
+    });
+    expect(paid).toMatchObject({ direction: 'out', type: 'expense', supplierName: 'Abu Ali Dairy' });
+    expect(
+      lineSummary({ action: recorded, before: null, after: { type: 'expense', amount: '4.00' } }).supplierName
+    ).toBeNull();
+    expect(
+      recordRows({ before: null, after: { type: 'expense', supplier_name: 'Abu Ali Dairy' } })
+    ).toContainEqual({ field: 'supplier_name', before: null, after: 'Abu Ali Dairy' });
+  });
+
   it('marks a receipt photo and falls back to the record as it was', () => {
     const summary = lineSummary({
       action: 'register.entry.receipt_attached',
@@ -167,6 +193,7 @@ describe('a flagged rate line', () => {
     expect(reasonKey({ action: 'register.entry.recorded' }, 'small_purchase')).toBe('reasons.cash.small_purchase');
     expect(reasonKey({ action: 'register.entry.receipt_attached' }, 'other')).toBe('reasons.other');
     expect(reasonKey({ action: 'register.currency.swapped' }, 'small_purchase')).toBeNull();
+    expect(reasonKey({ action: 'register.entry.voided' }, 'wrong_amount')).toBe('reasons.correction.wrong_amount');
   });
 });
 
@@ -202,6 +229,15 @@ describe('swaps and close counts', () => {
     before: null,
     after: { currency: 'USD', expected: '100.00', counted: '95.00', difference: '-5.00' },
   };
+
+  it('shows an undone entry with its amount and no direction', () => {
+    const undone = {
+      action: 'register.entry.voided',
+      before: null,
+      after: { type: 'payout', amount: '12.00', currency: 'USD' },
+    };
+    expect(lineSummary(undone)).toMatchObject({ amount: 12, currency: 'USD', direction: null });
+  });
 
   it('reads both legs of a swap', () => {
     expect(lineSummary(swap).swap).toEqual({ out: '100.00 USD', in: '8950000.00 LBP' });
@@ -320,6 +356,22 @@ describe('order lines', () => {
       after: { ...order, into_order_ids: [81, 82] },
     });
     expect(split.order).toMatchObject({ splitInto: 2, number: 'A-12' });
+  });
+
+  it('names the driver a delivery had and the one it got', () => {
+    const changed = lineSummary({
+      action: 'order.driver_changed',
+      before: { ...order, driver_user_id: 7, driver_name: 'Rami' },
+      after: { ...order, driver_user_id: 8, driver_name: 'Sara' },
+    });
+    expect(changed.order).toMatchObject({ fromDriver: 'Rami', toDriver: 'Sara', number: 'A-12' });
+    expect(changed.amount).toBeNull();
+    const cleared = lineSummary({
+      action: 'order.driver_cleared',
+      before: { ...order, driver_name: 'Sara' },
+      after: order,
+    });
+    expect(cleared.order).toMatchObject({ fromDriver: 'Sara', toDriver: null });
   });
 
   it('shows the total of a voided order as money not kept', () => {

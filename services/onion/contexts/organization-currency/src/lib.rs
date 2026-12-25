@@ -16,3 +16,10 @@ pub fn refresher(pool: &sqlx::MySqlPool) -> Refresher {
 pub async fn run(pool: &sqlx::MySqlPool) -> Result<(), CurrencyError> {
     refresher(pool).run().await
 }
+
+/// Whether the daily run was missed, so a worker that starts can catch up.
+pub async fn overdue(pool: &sqlx::MySqlPool) -> Result<bool, CurrencyError> {
+    infrastructure::SqlxRefreshStore::new(pool.clone())
+        .overdue()
+        .await
+}

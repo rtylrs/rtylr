@@ -53,11 +53,16 @@ fn optional(value: &str) -> Option<&str> {
 
 #[async_trait]
 impl LeadRepository for SqlxLeadRepository {
-    async fn create_lead(&self, input: &LeadInput) -> Result<i64, String> {
+    async fn create_lead(
+        &self,
+        input: &LeadInput,
+        submission_key: Option<&str>,
+    ) -> Result<i64, String> {
         let result = sqlx::query(
             "INSERT INTO voxire_website_leads \
-             (name, email, phone, company, service, project, budget, source) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+             (name, email, phone, company, service, project, budget, source, submission_key, notify_requested_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP) \
+             ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)",
         )
         .bind(&input.name)
         .bind(&input.email)
@@ -67,6 +72,7 @@ impl LeadRepository for SqlxLeadRepository {
         .bind(optional(&input.project))
         .bind(optional(&input.budget))
         .bind(optional(&input.source))
+        .bind(submission_key)
         .execute(&self.pool)
         .await
         .map_err(|error| {

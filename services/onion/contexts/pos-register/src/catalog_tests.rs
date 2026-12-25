@@ -8,9 +8,9 @@ async fn catalog(tables: &[&str]) -> Catalog {
         .await
         .unwrap();
     for table in tables {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE test_{table} SELECT * FROM {table} LIMIT 0; ALTER TABLE test_{table} RENAME TO {table};"
-        ))
+        )))
         .execute(&pool)
         .await
         .unwrap();
@@ -51,14 +51,55 @@ async fn menu_totals_stock_and_picks_the_cover_image_within_the_business() -> sq
     assert_eq!(
         found(catalog.menu(71).await?),
         [
-            (3, "Other".into(), 0.0, String::new()),
             (2, "Drinks".into(), 4.0, "same place".into()),
             (1, "Drinks".into(), 5.5, "cover".into()),
+            (3, "Other".into(), 0.0, String::new()),
         ]
     );
     assert_eq!(
         found(catalog.menu(72).await?),
         [(6, "Foreign".into(), 8.0, String::new())]
+    );
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn menu_follows_the_business_category_order_with_uncategorised_last() -> sqlx::Result<()> {
+    let catalog = catalog(&[
+        "erp_products",
+        "erp_categories",
+        "erp_product_images",
+        "stock_levels",
+    ])
+    .await;
+    // Zebra and Apple were placed first and second; the two at 0 were never
+    // placed and sort by name before them.
+    sqlx::raw_sql(
+        "INSERT INTO erp_categories(id,owner_id,business_id,name,position) VALUES
+         (1,71,71,'Apple',2),(2,71,71,'Zebra',1),(3,71,71,'Mango',0),(4,71,71,'Kiwi',0);
+         INSERT INTO erp_products(id,owner_id,business_id,category_id,name,is_active,is_supply) VALUES
+         (1,71,71,NULL,'Loose',TRUE,FALSE),(2,71,71,1,'Apple pie',TRUE,FALSE),(3,71,71,2,'Zebra cake',TRUE,FALSE),
+         (4,71,71,3,'Mango juice',TRUE,FALSE),(5,71,71,4,'Kiwi tart',TRUE,FALSE),(6,71,71,99,'Lost',TRUE,FALSE);",
+    )
+    .execute(&catalog.0)
+    .await?;
+    let names = catalog
+        .menu(71)
+        .await?
+        .into_iter()
+        .map(|item| item.name)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        names,
+        [
+            "Kiwi tart",
+            "Mango juice",
+            "Zebra cake",
+            "Apple pie",
+            "Loose",
+            "Lost"
+        ]
     );
     Ok(())
 }

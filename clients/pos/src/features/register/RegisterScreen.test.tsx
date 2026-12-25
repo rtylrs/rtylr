@@ -1,11 +1,19 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { toastMock, syncMovement, reasonList } = vi.hoisted(() => ({
-  toastMock: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
+const { toastMock, syncMovement, reasonList, typeSelection } = vi.hoisted(() => ({
+  toastMock: { success: vi.fn(), warning: vi.fn(), error: vi.fn(), dismiss: vi.fn() },
   syncMovement: vi.fn(async () => undefined),
   reasonList: { current: {} as { list?: object; loading: boolean; failed: boolean } },
+  typeSelection: {
+    current: { enabled: undefined, loading: false } as {
+      enabled: readonly string[] | undefined;
+      loading: boolean;
+      failed?: boolean;
+      retry?: () => void;
+    },
+  },
 }));
 
 vi.mock('sonner', () => ({ toast: toastMock }));
@@ -26,11 +34,13 @@ vi.mock('../../shared/services/reasons/useReasonList', () => ({
   useReasonList: () => reasonList.current,
 }));
 vi.mock('../cash-drop/cashMovementQueueSync', () => ({ syncCashMovementWithApi: syncMovement }));
+vi.mock('./useRegisterTypeSelection', () => ({
+  useRegisterTypeSelection: () => typeSelection.current,
+}));
 
 import RegisterScreen from './index';
 import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
-import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
-import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
+import { openTradeDrawer, resetTradeDrawer } from '../cash-drop/tradeFixture';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useExpenseCategoryStore } from '../../shared/stores/expenseCategoryStore';
@@ -52,29 +62,81 @@ describe('RegisterScreen', () => {
       loading: false,
       failed: false,
     };
+    typeSelection.current = { enabled: undefined, loading: false };
     oneCurrency();
     useExpenseCategoryStore.setState({ categories: [], refresh: vi.fn(async () => undefined) });
-    useTerminalContextStore.setState({ locationId: 4, terminalId: 2 });
-    useEmployeeSessionStore.setState({
-      employee: { id: '7', name: 'Fadi', operatorToken: 'signed.employee.token' } as never,
-    });
+    resetTradeDrawer();
+    openTradeDrawer(10, '7', 4);
     useCashDrawerStore.setState({ sessionId: 10, movements: [], openingFloat: 0 });
   });
 
   afterEach(async () => {
     cleanup();
+    resetTradeDrawer();
     vi.clearAllMocks();
     await switchLanguage('en');
+  });
+
+  it.each([
+    { openingFloat: null, cashReadable: true },
+    { openingFloat: 123, cashReadable: false },
+  ])('hides unverified drawer amounts %j', (state) => {
+    useCashDrawerStore.setState({
+      ...state, movements: [{ id: 'm1', type: 'drop', amount: 45, at: '2026-12-15T08:00:00.000Z' }],
+    });
+    render(<RegisterScreen />);
+    expect(screen.queryByText(/^Opening float$/, { selector: 'div' })).toBeNull();
+    expect(screen.queryByText(/expected cash/i)).toBeNull();
+    if (!state.cashReadable) expect(screen.queryByText(/45\.00/)).toBeNull();
   });
 
   it('groups the till events and hides the swap while the business takes one currency', () => {
     render(<RegisterScreen />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Register' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Opening float/i })).toBeNull();
     const drawer = screen.getByRole('region', { name: 'Drawer and safe' });
     expect(within(drawer).getByRole('button', { name: /Drop to safe/ })).toBeTruthy();
     expect(within(drawer).getByRole('button', { name: /Top up from safe/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Swap currencies/ })).toBeNull();
+  });
+
+  it('offers only the types the owner turned on in Dash', () => {
+    typeSelection.current = { enabled: ['drop', 'expense', 'waste'], loading: false };
+    render(<RegisterScreen />);
+
+    expect(screen.getByRole('button', { name: /Expense/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Drop to safe/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Other payout/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Top up from safe/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Money in' })).toBeNull();
+  });
+
+  it('says so when the owner turned every type off', () => {
+    typeSelection.current = { enabled: [], loading: false };
+    render(<RegisterScreen />);
+
+    expect(screen.getByText(/No Register types are turned on/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Expense|Drop to safe|Cash in/ })).toBeNull();
+  });
+
+  it("offers no type and a retry when the owner's choice could not be read", () => {
+    const retry = vi.fn();
+    typeSelection.current = { enabled: undefined, loading: false, failed: true, retry };
+    render(<RegisterScreen />);
+
+    expect(screen.getByRole('alert').textContent).toMatch(/could not be read/);
+    expect(screen.queryByRole('button', { name: /Expense|Drop to safe|Cash in/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the owner's choice before offering any type", () => {
+    typeSelection.current = { enabled: undefined, loading: true };
+    render(<RegisterScreen />);
+
+    expect(screen.getByRole('status').textContent).toBe('Loading Register types');
+    expect(screen.queryByRole('button', { name: /Expense|Drop to safe/ })).toBeNull();
   });
 
   it('offers the swap once the business takes a second currency', () => {
@@ -106,8 +168,36 @@ describe('RegisterScreen', () => {
         employee_id: 7,
         operator_token: 'signed.employee.token',
       }),
+      '101',
     );
-    expect(toastMock.success).toHaveBeenCalledWith(expect.stringContaining('Top-up of'));
+    expect(toastMock.success).toHaveBeenCalledWith(
+      expect.stringContaining('Top-up of'),
+      expect.objectContaining({ action: expect.objectContaining({ label: 'Print slip' }) }),
+    );
+  });
+
+  it.each(['drawer', 'PIN', 'tenant'])('keeps a successor form intact when the %s changes during a post', async change => {
+    let finish!: () => void;
+    syncMovement.mockImplementationOnce(() => new Promise<undefined>(resolve => { finish = () => resolve(undefined); }));
+    render(<RegisterScreen />);
+    const fill = (value: string) => {
+      fireEvent.click(screen.getByRole('button', { name: /Top up from safe/ }));
+      fireEvent.change(screen.getByLabelText('Amount'), { target: { value } });
+    };
+    fill('40');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(syncMovement).toHaveBeenCalledTimes(1));
+    act(() => {
+      openTradeDrawer(change === 'drawer' ? 11 : 10, change === 'PIN' ? '8' : '7', 4,
+        'signed.employee.token', change === 'tenant' ? 202 : 101);
+    });
+    fill('19');
+    await act(async () => { finish(); });
+    expect(screen.getByDisplayValue('19')).toBeTruthy();
+    expect(toastMock.success).not.toHaveBeenCalled();
+    expect(toastMock.warning).not.toHaveBeenCalled();
+    expect(toastMock.error).not.toHaveBeenCalled();
+    expect(useCashDrawerStore.getState().movements).toEqual([]);
   });
 
   it('records cash in from outside without a source', async () => {
@@ -142,6 +232,7 @@ describe('RegisterScreen', () => {
     expect(syncMovement).toHaveBeenCalledWith(
       'paid_in',
       expect.objectContaining({ reason: 'other', note: 'Found in a jacket' }),
+      '101',
     );
     await waitFor(() => expect(save.disabled).toBe(true));
     expect((screen.getByRole('radio', { name: 'Other' }) as HTMLInputElement).checked).toBe(false);
@@ -177,6 +268,7 @@ describe('RegisterScreen', () => {
     expect(syncMovement).toHaveBeenCalledWith(
       'drop',
       expect.objectContaining({ reason: null, note: 'Evening drop' }),
+      '101',
     );
   });
 
@@ -255,6 +347,7 @@ describe('RegisterScreen', () => {
 
   it('names the change given from a sale in the drawer list', () => {
     useCashDrawerStore.setState({
+      cashReadable: true,
       movements: [{ id: 'm1', type: 'change', amount: 3, at: '2026-12-15T08:00:00.000Z' }],
     });
     render(<RegisterScreen />);

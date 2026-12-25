@@ -3,6 +3,9 @@
   "emptyTryAnotherSearch": "Essayez une autre recherche.",
   "emptyNoMenuItemsYet": "Aucun article de menu pour l'instant.",
   "createItem": "Article",
+  "categoryLabel": "Catégorie",
+  "noCategory": "Aucune catégorie",
+  "categoriesUnavailable": "Impossible de charger les catégories. L’article garde sa catégorie sauf si vous la changez.",
   "savingUnavailable": "L'enregistrement n'est pas encore disponible. Les modifications restent dans ce navigateur et n'atteignent ni votre point de vente ni votre menu public.",
   "savingUnavailableToast": "L'enregistrement n'est pas encore disponible.",
   "saveItem": "Enregistrer",
@@ -18,5 +21,46 @@
   "prepTimeLabel": "Temps de préparation (min)",
   "prepTimePlaceholder": "Non défini",
   "prepTimeInvalid": "Le temps de préparation doit être un nombre entier de 0 à {{max}} minutes",
-  "prepTimeSaveFailed": "Article enregistré, mais le temps de préparation n'a pas été enregistré"
+  "prepTimeSaveFailed": "Article enregistré, mais le temps de préparation n'a pas été enregistré",
+  "items": {
+    "uncategorized": "Sans catégorie"
+  },
+  "categories": {
+    "title": "Catégories",
+    "description": "Les catégories regroupent vos articles sur le point de vente et sur votre menu public.",
+    "nameLabel": "Nom de la catégorie",
+    "namePlaceholder": "Par exemple : Boissons chaudes",
+    "add": "Ajouter une catégorie",
+    "readOnly": "Seules les personnes autorisées à modifier le menu peuvent changer les catégories.",
+    "loading": "Chargement des catégories…",
+    "loadFailed": "Impossible de charger les catégories.",
+    "retry": "Réessayer",
+    "emptyTitle": "Aucune catégorie pour l'instant",
+    "emptyDescription": "Ajoutez votre première catégorie pour regrouper les articles sur le point de vente et votre menu public.",
+    "rename": "Renommer",
+    "renameAria": "Renommer {{name}}",
+    "renameLabel": "Nouveau nom pour {{name}}",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "delete": "Supprimer",
+    "deleteAria": "Supprimer {{name}}",
+    "confirmDeleteTitle": "Supprimer {{name}} ?",
+    "confirmDeleteBody": "Ses articles sont conservés et n'auront plus de catégorie sur le point de vente et votre menu public.",
+    "created": "Catégorie {{name}} ajoutée",
+    "renamed": "Catégorie renommée",
+    "deleted": "Catégorie supprimée",
+    "errors": {
+      "required": "Saisissez un nom de catégorie.",
+      "tooLong": "Utilisez {{max}} caractères au maximum.",
+      "taken": "Une catégorie porte déjà ce nom.",
+      "notFound": "Cette catégorie n'existe plus. La liste a été actualisée.",
+      "forbidden": "Vous n'avez pas l'autorisation de modifier les catégories.",
+      "saveFailed": "Impossible d'enregistrer la catégorie. Réessayez.",
+      "deleteFailed": "Impossible de supprimer la catégorie. Réessayez.",
+      "listChanged": "Les catégories ont changé entre-temps. La liste est actualisée, réessayez.",
+      "reorderFailed": "Impossible d’enregistrer le nouvel ordre. Réessayez."
+    },
+    "moveUp": "Monter {{name}}",
+    "moveDown": "Descendre {{name}}"
+  }
 }

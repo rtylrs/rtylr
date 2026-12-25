@@ -545,7 +545,9 @@ impl PermissionRepository {
             query.push_str(" AND r.app_id = ?");
         }
         query.push_str(" GROUP BY r.id ORDER BY r.updated_at DESC, r.id DESC LIMIT ? OFFSET ?");
-        let mut builder = sqlx::query(&query).bind(business_id).bind(business_id);
+        let mut builder = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
+            .bind(business_id)
+            .bind(business_id);
         if !filter.app_id.is_empty() {
             builder = builder.bind(&filter.app_id);
         }
@@ -579,7 +581,7 @@ impl PermissionRepository {
         let query = format!(
             "{ROLE_WITH_PEOPLE_SQL} WHERE r.id = ? AND r.business_id IN (0, ?) GROUP BY r.id"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(role_id)
             .bind(business_id)
@@ -703,7 +705,7 @@ impl PermissionRepository {
              WHERE r.id = ? AND r.business_id = ? \
              GROUP BY r.id FOR UPDATE OF r, a"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(input.id)
             .bind(business_id)
@@ -795,7 +797,7 @@ impl PermissionRepository {
              WHERE r.id = ? AND r.business_id = ? \
              GROUP BY r.id FOR UPDATE OF r, a"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(role_id)
             .bind(business_id)
@@ -940,7 +942,7 @@ impl PermissionRepository {
             query.push_str(" AND app_id = ?");
         }
         query.push_str(" ORDER BY id DESC LIMIT ? OFFSET ?");
-        let mut builder = sqlx::query(&query).bind(business_id);
+        let mut builder = sqlx::query(sqlx::AssertSqlSafe(query.as_str())).bind(business_id);
         if let Some(role_id) = filter.role_id {
             builder = builder.bind(role_id);
         }
@@ -1275,7 +1277,7 @@ impl PermissionRepository {
             query.push_str(" AND role_id = ?");
         }
         query.push_str(" ORDER BY id DESC LIMIT ? OFFSET ?");
-        let mut builder = sqlx::query(&query).bind(business_id);
+        let mut builder = sqlx::query(sqlx::AssertSqlSafe(query.as_str())).bind(business_id);
         if let Some(role_id) = filter.role_id {
             builder = builder.bind(role_id);
         }
