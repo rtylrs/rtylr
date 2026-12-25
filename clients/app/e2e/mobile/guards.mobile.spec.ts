@@ -63,3 +63,17 @@ test.describe('the phone guards reject what they should', () => {
     await expect(expectFitsViewport(page.locator('#below'))).rejects.toThrow(/to fit 440x956/);
   });
 });
+
+// Tailwind compiles `group-hover:` under `(hover: hover)` and Flow sizes its
+// controls under `(pointer: coarse)`, so the phone project has to be a touch device.
+test('the phone project has a coarse pointer that cannot hover', async ({ page, context }) => {
+  await stubMobileSession(page, context);
+  await page.goto(PORTAL_URL);
+  const media = await page.evaluate(() => ({
+    coarse: matchMedia('(pointer: coarse)').matches,
+    noHover: matchMedia('(hover: none)').matches,
+    fine: matchMedia('(pointer: fine)').matches,
+    hover: matchMedia('(hover: hover)').matches,
+  }));
+  expect(media).toEqual({ coarse: true, noHover: true, fine: false, hover: false });
+});
