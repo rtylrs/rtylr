@@ -16,6 +16,17 @@
   "purchaseOrderApproved": "Purchase order approved",
   "inventoryAdjusted": "Inventory adjusted",
   "products": {
+    "import": {
+      "refused": "Rien n'a été enregistré. Certaines lignes ont été refusées et retirées de la liste. Corrigez-les dans votre fichier ou importez les lignes restantes.",
+      "repeated": "SKU utilisé plusieurs fois dans le fichier, lignes : {{rows}}",
+      "existing": "SKU déjà utilisé par l'un de vos produits, lignes : {{rows}}",
+      "lookupFailed": "Aucune ligne n'a été envoyée, car nous n'avons pas pu vérifier quels SKU vous avez déjà. Raison : {{reason}}",
+      "saved": "Lignes enregistrées : {{saved}}",
+      "rowFailed": "La ligne {{row}} n'a pas été enregistrée. Raison : {{reason}}",
+      "continue": "Une nouvelle importation envoie seulement les lignes pas encore enregistrées. La ligne en échec est maintenant la dernière.",
+      "rowUnclear": "Vérifiez la ligne {{row}} : le serveur ne l'a pas confirmée, elle est peut-être déjà enregistrée. Nous ne la renverrons pas. Cherchez son SKU dans Produits avant de l'ajouter.",
+      "noReason": "Aucun détail n'a été donné."
+    },
     "title": "Products",
     "new": "New Product",
     "create": "Create Product",
