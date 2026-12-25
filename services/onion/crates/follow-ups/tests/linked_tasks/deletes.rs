@@ -4,7 +4,10 @@ use super::*;
 /// Starts a change in a connection of its own. It holds its locks until it is committed.
 pub(super) async fn holds(db: &MySqlPool, sql: String) -> sqlx::Transaction<'static, sqlx::MySql> {
     let mut tx = db.begin().await.unwrap();
-    sqlx::query(&sql).execute(&mut *tx).await.unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
     tx
 }
 
