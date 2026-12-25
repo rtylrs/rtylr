@@ -347,6 +347,7 @@
     "accessDeniedTitle": "Vous n’avez pas accès à cette page",
     "accessDeniedDescription": "Demandez au propriétaire ou à un administrateur de modifier vos autorisations.",
     "backHome": "Retour à l’accueil",
+    "requestFailed": "Échec de l’envoi. Réessayez ou contactez un administrateur.",
     "welcome": "Bon retour, {{name}}",
     "welcomeDescription": "Votre entreprise, au même endroit.",
     "search": "Rechercher des applications, des pages et des actions…",
@@ -359,7 +360,6 @@
     "requestHelp": "Besoin d’une application dans votre espace de travail ? Choisissez-la et envoyez une demande à vos administrateurs.",
     "chooseApp": "Choisir une application",
     "requestSent": "Demande envoyée. Un administrateur doit approuver votre accès avant que vous puissiez ouvrir cette application.",
-    "requestFailed": "Échec de l’envoi. Réessayez ou contactez un administrateur.",
     "openWorkspaceApp": "Ouvrir {{app}}"
   },
   "dashboard": "Tableau de bord",
