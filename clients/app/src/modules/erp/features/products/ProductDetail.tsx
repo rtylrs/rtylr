@@ -171,10 +171,10 @@ const ProductDetail: React.FC = () => {
           </Link>
           <div className="min-w-0 break-words">
             <h2 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
-              {product.name}
+              <span dir="auto">{product.name}</span>
             </h2>
             <p className="text-xs font-mono mt-0.5" style={{ color: 'var(--hub-text-dim)' }}>
-              {product.sku}
+              <bdi dir="ltr">{product.sku}</bdi>
             </p>
           </div>
         </div>
@@ -271,7 +271,7 @@ const ProductDetail: React.FC = () => {
                   {t('erp.products.costPrice')}
                 </p>
                 <p className="text-lg font-bold mt-0.5" style={{ color: 'var(--hub-text)' }}>
-                  {formatCurrency(product.costPrice ?? 0, currency)}
+                  <bdi dir="ltr">{formatCurrency(product.costPrice ?? 0, currency)}</bdi>
                 </p>
               </div>
               <div>
@@ -282,7 +282,7 @@ const ProductDetail: React.FC = () => {
                   {t('erp.products.salePrice')}
                 </p>
                 <p className="text-lg font-bold mt-0.5" style={{ color: ACCENT }}>
-                  {formatCurrency(product.salePrice ?? 0, currency)}
+                  <bdi dir="ltr">{formatCurrency(product.salePrice ?? 0, currency)}</bdi>
                 </p>
               </div>
               <div>
