@@ -71,9 +71,11 @@ const STATUS_CLASS: Record<Status, string> = {
 // sign() in services/onion/contexts/webhooks/src/sender.rs.
 const WEBHOOK_SAMPLE = [
   'X-Rtylr-Event: order_created',
-  'X-Rtylr-Signature: t=<timestamp>,v1=<hex>',
+  'X-Rtylr-Signature:',
+  '  t=<timestamp>,v1=<hex>',
   '',
-  'v1 = HMAC-SHA256(secret, "<timestamp>.<raw body>")',
+  'v1 = HMAC-SHA256(secret,',
+  '  "<timestamp>.<raw body>")',
   '',
   'order_created',
   'menu.order.created',
