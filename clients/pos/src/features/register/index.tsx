@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next';
 import ScreenLayout from '../../layouts/ScreenLayout';
 import { useCashDrawerStore, type CashMovement } from '../../shared/stores/cashDrawerStore';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
-import { undoState } from '../../shared/stores/undoneEntries';
+import { stillCounts, undoState } from '../../shared/stores/undoneEntries';
 import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useExpenseCategoryStore } from '../../shared/stores/expenseCategoryStore';
@@ -160,7 +160,7 @@ const RegisterForDrawer: React.FC = () => {
           .getState()
           .movements.find((m) => m.entry?.clientEntryId === clientEntryId);
         const place = locationId ? useRegisterSlipStore.getState().places[locationId] : undefined;
-        return movement
+        return movement && stillCounts(movement, useCashMovementQueueStore.getState().queue)
           ? slipFromMovement(movement, { businessName, locationName: place, drawerCurrency })
           : null;
       };
@@ -174,6 +174,13 @@ const RegisterForDrawer: React.FC = () => {
     },
     [businessName, drawerCurrency, locationId],
   );
+  useEffect(() => {
+    // An undone entry has no slip, so its message goes with it.
+    for (const { entry, undoKey } of movements) {
+      const id = entry?.clientEntryId;
+      if (id && undoKey && offered.current.delete(id)) toast.dismiss(slipToastId(id));
+    }
+  }, [movements]);
 
   useEffect(() => {
     // On a phone the form opens below the picker; bring it into view.
