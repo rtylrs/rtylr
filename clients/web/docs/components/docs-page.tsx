@@ -1,6 +1,5 @@
 import Link from 'next/link';
-import { marked } from 'marked';
-import { getTableOfContents, slugifyHeading, type Doc } from '../lib/content';
+import { getTableOfContents, renderMarkdown, type Doc } from '../lib/content';
 import { sidebarGroups } from './navigation-data';
 
 type DocsPageProps = {
@@ -9,15 +8,6 @@ type DocsPageProps = {
 
 function isActive(route: string, currentRoute: string) {
   return route === currentRoute;
-}
-
-function contentHtml(body: string) {
-  const renderer = new marked.Renderer();
-  renderer.heading = ({ tokens, depth }) => {
-    const text = renderer.parser.parseInline(tokens);
-    return `<h${depth} id="${slugifyHeading(text)}">${text}</h${depth}>\n`;
-  };
-  return marked.parse(body, { gfm: true, breaks: false, renderer }) as string;
 }
 
 export function DocsPage({ doc }: DocsPageProps) {
@@ -45,7 +35,7 @@ export function DocsPage({ doc }: DocsPageProps) {
           <nav className="breadcrumbs" aria-label="Breadcrumbs">
             <Link href="/">HOME</Link><span>›</span><span>{doc.slug[0]?.replace(/-/g, ' ').toUpperCase() ?? 'DOCS'}</span><span>›</span><strong>{doc.title.toUpperCase()}</strong>
           </nav>
-          <article className="prose" dangerouslySetInnerHTML={{ __html: contentHtml(doc.body) }} />
+          <article className="prose" dangerouslySetInnerHTML={{ __html: renderMarkdown(doc.body) }} />
           <div className="need-help">
             <span>Need more help?</span>
             <Link href="/faq">Read the rtylr FAQ →</Link>

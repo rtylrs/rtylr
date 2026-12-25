@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { marked } from 'marked';
 
 export type Doc = {
   slug: string[];
@@ -94,19 +95,32 @@ export function slugifyHeading(value: string) {
     .toLowerCase()
     .trim()
     .replace(/[`*_]/g, '')
-    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, '')
     .replace(/\s+/g, '-')
     .replace(/-+/g, '-');
 }
 
+// The page and its table of contents both read their heading ids from here.
+function parseBody(body: string) {
+  const headings: { title: string; id: string; level: number }[] = [];
+  const taken = new Set<string>();
+  const renderer = new marked.Renderer();
+  renderer.heading = ({ tokens, depth, text }) => {
+    const slug = slugifyHeading(text);
+    let id = slug;
+    for (let count = 2; taken.has(id); count += 1) id = `${slug}-${count}`;
+    taken.add(id);
+    headings.push({ title: text.replace(/[`*_]/g, '').trim(), id, level: depth });
+    return `<h${depth} id="${id}">${renderer.parser.parseInline(tokens)}</h${depth}>\n`;
+  };
+  const html = marked.parse(body, { async: false, gfm: true, breaks: false, renderer });
+  return { html, headings };
+}
+
+export function renderMarkdown(body: string) {
+  return parseBody(body).html;
+}
+
 export function getTableOfContents(body: string) {
-  return body
-    .split('\n')
-    .map((line) => line.match(/^(##|###)\s+(.+)$/))
-    .filter((match): match is RegExpMatchArray => Boolean(match))
-    .map((match) => ({
-      title: match[2].replace(/[`*_]/g, '').trim(),
-      id: slugifyHeading(match[2]),
-      level: match[1].length,
-    }));
+  return parseBody(body).headings.filter(({ level }) => level === 2 || level === 3);
 }
