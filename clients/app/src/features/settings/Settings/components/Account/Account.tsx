@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { EmptyState } from '../../../../../shared/components/dash/EmptyState';
 import EmployeeContactSettings from './EmployeeContactSettings';
+import LanguagePicker from '../../../../../shell/LanguagePicker';
 import NavigationSettings from './NavigationSettings';
 import GuideSettings from './GuideSettings';
 import { AvatarPicker, AvatarPreview } from '../../../../../shared/avatar/AvatarPicker';
@@ -320,6 +321,7 @@ const Account: React.FC = () => {
             <CardDescription>{t('settings.accountPage.profileDescription')}</CardDescription>
           </CardHeader>
           <CardContent className="pt-0 space-y-4">
+            <LanguagePicker />
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <Label htmlFor="name" guide="hub.account.full-name">

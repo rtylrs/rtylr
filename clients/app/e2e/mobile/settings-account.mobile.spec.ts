@@ -98,6 +98,14 @@ for (const language of MOBILE_LANGUAGES) {
     // A right to left field scrolls to the end of the address.
     const email = page.locator('input#email');
     await expect.soft(email).toHaveCSS('direction', 'ltr');
+    const picker = page.getByRole('button', {
+      name: language === 'ar' ? 'اللغة العربية' : 'Language English',
+    });
+    await expect(picker).toBeVisible();
+    await picker.click();
+    await expect(page.getByRole('menuitemradio', { name: 'Français' })).toBeVisible();
+    await captureMobile(page, 'settings-account-language');
+    await page.keyboard.press('Escape');
     await email.scrollIntoViewIfNeeded();
     await captureMobile(page, 'settings-account-profile');
 
