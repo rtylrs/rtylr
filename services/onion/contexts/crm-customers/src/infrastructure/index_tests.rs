@@ -64,9 +64,9 @@ async fn dashboard_and_lead_filters_are_answered_from_indexes() {
     assert!(read < 5_000, "the dashboard read {read} rows");
 
     for (column, expected) in [("source", vec!["event", "web"]), ("country", vec!["LB"])] {
-        let plan: String = sqlx::query_scalar(&format!(
+        let plan: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "EXPLAIN FORMAT=JSON SELECT DISTINCT {column} FROM crm_leads WHERE business_id=8821 AND {column}<>'' ORDER BY {column} LIMIT 500"
-        ))
+        )))
         .fetch_one(&db)
         .await
         .unwrap();
@@ -74,9 +74,9 @@ async fn dashboard_and_lead_filters_are_answered_from_indexes() {
             plan.contains(&format!("idx_crm_leads_biz_{column}")),
             "{plan}"
         );
-        let values: Vec<String> = sqlx::query_scalar(&format!(
+        let values: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT DISTINCT {column} FROM crm_leads WHERE business_id=8821 AND {column}<>'' ORDER BY {column} LIMIT 500"
-        ))
+        )))
         .fetch_all(&db)
         .await
         .unwrap();
