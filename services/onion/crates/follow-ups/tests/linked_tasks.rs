@@ -1,5 +1,5 @@
 //! A CRM follow-up and its Work task stay the same, whichever side changes. Links are created by
-//! hand here, and by CRM itself in `new_follow_ups`.
+//! hand here, by CRM itself in `new_follow_ups`, and for older tasks in `backfill`.
 use onion_crm_sales::{
     application::Repository,
     domain::{work::Change, SalesError},
@@ -21,6 +21,8 @@ use voxie_contracts::contracts::{
     flow::{project::v2::types::UpdateProjectBody, task::v2::types::UpdateTaskBody},
 };
 
+#[path = "linked_tasks/backfill.rs"]
+mod backfill;
 #[path = "linked_tasks/deletes.rs"]
 mod deletes;
 #[path = "linked_tasks/new_follow_ups.rs"]
