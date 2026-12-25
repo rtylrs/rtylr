@@ -279,10 +279,13 @@ impl Sales {
         self.announce(b, actor, logged.follow_up.as_deref()).await;
         Ok(logged)
     }
-    /// The follow-up is saved by now, so it stays when nobody can be told.
+    /// The follow-up is saved by now, so it stays when nobody can be told, and
+    /// whoever saved it does not wait long for that.
     async fn announce(&self, b: i64, actor: i64, follow_up: Option<&SalesTask>) {
         let Some(task) = follow_up else { return };
-        if let Err(e) = self.notices.follow_up_created(b, actor, task.id).await {
+        let told = self.notices.follow_up_created(b, actor, task.id);
+        let told = tokio::time::timeout(std::time::Duration::from_secs(5), told).await;
+        if let Err(e) = told.unwrap_or_else(|_| Err("timed out".into())) {
             eprintln!("crm sales: failed to announce a follow-up in Work: {e}")
         }
     }
