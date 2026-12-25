@@ -159,6 +159,13 @@
       "voided": "أُلغي قيد الصندوق، فلم يبقَ ما يُراجَع."
     },
     "reviewReason": "السبب",
+    "undoReasons": {
+      "entered_by_mistake": "أُدخل بالخطأ",
+      "duplicate_entry": "قيد مكرّر",
+      "wrong_amount": "مبلغ خاطئ",
+      "wrong_item": "صنف خاطئ",
+      "other": "أخرى"
+    },
     "reviewReasonRequired": "اذكر السبب. يُحفظ في سجل نقطة البيع.",
     "settle": "تسوية",
     "writeOff": "شطب",
