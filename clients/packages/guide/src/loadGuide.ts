@@ -3,15 +3,22 @@ import type { GuideLoader, GuideModuleText } from './types';
 
 const FALLBACK_LANGUAGE = 'en';
 
-const files = import.meta.glob<GuideModuleText>('./generated/*/*.json', { import: 'default' });
+type GuideFiles = Partial<Record<string, () => Promise<GuideModuleText>>>;
+
+/** Exported for tests, which pass their own files. */
+export function guideLoaderFrom(files: GuideFiles): GuideLoader {
+  return async (language, module) => {
+    const load =
+      files[`./generated/${language}/${module}.json`] ??
+      files[`./generated/${FALLBACK_LANGUAGE}/${module}.json`];
+    return load ? load() : {};
+  };
+}
 
 /** Falls back to English when the language has no file. Resolves {} when the module has none. */
-export const loadGuideModule: GuideLoader = async (language, module) => {
-  const load =
-    files[`./generated/${language}/${module}.json`] ??
-    files[`./generated/${FALLBACK_LANGUAGE}/${module}.json`];
-  return load ? load() : {};
-};
+export const loadGuideModule = guideLoaderFrom(
+  import.meta.glob<GuideModuleText>('./generated/*/*.json', { import: 'default' })
+);
 
 const cache = new Map<string, Promise<GuideModuleText>>();
 
