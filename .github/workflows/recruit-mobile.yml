@@ -25,7 +25,7 @@ jobs:
       - run: pnpm -C clients/app exec playwright install --with-deps chromium
       - working-directory: clients/app
         run: |
-          sed -i '/^  webServer: \[/,/^      command: .pnpm dev:recruit./c\  webServer: [{ command: "pnpm dev:recruit",' playwright.config.ts
+          ./scripts/ensure-guide.sh
           sed -i '/^test.afterEach/a\  await page.screenshot({path:`captures/${page.viewportSize()?.width}-${test.info().titlePath.join("-").replace(/[^a-z0-9]/gi,"-")}.png`,scale:"css"});' e2e/mobile/recruit-smoke.mobile.spec.ts
           for w in 440 390 1024; do
             sed -i -E "s/width: [0-9]+, height: 956/width: $w, height: 956/" playwright.config.ts
