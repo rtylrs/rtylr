@@ -71,7 +71,7 @@
     },
     {
       "type": "p",
-      "text": "La caisse de rtylr continue de vendre quand internet tombe et synchronise ce qui est en attente une fois la connexion revenue. Voilà le niveau à exiger. Si un vendeur reste vague sur ce point, supposez le pire et vérifiez vous-même : débranchez le routeur pendant l’essai et passez dix commandes."
+      "text": "La caisse de rtylr continue d’encaisser les ventes en espèces quand internet tombe et les synchronise une fois la connexion revenue. Les paiements par carte, par QR et par carte cadeau attendent la connexion. Exigez au moins cela de chaque vendeur. Si un vendeur reste vague sur ce point, supposez le pire et vérifiez vous-même : débranchez le routeur pendant l’essai et passez dix commandes."
     },
     {
       "type": "h2",
@@ -108,7 +108,7 @@
     },
     {
       "type": "p",
-      "text": "Ce qu’il faut chercher : les pourboires saisis au terminal arrivent-ils dans la paie sans que quelqu’un les retape ? Dans rtylr, les pourboires enregistrés sur une vente en caisse passent automatiquement dans la paie, parce que la caisse et la paie partagent une même base de données. Le pourboire gagné par un serveur le samedi à 21 h est donc déjà rattaché au bon employé quand vous lancez la paie. Demandez-le directement à chaque vendeur : le pourboire qu’un serveur reçoit par carte apparaît-il sur sa paie sans ballet d’exports et d’imports ? Si la réponse passe par un fichier CSV, ce CSV sera à vous pour toujours."
+      "text": "Ce qu’il faut chercher : les pourboires saisis au terminal arrivent-ils dans la paie sans que quelqu’un les retape ? rtylr ne le fait pas encore : sa paie part des salaires, des taux horaires et des heures supplémentaires approuvées, et les pourboires s’ajoutent donc encore à la main. Demandez-le directement à chaque vendeur : le pourboire qu’un serveur reçoit par carte apparaît-il sur sa paie sans ballet d’exports et d’imports ? Si la réponse passe par un fichier CSV, ce CSV sera à vous pour toujours."
     },
     {
       "type": "quote",
@@ -144,7 +144,7 @@
     },
     {
       "type": "p",
-      "text": "Le plus grand progrès, c’est de clôturer les comptes sans course de fin de mois. Quand chaque vente et chaque paie s’inscrivent automatiquement dans les livres, vous disposez d’un compte de résultat en temps réel, et non d’un chiffre que votre comptable vous remet avec trois semaines de retard. rtylr passe les ventes et la paie en comptabilité au fur et à mesure. La question n’est donc plus « comment s’est passé le mois dernier ? » mais « comment se passe la soirée ? ». C’est la différence entre une comptabilité qui archive et une comptabilité qui vous permet de réagir."
+      "text": "Le plus grand progrès, c’est de clôturer les comptes sans course de fin de mois. Quand chaque vente et chaque paie s’inscrivent automatiquement dans les livres, vous disposez d’un compte de résultat en temps réel, et non d’un chiffre que votre comptable vous remet avec trois semaines de retard. rtylr n’y est pas encore : les ventes en caisse apparaissent dans Insights au fur et à mesure, sans être comptabilisées dans Finance. Avec ces rapports, la question n’est déjà plus « comment s’est passé le mois dernier ? » mais « comment se passe la soirée ? ». C’est la différence entre une comptabilité qui archive et une comptabilité qui vous permet de réagir."
     },
     {
       "type": "h2",

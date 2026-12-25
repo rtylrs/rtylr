@@ -436,7 +436,7 @@
       "items": [
         {
           "question": "What is rtylr?",
-          "answer": "rtylr is one workspace for running a business. Work, finance, customers, team, operations and sales share the same records, so an update in one place shows up everywhere else. Caret, the AI built into rtylr, can answer questions and get things done across all of it."
+          "answer": "rtylr is one workspace for running a business. Work, finance, customers, team, operations and sales share the same records, so an update in one place shows up everywhere else. Caret, the AI built into rtylr, answers questions about all of it from your own records."
         },
         {
           "question": "How much does rtylr cost?",
@@ -577,7 +577,7 @@
       "email": {
         "label": "Email us",
         "value": "info@voxire.com",
-        "description": "We reply within 24 hours."
+        "description": "We reply within one business day."
       }
     },
     "hours": {
@@ -615,7 +615,7 @@
     },
     "success": {
       "title": "One more step.",
-      "body": "We opened a pre-filled draft in your email app. Hit send to get it to us and we will reply within 24 hours. If nothing opened, email us directly at",
+      "body": "We opened a pre-filled draft in your email app. Hit send to get it to us and we will reply within one business day. If nothing opened, email us directly at",
       "reset": "Send another message"
     },
     "strip": {
@@ -715,7 +715,7 @@
       "description": "rtylr (say \"retailer\") is one workspace for your whole business: sales, stock, team, customers, finance and projects, with Caret AI built in. Free in beta.",
       "ogSiteName": "Rtylr",
       "keywords": "business workspace, all-in-one business software, AI assistant, Caret, project management, invoicing, CRM, HR, inventory, point of sale, business analytics",
-      "schemaDescription": "rtylr brings work, finance, customers, team, operations and sales into one workspace on shared records, with Caret, an AI assistant that answers questions and gets work done across all of it."
+      "schemaDescription": "rtylr brings work, finance, customers, team, operations and sales into one workspace on shared records, with Caret, an AI assistant that answers questions about all of it."
     },
     "cta": {
       "title": "Start free today.",
@@ -770,9 +770,9 @@
       "demoLinePrefix": "No credit card needed.",
       "promptLabel": "Ask Caret",
       "promptExamples": [
-        "Draft an invoice for Voxire and send it Friday",
+        "Which invoices are still unpaid this month?",
         "What did we spend on suppliers last month?",
-        "Turn this meeting's notes into tasks for the team",
+        "Which tasks are overdue this week?",
         "Who on the team is off next week?",
         "Summarize this week's sales in three lines"
       ],
@@ -1535,12 +1535,12 @@
     "tiers": [
       {
         "name": "Registered",
-        "desc": "You\\u2019re in the program. Directory listing, referral tracking, basic co-marketing assets.",
+        "desc": "You’re in the program. Directory listing, referral tracking, basic co-marketing assets.",
         "commitment": "0 closed deals"
       },
       {
         "name": "Certified",
-        "desc": "You\\u2019ve completed the product training and closed your first deals. Higher referral rates.",
+        "desc": "You’ve completed the product training and closed your first deals. Higher referral rates.",
         "commitment": "3+ closed deals"
       },
       {
@@ -1722,7 +1722,7 @@
       },
       {
         "title": "Email support",
-        "detail": "We respond within 24h on weekdays",
+        "detail": "We reply within one business day",
         "href": "mailto:support@voxire.com",
         "cta": "support@voxire.com"
       },

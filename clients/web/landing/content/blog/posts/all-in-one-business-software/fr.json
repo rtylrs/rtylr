@@ -87,7 +87,7 @@
     },
     {
       "type": "p",
-      "text": "Tout chiffre présent dans deux systèmes doit être saisi ou vérifié deux fois. Les ventes du jour sont ressaisies en comptabilité. Les pourboires sont ressaisis dans la paie. Chaque nouvel employé est créé dans la caisse, dans la paie et dans l’application de planning. Un restaurant de 20 tables peut facilement perdre de 5 à 8 heures par semaine en ressaisies qui ne produisent rien qu’un client accepterait de payer. Au coût horaire chargé d’un responsable, c’est un salaire à temps partiel dépensé à déplacer des chiffres d’une case à l’autre."
+      "text": "Tout chiffre présent dans deux systèmes doit être saisi ou vérifié deux fois. Les ventes du jour sont ressaisies en comptabilité. Les pourboires sont ressaisis dans la paie. Chaque nouvel employé est créé dans la caisse, dans la paie et dans l’application de planning. Un restaurant de 20 tables peut facilement perdre des heures chaque semaine en ressaisies qui ne produisent rien qu’un client accepterait de payer. Au coût horaire chargé d’un responsable, c’est de l’argent dépensé à déplacer des chiffres d’une case à l’autre."
     },
     {
       "type": "h3",
@@ -180,7 +180,7 @@
     },
     {
       "type": "p",
-      "text": "rtylr est conçu comme un système unique de gestion pour les petites et moyennes entreprises : POS, stock et ERP, RH et paie, CRM, Finance, et Flow pour les opérations écrivent tous dans la même base de données. La vente du samedi soir qui ouvre cet article réduit donc votre stock, fait évoluer le solde de fidélité du client, envoie le pourboire vers la paie et alimente un compte de résultat en temps réel, le tout en un seul enregistrement, et la caisse continue de vendre si Internet tombe. rtylr est le plus à l’aise dans les restaurants, les cafés, les bars, le commerce de détail, l’alimentation et les services, là où ces raccords coûtent le plus cher. Si votre audit est ennuyeux, gardez ce que vous avez. S’il donne une page de ressaisies, c’est ce vide que rtylr a été conçu pour combler. Voyez comment il fonctionne sur rtylr.com."
+      "text": "rtylr est conçu comme un système unique de gestion pour les petites et moyennes entreprises : POS, stock et ERP, RH et paie, CRM, Finance, et Flow pour les opérations écrivent tous dans la même base de données. La vente du samedi soir qui ouvre cet article sort donc ses articles du stock et apparaît dans les chiffres du jour, le tout en un seul enregistrement. Les ventes en espèces continuent si internet tombe, tandis que les paiements par carte exigent une connexion. Les pourboires ne sont pas encore transmis à la paie : ils se saisissent toujours à la main. rtylr est le plus à l’aise dans les restaurants, les cafés, les bars, le commerce de détail, l’alimentation et les services, là où ces raccords coûtent le plus cher. Si votre audit est ennuyeux, gardez ce que vous avez. S’il donne une page de ressaisies, c’est ce vide que rtylr a été conçu pour combler. Voyez comment il fonctionne sur rtylr.com."
     }
   ]
 }
