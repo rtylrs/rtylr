@@ -273,11 +273,13 @@ describe('MemberDetail: group access stays inherited while editing direct assign
     await waitFor(() => expect(updateMemberMock).toHaveBeenCalledTimes(1));
     expect(updateMemberMock).toHaveBeenCalledWith({
       id: '1',
-      patch: expect.objectContaining({
+      patch: {
+        fullName: 'Jane Doe',
+        name: 'Jane Doe',
+        memberType: 'member',
         licensedAppIds: [],
         permissionProfileAssignments: [],
-        groupIds: [12],
-      }),
+      },
     });
   });
 });
