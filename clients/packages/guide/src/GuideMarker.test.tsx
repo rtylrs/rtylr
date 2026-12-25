@@ -255,6 +255,17 @@ describe.each([
     expect(popup.querySelector('b')).toBeNull();
   });
 
+  it('drops script links and raw images from the body', async () => {
+    const body = 'Safe [x](javascript:alert(1)) <img src=x onerror=alert(1)>';
+    const { popup } = await open({
+      load: async () => ({ [TOPIC]: { title: 'Full name', summary: SUMMARY, body } }),
+    });
+
+    expect(popup).toHaveTextContent('Safe x');
+    expect(popup.querySelector('[href^="javascript"]')).toBeNull();
+    expect(popup.querySelector('img')).toBeNull();
+  });
+
   it.each(['{Enter}', ' '])('opens from the keyboard with "%s"', async (key) => {
     const user = userEvent.setup();
     await renderMarkers();
