@@ -505,7 +505,7 @@ export function flowWorkDay(overrides: FlowWorkDay = {}): FlowWorkDay {
     startTime: '09:00',
     endTime: '17:30',
     breakMinutes: 30,
-    status: 'open',
+    status: 'draft',
     clockedMinutes: 480,
     loggedMinutes: 420,
     gapMinutes: 60,
@@ -525,7 +525,7 @@ export function flowWorkDayLine(overrides: WorkDayLine = {}): WorkDayLine {
     description: TEXT.en.lines[0],
     durationMinutes: 120,
     isBillable: false,
-    status: 'logged',
+    status: 'draft',
     loggedBy: FLOW_ME.id,
     ...overrides,
   };
