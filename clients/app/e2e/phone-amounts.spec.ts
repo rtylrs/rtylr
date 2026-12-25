@@ -11,6 +11,16 @@ const API_URL = 'http://localhost:9999';
 const stub = (page: Page, path: string, json: object) =>
   page.route(`${API_URL}${path}`, (route) => route.fulfill({ json }));
 
+const stubProject = (page: Page, amounts: Record<string, string>) =>
+  stub(page, '/insights/dashboard/v1/projects/8', {
+    project: { project_id: '8', project_name: 'Terrace', status: 'active' },
+    progress: { total_tasks: '10', completed_tasks: '4', percent: 40 },
+    overdue_task_count: '0',
+    overdue_tasks: [],
+    hours: { this_month: { value: '90', delta_pct: 0 }, prior_minutes: '0' },
+    invoices: { invoice_count: '3', overdue_count: '1', ...amounts },
+  });
+
 /** The text is on one line, inside its card, and nothing cuts it. */
 async function expectWhole(page: Page, amount: string) {
   const figure = page.locator('main').getByText(amount, { exact: true });
@@ -57,7 +67,7 @@ for (const language of ['en', 'ar']) {
       await stub(page, '/insights/**', {});
       await stub(page, '/insights/dashboard/v1/summary', {
         revenue: { value: '123456789', delta_pct: 12.4 },
-        customers: { value: '3', delta_pct: -40 },
+        customers: { value: '0', delta_pct: 0 },
         orders: { value: '40', delta_pct: 3900 },
         margin: { value: 38.9, delta_pct: 6.5 },
       });
@@ -70,7 +80,8 @@ for (const language of ['en', 'ar']) {
         active_contract_count: '2',
       });
       await page.goto(`${PORTAL_URL}/insights`);
-      for (const amount of ['$1,234,567.89', '$3,145.00', '$730.00', '$12,345.00']) {
+      // The dash stands in for the customers, of whom there are none.
+      for (const amount of ['$1,234,567.89', '–', '$3,145.00', '$730.00', '$12,345.00']) {
         await expectWhole(page, amount);
       }
       await expectNoSidewaysScroll(page);
@@ -78,20 +89,11 @@ for (const language of ['en', 'ar']) {
 
     test('a project in Insights shows every invoice amount in full', async ({ page }) => {
       await stub(page, '/insights/**', {});
-      await stub(page, '/insights/dashboard/v1/projects/8', {
-        project: { project_id: '8', project_name: 'Terrace', status: 'active' },
-        progress: { total_tasks: '10', completed_tasks: '4', percent: 40 },
-        overdue_task_count: '0',
-        overdue_tasks: [],
-        hours: { this_month: { value: '90', delta_pct: 0 }, prior_minutes: '0' },
-        invoices: {
-          invoice_count: '3',
-          invoiced: '123456789',
-          paid: '1234500',
-          outstanding: '314500',
-          overdue: '73000',
-          overdue_count: '1',
-        },
+      await stubProject(page, {
+        invoiced: '123456789',
+        paid: '1234500',
+        outstanding: '314500',
+        overdue: '73000',
       });
       await page.goto(`${PORTAL_URL}/insights/projects/8`);
       for (const amount of ['$1,234,567.89', '$12,345.00', '$3,145.00', '$730.00']) {
@@ -131,3 +133,23 @@ for (const language of ['en', 'ar']) {
     });
   });
 }
+
+test('very large amounts in every card read in full on a small laptop', async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await stubPortalSession(page, context, { isOwner: true });
+  await stub(page, '/insights/**', {});
+  await stubProject(page, {
+    invoiced: '1234567890112',
+    paid: '1234567890113',
+    outstanding: '1234567890114',
+    overdue: '1234567890115',
+  });
+  await page.goto(`${PORTAL_URL}/insights/projects/8`);
+  for (const cents of ['12', '13', '14', '15']) {
+    await expectWhole(page, `$12,345,678,901.${cents}`);
+  }
+  await expectNoSidewaysScroll(page);
+});
