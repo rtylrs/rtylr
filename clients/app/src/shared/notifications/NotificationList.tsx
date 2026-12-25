@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { Bell, CheckCheck, Check, Clock, Mail, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { Sentry } from '@voxire/observability';
 import { ErrorBoundary } from '@voxire/ui';
 import { EmptyState } from '../components/dash/EmptyState';
 import { SkeletonList } from '../components/dash/SkeletonList';
@@ -123,6 +124,8 @@ export const NotificationList: React.FC<NotificationListProps> = ({
   const [panel, setPanel] = useState<Panel>(null);
   const [bulkSnoozing, setBulkSnoozing] = useState(false);
   const bulkSnoozeAnchor = useRef<HTMLButtonElement>(null);
+  // A row can fail again after another try: one report for each notification.
+  const reported = useRef(new Set<string>());
 
   const notifications = useMemo(
     () => main.data?.pages.flatMap((page) => page.notifications) ?? [],
@@ -444,12 +447,22 @@ export const NotificationList: React.FC<NotificationListProps> = ({
     </div>
   );
 
+  const reportFailedRow = (error: Error, notification: Notification) => {
+    if (reported.current.has(notification.id)) return;
+    reported.current.add(notification.id);
+    // Never the title or the body: they are the reader's own words.
+    Sentry.captureException(error, {
+      extra: { notificationId: notification.id, eventType: notification.eventType },
+    });
+  };
+
   const renderRow = (row: Row) => {
     const id = row.notification.id;
     const replyable = canReply(row.notification);
     return (
       <ErrorBoundary
         key={id}
+        onError={(error) => reportFailedRow(error, row.notification)}
         fallback={({ reset }) => (
           <FailedRow
             notification={row.notification}
