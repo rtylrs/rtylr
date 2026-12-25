@@ -7,7 +7,7 @@ import enCommon from '../../src/locales/en/common.json' with { type: 'json' };
 import arFlow from '../../src/modules/flow/locales/ar/flow.json' with { type: 'json' };
 import enFlow from '../../src/modules/flow/locales/en/flow.json' with { type: 'json' };
 import { test, expect, type Page } from '../fixtures';
-import { expectStartVisible } from './support/bidi';
+import { charBox, expectStartVisible } from './support/bidi';
 import { captureMobile, expectFitsViewport } from './support/checks';
 import {
   FLOW_DETAIL_TASK_ID,
@@ -121,6 +121,20 @@ async function openedMenu(page: Page): Promise<Locator> {
 const LONG_BUSINESS = 'Harbour Bakery and Coffee Roasters of the Central District';
 const LONG_TASK =
   'Order the espresso machine and both grinders from the supplier before the kitchen is fitted';
+const LONG_ARABIC_TASK =
+  'طلب ماكينة الإسبريسو والمطحنتين من المورّد وتأكيد موعد التسليم مع المالك قبل بدء تجهيز المطبخ الجديد';
+const SHORT_ARABIC_TASK = 'حجز موعد التفتيش';
+const PARENT_TITLES = [LONG_TASK, LONG_ARABIC_TASK, SHORT_ARABIC_TASK];
+
+/** Fails when the first letter of `title` in a menu row is drawn outside the menu. */
+async function expectTitleStartsInside(menu: Locator, row: Locator, title: string): Promise<void> {
+  const at = ((await row.textContent()) ?? '').indexOf(title);
+  expect(at, `"${title}" is in the row`).toBeGreaterThanOrEqual(0);
+  const [frame, letter] = [await edges(menu), await charBox(row, at)];
+  const message = `the first letter "${letter.char}" of "${title}" is inside the menu`;
+  expect(letter.left, message).toBeGreaterThanOrEqual(frame.left);
+  expect(letter.right, message).toBeLessThanOrEqual(frame.right);
+}
 
 for (const language of MOBILE_LANGUAGES) {
   const text = copy[language];
@@ -242,9 +256,11 @@ for (const language of MOBILE_LANGUAGES) {
     page,
     context,
   }) => {
-    // An epic, because the task on screen has subtasks and may only sit under one.
+    // Epics, because the task on screen has subtasks and may only sit under one.
     const tasks = flowTasks(language).map((task, index) =>
-      index === 1 ? { ...task, title: LONG_TASK, taskType: 'epic' } : task
+      index >= 1 && index <= PARENT_TITLES.length
+        ? { ...task, title: PARENT_TITLES[index - 1], taskType: 'epic' }
+        : task
     );
     await stubFlowWorkspace(page, context, { language, tasks });
     await page.goto(`${FLOW_URL}/task/${FLOW_DETAIL_TASK_ID}`);
@@ -260,9 +276,23 @@ for (const language of MOBILE_LANGUAGES) {
     await expectFitsViewport(menu);
     // The short first option starts the list: a menu wider than the phone pushed it off screen.
     await expectFitsViewport(menu.getByText(text.flow.epics.noParent, { exact: true }));
-    const long = menu.getByText(`${tasks[1].identifier} ${LONG_TASK}`, { exact: true });
-    await expectFitsViewport(long);
-    await expectStartVisible(long);
+
+    // A long title is cut at its own end, whatever script the task ID before it is in.
+    for (const title of [LONG_TASK, LONG_ARABIC_TASK]) {
+      const row = menu.getByRole('menuitem', { name: title });
+      await expectFitsViewport(row);
+      await expectTitleStartsInside(menu, row, title);
+    }
+
+    // The task ID leads the row and its title follows, in the page's reading order.
+    const short = menu.getByRole('menuitem', { name: SHORT_ARABIC_TASK });
+    const id = tasks[PARENT_TITLES.indexOf(SHORT_ARABIC_TASK) + 1].identifier ?? '';
+    await expectInReadingOrder(
+      language,
+      await textEdges(short.getByText(id, { exact: true })),
+      await textEdges(short.getByText(SHORT_ARABIC_TASK, { exact: true })),
+      'the task ID comes before the title'
+    );
 
     await captureMobile(page, 'menu-direction-parent-picker');
   });
