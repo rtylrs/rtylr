@@ -45,7 +45,8 @@ const NewInvoice: React.FC = () => {
   const [step, setStep] = useState(0);
   const [client, setClient] = useState<Client | null>(null);
   const today = todayIso();
-  const due = toLocalIso(new Date(Date.now() + 30 * 86_400_000));
+  // Calendar days: 30 times 24 hours lands a day early across a change of clocks.
+  const due = toLocalIso(addDays(today, 30));
   const [issuedDate, setIssuedDate] = useState(today);
   const [dueDate, setDueDate] = useState(due);
   const [items, setItems] = useState<LineItem[]>([
