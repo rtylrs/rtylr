@@ -112,6 +112,7 @@
     "selectMember": "Sélectionner {{name}}",
     "activeStatus": "Actif",
     "inactiveStatus": "Inactif",
+    "pendingStatus": "En attente",
     "editMember": "Modifier le membre",
     "memberTypeFilter": "Type de membre",
     "statusFilter": "Statut du membre",
@@ -170,7 +171,12 @@
     "memberTypeLabel": "Type de membre",
     "adminFullAccess": "Les administrateurs ont un accès complet à l’entreprise et aux applications incluses dans son forfait.",
     "permissionProfiles": "Permissions",
-    "noPermissionProfile": "Aucun profil de permissions"
+    "noPermissionProfile": "Aucun profil de permissions",
+    "invitationPendingTitle": "Invitation pas encore acceptée",
+    "invitationPendingDescription": "Cette personne n’aura pas accès à l’entreprise avant d’avoir accepté l’invitation.",
+    "resendInvitationNote": "Le nouveau lien est valable 7 jours. Les liens envoyés auparavant ne fonctionnent plus.",
+    "resendInvitation": "Envoyer une nouvelle invitation",
+    "invitationSettled": "Cette personne n’a plus d’invitation en attente."
   },
   "inviteUser": {
     "progressLabel": "Progression de création du membre",
