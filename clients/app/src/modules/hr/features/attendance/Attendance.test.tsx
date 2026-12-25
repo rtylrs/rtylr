@@ -125,6 +125,24 @@ describe('Attendance page', () => {
     expect(screen.queryByText(/\([34] min\)/)).not.toBeInTheDocument();
   });
 
+  it('keeps the compact duration of a full shift even with a stale total', () => {
+    mocks.attendanceState.data = {
+      records: [
+        {
+          id: '9401',
+          employeeId: '9',
+          clockInAt: String(Date.parse('2026-12-24T07:02:00Z') / 1000),
+          clockOutAt: String(Date.parse('2026-12-24T15:10:00Z') / 1000),
+          durationMinutes: 7207,
+          clockInMethod: 'app',
+          status: 'present',
+        },
+      ],
+    };
+    render(<Attendance />);
+    expect(screen.getByText('8h 8m')).toBeInTheDocument();
+  });
+
   it('flags older and boundary shifts when a full team page may omit breaks', () => {
     mocks.fullPage = true;
     mocks.attendanceState.data = {
