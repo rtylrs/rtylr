@@ -22,6 +22,7 @@ import {
 } from '../hooks/queries/useNotificationPreferences';
 import type { Notification } from '../schemas/notifications';
 import { buildSections, needsYou, waitingCount } from './present';
+import { FailedRow } from './FailedRow';
 import { NotificationRow } from './NotificationRow';
 import { canReply, sendReply } from './reply';
 import { resolveNotificationTarget } from './target';
@@ -449,11 +450,17 @@ export const NotificationList: React.FC<NotificationListProps> = ({
     return (
       <ErrorBoundary
         key={id}
-        fallback={
-          <div role="listitem" className="notif-row-failed">
-            {t('notifications.rowFailed')}
-          </div>
-        }
+        fallback={({ reset }) => (
+          <FailedRow
+            notification={row.notification}
+            waiting={row.waiting}
+            unread={row.unread}
+            active={triage && activeId === id}
+            retry={reset}
+            onDone={() => markDone.mutate(id)}
+            onMarkRead={() => markManyRead.mutate(row.ids)}
+          />
+        )}
       >
         <NotificationRow
           notification={row.notification}
