@@ -155,11 +155,11 @@ const ProductDetail: React.FC = () => {
         items={[{ label: 'Inventory', to: '/erp/inventory' }, { label: product.name ?? '' }]}
       />
 
-      <div className="flex items-start justify-between">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap">
+        <div className="flex min-w-0 items-center gap-3">
           <Link
             to="/erp/inventory"
-            className="h-8 w-8 rounded-lg flex items-center justify-center"
+            className="h-11 w-11 shrink-0 sm:h-8 sm:w-8 rounded-lg flex items-center justify-center"
             style={{
               background: 'var(--hub-hover)',
               color: 'var(--hub-text-muted)',
@@ -168,7 +168,7 @@ const ProductDetail: React.FC = () => {
           >
             <ArrowLeft size={14} />
           </Link>
-          <div>
+          <div className="min-w-0 break-words">
             <h2 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
               {product.name}
             </h2>
@@ -226,8 +226,8 @@ const ProductDetail: React.FC = () => {
               >
                 <Package size={32} style={{ color: 'var(--hub-text-dim)' }} />
               </div>
-              <div className="flex-1">
-                <div className="flex items-center gap-2 mb-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2 mb-2">
                   <StockBadge
                     stock={product.stockQuantity ?? 0}
                     lowStock={product.lowStockThreshold ?? 0}
@@ -259,7 +259,7 @@ const ProductDetail: React.FC = () => {
               </div>
             </div>
             <div
-              className="grid grid-cols-4 gap-4 mt-5 pt-5"
+              className="grid grid-cols-2 gap-4 mt-5 pt-5 sm:grid-cols-4"
               style={{ borderTop: '1px solid var(--hub-border)' }}
             >
               <div>
@@ -301,7 +301,7 @@ const ProductDetail: React.FC = () => {
                   })()}
                 </p>
               </div>
-              <div>
+              <div className="col-span-2 sm:col-span-1">
                 <p
                   className="text-[10px] uppercase tracking-wider"
                   style={{ color: 'var(--hub-text-dim)' }}
