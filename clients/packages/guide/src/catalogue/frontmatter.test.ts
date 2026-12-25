@@ -9,7 +9,7 @@ describe('parseTopicFile', () => {
   it('reads title, summary, sources and splits body at the first second-level heading', () => {
     const text = file(
       [...header, 'sources:', '  - clients/app/src/a.tsx', '  - clients/app/src/b.tsx'],
-      'Body Markdown.\n\n### Still body\n\n## More detail\nOnly on the docs page.\n\n## Even more\nLast.\n',
+      'Body Markdown.\n\n### Still body\n\n## More detail\nOnly on the docs page.\n\n## Even more\nLast.\n'
     );
 
     expect(parseTopicFile(text)).toEqual({
@@ -37,7 +37,7 @@ describe('parseTopicFile', () => {
   it('throws "missing title" and "missing summary" when either is empty', () => {
     expect(() => parseTopicFile(file(['title:', 'summary: S.'], 'Body.'))).toThrow('missing title');
     expect(() => parseTopicFile(file(['title: T', 'summary:   '], 'Body.'))).toThrow(
-      'missing summary',
+      'missing summary'
     );
   });
 
@@ -54,7 +54,7 @@ describe('parseTopicFile', () => {
   it('ignores header lines without a colon', () => {
     const text = file(
       ['titles', 'summary: S.', 'sources:', '  - a.tsx', '', '  - b.tsx', 'title: T'],
-      'Body.',
+      'Body.'
     );
 
     expect(parseTopicFile(text)).toMatchObject({ title: 'T', sources: ['a.tsx', 'b.tsx'] });
@@ -64,7 +64,7 @@ describe('parseTopicFile', () => {
   it('accepts Windows line endings', () => {
     const text = file(
       [...header, 'sources:', '  - clients/app/src/a.tsx'],
-      'Body.\n\n## More\nText.',
+      'Body.\n\n## More\nText.'
     ).replace(/\n/g, '\r\n');
 
     expect(parseTopicFile(text)).toMatchObject({
