@@ -1,6 +1,6 @@
 use super::migrated;
 use crate::{
-    api::reports::export,
+    api::{reports::export, revenue::apps as apps_api},
     application::Insights,
     domain::{
         period,
@@ -24,8 +24,11 @@ impl TenantResolver for OwnBusiness {
         Ok(business)
     }
 }
-/// The status of the owner's revenue export for March 2026.
-async fn export_status(store: &Store, business: i64) -> u16 {
+type Caller = (
+    axum::extract::State<Arc<Insights>>,
+    axum::Extension<AuthUser>,
+);
+fn owner(store: &Store, business: i64) -> Caller {
     let insights = Insights {
         tenant: Arc::new(OwnBusiness),
         store: Store(store.0.clone()),
@@ -46,11 +49,15 @@ async fn export_status(store: &Store, business: i64) -> u16 {
         }),
         ..Default::default()
     };
-    let march = Some("from_date=2026-03-01&to_date=2026-03-31".into());
-    let (state, user) = (
+    (
         axum::extract::State(Arc::new(insights)),
         axum::Extension(owner),
-    );
+    )
+}
+/// The status of the owner's revenue export for March 2026.
+async fn export_status(store: &Store, business: i64) -> u16 {
+    let (state, user) = owner(store, business);
+    let march = Some("from_date=2026-03-01&to_date=2026-03-31".into());
     match export(state, user, axum::extract::RawQuery(march)).await {
         Ok(response) | Err(response) => response.status().as_u16(),
     }
@@ -197,6 +204,19 @@ async fn every_revenue_figure_adds_up_the_same_sales() -> sqlx::Result<()> {
     assert_eq!(
         (app("pos"), app("erp"), app("finance"), app("crm")),
         (40., 0., 12., 3.)
+    );
+    // The page asks the API, which has to pass the period on.
+    let (state, user) = owner(&s, 9841);
+    let query = Some("period=2026-02-01,2026-02-28".into());
+    let Ok(answer) = apps_api(state, user, axum::extract::RawQuery(query)).await else {
+        panic!("revenue by app was refused");
+    };
+    let answer = axum::body::to_bytes(answer.into_body(), usize::MAX).await;
+    let answer: serde_json::Value = serde_json::from_slice(&answer.unwrap()).unwrap();
+    let crm = &answer["apps"][3];
+    assert_eq!(
+        (crm["app"].as_str(), crm["amount"].as_f64()),
+        (Some("crm"), Some(3.))
     );
     let february = s.overview(9841, february()).await?.overview.unwrap();
     assert_eq!(february.total, 55.);
