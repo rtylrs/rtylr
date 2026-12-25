@@ -3405,6 +3405,7 @@ dependencies = [
 name = "onion-insights"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "chrono",
  "chrono-tz",
