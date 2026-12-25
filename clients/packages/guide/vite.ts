@@ -18,9 +18,14 @@ export function guideContent(): Plugin {
       server.watcher.add(contentDir);
       server.watcher.on('all', (_event, path) => {
         if (!path.startsWith(`${contentDir}${sep}`)) return;
-        const { errors, warnings } = buildGuide();
-        for (const warning of warnings) logger.warn(`guide warning: ${warning}`);
-        if (errors.length) logger.error(errorText(errors));
+        // A throw in a watcher ends the dev server; a file caught mid-save can cause one.
+        try {
+          const { errors, warnings } = buildGuide();
+          for (const warning of warnings) logger.warn(`guide warning: ${warning}`);
+          if (errors.length) logger.error(errorText(errors));
+        } catch (error) {
+          logger.error(errorText([error instanceof Error ? error.message : String(error)]));
+        }
       });
     },
   };
