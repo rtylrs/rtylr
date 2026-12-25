@@ -24,13 +24,14 @@ async fn missing_balances_are_added_whatever_other_balances_exist() {
     };
     clear().await;
     let (anna, omar, gone) = (840_101, 840_102, 840_103);
-    // Tests running alongside take the next free ID, so each group is added in one statement.
-    let staff = [(anna, "active"), (omar, "invited"), (gone, "terminated")].map(|(id, status)| {
+    // Tests running alongside take the next ID after the highest one, so the highest is added
+    // first. No other test can then be given one of the lower IDs.
+    let staff = [(gone, "terminated"), (omar, "invited"), (anna, "active")].map(|(id, status)| {
         format!("({id},{BUSINESS},{BUSINESS},'A','B','{id}@example.invalid','{status}')")
     });
     run(format!("INSERT INTO hr_employees (id,owner_id,business_id,first_name,last_name,email,status) VALUES {}", staff.join(","))).await;
     let (annual, sick, disabled, deleted) = (840_201, 840_202, 840_203, 840_204);
-    let types = [(annual, 1), (sick, 1), (disabled, 0)]
+    let types = [(disabled, 0), (sick, 1), (annual, 1)]
         .map(|(id, active)| format!("({id},{BUSINESS},{BUSINESS},'{id}',{active})"));
     run(format!(
         "INSERT INTO hr_leave_types (id,owner_id,business_id,name,is_active) VALUES {}",
