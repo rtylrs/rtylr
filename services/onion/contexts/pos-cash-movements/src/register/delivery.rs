@@ -14,6 +14,17 @@ pub(super) const KIND: &str = "delivery_on_account";
 /// The days to pay when neither the cashier nor the supplier's terms say.
 const DEFAULT_DAYS: u64 = 30;
 
+/// What the entry gives its bill.
+pub(super) struct Bill {
+    /// The entry's exact amount, at most two decimals when drafted.
+    pub amount: CurrencyAmount,
+    /// The due date the cashier set, if any.
+    pub due: Option<NaiveDate>,
+    /// The purchase order the goods counted against. One the goods skipped
+    /// (closed, another location or another supplier) is left off the bill.
+    pub purchase_order: Option<i64>,
+}
+
 /// When the bill falls due: the date the cashier set, else the supplier's
 /// payment terms, else [`DEFAULT_DAYS`], counted from the entry's day.
 fn due_date(day: NaiveDate, set: Option<NaiveDate>, terms: Option<&str>) -> NaiveDate {
@@ -28,17 +39,20 @@ fn due_date(day: NaiveDate, set: Option<NaiveDate>, terms: Option<&str>) -> Naiv
 }
 
 /// Opens the bill of the stored entry `e` for its supplier and links it to the
-/// entry. `amount` is the entry's exact amount, at most two decimals when
-/// drafted; `location` and `zone` are the till's location name and the
+/// entry. `location` and `zone` are the till's location name and the
 /// business's time zone.
 pub(super) async fn open_bill(
     conn: &mut MySqlConnection,
     e: &mut CashMovement,
-    amount: CurrencyAmount,
-    due: Option<NaiveDate>,
+    bill: Bill,
     location: &str,
     zone: &str,
 ) -> Result<(), Failure> {
+    let Bill {
+        amount,
+        due,
+        purchase_order,
+    } = bill;
     let (day, note) = posting::details(e, zone)?;
     let terms = match (due, e.supplier_id) {
         (None, Some(id)) => named::payment_terms(&mut *conn, e.business_id, id).await?,
@@ -67,7 +81,7 @@ pub(super) async fn open_bill(
             entry_id: e.id,
             supplier_id: e.supplier_id,
             supplier_name: e.supplier_name.as_deref().unwrap_or_default(),
-            purchase_order_id: e.purchase_order_id,
+            purchase_order_id: purchase_order,
             amount: &amount,
             currency: &e.currency,
             due_date: due_date(day, due, terms.as_deref()),

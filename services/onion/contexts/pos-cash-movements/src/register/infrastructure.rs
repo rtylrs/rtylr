@@ -479,9 +479,14 @@ async fn insert(
             .fetch_one(&mut *tx)
             .await?,
     )?;
-    super::goods::receive(&mut tx, &mut stored, &items, order).await?;
+    let counted = super::goods::receive(&mut tx, &mut stored, &items, order).await?;
     if stored.r#type == super::delivery::KIND {
-        super::delivery::open_bill(&mut tx, &mut stored, amount, due, &name, &zone).await?;
+        let bill = super::delivery::Bill {
+            amount,
+            due,
+            purchase_order: counted,
+        };
+        super::delivery::open_bill(&mut tx, &mut stored, bill, &name, &zone).await?;
     }
     if posts {
         posting::publish(&mut tx, &stored, name, zone).await?

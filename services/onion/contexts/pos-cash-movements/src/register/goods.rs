@@ -149,13 +149,15 @@ fn order_failure(error: domain::Error) -> Failure {
 /// that is not the business's, or a line not on the order, refuses the entry. An entry may have
 /// been made offline, so anything that can change after it was made does not: a purchase order
 /// closed, sent to another location or of another supplier, a product deleted, or a stock total
-/// that cannot hold more. The goods are kept as lines and History flags them.
+/// that cannot hold more. The goods are kept as lines and History flags them. Returns the
+/// purchase order the goods counted against: none when the entry named none or its order was
+/// skipped.
 pub(super) async fn receive(
     conn: &mut MySqlConnection,
     e: &mut CashMovement,
     items: &[RegisterEntryItem],
     order: Option<i64>,
-) -> Result<(), Failure> {
+) -> Result<Option<i64>, Failure> {
     let lines = lines(items, order).ok_or(Failure::Invalid)?;
     // An order without lines is refused when the entry is drafted.
     if lines.is_empty() {
@@ -365,7 +367,7 @@ pub(super) async fn receive(
         })).collect::<Vec<_>>(),
     });
     history::goods(conn, e, &flags, history::compact(state)).await?;
-    Ok(())
+    Ok(order.filter(|_| !skipped))
 }
 
 /// Fills in the goods of an entry recorded earlier.
