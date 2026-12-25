@@ -151,7 +151,11 @@ fn credit(account_id: i64, amount: i64) -> JournalLine {
 
 /// Whether the till sent this entry to Finance, which it does only while the
 /// Register is on. Its fact may still be in the till's outbox.
-async fn was_published(pool: &MySqlPool, business_id: i64, entry_id: i64) -> Result<bool, String> {
+pub(super) async fn was_published(
+    pool: &MySqlPool,
+    business_id: i64,
+    entry_id: i64,
+) -> Result<bool, String> {
     sqlx::query_scalar::<_, i64>(
         "SELECT EXISTS(SELECT 1 FROM platform_events WHERE business_id = ? \
             AND event_type = 'pos_register_entry_recorded' AND subject_type = ? AND subject_id = ?) \

@@ -1,6 +1,7 @@
 //! POS Register entries posted as balanced journal entries, plus replay of
 //! facts an older release acknowledged without posting.
 
+use super::register_void::{post_register_void, VOID};
 use chrono::NaiveDateTime;
 use onion_platform::eventbus::{self, Event, EventSubscriber};
 use sha2::{Digest, Sha256};
@@ -9,7 +10,7 @@ use sqlx::{MySql, MySqlPool, QueryBuilder};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
-const SOURCE_REGISTER_ENTRY: &str = "pos_register_entry";
+pub(super) const SOURCE_REGISTER_ENTRY: &str = "pos_register_entry";
 const REPLAY_PAGE_SIZE: i64 = 200;
 
 #[derive(serde::Deserialize, Default)]
@@ -32,6 +33,8 @@ struct RecordedRegisterEntry {
     occurred_on: String,
     #[serde(default)]
     description: String,
+    #[serde(default)]
+    voids_id: i64,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -47,6 +50,8 @@ pub struct RegisterPosting {
     pub currency: String,
     pub occurred_on: String,
     pub description: String,
+    /// The entry a void undoes; 0 on every other type.
+    pub voids_id: i64,
 }
 
 fn money_from_customer(posting: &RegisterPosting) -> bool {
@@ -613,6 +618,9 @@ pub async fn post_register_entry(
     if money_from_customer(posting) {
         return Ok(false);
     }
+    if posting.entry_type == VOID {
+        return post_register_void(pool, posting).await;
+    }
     let amount = parse_thousandths(&posting.amount)
         .map_err(|error| format!("register entry {}: {error}", posting.entry_id))?;
     if amount <= 0 {
@@ -641,6 +649,7 @@ fn register_posting_from_event(event: &Event) -> Result<RegisterPosting, String>
         currency: entry.currency,
         occurred_on: entry.occurred_on,
         description: entry.description,
+        voids_id: entry.voids_id,
     })
 }
 
@@ -868,7 +877,9 @@ pub async fn replay_held_register_facts(pool: &MySqlPool, since: NaiveDateTime) 
                 continue;
             }
             match post_register_entry(pool, &posting).await {
-                Ok(_) => {
+                // An undo of an entry that never reached Finance posts nothing.
+                Ok(false) => {}
+                Ok(true) => {
                     outcome.result.posted += 1;
                     outcome.result.businesses.insert(event.business_id);
                 }
@@ -973,6 +984,7 @@ mod db_tests {
             currency: "USD".into(),
             occurred_on: "2026-12-15".into(),
             description: String::new(),
+            voids_id: 0,
         }
     }
 
