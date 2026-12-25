@@ -304,7 +304,6 @@ const MemberDetail: React.FC = (): React.JSX.Element => {
                   'explicit',
                   member.permissionProfileAssignments
                 ),
-          groupIds: memberGroups.map((group) => group.id),
         },
       });
       await syncLocations();
