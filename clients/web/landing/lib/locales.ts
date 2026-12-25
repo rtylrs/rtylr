@@ -256,6 +256,28 @@ export function basePathOf(path: string): string {
 }
 
 /**
+ * Where a language link leads from the page being read: the same page when
+ * that language has it, its blog when the post is not written there, and its
+ * home page otherwise.
+ *
+ * A blog page exists per language only where a post was written, which this
+ * module cannot know, so the page passes its own `alternates`.
+ */
+export function languageHref(
+  asPath: string,
+  code: string,
+  alternates: { locale: string; path: string }[] = []
+): string {
+  const path = withSlash(asPath.split(/[?#]/)[0]);
+  if (localeFromPath(path).code === code) return path;
+  const base = basePathOf(path);
+  if (base.startsWith('/blog/')) {
+    return alternates.find((a) => a.locale === code)?.path ?? localisePath('/blog/', code);
+  }
+  return localisePath(isLocalisedRoute(base) ? base : '/', code);
+}
+
+/**
  * The hreflang set for one route: every shipped locale, including itself,
  * plus x-default.
  *
