@@ -99,7 +99,7 @@ Items marked (call) are the designer's choices, not Abed's, and are open to corr
 - Each file has a title, a summary of at most about 140 characters for the hover line, and a Markdown body. (call) The pop-up shows the body up to its first second-level heading; anything after that appears only on the docs page.
 - The build step fails if a topic is missing in any of the three languages, if a summary is too long, or if code refers to a topic id that has no file. It warns on topic files no code refers to.
 - (call) Topic ids are generated as a TypeScript type so a marker with a wrong id fails the typecheck.
-- (call) Guide text reaches the apps through the existing locale system as generated resources, loaded per module and per language on demand, not bundled into the first load.
+- (call) Guide text is loaded by the guide package itself, per module and per language on demand. It does not go through the portal's translation files, because the portal loads all of those on first paint. Interface strings such as "Got it" stay in the normal locale files.
 - (call) Docs pages are per page and per section. Field and button topics are anchored entries inside their parent's docs page, and "Read more" links to that anchor. Thousands of one-paragraph docs pages would be worse documentation than a complete page per screen.
 
 ### The marker
@@ -116,7 +116,7 @@ Items marked (call) are the designer's choices, not Abed's, and are open to corr
 ### Visibility and preferences
 
 - The server stores, per user: guide enabled (default on), the list of dismissed topic ids, and whether the one-time note was seen. (call) These are per user, not per business, since a person learns a concept once.
-- The contract change goes in `voxie/api/hub/user/v1`; the values arrive with the current user and are changed through a dedicated operation.
+- The contract change goes in `voxie/api/hub/portal/v1`, beside the saved navigation layout, and the values are stored as a new column on the existing `portal_preferences` row. Changes are sent as add and remove operations, so two devices dismissing different markers do not overwrite each other.
 - Changes apply immediately on screen. If saving fails, the change is reverted and the person is told.
 - Settings switch: in account settings. Off hides every marker and the header Help button. The Help Center guide stays available.
 - (call) Account settings also gets "Show all dismissed markers again".
