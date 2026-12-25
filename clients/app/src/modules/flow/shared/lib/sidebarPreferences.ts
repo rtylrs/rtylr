@@ -535,6 +535,19 @@ const saveMutationKey = ['flow-sidebar-preferences'] as const;
 const savesInFlight = (queryClient: QueryClient): number =>
   queryClient.isMutating({ mutationKey: saveMutationKey });
 
+/**
+ * The last settings the server is known to hold. A failed save goes back to
+ * these: after two quick changes the cache only holds unsaved ones.
+ */
+const acceptedSettings = new WeakMap<QueryClient, ApiUserSettings>();
+
+const showSettings = (queryClient: QueryClient, settings: ApiUserSettings): void => {
+  // An older answer still on its way must not replace these. Cancelled before
+  // the write, because cancelling restores what was cached earlier.
+  void queryClient.cancelQueries({ queryKey: sidebarSettingsQueryKey });
+  queryClient.setQueryData(sidebarSettingsQueryKey, settings);
+};
+
 const toggleGroupCollapsed = (current: SidebarPreferences, groupId: string): SidebarPreferences => {
   const next = updatePreferencesCopy(current);
   const group = next.groups.find((candidate) => candidate.id === groupId);
@@ -588,18 +601,19 @@ export function useSidebarPreferences() {
       // immediately after a successful save.
       return sent;
     },
+    // Both belong to the mutation, not to the `mutate` call: callbacks given
+    // there do not run once the page that made the change is closed. While a
+    // newer change waits to be saved, the screen keeps that one.
     onSuccess: (sent) => {
-      const latest = queryClient.getQueryData<ApiUserSettings>(sidebarSettingsQueryKey);
-      // A newer optimistic document wins: writing this response would revert a
-      // change the user made while the request was in flight.
-      if (latest?.sidebarPreferences === sent.sidebarPreferences) {
-        void queryClient.cancelQueries({ queryKey: sidebarSettingsQueryKey });
-        queryClient.setQueryData(sidebarSettingsQueryKey, sent);
-      }
+      acceptedSettings.set(queryClient, sent);
+      if (savesInFlight(queryClient) === 1) showSettings(queryClient, sent);
     },
-    onError: () => toast.error(t('flow.sidebar.saveFailed')),
+    onError: () => {
+      toast.error(t('flow.sidebar.saveFailed'));
+      const accepted = acceptedSettings.get(queryClient);
+      if (accepted && savesInFlight(queryClient) === 1) showSettings(queryClient, accepted);
+    },
   });
-
   const { mutate, isPending: isSaving } = save;
 
   const update = useCallback(
@@ -620,23 +634,11 @@ export function useSidebarPreferences() {
         ...cached,
         sidebarPreferences: serializeSidebarPreferences(next),
       };
-      // An older answer still on its way must not replace this change. Cancelled
-      // before the write, because cancelling restores what was cached earlier.
-      void queryClient.cancelQueries({ queryKey: sidebarSettingsQueryKey });
-      // Written before the request so every instance reads the new document
+      if (savesInFlight(queryClient) === 0) acceptedSettings.set(queryClient, cached);
+      // Shown before the request so every instance reads the new document
       // immediately, including the one that did not make this change.
-      queryClient.setQueryData(sidebarSettingsQueryKey, optimistic);
-      mutate(optimistic, {
-        onError: () => {
-          // Restore the document this update replaced, and only if nothing
-          // newer has written since: rolling back over a newer change would
-          // lose it the way this fix exists to prevent.
-          const latest = queryClient.getQueryData<ApiUserSettings>(sidebarSettingsQueryKey);
-          if (latest?.sidebarPreferences === optimistic.sidebarPreferences) {
-            queryClient.setQueryData<ApiUserSettings | undefined>(sidebarSettingsQueryKey, cached);
-          }
-        },
-      });
+      showSettings(queryClient, optimistic);
+      mutate(optimistic);
     },
     [queryClient, mutate, refetch, t]
   );
