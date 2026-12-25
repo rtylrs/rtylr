@@ -338,7 +338,6 @@ describe('MemberDetail: Cancel restores the draft the page loaded with', () => {
             scopes: [],
           },
         ],
-        groupIds: [12],
       },
     });
   });
@@ -379,7 +378,6 @@ describe('MemberDetail: Cancel restores the draft the page loaded with', () => {
             scopes: [],
           },
         ],
-        groupIds: [],
       },
     });
   });
