@@ -162,4 +162,87 @@ describe('guide preference hooks', () => {
     await waitFor(() => expect(client.isMutating()).toBe(0));
     expect(client.getQueryData<GuidePreferences>(key)?.dismissed).toEqual(both);
   });
+
+  it.each([
+    { name: 'both fail', fails: [true, true], expected: ['flow.board'] },
+    { name: 'only the first fails', fails: [true, false], expected: ['flow.board', 'hr.leave'] },
+    { name: 'only the second fails', fails: [false, true], expected: ['crm.deal', 'flow.board'] },
+  ])('keeps only what was saved when $name', async ({ fails, expected }) => {
+    const first = deferred();
+    const second = deferred();
+    const post = vi
+      .spyOn(portalGuideClient, 'saveGuidePreferences')
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const errorToast = vi.spyOn(toast, 'error');
+    const { client, view } = setup();
+    await waitFor(() => expect(view.result.current.guide).toEqual(base));
+    // No refetch ever answers, so only the rollback can produce the result.
+    vi.mocked(portalGuideClient.getGuidePreferences).mockReturnValue(new Promise(() => {}));
+    const shown = () => client.getQueryData<GuidePreferences>(key)?.dismissed;
+
+    act(() => view.result.current.save.mutate({ dismiss: ['crm.deal'] }));
+    act(() => view.result.current.save.mutate({ dismiss: ['hr.leave'] }));
+    await waitFor(() => expect(shown()).toEqual(['crm.deal', 'flow.board', 'hr.leave']));
+
+    await act(async () => {
+      if (fails[0]) first.reject(new Error('offline'));
+      else first.resolve({ guide: { enabled: true, dismissed: ['crm.deal', 'flow.board'] } });
+    });
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    // The second is still in flight, so its change stays on screen.
+    expect(shown()).toContain('hr.leave');
+    expect(shown()?.includes('crm.deal')).toBe(!fails[0]);
+
+    await act(async () => {
+      if (fails[1]) second.reject(new Error('offline'));
+      else second.resolve({ guide: { enabled: true, dismissed: expected } });
+    });
+    await waitFor(() => expect(client.isMutating()).toBe(0));
+    expect(shown()).toEqual(expected);
+    expect(errorToast).toHaveBeenCalledTimes(fails.filter(Boolean).length);
+  });
+
+  it('keeps an unconfirmed change on screen when the preferences are refetched', async () => {
+    const answer = deferred();
+    vi.spyOn(portalGuideClient, 'saveGuidePreferences').mockReturnValue(answer.promise);
+    const { client, view } = setup();
+    await waitFor(() => expect(view.result.current.guide).toEqual(base));
+    act(() => view.result.current.save.mutate({ dismiss: ['crm.deal'] }));
+    await waitFor(() => expect(view.result.current.guide?.dismissed).toContain('crm.deal'));
+
+    await act(() => client.refetchQueries({ queryKey: key }));
+
+    expect(client.getQueryData<GuidePreferences>(key)?.dismissed).toEqual([
+      'crm.deal',
+      'flow.board',
+    ]);
+    await act(async () => answer.resolve({ guide: base }));
+  });
+
+  it('ignores a cancelled read that answers after a save', async () => {
+    const saved = { enabled: true, dismissed: ['crm.deal', 'flow.board'] };
+    vi.spyOn(portalGuideClient, 'saveGuidePreferences')
+      .mockResolvedValueOnce({ guide: saved })
+      .mockRejectedValueOnce(new Error('offline'));
+    const { client, view } = setup();
+    await waitFor(() => expect(view.result.current.guide).toEqual(base));
+    let answerStaleRead!: () => void;
+    vi.mocked(portalGuideClient.getGuidePreferences)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerStaleRead = () => resolve({ guide: base });
+        })
+      )
+      .mockReturnValue(new Promise(() => {}));
+    act(() => void client.refetchQueries({ queryKey: key }));
+
+    await act(() => view.result.current.save.mutateAsync({ dismiss: ['crm.deal'] }));
+    await act(async () => answerStaleRead());
+    await act(async () => {
+      await expect(view.result.current.save.mutateAsync({ enabled: false })).rejects.toThrow();
+    });
+
+    expect(client.getQueryData<GuidePreferences>(key)).toMatchObject(saved);
+  });
 });

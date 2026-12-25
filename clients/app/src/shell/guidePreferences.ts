@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createOneKitClient } from '@voxire/api';
 import { PortalGuideServiceClient } from '@voxire/voxie/hub/portal/v1/client';
 import type {
@@ -41,13 +41,44 @@ export function applyGuideChange(
   };
 }
 
+interface SaveLedger {
+  /** The last answer from the server. */
+  confirmed?: GuidePreferences;
+  /** Saves not yet answered, oldest first. */
+  pending: { request: SaveGuidePreferencesRequest }[];
+}
+
+// Kept in the query cache so every component saving for one person shares it,
+// and clearing the cache forgets it.
+function saveLedger(queryClient: QueryClient, userId: string | number | undefined): SaveLedger {
+  const ledgerKey = ['portal-guide-saves', userId];
+  const existing = queryClient.getQueryData<SaveLedger>(ledgerKey);
+  if (existing) return existing;
+  const ledger: SaveLedger = { pending: [] };
+  queryClient.setQueryDefaults(ledgerKey, { gcTime: Infinity });
+  queryClient.setQueryData(ledgerKey, ledger);
+  return ledger;
+}
+
+function withPending(confirmed: GuidePreferences, ledger: SaveLedger): GuidePreferences {
+  return ledger.pending.reduce((shown, save) => applyGuideChange(shown, save.request), confirmed);
+}
+
 /** The signed-in person's guide choices. Undefined until known. */
 export function useGuidePreferences(
   userId: string | number | undefined
 ): GuidePreferences | undefined {
+  const queryClient = useQueryClient();
   const { data } = useQuery({
     queryKey: [...guidePreferencesKey, userId],
-    queryFn: async () => normalizeGuide((await portalGuideClient.getGuidePreferences({})).guide),
+    queryFn: async ({ signal }) => {
+      const { guide } = await portalGuideClient.getGuidePreferences({});
+      const answer = normalizeGuide(guide);
+      const ledger = saveLedger(queryClient, userId);
+      // A cancelled read may be older than the last saved answer.
+      if (!signal.aborted) ledger.confirmed = answer;
+      return withPending(answer, ledger);
+    },
     staleTime: 60_000,
     enabled: userId !== undefined,
   });
@@ -58,30 +89,40 @@ export function useSaveGuidePreferences(userId: string | number | undefined) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const key = [...guidePreferencesKey, userId];
-  const mutationKey = [...guidePreferencesKey, 'save', userId];
+  const show = (ledger: SaveLedger) => {
+    if (ledger.confirmed) {
+      queryClient.setQueryData(key, withPending(ledger.confirmed, ledger));
+    }
+  };
+  const settle = (save: SaveLedger['pending'][number] | undefined) => {
+    const ledger = saveLedger(queryClient, userId);
+    ledger.pending = ledger.pending.filter((other) => other !== save);
+    return ledger;
+  };
   return useMutation({
-    mutationKey,
     // One request at a time, so the server applies changes in click order.
-    scope: { id: mutationKey.join(':') },
+    scope: { id: `portal-guide-save:${userId}` },
     mutationFn: async (request: SaveGuidePreferencesRequest) =>
       normalizeGuide((await portalGuideClient.saveGuidePreferences(request)).guide),
     onMutate: async (request) => {
+      const ledger = saveLedger(queryClient, userId);
+      const save = { request };
+      ledger.pending = [...ledger.pending, save];
       await queryClient.cancelQueries({ queryKey: key });
-      const previous = queryClient.getQueryData<GuidePreferences>(key);
-      if (previous) queryClient.setQueryData(key, applyGuideChange(previous, request));
-      return { previous };
+      show(ledger);
+      return { save };
     },
     onError: (_error, _request, context) => {
-      queryClient.setQueryData(key, context?.previous);
+      show(settle(context?.save));
       // Not awaited: the next queued save must not wait for this refetch.
       void queryClient.invalidateQueries({ queryKey: key });
       toast.error(t('guide.saveFailed'));
     },
-    onSuccess: async (guide) => {
-      // With another save still queued, this answer lacks that change.
-      if (queryClient.isMutating({ mutationKey }) > 1) return;
+    onSuccess: async (guide, _request, context) => {
       await queryClient.cancelQueries({ queryKey: key });
-      queryClient.setQueryData(key, guide);
+      const ledger = settle(context?.save);
+      ledger.confirmed = guide;
+      show(ledger);
     },
   });
 }
