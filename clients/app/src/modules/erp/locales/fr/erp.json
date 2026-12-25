@@ -30,7 +30,7 @@
       "delete": "Delete",
       "notFound": "Product not found",
       "notFoundDescription": "The product you are looking for does not exist or has been deleted.",
-      "backToInventory": "Back to Inventory",
+      "backToInventory": "Retour à l'inventaire",
       "noActivity": "Aucune activité enregistrée pour l'instant."
     },
     "toast": {
