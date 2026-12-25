@@ -208,7 +208,8 @@ export function useCreateProduct() {
   const qc = useQueryClient();
   return useMutation<CreateProductResponse, Error, CreateProductInput>({
     mutationFn: (data) => productClient.createProduct(data),
-    onSuccess: () => invalidateStockDerivedQueries(qc),
+    // After an error too: a request without an answer may have saved the product.
+    onSettled: () => invalidateStockDerivedQueries(qc),
     onError: (error) =>
       toast.error(error instanceof Error ? error.message : 'Failed to create product'),
   });
