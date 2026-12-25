@@ -210,4 +210,12 @@ interface TaskService {
   @put
   @route("/tasks/templates")
   setTaskTemplate(...SetTaskTemplateRequest): SetTaskTemplateResponse;
+
+  /**
+   * getTaskBusiness names the caller's other business holding a task they may
+   * open there. Anything else, a missing task included, is the same 404.
+   */
+  @get
+  @route("/tasks/{id}/business")
+  getTaskBusiness(...GetTaskBusinessRequest): GetTaskBusinessResponse;
 }
