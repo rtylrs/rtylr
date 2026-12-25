@@ -20,3 +20,6 @@ onion-crm-sales = { path = "../crm-sales" }
 sqlx.workspace = true
 tokio.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }
+
+[dev-dependencies]
+async-trait.workspace = true

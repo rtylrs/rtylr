@@ -39,7 +39,7 @@ impl EventSubscriber for CustomerSpendSubscriber {
 }
 
 /// The most that `crm_customers.total_spent` holds.
-const CAP: &str = "99999999.99";
+const CAP: &str = "9999999999999999.99";
 
 /// Counts a sale once per event, net of refunds already given. Foreign currency sales count as a
 /// visit only. A guest's own menu order was counted, or declined, at checkout.

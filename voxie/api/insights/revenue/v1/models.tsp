@@ -58,6 +58,9 @@ model GetRevenueOverviewRequest {
 model GetRevenueOverviewResponse {
   /** overview is the overview value for this contract. */
   overview: RevenueOverview;
+
+  /** missing_sources names the apps whose sales could not be loaded, so the figures are short of them: pos, erp, finance. Empty when complete. */
+  missing_sources: string[];
 }
 
 model GetRevenueByAppRequest {
@@ -69,6 +72,9 @@ model GetRevenueByAppRequest {
 model GetRevenueByAppResponse {
   /** apps is the apps value for this contract. */
   apps: RevenueByApp[];
+
+  /** missing_sources names the apps whose sales could not be loaded, so the figures are short of them: pos, erp, finance. Empty when complete. */
+  missing_sources: string[];
 }
 
 model GetRevenueComparisonRequest {
@@ -88,4 +94,7 @@ model GetRevenueComparisonRequest {
 model GetRevenueComparisonResponse {
   /** comparisons is the comparisons value for this contract. */
   comparisons: RevenueComparison[];
+
+  /** missing_sources names the apps whose sales could not be loaded, so the figures are short of them: pos, erp, finance. Empty when complete. */
+  missing_sources: string[];
 }
