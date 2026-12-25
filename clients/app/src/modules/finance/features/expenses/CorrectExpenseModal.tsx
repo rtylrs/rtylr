@@ -1,25 +1,13 @@
 import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { plainDecimal } from '../../../../shared/lib/decimalInput';
-import { resolveMinorUnits, valueAtRate } from '../../../../shared/lib/minorUnits';
 import Modal from '../../shared/components/Modal';
 import type { ExpenseCategory } from '../../shared/services/financeApi';
 import { useReviewRegisterExpense } from '../../shared/hooks/queries/useExpenses';
 import { ghostBtn, inputStyle, labelStyle, primaryBtn } from '../../shared/lib/tokens';
 import type { ExpenseDetail, RegisterDetails } from './useExpenseById';
-import { formatExact, isolateLtr } from './expenseDisplay';
-
-/**
- * The typed rate in the only form the server reads one in, a plain decimal
- * above zero, or undefined. A comma before exactly three digits may be a
- * thousands comma, and reading 89,500 as 89.5 would make the expense worth a
- * thousand times too much, so it is refused.
- */
-function parseRate(typed: string): string | undefined {
-  if (/,[\d٠-٩۰-۹]{3}$/.test(typed.trim())) return undefined;
-  const rate = plainDecimal(typed);
-  return /^\d+(\.\d+)?$/.test(rate) && Number(rate) > 0 ? rate : undefined;
-}
+import { formatExact, isolateLtr, reviewMovedOn } from './expenseDisplay';
+import { parseRate } from './registerRate';
+import RegisterRateField from './RegisterRateField';
 
 interface CorrectExpenseModalProps {
   expense: ExpenseDetail;
@@ -81,7 +69,7 @@ const CorrectExpenseModal: React.FC<CorrectExpenseModalProps> = ({
         onError: (error) => {
           // The form describes an expense that has changed since. Sending it
           // again would undo a review this manager has not seen.
-          if ((error as { code?: unknown }).code === 'expense_review_stale') onClose();
+          if (reviewMovedOn(error)) onClose();
         },
       }
     );
@@ -130,41 +118,16 @@ const CorrectExpenseModal: React.FC<CorrectExpenseModalProps> = ({
           })}
         </p>
         {foreign && (
-          <div>
-            <label style={labelStyle} htmlFor={field('rate')}>
-              {t('financeExpenses.register.rateLabel', {
-                base: register.baseCurrency,
-                currency: expense.originalCurrency,
-              })}
-            </label>
-            <input
-              id={field('rate')}
-              value={rate}
-              onChange={(e) => setRate(e.target.value)}
-              inputMode="decimal"
-              dir="ltr"
-              autoComplete="off"
-              style={{ ...inputStyle, marginTop: 6 }}
-              {...invalid('rate', rateInvalid)}
-            />
-            {tried && rateInvalid
-              ? problem('rate', t('financeExpenses.reviewRefused.invalidRate'))
-              : parsedRate !== undefined &&
-                rateChanged && (
-                  <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--hub-text-dim)' }}>
-                    {t('financeExpenses.register.valuePreview', {
-                      value: isolateLtr(
-                        formatExact(
-                          Number(
-                            valueAtRate(paid, parsedRate, resolveMinorUnits(register.baseCurrency))
-                          ),
-                          register.baseCurrency
-                        )
-                      ),
-                    })}
-                  </p>
-                )}
-          </div>
+          <RegisterRateField
+            id={field('rate')}
+            value={rate}
+            onChange={setRate}
+            paid={paid}
+            currency={expense.originalCurrency ?? ''}
+            baseCurrency={register.baseCurrency}
+            showProblem={tried && rateInvalid}
+            showValue={rateChanged}
+          />
         )}
         <div>
           <label style={labelStyle} htmlFor={field('category')}>

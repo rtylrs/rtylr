@@ -1663,7 +1663,10 @@
       "review_status": {
         "none": "غير مطلوبة",
         "pending": "بانتظار المراجعة",
-        "approved": "تمت المراجعة"
+        "approved": "تمت المراجعة",
+        "rejected": "مرفوض",
+        "settled": "تمت التسوية",
+        "written_off": "مشطوب"
       },
       "rate_flag": {
         "gap": "بعيد عن سعر الخادم",

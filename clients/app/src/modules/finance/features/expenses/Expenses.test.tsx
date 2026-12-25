@@ -283,6 +283,21 @@ describe('Expenses', () => {
     expect(within(row).queryByRole('link', { name: 'Review Ice' })).not.toBeInTheDocument();
   });
 
+  it('says how a rejected expense ended, in the list and in the export', () => {
+    withExpenses([
+      till({ id: '7', description: 'Ice', status: 'rejected', reviewStatus: 'settled' }),
+      till({ id: '8', description: 'Taxi', reviewStatus: 'written_off' }),
+    ]);
+
+    render(<Expenses />);
+    const badge = (description: string) => within(screen.getByText(description).closest('tr')!);
+    expect(badge('Ice').getByText('Settled')).toBeInTheDocument();
+    expect(badge('Taxi').getByText('Written off')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Export/ }));
+    const [, rows] = mocks.exportCsv.mock.calls[0] as [string, { status: string }[]];
+    expect(rows.map((row) => row.status).sort()).toEqual(['Settled', 'Written off']);
+  });
+
   it('has no register filter when nothing is left to review', () => {
     withExpenses([till({ id: '7', reviewStatus: 'approved' }), expense({ id: '8' })]);
     render(<Expenses />);

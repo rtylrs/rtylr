@@ -5,16 +5,15 @@
 
 use super::register::{
     ensure_ledger_accounts, ensure_register_account, parse_thousandths, post_journal_entry,
-    JournalEntry, JournalLine, ReplayOutcome,
+    posted_lines, replay_dispatched, JournalEntry, JournalLine, ReplayOutcome,
 };
 use chrono::NaiveDateTime;
-use onion_platform::eventbus::{self, Event, EventSubscriber};
+use onion_platform::eventbus::{Event, EventSubscriber};
 use sqlx::MySqlPool;
 use std::sync::Arc;
 
 pub const FACT_TYPE: &str = "pos_store_credit_recorded";
 const SOURCE: &str = "pos_store_credit";
-const REPLAY_PAGE_SIZE: i64 = 200;
 /// A reversal posts the row it reverses first; this bounds that chain.
 const MAX_REVERSAL_DEPTH: u8 = 3;
 
@@ -113,56 +112,6 @@ async fn sales_account(pool: &MySqlPool, fact: &CreditFact) -> Result<i64, Strin
     Ok(ensure_ledger_accounts(pool, b, b, &fact.credit.currency).await?[2])
 }
 
-/// The lines a store credit row posted, or none when it posted nothing. An
-/// entry Finance took out of the journal (voided, say) is an error, so the
-/// reversal waits and shows up instead of being skipped.
-async fn posted_lines(
-    pool: &MySqlPool,
-    business_id: i64,
-    transaction_id: i64,
-) -> Result<Vec<JournalLine>, String> {
-    let status = sqlx::query_scalar::<_, String>(
-        "SELECT status FROM finance_journal_entries \
-         WHERE business_id = ? AND source_type = ? AND source_id = ?",
-    )
-    .bind(business_id)
-    .bind(SOURCE)
-    .bind(transaction_id)
-    .fetch_optional(pool)
-    .await
-    .map_err(|error| error.to_string())?;
-    match status.as_deref() {
-        None => return Ok(Vec::new()),
-        Some("posted") => {}
-        Some(other) => {
-            return Err(format!(
-                "store credit {transaction_id} of business {business_id} is {other} in the journal, so its reversal cannot mirror it"
-            ))
-        }
-    }
-    let rows = sqlx::query_as::<_, (i64, String, String)>(
-        "SELECT l.account_id, CAST(l.debit AS CHAR), CAST(l.credit AS CHAR) \
-         FROM finance_journal_entries e JOIN finance_journal_lines l ON l.entry_id = e.id \
-         WHERE e.business_id = ? AND e.source_type = ? AND e.source_id = ? AND e.status = 'posted' \
-         ORDER BY l.id",
-    )
-    .bind(business_id)
-    .bind(SOURCE)
-    .bind(transaction_id)
-    .fetch_all(pool)
-    .await
-    .map_err(|error| error.to_string())?;
-    rows.into_iter()
-        .map(|(account_id, debit, credit)| {
-            Ok(JournalLine {
-                account_id,
-                debit: parse_thousandths(&debit)?,
-                credit: parse_thousandths(&credit)?,
-            })
-        })
-        .collect()
-}
-
 async fn already_posted(pool: &MySqlPool, fact: &CreditFact) -> Result<bool, String> {
     sqlx::query_scalar::<_, i64>(
         "SELECT id FROM finance_journal_entries \
@@ -237,7 +186,7 @@ async fn post_reversal(pool: &MySqlPool, fact: &CreditFact, depth: u8) -> Result
         ));
     }
     Box::pin(post_fact(pool, &original, depth + 1)).await?;
-    let mut mirrored: Vec<JournalLine> = posted_lines(pool, b, original_id)
+    let mut mirrored: Vec<JournalLine> = posted_lines(pool, b, SOURCE, original_id)
         .await?
         .into_iter()
         .map(|line| JournalLine {
@@ -368,53 +317,10 @@ pub async fn replay_held_customer_money_facts(
     pool: &MySqlPool,
     since: NaiveDateTime,
 ) -> ReplayOutcome {
-    let mut outcome = ReplayOutcome::default();
-    let mut after = 0u64;
-    loop {
-        let page = match eventbus::list_dispatched(pool, FACT_TYPE, since, after, REPLAY_PAGE_SIZE)
-            .await
-        {
-            Ok(page) => page,
-            Err(error) => {
-                outcome
-                    .errors
-                    .push(format!("list dispatched store credit facts: {error}"));
-                return outcome;
-            }
-        };
-        for item in &page {
-            let event = &item.event;
-            after = event.id;
-            if outcome
-                .result
-                .latest
-                .is_none_or(|latest| item.dispatched_at > latest)
-            {
-                outcome.result.latest = Some(item.dispatched_at);
-            }
-            let posted = match fact_from_event(event) {
-                Ok(fact) => post_fact(pool, &fact, 0).await,
-                Err(error) => Err(error),
-            };
-            match posted {
-                Ok(true) => {
-                    outcome.result.posted += 1;
-                    outcome.result.businesses.insert(event.business_id);
-                }
-                Ok(false) => {}
-                Err(error) => {
-                    outcome.result.failed += 1;
-                    outcome.errors.push(format!(
-                        "store credit fact {} of business {}: {error}",
-                        event.id, event.business_id
-                    ));
-                }
-            }
-        }
-        if page.len() < REPLAY_PAGE_SIZE as usize {
-            return outcome;
-        }
-    }
+    replay_dispatched(pool, FACT_TYPE, since, |event| async move {
+        post_fact(pool, &fact_from_event(&event)?, 0).await
+    })
+    .await
 }
 
 #[cfg(test)]

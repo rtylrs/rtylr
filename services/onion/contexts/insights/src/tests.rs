@@ -346,7 +346,9 @@ async fn register_targets_and_local_cash_out_boundaries() -> sqlx::Result<()> {
         (1,1,'cash_out','',3.25,1.025,'KWD',NULL,'2024-03-10 05:00:00','','approved'),
         (1,1,'bill','JPY',500,NULL,NULL,'2024-03-11 03:59:59',NULL,'outside','approved'),
         (1,1,'bill','JPY',100,NULL,NULL,'2024-03-11 04:00:00',NULL,'outside','approved'),
-        (1,1,'bill','JPY',100,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','rejected')").execute(&s.0).await?;
+        (1,1,'bill','JPY',100,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','rejected'),
+        (1,1,'bill','JPY',70,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','settled'),
+        (1,1,'bill','JPY',40,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','written_off')").execute(&s.0).await?;
     assert!(s.register_access(1, 12).await?);
     assert!(!s.register_access(1, 13).await?);
     sqlx::query("UPDATE feature_flags SET enabled=TRUE")
@@ -371,11 +373,13 @@ async fn register_targets_and_local_cash_out_boundaries() -> sqlx::Result<()> {
     let report = cash_out(w, "type".into(), page(), rows);
     assert_eq!(
         (report.entry_count, report.missing_base_amount_count),
-        (2, 1)
+        (3, 2)
     );
     assert_eq!(report.groups[0].key, "cash_out");
     assert_eq!(report.pagination.unwrap().total, 2);
-    assert_eq!(report.totals[0].amount, "500");
+    // The written off one still cost the business its cash. The rejected and
+    // the settled ones did not.
+    assert_eq!(report.totals[0].amount, "540");
     assert_eq!(report.totals[1].amount, "3.25");
     assert_eq!(report.base_totals[0].amount, "1.025");
     sqlx::raw_sql("ALTER TABLE businesses ADD owner_id BIGINT;
