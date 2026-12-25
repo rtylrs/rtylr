@@ -1,6 +1,6 @@
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiError, droppedConnection } from '../../../test/fakeTillServer';
 
@@ -357,5 +357,43 @@ describe('without a connection', () => {
     await sendWaiting();
     await waitFor(() => expect(queue()[0]).toMatchObject({ status: 'failed' }));
     expect(waitingRow().textContent).toMatch(/Not accepted.*not turned on/);
+  });
+
+  it('takes a refused entry off the till only when that is confirmed', async () => {
+    open('waste');
+    await wasteMilk();
+    waitingRow();
+    expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
+    client.wasteStock.mockRejectedValue(apiError(409, 'This is not turned on for this business.'));
+    await sendWaiting();
+    const ask = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+      return within(screen.getByRole('dialog'));
+    };
+    fireEvent.click((await ask()).getByRole('button', { name: 'Cancel' }));
+    expect(queue()).toHaveLength(1);
+
+    const dialog = await ask();
+    expect(dialog.getByText(/press Retry first/)).toBeTruthy();
+    fireEvent.click(dialog.getByRole('button', { name: 'Discard' }));
+    expect(queue()).toEqual([]);
+    expect(countQueued()).toBe(0);
+  });
+
+  it('keeps an entry that another tab began to send again meanwhile', async () => {
+    open('waste');
+    await wasteMilk();
+    client.wasteStock.mockRejectedValue(apiError(409, 'This is not turned on for this business.'));
+    await sendWaiting();
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    const confirm = within(screen.getByRole('dialog')).getByRole('button', { name: 'Discard' });
+    const [{ id }] = queue();
+    useStockUseQueueStore.getState().retry(id);
+    fireEvent.click(confirm);
+    expect(queue()).toHaveLength(1);
+    // It closed, and a second refusal does not bring it back.
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    act(() => useStockUseQueueStore.getState().markFailed(id, 'Still not turned on'));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
