@@ -25,9 +25,8 @@ jobs:
       - run: pnpm -C clients/app exec playwright install --with-deps chromium
       - run: |
           f=clients/app/src/modules/hr/features/staff/EmployeeProfile.test.tsx
-          TZ=America/Los_Angeles clients/app/scripts/vitest.sh run "$f"
           sed -i '1i import {writeFileSync} from "node:fs";' "$f"
-          sed -i '/expect(screen.getByText(.*Hired Nov/c\    writeFileSync("/tmp/card.html", screen.getByText("hrStaff.profile.employment").parentElement!.parentElement!.outerHTML);' "$f"
+          sed -i '/expect(screen.getByText(.*Hired Nov/c\    writeFileSync("/tmp/card.html", screen.getByText("hrStaff.profile.employment").parentElement!.parentElement!.parentElement!.outerHTML);' "$f"
           for lang in en ar fr; do
             sed -i -E "s@locales/../hrStaff@locales/$lang/hrStaff@g;s/language: '..'/language: '$lang'/g" "$f"
             clients/app/scripts/vitest.sh run "$f" -t 'formats the hire date'
@@ -46,7 +45,7 @@ jobs:
             const html=read(`/tmp/${lang}.html`).replace('hrStaff.profile.employment',JSON.parse(read(`src/modules/hr/locales/${lang}/hrStaff.json`)).profile.employment);
             const css=read('src/globals.css').match(/:root\[data-theme='light'\]\s*\{[^}]*\}/)[0]+read('src/modules/hr/hr.css');
             await page.setContent(`<html data-theme="light" dir="${lang==='ar'?'rtl':'ltr'}"><style>${css} body{font-family:Arial;background:#eee;padding:12px}</style><body><main>${html}</main></body></html>`);
-            console.log(await page.locator('main').innerText());
+            const text=await page.locator('main').innerText(); console.log(text); if(!/2026|٢٠٢٦/.test(text)) throw Error('missing date');
             await page.locator('main').screenshot({path:`captures/${lang}.png`});
           }
           await browser.close();
