@@ -24,6 +24,8 @@ import NavigationSettings from './NavigationSettings';
 import GuideSettings from './GuideSettings';
 import { AvatarPicker, AvatarPreview } from '../../../../../shared/avatar/AvatarPicker';
 import { securityClient, userClient } from '../../../../../shared/lib/clients';
+import { formatRelativeTime } from '../../../../../shared/lib/dateUtils';
+import { exactTime, numberingLocale } from '../../../../../shared/notifications/time';
 import { useUserStore } from '../../../../../shared/stores/userStore';
 import { ConfirmDialog } from '../../../../../shared/components/dash';
 import {
@@ -42,26 +44,6 @@ import {
   TableHead,
   TableCell,
 } from '../../../../../shared/components/ui';
-
-function formatTimeAgo(dateStr: string): string {
-  const now = Date.now();
-  const then = new Date(dateStr).getTime();
-  const diff = now - then;
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  const weeks = Math.floor(days / 7);
-  return `${weeks}w ago`;
-}
-
-function formatDateTime(dateStr: string): string {
-  const date = new Date(dateStr);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString();
-}
 
 type DeviceKind = 'mobile' | 'tablet' | 'desktop' | 'unknown';
 
@@ -147,11 +129,6 @@ function getDeviceIcon(kind: DeviceKind) {
   }
 }
 
-function formatMethod(method: string): string {
-  if (!method) return 'Unknown';
-  return method.charAt(0).toUpperCase() + method.slice(1);
-}
-
 interface LoginHistoryItem {
   id: string;
   email: string;
@@ -160,7 +137,6 @@ interface LoginHistoryItem {
   userAgent: string;
   success: boolean;
   createdAt: string;
-  timeAgo: string;
   device: DeviceDetails;
 }
 
@@ -175,7 +151,7 @@ interface LoginHistoryPage {
 const LOGIN_HISTORY_PAGE_SIZE = 20;
 
 const Account: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { user, setUser } = useUserStore();
   const [formData, setFormData] = useState({ name: '', email: '' });
   const [isEditing, setIsEditing] = useState(false);
@@ -203,7 +179,7 @@ const Account: React.FC = () => {
         return {
           id: entry.id ?? `${createdAt}-${index}`,
           email: entry.email ?? '—',
-          method: formatMethod(entry.method ?? ''),
+          method: entry.method ?? '',
           ip: entry.ip ?? '',
           userAgent,
           // Generated wire booleans use `omitempty`, so a persisted false is
@@ -211,7 +187,6 @@ const Account: React.FC = () => {
           // failed sign-in as successful.
           success: entry.success ?? false,
           createdAt,
-          timeAgo: createdAt ? formatTimeAgo(createdAt) : '—',
           device: getDeviceDetails(userAgent),
         };
       });
@@ -270,6 +245,12 @@ const Account: React.FC = () => {
     onSuccess: () => void signOutPortal('dash'),
     onError: () => toast.error(t('settings.accountPage.invalidateFailed')),
   });
+
+  const methodLabel = (method: string): string => {
+    if (!method) return t('settings.accountPage.methodUnknown');
+    if (method === 'email') return t('settings.accountPage.email');
+    return method.charAt(0).toUpperCase() + method.slice(1);
+  };
 
   const handleSave = (): void => {
     updateProfile.mutate();
@@ -360,6 +341,7 @@ const Account: React.FC = () => {
                   id="email"
                   name="email"
                   type="email"
+                  dir="ltr"
                   value={formData.email}
                   disabled
                   readOnly
@@ -372,7 +354,7 @@ const Account: React.FC = () => {
                 onClick={handleCancel}
                 disabled={!isEditing || updateProfile.isPending}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button onClick={handleSave} disabled={!isEditing || updateProfile.isPending}>
                 {updateProfile.isPending
@@ -399,7 +381,7 @@ const Account: React.FC = () => {
           </CardHeader>
           <CardContent className="pt-0">
             <p className="text-sm text-gray-500 mb-3">
-              Invalidate all sessions for your account. This will log you out everywhere.
+              {t('settings.accountPage.invalidateAllSessionsDescription')}
             </p>
             <div className="flex items-center gap-4">
               <Button
@@ -407,7 +389,7 @@ const Account: React.FC = () => {
                 size="sm"
                 onClick={() => setConfirmInvalidateOpen(true)}
               >
-                Invalidate all sessions
+                {t('settings.accountPage.invalidateAllSessions')}
               </Button>
               <GuideMarker topic="hub.account.invalidate-sessions" />
             </div>
@@ -418,7 +400,7 @@ const Account: React.FC = () => {
           open={confirmInvalidateOpen}
           onOpenChange={setConfirmInvalidateOpen}
           title={t('settings.accountPage.invalidateTitle')}
-          description="This will sign you out of Dash and revoke every active session for your account."
+          description={t('settings.accountPage.invalidateDialogDescription')}
           confirmLabel={t('settings.accountPage.invalidateSessionsConfirm', 'Invalidate sessions')}
           destructive
           isLoading={invalidateSessions.isPending}
@@ -436,8 +418,8 @@ const Account: React.FC = () => {
             </div>
             <CardDescription>
               {loginHistoryData.total > 0
-                ? `${loginHistoryData.total} sign-in${loginHistoryData.total === 1 ? '' : 's'} recorded for your account`
-                : 'Recent login activity for your account'}
+                ? t('settings.accountPage.signInsRecorded', { count: loginHistoryData.total })
+                : t('settings.accountPage.recentLoginActivity')}
             </CardDescription>
           </CardHeader>
           <CardContent className="pt-0">
@@ -517,7 +499,9 @@ const Account: React.FC = () => {
                     const DeviceIcon = getDeviceIcon(item.device.kind);
                     return (
                       <TableRow key={item.id}>
-                        <TableCell className="whitespace-nowrap">{item.email}</TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          <bdi dir="ltr">{item.email}</bdi>
+                        </TableCell>
                         <TableCell>
                           <div
                             className="flex items-center gap-2.5 min-w-[190px]"
@@ -550,13 +534,13 @@ const Account: React.FC = () => {
                           className="whitespace-nowrap"
                           style={{ color: 'var(--dash-text-muted)' }}
                         >
-                          {item.method}
+                          {methodLabel(item.method)}
                         </TableCell>
                         <TableCell
                           className="whitespace-nowrap"
                           style={{ color: 'var(--dash-text-muted)' }}
                         >
-                          {item.ip || '—'}
+                          <bdi dir="ltr">{item.ip || '—'}</bdi>
                         </TableCell>
                         <TableCell className="whitespace-nowrap">
                           <span
@@ -574,9 +558,10 @@ const Account: React.FC = () => {
                         </TableCell>
                         <TableCell
                           className="text-gray-400 whitespace-nowrap"
-                          title={formatDateTime(item.createdAt)}
+                          title={exactTime(item.createdAt, i18n.language)}
                         >
-                          {item.timeAgo}
+                          {formatRelativeTime(item.createdAt, numberingLocale(i18n.language)) ||
+                            '—'}
                         </TableCell>
                       </TableRow>
                     );
@@ -588,13 +573,14 @@ const Account: React.FC = () => {
             {loginHistoryData.total > 0 && (
               <div className="flex items-center justify-between gap-3 border-t border-gray-100 pt-4 mt-4">
                 <p className="text-xs text-gray-400">
-                  Showing {(loginHistoryData.page - 1) * loginHistoryData.pageSize + 1}
-                  {'–'}
-                  {Math.min(
-                    loginHistoryData.page * loginHistoryData.pageSize,
-                    loginHistoryData.total
-                  )}{' '}
-                  of {loginHistoryData.total}
+                  {t('settings.accountPage.showingRange', {
+                    from: (loginHistoryData.page - 1) * loginHistoryData.pageSize + 1,
+                    to: Math.min(
+                      loginHistoryData.page * loginHistoryData.pageSize,
+                      loginHistoryData.total
+                    ),
+                    total: loginHistoryData.total,
+                  })}
                 </p>
                 <div className="flex items-center gap-2">
                   <Button

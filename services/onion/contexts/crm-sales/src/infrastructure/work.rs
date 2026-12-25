@@ -54,11 +54,25 @@ async fn row(c: &mut MySqlConnection, sql: &str, b: i64, id: i64) -> Result<Link
         .await?
         .ok_or(SalesError::MissingTask)
 }
+/// Adds the Work task of a new follow-up. Call it before anything locks the lead or deal: whether
+/// they exist is checked afterwards, and undoes this when they do not.
+async fn work_task(
+    c: &mut MySqlConnection,
+    b: i64,
+    actor: i64,
+    project: i64,
+    t: &SalesTaskFields,
+) -> sqlx::Result<i64> {
+    let fields = (t.title.as_str(), t.due_date.as_str(), t.assigned_to);
+    onion_follow_ups::create_task(c, b, actor, project, fields).await
+}
+/// Adds a follow-up to its lead and deal, linked to its Work task.
 async fn insert(
     c: &mut MySqlConnection,
     b: i64,
     actor: i64,
     t: &SalesTaskFields,
+    work: i64,
 ) -> Result<i64, SalesError> {
     for (table, id, err) in [
         ("crm_leads", t.lead_id, SalesError::Missing),
@@ -75,8 +89,8 @@ async fn insert(
             .ok_or(err)?;
         }
     }
-    let result=sqlx::query("INSERT INTO crm_tasks(business_id,owner_id,lead_id,deal_id,title,type,due_date,assigned_to,created_by) VALUES(?,?,?,?,?,?,?,?,?)")
-        .bind(b).bind(actor).bind(t.lead_id).bind(t.deal_id).bind(&t.title).bind(&t.r#type).bind(&t.due_date).bind(t.assigned_to).bind(actor).execute(&mut *c).await?;
+    let result=sqlx::query("INSERT INTO crm_tasks(business_id,owner_id,lead_id,deal_id,title,type,due_date,assigned_to,created_by,flow_task_id) VALUES(?,?,?,?,?,?,?,?,?,?)")
+        .bind(b).bind(actor).bind(t.lead_id).bind(t.deal_id).bind(&t.title).bind(&t.r#type).bind(&t.due_date).bind(t.assigned_to).bind(actor).bind(work).execute(&mut *c).await?;
     refresh(c, b, t.lead_id, t.deal_id).await?;
     result
         .last_insert_id()
@@ -207,12 +221,20 @@ pub async fn task(
     actor: i64,
     change: Change,
 ) -> Result<Option<SalesTask>, SalesError> {
+    let project = match &change {
+        Change::Create(_) => Some(onion_follow_ups::project(pool, b).await?),
+        _ => None,
+    };
     let mut tx = begin_read_committed(pool).await?;
     if let Change::Create(t) | Change::Edit(_, t) = &change {
         validate_assignee(&mut tx, b, t.assigned_to).await?;
     }
     let result = match change {
-        Change::Create(t) => Some(insert(&mut tx, b, actor, &t).await?),
+        Change::Create(t) => {
+            let project = project.ok_or(SalesError::Storage)?;
+            let work = work_task(&mut tx, b, actor, project, &t).await?;
+            Some(insert(&mut tx, b, actor, &t, work).await?)
+        }
         Change::Edit(id, _) | Change::Complete(id, _) | Change::Delete(id) => {
             let (lead, deal, work) = lock(&mut tx, b, id).await?;
             match (&change, work) {
@@ -352,19 +374,35 @@ pub async fn log(
     mut a: LogActivityRequest,
     at: i64,
 ) -> Result<LogActivityResponse, SalesError> {
+    let next_task = match a.follow_up.take() {
+        Some(t) => Some((onion_follow_ups::project(pool, b).await?, t)),
+        None => None,
+    };
     let mut tx = begin_read_committed(pool).await?;
-    validate_assignee(&mut tx, b, a.follow_up.as_ref().and_then(|t| t.assigned_to)).await?;
+    validate_assignee(
+        &mut tx,
+        b,
+        next_task.as_ref().and_then(|(_, t)| t.assigned_to),
+    )
+    .await?;
     let time = chrono::DateTime::from_timestamp(at, 0)
         .ok_or(SalesError::Storage)?
         .naive_utc();
-    let next_task = a.follow_up.take();
+    let next_task = match next_task {
+        Some((project, t)) => Some((work_task(&mut tx, b, actor, project, &t).await?, t)),
+        None => None,
+    };
     let (activity, assigned) = match a.task_id {
         Some(task) => finish_call(&mut tx, b, actor, task, &a, time).await?,
         None => insert_activity(&mut tx, b, actor, a, time).await?,
     };
-    let follow_up = if let Some(mut t) = next_task {
-        t.assigned_to = t.assigned_to.or(assigned);
-        let task_id = insert(&mut tx, b, actor, &t).await?;
+    let follow_up = if let Some((work, mut t)) = next_task {
+        // Who has the lead or deal is only certain now that it is locked.
+        if let (None, Some(rep)) = (t.assigned_to, assigned.filter(|rep| *rep > 0)) {
+            onion_follow_ups::assign(&mut tx, b, work, rep).await?;
+            t.assigned_to = Some(rep);
+        }
+        let task_id = insert(&mut tx, b, actor, &t, work).await?;
         Some(Box::new(read(&mut tx, b, task_id).await?))
     } else {
         None
