@@ -154,13 +154,14 @@ async fn everyone_gets_their_days_however_many_balances_there_are() {
         .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
         .await
         .unwrap();
+    // The highest ID goes first here too: tests running alongside add leave types without an ID.
     sqlx::raw_sql(
         "DELETE FROM hr_leave_balances WHERE business_id = 8815; \
          DELETE FROM hr_leave_types WHERE business_id = 8815; \
          DELETE FROM hr_employees WHERE business_id = 8815; \
          INSERT INTO hr_leave_types (id, owner_id, business_id, name, accrual_rule, accrual_amount) VALUES \
-         (881501, 8815, 8815, 'Unpaid', 'none', 0), (881502, 8815, 8815, 'Family', 'none', 5), \
-         (881503, 8815, 8815, 'Monthly', 'monthly', 1.25), (881504, 8815, 8815, 'Yearly', 'annual', 15);",
+         (881504, 8815, 8815, 'Yearly', 'annual', 15), (881503, 8815, 8815, 'Monthly', 'monthly', 1.25), \
+         (881502, 8815, 8815, 'Family', 'none', 5), (881501, 8815, 8815, 'Unpaid', 'none', 0);",
     )
     .execute(&pool)
     .await
