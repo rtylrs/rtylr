@@ -238,6 +238,7 @@
     "pickOutcome": "اختر نتيجة المكالمة لتسجيلها.",
     "finishedTitle": "كيف كانت المكالمة؟",
     "skipOutcome": "تخطٍّ",
+    "alreadyLogged": "هل سجّلت هذه المكالمة من قبل؟ اختر «{{skip}}».",
     "finishes": "تُنهي",
     "finishesNone": "بلا مهمة",
     "notes": "ملاحظات",
