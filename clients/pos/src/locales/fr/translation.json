@@ -1060,7 +1060,7 @@
     "stockUseUnanswered": "Non confirmée par le serveur",
     "stockUseDiscardBy": "Seul l’employé qui a saisi cette opération ou un responsable peut la supprimer.",
     "stockUseDiscardTitle": "Supprimer cette opération ?",
-    "stockUseDiscardMessage": "Elle sera supprimée de cette caisse et ne sera jamais envoyée. En cas de doute sur son arrivée, appuyez d’abord sur Réessayer : elle ne sera jamais enregistrée deux fois.",
+    "stockUseDiscardMessage": "Elle sera supprimée de cette caisse et ne sera jamais envoyée. En cas de doute sur son arrivée, appuyez d’abord sur Réessayer : elle ne sera jamais enregistrée deux fois. Si cela ne suffit pas, cherchez-la dans l’historique du stock avant de la saisir à nouveau.",
     "stockUseFor": "Pour {{name}}",
     "undoFailed": "L’annulation n’a pas été acceptée : l’opération compte toujours. Si la caisse est clôturée ou si un responsable a déjà décidé, un responsable doit la corriger.",
     "undoAfterEntry": "Envoyez d’abord l’opération à annuler, puis cette annulation."

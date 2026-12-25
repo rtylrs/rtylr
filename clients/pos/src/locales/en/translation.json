@@ -1042,7 +1042,7 @@
     "stockUseUnanswered": "Not confirmed by the server",
     "stockUseDiscardBy": "Only the employee who made this entry or a manager can discard it.",
     "stockUseDiscardTitle": "Discard this entry?",
-    "stockUseDiscardMessage": "It will be deleted from this till and never sent. If you are not sure whether it arrived, press Retry first: it is never recorded twice.",
+    "stockUseDiscardMessage": "It will be deleted from this till and never sent. If you are not sure whether it arrived, press Retry first: it is never recorded twice. If Retry does not help, look for it in the stock history before you enter it again.",
     "stockUseFor": "For {{name}}",
     "undoFailed": "The undo was not accepted, so the entry still counts. If the register has closed or a manager already decided, a manager has to correct it.",
     "undoAfterEntry": "Send the entry it undoes first, then this undo."
