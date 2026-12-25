@@ -17,7 +17,9 @@ import {
   localisePath,
   alternatesFor,
   inServedSection,
+  languageHref,
   navPath,
+  navPathWithHash,
 } from '../../lib/locales.ts';
 
 // ---------------------------------------------------------------------------
@@ -53,6 +55,24 @@ const localeKeys = (code) => {
   };
   return flat(JSON.parse(readFileSync(path.join(APP, `locales/${code}.json`), 'utf8')));
 };
+
+describe('links between pages', () => {
+  it('keeps the fragment after the localised path', () => {
+    assert.equal(navPathWithHash('/blog/offline-pos/#cash', 'ar'), '/ar/blog/offline-pos/#cash');
+    assert.equal(navPathWithHash('/legal/security/#program', 'fr'), '/fr/legal/security/#program');
+    assert.equal(navPathWithHash('/pricing/?plan=pro#faq', 'ar'), '/ar/pricing/?plan=pro#faq');
+  });
+
+  it('leads to the same page, the blog, or the home page of a language', () => {
+    const post = [{ locale: 'en', path: '/blog/offline-pos/' }];
+    assert.equal(languageHref('/ar/pricing/?a=1#b', 'en'), '/pricing/');
+    assert.equal(languageHref('/pricing/', 'ar'), '/ar/pricing/');
+    assert.equal(languageHref('/demo/', 'ar'), '/ar/');
+    assert.equal(languageHref('/ar/blog/offline-pos/', 'en', post), '/blog/offline-pos/');
+    assert.equal(languageHref('/ar/blog/offline-pos/', 'fr', post), '/fr/blog/');
+    assert.equal(languageHref('/ar/blog/offline-pos/', 'ar', post), '/ar/blog/offline-pos/');
+  });
+});
 
 describe('the locale registry', () => {
   it('has exactly one default, and it ships', () => {
@@ -185,6 +205,34 @@ describe('a locale that serves one section', () => {
         assert.equal(navPath(section.replace(/\/$/, ''), l.code), `/${l.code}${section}`);
       }
     }
+  });
+});
+
+describe('a shipped locale that also owns a section', () => {
+  // Arabic and French both ship the site and write the blog per post. The
+  // block above only covers a locale that serves a section and nothing else,
+  // and there is none of those left, so this is the case that is live.
+  const both = LOCALES.filter(
+    (l) => l.shipped && l.code !== DEFAULT_LOCALE && l.sections?.length
+  );
+
+  it('there is one to check', () => {
+    assert.ok(both.length > 0, 'no shipped locale owns a section');
+  });
+
+  it('links translated routes and its sections in its own language', () => {
+    for (const l of both) {
+      assert.equal(navPath('/pricing/', l.code), `/${l.code}/pricing/`);
+      assert.equal(localeFromPath(`/${l.code}/pricing/`).code, l.code);
+      for (const section of l.sections) {
+        assert.equal(navPath(section.replace(/\/$/, ''), l.code), `/${l.code}${section}`);
+        assert.equal(localeFromPath(`/${l.code}${section}some-post/`).code, l.code);
+      }
+    }
+  });
+
+  it('leaves an untranslated route on its English path', () => {
+    for (const l of both) assert.equal(navPath('/demo/', l.code), '/demo/');
   });
 });
 

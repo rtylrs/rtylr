@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS `crm_customers` (
   `city` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `country` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `loyalty_points` int DEFAULT '0',
-  `total_spent` decimal(10,2) DEFAULT '0.00',
+  `total_spent` decimal(18,2) DEFAULT '0.00',
   `visit_count` int DEFAULT '0',
   `last_visit_at` timestamp NULL DEFAULT NULL,
   `loyalty_tier` enum('bronze','silver','gold','platinum') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'bronze',

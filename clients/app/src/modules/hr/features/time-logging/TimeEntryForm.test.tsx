@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -12,8 +12,16 @@ vi.mock('../../shared/hooks/queries/useTimeEntries', () => ({
   useCreateTimeEntry: () => ({ mutate: createEntryMutate, isPending: false }),
 }));
 
+const employeeLookup = vi.hoisted(() => ({
+  current: { data: 1, isError: false, error: null } as {
+    data: number | undefined;
+    isError: boolean;
+    error: unknown;
+  },
+}));
+
 vi.mock('../../shared/hooks/useHrExtras', () => ({
-  useMyEmployeeId: () => ({ data: 1, isError: false }),
+  useMyEmployeeId: () => employeeLookup.current,
 }));
 
 import TimeEntryForm from './TimeEntryForm';
@@ -31,6 +39,7 @@ const form = (open: boolean, prefill: Prefill): React.JSX.Element => (
 describe('TimeEntryForm prefill', () => {
   beforeEach(() => {
     createEntryMutate.mockReset();
+    employeeLookup.current = { data: 1, isError: false, error: null };
   });
 
   // The form is mounted while closed, so its state initialisers ran once with
@@ -58,5 +67,26 @@ describe('TimeEntryForm prefill', () => {
     expect(screen.getByLabelText('hrTimeLogging.form.hours')).toHaveValue(null);
     expect(screen.getByLabelText('hrTimeLogging.form.minutes')).toHaveValue(null);
     expect(screen.getByLabelText('hrTimeLogging.form.description')).toHaveValue('');
+  });
+});
+
+describe('TimeEntryForm employee lookup', () => {
+  afterEach(() => {
+    employeeLookup.current = { data: 1, isError: false, error: null };
+  });
+
+  it('says the account has no employee profile when the lookup answers 404', () => {
+    employeeLookup.current = { data: undefined, isError: true, error: { status: 404 } };
+    render(form(true, {}));
+
+    expect(screen.getByText('hrTimeLogging.noEmployeeProfile')).toBeInTheDocument();
+    expect(screen.queryByText('hrTimeLogging.form.employeeLookupFailed')).not.toBeInTheDocument();
+  });
+
+  it('keeps the load failure text for other errors', () => {
+    employeeLookup.current = { data: undefined, isError: true, error: { status: 500 } };
+    render(form(true, {}));
+
+    expect(screen.getByText('hrTimeLogging.form.employeeLookupFailed')).toBeInTheDocument();
   });
 });

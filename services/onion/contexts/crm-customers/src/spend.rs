@@ -73,7 +73,7 @@ async fn count(pool: &MySqlPool, event: &Event) -> sqlx::Result<bool> {
     .await?;
     if let Some((customer, owner, number, amount)) = &sale {
         // Capped, so a customer at the column's limit never blocks the other subscribers.
-        sqlx::query("UPDATE crm_customers SET total_spent=LEAST(COALESCE(total_spent,0)+?,99999999.99),visit_count=COALESCE(visit_count,0)+1,last_visit_at=NOW()
+        sqlx::query("UPDATE crm_customers SET total_spent=LEAST(COALESCE(total_spent,0)+CAST(? AS DECIMAL(18,2)),9999999999999999.99),visit_count=COALESCE(visit_count,0)+1,last_visit_at=NOW()
             WHERE business_id=? AND id=?").bind(amount).bind(b).bind(customer).execute(&mut *tx).await?;
         sqlx::query("INSERT INTO crm_customer_timeline(owner_id,business_id,customer_id,type,description,metadata)
             VALUES(?,?,?,'purchase',?,JSON_OBJECT('order_id',?,'amount',CAST(? AS DECIMAL(18,2))))")

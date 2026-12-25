@@ -18,9 +18,9 @@ vi.mock('../data/queries', () => ({
   useDeleteTask: () => ({ mutate: vi.fn() }),
   useLogActivity: () => ({ mutate: log, isPending: false }),
   useCompleteTask: () => ({ mutate: complete }),
-  useTaskList: (_filters: unknown, _size: number, enabled: boolean) => {
+  useTaskList: (_filters: unknown, size: number, enabled: boolean) => {
     open.enabled.push(enabled);
-    return { data: enabled ? { pages: [{ tasks: open.tasks }] } : undefined };
+    return { data: enabled ? { pages: [{ tasks: open.tasks.slice(0, size) }] } : undefined };
   },
 }));
 vi.mock('./common', () => ({ DueDate: () => null }));
@@ -161,6 +161,18 @@ describe('logging a call on a lead or deal', () => {
     expect(save()).toMatchObject({ leadId: '41', taskId: '9' });
     React.act(() => saved(log));
     expect(finishes()).toHaveValue('');
+  });
+
+  it('offers a call that comes after many other open tasks', () => {
+    const others = Array.from({ length: 30 }, (_, i) => ({
+      ...call,
+      id: `${100 + i}`,
+      type: 'todo',
+    }));
+    open.tasks = [...others, call];
+    render(<LogActivityPanel subject={{ leadId: '41' }} />);
+    fireEvent.change(finishes()!, { target: { value: '9' } });
+    expect(save()).toMatchObject({ taskId: '9' });
   });
 
   it('only finishes a task with a call', () => {

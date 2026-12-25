@@ -76,12 +76,14 @@ async fn lock_status(
     .bind(project)
     .fetch_optional(&mut *c)
     .await?;
-    // Only this one is locked, and it may have been removed since.
-    let status = sqlx::query_as::<_, (i64, String)>(
-        "SELECT id,legacy_status FROM flow_statuses WHERE id=? AND business_id=? FOR SHARE",
-    )
+    // Only this one is locked, and it may have been removed or have changed bucket since.
+    let status = sqlx::query_as::<_, (i64, String)>(&format!(
+        "SELECT id,legacy_status FROM flow_statuses WHERE id=? AND business_id=? AND project_id=?
+        AND bucket IN ({buckets}) FOR SHARE"
+    ))
     .bind(first)
     .bind(business)
+    .bind(project)
     .fetch_optional(&mut *c)
     .await?;
     Ok(match status {

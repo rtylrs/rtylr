@@ -464,6 +464,27 @@ describe('HistoryScreen', () => {
     expect(within(detail).queryByText('gap')).toBeNull();
   });
 
+  it('names goods that arrived, and every flag a manager should check, in words', async () => {
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        line({
+          id: '1',
+          action: 'register.entry.goods_flagged',
+          reason: 'purchase_order_exceeded,unit_cost_zero',
+          after: { purchase_order_id: '77', flags: ['purchase_order_exceeded', 'unit_cost_zero'] },
+        }),
+        line({ id: '2', action: 'register.entry.goods_received', reason: '', after: { purchase_order_id: '77' } }),
+      ])
+    );
+    renderScreen();
+
+    const flagged = await screen.findByRole('button', { name: /Delivery flagged for review/ });
+    expect(
+      within(flagged).getByText('Reason: More than the order still expected, A unit cost of 0')
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Goods received/ })).toBeTruthy();
+  });
+
   const flaggedLine = (after: Record<string, unknown>) =>
     line({
       action: 'history.flagged',

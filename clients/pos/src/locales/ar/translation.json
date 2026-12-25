@@ -68,7 +68,10 @@
       "terminalNamePlaceholder": "اسم الجهاز (مثل: صندوق 1)",
       "defaultTerminalName": "صندوق 1",
       "add": "إضافة",
-      "createTerminalError": "تعذّر تسجيل الجهاز"
+      "createTerminalError": "تعذّر تسجيل الجهاز",
+      "registerNeedsAdmin": "يمكن لصاحب النشاط أو لمسؤول نقاط البيع فقط تسجيل جهاز. اطلب من أحدهما تسجيل هذا الجهاز.",
+      "createTerminalNotAssigned": "أنت غير معيَّن لهذا الفرع، لذا لا يمكنك تسجيل جهاز هنا.",
+      "createTerminalNotAllowed": "لا يسمح دورك بتسجيل أجهزة في هذا الفرع."
     }
   },
   "openSession": {
@@ -1543,6 +1546,73 @@
       "tooLarge": "حجم هذه الصورة أكبر من 10 ميغابايت. اختر صورة أصغر.",
       "notAnImage": "اختر ملف صورة.",
       "queuedWithPhoto": "⁨{{message}}⁩. حُفظت العملية وصورتها دون اتصال، وتُرسلان عند عودة الاتصال."
+    },
+    "goods": {
+      "title": "ما الذي وصل",
+      "hint": "اختياري. كل منتج يزيد المخزون في هذا الفرع.",
+      "addProduct": "أضف منتجًا",
+      "noMatch": "لا يوجد منتج مطابق.",
+      "noProducts": "لا منتجات على هذا الجهاز بعد. افتح الصندوق مرة وأنت متصل لتحميلها.",
+      "full": "يقبل القيد ⁨{{count}}⁩ سطرًا على الأكثر.",
+      "orderTooBig": "تبلغ هذه الطلبية مع الأسطر المضافة ⁨{{count}}⁩ سطرًا، والقيد يقبل ⁨{{max}}⁩ سطرًا على الأكثر. احذف بعض الأسطر، أو استلم الطلبية من لوحة التحكم.",
+      "quantity": "الكمية",
+      "unitCost": "سعر الوحدة",
+      "unitCostHint": "سعر الوحدة بعملة الدفعة. اتركه فارغًا لاستخدام سعر الطلبية أو المنتج.",
+      "remove": "إزالة ⁨{{name}}⁩",
+      "pickOrder": "اختر طلبية مفتوحة",
+      "order": "الطلبية ⁨{{number}}⁩",
+      "removeOrder": "إزالة الطلبية",
+      "orders": {
+        "title": "الطلبيات المفتوحة من هذا المورّد",
+        "loading": "جارٍ تحميل الطلبيات…",
+        "offline": "اختيار طلبية يحتاج إلى اتصال. يمكنك إضافة المنتجات يدويًا.",
+        "failed": "تعذّر تحميل الطلبيات.",
+        "retry": "أعد المحاولة",
+        "more": "عرض طلبيات أخرى",
+        "none": "لا طلبية مفتوحة لهذا المورّد في هذا الفرع.",
+        "expected": "متوقعة في ⁨{{date}}⁩",
+        "lines_zero": "لا أسطر",
+        "lines_one": "سطر واحد",
+        "lines_two": "سطران",
+        "lines_few": "⁨{{count}}⁩ أسطر",
+        "lines_many": "⁨{{count}}⁩ سطرًا",
+        "lines_other": "⁨{{count}}⁩ سطر",
+        "cancel": "إغلاق"
+      },
+      "errors": {
+        "quantity": "أدخل الكمية التي وصلت من كل منتج، أو أزل السطر.",
+        "tooMuch": "يقبل القيد 1,000,000 من المنتج الواحد على الأكثر.",
+        "unitCost": "أدخل سعر وحدة لا يتجاوز 1,000,000,000 وبثلاث خانات عشرية على الأكثر، أو اتركه فارغًا.",
+        "tooManyLines": "يقبل القيد 100 سطر على الأكثر."
+      }
+    },
+    "slip": {
+      "title": "قسيمة الصندوق",
+      "printSlip": "طباعة القسيمة",
+      "printSlipFor": "طباعة القسيمة: ⁨{{what}}⁩",
+      "print": "طباعة",
+      "close": "إغلاق",
+      "type": "النوع",
+      "amount": "المبلغ",
+      "method": "طريقة الدفع",
+      "supplier": "المورّد",
+      "bill": "رقم الفاتورة",
+      "purchaseOrder": "رقم أمر الشراء",
+      "reference": "المرجع",
+      "issuedBy": "صادر عن",
+      "description": "مقابل",
+      "cashier": "أمين الصندوق",
+      "time": "الوقت",
+      "entryNumber": "رقم العملية",
+      "cashierSignature": "توقيع أمين الصندوق",
+      "receiverSignature": "المستلم: الاسم والتوقيع",
+      "methods": {
+        "cash": "نقدًا",
+        "card": "بطاقة",
+        "whish": "عبر Whish",
+        "omt": "عبر OMT"
+      },
+      "printFailed": "تعذّرت طباعة القسيمة. تحقّق من الطابعة وحاول مجددًا."
     }
   },
   "history": {
@@ -1663,7 +1733,10 @@
       "review_status": {
         "none": "غير مطلوبة",
         "pending": "بانتظار المراجعة",
-        "approved": "تمت المراجعة"
+        "approved": "تمت المراجعة",
+        "rejected": "مرفوض",
+        "settled": "تمت التسوية",
+        "written_off": "مشطوب"
       },
       "rate_flag": {
         "gap": "بعيد عن سعر الخادم",
@@ -1707,7 +1780,10 @@
       "order_changed": "تعديل طلب",
       "order_driver_assigned": "تعيين سائق",
       "order_driver_changed": "تغيير السائق",
-      "order_driver_cleared": "إزالة السائق"
+      "order_driver_cleared": "إزالة السائق",
+      "register_entry_goods_received": "استُلمت البضاعة",
+      "register_entry_goods_flagged": "أُحيلت البضاعة إلى المراجعة",
+      "print_register_slip_printed": "طُبعت قسيمة الصندوق"
     },
     "orderItem": "⁨{{quantity}}⁩ × ⁨{{name}}⁩",
     "movedTables": "من ⁨{{from}}⁩ إلى ⁨{{to}}⁩",
@@ -1715,7 +1791,17 @@
     "splitInto": "إلى ⁨{{count}}⁩ طلبات",
     "orderNumber": "الطلب ⁨{{number}}⁩",
     "removedItem": "إزالة ⁨{{quantity}}⁩ × ⁨{{name}}⁩",
-    "addedItem": "إضافة ⁨{{quantity}}⁩ × ⁨{{name}}⁩"
+    "addedItem": "إضافة ⁨{{quantity}}⁩ × ⁨{{name}}⁩",
+    "goodsFlags": {
+      "purchase_order_closed": "الطلبية مستلمة بالكامل أو ملغاة",
+      "purchase_order_supplier": "الطلبية من مورّد آخر",
+      "purchase_order_location": "الطلبية لفرع آخر",
+      "purchase_order_exceeded": "أكثر مما تبقى في الطلبية",
+      "product_missing": "منتج محذوف",
+      "stock_overflow": "المخزون أعلى من أن يزيد",
+      "unit_cost_zero": "سعر وحدة 0",
+      "unit_cost_out_of_range": "سعر وحدة أكبر من أن يُحفظ"
+    }
   },
   "reasons": {
     "pick": "السبب",

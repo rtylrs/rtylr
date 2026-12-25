@@ -207,7 +207,7 @@ pub async fn export(
     let date = |k| first_query_value(q.as_deref(), k).unwrap_or_default();
     let r = period(
         &format!("{},{}", date("from_date"), date("to_date")),
-        chrono::Utc::now().date_naive(),
+        today(&s, b).await?,
         false,
     )
     .ok_or_else(|| bad("Invalid date range"))?;
@@ -216,7 +216,11 @@ pub async fn export(
         .store
         .overview(b, r)
         .await
-        .map_err(|_| failure("Failed to load revenue export"))?;
+        .map_err(|e| unreadable("Failed to load revenue export", e))?;
+    // A file cannot say that it is short of some sales, so there is none.
+    if !result.missing_sources.is_empty() {
+        return Err(failure("Failed to load revenue export"));
+    }
     let mut csv = "date,amount_minor_units\n".to_string();
     let mut rows = Vec::new();
     for point in result.overview.unwrap_or_default().trend {

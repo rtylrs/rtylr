@@ -433,3 +433,129 @@ async fn breaks_stay_inside_their_business() {
     let (status, _) = end(&f.service, caller(b1, person(b1, 6), Role::Employee), id).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 }
+
+/// Inserts an open break `started` (SQL) for employee `employee_id` with staff row
+/// `staff_id`, as rows from before the fix were left.
+async fn open_break(f: &Fixture, employee_id: i64, staff_id: i64, started: &str) -> i64 {
+    sqlx::query(&format!(
+        "INSERT INTO hr_breaks (owner_id, business_id, employee_id, staff_id, staff_name, started_at)
+         VALUES (?, ?, ?, ?, 'Old break', {started})"
+    ))
+    .bind(f.business)
+    .bind(f.business)
+    .bind(employee_id)
+    .bind(staff_id)
+    .execute(&f.pool)
+    .await
+    .unwrap()
+    .last_insert_id() as i64
+}
+
+// T-1238: an old open break ended "now", so a break left open for days was
+// recorded as days. It now ends no later than the shift it was taken in.
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn a_break_ends_no_later_than_its_shift() {
+    let f = fixture(870_600).await;
+    let eli = f.employee(f.business, 4).await;
+    let olive = f.employee(f.business, 1).await;
+    // Eli worked a closed shift three days ago and is clocked in again today.
+    sqlx::query(
+        "INSERT INTO hr_attendance_records (owner_id, business_id, employee_id, date, clock_in_at, clock_out_at)
+         VALUES (?, ?, ?, CURDATE() - INTERVAL 3 DAY, NOW() - INTERVAL 3 DAY,
+                 NOW() - INTERVAL 3 DAY + INTERVAL 8 HOUR)",
+    )
+    .bind(f.business)
+    .bind(f.business)
+    .bind(eli)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    // Times count back from that clock out, so whole minutes come out exact.
+    let old_clock_out = format!(
+        "(SELECT clock_out_at FROM hr_attendance_records WHERE business_id = {} \
+          AND employee_id = {eli} AND clock_out_at < NOW() - INTERVAL 1 DAY)",
+        f.business
+    );
+    let before_clock_out = |hours: i64| format!("{old_clock_out} - INTERVAL {hours} HOUR");
+    let in_old_shift = open_break(&f, eli, 0, &before_clock_out(6)).await;
+    let staff_row_only = open_break(&f, 0, f.staff(4).await, &before_clock_out(5)).await;
+    let in_no_shift = open_break(&f, eli, 0, "NOW() - INTERVAL 10 DAY").await;
+    let no_one = open_break(&f, 0, 0, &before_clock_out(6)).await;
+    // Olive had no shift three days ago: Eli's shift is not hers.
+    let not_her_shift = open_break(&f, olive, 0, &before_clock_out(6)).await;
+    let today = open_break(&f, eli, 0, "NOW() - INTERVAL 1 HOUR").await;
+
+    // Mia's shift from five days ago was never clocked out (T-1322), and she
+    // took a break in a closed shift three days ago: the stale open shift must
+    // not pull that break up to now.
+    let mia = f.employee(f.business, 3).await;
+    sqlx::query(
+        "UPDATE hr_attendance_records SET clock_in_at = NOW() - INTERVAL 5 DAY
+         WHERE business_id = ? AND employee_id = ? AND clock_out_at IS NULL",
+    )
+    .bind(f.business)
+    .bind(mia)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO hr_attendance_records (owner_id, business_id, employee_id, date, clock_in_at, clock_out_at)
+         VALUES (?, ?, ?, CURDATE() - INTERVAL 3 DAY, NOW() - INTERVAL 3 DAY,
+                 NOW() - INTERVAL 3 DAY + INTERVAL 8 HOUR)",
+    )
+    .bind(f.business)
+    .bind(f.business)
+    .bind(mia)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let mia_clock_out = format!(
+        "(SELECT clock_out_at FROM hr_attendance_records WHERE business_id = {} \
+          AND employee_id = {mia} AND clock_out_at IS NOT NULL)",
+        f.business
+    );
+    let behind_stale_shift =
+        open_break(&f, mia, 0, &format!("{mia_clock_out} - INTERVAL 2 HOUR")).await;
+
+    let manager = || caller(f.business, person(f.business, 1), Role::Owner);
+    for (id, minutes, at_clock_out) in [
+        (in_old_shift, 360, true),
+        (staff_row_only, 300, true),
+        (in_no_shift, 0, false),
+        (no_one, 0, false),
+        (not_her_shift, 0, false),
+        (today, 60, false),
+        (behind_stale_shift, 120, true),
+    ] {
+        let (status, ended) = end(&f.service, manager(), id).await;
+        assert_eq!(status, StatusCode::OK, "{id}: {ended}");
+        assert_eq!(ended["break"]["duration_min"], minutes, "{id}: {ended}");
+        let ended_at_clock_out: i64 = sqlx::query_scalar(
+            "SELECT CAST(EXISTS(SELECT 1 FROM hr_breaks b JOIN hr_attendance_records r
+                ON r.business_id = b.business_id AND r.clock_out_at = b.ended_at
+              WHERE b.id = ?) AS SIGNED)",
+        )
+        .bind(id)
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+        assert_eq!(ended_at_clock_out == 1, at_clock_out, "{id}");
+
+        let (status, twice) = end(&f.service, manager(), id).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{id}");
+        assert_eq!(twice["code"], "break_already_ended");
+    }
+
+    // Eli ends his own old break too, and can then start a new one today.
+    let mine = open_break(&f, eli, 0, &before_clock_out(4)).await;
+    let eli_caller = || caller(f.business, person(f.business, 4), Role::Employee);
+    let (status, blocked) = start(&f.service, eli_caller(), lunch()).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(blocked["code"], "break_in_progress");
+    let (status, ended) = end(&f.service, eli_caller(), mine).await;
+    assert_eq!(status, StatusCode::OK, "{ended}");
+    assert_eq!(ended["break"]["duration_min"], 240);
+    let (status, started) = start(&f.service, eli_caller(), lunch()).await;
+    assert_eq!(status, StatusCode::OK, "{started}");
+}
