@@ -762,6 +762,9 @@
       "cancelled": "ملغى"
     }
   },
+  "viewSettings": {
+    "saveFailed": "لم يُحفظ تغيير العرض. سيبقى على هذه الشاشة حتى تعيد تحميل الصفحة."
+  },
   "board": {
     "pageTitle": "اللوحة · rtylr",
     "addTaskLabel": "إضافة مهمة",
