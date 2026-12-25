@@ -102,7 +102,7 @@ const Barcodes: React.FC = () => {
                   type="button"
                   key={p.id}
                   onClick={() => toggle(p.id ?? '')}
-                  className="w-full flex items-center gap-2 px-2 py-2 rounded-lg text-left"
+                  className="w-full flex items-center gap-2 px-2 py-2 rounded-lg text-start"
                   style={{
                     background: selected.has(p.id ?? '') ? 'var(--hub-active)' : 'transparent',
                   }}
@@ -120,13 +120,14 @@ const Barcodes: React.FC = () => {
                   </div>
                   <div className="flex-1 min-w-0">
                     <p
-                      className="text-xs font-medium truncate"
+                      dir="auto"
+                      className="text-xs leading-5 font-medium truncate text-left [[dir='rtl']_&]:text-right"
                       style={{ color: 'var(--hub-text)' }}
                     >
                       {p.name}
                     </p>
                     <p className="text-[10px] font-mono" style={{ color: 'var(--hub-text-dim)' }}>
-                      {p.sku}
+                      <bdi dir="ltr">{p.sku}</bdi>
                     </p>
                   </div>
                 </button>
@@ -166,10 +167,15 @@ const Barcodes: React.FC = () => {
                     className="rounded-lg p-3 bg-white"
                     style={{ border: '1px solid var(--hub-border)' }}
                   >
-                    <p className="text-[11px] font-bold text-black mb-1 truncate">{p.name}</p>
+                    <p
+                      dir="auto"
+                      className="text-[11px] font-bold text-black mb-1 truncate text-left [[dir='rtl']_&]:text-right"
+                    >
+                      {p.name}
+                    </p>
                     <BarcodeSvg value={p.barcode || p.sku || ''} width={200} height={50} />
                     <p className="text-[10px] text-black/60 mt-1">
-                      {formatCurrency(p.salePrice ?? 0, currency)}
+                      <bdi dir="ltr">{formatCurrency(p.salePrice ?? 0, currency)}</bdi>
                     </p>
                   </div>
                 ))
