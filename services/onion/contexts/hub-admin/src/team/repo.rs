@@ -969,9 +969,14 @@ impl TeamRepository {
     ) -> Result<Vec<StaffUser>, String> {
         let rows = sqlx::query(
             "SELECT u.id, u.email, COALESCE(u.full_name,'') AS full_name, CAST(u.created_at AS DATETIME) AS created_at, \
-                    member.member_type, member.status AS member_status \
+                    member.member_type, member.status AS member_status, \
+                    CAST(member.status = 'pending' AND COALESCE(NOT ( \
+                      provisioning.business_id = member.business_id \
+                      AND provisioning.mode = 'direct_credentials' \
+                      AND provisioning.state <> 'active'), TRUE) AS SIGNED) AS invitation_pending \
              FROM authorization_business_members AS member \
              JOIN users AS u ON u.id = member.user_id \
+             LEFT JOIN user_provisioning_states AS provisioning ON provisioning.user_id = u.id \
              WHERE member.business_id = ? \
              ORDER BY u.created_at DESC, u.id DESC \
              LIMIT ? OFFSET ?",
@@ -991,6 +996,7 @@ impl TeamRepository {
                 created_at: row.get(3),
                 member_type: row.get(4),
                 is_active: row.get::<String, _>(5) == "active",
+                invitation_pending: row.get::<i64, _>(6) != 0,
                 ..Default::default()
             });
         }
@@ -1112,9 +1118,14 @@ impl TeamRepository {
     ) -> Result<StaffUser, TeamError> {
         let row = sqlx::query(
             "SELECT u.id, u.email, COALESCE(u.full_name,'') AS full_name, CAST(u.created_at AS DATETIME) AS created_at, \
-                    member.member_type, member.status AS member_status \
+                    member.member_type, member.status AS member_status, \
+                    CAST(member.status = 'pending' AND COALESCE(NOT ( \
+                      provisioning.business_id = member.business_id \
+                      AND provisioning.mode = 'direct_credentials' \
+                      AND provisioning.state <> 'active'), TRUE) AS SIGNED) AS invitation_pending \
              FROM authorization_business_members AS member \
              JOIN users AS u ON u.id = member.user_id \
+             LEFT JOIN user_provisioning_states AS provisioning ON provisioning.user_id = u.id \
              WHERE member.business_id = ? AND member.user_id = ? LIMIT 1",
         )
         .bind(business_id)
@@ -1130,6 +1141,7 @@ impl TeamRepository {
             created_at: row.get(3),
             member_type: row.get(4),
             is_active: row.get::<String, _>(5) == "active",
+            invitation_pending: row.get::<i64, _>(6) != 0,
             ..Default::default()
         };
         let business_apps = crate::authorization::get_business_apps(&self.pool, business_id)
@@ -1631,6 +1643,39 @@ impl TeamRepository {
         .await
         .map_err(|error| error.to_string())?;
         Ok(())
+    }
+
+    /// Replaces the person's unused links with a new one. Any link that still works
+    /// can set the account's password, so the earlier ones must not outlive it.
+    pub async fn replace_invite_token(
+        &self,
+        user_id: i64,
+        business_id: i64,
+        token: &str,
+        expires_at: NaiveDateTime,
+    ) -> Result<(), String> {
+        let failed = |error: sqlx::Error| error.to_string();
+        let mut tx = self.pool.begin().await.map_err(failed)?;
+        sqlx::query(
+            "UPDATE invite_tokens SET expires_at = LEAST(expires_at, NOW() - INTERVAL 1 SECOND) \
+             WHERE user_id = ? AND business_id = ? AND used_at IS NULL",
+        )
+        .bind(user_id)
+        .bind(business_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(failed)?;
+        sqlx::query(
+            "INSERT INTO invite_tokens (user_id, business_id, token, expires_at) VALUES (?, ?, ?, ?)",
+        )
+        .bind(user_id)
+        .bind(business_id)
+        .bind(token)
+        .bind(expires_at)
+        .execute(&mut *tx)
+        .await
+        .map_err(failed)?;
+        tx.commit().await.map_err(failed)
     }
 
     pub async fn lookup_invite_token(&self, token: &str) -> Result<InviteTokenLookup, String> {

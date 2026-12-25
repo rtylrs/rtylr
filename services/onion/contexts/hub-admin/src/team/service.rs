@@ -793,6 +793,41 @@ impl TeamService {
             .await
     }
 
+    /// Makes a new link for someone who has not accepted yet and returns it with
+    /// their email. The access they were given stays as it is.
+    pub async fn resend_invitation(
+        &self,
+        actor_id: i64,
+        business_id: i64,
+        user_id: i64,
+    ) -> Result<(String, String), TeamError> {
+        self.require_team_manager(actor_id, business_id).await?;
+        let member = self.get_staff_user(business_id, user_id).await?;
+        if !member.invitation_pending {
+            return Err(TeamError::NoPendingInvitation);
+        }
+        let token = random_hex(32);
+        let expires_at = chrono::Utc::now().naive_utc() + Duration::days(7);
+        self.repo
+            .replace_invite_token(user_id, business_id, &token, expires_at)
+            .await
+            .map_err(TeamError::Other)?;
+        record_team_audit(
+            &self.repo.pool,
+            business_id,
+            actor_id,
+            "member",
+            user_id,
+            "member.invitation_resent",
+            &format!(
+                "Sent {} a new invitation",
+                member_label(&member.full_name, &member.email)
+            ),
+        )
+        .await;
+        Ok((member.email, token))
+    }
+
     /// `may_invite` carries the permission check between the people of one bulk
     /// invite, who all get the same access.
     async fn invite_one(
