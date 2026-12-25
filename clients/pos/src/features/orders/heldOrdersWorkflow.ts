@@ -63,9 +63,11 @@ function heldProduct(item: HeldOrder["items"][number]): CartProductInput {
   if (positiveInteger(item.comboId))
     product.comboId = positiveInteger(item.comboId);
   if (item.variantName) product.variantName = item.variantName;
+  // A line takes a percent or an amount off, never both: the server stores the
+  // percent's money in discountAmount too, so carrying both counts it twice.
   if (nonNegativeNumber(item.discountPct) !== 0)
     product.discountPct = nonNegativeNumber(item.discountPct);
-  if (nonNegativeNumber(item.discountAmount) !== 0)
+  else if (nonNegativeNumber(item.discountAmount) !== 0)
     product.discountAmount = nonNegativeNumber(item.discountAmount);
   return product;
 }
@@ -126,9 +128,10 @@ export function buildServerHeldOrderResume(
     if (item.notes?.trim()) product.notes = item.notes;
     if (nonNegativeNumber(item.taxRate) !== 0)
       product.taxRate = nonNegativeNumber(item.taxRate);
+    // The server's discountAmount includes a percent's money: keep one of the two.
     if (nonNegativeNumber(item.discountPct) !== 0)
       product.discountPct = nonNegativeNumber(item.discountPct);
-    if (nonNegativeNumber(item.discountAmount) !== 0)
+    else if (nonNegativeNumber(item.discountAmount) !== 0)
       product.discountAmount = nonNegativeNumber(item.discountAmount);
     return repeatProduct(product, quantity(item.quantity));
   });

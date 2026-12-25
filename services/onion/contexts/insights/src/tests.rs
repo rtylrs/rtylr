@@ -1,3 +1,8 @@
+mod revenue;
+async fn migrated() -> sqlx::Result<sqlx::MySqlPool> {
+    let url = std::env::var("ONION_TEST_DATABASE_URL").expect("ONION_TEST_DATABASE_URL");
+    sqlx::MySqlPool::connect(&url).await
+}
 #[tokio::test]
 #[ignore = "isolated Insights schema"]
 async fn rank_buyers_with_deleted_contacts_and_inactive_cohorts() -> sqlx::Result<()> {
@@ -30,18 +35,6 @@ async fn rank_buyers_with_deleted_contacts_and_inactive_cohorts() -> sqlx::Resul
         .await?;
     assert_eq!(top.customers[0].name, "Recorded");
     let ltv = s.ltv(7).await?;
-    sqlx::raw_sql(
-        "ALTER TABLE pos_orders ADD paid_at DATETIME;
-        UPDATE pos_orders SET paid_at=created_at;
-        CREATE TABLE pos_refunds(order_id BIGINT,business_id BIGINT,amount DECIMAL(12,2));
-        INSERT INTO pos_refunds VALUES(1,7,25),(1,8,20),(3,7,600)",
-    )
-    .execute(&s.0)
-    .await?;
-    let apps = s
-        .apps(7, feb().end.and_hms_opt(23, 59, 59).unwrap())
-        .await?;
-    assert_eq!(apps.apps[0].amount, 75.);
     sqlx::raw_sql("CREATE TABLE erp_categories(id BIGINT PRIMARY KEY,business_id BIGINT,name TEXT);
         CREATE TABLE erp_products(id BIGINT PRIMARY KEY,business_id BIGINT,name VARCHAR(50),category_id BIGINT,stock_quantity DECIMAL(10,3),track_inventory BOOLEAN,is_active BOOLEAN,sale_price DECIMAL(10,2),cost_price DECIMAL(10,2));
         CREATE TABLE pos_order_items(order_id BIGINT,menu_item_id BIGINT,quantity DECIMAL(10,3),total DECIMAL(10,2),status VARCHAR(16));
@@ -57,6 +50,10 @@ async fn rank_buyers_with_deleted_contacts_and_inactive_cohorts() -> sqlx::Resul
         2500
     );
     assert_eq!(s.performance(7).await?.out_of_stock, 1);
+    // Products sold at cost have a real 0% margin, unlike a business with no prices.
+    sqlx::raw_sql("INSERT INTO erp_products VALUES(4,8,'Kiwi',NULL,1,FALSE,TRUE,3,3),(5,9,'Lime',NULL,1,FALSE,TRUE,0,3)").execute(&s.0).await?;
+    assert_eq!(s.performance(8).await?.avg_margin_pct, Some(0.));
+    assert_eq!(s.performance(9).await?.avg_margin_pct, None);
     assert_eq!(s.slow(7, now, 60).await?.products[0].name, "Orange");
     assert_eq!(s.buckets(7).await?[3].product_count, 1);
     let margins = s.margins(7).await?;
@@ -67,11 +64,18 @@ async fn rank_buyers_with_deleted_contacts_and_inactive_cohorts() -> sqlx::Resul
     Ok(())
 }
 #[tokio::test]
-#[ignore = "isolated Insights schema"]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
 async fn settings_preserve_lists_and_validate_fiscal_dates() -> sqlx::Result<()> {
     use crate::domain::validate_settings;
-    let s = Store(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/reports").await?);
-    let mut settings = s.settings(8).await?;
+    let s = Store(migrated().await?);
+    sqlx::raw_sql(
+        "DELETE FROM insights_settings WHERE business_id IN (9851,9852); DELETE FROM businesses WHERE id=9851;
+         INSERT INTO businesses(id,owner_id,name,currency) VALUES(9851,9851,'Insights 9851','aed')",
+    )
+    .execute(&s.0)
+    .await?;
+    let mut settings = s.settings(9851).await?;
+    assert_eq!(settings.currency, "AED");
     settings.fiscal_year_start = "02-30".into();
     assert!(validate_settings(&settings).is_err());
     settings.fiscal_year_start = "02-29".into();
@@ -80,13 +84,13 @@ async fn settings_preserve_lists_and_validate_fiscal_dates() -> sqlx::Result<()>
     settings.timezone = "Asia/Beirut".into();
     validate_settings(&settings).unwrap();
     settings.dashboard_widgets = vec!["sales".into(), "orders".into()];
-    s.save_settings(8, &settings).await?;
+    s.save_settings(9851, &settings).await?;
     settings.compare_previous = true;
-    s.save_settings(8, &settings).await?;
-    let saved = s.settings(8).await?;
+    s.save_settings(9851, &settings).await?;
+    let saved = s.settings(9851).await?;
     assert_eq!(saved.dashboard_widgets, settings.dashboard_widgets);
     assert!(saved.compare_previous);
-    assert!(s.settings(9).await?.dashboard_widgets.is_empty());
+    assert!(s.settings(9852).await?.dashboard_widgets.is_empty());
     Ok(())
 }
 #[tokio::test]
@@ -195,15 +199,22 @@ async fn dashboard_compares_equal_elapsed_time_and_annualizes_monthly_deals() ->
         INSERT INTO crm_deals VALUES(1,'monthly',8,'open',NULL),(1,'monthly',1,'won','2024-02-05'),(1,'yearly',6,'won','2024-01-03'),(1,'monthly',9,'won','2024-01-29'),(2,'monthly',8,'open',NULL);
         CREATE TEMPORARY TABLE crm_contracts(business_id BIGINT,billing VARCHAR(12),value DECIMAL(14,2),mrr DECIMAL(14,2),signed_at DATE,start_date DATE,end_date DATE);
         INSERT INTO crm_contracts VALUES(1,'yearly',120,0,'2024-01-03',NULL,NULL),(1,'monthly',12,10,'2024-02-01',NULL,NULL),(1,'monthly',17,0,NULL,NULL,NULL);
-        CREATE TEMPORARY TABLE finance_invoices(business_id BIGINT,status VARCHAR(12),total DECIMAL(14,2),paid_date DATE,issue_date DATE,reporting_date DATE GENERATED ALWAYS AS (COALESCE(paid_date,issue_date)) STORED);
+        CREATE TEMPORARY TABLE finance_invoices(business_id BIGINT,status VARCHAR(12),total DECIMAL(14,2),paid_date DATE,issue_date DATE,reporting_date DATE GENERATED ALWAYS AS (COALESCE(paid_date,issue_date)) STORED,currency VARCHAR(10),source_type VARCHAR(32),source_id BIGINT);
         INSERT INTO finance_invoices(business_id,status,total,paid_date,issue_date) VALUES(1,'paid',20,'2024-02-08',NULL),(1,'paid',10,NULL,'2024-01-02');
-        CREATE TEMPORARY TABLE finance_expenses(business_id BIGINT,status VARCHAR(12),amount DECIMAL(14,3),expense_date DATE);
-        INSERT INTO finance_expenses VALUES(1,'approved',5,'2024-02-01'),(1,'approved',5,'2024-01-01'),(1,'pending',20,'2024-02-02');
-        CREATE TEMPORARY TABLE pos_orders(business_id BIGINT,created_at DATETIME);
+        CREATE TEMPORARY TABLE finance_expenses(business_id BIGINT,status VARCHAR(12),amount DECIMAL(14,3),expense_date DATE,currency VARCHAR(10));
+        INSERT INTO finance_expenses VALUES(1,'approved',5,'2024-02-01',NULL),(1,'approved',5,'2024-01-01',NULL),(1,'pending',20,'2024-02-02',NULL);
+        CREATE TEMPORARY TABLE businesses(id BIGINT,currency VARCHAR(10),timezone VARCHAR(50));
+        CREATE TEMPORARY TABLE pos_orders(id BIGINT,business_id BIGINT,created_at DATETIME,paid_at DATETIME,total DECIMAL(10,2),payment_status VARCHAR(16),payment_method VARCHAR(16),location_id BIGINT,branch_id BIGINT,session_id BIGINT);
+        CREATE TEMPORARY TABLE pos_sessions(id BIGINT,business_id BIGINT,location_id BIGINT);
+        CREATE TEMPORARY TABLE pos_refunds(order_id BIGINT,business_id BIGINT,amount DECIMAL(10,2));
+        CREATE TEMPORARY TABLE pos_gift_card_transactions(business_id BIGINT,type VARCHAR(16),order_ref VARCHAR(128),amount DECIMAL(10,2));
+        CREATE TEMPORARY TABLE pos_locations(id BIGINT,business_id BIGINT,currency VARCHAR(10));
+        CREATE TEMPORARY TABLE store_orders(business_id BIGINT,status VARCHAR(16),total DECIMAL(10,2),created_at DATETIME);
         CREATE TEMPORARY TABLE crm_customers(business_id BIGINT,created_at DATETIME);
-        INSERT INTO pos_orders VALUES(1,'2024-02-10 11:00:00'),(1,'2024-02-10 13:00:00')").execute(&s.0).await?;
-    let now = "2024-02-10T12:00:00".parse().unwrap();
-    let result = s.sales(1, now).await?;
+        INSERT INTO pos_orders(business_id,created_at) VALUES(1,'2024-02-10 11:00:00'),(1,'2024-02-10 13:00:00');
+        ALTER TABLE crm_deals ADD customer_id BIGINT; ALTER TABLE crm_contracts ADD customer_id BIGINT; ALTER TABLE finance_invoices ADD customer_id BIGINT").execute(&s.0).await?;
+    let now: chrono::DateTime<chrono::Utc> = "2024-02-10T12:00:00Z".parse().unwrap();
+    let result = s.sales(1, now.naive_utc()).await?;
     assert_eq!(
         (result.open_pipeline_value, result.recent_won_deal_count),
         (9600, 3)
@@ -346,7 +357,9 @@ async fn register_targets_and_local_cash_out_boundaries() -> sqlx::Result<()> {
         (1,1,'cash_out','',3.25,1.025,'KWD',NULL,'2024-03-10 05:00:00','','approved'),
         (1,1,'bill','JPY',500,NULL,NULL,'2024-03-11 03:59:59',NULL,'outside','approved'),
         (1,1,'bill','JPY',100,NULL,NULL,'2024-03-11 04:00:00',NULL,'outside','approved'),
-        (1,1,'bill','JPY',100,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','rejected')").execute(&s.0).await?;
+        (1,1,'bill','JPY',100,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','rejected'),
+        (1,1,'bill','JPY',70,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','settled'),
+        (1,1,'bill','JPY',40,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','written_off')").execute(&s.0).await?;
     assert!(s.register_access(1, 12).await?);
     assert!(!s.register_access(1, 13).await?);
     sqlx::query("UPDATE feature_flags SET enabled=TRUE")
@@ -371,11 +384,13 @@ async fn register_targets_and_local_cash_out_boundaries() -> sqlx::Result<()> {
     let report = cash_out(w, "type".into(), page(), rows);
     assert_eq!(
         (report.entry_count, report.missing_base_amount_count),
-        (2, 1)
+        (3, 2)
     );
     assert_eq!(report.groups[0].key, "cash_out");
     assert_eq!(report.pagination.unwrap().total, 2);
-    assert_eq!(report.totals[0].amount, "500");
+    // The written off one still cost the business its cash. The rejected and
+    // the settled ones did not.
+    assert_eq!(report.totals[0].amount, "540");
     assert_eq!(report.totals[1].amount, "3.25");
     assert_eq!(report.base_totals[0].amount, "1.025");
     sqlx::raw_sql("ALTER TABLE businesses ADD owner_id BIGINT;
@@ -459,22 +474,23 @@ async fn register_targets_and_local_cash_out_boundaries() -> sqlx::Result<()> {
     Ok(())
 }
 #[tokio::test]
-#[ignore = "isolated Finance schema"]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
 async fn financial_series_and_aging() -> sqlx::Result<()> {
-    let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/reports").await?;
-    sqlx::raw_sql("INSERT INTO finance_invoices(owner_id,business_id,invoice_number,client_name,issue_date,due_date,paid_date,status,total,amount_due) VALUES
-        (5,5,'P','Paid','2024-02-01','2024-02-28','2024-02-29','paid',15,0),
-        (5,5,'A','Due',CURDATE(),CURDATE(),NULL,'sent',12,12),
-        (5,5,'B','Late',CURDATE(),DATE_SUB(CURDATE(),INTERVAL 31 DAY),NULL,'partial',15,4),
-        (5,5,'C','Void',CURDATE(),CURDATE(),NULL,'void',15,15);
+    let pool = migrated().await?;
+    sqlx::raw_sql("DELETE FROM finance_invoices WHERE business_id=9855; DELETE FROM finance_expenses WHERE business_id=9855;
+        INSERT INTO finance_invoices(owner_id,business_id,invoice_number,client_name,issue_date,due_date,paid_date,status,total,amount_due) VALUES
+        (9855,9855,'P','Paid','2024-02-01','2024-02-28','2024-02-29','paid',15,0),
+        (9855,9855,'A','Due',CURDATE(),CURDATE(),NULL,'sent',12,12),
+        (9855,9855,'B','Late',CURDATE(),DATE_SUB(CURDATE(),INTERVAL 31 DAY),NULL,'partial',15,4),
+        (9855,9855,'C','Void',CURDATE(),CURDATE(),NULL,'void',15,15);
         INSERT INTO finance_expenses(owner_id,business_id,description,amount,expense_date,status) VALUES
-        (5,5,'Fuel',1.125,'2024-02-02','approved'),(5,5,'Hotel',4,'2024-02-02','pending')").execute(&pool).await?;
+        (9855,9855,'Fuel',1.125,'2024-02-02','approved'),(9855,9855,'Hotel',4,'2024-02-02','pending')").execute(&pool).await?;
     let s = Store(pool);
     let today = chrono::NaiveDate::from_ymd_opt(2024, 2, 20).unwrap();
     assert!(period("month", today, false).is_none());
     assert!(period("2024-02-29,2024-02-01", today, false).is_none());
     let flow = s
-        .flow(5, period("this_month", today, true).unwrap())
+        .flow(9855, period("this_month", today, true).unwrap())
         .await?
         .analytics
         .unwrap();
@@ -482,14 +498,14 @@ async fn financial_series_and_aging() -> sqlx::Result<()> {
     assert_eq!(flow.trend[28].inflow, 15.);
     assert_eq!(flow.outflows, 1.13);
     let revenue = s
-        .overview(5, period("month", today, true).unwrap())
+        .overview(9855, period("month", today, true).unwrap())
         .await?
         .overview
         .unwrap();
     assert_eq!(revenue.total, 15.);
     let comparison = s
         .compare(
-            5,
+            9855,
             period("2024-02-29,2024-02-29", today, false).unwrap(),
             true,
             "leap".into(),
@@ -497,13 +513,13 @@ async fn financial_series_and_aging() -> sqlx::Result<()> {
         .await?;
     assert_eq!(comparison.comparisons[0].current, 15.);
     let expenses = s
-        .expenses(5, period("2024-02-01,2024-02-29", today, false).unwrap())
+        .expenses(9855, period("2024-02-01,2024-02-29", today, false).unwrap())
         .await?
         .analytics
         .unwrap();
     assert_eq!(expenses.by_category[0].percentage, 100.);
     assert_eq!(expenses.total, flow.outflows);
-    let aging = s.aging(5).await?.aging.unwrap();
+    let aging = s.aging(9855).await?.aging.unwrap();
     assert_eq!(aging.total_outstanding, 16.);
     assert_eq!(aging.buckets.len(), 5);
     assert_eq!(aging.buckets[1].count, 0);
@@ -515,10 +531,7 @@ mod aging;
 #[tokio::test]
 #[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
 async fn margins_add_up_each_products_own_sales() -> sqlx::Result<()> {
-    let db = sqlx::MySqlPool::connect(
-        &std::env::var("ONION_TEST_DATABASE_URL").expect("ONION_TEST_DATABASE_URL"),
-    )
-    .await?;
+    let db = migrated().await?;
     let clean = "DELETE i FROM pos_order_items i JOIN pos_orders o ON o.id=i.order_id WHERE o.business_id IN (8831,8832);
         DELETE FROM pos_orders WHERE business_id IN (8831,8832); DELETE FROM erp_products WHERE business_id IN (8831,8832);";
     sqlx::raw_sql(clean).execute(&db).await?;

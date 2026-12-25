@@ -13,6 +13,9 @@ FROM flow_tasks t LEFT JOIN flow_statuses s ON s.id=t.status_id AND s.project_id
 WHERE t.project_id=p.id AND t.parent_task_id IS NULL AND NOT COALESCE(t.archived,FALSE)) n";
 const SYSTEM_PROJECT: Error =
     Error::Conflict("This project holds the CRM follow-ups, so it cannot be archived or deleted.");
+pub(super) const CLOSED_PROJECT: Error = Error::Conflict(
+    "This project holds the CRM follow-ups, so it cannot be moved, transferred or shared.",
+);
 /// Everything a project list needs besides the page itself.
 struct Scope<'a> {
     c: Caller,
@@ -236,7 +239,7 @@ impl Store {
             .change_project_member(c, id, c.user, Some("admin"), true)
             .await
         {
-            eprintln!("Flow owner membership failed: {e}")
+            eprintln!("Flow owner membership failed: {e:?}")
         }
         if let Err(e) = self.statuses(c, id).await {
             eprintln!("Flow project status seeding failed: {e:?}")
@@ -256,7 +259,7 @@ impl Store {
             .bind(&f.name).bind(&f.description).bind(&f.icon).bind(&f.color).bind(&f.status).bind(&f.start_date).bind(&f.due_date).bind(id).bind(b).execute(&self.0).await?;
         Ok(())
     }
-    async fn system_project(&self, b: i64, id: i64) -> sqlx::Result<bool> {
+    pub(super) async fn system_project(&self, b: i64, id: i64) -> sqlx::Result<bool> {
         Ok(sqlx::query(
             "SELECT id FROM flow_projects WHERE id=? AND business_id=? AND system_key IS NOT NULL",
         )
@@ -374,8 +377,11 @@ impl Store {
         p: &Project,
         change: ProjectSetting,
         ip: &str,
-    ) -> sqlx::Result<Project> {
+    ) -> Result<Project, Error> {
         use ProjectSetting::*;
+        if matches!(change, Visibility(_)) && self.system_project(c.business, p.id).await? {
+            return Err(CLOSED_PROJECT);
+        }
         let mut conn = self.0.acquire().await?;
         let (query,audit)=match change{
             Visibility(v)=>(sqlx::query("UPDATE flow_projects SET visibility=?,updated_at=NOW() WHERE id=? AND business_id=?").bind(v),None),
@@ -409,7 +415,7 @@ impl Store {
             }
         }
         drop(conn);
-        self.project(c.business, p.id).await
+        Ok(self.project(c.business, p.id).await?)
     }
 }
 

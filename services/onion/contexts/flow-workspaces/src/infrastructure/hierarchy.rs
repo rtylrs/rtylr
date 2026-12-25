@@ -1,5 +1,5 @@
-use super::Store;
-use crate::domain::{hierarchy::Node, statuses::Error};
+use super::{days::visible_tasks, Store};
+use crate::domain::{hierarchy::Node, statuses::Error, Caller};
 use sqlx::Row;
 use voxie_contracts::contracts::flow::task::v2::types::EpicRollup;
 impl Store {
@@ -9,13 +9,17 @@ impl Store {
         tx.commit().await?;
         Ok(detached.unwrap_or_default() as i32)
     }
-    pub async fn move_under(&self, b: i64, id: i64, parent: Option<i64>) -> Result<(), Error> {
+    pub async fn move_under(&self, c: Caller, id: i64, parent: Option<i64>) -> Result<(), Error> {
+        let b = c.business;
         let mut tx = self.0.begin().await?;
         let nodes=sqlx::query("SELECT id,project_id,task_type,parent_task_id FROM flow_tasks WHERE business_id=? AND id IN (?,?) ORDER BY id FOR UPDATE")
             .bind(b).bind(id).bind(parent).try_map(|r:sqlx::mysql::MySqlRow|Ok(Node{id:r.try_get(0)?,project:r.try_get(1)?,epic:r.try_get::<&str,_>(2)?=="epic",parent:r.try_get(3)?})).fetch_all(&mut *tx).await?;
         let child = nodes.iter().find(|n| n.id == id).ok_or(Error::Denied)?;
         let (parent, epic) = if let Some(pid) = parent.filter(|v| *v != 0) {
             let target = nodes.iter().find(|n| n.id == pid).ok_or(Error::Missing)?;
+            if !visible_tasks(&mut tx, c, &[pid]).await?.contains(&pid) {
+                return Err(Error::Missing);
+            }
             let children = sqlx::query(
                 "SELECT id FROM flow_tasks WHERE parent_task_id=? AND business_id=? LIMIT 1",
             )

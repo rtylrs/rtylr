@@ -46,7 +46,9 @@
   "status": {
     "pending": "Pending",
     "approved": "Approved",
-    "rejected": "Rejected"
+    "rejected": "Rejected",
+    "settled": "Settled",
+    "written_off": "Written off"
   },
   "searchPlaceholder": "Search expenses",
   "allStatuses": "All statuses",
@@ -81,15 +83,21 @@
   "pendingExplainer": "Waiting for approval. Reports such as the P&L and the dashboard count this expense once it is approved.",
   "reviewRefused": {
     "notValued": "This expense has no exchange rate yet. It needs its value in your business currency before it can be approved.",
-    "fromRegister": "An expense from the Register cannot be rejected yet. Its cash has already left the drawer.",
-    "needsReview": "An expense from the Register is confirmed or corrected from its own page. Open it and use Confirm or Correct.",
+    "fromRegister": "An expense from the Register is rejected from its own page, with a reason. Open it and use Reject.",
+    "needsReview": "An expense from the Register is reviewed from its own page. Open it and use Confirm, Correct or Reject.",
     "notDeletable": "An expense from the Register cannot be deleted. Its cash has already left the drawer.",
     "stale": "Someone else reviewed this expense in the meantime. Check it as it is now, then try again.",
     "invalidRate": "Enter the exchange rate as a number above zero, such as 89500 or 3.75.",
     "rateNotNeeded": "This expense was paid in your business currency, so it takes no exchange rate.",
     "categoryGone": "This category no longer exists. Choose another one.",
     "supplierGone": "This supplier no longer exists. Choose another one.",
-    "nothingToCorrect": "Nothing was changed. Change something, or close the form."
+    "nothingToCorrect": "Nothing was changed. Change something, or close the form.",
+    "rejected": "This expense is already rejected. Settle it or write it off.",
+    "notRejected": "Only a rejected expense can be settled or written off. Reject it first.",
+    "settled": "This expense is already settled, so its review is finished.",
+    "writtenOff": "This expense is already written off, so its review is finished.",
+    "voided": "This register entry was voided, so there is nothing left to review.",
+    "accountInvalid": "The money cannot go into this account. Choose one of your active asset accounts in the currency that was paid."
   },
   "viewReceipt": "View receipt",
   "noReceipt": "No receipt attached.",
@@ -129,10 +137,42 @@
     "emptyDescription": "Every expense from the register has been reviewed.",
     "showingFiltered": "Showing {{shown}} of {{total}} expenses to review.",
     "explain": {
-      "toReview": "Waiting for a manager to confirm or correct it. Reports already count it.",
+      "toReview": "Waiting for a manager to confirm, correct or reject it. Reports already count it.",
       "needsRate": "This expense has no value in your business currency yet. A manager corrects it with its exchange rate, and reports count it from then on.",
       "reviewed": "A manager reviewed this expense.",
-      "locked": "It was paid from the drawer, so it cannot be rejected yet, edited here or deleted."
+      "locked": "It was paid from the drawer, so it cannot be edited here or deleted.",
+      "rejected": "A manager rejected this expense. Reports do not count it as a cost. Settle it once the money comes back, or write it off if it will not.",
+      "settled": "This expense was rejected and its money came back. Reports do not count it as a cost.",
+      "writtenOff": "This expense was rejected and its money did not come back. Reports count it as a cost.",
+      "voided": "The register entry was voided, so there is nothing left to review."
+    },
+    "reviewReason": "Reason",
+    "reviewReasonRequired": "Say why. The reason is kept in the POS history.",
+    "settle": "Settle",
+    "writeOff": "Write off",
+    "rejected": "Expense rejected",
+    "settled": "Expense settled",
+    "writtenOff": "Expense written off",
+    "settleAccount": "Where the money went",
+    "settleCash": "Cash ({{currency}})",
+    "settleAccountHint": "Your active asset accounts in {{currency}}.",
+    "settleAccountsUnavailable": "Your other accounts could not be loaded. You can still settle to Cash.",
+    "decision": {
+      "reject": {
+        "title": "Reject the expense",
+        "submit": "Reject expense",
+        "intro": "Use this when the business should not pay for it. {{paid}} left the drawer, so it is kept as money to recover, and reports do not count it as a cost. Next, you settle it or write it off. It can no longer be confirmed or corrected."
+      },
+      "settle": {
+        "title": "Settle the expense",
+        "submit": "Settle expense",
+        "intro": "Use this when the {{paid}} came back, for example from the cashier or the shop. It goes into the account you choose, and reports still do not count it as a cost. This cannot be undone."
+      },
+      "write_off": {
+        "title": "Write off the expense",
+        "submit": "Write off expense",
+        "intro": "Use this when the {{paid}} will not come back. It becomes a loss, and reports count it as a cost. This cannot be undone."
+      }
     }
   }
 }

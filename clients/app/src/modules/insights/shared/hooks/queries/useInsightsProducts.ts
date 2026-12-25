@@ -20,7 +20,7 @@ export const useProductKPIs = (): UseQueryResult<ProductKPIResponse> => {
         totalSkus: toFiniteNumber(res.totalSkus),
         activeSkus: toFiniteNumber(res.activeSkus),
         outOfStock: toFiniteNumber(res.outOfStock),
-        avgMarginPct: toFiniteNumber(res.avgMarginPct),
+        avgMarginPct: res.avgMarginPct === undefined ? undefined : toFiniteNumber(res.avgMarginPct),
       };
     },
   });

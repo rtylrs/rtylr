@@ -1,0 +1,258 @@
+{
+  "slug": "crm-for-small-business",
+  "locale": "fr",
+  "title": "Une petite entreprise a-t-elle besoin d’un CRM ?",
+  "metaTitle": "CRM pour petite entreprise : en faut-il un ? | rtylr",
+  "description": "Le CRM pour petite entreprise en mots simples : les signes qu’il vous en faut un, quoi noter, pipeline ou liste de fidélité, et comment démarrer en une semaine.",
+  "excerpt": "Un CRM est un fichier partagé de vos clients, de leurs demandes et de leurs achats. Voici comment savoir s’il vous en faut un, quoi y mettre et comment démarrer en une semaine.",
+  "keyword": "CRM pour petite entreprise",
+  "segment": "small",
+  "type": "guide",
+  "format": "search",
+  "tags": [
+    "crm"
+  ],
+  "author": "abed-el-fattah-amouneh",
+  "date": "2026-12-24",
+  "readingMinutes": 7,
+  "cover": {
+    "motif": "board",
+    "title": "CRM / Pipeline",
+    "rows": [
+      {
+        "label": "Nouveaux prospects",
+        "value": "6"
+      },
+      {
+        "label": "Devis envoyés",
+        "value": "3",
+        "tone": "muted"
+      },
+      {
+        "label": "Relances à faire aujourd’hui",
+        "value": "2",
+        "tone": "warn"
+      },
+      {
+        "label": "Affaires gagnées ce mois-ci",
+        "value": "4",
+        "tone": "good"
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "type": "p",
+      "text": "Oui, dès que vous ne pouvez plus garder en tête chaque client et chaque promesse en cours. Un CRM est un fichier partagé : qui sont vos clients, ce qu’ils ont demandé, ce qu’ils ont acheté et ce que vous leur devez ensuite. En deçà, un carnet suffit. Au-delà, vous perdez des ventes sans jamais le voir."
+    },
+    {
+      "type": "h2",
+      "text": "Qu’est-ce qu’un CRM, en mots simples ?"
+    },
+    {
+      "type": "p",
+      "text": "CRM est le sigle anglais de « customer relationship management », la gestion de la relation client. Le site du gouvernement australien pour les entreprises [décrit le CRM](https://business.gov.au/people/customers/manage-customer-relationships) comme un système qui recueille et gère vos échanges avec les clients, les fournisseurs et d’autres entreprises, ainsi que les informations à leur sujet, et qui garde l’historique de ces échanges. En mots simples : une liste unique que toute l’entreprise utilise, et qui a de la mémoire."
+    },
+    {
+      "type": "p",
+      "text": "Ce n’est pas forcément un logiciel. Le CRM d’une petite entreprise peut commencer par un tableur que deux personnes tiennent avec sérieux. La BDC, banque de développement du Canada, note dans ses conseils pour [bâtir de bonnes relations avec les clients](https://www.bdc.ca/en/articles-tools/marketing-sales-export/marketing/importance-building-customer-relationships) que certaines entreprises utilisent un logiciel CRM pour mieux gérer ces relations dans la durée. Certaines, pas toutes. L’habitude de noter vient d’abord, l’outil ensuite."
+    },
+    {
+      "type": "h2",
+      "text": "Quels signes montrent qu’il vous en faut un ?"
+    },
+    {
+      "type": "p",
+      "text": "Voici les signes que je chercherais :"
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Les coordonnées des clients sont dans le téléphone d’une seule personne. Quand elle est en congé, ou qu’elle s’en va, elles partent avec elle.",
+        "Vous envoyez des devis, oubliez de relancer, puis apprenez que le client a acheté ailleurs.",
+        "Deux employés donnent deux prix différents au même client.",
+        "Vous ne pouvez pas citer vos vingt meilleurs clients en montant dépensé sans deviner.",
+        "Chaque promotion part à tout le monde, car vous ne distinguez pas les habitués de ceux qui ont acheté une seule fois.",
+        "Un client demande « comme d’habitude » et un seul employé sait ce que cela veut dire.",
+        "WhatsApp vous sert de base de données : commandes, adresses et réclamations se mélangent dans des centaines de conversations."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Si au moins deux de ces signes vous concernent, il vous faut un CRM, sous une forme ou une autre. Si aucun ne vous concerne, reconnaissez-le simplement. Un kiosque qui vend à des clients de passage anonymes, sans devis ni comptes clients, y gagne peu."
+    },
+    {
+      "type": "p",
+      "text": "Le Liban ajoute une raison qui lui est propre. La Banque mondiale a [estimé l’économie en espèces dollarisée](https://www.worldbank.org/en/news/press-release/2023/05/16/lebanon-normalization-of-crisis-is-no-road-to-stabilization) à 9,9 milliards de dollars en 2022, soit 45,7 % du PIB. Une vente en espèces ne laisse aucun nom derrière elle. Aucun relevé bancaire, aucun rapport de paiements par carte ne vous dira qui sont vos clients : ce qui n’est pas noté au comptoir ne l’est nulle part."
+    },
+    {
+      "type": "h2",
+      "text": "Que faut-il noter, et que faut-il laisser de côté ?"
+    },
+    {
+      "type": "p",
+      "text": "Notez ce qui vous aide à servir ce client ou à lui vendre de nouveau, et rien d’autre. Les conseils de Business Queensland sur la [collecte et la conservation des informations clients](https://www.business.qld.gov.au/running-business/marketing-sales/customer-service/collecting-information) invitent les propriétaires à ne recueillir que les informations utiles à l’entreprise et leur rappellent qu’ils sont responsables de leur sécurité. Une fiche courte que l’équipe remplit vraiment vaut mieux qu’une longue fiche qu’elle ignore."
+    },
+    {
+      "type": "p",
+      "text": "Le tableau montre l’écart entre ce que la plupart des petites entreprises suivent aujourd’hui et ce que suit un CRM."
+    },
+    {
+      "type": "table",
+      "caption": "Ce que vous suivez aujourd’hui et ce que suit un CRM",
+      "head": [
+        "Question",
+        "Ce que vous avez sans doute aujourd’hui",
+        "Ce que garde un CRM"
+      ],
+      "rows": [
+        [
+          "Qui est le client ?",
+          "Un nom et un numéro dans le téléphone de quelqu’un",
+          "Une seule fiche : nom, téléphone, e-mail, adresse, langue préférée"
+        ],
+        [
+          "Comment vous a-t-il trouvé ?",
+          "Personne ne s’en souvient",
+          "L’origine de chaque prospect : passage en boutique, réseaux sociaux, recommandation, formulaire du site"
+        ],
+        [
+          "Qu’a-t-il demandé ?",
+          "Un fil de discussion",
+          "Un prospect ou une affaire avec une étape, une valeur et une prochaine action"
+        ],
+        [
+          "Qu’a-t-il acheté ?",
+          "Des reçus dans un tiroir, ou des totaux journaliers sans noms",
+          "Les achats rattachés au client : articles, dates, montants"
+        ],
+        [
+          "Quand le recontacter ?",
+          "La mémoire",
+          "Une relance datée, avec une personne responsable"
+        ],
+        [
+          "Est-ce un habitué ?",
+          "L’impression du caissier",
+          "Nombre de visites, total dépensé, niveau de fidélité"
+        ],
+        [
+          "Qu’est-ce qui n’a pas marché la dernière fois ?",
+          "Seul l’employé qui s’en est occupé le sait",
+          "Une note sur la fiche, lisible par tous"
+        ],
+        [
+          "A-t-il accepté de recevoir des messages marketing ?",
+          "On ne sait pas",
+          "Un oui ou un non enregistré, avec la date"
+        ]
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Laissez de côté tout ce que vous seriez gêné de montrer au client : remarques sur sa personne, numéros d’identité, détails de santé ou de famille dont vous n’avez pas l’usage. Demandez l’accord d’une personne avant de l’ajouter à une liste marketing, et vérifiez avec votre avocat ce que la loi libanaise exige de vous quand vous détenez des données personnelles."
+    },
+    {
+      "type": "h2",
+      "text": "Quelle est la différence entre un pipeline commercial et une liste de clients et de fidélité ?"
+    },
+    {
+      "type": "p",
+      "text": "Ce sont deux outils différents qui portent souvent le même nom, et une petite entreprise doit savoir lequel elle met en place."
+    },
+    {
+      "type": "p",
+      "text": "Le pipeline commercial sert aux ventes qui demandent du temps et des échanges : la proposition d’une agence, une commande de traiteur, un client qui achète en gros, une cuisine sur mesure. L’unité est l’affaire. Chaque affaire passe par des étapes : nouveau prospect, contacté, devis envoyé, en négociation, puis gagnée ou perdue. Le pipeline répond à une question : qu’est-ce qui a des chances de se conclure ce mois-ci, et qu’est-ce qui est bloqué ?"
+    },
+    {
+      "type": "p",
+      "text": "La liste de clients et de fidélité sert aux petites ventes nombreuses et répétées : un café, un salon, une supérette, une pharmacie. L’unité est le client. Personne ne négocie un café, il n’y a donc pas d’étapes. La liste répond à une autre question : qui revient, à quelle fréquence, pour quel montant, et qui a cessé de venir sans rien dire ?"
+    },
+    {
+      "type": "p",
+      "text": "Beaucoup d’entreprises ont besoin des deux. Un restaurant a des clients à table et aussi des demandes de traiteur. Un commerçant a des clients en magasin et aussi quelques clients qui achètent en gros. Commencez par l’outil qui correspond à l’essentiel de votre chiffre d’affaires, et ajoutez l’autre quand le premier est devenu une habitude."
+    },
+    {
+      "type": "h2",
+      "text": "Pourquoi un CRM qui ignore les achats du client est-il à moitié aveugle ?"
+    },
+    {
+      "type": "p",
+      "text": "Parce que l’achat est ce qu’un client vous dit de plus sincère. Un CRM séparé de la caisse et des factures connaît la conversation, mais pas le résultat. Il peut montrer qu’une personne était intéressée en mars. Il ne peut pas montrer qu’elle a acheté trois fois depuis, ni qu’elle a arrêté en juin."
+    },
+    {
+      "type": "p",
+      "text": "La BDC fait la même mise en garde dans son article sur [l’usage d’un CRM pour développer les ventes](https://www.bdc.ca/en/articles-tools/marketing-sales-export/sales/how-use-technology-boost-sales) : un CRM isolé, qui ne contient que des prospects et des contacts, n’est guère plus qu’un carnet d’adresses. Sa valeur apparaît quand il est relié aux autres systèmes qui font tourner l’entreprise, comme la comptabilité et le stock. Les conseils australiens cités plus haut comptent le suivi du comportement et des achats des clients parmi les usages d’un CRM."
+    },
+    {
+      "type": "p",
+      "text": "Une fois les achats sur la fiche du client, quatre choses deviennent possibles :"
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Des segments fondés sur le comportement : habitués qui ne viennent plus, plus gros acheteurs, clients qui prennent un produit et jamais l’autre.",
+        "Une fidélité gagnée par de vraies ventes, sans carte en papier à tamponner.",
+        "Un service plus rapide, car la personne qui répond à une réclamation voit ce qui a été vendu et quand.",
+        "Une évaluation honnête d’une campagne : ceux qui l’ont reçue ont-ils réellement acheté ?"
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Il y a trois façons d’y arriver : un système qui fait les deux, deux systèmes reliés, ou un import manuel chaque semaine. Avant de choisir un CRM, je ferais un seul test. Ouvrez la fiche d’un client et demandez-vous si vous voyez son dernier achat sans ouvrir un autre programme."
+    },
+    {
+      "type": "p",
+      "text": "rtylr repose sur la première approche. Son [CRM](/crm/) réunit fiches clients, prospects, pipelines d’affaires, niveaux de fidélité et récompenses dans le même espace de travail que la [caisse](/pos/) et la [facturation](/finance/), et il envoie des campagnes par e-mail à des segments. Il n’envoie pas de campagnes par SMS ni par WhatsApp : si la diffusion sur WhatsApp est votre canal principal, il ne la remplacera pas."
+    },
+    {
+      "type": "h2",
+      "text": "Comment démarrer en une semaine ?"
+    },
+    {
+      "type": "p",
+      "text": "Dans [le même article](https://www.bdc.ca/en/articles-tools/marketing-sales-export/sales/how-use-technology-boost-sales), la BDC conseille de nettoyer les données de contact avant de les charger, de former tous ceux qui utiliseront le système et de le lancer par étapes."
+    },
+    {
+      "type": "ol",
+      "items": [
+        "Premier jour : écrivez la seule question à laquelle vous voulez une réponse, par exemple quels devis sont encore ouverts ou qui sont vos meilleurs clients. Elle décide si vous commencez par un pipeline ou par une liste.",
+        "Deuxième jour : rassemblez dans un seul tableur ce qui existe dans les téléphones, les conversations, les factures, la caisse et les papiers.",
+        "Troisième jour : nettoyez. Fusionnez les doublons, écrivez tous les numéros de téléphone au même format avec l’indicatif du pays, et supprimez les lignes que personne ne sait identifier.",
+        "Quatrième jour : fixez les champs, huit au maximum, et les étapes, cinq au maximum.",
+        "Cinquième jour : chargez la liste et ne saisissez que ce qui est en cours cette semaine. N’essayez pas de reconstituer trois ans d’historique.",
+        "Sixième jour : montrez l’outil à l’équipe et convenez d’une règle : ce qui n’est pas dans le CRM n’a pas eu lieu.",
+        "Septième jour : ouvrez-le et posez la question du premier jour. S’il y répond, continuez. Sinon, changez les champs, pas l’objectif."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Restez sur le tableur tant qu’une seule personne le tient et que la liste est courte. Passez à un logiciel quand deux personnes doivent le modifier en même temps, quand il vous faut des rappels ou quand vous voulez rattacher la fiche aux ventes."
+    },
+    {
+      "type": "cta"
+    },
+    {
+      "type": "h2",
+      "text": "Qu’est-ce qu’un CRM ne réglera pas ?"
+    },
+    {
+      "type": "p",
+      "text": "Il ne réglera ni les réponses tardives, ni les promesses non tenues, ni une équipe qui ne saisit pas les données. Les conseils de la BDC sur les [relations avec les clients](https://www.bdc.ca/en/articles-tools/marketing-sales-export/marketing/importance-building-customer-relationships) insistent sur l’expérience que vous offrez et sur sa constance, et un logiciel ne peut pas s’en charger à votre place. Un CRM fait seulement en sorte que ce que vous savez d’un client survive à une journée chargée, à un départ dans l’équipe et à une mauvaise mémoire. Pour une petite entreprise, cela seul vaut en général une semaine d’efforts. Si vous voulez essayer avec la caisse au même endroit, vous pouvez commencer gratuitement avec rtylr pendant la bêta."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Un tableur suffit-il comme CRM pour une petite entreprise ?",
+      "answer": "Souvent oui, au début. Un tableur avec une ligne par client, une colonne pour la prochaine relance et une personne responsable couvre l’essentiel. Il ne suffit plus quand plusieurs personnes le modifient en même temps, quand il vous faut des rappels ou quand vous voulez voir les achats sur la fiche du client sans les ressaisir."
+    },
+    {
+      "question": "À partir de combien de clients un CRM vaut-il la peine ?",
+      "answer": "Il n’y a pas de chiffre. Le déclencheur est la mémoire, pas la taille. Une agence de quinze clients aux longues propositions peut avoir besoin d’un pipeline plus tôt qu’une boutique de mille clients anonymes qui paient en espèces. Si des relances sont oubliées, ou si la connaissance des clients part avec un employé, vous avez déjà dépassé le point où il devient rentable."
+    },
+    {
+      "question": "Quelle est la différence entre un CRM et un programme de fidélité ?",
+      "answer": "Un programme de fidélité récompense les achats répétés par des points, des niveaux ou des articles offerts. Un CRM est le fichier sur lequel il s’appuie : qui est le client, ce qu’il a acheté et ce qui s’est dit. Vous pouvez avoir un CRM sans récompenses de fidélité, mais un programme de fidélité sans fiche client n’est qu’une remise sans mémoire."
+    }
+  ]
+}

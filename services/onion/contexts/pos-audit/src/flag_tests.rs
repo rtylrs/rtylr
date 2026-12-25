@@ -16,8 +16,10 @@ use std::sync::Arc;
 use tokio::sync::{Mutex, MutexGuard};
 use voxie_contracts::contracts::pos::audit::v1::types::ListAuditRequest;
 
-/// The check has one position in History, so its tests take turns.
-static TURN: Mutex<()> = Mutex::const_new(());
+/// The check has one position in History, so its tests take turns. The slip
+/// test takes a turn too: these tests add businesses and locations without an
+/// id, and its fixed ids would race them for the next one MySQL gives.
+pub(crate) static TURN: Mutex<()> = Mutex::const_new(());
 const RULE: &str = "history flag tests";
 
 struct Shop {
@@ -501,4 +503,54 @@ async fn the_latest_edit_counts_from_when_it_was_reviewed() {
     let flags = shop.flags().await;
     assert_eq!(flags.len(), 1);
     assert_eq!(flags[0].3["line_id"], lines[1]);
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn people_and_device_lines_never_count_towards_a_flag() {
+    let (pool, _turn) = turn().await;
+    let shop = Shop::open(&pool, "USD").await;
+    let cashier = shop.member("Cashier", "pos:register:use", None).await;
+    shop.set(
+        "register_flag_limits",
+        r#"{"voids_per_shift":0,"short_close":"0","currency":"USD","edits_after_close":true}"#,
+    )
+    .await;
+    shop.run().await;
+    // As close to a void, a short close and an edit as each of them could look.
+    let shift = shop.shift(shop.here, "closed").await;
+    let entry = shop.edit(cashier, shift).await;
+    sqlx::query("DELETE FROM pos_audit_log WHERE id=?")
+        .bind(entry)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for action in [
+        "people.signed_in",
+        "people.signed_out",
+        "people.pin_wrong",
+        "people.pin_locked",
+        "people.pin_reset",
+        "people.override_allowed",
+        "people.override_refused",
+        "device.terminal_added",
+        "device.terminal_removed",
+        "device.settings_changed",
+        "device.synced_late",
+    ] {
+        let (id, here) = (shop.id, shop.here);
+        insert(&pool, format!("INSERT INTO pos_audit_log (business_id,branch_id,terminal_id,session_id,employee_id,action,entity_type,entity_id,before_state,after_state,history_key) SELECT {id},{here},8,{shift},{cashier},'{action}','register_entry',id,'{{\"review_status\":\"approved\"}}','{{\"review_status\":\"approved\",\"currency\":\"USD\",\"difference\":\"-900\"}}',UUID() FROM pos_cash_movements WHERE business_id={id}")).await;
+    }
+    shop.run().await;
+    assert_eq!(shop.flags().await, []);
+    assert_eq!(shop.told().await, []);
+    // The same shift is flagged for one real void.
+    shop.void(cashier, 1).await;
+    shop.run().await;
+    let flags = shop.flags().await;
+    assert_eq!(flags.len(), 1);
+    assert_eq!(
+        (flags[0].2.as_str(), &flags[0].3["void_count"]),
+        ("voids", &json!(1))
+    );
 }

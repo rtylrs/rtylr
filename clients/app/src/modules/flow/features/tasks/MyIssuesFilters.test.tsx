@@ -49,6 +49,7 @@ const row = (id: string, title: string, extra: Record<string, unknown> = {}) => 
   dueDate: '2020-01-01',
   ...extra,
 });
+const followUps = vi.hoisted(() => ({ shown: false }));
 vi.mock('./useMyIssues', () => ({
   useMyIssues: () => ({
     isPending: false,
@@ -60,6 +61,7 @@ vi.mock('./useMyIssues', () => ({
       row('1', 'Payment plan tracker', { priority: 'high' }),
       row('2', 'Website copy', { projectId: '2', projectName: 'RTYLR', labels: ['3'] }),
       row('3', 'Shipped release notes', { status: 'done' }),
+      ...(followUps.shown ? [row('4', 'Call Ada', { crmTask: { id: '9', type: 'call' } })] : []),
     ],
   }),
 }));
@@ -77,6 +79,7 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   router.set({});
+  followUps.shown = false;
   useUserStore.setState({
     user: { id: 7, effectiveAccess: createEffectiveAccess('flow', { isOwner: true }) },
   });
@@ -120,5 +123,25 @@ describe('My tasks filters', () => {
     render(<MyIssues />);
     expect(screen.getByText('No tasks match these filters.')).toBeTruthy();
     expect(screen.queryByText(/no tasks assigned/i)).toBeNull();
+  });
+});
+
+describe('My tasks with CRM follow-ups', () => {
+  it.each([
+    ['crm', ['Call Ada'], /source: crm follow-ups/i],
+    ['other', ['Payment plan tracker', 'Website copy'], /source: other tasks/i],
+  ])('shows only one kind: %s', (origin, titles, chip) => {
+    followUps.shown = true;
+    router.set({ filter: { origins: [origin] } });
+    render(<MyIssues />);
+    expect(rows().sort()).toEqual(titles);
+    expect(screen.getByRole('button', { name: chip })).toBeTruthy();
+  });
+
+  it.each([true, false])('offers the filter only to somebody who has some: %s', (shown) => {
+    followUps.shown = shown;
+    render(<MyIssues />);
+    fireEvent.click(screen.getByRole('button', { name: /^filter/i }));
+    expect(screen.queryAllByText('Source')).toHaveLength(shown ? 1 : 0);
   });
 });

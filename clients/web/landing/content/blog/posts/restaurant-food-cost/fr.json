@@ -1,0 +1,258 @@
+{
+  "slug": "restaurant-food-cost",
+  "locale": "fr",
+  "title": "Comment calculer le coût matière d’un restaurant ?",
+  "metaTitle": "Coût matière d’un restaurant : formule et calcul | rtylr",
+  "description": "Calculer le coût matière (food cost) d’un restaurant : la formule, le coût d’une assiette, l’écart entre idéal et réel, l’inventaire et les deux devises.",
+  "excerpt": "La formule, le coût d’une assiette à partir de sa recette, l’écart entre coût idéal et coût réel, et pourquoi une cuisine qui achète en dollars et vend en partie en livres doit noter le taux.",
+  "keyword": "coût matière restaurant",
+  "segment": "small",
+  "type": "guide",
+  "format": "search",
+  "tags": [
+    "restaurants",
+    "inventory"
+  ],
+  "author": "abed-el-fattah-amouneh",
+  "date": "2026-12-24",
+  "readingMinutes": 8,
+  "cover": {
+    "motif": "stock",
+    "title": "Stock / Coût matière",
+    "rows": [
+      {
+        "label": "Stock d’ouverture",
+        "value": "Compté"
+      },
+      {
+        "label": "Achats du mois",
+        "value": "14 factures"
+      },
+      {
+        "label": "Stock de clôture",
+        "value": "À compter",
+        "tone": "warn"
+      },
+      {
+        "label": "Réel et idéal",
+        "value": "Écart ouvert",
+        "tone": "muted"
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "type": "p",
+      "text": "Ajoutez les achats de la période au stock d’ouverture, retirez le stock de clôture et divisez par les ventes de nourriture de la même période : voilà votre ratio de coût matière réel. Pour une assiette, additionnez tous les ingrédients de la recette, à la portion réellement servie, puis divisez par le prix de la carte."
+    },
+    {
+      "type": "h2",
+      "text": "Quelle est la formule du coût matière ?"
+    },
+    {
+      "type": "p",
+      "text": "La version enseignée dans les cours de gestion de cuisine est courte. Le manuel libre Basic Kitchen and Food Service Management la donne dans [sa section sur le coût matière mensuel](https://workforce.libretexts.org/Bookshelves/Food_Production_Service_and_Culinary_Arts/Basic_Kitchen_and_Food_Service_Management_%28BC_Campus%29/03%3A_Food_Costing/3.04%3A_Monthly_Food_Costs) : le coût de la nourriture est égal au stock d’ouverture plus les achats, moins le stock de clôture, et le ratio de coût matière est égal au coût matière net divisé par les ventes de nourriture."
+    },
+    {
+      "type": "p",
+      "text": "Le mot « net » compte. La même section explique que la nourriture donnée au personnel, ou offerte à titre promotionnel, est généralement retirée du chiffre pour qu’il ne reflète que ce qui a été vendu. Décidez une fois pour toutes comment traiter les repas du personnel et les plats offerts, puis faites de même chaque mois. Un coût matière n’est utile que si vous pouvez le comparer au précédent."
+    },
+    {
+      "type": "p",
+      "text": "Deux conditions rendent le résultat fiable. Les inventaires, les achats et les ventes doivent couvrir exactement les mêmes dates. Et le stock de clôture doit venir d’un vrai comptage, sur l’étagère et dans le réfrigérateur, pas d’une estimation de mémoire."
+    },
+    {
+      "type": "h2",
+      "text": "Comment calculer le coût d’une assiette à partir de sa recette ?"
+    },
+    {
+      "type": "p",
+      "text": "Partez d’une recette standard, la fiche technique. La [section du manuel sur la maîtrise du coût matière](https://workforce.libretexts.org/Bookshelves/Food_Production_Service_and_Culinary_Arts/Basic_Kitchen_and_Food_Service_Management_%28BC_Campus%29/03%3A_Food_Costing/3.01%3A_Controlling_Food_Costs) la décrit comme une recette qui liste chaque ingrédient avec une quantité exacte et précise le nombre de portions obtenues. Elle donne aussi le calcul de base : le coût d’une portion standard est le coût de l’unité divisé par le nombre de portions qu’elle contient."
+    },
+    {
+      "type": "ol",
+      "items": [
+        "Écrivez la recette en poids et en volumes. « Une poignée de fromage » ne se chiffre pas.",
+        "Calculez le prix de chaque ingrédient au gramme, au millilitre ou à la pièce, à partir de la dernière facture du fournisseur.",
+        "Corrigez selon le rendement, pour chiffrer ce qui arrive dans l’assiette et non ce qui est arrivé dans le carton.",
+        "Ajoutez les petits éléments qu’on oublie : huile de friture, pain, sauces et garniture.",
+        "Faites le total pour obtenir le coût de l’assiette, puis divisez par le prix de la carte hors TVA pour obtenir son ratio de coût matière."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Le rendement est l’étape que la plupart des cuisines sautent. La [section du manuel sur les tests de rendement](https://workforce.libretexts.org/Bookshelves/Food_Production_Service_and_Culinary_Arts/Basic_Kitchen_and_Food_Service_Management_%28BC_Campus%29/03%3A_Food_Costing/3.02%3A_Yield_Testing) prend l’exemple d’un filet de bœuf qui pèse 2 500 grammes à l’achat et perd 750 grammes au parage. Il en reste 1 750 à servir : un rendement de 70 %. Vous avez payé la pièce entière, donc chaque kilo que vous pouvez vraiment servir coûte environ 1,4 fois le prix de la facture. Faites le même test sur tout ce que vous parez, épluchez, désossez ou réduisez."
+    },
+    {
+      "type": "h2",
+      "text": "Quelle est la différence entre coût matière idéal et coût matière réel ?"
+    },
+    {
+      "type": "p",
+      "text": "Le coût matière idéal, parfois appelé coût théorique, est ce que la nourriture aurait dû coûter si chaque plat vendu avait suivi exactement sa recette, sans aucune perte. Pour l’obtenir, multipliez le coût de chaque assiette par le nombre vendu, additionnez les résultats et divisez par les ventes de nourriture. Le coût matière réel est la formule du début : il vient du comptage. C’est l’écart entre les deux qui mérite votre attention."
+    },
+    {
+      "type": "p",
+      "text": "Chaque chiffre répond à une question différente. Un coût idéal élevé signifie que le problème vient de la carte elle-même : des prix trop bas ou des recettes trop généreuses. Un grand écart entre idéal et réel signifie que la cuisine ne suit pas les recettes, ou que de la nourriture sort sans être vendue."
+    },
+    {
+      "type": "h2",
+      "text": "À quoi ressemble un exemple chiffré ?"
+    },
+    {
+      "type": "p",
+      "text": "Le tableau ci-dessous utilise des chiffres ronds inventés, pour un mois dans un café imaginaire. Il montre le calcul et rien d’autre. Ce ne sont ni des références ni les chiffres d’un vrai restaurant."
+    },
+    {
+      "type": "table",
+      "caption": "Simple exemple : chiffres ronds inventés pour un mois",
+      "head": [
+        "Ligne",
+        "Comment l’obtenir",
+        "Montant d’exemple"
+      ],
+      "rows": [
+        [
+          "Stock d’ouverture",
+          "Comptage du premier jour, valorisé au coût d’achat",
+          "4 000 $"
+        ],
+        [
+          "Achats",
+          "Factures des fournisseurs reçues dans le mois",
+          "9 000 $"
+        ],
+        [
+          "Stock de clôture",
+          "Comptage du dernier jour, valorisé au coût d’achat",
+          "3 500 $"
+        ],
+        [
+          "Repas du personnel et plats offerts",
+          "Notés au coût d’achat et retirés",
+          "500 $"
+        ],
+        [
+          "Coût matière net",
+          "Ouverture plus achats, moins clôture, moins repas du personnel et plats offerts",
+          "9 000 $"
+        ],
+        [
+          "Ventes de nourriture",
+          "Rapport de caisse aux mêmes dates, hors TVA",
+          "30 000 $"
+        ],
+        [
+          "Coût matière réel",
+          "Coût matière net divisé par les ventes de nourriture",
+          "30 %"
+        ],
+        [
+          "Coût matière idéal",
+          "Coût de l’assiette multiplié par les quantités vendues, additionné pour tous les plats",
+          "7 800 $ (26 %)"
+        ],
+        [
+          "Écart",
+          "Réel moins idéal",
+          "1 200 $ (4 points)"
+        ]
+      ]
+    },
+    {
+      "type": "p",
+      "text": "C’est sur la dernière ligne qu’il faut agir. Dans ce mois inventé, la cuisine a dépensé plus que ne le prévoyaient ses propres recettes. Je ne donne volontairement aucun pourcentage cible : un restaurant de grillades et un café se situent très loin l’un de l’autre pour de bonnes raisons, et la comparaison honnête se fait avec votre propre restaurant, le mois dernier."
+    },
+    {
+      "type": "cta"
+    },
+    {
+      "type": "h2",
+      "text": "D’où vient l’écart entre l’idéal et le réel ?"
+    },
+    {
+      "type": "p",
+      "text": "Il y a en général quatre endroits où chercher, et la plupart des cuisines ont un peu de chaque."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "**Le gaspillage.** Une étude de l’association WRAP sur l’hôtellerie et la restauration au Royaume-Uni a constaté qu’en moyenne, [21 % du gaspillage alimentaire venait de produits gâtés, 45 % de la préparation et 34 % des assiettes des clients](https://www.wrap.ngo/resources/report/overview-waste-hospitality-and-food-service-sector), et que 75 % de ce gaspillage était évitable. Ces chiffres sont britanniques, pas libanais, mais l’indication est utile : regardez le plan de travail avant la salle.",
+        "**Les portions.** L’exemple du manuel est une assiette d’œufs au bacon qui sort avec six tranches une fois et trois la suivante, ce qui rend le vrai coût du plat impossible à connaître. Des balances, des louches et des cuillères doseuses ne coûtent pas cher.",
+        "**Le vol et les sorties non notées.** La [section du manuel sur les procédures d’inventaire](https://workforce.libretexts.org/Bookshelves/Food_Production_Service_and_Culinary_Arts/Basic_Kitchen_and_Food_Service_Management_%28BC_Campus%29/02%3A_Inventory_Control/2.01%3A_Basic_Inventory_Procedures) note que la surveillance du stock peut révéler des vols, et conseille une réserve sécurisée, accessible à quelques personnes seulement. Les plats qui quittent la cuisine sans passer en caisse entrent aussi dans ce groupe.",
+        "**Les variations de prix.** Une recette chiffrée au printemps est fausse à l’automne si les prix du fournisseur ont bougé. Un coût idéal fondé sur d’anciens prix paraît meilleur que la réalité, et l’écart semble se creuser alors que rien n’a changé en cuisine."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Les variations de prix méritent ici une attention particulière. La Banque mondiale a rapporté que [l’inflation au Liban avait atteint 171,2 % en moyenne en 2022](https://www.worldbank.org/en/news/press-release/2023/05/16/lebanon-normalization-of-crisis-is-no-road-to-stabilization), tirée surtout par l’alimentation et les boissons non alcoolisées. Le rythme a changé depuis, mais l’habitude reste bonne : mettez à jour le prix des ingrédients d’après la facture la plus récente, et recalculez le coût des plats concernés."
+    },
+    {
+      "type": "p",
+      "text": "Une source locale de pertes mérite d’être citée. Quand une longue coupure de courant réchauffe un réfrigérateur, notez le jour même comme perte ce que vous jetez. Si ces produits disparaissent simplement dans le comptage suivant, ils deviennent un écart inexpliqué et vous chercherez un voleur qui n’existe pas."
+    },
+    {
+      "type": "h2",
+      "text": "À quelle fréquence faut-il faire l’inventaire ?"
+    },
+    {
+      "type": "p",
+      "text": "La section du même manuel sur l’inventaire recommande un inventaire physique au moins une fois par mois, le même jour chaque mois, pour que le coût matière mensuel puisse être calculé correctement. Elle distingue aussi deux types de suivi. L’inventaire permanent est le solde, tenu en continu, de ce qui devrait être en stock : les petits établissements ne le tiennent en général que pour les produits chers. L’inventaire physique est le comptage réel, et c’est lui qui vérifie ce solde."
+    },
+    {
+      "type": "p",
+      "text": "Pour un nouveau restaurant, ou s’il y a un écart que vous n’expliquez pas, je compterais chaque semaine les produits coûteux : viande, poulet, poisson, fromage, alcool et café. Gardez l’inventaire complet une fois par mois."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Comptez quand la cuisine est fermée, avant la première livraison de la journée.",
+        "Mettez deux personnes sur la chambre froide et le bar : l’une compte, l’autre écrit.",
+        "Présentez la feuille de comptage dans l’ordre des étagères, pour ne rien oublier.",
+        "Valorisez le stock de la même façon chaque mois, par exemple au dernier prix payé."
+      ]
+    },
+    {
+      "type": "h2",
+      "text": "Pourquoi faut-il enregistrer le taux de change à chaque vente ?"
+    },
+    {
+      "type": "p",
+      "text": "La formule divise un coût par des ventes : les deux doivent être dans la même devise. Au Liban, ce n’est souvent pas le cas. Beaucoup d’ingrédients sont facturés en dollars, tandis que les clients paient en dollars, en livres ou dans les deux sur une même note. La Banque mondiale estimait [l’économie dollarisée en espèces à 9,9 milliards de dollars, soit 45,7 % du PIB, en 2022](https://www.worldbank.org/en/news/press-release/2023/05/16/lebanon-normalization-of-crisis-is-no-road-to-stabilization), ce qui décrit assez bien le contenu d’une caisse de restaurant."
+    },
+    {
+      "type": "p",
+      "text": "Si les recettes en livres sont converties en dollars au taux dont vous vous souvenez à la fin du mois, vos ventes sont en partie une supposition, et votre coût matière aussi. La cuisine peut tout faire correctement et voir quand même son ratio bouger."
+    },
+    {
+      "type": "p",
+      "text": "La [déclaration du FMI après sa mission de 2023 au Liban](https://www.imf.org/en/News/Articles/2023/03/23/lebanon-staff-concluding-statement-of-the-2023-article-iv-mission) appelait à unifier les taux de change. Tant qu’une entreprise ne peut pas s’appuyer sur un taux unique pour tout, le taux qui compte est celui que vous avez appliqué au comptoir. Enregistrez donc trois éléments sur chaque paiement : la devise, le montant et le taux utilisé. Faites de même pour toute facture de fournisseur réglée en livres. Le mois se reconvertit alors en dollars aux taux réellement appliqués, et le ratio a un sens."
+    },
+    {
+      "type": "h2",
+      "text": "Quel outil utiliser pour suivre tout cela ?"
+    },
+    {
+      "type": "p",
+      "text": "Un tableur suffit pour commencer : une feuille pour les recettes, une pour le prix des ingrédients, une pour les comptages. Sa faiblesse est que rien ne s’y fait tout seul : chaque mois, quelqu’un doit ressaisir les prix et recopier depuis la caisse le nombre de plats vendus."
+    },
+    {
+      "type": "p",
+      "text": "C’est l’un des travaux pour lesquels nous avons créé rtylr. Voici donc ce qu’il fait et ce qu’il ne fait pas. Dans [rtylr pour les restaurants](/restaurants/), les recettes sont versionnées et leurs ingrédients sont déduits du [stock](/erp/) quand le plat est vendu à la [caisse](/pos/). Les inventaires sont intégrés, et une même vente peut être réglée en espèces en dollars et en livres, avec le taux que vous avez fixé enregistré sur chaque paiement. rtylr suggère des réapprovisionnements mais ne passe pas les commandes, n’a aucune intégration avec les applications de livraison, et ne décidera pas de ce que devrait être votre coût matière. Vous pouvez commencer gratuitement pendant la bêta."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Quel est un bon ratio de coût matière pour un restaurant ?",
+      "answer": "Il n’existe pas de bon chiffre unique. Tout dépend de ce que vous servez, de votre loyer, de votre main-d’œuvre et de vos prix. Un concept fondé sur des protéines chères a un ratio plus élevé qu’un concept fondé sur la pâte ou le café, et peut rester sain. Comparez votre coût réel à votre propre coût idéal et à vos propres mois précédents."
+    },
+    {
+      "question": "Faut-il inclure les repas du personnel dans le coût matière ?",
+      "answer": "Notez-les, puis retirez-les. Les manuels de gestion de cuisine traitent la nourriture donnée au personnel ou offerte à titre promotionnel comme une déduction, pour que le coût matière reflète ce qui a été vendu aux clients. Quel que soit votre choix, procédez de la même façon chaque mois."
+    },
+    {
+      "question": "Faut-il faire un inventaire complet chaque semaine ?",
+      "answer": "Non. Un inventaire complet une fois par mois, le même jour, est le minimum habituel. Un court comptage hebdomadaire des quelques produits qui concentrent l’essentiel de vos dépenses, comme la viande, le fromage, l’alcool et le café, est plus utile. S’ils ne correspondent pas aux registres, vous le savez tôt."
+    }
+  ]
+}

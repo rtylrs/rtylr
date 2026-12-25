@@ -13,7 +13,7 @@ use voxie_contracts::contracts::hub::business::v1::types::{
     RegisterFlagLimits, SetRegisterReviewersRequest,
 };
 
-use super::register_types::{dash_business, failure};
+use super::register_types::{dash_author, dash_business, failure};
 use crate::application::{PosSettingsService, ReviewerDirectory};
 use crate::domain::{FlagLimits, Reviewer, SettingsError};
 
@@ -96,7 +96,7 @@ async fn save_reviewers(
         serde_json::from_value(body).map_err(|_| invalid())?;
     let approvers = approvers(directory.as_ref(), business).await?;
     let saved = service
-        .save_register_reviewers(business, reviewer_ids, &approvers)
+        .save_register_reviewers(business, dash_author(&user), reviewer_ids, &approvers)
         .await
         .map_err(failure)?;
     Ok(reviewers(&saved, &approvers))
@@ -155,7 +155,7 @@ async fn save_limits(
         edits_after_close: input.edits_after_close.ok_or_else(invalid)?,
     };
     service
-        .save_flag_limits(business, &next, &input.currency)
+        .save_flag_limits(business, dash_author(&user), &next, &input.currency)
         .await
         .map_err(failure)?;
     Ok(limits(&next, input.currency.trim().to_ascii_uppercase()))

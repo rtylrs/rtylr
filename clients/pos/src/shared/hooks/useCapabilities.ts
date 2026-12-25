@@ -4,8 +4,11 @@ export interface Capabilities {
   canVoid: boolean;
   canRefund: boolean;
   canOpenDrawer: boolean;
+  /** Discounts are on and the limit is above 0: a limit of 0 allows none. */
   canApplyDiscount: boolean;
   maxDiscountPct: number;
+  /** Discounts are switched on, but the limit is 0, so none can be given. */
+  discountLimitZero: boolean;
   role: string;
 }
 
@@ -15,6 +18,7 @@ const EMPTY: Capabilities = {
   canOpenDrawer: false,
   canApplyDiscount: false,
   maxDiscountPct: 0,
+  discountLimitZero: false,
   role: '',
 };
 
@@ -27,12 +31,15 @@ const EMPTY: Capabilities = {
 export function useCapabilities(): Capabilities {
   const employee = useEmployeeSessionStore((s) => s.employee);
   if (!employee) return EMPTY;
+  const { canApplyDiscount, maxDiscountPct } = employee.capabilities;
+  const limited = maxDiscountPct > 0;
   return {
     canVoid: employee.capabilities.canVoid,
     canRefund: employee.capabilities.canRefund,
     canOpenDrawer: employee.capabilities.canOpenDrawer,
-    canApplyDiscount: employee.capabilities.canApplyDiscount,
-    maxDiscountPct: employee.capabilities.maxDiscountPct,
+    canApplyDiscount: canApplyDiscount && limited,
+    maxDiscountPct,
+    discountLimitZero: canApplyDiscount && !limited,
     role: employee.role,
   };
 }

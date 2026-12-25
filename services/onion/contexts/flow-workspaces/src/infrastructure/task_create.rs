@@ -180,7 +180,15 @@ impl Store {
             return Err(Error::Invalid("One or more labels were not found".into()));
         }
         let (parent, epic) = match f.parent_task_id.filter(|v| *v != 0) {
-            Some(id) => Self::place_under(&mut tx, b, p, id, f.task_type == "epic").await?,
+            Some(id) => {
+                if !super::days::visible_tasks(&mut tx, c, &[id])
+                    .await?
+                    .contains(&id)
+                {
+                    return Err(Error::Missing);
+                }
+                Self::place_under(&mut tx, b, p, id, f.task_type == "epic").await?
+            }
             None => (None, None),
         };
         Self::grant_assignment(&mut tx, c, p, f.assignee_id).await?;
@@ -385,7 +393,7 @@ impl Store {
         });
         Ok(q.build().execute(tx).await?.last_insert_id() as i64)
     }
-    pub(super) async fn record_created(&self, c: Caller, ids: &[i64]) {
+    pub async fn record_created(&self, c: Caller, ids: &[i64]) {
         if let Err(e) = sqlx::query("INSERT INTO flow_task_activity(task_id,user_id,action,old_value,new_value) SELECT t.id,?,'created_task','',t.title FROM JSON_TABLE(?,'$[*]' COLUMNS(id BIGINT PATH '$')) j JOIN flow_tasks t ON t.id=j.id ORDER BY t.id")
             .bind(c.user).bind(Json(ids)).execute(&self.0).await {
             eprintln!("Flow task creation history failed: {e}")

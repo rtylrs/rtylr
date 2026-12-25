@@ -10,6 +10,12 @@ pub enum Failure {
     Category,
     NotRegister,
     Stale,
+    Rejected,
+    NotRejected,
+    Settled,
+    WrittenOff,
+    Voided,
+    Account,
     Unvalued,
     Unneeded,
     Unchanged,
@@ -29,7 +35,18 @@ pub fn normalize(mut f: ReviewRegisterExpenseBody) -> Result<ReviewRegisterExpen
                 ..Default::default()
             })
         }
-        "correct" => (),
+        "reject" | "settle" | "write_off" => {
+            let write_off = f.action == "write_off";
+            f = ReviewRegisterExpenseBody {
+                account_id: f.account_id.filter(|n| *n != 0 && f.action == "settle"),
+                exchange_rate: f.exchange_rate.filter(|_| write_off),
+                action: f.action,
+                review_version: f.review_version,
+                reason: f.reason,
+                ..Default::default()
+            }
+        }
+        "correct" => f.account_id = None,
         _ => {
             return Err(Failure::Invalid(format!(
                 "invalid review: unknown action {:?}",
@@ -37,8 +54,9 @@ pub fn normalize(mut f: ReviewRegisterExpenseBody) -> Result<ReviewRegisterExpen
             )))
         }
     }
+    let described = f.action == "correct";
     for (key, v, max, required) in [
-        ("description", &mut f.description, 500, true),
+        ("description", &mut f.description, 500, described),
         ("vendor", &mut f.vendor, 255, false),
         ("reference", &mut f.reference, 100, false),
         ("reason", &mut f.reason, 255, true),
@@ -66,6 +84,36 @@ pub fn normalize(mut f: ReviewRegisterExpenseBody) -> Result<ReviewRegisterExpen
 pub fn needs_rate(e: &Expense, base: &str) -> bool {
     e.original_currency.is_some() && !e.currency.eq_ignore_ascii_case(base)
 }
+/// What was paid from the drawer, whatever the expense was valued at since.
+pub fn till_currency(e: &Expense) -> String {
+    let code = e.original_currency.as_deref().unwrap_or(&e.currency).trim();
+    if code.is_empty() {
+        "USD".into()
+    } else {
+        code.to_uppercase()
+    }
+}
+/// Ledger accounts the Register posts to by itself. Money a manager got back
+/// outside the till never lands in one of them.
+pub fn kept_by_register(code: &str) -> bool {
+    let code = code.trim();
+    matches!(code, "1090" | "1210") || code.starts_with("1050-") || code.starts_with("1060-")
+}
+/// Whether the action can follow the current review state. A voided entry was
+/// undone at the till, so nothing is left to review.
+fn allow(action: &str, review_status: Option<&str>) -> Result<(), Failure> {
+    let ends = matches!(action, "settle" | "write_off");
+    match review_status {
+        Some("pending" | "approved") if ends => Err(Failure::NotRejected),
+        Some("pending" | "approved") => Ok(()),
+        Some("rejected") if ends => Ok(()),
+        Some("rejected") => Err(Failure::Rejected),
+        Some("settled") => Err(Failure::Settled),
+        Some("written_off") => Err(Failure::WrittenOff),
+        Some("voided") => Err(Failure::Voided),
+        _ => Err(Failure::Stale),
+    }
+}
 pub struct Record {
     pub expense: Expense,
     pub amount: CurrencyAmount,
@@ -81,21 +129,24 @@ pub fn decide(
     if e.source_type.as_deref() != Some(super::REGISTER) {
         return Err(Failure::NotRegister);
     }
-    let approved = match e.review_status.as_deref() {
-        Some("pending") => false,
-        Some("approved") => true,
-        _ => return Err(Failure::Stale),
-    };
+    allow(&f.action, e.review_status.as_deref())?;
+    let approved = e.review_status.as_deref() == Some("approved");
     let version = e.review_version.ok_or(Failure::Storage)?;
     let mut next = e.clone();
     let mut amount = old.amount;
     let correct = f.action == "correct";
+    let keeps = matches!(f.action.as_str(), "confirm" | "correct");
     if correct {
         next.category_id = f.category_id;
         next.description = f.description.unwrap_or_default();
         next.vendor = f.vendor.unwrap_or_default();
         next.reference = f.reference;
+    }
+    if correct || f.action == "write_off" {
         if let Some(rate) = f.exchange_rate {
+            if !correct && !needs_rate(e, &base) {
+                return Err(Failure::Unneeded);
+            }
             let code = e.original_currency.as_deref().ok_or(Failure::Unneeded)?;
             let quote = Quotes {
                 base: base.clone(),
@@ -121,7 +172,8 @@ pub fn decide(
         || next.exchange_rate != e.exchange_rate
         || !next.currency.eq_ignore_ascii_case(&e.currency);
     let expected = f.review_version.ok_or(Failure::Stale)?;
-    if approved
+    if keeps
+        && approved
         && !changed
         && old.reason == f.reason
         && (version == expected || expected.checked_add(1) == Some(version))
@@ -131,17 +183,28 @@ pub fn decide(
     if version != expected {
         return Err(Failure::Stale);
     }
-    if needs_rate(&next, &base) {
+    // Only what counts as a cost needs a value: a rejected or settled expense
+    // is left out of every total.
+    let counts = keeps || f.action == "write_off";
+    if counts && needs_rate(&next, &base) {
         return Err(Failure::Unvalued);
     }
-    if !correct && approved {
+    if f.action == "confirm" && approved {
         return Ok(None);
     }
     if correct && !changed {
         return Err(Failure::Unchanged);
     }
-    next.status = "approved".into();
-    next.review_status = Some("approved".into());
+    next.status = if counts { "approved" } else { "rejected" }.into();
+    next.review_status = Some(
+        match f.action.as_str() {
+            "reject" => "rejected",
+            "settle" => "settled",
+            "write_off" => "written_off",
+            _ => "approved",
+        }
+        .into(),
+    );
     next.review_version = Some(version.checked_add(1).ok_or(Failure::Storage)?);
     Ok(Some(Record {
         expense: next,

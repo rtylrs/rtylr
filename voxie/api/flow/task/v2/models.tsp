@@ -252,6 +252,32 @@ model FlowTask {
    * identified by epic_id. Empty when there is none.
    */
   epic_color: string;
+
+  /**
+   * crm_task is the CRM follow-up this task is linked to. Only task detail and
+   * My tasks return it, and only to people who may view CRM customers.
+   */
+  crm_task?: LinkedCrmTask;
+}
+
+/** LinkedCrmTask is a CRM follow-up, seen from its Work task. */
+model LinkedCrmTask {
+  /** id is the CRM task. */
+  @encode(string)
+  id: int64;
+
+  /** type is call, email, meeting or todo. */
+  type: string;
+
+  /** record_kind is "deal" or "lead". A task on both is shown on its deal. Absent when neither exists. */
+  record_kind?: string;
+
+  /** record_id is the deal or the lead. */
+  @encode(string)
+  record_id?: int64;
+
+  /** record_name is the title of the deal, or the company or person of the lead. */
+  record_name?: string;
 }
 
 model TaskComment {
@@ -684,6 +710,9 @@ model GetTaskDetailResponse {
 
   /** activity is the activity value for this contract. */
   activity: TaskActivity[];
+
+  /** can_edit is whether the caller may edit the task. Absent from servers that do not say. */
+  can_edit?: boolean;
 }
 
 model UpdateTaskBody {

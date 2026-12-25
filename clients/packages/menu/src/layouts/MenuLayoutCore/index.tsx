@@ -434,9 +434,6 @@ const MenuLayoutCore: React.FC<MenuLayoutCoreProps> = ({
         email: trimmedEmail || undefined,
         consent: true,
       });
-      setCrmName("");
-      setCrmPhone("");
-      setCrmEmail("");
       setActiveSheet(null);
       setTableActionNotice(t.crmGuestSuccess);
       setTimeout(() => setTableActionNotice(null), 3500);
@@ -787,6 +784,11 @@ const MenuLayoutCore: React.FC<MenuLayoutCoreProps> = ({
               className={styles.dockIconBtn}
               aria-label={t.joinClub}
               onClick={() => {
+                // Nothing of the last guest stays for the next one on this device.
+                setCrmName("");
+                setCrmPhone("");
+                setCrmEmail("");
+                setCrmConsent(false);
                 setCrmError(null);
                 setActiveSheet("crm");
               }}

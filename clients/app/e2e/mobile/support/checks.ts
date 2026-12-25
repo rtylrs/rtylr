@@ -67,7 +67,32 @@ export async function expectNoHorizontalOverflow(page: Page, container?: Locator
   expect(failures, `The page scrolls sideways.\n${failures.join('\n')}`).toEqual([]);
 }
 
-/** Fails when a dialog, drawer or menu is not wholly inside the viewport. */
+/**
+ * Fails when something on a scrolling page cannot be brought on screen, or
+ * sticks out of the left or right edge once it is. Use this for page content.
+ */
+export async function expectWithinWidth(locator: Locator): Promise<void> {
+  // Scrolling into view may also scroll sideways, which would hide the very thing measured here.
+  await locator.evaluate((element) => {
+    element.scrollIntoView({ block: 'center' });
+    for (let box = element.parentElement; box; box = box.parentElement) box.scrollLeft = 0;
+  });
+  await expect(locator).toBeVisible();
+  const box = await locator.boundingBox();
+  const viewport = locator.page().viewportSize();
+  if (!box || !viewport) throw new Error('No box or viewport to measure');
+  const left = Math.round(box.x);
+  const right = Math.round(box.x + box.width);
+  const message = `Expected ${locator} to sit inside ${viewport.width}px, got ${left}px to ${right}px`;
+  expect(left, message).toBeGreaterThanOrEqual(0);
+  expect(right, message).toBeLessThanOrEqual(viewport.width);
+}
+
+/**
+ * Fails when a dialog, drawer or menu is not wholly inside the viewport, on
+ * both axes. For fixed overlays only: page content may run below the first
+ * screen, so measure that with `expectWithinWidth`.
+ */
 export async function expectFitsViewport(locator: Locator): Promise<void> {
   await expect(locator).toBeVisible();
   const box = await locator.boundingBox();

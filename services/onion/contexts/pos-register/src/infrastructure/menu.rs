@@ -19,11 +19,64 @@ async fn insert_image(
     }
     Ok(())
 }
+/// Why a menu item write did not happen.
+#[derive(Debug)]
+pub enum MenuWriteError {
+    /// The category is not one of the business's categories.
+    Category,
+    Storage(sqlx::Error),
+}
+impl From<sqlx::Error> for MenuWriteError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Storage(error)
+    }
+}
+
+/// Takes the categories in shared mode, in id order, before the product is
+/// written: a category delete locks the category and then its products, so
+/// this order cannot deadlock with it, and the category cannot be deleted
+/// before the write commits. Returns whether `wanted` exists in the business.
+async fn share_categories(
+    conn: &mut sqlx::MySqlConnection,
+    b: i64,
+    current: Option<i64>,
+    wanted: Option<i64>,
+) -> sqlx::Result<bool> {
+    let mut ids: Vec<i64> = [current, wanted]
+        .into_iter()
+        .flatten()
+        .filter(|id| *id > 0)
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    let mut found = wanted.is_none_or(|id| id == 0);
+    for id in ids {
+        let exists =
+            sqlx::query("SELECT id FROM erp_categories WHERE business_id=? AND id=? FOR SHARE")
+                .bind(b)
+                .bind(id)
+                .fetch_optional(&mut *conn)
+                .await?
+                .is_some();
+        if Some(id) == wanted {
+            found = exists;
+        }
+    }
+    Ok(found)
+}
+
 impl Catalog {
-    pub async fn create_menu(&self, b: i64, r: CreateMenuItemRequest) -> sqlx::Result<i64> {
+    pub async fn create_menu(
+        &self,
+        b: i64,
+        r: CreateMenuItemRequest,
+    ) -> Result<i64, MenuWriteError> {
         let mut tx = self.0.begin().await?;
-        let result=sqlx::query("INSERT INTO erp_products(owner_id,business_id,name,sku,sale_price,description,is_active) VALUES(?,?,?,NULLIF(?,''),?,NULLIF(?,''),TRUE)")
-            .bind(b).bind(b).bind(&r.name).bind(r.sku).bind(format!("{:.2}",r.sale_price)).bind(r.description).execute(&mut *tx).await?;
+        if !share_categories(&mut tx, b, None, r.category_id).await? {
+            return Err(MenuWriteError::Category);
+        }
+        let result=sqlx::query("INSERT INTO erp_products(owner_id,business_id,category_id,name,sku,sale_price,description,is_active) VALUES(?,?,NULLIF(?,0),?,NULLIF(?,''),?,NULLIF(?,''),TRUE)")
+            .bind(b).bind(b).bind(r.category_id.unwrap_or(0)).bind(&r.name).bind(r.sku).bind(format!("{:.2}",r.sale_price)).bind(r.description).execute(&mut *tx).await?;
         let id =
             i64::try_from(result.last_insert_id()).map_err(|e| sqlx::Error::Decode(e.into()))?;
         insert_image(
@@ -37,16 +90,34 @@ impl Catalog {
         tx.commit().await?;
         Ok(id)
     }
-    pub async fn update_menu(&self, b: i64, id: i64, r: UpdateMenuItemBody) -> sqlx::Result<()> {
+    pub async fn update_menu(
+        &self,
+        b: i64,
+        id: i64,
+        r: UpdateMenuItemBody,
+    ) -> Result<(), MenuWriteError> {
+        // Read before the transaction, so its snapshot is not taken before the lock waits.
+        let current: Option<i64> = sqlx::query_scalar(
+            "SELECT CAST(category_id AS SIGNED) FROM erp_products WHERE business_id=? AND id=?",
+        )
+        .bind(b)
+        .bind(id)
+        .fetch_optional(&self.0)
+        .await?
+        .flatten();
         let mut tx = self.0.begin().await?;
+        if !share_categories(&mut tx, b, current, r.category_id).await? {
+            return Err(MenuWriteError::Category);
+        }
         set_menu_total(&mut tx, b, id, r.stock).await?;
-        sqlx::query("UPDATE erp_products SET name=COALESCE(NULLIF(?,''),name),sale_price=?,description=IF(?,NULLIF(?,''),description),is_active=?,updated_at=CURRENT_TIMESTAMP WHERE business_id=? AND id=?")
-            .bind(&r.name).bind(format!("{:.2}",r.sale_price)).bind(r.description.is_some()).bind(r.description).bind(r.is_active).bind(b).bind(id).execute(&mut *tx).await?;
+        sqlx::query("UPDATE erp_products SET name=COALESCE(NULLIF(?,''),name),sale_price=?,description=IF(?,NULLIF(?,''),description),is_active=?,category_id=IF(?,NULLIF(?,0),category_id),updated_at=CURRENT_TIMESTAMP WHERE business_id=? AND id=?")
+            .bind(&r.name).bind(format!("{:.2}",r.sale_price)).bind(r.description.is_some()).bind(r.description).bind(r.is_active).bind(r.category_id.is_some()).bind(r.category_id.unwrap_or(0)).bind(b).bind(id).execute(&mut *tx).await?;
         if let Some(url) = r.image_url {
             sqlx::query("DELETE FROM erp_product_images WHERE business_id=? AND product_id=? AND is_primary=TRUE").bind(b).bind(id).execute(&mut *tx).await?;
             insert_image(&mut tx, b, id, &r.name, &url).await?;
         }
-        tx.commit().await
+        tx.commit().await?;
+        Ok(())
     }
     pub async fn menu(&self, b: i64) -> sqlx::Result<Vec<MenuItem>> {
         // Categories in the business's own order, then by name; uncategorised items last.

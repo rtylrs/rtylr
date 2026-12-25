@@ -26,6 +26,7 @@ pub mod media;
 pub mod metrics;
 pub mod money;
 pub mod origins;
+pub mod pos_history;
 pub mod posoperator;
 pub mod rate_limit;
 pub mod search;
