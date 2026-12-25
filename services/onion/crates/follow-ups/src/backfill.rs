@@ -161,26 +161,27 @@ impl Backfill {
             };
             let result = match project {
                 Ok(project) => link(&mut c, business, *project, id).await,
-                Err(e) => Ok(Err(e.clone())),
+                Err(e) => Err((e.clone(), None)),
             };
             let tally = tallies.entry(business).or_default();
             match result {
-                Ok(Ok(true)) => tally.linked += 1,
-                Ok(Ok(false)) => tally.skipped.push(id),
-                Ok(Err(error)) => {
+                Ok(true) => tally.linked += 1,
+                Ok(false) => tally.skipped.push(id),
+                Err((error, lost)) => {
                     tally.failed.push(id);
                     *pass.failed.entry(business).or_default() += 1;
                     details += 1;
                     if details <= DETAILS {
                         log(format!("crm follow-ups backfill: failed crm_task={id} business={business} error={error}"));
                     }
-                }
-                Err(e) => {
-                    broken = Some(e);
-                    break;
+                    broken = lost;
                 }
             }
+            // Also when it broke the connection, so that the next run does not begin with it again.
             pass.after = id;
+            if broken.is_some() {
+                break;
+            }
             sleep(PAUSE).await;
         }
         for (business, t) in &tallies {
@@ -219,21 +220,21 @@ async fn waiting(
     q.build_query_as().fetch_all(c).await
 }
 
-/// Links one task, or says that it was gone. The inner error is why this task failed, the outer one
-/// that the connection did.
+/// Links one task, or says that it was gone. The error is why it failed, for the log, and the second
+/// part is there when the connection is lost.
 async fn link(
     c: &mut MySqlConnection,
     business: i64,
     project: i64,
     id: i64,
-) -> sqlx::Result<Result<bool, String>> {
+) -> Result<bool, (String, Option<sqlx::Error>)> {
     let mut reason = String::new();
     for _ in 0..TRIES {
         reason = match link_once(c, business, project, id).await {
-            Ok(Outcome::Linked) => return Ok(Ok(true)),
-            Ok(Outcome::Gone) => return Ok(Ok(false)),
+            Ok(Outcome::Linked) => return Ok(true),
+            Ok(Outcome::Gone) => return Ok(false),
             Ok(Outcome::Changed) => "changed".into(),
-            Err(e) if lost(&e) => return Err(e),
+            Err(e) if lost(&e) => return Err(("connection".into(), Some(e))),
             Err(e) => code(&e),
         };
         // Only a lock timeout, a deadlock or somebody's change may go away by itself.
@@ -241,7 +242,7 @@ async fn link(
             break;
         }
     }
-    Ok(Err(reason))
+    Err((reason, None))
 }
 
 /// Adds the Work task before it locks the CRM task, like every other change does. Dropping the
