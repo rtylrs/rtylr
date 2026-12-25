@@ -192,6 +192,11 @@ describe('paymentTermDays', () => {
     expect(paymentTermDays('2026-08-01', null)).toBeNull();
     expect(paymentTermDays('not a date', '2026-08-31')).toBeNull();
     expect(paymentTermDays('2026-08-31', '2026-08-01')).toBeNull();
-    expect(paymentTermDays('2026-01-01', '2027-01-02')).toBeNull();
+    expect(paymentTermDays('2026-01-01', '2027-01-03')).toBeNull();
+  });
+
+  it('keeps a term of a year, across 29 February too', () => {
+    expect(paymentTermDays('2026-01-01', '2027-01-01')).toBe(365);
+    expect(paymentTermDays('2024-01-01', '2025-01-01')).toBe(366);
   });
 });
