@@ -1,17 +1,14 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Task } from '../../../shared/stores/flowStore';
 import type { ApiStatus } from '../../../shared/services/flowApi';
 import {
   DEFAULT_LIST_COLUMNS,
   DEFAULT_LIST_PREFS,
   MAX_COLUMN_WIDTH,
-  listPrefsStorageKey,
-  loadListPrefs,
   moveListColumn,
   nextSort,
   normalizeListPrefs,
   rowMinWidth,
-  saveListPrefs,
   sortListTasks,
   toggleListColumn,
 } from './listColumns';
@@ -97,31 +94,6 @@ describe('List column preferences', () => {
   it('widens the row by every column it shows', () => {
     const wider = { ...DEFAULT_LIST_PREFS, widths: { dueDate: 196 } };
     expect(rowMinWidth(wider) - rowMinWidth(DEFAULT_LIST_PREFS)).toBe(100);
-  });
-});
-
-describe('List preference storage', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    localStorage.clear();
-  });
-
-  it('keeps one entry per user and project', () => {
-    const prefs = toggleListColumn(DEFAULT_LIST_PREFS, 'status');
-    saveListPrefs('u1', '7', prefs);
-    expect(localStorage.getItem(listPrefsStorageKey('u1', '7'))).not.toBeNull();
-    expect(loadListPrefs('u1', '7').columns).toContain('status');
-    expect(loadListPrefs('u2', '7').columns).toEqual(DEFAULT_LIST_COLUMNS);
-    expect(loadListPrefs('u1', '8').columns).toEqual(DEFAULT_LIST_COLUMNS);
-  });
-
-  it('writes nothing without a user and survives blocked storage', () => {
-    saveListPrefs(null, '7', DEFAULT_LIST_PREFS);
-    expect(localStorage.length).toBe(0);
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('blocked');
-    });
-    expect(loadListPrefs('u1', '7')).toEqual(DEFAULT_LIST_PREFS);
   });
 });
 

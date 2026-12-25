@@ -1,9 +1,10 @@
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import ProjectBoard from './ProjectBoard';
 import { initTestI18n } from '../../shared/testing/i18n';
+import { accountViews } from '../../shared/lib/accountViewsFake';
 
 const mutation = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 
@@ -29,6 +30,8 @@ const saveAsView = vi.hoisted(() => ({ save: vi.fn(), pending: false }));
 // Custom fields come from their own query; none are defined here.
 // The project bell reads the caller's levels from the server; it has its own tests.
 // The Releases tab reads developer mode (T-378); these screens test other things.
+// The person's view comes from their account; it has its own tests.
+vi.mock('../../shared/lib/projectViewSync', () => import('../../shared/lib/accountViewsFake'));
 vi.mock('../projects-v2/useDeveloperMode', () => ({ useIsDeveloperProject: () => false }));
 vi.mock('./components/ProjectNotifyMenu', () => ({ default: () => null }));
 vi.mock('./useFields', () => ({
@@ -173,7 +176,7 @@ const openSettings = (): HTMLElement => {
   return screen.getByRole('dialog', { name: /board settings/i });
 };
 
-const stored = () => JSON.parse(localStorage.getItem('flow:board:view:1:2') ?? 'null');
+const stored = () => accountViews.get('board:1:2');
 
 beforeAll(async () => {
   await initTestI18n();
@@ -181,6 +184,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   localStorage.clear();
+  accountViews.clear();
   router.set({});
   tasks.data = [
     apiTask('1', 'Payment plan tracker', '9', { labels: ['7', '8'], cycleId: '4' }),
@@ -215,7 +219,7 @@ describe('Board view settings', () => {
 
     fireEvent.click(within(panel).getByRole('radio', { name: /never/i }));
     expect(cardIds().sort()).toEqual(['1', '2', '3', '4', '5', '6']);
-    expect(stored().hideDoneAfterDays).toBeNull();
+    expect(stored()).toMatchObject({ hideDoneAfterDays: null });
   });
 
   it('turns card fields on and off for this person only', () => {
@@ -229,8 +233,7 @@ describe('Board view settings', () => {
     expect(screen.queryByText('T-1')).toBeNull();
     expect(container.querySelector('[data-card-field="estimate"]')?.textContent).toBe('2h');
     expect(container.querySelector('[data-card-field="cycle"]')?.textContent).toBe('Sprint 4');
-    expect(stored().cardFields).toMatchObject({ key: false, estimate: true, cycle: true });
-    expect(localStorage.getItem('flow:board:view:5:2')).toBeNull();
+    expect(stored()).toMatchObject({ cardFields: { key: false, estimate: true, cycle: true } });
   });
 
   it('groups by label with a card in each of its labels, counted once per column', () => {
@@ -262,7 +265,7 @@ describe('Board view settings', () => {
       'Beta launch·1',
       'No milestone·2',
     ]);
-    expect(stored().groupBy).toBe('milestone');
+    expect(stored()).toMatchObject({ groupBy: 'milestone' });
   });
 
   it('lets the columns share the width', () => {
@@ -276,11 +279,18 @@ describe('Board view settings', () => {
   });
 
   it('reads back what this person chose on this project', () => {
-    localStorage.setItem(
-      'flow:board:view:1:2',
-      JSON.stringify({ groupBy: 'none', hideDoneAfterDays: 30, columnWidth: 'fixed' })
-    );
+    accountViews.set('board:1:2', { hideDoneAfterDays: 1 });
     renderBoard();
-    expect(cardIds().sort()).toEqual(['1', '2', '3', '4', '5']);
+    expect(cardIds().sort()).toEqual(['1', '2', '3', '4']);
+  });
+
+  it('draws no cards until the account says how this person set the board up', async () => {
+    accountViews.set('board:1:2', { hideDoneAfterDays: 1 });
+    const answer = accountViews.hold();
+    renderBoard();
+    expect(cardIds()).toEqual([]);
+
+    await act(async () => answer());
+    await waitFor(() => expect(cardIds().sort()).toEqual(['1', '2', '3', '4']));
   });
 });

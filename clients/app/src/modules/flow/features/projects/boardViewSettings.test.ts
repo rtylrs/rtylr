@@ -1,20 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_BOARD_VIEW_SETTINGS,
   DEFAULT_CARD_FIELDS,
-  boardViewStorageKey,
-  loadBoardViewSettings,
   parseBoardViewSettings,
-  saveBoardViewSettings,
 } from './boardViewSettings';
-
-beforeEach(() => {
-  localStorage.clear();
-});
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
 
 describe('board view defaults', () => {
   it('reproduce the board as it was: no grouping, 14 days, fixed columns', () => {
@@ -45,51 +34,6 @@ describe('board view defaults', () => {
   });
 });
 
-describe('board view storage', () => {
-  it('keeps one person one project apart from everyone else', () => {
-    const mine = { ...DEFAULT_BOARD_VIEW_SETTINGS, hideDoneAfterDays: 1 as const };
-    saveBoardViewSettings('1', '2', mine);
-
-    expect(loadBoardViewSettings('1', '2').hideDoneAfterDays).toBe(1);
-    expect(loadBoardViewSettings('5', '2').hideDoneAfterDays).toBe(14);
-    expect(loadBoardViewSettings('1', '3').hideDoneAfterDays).toBe(14);
-    expect(localStorage.getItem(boardViewStorageKey('1', '2'))).not.toBeNull();
-  });
-
-  it('saves nothing before the user is known', () => {
-    saveBoardViewSettings(null, '2', DEFAULT_BOARD_VIEW_SETTINGS);
-    expect(localStorage.length).toBe(0);
-  });
-
-  it('carries over the group-by this browser kept per project', () => {
-    localStorage.setItem('flow:board:groupBy:2', 'priority');
-    expect(loadBoardViewSettings('1', '2').groupBy).toBe('priority');
-    expect(loadBoardViewSettings(null, '2').groupBy).toBe('priority');
-  });
-
-  it('prefers the person own settings over the old group-by', () => {
-    localStorage.setItem('flow:board:groupBy:2', 'priority');
-    saveBoardViewSettings('1', '2', { ...DEFAULT_BOARD_VIEW_SETTINGS, groupBy: 'label' });
-    expect(loadBoardViewSettings('1', '2').groupBy).toBe('label');
-  });
-
-  it('falls back to the defaults when storage throws', () => {
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('blocked');
-    });
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('blocked');
-    });
-    expect(loadBoardViewSettings('1', '2')).toEqual(DEFAULT_BOARD_VIEW_SETTINGS);
-    expect(() => saveBoardViewSettings('1', '2', DEFAULT_BOARD_VIEW_SETTINGS)).not.toThrow();
-  });
-
-  it('falls back to the defaults on a value that is not JSON', () => {
-    localStorage.setItem(boardViewStorageKey('1', '2'), '{nope');
-    expect(loadBoardViewSettings('1', '2')).toEqual(DEFAULT_BOARD_VIEW_SETTINGS);
-  });
-});
-
 describe('parseBoardViewSettings', () => {
   it('keeps each valid field and defaults each invalid one', () => {
     const parsed = parseBoardViewSettings({
@@ -102,6 +46,12 @@ describe('parseBoardViewSettings', () => {
     expect(parsed.hideDoneAfterDays).toBe(14);
     expect(parsed.columnWidth).toBe('flexible');
     expect(parsed.cardFields).toEqual({ ...DEFAULT_CARD_FIELDS, estimate: true });
+  });
+
+  it('gives the defaults for nothing stored or anything that is not settings', () => {
+    for (const raw of [undefined, null, 'priority', 7]) {
+      expect(parseBoardViewSettings(raw)).toEqual(DEFAULT_BOARD_VIEW_SETTINGS);
+    }
   });
 
   it('keeps never as a hide choice', () => {

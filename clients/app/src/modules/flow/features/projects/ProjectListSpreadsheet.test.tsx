@@ -6,6 +6,7 @@ import { initTestI18n } from '../../shared/testing/i18n';
 import type { ApiStatus, ApiTask, ApiTaskDetail } from '../../shared/services/flowApi';
 import { useFlowStore } from '../../shared/stores/flowStore';
 import ProjectList from './ProjectList';
+import { accountViews } from '../../shared/lib/accountViewsFake';
 
 const remote = vi.hoisted(() => ({
   tasks: [] as ApiTask[],
@@ -18,6 +19,8 @@ const remote = vi.hoisted(() => ({
   download: vi.fn(),
 }));
 
+// The person's view comes from their account; it has its own tests.
+vi.mock('../../shared/lib/projectViewSync', () => import('../../shared/lib/accountViewsFake'));
 vi.mock('../views/useSaveFiltersAsView', () => ({
   projectFiltersForView: (filters: unknown) => filters,
   useSaveFiltersAsView: () => ({ save: vi.fn(), pending: false }),
@@ -141,7 +144,7 @@ const apiTask = (id: string, title: string, extra: Partial<ApiTask> = {}): ApiTa
   ...extra,
 });
 
-const PREFS_KEY = 'flow:list:columns:42:7';
+const PREFS_KEY = 'list-columns:42:7';
 
 const renderList = () =>
   render(
@@ -167,6 +170,7 @@ beforeEach(async () => {
   await initTestI18n();
   vi.clearAllMocks();
   localStorage.clear();
+  accountViews.clear();
   remote.canEdit = true;
   remote.detail = undefined;
   remote.updateTask.mockResolvedValue(undefined);
@@ -192,7 +196,9 @@ describe('Project list as a spreadsheet', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Status' }));
     expect(headers()).toContain('status');
     expect(within(cell('Bravo task', 'status')).getByText('Release review')).toBeInTheDocument();
-    expect(JSON.parse(localStorage.getItem(PREFS_KEY)!).columns).toContain('status');
+    expect(accountViews.get(PREFS_KEY)).toMatchObject({
+      columns: expect.arrayContaining(['status']),
+    });
 
     unmount();
     renderList();
@@ -217,9 +223,8 @@ describe('Project list as a spreadsheet', () => {
     fireEvent.click(due);
     // Descending still leaves the task with no due date at the bottom.
     expect(rowTitles()).toEqual(['Alpha task', 'Bravo task']);
-    expect(JSON.parse(localStorage.getItem(PREFS_KEY)!).sort).toEqual({
-      column: 'dueDate',
-      direction: 'desc',
+    expect(accountViews.get(PREFS_KEY)).toMatchObject({
+      sort: { column: 'dueDate', direction: 'desc' },
     });
   });
 
@@ -235,7 +240,7 @@ describe('Project list as a spreadsheet', () => {
   });
 
   it('assigns from the cell and changes the status through the status endpoint', async () => {
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ columns: ['title', 'status', 'assignee'] }));
+    accountViews.set(PREFS_KEY, { columns: ['title', 'status', 'assignee'] });
     renderList();
 
     fireEvent.click(cell('Bravo task', 'assignee'));
@@ -263,7 +268,7 @@ describe('Project list as a spreadsheet', () => {
   });
 
   it('saves an estimate and clears it when emptied', () => {
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ columns: ['title', 'estimate'] }));
+    accountViews.set(PREFS_KEY, { columns: ['title', 'estimate'] });
     remote.tasks = [apiTask('1', 'Bravo task', { estimatedHours: 3 })];
     renderList();
     expect(cell('Bravo task', 'estimate')).toHaveTextContent('3h');
@@ -275,7 +280,7 @@ describe('Project list as a spreadsheet', () => {
   });
 
   it('toggles several labels in one opening of the menu', async () => {
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ columns: ['title', 'labels'] }));
+    accountViews.set(PREFS_KEY, { columns: ['title', 'labels'] });
     renderList();
     fireEvent.keyDown(cell('Bravo task', 'labels'), { key: 'Enter' });
     // The shared label checklist (T-338), the same as the task panel's.
