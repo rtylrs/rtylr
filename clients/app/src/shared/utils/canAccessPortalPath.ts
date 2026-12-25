@@ -4,7 +4,11 @@ import { canAccessFinancePath } from '../../modules/finance/navigation';
 import { canAccessErpPath } from '../../modules/erp/navigation';
 import { canAccessCrmPath } from '../../modules/crm/navigation';
 import type { StoredUser } from '../stores/userStore';
-import { canEffectiveAccess, hasEffectiveAppAccess } from '@voxire/permissions';
+import {
+  canEffectiveAccess,
+  canEffectiveAccessBusinessWide,
+  hasEffectiveAppAccess,
+} from '@voxire/permissions';
 
 const DASH_ROUTE_PERMISSIONS: Array<[string, string]> = [
   ['/extensions', 'hub:business:settings:view'],
@@ -68,6 +72,13 @@ export function canAccessPortalPath(user: StoredUser | null, pathname: string): 
   if (pathname === '/crm' || pathname.startsWith('/crm/') || pathname === '/settings/crm')
     return canAccessCrmPath(user, pathname);
   if (pathname === '/settings') return true;
+  // Locations belong to the whole business: workspace settings show them, and so
+  // does a POS manager for the whole business, whom the server lets change them.
+  if (pathname === '/settings/locations')
+    return (
+      canEffectiveAccess(user.effectiveAccess, 'hub:business:settings:view') ||
+      canEffectiveAccessBusinessWide(user.effectiveAccess, 'pos:employees:manage', 'pos')
+    );
   if (pathname === '/settings/flow') return hasEffectiveAppAccess(user.effectiveAccess, 'flow');
   if (pathname === '/settings/insights')
     return (
