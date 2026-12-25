@@ -159,6 +159,7 @@ const ProductDetail: React.FC = () => {
         <div className="flex min-w-0 items-center gap-3">
           <Link
             to="/erp/inventory"
+            aria-label={t('erp.products.detail.backToInventory')}
             className="h-11 w-11 shrink-0 sm:h-8 sm:w-8 rounded-lg flex items-center justify-center"
             style={{
               background: 'var(--hub-hover)',
@@ -166,7 +167,7 @@ const ProductDetail: React.FC = () => {
               textDecoration: 'none',
             }}
           >
-            <ArrowLeft size={14} />
+            <ArrowLeft size={14} className="erp-directional-icon" />
           </Link>
           <div className="min-w-0 break-words">
             <h2 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
