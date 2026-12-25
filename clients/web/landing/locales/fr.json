@@ -436,7 +436,7 @@
       "items": [
         {
           "question": "Qu’est-ce que rtylr ?",
-          "answer": "rtylr est un espace de travail unique pour gérer une entreprise. Projets, finance, clients, équipe, opérations et ventes partagent les mêmes données : une mise à jour à un endroit apparaît partout ailleurs. Caret, l’IA intégrée à rtylr, peut répondre à vos questions et faire avancer le travail sur l’ensemble."
+          "answer": "rtylr est un espace de travail unique pour gérer une entreprise. Projets, finance, clients, équipe, opérations et ventes partagent les mêmes données : une mise à jour à un endroit apparaît partout ailleurs. Caret, l’IA intégrée à rtylr, répond à vos questions sur l’ensemble à partir de vos propres données."
         },
         {
           "question": "Combien coûte rtylr ?",
@@ -715,7 +715,7 @@
       "description": "rtylr (dites « retailer ») réunit toute votre entreprise : ventes, stock, équipe, clients, finance et projets, avec l’IA Caret intégrée. Gratuit en bêta.",
       "ogSiteName": "rtylr",
       "keywords": "espace de travail entreprise, logiciel tout-en-un, assistant IA, Caret, gestion de projet, facturation, CRM, RH, gestion des stocks, caisse enregistreuse, analyse commerciale",
-      "schemaDescription": "rtylr réunit projets, finance, clients, équipe, opérations et ventes dans un seul espace de travail, sur des données partagées, avec Caret, un assistant IA qui répond aux questions et fait avancer le travail sur l’ensemble."
+      "schemaDescription": "rtylr réunit projets, finance, clients, équipe, opérations et ventes dans un seul espace de travail, sur des données partagées, avec Caret, un assistant IA qui répond aux questions sur l’ensemble."
     },
     "cta": {
       "title": "Commencez gratuitement dès aujourd’hui.",
@@ -770,9 +770,9 @@
       "demoLinePrefix": "Sans carte bancaire.",
       "promptLabel": "Demander à Caret",
       "promptExamples": [
-        "Préparer une facture pour Voxire et l’envoyer vendredi",
+        "Quelles factures restent impayées ce mois-ci ?",
         "Combien avons-nous dépensé chez nos fournisseurs le mois dernier ?",
-        "Transformer les notes de cette réunion en tâches pour l’équipe",
+        "Quelles tâches sont en retard cette semaine ?",
         "Qui dans l’équipe est en congé la semaine prochaine ?",
         "Résumer les ventes de cette semaine en trois lignes"
       ],
