@@ -8,6 +8,7 @@ import { isPurchaseOrderNotFound, usePurchaseOrderDetail } from './usePurchaseOr
 import { purchaseOrderLabel } from './purchaseOrderStatusUtils';
 import PurchaseOrderStatusBadge from './PurchaseOrderStatusBadge';
 import PurchaseOrderActions from './PurchaseOrderActions';
+import PurchaseOrderHistory from './PurchaseOrderHistory';
 import PurchaseOrderLinesEditor from './PurchaseOrderLinesEditor';
 import { canErpPermission } from '../../shared/lib/erpPermissions';
 import { useSuppliers } from '../suppliers/useSuppliers';
@@ -344,6 +345,8 @@ const PurchaseOrderDetail: React.FC = () => {
           </p>
         </section>
       ) : null}
+
+      {order.id ? <PurchaseOrderHistory orderId={order.id} /> : null}
     </div>
   );
 };

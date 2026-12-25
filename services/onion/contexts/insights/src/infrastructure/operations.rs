@@ -5,7 +5,7 @@ impl Store {
     pub async fn operations(&self, b: i64) -> sqlx::Result<GetOperationsSummaryResponse> {
         let (active_staff,shifts_this_week,pending_time_off,open_leave_requests)=sqlx::query_as("SELECT
             (SELECT COUNT(*) FROM hr_employees WHERE business_id=? AND status='active'),
-            (SELECT COUNT(*) FROM hr_shift_assignments WHERE business_id=? AND date>=DATE_SUB(CURDATE(),INTERVAL WEEKDAY(CURDATE()) DAY) AND date<DATE_ADD(DATE_SUB(CURDATE(),INTERVAL WEEKDAY(CURDATE()) DAY),INTERVAL 7 DAY)),
+            (SELECT COUNT(*) FROM hr_shift_assignments WHERE business_id=? AND status<>'cancelled' AND date>=DATE_SUB(CURDATE(),INTERVAL WEEKDAY(CURDATE()) DAY) AND date<DATE_ADD(DATE_SUB(CURDATE(),INTERVAL WEEKDAY(CURDATE()) DAY),INTERVAL 7 DAY)),
             COUNT(IF(status='pending',1,NULL)),COUNT(IF(status NOT IN ('rejected','cancelled','completed'),1,NULL)) FROM hr_leave_requests WHERE business_id=?").bind(b).bind(b).bind(b).fetch_one(&self.0).await?;
         Ok(GetOperationsSummaryResponse {
             active_staff,

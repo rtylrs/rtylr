@@ -1545,6 +1545,7 @@
     "hero": {
       "eyebrow": "PARTNER PROGRAM",
       "title": "Build with rtylr.\nGrow with us.",
+      "subtitle": "Agencies that set it up. Software that plugs in. Hardware that ships with it. Trainers that teach it. We share revenue, tools, and co-marketing with the people who help our customers succeed.",
       "apply": "Apply to the program",
       "email": "Email partners@voxire.com"
     },
@@ -1556,8 +1557,31 @@
       "eyebrow": "HOW YOU LEVEL UP",
       "title": "Three tiers. Earned, not paid."
     },
+    "perks": [
+      {
+        "title": "Revenue share up to 30%",
+        "detail": "on first-year subscriptions you influence."
+      },
+      {
+        "title": "Full product training",
+        "detail": "self-paced or live-led, certification-track available."
+      },
+      {
+        "title": "Co-selling motions",
+        "detail": "warm handoff with our account team, not a cold form."
+      },
+      {
+        "title": "Early API access",
+        "detail": "preview builds and beta endpoints for integration partners."
+      },
+      {
+        "title": "Transparent reporting",
+        "detail": "every referral, every commission, visible in the partner portal."
+      }
+    ],
     "cta": {
       "title": "Want in?",
+      "copy": "Applications are reviewed weekly. We'll respond within 5 business days with a next step.",
       "apply": "Start an application"
     }
   },
@@ -1611,7 +1635,10 @@
     "hero": {
       "eyebrow": "HELP CENTER",
       "title": "How can we help?",
-      "searchPlaceholder": "Search articles, topics, or settings…"
+      "searchPlaceholder": "Search articles, topics, or settings…",
+      "subtitle": "Search our docs, or browse the topics below. Stuck? Email <email>support@voxire.com</email> and we'll get back to you within a business day.",
+      "clear": "Clear",
+      "empty": "No matches. Try a different term or email <email>support@voxire.com</email>."
     },
     "topicsTitle": "Browse by topic",
     "topics": [
@@ -1701,6 +1728,7 @@
     ],
     "docs": {
       "title": "Looking for developer docs?",
+      "copy": "Full API reference, webhook events, and SDK usage, at <docs>docs.rtylr.com</docs>. Public for everyone, no login required.",
       "link": "Still need a human? Contact us →"
     }
   },

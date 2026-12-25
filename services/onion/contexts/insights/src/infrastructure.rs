@@ -1,15 +1,13 @@
-use crate::domain::span::Span;
 use crate::{
     domain::{cents, major},
     financial::*,
 };
-use onion_finance_reports::domain::Range;
+use onion_finance_reports::{domain::Range, infrastructure::Store as Reports};
 mod customer;
 mod operations;
 mod products;
 mod register;
 mod revenue;
-pub mod sales;
 mod schedules;
 use voxie_contracts::contracts::insights::setting::v1::types::InsightsSettings;
 pub struct Store(pub sqlx::MySqlPool);
@@ -17,26 +15,16 @@ impl Store {
     pub(crate) async fn dashboard_totals(
         &self,
         b: i64,
-        span: Span,
-        locale: &sales::Locale,
+        start: chrono::NaiveDateTime,
+        end: chrono::NaiveDateTime,
     ) -> sqlx::Result<(i64, i64, i64, i64)> {
-        let counts = async {
-            sqlx::query_as::<_, (i64, i64)>("SELECT
-            (SELECT COUNT(*) FROM pos_orders WHERE business_id=? AND created_at>=? AND created_at<?),
-            (SELECT COUNT(*) FROM crm_customers WHERE business_id=? AND created_at>=? AND created_at<?)")
-            .bind(b).bind(span.from).bind(span.until).bind(b).bind(span.from).bind(span.until).fetch_one(&self.0).await
-        };
-        let (revenue, (orders, customers), expenses) = tokio::try_join!(
-            self.revenue(b, span, locale),
-            counts,
-            self.spending(b, span, locale)
-        )?;
-        Ok((
-            revenue.values().sum(),
-            orders,
-            customers,
-            expenses.values().sum(),
-        ))
+        let (revenue,orders,customers,expenses)=sqlx::query_as("SELECT
+            (SELECT CAST(COALESCE(SUM(total),0) AS DOUBLE) FROM finance_invoices WHERE business_id=? AND status='paid' AND reporting_date BETWEEN ? AND ?),
+            (SELECT COUNT(*) FROM pos_orders WHERE business_id=? AND created_at BETWEEN ? AND ?),
+            (SELECT COUNT(*) FROM crm_customers WHERE business_id=? AND created_at BETWEEN ? AND ?),
+            CAST(COALESCE(SUM(amount),0) AS DOUBLE) FROM finance_expenses WHERE business_id=? AND status='approved' AND expense_date BETWEEN ? AND ?")
+            .bind(b).bind(start.date()).bind(end.date()).bind(b).bind(start).bind(end).bind(b).bind(start).bind(end).bind(b).bind(start).bind(end).fetch_one(&self.0).await?;
+        Ok((cents(revenue), orders, customers, cents(expenses)))
     }
     pub async fn settings(&self, b: i64) -> sqlx::Result<InsightsSettings> {
         use sqlx::types::Json;
@@ -52,7 +40,7 @@ impl Store {
         )) = row
         else {
             let mut s = InsightsSettings::default();
-            crate::domain::settings_defaults(&mut s, &self.locale(b).await?.currency);
+            crate::domain::settings_defaults(&mut s);
             return Ok(s);
         };
         Ok(InsightsSettings {
@@ -73,46 +61,31 @@ impl Store {
         Ok(())
     }
     pub async fn flow(&self, b: i64, r: Range) -> sqlx::Result<GetCashFlowAnalyticsResponse> {
-        let locale = self.locale(b).await?;
-        let span = Span::range(&r, locale.tz);
-        let (revenue, spending) = tokio::try_join!(
-            self.revenue(b, span, &locale),
-            self.spending(b, span, &locale)
-        )?;
-        let incoming = revenue::by_day(&revenue);
-        let trend = r
-            .start
-            .iter_days()
-            .take_while(|day| *day <= r.end)
-            .map(|day| {
-                let inflow = incoming.get(&day).copied().unwrap_or_default();
-                let outflow = spending.get(&day).copied().unwrap_or_default();
-                CashFlowPoint {
-                    date: day.to_string(),
-                    inflow: major(inflow),
-                    outflow: major(outflow),
-                    net: major(inflow - outflow),
-                }
+        let d = Reports(self.0.clone()).daily(b, r).await?;
+        let trend = d
+            .days
+            .into_iter()
+            .map(|v| CashFlowPoint {
+                date: v.date,
+                inflow: v.inflow,
+                outflow: v.outflow,
+                net: v.net,
             })
             .collect();
-        let inflows = revenue.values().sum::<i64>();
-        let outflows = spending.values().sum::<i64>();
         Ok(GetCashFlowAnalyticsResponse {
             analytics: Some(Box::new(CashFlowAnalytics {
-                inflows: major(inflows),
-                outflows: major(outflows),
-                net: major(inflows - outflows),
+                inflows: d.inflows,
+                outflows: d.outflows,
+                net: d.net,
                 trend,
             })),
         })
     }
     pub async fn expenses(&self, b: i64, r: Range) -> sqlx::Result<GetExpenseAnalyticsResponse> {
-        let locale = self.locale(b).await?;
         let rows=sqlx::query_as::<_,(String,f64)>("SELECT COALESCE(c.name,'Uncategorised'),CAST(COALESCE(SUM(e.amount),0) AS DOUBLE)
             FROM finance_expenses e LEFT JOIN finance_expense_categories c ON c.id=e.category_id AND c.business_id=e.business_id
             WHERE e.business_id=? AND e.status='approved' AND e.expense_date BETWEEN ? AND ?
-            AND COALESCE(NULLIF(UPPER(TRIM(e.currency)),''),'USD')=?
-            GROUP BY c.id,c.name ORDER BY SUM(e.amount) DESC").bind(b).bind(r.start).bind(r.end).bind(&locale.currency).fetch_all(&self.0).await?;
+            GROUP BY c.id,c.name ORDER BY SUM(e.amount) DESC").bind(b).bind(r.start).bind(r.end).fetch_all(&self.0).await?;
         let total = rows.iter().map(|(_, amount)| cents(*amount)).sum::<i64>();
         let by_category = rows
             .into_iter()

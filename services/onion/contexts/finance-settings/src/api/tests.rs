@@ -279,3 +279,73 @@ async fn keeps_each_business_settings_apart_and_reads_defaults_before_the_first_
         "SS"
     );
 }
+
+/// zz_finance_tax_single_default.sql: a business whose only rate is active
+/// and not its default gets it as the default new invoice lines start with.
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn the_only_active_rate_of_a_business_becomes_its_default_tax() {
+    const MIGRATION: &str = include_str!(
+        "../../../../internal/modules/finance/sql/schema/finance/zz_finance_tax_single_default.sql"
+    );
+    let pool = fixture::pool().await;
+    for (id, name) in [
+        (1, "Only rate"),
+        (2, "Two rates"),
+        (3, "Switched off"),
+        (4, "Already chosen"),
+        (5, "No rate"),
+        (6, "One of two switched off"),
+        (7, "Legacy row"),
+    ] {
+        fixture::business(&pool, id, name, None).await;
+    }
+    fixture::tax(&pool, 1, "11.00", false, true).await;
+    fixture::tax(&pool, 2, "11.00", false, true).await;
+    fixture::tax(&pool, 2, "5.00", false, true).await;
+    fixture::tax(&pool, 3, "7.00", false, false).await;
+    fixture::tax(&pool, 4, "8.50", true, true).await;
+    fixture::tax(&pool, 6, "9.00", false, true).await;
+    fixture::tax(&pool, 6, "3.00", false, false).await;
+    // A legacy row with neither flag set reads as active and not the default.
+    sqlx::query(
+        "INSERT INTO finance_tax_config \
+           (owner_id, business_id, name, rate, type, is_default, is_active) \
+         VALUES (7, 7, 'Legacy', 4.00, 'vat', NULL, NULL)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Legacy rows of no business are never read.
+    fixture::tax(&pool, 0, "12.00", false, true).await;
+
+    // Run twice: rerunning changes nothing more.
+    for _ in 0..2 {
+        sqlx::raw_sql(MIGRATION).execute(&pool).await.unwrap();
+    }
+
+    let defaults: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT business_id, COUNT(*) FROM finance_tax_config \
+         WHERE is_default = TRUE GROUP BY business_id ORDER BY business_id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(defaults, vec![(1, 1), (4, 1), (7, 1)]);
+
+    // The rate Finance settings give new invoice lines.
+    use crate::application::SettingsRepository;
+    let repository = SqlxSettingsRepository::new(pool.clone());
+    for (business, expected) in [
+        (1, Some(11.0)),
+        (2, None),
+        (3, None),
+        (4, Some(8.5)),
+        (5, None),
+        (6, None),
+        (7, Some(4.0)),
+    ] {
+        let snapshot = repository.snapshot(business).await.unwrap();
+        assert_eq!(snapshot.default_tax_rate, expected, "business {business}");
+    }
+}
