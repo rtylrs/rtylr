@@ -20,7 +20,7 @@ const listFiles = (dir: string, extension: string): string[] =>
   existsSync(dir)
     ? readdirSync(dir, { recursive: true, encoding: 'utf8' })
         .filter((name) => name.endsWith(extension))
-        .map((name) => name.replaceAll('\\', '/'))
+        .map((name) => name.replace(/\\/g, '/'))
     : [];
 
 function readContent(): Record<string, string> {
