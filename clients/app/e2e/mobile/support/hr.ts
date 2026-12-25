@@ -481,7 +481,30 @@ export function hrTimeEntry(overrides: Partial<TimeEntryPayload> = {}): TimeEntr
   };
 }
 
+/** Five working days in a row from `firstDay`, each starting at eight. */
+function workWeek(
+  employeeId: string,
+  firstId: number,
+  firstDay: number,
+  minutes: number,
+  status: string
+): TimeEntryPayload[] {
+  const two = (value: number): string => String(value).padStart(2, '0');
+  return Array.from({ length: 5 }, (_, index) =>
+    hrTimeEntry({
+      id: String(firstId + index),
+      employeeId,
+      date: hrDay(firstDay + index),
+      durationMinutes: minutes,
+      endTime: `${two(8 + Math.floor(minutes / 60))}:${two(minutes % 60)}`,
+      status,
+    })
+  );
+}
+
+/** Its total is what its entries add up to, unless a spec sets one. */
 export function hrTimesheet(overrides: Partial<TimesheetPayload> = {}): TimesheetPayload {
+  const entries = overrides.entries ?? workWeek(HR_STAFF_ID, 8311, -9, 483, 'submitted');
   return {
     id: HR_TIMESHEET_ID,
     ownerId: '1',
@@ -491,22 +514,11 @@ export function hrTimesheet(overrides: Partial<TimesheetPayload> = {}): Timeshee
     status: 'submitted',
     currentApprovalLevel: 1,
     submittedAt: unix(-2),
-    totalMinutes: 2415,
-    entries: [
-      hrTimeEntry({ id: '8311', employeeId: HR_STAFF_ID, date: hrDay(-8), status: 'submitted' }),
-      hrTimeEntry({
-        id: '8312',
-        employeeId: HR_STAFF_ID,
-        date: hrDay(-7),
-        durationMinutes: 480,
-        startTime: '09:00',
-        endTime: '17:00',
-        status: 'submitted',
-      }),
-    ],
+    totalMinutes: entries.reduce((total, entry) => total + (entry.durationMinutes ?? 0), 0),
     createdAt: unix(-9),
     updatedAt: unix(-2),
     ...overrides,
+    entries,
   };
 }
 
@@ -528,27 +540,57 @@ export function hrOvertimeRequest(
   };
 }
 
+const cents = (amount: number): number => Math.round(amount * 100) / 100;
+
+const gross = ({ basePay, overtimePay, bonuses }: PayrollEntryPayload): number =>
+  (basePay ?? 0) + (overtimePay ?? 0) + (bonuses ?? 0);
+
+/** Its net pay follows from the other amounts, unless a spec sets one. */
 export function hrPayrollEntry(overrides: Partial<PayrollEntryPayload> = {}): PayrollEntryPayload {
-  return {
+  const entry: PayrollEntryPayload = {
     id: '4801',
-    ownerId: '1',
     payrollRunId: HR_PAYROLL_RUN_ID,
     employeeId: HR_STAFF_ID,
-    basePay: 2450.5,
+    basePay: 22450.5,
     overtimePay: 120.25,
     deductions: 85.75,
     bonuses: 100,
-    netPay: 2585,
     hoursWorked: 168,
     overtimeHours: 6,
     createdAt: unix(-11),
     updatedAt: unix(-11),
     ...overrides,
   };
+  return { netPay: cents(gross(entry) - (entry.deductions ?? 0)), ...entry };
 }
 
-/** A six figure run. The self-service routes answer with approved and exported runs only. */
+/** One entry per base pay, for the first people on the staff list. */
+const payrollEntries = (
+  runId: string,
+  firstId: number,
+  basePays: number[]
+): PayrollEntryPayload[] =>
+  basePays.map((basePay, index) =>
+    hrPayrollEntry({
+      id: String(firstId + index * 6),
+      payrollRunId: runId,
+      employeeId: HR_STAFF_IDS[index],
+      basePay,
+    })
+  );
+
+/**
+ * A six figure run for the whole staff, with totals added up from its entries.
+ * The self-service routes answer with approved and exported runs only.
+ */
 export function hrPayrollRun(overrides: Partial<PayrollRunPayload> = {}): PayrollRunPayload {
+  const entries =
+    overrides.entries ??
+    payrollEntries(
+      overrides.id ?? HR_PAYROLL_RUN_ID,
+      4801,
+      [22450.5, 1840.4, 18320.75, 15980, 14260.5, 12750.25, 11980, 10440.6, 9875.3, 9320]
+    );
   return {
     id: HR_PAYROLL_RUN_ID,
     ownerId: '1',
@@ -557,15 +599,12 @@ export function hrPayrollRun(overrides: Partial<PayrollRunPayload> = {}): Payrol
     status: 'approved',
     createdBy: '1',
     approvedBy: '1',
-    totalGross: 128450.75,
-    totalNet: 104320.4,
-    entries: [
-      hrPayrollEntry(),
-      hrPayrollEntry({ id: '4807', employeeId: HR_ME_ID, basePay: 1840.4, netPay: 1974.9 }),
-    ],
+    totalGross: cents(entries.reduce((total, entry) => total + gross(entry), 0)),
+    totalNet: cents(entries.reduce((total, entry) => total + (entry.netPay ?? 0), 0)),
     createdAt: unix(-11),
     updatedAt: unix(-10),
     ...overrides,
+    entries,
   };
 }
 
@@ -580,12 +619,12 @@ export function hrPayrollRecord(overrides: Partial<PayrollRecord> = {}): Payroll
     periodLabel: 'February 2026',
     regularHours: 168,
     overtimeHours: 6,
-    basePay: 2450.5,
+    basePay: 22450.5,
     overtimePay: 120.25,
     bonuses: 100,
     deductions: 85.75,
     taxWithheld: 0,
-    netPay: 2585,
+    netPay: 22585,
     status: 'pending',
     createdAt: stamp(-11),
     ...overrides,
@@ -954,6 +993,18 @@ function resolve(options: HrWorkspaceOptions): HrWorkspace {
     dueOffsetDays: index + 1,
     requiresAttachment: index === 0,
   }));
+  const timeEntries = options.timeEntries ?? [
+    hrTimeEntry({ description: text.timeEntry }),
+    hrTimeEntry({
+      id: '8308',
+      date: hrDay(-1),
+      durationMinutes: 475,
+      startTime: '09:00',
+      endTime: '16:55',
+      description: text.timeEntry,
+      status: 'approved',
+    }),
+  ];
   return {
     language,
     config: options.config ?? hrConfig({ company_name: text.company }),
@@ -1112,18 +1163,7 @@ function resolve(options: HrWorkspaceOptions): HrWorkspace {
         notes: text.leaveNotes[1],
       }),
     ],
-    timeEntries: options.timeEntries ?? [
-      hrTimeEntry({ description: text.timeEntry }),
-      hrTimeEntry({
-        id: '8308',
-        date: hrDay(-1),
-        durationMinutes: 475,
-        startTime: '09:00',
-        endTime: '16:55',
-        description: text.timeEntry,
-        status: 'approved',
-      }),
-    ],
+    timeEntries,
     timesheets: options.timesheets ?? [
       hrTimesheet(),
       hrTimesheet({
@@ -1132,7 +1172,7 @@ function resolve(options: HrWorkspaceOptions): HrWorkspace {
         periodStart: hrDay(-16),
         periodEnd: hrDay(-10),
         status: 'approved',
-        totalMinutes: 2280,
+        entries: workWeek(HR_ME_ID, 8331, -16, 456, 'approved'),
       }),
       hrTimesheet({
         id: '805',
@@ -1141,7 +1181,9 @@ function resolve(options: HrWorkspaceOptions): HrWorkspace {
         periodEnd: hrDay(4),
         status: 'draft',
         submittedAt: undefined,
-        totalMinutes: 610,
+        entries: timeEntries.filter(
+          ({ employeeId, date }) => employeeId === HR_ME_ID && (date ?? '') >= HR_WEEK_START
+        ),
       }),
     ],
     overtimeRequests: options.overtimeRequests ?? [
@@ -1164,8 +1206,7 @@ function resolve(options: HrWorkspaceOptions): HrWorkspace {
         periodEnd: '2026-03-31',
         status: 'draft',
         approvedBy: '0',
-        totalGross: 41200.3,
-        totalNet: 33980.65,
+        entries: payrollEntries('447', 4871, [11225.25, 1840.4, 9160.4, 7990]),
       }),
     ],
     payrollRecords: options.payrollRecords ?? [
@@ -1402,7 +1443,9 @@ function resolve(options: HrWorkspaceOptions): HrWorkspace {
 
 /**
  * Signs in through `stubMobileSession` and answers every read the HR layout
- * and its screens make, from one consistent dataset. Call before `page.goto`.
+ * and its screens make. Timesheet and payroll totals are added up from their
+ * entries; the dashboard counts, leave balances and performance figures are
+ * fixed. Call before `page.goto`.
  * Only reads are answered, so a write nobody stubbed still fails as a
  * TEST_LEAK. A later `page.route` for the same URL wins over these.
  */
