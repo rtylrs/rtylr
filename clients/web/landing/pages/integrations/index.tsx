@@ -66,10 +66,14 @@ const STATUS_CLASS: Record<Status, string> = {
   none: styles.status_soon,
 };
 
-// The events a registered webhook receives today, and the header that signs
-// each delivery. Identifiers, not copy.
+// The headers that sign a delivery, how to check them, and the events a
+// registered webhook receives today. Identifiers, not copy. The format is
+// sign() in services/onion/contexts/webhooks/src/sender.rs.
 const WEBHOOK_SAMPLE = [
-  'X-Rtylr-Signature: sha256=...',
+  'X-Rtylr-Event: order_created',
+  'X-Rtylr-Signature: t=<timestamp>,v1=<hex>',
+  '',
+  'v1 = HMAC-SHA256(secret, "<timestamp>.<raw body>")',
   '',
   'order_created',
   'menu.order.created',
