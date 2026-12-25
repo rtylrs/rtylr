@@ -47,19 +47,25 @@ async fn cleanup(pool: &MySqlPool) -> sqlx::Result<()> {
             .execute(pool)
             .await?;
     }
-    let mut tx = pool.begin().await?;
-    sqlx::query(
-        "DELETE c FROM feature_rule_conditions c JOIN feature_rules r ON r.id=c.rule_id
-         WHERE r.feature_key='app.pos.register' AND r.description=?",
+    // By id: a delete by feature key locks a range of that shared index, and two tests cleaning
+    // up at once deadlocked on it.
+    let rules: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM feature_rules WHERE feature_key='app.pos.register' AND description=?",
     )
     .bind(RULE)
-    .execute(&mut *tx)
+    .fetch_all(pool)
     .await?;
-    sqlx::query("DELETE FROM feature_rules WHERE feature_key='app.pos.register' AND description=?")
-        .bind(RULE)
-        .execute(&mut *tx)
-        .await?;
-    tx.commit().await
+    for id in rules {
+        sqlx::query("DELETE FROM feature_rule_conditions WHERE rule_id=?")
+            .bind(id)
+            .execute(pool)
+            .await?;
+        sqlx::query("DELETE FROM feature_rules WHERE id=?")
+            .bind(id)
+            .execute(pool)
+            .await?;
+    }
+    Ok(())
 }
 
 async fn seed(pool: &MySqlPool) -> sqlx::Result<()> {
