@@ -50,7 +50,7 @@ describe('the status in a notification sentence', () => {
     );
   });
 
-  // None of these is a status, though each is the path of another translation.
+  // None of these is one of the six statuses.
   it.each(['done.extra', 'backlog:todo', '', 'Waiting on supplier'])(
     'shows the status "%s" as it came',
     (body) => {
