@@ -27,6 +27,7 @@ import { moduleOfTopic } from './catalogue/topicId';
 import { guideDocsUrl } from './docsUrl';
 import type { GuideTopicId } from './generated/topics';
 import { useGuide } from './GuideProvider';
+import { useCountedInRegion } from './GuideRegion';
 import { loadCachedGuideModule, loadGuideModule } from './loadGuide';
 import type { GuideContextValue, GuideModuleText, GuideTopic } from './types';
 
@@ -269,6 +270,8 @@ interface GuideMarkerBaseProps {
 export function GuideMarkerBase({ topic, className }: GuideMarkerBaseProps): JSX.Element | null {
   const guide = useGuide();
   const [holdsFocus, setHoldsFocus] = useState(false);
+  // Also while dismissed: the Help button is what brings the marker back.
+  useCountedInRegion(guide?.enabled ?? false);
   if (!guide?.enabled) return null;
 
   if (guide.dismissed.has(topic) && !guide.revealAll) {
