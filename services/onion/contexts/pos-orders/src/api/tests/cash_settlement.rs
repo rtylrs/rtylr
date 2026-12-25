@@ -281,7 +281,6 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
             }),
             approval: "",
             scope: onion_platform::auth::PosLocationScope::BusinessWide,
-            own: true,
         },
     };
     assert!(matches!(

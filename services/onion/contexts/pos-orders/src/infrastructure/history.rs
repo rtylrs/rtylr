@@ -321,7 +321,6 @@ mod tests {
             refund: None,
             approval: "override",
             scope: onion_platform::auth::PosLocationScope::BusinessWide,
-            own: true,
         };
         let refund = Reversal {
             reason: "returned".into(),
@@ -332,7 +331,6 @@ mod tests {
             }),
             approval: "override",
             scope: onion_platform::auth::PosLocationScope::BusinessWide,
-            own: true,
         };
         let discount = Discount {
             kind: "fixed",

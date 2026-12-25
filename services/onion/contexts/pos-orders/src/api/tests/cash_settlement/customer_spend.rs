@@ -46,7 +46,6 @@ async fn a_refund_comes_off_the_spend_of_a_counted_sale_once() -> sqlx::Result<(
                 }),
                 approval: "",
                 scope: onion_platform::auth::PosLocationScope::BusinessWide,
-                own: true,
             },
         };
         assert!(matches!(repo.reverse(change).await, Ok(Some(_))));

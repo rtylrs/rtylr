@@ -313,7 +313,6 @@ async fn reverse(
         refund: refund.then_some(crate::domain::settlement::Refund { amount, key }),
         approval,
         scope,
-        own: matches!(action, Void | Refund),
     };
     let change = Change {
         business,

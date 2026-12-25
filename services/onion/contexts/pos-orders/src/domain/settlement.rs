@@ -69,11 +69,13 @@ pub struct Reversal {
     pub approval: &'static str,
     /// Where the caller holds the action's permission.
     pub scope: PosLocationScope,
-    /// A void or refund the operator makes on their own authority, as opposed
-    /// to approving or overriding one: a PIN user's own settings must allow it.
-    pub own: bool,
 }
 impl Reversal {
+    /// A void or refund the operator makes on their own authority, not one a
+    /// manager approves or overrides: a PIN user's own settings must allow it.
+    pub fn own(&self) -> bool {
+        self.approval.is_empty()
+    }
     pub fn authorize(&self, location: i64) -> Result<(), Failure> {
         within(&self.scope, location)
     }

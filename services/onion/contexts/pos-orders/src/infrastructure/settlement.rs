@@ -114,7 +114,7 @@ pub(super) async fn reverse(
         .try_get::<Option<i64>, _>("terminal_id")?
         .filter(|v| *v > 0);
     // With a PIN sign-in, the PIN user's own settings decide too.
-    let pin = if change.edit.own {
+    let pin = if change.edit.own() {
         resume::Pin::of(&change, &actor, branch)?
     } else {
         None

@@ -98,7 +98,6 @@ async fn register_gift_settlement_blocks_refunds_on_every_route() -> sqlx::Resul
             }),
             approval: "",
             scope: onion_platform::auth::PosLocationScope::BusinessWide,
-            own: true,
         },
     };
     assert!(matches!(repo.reverse(change).await, Ok(Some(_))));
