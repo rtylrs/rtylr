@@ -6,7 +6,7 @@ import MainLayout from '../../layouts/Main/MainLayout';
 import BlogListing from './BlogListing';
 import BlogPost from './BlogPost';
 
-/** Every blog route in both locales renders through this one component. */
+/** Every blog route in every locale renders through this one component. */
 const BlogPage = (props: BlogPageProps): React.JSX.Element => (
   <AppLayout>
     <MainLayout>
@@ -16,7 +16,7 @@ const BlogPage = (props: BlogPageProps): React.JSX.Element => (
           publishedLabel={props.publishedLabel}
           updatedLabel={props.updatedLabel}
           related={props.related}
-          alternate={props.alternate}
+          alternates={props.alternates}
           linkedTags={props.linkedTags}
         />
       ) : (

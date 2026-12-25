@@ -11,6 +11,7 @@ import ReceiptUpload from '../../shared/components/ReceiptUpload';
 import CurrencyInput from '../../shared/components/CurrencyInput';
 import { minorToMajor } from '../../shared/lib/money';
 import { useSettings } from '../../shared/lib/settings';
+import { useFinanceSettingsReady } from '../../shared/lib/financeSettingsReady';
 import { useExpenseCategories } from '../../shared/hooks/useExpenseCategories';
 import { useCreateExpense } from './useExpenses';
 import { useErpSuppliers } from '../../shared/hooks/queries/useErpSuppliers';
@@ -22,6 +23,7 @@ const NewExpense: React.FC = () => {
   const { t } = useTranslation('financeCommon');
   const navigate = useNavigate();
   const currency = useSettings((state) => state.currency);
+  const settingsReady = useFinanceSettingsReady();
   const { data: categories = [] } = useExpenseCategories();
   const [receipt, setReceipt] = useState<string | null>(null);
   const [description, setDescription] = useState('');
@@ -37,6 +39,7 @@ const NewExpense: React.FC = () => {
   const createExpense = useCreateExpense();
 
   const handleSave = (): void => {
+    if (!settingsReady) return;
     if (!description.trim() || categoryId === undefined) {
       toast.error(t('financeExpenses.descriptionAndCategoryRequired'));
       return;
@@ -243,9 +246,9 @@ const NewExpense: React.FC = () => {
         </button>
         <button
           type="button"
-          style={{ ...primaryBtn, opacity: createExpense.isPending ? 0.6 : 1 }}
+          style={{ ...primaryBtn, opacity: createExpense.isPending || !settingsReady ? 0.6 : 1 }}
           onClick={handleSave}
-          disabled={createExpense.isPending}
+          disabled={createExpense.isPending || !settingsReady}
         >
           <Save size={13} />{' '}
           {createExpense.isPending ? t('financeExpenses.submitting') : t('financeExpenses.submit')}

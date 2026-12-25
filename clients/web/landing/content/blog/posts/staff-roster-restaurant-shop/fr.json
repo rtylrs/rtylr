@@ -1,0 +1,313 @@
+{
+  "slug": "staff-roster-restaurant-shop",
+  "locale": "fr",
+  "title": "Comment faire un planning du personnel qui fonctionne vraiment ?",
+  "metaTitle": "Planning du personnel : la méthode qui fonctionne | rtylr",
+  "description": "Faire le planning du personnel d’un restaurant ou d’une boutique : affluence par heure, services, échanges, pointage, heures supplémentaires et coût du personnel.",
+  "excerpt": "Partez de l’affluence heure par heure, publiez tôt, fixez une seule règle pour les échanges, puis comparez chaque semaine le planning au pointage et au coût du personnel rapporté aux ventes.",
+  "keyword": "planning du personnel",
+  "segment": "small",
+  "type": "guide",
+  "format": "search",
+  "tags": [
+    "staff",
+    "restaurants",
+    "retail"
+  ],
+  "author": "abed-el-fattah-amouneh",
+  "date": "2026-12-24",
+  "readingMinutes": 7,
+  "cover": {
+    "motif": "schedule",
+    "title": "HR / Planning",
+    "rows": [
+      {
+        "label": "Semaine du 4 janvier",
+        "value": "Publié",
+        "tone": "good"
+      },
+      {
+        "label": "Vendredi, de 19 h à 23 h",
+        "value": "2 en salle"
+      },
+      {
+        "label": "Demandes d’échange",
+        "value": "1 en attente",
+        "tone": "warn"
+      },
+      {
+        "label": "Heures prévues",
+        "value": "218 h",
+        "tone": "muted"
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "type": "p",
+      "text": "Un planning du personnel fonctionne quand il part de la demande, pas de l’habitude. Mesurez l’affluence réelle de chaque heure, prévoyez l’équipe en conséquence, publiez tôt, écrivez une règle unique pour les échanges, puis comparez le plan aux présences réelles et au coût de ces heures rapporté aux ventes. Recommencez chaque semaine."
+    },
+    {
+      "type": "p",
+      "text": "Le planning décide de la rapidité du service, du montant des salaires et du maintien de vos meilleurs éléments. Ce guide s’adresse à un restaurant, un café ou une boutique de cinq à quarante employés, et rien de ce qu’il contient n’exige de logiciel."
+    },
+    {
+      "type": "h2",
+      "text": "Comment prévoir le nombre de personnes nécessaires à chaque heure ?"
+    },
+    {
+      "type": "p",
+      "text": "Partez de ce qui s’est déjà passé. Un manuel de gestion de la restauration publié par BCcampus explique que [les rapports de caisse](https://workforce.libretexts.org/Bookshelves/Food_Production_Service_and_Culinary_Arts/Basic_Kitchen_and_Food_Service_Management_%28BC_Campus%29/05%3A_Budget_and_Business_Planning/5.04%3A_Interpreting_Point-of-Sale_Information) peuvent ventiler les ventes par heure, par repas et par jour, ce qui permet de voir précisément les périodes chargées et de prévoir l’effectif à partir des tendances passées. Son [chapitre sur la main-d’œuvre](https://workforce.libretexts.org/Bookshelves/Food_Production_Service_and_Culinary_Arts/Basic_Kitchen_and_Food_Service_Management_%28BC_Campus%29/04%3A_Labour_Costing/4.01%3A_Productivity) dit la même chose dans l’autre sens : prévoyez d’abord le nombre de clients et les pics, car un effectif supérieur au besoin fait trop monter le coût du personnel."
+    },
+    {
+      "type": "p",
+      "text": "Si votre caisse ne peut pas afficher les ventes par heure, tenez une feuille de comptage à côté pendant deux semaines. Un trait par commande, une ligne par heure."
+    },
+    {
+      "type": "ol",
+      "items": [
+        "Listez toutes vos heures d’ouverture, pour chaque jour de la semaine.",
+        "Notez le nombre de commandes ou de clients comptés à chaque heure.",
+        "Mesurez combien de commandes une personne peut traiter en une heure, à chaque poste, sans que la qualité baisse. Observez un vrai service. Ne devinez pas.",
+        "Divisez les commandes par cette capacité pour obtenir l’effectif nécessaire par heure et par poste.",
+        "Ajoutez votre minimum fixe : les personnes indispensables à l’ouverture, à la fermeture et à la sécurité, même quand la salle est vide."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Ajustez ensuite selon ce que vous savez déjà. Au Liban, il s’agit en général de la fin du mois, quand les salaires sont versés, des soirées de ramadan, des jours fériés, des grands soirs de match et des semaines d’été où les familles viennent de l’étranger."
+    },
+    {
+      "type": "h2",
+      "text": "Faut-il des horaires fixes ou tournants ?"
+    },
+    {
+      "type": "p",
+      "text": "Avec des horaires fixes, les mêmes personnes occupent les mêmes créneaux chaque semaine. L’équipe peut organiser ses études, un second emploi ou sa vie de famille, et les habitués retrouvent des visages connus. Le point faible : les services dont personne ne veut, comme la fermeture du samedi ou l’ouverture du dimanche, retombent toujours sur les mêmes."
+    },
+    {
+      "type": "p",
+      "text": "Les horaires tournants répartissent la charge et forment plus de monde à chaque créneau, mais ils pèsent davantage sur le sommeil et la vie personnelle. Les [bonnes pratiques d’organisation du travail posté](https://www.hse.gov.uk/humanfactors/topics/good-practice-guidelines.htm) du Health and Safety Executive britannique suggèrent de laisser le choix, si possible, entre horaires permanents et tournants, de faire tourner les équipes des services du matin vers les plus tardifs, de limiter les jours de travail consécutifs à un maximum compris entre cinq et sept et de prévoir régulièrement des week-ends libres. Le texte vise le travail posté en général, mais ses principes valent aussi pour une boulangerie ou un bar de nuit."
+    },
+    {
+      "type": "p",
+      "text": "Pour un petit établissement, je choisirais une base fixe, avec une rotation limitée aux services dont personne ne veut. Les [conseils sur les plannings](https://www.employment.govt.nz/pay-and-hours/hours-and-breaks/rostering) d’Employment New Zealand recommandent de demander à chaque salarié quels services il préfère et lesquels il aime le moins, puis de répartir équitablement les services appréciés et les autres, sans favoritisme."
+    },
+    {
+      "type": "h2",
+      "text": "Que dit le droit du travail libanais sur les horaires, les heures supplémentaires et le repos ?"
+    },
+    {
+      "type": "p",
+      "text": "Le Code du travail libanais du 23 septembre 1946 fixe le cadre. Dans [le texte arabe publié par le ministère du Travail](https://www.labor.gov.lb/Temp/Files/574b61dd-1233-4507-9da1-d4a3e3a6129a.pdf), l’article 31 plafonne la semaine de travail à 48 heures. L’article 34 impose une pause d’au moins une heure au milieu de la journée de travail dès que celle-ci dépasse six heures pour les hommes ou cinq heures pour les femmes, ainsi que neuf heures consécutives de repos par période de 24 heures. L’article 36 donne à chaque salarié un repos hebdomadaire d’au moins 36 heures sans interruption, le jour étant choisi par l’employeur."
+    },
+    {
+      "type": "p",
+      "text": "Pour les heures supplémentaires, l’article 33 du [même code](https://www.labor.gov.lb/Temp/Files/574b61dd-1233-4507-9da1-d4a3e3a6129a.pdf) permet de porter la journée de travail à douze heures dans les cas urgents, à des conditions qui comprennent l’information du ministère du Travail dans les 24 heures et le paiement des heures supplémentaires avec une majoration de 50 % par rapport au salaire horaire normal. L’article 32 ajoute que les heures peuvent être augmentées pour certaines activités, les restaurants et les cafés étant cités en exemple, par décision du ministre du Travail. L’article 35 exige qu’un tableau des horaires de travail soit affiché à un endroit visible."
+    },
+    {
+      "type": "p",
+      "text": "Je ne suis pas juriste, et la version consolidée du ministère peut ne pas refléter toutes les modifications ou décisions ministérielles ultérieures. Consultez votre avocat ou votre comptable avant de bâtir la durée de vos services sur ces chiffres, surtout pour un restaurant ou un café. Sur le planning, les vérifications sont simples : personne au-dessus du plafond hebdomadaire, un vrai bloc de repos pour chacun chaque semaine, et personne qui ferme tard puis ouvre tôt le lendemain matin."
+    },
+    {
+      "type": "h2",
+      "text": "Combien de temps à l’avance publier le planning, et comment gérer les échanges ?"
+    },
+    {
+      "type": "p",
+      "text": "Les mêmes [conseils d’Employment New Zealand](https://www.employment.govt.nz/pay-and-hours/hours-and-breaks/rostering) considèrent comme une bonne pratique de prévenir l’équipe le plus tôt possible, et demandent aux employeurs de s’assurer que chacun sait où et quand paraît le planning et comment il est modifié. Je choisirais un jour fixe, par exemple chaque jeudi pour la semaine qui commence le lundi, sans jamais y manquer."
+    },
+    {
+      "type": "p",
+      "text": "Il y aura des échanges quoi que vous fassiez : donnez-leur une seule règle écrite."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Un échange se fait entre deux personnes capables d’occuper le même poste.",
+        "La demande se fait à un seul endroit. Un groupe de discussion convient si c’est le seul endroit.",
+        "Il ne compte pas tant que le responsable n’a pas dit oui.",
+        "La personne qui accepte le service en devient responsable, retard compris.",
+        "Aucun échange ne peut entamer le repos hebdomadaire de quelqu’un ni le faire passer en heures supplémentaires.",
+        "Personne ne subit de pression pour prendre un service dont il ne voulait pas."
+      ]
+    },
+    {
+      "type": "h2",
+      "text": "Comment comparer les présences au planning ?"
+    },
+    {
+      "type": "p",
+      "text": "Le planning, c’est le plan. Le pointage, c’est ce qui s’est passé. Il vous faut les deux côte à côte. Notez l’heure réelle de début et de fin de chaque service, avec une feuille de présence, une application ou un code PIN à la caisse."
+    },
+    {
+      "type": "p",
+      "text": "Une fois par semaine, comparez les deux et cherchez trois choses : les retards et les absences, les heures travaillées qui n’étaient pas prévues, et les services où l’équipe est restée sans rien faire. Servez-vous du résultat pour corriger le planning avant de juger les personnes. Si la fermeture du vendredi déborde toutes les semaines, c’est le planning qui est faux, pas la personne qui ferme."
+    },
+    {
+      "type": "p",
+      "text": "Dans rtylr, [l’application HR](/hr/) réunit les plannings avec échange de services, le pointage par application ou code PIN, les soldes de congés et la paie avec bulletins. Elle ne calcule ni l’impôt sur le revenu ni les cotisations à la CNSS (NSSF) : cette partie reste entre les mains de votre comptable."
+    },
+    {
+      "type": "h2",
+      "text": "Qu’est-ce que le coût du personnel rapporté aux ventes, et comment le calculer ?"
+    },
+    {
+      "type": "p",
+      "text": "C’est le chiffre qui vous dit si le planning convient à l’entreprise. Le manuel de BCcampus donne [la formule](https://workforce.libretexts.org/Bookshelves/Food_Production_Service_and_Culinary_Arts/Basic_Kitchen_and_Food_Service_Management_%28BC_Campus%29/05%3A_Budget_and_Business_Planning/5.02%3A_The_Basic_Calculation_of_Operating_Costs) : le pourcentage de coût du personnel est égal au coût du personnel divisé par les ventes totales, multiplié par 100. Dans son exemple, 850 $ de frais de personnel pour 2 500 $ de ventes donnent 34 %. Prenez la même période pour les deux chiffres, et faites le calcul par semaine et par jour, pas seulement par mois."
+    },
+    {
+      "type": "p",
+      "text": "Comptez tout ce que ces heures vous coûtent : salaires, heures supplémentaires, congés payés, indemnités de transport et de repas, cotisations patronales. Si vous assurez vous-même des services, j’inclurais un salaire pour vos propres heures, sinon le chiffre vous flattera. Le tableau ci-dessous est un exemple inventé, en dollars, qui montre seulement comment lire le résultat."
+    },
+    {
+      "type": "table",
+      "caption": "Exemple aux chiffres inventés : une semaine dans un petit café, en dollars",
+      "head": [
+        "Période",
+        "Ventes",
+        "Coût du personnel",
+        "Coût du personnel en % des ventes"
+      ],
+      "rows": [
+        [
+          "Du lundi au jeudi",
+          "2 400 $",
+          "840 $",
+          "35 %"
+        ],
+        [
+          "Vendredi et samedi",
+          "2 600 $",
+          "650 $",
+          "25 %"
+        ],
+        [
+          "Dimanche",
+          "1 000 $",
+          "310 $",
+          "31 %"
+        ],
+        [
+          "Semaine entière",
+          "6 000 $",
+          "1 800 $",
+          "30 %"
+        ]
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Lisez les lignes, pas seulement le total. La semaine semble bonne, mais la part est bien plus lourde les jours calmes que le week-end, parce que la même équipe sert moins de clients. Raccourcissez un service en semaine et le chiffre hebdomadaire bouge. Aucune part n’est bonne partout : comparez-vous à vos propres semaines passées, pas à une référence venue d’un autre pays."
+    },
+    {
+      "type": "h2",
+      "text": "À quoi ressemble un modèle de planning hebdomadaire ?"
+    },
+    {
+      "type": "p",
+      "text": "Les lignes sont les services, les colonnes sont les jours, et chaque case indique qui travaille. L’exemple remplace les noms par des lettres : A, B et F en cuisine, C, D et E en salle, et G en renfort à temps partiel pour le pic."
+    },
+    {
+      "type": "table",
+      "caption": "Modèle de planning hebdomadaire pour un café de sept employés. Chaque lettre représente une personne. Remplacez les heures et les noms par les vôtres.",
+      "head": [
+        "Service",
+        "Lun.",
+        "Mar.",
+        "Mer.",
+        "Jeu.",
+        "Ven.",
+        "Sam.",
+        "Dim."
+      ],
+      "rows": [
+        [
+          "Cuisine, de 8 h à 16 h",
+          "A",
+          "A",
+          "A",
+          "A",
+          "A",
+          "F",
+          "F"
+        ],
+        [
+          "Cuisine, de 16 h à 23 h",
+          "F",
+          "B",
+          "B",
+          "B",
+          "B",
+          "B",
+          "B"
+        ],
+        [
+          "Salle, de 8 h à 16 h",
+          "C",
+          "C",
+          "C",
+          "C",
+          "C",
+          "D",
+          "D"
+        ],
+        [
+          "Salle, de 16 h à 23 h",
+          "D",
+          "D",
+          "D",
+          "E",
+          "E",
+          "E",
+          "E"
+        ],
+        [
+          "Renfort, de 19 h à 23 h",
+          "",
+          "",
+          "",
+          "",
+          "G",
+          "G",
+          ""
+        ],
+        [
+          "Repos",
+          "B, E, G",
+          "E, F, G",
+          "E, F, G",
+          "D, F, G",
+          "D, F",
+          "A, C",
+          "A, C, G"
+        ]
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Avant de publier, faites cinq vérifications : le total d’heures par personne, un bloc de repos complet pour chacun, aucune fermeture tardive suivie d’une ouverture matinale, du renfort aux heures de pic que vous avez comptées, et au moins une personne expérimentée à chaque service."
+    },
+    {
+      "type": "cta"
+    },
+    {
+      "type": "p",
+      "text": "Un planning est une boucle hebdomadaire : compter, prévoir, publier, comparer, ajuster. Si vous voulez le planning, le pointage et la caisse dans un même espace de travail, vous pouvez commencer gratuitement avec rtylr pendant la bêta, avec une [caisse](/pos/) pour les [restaurants](/restaurants/) et les [boutiques](/retail/) à côté de l’application HR."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Combien de semaines à l’avance faut-il publier le planning du personnel ?",
+      "answer": "Aussi tôt que vous pouvez le faire de façon fiable. Quelques jours avant le début de la semaine, c’est le minimum que j’accepterais. Une à deux semaines pleines valent mieux pour les personnes qui étudient ou ont un second emploi. L’habitude compte plus que le délai : le même jour chaque semaine, au même endroit, et toute modification ultérieure passe par une seule règle d’échange écrite."
+    },
+    {
+      "question": "Peut-on faire un planning du personnel dans un tableur ?",
+      "answer": "Oui. Un tableur ou une grille imprimée convient bien à une petite équipe : les services en lignes, les jours en colonnes, les noms dans les cases et le total d’heures par personne sur le côté. Il montre ses limites quand les échanges sont fréquents, quand plusieurs responsables le modifient, ou quand vous voulez comparer automatiquement les heures pointées aux heures prévues."
+    },
+    {
+      "question": "Quel est un bon pourcentage de coût du personnel pour un restaurant ou une boutique ?",
+      "answer": "Il n’existe pas de chiffre unique. Tout dépend de votre formule, de vos prix, de la part de préparation faite sur place et des salaires locaux. La comparaison utile se fait avec votre propre historique : le même jour la semaine dernière, la même semaine le mois dernier. Une part qui monte alors que les ventes stagnent signifie que le planning s’est éloigné de la demande."
+    }
+  ]
+}
