@@ -132,6 +132,13 @@ jobs:
       - name: End-to-end tests
         run: pnpm --filter @rtylr/portal test:e2e
 
+      - name: Upload HR approvals screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hr-approvals
+          path: clients/app/test-results/hr-approvals/
+
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4

@@ -162,6 +162,37 @@ test.describe('HR critical staff flows', () => {
     await expect(page.getByText('5')).toBeVisible();
   });
 
+  test('pending approvals opens pending team leave', async ({ page }, testInfo) => {
+    const evidence = `test-results/hr-approvals/${testInfo.project.name}`;
+    await installStubs(page);
+    await page.route(`${API}/hr/dashboard/v1/dashboard`, (route) =>
+      route.fulfill({ json: { stats: { total_staff: '2', pending_time_off: '1' } } })
+    );
+    await page.route(`${API}/hr/leave/v1/requests**`, (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const team = !params.has('employee_id') && params.get('status') === 'pending';
+      const request = {
+        id: '51',
+        employee_id: '43',
+        employee_name: 'Avery Reed',
+        leave_type_id: '3',
+        start_date: '2026-12-28',
+        end_date: '2026-12-28',
+        total_days: 1,
+        status: 'pending',
+      };
+      return route.fulfill({ json: { requests: team ? [request] : [] } });
+    });
+    await page.goto(`${HR_URL}/`);
+    const link = page.getByRole('link', { name: /Leave\s*1$/ });
+    await expect(link).toBeVisible();
+    await page.screenshot({ path: `${evidence}/dashboard.png`, fullPage: true });
+    await link.click();
+    await expect(page.getByText('Avery Reed', { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
+    await page.screenshot({ path: `${evidence}/team.png`, fullPage: true });
+  });
+
   test('approval chain lists submitted timesheet with approve action', async ({ page }) => {
     await installStubs(page);
     await page.goto(`${HR_URL}/timesheets/approvals`);
