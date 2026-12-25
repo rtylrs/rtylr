@@ -135,8 +135,14 @@ function registerName(
 
 /** The reason as the reader should see it: a stored code in words, free text as written. */
 function reasonText(line: HistoryLine, reason: string, t: (key: string) => string): string {
-  const key = reasonKey(line, reason);
-  return key ? t(key) : reason;
+  // Flagged goods carry every flag, comma separated.
+  const codes = line.action === 'register.entry.goods_flagged' ? reason.split(',') : [reason];
+  return codes
+    .map((code) => {
+      const key = reasonKey(line, code);
+      return key ? t(key) : code;
+    })
+    .join(', ');
 }
 
 const LineRow: React.FC<{
