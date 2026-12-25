@@ -6,6 +6,7 @@ import type {
 } from '../../../packages/guide/src/catalogue/catalogue.ts';
 import { localPath, type DocLanguage } from './languages';
 import { parseBody, type Heading } from './markdown';
+import { strings } from './strings';
 
 const DATA_FILE = '../../packages/guide/src/generated/docs.json';
 
@@ -39,13 +40,25 @@ export function getGuideModules(): { module: string; pages: GuideDocsPage[] }[] 
 const escapeHtml = (text: string): string =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+// For screens too narrow for the contents list beside the page.
+function contentsHtml(contents: Heading[], language: DocLanguage): string {
+  if (!contents.length) return '';
+  const items = contents.map(
+    ({ id, title }) => `<li><a href="#${id}">${escapeHtml(title)}</a></li>`
+  );
+  const label = escapeHtml(strings(language).onThisPage);
+  return `<details class="guide-contents"><summary>${label}</summary><ul>${items.join('')}</ul></details>\n`;
+}
+
 // The page and its contents list both come from here, so they cannot differ.
 function renderGuidePage(page: GuideDocsPage, language: DocLanguage) {
   // Reserved first, so no heading in the text can take the id of a section.
   const takenIds = new Set(page.sections.map(({ anchor }) => anchor));
   const headings: Heading[] = [];
-  const topicText = ({ summary, body, more }: GuideDocsTopic, headingShift: number) => {
-    let html = `<p class="guide-summary">${escapeHtml(summary)}</p>\n`;
+  const summaryHtml = ({ summary }: GuideDocsTopic) =>
+    `<p class="guide-summary">${escapeHtml(summary)}</p>\n`;
+  const textHtml = ({ body, more }: GuideDocsTopic, headingShift: number) => {
+    let html = '';
     for (const markdown of [body, more]) {
       const parsed = parseBody(markdown, { takenIds, headingShift });
       headings.push(...parsed.headings);
@@ -55,13 +68,17 @@ function renderGuidePage(page: GuideDocsPage, language: DocLanguage) {
   };
 
   const topic = page.text[language];
-  let html = `<h1>${escapeHtml(topic.title)}</h1>\n${topicText(topic, 0)}`;
-  for (const { anchor, text } of page.sections) {
-    const section = text[language];
+  let text = textHtml(topic, 0);
+  for (const { anchor, text: translations } of page.sections) {
+    const section = translations[language];
     headings.push({ title: section.title, id: anchor, level: 2 });
-    html += `<h2 id="${anchor}">${escapeHtml(section.title)}</h2>\n${topicText(section, 1)}`;
+    text += `<h2 id="${anchor}">${escapeHtml(section.title)}</h2>\n`;
+    text += summaryHtml(section) + textHtml(section, 1);
   }
-  return { html, contents: headings.filter(({ level }) => level === 2) };
+
+  const contents = headings.filter(({ level }) => level === 2);
+  const start = `<h1>${escapeHtml(topic.title)}</h1>\n${summaryHtml(topic)}`;
+  return { html: start + contentsHtml(contents, language) + text, contents };
 }
 
 /** The whole page, with one section per child topic. Search and the portal link to the section ids. */

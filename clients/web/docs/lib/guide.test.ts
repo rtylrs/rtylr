@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GuideDocsPage } from '../../../packages/guide/src/catalogue/catalogue.ts';
 import { getGuidePage, getGuidePages, guidePageContents, guidePageHtml } from './guide';
 import { directionOf, DOC_LANGUAGES, localPath, pathInLanguage } from './languages';
-import { moduleName } from './strings';
+import { moduleName, strings } from './strings';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -83,6 +83,22 @@ describe('guide page HTML', () => {
       { title: 'Phone & fax', id: 'phone', level: 2 },
       { title: 'Address', id: 'notes-2', level: 2 },
     ]);
+  });
+
+  it('repeats the contents in a closed list between the page summary and the text', () => {
+    const html = guidePageHtml(page, 'ar');
+    const list = html.match(/<details[\s\S]*?<\/details>/)?.[0] ?? '';
+    expect(list).toMatch(/^<details class="[^"]*">/);
+    expect(list).toContain(`<summary>${strings('ar').onThisPage}</summary>`);
+    expect(
+      [...list.matchAll(/<a href="#([^"]*)">(.*?)<\/a>/g)].map(([, id, text]) => [id, text])
+    ).toEqual([
+      ['phone-2', 'Phone'],
+      ['phone', 'Phone &amp; fax'],
+      ['notes-2', 'Address'],
+    ]);
+    expect(html.indexOf('About Sample')).toBeLessThan(html.indexOf(list));
+    expect(html.indexOf(list)).toBeLessThan(html.indexOf('Intro.'));
   });
 
   it('shows the summary, the text and the further text of each topic in order', () => {

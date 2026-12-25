@@ -549,6 +549,16 @@ button { color: inherit; }
 .guide-summary { color: var(--text); }
 h1 + .guide-summary { font-size: 18px; }
 .doc-toc { max-height: calc(100vh - 140px); overflow-y: auto; }
+.guide-contents { margin-bottom: 24px; border: 1px solid var(--border); background: var(--surface); }
+.guide-contents summary { min-height: 44px; padding: 10px 16px; color: var(--text); cursor: pointer; }
+.guide-contents ul { list-style: none; margin: 0; padding: 0 16px 8px; }
+.guide-contents li { margin: 0; }
+.guide-contents a { display: flex; align-items: center; min-height: 44px; color: var(--text-muted); text-decoration: none; }
+.guide-contents a:hover { color: var(--text); text-decoration: underline; }
+/* From this width the contents list beside the page shows. */
+@media (min-width: 1051px) {
+  .guide-contents { display: none; }
+}
 
 .not-found { display: grid; place-content: center; min-height: 100vh; padding: 16px; text-align: center; }
 .not-found h1 { margin: 0; color: var(--text); font-size: 32px; font-weight: 400; }
