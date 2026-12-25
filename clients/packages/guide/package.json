@@ -1,0 +1,29 @@
+{
+  "name": "@voxire/guide",
+  "version": "0.0.1",
+  "description": "In-app guide topics: content catalogue and markers shared across rtylr",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "dev": "tsc --noEmit --watch",
+    "typecheck:tests": "tsc --noEmit -p tsconfig.test.json"
+  },
+  "dependencies": {
+    "@voxire/ui": "workspace:*",
+    "react-markdown": "^10.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.14",
+    "react": "19.2.5",
+    "react-i18next": "^17.0.4",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.12"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-i18next": "^17.0.4"
+  }
+}
