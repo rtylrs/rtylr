@@ -43,7 +43,15 @@ interface RegisterEntryFormProps {
   drawerCurrency: string | null;
   /** Whether the server is known to keep a note apart from the reason. */
   takesNotes: boolean;
+  /**
+   * Opens the slip of the entry just recorded, or gives null when it has none.
+   * When given, the message that confirms the entry offers "Print slip".
+   */
+  slipFor?: (clientEntryId: string) => (() => void) | null;
 }
+
+/** Long enough to reach for the button after the message appears. */
+const SLIP_TOAST_MS = 10_000;
 
 const RECORDED_KEY: Record<RegisterTypeId, string> = {
   supplier_payment: 'register.recorded.supplierPayment',
@@ -64,6 +72,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
   currencies,
   drawerCurrency,
   takesNotes,
+  slipFor,
 }) => {
   const { t } = useTranslation();
   const openDrawer = useCashDrawerStore((s) => s.openDrawer);
@@ -197,12 +206,20 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
         amount: formatCurrency(result.amount, entryCurrency?.code ?? drawerCurrency ?? undefined),
         supplier: supplier?.name ?? '',
       });
+      const openSlip = slipFor?.(clientEntryId);
+      const slipAction = openSlip
+        ? {
+            action: { label: t('register.slip.printSlip'), onClick: openSlip },
+            duration: SLIP_TOAST_MS,
+          }
+        : undefined;
       if (result.queued) {
         toast.warning(
           t(keptPhoto ? 'register.receipt.queuedWithPhoto' : 'register.queued', { message }),
+          slipAction,
         );
       } else {
-        toast.success(message);
+        toast.success(message, slipAction);
       }
       setAmount('');
       setChoice(NO_CHOICE);
