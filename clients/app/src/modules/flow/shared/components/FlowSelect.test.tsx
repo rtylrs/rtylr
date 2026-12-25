@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import FlowSelect from './FlowSelect';
 import { chooseFlowOption, flowSelectTrigger } from '../../../../../test/flowSelect';
@@ -50,5 +50,56 @@ describe('FlowSelect', () => {
   it('falls back to the placeholder when no option matches', () => {
     renderSelect({ value: '', placeholder: 'Pick one' });
     expect(flowSelectTrigger('Priority')).toHaveAccessibleName('Priority: Pick one');
+  });
+
+  describe('with a prefix on its options', () => {
+    const parents = [
+      { value: '', label: 'No parent' },
+      { value: '7', prefix: 'OPS-2', label: 'Sign the lease' },
+      { value: '8', prefix: 'OPS-31', label: 'حجز موعد التفتيش' },
+    ];
+    const openParents = async (value: string) => {
+      renderSelect({ label: 'Parent', value, options: parents });
+      fireEvent.pointerDown(flowSelectTrigger('Parent'), { button: 0, ctrlKey: false });
+      return screen.findByRole('menu');
+    };
+
+    it('reads the prefix and the label together on the trigger', () => {
+      renderSelect({ label: 'Parent', value: '8', options: parents });
+      expect(flowSelectTrigger('Parent')).toHaveAccessibleName('Parent: OPS-31 حجز موعد التفتيش');
+      expect(flowSelectTrigger('Parent')).toHaveTextContent('OPS-31 حجز موعد التفتيش');
+    });
+
+    it('names each option by its prefix and label, and draws them apart', async () => {
+      await openParents('');
+      const option = screen.getByRole('menuitem', { name: 'OPS-31 حجز موعد التفتيش' });
+      expect(screen.getByText('OPS-31')).toHaveAttribute('dir', 'ltr');
+      expect(screen.getByText('حجز موعد التفتيش')).toHaveAttribute('dir', 'auto');
+      expect(option).toContainElement(screen.getByText('OPS-31'));
+    });
+
+    it('finds an option by typing its prefix, then on into its label', async () => {
+      const menu = await openParents('');
+      for (const key of 'ops-3') fireEvent.keyDown(menu, { key });
+      // Radix moves focus to the match on the next tick.
+      await waitFor(() => expect(screen.getByRole('menuitem', { name: /^OPS-31/ })).toHaveFocus());
+    });
+
+    it('tells two options with the same prefix start apart by the label', async () => {
+      renderSelect({
+        label: 'Parent',
+        value: '',
+        options: [
+          { value: '1', prefix: 'OPS-2', label: 'Sign the lease' },
+          { value: '2', prefix: 'OPS-2', label: 'Train the team' },
+        ],
+      });
+      fireEvent.pointerDown(flowSelectTrigger('Parent'), { button: 0, ctrlKey: false });
+      const menu = await screen.findByRole('menu');
+      for (const key of 'ops-2 t') fireEvent.keyDown(menu, { key });
+      await waitFor(() =>
+        expect(screen.getByRole('menuitem', { name: 'OPS-2 Train the team' })).toHaveFocus()
+      );
+    });
   });
 });
