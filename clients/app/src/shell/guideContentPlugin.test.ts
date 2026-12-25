@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildGuide, contentDir } from '../../../packages/guide/node/build.ts';
 import { guideContent } from '../../../packages/guide/vite.ts';
 
-vi.mock('../../../packages/guide/node/build.ts', () => ({
-  contentDir: '/guide/content',
-  buildGuide: vi.fn(),
-}));
+vi.mock('../../../packages/guide/node/build.ts', async () => {
+  const { normalize } = await import('node:path');
+  // The real folder uses the separator of the system, a backslash on Windows.
+  return { contentDir: normalize('/guide/content'), buildGuide: vi.fn() };
+});
 
 const topicFile = join(contentDir, 'en/hub/account/index.md');
 const logger = createLogger('silent');
