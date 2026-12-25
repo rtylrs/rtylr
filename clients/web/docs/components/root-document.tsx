@@ -20,6 +20,7 @@ const arabicFont = IBM_Plex_Sans_Arabic({
 export function rootMetadata(language: DocLanguage): Metadata {
   const { siteTitle, siteDescription } = strings(language);
   return {
+    metadataBase: new URL('https://docs.rtylr.com'),
     title: { default: siteTitle, template: `%s · ${siteTitle}` },
     description: siteDescription,
     icons: {
