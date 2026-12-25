@@ -16,6 +16,7 @@ describe('parseTopicFile', () => {
       title: 'Full name',
       summary: 'The name teammates see across rtylr.',
       sources: ['clients/app/src/a.tsx', 'clients/app/src/b.tsx'],
+      sections: [],
       body: 'Body Markdown.\n\n### Still body',
       more: '## More detail\nOnly on the docs page.\n\n## Even more\nLast.',
     });
@@ -27,6 +28,19 @@ describe('parseTopicFile', () => {
 
   it('returns empty sources when the key is absent', () => {
     expect(parseTopicFile(file(header, 'Body.')).sources).toEqual([]);
+  });
+
+  it('reads sections as their own list, and [] when the key is absent', () => {
+    const text = file(
+      [...header, 'sections:', '  - avatar', '  - profile', 'sources:', '  - a.tsx'],
+      'Body.'
+    );
+
+    expect(parseTopicFile(text)).toMatchObject({
+      sections: ['avatar', 'profile'],
+      sources: ['a.tsx'],
+    });
+    expect(parseTopicFile(file(header, 'Body.')).sections).toEqual([]);
   });
 
   it('throws "missing front matter" when the file does not start with ---', () => {

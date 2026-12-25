@@ -2,6 +2,7 @@ export interface ParsedTopicFile {
   title: string;
   summary: string;
   sources: string[]; // repo-relative paths; may be empty outside English
+  sections: string[]; // child topic names of a page, in on-screen order
   body: string; // Markdown before the first "## " heading, trimmed
   more: string; // Markdown from the first "## " heading on, or ""
 }
@@ -13,7 +14,7 @@ export function parseTopicFile(text: string): ParsedTopicFile {
   const match = FRONT_MATTER.exec(normalized);
   if (!match) throw new Error('missing front matter');
 
-  const { title, summary, sources } = parseHeader(match[1]);
+  const { title, summary, sources, sections } = parseHeader(match[1]);
   if (!title) throw new Error('missing title');
   if (!summary) throw new Error('missing summary');
 
@@ -22,7 +23,7 @@ export function parseTopicFile(text: string): ParsedTopicFile {
   const body = content.slice(0, split).trim();
   if (!body) throw new Error('empty body');
 
-  return { title, summary, sources, body, more: content.slice(split).trim() };
+  return { title, summary, sources, sections, body, more: content.slice(split).trim() };
 }
 
 // Index of the first "## " heading outside a fenced code block, else the length.
@@ -44,16 +45,19 @@ function moreStart(content: string): number {
   return content.length;
 }
 
-function parseHeader(header: string): Pick<ParsedTopicFile, 'title' | 'summary' | 'sources'> {
+type Header = Pick<ParsedTopicFile, 'title' | 'summary' | 'sources' | 'sections'>;
+
+function parseHeader(header: string): Header {
   let title = '';
   let summary = '';
   const sources: string[] = [];
-  let inSources = false;
+  const sections: string[] = [];
+  let list: string[] | undefined;
 
   for (const line of header.split('\n')) {
     const item = /^\s*-\s+(.+)$/.exec(line);
-    if (inSources && item) {
-      sources.push(unquote(item[1].trim()));
+    if (list && item) {
+      list.push(unquote(item[1].trim()));
       continue;
     }
 
@@ -61,12 +65,12 @@ function parseHeader(header: string): Pick<ParsedTopicFile, 'title' | 'summary' 
     if (colon === -1) continue;
     const key = line.slice(0, colon).trim();
     const value = unquote(line.slice(colon + 1).trim());
-    inSources = key === 'sources';
+    list = key === 'sources' ? sources : key === 'sections' ? sections : undefined;
     if (key === 'title') title = value;
     if (key === 'summary') summary = value;
   }
 
-  return { title, summary, sources };
+  return { title, summary, sources, sections };
 }
 
 // Only a value wholly inside one pair: `"Save" and "Cancel"` keeps its quotes.
