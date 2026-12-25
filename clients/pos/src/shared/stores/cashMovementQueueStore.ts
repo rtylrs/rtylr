@@ -10,6 +10,7 @@ import { useRegisterSessionStore } from './registerSessionStore';
 import { useEmployeeSessionStore } from './employeeSessionStore';
 import { useUserStore } from './userStore';
 import type { FailedTries } from '../types/pos';
+import type { UndoTarget } from './cashDrawerStore';
 
 function positiveIntOrNull(value: unknown): number | null {
   const num = Number(value);
@@ -26,7 +27,7 @@ function nonEmptyStringOrNull(value: unknown): string | null {
   return trimmed ? trimmed : null;
 }
 
-export type QueuedCashMovementAction = 'drop' | 'paid_out' | 'paid_in' | 'expense' | 'swap';
+export type QueuedCashMovementAction = 'drop' | 'paid_out' | 'paid_in' | 'expense' | 'swap' | 'void';
 
 /**
  * A currency swap inside the drawer: out_amount of out_currency leaves it and
@@ -70,8 +71,10 @@ export interface CashMovementPayload {
    * someone else has signed in since.
    */
   operator_token?: string | null;
-  /** Set on, and only on, a queued currency swap. */
+  /** Set on a queued currency swap, and on the undo of one. */
   swap?: CurrencySwapPayload | null;
+  /** What an undo undoes. The undo's own key is client_entry_id. */
+  undoes?: UndoTarget | null;
   /** Where cash in came from: the safe for a top-up; absent means outside the business. */
   source?: 'safe' | null;
   /** The paper receipt's number, when there is no photo or as well as one. */

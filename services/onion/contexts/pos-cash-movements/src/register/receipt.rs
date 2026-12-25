@@ -61,7 +61,8 @@ impl Register {
         }
         e.attachment_url = Some(link);
         if e.r#type == "expense" {
-            posting::expense(pool, e).await.map_err(|_| failed())?;
+            let mut conn = pool.acquire().await.map_err(|_| failed())?;
+            posting::expense(&mut conn, e).await.map_err(|_| failed())?;
         }
         if retry && updated.rows_affected() == 0 {
             let owed=sqlx::query("SELECT id FROM pos_audit_log WHERE business_id=? AND history_key=? AND JSON_EXTRACT(after_state,'$.attachment_url') IS NULL")

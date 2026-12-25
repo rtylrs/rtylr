@@ -147,6 +147,13 @@
       "voided": "L’écriture de caisse a été annulée : il n’y a plus rien à vérifier."
     },
     "reviewReason": "Motif",
+    "undoReasons": {
+      "entered_by_mistake": "Saisie par erreur",
+      "duplicate_entry": "Écriture en double",
+      "wrong_amount": "Montant incorrect",
+      "wrong_item": "Mauvais article",
+      "other": "Autre"
+    },
     "reviewReasonRequired": "Indiquez pourquoi. Le motif est conservé dans l’historique du POS.",
     "settle": "Régler",
     "writeOff": "Passer en perte",

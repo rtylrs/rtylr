@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import { canSendTwice, type QueuedCashMovement } from '../../shared/stores/cashMovementQueueStore';
+import { queuedOriginal } from '../../shared/stores/undoneEntries';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { formatDate } from '../../shared/utils/format';
@@ -77,6 +78,9 @@ const FailedCashEntries: React.FC<{ entries: QueuedCashMovement[] }> = ({ entrie
                 <div className="text-xs text-destructive mt-1 break-words">
                   {t('offlineQueue.status.failed')}
                 </div>
+              )}
+              {entry.action === 'void' && !entry.staged && (
+                <p className="text-xs text-pos-text mt-1">{t(queuedOriginal(entry.payload.undoes, entries) ? 'offlineQueue.undoAfterEntry' : 'offlineQueue.undoFailed')}</p>
               )}
             </div>
             <button

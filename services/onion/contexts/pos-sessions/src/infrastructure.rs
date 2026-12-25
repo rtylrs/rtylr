@@ -734,6 +734,8 @@ impl SqlxSessionRepository {
     ) -> Result<(), SessionError> {
         let mut after: Option<String> = None;
         loop {
+            // A row that undoes an entry takes its amount off the figure the
+            // entry was counted in, so an undone drop is not shown as cash in.
             let rows = sqlx::query(
                 "SELECT UPPER(TRIM(currency)), \
                         CAST(COALESCE(SUM(CASE WHEN from_place = 'drawer' AND from_place_id = ? \
@@ -746,7 +748,13 @@ impl SqlxSessionRepository {
                             AND to_place_id = ? THEN amount ELSE 0 END), 0) AS CHAR), \
                         CAST(COALESCE(SUM(CASE WHEN from_place = 'drawer' AND from_place_id = ? \
                             AND to_place = 'exchange' THEN amount ELSE 0 END), 0) AS CHAR) \
-                 FROM pos_cash_movements \
+                 FROM (SELECT business_id, session_id, currency, \
+                         IF(void_of_id IS NULL, amount, -amount) amount, \
+                         IF(void_of_id IS NULL, from_place, to_place) from_place, \
+                         IF(void_of_id IS NULL, from_place_id, to_place_id) from_place_id, \
+                         IF(void_of_id IS NULL, to_place, from_place) to_place, \
+                         IF(void_of_id IS NULL, to_place_id, from_place_id) to_place_id \
+                       FROM pos_cash_movements) m \
                  WHERE business_id = ? AND session_id = ? \
                    AND (? IS NULL OR UPPER(TRIM(currency)) > ?) \
                  GROUP BY UPPER(TRIM(currency)) \

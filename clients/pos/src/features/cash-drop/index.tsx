@@ -6,6 +6,8 @@ import { toast } from 'sonner';
 import ScreenLayout from '../../layouts/ScreenLayout';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { undoState } from '../../shared/stores/undoneEntries';
+import UndoMark from '../register/undo/UndoMark';
 import { formatCurrency, formatDate } from '../../shared/utils/format';
 import {
   processCashDrawerAction,
@@ -44,7 +46,9 @@ const CashDropForm: React.FC = () => {
   const paidOut = useCashDrawerStore((s) => s.paidOut);
   const paidIn = useCashDrawerStore((s) => s.paidIn);
   const expectedCashFn = useCashDrawerStore((s) => s.expectedCash);
-  const expectedCash = useMemo(() => expectedCashFn(), [expectedCashFn, movements, openingFloat]);
+  const queue = useCashMovementQueueStore((s) => s.queue);
+  // An undo that waits, or is refused, changes the figure from the queue.
+  const expectedCash = useMemo(() => expectedCashFn(), [expectedCashFn, movements, openingFloat, queue]);
   const enqueueMovement = useCashMovementQueueStore((s) => s.enqueue);
   const branchId = useTerminalContextStore((s) => s.locationId);
   const terminalId = useTerminalContextStore((s) => s.terminalId);
@@ -282,6 +286,7 @@ const CashDropForm: React.FC = () => {
                       {m.currency ? formatCurrency(m.amount, m.currency) : formatCurrency(m.amount)}
                     </span>
                     <span className="text-pos-muted">{formatDate(m.at, i18n.language)}</span>
+                    <UndoMark state={undoState(m, queue)} />
                   </li>
                 ))}
               </ul>
