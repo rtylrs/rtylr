@@ -114,12 +114,20 @@ const ItemRow: React.FC<{
   const upRef = useRef<HTMLButtonElement>(null);
   const downRef = useRef<HTMLButtonElement>(null);
   const pressed = useRef<-1 | 1 | null>(null);
+  const focused = useRef<HTMLButtonElement | null>(null);
   const name = itemName(item, t);
 
   // The row changes place in the page, which drops focus. Put it back on the
   // button that was pressed, or on the other one once the item is at an end.
+  // A move that could not be saved goes back without a press, and in a list of
+  // two that turns off the button in focus.
   useLayoutEffect(() => {
-    if (pressed.current === null) return;
+    if (pressed.current === null) {
+      if (focused.current?.disabled) {
+        (focused.current === upRef.current ? downRef : upRef).current?.focus();
+      }
+      return;
+    }
     const [first, second] = pressed.current === -1 ? [upRef, downRef] : [downRef, upRef];
     pressed.current = null;
     (first.current?.disabled ? second : first).current?.focus();
@@ -129,6 +137,12 @@ const ItemRow: React.FC<{
     pressed.current = offset;
     update((draft) => moveItemInPreferences(draft, item.id, offset));
     announce(t('flow.status.movedAnnouncement', { name, position: index + offset + 1, total }));
+  };
+  const trackFocus = (event: React.FocusEvent<HTMLButtonElement>): void => {
+    focused.current = event.currentTarget;
+  };
+  const trackBlur = (): void => {
+    focused.current = null;
   };
   // Every move is saved at once, so a key held down must not repeat it.
   const ignoreRepeat = (event: React.KeyboardEvent): void => {
@@ -146,6 +160,8 @@ const ItemRow: React.FC<{
       </span>
       <button
         ref={upRef}
+        onFocus={trackFocus}
+        onBlur={trackBlur}
         type="button"
         aria-label={t('flow.status.moveUpLabel', { name })}
         disabled={item.lockedGroup || index === 0}
@@ -158,6 +174,8 @@ const ItemRow: React.FC<{
       </button>
       <button
         ref={downRef}
+        onFocus={trackFocus}
+        onBlur={trackBlur}
         type="button"
         aria-label={t('flow.status.moveDownLabel', { name })}
         disabled={item.lockedGroup || index === total - 1}
