@@ -297,6 +297,13 @@ export function erpProducts(
     .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '', language));
 }
 
+/** By product, then location name, like the server. */
+const byProductAndPlace =
+  (language: MobileLanguage) =>
+  (a: StockLevel, b: StockLevel): number =>
+    Number(a.productId) - Number(b.productId) ||
+    (a.locationName ?? '').localeCompare(b.locationName ?? '', language);
+
 /** One product sits in two warehouses, with a fractional quantity in each. */
 export function erpLevels(language: MobileLanguage = 'en'): StockLevel[] {
   const [central, branch] = TEXT[language].warehouses;
@@ -317,7 +324,7 @@ export function erpLevels(language: MobileLanguage = 'en'): StockLevel[] {
     at('6238', 1, 5),
     at('6246', 0, 2400),
     at('6259', 0, 12),
-  ];
+  ].sort(byProductAndPlace(language));
 }
 
 /**
@@ -667,6 +674,22 @@ const sumOf = (values: (number | undefined)[]): number =>
 /** Open means draft, sent or partial: the server leaves approved orders out of this figure. */
 const OPEN_ORDER = ['draft', 'sent', 'partial'];
 
+/** The five categories with the most active products. A tie goes to the lower id. */
+function topCategories(data: ErpWorkspace, active: Product[]) {
+  const counts = new Map<number, number>();
+  for (const product of active) {
+    const id = Number(product.categoryId ?? 0);
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return [...counts]
+    .sort(([idA, a], [idB, b]) => b - a || idA - idB)
+    .slice(0, 5)
+    .map(([id, productCount]) => ({
+      name: data.categories.find((row) => Number(row.id) === id)?.name ?? 'Uncategorized',
+      productCount,
+    }));
+}
+
 function dashboard(data: ErpWorkspace) {
   const active = data.products.filter((product) => product.isActive);
   const low = active
@@ -694,12 +717,7 @@ function dashboard(data: ErpWorkspace) {
       total: order.total,
       createdAt: order.createdAt,
     })),
-    topCategories: data.categories
-      .map((category) => ({
-        name: category.name,
-        productCount: active.filter((product) => product.categoryId === category.id).length,
-      }))
-      .sort((a, b) => b.productCount - a.productCount),
+    topCategories: topCategories(data, active),
   };
 }
 
@@ -999,7 +1017,9 @@ export async function stubErpWorkspace(
   await read('/erp/inventory/v1/levels', (url) => {
     const ids = (url.searchParams.get('product_ids') ?? '').split(',');
     return encodeListStockLevelsResponse({
-      items: data.levels.filter((level) => ids.includes(level.productId ?? '')),
+      items: data.levels
+        .filter((level) => level.onHand && ids.includes(level.productId ?? ''))
+        .sort(byProductAndPlace(data.language)),
     });
   });
   await read('/erp/stock-transfer/v1/stock-transfers', (url) => {
@@ -1044,11 +1064,8 @@ export async function stubErpWorkspace(
   await read('/erp/purchase-order/v1/purchase-orders/:id', (_url, id) => {
     const purchaseOrder = data.orders.find((order) => order.id === id);
     if (!purchaseOrder) return null;
-    return encodeGetPurchaseOrderResponse({
-      purchaseOrder,
-      createdByName: personName,
-      destinationLocationName: data.warehouses.find((row) => row.isDefault)?.name ?? '',
-    });
+    // No order here names a location, and then the server sends none.
+    return encodeGetPurchaseOrderResponse({ purchaseOrder, createdByName: personName });
   });
   await read('/erp/purchase-order/v1/purchase-orders/:id/history', (_url, id) => {
     const order = data.orders.find((row) => row.id === id);
