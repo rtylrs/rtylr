@@ -332,6 +332,22 @@ test.describe('Flow - Task Detail', () => {
       await expect(drawer.getByLabel(flow.taskDetail.taskTitle)).toHaveValue(
         FAKE_TASK_DETAIL.task.title
       );
+      const heading = drawer.getByRole('heading', {
+        name: flow.taskDetail.drawerLabel,
+        exact: true,
+      });
+      const close = drawer.getByRole('button', { name: common.close, exact: true });
+      await expect(close).toBeVisible();
+      // Measure the text itself: the heading box spans the entire drawer.
+      const title = await heading.evaluate((node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const { left, right } = range.getBoundingClientRect();
+        return { left, right };
+      });
+      const button = (await close.boundingBox())!;
+      if (language === 'ar') expect(button.x + button.width).toBeLessThan(title.left);
+      else expect(button.x).toBeGreaterThan(title.right);
       // The drawer has a start date and a due date picker; this test is about the due date.
       const dueField = drawer
         .locator('.flow-task-detail-field')
@@ -358,6 +374,14 @@ test.describe('Flow - Task Detail', () => {
         await expect(picker.getByRole('gridcell', { name: dateLabel, exact: true })).toBeVisible();
       };
       await assertBounds();
+      // The modal makes the banner inert, so a click can pass even if it paints over the grid.
+      await expect(page.locator('#cookie-consent-desc')).toBeVisible();
+      expect(await picker.evaluate((node) => node.matches(':popover-open'))).toBe(true);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+        )
+      ).toBe(0);
       await expectAppAction(
         picker.getByRole('gridcell').and(picker.locator('[aria-selected="true"]')),
         '#ef4444'
