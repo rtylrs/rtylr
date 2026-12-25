@@ -7,7 +7,7 @@ sources:
   - clients/app/src/shell/portalLayout.ts
 ---
 
-This list shows the apps you can use, plus Caret, Settings and Profile. Put the items you open most at the top.
+On the Account page, the **App bar** list shows the apps you can use, plus Caret, Settings and Profile. Put the items you open most at the top.
 
 The bar has two parts. Items under **Bottom of the bar** sit at the lower end. Press the down arrow several times to move an item into that part, or the up arrow to bring it back. Each press moves it one place.
 

@@ -7,6 +7,6 @@ sources:
   - clients/app/src/shell/portalLayout.ts
 ---
 
-This list shows the Home pages you have access to. Move the ones you use often to the top and hide the rest.
+On the Account page, the **Home sidebar** list shows the Home pages you have access to. Move the ones you use often to the top and hide the rest.
 
-The Home page itself can move but cannot be hidden. The menus inside other apps are not changed here.
+The Home page itself can move but cannot be hidden. Your changes do not affect the menus inside other apps.
