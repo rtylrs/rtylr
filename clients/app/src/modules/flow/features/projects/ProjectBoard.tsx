@@ -360,11 +360,12 @@ const ProjectBoard: React.FC = () => {
   const saveAsView = useSaveFiltersAsView();
   const hideUnmatched = matchingIds !== null && !dim;
 
-  // This viewer's own board: grouping, card fields, done window, column width.
+  // This viewer's own board, on every device: grouping, card fields, done window, column width.
   const {
     settings: viewSettings,
     update: updateViewSettings,
     reset: resetViewSettings,
+    ready: viewSettingsReady,
   } = useBoardViewSettings(projectId, currentUserId);
   const { groupBy: storedGroupBy, cardFields, hideDoneAfterDays } = viewSettings;
   const setGroupBy = (k: GroupKey): void => updateViewSettings({ groupBy: k });
@@ -736,6 +737,7 @@ const ProjectBoard: React.FC = () => {
     });
 
   if (
+    !viewSettingsReady ||
     (columnsQuery.isPending && !hasQueryFailed(columnsQuery)) ||
     (tasksQuery.isPending && !hasQueryFailed(tasksQuery))
   ) {
