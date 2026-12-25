@@ -17,6 +17,10 @@ export const UNASSIGNED = 'none';
 /** Stands in for "no value" in a custom field, next to option and user ids. */
 export const NO_FIELD_VALUE = 'none';
 
+/** The two origins a task can have. */
+export const CRM_FOLLOW_UP = 'crm';
+export const OTHER_ORIGIN = 'other';
+
 export const DUE_WINDOWS = ['overdue', 'today', 'next_7', 'next_30', 'no_date'] as const;
 export type DueWindow = (typeof DUE_WINDOWS)[number];
 
@@ -73,6 +77,8 @@ export interface TaskFilters {
   checks: string[];
   /** Task types (task, bug, feature, chore, spike, epic). */
   types: string[];
+  /** Where the task comes from: CRM_FOLLOW_UP or OTHER_ORIGIN. */
+  origins: string[];
   /** Free text matched against title, identifier, description and label names. */
   query: string;
 }
@@ -93,6 +99,7 @@ export type FilterField =
   | 'epics'
   | 'checks'
   | 'types'
+  | 'origins'
   | CustomFilterField;
 
 export type ListField = Exclude<FilterField, 'due' | CustomFilterField>;
@@ -113,6 +120,7 @@ export const EMPTY_TASK_FILTERS: TaskFilters = {
   epics: [],
   checks: [],
   types: [],
+  origins: [],
   query: '',
 };
 
@@ -127,6 +135,7 @@ const LIST_FIELDS: ListField[] = [
   'epics',
   'checks',
   'types',
+  'origins',
 ];
 
 export interface FilterContext {
@@ -300,6 +309,9 @@ export function matchesTaskFilters(task: Task, filters: TaskFilters, ctx: Filter
   if (filters.epics.length > 0 && !filters.epics.includes(epicKeyOf(task))) return false;
   if (filters.checks.length > 0 && !filters.checks.includes(task.prChecksState ?? '')) return false;
   if (filters.types.length > 0 && !filters.types.includes(task.taskType ?? 'task')) return false;
+  if (filters.origins.length > 0) {
+    if (!filters.origins.includes(task.crmTask ? CRM_FOLLOW_UP : OTHER_ORIGIN)) return false;
+  }
   if (!matchesDue(task, filters, ctx.today)) return false;
   if (!matchesChanged(task, filters, ctx.today)) return false;
   return matchesQuery(task, filters.query, ctx);
@@ -395,6 +407,7 @@ export function parseTaskFilters(value: unknown): TaskFilters {
     epics: stringList(raw.epics),
     checks: stringList(raw.checks),
     types: stringList(raw.types),
+    origins: stringList(raw.origins),
     query: typeof raw.query === 'string' ? raw.query : '',
   };
 }

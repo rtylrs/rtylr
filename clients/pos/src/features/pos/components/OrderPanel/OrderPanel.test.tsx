@@ -1,5 +1,6 @@
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useCartStore } from '../../../../shared/stores/cartStore';
 import { useSessionCloseQueueStore } from '../../../../shared/stores/sessionCloseQueueStore';
@@ -115,6 +116,44 @@ it('never clears a successor cart or navigates on a late success', async () => {
   expect(navigate).not.toHaveBeenCalled();
   expect(success).not.toHaveBeenCalled();
   expect(failure).not.toHaveBeenCalled();
+});
+
+// React shows the button before it runs the screen's effects. A tap in that
+// moment was refused with "Could not verify this drawer", most often on a busy
+// till, so the click here lands as soon as the button is in the page.
+it('takes Complete Order the moment the button appears', async () => {
+  const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const actEnvironment = env.IS_REACT_ACT_ENVIRONMENT;
+  let host: HTMLDivElement | undefined;
+  let root: ReturnType<typeof createRoot> | undefined;
+  let observer: MutationObserver | undefined;
+  try {
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    const page = document.body.appendChild(document.createElement('div'));
+    host = page;
+    root = createRoot(page);
+    const clicked = new Promise<void>(done => {
+      observer = new MutationObserver(() => {
+        const button = Array.from(page.querySelectorAll('button')).find(b => /Complete Order/.test(b.textContent ?? ''));
+        if (!button) return;
+        observer?.disconnect();
+        button.click();
+        done();
+      });
+      observer.observe(page, { childList: true, subtree: true });
+    });
+    root.render(<OrderPanel />);
+    await clicked;
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/orders'));
+    expect(create).toHaveBeenCalledOnce();
+    expect(failure).not.toHaveBeenCalled();
+    expect(cart.getState().items).toHaveLength(0);
+  } finally {
+    observer?.disconnect();
+    root?.unmount();
+    host?.remove();
+    env.IS_REACT_ACT_ENVIRONMENT = actEnvironment;
+  }
 });
 
 it.each(['10', '11'])('handles focus during order creation when discovery returns drawer %s', async id => {

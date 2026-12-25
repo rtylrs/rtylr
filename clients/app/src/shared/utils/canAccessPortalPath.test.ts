@@ -271,3 +271,35 @@ describe('Insights register route access', () => {
     expect(canAccessPortalPath(dashboardOnly, '/insights/register')).toBe(false);
   });
 });
+
+describe('Settings > Locations', () => {
+  const posManager = (oneLocation = false) => {
+    const effectiveAccess = createEffectiveAccess('pos', {
+      permissions: ['pos:employees:manage', 'pos:orders:view'],
+    });
+    if (oneLocation) {
+      effectiveAccess.apps[0]!.permissionScopes['pos:employees:manage'] = [
+        { scopeType: 'location', scopeId: '11' },
+      ];
+    }
+    return { effectiveAccess };
+  };
+
+  it('lists Locations for a POS manager for the whole business, and no other workspace settings', () => {
+    expect(canAccessPortalPath(posManager(), '/settings/locations')).toBe(true);
+    expect(canAccessPortalPath(posManager(), '/settings/general')).toBe(false);
+  });
+
+  it('keeps Locations out of Settings for a POS manager of one location', () => {
+    expect(canAccessPortalPath(posManager(true), '/settings/locations')).toBe(false);
+  });
+
+  it('still lists Locations for members who see the workspace settings', () => {
+    const user = {
+      effectiveAccess: createEffectiveAccess(undefined, {
+        dashPermissions: ['hub:business:settings:view'],
+      }),
+    };
+    expect(canAccessPortalPath(user, '/settings/locations')).toBe(true);
+  });
+});

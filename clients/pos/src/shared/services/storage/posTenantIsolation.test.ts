@@ -415,7 +415,7 @@ describe('POS tenant and location state isolation (two businesses)', () => {
     resetBusinessContextForTests();
     const tokenA2 = setTestBusinessToken(101);
     capturePinnedBusinessId(tokenA2);
-    document.cookie = 'token=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; path=/';
+    document.cookie = 'token=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
     expect(checkTokenCookieBusinessMismatch()).toBe(true);
     expect(hasBusinessMismatch()).toBe(true);
   });

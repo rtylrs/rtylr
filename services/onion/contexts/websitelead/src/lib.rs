@@ -3,5 +3,6 @@
 pub mod alerts;
 pub mod api;
 pub mod application;
+pub mod crm;
 pub mod domain;
 pub mod infrastructure;

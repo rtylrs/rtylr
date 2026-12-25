@@ -39,6 +39,27 @@ where
     Ok(total == 0 || here > 0)
 }
 
+/// The locations Team assigns a member to in the business, or `None` when they
+/// have no assignment yet, which `may_run_till_at` treats as every location.
+pub async fn till_location_ids<'e, E>(
+    executor: E,
+    business_id: i64,
+    user_id: i64,
+) -> sqlx::Result<Option<Vec<i64>>>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    let ids = sqlx::query_scalar::<_, i64>(
+        "SELECT CAST(location_id AS SIGNED) FROM pos_member_locations \
+         WHERE business_id = ? AND user_id = ? ORDER BY location_id",
+    )
+    .bind(business_id)
+    .bind(user_id)
+    .fetch_all(executor)
+    .await?;
+    Ok((!ids.is_empty()).then_some(ids))
+}
+
 #[derive(Clone)]
 pub struct SqlxMemberLocationRepository {
     pool: MySqlPool,

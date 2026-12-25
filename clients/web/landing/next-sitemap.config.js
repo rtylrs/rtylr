@@ -121,7 +121,7 @@ const posts = fs
   .readdirSync(POSTS_DIR, { withFileTypes: true })
   .filter((e) => e.isDirectory())
   .flatMap((e) =>
-    ['en', 'ar']
+    ['en', 'ar', 'fr']
       .map((code) => nodePath.join(POSTS_DIR, e.name, `${code}.json`))
       .filter((f) => fs.existsSync(f))
       .map((f) => JSON.parse(fs.readFileSync(f, 'utf8')))
@@ -143,7 +143,7 @@ for (const p of posts) {
 /** The build time is the last resort, not the default. */
 function lastmodFor(norm) {
   if (POST_LASTMOD.has(norm)) return POST_LASTMOD.get(norm);
-  const listing = norm.match(/^\/(?:(ar)\/)?blog\//);
+  const listing = norm.match(/^\/(?:(ar|fr)\/)?blog\//);
   if (listing) return NEWEST_IN.get(listing[1] ?? 'en') ?? BUILD_TIME;
   return ROUTE_LASTMOD.get(norm) ?? BUILD_TIME;
 }

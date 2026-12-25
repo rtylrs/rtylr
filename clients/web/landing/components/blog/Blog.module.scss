@@ -49,15 +49,17 @@ $muted: $text;
 
 .mastLine {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: 16px;
+  gap: 0 16px;
   margin: 0 0 18px;
   padding-block-end: 14px;
   border-block-end: 2px solid $ink;
 }
 
 .mastEyebrow {
+  white-space: nowrap;
   font-size: 0.85rem;
   font-weight: 800;
   letter-spacing: 2px;
@@ -450,9 +452,29 @@ $muted: $text;
   }
 }
 
-.postHeader .otherLanguage {
-  display: inline-block;
+.otherLanguages {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0;
+}
+
+.postHeader .otherLanguages {
+  display: flex;
   margin-block-start: 18px;
+}
+
+// Two language links now sit side by side, so on a touch screen each gets a
+// full-height target instead of a line of text.
+@media (pointer: coarse) {
+  .otherLanguage {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+.postHeader .otherLanguage {
   color: #fff;
 }
 

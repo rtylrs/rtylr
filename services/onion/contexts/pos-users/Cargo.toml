@@ -12,6 +12,7 @@ chrono.workspace = true
 onion-platform = { path = "../../crates/platform" }
 onion-pos-access = { path = "../pos-access" }
 onion-pos-manager = { path = "../pos-manager" }
+serde_json.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }

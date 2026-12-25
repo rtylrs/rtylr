@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use onion_platform::booking_outbox::go_json_string;
+use onion_platform::pos_history::{self, Line};
 use sqlx::mysql::MySqlPool;
 use sqlx::Row;
 
@@ -72,6 +73,26 @@ impl ManagerPinRepository for SqlxManagerRepository {
             });
         }
         Ok(candidates)
+    }
+
+    async fn belongs(&self, business_id: i64, user_id: i64) -> Result<bool, String> {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT CAST(EXISTS(SELECT 1 FROM businesses WHERE id = ? AND owner_id = ?)
+                 OR EXISTS(SELECT 1 FROM authorization_business_members
+                     WHERE business_id = ? AND user_id = ?) AS SIGNED)",
+        )
+        .bind(business_id)
+        .bind(user_id)
+        .bind(business_id)
+        .bind(user_id)
+        .fetch_one(&self.pool)
+        .await
+        .map(|found| found != 0)
+        .map_err(|error| error.to_string())
+    }
+
+    async fn record(&self, line: &Line) {
+        pos_history::write_quietly(&self.pool, line).await
     }
 
     async fn set_manager_pin(

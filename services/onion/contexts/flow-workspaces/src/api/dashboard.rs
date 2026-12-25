@@ -30,6 +30,9 @@ pub async fn assigned_v2(
             task.assignee_initials.clone_from(&initials);
         }
     }
+    hierarchy::crm_tasks(&s, &u, c.business, &mut tasks)
+        .await
+        .map_err(|_| fail())?;
     let pagination = Some(Box::new(page.response(total, tasks.len())));
     Ok(json_response(
         StatusCode::OK,

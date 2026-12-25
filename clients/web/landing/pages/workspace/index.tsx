@@ -36,6 +36,8 @@ type AreaId = 'work' | 'finance' | 'customers' | 'team' | 'operations' | 'sales'
 const AREAS: {
   id: AreaId;
   page: ProductId;
+  /** A second product this area introduces. */
+  also?: ProductId;
   color: string;
   Demo: React.ComponentType<{ isActive: boolean }>;
 }[] = [
@@ -45,7 +47,7 @@ const AREAS: {
   { id: 'team', page: 'hr', color: '#10b981', Demo: HRDemo },
   { id: 'operations', page: 'erp', color: '#64c5b9', Demo: ERPDemo },
   { id: 'sales', page: 'pos', color: '#3b82f6', Demo: POSDemo },
-  { id: 'insights', page: 'insights', color: '#6fa3db', Demo: InsightsDemo },
+  { id: 'insights', page: 'insights', also: 'caret', color: '#6fa3db', Demo: InsightsDemo },
 ];
 
 interface AreaCopy {
@@ -58,10 +60,11 @@ interface AreaCopy {
 const AreaSection: React.FC<{
   id: AreaId;
   page: ProductId;
+  also?: ProductId;
   color: string;
   Demo: React.ComponentType<{ isActive: boolean }>;
   flip: boolean;
-}> = ({ id, page, color, Demo, flip }) => {
+}> = ({ id, page, also, color, Demo, flip }) => {
   const { t } = useTranslation();
   const locale = localeFromPath(useRouter().asPath).code;
   const copy = t(`workspace.areas.${id}`, { returnObjects: true }) as unknown as AreaCopy;
@@ -102,10 +105,16 @@ const AreaSection: React.FC<{
             </li>
           ))}
         </motion.ul>
-        <motion.div variants={blurFadeIn}>
-          <Link href={navPath(SOLUTIONS[page].path, locale)} className={styles.areaLink}>
-            {t('workspace.areaLink', { name: t(`pages.${page}.meta.name`) })}
-          </Link>
+        <motion.div className={styles.areaLinks} variants={blurFadeIn}>
+          {[page, ...(also ? [also] : [])].map((product) => (
+            <Link
+              key={product}
+              href={navPath(SOLUTIONS[product].path, locale)}
+              className={styles.areaLink}
+            >
+              {t('workspace.areaLink', { name: t(`pages.${product}.meta.name`) })}
+            </Link>
+          ))}
         </motion.div>
       </motion.div>
 

@@ -395,6 +395,7 @@ test.describe('CRM sales', () => {
         openAmount: '28000.00',
         weightedAmount: '6640.00',
         winRate: 60,
+        closedDeals: 5,
         averageDaysToWin: 18,
         averageWonAmount: '5200.00',
       })
@@ -518,6 +519,7 @@ test.describe('CRM sales', () => {
           wonThisMonth: 0,
           wonAmountThisMonth: '0.00',
           winRate: 50,
+          closedDeals: 2,
           averageDaysToWin: 12,
           averageWonAmount: '1200.00',
         }),
