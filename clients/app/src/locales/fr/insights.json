@@ -1,6 +1,7 @@
 {
   "incompleteRevenue": {
     "message": "Les revenus de cette page sont incomplets. Impossible de charger : {{sources}}.",
+    "hint": "Certaines ventes n’ont pas pu être chargées",
     "sources": {
       "pos": "les ventes en caisse",
       "erp": "les commandes de la boutique en ligne",
