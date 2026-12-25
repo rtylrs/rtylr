@@ -5,6 +5,7 @@ import { useMyEmployeeId } from '../../shared/hooks/useHrExtras';
 import { timeEntryFormSchema } from '../../shared/schemas/timeEntries';
 import { Modal, Button, Input, Textarea, Label, Checkbox } from '../../shared/components/ui';
 import { todayIso } from '../../shared/lib/dateUtils';
+import { isEmployeeProfileMissingError } from '../../shared/lib/employeeProfile';
 
 interface TimeEntryFormProps {
   open: boolean;
@@ -23,7 +24,11 @@ const TimeEntryForm = ({
 }: TimeEntryFormProps): React.JSX.Element | null => {
   const { t } = useTranslation('hrCommon');
   const createEntry = useCreateTimeEntry();
-  const { data: myEmployeeId, isError: employeeLookupFailed } = useMyEmployeeId();
+  const {
+    data: myEmployeeId,
+    isError: employeeLookupFailed,
+    error: employeeLookupError,
+  } = useMyEmployeeId();
 
   const today = todayIso();
   const [date, setDate] = useState(today);
@@ -216,7 +221,9 @@ const TimeEntryForm = ({
         {/* Validation errors */}
         {employeeLookupFailed && (
           <p style={{ color: 'var(--hr-error)', fontSize: 12 }}>
-            {t('hrTimeLogging.form.employeeLookupFailed')}
+            {isEmployeeProfileMissingError(employeeLookupError)
+              ? t('hrTimeLogging.noEmployeeProfile')
+              : t('hrTimeLogging.form.employeeLookupFailed')}
           </p>
         )}
         {errors.durationMinutes && (

@@ -11,7 +11,7 @@ import {
 } from '../../shared/hooks/queries/useInsightsFinancial';
 import { useInsightsSettings } from '../../shared/hooks/queries/useInsightsSettings';
 import { formatMoney, type Currency } from '../../shared/utils/money';
-import { formatNumber } from '../../shared/lib/format';
+import { formatNumber, NO_DATA } from '../../shared/lib/format';
 import { SkeletonRow } from '../../shared/components/Skeleton';
 import ErrorState from '../../shared/components/ErrorState';
 import IncompleteRevenue from '../../shared/components/IncompleteRevenue';
@@ -31,6 +31,11 @@ const Financial: React.FC = (): React.JSX.Element => {
   const cashFlow = cfRes?.series ?? [];
   const expenses = expRes?.categories ?? [];
   const buckets = agingRes?.buckets ?? [];
+  // The server sends every day and every age band, so no activity is a list of zeros.
+  const hasCashFlow = cashFlow.some((c) => c.inflowMinorUnits !== 0 || c.outflowMinorUnits !== 0);
+  const hasUnpaid = buckets.some((b) => b.amountMinorUnits !== 0);
+  const amount = (minor: number, sign = ''): string =>
+    minor === 0 ? NO_DATA : `${sign}${formatMoney(minor, currency)}`;
 
   return (
     <div className="space-y-6 max-w-7xl">
@@ -101,7 +106,7 @@ const Financial: React.FC = (): React.JSX.Element => {
                 <SkeletonRow key={i} cols={2} />
               ))}
             </div>
-          ) : buckets.length === 0 ? (
+          ) : !hasUnpaid ? (
             <EmptyState
               icon={Clock}
               title={t('insights.financial.emptyAging.title')}
@@ -129,7 +134,7 @@ const Financial: React.FC = (): React.JSX.Element => {
                     </p>
                   </div>
                   <span className="text-xs font-semibold" style={{ color: 'var(--hub-text)' }}>
-                    {formatMoney(b.amountMinorUnits, currency)}
+                    {amount(b.amountMinorUnits)}
                   </span>
                 </div>
               ))}
@@ -151,7 +156,7 @@ const Financial: React.FC = (): React.JSX.Element => {
               <SkeletonRow key={i} cols={4} />
             ))}
           </div>
-        ) : cashFlow.length === 0 ? (
+        ) : !hasCashFlow ? (
           <EmptyState
             icon={ArrowLeftRight}
             title={t('insights.financial.emptyCashFlow.title')}
@@ -173,16 +178,16 @@ const Financial: React.FC = (): React.JSX.Element => {
                   </span>
                   <div className="flex items-center gap-6">
                     <span style={{ color: 'var(--delta-up)' }}>
-                      +{formatMoney(c.inflowMinorUnits, currency)}
+                      {amount(c.inflowMinorUnits, '+')}
                     </span>
                     <span style={{ color: 'var(--delta-down)' }}>
-                      -{formatMoney(c.outflowMinorUnits, currency)}
+                      {amount(c.outflowMinorUnits, '-')}
                     </span>
                     <span
                       className="font-semibold w-24 text-end"
                       style={{ color: net >= 0 ? 'var(--delta-up)' : 'var(--delta-down)' }}
                     >
-                      {formatMoney(net, currency)}
+                      {amount(net)}
                     </span>
                   </div>
                 </div>

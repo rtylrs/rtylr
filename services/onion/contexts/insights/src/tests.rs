@@ -50,6 +50,10 @@ async fn rank_buyers_with_deleted_contacts_and_inactive_cohorts() -> sqlx::Resul
         2500
     );
     assert_eq!(s.performance(7).await?.out_of_stock, 1);
+    // Products sold at cost have a real 0% margin, unlike a business with no prices.
+    sqlx::raw_sql("INSERT INTO erp_products VALUES(4,8,'Kiwi',NULL,1,FALSE,TRUE,3,3),(5,9,'Lime',NULL,1,FALSE,TRUE,0,3)").execute(&s.0).await?;
+    assert_eq!(s.performance(8).await?.avg_margin_pct, Some(0.));
+    assert_eq!(s.performance(9).await?.avg_margin_pct, None);
     assert_eq!(s.slow(7, now, 60).await?.products[0].name, "Orange");
     assert_eq!(s.buckets(7).await?[3].product_count, 1);
     let margins = s.margins(7).await?;

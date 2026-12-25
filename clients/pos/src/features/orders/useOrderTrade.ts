@@ -1,7 +1,7 @@
 import { BUSINESS_ID_HEADER, createOneKitClient, readTenantItem } from '@voxire/api';
 import { OrderServiceClient, type RequestOptions } from '@voxire/voxie/pos/orders/v1/client';
 import type { Order } from '@voxire/voxie/pos/orders/v1/types';
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { getActiveLocationScope } from '../../shared/services/storage/posTenantStorage';
 import { useCartStore } from '../../shared/stores/cartStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
@@ -63,7 +63,9 @@ export function useOrderTrade(mode: 'cart' | 'checkout' | 'ticket' | 'refund' = 
   const mounted = useRef(false);
   const route = useRef(ticketId);
   route.current = ticketId;
-  useEffect(() => {
+  // Set while React puts the screen up, not after: a tap that lands as soon as
+  // the button shows must not be refused as a stale screen.
+  useLayoutEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);

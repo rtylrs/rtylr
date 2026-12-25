@@ -1759,6 +1759,9 @@ model GetDealStatsResponse {
    */
   win_rate: float64;
 
+  /** closed_deals counts the deals win_rate is based on, won or lost. */
+  closed_deals: int64;
+
   /** average_days_to_win is how long those won deals took. */
   average_days_to_win: float64;
 
