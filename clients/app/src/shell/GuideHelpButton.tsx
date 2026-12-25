@@ -16,8 +16,9 @@ export function GuideHelpButton(): JSX.Element | null {
     <button
       type="button"
       // The margins keep it beside the other header buttons; the overlay
-      // widens the 36px button to a 44px touch target.
-      className="portal-icon-button ms-auto -me-2 after:absolute after:-inset-1 after:content-['']"
+      // widens the 36px button to a 44px touch target. Literal pixels, because a
+      // density control can shrink the spacing token.
+      className="portal-icon-button ms-auto -me-2 after:absolute after:-inset-[4px] after:content-['']"
       onClick={reveal.toggle}
       aria-label={label}
       title={label}
