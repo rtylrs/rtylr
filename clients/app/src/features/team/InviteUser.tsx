@@ -1064,7 +1064,7 @@ const InviteUser: React.FC = (): React.JSX.Element => {
                 style={{ background: 'var(--dash-card)', border: '1px solid var(--dash-border)' }}
               >
                 <div
-                  className="px-5 py-3 text-[10px] font-semibold uppercase tracking-wider grid grid-cols-12 gap-3"
+                  className="px-5 py-3 text-[10px] font-semibold uppercase tracking-wider hidden sm:grid grid-cols-12 gap-3"
                   style={{
                     color: 'var(--dash-text-dim)',
                     borderBottom: '1px solid var(--dash-border)',
@@ -1077,18 +1077,18 @@ const InviteUser: React.FC = (): React.JSX.Element => {
                 {bulkResults.map((r, idx) => (
                   <div
                     key={idx}
-                    className="grid grid-cols-12 gap-3 px-5 py-3 items-center"
+                    className="grid grid-cols-12 gap-x-3 gap-y-1.5 px-5 py-3 items-center"
                     style={{ borderBottom: '1px solid var(--dash-border)' }}
                   >
                     <div
-                      className="col-span-6 text-sm truncate"
+                      className="col-span-12 sm:col-span-6 text-sm truncate"
                       style={{ color: 'var(--dash-text)' }}
                     >
                       {r.email}
                     </div>
-                    <div className="col-span-3">
+                    <div className="col-span-5 sm:col-span-3">
                       <span
-                        className="text-[10px] px-1.5 py-0.5 rounded-md font-medium"
+                        className="inline-block text-[10px] px-1.5 py-0.5 rounded-md font-medium"
                         style={{
                           background: `${STATUS_COLORS[r.status]}18`,
                           color: STATUS_COLORS[r.status],
@@ -1098,10 +1098,12 @@ const InviteUser: React.FC = (): React.JSX.Element => {
                       </span>
                     </div>
                     <div
-                      className="col-span-3 text-[11px] break-words"
+                      className="col-span-7 sm:col-span-3 text-[11px]"
                       style={{ color: 'var(--dash-text-dim)' }}
                     >
-                      {r.status === 'existing' ? t('team.inviteUser.alreadyMember') : r.message}
+                      {r.status === 'existing'
+                        ? t('team.inviteUser.resultExistingNote')
+                        : r.message}
                     </div>
                   </div>
                 ))}
