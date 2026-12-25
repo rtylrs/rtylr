@@ -193,6 +193,8 @@ const TimeLogging = (): React.JSX.Element => {
                       >
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div
+                            dir="auto"
+                            className="text-left [[dir='rtl']_&]:text-right"
                             style={{
                               fontSize: 13,
                               fontWeight: 500,
