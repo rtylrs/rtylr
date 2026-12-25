@@ -349,8 +349,9 @@ export default function PortalShell({ children }: { children: ReactNode }) {
     [pathname, search, user?.businessName, apps]
   );
   useKeyboardShortcuts();
+  const tourExpected = pathname === '/' && canAccessPortalPath(user, '/team');
   // The tour's overlay would cover the settings modal, so it waits for it to close.
-  useOnboardingTour(pathname === '/' && !settingsOpen && canAccessPortalPath(user, '/team'));
+  useOnboardingTour(tourExpected && !settingsOpen);
   useEffect(() => {
     if (caretOpen) setCaretMounted(true);
   }, [caretOpen]);
@@ -839,7 +840,7 @@ export default function PortalShell({ children }: { children: ReactNode }) {
         <PortalMenuProvider value={menu}>
           <PortalGuide>
             {shell}
-            <GuideIntroNote />
+            <GuideIntroNote tourExpected={tourExpected} />
           </PortalGuide>
         </PortalMenuProvider>
       </CaretHostProvider>

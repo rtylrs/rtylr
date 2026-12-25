@@ -1,6 +1,7 @@
 import { useId, useSyncExternalStore, type JSX } from 'react';
 import Shepherd from 'shepherd.js';
 import { useTranslation } from 'react-i18next';
+import { isTourDue } from '../shared/hooks/useOnboardingTour';
 import { useSettingsModalStore } from '../features/settings/settingsModalStore';
 import { Button } from '../shared/components/ui';
 import { useUserStore } from '../shared/stores/userStore';
@@ -16,17 +17,27 @@ function subscribeToTour(onChange: () => void) {
   };
 }
 
-const isTourActive = () => Boolean(Shepherd.activeTour);
+interface GuideIntroNoteProps {
+  /** This page starts the first-login tour for anyone who has not had it. */
+  tourExpected: boolean;
+}
 
-/** Tells each person, once, what the guide markers are. Waits for the first-login tour. */
-export function GuideIntroNote(): JSX.Element {
+/**
+ * Tells each person, once, what the guide markers are. Stays out of the way of the
+ * first-login tour: while one is open, and on its page until a due one has run.
+ */
+export function GuideIntroNote({ tourExpected }: GuideIntroNoteProps): JSX.Element {
   const { t } = useTranslation();
   const { user } = useUserStore();
   const preferences = useGuidePreferences(user?.id);
   const { mutate } = useSaveGuidePreferences(user?.id);
-  const tourActive = useSyncExternalStore(subscribeToTour, isTourActive);
+  // Read as one value, so the tour ending re-checks whether it is still due.
+  const tourAhead = useSyncExternalStore(
+    subscribeToTour,
+    () => Boolean(Shepherd.activeTour) || (tourExpected && isTourDue(user))
+  );
   const titleId = useId();
-  const shown = !tourActive && preferences?.enabled === true && !preferences.introSeen;
+  const shown = !tourAhead && preferences?.enabled === true && !preferences.introSeen;
   const markSeen = () => mutate({ introSeen: true });
 
   return (

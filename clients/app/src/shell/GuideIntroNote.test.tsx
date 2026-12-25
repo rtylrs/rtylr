@@ -7,17 +7,21 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { initTestI18nFrom } from '../../test/i18nTestInstance';
 import { useSettingsModalStore } from '../features/settings/settingsModalStore';
 import en from '../locales/en/guide.json';
+import { useOnboardingTour } from '../shared/hooks/useOnboardingTour';
+import { onboardingClient } from '../shared/lib/clients';
 import { useUserStore } from '../shared/stores/userStore';
 import { GuideIntroNote } from './GuideIntroNote';
 import { guidePreferencesKey, portalGuideClient } from './guidePreferences';
 
-function renderNote() {
+/** The shell on `/`: the real tour hook beside the note. */
+function HomeShell() {
+  useOnboardingTour(true);
+  return <GuideIntroNote tourExpected />;
+}
+
+function renderNote(ui = <GuideIntroNote tourExpected={false} />) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={client}>
-      <GuideIntroNote />
-    </QueryClientProvider>
-  );
+  render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
   return client;
 }
 
@@ -54,6 +58,7 @@ afterEach(() => {
   if (tour?.isActive()) tour.complete();
   tour = null;
   cleanup();
+  localStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -120,6 +125,37 @@ describe('GuideIntroNote', () => {
     expect(note()).not.toBeInTheDocument();
 
     act(() => tour?.complete());
+
+    expect(await findNote()).toBeInTheDocument();
+  });
+
+  it('renders nothing while a tour is due but has not started', async () => {
+    const client = renderNote(<GuideIntroNote tourExpected />);
+    await preferencesLoaded(client);
+
+    expect(Shepherd.activeTour).toBeFalsy();
+    expect(note()).not.toBeInTheDocument();
+    expect(screen.queryByText(en.intro.title)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['the person has onboarded', () => useUserStore.setState({ user: { id: 7, onboarded: true } })],
+    ['the tour is already done here', () => localStorage.setItem('rtylr-tour-done:7', '1')],
+  ])('renders on the tour page when %s', async (_case, arrange) => {
+    arrange();
+    renderNote(<GuideIntroNote tourExpected />);
+
+    expect(await findNote()).toBeInTheDocument();
+  });
+
+  it('appears once the due first-login tour has completed', async () => {
+    vi.spyOn(onboardingClient, 'markOnboarded').mockResolvedValue({});
+    const client = renderNote(<HomeShell />);
+    await preferencesLoaded(client);
+    await waitFor(() => expect(Shepherd.activeTour).toBeTruthy(), { timeout: 3000 });
+    expect(note()).not.toBeInTheDocument();
+
+    act(() => Shepherd.activeTour?.complete());
 
     expect(await findNote()).toBeInTheDocument();
   });
