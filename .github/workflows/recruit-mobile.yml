@@ -1,0 +1,38 @@
+name: Recruit mobile pass
+on:
+  push:
+    branches: [ci/recruit-t1389]
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clients/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: clients/pnpm-lock.yaml
+      - run: pnpm -C clients install --frozen-lockfile
+      - run: make -C voxie generate
+      - run: pnpm -C clients/app exec playwright install --with-deps chromium
+      - working-directory: clients/app
+        run: |
+          sed -i '/^  webServer: \[/,/^      command: .pnpm dev:recruit./c\  webServer: [{ command: "pnpm dev:recruit",' playwright.config.ts
+          sed -i '/^test.afterEach/a\  await page.screenshot({path:`captures/${page.viewportSize()?.width}-${test.info().titlePath.join("-").replace(/[^a-z0-9]/gi,"-")}.png`,scale:"css"});' e2e/mobile/recruit-smoke.mobile.spec.ts
+          for w in 440 390 1024; do
+            sed -i -E "s/width: [0-9]+, height: 956/width: $w, height: 956/" playwright.config.ts
+            pnpm exec playwright test e2e/mobile/recruit-smoke.mobile.spec.ts --project=iphone-16-pro-max --workers=1 --retries=0 --reporter=line
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile
+          path: clients/app/captures
