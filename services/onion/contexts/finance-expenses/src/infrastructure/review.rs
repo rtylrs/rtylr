@@ -63,7 +63,7 @@ impl Store {
         sqlx::query_as("SELECT m.employee_id,NULLIF(l.name,''),NULLIF(u.name,'') FROM pos_cash_movements m LEFT JOIN pos_locations l ON l.business_id=m.business_id AND l.id=m.branch_id LEFT JOIN pos_users u ON u.business_id=m.business_id AND u.user_id=m.employee_id AND u.location_id=m.branch_id WHERE m.business_id=? AND m.id=?").bind(b).bind(id).fetch_optional(&self.0).await
     }
     pub async fn detail(&self, b: i64, id: i64) -> Result<MySqlRow, Failure> {
-        sqlx::query(&format!("{SELECT} AND id=?"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("{SELECT} AND id=?")))
             .bind(b)
             .bind(id)
             .fetch_optional(&self.0)
@@ -87,7 +87,7 @@ impl Store {
         f: ReviewRegisterExpenseBody,
     ) -> Result<(), Failure> {
         let mut tx = self.0.begin().await?;
-        let row = sqlx::query(&format!("{SELECT} AND id=? FOR UPDATE"))
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!("{SELECT} AND id=? FOR UPDATE")))
             .bind(b)
             .bind(id)
             .fetch_optional(&mut *tx)
@@ -207,7 +207,7 @@ impl Store {
             .await?;
             sqlx::query("INSERT INTO pos_audit_log(business_id,branch_id,employee_id,recorded_by_user_id,action,entity_type,entity_id,details,reason,before_state,after_state,history_key,corrects_id) VALUES(?,?,?,?,'register.entry.reviewed','register_entry',?,'{}',?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id")
                 .bind(b).bind(branch).bind(actor).bind(actor).bind(entry).bind(fact["reason"].as_str().unwrap_or_default()).bind(snapshot(&fact["before"],None).to_string()).bind(snapshot(after,fact["reviewer_name"].as_str()).to_string()).bind(format!("register.entry.reviewed:{entry}:v{v}")).bind(corrects).execute(&mut *tx).await?;
-            sqlx::query("UPDATE pos_cash_movements SET base_amount=COALESCE(?,base_amount),base_currency=COALESCE(?,base_currency),exchange_rate=COALESCE(?,exchange_rate),category_id=?,review_status=?,reviewed_by=?,reviewed_at=?,review_version=? WHERE business_id=? AND id=? AND review_version=?")
+            sqlx::query("UPDATE pos_cash_movements SET base_amount=COALESCE(?,base_amount),base_currency=COALESCE(?,base_currency),exchange_rate=COALESCE(?,exchange_rate),category_id=?,review_status=IF(review_status='voided',review_status,?),reviewed_by=?,reviewed_at=?,review_version=? WHERE business_id=? AND id=? AND review_version=?")
                 .bind(after["base_amount"].as_str()).bind(after["base_currency"].as_str()).bind(after["exchange_rate"].as_str()).bind(after["category_id"].as_i64()).bind(status).bind(actor).bind(stamp).bind(v).bind(b).bind(entry).bind(n).execute(&mut *tx).await?;
         }
         tx.commit().await

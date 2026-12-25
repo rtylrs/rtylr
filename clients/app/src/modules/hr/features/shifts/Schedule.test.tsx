@@ -194,7 +194,7 @@ describe('weekly shift schedule', () => {
     });
     await renderSchedule(<Shifts />);
     fireEvent.click(await screen.findByRole('button', { name: /Fri 4/ }));
-    expect(await screen.findByText('Alex Reed')).toBeVisible();
+    await waitFor(() => expect(screen.getByText('Alex Reed')).toBeVisible());
     expect(screen.getByText(/10:00.*14:00/)).toBeVisible();
     expect(screen.getByText(hrShifts.statuses.inProgress, { exact: true })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: hrShifts.nextWeek }));

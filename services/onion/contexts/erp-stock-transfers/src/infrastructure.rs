@@ -254,7 +254,7 @@ async fn get_transfer_items_batch(
          FROM erp_stock_transfer_items \
          WHERE transfer_id IN ({placeholders}) ORDER BY id ASC"
     );
-    let mut statement = sqlx::query(&query);
+    let mut statement = sqlx::query(sqlx::AssertSqlSafe(query.as_str()));
     for transfer_id in transfer_ids {
         statement = statement.bind(*transfer_id);
     }
@@ -282,7 +282,7 @@ impl StockTransferRepository for SqlxStockTransferRepository {
             "SELECT {TRANSFER_COLUMNS} FROM erp_stock_transfers \
              WHERE business_id = ? ORDER BY erp_stock_transfers.created_at DESC, erp_stock_transfers.id DESC LIMIT ? OFFSET ?"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(i64::from(limit) + 1)
             .bind(i64::from(offset))
@@ -321,7 +321,7 @@ impl StockTransferRepository for SqlxStockTransferRepository {
             "SELECT {TRANSFER_COLUMNS} FROM erp_stock_transfers \
              WHERE business_id = ? AND id = ? ORDER BY id ASC LIMIT 1"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(id)
             .fetch_optional(&self.pool)

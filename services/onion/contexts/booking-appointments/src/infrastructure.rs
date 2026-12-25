@@ -259,7 +259,7 @@ impl AppointmentRepository for SqlxAppointmentRepository {
             "SELECT {APPOINTMENT_COLUMNS} FROM booking_appointments \
              WHERE business_id = ? ORDER BY start_time DESC, id DESC LIMIT 500"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .fetch_all(&self.pool)
             .await
@@ -278,7 +278,7 @@ impl AppointmentRepository for SqlxAppointmentRepository {
              WHERE business_id = ? AND start_time >= ? AND start_time < ? \
              ORDER BY start_time ASC, id ASC LIMIT 500"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(start_of_day)
             .bind(end_of_day)
@@ -293,7 +293,7 @@ impl AppointmentRepository for SqlxAppointmentRepository {
             "SELECT {APPOINTMENT_COLUMNS} FROM booking_appointments \
              WHERE business_id = ? AND id = ?"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(id)
             .fetch_optional(&self.pool)

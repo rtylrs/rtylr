@@ -79,7 +79,7 @@ pub async fn get_business_apps(pool: &MySqlPool, business_id: i64) -> Result<Vec
     Ok(serde_json::from_str::<Vec<String>>(&apps_json).unwrap_or_default())
 }
 
-pub fn push_ids(query: &mut QueryBuilder<'_, MySql>, ids: &[i64]) {
+pub fn push_ids(query: &mut QueryBuilder<MySql>, ids: &[i64]) {
     query.push("(");
     let mut separated = query.separated(", ");
     for id in ids {

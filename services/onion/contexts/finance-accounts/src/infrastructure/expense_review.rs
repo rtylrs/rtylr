@@ -67,7 +67,7 @@ const REVIEWS: &str = "SELECT v.id, v.business_id, v.expense_id, v.review_versio
      WHERE v.business_id = ?";
 
 async fn review(pool: &MySqlPool, business_id: i64, id: i64) -> Result<Review, String> {
-    sqlx::query(&format!("{REVIEWS} AND v.id = ?"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("{REVIEWS} AND v.id = ?")))
         .bind(business_id)
         .bind(id)
         .try_map(from_row)
@@ -79,10 +79,10 @@ async fn review(pool: &MySqlPool, business_id: i64, id: i64) -> Result<Review, S
 
 /// The rejection a settled or written off expense ends.
 async fn rejection_before(pool: &MySqlPool, ending: &Review) -> Result<Review, String> {
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "{REVIEWS} AND v.expense_id = ? AND v.action = 'reject' AND v.review_version < ? \
          ORDER BY v.review_version DESC LIMIT 1"
-    ))
+    )))
     .bind(ending.business_id)
     .bind(ending.expense_id)
     .bind(ending.review_version)
@@ -151,7 +151,11 @@ fn credit(account_id: i64, amount: i64) -> JournalLine {
 
 /// Whether the till sent this entry to Finance, which it does only while the
 /// Register is on. Its fact may still be in the till's outbox.
-async fn was_published(pool: &MySqlPool, business_id: i64, entry_id: i64) -> Result<bool, String> {
+pub(super) async fn was_published(
+    pool: &MySqlPool,
+    business_id: i64,
+    entry_id: i64,
+) -> Result<bool, String> {
     sqlx::query_scalar::<_, i64>(
         "SELECT EXISTS(SELECT 1 FROM platform_events WHERE business_id = ? \
             AND event_type = 'pos_register_entry_recorded' AND subject_type = ? AND subject_id = ?) \

@@ -70,11 +70,13 @@ async fn roster(
 }
 
 async fn set(pool: &MySqlPool, id: i64, assignment: &str) -> sqlx::Result<()> {
-    sqlx::query(&format!("UPDATE pos_users SET {assignment} WHERE id=?"))
-        .bind(id)
-        .execute(pool)
-        .await
-        .map(|_| ())
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE pos_users SET {assignment} WHERE id=?"
+    )))
+    .bind(id)
+    .execute(pool)
+    .await
+    .map(|_| ())
 }
 
 async fn status(pool: &MySqlPool, business: i64, id: i64) -> sqlx::Result<(String, String)> {
@@ -382,10 +384,12 @@ async fn pin_users_own_settings_decide_voids_refunds_and_discounts() -> sqlx::Re
         "pos_sessions",
         "pos_users",
     ] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE business_id=?"))
-            .bind(business)
-            .execute(&mut *cleanup)
-            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE business_id=?"
+        )))
+        .bind(business)
+        .execute(&mut *cleanup)
+        .await?;
     }
     cleanup.commit().await
 }

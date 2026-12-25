@@ -10,9 +10,9 @@ async fn totals_split_today_upcoming_and_the_month() {
         .await
         .unwrap();
     for table in ["booking_appointments", "booking_services"] {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE test_copy LIKE {table}; ALTER TABLE test_copy RENAME TO {table};"
-        ))
+        )))
         .execute(&pool)
         .await
         .unwrap();

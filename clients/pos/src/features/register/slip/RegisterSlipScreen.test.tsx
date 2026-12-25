@@ -162,6 +162,23 @@ describe('Register slip from the Register screen', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('takes the offer back once the entry is undone', async () => {
+    render(<RegisterScreen />);
+    fireEvent.click(screen.getByRole('button', { name: /Top up from safe/ }));
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '50' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalledTimes(1));
+    const { client_entry_id } = (syncMovement.mock.calls[0] as unknown[])[1] as { client_entry_id: string };
+    const [, options] = toastMock.success.mock.calls[0] as [string, { action: { onClick: () => void } }];
+    expect(toastMock.dismiss).not.toHaveBeenCalled();
+
+    act(() => useCashDrawerStore.getState().markUndone({ client_entry_id }, 'undo-00001'));
+    expect(toastMock.dismiss).toHaveBeenCalledWith(slipToastId(client_entry_id));
+    // A click that lands while the message is closing opens nothing.
+    act(() => options.action.onClick());
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('keeps a saved entry saved when its slip cannot be built', async () => {
     const topUp = registerType('top_up');
     render(

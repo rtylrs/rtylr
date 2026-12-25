@@ -482,10 +482,10 @@ async fn roster_names_only_people_in_the_business() -> sqlx::Result<()> {
         "pos_member_locations",
         "pos_users",
     ] {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE test_{table} SELECT * FROM {table} LIMIT 0; \
              ALTER TABLE test_{table} RENAME TO {table};"
-        ))
+        )))
         .execute(&pool)
         .await?;
     }

@@ -906,7 +906,9 @@ impl MenuRepository for SqlMenuRepository {
              WHERE business_id = ? AND location_id IN (?, 0) AND prep_minutes IS NOT NULL \
                AND menu_item_id IN ({placeholders})"
         );
-        let mut query = sqlx::query(&sql).bind(business_id).bind(location_id);
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+            .bind(business_id)
+            .bind(location_id);
         for id in menu_item_ids {
             query = query.bind(*id);
         }

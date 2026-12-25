@@ -10,11 +10,14 @@ import {
   Printer,
   ReceiptText,
   Truck,
+  Undo2,
   Vault,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import ScreenLayout from '../../layouts/ScreenLayout';
 import { useCashDrawerStore, type CashMovement } from '../../shared/stores/cashDrawerStore';
+import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { stillCounts, undoState } from '../../shared/stores/undoneEntries';
 import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useExpenseCategoryStore } from '../../shared/stores/expenseCategoryStore';
@@ -34,6 +37,9 @@ import RegisterSlipSheet from './slip/RegisterSlipSheet';
 import { slipFromMovement, slipToastId } from './slip/printSlip';
 import { toast } from 'sonner';
 import { refreshSlipPlace } from './slip/slipPlace';
+import UndoEntryDialog from './undo/UndoEntryDialog';
+import UndoMark from './undo/UndoMark';
+import { canUndo } from './undo/undoWorkflow';
 import {
   REGISTER_GROUPS,
   availableRegisterTypes,
@@ -100,17 +106,22 @@ const RegisterForDrawer: React.FC = () => {
   const cashReadable = useCashDrawerStore((s) => s.cashReadable);
   const openingFloat = useCashDrawerStore((s) => s.openingFloat);
   const expectedCashFn = useCashDrawerStore((s) => s.expectedCash);
-  const expectedCash = useMemo(() => expectedCashFn(), [expectedCashFn, movements, openingFloat]);
+  const queue = useCashMovementQueueStore((s) => s.queue);
+  // An undo that waits, or is refused, changes the figure from the queue.
+  const expectedCash = useMemo(() => expectedCashFn(), [expectedCashFn, movements, openingFloat, queue]);
   const currencies = useTillCurrencyStore((s) => s.currencies);
   const refreshCurrencies = useTillCurrencyStore((s) => s.refresh);
   const locationId = useTerminalContextStore((s) => s.locationId);
   const operatorToken = useEmployeeSessionStore((s) => s.employee?.operatorToken ?? null);
+  const employeeId = useEmployeeSessionStore((s) => Number(s.employee?.id) || null);
   const refreshCategories = useExpenseCategoryStore((s) => s.refresh);
   const refreshSuppliers = useRegisterSupplierStore((s) => s.refresh);
   const refreshProducts = useRegisterProductStore((s) => s.refresh);
   // Read when the screen opens, so a till that goes offline later still offers it.
   // A server that gives the cash list also takes notes.
   const takesNotes = useReasonList('cash').list !== undefined;
+  // The same for the reasons an undo asks for.
+  useReasonList('correction');
   const storedDrawerCurrency = useTillCurrencyStore((s) => s.drawerCurrency);
   const drawerCurrency = storedDrawerCurrency ?? currencies[0]?.code ?? null;
   const typeSelection = useRegisterTypeSelection();
@@ -125,6 +136,8 @@ const RegisterForDrawer: React.FC = () => {
   const locationName = useRegisterSlipStore((s) => (locationId ? s.places[locationId] : undefined));
   const [slip, setSlip] = useState<RegisterSlipData | null>(null);
   const closeSlip = useCallback(() => setSlip(null), []);
+  const [undoing, setUndoing] = useState<{ movement: CashMovement; type: string; amount: string } | null>(null);
+  const closeUndo = useCallback(() => setUndoing(null), []);
   const mounted = useRef(true);
   const offered = useRef(new Set<string>());
   useEffect(() => {
@@ -147,7 +160,7 @@ const RegisterForDrawer: React.FC = () => {
           .getState()
           .movements.find((m) => m.entry?.clientEntryId === clientEntryId);
         const place = locationId ? useRegisterSlipStore.getState().places[locationId] : undefined;
-        return movement
+        return movement && stillCounts(movement, useCashMovementQueueStore.getState().queue)
           ? slipFromMovement(movement, { businessName, locationName: place, drawerCurrency })
           : null;
       };
@@ -161,6 +174,13 @@ const RegisterForDrawer: React.FC = () => {
     },
     [businessName, drawerCurrency, locationId],
   );
+  useEffect(() => {
+    // An undone entry has no slip, so its message goes with it.
+    for (const { entry, undoKey } of movements) {
+      const id = entry?.clientEntryId;
+      if (id && undoKey && offered.current.delete(id)) toast.dismiss(slipToastId(id));
+    }
+  }, [movements]);
 
   useEffect(() => {
     // On a phone the form opens below the picker; bring it into view.
@@ -306,18 +326,27 @@ const RegisterForDrawer: React.FC = () => {
             ) : (
               <ul className="space-y-1.5">
                 {movements.slice(0, 20).map((m) => {
-                  const entrySlip = slipFromMovement(m, { businessName, locationName, drawerCurrency });
+                  const undone = undoState(m, queue);
+                  const counts = undone === null || undone === 'refused';
+                  const entrySlip = counts
+                    ? slipFromMovement(m, { businessName, locationName, drawerCurrency })
+                    : null;
                   const label = t(MOVEMENT_LABEL[m.type]);
+                  const amount = m.currency ? formatCurrency(m.amount, m.currency) : money(m.amount);
                   return (
                     <li
                       key={m.id}
                       className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 p-3 rounded-lg bg-white/5 border border-pos-border text-sm"
                     >
                       <span className="text-pos-muted">{label}</span>
-                      <span className="text-pos-text font-semibold" dir="ltr">
-                        {m.currency ? formatCurrency(m.amount, m.currency) : money(m.amount)}
+                      <span
+                        className={`font-semibold ${counts ? 'text-pos-text' : 'text-pos-muted line-through'}`}
+                        dir="ltr"
+                      >
+                        {amount}
                       </span>
                       <span className="text-pos-muted text-xs">{formatDate(m.at, i18n.language)}</span>
+                      <UndoMark state={undone} />
                       {entrySlip && locationId && (
                         <button
                           type="button"
@@ -327,6 +356,23 @@ const RegisterForDrawer: React.FC = () => {
                         >
                           <Printer className="h-4 w-4" aria-hidden="true" />
                           {t('register.slip.printSlip')}
+                        </button>
+                      )}
+                      {canUndo(m, employeeId, queue) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setUndoing({
+                              movement: m,
+                              type: m.swap ? t('register.types.swap') : label,
+                              amount,
+                            })
+                          }
+                          aria-label={t('register.undo.undoFor', { what: label })}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-pos-border bg-pos-card px-3 text-xs font-semibold text-pos-text hover:border-white/25"
+                        >
+                          <Undo2 className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" />
+                          {t('register.undo.undo')}
                         </button>
                       )}
                     </li>
@@ -339,6 +385,9 @@ const RegisterForDrawer: React.FC = () => {
       </div>
       {slip && locationId && (
         <RegisterSlipSheet slip={slip} locationId={locationId} onClose={closeSlip} />
+      )}
+      {undoing && (
+        <UndoEntryDialog {...undoing} drawerCurrency={drawerCurrency} onClose={closeUndo} />
       )}
     </ScreenLayout>
   );

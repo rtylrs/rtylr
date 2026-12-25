@@ -102,7 +102,10 @@ impl Fixture {
 }
 
 async fn execute(pool: &MySqlPool, sql: &str) {
-    sqlx::raw_sql(sql).execute(pool).await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+        .execute(pool)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

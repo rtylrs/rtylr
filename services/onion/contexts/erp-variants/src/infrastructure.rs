@@ -56,7 +56,7 @@ impl SqlxVariantRepository {
                  ORDER BY name ASC, id ASC LIMIT ? OFFSET ?"
             )
         };
-        let mut query_builder = sqlx::query(&query).bind(business_id);
+        let mut query_builder = sqlx::query(sqlx::AssertSqlSafe(query.as_str())).bind(business_id);
         if product_id > 0 {
             query_builder = query_builder.bind(product_id);
         }

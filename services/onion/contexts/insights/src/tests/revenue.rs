@@ -255,7 +255,9 @@ async fn a_source_that_cannot_be_read_is_named_and_the_others_still_count() -> s
         "store_orders",
     ] {
         let copy = format!("CREATE TABLE insights_no_ledger.{table} LIKE {table}");
-        sqlx::raw_sql(&copy).execute(&db).await?;
+        sqlx::raw_sql(sqlx::AssertSqlSafe(copy.as_str()))
+            .execute(&db)
+            .await?;
     }
     let options = (*db.connect_options())
         .clone()

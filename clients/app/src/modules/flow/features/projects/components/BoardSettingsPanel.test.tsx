@@ -97,7 +97,7 @@ describe('BoardSettingsPanel: your view', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'flow.board.cardField.estimate' }));
 
     expect(onSettingsChange).toHaveBeenCalledWith({
-      cardFields: { ...DEFAULT_BOARD_VIEW_SETTINGS.cardFields, estimate: true },
+      cardFields: { estimate: true },
     });
   });
 
@@ -159,7 +159,7 @@ describe('BoardSettingsPanel: a viewer', () => {
 
     expect(onSettingsChange).toHaveBeenCalledWith({ groupBy: 'priority' });
     expect(onSettingsChange).toHaveBeenCalledWith({
-      cardFields: { ...DEFAULT_BOARD_VIEW_SETTINGS.cardFields, milestone: true },
+      cardFields: { milestone: true },
     });
   });
 });

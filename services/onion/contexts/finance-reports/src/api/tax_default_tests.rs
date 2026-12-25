@@ -68,11 +68,11 @@ async fn setup(businesses: &[i64]) -> (MySqlPool, Arc<Reports>) {
         .map(|b| format!("({b},'Tax default {b}',{b},'USD',TRUE)"))
         .collect::<Vec<_>>()
         .join(",");
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "DELETE FROM finance_tax_config WHERE business_id IN ({ids});
          DELETE FROM businesses WHERE id IN ({ids});
          INSERT INTO businesses (id,name,owner_id,currency,is_active) VALUES {rows};"
-    ))
+    )))
     .execute(&pool)
     .await
     .unwrap();
@@ -164,6 +164,7 @@ async fn defaults(pool: &MySqlPool, b: i64) -> i64 {
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
 async fn the_tax_page_keeps_exactly_one_default_rate_per_business() {
+    let _guard = crate::infrastructure::TAX_FIXTURE.lock().await;
     let (pool, s) = setup(&[MAIN, OTHER]).await;
 
     // Adding rates that are not the default leaves the business without one.
@@ -268,6 +269,7 @@ async fn the_tax_page_keeps_exactly_one_default_rate_per_business() {
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
 async fn adding_a_rate_refuses_what_the_column_cannot_hold() {
+    let _guard = crate::infrastructure::TAX_FIXTURE.lock().await;
     let (pool, s) = setup(&[REFUSED]).await;
     add_rate(&s, REFUSED, "VAT", 11.0, true).await;
 
@@ -300,6 +302,7 @@ async fn adding_a_rate_refuses_what_the_column_cannot_hold() {
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
 async fn concurrent_default_changes_end_with_one_default_and_no_failure() {
+    let _guard = crate::infrastructure::TAX_FIXTURE.lock().await;
     let (pool, s) = setup(&[RACE_NEW, RACE_SWITCH]).await;
 
     // A business with no rate yet: each add as the default must wait its turn.

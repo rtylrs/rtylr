@@ -68,19 +68,19 @@ async fn lock_status(
     } else {
         ("'backlog','active'", "todo")
     };
-    let first = sqlx::query_scalar::<_, i64>(&format!(
+    let first = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
         "SELECT id FROM flow_statuses WHERE business_id=? AND project_id=? AND bucket IN ({buckets})
         ORDER BY is_default DESC,sort_order,id LIMIT 1"
-    ))
+    )))
     .bind(business)
     .bind(project)
     .fetch_optional(&mut *c)
     .await?;
     // Only this one is locked, and it may have been removed or have changed bucket since.
-    let status = sqlx::query_as::<_, (i64, String)>(&format!(
+    let status = sqlx::query_as::<_, (i64, String)>(sqlx::AssertSqlSafe(format!(
         "SELECT id,legacy_status FROM flow_statuses WHERE id=? AND business_id=? AND project_id=?
         AND bucket IN ({buckets}) FOR SHARE"
-    ))
+    )))
     .bind(first)
     .bind(business)
     .bind(project)
@@ -144,10 +144,10 @@ pub async fn set_done(
     task: i64,
     done: bool,
 ) -> sqlx::Result<bool> {
-    let (project, bucket) = sqlx::query_as::<_, (i64, String)>(&format!(
+    let (project, bucket) = sqlx::query_as::<_, (i64, String)>(sqlx::AssertSqlSafe(format!(
         "SELECT t.project_id,{BUCKET} FROM flow_tasks t LEFT JOIN flow_statuses s ON s.id=t.status_id AND s.project_id=t.project_id
         WHERE t.business_id=? AND t.id=?"
-    ))
+    )))
     .bind(business)
     .bind(task)
     .fetch_one(&mut *c)
