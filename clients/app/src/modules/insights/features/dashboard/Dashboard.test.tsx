@@ -95,6 +95,9 @@ describe('Dashboard empty state', () => {
     render(<Dashboard />);
 
     expect(screen.getByRole('status')).toHaveTextContent('could not be loaded: POS sales.');
+    // Revenue and margin.
+    expect(screen.getAllByText('Some sales could not be loaded')).toHaveLength(2);
+    expect(screen.queryByText('No sales or paid invoices yet this month')).not.toBeInTheDocument();
     expect(screen.queryByText('No KPI data yet')).not.toBeInTheDocument();
   });
 

@@ -69,6 +69,9 @@ describe('Revenue empty states', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Revenue on this page is incomplete. These could not be loaded: POS sales · invoices.'
     );
+    // The three figures and the split by app.
+    expect(screen.getAllByText('Some sales could not be loaded')).toHaveLength(4);
+    expect(screen.queryByText('No revenue in this period')).not.toBeInTheDocument();
   });
 
   it('shows an error with a retry, not zeros, for a part that failed to load', () => {
