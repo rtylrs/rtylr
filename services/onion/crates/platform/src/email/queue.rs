@@ -26,7 +26,7 @@ pub async fn enqueue(pool: &MySqlPool, msg: &Message) -> sqlx::Result<()> {
     if !msg.dedupe_key.is_empty() {
         sql.push_str(" ON DUPLICATE KEY UPDATE id=id")
     }
-    sqlx::query(&sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(msg.priority.max(1))
         .bind(&msg.to)
         .bind(&msg.subject)

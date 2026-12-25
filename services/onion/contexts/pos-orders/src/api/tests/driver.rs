@@ -206,10 +206,12 @@ impl Shop {
             "pos_users",
             "pos_order_sequences",
         ] {
-            sqlx::query(&format!("DELETE FROM {table} WHERE business_id=?"))
-                .bind(self.business)
-                .execute(&self.pool)
-                .await?;
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "DELETE FROM {table} WHERE business_id=?"
+            )))
+            .bind(self.business)
+            .execute(&self.pool)
+            .await?;
         }
         sqlx::query("DELETE FROM businesses WHERE id=?")
             .bind(self.business)

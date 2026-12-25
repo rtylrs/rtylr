@@ -434,7 +434,7 @@ impl SegmentRepository for SqlxSegmentRepository {
             "SELECT {SEGMENT_COLUMNS} FROM crm_segments WHERE business_id = ? \
              ORDER BY created_at DESC, id DESC LIMIT 100"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .fetch_all(&self.pool)
             .await
@@ -449,7 +449,7 @@ impl SegmentRepository for SqlxSegmentRepository {
     async fn get_by_id(&self, business_id: i64, id: i64) -> Result<Segment, SegmentError> {
         let query =
             format!("SELECT {SEGMENT_COLUMNS} FROM crm_segments WHERE id = ? AND business_id = ?");
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(id)
             .bind(business_id)
             .fetch_optional(&self.pool)
@@ -537,7 +537,7 @@ impl SegmentRepository for SqlxSegmentRepository {
         }
 
         let count_sql = format!("SELECT COUNT(*) FROM crm_customers WHERE {where_clause}");
-        let mut count_query = sqlx::query_scalar::<_, i64>(&count_sql);
+        let mut count_query = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(count_sql.as_str()));
         for arg in &args {
             count_query = match arg {
                 RuleArg::Int(value) => count_query.bind(*value),
@@ -554,7 +554,7 @@ impl SegmentRepository for SqlxSegmentRepository {
              FROM crm_customers WHERE {where_clause} \
              ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
         );
-        let mut list_query = sqlx::query(&list_sql);
+        let mut list_query = sqlx::query(sqlx::AssertSqlSafe(list_sql.as_str()));
         for arg in &args {
             list_query = match arg {
                 RuleArg::Int(value) => list_query.bind(*value),

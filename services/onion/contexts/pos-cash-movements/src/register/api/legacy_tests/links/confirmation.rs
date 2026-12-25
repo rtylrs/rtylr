@@ -175,9 +175,9 @@ async fn confirmation_requires_original_session_and_current_grants() -> sqlx::Re
         );
     }
     for changed in ["staff_id=8", "terminal_id=13", "location_id=3"] {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE pos_sessions SET {changed} WHERE business_id=1 AND id=22"
-        ))
+        )))
         .execute(&pool)
         .await?;
         assert_eq!(confirm(&api, &owner, &body).await, StatusCode::CONFLICT);

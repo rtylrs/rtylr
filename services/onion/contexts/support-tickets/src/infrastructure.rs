@@ -202,8 +202,9 @@ impl TicketRepository for SqlxTicketRepository {
             "SELECT {TICKET_COLUMNS} FROM support_tickets WHERE business_id = ?{filter} \
              ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
         );
-        let mut count = sqlx::query_scalar::<_, i64>(&count).bind(business_id);
-        let mut list = sqlx::query(&list).bind(business_id);
+        let mut count =
+            sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(count.as_str())).bind(business_id);
+        let mut list = sqlx::query(sqlx::AssertSqlSafe(list.as_str())).bind(business_id);
         if !status.is_empty() {
             count = count.bind(status);
             list = list.bind(status);
@@ -226,7 +227,7 @@ impl TicketRepository for SqlxTicketRepository {
         let query = format!(
             "SELECT {TICKET_COLUMNS} FROM support_tickets WHERE business_id = ? AND id = ?"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(id)
             .fetch_optional(&self.pool)

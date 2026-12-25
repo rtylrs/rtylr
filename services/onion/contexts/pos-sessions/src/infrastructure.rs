@@ -85,7 +85,7 @@ async fn insert_history_event(
     if allow_duplicate {
         statement.push_str(" ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)");
     }
-    sqlx::query(&statement)
+    sqlx::query(sqlx::AssertSqlSafe(statement.as_str()))
         .bind(event.business_id)
         .bind(event.branch_id)
         .bind(event.session_id)
@@ -265,7 +265,7 @@ async fn open_drawers(
     } else {
         select.to_owned()
     };
-    let rows = sqlx::query_as::<_, (i64, Option<i64>)>(&query)
+    let rows = sqlx::query_as::<_, (i64, Option<i64>)>(sqlx::AssertSqlSafe(query.as_str()))
         .bind(business_id)
         .bind(staff_id)
         .fetch_all(conn)
@@ -331,7 +331,7 @@ impl SessionRepository for SqlxSessionRepository {
     async fn get(&self, business_id: i64, id: i64) -> Result<Session, SessionError> {
         let query =
             format!("SELECT {SESSION_SELECT} FROM pos_sessions WHERE id = ? AND business_id = ?");
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(id)
             .bind(business_id)
             .fetch_optional(&self.pool)

@@ -229,10 +229,12 @@ async fn saving_stages_keeps_their_ids_and_applies_the_new_order() -> sqlx::Resu
     let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
     let clear = || async {
         for table in ["crm_pipeline_stages", "crm_pipelines"] {
-            sqlx::query(&format!("DELETE FROM {table} WHERE business_id=?"))
-                .bind(BUSINESS)
-                .execute(&pool)
-                .await?;
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "DELETE FROM {table} WHERE business_id=?"
+            )))
+            .bind(BUSINESS)
+            .execute(&pool)
+            .await?;
         }
         sqlx::Result::Ok(())
     };

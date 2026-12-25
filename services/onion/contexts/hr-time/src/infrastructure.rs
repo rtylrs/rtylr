@@ -200,7 +200,7 @@ impl TimeRepository for SqlxTimeRepository {
                AND (? IS NULL OR status = ?) \
              ORDER BY date DESC, created_at DESC, id DESC LIMIT ? OFFSET ?"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(params.employee_id)
             .bind(params.employee_id)
@@ -298,7 +298,7 @@ impl TimeRepository for SqlxTimeRepository {
             "SELECT {TIME_ENTRY_COLUMNS} FROM hr_time_entries \
              WHERE business_id = ? AND id = ?"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(entry_id)
             .fetch_optional(&self.pool)
@@ -412,7 +412,7 @@ impl TimeRepository for SqlxTimeRepository {
             "SELECT {TIMESHEET_COLUMNS} FROM hr_timesheets \
              WHERE business_id = ? AND id = ?"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(timesheet_id)
             .fetch_optional(&self.pool)
@@ -436,7 +436,7 @@ impl TimeRepository for SqlxTimeRepository {
             "SELECT {TIMESHEET_COLUMNS} FROM hr_timesheets \
              WHERE business_id = ? AND employee_id = ? AND period_start = ?"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(employee_id)
             .bind(start)
@@ -493,7 +493,7 @@ impl TimeRepository for SqlxTimeRepository {
                AND (? IS NULL OR status = ?) \
              ORDER BY period_start DESC, period_end DESC, id DESC LIMIT ? OFFSET ?"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(params.employee_id)
             .bind(params.employee_id)
@@ -652,7 +652,7 @@ impl TimeRepository for SqlxTimeRepository {
                 "SELECT {TIMESHEET_COLUMNS} FROM hr_timesheets \
                  WHERE id = ? AND business_id = ?"
             );
-            let row = sqlx::query(&query)
+            let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
                 .bind(timesheet_id)
                 .bind(business_id)
                 .fetch_optional(&mut *tx)

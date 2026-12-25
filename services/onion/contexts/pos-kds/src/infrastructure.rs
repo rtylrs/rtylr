@@ -33,7 +33,7 @@ async fn fetch_items(
         "SELECT CAST(id AS SIGNED), CAST(order_id AS SIGNED), name, CAST(quantity AS CHAR), notes, status \
          FROM pos_order_items WHERE order_id IN ({placeholders}) ORDER BY id"
     );
-    let mut request = sqlx::query(&query);
+    let mut request = sqlx::query(sqlx::AssertSqlSafe(query.as_str()));
     for id in order_ids {
         request = request.bind(*id);
     }
