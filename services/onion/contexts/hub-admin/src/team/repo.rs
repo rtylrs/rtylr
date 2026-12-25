@@ -1646,16 +1646,29 @@ impl TeamRepository {
     }
 
     /// Replaces the person's unused links with a new one. Any link that still works
-    /// can set the account's password, so the earlier ones must not outlive it.
+    /// can set the account's password, so the earlier ones must not outlive it. Returns
+    /// false, changing nothing, when the membership is no longer pending.
     pub async fn replace_invite_token(
         &self,
         user_id: i64,
         business_id: i64,
         token: &str,
         expires_at: NaiveDateTime,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         let failed = |error: sqlx::Error| error.to_string();
         let mut tx = self.pool.begin().await.map_err(failed)?;
+        let status: Option<String> = sqlx::query_scalar(
+            "SELECT status FROM authorization_business_members \
+             WHERE business_id = ? AND user_id = ? FOR UPDATE",
+        )
+        .bind(business_id)
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(failed)?;
+        if status.as_deref() != Some("pending") {
+            return Ok(false);
+        }
         sqlx::query(
             "UPDATE invite_tokens SET expires_at = LEAST(expires_at, NOW() - INTERVAL 1 SECOND) \
              WHERE user_id = ? AND business_id = ? AND used_at IS NULL",
@@ -1675,7 +1688,8 @@ impl TeamRepository {
         .execute(&mut *tx)
         .await
         .map_err(failed)?;
-        tx.commit().await.map_err(failed)
+        tx.commit().await.map_err(failed)?;
+        Ok(true)
     }
 
     pub async fn lookup_invite_token(&self, token: &str) -> Result<InviteTokenLookup, String> {

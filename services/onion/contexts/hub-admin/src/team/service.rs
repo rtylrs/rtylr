@@ -659,7 +659,14 @@ impl TeamService {
             .repo
             .get_inviting_business_name(invite.business_id, invite.user_id)
             .await?;
-        if used {
+        // A link sent again while the person was accepting must not work afterwards.
+        if used
+            || self
+                .repo
+                .is_active_member(invite.business_id, invite.user_id)
+                .await
+                .map_err(TeamError::Other)?
+        {
             return Err(TeamError::TokenAlreadyUsed);
         }
         Ok((invite, business_name))
@@ -808,10 +815,14 @@ impl TeamService {
         }
         let token = random_hex(32);
         let expires_at = chrono::Utc::now().naive_utc() + Duration::days(7);
-        self.repo
+        if !self
+            .repo
             .replace_invite_token(user_id, business_id, &token, expires_at)
             .await
-            .map_err(TeamError::Other)?;
+            .map_err(TeamError::Other)?
+        {
+            return Err(TeamError::NoPendingInvitation);
+        }
         record_team_audit(
             &self.repo.pool,
             business_id,

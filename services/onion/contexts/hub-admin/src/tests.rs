@@ -1058,6 +1058,23 @@ async fn a_pending_invitation_can_be_sent_again() {
         .await
         .unwrap();
     assert_eq!(resend(team.owner, &[], invited).await.0, 409);
+
+    // As if the link had been sent again in the middle of accepting.
+    let expires_at = chrono::Utc::now().naive_utc() + chrono::Duration::days(7);
+    let late = uuid::Uuid::new_v4().simple().to_string();
+    assert!(!team
+        .repo
+        .replace_invite_token(invited, team.business, &late, expires_at)
+        .await
+        .unwrap());
+    team.repo
+        .create_invite_token(invited, team.business, &late, expires_at)
+        .await
+        .unwrap();
+    assert!(matches!(
+        service.accept_invite(&late, "Another-Passw0rd!").await,
+        Err(TeamError::TokenAlreadyUsed)
+    ));
 }
 
 /// What an invited person will be able to use, without the link and activity records.
