@@ -113,12 +113,13 @@ export const LabelsSection = ({ canManage }: { canManage: boolean }): React.JSX.
             <input
               ref={nameInputRef}
               type="text"
+              dir="auto"
               placeholder={t('flow.settings.labels.namePlaceholder')}
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
               maxLength={MAX_LABEL_NAME_LENGTH}
-              className="flex-1 rounded-lg px-3 py-2 text-flow-body"
+              className="min-h-11 min-w-0 flex-1 rounded-lg px-3 py-2 text-left [[dir='rtl']_&]:text-right text-flow-body md:min-h-0"
               style={inputStyle}
             />
           </div>
@@ -126,23 +127,27 @@ export const LabelsSection = ({ canManage }: { canManage: boolean }): React.JSX.
             <p className="text-flow-meta mb-2" style={{ color: 'var(--flow-text-muted)' }}>
               {t('flow.settings.labels.color')}
             </p>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap md:gap-2">
               <button
                 type="button"
                 onClick={() => customColorInputRef.current?.click()}
-                className="relative h-6 w-6 rounded-full transition-all overflow-hidden"
-                style={{
-                  background: `linear-gradient(135deg, ${newColor} 0%, ${newColor} 45%, #ffffff 45%, #ffffff 55%, #111111 55%, #111111 100%)`,
-                  outline: !STATUS_COLORS.includes(newColor) ? `2px solid ${newColor}` : 'none',
-                  outlineOffset: 2,
-                  boxShadow: !STATUS_COLORS.includes(newColor)
-                    ? '0 0 0 2px var(--flow-bg)'
-                    : 'none',
-                  border: '1px solid var(--flow-border-control)',
-                }}
+                className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full md:h-6 md:w-6"
                 title={t('flow.settings.labels.chooseCustomColor')}
                 aria-label={t('flow.settings.labels.chooseCustomColor')}
               >
+                <span
+                  aria-hidden="true"
+                  className="h-8 w-8 shrink-0 rounded-full transition-all md:h-6 md:w-6"
+                  style={{
+                    background: `linear-gradient(135deg, ${newColor} 0%, ${newColor} 45%, #ffffff 45%, #ffffff 55%, #111111 55%, #111111 100%)`,
+                    outline: !STATUS_COLORS.includes(newColor) ? `2px solid ${newColor}` : 'none',
+                    outlineOffset: 2,
+                    boxShadow: !STATUS_COLORS.includes(newColor)
+                      ? '0 0 0 2px var(--flow-bg)'
+                      : 'none',
+                    border: '1px solid var(--flow-border-control)',
+                  }}
+                />
                 <input
                   ref={customColorInputRef}
                   type="color"
@@ -154,6 +159,7 @@ export const LabelsSection = ({ canManage }: { canManage: boolean }): React.JSX.
                 />
               </button>
               <ColorSwatchRow
+                size="touch"
                 value={newColor}
                 onChange={setNewColor}
                 labelFor={(color) => t('flow.settings.chooseColorLabel', { color })}
@@ -164,7 +170,7 @@ export const LabelsSection = ({ canManage }: { canManage: boolean }): React.JSX.
             type="button"
             disabled={!newName.trim() || createLabel.isPending}
             onClick={handleCreate}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-flow-meta font-semibold disabled:opacity-40"
+            className="flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-lg text-flow-meta font-semibold disabled:opacity-40 md:min-h-0"
             style={{ background: 'var(--flow-action-bg)', color: 'var(--flow-on-accent)' }}
           >
             {createLabel.isPending
@@ -216,6 +222,7 @@ export const LabelsSection = ({ canManage }: { canManage: boolean }): React.JSX.
                     // Opened by the row's Edit button, so focus follows the action.
                     autoFocus
                     type="text"
+                    dir="auto"
                     value={editing.name}
                     onChange={(e) => setEditing({ ...editing, name: e.target.value })}
                     onKeyDown={(e) => {
@@ -224,11 +231,12 @@ export const LabelsSection = ({ canManage }: { canManage: boolean }): React.JSX.
                     }}
                     aria-label={t('flow.settings.labels.namePlaceholder')}
                     maxLength={MAX_LABEL_NAME_LENGTH}
-                    className="w-full rounded-lg px-3 py-1.5 text-flow-body"
+                    className="min-h-11 w-full rounded-lg px-3 py-1.5 text-left [[dir='rtl']_&]:text-right text-flow-body md:min-h-0"
                     style={inputStyle}
                   />
                   <div className="flex flex-wrap items-center gap-2">
                     <ColorSwatchRow
+                      size="touch"
                       value={editing.color}
                       onChange={(color) => setEditing({ ...editing, color })}
                       labelFor={(color) => t('flow.settings.chooseColorLabel', { color })}
@@ -237,7 +245,7 @@ export const LabelsSection = ({ canManage }: { canManage: boolean }): React.JSX.
                       <button
                         type="button"
                         onClick={() => setEditing(null)}
-                        className="rounded-lg px-3 py-1 text-flow-meta"
+                        className="min-h-11 rounded-lg px-3 py-1 text-flow-meta md:min-h-0"
                         style={{ color: 'var(--flow-text-muted)' }}
                       >
                         {t('flowCommon.cancel')}
@@ -246,7 +254,7 @@ export const LabelsSection = ({ canManage }: { canManage: boolean }): React.JSX.
                         type="button"
                         onClick={handleSaveEdit}
                         disabled={!editing.name.trim() || updateLabel.isPending}
-                        className="rounded-lg px-3 py-1 text-flow-meta font-semibold disabled:opacity-40"
+                        className="min-h-11 rounded-lg px-3 py-1 text-flow-meta font-semibold disabled:opacity-40 md:min-h-0"
                         style={{
                           background: 'var(--flow-action-bg)',
                           color: 'var(--flow-on-accent)',
@@ -262,13 +270,14 @@ export const LabelsSection = ({ canManage }: { canManage: boolean }): React.JSX.
                   key={label.id}
                   className="flex items-center justify-between px-4 py-3 hover:bg-[var(--flow-hover)] transition-colors"
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
                     <span
                       className="h-3 w-3 rounded-full shrink-0"
                       style={{ backgroundColor: safeLabelColor(label.color) }}
                     />
                     <span
-                      className="text-flow-body font-medium"
+                      dir="auto"
+                      className="min-w-0 break-words text-left [[dir='rtl']_&]:text-right text-flow-body font-medium"
                       style={{ color: 'var(--flow-text)' }}
                     >
                       {label.name}
@@ -282,7 +291,7 @@ export const LabelsSection = ({ canManage }: { canManage: boolean }): React.JSX.
                           onClick={() =>
                             setEditing({ id: label.id, name: label.name, color: label.color })
                           }
-                          className="h-7 w-7 rounded-sm flex items-center justify-center hover:bg-[var(--flow-hover)]"
+                          className="h-11 w-11 shrink-0 md:h-7 md:w-7 rounded-sm flex items-center justify-center hover:bg-[var(--flow-hover)]"
                           style={{ color: 'var(--flow-text-dim)' }}
                           title={t('flow.settings.labels.editLabel')}
                           aria-label={t('flow.settings.labels.editNamed', { name: label.name })}
@@ -293,7 +302,7 @@ export const LabelsSection = ({ canManage }: { canManage: boolean }): React.JSX.
                       <button
                         type="button"
                         onClick={() => setPendingDeleteLabel({ id: label.id, name: label.name })}
-                        className="h-7 w-7 rounded-sm flex items-center justify-center hover:bg-[var(--flow-hover)]"
+                        className="h-11 w-11 shrink-0 md:h-7 md:w-7 rounded-sm flex items-center justify-center hover:bg-[var(--flow-hover)]"
                         style={{ color: 'var(--flow-text-dim)' }}
                         title={t('flow.settings.labels.deleteLabel')}
                         aria-label={t('flow.settings.deleteLabelLabel')}
