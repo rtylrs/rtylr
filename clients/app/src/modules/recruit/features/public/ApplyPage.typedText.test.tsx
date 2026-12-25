@@ -132,7 +132,10 @@ describe.each(['en', 'ar', 'fr'] as const)('text typed by the business, in %s', 
       title = text;
       const sentence = await thanksSentence();
       expect(sentence.textContent).toBe(copy.thanks(text, 'Acme'));
-      expect(parts(sentence)).toEqual([['SPAN', text, 'font-medium']]);
+      expect(parts(sentence)).toEqual([
+        ['BDI', text, 'font-medium'],
+        ['BDI', 'Acme', ''],
+      ]);
     }
   );
 
@@ -140,7 +143,10 @@ describe.each(['en', 'ar', 'fr'] as const)('text typed by the business, in %s', 
     brandName = text;
     const sentence = await thanksSentence();
     expect(sentence.textContent).toBe(copy.thanks('Barista', text));
-    expect(parts(sentence)).toEqual([['SPAN', 'Barista', 'font-medium']]);
+    expect(parts(sentence)).toEqual([
+      ['BDI', 'Barista', 'font-medium'],
+      ['BDI', text, ''],
+    ]);
   });
 
   it.each(['Acme', ...markupLikeText('privacy', 'brand'), ...markupLikeText('terms', 'brand')])(
@@ -150,6 +156,7 @@ describe.each(['en', 'ar', 'fr'] as const)('text typed by the business, in %s', 
       await openForm();
       expect(consentSentence().textContent).toBe(copy.consent(text) + copy.seeBoth);
       expect(parts(consentSentence())).toEqual([
+        ['BDI', text, ''],
         ['A', copy.privacy, PRIVACY],
         ['A', copy.terms, TERMS],
       ]);
@@ -166,8 +173,9 @@ describe.each(['en', 'ar', 'fr'] as const)('text typed by the business, in %s', 
     links = { privacyUrl, termsUrl };
     await openForm();
     expect(consentSentence().textContent).toBe(copy.consent(text) + see);
-    expect(parts(consentSentence()).map(([, , href]) => href)).toEqual(
-      [privacyUrl, termsUrl].filter(Boolean)
-    );
+    expect(parts(consentSentence()).map(([, , href]) => href)).toEqual([
+      '',
+      ...[privacyUrl, termsUrl].filter(Boolean),
+    ]);
   });
 });
