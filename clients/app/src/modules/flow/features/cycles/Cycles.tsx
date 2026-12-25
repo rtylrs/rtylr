@@ -25,18 +25,29 @@ const NO_PROJECT_GATE_ID = 'cycles-project-gate';
 
 const Cycles: React.FC = () => {
   const { t, i18n } = useTranslation();
-  // Cycles belong to a project on v2, and this screen is business-level, so it
-  // asks which project to show. Defaults to the first rather than rendering an
-  // empty board with no explanation.
   const projectsQuery = useProjects();
   const { data: projects = [] } = projectsQuery;
   const projectsLoadFailed = hasQueryFailed(projectsQuery);
   const [projectId, setProjectId] = useState('');
-  const selectedProjectId = projectId || projects[0]?.id || '';
+  const [candidate, setCandidate] = useState(0);
+  const selectedProjectId = projectId || projects[candidate]?.id || projects[0]?.id || '';
   const cyclesQuery = useCycles(selectedProjectId || undefined);
   const { data: cycles = [] } = cyclesQuery;
   const loadFailed = hasQueryFailed(cyclesQuery);
+  // Probe one project at a time until we find cycles. Never override a manual selection.
+  const choosing =
+    !projectId &&
+    !loadFailed &&
+    !cyclesQuery.isFetching &&
+    cyclesQuery.data !== undefined &&
+    Boolean(selectedProjectId);
+  const searching = choosing && cycles.length === 0 && candidate + 1 < projects.length;
+  React.useEffect(() => {
+    if (searching) setCandidate(candidate + 1);
+    else if (choosing) setProjectId(cycles.length ? selectedProjectId : (projects[0]?.id ?? ''));
+  }, [searching, candidate, choosing, cycles.length, selectedProjectId, projects]);
   const isLoading =
+    searching ||
     projectsQuery.isPending ||
     cyclesQuery.isLoading ||
     (Boolean(selectedProjectId) && cyclesQuery.isPending && !loadFailed);
@@ -311,7 +322,7 @@ const Cycles: React.FC = () => {
                 <span>{formatShortDate(active.endDate, i18n.language)}</span>
               </div>
               <div className="mt-4">
-                <CycleProgress cycle={active} />
+                <CycleProgress cycle={active} projectId={selectedProjectId} />
               </div>
             </motion.section>
           ))}
