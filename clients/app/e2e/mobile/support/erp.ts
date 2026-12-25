@@ -81,7 +81,10 @@ export const ERP_DRAFT_ORDER_IDS = ['41', '17', '29'];
 export const ERP_RECEIVABLE_ORDER_ID = '58';
 /** The draft holding a line of 2.125 kg. */
 export const ERP_FRACTION_ORDER_ID = '17';
+/** The central warehouse, which is the default, then the branch. The list itself is in name order. */
 export const ERP_WAREHOUSE_IDS = ['81', '86'];
+/** The product `erpNegativeLevels` takes below zero. */
+export const ERP_NEGATIVE_PRODUCT_ID = '6231';
 
 export const erpDay = (offset = 0): string => dayFrom(ERP_NOW, offset);
 const stamp = (offset = 0): string => middayFrom(ERP_NOW, offset);
@@ -194,10 +197,12 @@ export function erpProduct(overrides: Partial<Product> = {}): Product {
   };
 }
 
-/** Name order, like the server. Stock comes from `erpLevels`, so the two cannot disagree. */
-export function erpProducts(language: MobileLanguage = 'en'): Product[] {
+/** Name order, like the server. Stock is the sum of `levels`, so the two cannot disagree. */
+export function erpProducts(
+  language: MobileLanguage = 'en',
+  levels: StockLevel[] = erpLevels(language)
+): Product[] {
   const { products, description } = TEXT[language];
-  const levels = erpLevels(language);
   const rows: Product[] = [
     erpProduct({ name: products[0], description, unit: 'kg' }),
     erpProduct({
@@ -315,6 +320,16 @@ export function erpLevels(language: MobileLanguage = 'en'): StockLevel[] {
   ];
 }
 
+/**
+ * The same levels with vanilla syrup oversold, so its stock is below zero. Pass
+ * it as `levels`: the products and every figure follow.
+ */
+export function erpNegativeLevels(language: MobileLanguage = 'en'): StockLevel[] {
+  return erpLevels(language).map((level) =>
+    level.productId === ERP_NEGATIVE_PRODUCT_ID ? { ...level, onHand: -3 } : level
+  );
+}
+
 export function erpCategories(language: MobileLanguage = 'en'): Category[] {
   const { categories, categoryNote } = TEXT[language];
   return ['311', '304', '318', '327'].map((id, index) => ({
@@ -384,7 +399,7 @@ export function erpWarehouses(language: MobileLanguage = 'en'): Warehouse[] {
     isActive: true,
     createdAt: stamp(-300),
     updatedAt: stamp(-15),
-  }));
+  })).sort((a, b) => a.name.localeCompare(b.name, language));
 }
 
 type OrderLine = [productId: string, ordered: number, unitCost: number, received?: number];
@@ -742,7 +757,8 @@ export type ErpWorkspace = Required<Omit<ErpWorkspaceOptions, 'session' | 'now'>
 function resolve(options: ErpWorkspaceOptions): ErpWorkspace {
   const language = options.language ?? 'en';
   const text = TEXT[language];
-  const products = options.products ?? erpProducts(language);
+  const levels = options.levels ?? erpLevels(language);
+  const products = options.products ?? erpProducts(language, levels);
   const named = (id: string): string => products.find((row) => row.id === id)?.name ?? '';
   return {
     language,
@@ -759,7 +775,7 @@ function resolve(options: ErpWorkspaceOptions): ErpWorkspace {
       updatedAt: stamp(-30),
     },
     products,
-    levels: options.levels ?? erpLevels(language),
+    levels,
     attributes:
       options.attributes ??
       text.attributes.map(([name, value], index) => ({
@@ -904,7 +920,7 @@ export async function stubErpWorkspace(
   // Catalogue.
   await read('/erp/product/v1/dashboard', () => encodeGetDashboardResponse(dashboard(data)));
   await read('/erp/product/v1/products', (url) => {
-    const { rows, paging } = byOffset(matching(data.products, url), url);
+    const { rows, paging } = byOffset(matching(data.products, url), url, 50);
     return encodeListProductsResponse({
       products: rows,
       hasMore: paging.hasMore,
@@ -927,11 +943,11 @@ export async function stubErpWorkspace(
     })
   );
   await read('/erp/category/v1/categories', (url) => {
-    const { rows, paging } = byOffset(data.categories, url);
+    const { rows, paging } = byOffset(data.categories, url, 20);
     return encodeListCategoriesResponse({ categories: rows, ...paging });
   });
   await read('/erp/brand/v1/brands', (url) => {
-    const { rows, paging } = byOffset(data.brands, url);
+    const { rows, paging } = byOffset(data.brands, url, 20);
     return encodeListBrandsResponse({ brands: rows, ...paging });
   });
   await read('/erp/price-list/v1/price-lists', (url) => {
@@ -941,7 +957,7 @@ export async function stubErpWorkspace(
   await read('/erp/variant/v1/variants', (url) => {
     const product = Number(url.searchParams.get('product_id') ?? 0);
     const variants = data.variants.filter((row) => !product || Number(row.productId) === product);
-    const { rows, paging } = byOffset(variants, url);
+    const { rows, paging } = byOffset(variants, url, 50);
     return encodeListVariantsResponse({ variants: rows, ...paging });
   });
   await read('/erp/recipe/v1/recipes/:id', (_url, id) => {
@@ -1031,7 +1047,7 @@ export async function stubErpWorkspace(
     return encodeGetPurchaseOrderResponse({
       purchaseOrder,
       createdByName: personName,
-      destinationLocationName: data.warehouses[0]?.name ?? '',
+      destinationLocationName: data.warehouses.find((row) => row.isDefault)?.name ?? '',
     });
   });
   await read('/erp/purchase-order/v1/purchase-orders/:id/history', (_url, id) => {
