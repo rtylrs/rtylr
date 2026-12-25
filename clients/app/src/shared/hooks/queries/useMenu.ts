@@ -133,6 +133,8 @@ export const useCreateMenuItem = () => {
       salePrice: number;
       description?: string;
       imageUrl?: string;
+      /** A category of the business, or undefined for none. */
+      categoryId?: string;
     }) => {
       return menuItemClient.createMenuItem({
         name: params.name,
@@ -140,6 +142,7 @@ export const useCreateMenuItem = () => {
         salePrice: params.salePrice,
         ...(params.description !== undefined ? { description: params.description } : {}),
         ...(params.imageUrl !== undefined ? { imageUrl: params.imageUrl } : {}),
+        ...(params.categoryId !== undefined ? { categoryId: params.categoryId } : {}),
       });
     },
     onSuccess: () => {
@@ -161,6 +164,8 @@ export const useUpdateMenuItem = () => {
       stock: number;
       description?: string;
       imageUrl?: string;
+      /** '0' clears the category; undefined keeps it. */
+      categoryId?: string;
     }) => {
       return menuItemClient.updateMenuItem({
         id: params.id,
@@ -171,6 +176,7 @@ export const useUpdateMenuItem = () => {
           stock: params.stock,
           ...(params.description !== undefined ? { description: params.description } : {}),
           ...(params.imageUrl !== undefined ? { imageUrl: params.imageUrl } : {}),
+          ...(params.categoryId !== undefined ? { categoryId: params.categoryId } : {}),
         },
       });
     },

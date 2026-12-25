@@ -261,6 +261,14 @@ impl Worker {
                     self.backplane.clone(),
                 ),
             ),
+            // After ExpensesSubscriber: a review that waits for its entry to be
+            // posted still reaches the till and its History.
+            Arc::new(
+                onion_finance_accounts::infrastructure::expense_review::ExpenseReviewSubscriber::new(
+                    pool.clone(),
+                    self.backplane.clone(),
+                ),
+            ),
             Arc::new(onion_activity::infrastructure::ActivitySubscriber::new(
                 pool.clone(),
             )),
@@ -362,6 +370,20 @@ impl Worker {
             .businesses
             .extend(customer_money.result.businesses);
         outcome.errors.extend(customer_money.errors);
+        let reviews =
+            onion_finance_accounts::infrastructure::expense_review::replay_held_expense_reviews(
+                self.database.pool(),
+                since.naive_utc(),
+            )
+            .await;
+        if reviews.result.posted > 0 || reviews.result.failed > 0 {
+            eprintln!(
+                "finance: replayed held expense reviews posted={} failed={}",
+                reviews.result.posted, reviews.result.failed
+            );
+        }
+        outcome.result.businesses.extend(reviews.result.businesses);
+        outcome.errors.extend(reviews.errors);
         if !outcome.result.businesses.is_empty() {
             let mut patterns = Vec::with_capacity(outcome.result.businesses.len() * 2);
             for business in &outcome.result.businesses {

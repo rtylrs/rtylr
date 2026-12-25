@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { flowApi } from '../../shared/services/flowApi';
 import type { ApiProjectMember } from '../../shared/services/flowApi';
+import { isConflict } from '../../shared/lib/isConflict';
 import { unwrapListResponse } from '../../shared/lib/unwrapListResponse';
 
 /**
@@ -26,6 +27,11 @@ export function useProjectMembers(projectId?: string) {
   return useQuery<ApiProjectMember[]>(projectMembersQueryOptions(projectId));
 }
 
+/** The server answers 409 only for the project that holds the CRM follow-ups. */
+export function projectSettingFailure(error: unknown, failedKey: string): string {
+  return isConflict(error) ? 'flowToasts.project.followUpsClosed' : failedKey;
+}
+
 export function useRemoveProjectMember(projectId: string) {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -44,7 +50,8 @@ export function useUpdateProjectMemberRole(projectId: string) {
     mutationFn: (data: { project_id: number; user_id: number; role: string }) =>
       unwrap(flowApi.updateProjectMemberRole(data)).then(() => {}),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['project-members', projectId] }),
-    onError: () => toast.error(t('flowToasts.projectMember.roleUpdateFailed')),
+    onError: (error) =>
+      toast.error(t(projectSettingFailure(error, 'flowToasts.projectMember.roleUpdateFailed'))),
   });
 }
 
@@ -55,7 +62,8 @@ export function useTransferProjectOwnership() {
     mutationFn: (data: { project_id: number; new_owner_id: number }) =>
       unwrap(flowApi.transferProjectOwnership(data)).then(() => {}),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['projects'] }),
-    onError: () => toast.error(t('flowToasts.projectMember.transferFailed')),
+    onError: (error) =>
+      toast.error(t(projectSettingFailure(error, 'flowToasts.projectMember.transferFailed'))),
   });
 }
 
@@ -75,6 +83,7 @@ export function useInviteProjectMember(projectId: string) {
       qc.invalidateQueries({ queryKey: ['project-members', projectId] });
       toast.success(t('flowToasts.projectMember.invited'));
     },
-    onError: () => toast.error(t('flowToasts.projectMember.notFoundByEmail')),
+    onError: (error) =>
+      toast.error(t(projectSettingFailure(error, 'flowToasts.projectMember.notFoundByEmail'))),
   });
 }

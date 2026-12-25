@@ -1573,7 +1573,10 @@
       "review_status": {
         "none": "Not needed",
         "pending": "Waiting for review",
-        "approved": "Reviewed"
+        "approved": "Reviewed",
+        "rejected": "Rejected",
+        "settled": "Settled",
+        "written_off": "Written off"
       },
       "rate_flag": {
         "gap": "Far from the server rate",

@@ -5,7 +5,7 @@
   "ratesEmptyCta": "Add tax rate",
   "exportAria": "Export tax summary for accountant",
   "exportForAccountant": "Export for Accountant",
-  "ratesInvalid": "Tax rates must be valid non-negative numbers",
+  "ratesInvalid": "A tax rate needs a name and a number from 0 to 100",
   "report": {
     "title": "Tax Summary",
     "collected": "Tax collected",
@@ -26,5 +26,13 @@
   "rateName": "Name",
   "rateNamePlaceholder": "VAT",
   "rateValue": "Rate (%)",
-  "rateAdded": "Tax rate added"
+  "rateAdded": "Tax rate added",
+  "defaultColumn": "Default",
+  "defaultBadge": "Default",
+  "makeDefault": "Make default",
+  "makeDefaultFor": "Make {{name}} the default rate",
+  "defaultChanged": "Default rate changed. New invoice lines start with it.",
+  "addAsDefault": "Use for new invoice lines",
+  "noDefault": "No rate is the default, so new invoice lines start at 0% tax. Choose Make default next to the rate they should start with.",
+  "noDefaultReadOnly": "No rate is the default, so new invoice lines start at 0% tax. Someone who manages tax rates can choose one."
 }

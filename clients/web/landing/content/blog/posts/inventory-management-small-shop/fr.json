@@ -1,0 +1,260 @@
+{
+  "slug": "inventory-management-small-shop",
+  "locale": "fr",
+  "title": "Comment gérer le stock d’une petite boutique ?",
+  "metaTitle": "Gestion de stock pour une petite boutique | rtylr",
+  "description": "Gestion de stock en boutique : quoi compter et quand, seuils de réapprovisionnement, réceptions, démarque, succursales, et quand le tableur ne suffit plus.",
+  "excerpt": "Quoi compter et à quelle fréquence, seuils de réapprovisionnement, bons de commande et réceptions, démarque inconnue, succursales, et le moment où un tableur ne suffit plus.",
+  "keyword": "gestion de stock boutique",
+  "segment": "small",
+  "type": "guide",
+  "format": "search",
+  "tags": [
+    "inventory",
+    "retail"
+  ],
+  "author": "abed-el-fattah-amouneh",
+  "date": "2026-12-24",
+  "readingMinutes": 7,
+  "cover": {
+    "motif": "stock",
+    "title": "Stock / Comptages",
+    "rows": [
+      {
+        "label": "Comptage de la semaine, rayon A",
+        "value": "Conforme",
+        "tone": "good"
+      },
+      {
+        "label": "Sous le seuil de réapprovisionnement",
+        "value": "6 articles",
+        "tone": "warn"
+      },
+      {
+        "label": "Bon de commande",
+        "value": "Reçu en partie"
+      },
+      {
+        "label": "Transfert vers la succursale",
+        "value": "En transit",
+        "tone": "muted"
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "type": "p",
+      "text": "Comptez le plus souvent les articles qui se vendent le plus et coûtent le plus, et le reste selon un calendrier fixe. Fixez un seuil de réapprovisionnement pour chaque article clé, notez chaque commande avant la livraison, contrôlez la livraison d’après cette commande et cherchez la cause de tout écart entre vos données et le rayon."
+    },
+    {
+      "type": "h2",
+      "text": "Que faut-il compter, et à quelle fréquence ?"
+    },
+    {
+      "type": "p",
+      "text": "Tous les articles ne demandent pas le même traitement. La méthode habituelle est l’[analyse ABC](https://en.wikipedia.org/wiki/ABC_analysis), qui répartit le stock en trois groupes selon leur importance. Les articles A, peu nombreux, portent l’essentiel de la valeur : ils exigent un suivi serré et des données exactes. Les articles C, nombreux et bon marché, reçoivent le suivi le plus simple possible. Les articles B se situent entre les deux. Il n’existe pas de seuils fixes : c’est vous qui tracez les limites."
+    },
+    {
+      "type": "p",
+      "text": "Dans une boutique, vos articles A sont ceux où une erreur fait mal : les meilleures ventes, les articles chers et tout ce qui est assez petit pour sortir dans une poche."
+    },
+    {
+      "type": "p",
+      "text": "Comptez ensuite par petites parties au lieu de fermer une journée. L’[inventaire tournant](https://en.wikipedia.org/wiki/Cycle_count) consiste à compter une partie précise et réduite du stock selon un calendrier qui se répète, alors qu’un inventaire physique complet oblige à arrêter le travail pour tout compter d’un coup. Pour commencer, je compterais les articles A chaque semaine, les articles B chaque mois, et la totalité au moins une fois par an à la fin de votre exercice, idéalement deux fois."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Comptez avant l’ouverture ou après la fermeture, jamais pendant que vous vendez dans le même rayon.",
+        "Comptez à l’aveugle : la personne qui compte ne doit pas voir la quantité attendue.",
+        "Quand un comptage ne tombe pas juste, recomptez une fois avant de modifier les données."
+      ]
+    },
+    {
+      "type": "h2",
+      "text": "Comment fixer un seuil de réapprovisionnement ?"
+    },
+    {
+      "type": "p",
+      "text": "Le seuil de réapprovisionnement est le niveau de stock auquel vous passez la commande suivante. Le programme de logistique de l’université NC State en résume bien la logique dans [son tutoriel sur le stock de sécurité](https://scm.ncsu.edu/scm-articles/article/safety-stock) : quand la demande et le délai de livraison sont stables, ce seuil est égal à ce que vous vendez en attendant la livraison. Le stock de sécurité est ce que vous gardez en plus de cette moyenne. Plus vos ventes ou les délais de votre fournisseur varient, plus il vous en faut."
+    },
+    {
+      "type": "p",
+      "text": "Voici un exemple avec des chiffres inventés. Vous vendez 6 unités d’un article par jour et le fournisseur livre en 5 jours. Vous en vendrez 30 pendant l’attente. Si vous voulez une marge de deux jours de ventes, ajoutez 12. Votre seuil de réapprovisionnement est de 42 : quand le rayon et la réserve réunis descendent à 42, vous commandez."
+    },
+    {
+      "type": "p",
+      "text": "Deux remarques pratiques. D’abord, donnez aux articles importés une marge plus large qu’aux produits qu’un distributeur local dépose deux fois par semaine, car leurs délais varient davantage. Ensuite, ne fixez pas de seuil pour tous les articles dès le premier jour. Commencez par les articles A, voyez si les chiffres tiennent pendant un mois, puis ajustez."
+    },
+    {
+      "type": "cta"
+    },
+    {
+      "type": "h2",
+      "text": "Pourquoi les bons de commande et la réception comptent-ils dans une petite boutique ?"
+    },
+    {
+      "type": "p",
+      "text": "Un bon de commande est la trace de ce que vous avez demandé, en quelle quantité et à quel prix, établie avant l’arrivée de la marchandise. Dans une petite boutique, un message au fournisseur que vous avez conservé peut suffire. C’est le seul élément auquel vous pouvez comparer une livraison."
+    },
+    {
+      "type": "p",
+      "text": "La règle de réception est la même dans tous les métiers. Un manuel de gestion de cuisine l’énonce clairement dans [sa section sur les procédures d’inventaire de base](https://workforce.libretexts.org/Bookshelves/Food_Production_Service_and_Culinary_Arts/Basic_Kitchen_and_Food_Service_Management_%28BC_Campus%29/02%3A_Inventory_Control/2.01%3A_Basic_Inventory_Procedures) : la personne qui réceptionne la marchandise doit comparer la facture au bon de commande, inspecter ce qui est arrivé et ne pas signer tant que chaque différence n’est pas réglée et notée."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Comptez les cartons et les unités d’après votre commande, pas seulement d’après le bon de livraison du chauffeur.",
+        "Comparez le prix et la devise de la facture à ce qui a été convenu.",
+        "Vérifiez les dates de péremption et les dommages avant le départ du chauffeur.",
+        "Enregistrez une livraison partielle comme partielle, pour que le reste demeure ouvert.",
+        "Entrez la marchandise en stock le jour même, à son coût réel."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Ce dernier point demande de l’attention au Liban. La norme comptable [IAS 2](https://www.ifrs.org/issued-standards/list-of-standards/ias-2-inventories/) prévoit que les stocks sont évalués au plus faible du coût et de la valeur nette de réalisation, le coût des biens interchangeables étant attribué selon la méthode du premier entré, premier sorti ou du coût moyen pondéré. Cela ne fonctionne que si le coût enregistré est réel. Si une facture fournisseur a été payée en livres, conservez avec elle le taux utilisé, ou enregistrez le coût en dollars. Sinon, la valeur de votre stock et vos marges reposent sur un chiffre qui ne veut plus rien dire."
+    },
+    {
+      "type": "h2",
+      "text": "Qu’est-ce que la démarque inconnue, et comment la repérer ?"
+    },
+    {
+      "type": "p",
+      "text": "La démarque inconnue, c’est le stock que vos données annoncent et que vos rayons n’ont pas. Pour donner une échelle, l’enquête de la National Retail Federation sur la sécurité des détaillants américains a relevé un [taux moyen de démarque de 1,6 % des ventes pour son exercice 2022](https://nrf.com/research/national-retail-security-survey-2023), contre 1,4 % un an plus tôt, soit selon elle 112,1 milliards de dollars de pertes. Il s’agit de grands détaillants américains, pas de boutiques libanaises : prenez ce chiffre comme un ordre de grandeur, pas comme un objectif."
+    },
+    {
+      "type": "p",
+      "text": "La démarque a un petit nombre de causes, et chacune appelle une solution différente."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "**Le vol par des clients.** Surtout de petits articles de valeur, près de la porte.",
+        "**Le vol par des employés.** Y compris la marchandise donnée à des amis et les ventes jamais passées en caisse.",
+        "**Les erreurs des fournisseurs.** Des livraisons incomplètes, signées comme complètes.",
+        "**Les erreurs de saisie.** La mauvaise variante scannée, un retour non enregistré, un comptage mal tapé.",
+        "**La casse et la péremption.** De vraies pertes que personne n’a notées."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Pour la repérer, retirez d’abord ce qui s’explique. Passez en perte les articles abîmés et périmés le jour même. Contrôlez les réceptions comme décrit plus haut. Ce qui reste est la part inexpliquée, que vous pouvez cerner en comparant les comptages par catégorie, par rayon et par créneau de travail. Un écart qui suit un groupe de produits ou un créneau vous dit où chercher."
+    },
+    {
+      "type": "h2",
+      "text": "Qu’est-ce qui change avec plusieurs succursales ?"
+    },
+    {
+      "type": "p",
+      "text": "C’est à la deuxième succursale que les habitudes informelles cessent de fonctionner. Le stock doit désormais être suivi par établissement, car « nous en avons douze » ne sert à rien si les douze sont à l’autre bout de la ville."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Gardez une seule liste de produits, avec les mêmes codes et les mêmes codes-barres dans chaque succursale.",
+        "Traitez chaque transfert comme un document, avec une quantité envoyée et une quantité reçue. La différence entre les deux est une perte en transit, et quelqu’un doit en répondre.",
+        "Décidez qui achète. Les achats centralisés donnent de meilleurs prix et plus de maîtrise. Les achats par succursale sont plus rapides et plus difficiles à contrôler.",
+        "Comparez la démarque entre succursales. Les mêmes produits avec des pertes différentes révèlent un problème de méthode, pas de la malchance."
+      ]
+    },
+    {
+      "type": "h2",
+      "text": "Quand un tableur ne suffit-il plus ?"
+    },
+    {
+      "type": "p",
+      "text": "Un tableur convient parfaitement pour gérer quelques centaines d’articles dans un seul établissement, tant qu’une personne soigneuse le tient. Son risque est l’erreur silencieuse. Raymond Panko, qui a passé en revue les recherches sur le sujet, conclut dans [Spreadsheet Errors: What We Know](https://arxiv.org/abs/0802.3457) que les études s’accordent : les erreurs de tableur sont à la fois fréquentes et importantes. Une feuille de stock dont une formule est cassée ne vous avertit pas."
+    },
+    {
+      "type": "p",
+      "text": "Les signes habituels qu’il ne vous suffit plus :"
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Deux personnes modifient le fichier et vous ne savez plus quelle copie est la bonne.",
+        "Les ventes sont saisies des jours plus tard, et la feuille ne correspond jamais au rayon.",
+        "Vous vendez des variantes, comme des tailles et des couleurs, et les lignes se sont multipliées.",
+        "Vous avez ouvert une deuxième succursale ou une réserve.",
+        "Un comptage prend plus d’une journée, passée surtout à se battre avec le fichier."
+      ]
+    },
+    {
+      "type": "table",
+      "caption": "Quatre façons de tenir un stock, comparées",
+      "head": [
+        "Méthode",
+        "Convient à",
+        "Ne suffit plus quand",
+        "Coût et effort"
+      ],
+      "rows": [
+        [
+          "Carnet",
+          "Une personne, une petite gamme, le propriétaire au comptoir",
+          "Quelqu’un d’autre a besoin du chiffre, ou une page disparaît",
+          "Gratuit, mais chaque chiffre est écrit et additionné à la main"
+        ],
+        [
+          "Tableur",
+          "Quelques centaines d’articles, un établissement, une personne rigoureuse",
+          "Deux personnes le modifient, ou les ventes sont saisies en retard",
+          "Gratuit ou peu coûteux, plus quelques heures de saisie par semaine"
+        ],
+        [
+          "Caisse avec stock",
+          "Les boutiques où chaque vente est scannée, si bien que le stock baisse tout seul",
+          "Les achats, les transferts et les comptes sont ailleurs et ressaisis",
+          "Un abonnement ou une licence, plus la création de la liste de produits"
+        ],
+        [
+          "Système connecté",
+          "Plusieurs succursales, avec commandes, comptages et comptes au même endroit",
+          "Personne n’est responsable des données : une réception négligée donne toujours de mauvais chiffres",
+          "La mise en place la plus lourde, et le moins de ressaisie ensuite"
+        ]
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Aucune ligne de ce tableau ne sauve une boutique qui ne compte pas. Un logiciel enregistre ce qu’on lui dit."
+    },
+    {
+      "type": "p",
+      "text": "Par souci de transparence : rtylr se situe à la dernière ligne, et voici ce que cela signifie en pratique. Son [module de stock](/erp/) gère les produits avec variantes et codes-barres, les bons de commande avec approbation et réception partielle, les transferts entre entrepôts, les comptages, ainsi que les alertes de stock bas et les suggestions de réapprovisionnement. Les ventes en [caisse](/pos/) réduisent le stock, et les ventes en espèces continuent hors ligne pendant une coupure de courant ou d’Internet, puis se synchronisent. rtylr ne passe pas les commandes à votre place, et la caisse n’a pas d’intégration avec les terminaux de paiement par carte. Vous en saurez plus sur la [page commerce de détail](/retail/), et vous pouvez commencer gratuitement pendant la bêta."
+    },
+    {
+      "type": "h2",
+      "text": "Par où commencer cette semaine ?"
+    },
+    {
+      "type": "ol",
+      "items": [
+        "Dressez la liste de vos articles A d’après les ventes du dernier trimestre.",
+        "Comptez-les et notez l’écart avec ce que vous attendiez.",
+        "Fixez un seuil de réapprovisionnement pour chacun, d’après les ventes par jour et le vrai délai de livraison du fournisseur.",
+        "À partir de maintenant, notez chaque commande et contrôlez chaque livraison d’après elle.",
+        "Recomptez les mêmes articles la semaine prochaine et voyez si l’écart s’est refermé."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Rien de tout cela n’exige un logiciel. Si le second comptage correspond aux données, étendez la routine aux articles B. Sinon, vous avez trouvé la première chose à corriger."
+    }
+  ],
+  "faq": [
+    {
+      "question": "À quelle fréquence une petite boutique doit-elle faire un inventaire complet ?",
+      "answer": "Au moins une fois par an pour les comptes, et idéalement deux, dont une à la fin de l’exercice. Entre deux inventaires complets, pratiquez l’inventaire tournant : un court comptage de vos articles les plus importants chaque semaine, et du groupe intermédiaire chaque mois."
+    },
+    {
+      "question": "Quelle est la différence entre seuil de réapprovisionnement et stock de sécurité ?",
+      "answer": "Le seuil de réapprovisionnement est le niveau de stock qui vous dit de commander. Le stock de sécurité est la marge qu’il contient. Vous calculez ce que vous pensez vendre en attendant la livraison, puis vous ajoutez le stock de sécurité pour couvrir un fournisseur en retard ou une semaine chargée. Moins l’article est prévisible, plus la marge est grande."
+    },
+    {
+      "question": "Peut-on gérer son stock avec un tableur ?",
+      "answer": "Oui, pour quelques centaines d’articles dans un seul établissement, avec une personne responsable du fichier. Saisissez les achats et les ventes le jour même et comptez régulièrement pour le vérifier. Il ne suffit plus quand plusieurs personnes le modifient, quand vous ajoutez des variantes ou une deuxième succursale, ou quand la feuille a toujours quelques jours de retard sur le rayon."
+    }
+  ]
+}
