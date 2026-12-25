@@ -487,7 +487,11 @@ const Team: React.FC = (): React.JSX.Element => {
                             className="h-2 w-2 rounded-full inline-block shrink-0"
                             style={{
                               background:
-                                m.status === 'active' || m.isActive ? '#10b981' : '#ef4444',
+                                m.status === 'active' || m.isActive
+                                  ? '#10b981'
+                                  : m.status === 'pending'
+                                    ? 'var(--dash-text-dim)'
+                                    : '#ef4444',
                             }}
                           />
                           <span
@@ -497,7 +501,9 @@ const Team: React.FC = (): React.JSX.Element => {
                             {t(
                               m.status === 'active' || m.isActive
                                 ? 'team.list.activeStatus'
-                                : 'team.list.inactiveStatus'
+                                : m.status === 'pending'
+                                  ? 'team.list.pendingStatus'
+                                  : 'team.list.inactiveStatus'
                             )}
                           </span>
                         </div>

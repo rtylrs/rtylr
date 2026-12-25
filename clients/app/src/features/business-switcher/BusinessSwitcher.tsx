@@ -164,7 +164,9 @@ const BusinessSwitcher = ({
                 disabled={switchMutation.isPending}
               >
                 <BusinessLogo logoUrl={b.logoUrl} size={16} />
-                <span className="flex-1 truncate">{b.name}</span>
+                <span dir="auto" className="flex-1 truncate text-left [[dir='rtl']_&]:text-right">
+                  {b.name}
+                </span>
                 {b.id === currentBusinessId && <Check size={13} />}
                 {switchMutation.isPending && b.id !== currentBusinessId && (
                   <Loader2
