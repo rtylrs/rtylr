@@ -230,7 +230,10 @@ export function recFields(language: MobileLanguage = 'en'): FormField[] {
 export interface RecruitWorkspaceOptions {
   language?: MobileLanguage;
   session?: Omit<NonNullable<Parameters<typeof stubMobileSession>[2]>, 'language'>;
-  /** The page clock. `null` leaves the real one running. */
+  /**
+   * The page clock. `null` leaves the real one running: use it when a test loads
+   * a second page, where a set clock leaves entrance animations invisible for seconds.
+   */
   now?: string | Date | null;
   careers?: RecruitCareer[];
   customization?: Customization | null;
