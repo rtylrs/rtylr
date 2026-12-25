@@ -1214,9 +1214,9 @@
     "empty": "Nothing matches. Clear the filter, or tell us what you need connected:",
     "api": {
       "eyebrow": "FOR DEVELOPERS",
-      "title": "Webhooks today. No public API yet.",
-      "copy": "Register a webhook address in the app and rtylr sends a signed request when an order is created and for QR menu activity, and retries when your server does not answer. There is no documented public REST API yet, and API keys only work for file uploads.",
-      "docs": "Read the docs",
+      "title": "A REST API and webhooks.",
+      "copy": "The rtylr API gives your own tools access to your organisation's data over REST. Each request carries a key that you generate in Hub settings and scope to specific apps and permissions. Responses are JSON and lists are paginated. Webhooks send a signed request when an order is created and for QR menu activity, and retry when your server does not answer.",
+      "docs": "Read the API docs",
       "contact": "Talk to an engineer",
       "sampleTarget": "your webhook address"
     },
@@ -1710,7 +1710,7 @@
     "channels": [
       {
         "title": "Live chat",
-        "detail": "In-app, 9am–9pm EST, Mon–Fri",
+        "detail": "In-app, Monday to Friday, 9 am to 9 pm Beirut time",
         "cta": "Start a chat from your workspace"
       },
       {
