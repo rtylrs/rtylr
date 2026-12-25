@@ -86,6 +86,12 @@ export default defineConfig(() => ({
     environment: 'happy-dom',
     globals: false,
     setupFiles: ['./src/test/setup.ts'],
+    // Some tests read every source file or every locale. On a busy CI runner or
+    // a laptop busy with builds that takes over 5 seconds, which failed runs at
+    // random. A test must still finish well inside these limits.
+    testTimeout: process.env.CI ? 20_000 : 30_000,
+    // Setup and cleanup steps get the same room.
+    hookTimeout: process.env.CI ? 20_000 : 30_000,
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
   },
 }));

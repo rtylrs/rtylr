@@ -363,9 +363,10 @@ export interface TaskListFilters {
   dealId?: string;
 }
 
-export function useTaskList(filters: TaskListFilters, pageSize = PAGE) {
+export function useTaskList(filters: TaskListFilters, pageSize = PAGE, enabled = true) {
   return useInfiniteQuery({
     queryKey: [ROOT, 'tasks', filters, pageSize],
+    enabled,
     initialPageParam: '',
     queryFn: ({ pageParam }) =>
       activityClient.listTasks({

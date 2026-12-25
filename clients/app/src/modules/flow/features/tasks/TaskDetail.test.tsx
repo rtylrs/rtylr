@@ -5,6 +5,8 @@ import { STATUS_LABEL_KEYS } from '../../shared/lib/constantsFlow';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ApiTask, ApiTaskDetail } from '../../shared/services/flowApi';
+import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
+import { useFinishedCalls } from '../../../crm/features/sales/data/finishedCalls';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -16,6 +18,9 @@ vi.mock('react-i18next', () => ({
 vi.mock('@tanstack/react-router', () => ({
   useParams: () => ({ id: 't-1' }),
   useNavigate: () => vi.fn(),
+  Link: ({ to, children }: { to: string; children: React.ReactNode }) => (
+    <a href={to}>{children}</a>
+  ),
 }));
 
 vi.mock('sonner', () => ({
@@ -928,5 +933,98 @@ describe('TaskDetail print (T-603)', () => {
     fireEvent(window, new Event('afterprint'));
     expect(document.body.querySelector('.flow-task-print')).toBeNull();
     expect(document.documentElement).not.toHaveClass('flow-printing');
+  });
+});
+
+describe('TaskDetail of a CRM follow-up', () => {
+  const deal = {
+    id: '601',
+    type: 'call',
+    recordKind: 'deal',
+    recordId: '501',
+    recordName: 'Machine',
+  };
+  const open = (detail: Partial<ApiTaskDetail>, crmTask: ApiTask['crmTask'] = deal): void => {
+    taskDetailData.data = {
+      task: apiTask({ crmTask }),
+      subtasks: [],
+      comments: [],
+      activity: [],
+      ...detail,
+    };
+    renderTaskDetail();
+  };
+  const title = () => screen.getByRole('textbox', { name: 'flow.taskDetail.taskTitle' });
+  const canSaveCalls = (allowed: boolean): void => {
+    useUserStore.setState({
+      user: {
+        id: 7,
+        effectiveAccess: createEffectiveAccess('crm', {
+          permissions: allowed ? ['crm:customers:view', 'crm:customers:edit'] : [],
+        }),
+      },
+    });
+  };
+  const finish = async (): Promise<void> => {
+    await chooseFlowOption('flow.taskDetail.status', STATUS_LABEL_KEYS.done);
+    const options = updateTaskMutate.mock.calls[0][1] as { onSuccess: () => void };
+    options.onSuccess();
+  };
+
+  beforeEach(() => useFinishedCalls.setState({ calls: [] }));
+
+  it('lets staff outside the project edit it when the server says so', () => {
+    canEditMock.mockReturnValue(false);
+    open({ canEdit: true });
+    expect(title()).not.toBeDisabled();
+    expect(screen.queryByText('flowCommon.readOnlyAccess')).not.toBeInTheDocument();
+  });
+
+  it('is read only when the server says so, whatever the role', () => {
+    open({ canEdit: false });
+    expect(title()).toBeDisabled();
+    expect(screen.getByText('flowCommon.readOnlyAccess')).toBeInTheDocument();
+  });
+
+  it('follows the project role when the server does not say', () => {
+    canEditMock.mockReturnValue(false);
+    open({});
+    expect(title()).toBeDisabled();
+  });
+
+  it('links to its deal or lead and is not duplicated', () => {
+    open({});
+    expect(screen.getByText('flow.crmFollowUp.deal')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Machine' })).toHaveAttribute(
+      'href',
+      '/crm/sales/deals/501'
+    );
+    expect(screen.queryByText('flow.taskDetail.duplicate')).not.toBeInTheDocument();
+  });
+
+  it('asks how the call went once the change is saved', async () => {
+    canSaveCalls(true);
+    open({ canEdit: true });
+    expect(useFinishedCalls.getState().calls).toEqual([]);
+    await finish();
+    expect(useFinishedCalls.getState().calls).toEqual([{ taskId: '601', dealId: '501' }]);
+  });
+
+  it.each([
+    ['somebody who may not edit customers', false, deal],
+    ['another kind of follow-up', true, { ...deal, type: 'email' }],
+    ['an ordinary task', true, undefined],
+  ])('does not ask %s', async (_name, allowed, crmTask) => {
+    canSaveCalls(allowed);
+    taskDetailData.data = {
+      task: apiTask({ crmTask }),
+      subtasks: [],
+      comments: [],
+      activity: [],
+      canEdit: true,
+    };
+    renderTaskDetail();
+    await finish();
+    expect(useFinishedCalls.getState().calls).toEqual([]);
   });
 });

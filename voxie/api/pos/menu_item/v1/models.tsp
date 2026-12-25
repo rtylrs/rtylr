@@ -84,6 +84,10 @@ model CreateMenuItemRequest {
 
   /** Optional public storefront image URL for the menu item. */
   image_url?: string;
+
+  /** Optional category of the business; omitted or 0 leaves the item uncategorised. */
+  @encode(string)
+  category_id?: int64;
 }
 
 model CreateMenuItemResponse {
@@ -135,6 +139,10 @@ model UpdateMenuItemBody {
 
   /** Optional primary image URL; empty string clears the primary image, omitted preserves existing image. */
   image_url?: string;
+
+  /** Optional category of the business; 0 clears it, omitted preserves the existing category. */
+  @encode(string)
+  category_id?: int64;
 }
 
 model UpdateMenuItemRequest {

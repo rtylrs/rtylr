@@ -1,4 +1,13 @@
 {
+  "incompleteRevenue": {
+    "message": "Les revenus de cette page sont incomplets. Impossible de charger : {{sources}}.",
+    "hint": "Certaines ventes n’ont pas pu être chargées",
+    "sources": {
+      "pos": "les ventes en caisse",
+      "erp": "les commandes de la boutique en ligne",
+      "finance": "les factures"
+    }
+  },
   "errors": {
     "generic": "Something went wrong. Please try again."
   },
@@ -37,6 +46,17 @@
       "unpaidInvoices": "Factures impayées",
       "overdueInvoices": "Factures en retard",
       "projectsTitle": "Avancement des projets"
+    },
+    "noData": {
+      "revenue": "Aucune vente ni facture payée ce mois-ci",
+      "customers": "Aucun nouveau client ce mois-ci",
+      "orders": "Aucune commande ce mois-ci",
+      "margin": "S’affiche dès qu’il y a un revenu ce mois-ci",
+      "openPipeline": "Aucune affaire ouverte",
+      "won": "Aucune valeur d’affaires gagnées ce mois-ci",
+      "recurringRevenue": "Aucune valeur récurrente dans les contrats actifs",
+      "hours": "Aucune heure saisie ce mois-ci",
+      "overdueInvoices": "Rien n’est en retard"
     }
   },
   "projectDashboard": {
@@ -96,7 +116,13 @@
       "description": "Une répartition par application s’affichera une fois que les revenus proviendront de plusieurs applications."
     },
     "vsPrevious": "vs précédent",
-    "metaTitle": "Chiffre d'affaires · rtylr"
+    "metaTitle": "Chiffre d'affaires · rtylr",
+    "noData": {
+      "current": "Aucun revenu sur cette période",
+      "previous": "Aucun revenu sur la période précédente",
+      "comparison": "Aucun revenu antérieur à comparer",
+      "difference": "S’affiche dès qu’une des périodes a un revenu"
+    }
   },
   "customers": {
     "title": "Customers",
@@ -162,7 +188,10 @@
     "products_one": "{{formatted}} produit",
     "products_many": "{{formatted}} de produits",
     "products_other": "{{formatted}} produits",
-    "metaTitle": "Produits · rtylr"
+    "metaTitle": "Produits · rtylr",
+    "noData": {
+      "avgMargin": "Ajoutez les prix de coût et de vente pour voir une marge"
+    }
   },
   "financial": {
     "title": "Financial",
@@ -221,7 +250,12 @@
     "completion": "Taux de réalisation",
     "pending": "En attente",
     "approved": "Approuvé",
-    "metaTitle": "Effectifs · rtylr"
+    "metaTitle": "Effectifs · rtylr",
+    "noData": {
+      "activeStaff": "Ajoutez du personnel dans RH pour le voir ici",
+      "shiftsThisWeek": "Aucun service prévu cette semaine",
+      "completion": "S’affiche dès qu’un service est effectué ou manqué"
+    }
   },
   "reports": {
     "title": "Reports",

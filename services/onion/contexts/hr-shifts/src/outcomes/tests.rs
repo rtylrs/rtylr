@@ -116,17 +116,18 @@ async fn the_job_judges_each_business_by_its_own_clock_ins() -> sqlx::Result<()>
     sqlx::raw_sql(CLEAR).execute(&pool).await?;
     // Staff and employee ids cross over: staff 890101 is employee 890102 and the other way round.
     // Business 8902 has an employee 890201 whose staff id is 890101's neighbour, on New York time.
+    // The highest employee and staff ids go first, so tests running alongside cannot be given a lower one.
     sqlx::raw_sql("INSERT INTO users(id,email,password_hash) VALUES(8901,'outcomes@example.test','');
         INSERT INTO businesses(id,owner_id,name,slug,timezone) VALUES
             (8901,8901,'Outcomes 8901','outcomes-a','Asia/Beirut'),(8902,8901,'Outcomes 8902','outcomes-b','America/New_York');
         INSERT INTO hr_employees(id,owner_id,business_id,user_id,first_name,last_name,email) VALUES
-            (890101,8901,8901,89012,'Sami','A','sami@example.test'),(890102,8901,8901,89011,'Rana','B','rana@example.test'),
-            (890103,8901,8901,89013,'Lea','C','lea@example.test'),(890201,8902,8902,89021,'Omar','D','omar@example.test');
+            (890201,8902,8902,89021,'Omar','D','omar@example.test'),(890103,8901,8901,89013,'Lea','C','lea@example.test'),
+            (890102,8901,8901,89011,'Rana','B','rana@example.test'),(890101,8901,8901,89012,'Sami','A','sami@example.test');
         INSERT INTO hr_staff(id,owner_id,business_id,user_id,employee_id,first_name,last_name,email,role,start_date) VALUES
-            (890101,8901,8901,89011,890102,'Rana','B','rana@example.test','staff','2026-01-01'),
-            (890102,8901,8901,89012,NULL,'Sami','A','sami@example.test','staff','2026-01-01'),
+            (890201,8902,8902,89021,890201,'Omar','D','omar@example.test','staff','2026-01-01'),
             (890103,8901,8901,89013,890103,'Lea','C','lea@example.test','staff','2026-01-01'),
-            (890201,8902,8902,89021,890201,'Omar','D','omar@example.test','staff','2026-01-01');
+            (890102,8901,8901,89012,NULL,'Sami','A','sami@example.test','staff','2026-01-01'),
+            (890101,8901,8901,89011,890102,'Rana','B','rana@example.test','staff','2026-01-01');
         INSERT INTO hr_shifts(id,owner_id,business_id,name,start_time,end_time) VALUES
             (890101,8901,8901,'Morning','09:00','17:00'),(890102,8901,8901,'Broken','16:00','24:00:00'),(890201,8902,8902,'Morning','09:00','17:00');
         INSERT INTO hr_shift_assignments(id,owner_id,business_id,employee_id,shift_id,date,published,status,outcome_source) VALUES

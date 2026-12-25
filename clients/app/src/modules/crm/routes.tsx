@@ -7,6 +7,7 @@ import { z } from 'zod';
 import TrialBanner from './shared/components/TrialBanner';
 import { getCrmHomePath } from './navigation';
 import { useUserStore } from '../../shared/stores/userStore';
+import { CallOutcomePrompt } from './features/sales/components/CallOutcomePrompt';
 
 const Dashboard = React.lazy(() => import('./features/dashboard/Dashboard'));
 const Customers = React.lazy(() => import('./features/customers/Customers'));
@@ -66,6 +67,7 @@ export function createCrmRoutes<TParent extends AnyRoute>(parent: TParent) {
         <ErrorBoundary>
           <TrialBanner />
           <Outlet />
+          <CallOutcomePrompt />
         </ErrorBoundary>
       </AppFlagGuard>
     ),

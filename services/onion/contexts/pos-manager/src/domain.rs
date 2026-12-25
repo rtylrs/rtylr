@@ -9,7 +9,12 @@ const DUMMY_PASSWORD_HASH: &str = "$2a$12$9mHPQjAD8j.dUXOXOABTqeClV/Y5CECeAWtmq9
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ManagerError {
+    /// The PIN was not looked at.
     InvalidPin,
+    /// The PIN was not looked at: earlier wrong ones make everyone wait until then.
+    Locked(DateTime<Utc>),
+    /// The PIN was compared and is nobody's here.
+    WrongPin,
     NoManagerPins,
     InvalidSetPin,
     SetPinNotAuthorized,
@@ -21,7 +26,9 @@ pub enum ManagerError {
 impl std::fmt::Display for ManagerError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::InvalidPin => formatter.write_str("invalid manager PIN"),
+            Self::InvalidPin | Self::Locked(_) | Self::WrongPin => {
+                formatter.write_str("invalid manager PIN")
+            }
             Self::NoManagerPins => formatter.write_str("manager PIN store unavailable"),
             Self::InvalidSetPin => formatter.write_str("invalid manager PIN request"),
             Self::SetPinNotAuthorized => formatter.write_str("manager PIN change not authorized"),
@@ -35,6 +42,15 @@ impl std::fmt::Display for ManagerError {
 }
 
 impl std::error::Error for ManagerError {}
+
+/// What History says of a manager PIN that was asked for.
+pub enum Override {
+    /// Whose PIN it was.
+    Allowed(i64),
+    Refused,
+    /// Tried during a wait, which ends then.
+    Locked(DateTime<Utc>),
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct VerifyResult {

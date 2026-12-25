@@ -145,15 +145,29 @@ model CreateTaxConfigRequest {
   @Onkt.required
   name: string;
 
+  /** A percentage, 0 to 100. */
   @minValue(0)
+  @maxValue(100)
   rate: float64;
 
+  /** One of vat, sales_tax, gst or other. */
   @Onkt.required
   type: string;
 
+  /** Makes this the rate new invoice lines start with, in place of the current default. */
   is_default: boolean;
 }
 
 model CreateTaxConfigResponse {
+  config: TaxConfig;
+}
+
+model SetDefaultTaxConfigRequest {
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+}
+
+model SetDefaultTaxConfigResponse {
   config: TaxConfig;
 }

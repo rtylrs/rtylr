@@ -53,6 +53,21 @@ describe('Financial empty states', () => {
     mocks.useInsightsSettings.mockReturnValue({ data: { defaultCurrency: 'USD' } });
   });
 
+  it('names the sales missing from the cash flow', () => {
+    mocks.useCashFlow.mockReturnValue({
+      data: { series: [], missingSources: ['erp'] },
+      isLoading: false,
+      isError: false,
+      refetch: refetchCashFlow,
+    });
+
+    render(<Financial />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'could not be loaded: online store orders.'
+    );
+  });
+
   it('shows a distinct title, description and working refresh action for expenses', () => {
     render(<Financial />);
 
@@ -87,5 +102,40 @@ describe('Financial empty states', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Refresh' })[2]);
     expect(refetchCashFlow).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats zero days and zero age bands as no data', () => {
+    mocks.useCashFlow.mockReturnValue({
+      data: { series: [{ date: '2026-12-01', inflowMinorUnits: 0, outflowMinorUnits: 0 }] },
+      isLoading: false,
+      isError: false,
+      refetch: refetchCashFlow,
+    });
+    mocks.useInvoiceAging.mockReturnValue({
+      data: { buckets: [{ bucket: 'current', invoiceCount: 0, amountMinorUnits: 0 }] },
+      isLoading: false,
+      refetch: refetchAging,
+    });
+
+    const { container } = render(<Financial />);
+
+    expect(screen.getByText('No cash flow data yet')).toBeInTheDocument();
+    expect(screen.getByText('No invoice aging data yet')).toBeInTheDocument();
+    expect(container).not.toHaveTextContent('$0');
+  });
+
+  it('shows a dash for the side of a day that had no movement', () => {
+    mocks.useCashFlow.mockReturnValue({
+      data: { series: [{ date: '2026-12-01', inflowMinorUnits: 2500, outflowMinorUnits: 0 }] },
+      isLoading: false,
+      isError: false,
+      refetch: refetchCashFlow,
+    });
+
+    const { container } = render(<Financial />);
+
+    expect(screen.getByText('+$25.00')).toBeInTheDocument();
+    expect(screen.getByText('–')).toBeInTheDocument();
+    expect(container).not.toHaveTextContent('$0.00');
   });
 });
