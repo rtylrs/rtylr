@@ -5,8 +5,10 @@
 //! task. Several rows of one table are locked by ascending id. Lock the Work task before calling
 //! anything here. Two callers differ: deleting a deal locks the deal and its CRM tasks before the
 //! lead, and changing or removing a status locks the statuses before the Work tasks. A new follow-up
-//! locks the status it starts in, and then adds its Work task, before anything else.
+//! locks the status it starts in, and then adds its Work task, before anything else. The backfill does
+//! the same, and locks no lead or deal.
 use sqlx::{mysql::MySqlRow, types::Json, MySqlConnection, QueryBuilder, Row};
+pub mod backfill;
 mod project;
 pub mod statuses;
 mod work;

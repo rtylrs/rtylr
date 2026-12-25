@@ -57,7 +57,7 @@ pub async fn edit_task(
 }
 
 /// Locks the status a finished task goes to, or the one where new and reopened tasks start.
-async fn lock_status(
+pub(super) async fn lock_status(
     c: &mut MySqlConnection,
     business: i64,
     project: i64,
