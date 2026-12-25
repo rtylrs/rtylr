@@ -7,12 +7,11 @@ import {
   type PurchaseOrder,
   usePurchaseOrders,
   useCreatePurchaseOrder,
-  fetchAllPurchaseOrders,
+  fetchPurchaseOrderExport,
   useAllPurchaseOrders,
 } from './usePurchaseOrders';
 import * as purchaseOrderQueries from './usePurchaseOrders';
 import {
-  displayPurchaseOrderStatus,
   getPurchaseOrderStatusCounts,
   purchaseOrderLabel,
   purchaseOrderStatusFilter,
@@ -186,26 +185,10 @@ const Purchasing: React.FC = () => {
 
   const filteredOrders = orders;
 
-  const toExportRows = useCallback(
-    (purchaseOrders: PurchaseOrder[]) =>
-      purchaseOrders.map((o) => ({
-        id: o.id,
-        supplier: supplierName(o.supplierId),
-        createdAt: o.createdAt,
-        expectedDelivery: o.expectedDelivery ?? '',
-        // List rows intentionally omit line items; leave the count unknown
-        // rather than exporting a misleading zero.
-        items: o.items?.length ? o.items.length : '',
-        total: o.total,
-        status: displayPurchaseOrderStatus(o.status ?? ''),
-      })),
-    [supplierName]
+  const getAllExportable = useCallback(
+    () => fetchPurchaseOrderExport(status, supplierName, t('erp.purchasing.itemsUnavailable')),
+    [status, supplierName, t]
   );
-  const exportable = useMemo(() => toExportRows(filteredOrders), [filteredOrders, toExportRows]);
-  const getAllExportable = useCallback(async () => {
-    const allFilteredOrders = await fetchAllPurchaseOrders({ status });
-    return toExportRows(allFilteredOrders);
-  }, [status, toExportRows]);
 
   const statusCounts = getPurchaseOrderStatusCounts(allOrders);
 
@@ -257,11 +240,7 @@ const Purchasing: React.FC = () => {
           {t(routeLabels['/erp/purchasing'].title)}
         </h2>
         <div className="flex items-center gap-2">
-          <ExportButton
-            data={exportable}
-            getData={getAllExportable}
-            filename="purchase-orders.csv"
-          />
+          <ExportButton data={[]} getData={getAllExportable} filename="purchase-orders.csv" />
           <button
             type="button"
             onClick={() => setShowCreate(true)}
