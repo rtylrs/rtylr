@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useProjects } from '../../projects/useProjects';
+import { ListLoadFailed } from '../../../shared/components/ListLoadFailed';
 import { ACCENT_DEFAULT } from '../../../shared/lib/colorUtils';
 import { cn } from '../../../shared/lib/utils';
 import {
@@ -460,7 +461,7 @@ const GroupEditor: React.FC<{
 
 const SidebarSettingsSection: React.FC = () => {
   const { t } = useTranslation();
-  const { preferences, update, isLoading } = useSidebarPreferences();
+  const { preferences, update, isLoading, hasLoadFailed, reload } = useSidebarPreferences();
   const { data: projects = [] } = useProjects();
   const [newGroupName, setNewGroupName] = useState('');
   const [groupError, setGroupError] = useState<string | null>(null);
@@ -565,20 +566,30 @@ const SidebarSettingsSection: React.FC = () => {
         {t('flow.shell.loading')}
       </div>
     );
+  const heading = (
+    <div>
+      <h2 className="text-flow-title font-semibold" style={{ color: 'var(--flow-text)' }}>
+        {t('flow.sidebar.title')}
+      </h2>
+      <p className="mt-1 max-w-2xl text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
+        {t('flow.sidebar.subtitle')}
+      </p>
+    </div>
+  );
+  if (hasLoadFailed)
+    return (
+      <div className="flex flex-col gap-6 sm:p-6">
+        {heading}
+        <ListLoadFailed onRetry={reload} />
+      </div>
+    );
   return (
     <div className="flex flex-col gap-6 sm:p-6">
       <p role="status" className="sr-only">
         {announcement}
       </p>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-flow-title font-semibold" style={{ color: 'var(--flow-text)' }}>
-            {t('flow.sidebar.title')}
-          </h2>
-          <p className="mt-1 max-w-2xl text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
-            {t('flow.sidebar.subtitle')}
-          </p>
-        </div>
+        {heading}
         <button
           type="button"
           onClick={() => update(() => createDefaultSidebarPreferences())}
