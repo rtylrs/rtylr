@@ -52,6 +52,29 @@ test.describe('my feature screenshots @screenshots', () => {
 Reuse the stub installer the app's existing spec already has rather than writing
 a new one. Four HR specs each carry their own copy; do not make it five.
 
+## Phone screens (iPhone 16 Pro Max, 440x956)
+
+Specs under `e2e/mobile/` run only on the `iphone-16-pro-max` project (440x956,
+3x, touch, iPhone Safari user agent, on Chromium), and the other projects skip
+that folder:
+
+```bash
+pnpm exec playwright test --project=iphone-16-pro-max e2e/mobile/dashboard.mobile.spec.ts
+```
+
+Name a spec `e2e/mobile/<screen>.mobile.spec.ts` and build it from
+`e2e/mobile/support/`, with `dashboard.mobile.spec.ts` as the model:
+
+- `stubMobileSession(page, context, { language })` signs in as an owner with
+  every app and sets the `language` cookie, which is how the Portal itself picks
+  Arabic and `dir="rtl"`. Stub the screen's own endpoints with `page.route()`.
+- `expectNoHorizontalOverflow(page)`, `expectFitsViewport(locator)` and
+  `expectTapTarget(locator)` are the guards. The Portal scrolls inside `<main>`,
+  so the first one measures that and not only the document; pass a dialog or
+  drawer as its second argument to measure it too.
+- `captureMobile(page, 'name')` writes `e2e/__screenshots__/name-en.png` or
+  `name-ar.png`, at 1320x2868 pixels.
+
 ## Before you put a capture on an authenticated screen
 
 **Most authenticated specs currently do not reach their screen.** As of
