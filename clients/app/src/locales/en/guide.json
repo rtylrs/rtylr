@@ -1,0 +1,23 @@
+{
+  "marker": { "label": "Help: {{title}}" },
+  "popup": {
+    "gotIt": "Got it",
+    "showAgain": "Show this again",
+    "close": "Close"
+  },
+  "help": { "show": "Show help markers", "hide": "Hide help markers" },
+  "settings": {
+    "title": "Guide markers",
+    "description": "Small question marks next to things in rtylr explain what they are and how they work.",
+    "enabled": "Show guide markers",
+    "restoreAll": "Show all dismissed markers again",
+    "restored": "Dismissed markers are showing again."
+  },
+  "intro": {
+    "title": "New: guide markers",
+    "body": "Click or tap a question mark to see what something is and how it works. On a computer, hovering shows a short summary first. You can turn them off in your account settings.",
+    "openSettings": "Open settings",
+    "dismiss": "Got it"
+  },
+  "saveFailed": "Your guide setting was not saved. Check your connection and try again."
+}

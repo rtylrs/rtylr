@@ -2,6 +2,7 @@ import { PageHeader } from '../../../../../shared/components/dash/PageHeader';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
+import { GuideMarker } from '@voxire/guide';
 import { signOutPortal } from '../../../../../shared/services/workspaceSession';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import type { LoginEntry as ApiLoginEntry } from '@voxire/voxie/hub/security/v1/types';
@@ -20,6 +21,7 @@ import {
 import { EmptyState } from '../../../../../shared/components/dash/EmptyState';
 import EmployeeContactSettings from './EmployeeContactSettings';
 import NavigationSettings from './NavigationSettings';
+import GuideSettings from './GuideSettings';
 import { AvatarPicker, AvatarPreview } from '../../../../../shared/avatar/AvatarPicker';
 import { securityClient, userClient } from '../../../../../shared/lib/clients';
 import { formatRelativeTime } from '../../../../../shared/lib/dateUtils';
@@ -270,13 +272,17 @@ const Account: React.FC = () => {
       <div className="portal-management-page space-y-6">
         <PageHeader
           title={t('settings.accountPage.heading')}
+          titleAdornment={<GuideMarker topic="hub.account" />}
           description={t('settings.accountPage.subheading')}
         />
 
         {/* Avatar */}
         <Card>
           <CardHeader>
-            <CardTitle>{t('settings.avatar.title')}</CardTitle>
+            <div className="flex items-center gap-2">
+              <CardTitle>{t('settings.avatar.title')}</CardTitle>
+              <GuideMarker topic="hub.account.avatar" />
+            </div>
             <CardDescription>{t('settings.avatar.description')}</CardDescription>
           </CardHeader>
           <CardContent className="pt-0">
@@ -290,6 +296,7 @@ const Account: React.FC = () => {
               <Button variant="outline" onClick={() => setAvatarPickerOpen(true)}>
                 {t('settings.avatar.change')}
               </Button>
+              <GuideMarker topic="hub.account.change-avatar" />
             </div>
           </CardContent>
         </Card>
@@ -306,13 +313,18 @@ const Account: React.FC = () => {
         {/* Profile */}
         <Card>
           <CardHeader>
-            <CardTitle>{t('settings.accountPage.profileTitle')}</CardTitle>
+            <div className="flex items-center gap-2">
+              <CardTitle>{t('settings.accountPage.profileTitle')}</CardTitle>
+              <GuideMarker topic="hub.account.profile" />
+            </div>
             <CardDescription>{t('settings.accountPage.profileDescription')}</CardDescription>
           </CardHeader>
           <CardContent className="pt-0 space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <Label htmlFor="name">{t('settings.accountPage.fullName')}</Label>
+                <Label htmlFor="name" guide="hub.account.full-name">
+                  {t('settings.accountPage.fullName')}
+                </Label>
                 <Input
                   id="name"
                   name="name"
@@ -322,7 +334,9 @@ const Account: React.FC = () => {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="email">{t('settings.accountPage.email')}</Label>
+                <Label htmlFor="email" guide="hub.account.email">
+                  {t('settings.accountPage.email')}
+                </Label>
                 <Input
                   id="email"
                   name="email"
@@ -354,20 +368,31 @@ const Account: React.FC = () => {
         <EmployeeContactSettings />
 
         <NavigationSettings />
+        <GuideSettings />
 
         {/* Security */}
         <Card>
           <CardHeader>
-            <CardTitle>{t('settings.accountPage.securityTitle')}</CardTitle>
+            <div className="flex items-center gap-2">
+              <CardTitle>{t('settings.accountPage.securityTitle')}</CardTitle>
+              <GuideMarker topic="hub.account.security" />
+            </div>
             <CardDescription>{t('settings.accountPage.securityDescription')}</CardDescription>
           </CardHeader>
           <CardContent className="pt-0">
             <p className="text-sm text-gray-500 mb-3">
               {t('settings.accountPage.invalidateAllSessionsDescription')}
             </p>
-            <Button variant="destructive" size="sm" onClick={() => setConfirmInvalidateOpen(true)}>
-              {t('settings.accountPage.invalidateAllSessions')}
-            </Button>
+            <div className="flex items-center gap-4">
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => setConfirmInvalidateOpen(true)}
+              >
+                {t('settings.accountPage.invalidateAllSessions')}
+              </Button>
+              <GuideMarker topic="hub.account.invalidate-sessions" />
+            </div>
           </CardContent>
         </Card>
 
@@ -387,7 +412,10 @@ const Account: React.FC = () => {
         {/* Login History */}
         <Card>
           <CardHeader className="pb-4">
-            <CardTitle>{t('settings.accountPage.historyTitle')}</CardTitle>
+            <div className="flex items-center gap-2">
+              <CardTitle>{t('settings.accountPage.historyTitle')}</CardTitle>
+              <GuideMarker topic="hub.account.login-history" />
+            </div>
             <CardDescription>
               {loginHistoryData.total > 0
                 ? t('settings.accountPage.signInsRecorded', { count: loginHistoryData.total })
