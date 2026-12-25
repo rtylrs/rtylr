@@ -5,11 +5,24 @@ export const GUIDE_LANGUAGES = ['en', 'fr', 'ar'] as const;
 export type GuideLanguage = (typeof GUIDE_LANGUAGES)[number];
 export const SUMMARY_MAX = 140;
 
+export interface GuideDocsTopic {
+  title: string;
+  summary: string;
+  body: string;
+  more: string;
+}
+export interface GuideDocsPage {
+  id: string; // 'hub.account'
+  module: string; // 'hub'
+  text: Record<GuideLanguage, GuideDocsTopic>;
+  sections: { anchor: string; text: Record<GuideLanguage, GuideDocsTopic> }[];
+}
 export interface CatalogueTopic {
   id: string;
   module: string;
   sources: string[];
-  text: Record<GuideLanguage, { title: string; summary: string; body: string; more: string }>;
+  sections: string[]; // child topic names, from the English page file
+  text: Record<GuideLanguage, GuideDocsTopic>;
 }
 export interface CatalogueResult {
   topics: CatalogueTopic[];
@@ -83,6 +96,8 @@ export function buildCatalogue(
     }
   }
 
+  errors.push(...sectionErrors(found));
+
   const topics: CatalogueTopic[] = [];
   for (const id of [...found.keys()].sort()) {
     const topic = found.get(id) ?? {};
@@ -99,6 +114,7 @@ export function buildCatalogue(
       id,
       module: moduleOfTopic(id),
       sources: en.sources,
+      sections: en.sections,
       text: { en: textOf(en), fr: textOf(fr), ar: textOf(ar) },
     });
   }
@@ -106,6 +122,54 @@ export function buildCatalogue(
   return { topics, errors, warnings };
 }
 
-function textOf({ title, summary, body, more }: ParsedTopicFile) {
+const isPageId = (id: string): boolean => id.split('.').length === 2;
+
+// Every child topic has a page, and each page lists exactly its children.
+function sectionErrors(found: ReadonlyMap<string, TopicFiles>): string[] {
+  const errors: string[] = [];
+  const ids = [...found.keys()].sort();
+
+  for (const id of ids) {
+    if (!isPageId(id)) {
+      const pageId = id.slice(0, id.lastIndexOf('.'));
+      if (!found.has(pageId)) errors.push(`${id}: no page topic ${pageId}`);
+      continue;
+    }
+
+    const listed = found.get(id)?.en?.parsed?.sections;
+    if (!listed) continue;
+    for (const childId of ids.filter((other) => other.startsWith(`${id}.`))) {
+      const name = childId.slice(id.length + 1);
+      if (!listed.includes(name)) errors.push(`${id}: sections does not list ${name}`);
+    }
+    for (const name of listed) {
+      if (!found.has(`${id}.${name}`)) {
+        errors.push(`${id}: sections lists unknown topic ${name}`);
+      }
+    }
+  }
+
+  return errors;
+}
+
+/** One entry per page topic, its sections in the order the page lists them. */
+export function docsPages(topics: CatalogueTopic[]): GuideDocsPage[] {
+  const byId = new Map(topics.map((topic) => [topic.id, topic]));
+
+  return topics
+    .filter((topic) => isPageId(topic.id))
+    .map(({ id, module, text, sections }) => ({
+      id,
+      module,
+      text,
+      sections: sections.map((anchor) => {
+        const child = byId.get(`${id}.${anchor}`);
+        if (!child) throw new Error(`${id}: no topic for section ${anchor}`);
+        return { anchor, text: child.text };
+      }),
+    }));
+}
+
+function textOf({ title, summary, body, more }: ParsedTopicFile): GuideDocsTopic {
   return { title, summary, body, more };
 }
