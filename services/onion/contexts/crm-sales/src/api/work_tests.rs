@@ -219,7 +219,10 @@ async fn work_hears_which_follow_ups_crm_finished_or_deleted() {
             sql += &format!("INSERT INTO flow_tasks(id,project_id,workspace_id,owner_id,business_id,title,reporter_id,due_date,labels,status) SELECT {b}0{n},{b}01,0,1,{b},'Call',1,'2030-01-10',JSON_ARRAY(),'todo' FROM DUAL WHERE {n}<8;
                 INSERT INTO crm_tasks(id,business_id,owner_id,title,type,due_date,created_by,lead_id,deal_id,flow_task_id) VALUES({b}0{n},{b},1,'Call','call','2030-01-10',1,{parent},{work});");
         }
-        sqlx::raw_sql(&sql).execute(&db).await.unwrap();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql.as_str()))
+            .execute(&db)
+            .await
+            .unwrap();
     }
     let heard = || std::mem::take(&mut *quiet.closed.lock().unwrap());
     let edited = || SalesTaskFields {
