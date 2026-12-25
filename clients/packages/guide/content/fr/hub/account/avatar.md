@@ -1,8 +1,8 @@
 ---
 title: Avatar
-summary: La petite image ronde qui vous représente dans rtylr.
+summary: L’image qui vous représente dans rtylr.
 ---
 
-Votre avatar est la petite image ronde qui vous représente dans rtylr. Votre équipe le voit aussi, ce qui l’aide à vous repérer rapidement.
+Votre équipe voit votre avatar dans rtylr sous la forme d’une petite image ronde. Cela l’aide à vous repérer rapidement.
 
 Tant que vous n’en avez pas choisi, rtylr affiche les initiales de votre nom sur un cercle de couleur.

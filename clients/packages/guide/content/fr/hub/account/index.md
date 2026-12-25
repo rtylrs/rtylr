@@ -13,4 +13,4 @@ Sur la page Compte, vous pouvez :
 - vous déconnecter de tous vos appareils
 - consulter les connexions récentes à votre compte
 
-Si votre compte est lié à un profil employé dans l’entreprise active, vos coordonnées y apparaissent aussi.
+Si votre compte est lié à un profil employé dans l’entreprise active, vos coordonnées apparaissent aussi sur la page Compte.

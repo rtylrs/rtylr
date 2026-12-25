@@ -1,6 +1,6 @@
 ---
 title: Barre des applications
-summary: La colonne d’icônes des applications au bord de l’écran.
+summary: Là où vous passez d’une application à l’autre.
 ---
 
 La barre des applications est la colonne d’icônes au bord de l’écran. Sur la page Compte, la liste **Barre des applications** contient les applications que vous pouvez utiliser, ainsi que Caret, Paramètres et Profil. Placez en haut les éléments que vous ouvrez le plus souvent.

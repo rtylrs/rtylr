@@ -1,6 +1,6 @@
 ---
 title: Afficher les repères d’aide
-summary: Active ou désactive pour vous tous les points d’interrogation.
+summary: Affiche ou masque tous les points d’interrogation, pour vous seulement.
 ---
 
 Quand l’option **Afficher les repères d’aide** est désactivée, vous ne voyez plus aucun point d’interrogation dans rtylr. Pour les retrouver, réactivez-la sur la page Compte.

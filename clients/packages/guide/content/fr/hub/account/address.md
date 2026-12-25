@@ -1,6 +1,6 @@
 ---
 title: Adresse
-summary: L’adresse de votre domicile, enregistrée sur votre profil employé.
+summary: L’adresse de votre domicile.
 ---
 
 Indiquez l’adresse de votre domicile avec assez de détails pour qu’on la trouve facilement : rue, immeuble, étage et ville.
