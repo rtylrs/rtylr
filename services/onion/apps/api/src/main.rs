@@ -549,19 +549,18 @@ async fn run_server() -> Result<(), String> {
     ));
     let hub_dashboard_router = onion_hub_dashboard::api::router(hub_dashboard_service);
     let hub_caret_router = onion_hub_caret::api::router(Arc::new(HubCaretService::new()));
-    let flow_workspaces = onion_flow_workspaces::api::router(Arc::new(
-        onion_flow_workspaces::application::Workspaces {
-            files: onion_cdn::file_links::FileLinks {
-                base: cdn_base.clone(),
-                secret: cdn_secret.clone(),
-            },
-            inbox: inbox.clone(),
-            identity: identity_service.clone(),
-            backplane: backplane.clone(),
-            github: onion_flow_workspaces::application::github_from_env(),
-            store: onion_flow_workspaces::infrastructure::Store(state.database.pool().clone()),
+    let work = Arc::new(onion_flow_workspaces::application::Workspaces {
+        files: onion_cdn::file_links::FileLinks {
+            base: cdn_base.clone(),
+            secret: cdn_secret.clone(),
         },
-    ));
+        inbox: inbox.clone(),
+        identity: identity_service.clone(),
+        backplane: backplane.clone(),
+        github: onion_flow_workspaces::application::github_from_env(),
+        store: onion_flow_workspaces::infrastructure::Store(state.database.pool().clone()),
+    });
+    let flow_workspaces = onion_flow_workspaces::api::router(work.clone());
     let unsubscribe = onion_notifications::api::public_router(inbox.clone());
     let sales = Arc::new(onion_crm_sales::application::Sales {
         backplane: backplane.clone(),
@@ -572,6 +571,7 @@ async fn run_server() -> Result<(), String> {
         notices: Arc::new(sales::Notices {
             inbox: inbox.clone(),
             identity: identity_service.clone(),
+            work,
         }),
     });
     let customers = Arc::new(onion_crm_customers::application::Customers {

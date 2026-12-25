@@ -13,6 +13,7 @@ impl onion_pager::application::Activation for Activation {
 pub struct Notices {
     pub inbox: Inbox,
     pub identity: Arc<IdentityService>,
+    pub work: Arc<onion_flow_workspaces::application::Workspaces>,
 }
 impl Notices {
     async fn can_open(&self, business: i64, user: i64) -> Result<bool, String> {
@@ -61,6 +62,9 @@ fn assignment(
 }
 #[async_trait::async_trait]
 impl onion_crm_sales::application::Notices for Notices {
+    async fn follow_up_created(&self, business: i64, actor: i64, id: i64) -> Result<(), String> {
+        self.work.follow_up_created(business, actor, id).await
+    }
     async fn imported(
         &self,
         business: i64,
