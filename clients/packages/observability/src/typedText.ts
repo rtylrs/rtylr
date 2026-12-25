@@ -7,6 +7,12 @@ import { cleanAddresses } from "./addresses";
 
 const REMOVED = "Message removed";
 
+/**
+ * Messages of our own errors, whole and word for word. Add one here to read it
+ * in reports. An exact text cannot hold a typed value; a pattern could.
+ */
+const OUR_MESSAGES = new Set(["A notification row could not be drawn"]);
+
 const KNOWN_MESSAGES: Array<[RegExp, (...found: string[]) => string]> = [
   [
     /^Cannot (read|set) propert(?:ies|y .*) of (undefined|null)\b/,
@@ -47,6 +53,7 @@ const KNOWN_MESSAGES: Array<[RegExp, (...found: string[]) => string]> = [
 
 function describeMessage(message: unknown): string {
   if (typeof message !== "string") return REMOVED;
+  if (OUR_MESSAGES.has(message)) return message;
   for (const [pattern, describe] of KNOWN_MESSAGES) {
     const found = pattern.exec(message);
     if (found) return describe(...found.slice(1));
