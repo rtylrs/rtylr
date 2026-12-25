@@ -8,7 +8,7 @@ import { entryMatchesActiveBusiness, getActiveDrainBusinessId } from './queueBus
 type Status = 'pending' | 'syncing' | 'failed';
 
 /** The register session of every queued sale and cash entry of the active business. */
-function queuedMoney(): { sessions: Set<number>; status: Status; unanswered?: boolean; held?: boolean }[] {
+function queuedMoney(): { sessions: Set<number>; status: Status; unanswered?: boolean; held?: boolean; unsettled?: boolean }[] {
   const businessId = getActiveDrainBusinessId();
   const orders = useOfflineQueueStore.getState().queue.map((entry) => ({
     ...entry,
@@ -19,6 +19,7 @@ function queuedMoney(): { sessions: Set<number>; status: Status; unanswered?: bo
     ...entry,
     sessions: cashSessionIds(entry),
     held: !canSendTwice(entry),
+    unsettled: !!entry.staged && entry.status === 'syncing',
   }));
   return [...orders, ...entries].filter((entry) => entryMatchesActiveBusiness(entry.businessId, businessId));
 }
@@ -56,9 +57,13 @@ export function countQueued(): number {
   return queuedMoney().length + closes.length;
 }
 
-/** Whether any sale or cash entry of the active business is waiting to be sent. */
+/**
+ * Whether any sale or cash entry of the active business needs a pass: it waits
+ * to be sent, or its first send was answered and its row could not go at once.
+ * Such a row holds the close, and only a pass takes it away.
+ */
 export function hasWaitingMoney(): boolean {
-  return queuedMoney().some((item) => item.status === 'pending');
+  return queuedMoney().some((item) => item.status === 'pending' || item.unsettled);
 }
 
 /** Whether anything at all of the active business is waiting to be sent. */
