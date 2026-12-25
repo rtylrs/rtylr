@@ -148,7 +148,7 @@ test.describe('HR critical staff flows', () => {
     await context.addCookies([{ name: 'token', value: 'test-token', url: HR_URL }]);
   });
 
-  test('Team Leave filters by staff directory membership', async ({ page }, testInfo) => {
+  test('Team Leave filters by staff directory membership', async ({ page }) => {
     await installStubs(page);
     await page.route(`${API}/hr/staff/v1/staff**`, (route) =>
       route.fulfill({
@@ -204,10 +204,6 @@ test.describe('HR critical staff flows', () => {
     await expect(filter.locator('option')).toHaveText(['All employees', 'Avery Reed']);
     await filter.selectOption('43');
     await expect(page.getByText('Jordan Lee', { exact: true })).toHaveCount(0);
-    await page.screenshot({
-      path: `test-results/hr-directory/${testInfo.project.name}.png`,
-      fullPage: true,
-    });
   });
 
   test('payroll shows an approved run and net total', async ({ page }) => {
