@@ -29,6 +29,8 @@ export const ROW_TITLES = {
   shortArabic: 'طباعة القوائم',
 };
 
+export const ROW_EPIC = 'Open the Hamra branch before the summer season';
+
 /** Tasks that carry everything a row can show, placed so all six screens list them. */
 export function taskRowWorkspace(language: MobileLanguage): FlowWorkspaceOptions {
   const project = 'RTYLR Feedback';
@@ -54,7 +56,7 @@ export function taskRowWorkspace(language: MobileLanguage): FlowWorkspaceOptions
       blockerCount: 2,
       waitingOn: 'Omar Khoury',
       epicId: '900',
-      epicTitle: 'Open the Hamra branch before the summer season',
+      epicTitle: ROW_EPIC,
     },
   ];
   return {
