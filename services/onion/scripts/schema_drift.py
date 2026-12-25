@@ -18,50 +18,66 @@ REGISTRY = "internal/platform/database/schema_registry.tsv"
 # The files migrate.sh finds by itself, without a line in the registry.
 MIGRATION = re.compile(r"internal/modules/.*/sql/migration_[^/]*\.sql")
 NOT_COLUMNS = set("primary unique key index constraint foreign fulltext spatial check partition".split())
-ADDED = (
-    r"\bADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?`?(\w+)"
-    r"|\bRENAME\s+COLUMN\s+`?\w+`?\s+TO\s+`?(\w+)"
-    r"|\bCHANGE\s+(?:COLUMN\s+)?`?\w+`?\s+`?(\w+)"
+STRING = re.compile(r"""'(?:[^'\\]|''|\\.)*'|"(?:[^"\\]|""|\\.)*\"""", re.S)
+COLUMN = r"(?:COLUMN\b\s*)?(?:IF\s+NOT\s+EXISTS\s+)?"
+RENAMED = (
+    r"\s*RENAME\s+COLUMN\s+`?\w+`?\s+TO\s+`?(\w+)"
+    r"|\s*CHANGE\s+(?:COLUMN\s+)?`?\w+`?\s+`?(\w+)"
 )
 
 
+def statements(sql):
+    """The SQL without comments and the text of strings, then the SQL that guarded migrations keep there."""
+    sql = re.sub(r"/\*.*?\*/", "", re.sub(r"(?m)(^|\s)--.*$", "", sql), flags=re.S)
+    found = [STRING.sub("''", sql)]
+    for match in STRING.finditer(sql):
+        quote = match[0][0]
+        text = match[0][1:-1].replace(quote * 2, quote)
+        if re.search(r"\b(?:ALTER|CREATE)\s+TABLE\b", text, re.I):
+            found += statements(text)
+    return found
+
+
+def parts(sql):
+    """What stands between the commas, up to the bracket that closes the list."""
+    depth, found = 0, [""]
+    for char in sql:
+        depth += (char == "(") - (char == ")")
+        if depth < 0:
+            break
+        if char == "," and depth == 0:
+            found.append("")
+        else:
+            found[-1] += char
+    return found
+
+
+def names(definitions):
+    """The column that each definition starts with, without keys and constraints."""
+    found = (re.match(r"\s*`?(\w+)", definition) for definition in definitions)
+    return {name[1].lower() for name in found if name} - NOT_COLUMNS
+
+
 def created(sql):
-    """The columns of each table the file creates."""
+    """The columns of each table the statement creates."""
     tables = {}
     for match in re.finditer(r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?(\w+)`?\s*\(", sql, re.I):
-        depth, quote, parts, part = 1, None, [], ""
-        for char in sql[match.end():]:
-            if quote:
-                quote = None if char == quote else quote
-            elif char in "'\"":
-                quote = char
-            elif char == "(":
-                depth += 1
-            elif char == ")":
-                depth -= 1
-                if depth == 0:
-                    break
-            elif char == "," and depth == 1:
-                parts.append(part)
-                part = ""
-                continue
-            part += char
-        columns = tables.setdefault(match[1].lower(), set())
-        for definition in [*parts, part]:
-            name = re.match(r"\s*`?(\w+)`?\s", definition)
-            if name and name[1].lower() not in NOT_COLUMNS:
-                columns.add(name[1].lower())
+        tables.setdefault(match[1].lower(), set()).update(names(parts(sql[match.end():])))
     return tables
 
 
 def altered(sql):
-    """The (table, column) pairs the file adds, also inside the strings of guarded migrations."""
+    """The (table, column) pairs the statement adds."""
     pairs = set()
     for match in re.finditer(r"ALTER\s+TABLE\s+`?(\w+)`?(.*?)(?=;|ALTER\s+TABLE|\Z)", sql, re.I | re.S):
-        for name in re.finditer(ADDED, match[2], re.I):
-            column = next(filter(None, name.groups())).lower()
-            if column not in NOT_COLUMNS:
-                pairs.add((match[1].lower(), column))
+        for clause in parts(match[2]):
+            if add := re.match(rf"\s*ADD\s+{COLUMN}(\()?", clause, re.I):
+                rest = clause[add.end():]
+                columns = names(parts(rest) if add[1] else [rest])
+            else:
+                renamed = re.match(RENAMED, clause, re.I)
+                columns = {next(filter(None, renamed.groups())).lower()} if renamed else set()
+            pairs |= {(match[1].lower(), column) for column in columns}
     return pairs
 
 
@@ -69,11 +85,11 @@ def additions(files):
     """The tables and the (table, column) pairs that these files bring."""
     tables, columns = set(), set()
     for sql in files:
-        sql = re.sub(r"/\*.*?\*/", "", re.sub(r"(?m)(^|\s)--.*$", "", sql), flags=re.S)
-        for table, names in created(sql).items():
-            tables.add(table)
-            columns |= {(table, name) for name in names}
-        columns |= altered(sql)
+        for statement in statements(sql):
+            for table, found in created(statement).items():
+                tables.add(table)
+                columns |= {(table, name) for name in found}
+            columns |= altered(statement)
     return tables, columns
 
 
@@ -86,7 +102,8 @@ def drift(base, head):
     # Creating a table that exists already does nothing, so that adds no column to it.
     arrives = {(t, c) for t, c in new_columns if t not in old_tables}
     for sql in new:
-        arrives |= altered(sql)
+        for statement in statements(sql):
+            arrives |= altered(statement)
     lost_tables = tables - old_tables - new_tables
     lost = columns - old_columns - arrives
     return sorted(lost_tables) + sorted(f"{t}.{c}" for t, c in lost if t not in lost_tables)
