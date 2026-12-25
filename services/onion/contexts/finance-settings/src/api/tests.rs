@@ -296,6 +296,7 @@ async fn the_only_active_rate_of_a_business_becomes_its_default_tax() {
         (4, "Already chosen"),
         (5, "No rate"),
         (6, "One of two switched off"),
+        (7, "Legacy row"),
     ] {
         fixture::business(&pool, id, name, None).await;
     }
@@ -306,6 +307,15 @@ async fn the_only_active_rate_of_a_business_becomes_its_default_tax() {
     fixture::tax(&pool, 4, "8.50", true, true).await;
     fixture::tax(&pool, 6, "9.00", false, true).await;
     fixture::tax(&pool, 6, "3.00", false, false).await;
+    // A legacy row with neither flag set reads as active and not the default.
+    sqlx::query(
+        "INSERT INTO finance_tax_config \
+           (owner_id, business_id, name, rate, type, is_default, is_active) \
+         VALUES (7, 7, 'Legacy', 4.00, 'vat', NULL, NULL)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     // Legacy rows of no business are never read.
     fixture::tax(&pool, 0, "12.00", false, true).await;
 
@@ -321,7 +331,7 @@ async fn the_only_active_rate_of_a_business_becomes_its_default_tax() {
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(defaults, vec![(1, 1), (4, 1)]);
+    assert_eq!(defaults, vec![(1, 1), (4, 1), (7, 1)]);
 
     // The rate Finance settings give new invoice lines.
     use crate::application::SettingsRepository;
@@ -333,6 +343,7 @@ async fn the_only_active_rate_of_a_business_becomes_its_default_tax() {
         (4, Some(8.5)),
         (5, None),
         (6, None),
+        (7, Some(4.0)),
     ] {
         let snapshot = repository.snapshot(business).await.unwrap();
         assert_eq!(snapshot.default_tax_rate, expected, "business {business}");
