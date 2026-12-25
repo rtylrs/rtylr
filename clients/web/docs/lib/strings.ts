@@ -118,7 +118,7 @@ const STRINGS: Record<DocLanguage, SiteStrings> = {
     breadcrumbs: 'مسار التنقل',
     breadcrumbHome: 'الرئيسية',
     onThisPage: 'في هذه الصفحة',
-    tagline: 'منصة واحدة لإدارة أعمالك اليومية.',
+    tagline: 'منصة واحدة لإدارة أعمالك يوميًا.',
     resources: 'الموارد',
     guide: 'الدليل',
     guideTitle: 'دليل استخدام rtylr',
