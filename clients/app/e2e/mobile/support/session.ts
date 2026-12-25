@@ -1,13 +1,14 @@
 import type { BrowserContext, Page } from '../../fixtures';
 import { PORTAL_URL, stubPortalSession } from '../../portal-session';
+import { GRANTABLE_APPS } from '../../../src/shared/config/appNames';
 
 export { PORTAL_URL };
 
 export type MobileLanguage = 'en' | 'ar';
 export const MOBILE_LANGUAGES: MobileLanguage[] = ['en', 'ar'];
 
-/** Every app the phone app bar can show an owner. */
-export const ALL_APP_IDS = ['insights', 'flow', 'crm', 'erp', 'finance', 'hr', 'menu', 'pos'];
+/** Every app a business can hold, from the list the Portal itself grants from. */
+export const ALL_APP_IDS: string[] = [...GRANTABLE_APPS];
 
 interface MobileSessionOptions {
   language?: MobileLanguage;
