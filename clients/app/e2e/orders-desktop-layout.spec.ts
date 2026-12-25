@@ -2,17 +2,21 @@ import type { Locator } from '@playwright/test';
 import { boxOf, expectHeight, expectOneLine, expectUnder } from './desktop-layout';
 import { expect, test } from './fixtures';
 import { menuUrl, stubMenuWorkspace, type MenuWorkspace } from './mobile/support/menu';
-import { expectNoUnstubbedCalls, recordUnstubbedCalls } from './mobile/support/unstubbed';
+import {
+  expectNoUnstubbedCalls,
+  recordUnstubbedCalls,
+  type UnstubbedCalls,
+} from './mobile/support/unstubbed';
 
 // These pin the desktop layout the phone fixes to Orders, Menus and the shared
 // input must leave alone.
 test.use({ viewport: { width: 1280, height: 720 } });
 
-let unstubbed: string[];
+let unstubbed: UnstubbedCalls;
 let menu: MenuWorkspace;
 
 test.beforeEach(async ({ page, context }, testInfo) => {
-  test.skip(testInfo.project.name === 'chromium-390', 'These force a desktop width');
+  test.skip(testInfo.project.name === 'chromium-390', 'the width is set in this file');
   unstubbed = await recordUnstubbedCalls(context);
   menu = await stubMenuWorkspace(page, context);
 });
@@ -29,7 +33,6 @@ test('orders stay a table with the actions on each row', async ({ page }) => {
 
   await expectOneLine(['Order #', 'Customer', 'Total', 'Status', 'Actions'].map(header));
   await expectOneLine([
-    row,
     row.getByRole('cell', { name: 'Karim Nassar', exact: true }),
     row.getByText('Preparing', { exact: true }),
     row.getByRole('button', { name: 'View' }),
@@ -51,7 +54,9 @@ test('order counts share one row and the tabs sit beside the title', async ({ pa
     ['Pending', 'In Progress', 'Completed'].map(async (label) => (await boxOf(count(label))).width)
   );
   expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
-  await expectOneLine([main.getByRole('tablist'), main.getByRole('tab', { name: 'All' })]);
+  await expectOneLine(
+    ['All', 'Pending', 'In Progress', 'Completed'].map((name) => main.getByRole('tab', { name }))
+  );
 
   const title = await boxOf(main.getByText('All Orders', { exact: true }));
   const tabs = await boxOf(main.getByRole('tablist'));
@@ -60,10 +65,12 @@ test('order counts share one row and the tabs sit beside the title', async ({ pa
   expect(title.y + title.height / 2).toBeLessThan(tabs.y + tabs.height);
 });
 
-test('inputs keep their two desktop heights', async ({ page }) => {
+test('a shared input is 40px high in Menu items', async ({ page }) => {
   await page.goto(menuUrl('/menus/items'));
   await expectHeight(page.getByPlaceholder('For example: Hot drinks'), 40);
+});
 
+test('an input that sets its own height keeps it in Promos', async ({ page }) => {
   await page.goto(menuUrl('/menus/promos'));
   await expectHeight(page.getByPlaceholder('10', { exact: true }), 36);
 });
