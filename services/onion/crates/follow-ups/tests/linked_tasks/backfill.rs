@@ -477,7 +477,7 @@ async fn a_task_that_breaks_the_connection_does_not_block_those_after_it() {
     let (pool, job, sink) = (db.clone(), backfill.clone(), log.clone());
     let task = tokio::spawn(async move { job.run(&pool, &sink).await });
     waits(&db, &task).await;
-    let waiting = "SELECT CAST(trx_mysql_thread_id AS SIGNED) FROM information_schema.innodb_trx WHERE trx_state='LOCK WAIT' LIMIT 1";
+    let waiting = "SELECT CAST(t.PROCESSLIST_ID AS SIGNED) FROM performance_schema.data_locks l JOIN performance_schema.threads t ON t.THREAD_ID=l.THREAD_ID WHERE l.OBJECT_SCHEMA=DATABASE() AND l.LOCK_STATUS='WAITING' LIMIT 1";
     let thread: i64 = value(&db, waiting.into()).await;
     insert(&db, format!("KILL {thread}")).await;
     assert!(task.await.unwrap().is_err());
