@@ -91,6 +91,7 @@ pub async fn create<const V2: bool>(
     };
     c.required("name", &name);
     c.required("color", &color);
+    color_fits(&mut c, &color);
     c.finish()?;
     let b = business(&s, &u).await?;
     let w = if V2 {
@@ -145,7 +146,8 @@ async fn mutate<const V2: bool>(
     let id = c.positive_path_id("id", raw)?;
     if let Some((name, color)) = &fields {
         c.required("name", name);
-        c.required("color", color)
+        c.required("color", color);
+        color_fits(&mut c, color)
     }
     c.finish()?;
     let b = business(s, u).await?;

@@ -13,6 +13,7 @@ import { useCanEditTask } from '../../shared/lib/currentUser';
 import { formatShortDate } from '../../shared/lib/utils';
 import { hasQueryFailed } from '../../shared/lib/queryFailureUtils';
 import { ListLoadFailed } from '../../shared/components/ListLoadFailed';
+import { ProjectUnavailable } from '../../shared/components/ProjectUnavailable';
 import TaskTypeIcon from '../../shared/components/TaskTypeIcon';
 import { toTaskType } from '../../shared/lib/taskHierarchy';
 import ProjectViewTabs from './ProjectViewTabs';
@@ -53,13 +54,17 @@ const ProjectReleases: React.FC = () => {
     return <PreviewRouteUnavailable />;
   }
 
-  if (projectLoading && !project) {
+  if (!project) {
     return (
-      <div className="p-6" style={{ color: 'var(--flow-text-muted)' }}>
-        {t('flowCommon.loading')}
-      </div>
+      <ProjectUnavailable
+        projectId={projectId}
+        isLoading={projectLoading}
+        loadFailed={loadFailed}
+        onRetry={() => void refetch()}
+      />
     );
   }
+
   if (loadFailed || hasQueryFailed(releasesQuery)) {
     return (
       <ListLoadFailed
@@ -70,14 +75,6 @@ const ProjectReleases: React.FC = () => {
       />
     );
   }
-  if (!project) {
-    return (
-      <div className="p-6 text-flow-body" style={{ color: 'var(--flow-text-muted)' }}>
-        {t('flow.projectNotFound')}
-      </div>
-    );
-  }
-
   return (
     <div className="flex h-full flex-col">
       <HelmetContainer title={t('flow.releases.pageTitle')} />

@@ -6,7 +6,13 @@ import {
   stubFinanceWorkspace,
   type FinanceWorkspace,
 } from './support/finance';
-import { expectSmokeScreen, recordFailedResponses, type SmokeScreen } from './support/smoke';
+import {
+  expectNoFailures,
+  expectSmokeScreen,
+  recordFailures,
+  usd,
+  type SmokeScreen,
+} from './support/smoke';
 import { expectNoUnstubbedCalls, recordUnstubbedCalls } from './support/unstubbed';
 
 type Screen = SmokeScreen<FinanceWorkspace>;
@@ -15,7 +21,7 @@ const screens: Screen[] = [
   {
     path: '',
     heading: 'Recent activity',
-    shows: (fin) => fin.invoices[0].clientName,
+    shows: (fin) => fin.dashboard.recentActivity?.[0].description,
   },
   {
     path: '/expenses',
@@ -72,20 +78,20 @@ const screens: Screen[] = [
     // FIN-M08: the due date and status sit past the right edge of the table.
     cutOff: (scope) => scope.getByRole('cell', { name: 'overdue', exact: true }),
   },
-  { path: '/bank', heading: 'Bank Feeds', shows: () => '$184,310.65' },
+  { path: '/bank', heading: 'Bank Feeds', shows: (fin) => usd(fin.bankAccounts[0].balance) },
   {
     path: '/reconcile',
     heading: 'Reconciliation',
     shows: (fin) => fin.bankTransactions[0].description,
   },
-  { path: '/pl', heading: 'Profit & Loss', shows: () => '$82,789.07' },
+  { path: '/pl', heading: 'Profit & Loss', shows: (fin) => usd(fin.profitAndLoss.netProfit) },
   {
     path: '/reports/balance-sheet',
     heading: 'Balance Sheet',
-    shows: () => '$150,000.00',
+    shows: (fin) => usd(fin.accounts[3].currentBalance),
   },
   { path: '/reports/cash-flow', heading: 'Cash Flow', shows: () => '$30,255.50' },
-  { path: '/reports/tax', heading: 'Tax Summary', shows: () => '$12,729.32' },
+  { path: '/reports/tax', heading: 'Tax Summary', shows: (fin) => usd(fin.taxReport.taxCollected) },
   {
     path: '/journal',
     heading: 'Journal',
@@ -113,7 +119,7 @@ for (const language of ['en', 'ar'] as const) {
     for (const screen of language === 'en' ? screens : arabicScreens) {
       test(`${screen.path || '/'} opens with its heading and data`, async ({ page, context }) => {
         const unstubbed = await recordUnstubbedCalls(context);
-        const failed = recordFailedResponses(page);
+        const failures = recordFailures(page);
         const finance = await stubFinanceWorkspace(page, context, { language });
         await page.goto(`${FINANCE_URL}${screen.path}`);
 
@@ -123,7 +129,7 @@ for (const language of ['en', 'ar'] as const) {
         );
         await expectSmokeScreen(page, screen, finance);
         await expectNoUnstubbedCalls(page, unstubbed);
-        expect(failed).toEqual([]);
+        await expectNoFailures(page, failures);
       });
     }
   });

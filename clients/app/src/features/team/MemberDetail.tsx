@@ -1,3 +1,4 @@
+import { PendingInvitation } from './PendingInvitation';
 import { PermissionProfilePicker } from './PermissionProfilePicker';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
@@ -373,6 +374,8 @@ const MemberDetail: React.FC = (): React.JSX.Element => {
             </div>
           )}
         </div>
+
+        {member.status === 'pending' && <PendingInvitation key={member.id} userId={member.id} />}
 
         {isEditing && (
           <SettingSection

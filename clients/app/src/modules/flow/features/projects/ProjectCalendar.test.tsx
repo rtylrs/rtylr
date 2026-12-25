@@ -23,6 +23,10 @@ const { language } = vi.hoisted(() => ({ language: { value: 'en-US' } }));
 // a test names the tasks that match.
 const filterStub = vi.hoisted(() => ({ matching: null as Set<string> | null }));
 // Custom fields come from their own query; none are defined here.
+// Looks the item up on the server, which its own suite covers.
+vi.mock('../../shared/components/ItemNotHere', () => ({
+  ItemNotHere: ({ item, id }: { item: string; id: string }) => <p>{`not here: ${item} ${id}`}</p>,
+}));
 vi.mock('./useFields', () => ({
   useProjectFields: () => ({ data: [] }),
   useSetTaskFieldValues: () => ({ mutate: vi.fn(), isPending: false }),
@@ -189,7 +193,7 @@ describe('ProjectCalendar when the projects request fails', () => {
   it('still reports a genuinely missing project as not found', () => {
     currentProjectState.project = undefined;
     render(<ProjectCalendar />);
-    expect(screen.getByText('flow.project.notFound')).toBeInTheDocument();
+    expect(screen.getByText(/^not here: project/)).toBeInTheDocument();
     expect(screen.queryByText('flow.loadFailed.title')).not.toBeInTheDocument();
   });
 });

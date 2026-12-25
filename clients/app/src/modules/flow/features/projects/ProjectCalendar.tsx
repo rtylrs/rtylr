@@ -11,6 +11,7 @@ import { useProjectRealtime } from '../../shared/lib/useProjectRealtime';
 import ProjectViewTabs from './ProjectViewTabs';
 import { useCurrentProject } from './useCurrentProject';
 import { ListLoadFailed } from '../../shared/components/ListLoadFailed';
+import { ProjectUnavailable } from '../../shared/components/ProjectUnavailable';
 import { tasksByLocalDay, agendaDays } from '../../shared/lib/monthGrid';
 import { CalendarAgenda } from '../../shared/components/CalendarAgenda';
 import { todayIso } from '../../shared/lib/dateUtils';
@@ -108,11 +109,14 @@ const ProjectCalendar: React.FC = () => {
     to,
   });
 
-  if (projectLoading && !project) {
+  if (!project) {
     return (
-      <div className="p-6" style={{ color: 'var(--flow-text-muted)' }}>
-        {t('flow.project.loading')}
-      </div>
+      <ProjectUnavailable
+        projectId={projectId}
+        isLoading={projectLoading}
+        loadFailed={projectMetadataFailed}
+        onRetry={() => void refetchProjects()}
+      />
     );
   }
 
@@ -128,14 +132,6 @@ const ProjectCalendar: React.FC = () => {
   // does, so a 500 used to tell the user their project had gone.
   if (projectLoadFailed) {
     return <ListLoadFailed onRetry={() => void refetchProjects()} />;
-  }
-
-  if (!project) {
-    return (
-      <div className="p-6" style={{ color: 'var(--flow-text-muted)' }}>
-        {t('flow.project.notFound')}
-      </div>
-    );
   }
 
   const today = todayIso();

@@ -10,6 +10,11 @@ describe('topicIdFromPath', () => {
     expect(topicIdFromPath('hub/account/index.md')).toBe('hub.account');
   });
 
+  it('rejects a path deeper than page and child', () => {
+    expect(() => topicIdFromPath('hub/account/a/b.md')).toThrow('invalid topic id');
+    expect(() => topicIdFromPath('hub/account/a/index.md')).not.toThrow();
+  });
+
   it('rejects a single-segment path and uppercase or underscore segments', () => {
     const invalid = [
       'hub.md',

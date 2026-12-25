@@ -59,7 +59,7 @@ function fromApiMember(u: StaffUserPayload | StaffUserWithGroups): TeamMember {
       .array(permissionProfileAssignmentSchema)
       .parse(u.permissionProfileAssignments ?? []),
     isActive: u.isActive ?? false,
-    status: u.isActive ? 'active' : 'inactive',
+    status: u.isActive ? 'active' : u.invitationPending ? 'pending' : 'inactive',
     effectiveAccess: effectiveAccess ?? undefined,
     isOwner: effectiveAccess?.isOwner ?? false,
     createdAt: u.createdAt ?? '',
@@ -180,6 +180,23 @@ export const useInviteMember = () => {
               i18next.t('common.toasts.failedSendInvitation', 'Failed to send invitation')
             )
       ),
+  });
+};
+
+export const useResendInvitation = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (userId: string) => invitationsClient.resendInvitation({ userId }),
+    onSuccess: () => toast.success(i18next.t('common.toasts.invitationSent')),
+    onError: (error) => {
+      const settled = error instanceof ApiError && error.code === 'no_pending_invitation';
+      toast.error(
+        settled
+          ? i18next.t('team.memberDetail.invitationSettled')
+          : getOneKitErrorMessage(error, i18next.t('common.toasts.failedSendInvitation'))
+      );
+      if (settled) void qc.invalidateQueries({ queryKey: ['team'] });
+    },
   });
 };
 

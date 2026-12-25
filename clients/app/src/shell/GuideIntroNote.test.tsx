@@ -76,7 +76,9 @@ describe('GuideIntroNote', () => {
   it('renders the title and body when intro_seen is false', async () => {
     renderNote();
 
-    expect(await findNote()).toHaveTextContent(en.intro.body);
+    expect(await findNote()).toBeVisible();
+    expect(screen.getByText(en.intro.bodyShort)).toHaveClass('sm:hidden');
+    expect(screen.getByText(en.intro.body)).toHaveClass('hidden', 'sm:block');
     expect(screen.getByRole('button', { name: en.intro.openSettings })).toBeVisible();
     expect(screen.getByRole('button', { name: en.intro.dismiss })).toBeVisible();
     expect(document.body).toHaveFocus();
