@@ -314,10 +314,11 @@ const RosterBuilderInner = (): React.JSX.Element => {
                           color: 'var(--hr-text)',
                         }}
                       >
+                        {/* The padding keeps the tails of letters that the line limit would cut. */}
                         <span
                           dir="auto"
                           title={entry.staffName}
-                          className="line-clamp-4 text-left leading-[1.1] md:leading-[1.3] [[dir='rtl']_&]:text-right"
+                          className="-mx-[3px] -mb-[3px] line-clamp-4 px-[3px] pb-[3px] text-left leading-[1.1] md:leading-[1.3] [[dir='rtl']_&]:text-right"
                         >
                           {entry.staffName}
                         </span>
