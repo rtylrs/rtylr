@@ -1623,6 +1623,11 @@
       "discount_type": "Type de remise",
       "discount_value": "Remise",
       "discount_amount": "Montant de la remise",
+      "person": "Employé",
+      "register_name": "Caisse",
+      "settings": "Paramètres modifiés",
+      "ended": "Fin de la session",
+      "made_at": "Heure sur la caisse",
       "approval": "Autorisé par",
       "driver_name": "Livreur"
     },
@@ -1688,6 +1693,9 @@
       "approval": {
         "approved": "Accord du responsable",
         "override": "Dérogation du responsable"
+      },
+      "ended": {
+        "expired": "La connexion par code PIN a expiré"
       }
     },
     "actions": {
@@ -1696,6 +1704,8 @@
       "register_entry_receipt_attached": "Photo du reçu ajoutée",
       "register_entry_rate_flagged": "Taux de change signalé pour vérification",
       "register_entry_reviewed": "Dépense vérifiée par un responsable",
+      "cash_legacy_linked": "Ancienne opération en espèces associée",
+      "device_legacy_linked": "Ancienne opération de la caisse associée",
       "register_currency_swapped": "Change de devises",
       "session_close_counted": "Caisse comptée à la clôture",
       "order_voided": "Commande annulée",
@@ -1704,6 +1714,17 @@
       "order_discounted": "Remise",
       "order_split": "Commande divisée",
       "order_moved": "Commande déplacée",
+      "people_signed_in": "Connexion",
+      "people_signed_out": "Déconnexion",
+      "people_pin_wrong": "Code PIN incorrect",
+      "people_pin_locked": "Code PIN essayé pendant le blocage",
+      "people_pin_reset": "Code PIN réinitialisé",
+      "people_override_allowed": "Code PIN du responsable accepté",
+      "people_override_refused": "Code PIN du responsable refusé",
+      "device_terminal_added": "Caisse ajoutée",
+      "device_terminal_removed": "Caisse retirée",
+      "device_settings_changed": "Paramètres modifiés",
+      "device_synced_late": "Arrivé en retard sur le serveur",
       "order_changed": "Commande modifiée",
       "order_driver_assigned": "Livreur choisi",
       "order_driver_changed": "Livreur changé",
@@ -1719,6 +1740,17 @@
     "orderNumber": "Commande {{number}}",
     "removedItem": "Retrait de {{quantity}} × {{name}}",
     "addedItem": "Ajout de {{quantity}} × {{name}}",
+    "otherEvent": "Autre activité",
+    "chosenPerson": "Employé choisi",
+    "madeAt": "{{time}} sur la caisse",
+    "listSeparator": ", ",
+    "settings": {
+      "register_types": "Types d’opérations de caisse",
+      "tab_term_days": "Délai de paiement des ardoises",
+      "register_reviewers": "Personnes prévenues des signalements",
+      "register_flag_limits": "Seuils de signalement",
+      "other": "Un autre paramètre"
+    },
     "goodsFlags": {
       "purchase_order_closed": "La commande était déjà reçue ou annulée",
       "purchase_order_supplier": "La commande est d’un autre fournisseur",

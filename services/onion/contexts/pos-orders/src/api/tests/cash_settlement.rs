@@ -277,9 +277,9 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
             note: String::new(),
             refund: Some(Refund {
                 amount: 20.,
-                approval: "",
                 key: None,
             }),
+            approval: "",
             scope: onion_platform::auth::PosLocationScope::BusinessWide,
         },
     };

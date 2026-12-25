@@ -1696,6 +1696,11 @@
       "discount_type": "نوع الخصم",
       "discount_value": "الخصم",
       "discount_amount": "قيمة الخصم",
+      "person": "الموظف",
+      "register_name": "نقطة البيع",
+      "settings": "الإعدادات المعدّلة",
+      "ended": "كيف انتهت الجلسة",
+      "made_at": "الوقت على نقطة البيع",
       "approval": "سمح به",
       "driver_name": "السائق"
     },
@@ -1761,6 +1766,9 @@
       "approval": {
         "approved": "موافقة المدير",
         "override": "تجاوز من المدير"
+      },
+      "ended": {
+        "expired": "انتهت مدة تسجيل الدخول برمز PIN"
       }
     },
     "actions": {
@@ -1769,6 +1777,8 @@
       "register_entry_receipt_attached": "أُضيفت صورة الإيصال",
       "register_entry_rate_flagged": "أُحيل سعر الصرف إلى المراجعة",
       "register_entry_reviewed": "راجع مدير المصروف",
+      "cash_legacy_linked": "رُبطت عملية نقدية سابقة",
+      "device_legacy_linked": "رُبطت عملية سابقة من الجهاز",
       "register_currency_swapped": "تبديل عملة",
       "session_close_counted": "عدّ الصندوق عند الإغلاق",
       "order_voided": "إلغاء طلب",
@@ -1777,6 +1787,17 @@
       "order_discounted": "خصم",
       "order_split": "تقسيم طلب",
       "order_moved": "نقل طلب",
+      "people_signed_in": "تسجيل دخول",
+      "people_signed_out": "تسجيل خروج",
+      "people_pin_wrong": "رمز PIN خاطئ",
+      "people_pin_locked": "محاولة برمز PIN أثناء القفل",
+      "people_pin_reset": "إعادة تعيين رمز PIN",
+      "people_override_allowed": "قُبل رمز PIN للمدير",
+      "people_override_refused": "رُفض رمز PIN للمدير",
+      "device_terminal_added": "أُضيفت نقطة بيع",
+      "device_terminal_removed": "أُزيلت نقطة بيع",
+      "device_settings_changed": "تعديل الإعدادات",
+      "device_synced_late": "وصلت إلى الخادم متأخرة",
       "order_changed": "تعديل طلب",
       "order_driver_assigned": "تعيين سائق",
       "order_driver_changed": "تغيير السائق",
@@ -1792,6 +1813,17 @@
     "orderNumber": "الطلب ⁨{{number}}⁩",
     "removedItem": "إزالة ⁨{{quantity}}⁩ × ⁨{{name}}⁩",
     "addedItem": "إضافة ⁨{{quantity}}⁩ × ⁨{{name}}⁩",
+    "otherEvent": "نشاط آخر",
+    "chosenPerson": "الموظف المختار",
+    "madeAt": "⁨{{time}}⁩ حسب نقطة البيع",
+    "listSeparator": "، ",
+    "settings": {
+      "register_types": "أنواع عمليات الصندوق",
+      "tab_term_days": "مهلة سداد الحساب الآجل",
+      "register_reviewers": "مراجعو التنبيهات",
+      "register_flag_limits": "حدود التنبيهات",
+      "other": "إعداد آخر"
+    },
     "goodsFlags": {
       "purchase_order_closed": "الطلبية مستلمة بالكامل أو ملغاة",
       "purchase_order_supplier": "الطلبية من مورّد آخر",

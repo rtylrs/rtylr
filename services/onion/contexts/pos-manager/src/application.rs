@@ -1,4 +1,7 @@
+use onion_platform::pos_history::{new_key, Line, Who};
+use onion_platform::posoperator::SignIn;
 use onion_platform::tenant::TenantResolver;
+use serde_json::json;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -6,7 +9,7 @@ use chrono::{DateTime, Utc};
 
 use crate::domain::{
     check_dummy_hash, check_pin_hash, hash_pin, validate_pin, ManagerError, ManagerPinCandidate,
-    SetPinInput, VerifyResult, MAX_MANAGER_PIN_CANDIDATES,
+    Override, SetPinInput, VerifyResult, MAX_MANAGER_PIN_CANDIDATES,
 };
 
 #[async_trait]
@@ -20,6 +23,10 @@ pub trait ManagerPinRepository: Send + Sync {
         input: &SetPinInput,
         pin_hash: &str,
     ) -> Result<(), ManagerError>;
+    /// Whether the business is or was theirs to work in.
+    async fn belongs(&self, business_id: i64, user_id: i64) -> Result<bool, String>;
+    /// Writes a History line without ever failing the request.
+    async fn record(&self, line: &Line);
 }
 
 #[async_trait]
@@ -100,7 +107,7 @@ impl ManagerService {
         if let Some(retry_at) = retry_at {
             if Utc::now() < retry_at {
                 check_dummy_hash(pin);
-                return Err(ManagerError::InvalidPin);
+                return Err(ManagerError::Locked(retry_at));
             }
         }
 
@@ -139,7 +146,48 @@ impl ManagerService {
         }
 
         self.record_pin_failure(business_id).await;
-        Err(ManagerError::InvalidPin)
+        Err(ManagerError::WrongPin)
+    }
+
+    /// Records whether a manager PIN was accepted, and whose it was. Nothing in
+    /// the request says what it was asked for, so the line does not either. A
+    /// wait gets one line, however many times a PIN is tried during it.
+    pub async fn record_override(
+        &self,
+        business: i64,
+        asked: (Who, Option<SignIn>),
+        outcome: Override,
+    ) {
+        let (who, sign_in) = asked;
+        let mut line = Line {
+            business,
+            location: sign_in.map_or(0, |s| s.location),
+            terminal: sign_in.and_then(|s| s.terminal),
+            who,
+            action: "people.override_refused",
+            entity_type: "manager_pin",
+            state: json!({}),
+            ..Default::default()
+        };
+        if let Override::Allowed(manager) = outcome {
+            line.action = "people.override_allowed";
+            line.entity = Some(manager);
+            line.state = json!({"asked_by": who.employee});
+            // The owner can give a PIN to any id, and History shows the name of
+            // the person a line is about: never a stranger's.
+            if matches!(self.repository.belongs(business, manager).await, Ok(true)) {
+                line.who = Who {
+                    employee: manager,
+                    roster: None,
+                    recorder: who.recorder,
+                };
+            }
+        }
+        line.key = match outcome {
+            Override::Locked(until) => format!("{}:locked:{}", line.action, until.timestamp()),
+            _ => new_key(line.action),
+        };
+        self.repository.record(&line).await;
     }
 
     pub async fn set_pin(&self, mut input: SetPinInput) -> Result<(), ManagerError> {
