@@ -92,10 +92,21 @@ test.describe('Finance - Expenses list', () => {
       for (const value of ['12.00', '12345678.95']) {
         await amount.fill(value);
         await expect(amount).toHaveValue(value);
+        await page.waitForTimeout(400);
+        await page.screenshot({ path: `amount-shots/${language}-${value}-390.png` });
         expect(await amount.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
         await amount.blur();
         await expect(amount).toHaveValue(String(Number(value)));
         expect(await amount.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      }
+      for (const width of [390, 1024, 1280]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.waitForTimeout(400);
+        await page.screenshot({ path: `amount-shots/${language}-blur-${width}.png` });
+        expect(await amount.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+          true
+        );
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true
