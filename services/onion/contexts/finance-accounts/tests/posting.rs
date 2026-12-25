@@ -18,7 +18,7 @@ async fn clean(pool: &MySqlPool, b: i64) {
         "DELETE FROM finance_bank_feeds WHERE business_id=?",
         "DELETE FROM finance_bank_accounts WHERE business_id=?",
     ] {
-        sqlx::query(sql).bind(b).execute(pool).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(sql)).bind(b).execute(pool).await.unwrap();
     }
 }
 /// 450 approved expenses and 90 payments that post, in shuffled dates, plus
@@ -31,11 +31,11 @@ async fn seed(pool: &MySqlPool, b: i64) {
         format!("INSERT INTO finance_invoices(id,owner_id,business_id,invoice_number,client_name,issue_date,due_date) VALUES({b},{b},{b},'T-{b}','Zoë','2026-01-01','2026-01-02')"),
         format!("INSERT INTO finance_payments(owner_id,business_id,invoice_id,amount,currency,payment_date,method,reference) {numbers} SELECT {b},{b},{b},i*0.37,ELT(1+i%2,'USD','EUR'),DATE_ADD('2026-01-01',INTERVAL (i*7)%30 DAY),ELT(1+i%3,'cash','card','whish'),CONCAT('r',i) FROM n WHERE i<=90"),
     ] {
-        sqlx::query(&sql).execute(pool).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).execute(pool).await.unwrap();
     }
 }
 async fn count(pool: &MySqlPool, sql: &str, b: i64) -> i64 {
-    sqlx::query_scalar(sql)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(b)
         .fetch_one(pool)
         .await
@@ -105,7 +105,7 @@ async fn hold_last(pool: &MySqlPool, b: i64) -> (MySqlConnection, i64) {
     let mut other = MySqlConnection::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
         .await
         .unwrap();
-    sqlx::raw_sql(&format!("BEGIN; INSERT INTO finance_journal_entries(owner_id,business_id,date,description,status,source_type,source_id) VALUES({b},{b},'2026-01-01','Other visit','posted','expense',{last})"))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("BEGIN; INSERT INTO finance_journal_entries(owner_id,business_id,date,description,status,source_type,source_id) VALUES({b},{b},'2026-01-01','Other visit','posted','expense',{last})")))
         .execute(&mut other)
         .await
         .unwrap();
@@ -191,7 +191,7 @@ async fn a_row_that_cannot_post_stops_only_what_comes_after_it() {
     seed(&pool, b).await;
     // MySQL rejects this date when it is posted, inside a batch with valid expenses before it.
     let mut conn = pool.acquire().await.unwrap();
-    sqlx::raw_sql(&format!("SET @mode=@@sql_mode,sql_mode=''; INSERT INTO finance_payments(owner_id,business_id,invoice_id,amount,payment_date,method) VALUES({b},{b},{b},1,'0000-00-00','cash'); SET sql_mode=@mode"))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("SET @mode=@@sql_mode,sql_mode=''; INSERT INTO finance_payments(owner_id,business_id,invoice_id,amount,payment_date,method) VALUES({b},{b},{b},1,'0000-00-00','cash'); SET sql_mode=@mode")))
         .execute(&mut *conn).await.unwrap();
     drop(conn);
     let store = Store(pool.clone());
@@ -220,12 +220,12 @@ async fn a_row_that_cannot_post_stops_only_what_comes_after_it() {
 async fn bank_import_adds_only_new_feeds_to_each_connected_account() {
     let (b, pool) = (9_601_005, pool().await);
     clean(&pool, b).await;
-    sqlx::raw_sql(&format!("INSERT INTO finance_bank_accounts(id,owner_id,business_id,name,balance,is_connected,last_synced_at) VALUES
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("INSERT INTO finance_bank_accounts(id,owner_id,business_id,name,balance,is_connected,last_synced_at) VALUES
         ({b}1,{b},{b},'New',10.10,TRUE,NULL),({b}2,{b},{b},'Synced',20,TRUE,'2026-01-05'),({b}3,{b},{b},'Quiet',NULL,TRUE,'2026-01-05'),({b}4,{b},{b},'Off',40,FALSE,NULL);
         INSERT INTO finance_bank_feeds(owner_id,business_id,bank_account_id,amount_minor_units,occurred_at,external_id,created_at) VALUES
         ({b},{b},{b}1,-230,'2026-01-03','a','2026-01-03'),({b},{b},{b}1,101,'2026-01-03','b','2026-01-06'),
         ({b},{b},{b}2,500,'2026-01-03','c','2026-01-05'),({b},{b},{b}2,725,'2026-01-03','d','2026-01-06'),
-        ({b},{b},{b}4,999,'2026-01-03','e','2026-01-06'),({b},{b}+1,{b}1,999,'2026-01-03','f','2026-01-06')"))
+        ({b},{b},{b}4,999,'2026-01-03','e','2026-01-06'),({b},{b}+1,{b}1,999,'2026-01-03','f','2026-01-06')")))
         .execute(&pool).await.unwrap();
     let (one, two) = (Store(pool.clone()), Store(pool.clone()));
     let (x, y) = tokio::join!(one.import(b), two.import(b));

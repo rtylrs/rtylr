@@ -132,7 +132,7 @@ async fn deliver(
              AND c.history_branch_id IS NULL AND c.history_due_at IS NULL))
          {locks}",
     );
-    let row = sqlx::query(&statement)
+    let row = sqlx::query(sqlx::AssertSqlSafe(statement.as_str()))
         .bind(business)
         .bind(session)
         .bind(id)

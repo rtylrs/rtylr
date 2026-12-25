@@ -322,7 +322,7 @@ impl GiftCardRepository for SqlxGiftCardRepository {
             "SELECT {GIFT_CARD_COLUMNS} FROM pos_gift_cards \
              WHERE business_id = ? ORDER BY created_at DESC LIMIT 200"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .fetch_all(&self.pool)
             .await
@@ -410,7 +410,7 @@ impl GiftCardRepository for SqlxGiftCardRepository {
         let query = format!(
             "SELECT {GIFT_CARD_COLUMNS} FROM pos_gift_cards WHERE business_id = ? AND code = ?"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(code)
             .fetch_optional(&self.pool)
@@ -532,7 +532,7 @@ async fn debit(
         "SELECT {GIFT_CARD_COLUMNS} FROM pos_gift_cards \
              WHERE business_id = ? AND code = ? FOR UPDATE"
     );
-    let row = sqlx::query(&query)
+    let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
         .bind(business_id)
         .bind(code)
         .fetch_optional(&mut **tx)
@@ -644,9 +644,9 @@ async fn gift_card_checkout_reads_expiry_and_nullable_timestamps() -> sqlx::Resu
     .execute(&mut *tx)
     .await?
     .last_insert_id();
-    let row = sqlx::query(&format!(
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
         "SELECT {GIFT_CARD_COLUMNS} FROM pos_gift_cards WHERE business_id=71 AND id=? FOR UPDATE"
-    ))
+    )))
     .bind(id)
     .fetch_one(&mut *tx)
     .await?;
@@ -715,10 +715,10 @@ pub(crate) async fn gift_test_pool() -> sqlx::Result<MySqlPool> {
         "pos_orders",
         "pos_audit_log",
     ] {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE test_{table} SELECT * FROM {table} LIMIT 0; \
              ALTER TABLE test_{table} RENAME TO {table};"
-        ))
+        )))
         .execute(&pool)
         .await?;
     }

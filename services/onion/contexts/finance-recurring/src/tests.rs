@@ -54,13 +54,13 @@ async fn schedule(
     head: &str,
     lines: &[(&str, &str, &str)],
 ) -> sqlx::Result<i64> {
-    let template = sqlx::query(&format!("INSERT INTO finance_invoices SET id={b}000,owner_id={b},business_id={b},invoice_number='T{b}',client_name='Example',issue_date='2025-02-01',due_date='2025-02-15',subtotal=5,tax_amount=5,total=5,amount_due=5,{head}"))
+    let template = sqlx::query(sqlx::AssertSqlSafe(format!("INSERT INTO finance_invoices SET id={b}000,owner_id={b},business_id={b},invoice_number='T{b}',client_name='Example',issue_date='2025-02-01',due_date='2025-02-15',subtotal=5,tax_amount=5,total=5,amount_due=5,{head}")))
         .execute(pool).await?.last_insert_id();
     for (i, (quantity, price, rate)) in lines.iter().enumerate() {
-        sqlx::query(&format!("INSERT INTO finance_invoice_items(invoice_id,description,quantity,unit_price,tax_rate,total,sort_order) VALUES({template},'Line',{quantity},{price},{rate},1,{i})"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("INSERT INTO finance_invoice_items(invoice_id,description,quantity,unit_price,tax_rate,total,sort_order) VALUES({template},'Line',{quantity},{price},{rate},1,{i})")))
             .execute(pool).await?;
     }
-    Ok(sqlx::query(&format!("INSERT INTO finance_recurring_invoices(owner_id,business_id,template_invoice_id,frequency,next_invoice_date,is_active) VALUES({b},{b},{template},'monthly','2025-03-01',1)"))
+    Ok(sqlx::query(sqlx::AssertSqlSafe(format!("INSERT INTO finance_recurring_invoices(owner_id,business_id,template_invoice_id,frequency,next_invoice_date,is_active) VALUES({b},{b},{template},'monthly','2025-03-01',1)")))
         .execute(pool).await?.last_insert_id() as i64)
 }
 

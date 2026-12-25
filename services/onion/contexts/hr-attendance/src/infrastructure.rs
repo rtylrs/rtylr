@@ -168,7 +168,7 @@ impl AttendanceRepository for SqlxAttendanceRepository {
                 "SELECT {RECORD_COLUMNS} FROM hr_attendance_records \
                  WHERE id = ? AND business_id = ?"
             );
-            let row = sqlx::query(&query)
+            let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
                 .bind(inserted.last_insert_id())
                 .bind(business_id)
                 .fetch_one(&mut *tx)
@@ -196,7 +196,7 @@ impl AttendanceRepository for SqlxAttendanceRepository {
              WHERE business_id = ? AND employee_id = ? AND clock_out_at IS NULL \
              ORDER BY clock_in_at DESC LIMIT 1"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(employee_id)
             .fetch_optional(&self.pool)
@@ -389,7 +389,7 @@ impl AttendanceRepository for SqlxAttendanceRepository {
                 .map_err(other)?
         };
         let rows = if params.employee_id == 0 {
-            sqlx::query(&list_sql)
+            sqlx::query(sqlx::AssertSqlSafe(list_sql.as_str()))
                 .bind(business_id)
                 .bind(&from)
                 .bind(&to)
@@ -399,7 +399,7 @@ impl AttendanceRepository for SqlxAttendanceRepository {
                 .await
                 .map_err(other)?
         } else {
-            sqlx::query(&list_sql)
+            sqlx::query(sqlx::AssertSqlSafe(list_sql.as_str()))
                 .bind(business_id)
                 .bind(params.employee_id)
                 .bind(&from)
@@ -490,7 +490,7 @@ impl AttendanceRepository for SqlxAttendanceRepository {
             "SELECT {RECORD_COLUMNS} FROM hr_attendance_records \
              WHERE id = ? AND business_id = ? AND employee_id = ? LIMIT 1"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(record.id)
             .bind(business_id)
             .bind(record.employee_id)

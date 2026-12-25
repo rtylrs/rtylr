@@ -33,7 +33,7 @@ impl Store {
             )
             .bind(b)
             .fetch_one(&self.0),
-            sqlx::query(&page)
+            sqlx::query(sqlx::AssertSqlSafe(page))
                 .bind(b)
                 .bind(p.limit)
                 .bind(p.offset())
@@ -65,7 +65,7 @@ impl Store {
             sqlx::query("INSERT INTO insights_scheduled_reports(owner_id,business_id,template_id,cadence,channel,recipient,is_active) VALUES(?,?,?,?,?,?,?)").bind(b).bind(b).bind(f.template_slug).bind(f.frequency).bind(f.channel).bind(f.recipient_email).bind(active.unwrap_or(true)).execute(&self.0).await?.last_insert_id() as i64
         };
         decode(
-            sqlx::query(&format!("{SELECT} AND id=?"))
+            sqlx::query(sqlx::AssertSqlSafe(format!("{SELECT} AND id=?")))
                 .bind(b)
                 .bind(id)
                 .fetch_one(&self.0)

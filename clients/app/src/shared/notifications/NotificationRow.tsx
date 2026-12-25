@@ -163,7 +163,7 @@ function Sentence({ notification }: { notification: Notification }) {
   const kind = kindOf(notification);
   const subject = notification.subjectTitle || notification.body || notification.title;
   if (kind === 'other' || !notification.subjectTitle) {
-    return <strong>{notification.title}</strong>;
+    return <strong dir="auto">{notification.title}</strong>;
   }
   const actor = notification.actorName || t('notifications.someone');
   const day = kind === 'due_changed' ? dueDay(notification.body, i18n.language) : null;
@@ -209,9 +209,13 @@ function Sentence({ notification }: { notification: Notification }) {
   );
 }
 
-/** One value of the sentence. Whatever the translation put inside the tag is dropped. */
+/**
+ * One value of the sentence. Whatever the translation put inside the tag is dropped.
+ * Each value takes its direction from its own text, so an English title in an
+ * Arabic sentence keeps its brackets and full stops where they were typed.
+ */
 function Value({ text }: { text: string }) {
-  return <strong>{text}</strong>;
+  return <strong dir="auto">{text}</strong>;
 }
 
 function quoteOf(notification: Notification): string {
