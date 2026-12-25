@@ -1,0 +1,223 @@
+import { encodeListMyBusinessesResponse } from '@voxire/voxie/hub/business/v1/types';
+import type { Locator } from '@playwright/test';
+import arBusinesses from '../../src/locales/ar/businesses.json' with { type: 'json' };
+import arCommon from '../../src/locales/ar/common.json' with { type: 'json' };
+import enBusinesses from '../../src/locales/en/businesses.json' with { type: 'json' };
+import enCommon from '../../src/locales/en/common.json' with { type: 'json' };
+import arFlow from '../../src/modules/flow/locales/ar/flow.json' with { type: 'json' };
+import enFlow from '../../src/modules/flow/locales/en/flow.json' with { type: 'json' };
+import { test, expect, type Page } from '../fixtures';
+import { captureMobile, expectFitsViewport } from './support/checks';
+import { FLOW_DETAIL_TASK_ID, FLOW_PROJECT_ID, FLOW_URL, stubFlowWorkspace } from './support/flow';
+import {
+  MOBILE_LANGUAGES,
+  PORTAL_URL,
+  stubMobileSession,
+  type MobileLanguage,
+} from './support/session';
+
+const copy = {
+  en: { dir: 'ltr', businesses: enBusinesses, common: enCommon, flow: enFlow },
+  ar: { dir: 'rtl', businesses: arBusinesses, common: arCommon, flow: arFlow },
+};
+
+interface Edges {
+  left: number;
+  right: number;
+}
+
+async function edges(locator: Locator): Promise<Edges> {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error(`No box to measure for ${locator}`);
+  return { left: box.x, right: box.x + box.width };
+}
+
+/** The drawn letters only: a row's box also holds its icon and empty space. */
+async function textEdges(locator: Locator): Promise<Edges> {
+  return locator.evaluate((element) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    let left = Infinity;
+    let right = -Infinity;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      range.selectNodeContents(node);
+      const box = range.getBoundingClientRect();
+      if (box.width === 0) continue;
+      left = Math.min(left, box.left);
+      right = Math.max(right, box.right);
+    }
+    if (left > right) throw new Error('No text to measure');
+    return { left, right };
+  });
+}
+
+/** How far the text starts from the edge of the menu a reader begins at. */
+async function gapFromStart(
+  language: MobileLanguage,
+  menu: Locator,
+  text: Locator
+): Promise<number> {
+  const [frame, letters] = [await edges(menu), await textEdges(text)];
+  return language === 'ar' ? frame.right - letters.right : letters.left - frame.left;
+}
+
+/** Passes when `first` is drawn before `second` in reading order. */
+async function expectInReadingOrder(
+  language: MobileLanguage,
+  first: Edges,
+  second: Edges,
+  message: string
+): Promise<void> {
+  if (language === 'ar') expect(first.left, message).toBeGreaterThanOrEqual(second.right - 1);
+  else expect(first.right, message).toBeLessThanOrEqual(second.left + 1);
+}
+
+/** An icon, then its label, starting at the menu's reading edge. */
+async function expectItemStartsAtReadingEdge(
+  language: MobileLanguage,
+  menu: Locator,
+  item: Locator
+): Promise<void> {
+  await expectInReadingOrder(
+    language,
+    await edges(item.locator('svg').first()),
+    await textEdges(item),
+    'the icon comes before the label'
+  );
+  // Menu padding, item padding, a 13px icon and its gap come to 38px.
+  expect(await gapFromStart(language, menu, item), 'the label starts the row').toBeLessThan(48);
+}
+
+/** `align="end"`: the menu hangs from the trigger's far edge and grows back over the row. */
+async function expectHangsFromTriggerEnd(
+  language: MobileLanguage,
+  menu: Locator,
+  trigger: Edges
+): Promise<void> {
+  const frame = await edges(menu);
+  const [menuEdge, triggerEdge] =
+    language === 'ar' ? [frame.left, trigger.left] : [frame.right, trigger.right];
+  expect(Math.abs(menuEdge - triggerEdge), 'the menu lines up with its trigger').toBeLessThan(2);
+}
+
+/** The open menu once its entrance has finished: it scales in, which moves its edges. */
+async function openedMenu(page: Page): Promise<Locator> {
+  const menu = page.getByRole('menu');
+  await expect(menu).toBeVisible();
+  await menu.evaluate((element) =>
+    Promise.all(element.getAnimations().map((animation) => animation.finished))
+  );
+  return menu;
+}
+
+for (const language of MOBILE_LANGUAGES) {
+  const text = copy[language];
+
+  test(`The business switcher reads in the page direction (${language}) @screenshots`, async ({
+    page,
+    context,
+  }) => {
+    await stubMobileSession(page, context, { language });
+    await page.route('**/hub/business/v1/businesses/mine', (route) =>
+      route.fulfill({
+        json: encodeListMyBusinessesResponse({
+          businesses: [
+            { id: '1', name: 'Northwind', isOwned: true, isActive: true, parentId: '0' },
+            { id: '2', name: 'Harbour Bakery', isOwned: true, isActive: true, parentId: '0' },
+          ],
+        }),
+      })
+    );
+    await page.goto(PORTAL_URL);
+    await expect(page.locator('html')).toHaveAttribute('dir', text.dir);
+
+    await page.getByRole('button', { name: text.common.toggleNavigation }).click();
+    await page.locator('.portal-menu-panel').getByRole('button', { name: 'Northwind' }).click();
+
+    const menu = await openedMenu(page);
+    await expectFitsViewport(menu);
+
+    // The heading has no icon: 15px of padding and border from the menu's edge.
+    const heading = menu.getByText(text.businesses.myBusinesses, { exact: true });
+    expect(await gapFromStart(language, menu, heading), 'the heading starts the menu').toBeLessThan(
+      20
+    );
+
+    // The current business: its logo, its name, then the tick at the far end.
+    const current = menu.getByRole('menuitem', { name: 'Northwind' });
+    const name = await textEdges(current.getByText('Northwind', { exact: true }));
+    const logo = await edges(current.locator('.portal-business-logo'));
+    const tick = await edges(current.locator('svg.lucide-check'));
+    await expectInReadingOrder(language, logo, name, 'the logo comes before the name');
+    await expectInReadingOrder(language, name, tick, 'the tick comes after the name');
+    const menuFrame = await edges(menu);
+    const tickGap = language === 'ar' ? tick.left - menuFrame.left : menuFrame.right - tick.right;
+    expect(tickGap, 'the tick sits at the far end of the row').toBeLessThan(24);
+
+    await expectItemStartsAtReadingEdge(
+      language,
+      menu,
+      menu.getByRole('menuitem', { name: text.businesses.manage })
+    );
+
+    await captureMobile(page, 'menu-direction-switcher');
+  });
+
+  test(`A board column menu reads in the page direction (${language}) @screenshots`, async ({
+    page,
+    context,
+  }) => {
+    const flow = await stubFlowWorkspace(page, context, { language });
+    await page.goto(`${FLOW_URL}/p/${FLOW_PROJECT_ID}`);
+    await expect(page.locator('html')).toHaveAttribute('dir', text.dir);
+
+    const status = flow.statuses.filter((row) => row.projectId === FLOW_PROJECT_ID)[0];
+    const label = text.flow.board.columnMenu.replace('{{name}}', '');
+    const trigger = page
+      .locator(`[data-board-column="${status.id}"]`)
+      .getByRole('button', { name: new RegExp(`^${label}`) });
+    // Measured first: an open menu hides everything behind it from role queries.
+    const triggerEdges = await edges(trigger);
+    await trigger.click();
+
+    const menu = await openedMenu(page);
+    await expectFitsViewport(menu);
+    await expectHangsFromTriggerEnd(language, menu, triggerEdges);
+    await expectItemStartsAtReadingEdge(
+      language,
+      menu,
+      menu.getByRole('menuitem', { name: text.flow.board.renameStatus, exact: true })
+    );
+
+    await captureMobile(page, 'menu-direction-board-column');
+  });
+
+  test(`A subtask menu reads in the page direction (${language}) @screenshots`, async ({
+    page,
+    context,
+  }) => {
+    const flow = await stubFlowWorkspace(page, context, { language });
+    await page.goto(`${FLOW_URL}/task/${FLOW_DETAIL_TASK_ID}`);
+    await expect(page.locator('html')).toHaveAttribute('dir', text.dir);
+
+    const subtask = flow.taskDetails[FLOW_DETAIL_TASK_ID].subtasks?.[1];
+    const trigger = page.getByRole('button', {
+      name: text.flow.taskDetail.subtaskMenu.replace('{{title}}', subtask?.title ?? ''),
+      exact: true,
+    });
+    await trigger.scrollIntoViewIfNeeded();
+    const triggerEdges = await edges(trigger);
+    await trigger.click();
+
+    const menu = await openedMenu(page);
+    await expectFitsViewport(menu);
+    await expectHangsFromTriggerEnd(language, menu, triggerEdges);
+    await expectItemStartsAtReadingEdge(
+      language,
+      menu,
+      menu.getByRole('menuitem', { name: text.flow.taskDetail.subtaskRename, exact: true })
+    );
+
+    await captureMobile(page, 'menu-direction-subtask');
+  });
+}
