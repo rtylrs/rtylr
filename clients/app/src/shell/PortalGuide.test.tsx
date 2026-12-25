@@ -112,6 +112,20 @@ describe('PortalGuide', () => {
     }
   });
 
+  it('revealAll turns off when settings lead to a different page', async () => {
+    const view = renderGuide();
+    await waitFor(() => expect(guide?.enabled).toBe(true));
+    act(() => reveal?.toggle());
+
+    location.pathname = '/settings/account';
+    view.navigate();
+    expect(guide?.revealAll).toBe(true);
+
+    location.pathname = '/billing';
+    view.navigate();
+    expect(guide?.revealAll).toBe(false);
+  });
+
   it('keeps the same context value when the shell renders again', async () => {
     const view = renderGuide();
     await waitFor(() => expect(guide?.enabled).toBe(true));
