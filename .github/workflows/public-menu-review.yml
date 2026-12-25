@@ -1,0 +1,30 @@
+name: Public menu review
+on:
+  push:
+    branches: [screenshots/public-menu-products]
+    paths: ['.github/workflows/public-menu-review.yml']
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clients/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm -C clients install --frozen-lockfile
+      - run: make -C voxie generate
+      - run: pnpm -C clients/app exec playwright install --with-deps chromium
+      - run: |
+          sed -i "/name: 'Off menu'/d" clients/app/e2e/menu-public.spec.ts
+          pnpm -C clients/app exec playwright test menu-public.spec.ts --grep @screenshots --project chromium
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: menu-review
+          path: clients/app/e2e/__screenshots__/*.png
+          if-no-files-found: error
