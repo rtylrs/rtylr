@@ -1594,7 +1594,10 @@
       "review_status": {
         "none": "Non requise",
         "pending": "En attente de validation",
-        "approved": "Validée"
+        "approved": "Validée",
+        "rejected": "Refusée",
+        "settled": "Réglée",
+        "written_off": "Passée en perte"
       },
       "rate_flag": {
         "gap": "Éloigné du taux du serveur",

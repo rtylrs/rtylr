@@ -85,7 +85,10 @@ describe('post files', () => {
         assert.ok(AUTHORS.includes(post.author), `author ${post.author}`);
         assert.ok(post.tags.length >= 1 && post.tags.length <= 5, 'one to five tags');
         for (const tag of post.tags) {
-          assert.ok(TAGS[tag]?.en && TAGS[tag]?.ar, `tag ${tag} has no label in tags.json`);
+          assert.ok(
+            TAGS[tag]?.en && TAGS[tag]?.ar && TAGS[tag]?.fr,
+            `tag ${tag} is missing a label in tags.json`
+          );
         }
       });
 
@@ -157,7 +160,7 @@ describe('post files', () => {
         it('links every figure where it appears', () => {
           // A market size, a share or a price in a sentence with no link in it
           // is a number the reader has to take on trust.
-          const FIGURE = /(\d[\d.,]*\s?(%|percent|billion|million|bn)|[$€£]\s?\d|\d\s?(مليار|مليون|بالمئة|٪))/i;
+          const FIGURE = /(\d[\d.,]*\s?(%|percent|billion|million|milliard|bn)|[$€£]\s?\d|\d\s?[$€£]|\d\s?(مليار|مليون|بالمئة|٪))/i;
           const unsourced = post.blocks
             .flatMap((b) => ('text' in b ? [b.text] : 'items' in b ? b.items : []))
             .filter((s) => FIGURE.test(s.replace(LINK, '')) && !/\[[^\]]+\]\(https?:/.test(s));
@@ -165,7 +168,9 @@ describe('post files', () => {
         });
 
         it('states a reading time that matches its length', () => {
-          const perMinute = post.locale === 'en' ? 230 : 180;
+          // Arabic is counted slower: its words carry what English and
+          // French spread over two or three.
+          const perMinute = post.locale === 'ar' ? 180 : 230;
           const expected = Math.max(1, Math.round(wordCount(bodyText(post)) / perMinute));
           assert.ok(
             Math.abs(post.readingMinutes - expected) <= 1,
@@ -186,6 +191,23 @@ describe('post files', () => {
           assert.ok(arabic > latin * 4, 'an Arabic post that is mostly Latin script');
         });
       }
+
+      if (post.locale === 'fr') {
+        it('follows French typography', () => {
+          // The two marks an English-first pipeline gets wrong every time.
+          // The house rule bans dashes used as punctuation in every language.
+          const dashed = textsOf(post).filter((s) => /[\u2014\u2013]/.test(s));
+          assert.deepEqual(dashed, [], 'em or en dash in French copy');
+          // French sets a non-breaking space before ? ! and ; and inside
+          // guillemets. Link targets are data, not prose, so they are dropped
+          // before looking.
+          const prose = textsOf(post).map((s) => s.replace(/\]\([^)\s]+\)/g, ']'));
+          const unspaced = prose.filter(
+            (s) => /[^\u00a0?!][?!;]/.test(s) || /\u00ab[^\u00a0]|[^\u00a0]\u00bb/.test(s)
+          );
+          assert.deepEqual(unspaced, [], 'punctuation with no non-breaking space before it');
+        });
+      }
     });
   }
 });
@@ -194,19 +216,24 @@ describe('language pairs', () => {
   const bySlug = new Map();
   for (const { post } of posts) bySlug.set(post.slug, [...(bySlug.get(post.slug) ?? []), post]);
 
-  it('every Arabic post has an English original', () => {
-    const orphans = [...bySlug].filter(([, ps]) => ps.some((p) => p.locale === 'ar') && !ps.some((p) => p.locale === 'en'));
+  it('every translated post has an English original', () => {
+    const orphans = [...bySlug].filter(([, ps]) => !ps.some((p) => p.locale === 'en'));
     assert.deepEqual(orphans.map(([s]) => s), []);
   });
 
-  it('the two versions agree on what the post is', () => {
+  it('every version agrees on what the post is', () => {
     for (const [slug, ps] of bySlug) {
-      if (ps.length < 2) continue;
-      const [a, b] = ps;
-      for (const k of ['segment', 'type', 'format', 'author', 'date']) {
-        assert.equal(a[k], b[k], `${slug}: ${k} differs between languages`);
+      const [a, ...others] = ps;
+      for (const b of others) {
+        for (const k of ['segment', 'type', 'format', 'author', 'date']) {
+          assert.equal(a[k], b[k], `${slug}: ${k} differs between ${a.locale} and ${b.locale}`);
+        }
+        assert.deepEqual(
+          [...a.tags].sort(),
+          [...b.tags].sort(),
+          `${slug}: tags differ between ${a.locale} and ${b.locale}`
+        );
       }
-      assert.deepEqual([...a.tags].sort(), [...b.tags].sort(), `${slug}: tags differ`);
     }
   });
 });
@@ -259,10 +286,14 @@ describe('the built blog', () => {
   it('pairs every translated post in the sitemap', () => {
     const xml = read('sitemap-0.xml');
     const unpaired = [];
-    for (const { post } of posts.filter(({ post: p }) => p.locale === 'ar')) {
+    for (const { post } of posts.filter(({ post: p }) => p.locale !== 'en')) {
       const block = xml.match(new RegExp(`<url><loc>https://rtylr.com${urlOf(post)}</loc>.*?</url>`, 's'))?.[0] ?? '';
-      if (!block.includes(`https://rtylr.com/blog/${post.slug}/`)) unpaired.push(post.slug);
+      if (!block.includes(`https://rtylr.com/blog/${post.slug}/`)) unpaired.push(`${post.locale}/${post.slug}`);
+      // And back: a set whose English member does not list the translation is
+      // not reciprocal, and Google drops the whole set.
+      const english = xml.match(new RegExp(`<url><loc>https://rtylr.com/blog/${post.slug}/</loc>.*?</url>`, 's'))?.[0] ?? '';
+      if (!english.includes(`https://rtylr.com${urlOf(post)}`)) unpaired.push(`en -> ${post.locale}/${post.slug}`);
     }
-    assert.deepEqual(unpaired, [], 'Arabic posts with no hreflang link to their English version');
+    assert.deepEqual(unpaired, [], 'translated posts whose hreflang set does not link both ways');
   });
 });
