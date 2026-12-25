@@ -1,6 +1,7 @@
 import type { JSX } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { GuideMarker } from '@voxire/guide';
 import { Switch } from '@voxire/ui';
 import { useUserStore } from '../../../../../shared/stores/userStore';
 import {
@@ -28,30 +29,39 @@ export default function GuideSettings(): JSX.Element {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t('guide.settings.title')}</CardTitle>
+        <div className="flex items-center gap-2">
+          <CardTitle>{t('guide.settings.title')}</CardTitle>
+          <GuideMarker topic="hub.account.guide-markers" />
+        </div>
         <CardDescription>{t('guide.settings.description')}</CardDescription>
       </CardHeader>
       <CardContent className="pt-0 flex flex-col items-start gap-4">
-        <Switch
-          id="guide-markers-enabled"
-          label={t('guide.settings.enabled')}
-          checked={preferences?.enabled ?? false}
-          disabled={!preferences}
-          onCheckedChange={(enabled) => save.mutate({ enabled })}
-        />
-        <Button
-          variant="outline"
-          className="min-h-[44px]"
-          disabled={!preferences?.dismissed.length}
-          onClick={() =>
-            restore.mutate(
-              { restoreAll: true },
-              { onSuccess: () => toast.success(t('guide.settings.restored')) }
-            )
-          }
-        >
-          {t('guide.settings.restoreAll')}
-        </Button>
+        <div className="flex items-center gap-4">
+          <Switch
+            id="guide-markers-enabled"
+            label={t('guide.settings.enabled')}
+            checked={preferences?.enabled ?? false}
+            disabled={!preferences}
+            onCheckedChange={(enabled) => save.mutate({ enabled })}
+          />
+          <GuideMarker topic="hub.account.show-guide-markers" />
+        </div>
+        <div className="flex items-center gap-4">
+          <Button
+            variant="outline"
+            className="h-auto min-h-[44px] shrink whitespace-normal"
+            disabled={!preferences?.dismissed.length}
+            onClick={() =>
+              restore.mutate(
+                { restoreAll: true },
+                { onSuccess: () => toast.success(t('guide.settings.restored')) }
+              )
+            }
+          >
+            {t('guide.settings.restoreAll')}
+          </Button>
+          <GuideMarker topic="hub.account.restore-guide-markers" />
+        </div>
       </CardContent>
     </Card>
   );
