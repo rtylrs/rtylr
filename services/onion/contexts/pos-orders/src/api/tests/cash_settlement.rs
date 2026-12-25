@@ -357,7 +357,7 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
         (other.business_id, p.order_id),
     ]);
 
-    let mut cleanup = pool.begin().await?;
+    // One delete at a time: a transaction would hold locks other tests wait for.
     for (tenant, order_id) in orders {
         for statement in [
             "DELETE FROM pos_refunds WHERE business_id=? AND order_id=?",
@@ -368,7 +368,7 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
             sqlx::query(statement)
                 .bind(tenant)
                 .bind(order_id)
-                .execute(&mut *cleanup)
+                .execute(&pool)
                 .await?;
         }
     }
@@ -376,9 +376,8 @@ async fn cash_settlement_waits_for_close_and_rechecks_the_exact_session() -> sql
         .bind(business)
         .bind(session)
         .bind(replacement)
-        .execute(&mut *cleanup)
+        .execute(&pool)
         .await?;
-    cleanup.commit().await?;
     Ok(())
 }
 mod customer_spend;
