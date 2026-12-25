@@ -29,6 +29,7 @@ import PageHeader from '../../shared/components/PageHeader';
 import { SkeletonRow } from '../../shared/components/Skeleton';
 import { formatDate } from '../../shared/lib/format';
 import PaginationControls from '../../shared/components/PaginationControls';
+import FormDialog from '../../shared/components/FormDialog';
 import { toast } from 'sonner';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { routeLabels } from '../../shared/lib/routeLabels';
@@ -329,214 +330,195 @@ const StockTransfers: React.FC = () => {
         itemCount={transfers.length}
         onPageChange={setPage}
       />
-      {showCreate && (
-        <div
-          className="fixed inset-0 flex items-center justify-center"
-          style={{ background: 'var(--hub-overlay)', zIndex: 9999 }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowCreate(false);
-          }}
-        >
+      <FormDialog
+        open={showCreate}
+        title={t('erp.stockTransfers.newTransferTitle')}
+        onClose={() => setShowCreate(false)}
+      >
+        {warehousesError ? (
           <div
-            className="rounded-xl p-6 space-y-4 w-80"
-            style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
+            role="alert"
+            className="rounded-lg p-2 text-xs"
+            style={{ background: 'var(--hub-hover)', color: 'var(--erp-danger)' }}
           >
-            <h3 className="text-sm font-bold" style={{ color: 'var(--hub-text)' }}>
-              {t('erp.stockTransfers.newTransferTitle')}
-            </h3>
-            {warehousesError ? (
-              <div
-                role="alert"
-                className="rounded-lg p-2 text-xs"
-                style={{ background: 'var(--hub-hover)', color: 'var(--erp-danger)' }}
-              >
-                <p>Unable to load warehouses.</p>
-                <button
-                  type="button"
-                  onClick={() => void refetchWarehouses()}
-                  className="mt-1 underline"
-                >
-                  Retry
-                </button>
-              </div>
-            ) : null}
-            <select
-              value={fromWarehouseId}
-              onChange={(e) => setFromWarehouseId(e.target.value)}
-              disabled={warehousesLoading || warehousesError}
-              style={inputStyle}
-            >
-              <option value="">
-                {warehousesLoading
-                  ? t('erp.stockTransfers.loadingWarehouses')
-                  : warehousesError
-                    ? t('erp.stockTransfers.warehousesUnavailable')
-                    : t('erp.stockTransfers.fromWarehouse')}
-              </option>
-              {warehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={toWarehouseId}
-              onChange={(e) => setToWarehouseId(e.target.value)}
-              disabled={warehousesLoading || warehousesError}
-              style={inputStyle}
-            >
-              <option value="">
-                {warehousesLoading
-                  ? t('erp.stockTransfers.loadingWarehouses')
-                  : warehousesError
-                    ? t('erp.stockTransfers.warehousesUnavailable')
-                    : t('erp.stockTransfers.toWarehouse')}
-              </option>
-              {warehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
-            <input
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder={t('erpCommon.notesOptional')}
-              style={inputStyle}
-            />
-            <p
-              className="text-[11px] font-semibold uppercase tracking-wide"
-              style={{ color: 'var(--hub-text-muted)' }}
-            >
-              Items *
-            </p>
-            <input
-              value={productSearch}
-              onChange={(e) => {
-                setProductSearch(e.target.value);
-                setProductPage(1);
-              }}
-              placeholder={t('erp.stockTransfers.searchProducts')}
-              aria-label={t('erp.stockTransfers.searchProducts')}
-              disabled={productsError}
-              style={inputStyle}
-            />
-            {productsError ? (
-              <div
-                role="alert"
-                className="rounded-lg p-2 text-xs"
-                style={{ background: 'var(--hub-hover)', color: 'var(--erp-danger)' }}
-              >
-                <p>Unable to load products.</p>
-                <button
-                  type="button"
-                  onClick={() => void refetchProducts()}
-                  className="mt-1 underline"
-                >
-                  Retry
-                </button>
-              </div>
-            ) : null}
-            {newItems.map((item, idx) => (
-              <div key={idx} className="flex gap-1 items-center">
-                <select
-                  value={item.productId}
-                  onChange={(e) =>
-                    setNewItems((prev) =>
-                      prev.map((it, i) => (i === idx ? { ...it, productId: e.target.value } : it))
-                    )
-                  }
-                  aria-label={`Product for transfer item ${idx + 1}`}
-                  disabled={productsLoading || productsError || products.length === 0}
-                  style={lineInputStyle}
-                >
-                  <option value="">
-                    {productsLoading
-                      ? t('erp.stockTransfers.loadingProducts')
-                      : productsError
-                        ? t('erp.stockTransfers.productsUnavailable')
-                        : products.length === 0
-                          ? t('erp.stockTransfers.noProducts')
-                          : t('erp.stockTransfers.selectProduct')}
-                  </option>
-                  {products.map((product) => (
-                    <option key={product.id} value={product.id}>
-                      {product.name ?? `Product #${product.id}`}
-                      {product.sku ? ` (${product.sku})` : ''}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  value={item.quantity}
-                  onChange={(e) =>
-                    setNewItems((prev) =>
-                      prev.map((it, i) => (i === idx ? { ...it, quantity: e.target.value } : it))
-                    )
-                  }
-                  aria-label={`Quantity for transfer item ${idx + 1}`}
-                  placeholder="Qty"
-                  style={quantityInputStyle}
-                />
-                <button
-                  type="button"
-                  onClick={() => setNewItems((prev) => prev.filter((_, i) => i !== idx))}
-                  disabled={newItems.length === 1}
-                  aria-label={`Remove transfer item ${idx + 1}`}
-                  className="p-2 rounded-lg disabled:opacity-30"
-                  style={{ color: 'var(--hub-text-muted)' }}
-                >
-                  <Trash2 size={14} />
-                </button>
-              </div>
-            ))}
-            {!productsError && (productPage > 1 || productsHaveMore) && (
-              <PaginationControls
-                page={productPage}
-                hasMore={productsHaveMore}
-                itemCount={products.length}
-                pageSize={PRODUCT_PAGE_SIZE}
-                total={productsTotal}
-                onPageChange={setProductPage}
-              />
-            )}
+            <p>Unable to load warehouses.</p>
             <button
               type="button"
-              onClick={() => setNewItems((prev) => [...prev, { productId: '', quantity: '' }])}
-              className="text-xs"
+              onClick={() => void refetchWarehouses()}
+              className="mt-1 underline"
+            >
+              Retry
+            </button>
+          </div>
+        ) : null}
+        <select
+          value={fromWarehouseId}
+          onChange={(e) => setFromWarehouseId(e.target.value)}
+          disabled={warehousesLoading || warehousesError}
+          style={inputStyle}
+        >
+          <option value="">
+            {warehousesLoading
+              ? t('erp.stockTransfers.loadingWarehouses')
+              : warehousesError
+                ? t('erp.stockTransfers.warehousesUnavailable')
+                : t('erp.stockTransfers.fromWarehouse')}
+          </option>
+          {warehouses.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.name}
+            </option>
+          ))}
+        </select>
+        <select
+          value={toWarehouseId}
+          onChange={(e) => setToWarehouseId(e.target.value)}
+          disabled={warehousesLoading || warehousesError}
+          style={inputStyle}
+        >
+          <option value="">
+            {warehousesLoading
+              ? t('erp.stockTransfers.loadingWarehouses')
+              : warehousesError
+                ? t('erp.stockTransfers.warehousesUnavailable')
+                : t('erp.stockTransfers.toWarehouse')}
+          </option>
+          {warehouses.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.name}
+            </option>
+          ))}
+        </select>
+        <input
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder={t('erpCommon.notesOptional')}
+          style={inputStyle}
+        />
+        <p
+          className="text-[11px] font-semibold uppercase tracking-wide"
+          style={{ color: 'var(--hub-text-muted)' }}
+        >
+          Items *
+        </p>
+        <input
+          value={productSearch}
+          onChange={(e) => {
+            setProductSearch(e.target.value);
+            setProductPage(1);
+          }}
+          placeholder={t('erp.stockTransfers.searchProducts')}
+          aria-label={t('erp.stockTransfers.searchProducts')}
+          disabled={productsError}
+          style={inputStyle}
+        />
+        {productsError ? (
+          <div
+            role="alert"
+            className="rounded-lg p-2 text-xs"
+            style={{ background: 'var(--hub-hover)', color: 'var(--erp-danger)' }}
+          >
+            <p>Unable to load products.</p>
+            <button type="button" onClick={() => void refetchProducts()} className="mt-1 underline">
+              Retry
+            </button>
+          </div>
+        ) : null}
+        {newItems.map((item, idx) => (
+          <div key={idx} className="flex gap-1 items-center">
+            <select
+              value={item.productId}
+              onChange={(e) =>
+                setNewItems((prev) =>
+                  prev.map((it, i) => (i === idx ? { ...it, productId: e.target.value } : it))
+                )
+              }
+              aria-label={`Product for transfer item ${idx + 1}`}
+              disabled={productsLoading || productsError || products.length === 0}
+              style={lineInputStyle}
+            >
+              <option value="">
+                {productsLoading
+                  ? t('erp.stockTransfers.loadingProducts')
+                  : productsError
+                    ? t('erp.stockTransfers.productsUnavailable')
+                    : products.length === 0
+                      ? t('erp.stockTransfers.noProducts')
+                      : t('erp.stockTransfers.selectProduct')}
+              </option>
+              {products.map((product) => (
+                <option key={product.id} value={product.id}>
+                  {product.name ?? `Product #${product.id}`}
+                  {product.sku ? ` (${product.sku})` : ''}
+                </option>
+              ))}
+            </select>
+            <input
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={item.quantity}
+              onChange={(e) =>
+                setNewItems((prev) =>
+                  prev.map((it, i) => (i === idx ? { ...it, quantity: e.target.value } : it))
+                )
+              }
+              aria-label={`Quantity for transfer item ${idx + 1}`}
+              placeholder="Qty"
+              style={quantityInputStyle}
+            />
+            <button
+              type="button"
+              onClick={() => setNewItems((prev) => prev.filter((_, i) => i !== idx))}
+              disabled={newItems.length === 1}
+              aria-label={`Remove transfer item ${idx + 1}`}
+              className="p-2 rounded-lg disabled:opacity-30"
               style={{ color: 'var(--hub-text-muted)' }}
             >
-              + Add item
+              <Trash2 size={14} />
             </button>
-            <div className="flex gap-2 justify-end">
-              <button
-                type="button"
-                onClick={() => setShowCreate(false)}
-                className="px-3 py-2 rounded-lg text-xs"
-                style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
-              >
-                {t('erpCommon.cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={handleCreate}
-                disabled={
-                  createMut.isPending ||
-                  !fromWarehouseId ||
-                  !toWarehouseId ||
-                  validItems.length === 0
-                }
-                className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
-                style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
-              >
-                {createMut.isPending ? 'Creating…' : 'Create Draft'}
-              </button>
-            </div>
           </div>
+        ))}
+        {!productsError && (productPage > 1 || productsHaveMore) && (
+          <PaginationControls
+            page={productPage}
+            hasMore={productsHaveMore}
+            itemCount={products.length}
+            pageSize={PRODUCT_PAGE_SIZE}
+            total={productsTotal}
+            onPageChange={setProductPage}
+          />
+        )}
+        <button
+          type="button"
+          onClick={() => setNewItems((prev) => [...prev, { productId: '', quantity: '' }])}
+          className="text-xs"
+          style={{ color: 'var(--hub-text-muted)' }}
+        >
+          + Add item
+        </button>
+        <div className="flex gap-2 justify-end">
+          <button
+            type="button"
+            onClick={() => setShowCreate(false)}
+            className="px-3 py-2 rounded-lg text-xs"
+            style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
+          >
+            {t('erpCommon.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={handleCreate}
+            disabled={
+              createMut.isPending || !fromWarehouseId || !toWarehouseId || validItems.length === 0
+            }
+            className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
+            style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
+          >
+            {createMut.isPending ? 'Creating…' : 'Create Draft'}
+          </button>
         </div>
-      )}
+      </FormDialog>
     </motion.div>
   );
 };
