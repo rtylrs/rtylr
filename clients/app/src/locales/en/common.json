@@ -343,6 +343,8 @@
     "collapseSidebar": "Collapse sidebar",
     "hideAppBar": "Hide app icons",
     "keepAppBar": "Keep app icons on screen",
+    "pageMissing": "Page not found",
+    "requestFailed": "Could not send the request. Try again.",
     "accessDeniedTitle": "You don’t have access to this page",
     "accessDeniedDescription": "Ask your business owner or an admin to update your permissions.",
     "backHome": "Back to Home",

@@ -9,14 +9,15 @@ import { useUserStore } from '../stores/userStore';
 
 const mockGetMe = vi.fn();
 const mockGetConfig = vi.fn();
-const routerState = vi.hoisted(() => ({ pathname: '/' }));
+const requestAccess = vi.hoisted(() => vi.fn());
+const routerState = vi.hoisted(() => ({ pathname: '/', routeId: '' }));
 
 // The avatar welcome has its own suite; here it would need a query client.
 vi.mock('../avatar/FirstLoginAvatarPrompt', () => ({ FirstLoginAvatarPrompt: () => null }));
 vi.mock('../lib/clients', () => ({
   userClient: { getMe: (...args: unknown[]) => mockGetMe(...args) },
   configClient: { getConfig: (...args: unknown[]) => mockGetConfig(...args) },
-  accessClient: { requestAccess: vi.fn() },
+  accessClient: { requestAccess },
 }));
 
 vi.mock('../../shell/PortalShell', () => ({
@@ -32,8 +33,15 @@ vi.mock('@tanstack/react-router', () => ({
   Outlet: () => <div data-testid="outlet">Outlet Content</div>,
   useRouterState: ({
     select,
-  }: { select?: (s: { location: { pathname: string } }) => string } = {}) =>
-    select ? select({ location: { pathname: routerState.pathname } }) : routerState.pathname,
+  }: {
+    select?: (s: { location: { pathname: string }; matches: { routeId: string }[] }) => string;
+  } = {}) =>
+    select
+      ? select({
+          location: { pathname: routerState.pathname },
+          matches: [{ routeId: routerState.routeId }],
+        })
+      : routerState.pathname,
 }));
 
 vi.mock('../../features/onboarding/CreateBusinessOnboarding', () => ({
@@ -81,6 +89,7 @@ describe('BusinessRoute authorization', () => {
     useUserStore.setState({ user: null, token: null });
     document.cookie = 'token=test-token; path=/';
     routerState.pathname = '/';
+    routerState.routeId = '';
     mockGetConfig.mockResolvedValue({ business: { name: 'Acme Corp' } });
   });
 
@@ -217,6 +226,35 @@ describe('BusinessRoute authorization', () => {
     render(<BusinessRoute />);
 
     await waitFor(() => expect(screen.getByTestId('outlet')).toBeTruthy());
+  });
+
+  it('requests HR access only on demand and allows retry after failure', async () => {
+    mockGetMe.mockResolvedValue({ id: 6, businessId: 10, effectiveAccess: accessDocument() });
+    routerState.pathname = '/hr/attendance';
+    routerState.routeId = '/business/hr/attendance';
+    requestAccess
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ message: 'OK' });
+    const user = userEvent.setup();
+    render(<BusinessRoute />);
+    const button = await screen.findByRole('button', { name: 'Request access' });
+    expect(requestAccess).not.toHaveBeenCalled();
+    await user.click(button);
+    expect(await screen.findByText('Could not send the request. Try again.')).toBeInTheDocument();
+    await user.click(button);
+    expect(await screen.findByRole('button', { name: 'Requested' })).toBeDisabled();
+    expect(requestAccess).toHaveBeenCalledWith({ app: 'hr', roleIds: [], scopes: [] });
+    expect(screen.queryByTestId('outlet')).toBeNull();
+  });
+
+  it('shows a missing page for the HR catch-all without offering access', async () => {
+    mockGetMe.mockResolvedValue({ id: 6, businessId: 10, effectiveAccess: accessDocument() });
+    routerState.pathname = '/hr/not-a-page';
+    routerState.routeId = '/business/hr/$';
+    render(<BusinessRoute />);
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Request access' })).toBeNull();
+    expect(screen.queryByTestId('outlet')).toBeNull();
   });
 
   it('does not infer owner privileges from a legacy role field', async () => {
