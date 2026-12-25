@@ -1,5 +1,7 @@
 use super::migrated;
 use crate::{
+    api::reports::export,
+    application::Insights,
     domain::{
         period,
         span::{slot_day, Span},
@@ -8,6 +10,51 @@ use crate::{
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use chrono_tz::Tz;
+use onion_platform::{
+    auth::AuthUser,
+    authorization::{EffectiveAccess, EffectiveAppAccess},
+    tenant::TenantResolver,
+};
+use std::sync::Arc;
+
+struct OwnBusiness;
+#[async_trait::async_trait]
+impl TenantResolver for OwnBusiness {
+    async fn resolve_business_id(&self, business: i64, _: i64) -> Result<i64, String> {
+        Ok(business)
+    }
+}
+/// The status of the owner's revenue export for March 2026.
+async fn export_status(store: &Store, business: i64) -> u16 {
+    let insights = Insights {
+        tenant: Arc::new(OwnBusiness),
+        store: Store(store.0.clone()),
+    };
+    let owner = AuthUser {
+        user_id: business,
+        business_id: business,
+        effective_access: Some(EffectiveAccess {
+            business_id: business,
+            is_owner: true,
+            apps: vec![EffectiveAppAccess {
+                app_id: "insights".into(),
+                licensed: true,
+                has_access: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let march = Some("from_date=2026-03-01&to_date=2026-03-31".into());
+    let (state, user) = (
+        axum::extract::State(Arc::new(insights)),
+        axum::Extension(owner),
+    );
+    match export(state, user, axum::extract::RawQuery(march)).await {
+        Ok(response) | Err(response) => response.status().as_u16(),
+    }
+}
 
 fn day(m: u32, d: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(2026, m, d).unwrap()
@@ -139,6 +186,7 @@ async fn every_revenue_figure_adds_up_the_same_sales() -> sqlx::Result<()> {
     assert_eq!(s.overview(9841, april).await?.overview.unwrap().total, 0.);
     let other = s.overview(9842, march()).await?.overview.unwrap();
     assert_eq!(other.total, 7.);
+    assert_eq!(export_status(&s, 9841).await, 200);
     sqlx::raw_sql(clean).execute(&db).await?;
     Ok(())
 }
@@ -197,6 +245,8 @@ async fn a_source_that_cannot_be_read_is_named_and_the_others_still_count() -> s
     assert_eq!(summary.revenue.unwrap().value, 20_000);
     assert_eq!(summary.orders.unwrap().value, 1);
     assert_eq!(summary.customers.unwrap().value, 1);
+    // A file cannot name what it lacks, so there is none.
+    assert_eq!(export_status(&s, 9851).await, 500);
     // Invoices that take too long are missing too, and do not hold up the rest.
     let mut lock = bare.acquire().await?;
     sqlx::raw_sql("LOCK TABLES finance_invoices WRITE")
