@@ -161,7 +161,7 @@ pub(super) async fn receive(
     let lines = lines(items, order).ok_or(Failure::Invalid)?;
     // An order without lines is refused when the entry is drafted.
     if lines.is_empty() {
-        return Ok(());
+        return Ok(None);
     }
     let b = e.business_id;
     let products = lines
