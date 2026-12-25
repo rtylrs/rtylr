@@ -380,8 +380,10 @@ async fn a_failing_business_is_tried_again_without_holding_the_others() {
     let shop = Shop::open(&pool, "USD").await;
     let broken = Shop::open(&pool, "USD").await;
     let dark = Shop::open(&pool, "USD").await;
-    insert(&pool, format!("DELETE c FROM feature_rule_conditions c JOIN feature_rules r ON r.id=c.rule_id WHERE r.description='{RULE}' AND c.value='{}'", dark.id)).await;
-    insert(&pool, format!("DELETE r FROM feature_rules r WHERE r.description='{RULE}' AND NOT EXISTS (SELECT 1 FROM feature_rule_conditions c WHERE c.rule_id=r.id)")).await;
+    // Dark's own rule turns the Register off, ahead of every other rule. Only
+    // deleting it left dark to the rules a migration adds for the real test
+    // businesses (ids 1 and 10), which a fresh database gives these shops.
+    insert(&pool, format!("UPDATE feature_rules r JOIN feature_rule_conditions c ON c.rule_id=r.id SET r.priority=0, r.rollout_percentage=0 WHERE r.description='{RULE}' AND c.value='{}'", dark.id)).await;
     broken.set("register_flag_limits", r#""?""#).await;
     shop.run().await;
     for place in [&shop, &broken, &dark] {
