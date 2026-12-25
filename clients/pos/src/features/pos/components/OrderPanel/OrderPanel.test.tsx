@@ -124,27 +124,34 @@ it('never clears a successor cart or navigates on a late success', async () => {
 it('takes Complete Order the moment the button appears', async () => {
   const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
   const actEnvironment = env.IS_REACT_ACT_ENVIRONMENT;
-  env.IS_REACT_ACT_ENVIRONMENT = false;
-  const host = document.body.appendChild(document.createElement('div'));
-  const root = createRoot(host);
+  let host: HTMLDivElement | undefined;
+  let root: ReturnType<typeof createRoot> | undefined;
+  let observer: MutationObserver | undefined;
   try {
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    const page = document.body.appendChild(document.createElement('div'));
+    host = page;
+    root = createRoot(page);
     const clicked = new Promise<void>(done => {
-      const observer = new MutationObserver(() => {
-        const button = Array.from(host.querySelectorAll('button')).find(b => /Complete Order/.test(b.textContent ?? ''));
+      observer = new MutationObserver(() => {
+        const button = Array.from(page.querySelectorAll('button')).find(b => /Complete Order/.test(b.textContent ?? ''));
         if (!button) return;
-        observer.disconnect();
+        observer?.disconnect();
         button.click();
         done();
       });
-      observer.observe(host, { childList: true, subtree: true });
+      observer.observe(page, { childList: true, subtree: true });
     });
     root.render(<OrderPanel />);
     await clicked;
-    await waitFor(() => expect(create).toHaveBeenCalledOnce());
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/orders'));
+    expect(create).toHaveBeenCalledOnce();
     expect(failure).not.toHaveBeenCalled();
+    expect(cart.getState().items).toHaveLength(0);
   } finally {
-    root.unmount();
-    host.remove();
+    observer?.disconnect();
+    root?.unmount();
+    host?.remove();
     env.IS_REACT_ACT_ENVIRONMENT = actEnvironment;
   }
 });
