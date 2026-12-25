@@ -60,8 +60,9 @@ const QueuedStockUses: React.FC<{ entries: QueuedStockUse[] }> = ({ entries }) =
     if (sendingId) return;
     setSendingId(id);
     try {
-      if (await sendOneStockUse(id)) toast.success(t('offlineQueue.entrySynced'));
-      else toast.error(t('offlineQueue.retryFailed'));
+      const synced = await sendOneStockUse(id);
+      if (synced) toast.success(t('offlineQueue.entrySynced'));
+      else if (synced === false) toast.error(t('offlineQueue.retryFailed'));
     } finally {
       setSendingId(null);
     }

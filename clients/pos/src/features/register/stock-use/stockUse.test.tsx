@@ -42,7 +42,7 @@ import { switchLanguage } from '../../../test/i18n';
 import { setTestBusinessToken } from '../../../test/tokenHelper';
 import { openTradeDrawer, resetTradeDrawer } from '../../cash-drop/tradeFixture';
 import QueuedStockUses from '../../offline-queue/QueuedStockUses';
-import { pendingMoneyAtClose, sendWaiting } from '../../offline-queue/sendQueues';
+import { pendingMoneyAtClose, sendOneStockUse, sendWaiting } from '../../offline-queue/sendQueues';
 import { countQueued, countUnsent, countWaiting, hasWaiting, hasWaitingMoney } from '../../offline-queue/sessionQueue';
 import type { StockUseKind } from '../registerTypes';
 import StockUseForm from './StockUseForm';
@@ -455,5 +455,15 @@ describe('without a connection', () => {
     expect(waitingRow().textContent).toContain('No answer from the server');
     act(() => useStockUseQueueStore.getState().markFailed(id, 'Not turned on'));
     expect(waitingRow().textContent).not.toContain('No answer from the server');
+  });
+
+  it('does not say an entry was sent when it was discarded in another tab', async () => {
+    open('waste');
+    await wasteMilk();
+    const calls = client.wasteStock.mock.calls.length;
+    const [{ id }] = queue();
+    useStockUseQueueStore.getState().remove(id);
+    expect(await sendOneStockUse(id)).toBeNull();
+    expect(client.wasteStock.mock.calls).toHaveLength(calls);
   });
 });

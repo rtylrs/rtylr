@@ -146,8 +146,9 @@ export function sendOneEntry(id: string): Promise<boolean> {
   return alone(async () => isGone(useCashMovementQueueStore, id) || retryCashMovement(id));
 }
 
-export function sendOneStockUse(id: string): Promise<boolean> {
-  return alone(async () => isGone(useStockUseQueueStore, id) || retryStockUse(id));
+/** Null when the entry left the queue meanwhile: another tab sent it, or somebody discarded it there. */
+export function sendOneStockUse(id: string): Promise<boolean | null> {
+  return alone(async () => (isGone(useStockUseQueueStore, id) ? null : retryStockUse(id)));
 }
 
 export type CloseRetry = { sent: true } | { sent: false; left: number };
