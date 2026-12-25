@@ -31,7 +31,13 @@ void i18n.use(initReactI18next).init({
       translation: {
         guide: {
           marker: { label: 'Help: {{title}}' },
-          popup: { gotIt: 'Got it', showAgain: 'Show this again', close: 'Close' },
+          popup: {
+            gotIt: 'Got it',
+            showAgain: 'Show this again',
+            close: 'Close',
+            readMore: 'Read more',
+            readMoreLabel: 'Read more (opens in a new tab)',
+          },
         },
       },
     },
@@ -257,6 +263,29 @@ describe.each([
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     expect(popup.querySelector('b')).toBeNull();
+  });
+
+  it('links to the docs section for the topic, in a new tab', async () => {
+    const { popup } = await open();
+
+    const link = within(popup).getByRole('link', { name: 'Read more (opens in a new tab)' });
+    expect(link).toHaveTextContent('Read more');
+    expect(link).toHaveAttribute('href', 'https://docs.rtylr.com/guide/hub/account/#full-name');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('keeps the marker and the pop-up when "Read more" is followed', async () => {
+    const { user, value, popup } = await open();
+    const link = within(popup).getByRole('link', { name: /^Read more/ });
+    // Keeps the test from loading the real docs site.
+    link.addEventListener('click', (event) => event.preventDefault());
+
+    await user.click(link);
+
+    expect(value.dismiss).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Full name' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { ...MARKER, hidden: true })).toBeInTheDocument();
   });
 
   it('drops script links and raw images from the body', async () => {
