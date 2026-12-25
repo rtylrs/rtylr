@@ -124,6 +124,18 @@ const RegisterForDrawer: React.FC = () => {
   const locationName = useRegisterSlipStore((s) => (locationId ? s.places[locationId] : undefined));
   const [slip, setSlip] = useState<RegisterSlipData | null>(null);
   const closeSlip = useCallback(() => setSlip(null), []);
+  // Read at the moment of asking: the entry just recorded is already in the store.
+  const slipFor = useCallback(
+    (clientEntryId: string) => {
+      const movement = useCashDrawerStore
+        .getState()
+        .movements.find((m) => m.entry?.clientEntryId === clientEntryId);
+      const entrySlip =
+        movement && slipFromMovement(movement, { businessName, locationName, drawerCurrency });
+      return entrySlip ? () => setSlip(entrySlip) : null;
+    },
+    [businessName, locationName, drawerCurrency],
+  );
 
   useEffect(() => {
     // On a phone the form opens below the picker; bring it into view.
@@ -251,6 +263,7 @@ const RegisterForDrawer: React.FC = () => {
                 currencies={currencies}
                 drawerCurrency={drawerCurrency}
                 takesNotes={takesNotes}
+                slipFor={locationId ? slipFor : undefined}
               />
             ) : (
               <CurrencySwapForm currencies={currencies} drawerCurrency={drawerCurrency} />
