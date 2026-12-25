@@ -9,7 +9,7 @@ import { createOneKitClient, getOneKitErrorMessage } from '@voxire/api';
 import { ExpensesServiceClient } from '@voxire/voxie/finance/expenses/v1/client';
 import { motion } from 'motion/react';
 import { toast } from 'sonner';
-import { CheckCircle, ExternalLink, Pencil, Trash2, XCircle } from 'lucide-react';
+import { Ban, CheckCircle, ExternalLink, Pencil, Trash2, Undo2, XCircle } from 'lucide-react';
 import PageHeader from '../../shared/components/PageHeader';
 import { SkeletonRow } from '../../shared/components/Skeleton';
 import ReceiptUpload from '../../shared/components/ReceiptUpload';
@@ -25,7 +25,9 @@ import { formatMoney, type Currency } from '../../shared/lib/money';
 import { formatDate } from '../../shared/lib/date';
 import { useSettings } from '../../shared/lib/settings';
 import CorrectExpenseModal from './CorrectExpenseModal';
+import ReviewDecisionModal from './ReviewDecisionModal';
 import {
+  expenseState,
   expenseStatusStyle,
   formatExact,
   isFromRegister,
@@ -35,6 +37,7 @@ import {
   useApproveExpense,
   useRejectExpense,
   useReviewRegisterExpense,
+  type RegisterExpenseDecision,
 } from '../../shared/hooks/queries/useExpenses';
 import { cardStyle, ghostBtn, primaryBtn } from '../../shared/lib/tokens';
 import { canFinancePermission } from '../../shared/lib/financePermissions';
@@ -51,6 +54,7 @@ const ExpenseDetail: React.FC = () => {
   const rejectMut = useRejectExpense();
   const reviewMut = useReviewRegisterExpense();
   const [correcting, setCorrecting] = React.useState(false);
+  const [deciding, setDeciding] = React.useState<RegisterExpenseDecision['action'] | null>(null);
   const [receipt, setReceipt] = React.useState<string | null>(null);
   const [savingReceipt, setSavingReceipt] = React.useState(false);
   const canApproveExpense = canFinancePermission('finance:expenses:approve');
@@ -164,6 +168,8 @@ const ExpenseDetail: React.FC = () => {
   const amount = (fromRegister ? formatExact : formatMoney)(expense.amount, currency);
   const toReview = needsRegisterReview(expense);
   const register = expense.register;
+  const state = expenseState(expense);
+  const open = toReview || expense.reviewStatus === 'approved';
   const title = expense.description || t('financeExpenses.detailTitle');
 
   return (
@@ -183,13 +189,12 @@ const ExpenseDetail: React.FC = () => {
                 fontWeight: 600,
                 padding: '3px 10px',
                 borderRadius: 20,
-                ...((!toReview && expenseStatusStyle[expense.status]) ||
-                  expenseStatusStyle.pending),
+                ...((!toReview && expenseStatusStyle[state]) || expenseStatusStyle.pending),
               }}
             >
               {toReview
                 ? t('financeExpenses.register.toReview')
-                : t(`financeExpenses.status.${expense.status}`, { defaultValue: expense.status })}
+                : t(`financeExpenses.status.${state}`, { defaultValue: state })}
             </span>
             <span style={{ fontVariantNumeric: 'tabular-nums' }}>{amount}</span>
             <span>{formatDate(expense.expenseDate)}</span>
@@ -201,8 +206,36 @@ const ExpenseDetail: React.FC = () => {
         ]}
         actions={
           <>
-            {register && canApproveExpense && (
+            {register && canApproveExpense && expense.reviewStatus === 'rejected' && (
               <>
+                <button
+                  type="button"
+                  style={dangerGhostBtn}
+                  disabled={reviewMut.isPending}
+                  onClick={() => setDeciding('write_off')}
+                >
+                  <Ban size={13} /> {t('financeExpenses.register.writeOff')}
+                </button>
+                <button
+                  type="button"
+                  style={primaryBtn}
+                  disabled={reviewMut.isPending}
+                  onClick={() => setDeciding('settle')}
+                >
+                  <Undo2 size={13} /> {t('financeExpenses.register.settle')}
+                </button>
+              </>
+            )}
+            {register && canApproveExpense && open && (
+              <>
+                <button
+                  type="button"
+                  style={dangerGhostBtn}
+                  disabled={reviewMut.isPending}
+                  onClick={() => setDeciding('reject')}
+                >
+                  <XCircle size={13} /> {t('financeExpenses.reject')}
+                </button>
                 <button
                   type="button"
                   style={ghostBtn}
@@ -239,11 +272,7 @@ const ExpenseDetail: React.FC = () => {
               <>
                 <button
                   type="button"
-                  style={{
-                    ...ghostBtn,
-                    color: 'var(--finance-error)',
-                    borderColor: 'color-mix(in srgb, var(--finance-error) 30%, transparent)',
-                  }}
+                  style={dangerGhostBtn}
                   disabled={rejectMut.isPending || approveMut.isPending}
                   onClick={() => rejectMut.mutate(expense.id)}
                 >
@@ -275,7 +304,7 @@ const ExpenseDetail: React.FC = () => {
           }}
         >
           {fromRegister
-            ? registerExplainer(t, toReview, register)
+            ? registerExplainer(t, expense.reviewStatus, register)
             : t('financeExpenses.pendingExplainer')}
         </p>
       )}
@@ -406,6 +435,15 @@ const ExpenseDetail: React.FC = () => {
         />
       )}
 
+      {deciding && register && (
+        <ReviewDecisionModal
+          action={deciding}
+          expense={expense}
+          register={register}
+          onClose={() => setDeciding(null)}
+        />
+      )}
+
       <ConfirmDialog
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
@@ -426,13 +464,32 @@ const ExpenseDetail: React.FC = () => {
   );
 };
 
+const dangerGhostBtn: React.CSSProperties = {
+  ...ghostBtn,
+  color: 'var(--finance-error)',
+  borderColor: 'color-mix(in srgb, var(--finance-error) 30%, transparent)',
+};
+
+/** What each finished or rejected review means for the money and the reports. */
+const DECIDED: Record<string, string> = {
+  rejected: 'rejected',
+  settled: 'settled',
+  written_off: 'writtenOff',
+  voided: 'voided',
+};
+
 /** Where a till expense stands, and why it has no other buttons. */
 function registerExplainer(
   t: TFunction<'financeCommon'>,
-  toReview: boolean,
+  reviewStatus: string | null | undefined,
   register: RegisterDetails | undefined
 ): string {
-  const state = !toReview ? 'reviewed' : register?.needsRate ? 'needsRate' : 'toReview';
+  const state =
+    reviewStatus === 'pending'
+      ? register?.needsRate
+        ? 'needsRate'
+        : 'toReview'
+      : (DECIDED[reviewStatus ?? ''] ?? 'reviewed');
   return `${t(`financeExpenses.register.explain.${state}`)} ${t('financeExpenses.register.explain.locked')}`;
 }
 
@@ -484,7 +541,7 @@ const RegisterCard: React.FC<{ expense: ExpenseData; register: RegisterDetails }
         />
       )}
       {register.reviewReason && (
-        <Field label={t('financeExpenses.register.reason')} value={register.reviewReason} />
+        <Field label={t('financeExpenses.register.reviewReason')} value={register.reviewReason} />
       )}
     </section>
   );

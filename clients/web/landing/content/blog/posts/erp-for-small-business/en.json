@@ -105,7 +105,7 @@
     {
       "type": "table",
       "caption": "Three routes to connected records, compared for a small business",
-      "head": ["", "A suite of separate apps", "A traditional ERP with a partner", "A single connected workspace"],
+      "head": ["What to compare", "A suite of separate apps", "A traditional ERP with a partner", "A single connected workspace"],
       "rows": [
         [
           "What it is",

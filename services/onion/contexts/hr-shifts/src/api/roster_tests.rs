@@ -147,15 +147,17 @@ async fn an_assigned_shift_reaches_the_staff_member_it_was_given_to() {
         DELETE FROM hr_employees WHERE business_id IN (8881,8882)";
     sqlx::raw_sql(clear).execute(&pool).await.unwrap();
     // Rana is staff 888101 and employee 888102. Sami is staff 888102 and employee 888101.
+    // The highest id goes first: MySQL gives rows added by tests running at the same time
+    // the next id after the highest, so 888101 first would let one of them take 888102.
     sqlx::raw_sql("INSERT INTO hr_employees (id,owner_id,business_id,user_id,first_name,last_name,email) VALUES
-            (888101,8881,8881,88802,'Sami','A','sami@example.test'),(888102,8881,8881,88801,'Rana','B','rana@example.test'),
-            (888201,8882,8882,88803,'Rana','B','rana@example.test');
+            (888201,8882,8882,88803,'Rana','B','rana@example.test'),(888102,8881,8881,88801,'Rana','B','rana@example.test'),
+            (888101,8881,8881,88802,'Sami','A','sami@example.test');
         INSERT INTO hr_staff (id,owner_id,business_id,user_id,employee_id,first_name,last_name,email,role,start_date) VALUES
-            (888101,8881,8881,88801,888102,'Rana','B','rana@example.test','staff','2026-01-01'),
+            (888201,8882,8882,88803,888201,'Rana','B','rana@example.test','staff','2026-01-01'),
             (888102,8881,8881,88802,NULL,'Sami','A','sami@example.test','staff','2026-01-01'),
-            (888201,8882,8882,88803,888201,'Rana','B','rana@example.test','staff','2026-01-01');
+            (888101,8881,8881,88801,888102,'Rana','B','rana@example.test','staff','2026-01-01');
         INSERT INTO hr_shifts (id,owner_id,business_id,name,start_time,end_time) VALUES
-            (888101,8881,8881,'Morning','09:00','17:00'),(888201,8882,8882,'Night','18:00','23:00');
+            (888201,8882,8882,'Night','18:00','23:00'),(888101,8881,8881,'Morning','09:00','17:00');
         INSERT INTO hr_leave_requests (owner_id,business_id,employee_id,leave_type_id,start_date,end_date,total_days,status) VALUES
             (8881,8881,888101,1,'2026-03-03','2026-03-03',1,'approved');
         INSERT INTO hr_staff_availability (owner_id,business_id,staff_id,specific_date,start_time,end_time,is_available) VALUES
@@ -209,4 +211,141 @@ async fn an_assigned_shift_reaches_the_staff_member_it_was_given_to() {
         assert_eq!(seen, dates, "business {business}, user {user}");
     }
     sqlx::raw_sql(clear).execute(&pool).await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn only_a_manager_of_the_business_overrides_an_outcome() {
+    let pool = sqlx::MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let clear = "DELETE FROM hr_shift_assignments WHERE business_id IN (8903,8904)";
+    sqlx::raw_sql(clear).execute(&pool).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO hr_shift_assignments(id,owner_id,business_id,employee_id,shift_id,date,status,outcome_source)
+        VALUES(890301,8903,8903,1,1,'2026-12-10','no_show','auto'),(890401,8904,8904,1,1,'2026-12-10','scheduled',NULL)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let service = Arc::new(ShiftService::new(
+        Arc::new(SqlxShiftRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    ));
+    for (role, id, status, expected) in [
+        ("member", "890301", "completed", StatusCode::FORBIDDEN),
+        ("scheduler", "890301", "worked", StatusCode::BAD_REQUEST),
+        ("scheduler", "x", "completed", StatusCode::BAD_REQUEST),
+        ("scheduler", "890401", "completed", StatusCode::NOT_FOUND),
+        ("scheduler", "890301", "completed", StatusCode::OK),
+        // Saying it again is fine.
+        ("owner", "890301", "completed", StatusCode::OK),
+    ] {
+        let response = set_assignment_outcome(
+            State(service.clone()),
+            Extension(caller(8903, role)),
+            Path(id.into()),
+            Request::new(serde_json::json!({ "status": status }).to_string().into()),
+        )
+        .await;
+        assert_eq!(response.status(), expected, "{role} {id} {status}");
+    }
+    let saved = || async {
+        sqlx::query_as::<_, (String, Option<String>, Option<i64>)>(
+            "SELECT status,outcome_source,outcome_by FROM hr_shift_assignments WHERE business_id IN (8903,8904) ORDER BY id",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    assert_eq!(
+        saved().await,
+        [
+            ("completed".into(), Some("manager".into()), Some(42)),
+            ("scheduled".into(), None, None)
+        ]
+    );
+    // Back to scheduled lets the clock-in job decide again.
+    service
+        .set_assignment_outcome(8903, 890301, "scheduled", 42)
+        .await
+        .unwrap();
+    assert_eq!(saved().await[0], ("scheduled".into(), None, Some(42)));
+    sqlx::raw_sql(clear).execute(&pool).await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn a_new_shift_replaces_a_cancelled_one_only() {
+    let pool = sqlx::MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let clear = "DELETE FROM hr_shift_assignments WHERE business_id IN (8905,8906);
+        DELETE FROM hr_shifts WHERE business_id IN (8905,8906)";
+    sqlx::raw_sql(clear).execute(&pool).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO hr_shifts(id,owner_id,business_id,name,start_time,end_time) VALUES(890501,8905,8905,'Evening','14:00','22:00');
+        INSERT INTO hr_shift_assignments(id,owner_id,business_id,employee_id,shift_id,date,status) VALUES
+            (890501,8905,8905,1,890501,'2026-12-10','cancelled'),(890502,8905,8905,1,890501,'2026-12-11','completed'),
+            (890601,8906,8906,1,890501,'2026-12-10','cancelled')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let service = ShiftService::new(
+        Arc::new(SqlxShiftRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    );
+    let assign = |date: &str| {
+        let assignment = crate::domain::ShiftAssignmentRecord {
+            employee_id: 1,
+            shift_id: 890501,
+            date: date.into(),
+            ..Default::default()
+        };
+        service.create_shift_assignment(8905, assignment)
+    };
+    let (created, _) = assign("2026-12-10").await.unwrap();
+    assert_eq!(created.status, "scheduled");
+    assert!(matches!(
+        assign("2026-12-11").await,
+        Err(ShiftError::RosterConflict)
+    ));
+    let left: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT business_id,status FROM hr_shift_assignments WHERE business_id IN (8905,8906) ORDER BY business_id,date",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        left,
+        [
+            (8905, "scheduled".to_string()),
+            (8905, "completed".into()),
+            (8906, "cancelled".into())
+        ]
+    );
+    sqlx::raw_sql(clear).execute(&pool).await.unwrap();
+}
+
+#[tokio::test]
+async fn an_edited_shift_keeps_real_times() {
+    let service = Arc::new(ShiftService::new(
+        Arc::new(SqlxShiftRepository::new(
+            sqlx::MySqlPool::connect_lazy("mysql://nobody@127.0.0.1:1/none").unwrap(),
+        )),
+        Arc::new(Tenant),
+    ));
+    for body in [
+        serde_json::json!({"id": 1, "end_time": "24:00"}),
+        serde_json::json!({"id": 1, "start_time": "9am"}),
+    ] {
+        let response = update_shift_legacy(
+            State(service.clone()),
+            Extension(caller(8905, "owner")),
+            Request::new(body.to_string().into()),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{body}");
+    }
 }

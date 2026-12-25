@@ -22,6 +22,8 @@ use std::sync::Arc;
 mod approval_tests;
 mod records;
 mod review;
+#[cfg(test)]
+mod review_tests;
 const CREATE: &str = "finance:expenses:create";
 const VIEW: &str = "finance:expenses:view";
 pub fn router(s: Arc<Expenses>) -> Router {

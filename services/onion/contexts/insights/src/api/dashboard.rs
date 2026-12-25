@@ -54,7 +54,7 @@ pub async fn summary(
         .store
         .summary(b, chrono::Utc::now())
         .await
-        .map_err(|_| failure("Failed to load insights dashboard"))?;
+        .map_err(|e| unreadable("Failed to load insights dashboard", e))?;
     Ok(json_response(StatusCode::OK, &result))
 }
 pub async fn sales(

@@ -62,6 +62,20 @@ export function daysBetween(a: Date | string, b: Date | string): number {
   return Math.round((end - start) / (1000 * 60 * 60 * 24));
 }
 
+/**
+ * Days from an invoice's issue date to its due date, when they make a usable
+ * payment term (0 to 366 days, so a year across 29 February counts); null
+ * otherwise. A clone keeps the term and moves both dates to today.
+ */
+export function paymentTermDays(
+  issued: string | null | undefined,
+  due: string | null | undefined
+): number | null {
+  if (!issued || !due) return null;
+  const days = daysBetween(issued, due);
+  return Number.isFinite(days) && days >= 0 && days <= 366 ? days : null;
+}
+
 export function addDays(d: Date | string, days: number): Date {
   const date = new Date(parseLocal(d));
   date.setDate(date.getDate() + days);

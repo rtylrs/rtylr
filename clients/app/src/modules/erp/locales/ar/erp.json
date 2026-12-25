@@ -275,6 +275,7 @@
     "description": "استلم العناصر من أوامر الشراء المفتوحة",
     "receiveFor": "استلام عناصر {{label}}",
     "closeDetails": "إغلاق تفاصيل الاستلام",
+    "notOpen": "هذا الطلب لا ينتظر بضاعة، لذا لا يمكن استلامه. افتح الطلب لرؤية حالته.",
     "expected": "المتوقع {{count}}",
     "ok": "موافق",
     "markReceived": "تحديد كمستلم",
@@ -535,7 +536,9 @@
       "overdue": "متأخرة",
       "paid": "مدفوعة",
       "approved": "معتمد",
-      "rejected": "مرفوض"
+      "rejected": "مرفوض",
+      "settled": "تمت تسويته",
+      "written_off": "مشطوب"
     }
   },
   "purchasing": {
@@ -626,6 +629,22 @@
       "loadFailed": "تعذر تحميل أمر الشراء هذا",
       "loadFailedDescription": "تحقق من اتصالك وحاول مرة أخرى.",
       "retry": "إعادة المحاولة",
+      "receive": "استلام البضاعة",
+      "history": "السجل",
+      "historyEmpty": "لا يوجد سجل لهذا الطلب بعد.",
+      "historyLag": "قد يستغرق ظهور التغيير هنا حتى دقيقة.",
+      "historyFailed": "تعذر تحميل سجل الطلب.",
+      "historyBy": "بواسطة {{name}}",
+      "historyEvent": {
+        "created": "أُنشئ",
+        "edited": "عُدّلت البنود",
+        "sent": "أُرسل إلى المورد",
+        "approved": "اعتُمد",
+        "cancelled": "أُلغي",
+        "partially_received": "استُلم جزئيًا",
+        "received": "استُلم",
+        "other": "عُدّل"
+      },
       "editLines": "تعديل البنود",
       "editSave": "حفظ البنود",
       "editSaved": "تم حفظ بنود {{label}}",
@@ -651,6 +670,21 @@
     "topCategories": "أهم الفئات",
     "noCategories": "لا توجد فئات بعد",
     "recentActivity": "النشاط الأخير",
+    "activitySubjects": {
+      "product": "منتج",
+      "purchase_order": "أمر شراء",
+      "stock_take": "جرد مخزون",
+      "record": "سجل"
+    },
+    "activityActions": {
+      "created": "تم إنشاء {{subject}}",
+      "updated": "تم تحديث {{subject}}",
+      "deleted": "تم حذف {{subject}}",
+      "approved": "تمت الموافقة على {{subject}}",
+      "received": "تم استلام {{subject}}",
+      "status_changed": "تم تغيير حالة {{subject}}",
+      "changed": "تم تعديل {{subject}}"
+    },
     "noRecentActivity": "لا يوجد نشاط حديث",
     "lowStockAlert": "تنبيه انخفاض المخزون",
     "noLowStockItems": "لا توجد عناصر منخفضة المخزون",

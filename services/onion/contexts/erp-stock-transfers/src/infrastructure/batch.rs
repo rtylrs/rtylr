@@ -24,7 +24,7 @@ impl Products {
     pub(super) fn tracked(&self, id: i64) -> bool {
         self.rows.get(&id).is_some_and(|(tracked, _)| *tracked)
     }
-    fn cost(&self, id: i64) -> Result<f64, String> {
+    pub(super) fn cost(&self, id: i64) -> Result<f64, String> {
         match self.rows.get(&id) {
             Some((_, Some(cost))) => Ok(parse_qty(cost)?.max(0.0)),
             _ => Ok(0.0),

@@ -16,7 +16,7 @@ mod dashboard;
 mod operations;
 mod products;
 mod register;
-mod reports;
+pub(crate) mod reports;
 mod revenue;
 use voxie_contracts::contracts::insights::setting::v1::types::*;
 pub fn router(s: Arc<Insights>) -> Router {
@@ -161,6 +161,11 @@ async fn update_settings(
 fn failure(m: &str) -> Response {
     onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, m)
 }
+/// Answers as `failure` does and leaves the reason in the server log.
+fn unreadable(m: &str, error: sqlx::Error) -> Response {
+    eprintln!("insights: {m}: {error}");
+    failure(m)
+}
 async fn aging(
     State(s): State<Arc<Insights>>,
     Extension(u): Extension<AuthUser>,
@@ -187,14 +192,14 @@ async fn series<const CASH: bool>(
             .store
             .flow(b, r)
             .await
-            .map_err(|_| failure("Failed to load cash flow analytics"))?;
+            .map_err(|e| unreadable("Failed to load cash flow analytics", e))?;
         Ok(json_response(StatusCode::OK, &result))
     } else {
         let result = s
             .store
             .expenses(b, r)
             .await
-            .map_err(|_| failure("Failed to load expense analytics"))?;
+            .map_err(|e| unreadable("Failed to load expense analytics", e))?;
         Ok(json_response(StatusCode::OK, &result))
     }
 }

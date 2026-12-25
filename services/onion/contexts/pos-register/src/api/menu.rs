@@ -1,5 +1,6 @@
 use super::*;
 use crate::domain::{description, image, public_item};
+use crate::infrastructure::MenuWriteError;
 use axum::extract::Path;
 use onion_platform::authorization::{APP_MENU, APP_POS};
 use voxie_contracts::contracts::pos::menu_item::v1::types::{
@@ -12,6 +13,12 @@ fn denied() -> Response {
 }
 fn bad(message: &'static str) -> Response {
     ApiError::bad_request(message).into_response()
+}
+fn write_failed(error: MenuWriteError, message: &'static str) -> Response {
+    match error {
+        MenuWriteError::Category => bad("Choose one of your business's categories"),
+        MenuWriteError::Storage(_) => ApiError::internal(message).into_response(),
+    }
 }
 async fn invalidate(s: &Register, b: i64) {
     s.orders
@@ -113,7 +120,7 @@ pub(super) async fn create(
         .catalog
         .create_menu(b, r)
         .await
-        .map_err(|_| ApiError::internal("Failed to create menu item").into_response())?;
+        .map_err(|e| write_failed(e, "Failed to create menu item"))?;
     invalidate(&s, b).await;
     Ok(json_response(
         StatusCode::OK,
@@ -149,7 +156,7 @@ pub(super) async fn update(
     s.catalog
         .update_menu(b, id, r)
         .await
-        .map_err(|_| ApiError::internal("Failed to update menu item").into_response())?;
+        .map_err(|e| write_failed(e, "Failed to update menu item"))?;
     invalidate(&s, b).await;
     Ok(json_response(
         StatusCode::OK,

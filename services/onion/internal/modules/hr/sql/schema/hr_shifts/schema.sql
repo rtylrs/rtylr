@@ -33,6 +33,9 @@ CREATE TABLE IF NOT EXISTS `hr_shift_assignments` (
   `date` date NOT NULL,
   `status` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'scheduled',
   `published` tinyint(1) NOT NULL DEFAULT '0',
+  `outcome_source` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `outcome_by` bigint DEFAULT NULL,
+  `outcome_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
@@ -40,6 +43,7 @@ CREATE TABLE IF NOT EXISTS `hr_shift_assignments` (
   KEY `idx_shift_assignments_owner` (`owner_id`),
   KEY `idx_shift_assignments_employee` (`owner_id`,`employee_id`),
   KEY `idx_shift_assignments_date` (`owner_id`,`date`),
+  KEY `idx_hr_shift_assignments_date` (`date`),
   KEY `idx_hr_shift_assignments_business_employee_date` (`business_id`,`employee_id`,`date`),
   KEY `idx_hr_shift_assignments_business_shift_date` (`business_id`,`shift_id`,`date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -39,6 +39,7 @@
     "startBreakBtn": "Commencer une pause",
     "endBreakBtn": "Terminer la pause",
     "onBreak": "En pause",
+    "onBreakSince": "En pause depuis {{time}}",
     "clockInApp": "Pointer (App)",
     "clockInQR": "Scanner QR Code",
     "clockInPin": "Pointer (PIN)",

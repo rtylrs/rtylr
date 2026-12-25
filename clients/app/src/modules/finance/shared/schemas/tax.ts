@@ -4,6 +4,7 @@ export const taxConfigSchema = z.object({
   id: z.string().optional().nullable(),
   name: z.string().default(''),
   rate: z.number().default(0),
+  isDefault: z.boolean().default(false),
 });
 
 export const taxReportSchema = z.object({

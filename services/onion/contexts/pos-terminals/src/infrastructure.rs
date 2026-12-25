@@ -1,10 +1,10 @@
 use async_trait::async_trait;
 use chrono::NaiveDateTime;
 use sqlx::mysql::MySqlPool;
-use sqlx::Row;
+use sqlx::{MySql, QueryBuilder, Row};
 
 use crate::application::TerminalRepository;
-use crate::domain::{Terminal, TerminalError, TerminalInput, TerminalUpdateInput};
+use crate::domain::{Branches, Terminal, TerminalError, TerminalInput, TerminalUpdateInput};
 
 #[derive(Clone)]
 pub struct SqlxTerminalRepository {
@@ -16,7 +16,7 @@ impl SqlxTerminalRepository {
         Self { pool }
     }
 
-    async fn location_exists(&self, business_id: i64, id: i64) -> Result<bool, String> {
+    async fn location_found(&self, business_id: i64, id: i64) -> Result<bool, String> {
         if business_id <= 0 || id <= 0 {
             return Ok(false);
         }
@@ -39,16 +39,34 @@ impl SqlxTerminalRepository {
 
 #[async_trait]
 impl TerminalRepository for SqlxTerminalRepository {
-    async fn list(&self, business_id: i64) -> Result<Vec<Terminal>, TerminalError> {
-        let rows = sqlx::query(
+    async fn list(
+        &self,
+        business_id: i64,
+        branches: &Branches,
+    ) -> Result<Vec<Terminal>, TerminalError> {
+        let mut query = QueryBuilder::<MySql>::new(
             "SELECT CAST(id AS SIGNED), CAST(business_id AS SIGNED), CAST(branch_id AS SIGNED), \
                     name, device_id, CAST(is_active AS SIGNED), CAST(last_seen_at AS DATETIME) AS last_seen_at, CAST(created_at AS DATETIME) AS created_at \
-             FROM pos_terminals WHERE business_id = ? ORDER BY name",
-        )
-        .bind(business_id)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|error| TerminalError::Other(error.to_string()))?;
+             FROM pos_terminals WHERE business_id = ",
+        );
+        query.push_bind(business_id);
+        if let Branches::Only(ids) = branches {
+            if ids.is_empty() {
+                return Ok(Vec::new());
+            }
+            query.push(" AND branch_id IN (");
+            let mut list = query.separated(",");
+            for id in ids {
+                list.push_bind(*id);
+            }
+            query.push(")");
+        }
+        query.push(" ORDER BY name");
+        let rows = query
+            .build()
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|error| TerminalError::Other(error.to_string()))?;
         let mut terminals = Vec::with_capacity(rows.len());
         for row in rows {
             terminals.push(Terminal {
@@ -86,7 +104,7 @@ impl TerminalRepository for SqlxTerminalRepository {
     async fn create(&self, input: &TerminalInput) -> Result<i64, TerminalError> {
         if input.branch_id > 0 {
             let exists = self
-                .location_exists(input.business_id, input.branch_id)
+                .location_found(input.business_id, input.branch_id)
                 .await
                 .map_err(TerminalError::Other)?;
             if !exists {
@@ -110,16 +128,17 @@ impl TerminalRepository for SqlxTerminalRepository {
     async fn update(&self, input: &TerminalUpdateInput) -> Result<(), TerminalError> {
         if input.branch_id > 0 {
             let exists = self
-                .location_exists(input.business_id, input.branch_id)
+                .location_found(input.business_id, input.branch_id)
                 .await
                 .map_err(TerminalError::Other)?;
             if !exists {
                 return Err(TerminalError::LocationNotFound);
             }
         }
+        // A NULL expected location matches any, so updates without one behave as before.
         let result = sqlx::query(
             "UPDATE pos_terminals SET branch_id = ?, name = ?, device_id = ?, is_active = ? \
-             WHERE id = ? AND business_id = ?",
+             WHERE id = ? AND business_id = ? AND (? IS NULL OR branch_id = ?)",
         )
         .bind(input.branch_id)
         .bind(&input.name)
@@ -127,25 +146,20 @@ impl TerminalRepository for SqlxTerminalRepository {
         .bind(input.is_active)
         .bind(input.id)
         .bind(input.business_id)
+        .bind(input.expected_branch_id)
+        .bind(input.expected_branch_id)
         .execute(&self.pool)
         .await
         .map_err(|error| TerminalError::Other(error.to_string()))?;
         if result.rows_affected() == 0 {
-            let row = sqlx::query(
-                "SELECT CAST(EXISTS( \
-                   SELECT 1 FROM pos_terminals WHERE id = ? AND business_id = ? \
-                 ) AS SIGNED)",
-            )
-            .bind(input.id)
-            .bind(input.business_id)
-            .fetch_one(&self.pool)
-            .await
-            .map_err(|error| TerminalError::Other(error.to_string()))?;
-            let exists = row
-                .try_get::<i64, _>(0)
-                .map_err(|e| TerminalError::Other(e.to_string()))?;
-            if exists == 0 {
-                return Err(TerminalError::TerminalNotFound);
+            // Nothing changed: the terminal is gone, moved since it was checked, or already
+            // holds these values.
+            match self.branch_of(input.business_id, input.id).await? {
+                None => return Err(TerminalError::TerminalNotFound),
+                Some(branch) if input.expected_branch_id.is_some_and(|id| id != branch) => {
+                    return Err(TerminalError::TerminalMoved)
+                }
+                Some(_) => {}
             }
         }
         Ok(())
@@ -165,5 +179,40 @@ impl TerminalRepository for SqlxTerminalRepository {
             return Err(TerminalError::TerminalNotFound);
         }
         Ok(())
+    }
+
+    async fn location_exists(
+        &self,
+        business_id: i64,
+        location_id: i64,
+    ) -> Result<bool, TerminalError> {
+        self.location_found(business_id, location_id)
+            .await
+            .map_err(TerminalError::Other)
+    }
+
+    async fn branch_of(
+        &self,
+        business_id: i64,
+        terminal_id: i64,
+    ) -> Result<Option<i64>, TerminalError> {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT CAST(branch_id AS SIGNED) FROM pos_terminals WHERE id = ? AND business_id = ?",
+        )
+        .bind(terminal_id)
+        .bind(business_id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|error| TerminalError::Other(error.to_string()))
+    }
+
+    async fn team_locations(
+        &self,
+        business_id: i64,
+        user_id: i64,
+    ) -> Result<Option<Vec<i64>>, TerminalError> {
+        onion_pos_access::infrastructure::till_location_ids(&self.pool, business_id, user_id)
+            .await
+            .map_err(|error| TerminalError::Other(error.to_string()))
     }
 }

@@ -525,7 +525,10 @@ async fn setting(
             .store
             .apply_setting(c, &p, change, &u.ip)
             .await
-            .map_err(|_| bad(message))?;
+            .map_err(|e| match e {
+                crate::domain::statuses::Error::Conflict(_) => statuses::error(e, message),
+                _ => bad(message),
+            })?;
         s.invalidate(c.business).await;
     }
     s.backplane

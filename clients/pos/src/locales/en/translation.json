@@ -68,7 +68,10 @@
       "terminalNamePlaceholder": "Terminal name (e.g. Register 1)",
       "defaultTerminalName": "Register 1",
       "add": "Add",
-      "createTerminalError": "Failed to register terminal"
+      "createTerminalError": "Failed to register terminal",
+      "registerNeedsAdmin": "Only an owner or a POS admin can register a terminal. Ask one to register this device.",
+      "createTerminalNotAssigned": "You are not assigned to this location, so you cannot register a terminal here.",
+      "createTerminalNotAllowed": "Your role cannot register terminals at this location."
     }
   },
   "openSession": {
@@ -1451,6 +1454,69 @@
       "tooLarge": "This photo is larger than 10 MB. Choose a smaller one.",
       "notAnImage": "Choose a photo (an image file).",
       "queuedWithPhoto": "{{message}}. Kept offline with its photo; both are sent when the connection returns."
+    },
+    "goods": {
+      "title": "What arrived",
+      "hint": "Optional. Each product adds stock at this location.",
+      "addProduct": "Add a product",
+      "noMatch": "No product matches.",
+      "noProducts": "This till has no products yet. Open the Register once while online to load them.",
+      "full": "An entry takes at most {{count}} lines.",
+      "orderTooBig": "This order and the lines already added come to {{count}} lines, and an entry takes at most {{max}}. Remove some lines, or receive the order in Dash.",
+      "quantity": "Quantity",
+      "unitCost": "Unit cost",
+      "unitCostHint": "Unit cost is in the payment's currency. Leave it empty to use the order's or the product's cost.",
+      "remove": "Remove {{name}}",
+      "pickOrder": "Pick an open order",
+      "order": "Order {{number}}",
+      "removeOrder": "Remove order",
+      "orders": {
+        "title": "Open orders from this supplier",
+        "loading": "Loading orders…",
+        "offline": "Picking an order needs a connection. You can still add products by hand.",
+        "failed": "The orders could not be loaded.",
+        "retry": "Try again",
+        "more": "Show more orders",
+        "none": "This supplier has no open order for this location.",
+        "expected": "Expected {{date}}",
+        "lines_one": "{{count}} line",
+        "lines_other": "{{count}} lines",
+        "cancel": "Close"
+      },
+      "errors": {
+        "quantity": "Enter how much of each product arrived, or remove the line.",
+        "tooMuch": "One entry takes at most 1,000,000 of a product.",
+        "unitCost": "Enter a unit cost of at most 1,000,000,000 with up to three decimals, or leave it empty.",
+        "tooManyLines": "An entry takes at most 100 lines."
+      }
+    },
+    "slip": {
+      "title": "Register slip",
+      "printSlip": "Print slip",
+      "printSlipFor": "Print slip: {{what}}",
+      "print": "Print",
+      "close": "Close",
+      "type": "Type",
+      "amount": "Amount",
+      "method": "Method",
+      "supplier": "Supplier",
+      "bill": "Bill no.",
+      "purchaseOrder": "PO no.",
+      "reference": "Reference",
+      "issuedBy": "Issued by",
+      "description": "For",
+      "cashier": "Cashier",
+      "time": "Time",
+      "entryNumber": "Entry no.",
+      "cashierSignature": "Cashier signature",
+      "receiverSignature": "Received by: name and signature",
+      "methods": {
+        "cash": "Cash",
+        "card": "Card",
+        "whish": "Whish",
+        "omt": "OMT"
+      },
+      "printFailed": "The slip could not be printed. Check the printer and try again."
     }
   },
   "history": {
@@ -1571,7 +1637,10 @@
       "review_status": {
         "none": "Not needed",
         "pending": "Waiting for review",
-        "approved": "Reviewed"
+        "approved": "Reviewed",
+        "rejected": "Rejected",
+        "settled": "Settled",
+        "written_off": "Written off"
       },
       "rate_flag": {
         "gap": "Far from the server rate",
@@ -1615,7 +1684,10 @@
       "order_changed": "Order changed",
       "order_driver_assigned": "Driver set",
       "order_driver_changed": "Driver changed",
-      "order_driver_cleared": "Driver removed"
+      "order_driver_cleared": "Driver removed",
+      "register_entry_goods_received": "Goods received",
+      "register_entry_goods_flagged": "Delivery flagged for review",
+      "print_register_slip_printed": "Slip printed"
     },
     "orderItem": "{{quantity}} × {{name}}",
     "movedTables": "{{from}} to {{to}}",
@@ -1623,7 +1695,17 @@
     "splitInto": "Into {{count}} orders",
     "orderNumber": "Order {{number}}",
     "removedItem": "Removed {{quantity}} × {{name}}",
-    "addedItem": "Added {{quantity}} × {{name}}"
+    "addedItem": "Added {{quantity}} × {{name}}",
+    "goodsFlags": {
+      "purchase_order_closed": "The order was already received or cancelled",
+      "purchase_order_supplier": "The order is from another supplier",
+      "purchase_order_location": "The order goes to another location",
+      "purchase_order_exceeded": "More than the order still expected",
+      "product_missing": "A product was deleted",
+      "stock_overflow": "Stock too high to add more",
+      "unit_cost_zero": "A unit cost of 0",
+      "unit_cost_out_of_range": "A unit cost too large to keep"
+    }
   },
   "reasons": {
     "pick": "Reason",

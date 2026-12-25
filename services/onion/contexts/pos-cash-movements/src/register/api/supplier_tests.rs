@@ -47,17 +47,27 @@ async fn cleanup(pool: &MySqlPool) -> sqlx::Result<()> {
             .execute(pool)
             .await?;
     }
-    sqlx::query(
-        "DELETE c FROM feature_rule_conditions c JOIN feature_rules r ON r.id=c.rule_id
-         WHERE r.feature_key='app.pos.register' AND r.description=?",
+    // By id: a delete by feature key locks a range of that shared index, and two tests cleaning
+    // up at once deadlocked on it. Each rule goes with its conditions in one transaction: a rule
+    // seen without its condition would turn the Register on for every business.
+    let rules: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM feature_rules WHERE feature_key='app.pos.register' AND description=?",
     )
     .bind(RULE)
-    .execute(pool)
+    .fetch_all(pool)
     .await?;
-    sqlx::query("DELETE FROM feature_rules WHERE feature_key='app.pos.register' AND description=?")
-        .bind(RULE)
-        .execute(pool)
-        .await?;
+    for id in rules {
+        let mut tx = pool.begin().await?;
+        sqlx::query("DELETE FROM feature_rule_conditions WHERE rule_id=?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM feature_rules WHERE id=?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+    }
     Ok(())
 }
 
@@ -85,20 +95,22 @@ async fn seed(pool: &MySqlPool) -> sqlx::Result<()> {
             .execute(pool)
             .await?;
     }
+    // A rule seen without its condition would turn the Register on for every business.
+    let mut tx = pool.begin().await?;
     let rule = sqlx::query(
         "INSERT INTO feature_rules (feature_key,priority,description,variant,rollout_percentage,enabled)
          VALUES ('app.pos.register',1,?,'true',100,TRUE)",
     )
     .bind(RULE)
-    .execute(pool)
+    .execute(&mut *tx)
     .await?
     .last_insert_id();
     sqlx::query("INSERT INTO feature_rule_conditions (rule_id,attribute,operator,value) VALUES (?,'business_id','in',?)")
         .bind(rule)
         .bind(format!("{NORTH},{SOUTH}"))
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
-    Ok(())
+    tx.commit().await
 }
 
 async fn supplier(pool: &MySqlPool, business: i64, name: &str) -> sqlx::Result<i64> {
