@@ -228,8 +228,8 @@ impl Shop {
 
 /// Returns once the change waits for a lock.
 async fn waits<T>(db: &MySqlPool, change: &tokio::task::JoinHandle<T>) {
-    // MySQL refreshes this table only when nobody read it for a tenth of a second.
-    let waiting = "SELECT COUNT(*) FROM information_schema.innodb_trx t JOIN information_schema.processlist p ON p.id=t.trx_mysql_thread_id WHERE t.trx_state='LOCK WAIT' AND p.db=DATABASE()";
+    // This table is live. `innodb_trx` can still show a wait that is over.
+    let waiting = "SELECT COUNT(*) FROM performance_schema.data_locks WHERE OBJECT_SCHEMA=DATABASE() AND LOCK_STATUS='WAITING'";
     while value::<i64>(db, waiting.into()).await == 0 {
         assert!(!change.is_finished());
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
