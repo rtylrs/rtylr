@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { localPath, type DocLanguage } from '../lib/languages';
+import type { Heading } from '../lib/markdown';
 import { strings } from '../lib/strings';
 import { DocsSidebar } from './docs-sidebar';
 
@@ -10,7 +11,7 @@ type ArticlePageProps = {
   category: string;
   title: string;
   html: string;
-  contents: { title: string; id: string; level: number }[];
+  contents: Heading[];
   children?: ReactNode; // shown under the article
 };
 

@@ -10,14 +10,16 @@ export function slugifyHeading(value: string) {
     .replace(/-+/g, '-');
 }
 
+export type Heading = { title: string; id: string; level: number };
+
 type RenderOptions = {
   takenIds?: Set<string>; // ids the page already uses; the ids of this text are added
   headingShift?: number; // how many levels every heading moves down
 };
 
 // The page and its table of contents both read their heading ids from here.
-function parseBody(body: string, { takenIds = new Set(), headingShift = 0 }: RenderOptions = {}) {
-  const headings: { title: string; id: string; level: number }[] = [];
+export function parseBody(body: string, { takenIds = new Set(), headingShift = 0 }: RenderOptions = {}) {
+  const headings: Heading[] = [];
   const renderer = new marked.Renderer();
   renderer.heading = ({ tokens, depth, text }) => {
     const slug = slugifyHeading(text);
@@ -32,8 +34,8 @@ function parseBody(body: string, { takenIds = new Set(), headingShift = 0 }: Ren
   return { html, headings };
 }
 
-export function renderMarkdown(body: string, options?: RenderOptions) {
-  return parseBody(body, options).html;
+export function renderMarkdown(body: string) {
+  return parseBody(body).html;
 }
 
 export function getTableOfContents(body: string) {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GuideDocsPage } from '../../../packages/guide/src/catalogue/catalogue.ts';
-import { getGuidePage, getGuidePages, guidePageHtml } from './guide';
+import { getGuidePage, getGuidePages, guidePageContents, guidePageHtml } from './guide';
 import { directionOf, DOC_LANGUAGES, localPath, pathInLanguage } from './languages';
 import { moduleName } from './strings';
 
@@ -74,6 +74,14 @@ describe('guide page HTML', () => {
       ['h4', 'tips', 'Tips'],
       ['h2', 'notes-2', 'Address'],
       ['h3', 'notes-4', 'Notes'],
+    ]);
+  });
+
+  it('lists every second-level heading of the page in the contents, in page order', () => {
+    expect(guidePageContents(page, 'en')).toEqual([
+      { title: 'Phone', id: 'phone-2', level: 2 },
+      { title: 'Phone & fax', id: 'phone', level: 2 },
+      { title: 'Address', id: 'notes-2', level: 2 },
     ]);
   });
 

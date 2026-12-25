@@ -1,6 +1,12 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { getGuidePage, getGuidePages, guidePageHtml, guidePagePath } from '../lib/guide';
+import {
+  getGuidePage,
+  getGuidePages,
+  guidePageContents,
+  guidePageHtml,
+  guidePagePath,
+} from '../lib/guide';
 import { DOC_LANGUAGES, type DocLanguage } from '../lib/languages';
 import { moduleName, strings } from '../lib/strings';
 import { ArticlePage } from './article-page';
@@ -41,11 +47,7 @@ export async function GuidePage({ language, params }: GuideRouteProps & { langua
       category={strings(language).guideGroup(moduleName(language, page.module))}
       title={page.text[language].title}
       html={guidePageHtml(page, language)}
-      contents={page.sections.map(({ anchor, text }) => ({
-        title: text[language].title,
-        id: anchor,
-        level: 2,
-      }))}
+      contents={guidePageContents(page, language)}
     />
   );
 }
