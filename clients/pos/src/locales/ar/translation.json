@@ -1110,6 +1110,8 @@
     "stockUses": "عمليات المخزون",
     "stockUseWaiting": "بانتظار الإرسال",
     "stockUseRefused": "لم تُقبل",
+    "stockUseDiscardTitle": "حذف هذه العملية؟",
+    "stockUseDiscardMessage": "ستُحذف من نقطة البيع هذه ولن تُرسل. إن لم تكن متأكدًا من وصولها، فاضغط «إعادة المحاولة» أولًا: لن تُسجَّل مرتين.",
     "stockUseFor": "لـ ⁨{{name}}⁩"
   },
   "giftCards": {

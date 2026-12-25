@@ -1056,6 +1056,8 @@
     "stockUses": "Opérations de stock",
     "stockUseWaiting": "En attente d’envoi",
     "stockUseRefused": "Non acceptée",
+    "stockUseDiscardTitle": "Supprimer cette opération ?",
+    "stockUseDiscardMessage": "Elle sera supprimée de cette caisse et ne sera jamais envoyée. En cas de doute sur son arrivée, appuyez d’abord sur Réessayer : elle ne sera jamais enregistrée deux fois.",
     "stockUseFor": "Pour {{name}}"
   },
   "giftCards": {

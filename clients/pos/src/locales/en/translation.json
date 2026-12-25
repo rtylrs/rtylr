@@ -1038,6 +1038,8 @@
     "stockUses": "Stock entries",
     "stockUseWaiting": "Waiting to be sent",
     "stockUseRefused": "Not accepted",
+    "stockUseDiscardTitle": "Discard this entry?",
+    "stockUseDiscardMessage": "It will be deleted from this till and never sent. If you are not sure whether it arrived, press Retry first: it is never recorded twice.",
     "stockUseFor": "For {{name}}"
   },
   "giftCards": {
