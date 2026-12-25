@@ -43,7 +43,8 @@ jobs:
         run: make -C voxie generate
 
       - run: pnpm --filter @rtylr/portal exec playwright install --with-deps chromium
-      - run: sed -i 's/width: 440/width: ${{ matrix.width }}/' app/playwright.config.ts
+      - run: |
+          sed -i 's/width: 440/width: ${{ matrix.width }}/' app/playwright.config.ts
       - run: pnpm --filter @rtylr/portal test:e2e settings-account.mobile --retries=0
       - uses: actions/upload-artifact@v4
         if: always()
