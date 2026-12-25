@@ -16,7 +16,7 @@ mod dashboard;
 mod operations;
 mod products;
 mod register;
-mod reports;
+pub(crate) mod reports;
 mod revenue;
 use voxie_contracts::contracts::insights::setting::v1::types::*;
 pub fn router(s: Arc<Insights>) -> Router {
@@ -199,7 +199,7 @@ async fn series<const CASH: bool>(
             .store
             .expenses(b, r)
             .await
-            .map_err(|_| failure("Failed to load expense analytics"))?;
+            .map_err(|e| unreadable("Failed to load expense analytics", e))?;
         Ok(json_response(StatusCode::OK, &result))
     }
 }
