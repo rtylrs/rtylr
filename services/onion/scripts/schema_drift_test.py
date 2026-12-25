@@ -23,6 +23,21 @@ class DriftTest(unittest.TestCase):
         self.assertEqual(drift(OLD, {**changed, "pos/pin.sql": guarded}), [])
         self.assertEqual(drift(OLD, {**changed, "pos/pin.sql": "ALTER TABLE cards ADD INDEX pin (id);"}), ["cards.pin"])
 
+    def test_only_the_names_of_added_columns_count(self):
+        changed = {"pos/schema.sql": WITH_PIN}
+        for sql, lost in [
+            ("ALTER TABLE cards ADD note int COMMENT 'add pin', ADD salt int DEFAULT 'x, add pin';", ["cards.pin"]),
+            ("SET @sql := 'ALTER TABLE cards ADD COLUMN note int COMMENT ''it, add pin''';", ["cards.pin"]),
+            ("-- ALTER TABLE cards ADD COLUMN pin char(4);", ["cards.pin"]),
+            ("ALTER TABLE cards ADD COLUMN (note decimal(18, 2), pin char(4));", []),
+            ("ALTER TABLE cards ADD (pin char(4), KEY k2 (id));", []),
+            ("ALTER TABLE cards ADD note int DEFAULT '', ADD COLUMN IF NOT EXISTS `pin` char(4) DEFAULT '';", []),
+            ("ALTER TABLE cards RENAME COLUMN color TO pin;", []),
+            ("ALTER TABLE cards DROP KEY k, CHANGE color pin char(4);", []),
+        ]:
+            with self.subTest(sql):
+                self.assertEqual(drift(OLD, {**changed, "pos/pin.sql": sql}), lost)
+
     def test_an_edit_to_a_recorded_migration_is_lost(self):
         old = {**OLD, "pos/pin.sql": "ALTER TABLE cards ADD COLUMN pin char(4);"}
         new = {**old, "pos/pin.sql": old["pos/pin.sql"] + "ALTER TABLE cards ADD COLUMN salt char(4);"}
