@@ -314,6 +314,18 @@ test.describe('Finance - Bills list', () => {
     await dialog.getByRole('combobox').selectOption('cash');
     await dialog.getByLabel('Payment date').fill('2025-05-12');
     expect(payment).toBeUndefined();
+    for (const width of [1280, 1024, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.waitForTimeout(450);
+      await page.screenshot({ path: `bill-shots/payment-${width}.png` });
+      expect
+        .soft(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+          )
+        )
+        .toBe(0);
+    }
     await confirm.click();
     await expect
       .poll(() => payment)
