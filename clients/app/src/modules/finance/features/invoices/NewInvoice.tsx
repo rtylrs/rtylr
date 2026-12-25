@@ -32,7 +32,7 @@ import { useFinanceSettingsReady } from '../../shared/lib/financeSettingsReady';
 import { unwrap } from '@voxire/api';
 import { listCrmCustomers } from '../../shared/lib/clients';
 import { parseClientsResponse } from '../../shared/schemas/clients';
-import { toLocalIso, todayIso } from '../../shared/lib/date';
+import { addDays, paymentTermDays, toLocalIso, todayIso } from '../../shared/lib/date';
 
 const newInvoiceRoute = getRouteApi('/business/finance/invoices/new');
 
@@ -47,7 +47,8 @@ const NewInvoice: React.FC = () => {
   const [step, setStep] = useState(0);
   const [client, setClient] = useState<Client | null>(null);
   const today = todayIso();
-  const due = toLocalIso(new Date(Date.now() + 30 * 86_400_000));
+  // Calendar days: 30 times 24 hours lands a day early across a change of clocks.
+  const due = toLocalIso(addDays(today, 30));
   const [issuedDate, setIssuedDate] = useState(today);
   const [dueDate, setDueDate] = useState(due);
   const [items, setItems] = useState<LineItem[]>([
@@ -78,8 +79,12 @@ const NewInvoice: React.FC = () => {
         name: sourceInvoice.client,
         email: sourceInvoice.clientEmail,
       });
-      setIssuedDate(sourceInvoice.issuedDate ?? today);
-      setDueDate(sourceInvoice.dueDate ?? due);
+      // A clone is a new invoice: it is issued today, and is due after the
+      // same term as its source. Keeping the source's dates backdated its
+      // revenue into the source's period.
+      const term = paymentTermDays(sourceInvoice.issuedDate, sourceInvoice.dueDate);
+      setIssuedDate(today);
+      setDueDate(term === null ? due : toLocalIso(addDays(today, term)));
       // An invoice taxed as a whole has its rate on the invoice and none on
       // its lines. A new invoice taxes per line, so its lines take that rate:
       // the server charges both on the same discounted amounts.

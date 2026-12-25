@@ -10,6 +10,7 @@ import { useRegisterSessionStore } from './registerSessionStore';
 import { useEmployeeSessionStore } from './employeeSessionStore';
 import { useUserStore } from './userStore';
 import type { FailedTries } from '../types/pos';
+import type { UndoTarget } from './cashDrawerStore';
 
 function positiveIntOrNull(value: unknown): number | null {
   const num = Number(value);
@@ -26,7 +27,7 @@ function nonEmptyStringOrNull(value: unknown): string | null {
   return trimmed ? trimmed : null;
 }
 
-export type QueuedCashMovementAction = 'drop' | 'paid_out' | 'paid_in' | 'expense' | 'swap';
+export type QueuedCashMovementAction = 'drop' | 'paid_out' | 'paid_in' | 'expense' | 'swap' | 'void';
 
 /**
  * A currency swap inside the drawer: out_amount of out_currency leaves it and
@@ -70,8 +71,10 @@ export interface CashMovementPayload {
    * someone else has signed in since.
    */
   operator_token?: string | null;
-  /** Set on, and only on, a queued currency swap. */
+  /** Set on a queued currency swap, and on the undo of one. */
   swap?: CurrencySwapPayload | null;
+  /** What an undo undoes. The undo's own key is client_entry_id. */
+  undoes?: UndoTarget | null;
   /** Where cash in came from: the safe for a top-up; absent means outside the business. */
   source?: 'safe' | null;
   /** The paper receipt's number, when there is no photo or as well as one. */
@@ -86,6 +89,21 @@ export interface CashMovementPayload {
   supplier_id?: string | null;
   /** Sent with supplier_id, so the server can fall back to the name if the id is no longer valid. */
   supplier_name?: string | null;
+  /** The supplier's open purchase order that the goods confirm, on a supplier payment only. */
+  purchase_order_id?: string | null;
+  /** What arrived with a supplier payment; each line adds stock at the till's location. */
+  items?: CashMovementItem[] | null;
+}
+
+/** One product that arrived, as the cashier entered it. */
+export interface CashMovementItem {
+  product_id: string;
+  /** How much arrived, as a decimal string with at most three decimals. */
+  quantity: string;
+  /** What one unit cost in the entry's currency; absent to use the order's or the product's cost. */
+  unit_cost?: string | null;
+  /** The purchase order line this confirms. */
+  purchase_order_item_id?: string | null;
 }
 
 export interface LegacyCashLink {

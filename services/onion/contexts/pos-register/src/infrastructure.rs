@@ -1,5 +1,8 @@
 use crate::domain::{overdue, pattern, Page};
 mod menu;
+#[cfg(test)]
+mod menu_tests;
+pub use menu::MenuWriteError;
 mod stock;
 use onion_platform::money::{format_cents, from_string};
 use sqlx::{MySql, MySqlPool, QueryBuilder, Row};
@@ -43,8 +46,10 @@ impl Catalog {
             r" AND (phone=? OR email=? OR first_name LIKE ? ESCAPE '\\' OR last_name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' OR phone LIKE ? ESCAPE '\\' OR (?<>'' AND MATCH(first_name,last_name,email,phone) AGAINST (? IN BOOLEAN MODE)))"
         };
         let sql = format!("{base}{filter} ORDER BY first_name LIMIT 20");
-        let mut stmt =
-            sqlx::query_as::<_, (i64, String, String, String, String, i64)>(&sql).bind(b);
+        let mut stmt = sqlx::query_as::<_, (i64, String, String, String, String, i64)>(
+            sqlx::AssertSqlSafe(sql.as_str()),
+        )
+        .bind(b);
         let like = pattern(query);
         let terms = crate::domain::prefix(query);
         if !query.is_empty() {

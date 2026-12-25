@@ -68,7 +68,10 @@
       "terminalNamePlaceholder": "Terminal name (e.g. Register 1)",
       "defaultTerminalName": "Register 1",
       "add": "Add",
-      "createTerminalError": "Failed to register terminal"
+      "createTerminalError": "Failed to register terminal",
+      "registerNeedsAdmin": "Only an owner or a POS admin can register a terminal. Ask one to register this device.",
+      "createTerminalNotAssigned": "You are not assigned to this location, so you cannot register a terminal here.",
+      "createTerminalNotAllowed": "Your role cannot register terminals at this location."
     }
   },
   "openSession": {
@@ -1022,7 +1025,8 @@
       "paidOut": "paid out",
       "paidIn": "paid in",
       "expense": "expense",
-      "swap": "currency swap"
+      "swap": "currency swap",
+      "void": "Undo"
     },
     "confirmTitle": "Clear the sales shown below?",
     "confirmMessage": "These unconfirmed sales will be permanently deleted from this device. Cash entries and session closes stay in the queue.",
@@ -1031,7 +1035,9 @@
     "clearCloses_one": "{{count}} session close",
     "clearCloses_other": "{{count}} session closes",
     "discard": "Discard",
-    "swapAmounts": "{{out}} for {{in}}"
+    "swapAmounts": "{{out}} for {{in}}",
+    "undoFailed": "The undo was not accepted, so the entry still counts. If the register has closed or a manager already decided, a manager has to correct it.",
+    "undoAfterEntry": "Send the entry it undoes first, then this undo."
   },
   "giftCards": {
     "title": "Gift Cards",
@@ -1301,6 +1307,8 @@
     "on": "On",
     "off": "Off",
     "maxDiscount": "Max discount %",
+    "maxDiscountHint": "0 means no discounts.",
+    "zeroLimitWarning": "Discounts are on, but the limit is 0, so this person cannot give any. Set a limit above 0.",
     "resetPin": "Reset PIN (optional)",
     "resetPinPlaceholder": "Leave blank to keep current",
     "pinHint": "{{min}} to {{max}} digits",
@@ -1451,6 +1459,89 @@
       "tooLarge": "This photo is larger than 10 MB. Choose a smaller one.",
       "notAnImage": "Choose a photo (an image file).",
       "queuedWithPhoto": "{{message}}. Kept offline with its photo; both are sent when the connection returns."
+    },
+    "goods": {
+      "title": "What arrived",
+      "hint": "Optional. Each product adds stock at this location.",
+      "addProduct": "Add a product",
+      "noMatch": "No product matches.",
+      "noProducts": "This till has no products yet. Open the Register once while online to load them.",
+      "full": "An entry takes at most {{count}} lines.",
+      "orderTooBig": "This order and the lines already added come to {{count}} lines, and an entry takes at most {{max}}. Remove some lines, or receive the order in Dash.",
+      "quantity": "Quantity",
+      "unitCost": "Unit cost",
+      "unitCostHint": "Unit cost is in the payment's currency. Leave it empty to use the order's or the product's cost.",
+      "remove": "Remove {{name}}",
+      "pickOrder": "Pick an open order",
+      "order": "Order {{number}}",
+      "removeOrder": "Remove order",
+      "orders": {
+        "title": "Open orders from this supplier",
+        "loading": "Loading orders…",
+        "offline": "Picking an order needs a connection. You can still add products by hand.",
+        "failed": "The orders could not be loaded.",
+        "retry": "Try again",
+        "more": "Show more orders",
+        "none": "This supplier has no open order for this location.",
+        "expected": "Expected {{date}}",
+        "lines_one": "{{count}} line",
+        "lines_other": "{{count}} lines",
+        "cancel": "Close"
+      },
+      "errors": {
+        "quantity": "Enter how much of each product arrived, or remove the line.",
+        "tooMuch": "One entry takes at most 1,000,000 of a product.",
+        "unitCost": "Enter a unit cost of at most 1,000,000,000 with up to three decimals, or leave it empty.",
+        "tooManyLines": "An entry takes at most 100 lines."
+      }
+    },
+    "slip": {
+      "title": "Register slip",
+      "printSlip": "Print slip",
+      "printSlipFor": "Print slip: {{what}}",
+      "print": "Print",
+      "close": "Close",
+      "type": "Type",
+      "amount": "Amount",
+      "method": "Method",
+      "supplier": "Supplier",
+      "bill": "Bill no.",
+      "purchaseOrder": "PO no.",
+      "reference": "Reference",
+      "issuedBy": "Issued by",
+      "description": "For",
+      "cashier": "Cashier",
+      "time": "Time",
+      "entryNumber": "Entry no.",
+      "cashierSignature": "Cashier signature",
+      "receiverSignature": "Received by: name and signature",
+      "methods": {
+        "cash": "Cash",
+        "card": "Card",
+        "whish": "Whish",
+        "omt": "OMT"
+      },
+      "printFailed": "The slip could not be printed. Check the printer and try again."
+    },
+    "undo": {
+      "undo": "Undo",
+      "undoFor": "Undo: {{what}}",
+      "title": "Undo this entry?",
+      "message": "{{type}}, {{amount}}. Put the cash back where it was first. The entry stays in History, marked as undone.",
+      "confirm": "Undo entry",
+      "undone": "Undone: {{type}}, {{amount}}",
+      "state": {
+        "waiting": "Undo waiting to be sent",
+        "done": "Undone",
+        "refused": "Undo not accepted"
+      },
+      "errors": {
+        "notYours": "Only the employee who recorded this entry can undo it.",
+        "closed": "The register has closed. Ask a manager to correct this entry.",
+        "needsManager": "This entry cannot be undone at the till. Ask a manager to correct it.",
+        "reviewed": "A manager already decided on this entry. Ask them to correct it.",
+        "failed": "Could not undo this entry."
+      }
     }
   },
   "history": {
@@ -1534,6 +1625,11 @@
       "discount_type": "Discount type",
       "discount_value": "Discount",
       "discount_amount": "Discount amount",
+      "person": "Employee",
+      "register_name": "Register",
+      "settings": "Settings changed",
+      "ended": "How it ended",
+      "made_at": "Time on the till",
       "approval": "Allowed by",
       "driver_name": "Driver"
     },
@@ -1571,7 +1667,11 @@
       "review_status": {
         "none": "Not needed",
         "pending": "Waiting for review",
-        "approved": "Reviewed"
+        "approved": "Reviewed",
+        "rejected": "Rejected",
+        "settled": "Settled",
+        "written_off": "Written off",
+        "voided": "Undone"
       },
       "rate_flag": {
         "gap": "Far from the server rate",
@@ -1596,6 +1696,9 @@
       "approval": {
         "approved": "Manager approval",
         "override": "Manager override"
+      },
+      "ended": {
+        "expired": "The PIN sign-in ran out"
       }
     },
     "actions": {
@@ -1604,6 +1707,8 @@
       "register_entry_receipt_attached": "Receipt photo added",
       "register_entry_rate_flagged": "Exchange rate flagged for review",
       "register_entry_reviewed": "Expense reviewed by a manager",
+      "cash_legacy_linked": "Older cash entry matched",
+      "device_legacy_linked": "Older till entry matched",
       "register_currency_swapped": "Currency swapped",
       "session_close_counted": "Drawer counted at close",
       "order_voided": "Order voided",
@@ -1612,10 +1717,25 @@
       "order_discounted": "Discount",
       "order_split": "Order split",
       "order_moved": "Order moved",
+      "people_signed_in": "Signed in",
+      "people_signed_out": "Signed out",
+      "people_pin_wrong": "Wrong PIN",
+      "people_pin_locked": "PIN tried while locked",
+      "people_pin_reset": "PIN reset",
+      "people_override_allowed": "Manager PIN accepted",
+      "people_override_refused": "Manager PIN refused",
+      "device_terminal_added": "Register added",
+      "device_terminal_removed": "Register removed",
+      "device_settings_changed": "Settings changed",
+      "device_synced_late": "Reached the server late",
       "order_changed": "Order changed",
       "order_driver_assigned": "Driver set",
       "order_driver_changed": "Driver changed",
-      "order_driver_cleared": "Driver removed"
+      "order_driver_cleared": "Driver removed",
+      "register_entry_goods_received": "Goods received",
+      "register_entry_goods_flagged": "Delivery flagged for review",
+      "print_register_slip_printed": "Slip printed",
+      "register_entry_voided": "Register entry undone"
     },
     "orderItem": "{{quantity}} × {{name}}",
     "movedTables": "{{from}} to {{to}}",
@@ -1623,7 +1743,28 @@
     "splitInto": "Into {{count}} orders",
     "orderNumber": "Order {{number}}",
     "removedItem": "Removed {{quantity}} × {{name}}",
-    "addedItem": "Added {{quantity}} × {{name}}"
+    "addedItem": "Added {{quantity}} × {{name}}",
+    "otherEvent": "Other activity",
+    "chosenPerson": "Chosen employee",
+    "madeAt": "{{time}} on the till",
+    "listSeparator": ", ",
+    "settings": {
+      "register_types": "Register entry types",
+      "tab_term_days": "Tab payment terms",
+      "register_reviewers": "Who reviews flags",
+      "register_flag_limits": "Limits for flags",
+      "other": "Another setting"
+    },
+    "goodsFlags": {
+      "purchase_order_closed": "The order was already received or cancelled",
+      "purchase_order_supplier": "The order is from another supplier",
+      "purchase_order_location": "The order goes to another location",
+      "purchase_order_exceeded": "More than the order still expected",
+      "product_missing": "A product was deleted",
+      "stock_overflow": "Stock too high to add more",
+      "unit_cost_zero": "A unit cost of 0",
+      "unit_cost_out_of_range": "A unit cost too large to keep"
+    }
   },
   "reasons": {
     "pick": "Reason",
@@ -1658,6 +1799,20 @@
       "delivery_cost": "Delivery or transport",
       "change_for_till": "Change for the till",
       "count_correction": "Correcting a count"
+    },
+    "correction": {
+      "entered_by_mistake": "Entered by mistake",
+      "duplicate_entry": "Duplicate entry",
+      "wrong_amount": "Wrong amount",
+      "wrong_item": "Wrong item"
     }
+  },
+  "pinSettings": {
+    "noVoids": "Your POS settings do not allow voids. Ask a manager.",
+    "noRefunds": "Your POS settings do not allow refunds. Ask a manager.",
+    "noDiscounts": "Your POS settings do not allow discounts. Ask a manager.",
+    "overLimit": "This discount is above your allowed limit. Ask a manager.",
+    "notHere": "Your PIN is not set up at this location. Ask a manager to add you here.",
+    "zeroLimit": "Your discount limit is 0, so you cannot give discounts. Ask a manager to set a limit."
   }
 }

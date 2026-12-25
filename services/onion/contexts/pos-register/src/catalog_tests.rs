@@ -8,9 +8,9 @@ async fn catalog(tables: &[&str]) -> Catalog {
         .await
         .unwrap();
     for table in tables {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE test_{table} SELECT * FROM {table} LIMIT 0; ALTER TABLE test_{table} RENAME TO {table};"
-        ))
+        )))
         .execute(&pool)
         .await
         .unwrap();

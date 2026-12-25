@@ -5,7 +5,7 @@
   "ratesEmptyCta": "Ajouter un taux de taxe",
   "exportAria": "Exporter le récapitulatif fiscal pour le comptable",
   "exportForAccountant": "Exporter pour le comptable",
-  "ratesInvalid": "Les taux doivent être des nombres positifs ou nuls",
+  "ratesInvalid": "Un taux de taxe doit avoir un nom et un nombre de 0 à 100",
   "report": {
     "title": "Récapitulatif fiscal",
     "collected": "TVA collectée",
@@ -26,5 +26,13 @@
   "rateName": "Nom",
   "rateNamePlaceholder": "TVA",
   "rateValue": "Taux (%)",
-  "rateAdded": "Taux de taxe ajouté"
+  "rateAdded": "Taux de taxe ajouté",
+  "defaultColumn": "Par défaut",
+  "defaultBadge": "Par défaut",
+  "makeDefault": "Définir par défaut",
+  "makeDefaultFor": "Définir {{name}} comme taux par défaut",
+  "defaultChanged": "Taux par défaut modifié. Les nouvelles lignes de facture commencent avec lui.",
+  "addAsDefault": "Utiliser pour les nouvelles lignes de facture",
+  "noDefault": "Aucun taux n'est défini par défaut, les nouvelles lignes de facture commencent donc à 0 % de taxe. Choisissez Définir par défaut à côté du taux voulu.",
+  "noDefaultReadOnly": "Aucun taux n'est défini par défaut, les nouvelles lignes de facture commencent donc à 0 % de taxe. Une personne qui gère les taux de taxe peut en choisir un."
 }

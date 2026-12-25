@@ -13,6 +13,11 @@ impl Workspaces {
     ) -> Result<FlowTask, Error> {
         use crate::domain::{hierarchy::copy_input, relations::Edge};
         let b = c.business;
+        if self.store.follow_up(b, id).await? {
+            return Err(Error::Conflict(
+                "This task is a CRM follow-up, so it cannot be duplicated.",
+            ));
+        }
         let source = self.store.detail_tasks(b, c.user, id).await?;
         let src = source.first().ok_or(Error::Storage)?;
         let (_, w) = self.store.parent_scope(b, id).await?;
@@ -111,7 +116,7 @@ impl Workspaces {
         self.announce_new(c, p, tasks).await;
         Ok(())
     }
-    async fn invalidate_people(&self, users: impl Iterator<Item = i64>) {
+    pub(super) async fn invalidate_people(&self, users: impl Iterator<Item = i64>) {
         let users: BTreeSet<_> = users.filter(|user| *user > 0).collect();
         let keys: Vec<_> = users
             .into_iter()

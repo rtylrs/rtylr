@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/router';
 import React from 'react';
 
-import { localeFromPath, navPath } from '../../lib/locales';
+import { localeFromPath, navPathWithHash } from '../../lib/locales';
 
 /**
  * Renders the two inline forms post text may carry: [label](href) and
@@ -25,7 +25,7 @@ export function Inline({ text }: { text: string }): React.JSX.Element {
       const href = m[2];
       out.push(
         href.startsWith('/') ? (
-          <Link key={key++} href={navPath(href, locale)}>
+          <Link key={key++} href={navPathWithHash(href, locale)}>
             {m[1]}
           </Link>
         ) : (

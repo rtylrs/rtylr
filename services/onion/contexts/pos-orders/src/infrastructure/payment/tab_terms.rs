@@ -116,6 +116,29 @@ async fn register_tab_terms_are_fixed_at_settlement_and_survive_retries() -> sql
         assert_eq!(due, days);
     }
 
+    // 120,000,000.00 overflowed decimal(10,2) on the order and its invoice.
+    let lira = i64::try_from(order(other).await?.last_insert_id()).unwrap();
+    sqlx::query("UPDATE pos_orders SET total=120000000,subtotal=120000000 WHERE id=?")
+        .bind(lira)
+        .execute(&pool)
+        .await?;
+    assert!(matches!(
+        pay(&pool, other, lira).await,
+        Ok(Settlement::Recorded(None))
+    ));
+    super::super::delivery::deliver(&pool, other, lira).await?;
+    let owed: Vec<(i64, String, String)> = sqlx::query_as(
+        "SELECT business_id,CAST(total AS CHAR),CAST(amount_due AS CHAR)
+        FROM finance_invoices WHERE source_type='pos_order' AND source_id=?",
+    )
+    .bind(lira)
+    .fetch_all(&pool)
+    .await?;
+    assert_eq!(
+        owed,
+        [(other, "120000000.00".into(), "120000000.00".into())]
+    );
+
     // A failed settings read must roll back both paid state and inventory work.
     sqlx::raw_sql(
         "DROP TEMPORARY TABLE pos_business_settings;
@@ -144,11 +167,13 @@ async fn register_tab_terms_are_fixed_at_settlement_and_survive_retries() -> sql
         "pos_orders",
         "crm_customers",
     ] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE business_id IN (?,?)"))
-            .bind(business)
-            .bind(other)
-            .execute(&pool)
-            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE business_id IN (?,?)"
+        )))
+        .bind(business)
+        .bind(other)
+        .execute(&pool)
+        .await?;
     }
     sqlx::query("DELETE FROM businesses WHERE id IN (?,?)")
         .bind(business)

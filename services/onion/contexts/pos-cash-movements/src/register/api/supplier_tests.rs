@@ -41,11 +41,13 @@ async fn cleanup(pool: &MySqlPool) -> sqlx::Result<()> {
         } else {
             "business_id"
         };
-        sqlx::query(&format!("DELETE FROM {table} WHERE {column} IN (?,?)"))
-            .bind(NORTH)
-            .bind(SOUTH)
-            .execute(pool)
-            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE {column} IN (?,?)"
+        )))
+        .bind(NORTH)
+        .bind(SOUTH)
+        .execute(pool)
+        .await?;
     }
     // By id: a delete by feature key locks a range of that shared index, and two tests cleaning
     // up at once deadlocked on it. Each rule goes with its conditions in one transaction: a rule

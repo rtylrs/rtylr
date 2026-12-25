@@ -1,5 +1,5 @@
 use super::{adjustments, checkout, create, reads, resume};
-use crate::domain::resume::{Edit, Failure, Line};
+use crate::domain::resume::{Edit, Failure, Line, Refusal};
 use sqlx::{MySqlConnection, MySqlPool};
 
 const BUSINESS: i64 = 8_201;
@@ -66,9 +66,11 @@ async fn sale_lines_are_priced_and_stored_in_order() -> sqlx::Result<()> {
     // More lines than one insert holds.
     edit.items
         .extend((0..resume::BATCH).map(|_| line(82_001_002, 0, &[])));
-    assert!(resume::reprice(&mut tx, BUSINESS, 9, &mut edit)
-        .await
-        .is_ok());
+    assert!(
+        resume::reprice(&mut tx, BUSINESS, resume::Discounter::Account(9), &mut edit)
+            .await
+            .is_ok()
+    );
     assert!(resume::insert_lines(&mut tx, 82_004_001, &edit)
         .await
         .is_ok());
@@ -177,7 +179,9 @@ async fn unavailable_items_are_reported_once_in_order() -> sqlx::Result<()> {
         ],
         ..Default::default()
     };
-    let Err(Failure::Prices(bad)) = resume::reprice(&mut tx, BUSINESS, 9, &mut edit).await else {
+    let Err(Failure::Prices(bad)) =
+        resume::reprice(&mut tx, BUSINESS, resume::Discounter::Account(9), &mut edit).await
+    else {
         panic!("unavailable items must be refused")
     };
     assert_eq!(
@@ -193,10 +197,144 @@ async fn unavailable_items_are_reported_once_in_order() -> sqlx::Result<()> {
     edit.items = vec![line(82_001_005, 0, &[]), line(82_001_001, 0, &[])];
     edit.items[1].discount_pct = 5.0;
     assert!(matches!(
-        resume::reprice(&mut tx, BUSINESS, 9, &mut edit).await,
+        resume::reprice(&mut tx, BUSINESS, resume::Discounter::Account(9), &mut edit).await,
         Err(Failure::Discount)
     ));
     tx.rollback().await
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn line_discounts_follow_the_pin_users_own_settings() -> sqlx::Result<()> {
+    let pool = pool().await;
+    let mut tx = pool.begin().await?;
+    menu(&mut tx).await?;
+    // The account (9) may discount up to 50% at 1; the PIN user (11) only up to
+    // 10% at 1 (place 82006001), and not at all at 2 (place 82006002).
+    sqlx::raw_sql(
+        "INSERT INTO pos_users(id,owner_id,business_id,user_id,location_id,name,can_apply_discount,max_discount_pct,is_active) VALUES
+         (82006000,8201,8201,9,1,'Owner',TRUE,50,TRUE),(82006001,8201,8201,11,1,'Sam',TRUE,10,TRUE),
+         (82006002,8201,8201,11,2,'Sam',FALSE,0,TRUE);",
+    )
+    .execute(&mut *tx)
+    .await?;
+    let pin = |roster, location| {
+        resume::Discounter::Pin(resume::Pin {
+            roster,
+            employee: 11,
+            location,
+        })
+    };
+    let account = resume::Discounter::Account(9);
+    assert!(
+        discounted(&mut tx, account, 40.).await.is_ok(),
+        "no PIN: the account decides"
+    );
+    assert!(
+        discounted(&mut tx, pin(82_006_001, 1), 10.).await.is_ok(),
+        "within the PIN user's limit"
+    );
+    assert!(matches!(
+        discounted(&mut tx, pin(82_006_001, 1), 40.).await,
+        Err(Failure::Limit)
+    ));
+    assert!(matches!(
+        discounted(&mut tx, pin(82_006_002, 2), 5.).await,
+        Err(Failure::Discount)
+    ));
+    // A place read for another location, a token with no place, a place no longer active.
+    for who in [pin(82_006_001, 2), resume::Discounter::Unplaced] {
+        assert!(matches!(
+            discounted(&mut tx, who, 5.).await,
+            Err(Failure::Actor(Refusal::Roster))
+        ));
+    }
+    sqlx::query("UPDATE pos_users SET is_active=FALSE WHERE id=82006001")
+        .execute(&mut *tx)
+        .await?;
+    assert!(matches!(
+        discounted(&mut tx, pin(82_006_001, 1), 5.).await,
+        Err(Failure::Actor(Refusal::Roster))
+    ));
+    // Lines with no discount never ask.
+    assert!(discounted(&mut tx, pin(82_006_001, 1), 0.).await.is_ok());
+    tx.rollback().await
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn a_zero_limit_allows_no_line_discount_and_amounts_are_capped() -> sqlx::Result<()> {
+    let pool = pool().await;
+    let mut tx = pool.begin().await?;
+    menu(&mut tx).await?;
+    // Two cakes at 7.25: a line of 14.50. The account (9) may take 50% off, the
+    // PIN user (11) 10% at place 82006001, and the account 10 none: its limit is 0.
+    sqlx::raw_sql(
+        "INSERT INTO pos_users(id,owner_id,business_id,user_id,location_id,name,can_apply_discount,max_discount_pct,is_active) VALUES
+         (82006000,8201,8201,9,1,'Owner',TRUE,50,TRUE),(82006001,8201,8201,11,1,'Sam',TRUE,10,TRUE),
+         (82006003,8201,8201,10,1,'Zero',TRUE,0,TRUE);",
+    )
+    .execute(&mut *tx)
+    .await?;
+    let sam = resume::Discounter::Pin(resume::Pin {
+        roster: 82_006_001,
+        employee: 11,
+        location: 1,
+    });
+    let account = resume::Discounter::Account(9);
+    let zero = resume::Discounter::Account(10);
+    let refused = |result: Result<(), Failure>, expected: &str| match result {
+        Err(Failure::Setting(message)) => assert_eq!(message, expected),
+        Err(Failure::Limit) => assert_eq!("limit", expected),
+        Ok(()) => assert_eq!("ok", expected),
+        Err(_) => panic!("unexpected refusal, expected {expected}"),
+    };
+    // A limit of 0 refuses percent and amount alike.
+    refused(cut(&mut tx, zero, 5., 0.).await, resume::ZERO_LIMIT);
+    refused(cut(&mut tx, zero, 0., 0.5).await, resume::ZERO_LIMIT);
+    sqlx::query("UPDATE pos_users SET max_discount_pct=0 WHERE id=82006001")
+        .execute(&mut *tx)
+        .await?;
+    refused(cut(&mut tx, sam, 0., 0.5).await, resume::ZERO_LIMIT);
+    sqlx::query("UPDATE pos_users SET max_discount_pct=10 WHERE id=82006001")
+        .execute(&mut *tx)
+        .await?;
+    // An amount counts against the limit at the line's real price, with its percent.
+    refused(cut(&mut tx, account, 0., 7.25).await, "ok");
+    refused(cut(&mut tx, account, 0., 7.30).await, "limit");
+    refused(cut(&mut tx, sam, 0., 1.45).await, "ok");
+    refused(cut(&mut tx, sam, 0., 1.50).await, "limit");
+    refused(cut(&mut tx, sam, 5., 0.70).await, "ok");
+    refused(cut(&mut tx, sam, 5., 1.).await, "limit");
+    tx.rollback().await
+}
+
+/// One line of cake at location 1 with this discount, priced for `who`.
+async fn discounted(
+    conn: &mut MySqlConnection,
+    who: resume::Discounter,
+    pct: f64,
+) -> Result<(), Failure> {
+    cut(conn, who, pct, 0.).await
+}
+
+/// Two cakes (14.50) at location 1 with this percent and amount off, priced for `who`.
+async fn cut(
+    conn: &mut MySqlConnection,
+    who: resume::Discounter,
+    pct: f64,
+    amount: f64,
+) -> Result<(), Failure> {
+    let mut edit = Edit {
+        location_id: 1,
+        items: vec![Line {
+            discount_pct: pct,
+            discount_amount: amount,
+            ..line(82_001_002, 0, &[])
+        }],
+        ..Default::default()
+    };
+    resume::reprice(conn, BUSINESS, who, &mut edit).await
 }
 
 #[tokio::test]
@@ -256,10 +394,10 @@ async fn split_moves_each_group_or_fails() -> sqlx::Result<()> {
 
 async fn shadow(pool: &MySqlPool, tables: &[&str]) -> sqlx::Result<()> {
     for table in tables {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE test_{table} SELECT * FROM {table} LIMIT 0;
              ALTER TABLE test_{table} RENAME TO {table};"
-        ))
+        )))
         .execute(pool)
         .await?;
     }

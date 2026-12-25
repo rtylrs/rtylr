@@ -22,9 +22,9 @@ async fn register_gift_settlement_blocks_refunds_on_every_route() -> sqlx::Resul
         } else {
             format!("CREATE TEMPORARY TABLE test_{table} LIKE {table}")
         };
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "{create}; ALTER TABLE test_{table} RENAME TO {table};"
-        ))
+        )))
         .execute(&pool)
         .await?;
     }
@@ -94,9 +94,9 @@ async fn register_gift_settlement_blocks_refunds_on_every_route() -> sqlx::Resul
             note: String::new(),
             refund: Some(Refund {
                 amount: 5.,
-                approval: "",
                 key: None,
             }),
+            approval: "",
             scope: onion_platform::auth::PosLocationScope::BusinessWide,
         },
     };

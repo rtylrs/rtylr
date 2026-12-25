@@ -16,6 +16,7 @@ import { Check } from 'lucide-react';
 import { TaskContextMenu, ContextMenuState } from './TaskContextMenu';
 import EpicChip from './EpicChip';
 import TaskTypeIcon from './TaskTypeIcon';
+import CrmRecordLink from './CrmRecordLink';
 import { withAlpha, onTint } from '../lib/colorUtils';
 import type { RowProps } from '../../../../shared/hooks/useVirtualRows';
 
@@ -147,6 +148,17 @@ export const TaskRow: React.FC<TaskRowProps> = ({
           <p className="text-flow-body font-medium truncate" style={{ color: 'var(--flow-text)' }}>
             {task.title}
           </p>
+          {task.crmTask && (
+            <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5">
+              <span
+                className="text-flow-meta shrink-0 rounded-sm px-1.5 font-medium"
+                style={{ background: 'var(--flow-hover)', color: 'var(--flow-text-muted)' }}
+              >
+                {t('flow.crmFollowUp.label')}
+              </span>
+              <CrmRecordLink crmTask={task.crmTask} />
+            </div>
+          )}
           {task.waitingOn && (
             <p className="text-flow-meta mt-0.5 truncate" style={{ color: 'var(--flow-text-dim)' }}>
               Waiting on {task.waitingOn}

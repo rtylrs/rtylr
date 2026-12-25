@@ -5,7 +5,8 @@ import { globSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-import { basePathOf } from '../../lib/locales.ts';
+import { LOCALISED_ROUTES, localisePath } from '../../lib/locales.ts';
+import { INDUSTRY_IDS, PRODUCT_IDS } from '../../lib/solutions.ts';
 
 // ---------------------------------------------------------------------------
 // Standing gates, asserted against the build output rather than the source.
@@ -165,6 +166,25 @@ describe('structured data', () => {
   // /search?q={search_term_string}. No such route is exported, so Google
   // followed the markup and logged a 404. Sitelinks search box, the only
   // feature the block fed, was retired, so there is nothing to restore.
+  // Google rejects a Product that carries none of these three, and Search
+  // Console reported /ar/hardware/ as invalid for exactly that on 25 Dec
+  // 2026. rtylr publishes no price and has no reviews, so until it does no
+  // page may call itself a Product at all.
+  it('no page emits a Product that Google would reject', () => {
+    const offenders = [];
+    for (const p of pages) {
+      for (const block of jsonLd(read(p))) {
+        const doc = JSON.parse(block);
+        for (const node of doc['@graph'] ?? [doc]) {
+          if (node['@type'] !== 'Product') continue;
+          if (node.offers || node.review || node.aggregateRating) continue;
+          offenders.push(p);
+        }
+      }
+    }
+    assert.deepEqual(offenders, [], 'a Product needs offers, review or aggregateRating');
+  });
+
   it('no page advertises a search endpoint', () => {
     const offenders = [];
     for (const p of pages) {
@@ -204,8 +224,6 @@ describe('structured data', () => {
   // One page cannot rank for "POS system" and "payroll software" at once.
   // Each product and each business type has its own page, and each one says
   // what it is in its own schema.
-  const PRODUCT_PAGES = ['pos', 'erp', 'crm', 'hr', 'finance', 'flow', 'insights', 'caret'];
-  const INDUSTRY_PAGES = ['restaurants', 'retail', 'services', 'gyms'];
   const nodesOf = (page) =>
     jsonLd(read(page)).flatMap((b) => {
       const d = JSON.parse(b);
@@ -214,7 +232,7 @@ describe('structured data', () => {
 
   it('every product page is exported with its own applicationSubCategory', () => {
     const seen = new Map();
-    for (const id of PRODUCT_PAGES) {
+    for (const id of PRODUCT_IDS) {
       const page = `${id}/index.html`;
       assert.ok(pages.includes(page), `${id} is not exported`);
       const sub = nodesOf(page).find((n) => n.applicationSubCategory)?.applicationSubCategory;
@@ -225,7 +243,7 @@ describe('structured data', () => {
   });
 
   it('a business-type page is a web page, not a software application', () => {
-    for (const id of INDUSTRY_PAGES) {
+    for (const id of INDUSTRY_IDS) {
       const page = `${id}/index.html`;
       assert.ok(pages.includes(page), `${id} is not exported`);
       const types = nodesOf(page).map((n) => n['@type']);
@@ -235,15 +253,19 @@ describe('structured data', () => {
   });
 
   it('every product and business-type page states what it does not do yet', () => {
-    for (const id of [...PRODUCT_PAGES, ...INDUSTRY_PAGES]) {
+    for (const id of [...PRODUCT_IDS, ...INDUSTRY_IDS]) {
       const html = stripScripts(read(`${id}/index.html`));
       assert.match(html, /<h2[^>]*>[^<]*(not do yet|not built yet)/i, `${id} has no limits section`);
     }
   });
 
   it('the workspace overview links to every product page', () => {
-    const html = read('workspace/index.html');
-    for (const id of PRODUCT_PAGES) {
+    // The header and footer link to them on every page, so only the page's
+    // own content counts.
+    const html = read('workspace/index.html')
+      .replace(/<header class="[^"]*[Hh]eader.*?<\/header>/gs, '')
+      .replace(/<footer.*?<\/footer>/s, '');
+    for (const id of PRODUCT_IDS) {
       assert.ok(html.includes(`href="/${id}/"`), `workspace does not link to /${id}/`);
     }
   });
@@ -338,28 +360,26 @@ describe('Open Graph images', () => {
     assert.deepEqual(broken, [], 'og:image URLs pointing at files that do not exist');
   });
 
-  // A page's export path, as basePathOf() expects it: 'ar/pricing/index.html'
-  // -> '/ar/pricing/', 'index.html' -> '/'.
-  const routeOf = (p) => `/${p.replace(/index\.html$/, '')}`;
+  it('a translated page shows its own card, not the English one', () => {
+    for (const route of LOCALISED_ROUTES) {
+      for (const code of ['ar', 'fr']) {
+        const at = localisePath(route, code);
+        const slug = at.split('/').filter(Boolean).join('-');
+        assert.equal(ogOf(read(`${at.slice(1)}index.html`)), `https://rtylr.com/og/${slug}.png`);
+      }
+    }
+  });
 
   it('no two indexable pages share the same og:image', () => {
     // The defect this replaces: one og-default.png on all 24 pages, so
     // every shared link looked the same. 404 is allowed the default.
-    //
-    // A locale sibling of the same route is allowed to share: /pricing/,
-    // /ar/pricing/ and /fr/pricing/ all cover one route and one image is
-    // generated for it, not one per route per locale. basePathOf() is what
-    // tells apart "same route, different locale" (fine) from "different
-    // route, same image" (the actual bug this test exists to catch).
     const byImage = new Map();
     for (const p of pages.filter((x) => x !== '404/index.html')) {
       const url = ogOf(read(p));
       byImage.set(url, [...(byImage.get(url) ?? []), p]);
     }
-    const shared = [...byImage]
-      .filter(([, ps]) => ps.length > 1)
-      .filter(([, ps]) => new Set(ps.map((p) => basePathOf(routeOf(p)))).size > 1);
-    assert.deepEqual(shared, [], 'pages sharing an OG image across different routes');
+    const shared = [...byImage].filter(([, ps]) => ps.length > 1);
+    assert.deepEqual(shared, [], 'pages sharing an OG image');
   });
 
   it('the og image dimensions match the declared width and height', () => {

@@ -1,0 +1,266 @@
+{
+  "slug": "offline-pos",
+  "locale": "fr",
+  "title": "Que devient votre caisse quand internet tombe en panne ?",
+  "metaTitle": "Caisse hors ligne : ce qui marche sans internet | rtylr",
+  "description": "Ce que couvre vraiment une caisse hors ligne : espèces, cartes, ventes en attente, conflits de synchronisation, secours électrique et test à faire en démo.",
+  "excerpt": "En général, le mode hors ligne veut dire que les espèces passent et que les cartes s’arrêtent. Voici ce qui est mis en attente, ce qui peut mal tourner à la synchronisation, et comment le tester avant d’acheter.",
+  "keyword": "logiciel de caisse hors ligne",
+  "segment": "small",
+  "type": "guide",
+  "format": "search",
+  "tags": [
+    "pos",
+    "lebanon"
+  ],
+  "author": "abed-el-fattah-amouneh",
+  "date": "2026-12-24",
+  "readingMinutes": 8,
+  "cover": {
+    "motif": "receipt",
+    "title": "Caisse / Connexion",
+    "rows": [
+      {
+        "label": "Connexion",
+        "value": "Hors ligne",
+        "tone": "warn"
+      },
+      {
+        "label": "Ventes en espèces",
+        "value": "Actives",
+        "tone": "good"
+      },
+      {
+        "label": "Paiements par carte",
+        "value": "En pause",
+        "tone": "muted"
+      },
+      {
+        "label": "En attente de synchronisation",
+        "value": "14 ventes"
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "type": "p",
+      "text": "Dans la plupart des systèmes, une connexion perdue n’arrête pas les ventes en espèces : la caisse les garde sur l’appareil et les envoie plus tard. Les cartes s’arrêtent généralement, car la banque approuve chaque paiement en direct. Tout dépend donc de la façon dont vos clients paient, et de la présence de courant pour la caisse et l’imprimante."
+    },
+    {
+      "type": "h2",
+      "text": "Que veut vraiment dire « mode hors ligne » ?"
+    },
+    {
+      "type": "p",
+      "text": "Une caisse dans le cloud garde normalement vos produits, vos prix et vos commandes en cours sur un serveur. Le mode hors ligne signifie qu’une copie de ces données se trouve aussi sur l’appareil, devant le caissier, et que l’écran continue de fonctionner quand la ligne tombe. Le problème, c’est que ces mêmes mots, sur une page commerciale, peuvent désigner trois choses très différentes."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "**Lecture seule.** Vous voyez encore le menu et les commandes en cours, mais vous ne pouvez pas conclure une vente.",
+        "**Vente et mise en attente.** Un appareil continue de vendre seul. Les ventes sont enregistrées localement et envoyées au retour de la connexion. C’est le sens le plus courant.",
+        "**Fonctionnement local complet.** Plusieurs caisses, l’écran de cuisine et les imprimantes continuent de communiquer entre eux dans l’établissement, sans aucune connexion internet. Cela demande en général un serveur local ou un système conçu pour cela."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Demandez à chaque vendeur, par écrit, duquel des trois il parle. Un café avec une seule caisse peut se contenter de la vente avec mise en attente. Un restaurant avec des tablettes pour les serveurs et un écran de cuisine ne le peut pas, car une commande prise sur un appareil doit arriver sur un autre."
+    },
+    {
+      "type": "h2",
+      "text": "Pourquoi les paiements par carte s’arrêtent-ils en général sans connexion ?"
+    },
+    {
+      "type": "p",
+      "text": "Une vente en espèces ne demande la permission de personne. Un paiement par carte est une question posée en direct à la banque du porteur : cette carte est-elle authentique, et y a-t-il de l’argent derrière ? Sans connexion, impossible de poser la question. Le [guide de configuration des terminaux](https://usa.visa.com/dam/VCOM/download/merchants/visa-minimum-us-online-only-terminal-configuration.pdf) de Visa décrit des cartes et des terminaux qui passent toujours en ligne pour l’approbation, indique qu’en règle générale ils ne prennent pas en charge l’approbation hors ligne, et précise que l’absence de connexion au serveur aboutit habituellement à un refus."
+    },
+    {
+      "type": "p",
+      "text": "Il existe un contournement, appelé autorisation différée ou « store and forward » : le terminal accepte la carte tout de suite et interroge la banque une fois la ligne rétablie. Le même [document de Visa](https://usa.visa.com/dam/VCOM/download/merchants/visa-minimum-us-online-only-terminal-configuration.pdf) dit clairement qui porte le risque. La banque peut encore refuser plus tard, par exemple pour provision insuffisante, et c’est le commerçant qui absorbe la perte. Ce document est rédigé pour les États-Unis : retenez-en le principe, et demandez à votre banque ce que fait votre terminal."
+    },
+    {
+      "type": "p",
+      "text": "Un point pratique. Un terminal bancaire séparé, avec sa propre carte SIM, ne dépend pas de la ligne internet de l’établissement. Il peut continuer à fonctionner sur le réseau mobile quand le Wi-Fi est coupé, et vous enregistrez alors la vente en caisse comme payée par carte. Les paiements par QR ou par portefeuille électronique et les soldes de cartes cadeaux sont confirmés par un serveur : eux aussi s’arrêtent."
+    },
+    {
+      "type": "h2",
+      "text": "Est-ce vraiment fréquent au Liban ?"
+    },
+    {
+      "type": "p",
+      "text": "Assez pour s’y préparer. En 2023, Human Rights Watch rapportait que l’État fournissait de l’électricité [une à trois heures par jour seulement, en moyenne](https://www.hrw.org/news/2023/03/09/lebanon-electricity-crisis-exacerbates-poverty-inequality). En 2024, l’organisation citait des médias évoquant environ quatre heures par jour, et relevait que le 17 août de cette année-là, [la seule centrale électrique encore en service dans le pays s’était arrêtée](https://www.hrw.org/news/2024/08/29/lebanon-nationwide-electricity-blackout), faute de carburant. Les commerces comblent les trous avec des générateurs, des batteries ou du solaire, et chaque passage d’une source à l’autre est un moment où le matériel peut redémarrer."
+    },
+    {
+      "type": "p",
+      "text": "Internet suit le courant. En janvier 2022, The National rapportait qu’une station de télécommunications dans l’ouest de Beyrouth était [tombée à court de diesel et s’était retrouvée hors ligne](https://www.thenationalnews.com/mena/lebanon/2022/01/16/lebanon-faces-internet-service-interruption-amid-fuel-crisis), privant de service plus de 26 000 abonnés jusqu’à l’arrivée du carburant. Votre routeur peut être en parfait état et la ligne, morte."
+    },
+    {
+      "type": "p",
+      "text": "La bonne nouvelle tient à la façon de payer. La Banque mondiale a estimé l’économie en espèces dollarisée du Liban à [9,9 milliards de dollars américains, soit 45,7 % du PIB, en 2022](https://www.worldbank.org/en/news/press-release/2023/05/16/lebanon-normalization-of-crisis-is-no-road-to-stabilization). Les espèces sont le seul mode de paiement qui n’attend aucune approbation extérieure. Pour beaucoup de commerces d’ici, une caisse qui les gère bien hors ligne couvre donc une grande partie des ventes de la journée."
+    },
+    {
+      "type": "h2",
+      "text": "Qu’est-ce qui marche hors ligne, par mode de paiement et par fonction ?"
+    },
+    {
+      "type": "p",
+      "text": "Ce tableau décrit le cas habituel. Les produits diffèrent : faites confirmer chaque ligne par le vendeur et par votre banque."
+    },
+    {
+      "type": "table",
+      "caption": "Ce qui continue en général de fonctionner sans connexion internet",
+      "head": [
+        "Paiement ou fonction",
+        "Sans internet",
+        "Pourquoi",
+        "À confirmer"
+      ],
+      "rows": [
+        [
+          "Espèces en dollars ou en livres",
+          "Fonctionne en général",
+          "Aucune approbation extérieure à l’établissement n’est nécessaire",
+          "Le taux de change que vous fixez est enregistré sur l’appareil et avec chaque vente"
+        ],
+        [
+          "Carte sur un terminal relié à la caisse",
+          "S’arrête en général",
+          "La banque approuve chaque paiement en direct",
+          "Si l’autorisation différée existe, et qui assume un refus ultérieur"
+        ],
+        [
+          "Carte sur un terminal bancaire séparé avec SIM",
+          "Peut continuer",
+          "Il passe par le réseau mobile, pas par la ligne de l’établissement",
+          "Le signal mobile au comptoir et l’autonomie de la batterie"
+        ],
+        [
+          "Paiement par QR ou portefeuille électronique",
+          "S’arrête",
+          "Un serveur confirme que l’argent a bien été transféré",
+          "Ce que voit le caissier en cas d’échec"
+        ],
+        [
+          "Carte cadeau ou avoir",
+          "S’arrête en général",
+          "Le solde se trouve sur un serveur et pourrait être dépensé deux fois",
+          "Si l’utilisation est bloquée ou acceptée sans vérification"
+        ],
+        [
+          "Impression des reçus",
+          "Fonctionne si l’imprimante est alimentée",
+          "Une imprimante USB ou en réseau local n’a pas besoin d’internet",
+          "Que l’imprimante n’est pas pilotée par un service cloud"
+        ],
+        [
+          "Tickets et écran de cuisine",
+          "Dépend de la conception",
+          "Les appareils doivent se joindre à l’intérieur de l’établissement",
+          "Envoyer une commande depuis une tablette, routeur débranché"
+        ],
+        [
+          "Commandes depuis un menu QR",
+          "S’arrêtent",
+          "Le téléphone du client doit joindre le serveur",
+          "Comment le personnel apprend que la commande à table est en panne"
+        ],
+        [
+          "Niveaux de stock",
+          "Décomptés sur l’appareil seulement",
+          "Les autres caisses et succursales ne sont pas visibles",
+          "Ce qui se passe quand deux caisses vendent la dernière unité"
+        ]
+      ]
+    },
+    {
+      "type": "h2",
+      "text": "Qu’est-ce qui est mis en attente, et que risque-t-on à la synchronisation ?"
+    },
+    {
+      "type": "p",
+      "text": "Hors ligne, une caisse qui vend et met en attente tient une liste sur l’appareil : chaque vente, son mode de paiement, les remises, les mouvements du tiroir-caisse et le stock à déduire. Au retour de la ligne, elle envoie la liste dans l’ordre. Les ennuis viennent de ce qui a changé des deux côtés entre-temps."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "**Deux caisses ont vendu la dernière unité.** Aucune ne voyait l’autre. Un bon système accepte les deux ventes et affiche un stock négatif, à vous de chercher pourquoi. Un mauvais rejette la seconde vente alors que le client est déjà parti.",
+        "**Un prix a changé au bureau pendant la panne.** La vente doit garder le prix que le client a réellement payé, et non être recalculée à l’envoi.",
+        "**La même table a été modifiée sur deux appareils.** Demandez ce que fait le système : fusionner les articles, garder la dernière version ou demander à quelqu’un.",
+        "**L’envoi a été interrompu puis relancé.** Chaque vente doit recevoir un numéro unique, créé sur l’appareil, pour qu’un nouvel essai ne puisse pas créer de doublon."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Le plus grand risque est plus simple que tout cela. Tant qu’elle n’est pas synchronisée, la liste n’existe que sur ce seul appareil. Si l’ordinateur est volé, si la tablette tombe ou si quelqu’un efface les données du navigateur, ces ventes sont perdues. Demandez où la liste est stockée, si elle survit à un redémarrage, et si l’écran indique clairement combien de ventes attendent encore."
+    },
+    {
+      "type": "h2",
+      "text": "Et le courant, pas seulement internet ?"
+    },
+    {
+      "type": "p",
+      "text": "Le mode hors ligne ne vaut rien sur un écran noir. Longez le comptoir et demandez-vous, pour chaque appareil : que lui arrive-t-il pendant les secondes qui s’écoulent entre la coupure du courant de l’État et le relais du générateur ?"
+    },
+    {
+      "type": "ul",
+      "items": [
+        "**La caisse.** Un ordinateur portable ou une tablette tient sur sa batterie. Un ordinateur de bureau redémarre, sauf s’il est branché sur un onduleur, le boîtier à batterie qui alimente le matériel pendant une courte coupure. Avec un ordinateur de bureau, l’onduleur n’est pas facultatif.",
+        "**L’imprimante de reçus.** Elle fonctionne sur secteur, sans batterie. Beaucoup de tiroirs-caisses s’ouvrent aussi sur un signal de l’imprimante : une imprimante éteinte peut donc signifier un tiroir verrouillé. Gardez la clé du tiroir au comptoir et branchez l’imprimante sur l’onduleur.",
+        "**Le routeur et le modem.** Ils redémarrent à chaque microcoupure et peuvent mettre plusieurs minutes à se reconnecter. Un petit onduleur pour ces deux boîtiers élimine la plupart des courtes pannes de la journée.",
+        "**Le terminal de paiement.** Il a normalement sa propre batterie. Rechargez-le la nuit."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Dimensionnez l’onduleur pour couvrir le basculement et quelques minutes de plus, pas pour faire tourner le commerce pendant des heures. Son rôle est d’éviter les redémarrages. Le générateur ou les batteries font le reste."
+    },
+    {
+      "type": "h2",
+      "text": "Que faut-il tester en démo ?"
+    },
+    {
+      "type": "p",
+      "text": "Ne vous contentez pas d’un oui au téléphone. Demandez un essai sur votre propre appareil et déroulez vous-même cette séquence."
+    },
+    {
+      "type": "ol",
+      "items": [
+        "Commencez une vente, puis coupez le Wi-Fi avant d’encaisser. Terminez la vente en espèces.",
+        "Enregistrez dix autres ventes en espèces, certaines en dollars, d’autres en livres et une payée dans les deux devises.",
+        "Essayez un paiement par carte ou par QR. Lisez le message que reçoit le caissier. Il doit être clair, et la commande ne doit pas être perdue.",
+        "Imprimez un reçu et, si vous avez une cuisine, envoyez-y une commande.",
+        "Fermez l’application ou redémarrez l’appareil, toujours hors ligne, puis rouvrez-la. Toutes les ventes sont-elles encore en attente ?",
+        "Reconnectez l’appareil. Comptez les ventes sur le serveur, cherchez les doublons, et comparez le total des espèces avec ce que le tiroir devrait contenir."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Par transparence, voici où se situe [la caisse de rtylr](/pos/) face à son propre test. Les ventes en espèces continuent hors ligne et se synchronisent plus tard, y compris une vente payée en partie en dollars et en partie en livres au taux que vous fixez. Les paiements par carte, par QR et par carte cadeau exigent une connexion. Il n’y a pas d’intégration avec les terminaux de paiement : celui de votre banque reste un appareil séparé. La caisse imprime sur les imprimantes de reçus ESC/POS standard, et vous pouvez commencer gratuitement pendant la bêta."
+    },
+    {
+      "type": "cta"
+    },
+    {
+      "type": "h2",
+      "text": "Quel poids donner au mode hors ligne dans votre choix ?"
+    },
+    {
+      "type": "p",
+      "text": "Si vous vendez surtout en espèces, une caisse qui vend et met en attente de façon fiable, vous montre la liste d’attente et survit à un redémarrage suffit. Achetez un onduleur avant tout équipement plus sophistiqué. Si les cartes pèsent lourd, votre terminal bancaire et sa carte SIM comptent plus que la caisse. Si vous tenez [un restaurant avec plusieurs appareils](/restaurants/), vérifiez que la salle et la cuisine peuvent encore communiquer quand le routeur est coupé d’internet."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Une caisse peut-elle accepter les cartes sans internet ?",
+      "answer": "En général, non. Un paiement par carte exige l’approbation en direct de la banque du porteur. Certains terminaux peuvent garder le paiement en mémoire et demander l’approbation plus tard, mais la banque peut encore le refuser et c’est le commerçant qui supporte la perte. Un terminal bancaire avec sa propre carte SIM peut continuer sur le réseau mobile quand la ligne de l’établissement est coupée. Demandez à votre banque ce que fait votre terminal."
+    },
+    {
+      "question": "Les ventes hors ligne sont-elles perdues si l’appareil tombe en panne avant la synchronisation ?",
+      "answer": "Elles peuvent l’être. Tant que la caisse ne les a pas envoyées, les ventes en attente n’existent que sur cet appareil. S’il est volé, endommagé ou effacé avant le retour de la connexion, elles disparaissent avec lui. Choisissez une caisse qui indique combien de ventes attendent, conserve la liste après un redémarrage et se synchronise d’elle-même dès que la ligne revient."
+    },
+    {
+      "question": "Ai-je besoin d’un onduleur pour ma caisse ?",
+      "answer": "Pour une caisse sur ordinateur de bureau, l’imprimante de reçus, le routeur et le modem, oui. Ils n’ont pas de batterie et redémarrent à chaque microcoupure : c’est ainsi que deux secondes sans courant deviennent cinq minutes d’arrêt. Un ordinateur portable ou une tablette a sa propre batterie, mais l’imprimante et l’équipement réseau à côté doivent quand même être protégés."
+    }
+  ]
+}

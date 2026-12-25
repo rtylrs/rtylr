@@ -1,4 +1,5 @@
 use super::{crypto::Keys, Mailer, SendError};
+use sha2::{Digest, Sha256};
 use sqlx::MySqlPool;
 use std::{sync::Arc, time::Duration};
 use tokio::{
@@ -25,7 +26,7 @@ pub async fn enqueue(pool: &MySqlPool, msg: &Message) -> sqlx::Result<()> {
     if !msg.dedupe_key.is_empty() {
         sql.push_str(" ON DUPLICATE KEY UPDATE id=id")
     }
-    sqlx::query(&sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(msg.priority.max(1))
         .bind(&msg.to)
         .bind(&msg.subject)
@@ -80,6 +81,27 @@ async fn claim(pool: &MySqlPool, token: &str) -> sqlx::Result<bool> {
     Ok(sqlx::query("UPDATE email_jobs SET job_id=?,status='processing' WHERE status='pending' AND job_id IS NULL AND scheduled_at<=NOW() ORDER BY (priority+LEAST(TIMESTAMPDIFF(MINUTE,created_at,NOW()) DIV 60,10)) DESC, scheduled_at ASC LIMIT 1").bind(token).execute(pool).await?.rows_affected()==1)
 }
 
+/// Jobs created before 1 January 2027 keep the key without the content part, so
+/// a worker from before this change and its replacement agree on it. Drop this
+/// check once those jobs are gone.
+const CONTENT_KEYS_FROM: i64 = 1_798_761_600;
+
+/// The same for every attempt of a job, so a retry after a timeout or a lost
+/// worker cannot send twice. The stored content keeps two databases that share
+/// one Resend account apart, even when a job has the same id and second in both.
+fn idempotency_key(id: u64, created: i64, to: &str, subject: &str, html: &str) -> String {
+    if created < CONTENT_KEYS_FROM {
+        return format!("email-job/{id}/{created}");
+    }
+    let mut content = Sha256::new();
+    for part in [to, subject, html] {
+        content.update((part.len() as u64).to_be_bytes());
+        content.update(part);
+    }
+    let content = hex::encode(&content.finalize()[..16]);
+    format!("email-job/{id}/{created}/{content}")
+}
+
 async fn process(
     pool: &MySqlPool,
     mailer: &Mailer,
@@ -97,10 +119,7 @@ async fn process(
             return Err(e);
         }
     };
-    // The same for every attempt of a job, so a retry after a timeout or a lost
-    // worker cannot send twice. The creation time keeps two databases that share
-    // one Resend account apart.
-    let idempotency_key = format!("email-job/{id}/{created}");
+    let idempotency_key = idempotency_key(id, created, &to, &subject, &html);
     let keys = Keys::load();
     let mut attempt = attempts.saturating_add(1);
     let result = match (keys.open(&html), keys.open(&text.unwrap_or_default())) {
@@ -185,6 +204,25 @@ pub async fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn idempotency_keys_differ_between_databases_and_not_between_attempts() {
+        let key = |to, subject, html| idempotency_key(7, CONTENT_KEYS_FROM, to, subject, html);
+        let first = key("a@example.invalid", "Hello", "body");
+        assert_eq!(first, key("a@example.invalid", "Hello", "body"));
+        assert_ne!(first, key("b@example.invalid", "Hello", "body"));
+        assert_ne!(first, key("a@example.invalid", "Hello", "other"));
+        assert_ne!(first, key("a@example.invalid", "Hellob", "ody"));
+        assert_eq!(
+            idempotency_key(
+                7,
+                CONTENT_KEYS_FROM - 1,
+                "a@example.invalid",
+                "Hello",
+                "body"
+            ),
+            format!("email-job/7/{}", CONTENT_KEYS_FROM - 1)
+        );
+    }
     #[tokio::test]
     #[ignore = "requires isolated MySQL"]
     async fn claims_are_exclusive_and_recovery_fences_stale_workers() -> sqlx::Result<()> {

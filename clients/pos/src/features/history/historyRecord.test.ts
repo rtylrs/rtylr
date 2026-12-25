@@ -62,6 +62,8 @@ describe('valueKey', () => {
     expect(valueKey('type', 'cash_out')).toBe('history.values.type.cash_out');
     expect(valueKey('review_status', 'pending')).toBe('history.values.review_status.pending');
     expect(valueKey('rate_flag', 'no_server_rate')).toBe('history.values.rate_flag.no_server_rate');
+    for (const status of ['rejected', 'settled', 'written_off'])
+      expect(valueKey('review_status', status)).toBe(`history.values.review_status.${status}`);
   });
 
   it('leaves free text and unknown codes as they are', () => {
@@ -191,6 +193,7 @@ describe('a flagged rate line', () => {
     expect(reasonKey({ action: 'register.entry.recorded' }, 'small_purchase')).toBe('reasons.cash.small_purchase');
     expect(reasonKey({ action: 'register.entry.receipt_attached' }, 'other')).toBe('reasons.other');
     expect(reasonKey({ action: 'register.currency.swapped' }, 'small_purchase')).toBeNull();
+    expect(reasonKey({ action: 'register.entry.voided' }, 'wrong_amount')).toBe('reasons.correction.wrong_amount');
   });
 });
 
@@ -226,6 +229,15 @@ describe('swaps and close counts', () => {
     before: null,
     after: { currency: 'USD', expected: '100.00', counted: '95.00', difference: '-5.00' },
   };
+
+  it('shows an undone entry with its amount and no direction', () => {
+    const undone = {
+      action: 'register.entry.voided',
+      before: null,
+      after: { type: 'payout', amount: '12.00', currency: 'USD' },
+    };
+    expect(lineSummary(undone)).toMatchObject({ amount: 12, currency: 'USD', direction: null });
+  });
 
   it('reads both legs of a swap', () => {
     expect(lineSummary(swap).swap).toEqual({ out: '100.00 USD', in: '8950000.00 LBP' });

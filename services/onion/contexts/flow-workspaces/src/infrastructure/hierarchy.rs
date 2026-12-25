@@ -1,5 +1,5 @@
-use super::Store;
-use crate::domain::{hierarchy::Node, statuses::Error};
+use super::{days::visible_tasks, Store};
+use crate::domain::{hierarchy::Node, statuses::Error, Caller};
 use sqlx::Row;
 use voxie_contracts::contracts::flow::task::v2::types::EpicRollup;
 impl Store {
@@ -9,13 +9,17 @@ impl Store {
         tx.commit().await?;
         Ok(detached.unwrap_or_default() as i32)
     }
-    pub async fn move_under(&self, b: i64, id: i64, parent: Option<i64>) -> Result<(), Error> {
+    pub async fn move_under(&self, c: Caller, id: i64, parent: Option<i64>) -> Result<(), Error> {
+        let b = c.business;
         let mut tx = self.0.begin().await?;
         let nodes=sqlx::query("SELECT id,project_id,task_type,parent_task_id FROM flow_tasks WHERE business_id=? AND id IN (?,?) ORDER BY id FOR UPDATE")
             .bind(b).bind(id).bind(parent).try_map(|r:sqlx::mysql::MySqlRow|Ok(Node{id:r.try_get(0)?,project:r.try_get(1)?,epic:r.try_get::<&str,_>(2)?=="epic",parent:r.try_get(3)?})).fetch_all(&mut *tx).await?;
         let child = nodes.iter().find(|n| n.id == id).ok_or(Error::Denied)?;
         let (parent, epic) = if let Some(pid) = parent.filter(|v| *v != 0) {
             let target = nodes.iter().find(|n| n.id == pid).ok_or(Error::Missing)?;
+            if !visible_tasks(&mut tx, c, &[pid]).await?.contains(&pid) {
+                return Err(Error::Missing);
+            }
             let children = sqlx::query(
                 "SELECT id FROM flow_tasks WHERE parent_task_id=? AND business_id=? LIMIT 1",
             )
@@ -51,13 +55,13 @@ impl Store {
     )> {
         use voxie_contracts::contracts::flow::task::v2::types::TaskPayloadCompact;
         let scope = " FROM flow_tasks WHERE business_id=? AND (parent_task_id=? OR epic_id=?)";
-        let total = sqlx::query_scalar(&format!("SELECT COUNT(*){scope}"))
+        let total = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*){scope}")))
             .bind(b)
             .bind(id)
             .bind(id)
             .fetch_one(&self.0)
             .await?;
-        let rows=sqlx::query(&format!("SELECT id,title,COALESCE(status,'todo'),COALESCE(priority,'none'),COALESCE(DATE_FORMAT(due_date,'%Y-%m-%d'),''),COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z'){scope} ORDER BY sort_order,created_at LIMIT ? OFFSET ?"))
+        let rows=sqlx::query(sqlx::AssertSqlSafe(format!("SELECT id,title,COALESCE(status,'todo'),COALESCE(priority,'none'),COALESCE(DATE_FORMAT(due_date,'%Y-%m-%d'),''),COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z'){scope} ORDER BY sort_order,created_at LIMIT ? OFFSET ?")))
             .bind(b).bind(id).bind(id).bind(page.limit).bind(page.offset().min(i32::MAX.into())).try_map(|r:sqlx::mysql::MySqlRow|Ok(TaskPayloadCompact{id:r.try_get(0)?,title:r.try_get(1)?,status:r.try_get(2)?,priority:r.try_get(3)?,due_date:r.try_get(4)?,created_at:r.try_get(5)?})).fetch_all(&self.0).await?;
         Ok((rows, total))
     }

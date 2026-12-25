@@ -4,10 +4,16 @@
 //! Rows are always locked in this order: Work task, the status it is in, lead, deal, CRM
 //! task. Several rows of one table are locked by ascending id. Lock the Work task before calling
 //! anything here. Two callers differ: deleting a deal locks the deal and its CRM tasks before the
-//! lead, and changing or removing a status locks the statuses before the Work tasks.
-use sqlx::{types::Json, MySqlConnection, QueryBuilder};
+//! lead, and changing or removing a status locks the statuses before the Work tasks. A new follow-up
+//! locks the status it starts in, and then adds its Work task, before anything else.
+use sqlx::{mysql::MySqlRow, types::Json, MySqlConnection, QueryBuilder, Row};
+mod project;
+pub mod statuses;
 mod work;
-pub use work::{delete_task, edit_task, lock_tasks, release, set_done, tasks_in_status};
+pub use project::project;
+pub use work::{
+    assign, create_task, delete_task, edit_task, lock_tasks, release, set_done, tasks_in_status,
+};
 
 /// `flow_projects.system_key` of the project that holds a business's CRM follow-ups.
 pub const PROJECT_KEY: &str = "crm_follow_ups";
@@ -22,7 +28,7 @@ struct Links {
     deals: Vec<i64>,
 }
 
-fn ids_in(sql: &str, business: i64, ids: &[i64], end: &str) -> QueryBuilder<'static, sqlx::MySql> {
+fn ids_in(sql: &str, business: i64, ids: &[i64], end: &str) -> QueryBuilder<sqlx::MySql> {
     let mut q = QueryBuilder::new(sql);
     q.push_bind(business).push(" AND id IN (");
     let mut list = q.separated(",");
@@ -113,6 +119,114 @@ pub async fn linked(c: &mut MySqlConnection, business: i64, task: i64) -> sqlx::
         .map(|row| row.is_some())
 }
 
+/// The ones of these Work tasks that are still to do. `tasks` must not be empty.
+pub async fn open_tasks(
+    c: impl sqlx::Executor<'_, Database = sqlx::MySql>,
+    business: i64,
+    tasks: &[i64],
+) -> sqlx::Result<Vec<i64>> {
+    let sql = format!(
+        "SELECT id FROM (SELECT t.id,t.business_id,{BUCKET} bucket FROM flow_tasks t
+        LEFT JOIN flow_statuses s ON s.id=t.status_id AND s.project_id=t.project_id) t
+        WHERE bucket NOT IN ('done','cancelled') AND business_id="
+    );
+    let mut q = ids_in(&sql, business, tasks, ")");
+    q.build_query_scalar().fetch_all(c).await
+}
+
+/// The Work task a CRM task of this business is linked to.
+pub async fn work_of(
+    c: impl sqlx::Executor<'_, Database = sqlx::MySql>,
+    business: i64,
+    id: i64,
+) -> sqlx::Result<Option<i64>> {
+    sqlx::query_scalar::<_, Option<i64>>(
+        "SELECT flow_task_id FROM crm_tasks WHERE business_id=? AND id=?",
+    )
+    .bind(business)
+    .bind(id)
+    .fetch_optional(c)
+    .await
+    .map(Option::flatten)
+}
+
+/// Whether the CRM task linked to the Work task is still open.
+pub async fn open(c: &mut MySqlConnection, business: i64, task: i64) -> sqlx::Result<bool> {
+    sqlx::query(
+        "SELECT id FROM crm_tasks WHERE flow_task_id=? AND business_id=? AND completed_at IS NULL",
+    )
+    .bind(task)
+    .bind(business)
+    .fetch_optional(c)
+    .await
+    .map(|row| row.is_some())
+}
+
+/// Whether the project holds the CRM follow-ups of this business and the user has one of them.
+pub async fn assigned_in(
+    c: &mut MySqlConnection,
+    business: i64,
+    project: i64,
+    user: i64,
+) -> sqlx::Result<bool> {
+    sqlx::query(
+        "SELECT t.id FROM flow_projects p JOIN flow_tasks t ON t.project_id=p.id AND t.business_id=p.business_id
+        WHERE p.id=? AND p.business_id=? AND p.system_key=? AND t.assignee_id=? LIMIT 1",
+    )
+    .bind(project)
+    .bind(business)
+    .bind(PROJECT_KEY)
+    .bind(user)
+    .fetch_optional(c)
+    .await
+    .map(|row| row.is_some())
+}
+
+/// The CRM task of a Work task, and the deal or lead it is about.
+pub struct Linked {
+    pub work: i64,
+    pub id: i64,
+    pub kind: String,
+    pub deal: Option<(i64, String)>,
+    pub lead: Option<(i64, String)>,
+}
+
+/// The CRM tasks linked to these Work tasks. Names are for people who may see CRM customers.
+pub async fn records(
+    pool: &sqlx::MySqlPool,
+    business: i64,
+    work: &[i64],
+) -> sqlx::Result<Vec<Linked>> {
+    if work.is_empty() {
+        return Ok(vec![]);
+    }
+    sqlx::query(
+        "SELECT c.flow_task_id,c.id,c.type,d.id,d.title,l.id,
+        COALESCE(NULLIF(l.company_name,''),TRIM(CONCAT_WS(' ',l.first_name,l.last_name)))
+        FROM JSON_TABLE(?,'$[*]' COLUMNS(tid BIGINT PATH '$')) j JOIN crm_tasks c ON c.flow_task_id=j.tid
+        LEFT JOIN crm_deals d ON d.id=c.deal_id AND d.business_id=c.business_id
+        LEFT JOIN crm_leads l ON l.id=c.lead_id AND l.business_id=c.business_id WHERE c.business_id=?",
+    )
+    .bind(Json(work))
+    .bind(business)
+    .try_map(|r: MySqlRow| {
+        let named = |id: usize| -> sqlx::Result<Option<(i64, String)>> {
+            let name: Option<String> = r.try_get(id + 1)?;
+            let id: Option<i64> = r.try_get(id)?;
+            Ok(id.map(|id| (id, name.unwrap_or_default())))
+        };
+        Ok(Linked {
+            work: r.try_get(0)?,
+            id: r.try_get(1)?,
+            kind: r.try_get(2)?,
+            deal: named(3)?,
+            lead: named(5)?,
+        })
+    })
+    .fetch_all(pool)
+    .await
+}
+
 /// Sets the next follow-up date of a lead and a deal from their open CRM tasks.
 pub async fn refresh(
     c: &mut MySqlConnection,
@@ -127,7 +241,7 @@ pub async fn refresh(
         ("crm_deals", "deal_id", "idx_crm_tasks_deal", deal),
     ] {
         if let Some(id) = id {
-            sqlx::query(&format!("UPDATE {table} SET next_follow_up=(SELECT MIN(due_date) FROM crm_tasks FORCE INDEX ({index}) WHERE business_id=? AND {key}=? AND completed_at IS NULL) WHERE business_id=? AND id=?"))
+            sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE {table} SET next_follow_up=(SELECT MIN(due_date) FROM crm_tasks FORCE INDEX ({index}) WHERE business_id=? AND {key}=? AND completed_at IS NULL) WHERE business_id=? AND id=?")))
                 .bind(business).bind(id).bind(business).bind(id).execute(&mut *c).await?;
         }
     }
@@ -177,14 +291,14 @@ pub async fn tasks_changed(
 /// Copies one Work task to its locked CRM task. It reads each row by id, so that it locks no other.
 async fn copy(c: &mut MySqlConnection, business: i64, actor: i64, id: i64) -> sqlx::Result<()> {
     // A call that was already done has the same completion time on both sides.
-    let row = sqlx::query_as::<_, (String, String, Option<i64>, Option<String>, bool)>(&format!(
+    let row = sqlx::query_as::<_, (String, String, Option<i64>, Option<String>, bool)>(sqlx::AssertSqlSafe(format!(
         "SELECT LEFT(t.title,255),CAST(COALESCE(t.due_date,c.due_date) AS CHAR),NULLIF(t.assignee_id,0),
         CAST(IF({BUCKET} IN ('done','cancelled'),COALESCE(t.completed_at,c.completed_at,CURRENT_TIMESTAMP),NULL) AS CHAR),
         COALESCE(c.type='call' AND {BUCKET}='done' AND (c.completed_at IS NULL OR c.completed_at<>t.completed_at),FALSE)
         FROM crm_tasks c JOIN flow_tasks t ON t.id=c.flow_task_id AND t.business_id=c.business_id
         LEFT JOIN flow_statuses s ON s.id=t.status_id AND s.project_id=t.project_id
         WHERE c.id=? AND c.business_id=? FOR UPDATE OF c,t FOR SHARE OF s"
-    ))
+    )))
     .bind(id)
     .bind(business)
     .fetch_optional(&mut *c)
@@ -192,6 +306,17 @@ async fn copy(c: &mut MySqlConnection, business: i64, actor: i64, id: i64) -> sq
     let Some((title, due, assignee, completed, called)) = row else {
         return Ok(());
     };
+    // My tasks hides archived tasks, so an open follow-up is never one.
+    if completed.is_none() {
+        sqlx::query(
+            "UPDATE flow_tasks t JOIN crm_tasks c ON c.flow_task_id=t.id AND c.business_id=t.business_id
+            SET t.archived=FALSE WHERE c.id=? AND c.business_id=? AND t.archived",
+        )
+        .bind(id)
+        .bind(business)
+        .execute(&mut *c)
+        .await?;
+    }
     sqlx::query("UPDATE crm_tasks SET title=?,due_date=?,assigned_to=?,completed_at=? WHERE id=? AND business_id=?")
         .bind(title)
         .bind(due)

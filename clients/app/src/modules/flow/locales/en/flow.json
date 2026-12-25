@@ -726,6 +726,9 @@
       "cancelled": "Cancelled"
     }
   },
+  "viewSettings": {
+    "saveFailed": "Your view change was not saved. It stays on this screen until you reload the page."
+  },
   "board": {
     "pageTitle": "Board · rtylr",
     "addTaskLabel": "Add task",
@@ -795,7 +798,6 @@
     "groupByLabel": "Group:",
     "addTask": "Add task",
     "emptyColumn": "Nothing here yet.",
-    "emptyLane": "None",
     "noLabel": "No label",
     "noCycle": "No cycle",
     "noMilestone": "No milestone",
@@ -1043,6 +1045,11 @@
     "quickAddPlaceholder": "Add a personal task and press Enter",
     "taskCount_one": "{{count}} task assigned to you",
     "taskCount_other": "{{count}} tasks assigned to you"
+  },
+  "crmFollowUp": {
+    "label": "CRM",
+    "lead": "CRM lead",
+    "deal": "CRM deal"
   },
   "commandBar": {
     "goToInbox": "Go to Inbox",
@@ -1482,6 +1489,7 @@
       "project": "Project",
       "epic": "Epic",
       "type": "Type",
+      "origin": "Source",
       "checks": "PR checks"
     },
     "due": {
@@ -1494,6 +1502,10 @@
       "from": "From",
       "to": "To",
       "range": "{{from}} to {{to}}"
+    },
+    "origin": {
+      "crm": "CRM follow-ups",
+      "other": "Other tasks"
     },
     "changed": {
       "created7d": "Created in the last 7 days",

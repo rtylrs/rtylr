@@ -4,7 +4,7 @@ use crate::{domain::normalize, infrastructure::Store, wire::UpdateRecurringInvoi
 async fn concurrent_month_end_generation_copies_items_once() -> sqlx::Result<()> {
     let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/recurring").await?;
     let s = Store(pool.clone());
-    sqlx::raw_sql("INSERT INTO finance_invoices(id,owner_id,business_id,invoice_number,client_name,issue_date,due_date,total) VALUES(1,3,2,'T1','Example','2023-10-01','2023-10-11',12);
+    sqlx::raw_sql("INSERT INTO finance_invoices(id,owner_id,business_id,invoice_number,customer_id,client_name,issue_date,due_date,total) VALUES(1,3,2,'T1',7,'Example','2023-10-01','2023-10-11',12);
         INSERT INTO finance_invoice_items(invoice_id,description,quantity,unit_price,total) VALUES(1,'Service',2,6,12)").execute(&pool).await?;
     let today = chrono::NaiveDate::from_ymd_opt(2024, 1, 31).unwrap();
     let mut input = UpdateRecurringInvoiceBody {
@@ -32,7 +32,7 @@ async fn concurrent_month_end_generation_copies_items_once() -> sqlx::Result<()>
     let row = s.read(2, Some(id), 1, 0).await?.remove(0);
     assert_eq!(row.next_invoice_date, "2024-02-29");
     assert!(!row.is_active);
-    assert_eq!(sqlx::query_scalar::<_,i64>("SELECT COUNT(*) FROM finance_invoices i JOIN finance_invoice_items l ON i.id=l.invoice_id WHERE i.invoice_number LIKE 'REC-%' AND i.status='draft' AND i.due_date='2024-02-10' AND i.amount_due=12 AND l.quantity=2").fetch_one(&pool).await?,1);
+    assert_eq!(sqlx::query_scalar::<_,i64>("SELECT COUNT(*) FROM finance_invoices i JOIN finance_invoice_items l ON i.id=l.invoice_id WHERE i.invoice_number LIKE 'REC-%' AND i.customer_id=7 AND i.status='draft' AND i.due_date='2024-02-10' AND i.amount_due=12 AND l.quantity=2").fetch_one(&pool).await?,1);
     input.end_date = Some("2024-02-30".into());
     assert!(normalize(input.clone()).is_err());
     input.end_date = Some(" ".into());
@@ -54,13 +54,13 @@ async fn schedule(
     head: &str,
     lines: &[(&str, &str, &str)],
 ) -> sqlx::Result<i64> {
-    let template = sqlx::query(&format!("INSERT INTO finance_invoices SET id={b}000,owner_id={b},business_id={b},invoice_number='T{b}',client_name='Example',issue_date='2025-02-01',due_date='2025-02-15',subtotal=5,tax_amount=5,total=5,amount_due=5,{head}"))
+    let template = sqlx::query(sqlx::AssertSqlSafe(format!("INSERT INTO finance_invoices SET id={b}000,owner_id={b},business_id={b},invoice_number='T{b}',client_name='Example',issue_date='2025-02-01',due_date='2025-02-15',subtotal=5,tax_amount=5,total=5,amount_due=5,{head}")))
         .execute(pool).await?.last_insert_id();
     for (i, (quantity, price, rate)) in lines.iter().enumerate() {
-        sqlx::query(&format!("INSERT INTO finance_invoice_items(invoice_id,description,quantity,unit_price,tax_rate,total,sort_order) VALUES({template},'Line',{quantity},{price},{rate},1,{i})"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("INSERT INTO finance_invoice_items(invoice_id,description,quantity,unit_price,tax_rate,total,sort_order) VALUES({template},'Line',{quantity},{price},{rate},1,{i})")))
             .execute(pool).await?;
     }
-    Ok(sqlx::query(&format!("INSERT INTO finance_recurring_invoices(owner_id,business_id,template_invoice_id,frequency,next_invoice_date,is_active) VALUES({b},{b},{template},'monthly','2025-03-01',1)"))
+    Ok(sqlx::query(sqlx::AssertSqlSafe(format!("INSERT INTO finance_recurring_invoices(owner_id,business_id,template_invoice_id,frequency,next_invoice_date,is_active) VALUES({b},{b},{template},'monthly','2025-03-01',1)")))
         .execute(pool).await?.last_insert_id() as i64)
 }
 

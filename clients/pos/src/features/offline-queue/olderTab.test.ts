@@ -330,7 +330,9 @@ describe('a storage that is nearly full', () => {
 
 describe('a storage that is not as this tab expects', () => {
   const keysOf = (business: number): string[] =>
-    Object.keys(window.localStorage).filter((key) => key.startsWith(`pos-offline-queue:${business}:queue:`));
+    Array.from({ length: window.localStorage.length }, (_, i) => window.localStorage.key(i) ?? '').filter((key) =>
+      key.startsWith(`pos-offline-queue:${business}:queue:`)
+    );
 
   it('loses no sale when the list is missing and a tab changes something before it has loaded', async () => {
     const before = await openTab();

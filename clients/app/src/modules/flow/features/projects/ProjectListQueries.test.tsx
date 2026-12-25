@@ -9,6 +9,7 @@ import ProjectList from './ProjectList';
 import { useFlowStore } from '../../shared/stores/flowStore';
 import { forgetPreviousStatuses } from '../tasks/useToggleDone';
 import { chooseFlowOption, flowSelectTrigger } from '../../../../../test/flowSelect';
+import { accountViews } from '../../shared/lib/accountViewsFake';
 
 const remote = vi.hoisted(() => ({
   tasks: [] as ApiTask[],
@@ -23,6 +24,8 @@ const remote = vi.hoisted(() => ({
 // Filtering has its own suite (ProjectBoardFilters); here it is a no-op.
 const saveAsView = vi.hoisted(() => ({ save: vi.fn(), pending: false }));
 // Custom fields come from their own query; none are defined here.
+// The person's view comes from their account; it has its own tests.
+vi.mock('../../shared/lib/projectViewSync', () => import('../../shared/lib/accountViewsFake'));
 vi.mock('./useFields', () => ({
   useProjectFields: () => ({ data: [] }),
   useSetTaskFieldValues: () => ({ mutate: vi.fn(), isPending: false }),
@@ -46,6 +49,7 @@ vi.mock('./useProjectTaskFilters', () => ({
         epics: [],
         checks: [],
         types: [],
+        origins: [],
         query: '',
       },
       setFilters: vi.fn(),
@@ -76,7 +80,7 @@ vi.mock('../../shared/lib/currentUser', () => ({
 }));
 vi.mock('../../shared/stores/userStore', () => ({
   useUserStore: (selector: (state: unknown) => unknown) =>
-    selector({ user: { effectiveAccess: { isOwner: true, subscribedApps: ['flow'] } } }),
+    selector({ user: { id: '42', effectiveAccess: { isOwner: true, subscribedApps: ['flow'] } } }),
 }));
 vi.mock('@voxire/components', () => ({ HelmetContainer: () => null }));
 vi.mock('../../shared/lib/useProjectRealtime', () => ({ useProjectRealtime: () => undefined }));
@@ -141,6 +145,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   forgetPreviousStatuses();
   localStorage.clear();
+  accountViews.clear();
   remote.setStatus.mockImplementation((_vars, options?: { onSuccess?: () => void }) =>
     options?.onSuccess?.()
   );
@@ -232,7 +237,7 @@ describe('Project list server data', () => {
     expect(screen.getByText('High')).toBeInTheDocument();
     expect(screen.getByText('Low')).toBeInTheDocument();
     expect(screen.queryByText('Release review')).not.toBeInTheDocument();
-    expect(localStorage.getItem('flow:list:groupBy:7')).toBe('priority');
+    expect(accountViews.get('list-groups:42:7')).toEqual({ groupBy: 'priority' });
     unmount();
     renderList();
     expect(flowSelectTrigger('Group by')).toHaveAccessibleName('Group by: Priority');

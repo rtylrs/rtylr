@@ -762,6 +762,9 @@
       "cancelled": "ملغى"
     }
   },
+  "viewSettings": {
+    "saveFailed": "لم يُحفظ تغيير العرض. سيبقى على هذه الشاشة حتى تعيد تحميل الصفحة."
+  },
   "board": {
     "pageTitle": "اللوحة · rtylr",
     "addTaskLabel": "إضافة مهمة",
@@ -831,7 +834,6 @@
     "groupByLabel": "تجميع:",
     "addTask": "إضافة مهمة",
     "emptyColumn": "لا شيء هنا بعد.",
-    "emptyLane": "لا شيء",
     "noLabel": "بدون تصنيف",
     "noCycle": "بدون دورة",
     "noMilestone": "بدون مرحلة",
@@ -1115,6 +1117,11 @@
     "taskCount_other": "{{count}} مهمة مسندة إليك",
     "taskCount_two": "مهمتان مسندتان إليك",
     "taskCount_zero": "لا توجد مهام مسندة إليك"
+  },
+  "crmFollowUp": {
+    "label": "CRM",
+    "lead": "عميل محتمل في CRM",
+    "deal": "صفقة في CRM"
   },
   "commandBar": {
     "goToInbox": "الذهاب إلى صندوق الوارد",
@@ -1590,6 +1597,7 @@
       "project": "المشروع",
       "epic": "الملحمة",
       "type": "النوع",
+      "origin": "المصدر",
       "checks": "فحوصات طلب الدمج"
     },
     "due": {
@@ -1602,6 +1610,10 @@
       "from": "من",
       "to": "إلى",
       "range": "من {{from}} إلى {{to}}"
+    },
+    "origin": {
+      "crm": "متابعات CRM",
+      "other": "مهام أخرى"
     },
     "changed": {
       "created7d": "أُنشئت في آخر 7 أيام",

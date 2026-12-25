@@ -38,7 +38,9 @@ pub(super) async fn list(
         }
     };
     sql.push_str(" ORDER BY created_at DESC LIMIT 200");
-    let mut query = sqlx::query(&sql).bind(b).bind(session);
+    let mut query = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+        .bind(b)
+        .bind(session);
     for id in ids {
         query = query.bind(id);
     }
@@ -58,6 +60,7 @@ pub(super) async fn list(
 
 #[cfg(test)]
 pub(super) mod safe_snapshot;
+pub(super) mod void;
 
 struct SafeConnection {
     conn: sqlx::pool::PoolConnection<sqlx::MySql>,
@@ -150,11 +153,13 @@ pub(super) async fn existing(
     location: i64,
     key: &str,
 ) -> Result<Option<CashMovement>, Failure> {
-    let Some(r) = sqlx::query(&format!("{SELECT} AND client_entry_id=? LIMIT 1"))
-        .bind(b)
-        .bind(key)
-        .fetch_optional(conn)
-        .await?
+    let Some(r) = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{SELECT} AND client_entry_id=? LIMIT 1"
+    )))
+    .bind(b)
+    .bind(key)
+    .fetch_optional(conn)
+    .await?
     else {
         return Ok(None);
     };
@@ -197,6 +202,7 @@ fn movement_at(r: sqlx::mysql::MySqlRow, branch_id: i64) -> sqlx::Result<CashMov
         recorded_by_user_id: r.try_get("recorded_by_user_id")?,
         client_entry_id: r.try_get("client_entry_id")?,
         swap_key: r.try_get("swap_key")?,
+        void_of_id: r.try_get("void_of_id")?,
         r#type: r.try_get("type")?,
         customer_id: r.try_get("customer_id")?,
         amount: amount("amt")?.ok_or_else(|| sqlx::Error::ColumnDecode {
@@ -435,7 +441,7 @@ async fn insert(
         }
     };
     let mut stored = movement(
-        sqlx::query(&format!("{SELECT} AND id=?"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("{SELECT} AND id=?")))
             .bind(b)
             .bind(id)
             .fetch_one(&mut *tx)
@@ -456,11 +462,13 @@ async fn stored_swap(
     session: i64,
     key: &str,
 ) -> Result<Option<[CashMovement; 2]>, Failure> {
-    let rows = sqlx::query(&format!("{SELECT} AND swap_key=? ORDER BY id LIMIT 2"))
-        .bind(b)
-        .bind(key)
-        .fetch_all(conn)
-        .await?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{SELECT} AND swap_key=? ORDER BY id LIMIT 2"
+    )))
+    .bind(b)
+    .bind(key)
+    .fetch_all(conn)
+    .await?;
     if rows.is_empty() {
         return Ok(None);
     }

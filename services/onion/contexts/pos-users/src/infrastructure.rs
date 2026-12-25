@@ -1,8 +1,13 @@
-use crate::domain::Cashier;
+use crate::domain::{
+    history::{self, Till},
+    Cashier, Operator,
+};
+use onion_platform::pos_history;
 use sqlx::{MySqlPool, Row};
 use voxie_contracts::contracts::pos::user::v1::types::POSUser;
 
 pub struct Users(pub MySqlPool);
+mod people;
 mod pin;
 impl Users {
     pub async fn staff(
@@ -75,17 +80,44 @@ impl Users {
             .bind(format!("{:.2}",c.hourly_rate)).bind(if manager{100}else{15}).bind(manager).bind(manager).bind(actor).execute(conn).await?;
         i64::try_from(result.last_insert_id()).map_err(|e| sqlx::Error::Decode(e.into()))
     }
+    #[allow(clippy::too_many_arguments)]
     pub async fn update(
         &self,
         b: i64,
+        account: i64,
         id: i64,
         name: &str,
         active: bool,
         rate: f64,
         pin: Option<&str>,
     ) -> sqlx::Result<()> {
+        let mut tx = self.0.begin().await?;
+        if pin.is_some() {
+            let row = sqlx::query_as::<_, (i64, i64)>(
+                "SELECT user_id,location_id FROM pos_users
+                 WHERE business_id=? AND id=? AND pin_hash>'' FOR UPDATE",
+            )
+            .bind(b)
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+            if let Some((user, location)) = row {
+                let key = Operator {
+                    business: b,
+                    location,
+                    user,
+                };
+                let till = Till {
+                    account,
+                    terminal: None,
+                };
+                let line = history::pin_reset(key, till, id, name.to_owned());
+                pos_history::write(&mut tx, &line).await?;
+            }
+        }
         sqlx::query("UPDATE pos_users SET name=?,is_active=?,hourly_rate=?,pin_hash=COALESCE(?,pin_hash) WHERE business_id=? AND id=?")
-            .bind(name).bind(active).bind(format!("{rate:.2}")).bind(pin).bind(b).bind(id).execute(&self.0).await?;
+            .bind(name).bind(active).bind(format!("{rate:.2}")).bind(pin).bind(b).bind(id).execute(&mut *tx).await?;
+        tx.commit().await?;
         if pin.is_some()&&sqlx::query("DELETE a FROM pos_user_pin_attempts a JOIN pos_users p ON p.business_id=a.business_id
             AND p.user_id=a.user_id AND p.location_id=a.location_id WHERE p.business_id=? AND p.id=?")
             .bind(b).bind(id).execute(&self.0).await.is_err(){eprintln!("failed to clear POS PIN attempts after rotation")}

@@ -79,7 +79,10 @@ async fn order_detail_names_its_creator_and_location_only_within_the_business() 
             "CREATE TEMPORARY TABLE t_{table} LIKE {table}; ALTER TABLE t_{table} RENAME TO {table};"
         ));
     }
-    sqlx::raw_sql(&setup).execute(&pool).await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(setup.as_str()))
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::raw_sql(
         "INSERT INTO businesses(id,name,owner_id) VALUES (71,'Two Shots',501),(72,'Other',502);
          INSERT INTO users(id,email,password_hash,full_name) VALUES

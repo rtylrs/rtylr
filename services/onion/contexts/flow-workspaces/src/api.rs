@@ -12,7 +12,7 @@ use axum::{
 };
 use onion_platform::{
     auth::AuthUser,
-    authorization::APP_FLOW,
+    authorization::{APP_CRM, APP_FLOW},
     http::{
         contract_body, first_query_value, json_response, onekit_error_response, parse_query_i32,
         parse_query_i64, ContractChecks,
@@ -29,6 +29,8 @@ mod days;
 #[cfg(test)]
 mod days_tests;
 mod fields;
+#[cfg(test)]
+mod follow_ups_tests;
 mod follows;
 mod github;
 mod github_webhook;
@@ -48,6 +50,9 @@ mod statuses;
 pub(crate) mod task_create;
 mod task_search;
 mod task_templates;
+mod view_settings;
+#[cfg(test)]
+mod view_settings_tests;
 mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
@@ -344,6 +349,10 @@ pub fn router(s: Arc<Workspaces>) -> Router {
         .route(
             "/flow/project/v1/projects/{id}",
             axum::routing::delete(projects::archive::<false>).put(projects::update::<false>),
+        )
+        .route(
+            "/flow/project/v2/projects/{id}/view-settings/{view}",
+            get(view_settings::get).put(view_settings::save),
         )
         .route(
             "/flow/project/v2/projects/archived/restore",

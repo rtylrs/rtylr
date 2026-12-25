@@ -75,7 +75,7 @@ impl Store {
         let next = advance(date, &frequency)
             .ok_or_else(|| sqlx::Error::Protocol("invalid invoice frequency".into()))?;
         let number = format!("REC-{id}-{}", date.format("%Y%m%d"));
-        let head = sqlx::query("SELECT client_name,COALESCE(client_email,''),COALESCE(client_address,''),COALESCE(client_tax_id,''),COALESCE(NULLIF(currency,''),'USD'),COALESCE(NULLIF(discount_type,''),'fixed'),CAST(COALESCE(discount_value,0) AS DOUBLE),CAST(COALESCE(tax_rate,0) AS DOUBLE),GREATEST(DATEDIFF(due_date,issue_date),0),COALESCE(notes,''),COALESCE(terms,'') FROM finance_invoices WHERE business_id=? AND id=?")
+        let head = sqlx::query("SELECT client_name,COALESCE(client_email,''),COALESCE(client_address,''),COALESCE(client_tax_id,''),COALESCE(NULLIF(currency,''),'USD'),COALESCE(NULLIF(discount_type,''),'fixed'),CAST(COALESCE(discount_value,0) AS DOUBLE),CAST(COALESCE(tax_rate,0) AS DOUBLE),GREATEST(DATEDIFF(due_date,issue_date),0),COALESCE(notes,''),COALESCE(terms,''),customer_id FROM finance_invoices WHERE business_id=? AND id=?")
             .bind(b).bind(template).fetch_optional(&mut *tx).await?
             .ok_or_else(|| sqlx::Error::Protocol("missing or invalid invoice template".into()))?;
         let items = sqlx::query("SELECT l.description,CAST(l.quantity AS DOUBLE),COALESCE(l.unit,''),CAST(l.unit_price AS DOUBLE),CAST(COALESCE(l.tax_rate,0) AS DOUBLE),CAST(COALESCE(l.discount_pct,0) AS DOUBLE) FROM finance_invoice_items l JOIN finance_invoices i ON i.id=l.invoice_id AND i.business_id=? WHERE l.invoice_id=? ORDER BY l.sort_order,l.id")
@@ -135,8 +135,8 @@ impl Store {
             }
         };
         let money = |v: f64| format!("{v:.2}");
-        let r=sqlx::query("INSERT INTO finance_invoices SET owner_id=?,business_id=?,invoice_number=?,client_name=?,client_email=NULLIF(?,''),client_address=NULLIF(?,''),client_tax_id=NULLIF(?,''),status='draft',issue_date=?,due_date=?,currency=?,subtotal=?,discount_type=?,discount_value=?,discount_amount=?,tax_rate=?,tax_amount=?,total=?,amount_paid=0,amount_due=?,notes=NULLIF(?,''),terms=NULLIF(?,'')")
-            .bind(b).bind(b).bind(number)
+        let r=sqlx::query("INSERT INTO finance_invoices SET owner_id=?,business_id=?,invoice_number=?,customer_id=?,client_name=?,client_email=NULLIF(?,''),client_address=NULLIF(?,''),client_tax_id=NULLIF(?,''),status='draft',issue_date=?,due_date=?,currency=?,subtotal=?,discount_type=?,discount_value=?,discount_amount=?,tax_rate=?,tax_amount=?,total=?,amount_paid=0,amount_due=?,notes=NULLIF(?,''),terms=NULLIF(?,'')")
+            .bind(b).bind(b).bind(number).bind(head.try_get::<Option<i64>, _>(11)?)
             .bind(head.try_get::<String, _>(0)?).bind(head.try_get::<String, _>(1)?).bind(head.try_get::<String, _>(2)?).bind(head.try_get::<String, _>(3)?)
             .bind(&draft.issue_date).bind(&draft.due_date).bind(&draft.currency)
             .bind(money(totals.subtotal)).bind(&draft.discount_type).bind(money(draft.discount_value)).bind(money(totals.discount))

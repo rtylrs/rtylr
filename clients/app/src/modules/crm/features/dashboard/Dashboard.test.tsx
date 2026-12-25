@@ -29,6 +29,13 @@ const day = (date: string, calls: number, reached: number) => ({
 
 let activity: Record<string, unknown> = {};
 let byStatus: Array<{ status: string; count: number }> = [];
+const busyDeals = {
+  openDeals: 3,
+  openAmount: '12000',
+  weightedAmount: '4800',
+  averageDaysToWin: 0,
+};
+let deals: Partial<typeof busyDeals> = busyDeals;
 
 vi.mock('../sales/data/queries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../sales/data/queries')>()),
@@ -47,14 +54,7 @@ vi.mock('../sales/data/queries', async (importOriginal) => ({
   },
   useDealStats: (pipelineId: string | undefined, rep: string) => {
     mocks.dealStats(rep);
-    return {
-      data: {
-        openDeals: 3,
-        openAmount: '12000',
-        weightedAmount: '4800',
-        averageDaysToWin: 0,
-      },
-    };
+    return { data: deals };
   },
   useDealBoard: (filters: { rep: string }) => {
     mocks.board(filters.rep);
@@ -111,6 +111,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  deals = busyDeals;
   activity = {
     days: [day('2026-10-19', 4, 1), day('2026-10-20', 0, 0), day('2026-10-21', 6, 3)],
     calls: 10,
@@ -202,7 +203,7 @@ describe('CRM dashboard', () => {
     expect(rows[1]).toHaveTextContent('Sam Test');
     expect(rows[1]).toHaveTextContent('40%');
     expect(rows[2]).toHaveTextContent('Unassigned');
-    expect(rows[2]).toHaveTextContent('—');
+    expect(rows[2]).toHaveTextContent('–');
   });
 
   it('reads the calls chart day by day from the keyboard, with a table behind it', () => {
@@ -221,6 +222,7 @@ describe('CRM dashboard', () => {
   it('points a quiet business at its first calls and leads', () => {
     activity = { ...activity, days: [day('2026-10-21', 0, 0)], calls: 0, reached: 0, reps: [] };
     byStatus = [];
+    deals = { openDeals: 0, openAmount: '0', weightedAmount: '0' };
     render(<Dashboard />);
     expect(screen.getByText('No calls logged in the last 30 days.')).toBeInTheDocument();
     expect(
@@ -229,7 +231,19 @@ describe('CRM dashboard', () => {
     expect(
       screen.getByText('No calls, qualified leads or closed deals in the last 30 days.')
     ).toBeInTheDocument();
+    // No money amount stands in for a pipeline that has no deals.
+    expect(screen.getAllByText('No open deals')).toHaveLength(2);
+    expect(document.body).not.toHaveTextContent('$0');
     fireEvent.click(screen.getByRole('button', { name: /Import leads/ }));
     expect(mocks.navigate).toHaveBeenLastCalledWith({ to: '/crm/sales/leads/import' });
+  });
+
+  it('shows a real zero for open and won deals without a value', () => {
+    activity = { ...activity, dealsWon: 1, wonAmount: '0' };
+    deals = { openDeals: 2, openAmount: '0', weightedAmount: '0' };
+    render(<Dashboard />);
+    const strip = within(document.querySelector<HTMLElement>('.sales-stats')!);
+    expect(strip.getAllByText('$0.00')).toHaveLength(2);
+    expect(strip.queryByText('No open deals')).not.toBeInTheDocument();
   });
 });

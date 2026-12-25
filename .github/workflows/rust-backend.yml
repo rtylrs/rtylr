@@ -117,12 +117,14 @@ jobs:
           cargo test --locked -p onion-pos-access -p onion-pos-gift-cards -p onion-pos-receipts --lib -- --ignored
           cargo test --locked -p onion-platform --lib customers::tests -- --ignored
           cargo test --locked -p onion-platform --lib database::tests -- --ignored
+          cargo test --locked -p onion-websitelead --test crm -- --ignored
       - name: Register schema files on fresh and upgraded MySQL
         run: |
           for file in \
             internal/modules/pos/sql/schema/pos/zz_pos_register_deliveries.sql \
             internal/modules/pos/sql/schema/pos/zz_pos_register_reviewers.sql \
             internal/modules/pos/sql/schema/pos/zz_pos_register_flag_limits.sql \
+            internal/modules/pos/sql/schema/pos/zz_pos_register_voids.sql \
             internal/modules/pos/sql/schema/pos/zz_pos_history_flag_cursors.sql \
             internal/modules/finance/sql/schema/finance/zz_finance_bill_payments.sql \
             internal/modules/finance/expenses/sql/migration_20261223_expense_supplier.sql; do
@@ -143,6 +145,12 @@ jobs:
             internal/modules/pos/sql/schema/pos/zz_pos_session_money_precision.sql \
             ../../.github/scripts/money-precision-sessions-seed.sql \
             pos_sessions pos_order_payments pos_refunds
+      - name: POS order money columns widen on MySQL as production has it
+        run: |
+          MYSQL_PWD=fixture bash ../../.github/scripts/money-precision-upgrade-check.sh readregression \
+            internal/modules/pos/sql/schema/pos/zz_pos_order_money_precision.sql \
+            ../../.github/scripts/money-precision-orders-seed.sql \
+            pos_orders pos_order_items crm_customers
       - name: Activity and webhook lists on migrated MySQL
         env:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
@@ -187,13 +195,14 @@ jobs:
           cargo test --locked -p onion-pos-settings --lib -- --include-ignored
           REDIS_ENABLED=false cargo test --locked -p onion-pos-audit --lib -- --ignored
           cargo test --locked -p onion-pos-sessions --lib -- --include-ignored
-          REDIS_ENABLED=false cargo test --locked -p onion-pos-users --lib location_tests -- --ignored
+          REDIS_ENABLED=false cargo test --locked -p onion-pos-users --lib -- --ignored location_tests people_tests
+          cargo test --locked -p onion-pos-terminals -p onion-pos-manager --lib -- --include-ignored
           cargo test --locked -p onion-hub-currency -p onion-organization-currency --lib --tests -- --include-ignored
           cargo test --locked -p onion-pos-orders --lib register_ -- --ignored
           cargo test --locked -p onion-pos-orders --lib -- --ignored register_quotes batch_tests infrastructure::history::tests
           REDIS_ENABLED=false cargo test --locked -p onion-pos-orders -p onion-pos-day-summary --lib -- --ignored cash_settlement gift_breakdown
           cargo test --locked -p onion-erp-variants --test list -- --ignored
-          cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::movement_reads register::api::safe_tests register::api::legacy_tests register::api::supplier_tests register::api::goods_tests
+          cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::history register::movement_reads register::api::safe_tests register::api::legacy_tests register::api::supplier_tests register::api::goods_tests register::api::void_tests
           cargo test --locked -p onion-booking-appointments -p onion-booking-dashboard --lib _tests -- --ignored --test-threads=1
           cargo test --locked -p onion-store-orders -p onion-store-checkout -p onion-store-products --test lines -- --ignored
           cargo test --locked -p onion-store-orders --test stock -- --ignored
@@ -318,7 +327,7 @@ jobs:
             docker exec -i settlement-mysql mysql -uroot -pfixture accounts < "internal/modules/finance/sql/schema/finance/$schema.sql"
           done
           cargo test --locked -p onion-finance-accounts --lib -- --include-ignored
-          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-finance-accounts -p onion-finance-quotes --test posting --test payment --test pos_terms --test customer_money --test invoice_numbers -- --ignored
+          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-finance-accounts -p onion-finance-quotes --test posting --test payment --test pos_terms --test customer_money --test expense_review --test invoice_numbers -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE reports'
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE flowreports'
           docker exec -i settlement-mysql mysql -uroot -pfixture reports < internal/modules/finance/sql/schema/finance/schema.sql
@@ -335,6 +344,12 @@ jobs:
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/schema/flow/v20_custom_fields.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/schema/flow/v25_github_deployments.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/migration_20261223_flow_task_client_keys.sql
+          view_settings() { docker exec settlement-mysql mysql -uroot -pfixture -N "$1" -e 'SHOW CREATE TABLE flow_project_view_settings'; }
+          # Twice: a run that stops halfway starts this file again.
+          for _ in 1 2; do
+            docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/migration_20261225_flow_project_view_settings.sql
+          done
+          test "$(view_settings flowtest)" = "$(view_settings readregression)"
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/workspaces/internal/outbox/sql/migration_20261117_flow_outbox.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/hr/sql/schema/hr_time/schema.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/crm/sql/schema/crm/v2_sales_pipeline.sql

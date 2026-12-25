@@ -4,6 +4,8 @@ use sqlx::{mysql::MySqlRow, MySql, MySqlPool, QueryBuilder, Row};
 use std::collections::HashSet;
 
 pub struct SqlCustomers(pub MySqlPool);
+#[cfg(test)]
+mod index_tests;
 mod loyalty;
 #[cfg(test)]
 #[tokio::test]
@@ -73,7 +75,7 @@ async fn customer_filters_and_active_counts_are_tenant_scoped() -> sqlx::Result<
     assert!(repo.delete(1, 1).await.is_err());
     assert!(repo.get(1, 1).await?.is_some());
     for table in PURGE.iter().chain(DETACH) {
-        sqlx::raw_sql(&format!("CREATE TABLE {table}(business_id BIGINT,customer_id BIGINT); INSERT INTO {table} VALUES (1,1),(2,1)")).execute(&repo.0).await?;
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE TABLE {table}(business_id BIGINT,customer_id BIGINT); INSERT INTO {table} VALUES (1,1),(2,1)"))).execute(&repo.0).await?;
     }
     sqlx::raw_sql("ALTER TABLE crm_customer_timeline ADD id BIGINT AUTO_INCREMENT PRIMARY KEY,ADD type TEXT,ADD description TEXT,ADD metadata JSON,ADD created_at TIMESTAMP NULL;
     UPDATE crm_customer_timeline SET type='visit',created_at='2026-01-01 00:00:00';
@@ -280,7 +282,7 @@ fn record(r: MySqlRow) -> sqlx::Result<Customer> {
         updated_at: time("updated")?,
     })
 }
-fn filter<'a>(base: &str, b: i64, f: &'a ListCustomersRequest) -> QueryBuilder<'a, MySql> {
+fn filter<'a>(base: &str, b: i64, f: &'a ListCustomersRequest) -> QueryBuilder<MySql> {
     let mut q = QueryBuilder::new(base.to_owned());
     q.push_bind(b);
     let search = f.search.trim();
@@ -445,9 +447,9 @@ impl Repository for SqlCustomers {
         let max = i64::from(i32::MAX);
         sqlx::query("UPDATE crm_customers SET loyalty_points=?,visit_count=?,total_spent=? WHERE business_id=? AND id=?").bind(points.min(max)).bind(visits.min(max)).bind(format!("{spent:.2}")).bind(b).bind(primary).execute(&mut *tx).await?;
         for table in PURGE.iter().chain(DETACH) {
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "UPDATE {table} SET customer_id=? WHERE business_id=? AND customer_id=?"
-            ))
+            )))
             .bind(primary)
             .bind(b)
             .bind(secondary)
@@ -486,8 +488,8 @@ impl Repository for SqlCustomers {
         let count =
             format!("SELECT COUNT(*) FROM crm_loyalty_transactions WHERE business_id=?{filter}");
         let page_sql = format!("SELECT id,owner_id,customer_id,type,points,balance_before,balance_after,COALESCE(description,'') description,reference_id,COALESCE(reference_type,'') reference_type,COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') stamp FROM crm_loyalty_transactions WHERE business_id=?{filter} ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?");
-        let mut count = sqlx::query_scalar(&count).bind(b);
-        let mut rows = sqlx::query(&page_sql).bind(b);
+        let mut count = sqlx::query_scalar(sqlx::AssertSqlSafe(count.as_str())).bind(b);
+        let mut rows = sqlx::query(sqlx::AssertSqlSafe(page_sql.as_str())).bind(b);
         if id != 0 {
             count = count.bind(id);
             rows = rows.bind(id);
@@ -665,18 +667,18 @@ impl Repository for SqlCustomers {
             return Ok(false);
         }
         for table in PURGE {
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "DELETE FROM {table} WHERE business_id=? AND customer_id=?"
-            ))
+            )))
             .bind(b)
             .bind(id)
             .execute(&mut *tx)
             .await?;
         }
         for table in DETACH {
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "UPDATE {table} SET customer_id=NULL WHERE business_id=? AND customer_id=?"
-            ))
+            )))
             .bind(b)
             .bind(id)
             .execute(&mut *tx)
@@ -714,7 +716,7 @@ impl Repository for SqlCustomers {
         })
     }
     async fn get(&self, b: i64, id: i64) -> sqlx::Result<Option<Customer>> {
-        sqlx::query(&format!("{COLUMNS}? AND id=?"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("{COLUMNS}? AND id=?")))
             .bind(b)
             .bind(id)
             .fetch_optional(&self.0)
@@ -732,7 +734,18 @@ impl Repository for SqlCustomers {
         .flatten()
         .unwrap_or_default();
         let (start, end) = domain::month(chrono::Utc::now(), &zone);
-        let totals=sqlx::query_as("SELECT COUNT(IF(is_active=TRUE,1,NULL)),COUNT(IF(created_at>=? AND created_at<?,1,NULL)),COUNT(IF(is_active=TRUE AND loyalty_points>0,1,NULL)) FROM crm_customers WHERE business_id=?").bind(start).bind(end).bind(b).fetch_one(&self.0);
+        // Counted separately so that each count can be answered from an index alone.
+        let totals = sqlx::query_as(
+            "SELECT (SELECT COUNT(*) FROM crm_customers WHERE business_id=? AND is_active=TRUE),
+                (SELECT COUNT(*) FROM crm_customers WHERE business_id=? AND created_at>=? AND created_at<?),
+                (SELECT COUNT(*) FROM crm_customers WHERE business_id=? AND is_active=TRUE AND loyalty_points>0)",
+        )
+        .bind(b)
+        .bind(b)
+        .bind(start)
+        .bind(end)
+        .bind(b)
+        .fetch_one(&self.0);
         let top_customers=sqlx::query("SELECT id,first_name,last_name,email,CAST(total_spent AS DOUBLE) spent,loyalty_points,loyalty_tier FROM crm_customers WHERE business_id=? AND is_active=TRUE ORDER BY total_spent DESC LIMIT 10").bind(b).fetch_all(&self.0);
         let ((total_customers, new_this_month, active_loyalty_members), top_customers) =
             tokio::try_join!(totals, top_customers)?;

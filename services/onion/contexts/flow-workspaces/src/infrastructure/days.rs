@@ -70,14 +70,16 @@ impl Store {
         user: i64,
         date: NaiveDate,
     ) -> sqlx::Result<(Option<WorkDay>, Vec<WorkDayLine>)> {
-        let Some(mut d)=sqlx::query(&format!("{DAY},CAST(0 AS SIGNED) FROM flow_work_days d WHERE business_id=? AND employee_id=? AND date=?")).bind(b).bind(user).bind(date).try_map(day).fetch_optional(&self.0).await? else{return Ok((None,vec![]))};
-        let lines = sqlx::query(&format!("{LINE} AND work_day_id=? ORDER BY id"))
-            .bind(b)
-            .bind(b)
-            .bind(d.id)
-            .try_map(line)
-            .fetch_all(&self.0)
-            .await?;
+        let Some(mut d)=sqlx::query(sqlx::AssertSqlSafe(format!("{DAY},CAST(0 AS SIGNED) FROM flow_work_days d WHERE business_id=? AND employee_id=? AND date=?"))).bind(b).bind(user).bind(date).try_map(day).fetch_optional(&self.0).await? else{return Ok((None,vec![]))};
+        let lines = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "{LINE} AND work_day_id=? ORDER BY id"
+        )))
+        .bind(b)
+        .bind(b)
+        .bind(d.id)
+        .try_map(line)
+        .fetch_all(&self.0)
+        .await?;
         d.logged_minutes = lines
             .iter()
             .fold(0i32, |sum, l| sum.wrapping_add(l.duration_minutes));
@@ -111,14 +113,14 @@ impl Store {
         p: &Page,
     ) -> sqlx::Result<(Vec<WorkDay>, i64)> {
         let filter=" FROM flow_work_days d WHERE d.business_id=? AND d.employee_id=? AND d.date BETWEEN ? AND ?";
-        let total = sqlx::query_scalar(&format!("SELECT COUNT(*){filter}"))
+        let total = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*){filter}")))
             .bind(b)
             .bind(user)
             .bind(from)
             .bind(to)
             .fetch_one(&self.0)
             .await?;
-        let rows=sqlx::query(&format!("{DAY},CAST(COALESCE((SELECT SUM(duration_minutes) FROM hr_time_entries e WHERE e.business_id=d.business_id AND e.work_day_id=d.id AND e.source='flow'),0) AS SIGNED){filter} ORDER BY d.date DESC LIMIT ? OFFSET ?")).bind(b).bind(user).bind(from).bind(to).bind(p.limit).bind(p.offset().min(i32::MAX.into())).try_map(day).fetch_all(&self.0).await?;
+        let rows=sqlx::query(sqlx::AssertSqlSafe(format!("{DAY},CAST(COALESCE((SELECT SUM(duration_minutes) FROM hr_time_entries e WHERE e.business_id=d.business_id AND e.work_day_id=d.id AND e.source='flow'),0) AS SIGNED){filter} ORDER BY d.date DESC LIMIT ? OFFSET ?"))).bind(b).bind(user).bind(from).bind(to).bind(p.limit).bind(p.offset().min(i32::MAX.into())).try_map(day).fetch_all(&self.0).await?;
         Ok((rows, total))
     }
 }

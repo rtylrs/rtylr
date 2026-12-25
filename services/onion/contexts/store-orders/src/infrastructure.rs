@@ -494,7 +494,7 @@ impl StoreOrderRepository for SqlxStoreOrderRepository {
             "SELECT {ORDER_COLUMNS} FROM store_orders \
              WHERE business_id = ? ORDER BY store_orders.created_at DESC, store_orders.id DESC LIMIT ? OFFSET ?"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(i64::from(limit))
             .bind(i64::from(offset))
@@ -523,7 +523,7 @@ impl StoreOrderRepository for SqlxStoreOrderRepository {
     ) -> Result<StoreOrderDetail, StoreOrderError> {
         let query =
             format!("SELECT {ORDER_COLUMNS} FROM store_orders WHERE business_id = ? AND id = ?");
-        let order = sqlx::query(&query)
+        let order = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(order_id)
             .fetch_optional(&self.pool)

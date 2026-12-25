@@ -733,6 +733,9 @@
       "cancelled": "Annulé"
     }
   },
+  "viewSettings": {
+    "saveFailed": "La modification de l’affichage n’a pas été enregistrée. Elle reste à l’écran jusqu’au rechargement de la page."
+  },
   "board": {
     "pageTitle": "Tableau · rtylr",
     "addTaskLabel": "Ajouter une tâche",
@@ -802,7 +805,6 @@
     "groupByLabel": "Grouper :",
     "addTask": "Ajouter une tâche",
     "emptyColumn": "Rien ici pour le moment.",
-    "emptyLane": "Aucune",
     "noLabel": "Sans étiquette",
     "noCycle": "Sans cycle",
     "noMilestone": "Sans jalon",
@@ -1059,6 +1061,11 @@
     "taskCount_many": "{{count}} tâches qui vous sont assignées",
     "taskCount_one": "{{count}} tâche qui vous est assignée",
     "taskCount_other": "{{count}} tâches qui vous sont assignées"
+  },
+  "crmFollowUp": {
+    "label": "CRM",
+    "lead": "Prospect CRM",
+    "deal": "Affaire CRM"
   },
   "commandBar": {
     "goToInbox": "Aller à la boîte de réception",
@@ -1503,6 +1510,7 @@
       "project": "Projet",
       "epic": "Épopée",
       "type": "Type de tâche",
+      "origin": "Origine",
       "checks": "Vérifications PR"
     },
     "due": {
@@ -1515,6 +1523,10 @@
       "from": "Du",
       "to": "Au",
       "range": "du {{from}} au {{to}}"
+    },
+    "origin": {
+      "crm": "Relances CRM",
+      "other": "Autres tâches"
     },
     "changed": {
       "created7d": "Créées ces 7 derniers jours",

@@ -1,9 +1,10 @@
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import ProjectBoard from './ProjectBoard';
 import { initTestI18n } from '../../shared/testing/i18n';
+import { accountViews } from '../../shared/lib/accountViewsFake';
 
 const mutation = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 
@@ -25,14 +26,17 @@ const router = vi.hoisted(() => {
   };
 });
 
+const projectFields = vi.hoisted(() => ({ data: [] as unknown[] }));
 const saveAsView = vi.hoisted(() => ({ save: vi.fn(), pending: false }));
-// Custom fields come from their own query; none are defined here.
+// Custom fields come from their own query; none are defined unless a test adds one.
 // The project bell reads the caller's levels from the server; it has its own tests.
 // The Releases tab reads developer mode (T-378); these screens test other things.
+// The person's view comes from their account; it has its own tests.
+vi.mock('../../shared/lib/projectViewSync', () => import('../../shared/lib/accountViewsFake'));
 vi.mock('../projects-v2/useDeveloperMode', () => ({ useIsDeveloperProject: () => false }));
 vi.mock('./components/ProjectNotifyMenu', () => ({ default: () => null }));
 vi.mock('./useFields', () => ({
-  useProjectFields: () => ({ data: [] }),
+  useProjectFields: () => projectFields,
   useSetTaskFieldValues: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock('../views/useSaveFiltersAsView', () => ({
@@ -173,7 +177,7 @@ const openSettings = (): HTMLElement => {
   return screen.getByRole('dialog', { name: /board settings/i });
 };
 
-const stored = () => JSON.parse(localStorage.getItem('flow:board:view:1:2') ?? 'null');
+const stored = () => accountViews.get('board:1:2');
 
 beforeAll(async () => {
   await initTestI18n();
@@ -181,7 +185,9 @@ beforeAll(async () => {
 
 beforeEach(() => {
   localStorage.clear();
+  accountViews.clear();
   router.set({});
+  projectFields.data = [];
   tasks.data = [
     apiTask('1', 'Payment plan tracker', '9', { labels: ['7', '8'], cycleId: '4' }),
     apiTask('2', 'Document vault', '9', { labels: ['8'], milestoneId: '5', estimatedHours: 2 }),
@@ -215,7 +221,7 @@ describe('Board view settings', () => {
 
     fireEvent.click(within(panel).getByRole('radio', { name: /never/i }));
     expect(cardIds().sort()).toEqual(['1', '2', '3', '4', '5', '6']);
-    expect(stored().hideDoneAfterDays).toBeNull();
+    expect(stored()).toMatchObject({ hideDoneAfterDays: null });
   });
 
   it('turns card fields on and off for this person only', () => {
@@ -229,8 +235,7 @@ describe('Board view settings', () => {
     expect(screen.queryByText('T-1')).toBeNull();
     expect(container.querySelector('[data-card-field="estimate"]')?.textContent).toBe('2h');
     expect(container.querySelector('[data-card-field="cycle"]')?.textContent).toBe('Sprint 4');
-    expect(stored().cardFields).toMatchObject({ key: false, estimate: true, cycle: true });
-    expect(localStorage.getItem('flow:board:view:5:2')).toBeNull();
+    expect(stored()).toMatchObject({ cardFields: { key: false, estimate: true, cycle: true } });
   });
 
   it('groups by label with a card in each of its labels, counted once per column', () => {
@@ -262,7 +267,7 @@ describe('Board view settings', () => {
       'Beta launch·1',
       'No milestone·2',
     ]);
-    expect(stored().groupBy).toBe('milestone');
+    expect(stored()).toMatchObject({ groupBy: 'milestone' });
   });
 
   it('lets the columns share the width', () => {
@@ -276,11 +281,135 @@ describe('Board view settings', () => {
   });
 
   it('reads back what this person chose on this project', () => {
-    localStorage.setItem(
-      'flow:board:view:1:2',
-      JSON.stringify({ groupBy: 'none', hideDoneAfterDays: 30, columnWidth: 'fixed' })
-    );
+    accountViews.set('board:1:2', { hideDoneAfterDays: 1 });
     renderBoard();
-    expect(cardIds().sort()).toEqual(['1', '2', '3', '4', '5']);
+    expect(cardIds().sort()).toEqual(['1', '2', '3', '4']);
+  });
+
+  it('draws no cards until the account says how this person set the board up', async () => {
+    accountViews.set('board:1:2', { hideDoneAfterDays: 1 });
+    const answer = accountViews.hold();
+    renderBoard();
+    expect(cardIds()).toEqual([]);
+
+    await act(async () => answer());
+    await waitFor(() => expect(cardIds().sort()).toEqual(['1', '2', '3', '4']));
+  });
+});
+
+describe('Board groups with no visible cards', () => {
+  const groupByFromToolbar = (name: RegExp): void => {
+    fireEvent.click(screen.getByRole('button', { name: /group:/i }));
+    fireEvent.click(screen.getByRole('button', { name }));
+  };
+  const lanesIn = (columnId: string): (string | null)[] =>
+    [
+      ...document.querySelectorAll(`[data-board-column="${columnId}"] [data-board-lane-header]`),
+    ].map((el) => el.textContent);
+  const emptyMessagesIn = (columnId: string): number =>
+    within(
+      document.querySelector<HTMLElement>(`[data-board-column="${columnId}"]`)!
+    ).queryAllByText('Nothing here yet.').length;
+
+  beforeEach(() => {
+    tasks.data = [
+      apiTask('1', 'Payment plan tracker', '9', { priority: 'high' }),
+      apiTask('2', 'Document vault', '9', { priority: 'low' }),
+      apiTask('3', 'Closed this morning', '11', {
+        priority: 'high',
+        status: 'done',
+        completedAt: daysAgo(0.5),
+      }),
+      apiTask('4', 'Closed last month', '11', {
+        priority: 'urgent',
+        status: 'done',
+        completedAt: daysAgo(40),
+      }),
+    ];
+  });
+
+  it('leaves out a group with no card in any column', () => {
+    renderBoard();
+    groupByFromToolbar(/^priority$/i);
+    expect(lanesIn('9')).toEqual(['High·1', 'Low·1']);
+  });
+
+  it('keeps one header line, with no box, where only this column is empty', () => {
+    renderBoard();
+    groupByFromToolbar(/^priority$/i);
+    expect(lanesIn('11')).toEqual(['High·1', 'Low·0']);
+    const empty = document.querySelectorAll('[data-board-column="11"] [data-board-lane]')[1];
+    expect(empty?.children).toHaveLength(1);
+  });
+
+  it('brings a group back when the older Done cards that fill it are shown', () => {
+    renderBoard();
+    groupByFromToolbar(/^priority$/i);
+    fireEvent.click(screen.getByRole('button', { name: /show older/i }));
+    expect(lanesIn('11')).toEqual(['Urgent·1', 'High·1', 'Low·0']);
+    expect(lanesIn('9')).toEqual(['Urgent·0', 'High·1', 'Low·1']);
+  });
+
+  it('shows only header lines in a column whose groups are all empty', () => {
+    tasks.data = tasks.data.slice(0, 2);
+    renderBoard();
+    groupByFromToolbar(/^priority$/i);
+    expect(lanesIn('11')).toEqual(['High·0', 'Low·0']);
+    expect(emptyMessagesIn('11')).toBe(0);
+  });
+
+  it('counts only the cards the filters leave', () => {
+    router.set({ filter: { priorities: ['low'] } });
+    renderBoard();
+    groupByFromToolbar(/^priority$/i);
+    expect(lanesIn('9')).toEqual(['Low·1']);
+    expect(lanesIn('11')).toEqual(['Low·0']);
+  });
+
+  it('ignores cards in columns the status filter hides', () => {
+    router.set({ filter: { statuses: ['11'] } });
+    renderBoard();
+    groupByFromToolbar(/^priority$/i);
+    expect(lanesIn('11')).toEqual(['High·1']);
+  });
+
+  it('says what an ungrouped board says when the filters match nothing', () => {
+    router.set({ filter: { priorities: ['no_priority'] } });
+    renderBoard();
+    expect(emptyMessagesIn('9')).toBe(1);
+    groupByFromToolbar(/^priority$/i);
+    expect(screen.getByText('0 of 4 tasks visible')).toBeTruthy();
+    expect(lanesIn('9')).toEqual([]);
+    expect(emptyMessagesIn('9')).toBe(1);
+  });
+
+  it.each([
+    [/^due window$/i, ['No due date·2']],
+    [/^assignee$/i, ['Unassigned·2']],
+    [/^epic$/i, ['No epic·2']],
+    [/^label$/i, ['No label·2']],
+    [/^cycle$/i, ['No cycle·2']],
+    [/^milestone$/i, ['No milestone·2']],
+  ])('draws only the groups in use when grouped by %s', (name, lanes) => {
+    renderBoard();
+    groupByFromToolbar(name);
+    expect(lanesIn('9')).toEqual(lanes);
+  });
+
+  it('draws only the options in use when grouped by a custom field', () => {
+    projectFields.data = [
+      {
+        id: '3',
+        name: 'Stage',
+        type: 'select',
+        options: [
+          { id: 'a', label: 'Design' },
+          { id: 'b', label: 'Build' },
+        ],
+      },
+    ];
+    renderBoard();
+    groupByFromToolbar(/^stage$/i);
+    expect(lanesIn('9')).toEqual(['No value·2']);
   });
 });

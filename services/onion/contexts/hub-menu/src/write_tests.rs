@@ -16,11 +16,13 @@ async fn setup() -> (MySqlPool, SqlMenuRepository) {
         "hub_menu_currencies",
         "hub_menu_translations",
     ] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE business_id=?"))
-            .bind(BUSINESS)
-            .execute(&db)
-            .await
-            .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE business_id=?"
+        )))
+        .bind(BUSINESS)
+        .execute(&db)
+        .await
+        .unwrap();
     }
     (db.clone(), SqlMenuRepository::new(db))
 }

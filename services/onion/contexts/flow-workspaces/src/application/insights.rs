@@ -85,6 +85,11 @@ impl Workspaces {
         &self,
         c: Caller,
     ) -> Result<(Snapshot, Vec<ResolvedMember>), String> {
+        let follow_ups = self
+            .store
+            .follow_ups_project(c.business)
+            .await
+            .map_err(|e| e.to_string())?;
         let mut project_ids = Vec::new();
         let mut total = 0i64;
         let mut done = 0i64;
@@ -104,6 +109,9 @@ impl Workspaces {
                 .map_err(|e| e.to_string())?;
             for project in &rows {
                 project_ids.push(project.id);
+                if Some(project.id) == follow_ups {
+                    continue;
+                }
                 total += i64::from(project.task_count);
                 done += i64::from(project.completed_count);
             }

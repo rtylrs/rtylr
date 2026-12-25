@@ -12,6 +12,7 @@ use voxie_contracts::contracts::website::lead::v1::types::{
 };
 
 use crate::application::WebsiteLeadService;
+use crate::crm::usable_email;
 use crate::domain::{
     is_allowed_language, is_allowed_newsletter_source, LeadInput, SubscriberInput,
 };
@@ -326,7 +327,7 @@ async fn subscribe_newsletter(
     if req.email.is_empty() {
         return onekit_error_response(StatusCode::BAD_REQUEST, "email is required");
     }
-    if req.email.chars().count() > 255 || !simple_email(&req.email) {
+    if req.email.chars().count() > 255 || usable_email(&req.email).is_none() {
         return onekit_error_response(StatusCode::BAD_REQUEST, "email is invalid");
     }
     if req.source.is_empty() {

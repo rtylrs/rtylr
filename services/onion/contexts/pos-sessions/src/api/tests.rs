@@ -575,11 +575,11 @@ async fn close_includes_movements_committed_while_waiting_for_the_session() -> s
         .fetch_one(&admin)
         .await?;
     let schema = format!("close_test_{id}");
-    sqlx::raw_sql(&format!("CREATE DATABASE {schema}"))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE DATABASE {schema}")))
         .execute(&admin)
         .await?;
     let result = tokio::spawn(close_with_writer(admin.clone(), schema.clone())).await;
-    sqlx::raw_sql(&format!("DROP DATABASE {schema}"))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP DATABASE {schema}")))
         .execute(&admin)
         .await?;
     result.unwrap()
@@ -596,9 +596,11 @@ async fn close_with_writer(admin: sqlx::MySqlPool, schema: String) -> sqlx::Resu
         "pos_refunds",
         "pos_audit_log",
     ] {
-        sqlx::raw_sql(&format!("CREATE TABLE {schema}.{table} LIKE {table}"))
-            .execute(&admin)
-            .await?;
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "CREATE TABLE {schema}.{table} LIKE {table}"
+        )))
+        .execute(&admin)
+        .await?;
     }
     let pool = MySqlPoolOptions::new()
         .max_connections(3)
@@ -2462,3 +2464,49 @@ async fn keyed_close_rechecks_access_before_replaying_the_recorded_counts() -> s
 
 mod close_bounds;
 mod open_scope;
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn an_undone_entry_leaves_every_cash_figure_as_if_it_was_never_made() {
+    let pool = session_pool().await;
+    sqlx::raw_sql(
+        "INSERT INTO pos_locations(id,owner_id,business_id,name,currency) VALUES (4,7,1,'Till','USD');
+         INSERT INTO pos_sessions(id,owner_id,business_id,staff_id,location_id,opening_cash) VALUES (10,7,1,7,4,10);
+         INSERT INTO pos_cash_movements
+            (id,business_id,branch_id,session_id,employee_id,type,amount,currency,from_place,from_place_id,to_place,to_place_id,void_of_id,review_status)
+            VALUES (1,1,4,10,7,'drop',30,'USD','drawer',10,'safe',4,NULL,'approved'),
+                (2,1,4,10,7,'cash_in',5,'USD','outside',NULL,'drawer',10,NULL,'voided'),
+                (3,1,4,10,7,'cash_out',7,'USD','drawer',10,'outside',NULL,NULL,'voided'),
+                (4,1,4,10,7,'swap_out',4,'USD','drawer',10,'exchange',NULL,NULL,'voided'),
+                (5,1,4,10,7,'swap_in',3,'EUR','exchange',NULL,'drawer',10,NULL,'voided'),
+                (6,1,4,10,7,'cash_in',2,'USD','outside',NULL,'drawer',10,NULL,'pending'),
+                (11,1,4,10,7,'void',30,'USD','safe',4,'drawer',10,1,'none'),
+                (12,1,4,10,7,'void',5,'USD','drawer',10,'outside',NULL,2,'none'),
+                (13,1,4,10,7,'void',7,'USD','outside',NULL,'drawer',10,3,'none'),
+                (14,1,4,10,7,'void',4,'USD','exchange',NULL,'drawer',10,4,'none'),
+                (15,1,4,10,7,'void',3,'EUR','drawer',10,'exchange',NULL,5,'none')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let service =
+        SessionsService::new(Arc::new(SqlxSessionRepository::new(pool)), Arc::new(Tenant));
+    let cash = service
+        .cash(1, &drawer_user(&[4], Some(&[4])), 10)
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            cash.drops,
+            cash.paid_ins,
+            cash.paid_outs,
+            cash.swaps_in,
+            cash.swaps_out
+        ),
+        (0, 200, 0, 0, 0)
+    );
+    assert!(cash
+        .other_currencies
+        .iter()
+        .all(|other| other.expected() == CurrencyAmount(0)));
+}

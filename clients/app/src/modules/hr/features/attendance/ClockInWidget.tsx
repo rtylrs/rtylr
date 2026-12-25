@@ -19,8 +19,9 @@ interface ClockInWidgetProps {
   employeeProfileMissing?: boolean;
 }
 
-function formatTime(timestamp: number): string {
-  return new Date(timestamp * 1000).toLocaleTimeString(undefined, {
+/** Hours and minutes in the app's language, not the browser's. */
+function formatClock(date: Date, language: string): string {
+  return date.toLocaleTimeString(language || undefined, {
     hour: '2-digit',
     minute: '2-digit',
   });
@@ -221,7 +222,7 @@ const ClockInWidget = ({
   activeRecord,
   employeeProfileMissing = false,
 }: ClockInWidgetProps): React.JSX.Element => {
-  const { t } = useTranslation('hrCommon');
+  const { t, i18n } = useTranslation('hrCommon');
   const config = useHRConfigStore((s) => s.config);
   const clockIn = useClockIn();
   const clockOut = useClockOut();
@@ -393,11 +394,19 @@ const ClockInWidget = ({
         {isClockedIn && activeRecord ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <div style={{ fontSize: 12, color: 'var(--hr-text-muted)' }}>
-              {t('hrAttendance.clockWidget.since', {
-                time: formatTime(Number(activeRecord.clockInAt ?? 0)),
-              })}
+              {activeBreak
+                ? t('hrAttendance.clockWidget.onBreakSince', {
+                    // A break's start comes as an RFC 3339 string, not epoch seconds.
+                    time: formatClock(new Date(activeBreak.start), i18n.language),
+                  })
+                : t('hrAttendance.clockWidget.since', {
+                    time: formatClock(
+                      new Date(Number(activeRecord.clockInAt ?? 0) * 1000),
+                      i18n.language
+                    ),
+                  })}
               {activeRecord.isLate && (
-                <Pill color="var(--hr-error)" style={{ marginLeft: 8, fontSize: 9 }}>
+                <Pill color="var(--hr-error)" style={{ marginInlineStart: 8, fontSize: 9 }}>
                   {t('hrAttendance.late', { minutes: activeRecord.lateMinutes })}
                 </Pill>
               )}

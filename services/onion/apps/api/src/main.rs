@@ -208,6 +208,17 @@ impl onion_pos_settings::api::RegisterAccess for RegisterSettingsAccess {
     }
 }
 
+impl onion_platform::posoperator::SignIns for RegisterSettingsAccess {
+    fn current(
+        &self,
+        token: &str,
+        business: i64,
+        device: i64,
+    ) -> Option<onion_platform::posoperator::SignIn> {
+        self.gate.current(token, business, device)
+    }
+}
+
 struct IdentityAdapter(Arc<IdentityService>);
 
 #[async_trait::async_trait]
@@ -353,6 +364,9 @@ async fn run_server() -> Result<(), String> {
         onion_portal::application::PortalService::new(Arc::new(
             onion_portal::infrastructure::SqlxPortalRepository::new(state.database.pool().clone()),
         )),
+    ));
+    let guide_router = onion_portal::guide_api::router(Arc::new(
+        onion_portal::infrastructure::SqlxPortalRepository::new(state.database.pool().clone()),
     ));
     let emailtest_router = onion_emailtest::api::router(Arc::new(
         onion_emailtest::application::EmailTestService::new(Arc::new(
@@ -549,19 +563,18 @@ async fn run_server() -> Result<(), String> {
     ));
     let hub_dashboard_router = onion_hub_dashboard::api::router(hub_dashboard_service);
     let hub_caret_router = onion_hub_caret::api::router(Arc::new(HubCaretService::new()));
-    let flow_workspaces = onion_flow_workspaces::api::router(Arc::new(
-        onion_flow_workspaces::application::Workspaces {
-            files: onion_cdn::file_links::FileLinks {
-                base: cdn_base.clone(),
-                secret: cdn_secret.clone(),
-            },
-            inbox: inbox.clone(),
-            identity: identity_service.clone(),
-            backplane: backplane.clone(),
-            github: onion_flow_workspaces::application::github_from_env(),
-            store: onion_flow_workspaces::infrastructure::Store(state.database.pool().clone()),
+    let work = Arc::new(onion_flow_workspaces::application::Workspaces {
+        files: onion_cdn::file_links::FileLinks {
+            base: cdn_base.clone(),
+            secret: cdn_secret.clone(),
         },
-    ));
+        inbox: inbox.clone(),
+        identity: identity_service.clone(),
+        backplane: backplane.clone(),
+        github: onion_flow_workspaces::application::github_from_env(),
+        store: onion_flow_workspaces::infrastructure::Store(state.database.pool().clone()),
+    });
+    let flow_workspaces = onion_flow_workspaces::api::router(work.clone());
     let unsubscribe = onion_notifications::api::public_router(inbox.clone());
     let sales = Arc::new(onion_crm_sales::application::Sales {
         backplane: backplane.clone(),
@@ -572,6 +585,7 @@ async fn run_server() -> Result<(), String> {
         notices: Arc::new(sales::Notices {
             inbox: inbox.clone(),
             identity: identity_service.clone(),
+            work,
         }),
     });
     let customers = Arc::new(onion_crm_customers::application::Customers {
@@ -1017,8 +1031,12 @@ async fn run_server() -> Result<(), String> {
             identity_adapter.clone(),
         ),
     ));
-    let pos_manager_router = onion_pos_manager::api::router(Arc::new(
-        onion_pos_manager::application::ManagerService::new(
+    let gate = Arc::new(onion_pos_orders::application::resume::Gate::new(
+        &config.jwt_secret,
+        identity_adapter.clone(),
+    ));
+    let pos_manager_router = onion_pos_manager::api::router(
+        Arc::new(onion_pos_manager::application::ManagerService::new(
             Arc::new(
                 onion_pos_manager::infrastructure::SqlxManagerRepository::new(
                     state.database.pool().clone(),
@@ -1033,8 +1051,9 @@ async fn run_server() -> Result<(), String> {
                 ),
             ),
             identity_adapter.clone(),
-        ),
-    ));
+        )),
+        gate.clone(),
+    );
     let pos_reasons_router = onion_pos_reasons::api::router(Arc::new(
         onion_pos_reasons::application::ReasonsService::new(
             Arc::new(
@@ -1218,11 +1237,6 @@ async fn run_server() -> Result<(), String> {
         orders.backplane.clone(),
     ));
     let kds_router = onion_pos_kds::api::router(kds_service);
-    let gate = onion_pos_orders::application::resume::Gate::new(
-        &config.jwt_secret,
-        identity_adapter.clone(),
-    );
-    let gate = Arc::new(gate);
     let register_catalog = Arc::new(onion_pos_register::application::Register {
         tenant: identity_adapter.clone(),
         orders: orders.clone(),
@@ -1382,6 +1396,7 @@ async fn run_server() -> Result<(), String> {
         .with_state(state)
         .merge(cache_router)
         .merge(portal_router)
+        .merge(guide_router)
         .merge(emailtest_router)
         .merge(caret_router)
         .merge(cdn)

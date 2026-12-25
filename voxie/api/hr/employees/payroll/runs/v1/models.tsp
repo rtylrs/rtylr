@@ -93,6 +93,9 @@ model PayrollRunPayload {
   /** Individual payroll entries included in this run. */
   entries: PayrollEntryPayload[];
 
+  /** Number of employees paid in this run. Set only by lists asked for with `summary=true`, which leave `entries` empty. */
+  employee_count?: int64;
+
   /** Unix timestamp when this record was created. */
   @encode(string)
   created_at: int64;

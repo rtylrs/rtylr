@@ -1,4 +1,5 @@
 use crate::domain::deals::Board;
+use crate::domain::work::Change;
 use crate::domain::Chunk;
 use crate::domain::Lead;
 use crate::domain::SalesError;
@@ -13,6 +14,9 @@ use voxie_contracts::contracts::crm::sales::v1::types::{
 };
 use voxie_contracts::contracts::crm::sales::v1::types::{
     ImportLeadRowResult, LeadImport, UndoLeadImportResponse,
+};
+use voxie_contracts::contracts::crm::sales::v1::types::{
+    LogActivityRequest, LogActivityResponse, SalesTask,
 };
 use voxie_contracts::contracts::crm::sales::v1::types::{Pipeline, PipelineFields};
 #[async_trait::async_trait]
@@ -135,6 +139,9 @@ pub trait Repository: Send + Sync {
         actor: i64,
         change: crate::domain::work::Change,
     ) -> Result<Option<voxie_contracts::contracts::crm::sales::v1::types::SalesTask>, SalesError>;
+    /// The Work tasks of these follow-ups. `key` says whose IDs they are: `id` for the follow-ups
+    /// themselves, `lead_id` or `deal_id` for all those of leads or deals.
+    async fn work_tasks(&self, b: i64, key: &str, ids: &[i64]) -> sqlx::Result<Vec<i64>>;
     async fn log(
         &self,
         business: i64,
@@ -242,6 +249,10 @@ pub trait Notices: Send + Sync {
         title: String,
         source: String,
     ) -> Result<(), String>;
+    /// Tells Work about the task it got for a new follow-up, given the ID of the CRM task.
+    async fn follow_up_created(&self, business: i64, actor: i64, id: i64) -> Result<(), String>;
+    /// Tells Work that follow-ups were finished or deleted, given the IDs of their Work tasks.
+    async fn follow_ups_closed(&self, business: i64, work: &[i64]) -> Result<(), String>;
 }
 pub struct Sales {
     pub backplane: Arc<onion_platform::backplane::Backplane>,
@@ -249,7 +260,71 @@ pub struct Sales {
     pub tenant: Arc<dyn TenantResolver>,
     pub notices: Arc<dyn Notices>,
 }
+/// The change in CRM is saved by now, so it stays when nobody can be told, and whoever made it does
+/// not wait long for that.
+async fn tell_work(told: impl std::future::Future<Output = Result<(), String>>) {
+    let told = tokio::time::timeout(std::time::Duration::from_secs(5), told).await;
+    if let Err(e) = told.unwrap_or_else(|_| Err("timed out".into())) {
+        eprintln!("crm sales: failed to tell Work about a follow-up: {e}")
+    }
+}
+/// The Work tasks of deleted leads: all of them, without the ones that converted leads kept. None
+/// when it is not known which were kept.
+fn without(mut work: Vec<i64>, kept: sqlx::Result<Vec<i64>>) -> Vec<i64> {
+    let kept = kept.unwrap_or_else(|_| work.clone());
+    work.retain(|id| !kept.contains(id));
+    work
+}
 impl Sales {
+    pub async fn task(
+        &self,
+        b: i64,
+        actor: i64,
+        change: Change,
+    ) -> Result<Option<SalesTask>, SalesError> {
+        let created = matches!(change, Change::Create(_));
+        let closes = match change {
+            Change::Complete(id, true) | Change::Delete(id) => Some(id),
+            _ => None,
+        };
+        let work = self.work_tasks(b, "id", closes.as_slice()).await;
+        let task = self.repo.task(b, actor, change).await?;
+        self.closed(b, work).await;
+        self.announce(b, actor, task.as_ref().filter(|_| created))
+            .await;
+        Ok(task)
+    }
+    pub async fn log(
+        &self,
+        b: i64,
+        actor: i64,
+        input: LogActivityRequest,
+        at: i64,
+    ) -> Result<LogActivityResponse, SalesError> {
+        let work = self.work_tasks(b, "id", input.task_id.as_slice()).await;
+        let logged = self.repo.log(b, actor, input, at).await?;
+        self.closed(b, work).await;
+        self.announce(b, actor, logged.follow_up.as_deref()).await;
+        Ok(logged)
+    }
+    async fn announce(&self, b: i64, actor: i64, follow_up: Option<&SalesTask>) {
+        let Some(task) = follow_up else { return };
+        tell_work(self.notices.follow_up_created(b, actor, task.id)).await;
+    }
+    /// Read this before a change that deletes follow-ups, because their links are gone afterwards.
+    async fn work_tasks(&self, b: i64, key: &str, ids: &[i64]) -> Vec<i64> {
+        if ids.is_empty() {
+            return vec![];
+        }
+        // Without them the change is still right, and only the notifications stay.
+        let work = self.repo.work_tasks(b, key, ids).await;
+        work.unwrap_or_default()
+    }
+    async fn closed(&self, b: i64, work: Vec<i64>) {
+        if !work.is_empty() {
+            tell_work(self.notices.follow_ups_closed(b, &work)).await;
+        }
+    }
     pub async fn finish_import(&self, b: i64, id: i64) -> Result<LeadImport, SalesError> {
         let batch = self.repo.finish(b, id).await?;
         if batch.status == "completed" {
@@ -399,7 +474,9 @@ impl Sales {
         Ok(deal)
     }
     pub async fn delete_deal(&self, b: i64, id: i64) -> Result<(), SalesError> {
+        let work = self.work_tasks(b, "deal_id", &[id]).await;
         self.repo.delete_deal(b, id).await?;
+        self.closed(b, work).await;
         if self.notices.resolve(b, id, None, true).await.is_err() {
             eprintln!("crm sales: failed to clear deal notifications")
         }
@@ -529,7 +606,10 @@ impl Sales {
                 "delete between 1 and 1000 leads at a time".into(),
             ));
         }
+        let work = self.work_tasks(business, "lead_id", ids).await;
         let count = self.repo.remove(business, ids, single).await?;
+        let left = self.repo.work_tasks(business, "lead_id", ids).await;
+        self.closed(business, without(work, left)).await;
         let leads: Vec<_> = ids.iter().map(|id| (*id, None)).collect();
         if self.notices.resolve_leads(business, &leads).await.is_err() {
             eprintln!("crm sales: failed to clear notifications of deleted leads")
@@ -548,5 +628,15 @@ impl Sales {
                 .await?;
         }
         Ok(())
+    }
+}
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn nothing_is_cleared_when_it_is_not_known_which_leads_stayed() {
+        let all = || vec![1, 2, 3];
+        assert_eq!(super::without(all(), Ok(vec![])), all());
+        assert_eq!(super::without(all(), Ok(vec![2])), [1, 3]);
+        assert!(super::without(all(), Err(sqlx::Error::PoolTimedOut)).is_empty());
     }
 }

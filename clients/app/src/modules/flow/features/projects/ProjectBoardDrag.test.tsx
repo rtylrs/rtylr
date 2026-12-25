@@ -22,6 +22,8 @@ const saveAsView = vi.hoisted(() => ({ save: vi.fn(), pending: false }));
 // Custom fields come from their own query; none are defined here.
 // The project bell reads the caller's levels from the server; it has its own tests.
 // The Releases tab reads developer mode (T-378); these screens test other things.
+// The person's view comes from their account; it has its own tests.
+vi.mock('../../shared/lib/projectViewSync', () => import('../../shared/lib/accountViewsFake'));
 vi.mock('../projects-v2/useDeveloperMode', () => ({ useIsDeveloperProject: () => false }));
 vi.mock('../projects-v2/useAllProjects', () => ({ useProject: () => ({ data: undefined }) }));
 vi.mock('./components/RecycleBinNotice', () => ({ default: () => null }));
@@ -103,6 +105,7 @@ vi.mock('./useProjectTaskFilters', () => ({
         epics: [],
         checks: [],
         types: [],
+        origins: [],
         query: '',
       },
       setFilters: vi.fn(),
@@ -329,5 +332,21 @@ describe('Board live card drag', () => {
     ];
     renderBoard();
     expect(orderIn('9')).toEqual(['2', '3', '1']);
+  });
+
+  it('takes a card into a grouped column that has no cards', () => {
+    taskData.rows = [task('1', 'Task one', '9'), task('2', 'Task two', '9')];
+    renderBoard();
+    fireEvent.click(screen.getByRole('button', { name: /group:/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^priority$/i }));
+    const target = document.querySelector<HTMLElement>('[data-board-column="10"]')!;
+    expect(target.querySelectorAll('[data-board-lane-header]')).toHaveLength(1);
+
+    down(card('Task one'), 50, 130);
+    move(400, 500);
+    // The column lights up as the target even though every group in it is empty.
+    expect(target.style.border).toContain('dashed');
+    up(400, 500);
+    expect(mutation.mutate).toHaveBeenCalledWith({ taskId: '1', columnId: '10' });
   });
 });

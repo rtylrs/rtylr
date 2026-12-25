@@ -46,9 +46,9 @@ async fn the_till_location_list_follows_the_members_assignment() -> sqlx::Result
         .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
         .await?;
     for table in ["pos_locations", "pos_member_locations"] {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE fixture LIKE {table}; ALTER TABLE fixture RENAME TO {table};"
-        ))
+        )))
         .execute(&pool)
         .await?;
     }

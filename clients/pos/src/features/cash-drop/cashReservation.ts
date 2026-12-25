@@ -4,8 +4,9 @@ import {
   useCashMovementQueueStore,
   type QueuedCashMovement,
 } from '../../shared/stores/cashMovementQueueStore';
+import { getOneKitErrorMessage } from '@voxire/api';
 import { submitInCloseTurn } from '../offline-queue/sendQueues';
-import { isRetryableTransportError } from '../../shared/utils/errorClassify';
+import { isRetryableTransportError, isSignedOutError } from '../../shared/utils/errorClassify';
 import { ownsSendTurn } from '../offline-queue/tabTurn';
 
 // Bind an outcome to the exact original row without duplicating its operator token.
@@ -81,20 +82,33 @@ export async function recoverCashReservations() {
   }
 }
 
+/**
+ * Lets go of a first undo the server refused. The server answers a repeat of an
+ * undo it has, so a refusal means it has none: nothing is in doubt, and the row
+ * must not hold the close. It stays as an ordinary failed one.
+ */
+export function releaseRefusedUndo(claim: QueuedCashMovement, error: unknown) {
+  if (claim.action !== 'void' || isRetryableTransportError(error) || isSignedOutError(error)) return;
+  const { retry, markFailed } = useCashMovementQueueStore.getState();
+  retry(claim.id);
+  markFailed(claim.id, getOneKitErrorMessage(error, 'Refused'));
+}
+
 // A live request stays on hold until it settles. Only a genuine transport failure
 // can put the original claim back in the automatic queue.
 export function observeLateCashResult(claim: QueuedCashMovement, request: Promise<void>) {
-  const settle = (pending: boolean) => submitInCloseTurn(async () => {
+  const settle = (pending: boolean, refusal?: unknown) => submitInCloseTurn(async () => {
     const storage = cashReservationStorage(claim);
     if (!storage || !ownsSendTurn() || storage.readOutcome() !== null) return;
     const current = useCashMovementQueueStore.getState().latest().find(entry => entry.id === claim.id);
     if (!current || (current.status !== 'failed' && current.status !== 'syncing') ||
         JSON.stringify(current) !== JSON.stringify({ ...claim, status: current.status }) ||
         !storedCashReservation(current)) return;
+    if (refusal) return releaseRefusedUndo(current, refusal);
     await captureCashReservation(current)(pending);
   });
   void request.then(
     () => settle(false),
-    error => isRetryableTransportError(error) ? settle(true) : undefined,
+    error => isRetryableTransportError(error) ? settle(true) : settle(false, error),
   ).catch(() => console.warn('Could not persist a late cash entry result'));
 }

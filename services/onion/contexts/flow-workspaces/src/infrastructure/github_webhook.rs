@@ -188,7 +188,9 @@ impl Store {
  WHERE l.business_id = ? AND l.kind = ? AND l.ref IN ({})",
                 placeholders(refs.len())
             );
-            let mut query = sqlx::query(&sql).bind(effect.business_id).bind("github_pr");
+            let mut query = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+                .bind(effect.business_id)
+                .bind("github_pr");
             for reference in &refs {
                 query = query.bind(reference);
             }
@@ -241,7 +243,7 @@ impl Store {
  WHERE rel.business_id = ? AND rel.external_id IN ({})",
             placeholders(effect.releases.len())
         );
-        let mut query = sqlx::query(&sql).bind(effect.business_id);
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).bind(effect.business_id);
         for release in &effect.releases {
             query = query.bind(&release.external_id);
         }
@@ -484,7 +486,7 @@ async fn apply_releases(tx: &mut MySqlConnection, effect: &WebhookEffect) -> sql
    AND gpr.number IN ({in_placeholders}) AND rt.task_id IS NULL
  ORDER BY t.id"
             );
-            let mut query = sqlx::query_scalar::<_, i64>(&sql)
+            let mut query = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql.as_str()))
                 .bind(effect.business_id)
                 .bind("github_pr")
                 .bind(project_id)

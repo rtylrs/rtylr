@@ -160,6 +160,32 @@ describe('cashMovementQueueSync', () => {
     expect(typed.supplierName).toBe('Abu Ali Dairy');
   });
 
+  it('sends what arrived and the purchase order it confirms', () => {
+    const payload = {
+      branch_id: 4,
+      session_id: 10,
+      employee_id: 1,
+      amount: 5,
+      client_entry_id: 'entry-0006',
+      purchase_order_id: '77',
+      items: [
+        { product_id: '51', quantity: '2.5', unit_cost: '3', purchase_order_item_id: '701' },
+        { product_id: '52', quantity: '1', unit_cost: null, purchase_order_item_id: null },
+      ],
+    };
+    expect(buildRegisterEntryRequest('expense', payload)).toMatchObject({
+      purchaseOrderId: '77',
+      items: [
+        { productId: '51', quantity: '2.5', unitCost: '3', purchaseOrderItemId: '701' },
+        { productId: '52', quantity: '1' },
+      ],
+    });
+    expect(buildRegisterEntryRequest('expense', payload).items?.[1]).toEqual({ productId: '52', quantity: '1' });
+    const none = buildRegisterEntryRequest('expense', { ...payload, purchase_order_id: null, items: [] });
+    expect(none).not.toHaveProperty('items');
+    expect(none).not.toHaveProperty('purchaseOrderId');
+  });
+
   it('never sends an expense without an entry id to the older cash endpoints', async () => {
     await expect(
       syncCashMovementWithApi('expense', { branch_id: 4, session_id: 10, employee_id: 1, amount: 5 })
@@ -194,7 +220,9 @@ describe('cashMovementQueueSync', () => {
     });
     const sent: object[] = [];
     const result = await syncPendingCashMovements(async (action, payload) => {
-      if (action === 'swap' || !payload.client_entry_id) throw new Error('Not a Register entry');
+      if (action === 'swap' || action === 'void' || !payload.client_entry_id) {
+        throw new Error('Not a Register entry');
+      }
       const { clientEntryId, type, reason, note } = buildRegisterEntryRequest(action, {
         ...payload,
         client_entry_id: payload.client_entry_id,

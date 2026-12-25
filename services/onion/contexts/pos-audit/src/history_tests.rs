@@ -6,7 +6,7 @@ use onion_platform::{
 use sqlx::mysql::MySqlPoolOptions;
 use voxie_contracts::contracts::pos::audit::v1::types::{AuditLog, ListAuditRequest};
 
-fn reader(business: i64, permissions: &[&str]) -> AuthUser {
+pub(crate) fn reader(business: i64, permissions: &[&str]) -> AuthUser {
     let mut app = EffectiveAppAccess {
         app_id: APP_POS.into(),
         licensed: true,

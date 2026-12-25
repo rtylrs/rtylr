@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { guideContent } from '../packages/guide/vite.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -11,6 +12,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEST_API_BASE = 'http://127.0.0.1:9';
 
 export default defineConfig({
+  plugins: [guideContent()],
   // `test.env` reaches process.env, but @voxire/config reads
   // `import.meta.env.VITE_API_URL` and is resolved as an external dependency,
   // so the value has to be substituted at transform time to reach it.
@@ -29,6 +31,8 @@ export default defineConfig({
     // Some tests read every source file. On a laptop busy with builds that takes
     // over 5 seconds, which failed pushes at random. CI keeps vitest's limit.
     testTimeout: process.env.CI ? 5_000 : 30_000,
+    // Setup and cleanup steps get the same room. CI keeps vitest's limit.
+    hookTimeout: process.env.CI ? 10_000 : 30_000,
     // Keep tests away from production: a port-9 API base refuses immediately,
     // so no request can remain in flight when happy-dom tears down a window.
     env: {

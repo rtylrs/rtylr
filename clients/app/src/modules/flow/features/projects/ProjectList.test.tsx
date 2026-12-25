@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { TaskRow, TaskGroup, buildListGroups, loadListGroupBy } from './ProjectList';
+import { TaskRow, TaskGroup, buildListGroups } from './ProjectList';
 import type { ApiStatus } from '../../shared/services/flowApi';
 import type { Task } from '../../shared/stores/flowStore';
 
@@ -10,6 +10,8 @@ const mockNavigate = vi.fn();
 
 // Filtering has its own suite (ProjectBoardFilters); here it is a no-op.
 const saveAsView = vi.hoisted(() => ({ save: vi.fn(), pending: false }));
+// The person's view comes from their account; it has its own tests.
+vi.mock('../../shared/lib/projectViewSync', () => import('../../shared/lib/accountViewsFake'));
 vi.mock('../views/useSaveFiltersAsView', () => ({
   projectFiltersForView: (filters: unknown) => filters,
   useSaveFiltersAsView: () => saveAsView,
@@ -29,6 +31,7 @@ vi.mock('./useProjectTaskFilters', () => ({
         epics: [],
         checks: [],
         types: [],
+        origins: [],
         query: '',
       },
       setFilters: vi.fn(),
@@ -201,25 +204,6 @@ describe('buildListGroups', () => {
     const groups = buildListGroups([on('a', '1'), on('b', '3')], statuses, 'none', identity);
     expect(groups).toHaveLength(1);
     expect(groups[0].tasks).toHaveLength(2);
-  });
-});
-
-describe('List group-by preference', () => {
-  it('defaults to status and ignores unknown stored values', () => {
-    localStorage.removeItem('flow:list:groupBy:p1');
-    expect(loadListGroupBy('p1')).toBe('status');
-    localStorage.setItem('flow:list:groupBy:p1', 'colour');
-    expect(loadListGroupBy('p1')).toBe('status');
-    localStorage.setItem('flow:list:groupBy:p1', 'due');
-    expect(loadListGroupBy('p1')).toBe('due');
-  });
-
-  it('falls back to status when storage throws', () => {
-    const spy = vi.spyOn(localStorage, 'getItem').mockImplementation(() => {
-      throw new Error('blocked');
-    });
-    expect(loadListGroupBy('p1')).toBe('status');
-    spy.mockRestore();
   });
 });
 

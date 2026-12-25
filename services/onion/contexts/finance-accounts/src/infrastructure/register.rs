@@ -1,6 +1,7 @@
 //! POS Register entries posted as balanced journal entries, plus replay of
 //! facts an older release acknowledged without posting.
 
+use super::register_void::{post_register_void, VOID};
 use chrono::NaiveDateTime;
 use onion_platform::eventbus::{self, Event, EventSubscriber};
 use sha2::{Digest, Sha256};
@@ -9,7 +10,7 @@ use sqlx::{MySql, MySqlPool, QueryBuilder};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
-const SOURCE_REGISTER_ENTRY: &str = "pos_register_entry";
+pub(super) const SOURCE_REGISTER_ENTRY: &str = "pos_register_entry";
 const REPLAY_PAGE_SIZE: i64 = 200;
 
 #[derive(serde::Deserialize, Default)]
@@ -32,6 +33,8 @@ struct RecordedRegisterEntry {
     occurred_on: String,
     #[serde(default)]
     description: String,
+    #[serde(default)]
+    voids_id: i64,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -47,6 +50,8 @@ pub struct RegisterPosting {
     pub currency: String,
     pub occurred_on: String,
     pub description: String,
+    /// The entry a void undoes; 0 on every other type.
+    pub voids_id: i64,
 }
 
 fn money_from_customer(posting: &RegisterPosting) -> bool {
@@ -165,6 +170,16 @@ fn register_account_spec(
             "2300".to_string(),
             "Customer deposits and credit".to_string(),
             "liability".to_string(),
+        )),
+        "to_recover" => Ok((
+            "1210".to_string(),
+            "Register amounts to recover".to_string(),
+            "asset".to_string(),
+        )),
+        "losses" => Ok((
+            "6900".to_string(),
+            "Register losses written off".to_string(),
+            "expense".to_string(),
         )),
         other => Err(format!("unknown Register account \"{other}\"")),
     }
@@ -516,6 +531,42 @@ pub(super) async fn post_journal_entry(
     Ok(true)
 }
 
+/// The lines a source posted, or none when it posted nothing. An entry taken
+/// out of the journal (voided, say) is an error, so what builds on it waits
+/// and shows up instead of being skipped.
+pub(super) async fn posted_lines(
+    pool: &MySqlPool,
+    business_id: i64,
+    source_type: &str,
+    source_id: i64,
+) -> Result<Vec<JournalLine>, String> {
+    let rows = sqlx::query_as::<_, (String, i64, String, String)>(
+        "SELECT e.status, l.account_id, CAST(l.debit AS CHAR), CAST(l.credit AS CHAR) \
+         FROM finance_journal_entries e JOIN finance_journal_lines l ON l.entry_id = e.id \
+         WHERE e.business_id = ? AND e.source_type = ? AND e.source_id = ? ORDER BY l.id",
+    )
+    .bind(business_id)
+    .bind(source_type)
+    .bind(source_id)
+    .fetch_all(pool)
+    .await
+    .map_err(|error| error.to_string())?;
+    rows.into_iter()
+        .map(|(status, account_id, debit, credit)| {
+            if status != "posted" {
+                return Err(format!(
+                    "{source_type} {source_id} of business {business_id} is {status} in the journal, so nothing can be posted from it"
+                ));
+            }
+            Ok(JournalLine {
+                account_id,
+                debit: parse_thousandths(&debit)?,
+                credit: parse_thousandths(&credit)?,
+            })
+        })
+        .collect()
+}
+
 async fn post_operational_entry(
     pool: &MySqlPool,
     posting: &RegisterPosting,
@@ -567,6 +618,9 @@ pub async fn post_register_entry(
     if money_from_customer(posting) {
         return Ok(false);
     }
+    if posting.entry_type == VOID {
+        return post_register_void(pool, posting).await;
+    }
     let amount = parse_thousandths(&posting.amount)
         .map_err(|error| format!("register entry {}: {error}", posting.entry_id))?;
     if amount <= 0 {
@@ -595,6 +649,7 @@ fn register_posting_from_event(event: &Event) -> Result<RegisterPosting, String>
         currency: entry.currency,
         occurred_on: entry.occurred_on,
         description: entry.description,
+        voids_id: entry.voids_id,
     })
 }
 
@@ -704,6 +759,58 @@ async fn held_among(
     Ok(held)
 }
 
+/// Hands every fact of a type dispatched since the given time to `post`, which
+/// says whether it posted one that a worker without its subscriber had
+/// acknowledged. `post` must be safe to repeat.
+pub(super) async fn replay_dispatched<F, Fut>(
+    pool: &MySqlPool,
+    fact_type: &str,
+    since: NaiveDateTime,
+    post: F,
+) -> ReplayOutcome
+where
+    F: Fn(Event) -> Fut,
+    Fut: std::future::Future<Output = Result<bool, String>>,
+{
+    let mut outcome = ReplayOutcome::default();
+    let mut after = 0u64;
+    loop {
+        let page = match eventbus::list_dispatched(pool, fact_type, since, after, REPLAY_PAGE_SIZE)
+            .await
+        {
+            Ok(page) => page,
+            Err(error) => {
+                outcome
+                    .errors
+                    .push(format!("list dispatched {fact_type} facts: {error}"));
+                return outcome;
+            }
+        };
+        let last = page.len() < REPLAY_PAGE_SIZE as usize;
+        for item in page {
+            let (id, business) = (item.event.id, item.event.business_id);
+            after = id;
+            outcome.result.latest = outcome.result.latest.max(Some(item.dispatched_at));
+            match post(item.event).await {
+                Ok(true) => {
+                    outcome.result.posted += 1;
+                    outcome.result.businesses.insert(business);
+                }
+                Ok(false) => {}
+                Err(error) => {
+                    outcome.result.failed += 1;
+                    outcome.errors.push(format!(
+                        "{fact_type} fact {id} of business {business}: {error}"
+                    ));
+                }
+            }
+        }
+        if last {
+            return outcome;
+        }
+    }
+}
+
 /// Posts Register facts dispatched since the given time that have no journal
 /// entry in their own business.
 pub async fn replay_held_register_facts(pool: &MySqlPool, since: NaiveDateTime) -> ReplayOutcome {
@@ -770,7 +877,9 @@ pub async fn replay_held_register_facts(pool: &MySqlPool, since: NaiveDateTime) 
                 continue;
             }
             match post_register_entry(pool, &posting).await {
-                Ok(_) => {
+                // An undo of an entry that never reached Finance posts nothing.
+                Ok(false) => {}
+                Ok(true) => {
                     outcome.result.posted += 1;
                     outcome.result.businesses.insert(event.business_id);
                 }
@@ -826,6 +935,13 @@ mod tests {
                 "liability".to_string()
             )
         );
+        for (kind, code, account_type) in [
+            ("to_recover", "1210", "asset"),
+            ("losses", "6900", "expense"),
+        ] {
+            let spec = register_account_spec(kind, 0, "").unwrap();
+            assert_eq!((spec.0.as_str(), spec.2.as_str()), (code, account_type));
+        }
         assert!(register_account_spec("drawer", 0, "").is_err());
         assert!(register_account_spec("bank", 0, "").is_err());
     }
@@ -868,6 +984,7 @@ mod db_tests {
             currency: "USD".into(),
             occurred_on: "2026-12-15".into(),
             description: String::new(),
+            voids_id: 0,
         }
     }
 

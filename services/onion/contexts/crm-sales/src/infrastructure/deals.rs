@@ -44,7 +44,7 @@ use crate::domain::{search::split, timeline::Cursor, work::date};
 use chrono::{Datelike, Duration, NaiveDate, NaiveTime};
 use onion_platform::money::{format_cents, from_string};
 use voxie_contracts::contracts::crm::sales::v1::types::BoardColumn;
-type Query<'a> = sqlx::QueryBuilder<'a, sqlx::MySql>;
+type Query<'a> = sqlx::QueryBuilder<sqlx::MySql>;
 fn criteria(q: &mut Query<'_>, b: i64, filter: Board, search: &str) {
     q.push_bind(b);
     if let Some(p) = filter.pipeline {
@@ -278,12 +278,13 @@ pub async fn stats(
         } else {
             won as f64 * 100.0 / closed as f64
         },
+        closed_deals: closed,
         average_days_to_win,
         average_won_amount: format_cents(total.checked_div(won).unwrap_or(0)),
     })
 }
 async fn read(c: &mut MySqlConnection, b: i64, id: i64) -> Result<Deal, SalesError> {
-    let r = sqlx::query(&format!("{SELECT} AND id=?"))
+    let r = sqlx::query(sqlx::AssertSqlSafe(format!("{SELECT} AND id=?")))
         .bind(b)
         .bind(id)
         .fetch_optional(c)
@@ -464,7 +465,7 @@ pub async fn convert(
     let mut tx = pool.begin().await?;
     let select = format!("{} AND id=? FOR UPDATE", super::LEADS);
     let mut lead = super::record(
-        sqlx::query(&select)
+        sqlx::query(sqlx::AssertSqlSafe(select.as_str()))
             .bind(b)
             .bind(id)
             .fetch_optional(&mut *tx)
@@ -529,7 +530,7 @@ pub async fn convert(
         sqlx::query("INSERT INTO crm_outbox(business_id,event_type,subject_type,subject_id,payload,dedupe_key,occurred_at) VALUES(?,'customer_contact_captured','crm_lead',?,?,?,CURRENT_TIMESTAMP) ON DUPLICATE KEY UPDATE id=id").bind(b).bind(id).bind(payload).bind(key).execute(&mut *tx).await?;
     }
     let lead = super::record(
-        sqlx::query(&select)
+        sqlx::query(sqlx::AssertSqlSafe(select.as_str()))
             .bind(b)
             .bind(id)
             .fetch_one(&mut *tx)
@@ -593,7 +594,7 @@ pub async fn transition(
         None
     };
     let before = record(
-        sqlx::query(&format!("{SELECT} AND id=? FOR UPDATE"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("{SELECT} AND id=? FOR UPDATE")))
             .bind(b)
             .bind(id)
             .fetch_optional(&mut *tx)

@@ -59,6 +59,11 @@ pub trait PayrollRepository: Send + Sync {
         business_id: i64,
         run_ids: &[i64],
     ) -> Result<HashMap<i64, Vec<PayrollEntryRecord>>, PayrollError>;
+    async fn count_payroll_entries_by_run(
+        &self,
+        business_id: i64,
+        run_ids: &[i64],
+    ) -> Result<HashMap<i64, i64>, PayrollError>;
     async fn list_payroll_runs_for_employee(
         &self,
         business_id: i64,
@@ -336,6 +341,16 @@ impl PayrollService {
     ) -> Result<HashMap<i64, Vec<PayrollEntryRecord>>, PayrollError> {
         self.repository
             .list_payroll_entries_by_run(business_id, run_ids)
+            .await
+    }
+
+    pub async fn count_payroll_entries_by_run(
+        &self,
+        business_id: i64,
+        run_ids: &[i64],
+    ) -> Result<HashMap<i64, i64>, PayrollError> {
+        self.repository
+            .count_payroll_entries_by_run(business_id, run_ids)
             .await
     }
 

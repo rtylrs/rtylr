@@ -225,10 +225,10 @@ async fn clear_member_access(
             "idx_auth_role_assignment_user",
         ),
     ] {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE {table} FORCE INDEX ({by_user}) SET status = 'revoked', revoked_by = ?, revoked_at = NOW() \
              WHERE business_id = ? AND user_id = ? AND group_id IS NULL AND status = 'active'"
-        ))
+        )))
         .bind(actor_id)
         .bind(business_id)
         .bind(user_id)
@@ -465,7 +465,9 @@ async fn write_new_people(
     let marks = vec!["?"; user_ids.len()].join(", ");
     // Checking for existing staff would read and lock the whole business's records.
     let staff = format!("{INSERT_STAFF} e.user_id IN ({marks}) ORDER BY e.id");
-    let mut staff = sqlx::query(&staff).bind("member").bind(business_id);
+    let mut staff = sqlx::query(sqlx::AssertSqlSafe(staff.as_str()))
+        .bind("member")
+        .bind(business_id);
     for user_id in &user_ids {
         staff = staff.bind(user_id);
     }
@@ -814,13 +816,15 @@ impl TeamRepository {
         .execute(&mut *tx)
         .await
         .map_err(|error| error.to_string())?;
-        sqlx::query(&format!("{INSERT_STAFF} e.user_id = ? {WITHOUT_STAFF}"))
-            .bind(role)
-            .bind(business_id)
-            .bind(user_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(|error| error.to_string())?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "{INSERT_STAFF} e.user_id = ? {WITHOUT_STAFF}"
+        )))
+        .bind(role)
+        .bind(business_id)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|error| error.to_string())?;
         tx.commit().await.map_err(|error| error.to_string())
     }
 
@@ -1029,6 +1033,24 @@ impl TeamRepository {
             .map_err(|error| error.to_string())?
             .into_iter()
             .collect())
+    }
+
+    /// Whether the user owns the business or has an active membership in it. An
+    /// owner may have no membership record.
+    pub async fn is_active_member(&self, business_id: i64, user_id: i64) -> Result<bool, String> {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT EXISTS (SELECT 1 FROM businesses WHERE id = ? AND owner_id = ?) \
+                 OR EXISTS (SELECT 1 FROM authorization_business_members \
+                            WHERE business_id = ? AND user_id = ? AND status = 'active')",
+        )
+        .bind(business_id)
+        .bind(user_id)
+        .bind(business_id)
+        .bind(user_id)
+        .fetch_one(&self.pool)
+        .await
+        .map(|found| found != 0)
+        .map_err(|error| error.to_string())
     }
 
     pub async fn count_staff_users_by_business(&self, business_id: i64) -> Result<i64, String> {

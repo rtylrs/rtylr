@@ -6,7 +6,7 @@ use onion_pos_orders::application::resume::{EmployeeAccess, Gate};
 use std::future::Future;
 use std::pin::Pin;
 
-struct SameBusiness;
+pub(crate) struct SameBusiness;
 
 impl TenantResolver for SameBusiness {
     fn resolve_business_id<'a, 'b>(
@@ -21,7 +21,7 @@ impl TenantResolver for SameBusiness {
     }
 }
 
-struct Employees;
+pub(crate) struct Employees;
 
 impl EmployeeAccess for Employees {
     fn load_employee<'a, 'b>(
@@ -38,9 +38,15 @@ impl EmployeeAccess for Employees {
     }
 }
 
-const CASHIER: &[&str] = &["pos:orders:view", "pos:orders:create"];
+pub(crate) const CASHIER: &[&str] = &["pos:orders:view", "pos:orders:create"];
 
-fn device(user_id: i64, business_id: i64, owner: bool, admin: bool, grants: &[&str]) -> AuthUser {
+pub(crate) fn device(
+    user_id: i64,
+    business_id: i64,
+    owner: bool,
+    admin: bool,
+    grants: &[&str],
+) -> AuthUser {
     AuthUser {
         user_id,
         business_id,
@@ -64,7 +70,7 @@ fn device(user_id: i64, business_id: i64, owner: bool, admin: bool, grants: &[&s
     }
 }
 
-async fn roster() -> sqlx::Result<(Roster, sqlx::MySqlPool)> {
+pub(crate) async fn roster() -> sqlx::Result<(Roster, sqlx::MySqlPool)> {
     let pool = sqlx::mysql::MySqlPoolOptions::new()
         .max_connections(1)
         .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
@@ -75,10 +81,12 @@ async fn roster() -> sqlx::Result<(Roster, sqlx::MySqlPool)> {
         "pos_member_locations",
         "pos_users",
         "pos_user_pin_attempts",
+        "pos_terminals",
+        "pos_audit_log",
     ] {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE fixture LIKE {table}; ALTER TABLE fixture RENAME TO {table};"
-        ))
+        )))
         .execute(&pool)
         .await?;
     }
@@ -103,7 +111,7 @@ async fn pin_sign_in_needs_the_tills_and_the_employees_location_assignment() -> 
     // Business 1 has Mar Mikhael (4), Hamra (5) and Dekwaneh (6); business 2 has 9.
     // Employee 20 still has an active roster row at Dekwaneh after losing that
     // assignment. Employee 22 and till 16 have no assignment in business 1 yet.
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "INSERT INTO businesses(id,owner_id,name,is_active) VALUES (1,1,'Two Shots',TRUE),(2,30,'Other',TRUE);
          INSERT INTO authorization_business_members(business_id,user_id,status) VALUES
            (1,2,'active'),(1,20,'active'),(1,22,'active'),(2,21,'active');
@@ -113,7 +121,7 @@ async fn pin_sign_in_needs_the_tills_and_the_employees_location_assignment() -> 
            (1,1,20,4,'Rami','{hash}'),(1,1,20,5,'Rami','{hash}'),(1,1,20,6,'Rami','{hash}'),
            (1,1,22,6,'Nour','{hash}'),(1,1,1,6,'Owner','{hash}'),(1,1,2,6,'Admin','{hash}'),
            (30,2,21,9,'Lea','{hash}')"
-    ))
+    )))
     .execute(&pool)
     .await?;
     let owner = device(1, 1, true, false, &[]);
@@ -162,8 +170,12 @@ async fn pin_sign_in_needs_the_tills_and_the_employees_location_assignment() -> 
         );
     }
 
+    let till = crate::domain::history::Till {
+        account: 7,
+        terminal: None,
+    };
     let sign_in = |business, location, user, pin: &str| {
-        roster.verify_pin(key(business, location, user), pin.into(), &gate)
+        roster.verify_pin(key(business, location, user), pin.into(), till, &gate)
     };
     let failures = || async {
         sqlx::query_scalar::<_, i64>(
@@ -193,7 +205,7 @@ async fn pin_sign_in_needs_the_tills_and_the_employees_location_assignment() -> 
     assert_eq!(failures().await, 0);
     assert!(matches!(
         sign_in(1, 6, 20, "999999").await,
-        Err(Failure::Credentials)
+        Err(Failure::WrongPin)
     ));
     assert_eq!(failures().await, 1);
     assert_eq!(
@@ -204,11 +216,17 @@ async fn pin_sign_in_needs_the_tills_and_the_employees_location_assignment() -> 
     assert_eq!(signed_in_at(sign_in(1, 6, 2, "123456").await), Some((2, 6)));
     assert!(matches!(
         sign_in(2, 4, 20, "123456").await,
-        Err(Failure::Credentials)
+        Err(Failure::WrongPin)
     ));
     assert_eq!(
         signed_in_at(sign_in(2, 9, 21, "123456").await),
         Some((21, 9))
     );
+    // Of all these, one was a wrong PIN for someone on that location's staff list.
+    let lines: Vec<(String, i64, i64, i64)> =
+        sqlx::query_as("SELECT action,business_id,branch_id,employee_id FROM pos_audit_log")
+            .fetch_all(&pool)
+            .await?;
+    assert_eq!(lines, [("people.pin_wrong".to_string(), 1, 6, 20)]);
     Ok(())
 }
