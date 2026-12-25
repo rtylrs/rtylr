@@ -47,6 +47,15 @@
     "sentFailed": "تم حفظ الفاتورة {{number}} كمسودة، لكن تعذّر تعليمها كمرسلة",
     "saveFailed": "تعذّر حفظ الفاتورة"
   },
+  "wizard": {
+    "steps": {
+      "client": "العميل",
+      "items": "البنود",
+      "taxAndNotes": "الضريبة والملاحظات",
+      "preview": "المعاينة"
+    },
+    "previewHint": "راجع معاينة الفاتورة. اضغط <draft/> أو <send/> لإنهائها."
+  },
   "preview": {
     "heading": "فاتورة",
     "billTo": "إلى",
