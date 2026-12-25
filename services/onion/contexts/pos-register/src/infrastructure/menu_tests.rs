@@ -63,14 +63,18 @@ async fn category(pool: &MySqlPool, id: i64) -> Option<i64> {
         .unwrap()
 }
 
-/// Waits until a transaction is blocked on a category lock, so a race test
-/// checks the wait itself rather than an edit that has not started yet.
-async fn wait_for_category_lock_wait(pool: &MySqlPool) {
+/// Waits until an edit of business `b` is inside its category `FOR SHARE`
+/// read. The test holds that row, so the edit is blocked there until the test
+/// commits. The process list is used because `innodb_trx` can leave a waiting
+/// transaction out while other tests hold many locks.
+async fn wait_for_category_lock_wait(pool: &MySqlPool, b: i64) {
+    let statement =
+        format!("SELECT id FROM erp_categories WHERE business_id={b} AND id=% FOR SHARE");
     for _ in 0..200 {
         let waiting: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM information_schema.innodb_trx \
-             WHERE trx_state = 'LOCK WAIT' AND trx_query LIKE '%erp_categories%FOR SHARE%'",
+            "SELECT COUNT(*) FROM information_schema.processlist WHERE INFO LIKE ?",
         )
+        .bind(&statement)
         .fetch_one(pool)
         .await
         .unwrap();
@@ -182,7 +186,7 @@ async fn a_menu_item_edit_waits_for_its_category_being_deleted() {
                 .await
         })
     };
-    wait_for_category_lock_wait(&pool).await;
+    wait_for_category_lock_wait(&pool, A).await;
     assert!(
         !editing.is_finished(),
         "a menu item was edited while its category was being deleted"
@@ -225,7 +229,7 @@ async fn a_menu_item_edit_waits_for_its_category_being_deleted() {
                 .await
         })
     };
-    wait_for_category_lock_wait(&pool).await;
+    wait_for_category_lock_wait(&pool, A).await;
     assert!(
         !picking.is_finished(),
         "an edit picked a category being deleted"
