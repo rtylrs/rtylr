@@ -577,7 +577,7 @@
       "email": {
         "label": "Nous écrire",
         "value": "info@voxire.com",
-        "description": "Nous répondons sous 24 heures."
+        "description": "Nous répondons sous un jour ouvré."
       }
     },
     "hours": {
@@ -615,7 +615,7 @@
     },
     "success": {
       "title": "Encore une étape.",
-      "body": "Nous avons ouvert un brouillon prérempli dans votre messagerie. Envoyez-le pour qu’il nous parvienne et nous vous répondrons sous 24 heures. Si rien ne s’est ouvert, écrivez-nous directement à",
+      "body": "Nous avons ouvert un brouillon prérempli dans votre messagerie. Envoyez-le pour qu’il nous parvienne et nous vous répondrons sous un jour ouvré. Si rien ne s’est ouvert, écrivez-nous directement à",
       "reset": "Envoyer un autre message"
     },
     "strip": {
@@ -1722,7 +1722,7 @@
       },
       {
         "title": "Assistance par e-mail",
-        "detail": "Nous répondons sous 24 h en semaine",
+        "detail": "Nous répondons sous un jour ouvré",
         "href": "mailto:support@voxire.com",
         "cta": "support@voxire.com"
       },
