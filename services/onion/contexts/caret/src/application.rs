@@ -5,6 +5,7 @@ use chrono::{Duration, NaiveDateTime, Utc};
 use onion_platform::auth::AuthUser;
 use serde_json::{Map, Value};
 
+use crate::chat_tools::READ_TOOLS;
 use crate::domain::{
     active_replies, ai_provider_status, normalize_tool_input, parse_mode, pending_tool_approvals,
     tool_allowed_for_mode, tool_by_name, tool_proposal, tools_for_mode, validate_tool_invocation,
@@ -86,6 +87,23 @@ pub trait CaretRepository: Send + Sync {
         content: &str,
         tokens_used: i32,
     ) -> Result<i64, String>;
+    /// Saves a chat message with its metadata and marks the chat as active.
+    async fn save_chat_message(
+        &self,
+        session_id: &str,
+        user_id: i64,
+        role: &str,
+        content: &str,
+        tokens_used: i32,
+        metadata: &Value,
+    ) -> Result<i64, String>;
+    async fn project_context(
+        &self,
+        project_id: &str,
+        user_id: i64,
+        business_id: i64,
+    ) -> Result<Option<String>, String>;
+    async fn saved_memories(&self, user_id: i64, business_id: i64) -> Result<Vec<String>, String>;
     async fn save_reply_feedback(
         &self,
         user_id: i64,
@@ -164,7 +182,11 @@ impl CaretService {
     }
 
     pub fn list_tools(&self, mode: &str) -> Vec<ToolDef> {
+        // The registry also names tools that nothing runs yet.
         tools_for_mode(parse_mode(mode))
+            .into_iter()
+            .filter(|tool| READ_TOOLS.iter().any(|read| read.name == tool.name))
+            .collect()
     }
 
     pub fn provider_status(&self) -> (bool, String, Map<String, Value>) {
