@@ -40,7 +40,7 @@ const sameEmail = (a: string, b: string): boolean =>
 
 /** A name or an email inside a sentence. */
 const SetApart = ({ text }: { text: string }): React.JSX.Element => (
-  <TypedText as="bdi" className="font-medium text-[#111]" text={text} />
+  <TypedText className="font-medium text-[#111]" text={text} />
 );
 
 const InviteAccept: React.FC = () => {

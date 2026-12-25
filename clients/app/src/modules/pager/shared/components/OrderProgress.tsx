@@ -42,7 +42,7 @@ export function OrderProgress({
               t={t}
               i18nKey="pager.order.cancelReason"
               values={{ reason: '' }}
-              components={{ reason: <TypedText as="bdi" text={reason} /> }}
+              components={{ reason: <TypedText text={reason} /> }}
             />
           ) : (
             t('pager.order.cancelledHint', { venue })

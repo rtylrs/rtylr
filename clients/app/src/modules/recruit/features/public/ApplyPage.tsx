@@ -270,7 +270,7 @@ const ApplyPage: React.FC = (): React.JSX.Element => {
               i18nKey="recruitPublic.apply.doneBody"
               values={{ title: '', brand: '' }}
               components={{
-                name: <TypedText as="span" className="font-medium" text={career.title} />,
+                name: <TypedText className="font-medium" text={career.title} />,
                 brand: <TypedText text={customization.brandName} />,
               }}
             />
