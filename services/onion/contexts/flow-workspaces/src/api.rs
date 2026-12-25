@@ -28,6 +28,9 @@ mod dashboard;
 mod days;
 #[cfg(test)]
 mod days_tests;
+mod elsewhere;
+#[cfg(test)]
+mod elsewhere_tests;
 mod fields;
 #[cfg(test)]
 mod follow_ups_tests;
@@ -173,6 +176,14 @@ pub fn router(s: Arc<Workspaces>) -> Router {
             get(hierarchy::detail::<true>)
                 .put(task_create::update::<true>)
                 .delete(hierarchy::delete::<true>),
+        )
+        .route(
+            "/flow/task/v2/tasks/{task_id}/business",
+            get(elsewhere::task),
+        )
+        .route(
+            "/flow/project/v2/projects/{id}/business",
+            get(elsewhere::project),
         )
         .route(
             "/flow/task/v2/tasks/{task_id}/parent",
