@@ -264,6 +264,18 @@ test.describe('Finance - Bills list', () => {
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('combobox', { name: 'Supplier' }).selectOption('42');
     await dialog.getByPlaceholder('0.00').fill('75.00');
+    for (const width of [1280, 1024, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForTimeout(450);
+      await page.screenshot({ path: `supplier-shots/supplier-${width}.png` });
+      expect
+        .soft(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+          )
+        )
+        .toBe(0);
+    }
     await dialog.getByRole('button', { name: 'Create Bill' }).click();
     await expect
       .poll(() => posted)
