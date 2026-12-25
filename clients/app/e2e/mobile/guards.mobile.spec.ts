@@ -1,5 +1,10 @@
 import { test, expect, type Page } from '../fixtures';
-import { expectFitsViewport, expectNoHorizontalOverflow, expectTapTarget } from './support/checks';
+import {
+  expectFitsViewport,
+  expectNoHorizontalOverflow,
+  expectTapTarget,
+  expectWithinWidth,
+} from './support/checks';
 import { PORTAL_URL, stubMobileSession } from './support/session';
 
 /** Adds a bare box to the page, so each guard has something real to reject. */
@@ -51,6 +56,15 @@ test.describe('the phone guards reject what they should', () => {
     await expectTapTarget(page.locator('#big'));
     await expect(expectTapTarget(page.locator('#small'))).rejects.toThrow(/at least 44x44px/);
     await expect(expectTapTarget(page.locator('#big'), 48)).rejects.toThrow(/at least 48x48px/);
+  });
+
+  test('page content that sticks out sideways, however far down it is', async ({ page }) => {
+    await inject(page, '.portal-home', 'spacer', 'height:1400px');
+    await inject(page, '.portal-home', 'reachable', 'width:200px;height:60px');
+    await inject(page, '.portal-home', 'cut', 'margin-inline-start:300px;width:200px;height:60px');
+    await expect(page.locator('#reachable')).not.toBeInViewport();
+    await expectWithinWidth(page.locator('#reachable'));
+    await expect(expectWithinWidth(page.locator('#cut'))).rejects.toThrow(/to sit inside 440px/);
   });
 
   test('a panel that hangs off the screen', async ({ page }) => {
