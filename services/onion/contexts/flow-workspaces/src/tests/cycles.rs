@@ -120,7 +120,7 @@ async fn completing_a_cycle_places_tasks_as_moving_them_one_by_one_does() {
     for base in [881_600_000_i64, 881_700_000] {
         // Cycles: 1 is completed, 2 and 3 take its tasks. Tasks 0 to 119 are in cycle 1; some are also
         // in the cycles they or others move to. Tasks 200 to 202 wait in the backlog, unranked.
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "INSERT INTO flow_projects(id,workspace_id,owner_id,business_id,name,color,created_by) VALUES({base},0,881201,8816,'Board','#4583C4',881201);
             INSERT INTO flow_cycles(id,owner_id,workspace_id,business_id,project_id,name,status,start_date,end_date,created_by) VALUES
                 ({base}+1,881201,0,8816,{base},'One','active','2031-01-01','2031-01-14',881201),
@@ -132,7 +132,7 @@ async fn completing_a_cycle_places_tasks_as_moving_them_one_by_one_does() {
             INSERT INTO flow_cycle_tasks(cycle_id,task_id,sort_rank) SELECT {base}+1,id,(id-{base}+1)*1024 FROM flow_tasks WHERE project_id={base} AND id<{base}+200;
             INSERT INTO flow_cycle_tasks(cycle_id,task_id,sort_rank) VALUES
                 ({base}+2,{base},5000),({base}+2,{base}+3,9000),({base}+3,{base}+6,7000),({base}+3,{base}+1,8000);"
-        ))
+        )))
         .execute(&db)
         .await
         .unwrap();
