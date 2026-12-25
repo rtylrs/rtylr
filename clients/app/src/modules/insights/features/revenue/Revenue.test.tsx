@@ -134,6 +134,17 @@ describe('Revenue empty states', () => {
     expect(screen.getByText('POS, Finance, Operations, CRM')).toBeInTheDocument();
   });
 
+  it('shows the id of an app it has no name for', () => {
+    mocks.useRevenueByApp.mockReturnValue({
+      data: { byApp: [{ app: 'kiosk', amountMinorUnits: 100 }] },
+      isLoading: false,
+      refetch: refetchByApp,
+    });
+    render(<Revenue />);
+
+    expect(screen.getByText('kiosk')).toBeInTheDocument();
+  });
+
   it('treats a range of zero days and zero apps as empty, not as a flat chart', () => {
     mocks.useRevenueSeries.mockReturnValue({
       data: { series: [{ date: '2026-12-01', amountMinorUnits: 0 }] },
