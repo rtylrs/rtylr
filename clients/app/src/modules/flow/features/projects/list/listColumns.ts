@@ -213,9 +213,13 @@ export function normalizeListPrefs(raw: unknown): ListColumnPrefs {
 }
 
 /** Shows or hides a column. The title cannot be hidden. */
-export function toggleListColumn(prefs: ListColumnPrefs, id: ListColumnId): ListColumnPrefs {
-  if (id === 'title') return prefs;
-  if (prefs.columns.includes(id)) {
+export function setListColumnShown(
+  prefs: ListColumnPrefs,
+  id: ListColumnId,
+  shown: boolean
+): ListColumnPrefs {
+  if (id === 'title' || prefs.columns.includes(id) === shown) return prefs;
+  if (!shown) {
     return {
       ...prefs,
       columns: prefs.columns.filter((column) => column !== id),

@@ -9,8 +9,8 @@ import {
   nextSort,
   normalizeListPrefs,
   rowMinWidth,
+  setListColumnShown,
   sortListTasks,
-  toggleListColumn,
 } from './listColumns';
 
 const task = (id: string, extra: Partial<Task> = {}): Task => ({
@@ -69,11 +69,12 @@ describe('List column preferences', () => {
       ...DEFAULT_LIST_PREFS,
       sort: { column: 'dueDate' as const, direction: 'asc' as const },
     };
-    expect(toggleListColumn(sorted, 'title')).toBe(sorted);
-    const hidden = toggleListColumn(sorted, 'dueDate');
+    expect(setListColumnShown(sorted, 'title', false)).toBe(sorted);
+    const hidden = setListColumnShown(sorted, 'dueDate', false);
     expect(hidden.columns).not.toContain('dueDate');
     expect(hidden.sort).toBeNull();
-    const shown = toggleListColumn(hidden, 'labels').columns;
+    expect(setListColumnShown(hidden, 'dueDate', false)).toBe(hidden);
+    const shown = setListColumnShown(hidden, 'labels', true).columns;
     expect(shown[shown.length - 1]).toBe('labels');
   });
 

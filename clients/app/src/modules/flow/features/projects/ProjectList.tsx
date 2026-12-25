@@ -268,10 +268,16 @@ const ProjectList: React.FC = () => {
   // Columns, widths and sort: per user and project, on their account.
   const [savedPrefs, setPrefs, prefsReady] = useListPrefs(projectId);
   // A column edge being dragged. Its width is saved on letting go.
-  const [dragged, setDragged] = useState<ListColumnPrefs['widths']>();
+  const [dragged, setDragged] = useState<{
+    projectId: string;
+    widths: ListColumnPrefs['widths'];
+  }>();
   const prefs = useMemo(
-    () => (dragged ? { ...savedPrefs, widths: { ...savedPrefs.widths, ...dragged } } : savedPrefs),
-    [savedPrefs, dragged]
+    () =>
+      dragged && dragged.projectId === projectId
+        ? { ...savedPrefs, widths: { ...savedPrefs.widths, ...dragged.widths } }
+        : savedPrefs,
+    [savedPrefs, dragged, projectId]
   );
   const labelsShown = prefs.columns.includes('labels') || prefs.sort?.column === 'labels';
   const { data: labels } = useLabels({ enabled: labelsShown });
@@ -313,8 +319,11 @@ const ProjectList: React.FC = () => {
   );
   const gridColumn = useRef(0);
 
-  const sortBy = (column: ListColumnId): void =>
-    setPrefs((current) => ({ ...current, sort: nextSort(current.sort, column) }));
+  const sortBy = (column: ListColumnId): void => {
+    // From what the header shows, so the click does what the person expects.
+    const sort = nextSort(prefs.sort, column);
+    setPrefs((current) => ({ ...current, sort }));
+  };
   const resize = (column: ListColumnId, width: number): void => {
     setDragged(undefined);
     setPrefs((current) =>
@@ -426,10 +435,11 @@ const ProjectList: React.FC = () => {
               onKeyDown={(event) => handleGridKeyDown(event, gridColumn)}
             >
               <ListHeader
+                key={projectId}
                 prefs={prefs}
                 onSort={sortBy}
                 onResize={resize}
-                onDrag={(column, width) => setDragged({ [column]: width })}
+                onDrag={(column, width) => setDragged({ projectId, widths: { [column]: width } })}
               />
               {groups.map((group) => (
                 <TaskGroup
