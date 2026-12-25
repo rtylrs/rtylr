@@ -52,9 +52,10 @@ const loginHistoryState = vi.hoisted(() => ({
   refetch: vi.fn(),
 }));
 
-// The navigation and HR contact cards have their own tests and their own queries.
+// The guide, navigation and HR contact cards have their own tests and their own queries.
 vi.mock('./EmployeeContactSettings', () => ({ default: () => null }));
 vi.mock('./NavigationSettings', () => ({ default: () => null }));
+vi.mock('./GuideSettings', () => ({ default: () => null }));
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>();
   return {

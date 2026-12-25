@@ -20,6 +20,7 @@ import {
 import { EmptyState } from '../../../../../shared/components/dash/EmptyState';
 import EmployeeContactSettings from './EmployeeContactSettings';
 import NavigationSettings from './NavigationSettings';
+import GuideSettings from './GuideSettings';
 import { AvatarPicker, AvatarPreview } from '../../../../../shared/avatar/AvatarPicker';
 import { securityClient, userClient } from '../../../../../shared/lib/clients';
 import { useUserStore } from '../../../../../shared/stores/userStore';
@@ -372,6 +373,7 @@ const Account: React.FC = () => {
         <EmployeeContactSettings />
 
         <NavigationSettings />
+        <GuideSettings />
 
         {/* Security */}
         <Card>
