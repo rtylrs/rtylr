@@ -138,7 +138,7 @@ export function recSubmission(overrides: Partial<Submission> = {}): Submission {
     ownerId: 1,
     candidateName: TEXT.en.candidates[0],
     email: 'alexandra.papadopoulos.montgomery@example.com',
-    phone: '+961 70 555 214',
+    phone: '+961 70 000 000',
     resumeUrl: 'resumes/1/74/alexandra.pdf',
     coverLetter: TEXT.en.coverLetter,
     status: 'new',
@@ -187,7 +187,7 @@ export function recSubmissions(
       careerTitle: roles[2],
       candidateName: candidates[2],
       email: 'lea.saad@example.com',
-      phone: '+961 3 555 640',
+      phone: '+961 3 000 000',
       resumeUrl: '',
       coverLetter: '',
       status: 'hired',
@@ -306,7 +306,7 @@ const wire = (row: object): object =>
 
 /**
  * Signs in and answers every read a Recruit screen makes. Applies the filters
- * the server applies: submission status and a role's questions. The server
+ * the server applies: active roles, submission status and a role's questions. It
  * ignores `limit` and `offset` here and sends the first 100. Writes are not
  * answered. Call it before `page.goto`.
  */
@@ -321,7 +321,9 @@ export async function stubRecruitWorkspace(
 
   const read = (path: string, answer: ReadAnswer): Promise<void> => stubRead(page, path, answer);
 
-  await read('/recruit/careers', () => ({ careers: data.careers.map(wire) }));
+  await read('/recruit/careers', () => ({
+    careers: data.careers.filter((career) => career.isActive).map(wire),
+  }));
   await read('/recruit/customization', () => ({
     customization: data.customization && wire(data.customization),
   }));
