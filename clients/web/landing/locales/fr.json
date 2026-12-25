@@ -1207,15 +1207,22 @@
     ],
     "hero": {
       "eyebrow": "À PROPOS DE VOXIRE & RTYLR",
-      "title": "Un système d’exploitation\npour les vraies entreprises."
+      "title": "Un système d’exploitation\npour les vraies entreprises.",
+      "subtitle": "Beaucoup de petites entreprises fonctionnent encore avec des outils qui ne communiquent pas entre eux. Elles passent leur vendredi à exporter des fichiers CSV et leur dimanche à faire les rapprochements. Elles paient des intégrations qu’elles détestent. Pour nous, c’est un défaut du secteur. rtylr est notre réponse."
     },
     "mission": {
       "eyebrow": "NOTRE MISSION",
-      "title": "En finir avec les fichiers CSV."
+      "title": "En finir avec les fichiers CSV.",
+      "body": "Un logiciel de commerce devrait fonctionner comme le commerce lui-même : une vente, une sortie de stock, une ligne de paie, une fiche client. Pas un assemblage d’outils déconnectés qui se font passer pour un seul système. rtylr remplace tout cet empilement par une seule suite où tout se met à jour en même temps, parce que le modèle de données est le même partout."
     },
     "story": {
       "eyebrow": "NOTRE HISTOIRE",
-      "title": "Nous en avions assez du bricolage."
+      "title": "Nous en avions assez du bricolage.",
+      "paragraphs": [
+        "Au Liban et dans toute la région, nous avons vu les entreprises assembler QuickBooks pour la comptabilité, un logiciel de caisse pour les ventes, un portail RH à part pour la paie et un CRM qui ne communiquait avec aucun d’eux. Chaque semaine, le gérant passait son vendredi à exporter des fichiers CSV et son dimanche à les rapprocher.",
+        "Les outils étaient bons. Le problème, c’est qu’ils étaient séparés : plusieurs abonnements, plusieurs interfaces, plusieurs endroits où vos données pouvaient se contredire. Et pourtant, le client payait encore des « intégrations ».",
+        "En 2024, Abed et Mohammad ont donc quitté leurs postes en grande entreprise pour construire ce qui aurait dû exister depuis le début : une seule suite rtylr pour toute l’entreprise, avec l’IA intégrée dès les fondations."
+      ]
     },
     "platform": {
       "eyebrow": "La suite rtylr",
