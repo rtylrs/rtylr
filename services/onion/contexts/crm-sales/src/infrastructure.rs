@@ -761,6 +761,70 @@ mod tests {
         Ok(())
     }
 }
+/// Deletes the leads that are not converted. Returns nothing, and changes nothing, when a task got
+/// its Work task after the first read.
+async fn remove_once(
+    pool: &MySqlPool,
+    business: i64,
+    ids: &[i64],
+    single: bool,
+) -> Result<Option<i64>, crate::domain::SalesError> {
+    use crate::domain::SalesError;
+    let seen = work::linked(pool, business, "lead_id", ids, false).await?;
+    let mut tx = pool.begin().await?;
+    let work = onion_follow_ups::lock_tasks(&mut tx, business, &seen).await?;
+    let mut select = sqlx::QueryBuilder::<sqlx::MySql>::new(
+        "SELECT id,status FROM crm_leads WHERE business_id=",
+    );
+    select.push_bind(business).push(" AND id IN (");
+    let mut args = select.separated(",");
+    for &id in ids {
+        args.push_bind(id);
+    }
+    select.push(") ORDER BY id FOR UPDATE");
+    let records = select
+        .build_query_as::<(i64, String)>()
+        .fetch_all(&mut *tx)
+        .await?;
+    if single && records.is_empty() {
+        return Err(SalesError::Missing);
+    }
+    let valid: Vec<_> = records
+        .into_iter()
+        .filter_map(|(id, status)| (status != "qualified").then_some(id))
+        .collect();
+    if valid.is_empty() {
+        return if single {
+            Err(SalesError::Converted)
+        } else {
+            Ok(Some(0))
+        };
+    }
+    let mut gone = work::linked(&mut *tx, business, "lead_id", &valid, true).await?;
+    if gone.iter().any(|task| !seen.contains(task)) {
+        tx.rollback().await?;
+        return Ok(None);
+    }
+    gone.retain(|task| work.contains(task));
+    for (table, key) in [
+        ("crm_tasks", "lead_id"),
+        ("crm_touchpoints", "lead_id"),
+        ("crm_leads", "id"),
+    ] {
+        let mut q = sqlx::QueryBuilder::<sqlx::MySql>::new(format!(
+            "DELETE FROM {table} WHERE business_id="
+        ));
+        q.push_bind(business).push(format!(" AND {key} IN ("));
+        let mut args = q.separated(",");
+        for &id in &valid {
+            args.push_bind(id);
+        }
+        q.push(")").build().execute(&mut *tx).await?;
+    }
+    onion_follow_ups::release(&mut tx, business, &gone).await?;
+    tx.commit().await?;
+    Ok(Some(valid.len() as i64))
+}
 #[async_trait::async_trait]
 impl Repository for SqlSales {
     async fn imports(&self, b: i64) -> Result<Vec<LeadImport>, SalesError> {
@@ -1169,57 +1233,12 @@ impl Repository for SqlSales {
         ids: &[i64],
         single: bool,
     ) -> Result<i64, crate::domain::SalesError> {
-        use crate::domain::SalesError;
-        let work = work::linked(&self.0, business, "lead_id", ids, false).await?;
-        let mut tx = self.0.begin().await?;
-        let work = onion_follow_ups::lock_tasks(&mut tx, business, &work).await?;
-        let mut select = sqlx::QueryBuilder::<sqlx::MySql>::new(
-            "SELECT id,status FROM crm_leads WHERE business_id=",
-        );
-        select.push_bind(business).push(" AND id IN (");
-        let mut args = select.separated(",");
-        for &id in ids {
-            args.push_bind(id);
-        }
-        select.push(") ORDER BY id FOR UPDATE");
-        let records = select
-            .build_query_as::<(i64, String)>()
-            .fetch_all(&mut *tx)
-            .await?;
-        if single && records.is_empty() {
-            return Err(SalesError::Missing);
-        }
-        let valid: Vec<_> = records
-            .into_iter()
-            .filter_map(|(id, status)| (status != "qualified").then_some(id))
-            .collect();
-        if valid.is_empty() {
-            return if single {
-                Err(SalesError::Converted)
-            } else {
-                Ok(0)
-            };
-        }
-        let mut gone = work::linked(&mut *tx, business, "lead_id", &valid, true).await?;
-        gone.retain(|task| work.contains(task));
-        for (table, key) in [
-            ("crm_tasks", "lead_id"),
-            ("crm_touchpoints", "lead_id"),
-            ("crm_leads", "id"),
-        ] {
-            let mut q = sqlx::QueryBuilder::<sqlx::MySql>::new(format!(
-                "DELETE FROM {table} WHERE business_id="
-            ));
-            q.push_bind(business).push(format!(" AND {key} IN ("));
-            let mut args = q.separated(",");
-            for &id in &valid {
-                args.push_bind(id);
+        for _ in 0..work::DELETE_TRIES {
+            if let Some(count) = remove_once(&self.0, business, ids, single).await? {
+                return Ok(count);
             }
-            q.push(")").build().execute(&mut *tx).await?;
         }
-        onion_follow_ups::release(&mut tx, business, &gone).await?;
-        tx.commit().await?;
-        Ok(valid.len() as i64)
+        Err(crate::domain::SalesError::Busy)
     }
     async fn lead(&self, business: i64, id: i64) -> sqlx::Result<Option<Record>> {
         sqlx::query(&format!("{LEADS} AND id=?"))
