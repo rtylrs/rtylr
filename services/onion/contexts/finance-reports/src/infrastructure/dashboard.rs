@@ -7,7 +7,7 @@ impl Store {
     async fn monthly(
         &self,
         b: i64,
-        sql: &str,
+        sql: &'static str,
         [today, start, end]: [NaiveDate; 3],
     ) -> sqlx::Result<Vec<(String, f64, f64)>> {
         sqlx::query_as(sql)

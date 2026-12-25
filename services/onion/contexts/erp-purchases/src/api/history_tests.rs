@@ -122,7 +122,10 @@ async fn order_history_shows_who_moved_the_order_within_the_business() {
     setup.push_str(
         "CREATE TEMPORARY TABLE erp_products(id BIGINT PRIMARY KEY, business_id BIGINT);",
     );
-    sqlx::raw_sql(&setup).execute(&pool).await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(setup.as_str()))
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::raw_sql(
         "INSERT INTO businesses(id,name,owner_id) VALUES (71,'Two Shots',501),(72,'Other',502);
          INSERT INTO users(id,email,password_hash,full_name) VALUES

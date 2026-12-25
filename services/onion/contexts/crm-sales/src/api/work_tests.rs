@@ -116,10 +116,16 @@ async fn sales(businesses: [i64; 2]) -> (sqlx::MySqlPool, Arc<Quiet>, Arc<Sales>
             "flow_projects",
         ] {
             let clean = format!("DELETE FROM {table} WHERE business_id={b}");
-            sqlx::raw_sql(&clean).execute(&db).await.unwrap();
+            sqlx::raw_sql(sqlx::AssertSqlSafe(clean.as_str()))
+                .execute(&db)
+                .await
+                .unwrap();
         }
         let open = format!("DELETE FROM businesses WHERE id={b}; INSERT INTO businesses(id,name,owner_id) VALUES({b},'Calls {b}',1)");
-        sqlx::raw_sql(&open).execute(&db).await.unwrap();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(open.as_str()))
+            .execute(&db)
+            .await
+            .unwrap();
     }
     let quiet = Arc::new(Quiet {
         db: db.clone(),

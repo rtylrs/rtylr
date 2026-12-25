@@ -47,7 +47,7 @@ async fn lock(c: &mut MySqlConnection, b: i64, id: i64) -> Result<Links, SalesEr
     Ok((lead, deal, work.pop()))
 }
 async fn row(c: &mut MySqlConnection, sql: &str, b: i64, id: i64) -> Result<Links, SalesError> {
-    sqlx::query_as::<_, Links>(sql)
+    sqlx::query_as::<_, Links>(sqlx::AssertSqlSafe(sql))
         .bind(b)
         .bind(id)
         .fetch_optional(c)
@@ -79,9 +79,9 @@ async fn insert(
         ("crm_deals", t.deal_id, SalesError::MissingDeal),
     ] {
         if let Some(id) = id {
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "SELECT id FROM {table} WHERE business_id=? AND id=? FOR UPDATE"
-            ))
+            )))
             .bind(b)
             .bind(id)
             .fetch_optional(&mut *c)
@@ -99,9 +99,9 @@ async fn insert(
 }
 const TASK:&str="SELECT t.*,DATE_FORMAT(t.due_date,'%Y-%m-%d') due,CAST(UNIX_TIMESTAMP(t.completed_at) AS SIGNED) completed,CAST(UNIX_TIMESTAMP(t.created_at) AS SIGNED) created";
 async fn read(c: &mut MySqlConnection, b: i64, id: i64) -> Result<SalesTask, SalesError> {
-    let r = sqlx::query(&format!(
+    let r = sqlx::query(sqlx::AssertSqlSafe(format!(
         "{TASK} FROM crm_tasks t WHERE business_id=? AND id=?"
-    ))
+    )))
     .bind(b)
     .bind(id)
     .fetch_optional(c)
@@ -430,7 +430,7 @@ async fn insert_activity(
             SalesError::MissingDeal,
         )
     };
-    let row=sqlx::query(&format!("SELECT status,customer_id,assigned_to FROM {table} WHERE business_id=? AND id=? FOR UPDATE")).bind(b).bind(id).fetch_optional(&mut *c).await?.ok_or(missing)?;
+    let row=sqlx::query(sqlx::AssertSqlSafe(format!("SELECT status,customer_id,assigned_to FROM {table} WHERE business_id=? AND id=? FOR UPDATE"))).bind(b).bind(id).fetch_optional(&mut *c).await?.ok_or(missing)?;
     let customer: Option<i64> = row.try_get("customer_id")?;
     let assigned: Option<i64> = row.try_get("assigned_to")?;
     if a.lead_id.is_some() {

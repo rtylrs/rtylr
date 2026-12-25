@@ -3,6 +3,7 @@ import { useCloseIdentity } from '../close-session/useCloseIdentity';
 import React, { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { slipToastId } from './slip/printSlip';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useExpenseCategoryStore } from '../../shared/stores/expenseCategoryStore';
@@ -43,7 +44,15 @@ interface RegisterEntryFormProps {
   drawerCurrency: string | null;
   /** Whether the server is known to keep a note apart from the reason. */
   takesNotes: boolean;
+  /**
+   * Opens the slip of the entry just recorded, or gives null when it has none.
+   * When given, the message that confirms the entry offers "Print slip".
+   */
+  slipFor?: (clientEntryId: string) => (() => void) | null;
 }
+
+/** Long enough to reach for the button after the message appears. */
+const SLIP_TOAST_MS = 10_000;
 
 const RECORDED_KEY: Record<RegisterTypeId, string> = {
   supplier_payment: 'register.recorded.supplierPayment',
@@ -64,6 +73,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
   currencies,
   drawerCurrency,
   takesNotes,
+  slipFor,
 }) => {
   const { t } = useTranslation();
   const openDrawer = useCashDrawerStore((s) => s.openDrawer);
@@ -197,12 +207,28 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
         amount: formatCurrency(result.amount, entryCurrency?.code ?? drawerCurrency ?? undefined),
         supplier: supplier?.name ?? '',
       });
+      // The entry is saved: a slip that cannot be built only loses the button,
+      // and must never reach the catch below, which treats the save as failed.
+      let openSlip: (() => void) | null = null;
+      try {
+        openSlip = slipFor?.(clientEntryId) ?? null;
+      } catch {
+        openSlip = null;
+      }
+      const slipAction = openSlip
+        ? {
+            id: slipToastId(clientEntryId),
+            action: { label: t('register.slip.printSlip'), onClick: openSlip },
+            duration: SLIP_TOAST_MS,
+          }
+        : undefined;
       if (result.queued) {
         toast.warning(
           t(keptPhoto ? 'register.receipt.queuedWithPhoto' : 'register.queued', { message }),
+          slipAction,
         );
       } else {
-        toast.success(message);
+        toast.success(message, slipAction);
       }
       setAmount('');
       setChoice(NO_CHOICE);

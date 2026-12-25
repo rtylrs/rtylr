@@ -217,7 +217,7 @@ impl SqlxTimeOffRepository {
              WHERE t.business_id = ? {filter} \
              ORDER BY t.created_at DESC, t.id DESC LIMIT 500"
         );
-        let mut query = sqlx::query(&query).bind(business_id);
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(query.as_str())).bind(business_id);
         if let Some(user_id) = only_user_id {
             query = query.bind(user_id);
         }

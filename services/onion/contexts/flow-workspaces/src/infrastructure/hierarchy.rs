@@ -55,13 +55,13 @@ impl Store {
     )> {
         use voxie_contracts::contracts::flow::task::v2::types::TaskPayloadCompact;
         let scope = " FROM flow_tasks WHERE business_id=? AND (parent_task_id=? OR epic_id=?)";
-        let total = sqlx::query_scalar(&format!("SELECT COUNT(*){scope}"))
+        let total = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*){scope}")))
             .bind(b)
             .bind(id)
             .bind(id)
             .fetch_one(&self.0)
             .await?;
-        let rows=sqlx::query(&format!("SELECT id,title,COALESCE(status,'todo'),COALESCE(priority,'none'),COALESCE(DATE_FORMAT(due_date,'%Y-%m-%d'),''),COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z'){scope} ORDER BY sort_order,created_at LIMIT ? OFFSET ?"))
+        let rows=sqlx::query(sqlx::AssertSqlSafe(format!("SELECT id,title,COALESCE(status,'todo'),COALESCE(priority,'none'),COALESCE(DATE_FORMAT(due_date,'%Y-%m-%d'),''),COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z'){scope} ORDER BY sort_order,created_at LIMIT ? OFFSET ?")))
             .bind(b).bind(id).bind(id).bind(page.limit).bind(page.offset().min(i32::MAX.into())).try_map(|r:sqlx::mysql::MySqlRow|Ok(TaskPayloadCompact{id:r.try_get(0)?,title:r.try_get(1)?,status:r.try_get(2)?,priority:r.try_get(3)?,due_date:r.try_get(4)?,created_at:r.try_get(5)?})).fetch_all(&self.0).await?;
         Ok((rows, total))
     }

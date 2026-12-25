@@ -15,7 +15,7 @@ impl SqlxKpiRepository {
     }
 }
 
-async fn count(pool: &MySqlPool, sql: &str, business_id: i64) -> Result<i64, String> {
+async fn count(pool: &MySqlPool, sql: &'static str, business_id: i64) -> Result<i64, String> {
     sqlx::query_scalar::<_, i64>(sql)
         .bind(business_id)
         .fetch_one(pool)

@@ -203,7 +203,7 @@ impl Store {
         if sqlx::query("SELECT id FROM finance_reconciliation_matches WHERE business_id=? AND (bank_feed_id=? OR (target_type=? AND target_id=?)) LIMIT 1").bind(b).bind(feed).bind(kind).bind(target).fetch_optional(&mut *tx).await?.is_some(){return Err(MatchError::Conflict)}
         sqlx::query("INSERT INTO finance_reconciliation_targets(business_id,target_type,target_id) VALUES(?,?,?)").bind(b).bind(kind).bind(target).execute(&mut *tx).await?;
         let id=sqlx::query("INSERT INTO finance_reconciliation_matches(owner_id,business_id,bank_feed_id,target_type,target_id,matched_by) VALUES(?,?,?,?,?,?)").bind(b).bind(b).bind(feed).bind(kind).bind(target).bind((actor>0).then_some(actor)).execute(&mut *tx).await?.last_insert_id() as i64;
-        let changed=sqlx::query(&format!("UPDATE finance_bank_feeds SET {column}=? WHERE business_id=? AND id=? AND matched_invoice_id IS NULL AND matched_expense_id IS NULL")).bind(target).bind(b).bind(feed).execute(&mut *tx).await?;
+        let changed=sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE finance_bank_feeds SET {column}=? WHERE business_id=? AND id=? AND matched_invoice_id IS NULL AND matched_expense_id IS NULL"))).bind(target).bind(b).bind(feed).execute(&mut *tx).await?;
         if changed.rows_affected() != 1 {
             return Err(MatchError::Conflict);
         }

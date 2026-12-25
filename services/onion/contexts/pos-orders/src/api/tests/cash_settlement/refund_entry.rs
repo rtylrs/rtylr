@@ -306,10 +306,12 @@ async fn refund_entry_pays_cash_once_from_an_open_drawer_at_the_order_location()
             "pos_orders",
             "pos_sessions",
         ] {
-            sqlx::query(&format!("DELETE FROM {table} WHERE business_id=?"))
-                .bind(tenant)
-                .execute(&pool)
-                .await?;
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "DELETE FROM {table} WHERE business_id=?"
+            )))
+            .bind(tenant)
+            .execute(&pool)
+            .await?;
         }
     }
     Ok(())
@@ -379,7 +381,7 @@ async fn refunds_and_voids_stay_at_the_callers_locations() -> sqlx::Result<()> {
         .bind(business)
         .bind(business)
         .bind(employee)
-        .bind(location)
+        .bind(location as i64)
         .execute(&pool)
         .await?
         .last_insert_id();
@@ -512,10 +514,12 @@ async fn refunds_and_voids_stay_at_the_callers_locations() -> sqlx::Result<()> {
         "pos_sessions",
         "pos_users",
     ] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE business_id=?"))
-            .bind(business)
-            .execute(&pool)
-            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE business_id=?"
+        )))
+        .bind(business)
+        .execute(&pool)
+        .await?;
     }
     Ok(())
 }

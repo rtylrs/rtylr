@@ -182,10 +182,10 @@ pub async fn run(pool: &MySqlPool) -> Result<Copied, String> {
     let mut copied = Copied::default();
     // Requests first: a signup never decides the status of someone who asked.
     for form in [Form::Lead, Form::Newsletter] {
-        let due: Vec<i64> = sqlx::query_scalar(&format!(
+        let due: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT id FROM {} WHERE crm_copied_at IS NULL ORDER BY id LIMIT 100",
             form.table()
-        ))
+        )))
         .fetch_all(pool)
         .await
         .map_err(|e| e.to_string())?;
@@ -262,10 +262,10 @@ async fn copy(pool: &MySqlPool, form: Form, id: i64) -> sqlx::Result<Outcome> {
         Outcome::Copied { lead, .. } => Some(lead.id),
         _ => None,
     };
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE {} SET crm_copied_at = CURRENT_TIMESTAMP, crm_lead_id = ? WHERE id = ?",
         form.table()
-    ))
+    )))
     .bind(lead)
     .bind(id)
     .execute(&mut *tx)

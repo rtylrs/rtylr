@@ -5,7 +5,7 @@ use crate::domain::{
 };
 use sqlx::{types::Json, MySql, QueryBuilder};
 use voxie_contracts::contracts::flow::task::v2::types::{FlowTask, ListTasksRequest};
-type Sql = QueryBuilder<'static, MySql>;
+type Sql = QueryBuilder<MySql>;
 fn clause(sql: &mut Sql, f: &Clause) {
     let v = &f.values;
     sql.push(" AND ");

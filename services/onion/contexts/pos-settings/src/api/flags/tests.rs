@@ -75,9 +75,9 @@ async fn a_broken_save_never_clears_reviewers_or_limits() {
 }
 
 async fn stored(pool: &MySqlPool, business: i64, column: &str) -> Option<String> {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT CAST({column} AS CHAR) FROM pos_business_settings WHERE business_id=?"
-    ))
+    )))
     .bind(business)
     .fetch_one(pool)
     .await
