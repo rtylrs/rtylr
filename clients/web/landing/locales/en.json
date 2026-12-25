@@ -577,7 +577,7 @@
       "email": {
         "label": "Email us",
         "value": "info@voxire.com",
-        "description": "We reply within 24 hours."
+        "description": "We reply within one business day."
       }
     },
     "hours": {
@@ -615,7 +615,7 @@
     },
     "success": {
       "title": "One more step.",
-      "body": "We opened a pre-filled draft in your email app. Hit send to get it to us and we will reply within 24 hours. If nothing opened, email us directly at",
+      "body": "We opened a pre-filled draft in your email app. Hit send to get it to us and we will reply within one business day. If nothing opened, email us directly at",
       "reset": "Send another message"
     },
     "strip": {
@@ -1722,7 +1722,7 @@
       },
       {
         "title": "Email support",
-        "detail": "We respond within 24h on weekdays",
+        "detail": "We reply within one business day",
         "href": "mailto:support@voxire.com",
         "cta": "support@voxire.com"
       },
