@@ -148,7 +148,11 @@ export const FlowSelect: React.FC<FlowSelectProps> = ({
         }}
       >
         {leading ?? selected?.icon}
-        <span className="min-w-0 flex-1 truncate">{text}</span>
+        {selected?.prefix ? (
+          <OptionLabel label={selected.label} prefix={selected.prefix} />
+        ) : (
+          <span className="min-w-0 flex-1 truncate">{text}</span>
+        )}
         <ChevronDown
           size={13}
           aria-hidden="true"
