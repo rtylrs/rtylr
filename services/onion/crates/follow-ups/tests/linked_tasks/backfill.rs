@@ -1,6 +1,7 @@
 //! CRM tasks from before the link get their Work task, and nothing else about them changes.
 use super::{deletes::holds, *};
 use onion_follow_ups::backfill::Backfill;
+use sqlx::Row;
 use std::sync::Mutex;
 
 /// Runs like a worker that has just started, and returns its log.
@@ -689,21 +690,7 @@ async fn the_undo_script_takes_only_the_backfill_back() {
     )
     .await;
 
-    let script = include_str!("undo_backfill.sql");
-    let undo = |tasks: String| {
-        let setting = "SET @business = 0, @tasks = '';";
-        assert!(script.contains(setting));
-        let sql = script.replace(
-            setting,
-            &format!("SET @business = 8949, @tasks = '{tasks}';"),
-        );
-        let db = db.clone();
-        async move {
-            let mut c = db.acquire().await.unwrap();
-            c.close_on_drop();
-            sqlx::raw_sql(&sql).execute(&mut *c).await.unwrap();
-        }
-    };
+    let undo = |tasks: String| undo(&db, 8949, tasks, UNDO);
     // One by its ID, and then all.
     undo(one.to_string()).await;
     assert_eq!(
@@ -722,9 +709,139 @@ async fn the_undo_script_takes_only_the_backfill_back() {
     let after = s.crm_side().await;
     assert_eq!(after[..3], before[..3]);
 
-    // It can be switched on again.
+    // The Work task that stayed is linked again before it is switched on, so there is no second one.
+    let list = include_str!("kept_by_undo.sql").replace("@business = 0", "@business = 8949");
+    let mut c = db.acquire().await.unwrap();
+    c.close_on_drop();
+    let kept = sqlx::raw_sql(&list).fetch_all(&mut *c).await.unwrap();
+    let kept: Vec<(i64, i64)> = kept.iter().map(|r| (r.get(0), r.get(1))).collect();
+    assert_eq!(kept, [(used_work, used)]);
+    insert(
+        &db,
+        format!("UPDATE crm_tasks SET flow_task_id={used_work},updated_at=updated_at WHERE id={used} AND flow_task_id IS NULL"),
+    )
+    .await;
     s.on().await;
-    for id in [one, two, used] {
+    assert_eq!(work_of(&db, used).await, Some(used_work));
+    for id in [one, two] {
         assert!(work_of(&db, id).await.is_some());
     }
+    assert_eq!(s.works().await, 4);
+}
+
+const UNDO: &str = include_str!("undo_backfill.sql");
+
+async fn undo(db: &MySqlPool, business: i64, tasks: String, script: &str) {
+    let setting = "SET @business = 0, @tasks = '';";
+    assert!(script.contains(setting));
+    let sql = script.replace(
+        setting,
+        &format!("SET @business = {business}, @tasks = '{tasks}';"),
+    );
+    let mut c = db.acquire().await.unwrap();
+    c.close_on_drop();
+    sqlx::raw_sql(&sql).execute(&mut *c).await.unwrap();
+}
+
+/// What people can add to a Work task, one change each. `#` is the ID of the task.
+const USED: [&str; 34] = [
+    "UPDATE flow_tasks SET title=CONCAT(title,REPEAT('x',255)) WHERE id=#",
+    "UPDATE flow_tasks SET due_date=NULL WHERE id=#",
+    "UPDATE flow_tasks SET assignee_id=1 WHERE id=#",
+    "UPDATE flow_tasks SET status_id=NULL,status='done' WHERE id=#",
+    "UPDATE flow_tasks SET description='Kept' WHERE id=#",
+    "UPDATE flow_tasks SET decision_note='Kept' WHERE id=#",
+    "UPDATE flow_tasks SET waiting_on='Ada' WHERE id=#",
+    "UPDATE flow_tasks SET priority='low' WHERE id=#",
+    "UPDATE flow_tasks SET labels=JSON_ARRAY(1) WHERE id=#",
+    "UPDATE flow_tasks SET start_date='2024-05-01' WHERE id=#",
+    "UPDATE flow_tasks SET estimated_hours=0.5 WHERE id=#",
+    "UPDATE flow_tasks SET actual_hours=0.5 WHERE id=#",
+    "UPDATE flow_tasks SET effort_minutes=5 WHERE id=#",
+    "UPDATE flow_tasks SET story_points=1 WHERE id=#",
+    "UPDATE flow_tasks SET task_type='epic' WHERE id=#",
+    "UPDATE flow_tasks SET epic_color='#fff' WHERE id=#",
+    "UPDATE flow_tasks SET epic_id=889999999 WHERE id=#",
+    "UPDATE flow_tasks SET parent_task_id=889999999 WHERE id=#",
+    "UPDATE flow_tasks SET archived=1 WHERE id=#",
+    "INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,reporter_id,parent_task_id) VALUES(1,0,1,8956,'Sub',1,#)",
+    "INSERT INTO flow_time_logs(owner_id,task_id,user_id,duration_minutes) VALUES(1,#,1,5)",
+    "INSERT INTO hr_time_entries(owner_id,business_id,employee_id,date,duration_minutes,task_id) VALUES(1,8956,1,'2024-05-01',5,#)",
+    "INSERT INTO flow_task_comments(task_id,user_id,content) VALUES(#,1,'Kept')",
+    "INSERT INTO flow_task_attachments(task_id,owner_id,name,url,uploaded_by) VALUES(#,1,'Kept','x',1)",
+    "INSERT INTO flow_task_links(task_id,business_id,url,added_by) VALUES(#,8956,'x',1)",
+    "INSERT INTO flow_task_field_values(business_id,task_id,field_id) VALUES(8956,#,1)",
+    "INSERT INTO flow_task_dependencies(task_id,depends_on_task_id,business_id) VALUES(#,889999999,8956)",
+    "INSERT INTO flow_task_dependencies(task_id,depends_on_task_id,business_id) VALUES(889999999,#,8956)",
+    "INSERT INTO flow_milestone_tasks(milestone_id,task_id) VALUES(889999999,#)",
+    "INSERT INTO flow_release_tasks(release_id,business_id,task_id) VALUES(889999999,8956,#)",
+    "INSERT INTO flow_cycle_tasks(cycle_id,task_id) VALUES(889999999,#)",
+    "INSERT INTO flow_cycle_carryovers(business_id,cycle_id,task_id,decision,created_by) VALUES(8956,889999999,#,'move',1)",
+    "INSERT INTO flow_task_focus_pins(task_id,user_id,business_id) VALUES(#,1,8956)",
+    "INSERT INTO hub_notification_follows(business_id,app,subject_type,subject_id,user_id,following,reason) VALUES(8956,'flow','task',#,895601,1,'manual')",
+];
+
+/// What does not count: CRM has it too, or nobody added it to the task. `#` is the ID of the task.
+const NOT_USED: [&str; 8] = [
+    "UPDATE crm_tasks c JOIN flow_tasks t ON t.id=c.flow_task_id SET c.completed_at='2026-01-02',t.completed_at='2026-01-02',t.status_id=NULL,t.status='done' WHERE t.id=#",
+    "UPDATE flow_tasks t JOIN flow_statuses s ON s.project_id=t.project_id AND s.name='In Progress' SET t.status_id=s.id,t.section_id=s.id,t.status='in_progress' WHERE t.id=#",
+    "UPDATE flow_tasks SET sort_order=7,backlog_rank=7,labels=NULL,description='' WHERE id=#",
+    "INSERT INTO flow_task_activity(task_id,user_id,action) VALUES(#,1,'changed_status')",
+    "INSERT INTO hub_notification_follows(business_id,app,subject_type,subject_id,user_id,following,reason) VALUES(8956,'flow','task',#,895601,1,'assignee')",
+    "INSERT INTO hub_notification_follows(business_id,app,subject_type,subject_id,user_id,following,reason) VALUES(8956,'flow','task',#,895601,0,'manual')",
+    "INSERT INTO hub_notification_mutes(business_id,user_id,app,subject_type,subject_id) VALUES(8956,895601,'flow','task',#)",
+    "INSERT INTO flow_time_logs(owner_id,task_id,user_id,duration_minutes) VALUES(1,-#,1,5)",
+];
+
+/// Makes one change to each old task, runs the script, and returns the changes whose Work task went.
+async fn undone(db: &MySqlPool, script: &str) -> Vec<&'static str> {
+    let s = Shop::unused(db, 8956).await;
+    let mut tasks = vec![];
+    for change in USED.into_iter().chain(NOT_USED) {
+        tasks.push((change, s.old("Old", &[]).await));
+    }
+    s.on().await;
+    let mut works = vec![];
+    for (change, id) in tasks {
+        let work = work_of(db, id).await.unwrap();
+        insert(db, change.replace('#', &work.to_string())).await;
+        works.push((change, work));
+    }
+    undo(db, 8956, String::new(), script).await;
+    let mut gone = vec![];
+    for (change, work) in works {
+        if s.count("flow_tasks", work).await == 0 {
+            gone.push(change);
+        }
+    }
+    gone
+}
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn the_undo_script_keeps_whatever_people_added_in_work() {
+    let db = database().await;
+    assert_eq!(undone(&db, UNDO).await, NOT_USED);
+}
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn the_undo_script_leaves_no_task_with_an_epic_that_is_gone() {
+    let db = database().await;
+    let s = Shop::unused(&db, 8957).await;
+    let away = Shop::open(&db, 8958).await;
+    let id = s.old("Old", &[]).await;
+    s.on().await;
+    let work = work_of(&db, id).await.unwrap();
+    let (mine, theirs) = (
+        s.task(s.system().await).await,
+        away.task(away.project).await,
+    );
+    let sql = format!("UPDATE flow_tasks SET epic_id={work} WHERE id IN ({mine},{theirs})");
+    insert(&db, sql).await;
+    undo(&db, 8957, String::new(), UNDO).await;
+    let epic = |id: i64| {
+        value::<Option<i64>>(&db, format!("SELECT epic_id FROM flow_tasks WHERE id={id}"))
+    };
+    assert_eq!((epic(mine).await, epic(theirs).await), (None, Some(work)));
 }
