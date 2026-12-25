@@ -432,7 +432,10 @@ async fn a_follow_up_that_crm_closed_clears_its_notifications() {
         UPDATE flow_tasks SET status_id=NULL,status=IF(id={DEAL_CALL},'done','todo') WHERE id IN ({DEAL_CALL},{LEAD_CALL});",
         notices.concat()
     );
-    sqlx::raw_sql(&sql).execute(&db).await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql.as_str()))
+        .execute(&db)
+        .await
+        .unwrap();
     let left = || async {
         sqlx::query_as::<_, (i64, i64, String, i64)>("SELECT business_id,user_id,CAST(event_type AS CHAR),subject_id FROM hub_notifications WHERE business_id IN (8873,8874) AND resolved_at IS NULL AND is_read=FALSE ORDER BY id")
             .fetch_all(&db).await.unwrap()
