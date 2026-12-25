@@ -305,19 +305,33 @@ pub(super) async fn waste(
         recorded_by: u.user_id,
     };
     let failed = |e| failure(e, "Failed to record waste");
+    // The first answer may have been lost, so an entry that is already recorded still gets it from
+    // an account of its location, also when its PIN sign-in no longer counts.
+    let may_ask_again = key.is_some() && (may_waste(&u, location) || device_at(&u, location));
     let done = if occurred.is_none_or(acceptable) {
-        let taken_by = waste_actor(&s, &u, b, location, &token, occurred).await?;
-        input.employee = taken_by.employee;
-        stock_use.roster = taken_by.roster;
-        stock_use.actor_verified = taken_by.verified;
-        record_use(&s.catalog.0, b, input, stock_use)
-            .await
-            .map_err(failed)?
+        match waste_actor(&s, &u, b, location, &token, occurred).await {
+            Ok(taken_by) => {
+                input.employee = taken_by.employee;
+                stock_use.roster = taken_by.roster;
+                stock_use.actor_verified = taken_by.verified;
+                record_use(&s.catalog.0, b, input, stock_use)
+                    .await
+                    .map_err(failed)?
+            }
+            // As when the till has been signed in with another account since. Only a repeat of the
+            // whole entry is told apart: any other use of a key hears the refusal alone.
+            Err(refusal) if may_ask_again => {
+                match repeated_use(&s.catalog.0, b, &input, &stock_use).await {
+                    Ok(Some(repeated)) => repeated,
+                    Ok(None) | Err(StockError::KeyReused) => return Err(refusal),
+                    Err(e) => return Err(failed(e)),
+                }
+            }
+            Err(refusal) => return Err(refusal),
+        }
     } else {
-        // Too late for a new entry, and for its PIN sign-in. The first answer may have been lost
-        // though, so an entry that is already recorded still gets it.
-        let here = may_waste(&u, location) || device_at(&u, location);
-        let repeated = if key.is_some() && here {
+        // Too late for a new entry, and for its PIN sign-in.
+        let repeated = if may_ask_again {
             repeated_use(&s.catalog.0, b, &input, &stock_use)
                 .await
                 .map_err(failed)?

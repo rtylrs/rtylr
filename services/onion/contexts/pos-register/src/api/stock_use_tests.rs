@@ -16,6 +16,7 @@ const SALT: i64 = 97412;
 const SYRUP: i64 = 97413;
 const TOAST: i64 = 97414;
 const B_CASHIER: i64 = 97421;
+const OTHER_DEVICE: i64 = 97391;
 const ORDER: i64 = 97431;
 const BACK_ORDER: i64 = 97432;
 const B_ORDER: i64 = 97433;
@@ -616,6 +617,45 @@ async fn stock_use_sent_later_keeps_its_time_and_its_person() {
     let line = history(&pool, A).await.pop().unwrap().4;
     assert_eq!(line["stock_state"], "not_counted");
     assert_eq!(cost(&pool, "late-key-0006").await, unknown("none"));
+}
+
+/// The first answer was lost and the till has been signed in with another account since, so the PIN
+/// sign-in kept with the entry no longer counts. Refusing it would have it typed a second time.
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn stock_use_sent_again_from_another_account_is_known() {
+    let _serial = SERIAL.lock().await;
+    let pool = shop(true).await;
+    let s = service(&pool, SECRET);
+    let token = s.gate.issue(A, TILL, CASHIER, 97371, DEVICE).unwrap().0;
+    let now = chrono::Utc::now().to_rfc3339();
+    let body = |key: &str| with(entry("waste", FLOUR, 2.0, key), "occurred_at", now.as_str());
+    let first_till = member(A, DEVICE, &[], TILL);
+    let (status, first) = waste(&s, first_till, Some(&token), body("again-key-0001")).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+
+    let here = || member(A, OTHER_DEVICE, &[], TILL);
+    let (status, again) = waste(&s, here(), Some(&token), body("again-key-0001")).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    assert_eq!(again["duplicate"], true);
+    assert_eq!(again["movement_id"], first["movement_id"]);
+
+    // Nothing else tells whether a key is taken: it reads as a new entry does, which is refused.
+    let refused = waste(&s, here(), Some(&token), body("again-key-0002")).await;
+    assert_eq!(refused.0, StatusCode::UNAUTHORIZED, "{}", refused.1);
+    let other_quantity = with(body("again-key-0001"), "quantity", 3.0);
+    let guess = waste(&s, here(), Some(&token), other_quantity).await;
+    assert_eq!(guess, refused);
+    // Nor does an account of another location learn anything from the whole entry.
+    let elsewhere = || member(A, OTHER_DEVICE, &[], OTHER_TILL);
+    let unknown = waste(&s, elsewhere(), Some(&token), body("again-key-0002")).await;
+    let known = waste(&s, elsewhere(), Some(&token), body("again-key-0001")).await;
+    assert!(!known.0.is_success(), "{}", known.1);
+    assert_eq!(known, unknown);
+
+    assert_eq!(on_hand(&pool, A, FLOUR).await.unwrap(), 98.0);
+    assert_eq!(count(&pool, "pos_stock_uses").await, 1);
+    assert_eq!(history(&pool, A).await.len(), 1);
 }
 
 #[tokio::test]
