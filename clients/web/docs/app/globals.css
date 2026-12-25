@@ -483,3 +483,75 @@ button { color: inherit; }
 
 :where(h1, h2) { font-family: 'Overbuilt Display', var(--font-sans); }
 :where(code, pre) { font-family: 'Overbuilt Mono', monospace; }
+
+/* Language switcher and guide index */
+.language-switcher { position: relative; display: none; }
+.language-switcher__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.language-switcher__button:hover { color: var(--text); }
+.language-switcher__button span { color: var(--text-dim); }
+.language-switcher__menu {
+  position: absolute;
+  inset-block-start: 48px;
+  inset-inline-end: 0;
+  min-width: 160px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.language-links { list-style: none; margin: 0; padding: 0; }
+.language-links a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 10px;
+  color: var(--text-muted);
+  font-size: 14px;
+  text-decoration: none;
+}
+.language-links a:hover { background: var(--surface-hover); color: var(--text); }
+.language-links a[aria-current] { color: var(--text); font-weight: 500; }
+.mobile-drawer { overflow-y: auto; }
+.mobile-drawer .language-links { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+.mobile-drawer .language-links a { padding: 0; font-size: 16px; }
+.site-footer .language-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.site-footer .language-links a { min-width: 44px; padding: 0 8px; }
+/* Below this width the header has no room for the switcher: the footer and the phone menu hold it. */
+@media (min-width: 880px) {
+  .language-switcher { display: block; }
+  .site-footer .language-links { display: none; }
+}
+.nav-dropdown { max-height: calc(100vh - 100px); overflow-y: auto; }
+
+.guide-index__intro { margin: 0; font-size: 18px; }
+.guide-index h2 { margin: 48px 0 8px; color: var(--text); font-size: 24px; font-weight: 400; }
+.guide-index h1 { margin: 0 0 20px; color: var(--text); font-size: 44px; font-weight: 400; line-height: 1.1; }
+.guide-index ul { list-style: none; margin: 0; padding: 0; }
+.guide-index li { border-top: 1px solid var(--border); }
+.guide-index li a { display: grid; gap: 4px; padding: 18px 0; text-decoration: none; }
+.guide-index li strong { color: var(--text); font-size: 18px; font-weight: 500; }
+.guide-index li a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+
+.not-found { display: grid; place-content: center; min-height: 100vh; padding: 16px; text-align: center; }
+.not-found h1 { margin: 0 0 16px; color: var(--text); font-size: 32px; font-weight: 400; }
+
+/* Arabic letters join and carry marks above and below the line. */
+:root:lang(ar) { --font-sans: 'Overbuilt Sans', var(--font-arabic), Arial, sans-serif; }
+:root:lang(ar) body { line-height: 1.7; }
+:root:lang(ar) * { letter-spacing: normal; text-transform: none; }
+:root:lang(ar) :is(h1, h2, h3) { font-weight: 700; line-height: 1.45; }
+:root:lang(ar) .nav-dropdown__items small { line-height: 1.6; }
+[dir='rtl'] .direction-arrow { display: inline-block; transform: scaleX(-1); }
+[dir='rtl'] .mobile-drawer { box-shadow: -14px 0 50px rgba(0,0,0,.35); }
