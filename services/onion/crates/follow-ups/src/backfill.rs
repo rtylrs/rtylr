@@ -55,7 +55,7 @@ impl Scope {
         Ok(Some(Self::These(ids)))
     }
     /// Continues a condition on `crm_tasks`, named `c`.
-    fn limit(&self, q: &mut QueryBuilder<'_, sqlx::MySql>) {
+    fn limit(&self, q: &mut QueryBuilder<sqlx::MySql>) {
         if let Self::These(ids) = self {
             q.push(" AND c.business_id IN (");
             let mut list = q.separated(",");
