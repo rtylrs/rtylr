@@ -1546,6 +1546,34 @@
       "tooLarge": "حجم هذه الصورة أكبر من 10 ميغابايت. اختر صورة أصغر.",
       "notAnImage": "اختر ملف صورة.",
       "queuedWithPhoto": "⁨{{message}}⁩. حُفظت العملية وصورتها دون اتصال، وتُرسلان عند عودة الاتصال."
+    },
+    "slip": {
+      "title": "قسيمة الصندوق",
+      "printSlip": "طباعة القسيمة",
+      "printSlipFor": "طباعة القسيمة: ⁨{{what}}⁩",
+      "print": "طباعة",
+      "close": "إغلاق",
+      "type": "النوع",
+      "amount": "المبلغ",
+      "method": "طريقة الدفع",
+      "supplier": "المورّد",
+      "bill": "رقم الفاتورة",
+      "purchaseOrder": "رقم أمر الشراء",
+      "reference": "المرجع",
+      "issuedBy": "صادر عن",
+      "description": "مقابل",
+      "cashier": "أمين الصندوق",
+      "time": "الوقت",
+      "entryNumber": "رقم العملية",
+      "cashierSignature": "توقيع أمين الصندوق",
+      "receiverSignature": "المستلم: الاسم والتوقيع",
+      "methods": {
+        "cash": "نقدًا",
+        "card": "بطاقة",
+        "whish": "عبر Whish",
+        "omt": "عبر OMT"
+      },
+      "printFailed": "تعذّرت طباعة القسيمة. تحقّق من الطابعة وحاول مجددًا."
     }
   },
   "history": {
@@ -1713,7 +1741,8 @@
       "order_changed": "تعديل طلب",
       "order_driver_assigned": "تعيين سائق",
       "order_driver_changed": "تغيير السائق",
-      "order_driver_cleared": "إزالة السائق"
+      "order_driver_cleared": "إزالة السائق",
+      "print_register_slip_printed": "طُبعت قسيمة الصندوق"
     },
     "orderItem": "⁨{{quantity}}⁩ × ⁨{{name}}⁩",
     "movedTables": "من ⁨{{from}}⁩ إلى ⁨{{to}}⁩",
