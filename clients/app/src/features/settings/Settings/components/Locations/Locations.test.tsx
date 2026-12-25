@@ -311,18 +311,34 @@ describe('POS managers', () => {
 
   it('does not offer the warehouse choice without ERP warehouse management', async () => {
     warehouses.listWarehouses.mockResolvedValue({ warehouses: [HAMRA_CAFE] });
-    signInPosManager({ erp: ['erp:warehouses:view'] });
+    signInPosManager({ erp: ['erp:inventory:view'] });
+    const user = userEvent.setup();
     renderPage();
-    await listRegion();
+    const list = await listRegion();
+    await user.click(list.getByRole('button', { name: 'Edit [test] Harbour' }));
+    expect(list.queryByLabelText('Stock comes from')).toBeNull();
     expect(warehouses.listWarehouses).not.toHaveBeenCalled();
   });
 
-  it('offers the warehouse choice with ERP warehouse management', async () => {
+  it('offers the warehouse choice with ERP warehouse management and sends it', async () => {
     warehouses.listWarehouses.mockResolvedValue({ warehouses: [HAMRA_CAFE] });
-    signInPosManager({ erp: ['erp:warehouses:view', 'erp:warehouses:manage'] });
+    signInPosManager({ erp: ['erp:warehouses:manage'] });
+    const user = userEvent.setup();
     renderPage();
-    await listRegion();
-    await waitFor(() => expect(warehouses.listWarehouses).toHaveBeenCalled());
+    const list = await listRegion();
+    await user.click(list.getByRole('button', { name: 'Edit [test] Harbour' }));
+    const select = await list.findByLabelText('Stock comes from');
+    await waitFor(() =>
+      expect(within(select).getByRole('option', { name: '[test] Hamra Cafe' })).toBeTruthy()
+    );
+    await user.selectOptions(select, '21');
+    await user.click(list.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(client.updateLocation).toHaveBeenCalledWith({
+        id: '12',
+        body: expect.objectContaining({ warehouseId: '21' }),
+      })
+    );
   });
 });
 
