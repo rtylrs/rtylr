@@ -172,6 +172,29 @@ describe('recording stock used without a sale', () => {
     expect(sent()[0]).not.toHaveProperty('relatedUserId');
   });
 
+  it('reads on when the newest orders are of other locations', async () => {
+    const other = { id: '502', orderNumber: 'B-1', locationId: '5' };
+    client.listOrders.mockImplementation(async ({ page }: { page: number }) =>
+      page === 1
+        ? { orders: [other], hasMore: true }
+        : { orders: [other, { id: '501', orderNumber: 'A-12', locationId: '4' }], hasMore: false }
+    );
+    open('used_in_service');
+    const order = await screen.findByLabelText('Order (optional)');
+    expect(within(order).getAllByRole('option').map((option) => option.textContent)).toEqual(['No order', 'A-12']);
+    expect(client.listOrders).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops looking for orders after a few pages', async () => {
+    client.listOrders.mockResolvedValue({
+      orders: [{ id: '502', orderNumber: 'B-1', locationId: '5' }],
+      hasMore: true,
+    });
+    open('used_in_service');
+    await screen.findByText(/No recent order to link/);
+    expect(client.listOrders).toHaveBeenCalledTimes(3);
+  });
+
   it('finds a product the till did not keep, only among those that take stock', async () => {
     client.listRegisterProducts.mockResolvedValue({
       products: [{ id: '77', name: 'Oat milk', sku: 'OAT', unit: 'l' }],
