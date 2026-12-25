@@ -1,8 +1,8 @@
 ---
 title: Adresse
-summary: L’endroit où vous habitez, pour votre fiche d’employé.
+summary: L’adresse de votre domicile, enregistrée sur votre profil employé.
 ---
 
-Indiquez l’adresse de votre domicile de la façon la plus facile à trouver : rue, immeuble, étage et ville.
+Indiquez l’adresse de votre domicile avec assez de détails pour qu’on la trouve facilement : rue, immeuble, étage et ville.
 
-Elle est enregistrée sur votre fiche d’employé dans l’entreprise ouverte. Ce n’est pas l’adresse de l’entreprise.
+Elle est enregistrée sur votre profil employé dans l’entreprise active. Dans HR, elle n’est visible que par vous et par les personnes autorisées à voir les informations privées des employés.

@@ -10,4 +10,4 @@ Vous avez le choix entre :
 - **Initiales** : vos initiales, dans la couleur de votre choix.
 - **Emoji** : un emoji sur la couleur de votre choix.
 
-Pour les trois derniers, appuyez sur **Enregistrer** pour garder votre choix. **Avatar par défaut** supprime votre avatar et rétablit vos initiales.
+Pour les trois derniers choix, appuyez sur **Enregistrer** pour garder le vôtre. **Avatar par défaut** supprime aussitôt votre avatar et rétablit vos initiales, sans passer par **Enregistrer**.

@@ -5,4 +5,4 @@ summary: Le numéro auquel votre employeur peut vous joindre.
 
 Indiquez le numéro auquel vous répondez le plus souvent. L’indicatif du pays, par exemple +961, évite toute confusion.
 
-Il est enregistré sur votre fiche d’employé. Les personnes qui peuvent ouvrir votre profil d’employé dans HR peuvent le voir.
+Il est enregistré sur votre profil employé. Les personnes qui peuvent ouvrir ce profil dans HR le voient. Si votre entreprise active l’annuaire, le numéro est aussi communiqué aux collègues qui y ont accès.

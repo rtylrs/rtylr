@@ -3,8 +3,8 @@ title: Barre des applications
 summary: La colonne d’icônes des applications au bord de l’écran.
 ---
 
-Cette liste contient les applications que vous pouvez utiliser. Placez en haut celles que vous ouvrez le plus.
+Cette liste contient les applications que vous pouvez utiliser, ainsi que Caret, Paramètres et Profil. Placez en haut les éléments que vous ouvrez le plus souvent.
 
-La barre a deux parties. Les éléments sous **Bas de la barre** se trouvent tout en bas. Continuez d’appuyer sur la flèche du bas pour y faire passer un élément, ou sur celle du haut pour l’en sortir.
+La barre a deux parties. Les éléments sous **Bas de la barre** se trouvent tout en bas. Appuyez plusieurs fois sur la flèche vers le bas pour y faire passer un élément, ou sur la flèche vers le haut pour l’en sortir. Chaque appui le déplace d’une place.
 
 Accueil, Paramètres et Profil peuvent être déplacés, mais pas masqués.

@@ -7,4 +7,4 @@ Tous les repères que vous avez fermés reviennent, sur toutes les pages. Si les
 
 Le bouton est grisé si vous n’en avez fermé aucun.
 
-De nombreuses pages ont aussi un bouton point d’interrogation en haut. Il réaffiche les repères fermés de cette page seulement, jusqu’à ce que vous la quittiez.
+De nombreuses pages ont aussi, en haut, un bouton en forme de point d’interrogation, accessible une fois les paramètres fermés. Il réaffiche les repères fermés de cette page seulement, jusqu’à ce que vous la quittiez.
