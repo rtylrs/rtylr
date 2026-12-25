@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { toast } from 'sonner';
 import { Trans, useTranslation } from 'react-i18next';
+import { TypedText } from '@voxire/i18n';
 import { ArrowLeft, Check, Upload, FileText, X } from 'lucide-react';
 
 import Header from '../../templates/shared/Header';
@@ -267,8 +268,11 @@ const ApplyPage: React.FC = (): React.JSX.Element => {
           <p className="mt-4 text-base" style={{ color: 'var(--recruit-muted)' }}>
             <Trans
               i18nKey="recruitPublic.apply.doneBody"
-              values={{ title: career.title, brand: customization.brandName }}
-              components={{ name: <span className="font-medium" /> }}
+              values={{ title: '', brand: '' }}
+              components={{
+                name: <TypedText as="span" className="font-medium" text={career.title} />,
+                brand: <TypedText text={customization.brandName} />,
+              }}
             />
           </p>
           <button
@@ -488,8 +492,9 @@ const ApplyPage: React.FC = (): React.JSX.Element => {
               <span style={{ color: 'var(--recruit-muted)' }}>
                 <Trans
                   i18nKey={consentKey(customization.privacyUrl, customization.termsUrl)}
-                  values={{ brand: customization.brandName }}
+                  values={{ brand: '' }}
                   components={{
+                    brand: <TypedText text={customization.brandName} />,
                     privacy: (
                       <a
                         href={customization.privacyUrl}
