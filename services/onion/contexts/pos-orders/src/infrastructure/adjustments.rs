@@ -128,11 +128,8 @@ pub(super) async fn apply(
                 ));
             }
             let who = resume::Discounter::of(&change, &actor, branch);
-            let (allowed, limit) =
+            let limit =
                 resume::capability(&mut tx, business, who, row.try_get("location_id")?).await?;
-            if !allowed {
-                return Err(Failure::Discount);
-            }
             let (subtotal, tax) = totals(&mut tx, id).await?;
             let (discount, total) = d.apply(
                 subtotal.parse().map_err(|_| Failure::Internal)?,

@@ -217,7 +217,28 @@ pub(super) async fn settings(
     })
 }
 
+/// A limit of 0 allows no discount at all.
+pub(super) const ZERO_LIMIT: &str = "Your discount limit is 0";
+
+/// The percent of a sale `who` may take off, once their POS settings allow
+/// discounts at all: never 0, at most 100.
 pub(super) async fn capability(
+    conn: &mut MySqlConnection,
+    business: i64,
+    who: Discounter,
+    location: i64,
+) -> Result<f64, Failure> {
+    let (allowed, limit) = discounts(conn, business, who, location).await?;
+    if !allowed {
+        return Err(Failure::Discount);
+    }
+    if limit <= 0.0 {
+        return Err(Failure::Setting(ZERO_LIMIT));
+    }
+    Ok(limit)
+}
+
+async fn discounts(
     conn: &mut MySqlConnection,
     business: i64,
     who: Discounter,
@@ -248,13 +269,12 @@ pub(super) async fn reprice(
 ) -> Result<(), Failure> {
     let location = edit.location_id;
     let mut max = 0.0;
-    let mut allowed = false;
     if edit
         .items
         .iter()
         .any(|l| l.discount_pct > 0.0 || l.discount_amount > 0.0)
     {
-        (allowed, max) = capability(conn, business, who, location).await?;
+        max = capability(conn, business, who, location).await?;
     }
     let combo_prices = priced(
         conn,
@@ -285,18 +305,8 @@ pub(super) async fn reprice(
         if !(0.0..=100.0).contains(&item.discount_pct) {
             return Err(Failure::Limit);
         }
-        if item.discount_pct > 0.0 || item.discount_amount > 0.0 {
-            if !allowed {
-                return Err(Failure::Discount);
-            }
-            if item.discount_pct > max
-                || (item.discount_amount > 0.0
-                    && max > 0.0
-                    && item.unit_price > 0.0
-                    && item.discount_amount / (item.unit_price * item.quantity) * 100.0 > max)
-            {
-                return Err(Failure::Limit);
-            }
+        if item.discount_pct > max {
+            return Err(Failure::Limit);
         }
         let extra = modifiers(
             &extras,
@@ -326,6 +336,15 @@ pub(super) async fn reprice(
         item.unit_price = price + extra;
         if item.unit_price < 0.0 {
             missing(failures, id)
+        }
+        // The line's whole discount, percent and amount together, at its real
+        // price, stays within the limit.
+        if item.discount_amount > 0.0 && item.unit_price >= 0.0 {
+            let gross = item.unit_price * item.quantity;
+            let off = gross * item.discount_pct / 100.0 + item.discount_amount;
+            if gross <= 0.0 || off > gross * max / 100.0 + 0.005 {
+                return Err(Failure::Limit);
+            }
         }
     }
     if !bad.failing_menu_item_ids.is_empty()
