@@ -792,6 +792,15 @@ function resolve(options: FlowWorkspaceOptions): FlowWorkspace {
   };
 }
 
+function refuseWrite(route: Route): Promise<void> {
+  const request = route.request();
+  if (['GET', 'OPTIONS'].includes(request.method())) return route.fallback();
+  return route.fulfill({
+    status: 500,
+    json: { error: 'TEST_LEAK', message: `Unstubbed inbox write: ${request.url()}` },
+  });
+}
+
 /**
  * Signs in through `stubMobileSession` and answers every read the Flow layout
  * and its screens make, from one consistent dataset. Call before `page.goto`.
@@ -880,6 +889,10 @@ export async function stubFlowWorkspace(
       total: data.members.length,
     })
   );
+  // The shared session stub answers any method under this path with 200, so
+  // inbox writes are refused here to keep them a TEST_LEAK until stubbed.
+  await page.route('**/hub/notification/v1/notifications**', refuseWrite);
+  await page.route('**/hub/notification/v1/notifications/**', refuseWrite);
   // The shell bell and the Flow inbox both read the hub list.
   await read('/hub/notification/v1/notifications', () =>
     encodeListHubNotificationsResponse({
