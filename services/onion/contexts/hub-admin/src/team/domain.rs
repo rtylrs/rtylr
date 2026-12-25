@@ -139,6 +139,7 @@ pub enum TeamError {
     TokenAlreadyUsed,
     TokenExpired,
     InviteRefused,
+    AlreadyMember,
     Other(String),
 }
 
@@ -170,6 +171,7 @@ impl std::fmt::Display for TeamError {
             Self::TokenAlreadyUsed => formatter.write_str("invite token already used"),
             Self::TokenExpired => formatter.write_str("invite token expired"),
             Self::InviteRefused => formatter.write_str("invitation refused"),
+            Self::AlreadyMember => formatter.write_str("already a member of this business"),
             Self::Other(message) => formatter.write_str(message),
         }
     }
