@@ -71,7 +71,7 @@
     },
     {
       "type": "p",
-      "text": "rtylr's POS keeps selling when the internet drops and syncs the backlog once it's back. That's the bar. If a vendor gets vague here, assume the worst and test it yourself: unplug the router during the trial and run ten orders."
+      "text": "rtylr's POS keeps taking cash sales when the internet drops and syncs them once it's back. Card, QR and gift card payments wait for the connection. Hold every vendor to at least that. If a vendor gets vague here, assume the worst and test it yourself: unplug the router during the trial and run ten orders."
     },
     {
       "type": "h2",
@@ -108,7 +108,7 @@
     },
     {
       "type": "p",
-      "text": "The thing to look for is whether tips captured at the terminal flow into payroll without a human re-typing them. In rtylr, tips recorded on a POS sale move into payroll automatically because the POS and payroll sit on one database, so the gratuity a server earned at 9pm Saturday is already attached to the right employee when you run payroll. Ask any vendor directly: does the tip a server takes on a card show up in their paycheck without an export-import dance? If the answer involves a CSV, you'll own that CSV forever."
+      "text": "The thing to look for is whether tips captured at the terminal flow into payroll without a human re-typing them. rtylr does not do this yet: its payroll works from salaries, hourly rates and approved overtime, so tips are still added by hand. Ask any vendor directly: does the tip a server takes on a card show up in their paycheck without an export-import dance? If the answer involves a CSV, you'll own that CSV forever."
     },
     {
       "type": "quote",
@@ -144,7 +144,7 @@
     },
     {
       "type": "p",
-      "text": "The bigger leap is closing the books without a month-end scramble. When every sale and every payroll run posts to the ledger automatically, you get a live P&L instead of a number your bookkeeper hands you three weeks late. rtylr posts sales and payroll to the books as they happen, so the question shifts from \"how did last month go\" to \"how is tonight going.\" That's the difference between accounting that records history and accounting that lets you react."
+      "text": "The bigger leap is closing the books without a month-end scramble. When every sale and every payroll run posts to the ledger automatically, you get a live P&L instead of a number your bookkeeper hands you three weeks late. rtylr is not there yet: till sales show up in Insights as they happen, and they do not post to the Finance ledger. The reports already shift the question from \"how did last month go\" to \"how is tonight going.\" That's the difference between accounting that records history and accounting that lets you react."
     },
     {
       "type": "h2",

@@ -515,7 +515,9 @@
       "overdue": "Overdue",
       "paid": "Paid",
       "approved": "Approved",
-      "rejected": "Rejected"
+      "rejected": "Rejected",
+      "settled": "Settled",
+      "written_off": "Written off"
     }
   },
   "purchasing": {

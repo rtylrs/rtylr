@@ -436,7 +436,7 @@
       "items": [
         {
           "question": "What is rtylr?",
-          "answer": "rtylr is one workspace for running a business. Work, finance, customers, team, operations and sales share the same records, so an update in one place shows up everywhere else. Caret, the AI built into rtylr, can answer questions and get things done across all of it."
+          "answer": "rtylr is one workspace for running a business. Work, finance, customers, team, operations and sales share the same records, so an update in one place shows up everywhere else. Caret, the AI built into rtylr, answers questions about all of it from your own records."
         },
         {
           "question": "How much does rtylr cost?",
@@ -577,7 +577,7 @@
       "email": {
         "label": "Email us",
         "value": "info@voxire.com",
-        "description": "We reply within 24 hours."
+        "description": "We reply within one business day."
       }
     },
     "hours": {
@@ -615,7 +615,7 @@
     },
     "success": {
       "title": "One more step.",
-      "body": "We opened a pre-filled draft in your email app. Hit send to get it to us and we will reply within 24 hours. If nothing opened, email us directly at",
+      "body": "We opened a pre-filled draft in your email app. Hit send to get it to us and we will reply within one business day. If nothing opened, email us directly at",
       "reset": "Send another message"
     },
     "strip": {
@@ -715,7 +715,7 @@
       "description": "rtylr (say \"retailer\") is one workspace for your whole business: sales, stock, team, customers, finance and projects, with Caret AI built in. Free in beta.",
       "ogSiteName": "Rtylr",
       "keywords": "business workspace, all-in-one business software, AI assistant, Caret, project management, invoicing, CRM, HR, inventory, point of sale, business analytics",
-      "schemaDescription": "rtylr brings work, finance, customers, team, operations and sales into one workspace on shared records, with Caret, an AI assistant that answers questions and gets work done across all of it."
+      "schemaDescription": "rtylr brings work, finance, customers, team, operations and sales into one workspace on shared records, with Caret, an AI assistant that answers questions about all of it."
     },
     "cta": {
       "title": "Start free today.",
@@ -770,9 +770,9 @@
       "demoLinePrefix": "No credit card needed.",
       "promptLabel": "Ask Caret",
       "promptExamples": [
-        "Draft an invoice for Voxire and send it Friday",
+        "Which invoices are still unpaid this month?",
         "What did we spend on suppliers last month?",
-        "Turn this meeting's notes into tasks for the team",
+        "Which tasks are overdue this week?",
         "Who on the team is off next week?",
         "Summarize this week's sales in three lines"
       ],
@@ -1297,15 +1297,22 @@
     ],
     "hero": {
       "eyebrow": "ABOUT VOXIRE & RTYLR",
-      "title": "An operating system\nfor real businesses."
+      "title": "An operating system\nfor real businesses.",
+      "subtitle": "Many small businesses still run on disconnected tools. They export CSVs all Friday. They reconcile on Sundays. They pay for integrations they hate. We think that's a bug in the industry. rtylr is our fix."
     },
     "mission": {
       "eyebrow": "OUR MISSION",
-      "title": "Stop the CSV life."
+      "title": "Stop the CSV life.",
+      "body": "Commerce software should work the way commerce does, one sale, one inventory drop, one payroll line, one customer record. Not a collection of disconnected tools pretending to be one system. rtylr replaces the whole stack with a single suite where everything updates at once, because it is all the same data model underneath."
     },
     "story": {
       "eyebrow": "THE STORY",
-      "title": "We got tired of the duct tape."
+      "title": "We got tired of the duct tape.",
+      "paragraphs": [
+        "We kept watching businesses in Lebanon and across the region stitch together QuickBooks for the books, a point-of-sale system for the register, a separate HR portal for payroll, and a CRM that never talked to any of them. Every week the owner spent Friday exporting CSVs and Sunday reconciling them.",
+        "The tools were fine. The problem was that they were separate. Multiple subscriptions, multiple UIs, multiple places your data could disagree with itself. And somehow, the customer still got billed for “integrations.”",
+        "So in 2024 Abed and Mohammad left their corporate roles and started building what should have existed all along, a single rtylr suite for the whole business, with AI wired in from the ground floor."
+      ]
     },
     "platform": {
       "eyebrow": "The rtylr Suite",
@@ -1528,12 +1535,12 @@
     "tiers": [
       {
         "name": "Registered",
-        "desc": "You\\u2019re in the program. Directory listing, referral tracking, basic co-marketing assets.",
+        "desc": "You’re in the program. Directory listing, referral tracking, basic co-marketing assets.",
         "commitment": "0 closed deals"
       },
       {
         "name": "Certified",
-        "desc": "You\\u2019ve completed the product training and closed your first deals. Higher referral rates.",
+        "desc": "You’ve completed the product training and closed your first deals. Higher referral rates.",
         "commitment": "3+ closed deals"
       },
       {
@@ -1715,7 +1722,7 @@
       },
       {
         "title": "Email support",
-        "detail": "We respond within 24h on weekdays",
+        "detail": "We reply within one business day",
         "href": "mailto:support@voxire.com",
         "cta": "support@voxire.com"
       },
@@ -1751,7 +1758,11 @@
       "navLabel": "Blog sections",
       "all": "All posts",
       "browse": "Browse",
-      "otherLanguage": "المدونة بالعربية",
+      "otherLanguage": {
+        "en": "The blog in English",
+        "ar": "المدونة بالعربية",
+        "fr": "Le blog en français"
+      },
       "about": "Who this blog is for"
     },
     "segments": {
@@ -1819,7 +1830,11 @@
       "toc": "On this page",
       "faq": "Questions people ask",
       "related": "Keep reading",
-      "otherLanguage": "اقرأ هذه المقالة بالعربية",
+      "otherLanguage": {
+        "en": "Read this post in English",
+        "ar": "اقرأ هذه المقالة بالعربية",
+        "fr": "Lire cet article en français"
+      },
       "breadcrumb": "Breadcrumb",
       "aboutAuthor": "About the author"
     },

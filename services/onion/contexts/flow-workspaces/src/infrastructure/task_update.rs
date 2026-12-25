@@ -2,7 +2,25 @@ use super::Store;
 use crate::domain::{fields::Error, hierarchy::task_date, Caller};
 use sqlx::{types::Json, Row};
 use voxie_contracts::contracts::flow::task::v2::types::UpdateTaskBody;
+const OPEN_FOLLOW_UP: Error = Error::Conflict(
+    "This task is an open CRM follow-up, so it cannot be archived. Finish or cancel it first.",
+);
 impl Store {
+    /// Whether archiving the task is refused, for a request that writes something else first.
+    pub async fn check_archive(&self, b: i64, id: i64) -> Result<(), Error> {
+        let mut db = self.0.acquire().await?;
+        let archived = sqlx::query_scalar::<_, bool>(
+            "SELECT COALESCE(archived,FALSE) FROM flow_tasks WHERE id=? AND business_id=?",
+        )
+        .bind(id)
+        .bind(b)
+        .fetch_optional(&mut *db)
+        .await?;
+        if archived == Some(false) && onion_follow_ups::open(&mut db, b, id).await? {
+            return Err(OPEN_FOLLOW_UP);
+        }
+        Ok(())
+    }
     pub async fn edit_task(
         &self,
         c: Caller,
@@ -20,6 +38,12 @@ impl Store {
             return Err(Error::Conflict(
                 "This project is in the recycle bin. Restore it first.",
             ));
+        }
+        if f.archived == Some(true)
+            && !row.try_get::<bool, _>(4)?
+            && onion_follow_ups::open(&mut tx, b, id).await?
+        {
+            return Err(OPEN_FOLLOW_UP);
         }
         let old = row.try_get::<&str, _>(0)?;
         let kind = if f.task_type.is_empty() {

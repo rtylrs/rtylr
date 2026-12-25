@@ -180,7 +180,15 @@ impl Store {
             return Err(Error::Invalid("One or more labels were not found".into()));
         }
         let (parent, epic) = match f.parent_task_id.filter(|v| *v != 0) {
-            Some(id) => Self::place_under(&mut tx, b, p, id, f.task_type == "epic").await?,
+            Some(id) => {
+                if !super::days::visible_tasks(&mut tx, c, &[id])
+                    .await?
+                    .contains(&id)
+                {
+                    return Err(Error::Missing);
+                }
+                Self::place_under(&mut tx, b, p, id, f.task_type == "epic").await?
+            }
             None => (None, None),
         };
         Self::grant_assignment(&mut tx, c, p, f.assignee_id).await?;

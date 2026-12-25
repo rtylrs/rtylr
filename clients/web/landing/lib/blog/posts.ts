@@ -4,8 +4,9 @@
  * reaches a bundle for a page that does not render it.
  *
  * One post is one folder, content/blog/posts/<slug>/, holding en.json and,
- * when the Arabic version exists, ar.json. The pair shares its slug, which is
- * what makes the hreflang set derivable instead of maintained.
+ * for each other language the post exists in, ar.json and fr.json. The files
+ * share their slug, which is what makes the hreflang set derivable instead of
+ * maintained.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -87,12 +88,19 @@ export function listedTags(locale: BlogLocale): string[] {
 /** Whether the blog has anything to serve in this locale at all. */
 export const hasPosts = (locale: BlogLocale): boolean => getAllPosts(locale).length > 0;
 
+/** Arabic keeps Western digits, which is what Lebanon and the Gulf read. */
+const DATE_LOCALE: Record<BlogLocale, string> = {
+  en: 'en-US',
+  ar: 'ar-u-nu-latn',
+  fr: 'fr-FR',
+};
+
 /**
  * The date as a reader sees it. Formatted here, at build time, so the server
  * render and the hydrated page cannot disagree about a timezone.
  */
 export function displayDate(iso: string, locale: BlogLocale): string {
-  return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-u-nu-latn' : 'en-US', {
+  return new Intl.DateTimeFormat(DATE_LOCALE[locale], {
     year: 'numeric',
     month: 'long',
     day: 'numeric',

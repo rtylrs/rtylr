@@ -66,7 +66,7 @@ const CODED_VALUES: Partial<Record<RecordField, readonly string[]>> = {
     'customer_deposit',
   ],
   payment_method: ['cash', 'card', 'online', 'split'],
-  review_status: ['none', 'pending', 'approved'],
+  review_status: ['none', 'pending', 'approved', 'rejected', 'settled', 'written_off'],
   rate_flag: ['gap', 'no_server_rate'],
   flag: ['gap', 'no_server_rate'],
   status: [

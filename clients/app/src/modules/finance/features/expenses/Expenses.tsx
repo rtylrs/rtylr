@@ -29,6 +29,7 @@ import { useSettings } from '../../shared/lib/settings';
 import { canFinancePermission } from '../../shared/lib/financePermissions';
 import { exportExpensesCsv } from '../../shared/lib/exports';
 import {
+  expenseState,
   expenseStatusStyle,
   formatExact,
   isFromRegister,
@@ -369,7 +370,7 @@ const Expenses: React.FC = () => {
         vendor: e.vendor ?? '',
         category: categoryOf(e.categoryId).name,
         paymentMethod: paymentLabel(e.paymentMethod),
-        status: statusLabel(e.status),
+        status: statusLabel(expenseState(e)),
         amount: e.amount,
         currency: e.currency || homeCurrency,
         receiptUrl: e.receiptUrl ?? '',
@@ -827,13 +828,13 @@ const Expenses: React.FC = () => {
                                       whiteSpace: 'nowrap',
                                       ...(registerReview
                                         ? expenseStatusStyle.pending
-                                        : (expenseStatusStyle[exp.status] ??
+                                        : (expenseStatusStyle[expenseState(exp)] ??
                                           expenseStatusStyle.pending)),
                                     }}
                                   >
                                     {registerReview
                                       ? t('financeExpenses.register.toReview')
-                                      : statusLabel(exp.status)}
+                                      : statusLabel(expenseState(exp))}
                                   </span>
                                 )}
                               </td>
