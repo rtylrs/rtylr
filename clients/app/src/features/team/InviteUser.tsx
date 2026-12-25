@@ -2,6 +2,7 @@ import { PageHeader } from '../../shared/components/dash/PageHeader';
 import { PermissionProfilePicker } from './PermissionProfilePicker';
 import React, { useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
+import { ApiError } from '@voxire/voxie/hub/team/invitations/v1/client';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useNavigate } from '@tanstack/react-router';
@@ -94,6 +95,12 @@ const STATUS_COLORS: Record<BulkResult['status'], string> = {
   invited: '#10b981',
   existing: '#f59e0b',
   error: '#ef4444',
+};
+
+const STATUS_LABELS: Record<BulkResult['status'], string> = {
+  invited: 'team.inviteUser.resultInvited',
+  existing: 'team.inviteUser.resultExisting',
+  error: 'team.inviteUser.resultError',
 };
 
 type IdentityField = 'name' | 'email' | 'username' | 'password';
@@ -262,8 +269,12 @@ const InviteUser: React.FC = (): React.JSX.Element => {
         await assignLocations(userId, selectedLocations);
       }
       navigate({ to: '/team' });
-    } catch {
+    } catch (error) {
       // onError in hook handles toast
+      if (error instanceof ApiError && error.code === 'already_member') {
+        setFieldErrors({ email: t('team.inviteUser.alreadyMember') });
+        setSingleStep(0);
+      }
     }
   };
 
@@ -318,7 +329,7 @@ const InviteUser: React.FC = (): React.JSX.Element => {
       if (bulkMemberType === 'member' && posSelectedBulk && bulkLocations.length > 0) {
         await Promise.allSettled(
           res.results
-            .filter((r) => r.userId && (r.status === 'invited' || r.status === 'existing'))
+            .filter((r) => r.userId && r.status === 'invited')
             .map((r) => assignLocations(Number(r.userId), bulkLocations))
         );
       }
@@ -1077,20 +1088,20 @@ const InviteUser: React.FC = (): React.JSX.Element => {
                     </div>
                     <div className="col-span-3">
                       <span
-                        className="text-[10px] px-1.5 py-0.5 rounded-md font-medium capitalize"
+                        className="text-[10px] px-1.5 py-0.5 rounded-md font-medium"
                         style={{
                           background: `${STATUS_COLORS[r.status]}18`,
                           color: STATUS_COLORS[r.status],
                         }}
                       >
-                        {r.status}
+                        {t(STATUS_LABELS[r.status])}
                       </span>
                     </div>
                     <div
-                      className="col-span-3 text-[11px] truncate"
+                      className="col-span-3 text-[11px] break-words"
                       style={{ color: 'var(--dash-text-dim)' }}
                     >
-                      {r.message}
+                      {r.status === 'existing' ? t('team.inviteUser.alreadyMember') : r.message}
                     </div>
                   </div>
                 ))}
