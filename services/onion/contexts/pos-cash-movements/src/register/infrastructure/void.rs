@@ -138,9 +138,9 @@ async fn originals(conn: &mut MySqlConnection, u: &Undo) -> Result<Vec<CashMovem
         Target::Entry(key) => ("client_entry_id", key, 1),
         Target::Swap(key) => ("swap_key", key, 2),
     };
-    let rows = sqlx::query(&format!(
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
         "{SELECT} AND branch_id=? AND session_id=? AND {column}=? ORDER BY id FOR UPDATE"
-    ))
+    )))
     .bind(u.business)
     .bind(u.branch)
     .bind(u.session)
@@ -171,7 +171,7 @@ async fn undone_by(
 ) -> Result<Vec<CashMovement>, Refusal> {
     let marks = vec!["?"; entries.len()].join(",");
     let sql = format!("{SELECT} AND void_of_id IN ({marks}) ORDER BY id");
-    let mut query = sqlx::query(&sql).bind(business);
+    let mut query = sqlx::query(sqlx::AssertSqlSafe(sql)).bind(business);
     for entry in entries {
         query = query.bind(entry.id);
     }
@@ -284,7 +284,7 @@ async fn insert(
     .bind(entry.id)
     .execute(&mut *conn)
     .await?;
-    let row = sqlx::query(&format!("{SELECT} AND id=?"))
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!("{SELECT} AND id=?")))
         .bind(u.business)
         .bind(inserted.last_insert_id())
         .fetch_one(conn)

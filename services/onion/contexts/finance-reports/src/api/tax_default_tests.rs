@@ -68,11 +68,11 @@ async fn setup(businesses: &[i64]) -> (MySqlPool, Arc<Reports>) {
         .map(|b| format!("({b},'Tax default {b}',{b},'USD',TRUE)"))
         .collect::<Vec<_>>()
         .join(",");
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "DELETE FROM finance_tax_config WHERE business_id IN ({ids});
          DELETE FROM businesses WHERE id IN ({ids});
          INSERT INTO businesses (id,name,owner_id,currency,is_active) VALUES {rows};"
-    ))
+    )))
     .execute(&pool)
     .await
     .unwrap();

@@ -26,7 +26,7 @@ impl Store {
         Ok(())
     }
     pub async fn scoped_owner(&self, c: Caller, p: i64) -> sqlx::Result<Option<i64>> {
-        sqlx::query_scalar(&format!("SELECT p.owner_id{SCOPE}"))
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT p.owner_id{SCOPE}")))
             .bind(p)
             .bind(c.business)
             .bind(c.user)
@@ -39,13 +39,15 @@ impl Store {
             return Err(CLOSED_PROJECT);
         }
         let mut tx = self.0.begin().await?;
-        let owner = sqlx::query_scalar::<_, i64>(&format!("SELECT p.owner_id{SCOPE} FOR UPDATE"))
-            .bind(p)
-            .bind(c.business)
-            .bind(c.user)
-            .bind(c.business)
-            .fetch_optional(&mut *tx)
-            .await?;
+        let owner = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
+            "SELECT p.owner_id{SCOPE} FOR UPDATE"
+        )))
+        .bind(p)
+        .bind(c.business)
+        .bind(c.user)
+        .bind(c.business)
+        .fetch_optional(&mut *tx)
+        .await?;
         if owner != Some(c.user) {
             return Ok(false);
         }
@@ -69,7 +71,7 @@ impl Store {
             };
             self.project_visible(c, &board).await?
         } else {
-            sqlx::query(&format!("SELECT 1{SCOPE} AND (p.owner_id=? OR EXISTS(SELECT 1 FROM flow_project_members WHERE project_id=p.id AND user_id=?) OR EXISTS(SELECT 1 FROM flow_workspace_members WHERE workspace_id=p.workspace_id AND user_id=?))"))
+            sqlx::query(sqlx::AssertSqlSafe(format!("SELECT 1{SCOPE} AND (p.owner_id=? OR EXISTS(SELECT 1 FROM flow_project_members WHERE project_id=p.id AND user_id=?) OR EXISTS(SELECT 1 FROM flow_workspace_members WHERE workspace_id=p.workspace_id AND user_id=?))")))
                 .bind(p).bind(c.business).bind(c.user).bind(c.business).bind(c.user).bind(c.user).bind(c.user).fetch_optional(&self.0).await?.is_some()
         };
         if !allowed {
@@ -99,7 +101,7 @@ impl Store {
             return Err(CLOSED_PROJECT);
         }
         let mut tx = self.0.begin().await?;
-        if sqlx::query(&format!("SELECT 1{SCOPE} FOR UPDATE"))
+        if sqlx::query(sqlx::AssertSqlSafe(format!("SELECT 1{SCOPE} FOR UPDATE")))
             .bind(p)
             .bind(c.business)
             .bind(c.user)

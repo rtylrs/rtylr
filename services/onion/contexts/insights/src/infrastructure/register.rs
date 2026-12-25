@@ -131,7 +131,7 @@ impl Store {
             AND m.type NOT IN ('drop','cash_in','swap_out','swap_in','customer_payment','customer_deposit','adjustment','void')
             AND m.review_status NOT IN ('voided','rejected','settled')
             AND NOT EXISTS (SELECT 1 FROM pos_cash_movements v WHERE v.business_id=m.business_id AND v.void_of_id=m.id) GROUP BY k,label,curr,bc");
-        sqlx::query(&sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(b)
             .bind(w.location)
             .bind(w.location)

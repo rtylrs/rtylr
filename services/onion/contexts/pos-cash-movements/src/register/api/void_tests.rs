@@ -53,11 +53,13 @@ async fn cleanup(pool: &MySqlPool) -> sqlx::Result<()> {
         "pos_users",
         "pos_locations",
     ] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE business_id IN (?,?)"))
-            .bind(NORTH)
-            .bind(SOUTH)
-            .execute(pool)
-            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE business_id IN (?,?)"
+        )))
+        .bind(NORTH)
+        .bind(SOUTH)
+        .execute(pool)
+        .await?;
     }
     sqlx::query("DELETE FROM businesses WHERE id IN (?,?)")
         .bind(NORTH)
@@ -77,7 +79,7 @@ async fn cleanup(pool: &MySqlPool) -> sqlx::Result<()> {
             "feature_rule_conditions WHERE rule_id",
             "feature_rules WHERE id",
         ] {
-            sqlx::query(&format!("DELETE FROM {table}=?"))
+            sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table}=?")))
                 .bind(id)
                 .execute(&mut *tx)
                 .await?;
@@ -98,7 +100,7 @@ async fn seed(pool: &MySqlPool) -> sqlx::Result<()> {
             format!("INSERT INTO business_currencies (business_id,code,minor_units,position) VALUES ({b},'EUR',2,1)"),
             format!("INSERT INTO pos_users (id,owner_id,business_id,location_id,user_id,name) VALUES ({b}{RANA},{b},{b},{location},{RANA},'Rana'),({b}{SAMI},{b},{b},{location},{SAMI},'Sami'),({b}{NADIA},{b},{b},{location},{NADIA},'Nadia')"),
         ] {
-            sqlx::query(&sql).execute(pool).await?;
+            sqlx::query(sqlx::AssertSqlSafe(sql)).execute(pool).await?;
         }
     }
     let mut tx = pool.begin().await?;
@@ -213,11 +215,17 @@ impl Till {
     }
 
     async fn count(&self, sql: &str) -> i64 {
-        sqlx::query_scalar(sql).fetch_one(&self.pool).await.unwrap()
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
     }
 
     async fn run(&self, sql: &str) {
-        sqlx::query(sql).execute(&self.pool).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(&self.pool)
+            .await
+            .unwrap();
     }
 
     async fn expense(&self, key: &str) -> (String, String, Option<String>, i32) {

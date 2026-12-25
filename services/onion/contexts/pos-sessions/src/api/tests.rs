@@ -575,11 +575,11 @@ async fn close_includes_movements_committed_while_waiting_for_the_session() -> s
         .fetch_one(&admin)
         .await?;
     let schema = format!("close_test_{id}");
-    sqlx::raw_sql(&format!("CREATE DATABASE {schema}"))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE DATABASE {schema}")))
         .execute(&admin)
         .await?;
     let result = tokio::spawn(close_with_writer(admin.clone(), schema.clone())).await;
-    sqlx::raw_sql(&format!("DROP DATABASE {schema}"))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP DATABASE {schema}")))
         .execute(&admin)
         .await?;
     result.unwrap()
@@ -596,9 +596,11 @@ async fn close_with_writer(admin: sqlx::MySqlPool, schema: String) -> sqlx::Resu
         "pos_refunds",
         "pos_audit_log",
     ] {
-        sqlx::raw_sql(&format!("CREATE TABLE {schema}.{table} LIKE {table}"))
-            .execute(&admin)
-            .await?;
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "CREATE TABLE {schema}.{table} LIKE {table}"
+        )))
+        .execute(&admin)
+        .await?;
     }
     let pool = MySqlPoolOptions::new()
         .max_connections(3)

@@ -86,7 +86,7 @@ impl Store {
             format!("INSERT INTO finance_invoices SET {fields},business_id=?,owner_id=?,created_by=?,invoice_number=?,status='draft',amount_paid=0")
         };
         let money = |v: f64| format!("{v:.2}");
-        let query = sqlx::query(&statement)
+        let query = sqlx::query(sqlx::AssertSqlSafe(statement.as_str()))
             .bind(f.client_name)
             .bind(f.client_email)
             .bind(f.client_address)

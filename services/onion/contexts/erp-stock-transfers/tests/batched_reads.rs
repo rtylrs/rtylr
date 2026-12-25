@@ -15,9 +15,9 @@ async fn fixture(tables: &[&str]) -> sqlx::Result<MySqlPool> {
         .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
         .await?;
     for table in tables {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE test_copy LIKE {table}; ALTER TABLE test_copy RENAME TO {table}"
-        ))
+        )))
         .execute(&pool)
         .await?;
     }

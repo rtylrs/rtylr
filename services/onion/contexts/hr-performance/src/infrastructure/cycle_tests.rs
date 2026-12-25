@@ -14,9 +14,9 @@ async fn opening_a_cycle_gives_each_active_employee_one_self_review() {
         "hr_performance_review_cycles",
         "hr_performance_reviews",
     ] {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE test_copy LIKE {table}; ALTER TABLE test_copy RENAME TO {table};"
-        ))
+        )))
         .execute(&pool)
         .await
         .unwrap();

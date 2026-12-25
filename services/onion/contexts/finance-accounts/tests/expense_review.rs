@@ -50,7 +50,10 @@ impl Till {
         ids.join(",")
     }
     async fn run(&self, sql: &str) {
-        sqlx::query(sql).execute(&self.pool).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(&self.pool)
+            .await
+            .unwrap();
     }
     async fn clean(&self) {
         let ids = self.ids();
@@ -120,11 +123,11 @@ impl Till {
     }
     /// Moves one outbox's facts into the event log, as the worker's relay does.
     async fn relay(&self, outbox: &str) {
-        let rows = sqlx::query_as::<_, (u64, i64, String, String, i64, String, String, NaiveDateTime)>(&format!(
+        let rows = sqlx::query_as::<_, (u64, i64, String, String, i64, String, String, NaiveDateTime)>(sqlx::AssertSqlSafe(format!(
             "SELECT id,business_id,event_type,subject_type,subject_id,CAST(payload AS CHAR),dedupe_key,CAST(occurred_at AS DATETIME)
              FROM {outbox} WHERE relayed_at IS NULL AND business_id IN ({}) ORDER BY id",
             self.ids()
-        ))
+        )))
         .fetch_all(&self.pool)
         .await
         .unwrap();
@@ -151,11 +154,11 @@ impl Till {
         }
     }
     async fn pending(&self) -> Vec<Event> {
-        sqlx::query_as::<_, (u64, i64, String, String, i64, String, NaiveDateTime)>(&format!(
+        sqlx::query_as::<_, (u64, i64, String, String, i64, String, NaiveDateTime)>(sqlx::AssertSqlSafe(format!(
             "SELECT id,business_id,event_type,subject_type,subject_id,CAST(payload AS CHAR),CAST(occurred_at AS DATETIME)
              FROM platform_events WHERE business_id IN ({}) AND dispatched_at IS NULL ORDER BY id",
             self.ids()
-        ))
+        )))
         .fetch_all(&self.pool)
         .await
         .unwrap()
@@ -328,10 +331,10 @@ async fn each_review_that_moves_money_posts_once_in_the_currency_paid() {
     // The other business keeps its one entry, on its own accounts.
     assert_eq!(till.entries(b).await, 1);
     assert_eq!(till.balance(b, "1210").await, []);
-    let foreign: i64 = sqlx::query_scalar(&format!(
+    let foreign: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT COUNT(*) FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id=l.entry_id
          JOIN finance_accounts a ON a.id=l.account_id WHERE e.business_id IN ({a},{b}) AND a.business_id<>e.business_id"
-    ))
+    )))
     .fetch_one(&till.pool)
     .await
     .unwrap();

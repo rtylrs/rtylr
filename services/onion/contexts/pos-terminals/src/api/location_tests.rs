@@ -87,9 +87,9 @@ async fn terminals_follow_the_members_locations() -> sqlx::Result<()> {
         "pos_terminals",
         "pos_audit_log",
     ] {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE fixture LIKE {table}; ALTER TABLE fixture RENAME TO {table};"
-        ))
+        )))
         .execute(&pool)
         .await?;
     }

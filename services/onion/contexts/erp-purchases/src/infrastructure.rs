@@ -43,7 +43,7 @@ async fn detail(
 ) -> Result<PurchaseOrder, Error> {
     let sql = format!("{SELECT} AND id=? {}", if lock { "FOR UPDATE" } else { "" });
     let mut po = order(
-        sqlx::query(&sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(b)
             .bind(id)
             .fetch_optional(&mut *conn)
@@ -201,7 +201,7 @@ impl Store {
         let sql = format!(
             "{SELECT} AND (?='' OR status=?) ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?"
         );
-        let mut rows = sqlx::query(&sql)
+        let mut rows = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(b)
             .bind(status)
             .bind(status)

@@ -84,11 +84,13 @@ async fn cleanup(pool: &MySqlPool) -> sqlx::Result<()> {
         } else {
             "business_id"
         };
-        sqlx::query(&format!("DELETE FROM {table} WHERE {column} IN (?,?)"))
-            .bind(NORTH)
-            .bind(SOUTH)
-            .execute(pool)
-            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE {column} IN (?,?)"
+        )))
+        .bind(NORTH)
+        .bind(SOUTH)
+        .execute(pool)
+        .await?;
     }
     Ok(())
 }

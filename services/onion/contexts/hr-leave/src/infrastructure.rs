@@ -105,15 +105,17 @@ async fn balances_missing(
             .fetch_one(conn)
             .await
     } else {
-        sqlx::query_scalar(&format!("SELECT EXISTS(SELECT 1 {MISSING_LEAVE_BALANCES})"))
-            .bind(business_id)
-            .bind(employee)
-            .bind(employee)
-            .bind(leave_type)
-            .bind(leave_type)
-            .bind(year)
-            .fetch_one(conn)
-            .await
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT EXISTS(SELECT 1 {MISSING_LEAVE_BALANCES})"
+        )))
+        .bind(business_id)
+        .bind(employee)
+        .bind(employee)
+        .bind(leave_type)
+        .bind(leave_type)
+        .bind(year)
+        .fetch_one(conn)
+        .await
     }
     .map_err(other)?;
     Ok(missing != 0)
@@ -128,9 +130,9 @@ async fn prepare_future_year(
 ) -> Result<(), LeaveError> {
     let employee = nullable_id(employee_id);
     lock_balance_employees(tx, business_id, employee).await?;
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT {LEAVE_BALANCE_SEED} {MISSING_LEAVE_BALANCES}"
-    ))
+    )))
     .bind(year)
     .bind(business_id)
     .bind(employee)
@@ -150,7 +152,7 @@ async fn prepare_future_year(
     );
     let mut after = 0_i64;
     loop {
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(after)
             .bind(selected_type)
@@ -453,7 +455,7 @@ impl LeaveRepository for SqlxLeaveRepository {
              WHERE business_id = ? AND is_active = TRUE \
              ORDER BY name ASC LIMIT ? OFFSET ?"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(owner_id)
             .bind(params.limit)
             .bind(params.offset)
@@ -476,7 +478,7 @@ impl LeaveRepository for SqlxLeaveRepository {
             "SELECT {LEAVE_TYPE_COLUMNS} FROM hr_leave_types \
              WHERE business_id = ? AND id = ?"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(owner_id)
             .bind(leave_type_id)
             .fetch_optional(&self.pool)
@@ -613,7 +615,7 @@ impl LeaveRepository for SqlxLeaveRepository {
             "SELECT {LEAVE_TYPE_COLUMNS} FROM hr_leave_types \
              WHERE business_id = ? AND is_active = TRUE LIMIT 500"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(owner_id)
             .fetch_all(&self.pool)
             .await
@@ -663,7 +665,7 @@ impl LeaveRepository for SqlxLeaveRepository {
              ORDER BY lr.created_at DESC, lr.id DESC \
              LIMIT ? OFFSET ?"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(owner_id)
             .bind(employee_id)
             .bind(employee_id)
@@ -719,7 +721,7 @@ impl LeaveRepository for SqlxLeaveRepository {
             "SELECT {LEAVE_REQUEST_COLUMNS} FROM hr_leave_requests AS lr \
              WHERE lr.business_id = ? AND lr.id = ?"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(owner_id)
             .bind(request_id)
             .fetch_optional(&self.pool)
@@ -793,7 +795,7 @@ impl LeaveRepository for SqlxLeaveRepository {
                      WHERE lb.business_id = ? AND lb.employee_id = ? \
                        AND lb.leave_type_id = ? AND lb.year = ? FOR UPDATE"
                 );
-                let row = sqlx::query(&query)
+                let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
                     .bind(owner_id)
                     .bind(request.employee_id)
                     .bind(request.leave_type_id)
@@ -825,7 +827,7 @@ impl LeaveRepository for SqlxLeaveRepository {
                    AND lr.status IN ('pending', 'approved') \
                    AND lr.start_date <= ? AND lr.end_date >= ? LIMIT 500"
             );
-            let overlapping = sqlx::query(&overlap_query)
+            let overlapping = sqlx::query(sqlx::AssertSqlSafe(overlap_query.as_str()))
                 .bind(owner_id)
                 .bind(request.employee_id)
                 .bind(end_date)
@@ -1123,7 +1125,7 @@ impl LeaveRepository for SqlxLeaveRepository {
                AND lr.status IN ('pending', 'approved') \
                AND lr.start_date <= ? AND lr.end_date >= ? LIMIT 500"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(owner_id)
             .bind(employee_id)
             .bind(end_date)
@@ -1164,7 +1166,7 @@ impl LeaveRepository for SqlxLeaveRepository {
                AND (? IS NULL OR employee.location_id = ?) \
              ORDER BY lr.start_date ASC LIMIT 1000"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(date_to)
             .bind(date_from)
@@ -1198,7 +1200,7 @@ impl LeaveRepository for SqlxLeaveRepository {
              ORDER BY lb.leave_type_id ASC, lb.employee_id ASC, lb.id ASC \
              LIMIT {MAX_LISTED_LEAVE_BALANCES}"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(owner_id)
             .bind(employee)
             .bind(employee)
@@ -1248,7 +1250,7 @@ impl LeaveRepository for SqlxLeaveRepository {
              WHERE lb.business_id = ? AND lb.employee_id = ? \
                AND lb.leave_type_id = ? AND lb.year = ?"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(owner_id)
             .bind(employee_id)
             .bind(leave_type_id)
@@ -1418,9 +1420,9 @@ impl LeaveRepository for SqlxLeaveRepository {
         if !balances_missing(&mut tx, business_id, employee, leave_type, year).await? {
             return Ok(0);
         }
-        let result = sqlx::query(&format!(
+        let result = sqlx::query(sqlx::AssertSqlSafe(format!(
             "INSERT IGNORE {LEAVE_BALANCE_SEED} {MISSING_LEAVE_BALANCES}"
-        ))
+        )))
         .bind(year)
         .bind(business_id)
         .bind(employee)

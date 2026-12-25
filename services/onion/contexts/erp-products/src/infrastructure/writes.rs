@@ -44,9 +44,9 @@ async fn write(
             } else {
                 ""
             };
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "SELECT id FROM {table} WHERE business_id=? AND id=?{lock}"
-            ))
+            )))
             .bind(b)
             .bind(key)
             .fetch_optional(&mut *conn)
@@ -259,12 +259,14 @@ impl Store {
             let categories = categories_to_share(&self.0, b, id, edit.as_ref()).await?;
             let mut tx = self.0.begin().await?;
             share_categories(&mut tx, b, &categories).await?;
-            let row = sqlx::query(&format!("{BASE}{DETAIL} AND p.id=? FOR UPDATE"))
-                .bind(b)
-                .bind(id)
-                .fetch_optional(&mut *tx)
-                .await?
-                .ok_or(Error::Missing)?;
+            let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+                "{BASE}{DETAIL} AND p.id=? FOR UPDATE"
+            )))
+            .bind(b)
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(Error::Missing)?;
             let current = product(row, false)?;
             attempt += 1;
             // Another edit moved the product after the categories were read:

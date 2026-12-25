@@ -63,7 +63,7 @@ impl Store {
         sqlx::query_as("SELECT m.employee_id,NULLIF(l.name,''),NULLIF(u.name,'') FROM pos_cash_movements m LEFT JOIN pos_locations l ON l.business_id=m.business_id AND l.id=m.branch_id LEFT JOIN pos_users u ON u.business_id=m.business_id AND u.user_id=m.employee_id AND u.location_id=m.branch_id WHERE m.business_id=? AND m.id=?").bind(b).bind(id).fetch_optional(&self.0).await
     }
     pub async fn detail(&self, b: i64, id: i64) -> Result<MySqlRow, Failure> {
-        sqlx::query(&format!("{SELECT} AND id=?"))
+        sqlx::query(sqlx::AssertSqlSafe(format!("{SELECT} AND id=?")))
             .bind(b)
             .bind(id)
             .fetch_optional(&self.0)
@@ -87,7 +87,7 @@ impl Store {
         f: ReviewRegisterExpenseBody,
     ) -> Result<(), Failure> {
         let mut tx = self.0.begin().await?;
-        let row = sqlx::query(&format!("{SELECT} AND id=? FOR UPDATE"))
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!("{SELECT} AND id=? FOR UPDATE")))
             .bind(b)
             .bind(id)
             .fetch_optional(&mut *tx)

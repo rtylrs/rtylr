@@ -256,12 +256,16 @@ async fn safe_balances_include_every_accepted_currency() -> sqlx::Result<()> {
                     "business_currencies",
                     "business_exchange_rates",
                 ] {
-                    sqlx::query(&format!("CREATE TEMPORARY TABLE fixture LIKE {table}"))
-                        .execute(&mut *conn)
-                        .await?;
-                    sqlx::query(&format!("ALTER TABLE fixture RENAME TO {table}"))
-                        .execute(&mut *conn)
-                        .await?;
+                    sqlx::query(sqlx::AssertSqlSafe(format!(
+                        "CREATE TEMPORARY TABLE fixture LIKE {table}"
+                    )))
+                    .execute(&mut *conn)
+                    .await?;
+                    sqlx::query(sqlx::AssertSqlSafe(format!(
+                        "ALTER TABLE fixture RENAME TO {table}"
+                    )))
+                    .execute(&mut *conn)
+                    .await?;
                 }
                 Ok(())
             })

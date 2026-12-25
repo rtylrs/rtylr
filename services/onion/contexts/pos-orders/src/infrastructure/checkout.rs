@@ -105,7 +105,7 @@ pub(super) async fn products(
                 WHERE business_id=? AND product_id IN ({list}) GROUP BY owner_id,product_id) s ON s.product_id=p.id
             LEFT JOIN hub_menu_branch_items m ON m.business_id=p.business_id AND m.menu_item_id=p.id AND m.location_id IN (0,?)
             WHERE p.business_id=? AND p.id IN ({list}) AND p.is_active=TRUE AND p.is_supply=FALSE ORDER BY m.location_id DESC");
-        let mut query = sqlx::query(&sql).bind(business);
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).bind(business);
         for id in ids {
             query = query.bind(*id);
         }

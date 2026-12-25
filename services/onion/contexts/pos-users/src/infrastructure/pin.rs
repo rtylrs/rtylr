@@ -54,14 +54,15 @@ impl Users {
         till: Till,
     ) -> Result<(), Failure> {
         let mut tx = self.0.begin().await?;
-        let manager = sqlx::query_scalar::<_, i64>(&format!("{ASSIGNED} FOR UPDATE"))
-            .bind(k.business)
-            .bind(k.user)
-            .bind(k.location)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or(Failure::NotAssigned)?
-            != 0;
+        let manager =
+            sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!("{ASSIGNED} FOR UPDATE")))
+                .bind(k.business)
+                .bind(k.user)
+                .bind(k.location)
+                .fetch_optional(&mut *tx)
+                .await?
+                .ok_or(Failure::NotAssigned)?
+                != 0;
         let existing=sqlx::query_as::<_,(i64,Option<String>,String)>("SELECT id,pin_hash,name FROM pos_users WHERE business_id=? AND user_id=? AND location_id=? LIMIT 1 FOR UPDATE")
             .bind(k.business).bind(k.user).bind(k.location).fetch_optional(&mut *tx).await?;
         if let Some((id, current, name)) = existing {

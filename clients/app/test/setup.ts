@@ -35,6 +35,9 @@ import { cleanup, configure } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 import { installMatchMedia } from './viewport';
 
+// Use Motion's JS fallback: happy-dom rejects unfinished animations on teardown.
+if (typeof Element !== 'undefined') Reflect.deleteProperty(Element.prototype, 'animate');
+
 // Enable React 19 act environment for testing-library
 // @ts-expect-error - IS_REACT_ACT_ENVIRONMENT global
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;

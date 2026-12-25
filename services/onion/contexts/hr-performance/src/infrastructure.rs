@@ -201,9 +201,9 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         &self,
         owner_id: i64,
     ) -> Result<Option<PerformanceConfigRecord>, PerformanceError> {
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {CONFIG_COLUMNS} FROM hr_performance_config WHERE business_id = ?"
-        ))
+        )))
         .bind(owner_id)
         .fetch_optional(&self.pool)
         .await
@@ -239,9 +239,9 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         .execute(&self.pool)
         .await
         .map_err(other)?;
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {CONFIG_COLUMNS} FROM hr_performance_config WHERE business_id = ?"
-        ))
+        )))
         .bind(owner_id)
         .fetch_optional(&self.pool)
         .await
@@ -286,10 +286,10 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         owner_id: i64,
         id: i64,
     ) -> Result<ReviewCycleRecord, PerformanceError> {
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {CYCLE_COLUMNS} FROM hr_performance_review_cycles \
              WHERE business_id = ? AND id = ?"
-        ))
+        )))
         .bind(owner_id)
         .bind(id)
         .fetch_optional(&self.pool)
@@ -308,10 +308,10 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         offset: i32,
     ) -> Result<(Vec<ReviewCycleRecord>, i64), PerformanceError> {
         let (limit, offset) = normalize_list_page(limit, offset);
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {CYCLE_COLUMNS} FROM hr_performance_review_cycles \
              WHERE business_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
-        ))
+        )))
         .bind(owner_id)
         .bind(limit)
         .bind(offset)
@@ -371,10 +371,10 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         owner_id: i64,
         id: i64,
     ) -> Result<PerformanceReviewRecord, PerformanceError> {
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {REVIEW_COLUMNS} FROM hr_performance_reviews \
              WHERE business_id = ? AND id = ?"
-        ))
+        )))
         .bind(owner_id)
         .bind(id)
         .fetch_optional(&self.pool)
@@ -393,11 +393,11 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         limit: i32,
         offset: i32,
     ) -> Result<(Vec<PerformanceReviewRecord>, i64), PerformanceError> {
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {REVIEW_COLUMNS} FROM hr_performance_reviews \
              WHERE business_id = ? AND review_cycle_id = ? \
              ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
-        ))
+        )))
         .bind(owner_id)
         .bind(cycle_id)
         .bind(limit)
@@ -433,11 +433,11 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         limit: i32,
         offset: i32,
     ) -> Result<(Vec<PerformanceReviewRecord>, i64), PerformanceError> {
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {REVIEW_COLUMNS} FROM hr_performance_reviews \
              WHERE business_id = ? AND review_cycle_id = ? AND employee_id = ? \
              ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
-        ))
+        )))
         .bind(owner_id)
         .bind(cycle_id)
         .bind(employee_id)
@@ -548,10 +548,10 @@ impl PerformanceRepository for SqlxPerformanceRepository {
     }
 
     async fn get_goal(&self, owner_id: i64, id: i64) -> Result<ReviewGoalRecord, PerformanceError> {
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {GOAL_COLUMNS} FROM hr_performance_review_goals \
              WHERE business_id = ? AND id = ?"
-        ))
+        )))
         .bind(owner_id)
         .bind(id)
         .fetch_optional(&self.pool)
@@ -598,13 +598,13 @@ impl PerformanceRepository for SqlxPerformanceRepository {
         let (limit, offset) = normalize_list_page(limit, offset);
         let employee_id = if employee_id < 0 { 0 } else { employee_id };
         let cycle_id = if cycle_id < 0 { 0 } else { cycle_id };
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {GOAL_COLUMNS} FROM hr_performance_review_goals \
              WHERE business_id = ? \
                AND (? = 0 OR employee_id = ?) \
                AND (? = 0 OR review_cycle_id = ?) \
              ORDER BY created_at ASC, id ASC LIMIT ? OFFSET ?"
-        ))
+        )))
         .bind(owner_id)
         .bind(employee_id)
         .bind(employee_id)
