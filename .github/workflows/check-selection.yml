@@ -1,0 +1,30 @@
+name: Check Pages selection
+on:
+  push:
+    branches: [ci/recruit-run30]
+permissions:
+  contents: read
+jobs:
+  selection:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          check() {
+            echo "$1" > changed.txt
+            GITHUB_OUTPUT=selection.txt bash .github/scripts/plan-deploys.sh files changed.txt
+            actual=$(grep '^pages=' selection.txt | cut -c7- | jq -r 'map(.app) | map(select(. == "auth" or . == "recruit")) | sort | join(",")')
+            echo "$1: $actual"
+            test "$actual" = "$2"
+            rm selection.txt
+          }
+          check clients/packages/auth/src/index.ts auth,recruit
+          check clients/app/src/shared/security.ts auth,recruit
+          check clients/pnpm-lock.yaml auth,recruit
+          check clients/app/src/modules/recruit/features/admin/SubmissionsAdmin.tsx recruit
+          check clients/app/entrypoints/auth/src/main.tsx auth
+          check clients/app/entrypoints/recruit/src/main.tsx recruit
+          check clients/app/e2e/mobile/recruit-smoke.mobile.spec.ts ''
+          check clients/app/src/modules/hr/routes.tsx ''
