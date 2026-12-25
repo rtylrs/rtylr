@@ -109,20 +109,17 @@ describe('PortalGuide', () => {
 });
 
 describe('GuideHelpButton', () => {
-  it('the Help button toggles revealAll and reflects it in aria-pressed and its label', async () => {
+  it('the Help button toggles revealAll and switches its label', async () => {
     const ui = userEvent.setup();
     renderGuide(<GuideHelpButton />);
     const button = await screen.findByRole('button', { name: en.help.show });
-    expect(button).toHaveAttribute('aria-pressed', 'false');
 
     await ui.click(button);
     expect(guide?.revealAll).toBe(true);
-    expect(button).toHaveAttribute('aria-pressed', 'true');
     expect(button).toHaveAccessibleName(en.help.hide);
 
     await ui.click(button);
     expect(guide?.revealAll).toBe(false);
-    expect(button).toHaveAttribute('aria-pressed', 'false');
     expect(button).toHaveAccessibleName(en.help.show);
   });
 

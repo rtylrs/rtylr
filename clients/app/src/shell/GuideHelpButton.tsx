@@ -21,7 +21,6 @@ export function GuideHelpButton(): JSX.Element | null {
       onClick={reveal.toggle}
       aria-label={label}
       title={label}
-      aria-pressed={reveal.revealAll}
     >
       <CircleHelp size={18} />
     </button>
