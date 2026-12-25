@@ -1718,3 +1718,19 @@ model SetTaskTemplateResponse {
   /** template is the saved template; absent when the body was empty and it was removed. */
   template?: TaskTemplate;
 }
+
+model GetTaskBusinessRequest {
+  /** id is the task id from the link. */
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+}
+
+model GetTaskBusinessResponse {
+  /** business_id is the caller's other business that holds the task. */
+  @encode(string)
+  business_id: int64;
+
+  /** business_name is that business's name. */
+  business_name: string;
+}

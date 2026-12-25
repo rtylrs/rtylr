@@ -996,12 +996,11 @@ impl TeamService {
             };
         if let Err(error) = self
             .repo
-            .upsert_provisioning_state(
+            .start_provisioning(
                 user_id,
                 business_id,
                 &provisioning_mode,
                 provisioning_state,
-                false,
                 password_change_required,
             )
             .await

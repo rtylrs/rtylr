@@ -27,14 +27,29 @@ async function overhang(page: Page, target: Locator): Promise<number> {
   return Math.max(-box.x, box.x + box.width - width);
 }
 
-/** Collects every 4xx and 5xx answer. Call before `page.goto`. */
-export function recordFailedResponses(page: Page): string[] {
-  const failed: string[] = [];
+/** What the app draws in place of a screen that threw. It is not translated. */
+const crashed = (page: Page): Locator =>
+  page.getByText(/^(Something went wrong!?|This page did not load)$/);
+
+/** Collects every 4xx and 5xx answer and every uncaught page error. Call before `page.goto`. */
+export function recordFailures(page: Page): string[] {
+  const failures: string[] = [];
   page.on('response', (response) => {
-    if (response.status() >= 400) failed.push(`${response.status()} ${response.url()}`);
+    if (response.status() >= 400) failures.push(`${response.status()} ${response.url()}`);
   });
-  return failed;
+  page.on('pageerror', (error) => failures.push(`page error: ${error.message}`));
+  return failures;
 }
+
+/** Fails on anything `recordFailures` collected and on a screen that threw while drawing. */
+export async function expectNoFailures(page: Page, failures: string[]): Promise<void> {
+  await expect(crashed(page), 'the screen crashed').toHaveCount(0);
+  expect(failures, 'failed calls and page errors').toEqual([]);
+}
+
+/** An amount the way the app shows it in dollars. */
+export const usd = (amount: number | undefined): string =>
+  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount ?? 0);
 
 /** Checks one opened screen: its heading, its stubbed value, and what a finding cuts off. */
 export async function expectSmokeScreen<D>(
