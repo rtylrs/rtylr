@@ -144,7 +144,13 @@ const LeaveCalendarInner = (): React.JSX.Element => {
         <Skeleton height={400} />
       ) : (
         <Card style={{ padding: 0, overflow: 'hidden' }}>
-          <div style={{ overflowX: 'auto' }}>
+          <div
+            role="region"
+            tabIndex={0}
+            aria-label={t('hrLeave.tabs.teamCalendar')}
+            className="focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--app-focus,var(--dash-text-dim))]"
+            style={{ overflowX: 'auto' }}
+          >
             <div className="grid min-w-[672px] grid-cols-[repeat(7,minmax(96px,1fr))] md:min-w-0 md:grid-cols-[repeat(7,1fr)]">
               {DAYS_OF_WEEK_KEYS.map((key) => (
                 <div
