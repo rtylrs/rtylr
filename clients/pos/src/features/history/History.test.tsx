@@ -527,6 +527,28 @@ describe('HistoryScreen', () => {
     ).toBeTruthy();
   });
 
+  it('names goods and matched older entries instead of calling them other activity', async () => {
+    const actions = [
+      'register.entry.goods_received',
+      'register.entry.goods_flagged',
+      'cash.legacy.linked',
+      'device.legacy.linked',
+    ];
+    fetchHistoryPage.mockResolvedValue(
+      page(actions.map((action, index) => line({ id: String(index + 1), action, reason: '', after: {} })), 'location')
+    );
+    renderScreen();
+    for (const name of [
+      /^Goods received/,
+      /^Received goods flagged for review/,
+      /^Older cash entry matched/,
+      /^Older till entry matched/,
+    ]) {
+      expect(await screen.findByRole('button', { name })).toBeTruthy();
+    }
+    expect(screen.queryByRole('button', { name: /^Other activity/ })).toBeNull();
+  });
+
   it('says a refused PIN was tried for someone, never that they tried it', async () => {
     fetchHistoryPage.mockResolvedValue(peopleLines());
     renderScreen();
