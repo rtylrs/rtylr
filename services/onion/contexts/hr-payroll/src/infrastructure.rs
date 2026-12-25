@@ -518,7 +518,8 @@ impl PayrollRepository for SqlxPayrollRepository {
                     (SELECT COUNT(*) FROM hr_payroll_entries e WHERE e.business_id = r.business_id AND e.payroll_run_id = r.id) \
              FROM hr_payroll_runs r WHERE r.business_id = ? AND r.id IN ({placeholders})"
         );
-        let mut statement = sqlx::query_as::<_, (i64, i64)>(&query).bind(business_id);
+        let mut statement =
+            sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(query)).bind(business_id);
         for run_id in run_ids {
             statement = statement.bind(*run_id);
         }
