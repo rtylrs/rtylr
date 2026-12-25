@@ -1,0 +1,55 @@
+name: Recruit application validation
+on:
+  push:
+    branches: [ci/recruit-t1240]
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clients/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: clients/pnpm-lock.yaml
+      - run: pnpm -C clients install --frozen-lockfile
+      - run: make -C voxie generate
+      - run: pnpm -C clients/app exec playwright install --with-deps chromium
+      - run: |
+          root=clients/app/src/modules/recruit/features
+          f=$root/admin/SubmissionsAdmin.test.tsx
+          sed -i '1i import {writeFileSync} from "node:fs";' "$f"
+          sed -i '/^  expect(screen.getByText(.*Cover Letter/i\  writeFileSync(`/tmp/details.html`,document.body.innerHTML);' "$f"
+          clients/app/scripts/vitest.sh run "$f"
+      - working-directory: clients/app
+        run: |
+          node --input-type=module <<'JS'
+          import {chromium} from '@playwright/test';
+          import fs from 'node:fs';
+          import postcss from 'postcss';
+          import tailwind from '@tailwindcss/postcss';
+          const read=p=>fs.readFileSync(p,'utf8');
+          const {css}=await postcss([tailwind()]).process(read('src/globals.css'),{from:'src/globals.css'});
+          const browser=await chromium.launch();
+          for(const width of [390,440,1024]) for(const access of ["details"]) {
+            const page=await browser.newPage({viewport:{width,height:800}});
+            await page.route('**/*',r=>r.abort());
+            await page.setContent(`<html data-theme="light"><style>${css}</style><body>${read(`/tmp/${access}.html`)}</body></html>`);
+            const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);
+            console.log({width,access,overflow}); if(overflow) throw Error('overflow');
+            await page.locator('ul').first().screenshot({path:`captures/${width}-${access}.png`});
+          }
+          await browser.close();
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: details
+          path: clients/app/captures
