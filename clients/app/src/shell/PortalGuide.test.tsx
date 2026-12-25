@@ -9,7 +9,7 @@ import { initTestI18nFrom } from '../../test/i18nTestInstance';
 import en from '../locales/en/guide.json';
 import { useUserStore } from '../shared/stores/userStore';
 import { GuideHelpButton } from './GuideHelpButton';
-import { portalGuideClient } from './guidePreferences';
+import { guidePreferencesKey, portalGuideClient } from './guidePreferences';
 import { PortalGuide, useGuideReveal } from './PortalGuide';
 
 const location = vi.hoisted(() => ({ pathname: '/team' }));
@@ -37,7 +37,7 @@ function renderGuide(children: ReactNode = null) {
     </QueryClientProvider>
   );
   const view = render(tree());
-  return { navigate: () => view.rerender(tree()) };
+  return { client, navigate: () => view.rerender(tree()) };
 }
 
 beforeAll(() => initTestI18nFrom(path.resolve(import.meta.dirname, '../locales')));
@@ -125,9 +125,11 @@ describe('GuideHelpButton', () => {
 
   it('the Help button is not rendered when the guide is turned off', async () => {
     vi.mocked(portalGuideClient.getGuidePreferences).mockResolvedValue({ guide: {} });
-    renderGuide(<GuideHelpButton />);
-    await waitFor(() => expect(portalGuideClient.getGuidePreferences).toHaveBeenCalled());
-    await act(async () => {});
+    const { client } = renderGuide(<GuideHelpButton />);
+    // Loading hides the button too, so wait for the loaded choice itself.
+    await waitFor(() =>
+      expect(client.getQueryData([...guidePreferencesKey, 7])).toMatchObject({ enabled: false })
+    );
     expect(screen.queryByRole('button')).toBeNull();
   });
 });
