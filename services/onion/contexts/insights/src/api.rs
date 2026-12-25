@@ -199,7 +199,7 @@ async fn series<const CASH: bool>(
             .store
             .expenses(b, r)
             .await
-            .map_err(|_| failure("Failed to load expense analytics"))?;
+            .map_err(|e| unreadable("Failed to load expense analytics", e))?;
         Ok(json_response(StatusCode::OK, &result))
     }
 }
