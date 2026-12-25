@@ -1,4 +1,5 @@
 use crate::status::StatusTemplateItem as Item;
+pub use onion_follow_ups::statuses::defaults;
 pub fn validate_task_order(task: i64, ids: &[i64]) -> Result<(), Error> {
     if ids.is_empty() {
         return Ok(());
@@ -49,25 +50,6 @@ impl From<sqlx::Error> for Error {
             Self::Storage
         }
     }
-}
-pub fn defaults() -> Vec<Item> {
-    [
-        ("Backlog", "backlog", "backlog", "#94a3b8", 0),
-        ("To Do", "backlog", "todo", "#9ca3af", 10),
-        ("In Progress", "active", "in_progress", "#3b82f6", 20),
-        ("In Review", "active", "in_review", "#f59e0b", 30),
-        ("Done", "done", "done", "#22c55e", 900),
-        ("Cancelled", "cancelled", "cancelled", "#ef4444", 1000),
-    ]
-    .into_iter()
-    .map(|(name, bucket, legacy, color, sort_order)| Item {
-        name: name.into(),
-        bucket: bucket.into(),
-        legacy_status: legacy.into(),
-        color: color.into(),
-        sort_order,
-    })
-    .collect()
 }
 pub fn normalize(item: &mut Item) -> Result<(), Error> {
     item.name = item.name.trim().into();
