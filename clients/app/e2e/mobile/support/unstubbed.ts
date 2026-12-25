@@ -5,8 +5,8 @@ import { expect, type BrowserContext, type Page, type Route } from '../../fixtur
 const API_HOSTS =
   /localhost:9999|https?:\/\/(?:api\.(?:rtylr|voxire)\.com|[^/]*(?:posthog|sentry)[^/]*)\//;
 
-/** Marks an answer that stands in for a missing stub. */
-const LEAK_HEADER = 'x-test-leak';
+/** Every request `failAsLeak` refused. */
+const leaked = new WeakSet<Request>();
 
 /** How long the network has to stay quiet before a screen counts as done. */
 const QUIET_MS = 500;
@@ -14,16 +14,16 @@ const SETTLE_TIMEOUT_MS = 20_000;
 
 /** Fails a call no stub answered. The recorder below lists it. */
 export function failAsLeak(route: Route): Promise<void> {
+  leaked.add(route.request());
   return route.fulfill({
     status: 500,
-    headers: { [LEAK_HEADER]: '1' },
     json: { error: 'TEST_LEAK', message: `Unstubbed request: ${route.request().url()}` },
   });
 }
 
 export interface UnstubbedCalls {
-  /** `GET /path?query` for every call no stub answered. It fills as the page runs. */
-  calls: string[];
+  /** `GET /path?query` for every call no stub answered so far. */
+  readonly calls: string[];
   /** Resolves once no request is open and none has started or ended for half a second. */
   settled: () => Promise<void>;
 }
@@ -36,11 +36,12 @@ export interface UnstubbedCalls {
  * installed before or after the stubs. Install it before `page.goto`.
  */
 export async function recordUnstubbedCalls(context: BrowserContext): Promise<UnstubbedCalls> {
-  const calls: string[] = [];
+  const seen: Request[] = [];
   const open = new Set<Request>();
   let lastChange = Date.now();
 
   context.on('request', (request) => {
+    seen.push(request);
     open.add(request);
     lastChange = Date.now();
   });
@@ -50,10 +51,15 @@ export async function recordUnstubbedCalls(context: BrowserContext): Promise<Uns
   };
   context.on('requestfinished', close);
   context.on('requestfailed', close);
+  // A page load ends the requests of the document it replaces without saying so.
   context.on('response', (response) => {
-    if (!response.headers()[LEAK_HEADER]) return;
-    const url = new URL(response.url());
-    calls.push(`${response.request().method()} ${url.pathname}${url.search}`);
+    const loaded = response.request();
+    if (!loaded.isNavigationRequest()) return;
+    for (const request of open) {
+      const replaced = !request.serviceWorker() && request.frame() === loaded.frame();
+      if (replaced && request !== loaded) open.delete(request);
+    }
+    lastChange = Date.now();
   });
   await context.route(API_HOSTS, failAsLeak);
 
@@ -69,16 +75,27 @@ export async function recordUnstubbedCalls(context: BrowserContext): Promise<Uns
       )
       .toEqual([]);
   };
-  return { calls, settled };
+  return {
+    // Worked out when read, so a call the page gave up on counts too.
+    get calls() {
+      return seen
+        .filter((request) => leaked.has(request))
+        .map((request) => {
+          const { pathname, search } = new URL(request.url());
+          return `${request.method()} ${pathname}${search}`;
+        });
+    },
+    settled,
+  };
 }
 
 /**
  * Waits for the screen to stop asking, then fails with the calls no stub
- * answered. `networkidle` alone is not enough: it fires once per document, so
- * it says nothing about what a tap or a timer asks for later.
+ * answered. It does not use `networkidle`, which fires once per document, so it
+ * says nothing about what a tap or a timer asks for later.
  */
 export async function expectNoUnstubbedCalls(page: Page, recorder: UnstubbedCalls): Promise<void> {
-  await page.waitForLoadState('networkidle');
+  await page.waitForLoadState('load');
   await recorder.settled();
   expect(recorder.calls, 'API calls no stub answered').toEqual([]);
 }
