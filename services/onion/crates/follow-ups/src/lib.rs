@@ -28,7 +28,7 @@ struct Links {
     deals: Vec<i64>,
 }
 
-fn ids_in(sql: &str, business: i64, ids: &[i64], end: &str) -> QueryBuilder<'static, sqlx::MySql> {
+fn ids_in(sql: &str, business: i64, ids: &[i64], end: &str) -> QueryBuilder<sqlx::MySql> {
     let mut q = QueryBuilder::new(sql);
     q.push_bind(business).push(" AND id IN (");
     let mut list = q.separated(",");
@@ -226,7 +226,7 @@ pub async fn refresh(
         ("crm_deals", "deal_id", "idx_crm_tasks_deal", deal),
     ] {
         if let Some(id) = id {
-            sqlx::query(&format!("UPDATE {table} SET next_follow_up=(SELECT MIN(due_date) FROM crm_tasks FORCE INDEX ({index}) WHERE business_id=? AND {key}=? AND completed_at IS NULL) WHERE business_id=? AND id=?"))
+            sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE {table} SET next_follow_up=(SELECT MIN(due_date) FROM crm_tasks FORCE INDEX ({index}) WHERE business_id=? AND {key}=? AND completed_at IS NULL) WHERE business_id=? AND id=?")))
                 .bind(business).bind(id).bind(business).bind(id).execute(&mut *c).await?;
         }
     }
@@ -276,14 +276,14 @@ pub async fn tasks_changed(
 /// Copies one Work task to its locked CRM task. It reads each row by id, so that it locks no other.
 async fn copy(c: &mut MySqlConnection, business: i64, actor: i64, id: i64) -> sqlx::Result<()> {
     // A call that was already done has the same completion time on both sides.
-    let row = sqlx::query_as::<_, (String, String, Option<i64>, Option<String>, bool)>(&format!(
+    let row = sqlx::query_as::<_, (String, String, Option<i64>, Option<String>, bool)>(sqlx::AssertSqlSafe(format!(
         "SELECT LEFT(t.title,255),CAST(COALESCE(t.due_date,c.due_date) AS CHAR),NULLIF(t.assignee_id,0),
         CAST(IF({BUCKET} IN ('done','cancelled'),COALESCE(t.completed_at,c.completed_at,CURRENT_TIMESTAMP),NULL) AS CHAR),
         COALESCE(c.type='call' AND {BUCKET}='done' AND (c.completed_at IS NULL OR c.completed_at<>t.completed_at),FALSE)
         FROM crm_tasks c JOIN flow_tasks t ON t.id=c.flow_task_id AND t.business_id=c.business_id
         LEFT JOIN flow_statuses s ON s.id=t.status_id AND s.project_id=t.project_id
         WHERE c.id=? AND c.business_id=? FOR UPDATE OF c,t FOR SHARE OF s"
-    ))
+    )))
     .bind(id)
     .bind(business)
     .fetch_optional(&mut *c)

@@ -220,12 +220,12 @@ impl Store {
         let summary =
             format!("SELECT COUNT(*),CAST(COALESCE(SUM(duration_minutes),0) AS SIGNED) {filter}");
         let (rows, (total, total_minutes)) = tokio::try_join!(
-            sqlx::query(&page)
+            sqlx::query(sqlx::AssertSqlSafe(page.as_str()))
                 .bind(b)
                 .bind(p.limit + 1)
                 .bind(p.offset)
                 .fetch_all(&self.0),
-            sqlx::query_as::<_, (i64, i64)>(&summary)
+            sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(summary.as_str()))
                 .bind(b)
                 .fetch_one(&self.0),
         )?;
@@ -257,12 +257,12 @@ impl Store {
         })
     }
     pub async fn detail(&self, b: i64, id: i64) -> sqlx::Result<GetInvoiceResponse> {
-        let r=sqlx::query(&format!("{SUMMARY},owner_id,customer_id,COALESCE(client_email,'') email,COALESCE(client_address,'') address,COALESCE(client_tax_id,'') tax_id,
+        let r=sqlx::query(sqlx::AssertSqlSafe(format!("{SUMMARY},owner_id,customer_id,COALESCE(client_email,'') email,COALESCE(client_address,'') address,COALESCE(client_tax_id,'') tax_id,
         CAST(COALESCE(subtotal,0) AS DOUBLE) subtotal,COALESCE(discount_type,'') discount_type,
         CAST(COALESCE(discount_value,0) AS DOUBLE) discount_value,CAST(COALESCE(discount_amount,0) AS DOUBLE) discount_amount,
         CAST(COALESCE(tax_rate,0) AS DOUBLE) tax_rate,CAST(COALESCE(tax_amount,0) AS DOUBLE) tax_amount,
         COALESCE(notes,'') notes,COALESCE(terms,'') terms,COALESCE(DATE_FORMAT(updated_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') updated
-        FROM finance_invoices WHERE business_id=? AND id=?")).bind(b).bind(id).fetch_one(&self.0).await?;
+        FROM finance_invoices WHERE business_id=? AND id=?"))).bind(b).bind(id).fetch_one(&self.0).await?;
         let v = summary(&r)?;
         let items = async {
             sqlx::query("SELECT description,CAST(quantity AS DOUBLE),COALESCE(unit,''),CAST(unit_price AS DOUBLE),CAST(COALESCE(tax_rate,0) AS DOUBLE),CAST(COALESCE(discount_pct,0) AS DOUBLE),CAST(COALESCE(sort_order,0) AS SIGNED),CAST(total AS DOUBLE) FROM finance_invoice_items WHERE invoice_id=? ORDER BY sort_order,id LIMIT 500").bind(id).fetch_all(&self.0).await

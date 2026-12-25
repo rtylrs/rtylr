@@ -95,11 +95,13 @@ impl Shop {
                 "pos_cash_movements",
                 "pos_audit_log",
             ] {
-                sqlx::query(&format!("DELETE FROM {table} WHERE business_id=?"))
-                    .bind(b)
-                    .execute(&self.pool)
-                    .await
-                    .unwrap();
+                sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "DELETE FROM {table} WHERE business_id=?"
+                )))
+                .bind(b)
+                .execute(&self.pool)
+                .await
+                .unwrap();
             }
             sqlx::query("DELETE FROM businesses WHERE id=?")
                 .bind(b)
@@ -161,11 +163,13 @@ impl Shop {
             .bind(id).fetch_one(&self.pool).await.unwrap()
     }
     async fn count(&self, table: &str, b: i64) -> i64 {
-        sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table} WHERE business_id=?"))
-            .bind(b)
-            .fetch_one(&self.pool)
-            .await
-            .unwrap()
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT COUNT(*) FROM {table} WHERE business_id=?"
+        )))
+        .bind(b)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap()
     }
 }
 fn ok() -> (u16, String) {

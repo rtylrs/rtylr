@@ -51,8 +51,8 @@ async fn branch_warehouse(
 ) -> sqlx::Result<Option<i64>> {
     let mut wh = None;
     if branch != 0 {
-        let (name, explicit) = sqlx::query_as::<_, (String, Option<i64>)>(&format!(
-            "SELECT COALESCE(l.name,''),w.id {LINKED} WHERE l.business_id=? AND l.id=?"
+        let (name, explicit) = sqlx::query_as::<_, (String, Option<i64>)>(sqlx::AssertSqlSafe(
+            format!("SELECT COALESCE(l.name,''),w.id {LINKED} WHERE l.business_id=? AND l.id=?"),
         ))
         .bind(b)
         .bind(branch)
@@ -237,7 +237,7 @@ pub async fn sale_warehouses(
     Ok(warehouses)
 }
 
-fn id_list<'a>(mut query: QueryBuilder<'a, MySql>, ids: &[i64]) -> QueryBuilder<'a, MySql> {
+fn id_list<'a>(mut query: QueryBuilder<MySql>, ids: &[i64]) -> QueryBuilder<MySql> {
     let mut list = query.separated(",");
     for id in ids {
         list.push_bind(*id);

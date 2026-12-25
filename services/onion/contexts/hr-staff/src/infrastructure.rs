@@ -188,7 +188,7 @@ impl StaffRepository for SqlxStaffRepository {
         }
         query.push_str(" ORDER BY s.last_name ASC, s.first_name ASC");
 
-        let mut statement = sqlx::query(&query).bind(business_id);
+        let mut statement = sqlx::query(sqlx::AssertSqlSafe(query.as_str())).bind(business_id);
         if !search.is_empty() {
             let term = boolean_prefix_query(&search);
             statement = statement
@@ -220,7 +220,7 @@ impl StaffRepository for SqlxStaffRepository {
         let query = format!(
             "{STAFF_SELECT} WHERE s.business_id = ? ORDER BY s.last_name ASC, s.first_name ASC LIMIT ? OFFSET ?"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(limit)
             .bind(offset)

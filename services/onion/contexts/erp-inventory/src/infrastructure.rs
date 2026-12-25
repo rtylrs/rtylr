@@ -69,12 +69,12 @@ impl Store {
         let sql=format!("SELECT id,name,sku,unit,CAST(stock_quantity AS DOUBLE),CAST(low_stock_threshold AS DOUBLE),CAST(reorder_quantity AS DOUBLE),CAST(cost_price AS DOUBLE),CAST(sale_price AS DOUBLE),CAST({VALUE} AS DOUBLE),CAST(low_stock_threshold IS NOT NULL AND stock_quantity<=low_stock_threshold AS SIGNED) {filter} ORDER BY {order},id LIMIT ? OFFSET ?");
         let totals = format!("SELECT COUNT(*),CAST(COALESCE(SUM({VALUE}),0) AS DOUBLE) {filter}");
         let (rows, (total, value)) = tokio::try_join!(
-            sqlx::query(&sql)
+            sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
                 .bind(b)
                 .bind(limit)
                 .bind(offset)
                 .fetch_all(&self.0),
-            sqlx::query_as::<_, (i64, f64)>(&totals)
+            sqlx::query_as::<_, (i64, f64)>(sqlx::AssertSqlSafe(totals.as_str()))
                 .bind(b)
                 .fetch_one(&self.0),
         )?;
@@ -104,13 +104,15 @@ impl Store {
     ) -> sqlx::Result<(Vec<ValuationItem>, i64, f64)> {
         let groups = groups();
         let sql=format!("SELECT category_name,warehouse_name,total_items,CAST(total_value AS DOUBLE),COUNT(*) OVER(),CAST(SUM(total_value) OVER() AS DOUBLE) FROM ({groups}) v ORDER BY v.total_value DESC,category_name,warehouse_name LIMIT ? OFFSET ?");
-        let rows = sqlx::query_as::<_, (String, String, i64, f64, i64, f64)>(&sql)
-            .bind(b)
-            .bind(b)
-            .bind(limit)
-            .bind(offset)
-            .fetch_all(&self.0)
-            .await?;
+        let rows = sqlx::query_as::<_, (String, String, i64, f64, i64, f64)>(sqlx::AssertSqlSafe(
+            sql.as_str(),
+        ))
+        .bind(b)
+        .bind(b)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.0)
+        .await?;
         // A page past the end has no row to carry the totals.
         let totals = rows.first().map(|row| (row.4, row.5));
         let items = rows
@@ -128,9 +130,9 @@ impl Store {
         if let Some((total, value)) = totals {
             return Ok((items, total, value));
         }
-        let (total, value) = sqlx::query_as::<_, (i64, f64)>(&format!(
+        let (total, value) = sqlx::query_as::<_, (i64, f64)>(sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*),CAST(COALESCE(SUM(total_value),0) AS DOUBLE) FROM ({groups}) v"
-        ))
+        )))
         .bind(b)
         .bind(b)
         .fetch_one(&self.0)
@@ -139,9 +141,9 @@ impl Store {
     }
     /// The Valuation total in one aggregate, for screens that show only the sum.
     pub async fn total_value(&self, b: i64) -> sqlx::Result<f64> {
-        sqlx::query_scalar(&format!(
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT CAST(COALESCE(SUM(cl.cost),0) AS DOUBLE) FROM {VALUED_FROM} WHERE {VALUED_WHERE}"
-        ))
+        )))
         .bind(b)
         .bind(b)
         .fetch_one(&self.0)

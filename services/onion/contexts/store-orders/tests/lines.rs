@@ -87,10 +87,10 @@ async fn orders_price_their_lines_from_the_catalog_and_list_newest_first() -> sq
 
     let second = repository.create(9201, 9201, order(vec![])).await.unwrap();
     let third = repository.create(9201, 9201, order(vec![])).await.unwrap();
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "UPDATE store_orders SET created_at='2001-01-02 03:04:05' WHERE id IN ({first},{third});
          UPDATE store_orders SET created_at='2002-01-02 03:04:05' WHERE id={second};"
-    ))
+    )))
     .execute(&pool)
     .await?;
     let page = repository.list_paginated(9201, 10, 0).await.unwrap();

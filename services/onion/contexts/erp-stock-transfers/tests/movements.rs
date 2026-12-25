@@ -31,10 +31,12 @@ async fn clean(pool: &MySqlPool, business: i64) -> sqlx::Result<()> {
         "erp_warehouses",
         "erp_business_settings",
     ] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE business_id=?"))
-            .bind(business)
-            .execute(pool)
-            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE business_id=?"
+        )))
+        .bind(business)
+        .execute(pool)
+        .await?;
     }
     Ok(())
 }

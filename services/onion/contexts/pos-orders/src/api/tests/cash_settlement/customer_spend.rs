@@ -67,10 +67,12 @@ async fn a_refund_comes_off_the_spend_of_a_counted_sale_once() -> sqlx::Result<(
         "crm_customer_timeline",
         "crm_customers",
     ] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE business_id=?"))
-            .bind(business)
-            .execute(&pool)
-            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE business_id=?"
+        )))
+        .bind(business)
+        .execute(&pool)
+        .await?;
     }
     Ok(())
 }
@@ -142,10 +144,12 @@ async fn clear(pool: &MySqlPool, business: i64) -> sqlx::Result<()> {
         "crm_customer_capture_events",
         "crm_customers",
     ] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE business_id=?"))
-            .bind(business)
-            .execute(pool)
-            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE business_id=?"
+        )))
+        .bind(business)
+        .execute(pool)
+        .await?;
     }
     sqlx::query("DELETE FROM businesses WHERE id=?")
         .bind(business)

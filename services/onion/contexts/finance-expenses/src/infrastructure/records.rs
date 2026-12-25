@@ -63,7 +63,7 @@ async fn write(
             "INSERT INTO finance_expenses SET {values},business_id=?,owner_id=?,status='pending'"
         )
     };
-    let r = sqlx::query(&sql)
+    let r = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(f.category_id.filter(|v| *v != 0))
         .bind(&f.description)
         .bind(format!("{:.*}", decimals, f.amount))
@@ -100,7 +100,7 @@ impl Store {
                 ""
             }
         );
-        let mut query = sqlx::query(&sql).bind(b);
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).bind(b);
         if let Some(id) = supplier {
             query = query.bind(id);
         }
