@@ -80,7 +80,8 @@ async fn cleanup(pool: &MySqlPool, base: i64) -> sqlx::Result<()> {
             .await?;
     }
     // By id: a delete by feature key locks a range of that shared index, and two tests cleaning
-    // up at once deadlocked on it.
+    // up at once deadlocked on it. Each rule goes with its conditions in one transaction: a rule
+    // seen without its condition would turn the Register on for every business.
     let rules: Vec<i64> = sqlx::query_scalar(
         "SELECT id FROM feature_rules WHERE feature_key='app.pos.register' AND description=?",
     )
@@ -88,14 +89,16 @@ async fn cleanup(pool: &MySqlPool, base: i64) -> sqlx::Result<()> {
     .fetch_all(pool)
     .await?;
     for id in rules {
+        let mut tx = pool.begin().await?;
         sqlx::query("DELETE FROM feature_rule_conditions WHERE rule_id=?")
             .bind(id)
-            .execute(pool)
+            .execute(&mut *tx)
             .await?;
         sqlx::query("DELETE FROM feature_rules WHERE id=?")
             .bind(id)
-            .execute(pool)
+            .execute(&mut *tx)
             .await?;
+        tx.commit().await?;
     }
     Ok(())
 }
