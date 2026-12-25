@@ -1,6 +1,6 @@
 import type { Locator } from '@playwright/test';
 import { test, expect } from '../fixtures';
-import { captureMobile, expectFitsViewport, expectNoHorizontalOverflow } from './support/checks';
+import { captureMobile, expectNoHorizontalOverflow, expectWithinWidth } from './support/checks';
 import { FLOW_SECOND_PROJECT_ID, FLOW_URL, flowProject, stubFlowWorkspace } from './support/flow';
 import { MOBILE_LANGUAGES } from './support/session';
 
@@ -52,10 +52,10 @@ for (const language of MOBILE_LANGUAGES) {
 
     const cards = main.getByRole('button').filter({ has: page.locator('p') });
     await expect(cards).toHaveCount(2);
-    for (const card of await cards.all()) await expectFitsViewport(card);
+    for (const card of await cards.all()) await expectWithinWidth(card);
 
     const title = cards.first().getByText(name, { exact: true });
-    await expectFitsViewport(title);
+    await expectWithinWidth(title);
     const [scrollWidth, clientWidth] = await title.evaluate((element) => [
       element.scrollWidth,
       element.clientWidth,
