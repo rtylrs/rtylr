@@ -122,7 +122,7 @@ it('reviews and sends a saved count once a refused undo has been dismissed', asy
   const cashQueue = useCashMovementQueueStore.getState;
   const { id } = cashQueue().enqueue({
     action: 'void',
-    payload: { branch_id: 4, session_id: 42, employee_id: 8, client_entry_id: 'undo-0001' },
+    payload: { branch_id: 4, session_id: 42, employee_id: 8, amount: 7, client_entry_id: 'undo-0001' },
   });
   cashQueue().markFailed(id, 'Refused', 'register_entry_reviewed');
   const draft = await saveCloseDraft(scope, lines, null);
