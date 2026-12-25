@@ -123,7 +123,10 @@ describe('Register pay a supplier', () => {
     save();
 
     await waitFor(() =>
-      expect(toastMock.success).toHaveBeenCalledWith('Payment of $12.50 to Abu Ali Dairy saved')
+      expect(toastMock.success).toHaveBeenCalledWith(
+        'Payment of $12.50 to Abu Ali Dairy saved',
+        expect.objectContaining({ action: expect.objectContaining({ label: 'Print slip' }) }),
+      )
     );
     expect(sent()[0]).toBe('expense');
     expect(sent()[1]).toMatchObject({

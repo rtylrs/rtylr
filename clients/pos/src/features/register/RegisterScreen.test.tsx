@@ -170,7 +170,10 @@ describe('RegisterScreen', () => {
       }),
       '101',
     );
-    expect(toastMock.success).toHaveBeenCalledWith(expect.stringContaining('Top-up of'));
+    expect(toastMock.success).toHaveBeenCalledWith(
+      expect.stringContaining('Top-up of'),
+      expect.objectContaining({ action: expect.objectContaining({ label: 'Print slip' }) }),
+    );
   });
 
   it.each(['drawer', 'PIN', 'tenant'])('keeps a successor form intact when the %s changes during a post', async change => {

@@ -120,7 +120,10 @@ describe('Register receipt step', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(toastMock.warning).toHaveBeenCalled());
-    expect(toastMock.warning).toHaveBeenCalledWith(expect.stringContaining('Kept offline with its photo'));
+    expect(toastMock.warning).toHaveBeenCalledWith(
+      expect.stringContaining('Kept offline with its photo'),
+      expect.objectContaining({ action: expect.objectContaining({ label: 'Print slip' }) }),
+    );
     expect(keepReceiptPhoto).toHaveBeenCalledTimes(1);
     expect(forgetReceiptPhoto).not.toHaveBeenCalled();
   });

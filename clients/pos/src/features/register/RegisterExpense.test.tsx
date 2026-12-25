@@ -100,7 +100,7 @@ describe('Register expense', () => {
     fireEvent.change(screen.getByLabelText('What it was for'), { target: { value: ' Floor soap ' } });
     save();
 
-    await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Expense of $12.50 saved'));
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Expense of $12.50 saved', expect.objectContaining({ action: expect.objectContaining({ label: 'Print slip' }) })));
     expect(sent()[0]).toBe('expense');
     expect(sent()[1]).toMatchObject({
       amount: 12.5,
