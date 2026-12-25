@@ -11,6 +11,7 @@ const topic = (id: string, sources: string[]): CatalogueTopic => ({
   id,
   module: 'hub',
   sources,
+  sections: [],
   text: { en: text, fr: text, ar: text },
 });
 

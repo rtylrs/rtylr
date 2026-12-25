@@ -1,6 +1,27 @@
 ---
 title: Account
 summary: Your own details and preferences in rtylr. What you change here applies to you, not to the rest of your team.
+sections:
+  - avatar
+  - change-avatar
+  - profile
+  - full-name
+  - email
+  - contact
+  - phone
+  - address
+  - emergency-contact-name
+  - emergency-contact-phone
+  - navigation
+  - app-bar
+  - restore-navigation
+  - home-sidebar
+  - guide-markers
+  - show-guide-markers
+  - restore-guide-markers
+  - security
+  - invalidate-sessions
+  - login-history
 sources:
   - clients/app/src/features/settings/Settings/components/Account/Account.tsx
 ---
