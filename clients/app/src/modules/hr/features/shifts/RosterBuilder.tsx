@@ -64,7 +64,7 @@ const outcomeOf = (status: string): Outcome =>
   status in OUTCOMES ? (status as Outcome) : 'scheduled';
 
 /** The server sends `09:00:00`. */
-const hoursAndMinutes = (time: string): string => time.slice(0, 5);
+const hoursAndMinutes = (time = ''): string => time.slice(0, 5);
 
 const ROW_HEIGHT = 56;
 
@@ -385,7 +385,7 @@ const RosterBuilderInner = (): React.JSX.Element => {
               <option value={0}>{t('hrShifts.roster.choosePlaceholder')}</option>
               {(shifts ?? []).map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.startTime} – {s.endTime} ({s.name})
+                  {hoursAndMinutes(s.startTime)} – {hoursAndMinutes(s.endTime)} ({s.name})
                 </option>
               ))}
             </Select>
@@ -428,7 +428,8 @@ const OutcomeModal = ({
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div>
           <Label htmlFor="shift-outcome">
-            {assignment.date} · {assignment.startTime}–{assignment.endTime}
+            {assignment.date} · {hoursAndMinutes(assignment.startTime)}–
+            {hoursAndMinutes(assignment.endTime)}
           </Label>
           <Select id="shift-outcome" value={status} onChange={(e) => setStatus(e.target.value)}>
             {Object.entries(OUTCOMES).map(([value, { label }]) => (
