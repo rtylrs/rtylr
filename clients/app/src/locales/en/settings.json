@@ -380,7 +380,7 @@
     },
     "errors": {
       "limit": "Your plan's location limit is reached, inactive locations included. Change the plan in Billing to add more.",
-      "forbidden": "Only the owner and admins can change locations.",
+      "forbidden": "Only the owner, admins and POS managers for the whole business can change locations.",
       "notFound": "This location no longer exists. Reload the page.",
       "invalid": "Check the name, address and phone, then try again.",
       "failed": "The location could not be saved. Try again.",
