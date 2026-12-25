@@ -3,9 +3,12 @@ import type { ReactNode } from 'react';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useGuide, type GuideContextValue } from '@voxire/guide';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initTestI18nFrom } from '../../test/i18nTestInstance';
+import en from '../locales/en/guide.json';
 import { useUserStore } from '../shared/stores/userStore';
+import { GuideHelpButton } from './GuideHelpButton';
 import { portalGuideClient } from './guidePreferences';
 import { PortalGuide, useGuideReveal } from './PortalGuide';
 
@@ -102,5 +105,32 @@ describe('PortalGuide', () => {
     const before = guide;
     view.navigate();
     expect(guide).toBe(before);
+  });
+});
+
+describe('GuideHelpButton', () => {
+  it('the Help button toggles revealAll and reflects it in aria-pressed and its label', async () => {
+    const ui = userEvent.setup();
+    renderGuide(<GuideHelpButton />);
+    const button = await screen.findByRole('button', { name: en.help.show });
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+
+    await ui.click(button);
+    expect(guide?.revealAll).toBe(true);
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(button).toHaveAccessibleName(en.help.hide);
+
+    await ui.click(button);
+    expect(guide?.revealAll).toBe(false);
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    expect(button).toHaveAccessibleName(en.help.show);
+  });
+
+  it('the Help button is not rendered when the guide is turned off', async () => {
+    vi.mocked(portalGuideClient.getGuidePreferences).mockResolvedValue({ guide: {} });
+    renderGuide(<GuideHelpButton />);
+    await waitFor(() => expect(portalGuideClient.getGuidePreferences).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });
