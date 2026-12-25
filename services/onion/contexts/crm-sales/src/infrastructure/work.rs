@@ -7,7 +7,7 @@ use voxie_contracts::contracts::crm::sales::v1::types::{
     Activity, LogActivityRequest, LogActivityResponse, SalesTask, SalesTaskFields,
 };
 
-/// The Work tasks linked to the tasks of some leads (`lead_id`) or deals (`deal_id`).
+/// The Work tasks linked to some tasks (`id`), or to the tasks of leads (`lead_id`) or deals (`deal_id`).
 pub(super) async fn linked(
     c: impl Executor<'_, Database = MySql>,
     b: i64,

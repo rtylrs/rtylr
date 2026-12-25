@@ -65,6 +65,9 @@ impl onion_crm_sales::application::Notices for Notices {
     async fn follow_up_created(&self, business: i64, actor: i64, id: i64) -> Result<(), String> {
         self.work.follow_up_created(business, actor, id).await
     }
+    async fn follow_ups_closed(&self, business: i64, work: &[i64]) -> Result<(), String> {
+        self.work.follow_ups_closed(business, work).await
+    }
     async fn imported(
         &self,
         business: i64,
