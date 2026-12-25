@@ -1,6 +1,6 @@
 import React, { Suspense } from 'react';
 import { createRoute, Outlet, Navigate, type AnyRoute } from '@tanstack/react-router';
-import { z } from 'zod';
+import { receivingSearch } from './features/purchasing/receivingSearch';
 import { AppFlagGuard, FLAG_KEYS } from '@voxire/config';
 import { ErrorBoundary } from '@voxire/ui';
 import { Spinner } from '@voxire/ui';
@@ -131,14 +131,7 @@ export function createErpRoutes<TParent extends AnyRoute>(parent: TParent) {
   const receivingRoute = createRoute({
     getParentRoute: () => layoutRoute,
     path: '/receiving',
-    // The order to receive, when the order's own page opened Receiving.
-    validateSearch: z.object({
-      order: z.coerce
-        .string()
-        .regex(/^[1-9]\d{0,18}$/)
-        .optional()
-        .catch(undefined),
-    }),
+    validateSearch: receivingSearch,
     component: wrap(<Receiving />),
   });
 
