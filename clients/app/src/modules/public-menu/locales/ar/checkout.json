@@ -35,5 +35,6 @@
   "fulfillmentDelivery": "توصيل",
   "deliveryAddressPlaceholder": "عنوان التوصيل",
   "crmOptInLabel": "اكسب أختام الولاء واحفظ سجل الطلبات",
+  "marketingOptInLabel": "أرسلوا لي العروض والأخبار",
   "trackActiveOrder": "تتبع الطلب #{{number}}"
 }

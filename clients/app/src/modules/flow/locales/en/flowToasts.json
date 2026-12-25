@@ -33,6 +33,7 @@
     "duplicateFailed": "Failed to duplicate the task",
     "projectInBin": "This project is in the recycle bin. Restore it to add tasks.",
     "restoreProjectFirst": "This project is in the recycle bin. Restore it first.",
+    "followUpOpen": "This is an open CRM follow-up. Finish or cancel it before you archive it.",
     "imported_one": "Imported {{count}} task",
     "imported_other": "Imported {{count}} tasks",
     "importFailed": "Failed to import the tasks"
@@ -106,6 +107,7 @@
     "restoreFailed": "Failed to restore project",
     "purgeFailed": "Failed to permanently delete project",
     "visibilityFailed": "Failed to update visibility",
+    "followUpsClosed": "This project holds the CRM follow-ups, so it cannot be moved, transferred or shared.",
     "archived": "Project archived.",
     "archivedUntil": "Project archived. It will be permanently deleted on {{date}}.",
     "archiveFailed": "Failed to archive project",

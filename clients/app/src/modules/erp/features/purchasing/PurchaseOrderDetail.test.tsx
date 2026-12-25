@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
@@ -10,6 +10,7 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import type {
+  GetPurchaseOrderHistoryResponse,
   GetPurchaseOrderResponse,
   PurchaseOrder,
 } from '@voxire/voxie/erp/purchase_order/v1/types';
@@ -25,7 +26,9 @@ const mocks = vi.hoisted(() => ({
   effectiveAccess: undefined as unknown,
   orders: [] as PurchaseOrder[],
   details: new Map<string, GetPurchaseOrderResponse | number>(),
+  histories: new Map<string, GetPurchaseOrderHistoryResponse | number>(),
   getPurchaseOrder: vi.fn(),
+  replaceItems: vi.fn(),
 }));
 
 vi.mock('@voxire/voxie/erp/purchase_order/v1/client', async (importOriginal) => {
@@ -49,6 +52,18 @@ vi.mock('@voxire/voxie/erp/purchase_order/v1/client', async (importOriginal) => 
         );
       }
       return Promise.resolve(detail);
+    }
+    replacePurchaseOrderItems(request: unknown) {
+      return mocks.replaceItems(request);
+    }
+    getPurchaseOrderHistory(request: { id: string }) {
+      const history = mocks.histories.get(request.id) ?? { events: [] };
+      if (typeof history === 'number') {
+        return Promise.reject(
+          new original.ApiError(history, JSON.stringify({ message: 'failed' }))
+        );
+      }
+      return Promise.resolve(history);
     }
     approvePurchaseOrder() {
       return Promise.resolve({ message: 'ok' });
@@ -134,6 +149,27 @@ const partialOrder: PurchaseOrder = {
   ],
 };
 
+const draftOrder: PurchaseOrder = {
+  id: '103',
+  supplierId: '7',
+  poNumber: 'PO-JR-1121-03',
+  status: 'draft',
+  subtotal: 10,
+  total: 10,
+  createdBy: '503',
+  createdAt: '2026-11-21T10:00:00Z',
+  items: [
+    {
+      id: '31',
+      purchaseOrderId: '103',
+      productId: '40',
+      quantityOrdered: 2,
+      unitCost: 5,
+      totalCost: 10,
+    },
+  ],
+};
+
 const sentOrder: PurchaseOrder = {
   id: '102',
   supplierId: '7',
@@ -180,8 +216,12 @@ beforeEach(() => {
       },
     ],
     ['102', { purchaseOrder: sentOrder }],
+    ['103', { purchaseOrder: draftOrder }],
   ]);
+  mocks.histories = new Map();
   mocks.getPurchaseOrder.mockClear();
+  mocks.replaceItems.mockReset();
+  mocks.replaceItems.mockResolvedValue({ message: 'ok' });
   useSettings.getState().setCurrency('EUR');
 });
 
@@ -300,5 +340,205 @@ describe('Purchase order detail', () => {
     expect(
       await screen.findByRole('heading', { level: 2, name: 'PO-JR-1119-01' }, { timeout: 20_000 })
     ).toBeVisible();
+  });
+});
+
+describe('Purchase order history', () => {
+  const history: GetPurchaseOrderHistoryResponse = {
+    events: [
+      {
+        kind: 'created',
+        hasActor: true,
+        actorName: 'Karim Aoun',
+        occurredAt: '2026-11-19T10:00:00Z',
+      },
+      {
+        kind: 'edited',
+        hasActor: true,
+        actorName: 'Karim Aoun',
+        occurredAt: '2026-11-19T10:02:00Z',
+      },
+      { kind: 'sent', hasActor: true, actorName: 'Karim Aoun', occurredAt: '2026-11-19T10:05:00Z' },
+      {
+        kind: 'approved',
+        hasActor: true,
+        actorName: 'Rana Haddad',
+        occurredAt: '2026-11-19T11:00:00Z',
+      },
+      { kind: 'partially_received', hasActor: true, occurredAt: '2026-11-21T08:30:00Z' },
+      { kind: 'received', hasActor: false, occurredAt: '2026-11-22T09:00:00Z' },
+      {
+        kind: 'notes_changed',
+        hasActor: true,
+        actorName: 'Karim Aoun',
+        occurredAt: '2026-11-22T10:00:00Z',
+      },
+    ],
+  };
+
+  afterEach(async () => {
+    await initTestI18n('en');
+  });
+
+  it('says who created, sent, approved and received the order, oldest first', async () => {
+    mocks.histories.set('101', history);
+    await openAt('/erp/purchasing/101');
+
+    const section = within(
+      await screen.findByRole('region', { name: 'History' }, { timeout: 5000 })
+    );
+    const events = await section.findAllByTestId('purchase-order-event');
+    expect(events.map((event) => event.firstElementChild?.textContent)).toEqual([
+      'Created by \u2068Karim Aoun\u2069',
+      'Lines edited by \u2068Karim Aoun\u2069',
+      'Sent to the supplier by \u2068Karim Aoun\u2069',
+      'Approved by \u2068Rana Haddad\u2069',
+      'Partly received by Former team member',
+      'Received',
+      'Updated by \u2068Karim Aoun\u2069',
+    ]);
+    expect(events[0].querySelector('time')?.getAttribute('datetime')).toBe('2026-11-19T10:00:00Z');
+  });
+
+  it('says when nothing is recorded', async () => {
+    await openAt('/erp/purchasing/102');
+    expect(
+      await screen.findByText('No history recorded for this order yet.', {}, { timeout: 5000 })
+    ).toBeVisible();
+  });
+
+  it('keeps the order on screen when the history fails, with a retry that recovers', async () => {
+    mocks.histories.set('101', 500);
+    await openAt('/erp/purchasing/101');
+
+    expect(
+      await screen.findByText('Could not load the order history.', {}, { timeout: 5000 })
+    ).toBeVisible();
+    expect(screen.getByRole('heading', { level: 2, name: 'PO-JR-1119-01' })).toBeVisible();
+    expect(screen.queryByText('No history recorded for this order yet.')).not.toBeInTheDocument();
+
+    mocks.histories.set('101', history);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findAllByTestId('purchase-order-event')).toHaveLength(7);
+  });
+
+  it('reads right to left in Arabic with names kept whole', async () => {
+    await initTestI18n('ar');
+    mocks.histories.set('101', history);
+    await openAt('/erp/purchasing/101');
+
+    const section = within(await screen.findByRole('region', { name: 'السجل' }, { timeout: 5000 }));
+    const events = await section.findAllByTestId('purchase-order-event');
+    expect(events[0].firstElementChild?.textContent).toBe('أُنشئ بواسطة \u2068Karim Aoun\u2069');
+    expect(events[5].firstElementChild?.textContent).toBe('استُلم');
+  });
+});
+
+describe('Editing the lines of a draft', () => {
+  const canCreate = () =>
+    createEffectiveAccess('erp', {
+      permissions: ['erp:purchasing:view', 'erp:purchasing:create'],
+    });
+
+  afterEach(async () => {
+    await initTestI18n('en');
+  });
+
+  it('replaces the lines of a draft, refusing to save an incomplete line', async () => {
+    mocks.effectiveAccess = canCreate();
+    await openAt('/erp/purchasing/103');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit lines' }, { timeout: 5000 }));
+
+    const rows = screen.getAllByTestId('purchase-order-line-fields');
+    expect(rows).toHaveLength(1);
+    const [product] = within(rows[0]).getAllByRole('combobox');
+    expect(product).toHaveValue('40');
+    fireEvent.change(within(rows[0]).getByPlaceholderText('Qty'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: '+ Add item' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save lines' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Each line needs a product and a quantity of at least 0.001.'
+    );
+    expect(mocks.replaceItems).not.toHaveBeenCalled();
+
+    const added = screen.getAllByTestId('purchase-order-line-fields')[1];
+    fireEvent.change(within(added).getByRole('combobox'), { target: { value: '41' } });
+    fireEvent.change(within(added).getByPlaceholderText('Qty'), { target: { value: '1.5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save lines' }));
+
+    await waitFor(() =>
+      expect(mocks.replaceItems).toHaveBeenCalledWith({
+        id: '103',
+        body: {
+          items: [
+            { productId: '40', quantityOrdered: 3, unitCost: 5 },
+            { productId: '41', quantityOrdered: 1.5, unitCost: 0 },
+          ],
+        },
+      })
+    );
+    await waitFor(() =>
+      expect(screen.queryByTestId('purchase-order-line-fields')).not.toBeInTheDocument()
+    );
+  });
+
+  it('refuses a quantity stored as zero, and names a total that is too large', async () => {
+    mocks.effectiveAccess = canCreate();
+    mocks.replaceItems.mockImplementation(async () => {
+      const { ApiError } = await import('@voxire/voxie/erp/purchase_order/v1/client');
+      throw new ApiError(
+        400,
+        JSON.stringify({ message: 'invalid purchase order: the order total is too large' })
+      );
+    });
+    await openAt('/erp/purchasing/103');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit lines' }, { timeout: 5000 }));
+    const row = screen.getAllByTestId('purchase-order-line-fields')[0];
+    fireEvent.change(within(row).getByPlaceholderText('Qty'), { target: { value: '0.0004' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save lines' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Each line needs a product and a quantity of at least 0.001.'
+    );
+    expect(mocks.replaceItems).not.toHaveBeenCalled();
+
+    fireEvent.change(within(row).getByPlaceholderText('Qty'), { target: { value: '0.001' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save lines' }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'A quantity, a cost or the order total is too large.'
+      )
+    );
+  });
+
+  it('says so when the order was sent before the lines were saved', async () => {
+    mocks.effectiveAccess = canCreate();
+    mocks.replaceItems.mockImplementation(async () => {
+      const { ApiError } = await import('@voxire/voxie/erp/purchase_order/v1/client');
+      throw new ApiError(
+        409,
+        JSON.stringify({ message: 'Only draft purchase orders can be edited' })
+      );
+    });
+    await initTestI18n('ar');
+    await openAt('/erp/purchasing/103');
+    fireEvent.click(await screen.findByRole('button', { name: 'تعديل البنود' }, { timeout: 5000 }));
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ البنود' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'لم يعد هذا الطلب مسودة، لذا لا يمكن تغيير بنوده. أعد تحميل الصفحة لرؤيته.'
+    );
+    expect(screen.getAllByTestId('purchase-order-line-fields')).toHaveLength(1);
+  });
+
+  it('offers editing only on drafts, to members who may change orders', async () => {
+    await openAt('/erp/purchasing/103');
+    await screen.findByRole('heading', { level: 2, name: 'PO-JR-1121-03' }, { timeout: 5000 });
+    expect(screen.queryByRole('button', { name: 'Edit lines' })).not.toBeInTheDocument();
+
+    cleanup();
+    mocks.effectiveAccess = canCreate();
+    await openAt('/erp/purchasing/102');
+    await screen.findByRole('heading', { level: 2, name: 'PO-JR-1120-02' }, { timeout: 5000 });
+    expect(screen.queryByRole('button', { name: 'Edit lines' })).not.toBeInTheDocument();
   });
 });

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use async_trait::async_trait;
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveDateTime};
 use sqlx::mysql::MySqlPool;
 use sqlx::Row;
 
@@ -467,6 +467,20 @@ impl ShiftRepository for SqlxShiftRepository {
     ) -> Result<ShiftAssignmentRecord, ShiftError> {
         let date = parse_date_strict(&assignment.date)
             .ok_or_else(|| ShiftError::Other("invalid date".to_string()))?;
+        let mut tx = onion_platform::database::begin_read_committed(&self.pool)
+            .await
+            .map_err(other)?;
+        // A cancelled shift gives its day back.
+        sqlx::query(
+            "DELETE FROM hr_shift_assignments \
+             WHERE business_id = ? AND employee_id = ? AND date = ? AND status = 'cancelled'",
+        )
+        .bind(business_id)
+        .bind(assignment.employee_id)
+        .bind(date)
+        .execute(&mut *tx)
+        .await
+        .map_err(other)?;
         let result = sqlx::query(
             "INSERT INTO hr_shift_assignments \
                (owner_id, business_id, employee_id, shift_id, date, status) \
@@ -477,7 +491,7 @@ impl ShiftRepository for SqlxShiftRepository {
         .bind(assignment.employee_id)
         .bind(assignment.shift_id)
         .bind(date)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
         .map_err(|error| {
             if is_duplicate(&error) {
@@ -486,6 +500,7 @@ impl ShiftRepository for SqlxShiftRepository {
                 other(error)
             }
         })?;
+        tx.commit().await.map_err(other)?;
         let id = result.last_insert_id() as i64;
         let query = format!(
             "SELECT {ASSIGNMENT_COLUMNS} FROM hr_shift_assignments \
@@ -525,6 +540,41 @@ impl ShiftRepository for SqlxShiftRepository {
         .await
         .map_err(other)?;
         Ok(())
+    }
+
+    async fn set_assignment_outcome(
+        &self,
+        business_id: i64,
+        id: i64,
+        status: &str,
+        decided_by: i64,
+    ) -> Result<ShiftAssignmentRecord, ShiftError> {
+        sqlx::query(
+            "UPDATE hr_shift_assignments SET status = ?, \
+               outcome_source = IF(? = 'scheduled', NULL, 'manager'), \
+               outcome_by = ?, outcome_at = CURRENT_TIMESTAMP \
+             WHERE business_id = ? AND id = ?",
+        )
+        .bind(status)
+        .bind(status)
+        .bind(decided_by)
+        .bind(business_id)
+        .bind(id)
+        .execute(&self.pool)
+        .await
+        .map_err(other)?;
+        let query = format!(
+            "SELECT {ASSIGNMENT_COLUMNS} FROM hr_shift_assignments \
+             WHERE business_id = ? AND id = ?"
+        );
+        let row = sqlx::query(&query)
+            .bind(business_id)
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(other)?
+            .ok_or(ShiftError::ShiftNotFound)?;
+        assignment_from_row(&row)
     }
 
     async fn list_employee_assignments_for_date(
@@ -936,6 +986,36 @@ impl ShiftRepository for SqlxShiftRepository {
         business_id: i64,
         input: &StartBreakInput,
     ) -> Result<BreakRecord, ShiftError> {
+        // Lock the open shift first, in the order clock out takes (shift, then
+        // breaks): a break cannot start while that shift is being clocked out,
+        // so clock out never misses it and leaves it open. The checks the
+        // service ran before are repeated under the lock.
+        let mut tx = self.pool.begin().await.map_err(other)?;
+        let shift: Option<i64> = sqlx::query_scalar(
+            "SELECT CAST(id AS SIGNED) FROM hr_attendance_records \
+             WHERE business_id = ? AND employee_id = ? AND clock_out_at IS NULL \
+             ORDER BY clock_in_at DESC LIMIT 1 FOR UPDATE",
+        )
+        .bind(business_id)
+        .bind(input.employee_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(other)?;
+        if shift.is_none() {
+            return Err(ShiftError::NotClockedIn);
+        }
+        let open: i64 = sqlx::query_scalar(
+            "SELECT CAST(EXISTS(SELECT 1 FROM hr_breaks \
+             WHERE business_id = ? AND employee_id = ? AND ended_at IS NULL) AS SIGNED)",
+        )
+        .bind(business_id)
+        .bind(input.employee_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(other)?;
+        if open != 0 {
+            return Err(ShiftError::BreakAlreadyOpen);
+        }
         let result = sqlx::query(
             "INSERT INTO hr_breaks \
                (owner_id, business_id, employee_id, staff_id, staff_name, break_type, started_at) \
@@ -947,33 +1027,88 @@ impl ShiftRepository for SqlxShiftRepository {
         .bind(input.staff_id)
         .bind(&input.staff_name)
         .bind(&input.break_type)
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
         .map_err(other)?;
+        tx.commit().await.map_err(other)?;
         self.get_break(business_id, result.last_insert_id() as i64)
             .await
     }
 
     async fn end_break(&self, business_id: i64, id: i64) -> Result<BreakRecord, ShiftError> {
-        let result = sqlx::query(
-            "UPDATE hr_breaks \
-             SET ended_at = NOW(), \
-                 duration_minutes = GREATEST(0, TIMESTAMPDIFF(MINUTE, started_at, NOW())), \
-                 updated_at = NOW() \
-             WHERE business_id = ? AND id = ? AND ended_at IS NULL",
+        let mut tx = self.pool.begin().await.map_err(other)?;
+        let open: Option<(i64, i64, NaiveDateTime)> = sqlx::query_as(
+            "SELECT CAST(employee_id AS SIGNED), CAST(staff_id AS SIGNED), \
+                    CAST(started_at AS DATETIME) \
+             FROM hr_breaks WHERE business_id = ? AND id = ? AND ended_at IS NULL FOR UPDATE",
         )
         .bind(business_id)
         .bind(id)
-        .execute(&self.pool)
+        .fetch_optional(&mut *tx)
         .await
         .map_err(other)?;
-        if result.rows_affected() == 0 {
+        let Some((employee_id, staff_id, started_at)) = open else {
+            drop(tx);
             let existing = self.get_break(business_id, id).await?;
             if existing.ended_at.is_some() {
                 return Err(ShiftError::BreakAlreadyEnded);
             }
             return Err(ShiftError::BreakNotFound);
-        }
+        };
+        // Breaks from before #2057 carry only a staff row.
+        let employee_id = if employee_id > 0 {
+            employee_id
+        } else if staff_id > 0 {
+            self.employee_id_by_staff_id(business_id, staff_id).await?
+        } else {
+            0
+        };
+        // A break ends no later than the shift it was taken in. A break whose
+        // shift was already clocked out ends at that clock out, so one left open
+        // for days does not get recorded as days (T-1238). A break in the shift
+        // still open ends now, as before. A break in no shift at all ends at its
+        // start. The closed shift is checked first: a T-1322 shift left open from
+        // an earlier day must not pull an older break up to now. Attendance is
+        // read without a lock, as clock out locks attendance before breaks.
+        let ends_at: NaiveDateTime = sqlx::query_scalar(
+            "SELECT CAST(COALESCE( \
+               (SELECT MIN(clock_out_at) FROM hr_attendance_records \
+                WHERE business_id = ? AND employee_id = ? AND ? > 0 \
+                  AND clock_out_at IS NOT NULL AND clock_out_at >= ? \
+                  AND clock_in_at <= ? + INTERVAL 1 SECOND), \
+               (SELECT NOW() FROM hr_attendance_records \
+                WHERE business_id = ? AND employee_id = ? AND ? > 0 \
+                  AND clock_out_at IS NULL AND clock_in_at <= ? + INTERVAL 1 SECOND LIMIT 1), \
+               ?) AS DATETIME)",
+        )
+        .bind(business_id)
+        .bind(employee_id)
+        .bind(employee_id)
+        .bind(started_at)
+        .bind(started_at)
+        .bind(business_id)
+        .bind(employee_id)
+        .bind(employee_id)
+        .bind(started_at)
+        .bind(started_at)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(other)?;
+        sqlx::query(
+            "UPDATE hr_breaks \
+             SET ended_at = GREATEST(started_at, ?), \
+                 duration_minutes = GREATEST(0, TIMESTAMPDIFF(MINUTE, started_at, ?)), \
+                 updated_at = NOW() \
+             WHERE business_id = ? AND id = ? AND ended_at IS NULL",
+        )
+        .bind(ends_at)
+        .bind(ends_at)
+        .bind(business_id)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(other)?;
+        tx.commit().await.map_err(other)?;
         self.get_break(business_id, id).await
     }
 

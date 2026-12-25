@@ -7,7 +7,7 @@ use axum::{
     extract::{Path, RawQuery, Request, State},
     http::StatusCode,
     response::Response,
-    routing::{get, patch, post},
+    routing::{get, patch, post, put},
     Extension, Router,
 };
 use onion_platform::{
@@ -26,6 +26,14 @@ pub fn router(s: Arc<Purchases>) -> Router {
             get(list).post(create),
         )
         .route("/erp/purchase-order/v1/purchase-orders/{id}", get(read))
+        .route(
+            "/erp/purchase-order/v1/purchase-orders/{id}/history",
+            get(history),
+        )
+        .route(
+            "/erp/purchase-order/v1/purchase-orders/{id}/items",
+            put(replace_items),
+        )
         .route(
             "/erp/purchase-order/v1/purchase-orders/{id}/approve",
             post(approve),
@@ -67,7 +75,15 @@ fn failure(e: Error, msg: &str, approve: bool) -> Response {
         ),
         Error::SelfApproval => (
             StatusCode::FORBIDDEN,
-            "Purchase order creators cannot approve their own orders",
+            "Whoever created or last edited a purchase order cannot approve it",
+        ),
+        Error::TooLarge => (
+            StatusCode::BAD_REQUEST,
+            "invalid purchase order: the order total is too large",
+        ),
+        Error::NotDraft => (
+            StatusCode::CONFLICT,
+            "Only draft purchase orders can be edited",
         ),
         Error::Approved => (StatusCode::CONFLICT, "Purchase order is already approved"),
         Error::Received => (
@@ -139,6 +155,91 @@ async fn read(
         .map_err(|e| failure(e, "Failed to get purchase order", false))?;
     Ok(json_response(StatusCode::OK, &detail))
 }
+async fn history(
+    State(s): State<Arc<Purchases>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+) -> Result<Response, Response> {
+    let id = path(&raw)?;
+    let a = caller(&s, &u, "erp:purchasing:view").await?;
+    let history = s
+        .store
+        .history(a.business, id)
+        .await
+        .map_err(|e| failure(e, "Failed to get purchase order history", false))?;
+    Ok(json_response(StatusCode::OK, &history))
+}
+/// Refuses lines the order columns cannot hold, which MySQL would otherwise reject as a
+/// server error: quantities above DECIMAL(10,3), costs and totals above DECIMAL(10,2).
+fn check_line_sizes(items: &[CreatePurchaseOrderItemRequest], tax: f64) -> Result<(), Response> {
+    const MONEY: f64 = 99_999_999.99;
+    let mut subtotal = 0.;
+    for line in items {
+        let quantity = (line.quantity_ordered * 1000.).round() / 1000.;
+        let cost = (line.unit_cost * 100.).round() / 100.;
+        let total = (quantity * cost * 100.).round() / 100.;
+        if quantity > 9_999_999.999 || cost > MONEY || total > MONEY {
+            return Err(bad(
+                "invalid purchase order: an item quantity or cost is too large",
+            ));
+        }
+        subtotal += total;
+    }
+    if subtotal + tax > MONEY {
+        return Err(bad("invalid purchase order: the order total is too large"));
+    }
+    Ok(())
+}
+async fn replace_items(
+    State(s): State<Arc<Purchases>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw): Path<String>,
+    req: Request,
+) -> Result<Response, Response> {
+    let body: Option<Box<ReplacePurchaseOrderItemsBody>> =
+        contract_optional_body(req).await?.map(Box::new);
+    let mut checks = ContractChecks::default();
+    let id = checks.positive_path_id("id", &raw)?;
+    if let Some(f) = &body {
+        let mut nested = ContractChecks::default();
+        nested.min_items("items", f.items.len(), 1);
+        for item in &f.items {
+            let mut line = ContractChecks::default();
+            line.required_positive("product_id", item.product_id);
+            line.required_nonnegative("quantity_ordered", Some(item.quantity_ordered));
+            line.required_nonnegative("unit_cost", Some(item.unit_cost));
+            nested.nested("items", line);
+        }
+        checks.nested("body", nested);
+    }
+    checks.finish()?;
+    let a = caller(&s, &u, "erp:purchasing:create").await?;
+    let f = body.ok_or_else(|| bad("Items are required"))?;
+    if f.items.len() > 500 {
+        return Err(bad("invalid purchase order: at most 500 items"));
+    }
+    // Quantities are stored to 3 places: anything smaller would be stored as zero.
+    if f.items.iter().any(|i| i.quantity_ordered < 0.001) {
+        return Err(bad(
+            "invalid purchase order: item quantity must be at least 0.001",
+        ));
+    }
+    check_line_sizes(&f.items, 0.)?;
+    let changed = s
+        .store
+        .replace_items(&a, id, &f.items)
+        .await
+        .map_err(|e| failure(e, "Failed to update purchase order lines", false))?;
+    if changed {
+        s.invalidate(a.business).await;
+    }
+    Ok(json_response(
+        StatusCode::OK,
+        &ReplacePurchaseOrderItemsResponse {
+            message: "Purchase order lines updated successfully".into(),
+        },
+    ))
+}
 async fn create(
     State(s): State<Arc<Purchases>>,
     Extension(u): Extension<AuthUser>,
@@ -171,11 +272,17 @@ async fn create(
             "invalid purchase order: purchase order number is required",
         ));
     }
-    if f.items.iter().any(|i| i.quantity_ordered <= 0.) {
+    // The cap that editing a draft applies, so every new draft can still be edited.
+    if f.items.len() > 500 {
+        return Err(bad("invalid purchase order: at most 500 items"));
+    }
+    // Quantities are stored to 3 places: anything smaller would be stored as zero.
+    if f.items.iter().any(|i| i.quantity_ordered < 0.001) {
         return Err(bad(
-            "invalid purchase order: item quantity must be positive",
+            "invalid purchase order: item quantity must be at least 0.001",
         ));
     }
+    check_line_sizes(&f.items, f.tax_amount)?;
     let purchase_order_id = s
         .store
         .create(&a, f)
@@ -234,7 +341,15 @@ async fn status(
         checks.nested("body", body);
     }
     checks.finish()?;
-    let actor = caller(&s, &u, "erp:purchasing:create").await?;
+    // Approving here asks for what the approve route asks for, so this route cannot skip
+    // the approval permission or the rule against approving lines you wrote.
+    let approving = body.as_ref().is_some_and(|f| f.status == "approved");
+    let permission = if approving {
+        "erp:purchasing:approve"
+    } else {
+        "erp:purchasing:create"
+    };
+    let actor = caller(&s, &u, permission).await?;
     let f = body.ok_or_else(|| bad("Status is required"))?;
     if !matches!(
         f.status.as_str(),
@@ -249,9 +364,9 @@ async fn status(
     } else {
         "Failed to update purchase order status"
     };
-    s.change(actor, id, *f, false)
+    s.change(actor, id, *f, approving)
         .await
-        .map_err(|e| failure(e, msg, false))?;
+        .map_err(|e| failure(e, msg, approving))?;
     Ok(json_response(
         StatusCode::OK,
         &UpdatePurchaseOrderStatusResponse {
@@ -259,5 +374,9 @@ async fn status(
         },
     ))
 }
+#[cfg(test)]
+mod edit_tests;
+#[cfg(test)]
+mod history_tests;
 #[cfg(test)]
 mod read_tests;

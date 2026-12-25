@@ -39,6 +39,13 @@ const AboutPage = (): React.JSX.Element => {
     title: string;
     body: string;
   }[];
+  // returnObjects is typed as a loose object, so the list is narrowed here
+  // rather than asserted: a locale that held a string would render nothing
+  // instead of failing the export.
+  const story: unknown = t('about.story.paragraphs', { returnObjects: true });
+  const storyParagraphs = Array.isArray(story)
+    ? story.filter((p): p is string => typeof p === 'string')
+    : [];
   const router = useRouter();
 
   const handleGetStarted = (): void => {
@@ -56,10 +63,7 @@ const AboutPage = (): React.JSX.Element => {
           title={t('about.meta.title')}
           description={t('about.meta.description')}
           canonical="https://rtylr.com/about/"
-          structuredData={aboutPageSchema({
-            description:
-              "We're building the operating system for commerce. One rtylr suite for sales, inventory, people, customers, finance and operations.",
-          })}
+          structuredData={aboutPageSchema({ description: t('about.meta.description') })}
         />
 
         <div className={styles.aboutPage}>
@@ -79,9 +83,7 @@ const AboutPage = (): React.JSX.Element => {
                 <Lines text={t('about.hero.title')} />
               </motion.h1>
               <motion.p className={styles.heroSubtitle} variants={blurFadeIn}>
-                Many small businesses still run on disconnected tools. They export CSVs all Friday.
-                They reconcile on Sundays. They pay for integrations they hate. We think that&apos;s
-                a bug in the industry. rtylr is our fix.
+                {t('about.hero.subtitle')}
               </motion.p>
             </div>
           </motion.section>
@@ -99,13 +101,7 @@ const AboutPage = (): React.JSX.Element => {
                 <motion.div className={styles.missionLeft} variants={slideInLeft}>
                   <span className={styles.sectionLabel}>{t('about.mission.eyebrow')}</span>
                   <h2 className={styles.missionTitle}>{t('about.mission.title')}</h2>
-                  <p className={styles.missionBody}>
-                    Commerce software should work the way commerce does, one sale, one inventory
-                    drop, one payroll line, one customer record. Not a collection of disconnected
-                    tools pretending to be one system. rtylr replaces the whole stack with a single
-                    suite where everything updates at once, because it is all the same data model
-                    underneath.
-                  </p>
+                  <p className={styles.missionBody}>{t('about.mission.body')}</p>
                 </motion.div>
               </div>
             </div>
@@ -127,22 +123,9 @@ const AboutPage = (): React.JSX.Element => {
                 {t('about.story.title')}
               </motion.h2>
               <motion.div className={styles.storyBody} variants={blurFadeIn}>
-                <p>
-                  We kept watching businesses in Lebanon and across the region stitch together
-                  QuickBooks for the books, a point-of-sale system for the register, a separate HR
-                  portal for payroll, and a CRM that never talked to any of them. Every week the
-                  owner spent Friday exporting CSVs and Sunday reconciling them.
-                </p>
-                <p>
-                  The tools were fine. The problem was that they were separate. Multiple
-                  subscriptions, multiple UIs, multiple places your data could disagree with itself.
-                  And somehow, the customer still got billed for &ldquo;integrations.&rdquo;
-                </p>
-                <p>
-                  So in 2024 Abed and Mohammad left their corporate roles and started building what
-                  should have existed all along, a single rtylr suite for the whole business, with
-                  AI wired in from the ground floor.
-                </p>
+                {storyParagraphs.map((paragraph) => (
+                  <p key={paragraph}>{paragraph}</p>
+                ))}
               </motion.div>
             </div>
           </motion.section>

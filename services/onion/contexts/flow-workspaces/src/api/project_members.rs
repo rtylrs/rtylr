@@ -21,7 +21,7 @@ pub async fn move_project(
     s.store
         .move_project(c, p, workspace)
         .await
-        .map_err(|_| failure("Failed to move project"))?;
+        .map_err(|e| statuses::error(e, "Failed to move project"))?;
     Ok(json_response(
         StatusCode::OK,
         &MoveProjectResponse {
@@ -64,7 +64,7 @@ pub async fn invite(
         .store
         .change_project_member(c, p, user, Some(role), true)
         .await
-        .map_err(|_| failure(msg))?
+        .map_err(|e| statuses::error(e, msg))?
     {
         return Err(denied());
     }
@@ -181,7 +181,7 @@ async fn change(
         .store
         .change_project_member(c, p, user, canonical, add)
         .await
-        .map_err(|_| failure(msg))?
+        .map_err(|e| statuses::error(e, msg))?
     {
         return Err(if add {
             denied()
@@ -244,7 +244,7 @@ pub async fn transfer(
             .store
             .transfer_project(c, p, user)
             .await
-            .map_err(|_| failure(msg))?
+            .map_err(|e| statuses::error(e, msg))?
         {
             return Err(denied());
         }

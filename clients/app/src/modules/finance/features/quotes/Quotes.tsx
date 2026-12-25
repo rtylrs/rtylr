@@ -16,6 +16,7 @@ import { useQuotes, useCreateQuote, useConvertQuote, useUpdateQuoteStatus } from
 import { formatDate, toLocalIso } from '../../shared/lib/date';
 import { minorToMajor } from '../../shared/lib/money';
 import { useSettings } from '../../shared/lib/settings';
+import { useFinanceSettingsReady } from '../../shared/lib/financeSettingsReady';
 import { cardStyle, ghostBtn, primaryBtn, inputStyle, labelStyle } from '../../shared/lib/tokens';
 import { canFinancePermission } from '../../shared/lib/financePermissions';
 
@@ -38,6 +39,7 @@ interface NewQuoteForm {
 const NewQuoteModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
   const { t } = useTranslation('financeCommon');
   const currency = useSettings((state) => state.currency);
+  const settingsReady = useFinanceSettingsReady();
   const createQuote = useCreateQuote();
   const [form, setForm] = useState<NewQuoteForm>({
     client: '',
@@ -48,6 +50,7 @@ const NewQuoteModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open,
 
   const handleSubmit = (e: React.FormEvent): void => {
     e.preventDefault();
+    if (!settingsReady) return;
     if (!form.client.trim()) {
       toast.error(t('financeQuotes.clientRequired'));
       return;
@@ -92,9 +95,9 @@ const NewQuoteModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open,
           </button>
           <button
             type="button"
-            style={{ ...primaryBtn, opacity: createQuote.isPending ? 0.6 : 1 }}
+            style={{ ...primaryBtn, opacity: createQuote.isPending || !settingsReady ? 0.6 : 1 }}
             onClick={handleSubmit}
-            disabled={createQuote.isPending}
+            disabled={createQuote.isPending || !settingsReady}
           >
             <CheckCircle size={13} />
             {createQuote.isPending ? 'Saving…' : 'Create Quote'}

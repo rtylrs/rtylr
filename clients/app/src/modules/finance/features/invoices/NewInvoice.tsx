@@ -28,6 +28,7 @@ import {
   ACCENT,
 } from '../../shared/lib/tokens';
 import { useSettings } from '../../shared/lib/settings';
+import { useFinanceSettingsReady } from '../../shared/lib/financeSettingsReady';
 import { unwrap } from '@voxire/api';
 import { listCrmCustomers } from '../../shared/lib/clients';
 import { parseClientsResponse } from '../../shared/schemas/clients';
@@ -42,6 +43,7 @@ const NewInvoice: React.FC = () => {
   const navigate = useNavigate();
   const { clone, client: clientId } = newInvoiceRoute.useSearch();
   const settings = useSettings();
+  const settingsReady = useFinanceSettingsReady();
   const [step, setStep] = useState(0);
   const [client, setClient] = useState<Client | null>(null);
   const today = todayIso();
@@ -170,7 +172,7 @@ const NewInvoice: React.FC = () => {
   };
 
   const handleSave = (status: 'Draft' | 'Sent'): void => {
-    if (saving) return;
+    if (saving || !settingsReady) return;
     if (!client) {
       toast.error(t('financeInvoices.new.selectClientFirst'));
       return;
@@ -526,17 +528,17 @@ const NewInvoice: React.FC = () => {
             <>
               <button
                 type="button"
-                style={{ ...ghostBtn, opacity: saving ? 0.6 : 1 }}
+                style={{ ...ghostBtn, opacity: saving || !settingsReady ? 0.6 : 1 }}
                 onClick={() => handleSave('Draft')}
-                disabled={saving}
+                disabled={saving || !settingsReady}
               >
                 <Save size={13} /> {saving ? 'Saving...' : 'Save as Draft'}
               </button>
               <button
                 type="button"
-                style={{ ...primaryBtn, opacity: saving ? 0.6 : 1 }}
+                style={{ ...primaryBtn, opacity: saving || !settingsReady ? 0.6 : 1 }}
                 onClick={() => handleSave('Sent')}
-                disabled={saving}
+                disabled={saving || !settingsReady}
               >
                 {saving ? 'Saving...' : 'Save & Send'}
               </button>

@@ -12,7 +12,7 @@ import { apiErrorMessage } from '../../shared/lib/apiErrorMessage';
 
 /**
  * The status actions the purchase order list offers: Approve for a sent order
- * when the member may approve, and Send for a draft. The list and the detail
+ * when the member may approve, and Send for a draft when they may change orders. The list and the detail
  * page share them so both offer the same thing.
  */
 const PurchaseOrderActions: React.FC<{ order: PurchaseOrder; large?: boolean }> = ({
@@ -23,6 +23,8 @@ const PurchaseOrderActions: React.FC<{ order: PurchaseOrder; large?: boolean }> 
   const approveMut = useApprovePurchaseOrder();
   const updateStatusMut = useUpdatePurchaseOrderStatus();
   const canApprove = canErpPermission('erp:purchasing:approve');
+  // Sending changes the order, which the server allows only with create.
+  const canSend = canErpPermission('erp:purchasing:create');
   const status = displayPurchaseOrderStatus(order.status ?? '');
   const label = purchaseOrderLabel(order);
   const size = large ? 'text-xs px-3 py-2 rounded-lg' : 'text-[10px] px-2 py-1 rounded-md';
@@ -62,7 +64,7 @@ const PurchaseOrderActions: React.FC<{ order: PurchaseOrder; large?: boolean }> 
           {t('erp.purchasing.approve')}
         </button>
       )}
-      {status === 'Draft' && (
+      {status === 'Draft' && canSend && (
         <button
           type="button"
           onClick={send}

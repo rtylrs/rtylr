@@ -28,7 +28,17 @@ import {
   NEAR_WHITE,
 } from '@voxire/utils';
 import { useThemeStore } from '../shared/stores/themeStore';
-import { PanelLeft, Search, Bell, BellOff, Webhook, Plus, X } from 'lucide-react';
+import {
+  PanelLeft,
+  Search,
+  Bell,
+  BellOff,
+  Webhook,
+  Plus,
+  X,
+  ChevronsLeft,
+  Pin,
+} from 'lucide-react';
 import { AutomationsIcon } from '@voxire/ui';
 import {
   CaretHostProvider,
@@ -67,7 +77,14 @@ import SettingsModal from '../features/settings/SettingsModal';
 import { useSettingsModalStore } from '../features/settings/settingsModalStore';
 import { PortalHeaderActionsProvider } from './PortalHeaderActions';
 import { SidebarCollapseProvider } from './SidebarCollapseContext';
-import { rawNavItems, menuNavItems, PortalNavLink, routeKeys } from './navigation';
+import { PortalMenuButton, PortalMenuProvider, usePortalMenuDismiss } from './PortalMenu';
+import {
+  rawNavItems,
+  menuNavItems,
+  PortalNavLink,
+  routeKeys,
+  useFlagShownItems,
+} from './navigation';
 import { arrangeItems, portalLayoutKey, usePortalLayout } from './portalLayout';
 import { RAIL_BOTTOM, RAIL_ICONS, railItems, type RailItem } from './railItems';
 import { spotlightControl } from './spotlight';
@@ -103,6 +120,30 @@ function initialCollapsed() {
   }
 }
 
+const APP_BAR_HIDDEN_KEY = 'portal-app-bar-hidden';
+
+function initialAppBarHidden() {
+  try {
+    return localStorage.getItem(APP_BAR_HIDDEN_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Caret keeps a second menu button in its closed chat list, and has none on
+ * screen while the app bar shows. A hidden button ignores focus, so try each,
+ * then the arrow on the app bar.
+ */
+function focusMenuButton() {
+  for (const selector of ['[data-portal-menu-button]', '.portal-app-bar-toggle']) {
+    for (const button of document.querySelectorAll<HTMLElement>(selector)) {
+      button.focus();
+      if (document.activeElement === button) return;
+    }
+  }
+}
+
 export default function PortalShell({ children }: { children: ReactNode }) {
   const { t, i18n } = useTranslation();
   const { user } = useUserStore();
@@ -110,7 +151,10 @@ export default function PortalShell({ children }: { children: ReactNode }) {
   const search = useRouterState({ select: (state) => state.location.searchStr });
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [appBarHidden, setAppBarHidden] = useState(initialAppBarHidden);
+  const [menuSlot, setMenuSlot] = useState<HTMLElement | null>(null);
   const isMobile = useMediaQuery('(max-width: 900px)');
+  const menuOpen = isMobile && mobileOpen;
   const systemDark = useMediaQuery('(prefers-color-scheme: dark)');
   const theme = useThemeStore((state) => state.theme);
   const appId = (
@@ -173,7 +217,8 @@ export default function PortalShell({ children }: { children: ReactNode }) {
     : {};
   const settingsOpen = useSettingsModalStore((state) => state.path !== null);
   const quickCreateOpen = useFlowStore((state) => state.quickCreateOpen);
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const appBarToggleRef = useRef<HTMLButtonElement>(null);
+  const menuCloseRef = useRef<HTMLButtonElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const { setOpen: setPaletteOpen } = useCommandPalette();
   const { isOpen: caretOpen, toggle: toggleCaret } = useCaretStore();
@@ -260,31 +305,34 @@ export default function PortalShell({ children }: { children: ReactNode }) {
                   : pageKey
                     ? t(`common.nav.${pageKey}`)
                     : t('common.portal.home');
+  const shownInsights = useFlagShownItems(insightsNavItems);
   const nav = (
-    isAutomations
-      ? [
-          { key: 'automationWorkflows', path: '/automations', icon: AutomationsIcon },
-          { key: 'newAutomation', path: '/automations/new', icon: Plus },
-          { key: 'webhooks', path: '/automations/webhooks', icon: Webhook },
-        ]
-      : isRecruit
-        ? [...recruitNavItems]
-        : isHr
-          ? getHrNavItems(hrConfig)
-          : isFinance
-            ? financeNavItems.filter(
-                (item) => item.path !== '/finance' || getFinanceHomePath(user) === '/finance'
-              )
-            : isErp
-              ? [...erpNavItems]
-              : isCrm
-                ? [...crmSidebarItems]
-                : isMenuApp
-                  ? [...menuNavItems]
-                  : arrangeItems(
-                      rawNavItems.map((item) => ({ ...item, id: item.key ?? item.path })),
-                      portalLayout?.workspace
-                    ).top
+    isInsights
+      ? shownInsights
+      : isAutomations
+        ? [
+            { key: 'automationWorkflows', path: '/automations', icon: AutomationsIcon },
+            { key: 'newAutomation', path: '/automations/new', icon: Plus },
+            { key: 'webhooks', path: '/automations/webhooks', icon: Webhook },
+          ]
+        : isRecruit
+          ? [...recruitNavItems]
+          : isHr
+            ? getHrNavItems(hrConfig)
+            : isFinance
+              ? financeNavItems.filter(
+                  (item) => item.path !== '/finance' || getFinanceHomePath(user) === '/finance'
+                )
+              : isErp
+                ? [...erpNavItems]
+                : isCrm
+                  ? [...crmSidebarItems]
+                  : isMenuApp
+                    ? [...menuNavItems]
+                    : arrangeItems(
+                        rawNavItems.map((item) => ({ ...item, id: item.key ?? item.path })),
+                        portalLayout?.workspace
+                      ).top
   ).filter((item) => canAccessPortalPath(user, item.path));
   const apps = useMemo(
     () =>
@@ -310,13 +358,31 @@ export default function PortalShell({ children }: { children: ReactNode }) {
       /* Preferences remain usable when storage is blocked. */
     }
   }, [collapsed]);
+  const closeMenu = useCallback(() => setMobileOpen(false), []);
+  usePortalMenuDismiss(menuOpen, i18n.dir() === 'rtl', closeMenu);
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (mobileOpen && !dialog?.open) dialog?.showModal();
-    if (!mobileOpen && dialog?.open) dialog.close();
-  }, [mobileOpen]);
+    if (!isMobile) setMobileOpen(false);
+  }, [isMobile]);
   useEffect(() => {
-    setMobileOpen(false);
+    if (!menuOpen) return;
+    (menuCloseRef.current ?? appBarToggleRef.current)?.focus();
+    return focusMenuButton;
+  }, [menuOpen]);
+  const toggleAppBar = () => {
+    const hidden = !appBarHidden;
+    setAppBarHidden(hidden);
+    try {
+      localStorage.setItem(APP_BAR_HIDDEN_KEY, String(hidden));
+    } catch {
+      /* The choice still applies when storage is blocked. */
+    }
+    if (hidden) {
+      closeMenu();
+      // The button that had focus is gone with the bar.
+      requestAnimationFrame(focusMenuButton);
+    }
+  };
+  useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 });
   }, [pathname]);
   useEffect(() => {
@@ -335,10 +401,7 @@ export default function PortalShell({ children }: { children: ReactNode }) {
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [toggleCaret, isCaret]);
-  const toggleNavigation = () => {
-    if (isMobile) setMobileOpen((value) => !value);
-    else setCollapsed((value) => !value);
-  };
+  const toggleNavigation = () => setCollapsed((value) => !value);
   const actions = (
     <div className="portal-topbar-actions">
       {!isCaret && (
@@ -455,6 +518,7 @@ export default function PortalShell({ children }: { children: ReactNode }) {
             rel={entry.external ? 'noopener noreferrer' : undefined}
             className="portal-rail-button"
             aria-label={entry.label}
+            onClick={closeMenu}
           >
             <entry.icon size={21} />
           </a>
@@ -465,7 +529,9 @@ export default function PortalShell({ children }: { children: ReactNode }) {
             className={`portal-rail-button${entry.active ? ' is-active' : ''}`}
             aria-label={entry.label}
             aria-current={entry.active && entry.id !== 'settings' ? 'page' : undefined}
-            onClick={() => setMobileOpen(false)}
+            // Picking an app keeps an open menu open, on that app's pages.
+            // Settings and Caret have none to show.
+            onClick={entry.id === 'settings' || entry.id === 'caret' ? closeMenu : undefined}
           >
             <entry.icon size={21} />
           </Link>
@@ -527,55 +593,38 @@ export default function PortalShell({ children }: { children: ReactNode }) {
       }),
     [queryClient]
   );
-  const sidebar = (mobile = false) => (
+  const menu = useMemo(
+    () => ({ open: menuOpen, setOpen: setMobileOpen, slot: menuSlot }),
+    [menuOpen, menuSlot]
+  );
+  const appLabel = isAutomations
+    ? t('common.nav.automations')
+    : isRecruit
+      ? t('appNames.short.recruit')
+      : isHr
+        ? t('appNames.short.hr')
+        : isFinance
+          ? t('appNames.short.finance')
+          : isErp
+            ? t('appNames.short.erp')
+            : isCrm
+              ? t('appNames.short.crm')
+              : isFlow
+                ? t('appNames.short.flow')
+                : isMenuApp
+                  ? t('appNames.short.menu')
+                  : isInsights
+                    ? t('appNames.short.insights')
+                    : t('common.portal.workspace');
+  const appNavigation = (mobile = false) => (
     <>
-      <div className="portal-sidebar-heading">
-        <Link
-          to="/"
-          onClick={() => setMobileOpen(false)}
-          className="portal-wordmark"
-          aria-label="RTYLR"
-        >
-          <RtylrLogo />
-        </Link>
-        <button
-          type="button"
-          className="portal-icon-button"
-          onClick={mobile ? () => setMobileOpen(false) : toggleNavigation}
-          aria-label={mobile ? t('common.closePanel') : t('common.portal.collapseSidebar')}
-          aria-expanded={!collapsed}
-          aria-controls="portal-app-navigation"
-        >
-          {mobile ? <X size={18} /> : <PanelLeft size={18} />}
-        </button>
-      </div>
-      {!isAutomations && !isCrm && !isErp && !isFinance && !isHr && !isRecruit && (
-        <BusinessSwitcher />
-      )}
+      {(isHomeApp || isMenuApp) && <BusinessSwitcher />}
       <nav
         id={mobile ? 'portal-mobile-navigation' : 'portal-app-navigation'}
         className="portal-app-navigation"
         aria-label={t('common.portal.pageNavigation')}
       >
-        <p className="portal-section-label">
-          {isAutomations
-            ? t('common.nav.automations')
-            : isRecruit
-              ? t('appNames.short.recruit')
-              : isHr
-                ? t('appNames.short.hr')
-                : isFinance
-                  ? t('appNames.short.finance')
-                  : isErp
-                    ? t('appNames.short.erp')
-                    : isCrm
-                      ? t('appNames.short.crm')
-                      : isMenuApp
-                        ? t('appNames.short.menu')
-                        : isInsights
-                          ? t('appNames.short.insights')
-                          : t('common.portal.workspace')}
-        </p>
+        {!mobile && <p className="portal-section-label">{appLabel}</p>}
         {nav.map((item, index) => {
           const group = 'group' in item ? item.group : undefined;
           const previous = index > 0 ? nav[index - 1] : undefined;
@@ -593,9 +642,8 @@ export default function PortalShell({ children }: { children: ReactNode }) {
                 icon={item.icon}
                 tourId={mobile ? undefined : item.key}
                 label={t(
-                  `${isRecruit ? 'recruitAdmin.nav' : isHr ? 'hrNav' : isFinance ? 'financeNav' : isErp ? 'erpNav' : isCrm ? 'crmNav' : 'common.nav'}.${item.key}`
+                  `${isRecruit ? 'recruitAdmin.nav' : isHr ? 'hrNav' : isFinance ? 'financeNav' : isErp ? 'erpNav' : isCrm ? 'crmNav' : isInsights ? 'insightsNav' : 'common.nav'}.${item.key}`
                 )}
-                onNavigate={() => setMobileOpen(false)}
               />
             </Fragment>
           );
@@ -603,27 +651,100 @@ export default function PortalShell({ children }: { children: ReactNode }) {
       </nav>
     </>
   );
+  const sidebar = (
+    <>
+      <div className="portal-sidebar-heading">
+        <Link to="/" className="portal-wordmark" aria-label="RTYLR">
+          <RtylrLogo />
+        </Link>
+        <button
+          type="button"
+          className="portal-icon-button"
+          onClick={toggleNavigation}
+          aria-label={t('common.portal.collapseSidebar')}
+          aria-expanded={!collapsed}
+          aria-controls="portal-app-navigation"
+        >
+          <PanelLeft size={18} />
+        </button>
+      </div>
+      {appNavigation()}
+    </>
+  );
   const shell = (
-    <div className="portal-shell" data-app={accent ? appId : undefined} style={appStyle}>
+    <div
+      className={`portal-shell${appBarHidden ? ' is-app-bar-hidden' : ''}${menuOpen ? ' is-menu-open' : ''}`}
+      data-app={accent ? appId : undefined}
+      style={appStyle}
+    >
       <SettingsModal />
-      <a className="portal-skip-link" href="#main-content">
+      <a className="portal-skip-link" href="#main-content" inert={menuOpen}>
         {t('common.skipToMainContent')}
       </a>
-      <nav className="portal-rail" aria-label={t('common.portal.appNavigation')}>
-        {rail.top.map((entry, index) => (
-          <Fragment key={entry.id}>
-            {entry.id === 'automations' && index > 0 && (
-              <div className="portal-rail-divider" role="separator" />
-            )}
-            {railButton(entry, 'top')}
-          </Fragment>
-        ))}
+      <nav
+        id="portal-app-bar"
+        className="portal-rail"
+        aria-label={t('common.portal.appNavigation')}
+      >
+        <button
+          type="button"
+          ref={appBarToggleRef}
+          className="portal-rail-button portal-app-bar-toggle"
+          onClick={toggleAppBar}
+          aria-label={t(`common.portal.${appBarHidden ? 'keepAppBar' : 'hideAppBar'}`)}
+        >
+          {appBarHidden ? <Pin size={17} /> : <ChevronsLeft size={18} />}
+        </button>
+        <div className="portal-rail-apps">
+          {rail.top.map((entry, index) => (
+            <Fragment key={entry.id}>
+              {entry.id === 'automations' && index > 0 && (
+                <div className="portal-rail-divider" role="separator" />
+              )}
+              {railButton(entry, 'top')}
+            </Fragment>
+          ))}
+        </div>
         <div className="portal-rail-spacer" />
         {rail.bottom.map((entry) => railButton(entry, 'bottom'))}
       </nav>
-      <div className="portal-workspace">
+      {menuOpen && (
+        <>
+          {/* Hidden from screen readers where the panel has its own close button. */}
+          <button
+            type="button"
+            className="portal-menu-backdrop"
+            onClick={closeMenu}
+            tabIndex={-1}
+            aria-label={t('common.closePanel')}
+            aria-hidden={!isCaret}
+          />
+          {!isCaret && (
+            <div className="portal-menu-panel">
+              <div className="portal-menu-heading">
+                <h2>{appLabel}</h2>
+                <button
+                  type="button"
+                  ref={menuCloseRef}
+                  className="portal-icon-button"
+                  onClick={closeMenu}
+                  aria-label={t('common.closePanel')}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              {isFlow ? (
+                <div className="portal-menu-slot" ref={setMenuSlot} />
+              ) : (
+                appNavigation(true)
+              )}
+            </div>
+          )}
+        </>
+      )}
+      <div className="portal-workspace" inert={menuOpen}>
         {!isInsights && !isFlow && !isCaret && !collapsed && (
-          <aside className="portal-sidebar">{sidebar()}</aside>
+          <aside className="portal-sidebar">{sidebar}</aside>
         )}
         <div className="portal-app-panel">
           {isInsights ? (
@@ -631,13 +752,14 @@ export default function PortalShell({ children }: { children: ReactNode }) {
           ) : !isFlow && !isCaret ? (
             <header className="portal-topbar">
               <div className="portal-topbar-start">
-                {!isFlow && (
+                <PortalMenuButton />
+                {collapsed && (
                   <button
                     type="button"
-                    className={`portal-icon-button portal-show-sidebar${collapsed ? ' is-visible' : ''}`}
+                    className="portal-icon-button portal-show-sidebar"
                     onClick={toggleNavigation}
                     aria-label={t('common.toggleNavigation')}
-                    aria-expanded={isMobile ? mobileOpen : !collapsed}
+                    aria-expanded={false}
                     aria-controls="portal-app-navigation"
                   >
                     <PanelLeft size={19} />
@@ -699,14 +821,6 @@ export default function PortalShell({ children }: { children: ReactNode }) {
           )}
         </div>
       </div>
-      <dialog
-        ref={dialogRef}
-        className="portal-mobile-sidebar"
-        onCancel={() => setMobileOpen(false)}
-        onClose={() => setMobileOpen(false)}
-      >
-        {mobileOpen && !isInsights && !isFlow && !isCaret && sidebar(true)}
-      </dialog>
       <CommandPalette />
       {quickCreateOpen && (
         <Suspense fallback={null}>
@@ -717,7 +831,9 @@ export default function PortalShell({ children }: { children: ReactNode }) {
   );
   return (
     <ThemeScopeProvider style={appStyle}>
-      <CaretHostProvider value={caretHost}>{shell}</CaretHostProvider>
+      <CaretHostProvider value={caretHost}>
+        <PortalMenuProvider value={menu}>{shell}</PortalMenuProvider>
+      </CaretHostProvider>
     </ThemeScopeProvider>
   );
 }

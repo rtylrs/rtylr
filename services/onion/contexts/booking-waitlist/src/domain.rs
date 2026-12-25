@@ -58,6 +58,7 @@ pub struct WaitlistInput {
     pub preferred_date: String,
     pub preferred_time: String,
     pub status: String,
+    pub marketing_opt_in: bool,
 }
 
 /// Parses an optional YYYY-MM-DD date, matching the legacy strict time.Parse layout.

@@ -22,11 +22,24 @@ interface PurchaseOrderService {
   @route("/purchase-orders/{id}")
   getPurchaseOrder(...GetPurchaseOrderRequest): GetPurchaseOrderResponse;
 
+  @get
+  @route("/purchase-orders/{id}/history")
+  getPurchaseOrderHistory(
+    ...GetPurchaseOrderHistoryRequest,
+  ): GetPurchaseOrderHistoryResponse;
+
   @patch
   @route("/purchase-orders/{id}/status")
   updatePurchaseOrderStatus(
     ...UpdatePurchaseOrderStatusRequest,
   ): UpdatePurchaseOrderStatusResponse;
+
+  /** Replaces the lines of a draft order. Sent, approved or received orders are refused. */
+  @put
+  @route("/purchase-orders/{id}/items")
+  replacePurchaseOrderItems(
+    ...ReplacePurchaseOrderItemsRequest,
+  ): ReplacePurchaseOrderItemsResponse;
 
   @post
   @route("/purchase-orders/{id}/approve")

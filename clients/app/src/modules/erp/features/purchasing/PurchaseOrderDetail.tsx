@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { AlertCircle, ArrowLeft, FileQuestion } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -8,6 +8,9 @@ import { isPurchaseOrderNotFound, usePurchaseOrderDetail } from './usePurchaseOr
 import { purchaseOrderLabel } from './purchaseOrderStatusUtils';
 import PurchaseOrderStatusBadge from './PurchaseOrderStatusBadge';
 import PurchaseOrderActions from './PurchaseOrderActions';
+import PurchaseOrderHistory from './PurchaseOrderHistory';
+import PurchaseOrderLinesEditor from './PurchaseOrderLinesEditor';
+import { canErpPermission } from '../../shared/lib/erpPermissions';
 import { useSuppliers } from '../suppliers/useSuppliers';
 import { useAllProducts } from '../products/useProducts';
 import Breadcrumbs from '../../shared/components/Breadcrumbs';
@@ -67,6 +70,7 @@ const PurchaseOrderDetail: React.FC = () => {
   const { data: supplierResult } = useSuppliers();
   const { data: products = [] } = useAllProducts();
   const currency = useErpCurrency();
+  const [editing, setEditing] = useState(false);
   const productNameById = useMemo(
     () => new Map(products.map((product) => [product.id ?? '', product.name ?? ''])),
     [products]
@@ -140,6 +144,7 @@ const PurchaseOrderDetail: React.FC = () => {
   const updatedAt = knownDate(order.updatedAt);
   const receivedAt = knownDate(order.receivedAt);
   const notSet = t('erp.purchasing.detail.notSet');
+  const canEditLines = order.status === 'draft' && canErpPermission('erp:purchasing:create');
 
   return (
     <div className="w-full min-w-0 space-y-4">
@@ -202,14 +207,32 @@ const PurchaseOrderDetail: React.FC = () => {
         style={CARD}
         aria-labelledby="po-detail-lines"
       >
-        <h3
-          id="po-detail-lines"
-          className="px-4 pt-4 pb-2 text-sm font-semibold"
-          style={{ color: 'var(--hub-text)' }}
-        >
-          {t('erp.purchasing.detail.lines')}
-        </h3>
-        {items.length === 0 ? (
+        <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-2">
+          <h3
+            id="po-detail-lines"
+            className="text-sm font-semibold"
+            style={{ color: 'var(--hub-text)' }}
+          >
+            {t('erp.purchasing.detail.lines')}
+          </h3>
+          {canEditLines && !editing ? (
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              className="rounded-lg px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2"
+              style={{ background: 'var(--hub-hover)', color: 'var(--hub-text)' }}
+            >
+              {t('erp.purchasing.detail.editLines')}
+            </button>
+          ) : null}
+        </div>
+        {editing && canEditLines ? (
+          <PurchaseOrderLinesEditor
+            order={order}
+            products={products}
+            onClose={() => setEditing(false)}
+          />
+        ) : items.length === 0 ? (
           <p className="px-4 pb-4 text-sm" style={{ color: 'var(--hub-text-muted)' }}>
             {t('erp.purchasing.detail.noLines')}
           </p>
@@ -305,6 +328,8 @@ const PurchaseOrderDetail: React.FC = () => {
           </p>
         </section>
       ) : null}
+
+      {order.id ? <PurchaseOrderHistory orderId={order.id} /> : null}
     </div>
   );
 };

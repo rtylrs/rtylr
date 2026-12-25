@@ -535,7 +535,9 @@
       "overdue": "متأخرة",
       "paid": "مدفوعة",
       "approved": "معتمد",
-      "rejected": "مرفوض"
+      "rejected": "مرفوض",
+      "settled": "تمت تسويته",
+      "written_off": "مشطوب"
     }
   },
   "purchasing": {
@@ -625,7 +627,31 @@
       "notFoundDescription": "ربما تمت إزالته، أو أنه يخص نشاطًا تجاريًا آخر.",
       "loadFailed": "تعذر تحميل أمر الشراء هذا",
       "loadFailedDescription": "تحقق من اتصالك وحاول مرة أخرى.",
-      "retry": "إعادة المحاولة"
+      "retry": "إعادة المحاولة",
+      "history": "السجل",
+      "historyEmpty": "لا يوجد سجل لهذا الطلب بعد.",
+      "historyLag": "قد يستغرق ظهور التغيير هنا حتى دقيقة.",
+      "historyFailed": "تعذر تحميل سجل الطلب.",
+      "historyBy": "بواسطة {{name}}",
+      "historyEvent": {
+        "created": "أُنشئ",
+        "edited": "عُدّلت البنود",
+        "sent": "أُرسل إلى المورد",
+        "approved": "اعتُمد",
+        "cancelled": "أُلغي",
+        "partially_received": "استُلم جزئيًا",
+        "received": "استُلم",
+        "other": "عُدّل"
+      },
+      "editLines": "تعديل البنود",
+      "editSave": "حفظ البنود",
+      "editSaved": "تم حفظ بنود {{label}}",
+      "editIncomplete": "يحتاج كل بند إلى منتج وكمية لا تقل عن 0.001.",
+      "editTooMany": "يمكن أن يحتوي أمر الشراء على {{max}} بند كحد أقصى.",
+      "editNotDraft": "لم يعد هذا الطلب مسودة، لذا لا يمكن تغيير بنوده. أعد تحميل الصفحة لرؤيته.",
+      "editGone": "لم يعد هذا الطلب أو أحد منتجاته ضمن هذا النشاط التجاري. أعد تحميل الصفحة وراجع البنود.",
+      "editTooLarge": "إحدى الكميات أو التكاليف أو إجمالي الطلب كبير جدًا.",
+      "editFailed": "تعذر حفظ البنود. حاول مرة أخرى."
     }
   },
   "dashboard": {
@@ -660,6 +686,12 @@
     "noRecentActivity": "لا يوجد نشاط حديث",
     "lowStockAlert": "تنبيه انخفاض المخزون",
     "noLowStockItems": "لا توجد عناصر منخفضة المخزون",
+    "lowStockCount_zero": "لا توجد أصناف",
+    "lowStockCount_one": "صنف واحد",
+    "lowStockCount_two": "صنفان",
+    "lowStockCount_few": "{{count}} أصناف",
+    "lowStockCount_many": "{{count}} صنفًا",
+    "lowStockCount_other": "{{count}} صنف",
     "recentPurchaseOrders": "أوامر الشراء الأخيرة",
     "noPurchaseOrders": "لا توجد أوامر شراء بعد",
     "criticalCount_zero": "لا توجد حالات حرجة",

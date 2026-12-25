@@ -625,7 +625,38 @@
     },
     "itemsMore_one": "{{preview}}, +{{count}} autre",
     "itemsMore_many": "{{preview}}, +{{count}} autres",
-    "itemsMore_other": "{{preview}}, +{{count}} autres"
+    "itemsMore_other": "{{preview}}, +{{count}} autres",
+    "driver": {
+      "title": "Livreur de la commande {{order}}",
+      "hint": "Choisissez qui livre cette commande au client.",
+      "now": "Livreur actuel : {{name}}",
+      "label": "Livreur : {{name}}",
+      "unset": "Pas encore de livreur",
+      "noLocation": "Cette commande n’est liée à aucun établissement, elle ne peut donc pas avoir de livreur.",
+      "pick": "Choisir un livreur",
+      "change": "Changer de livreur",
+      "pickFor": "Choisir le livreur de la commande {{order}}",
+      "changeFor": "Changer le livreur de la commande {{order}}",
+      "none": "Aucun livreur",
+      "search": "Rechercher un employé",
+      "noMatch": "Personne ne correspond à cette recherche.",
+      "noStaff": "Aucun employé actif dans l’établissement de cette commande.",
+      "loading": "Chargement du personnel…",
+      "staffFailed": "Impossible de charger la liste du personnel.",
+      "staffDenied": "Vous ne pouvez pas voir le personnel de l’établissement de cette commande. Demandez à un responsable.",
+      "retry": "Réessayer",
+      "offline": "Vous êtes hors ligne. Le livreur pourra être enregistré au retour de la connexion.",
+      "saving": "Enregistrement…",
+      "saveFailed": "Le livreur n’a pas été enregistré. Réessayez.",
+      "unconfirmed": "L’enregistrement n’a pas pu être confirmé. Réessayez, ou fermez pour voir l’état actuel de la commande.",
+      "staffSignedOut": "Votre connexion par code PIN a pris fin. Reconnectez-vous pour voir la liste du personnel.",
+      "orderClosed": "Le livreur n’a pas été enregistré : cette commande a été payée, annulée ou modifiée. Fermez pour voir son état actuel.",
+      "notHere": "Le livreur n’a pas été enregistré : cette personne ou cette commande n’est plus disponible dans cet établissement.",
+      "signedOut": "Le livreur n’a pas été enregistré : votre connexion par code PIN a pris fin. Reconnectez-vous.",
+      "denied": "Le livreur n’a pas été enregistré : vous ne pouvez pas modifier les commandes de cet établissement.",
+      "saved": "{{name}} livre la commande {{order}}",
+      "cleared": "La commande {{order}} n’a plus de livreur"
+    }
   },
   "refund": {
     "title": "Remboursement",
@@ -728,6 +759,7 @@
       "lastName": "Nom",
       "phone": "Numéro de téléphone",
       "email": "Adresse e-mail",
+      "marketingOptIn": "Le client accepte de recevoir des offres et des nouvelles",
       "creating": "Création…",
       "submit": "Créer et associer"
     },
@@ -1493,6 +1525,8 @@
     "record": "Enregistrement",
     "removed": "Supprimé",
     "fields": {
+      "rule": "Raison du signalement",
+      "void_count": "Commandes annulées",
       "type": "Type",
       "amount": "Montant",
       "base_amount": "En devise de référence",
@@ -1523,10 +1557,12 @@
       "discount_type": "Type de remise",
       "discount_value": "Remise",
       "discount_amount": "Montant de la remise",
-      "approval": "Autorisé par"
+      "approval": "Autorisé par",
+      "driver_name": "Livreur"
     },
     "reasonInline": "Motif : {{reason}}",
     "badges": {
+      "flagged": "Signalé",
       "rate": "Taux signalé",
       "receipt": "Photo du reçu",
       "foreign": "En {{currency}}",
@@ -1534,6 +1570,11 @@
       "override": "Dérogation"
     },
     "values": {
+      "rule": {
+        "voids": "Nombreuses annulations en une seule session",
+        "short_close": "Manque en caisse à la clôture",
+        "edit_after_close": "Opération de caisse modifiée après la clôture de la session"
+      },
       "type": {
         "drop": "Prélèvement",
         "cash_in": "Entrée de caisse",
@@ -1553,7 +1594,10 @@
       "review_status": {
         "none": "Non requise",
         "pending": "En attente de validation",
-        "approved": "Validée"
+        "approved": "Validée",
+        "rejected": "Refusée",
+        "settled": "Réglée",
+        "written_off": "Passée en perte"
       },
       "rate_flag": {
         "gap": "Éloigné du taux du serveur",
@@ -1581,6 +1625,7 @@
       }
     },
     "actions": {
+      "history_flagged": "Signalé pour vérification",
       "register_entry_recorded": "Opération de caisse enregistrée",
       "register_entry_receipt_attached": "Photo du reçu ajoutée",
       "register_entry_rate_flagged": "Taux de change signalé pour vérification",
@@ -1593,7 +1638,10 @@
       "order_discounted": "Remise",
       "order_split": "Commande divisée",
       "order_moved": "Commande déplacée",
-      "order_changed": "Commande modifiée"
+      "order_changed": "Commande modifiée",
+      "order_driver_assigned": "Livreur choisi",
+      "order_driver_changed": "Livreur changé",
+      "order_driver_cleared": "Livreur retiré"
     },
     "orderItem": "{{quantity}} × {{name}}",
     "movedTables": "{{from}} vers {{to}}",

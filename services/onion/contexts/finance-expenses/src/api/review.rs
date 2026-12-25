@@ -9,13 +9,19 @@ fn error(e: Failure) -> Response {
         Rate=>("invalid_exchange_rate","The exchange rate must be a positive number"),
         Category=>("expense_category_not_found","Expense category not found"),
         NotRegister=>("not_register_expense","Only an expense from the Register is reviewed this way"),
+        Rejected=>("register_expense_rejected","This expense was rejected. Settle it when the money comes back, or write it off"),
+        NotRejected=>("register_expense_not_rejected","Only a rejected expense can be settled or written off. Reject it first"),
+        Settled=>("register_expense_settled","This expense was already settled, so its review is finished"),
+        WrittenOff=>("register_expense_written_off","This expense was already written off, so its review is finished"),
+        Voided=>("register_expense_voided","The cashier undid this entry at the till, so there is nothing left to review"),
+        Account=>("settle_account_invalid","Choose an active asset account in the currency that was paid, and not one the Register keeps"),
         Stale=>("expense_review_stale","Someone else reviewed this expense in the meantime. Look at it again before you decide"),
-        Unvalued=>("expense_not_valued","This expense has no exchange rate yet. Correct it with a rate to give it its value in your business currency"),
+        Unvalued=>("expense_not_valued","This expense has no exchange rate yet. Send its rate to give it its value in your business currency"),
         Unneeded=>("exchange_rate_not_needed","This expense was paid in your business currency, so it takes no exchange rate"),
         Unchanged=>("nothing_to_correct","Nothing was changed. Confirm the expense to keep it as recorded")
     };
     json_response(
-        if matches!(e, Rate | Category) {
+        if matches!(e, Rate | Category | Account) {
             StatusCode::BAD_REQUEST
         } else {
             StatusCode::CONFLICT

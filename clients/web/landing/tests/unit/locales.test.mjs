@@ -188,6 +188,34 @@ describe('a locale that serves one section', () => {
   });
 });
 
+describe('a shipped locale that also owns a section', () => {
+  // Arabic and French both ship the site and write the blog per post. The
+  // block above only covers a locale that serves a section and nothing else,
+  // and there is none of those left, so this is the case that is live.
+  const both = LOCALES.filter(
+    (l) => l.shipped && l.code !== DEFAULT_LOCALE && l.sections?.length
+  );
+
+  it('there is one to check', () => {
+    assert.ok(both.length > 0, 'no shipped locale owns a section');
+  });
+
+  it('links translated routes and its sections in its own language', () => {
+    for (const l of both) {
+      assert.equal(navPath('/pricing/', l.code), `/${l.code}/pricing/`);
+      assert.equal(localeFromPath(`/${l.code}/pricing/`).code, l.code);
+      for (const section of l.sections) {
+        assert.equal(navPath(section.replace(/\/$/, ''), l.code), `/${l.code}${section}`);
+        assert.equal(localeFromPath(`/${l.code}${section}some-post/`).code, l.code);
+      }
+    }
+  });
+
+  it('leaves an untranslated route on its English path', () => {
+    for (const l of both) assert.equal(navPath('/demo/', l.code), '/demo/');
+  });
+});
+
 describe('alternatesFor', () => {
   it('emits nothing while a single locale ships', () => {
     // A set of one is noise: it would advertise the page as an alternate
@@ -241,7 +269,7 @@ describe('coverage is per page, not just per locale', () => {
   // would have advertised alternates for all 21 pages while five were
   // translated. Sixteen would 404, and one broken member voids the set.
   it('only routes listed as localised get alternates', () => {
-    for (const p of ['/integrations/', '/hardware/', '/partners/', '/support/', '/blog/']) {
+    for (const p of ['/demo/', '/blog/']) {
       assert.equal(isLocalisedRoute(p), false, `${p} claims to be translated`);
       assert.deepEqual(alternatesFor(p), [], `${p} would advertise dead alternates`);
     }

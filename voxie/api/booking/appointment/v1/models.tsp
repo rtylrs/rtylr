@@ -61,6 +61,9 @@ model CreateAppointmentRequest {
 
   status: string;
   notes: string;
+
+  /** The customer agreed to marketing, so campaigns may reach them. */
+  marketing_opt_in?: boolean;
 }
 
 model CreateAppointmentResponse {

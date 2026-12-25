@@ -31,6 +31,7 @@ const CustomerLookupScreen: React.FC = () => {
   const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [marketingOptIn, setMarketingOptIn] = useState(false);
   const [creating, setCreating] = useState(false);
 
   const attach = (id: string, name: string): void => {
@@ -63,9 +64,12 @@ const CustomerLookupScreen: React.FC = () => {
         ...(lastName.trim() ? { lastName: lastName.trim() } : {}),
         ...(phone.trim() ? { phone: phone.trim() } : {}),
         ...(email.trim() ? { email: email.trim() } : {}),
+        marketingOptIn,
       });
       const created = res.customer;
       const fullName = `${created?.firstName ?? trimmedFirst} ${created?.lastName ?? lastName.trim()}`.trim();
+      // The next customer has to agree for themselves.
+      setMarketingOptIn(false);
       if (created?.id) {
         attach(String(created.id), fullName);
       } else {
@@ -159,6 +163,15 @@ const CustomerLookupScreen: React.FC = () => {
                 className="h-11 px-3.5 rounded-lg bg-white/8 border border-pos-border text-sm text-pos-text outline-none focus:border-white/25"
               />
             </div>
+            <label className="flex min-h-11 items-center gap-3 text-sm text-pos-text">
+              <input
+                type="checkbox"
+                checked={marketingOptIn}
+                onChange={(e) => setMarketingOptIn(e.target.checked)}
+                className="h-5 w-5"
+              />
+              {t('customerLookup.form.marketingOptIn')}
+            </label>
             <button
               type="submit"
               disabled={creating || !firstName.trim()}

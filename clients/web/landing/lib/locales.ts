@@ -91,8 +91,13 @@ export const LOCALES: Locale[] = [
     dir: 'ltr',
     endonym: 'Français',
     ogLocale: 'fr_FR',
-    // Same as Arabic: the copy exists, the native review does not.
-    shipped: false,
+    // Shipped 2026-12-25 on the owner's decision. locales/fr.json was
+    // rewritten key by key against the English, because the earlier French
+    // predated the English corrections and claimed features the product
+    // does not have. It has not had a native reader's review yet.
+    shipped: true,
+    // French posts are per-post files, exactly like Arabic.
+    sections: ['/blog/'],
   },
 ];
 
@@ -150,6 +155,10 @@ export const LOCALISED_ROUTES: string[] = [
   '/retail/',
   '/services/',
   '/gyms/',
+  '/integrations/',
+  '/hardware/',
+  '/partners/',
+  '/support/',
 ];
 
 /** Whether one route is translated in the non-default locales. */

@@ -215,6 +215,8 @@ fn movement_at(r: sqlx::mysql::MySqlRow, branch_id: i64) -> sqlx::Result<CashMov
         category_id: r.try_get("category_id")?,
         supplier_id: r.try_get("supplier_id")?,
         supplier_name: r.try_get("supplier_name")?,
+        purchase_order_id: None,
+        items: Vec::new(),
         from_place: r
             .try_get::<Option<String>, _>("from_place")?
             .filter(|v| !v.is_empty()),
@@ -400,6 +402,8 @@ async fn insert(
         return Err(Failure::Missing("Session not found"));
     }
     supplier(&mut *tx, &mut m).await?;
+    let items = std::mem::take(&mut m.items);
+    let order = m.purchase_order_id;
     let inserted=sqlx::query("INSERT INTO pos_cash_movements
         (business_id,branch_id,terminal_id,session_id,employee_id,recorded_by_user_id,pos_user_id,client_entry_id,swap_key,type,amount,currency,
         exchange_rate,server_exchange_rate,rate_flag,base_amount,base_currency,payment_method,category_id,from_place,from_place_id,to_place,to_place_id,
@@ -430,13 +434,14 @@ async fn insert(
             ));
         }
     };
-    let stored = movement(
+    let mut stored = movement(
         sqlx::query(&format!("{SELECT} AND id=?"))
             .bind(b)
             .bind(id)
             .fetch_one(&mut *tx)
             .await?,
     )?;
+    super::goods::receive(&mut tx, &mut stored, &items, order).await?;
     if posts {
         posting::publish(&mut tx, &stored, name, zone).await?
     }

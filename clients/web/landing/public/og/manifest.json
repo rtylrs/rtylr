@@ -119,6 +119,10 @@
     "route": "/ar/gyms/",
     "headline": "الجانب الإداري من النادي، بصراحة تامة."
   },
+  "ar-hardware": {
+    "route": "/ar/hardware/",
+    "headline": "الأجهزة التي تعمل مع الكاشير اليوم."
+  },
   "ar-hr": {
     "route": "/ar/hr/",
     "headline": "موظفوك وساعاتهم ورواتبهم."
@@ -126,6 +130,10 @@
   "ar-insights": {
     "route": "/ar/insights/",
     "headline": "الأرقام أمامك، من دون أن تبني التقرير."
+  },
+  "ar-integrations": {
+    "route": "/ar/integrations/",
+    "headline": "ما الذي يتصل به rtylr اليوم؟"
   },
   "ar-legal-privacy-policy": {
     "route": "/ar/legal/privacy-policy/",
@@ -138,6 +146,10 @@
   "ar-legal-terms": {
     "route": "/ar/legal/terms/",
     "headline": "شروط الاستخدام"
+  },
+  "ar-partners": {
+    "route": "/ar/partners/",
+    "headline": "ابنِ مع rtylr. وانمُ معنا."
   },
   "ar-pos": {
     "route": "/ar/pos/",
@@ -158,6 +170,10 @@
   "ar-services": {
     "route": "/ar/services/",
     "headline": "من أول مكالمة إلى الفاتورة المدفوعة."
+  },
+  "ar-support": {
+    "route": "/ar/support/",
+    "headline": "كيف يمكننا مساعدتك؟"
   },
   "ar-trust": {
     "route": "/ar/trust/",
@@ -282,6 +298,194 @@
   "flow": {
     "route": "/flow/",
     "headline": "Projects and tasks, next to the money and the people."
+  },
+  "fr": {
+    "route": "/fr/",
+    "headline": "Gérez votre entreprise. Depuis un seul espace."
+  },
+  "fr-about": {
+    "route": "/fr/about/",
+    "headline": "Un système d’exploitation pour les vraies entreprises."
+  },
+  "fr-blog": {
+    "route": "/fr/blog/",
+    "headline": "Gérez toute l’entreprise depuis un seul endroit."
+  },
+  "fr-blog-ai-assistant-small-business": {
+    "route": "/fr/blog/ai-assistant-small-business/",
+    "headline": "Que peut vraiment faire un assistant IA pour une petite entreprise?"
+  },
+  "fr-blog-all-in-one-business-software": {
+    "route": "/fr/blog/all-in-one-business-software/",
+    "headline": "Logiciel de gestion tout-en-un: ce que c’est et quand vous en avez vraiment besoin"
+  },
+  "fr-blog-author-abed-el-fattah-amouneh": {
+    "route": "/fr/blog/author/abed-el-fattah-amouneh/",
+    "headline": "Abed El-Fattah Amouneh"
+  },
+  "fr-blog-crm-for-small-business": {
+    "route": "/fr/blog/crm-for-small-business/",
+    "headline": "Une petite entreprise a-t-elle besoin d’un CRM?"
+  },
+  "fr-blog-dual-currency-pricing-lebanon": {
+    "route": "/fr/blog/dual-currency-pricing-lebanon/",
+    "headline": "Comment tenir une boutique en dollars et en livres à la fois?"
+  },
+  "fr-blog-erp-for-small-business": {
+    "route": "/fr/blog/erp-for-small-business/",
+    "headline": "Une petite entreprise a-t-elle vraiment besoin d’un ERP?"
+  },
+  "fr-blog-inventory-management-small-shop": {
+    "route": "/fr/blog/inventory-management-small-shop/",
+    "headline": "Comment gérer le stock d’une petite boutique?"
+  },
+  "fr-blog-offline-pos": {
+    "route": "/fr/blog/offline-pos/",
+    "headline": "Que devient votre caisse quand internet tombe en panne?"
+  },
+  "fr-blog-pos-inventory-payroll-one-platform": {
+    "route": "/fr/blog/pos-inventory-payroll-one-platform/",
+    "headline": "Caisse, stock et paie sur une seule plateforme: ce qui change vraiment sur le terrain"
+  },
+  "fr-blog-pos-system-lebanon": {
+    "route": "/fr/blog/pos-system-lebanon/",
+    "headline": "Comment choisir un logiciel de caisse au Liban?"
+  },
+  "fr-blog-qr-menu-restaurant": {
+    "route": "/fr/blog/qr-menu-restaurant/",
+    "headline": "Le menu QR vaut-il le coup pour un restaurant ou un café?"
+  },
+  "fr-blog-restaurant-food-cost": {
+    "route": "/fr/blog/restaurant-food-cost/",
+    "headline": "Comment calculer le coût matière d’un restaurant?"
+  },
+  "fr-blog-restaurant-pos-system-guide": {
+    "route": "/fr/blog/restaurant-pos-system-guide/",
+    "headline": "Comment choisir un logiciel de caisse pour restaurant: la checklist du samedi soir"
+  },
+  "fr-blog-small-business": {
+    "route": "/fr/blog/small-business/",
+    "headline": "Gérer une petite entreprise avec un seul système"
+  },
+  "fr-blog-staff-roster-restaurant-shop": {
+    "route": "/fr/blog/staff-roster-restaurant-shop/",
+    "headline": "Comment faire un planning du personnel qui fonctionne vraiment?"
+  },
+  "fr-blog-tag-all-in-one": {
+    "route": "/fr/blog/tag/all-in-one/",
+    "headline": "Logiciels tout-en-un"
+  },
+  "fr-blog-tag-inventory": {
+    "route": "/fr/blog/tag/inventory/",
+    "headline": "Stocks"
+  },
+  "fr-blog-tag-lebanon": {
+    "route": "/fr/blog/tag/lebanon/",
+    "headline": "Liban"
+  },
+  "fr-blog-tag-pos": {
+    "route": "/fr/blog/tag/pos/",
+    "headline": "Point de vente"
+  },
+  "fr-blog-tag-restaurants": {
+    "route": "/fr/blog/tag/restaurants/",
+    "headline": "Restaurants"
+  },
+  "fr-blog-tag-retail": {
+    "route": "/fr/blog/tag/retail/",
+    "headline": "Commerce de détail"
+  },
+  "fr-caret": {
+    "route": "/fr/caret/",
+    "headline": "Posez une question à votre entreprise."
+  },
+  "fr-contact": {
+    "route": "/fr/contact/",
+    "headline": "Écrivez-nous. Nous lisons tout."
+  },
+  "fr-crm": {
+    "route": "/fr/crm/",
+    "headline": "Chaque client, avec tout son historique."
+  },
+  "fr-erp": {
+    "route": "/fr/erp/",
+    "headline": "Sachez ce que vous avez, dans chaque succursale."
+  },
+  "fr-finance": {
+    "route": "/fr/finance/",
+    "headline": "Des factures et des comptes qui se remplissent tout seuls."
+  },
+  "fr-flow": {
+    "route": "/fr/flow/",
+    "headline": "Projets et tâches, à côté de l’argent et des équipes."
+  },
+  "fr-gyms": {
+    "route": "/fr/gyms/",
+    "headline": "La gestion d’une salle de sport, décrite honnêtement."
+  },
+  "fr-hardware": {
+    "route": "/fr/hardware/",
+    "headline": "Le matériel compatible avec la caisse aujourd’hui."
+  },
+  "fr-hr": {
+    "route": "/fr/hr/",
+    "headline": "Votre équipe, ses heures et sa paie."
+  },
+  "fr-insights": {
+    "route": "/fr/insights/",
+    "headline": "Les chiffres, sans construire le rapport."
+  },
+  "fr-integrations": {
+    "route": "/fr/integrations/",
+    "headline": "À quoi rtylr se connecte aujourd’hui."
+  },
+  "fr-legal-privacy-policy": {
+    "route": "/fr/legal/privacy-policy/",
+    "headline": "Politique de confidentialité"
+  },
+  "fr-legal-security": {
+    "route": "/fr/legal/security/",
+    "headline": "La sécurité chez rtylr"
+  },
+  "fr-legal-terms": {
+    "route": "/fr/legal/terms/",
+    "headline": "Conditions d’utilisation"
+  },
+  "fr-partners": {
+    "route": "/fr/partners/",
+    "headline": "Créez avec rtylr. Grandissez avec nous."
+  },
+  "fr-pos": {
+    "route": "/fr/pos/",
+    "headline": "Une caisse qui continue de vendre quand internet s’arrête."
+  },
+  "fr-pricing": {
+    "route": "/fr/pricing/",
+    "headline": "La même suite rtylr. Dans tous les forfaits."
+  },
+  "fr-restaurants": {
+    "route": "/fr/restaurants/",
+    "headline": "La salle, la cuisine et la réserve, ensemble."
+  },
+  "fr-retail": {
+    "route": "/fr/retail/",
+    "headline": "Le comptoir et la réserve sur la même longueur d’onde."
+  },
+  "fr-services": {
+    "route": "/fr/services/",
+    "headline": "Du premier appel à la facture payée."
+  },
+  "fr-support": {
+    "route": "/fr/support/",
+    "headline": "Comment pouvons-nous vous aider?"
+  },
+  "fr-trust": {
+    "route": "/fr/trust/",
+    "headline": "Un logiciel digne de confiance pour faire tourner votre entreprise."
+  },
+  "fr-workspace": {
+    "route": "/fr/workspace/",
+    "headline": "Toute votre entreprise. Un seul espace de travail."
   },
   "gyms": {
     "route": "/gyms/",

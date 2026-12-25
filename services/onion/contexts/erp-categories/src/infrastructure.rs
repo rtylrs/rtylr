@@ -53,7 +53,7 @@ impl CategoryRepository for SqlxCategoryRepository {
                     CAST(business_id AS SIGNED), name, description, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM erp_categories \
              WHERE business_id = ? \
-             ORDER BY name ASC, id ASC \
+             ORDER BY position ASC, name ASC, id ASC \
              LIMIT 100",
         )
         .bind(business_id)
@@ -78,7 +78,7 @@ impl CategoryRepository for SqlxCategoryRepository {
                     CAST(business_id AS SIGNED), name, description, CAST(created_at AS DATETIME) AS created_at, CAST(updated_at AS DATETIME) AS updated_at \
              FROM erp_categories \
              WHERE business_id = ? \
-             ORDER BY name ASC, id ASC \
+             ORDER BY position ASC, name ASC, id ASC \
              LIMIT ? OFFSET ?",
         )
         .bind(business_id)
@@ -114,14 +114,27 @@ impl CategoryRepository for SqlxCategoryRepository {
             if name_taken(&mut tx, business_id, &input.name, None).await? {
                 return Err(CategoryWriteError::NameTaken);
             }
+            // A business that has never reordered keeps every category at 0, so
+            // it stays alphabetical. Once it has, a new category goes last.
+            let last: Option<i32> = sqlx::query_scalar(
+                "SELECT MAX(position) FROM erp_categories WHERE business_id = ?",
+            )
+            .bind(business_id)
+            .fetch_one(&mut *tx)
+            .await?;
+            let position = match last {
+                Some(last) if last > 0 => last + 1,
+                _ => 0,
+            };
             let result = sqlx::query(
-                "INSERT INTO erp_categories (owner_id, business_id, name, description) \
-                 VALUES (?, ?, ?, ?)",
+                "INSERT INTO erp_categories (owner_id, business_id, name, description, position) \
+                 VALUES (?, ?, ?, ?, ?)",
             )
             .bind(business_id)
             .bind(business_id)
             .bind(&input.name)
             .bind(optional(&input.description))
+            .bind(position)
             .execute(&mut *tx)
             .await?;
             let id = result.last_insert_id() as i64;
@@ -169,25 +182,79 @@ impl CategoryRepository for SqlxCategoryRepository {
     }
 
     async fn delete_category(&self, business_id: i64, id: i64) -> Result<(), CategoryWriteError> {
-        let mut tx = self.pool.begin().await?;
-        lock_category(&mut tx, business_id, id).await?;
-        // There is no foreign key, so without this the products would point at
-        // a category that no longer exists.
-        sqlx::query(
-            "UPDATE erp_products SET category_id = NULL \
-             WHERE business_id = ? AND category_id = ?",
-        )
-        .bind(business_id)
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
-        sqlx::query("DELETE FROM erp_categories WHERE business_id = ? AND id = ?")
+        // Under the name lock too, so a reorder never sees a category vanish.
+        let mut lock = lock_names(&self.pool, business_id).await?;
+        let deleted = async {
+            let mut tx = lock.conn().begin().await?;
+            lock_category(&mut tx, business_id, id).await?;
+            // There is no foreign key, so without this the products would point at
+            // a category that no longer exists.
+            sqlx::query(
+                "UPDATE erp_products SET category_id = NULL \
+                 WHERE business_id = ? AND category_id = ?",
+            )
             .bind(business_id)
             .bind(id)
             .execute(&mut *tx)
             .await?;
-        tx.commit().await?;
-        Ok(())
+            sqlx::query("DELETE FROM erp_categories WHERE business_id = ? AND id = ?")
+                .bind(business_id)
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+            tx.commit().await?;
+            Ok(())
+        }
+        .await;
+        lock.release(business_id).await;
+        deleted
+    }
+
+    async fn reorder_categories(
+        &self,
+        business_id: i64,
+        ids: &[i64],
+    ) -> Result<(), CategoryWriteError> {
+        // Create, rename and delete take the same lock, so the set read here
+        // cannot change before the commit.
+        let mut lock = lock_names(&self.pool, business_id).await?;
+        let reordered = async {
+            let mut tx = lock.conn().begin().await?;
+            let current: Vec<i64> = sqlx::query_scalar(
+                "SELECT CAST(id AS SIGNED) FROM erp_categories WHERE business_id = ? ORDER BY id",
+            )
+            .bind(business_id)
+            .fetch_all(&mut *tx)
+            .await?;
+            let mut sent = ids.to_vec();
+            sent.sort_unstable();
+            if sent != current {
+                return Err(CategoryWriteError::ListChanged);
+            }
+            // Row locks are taken in id order, as product writes take theirs.
+            let mut positions: Vec<(i64, i32)> = ids
+                .iter()
+                .zip(1..)
+                .map(|(id, position)| (*id, position))
+                .collect();
+            positions.sort_unstable();
+            for (id, position) in positions {
+                sqlx::query(
+                    "UPDATE erp_categories SET position = ?, updated_at = updated_at \
+                     WHERE business_id = ? AND id = ?",
+                )
+                .bind(position)
+                .bind(business_id)
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+            }
+            tx.commit().await?;
+            Ok(())
+        }
+        .await;
+        lock.release(business_id).await;
+        reordered
     }
 }
 

@@ -100,7 +100,8 @@
     "app_filter": "",
     "build_script": "build",
     "dist_dir": "dist/landing",
-    "node_version": "22"
+    "node_version": "22",
+    "post_deploy_script": "indexnow"
   },
   {
     "app": "docs",

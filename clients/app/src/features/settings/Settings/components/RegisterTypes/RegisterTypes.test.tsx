@@ -73,17 +73,44 @@ beforeEach(async () => {
 });
 
 describe('Register types settings', () => {
-  it('shows every till type on for a business that never chose', async () => {
+  it('shows the default till types on, and Pay a supplier off, for a business that never chose', async () => {
     signIn({ isOwner: true });
     renderPage();
 
     const out = await screen.findByRole('group', { name: 'Money out' });
+    expect(within(out).getByRole('switch', { name: 'Pay a supplier' })).not.toBeChecked();
     expect(within(out).getByRole('switch', { name: 'Expense' })).toBeChecked();
     expect(within(out).getByRole('switch', { name: 'Other payout' })).toBeChecked();
     for (const name of ['Cash in', 'Drop to safe', 'Top up from safe', 'Swap currencies']) {
       expect(toggle(name)).toBeChecked();
     }
     expect(save()).toBeDisabled();
+  });
+
+  it('saves Pay a supplier turned on and keeps the types the page does not show', async () => {
+    signIn({ isOwner: true });
+    const ui = userEvent.setup();
+    renderPage();
+
+    await ui.click(await screen.findByRole('switch', { name: 'Pay a supplier' }));
+    expect(toggle('Pay a supplier')).toBeChecked();
+    await ui.click(save());
+
+    expect(client.setRegisterTypes).toHaveBeenCalledWith({
+      enabledTypes: [
+        'supplier_payment',
+        'expense',
+        'paid_out',
+        'cash_in',
+        'drop',
+        'top_up',
+        'swap',
+        'float',
+        'customer_payment',
+        'customer_deposit',
+      ],
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent('Register types saved');
   });
 
   it('shows every type off after the owner turned them all off', async () => {
