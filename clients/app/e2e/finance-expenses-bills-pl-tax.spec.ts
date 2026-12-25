@@ -195,6 +195,19 @@ test.describe('Finance - Expenses list', () => {
     await page.getByPlaceholder('Client dinner, Uber ride...').fill('Stationery');
     await page.getByPlaceholder('0.00').fill('12.00');
     await expect(page.getByLabel('Category').locator('option:checked')).toHaveText('Uncategorized');
+    for (const width of [1280, 1024, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.getByLabel('Category').scrollIntoViewIfNeeded();
+      await page.waitForTimeout(450);
+      await page.screenshot({ path: `expense-shots/expense-${width}.png` });
+      expect
+        .soft(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+          )
+        )
+        .toBe(0);
+    }
     await page.getByRole('button', { name: 'Submit' }).click();
     await expect(page).toHaveURL(/\/finance\/expenses$/);
     expect(posted).toMatchObject({ description: 'Stationery', amount: 12 });
