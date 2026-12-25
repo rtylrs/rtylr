@@ -39,6 +39,8 @@ export function GuideIntroNote({ tourExpected }: GuideIntroNoteProps): JSX.Eleme
   const titleId = useId();
   const shown = !tourAhead && preferences?.enabled === true && !preferences.introSeen;
   const markSeen = () => mutate({ introSeen: true });
+  // Both buttons leave with the note, which would drop keyboard focus to the page body.
+  const focusMain = () => document.getElementById('main-content')?.focus({ preventScroll: true });
 
   return (
     <>
@@ -64,13 +66,21 @@ export function GuideIntroNote({ tourExpected }: GuideIntroNoteProps): JSX.Eleme
               variant="ghost"
               className="min-h-[44px] min-w-[44px]"
               onClick={() => {
+                // First, so the settings dialog returns focus there when it closes.
+                focusMain();
                 useSettingsModalStore.getState().open('/settings/account');
                 markSeen();
               }}
             >
               {t('guide.intro.openSettings')}
             </Button>
-            <Button className="min-h-[44px] min-w-[44px]" onClick={markSeen}>
+            <Button
+              className="min-h-[44px] min-w-[44px]"
+              onClick={() => {
+                focusMain();
+                markSeen();
+              }}
+            >
               {t('guide.intro.dismiss')}
             </Button>
           </div>

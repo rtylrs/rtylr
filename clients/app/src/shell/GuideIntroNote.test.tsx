@@ -19,6 +19,16 @@ function HomeShell() {
   return <GuideIntroNote tourExpected />;
 }
 
+/** The note beside the shell's main region. */
+function ShellWithMain() {
+  return (
+    <>
+      <main id="main-content" tabIndex={-1} />
+      <GuideIntroNote tourExpected={false} />
+    </>
+  );
+}
+
 function renderNote(ui = <GuideIntroNote tourExpected={false} />) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
@@ -116,6 +126,32 @@ describe('GuideIntroNote', () => {
     expect(portalGuideClient.saveGuidePreferences).toHaveBeenCalledExactlyOnceWith({
       introSeen: true,
     });
+  });
+
+  it('moves focus to the main content when dismissed', async () => {
+    renderNote(<ShellWithMain />);
+    await findNote();
+
+    await userEvent.click(screen.getByRole('button', { name: en.intro.dismiss }));
+
+    await waitFor(() => expect(note()).not.toBeInTheDocument());
+    expect(screen.getByRole('main')).toHaveFocus();
+  });
+
+  it('moves focus to the main content before settings open, so closing them returns there', async () => {
+    renderNote(<ShellWithMain />);
+    await findNote();
+    const focusedAtOpen: (Element | null)[] = [];
+    const unsubscribe = useSettingsModalStore.subscribe(() =>
+      focusedAtOpen.push(document.activeElement)
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: en.intro.openSettings }));
+    unsubscribe();
+
+    expect(focusedAtOpen).toEqual([screen.getByRole('main')]);
+    await waitFor(() => expect(note()).not.toBeInTheDocument());
+    expect(screen.getByRole('main')).toHaveFocus();
   });
 
   it('stays hidden while a tour is active and appears once it completes', async () => {
