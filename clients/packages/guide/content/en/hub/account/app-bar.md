@@ -1,6 +1,6 @@
 ---
 title: App bar
-summary: The column of app icons at the edge of the screen.
+summary: Where you switch between apps.
 sources:
   - clients/app/src/features/settings/Settings/components/Account/NavigationSettings.tsx
   - clients/app/src/shell/railItems.ts

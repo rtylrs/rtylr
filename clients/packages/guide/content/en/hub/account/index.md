@@ -36,4 +36,4 @@ On the Account page you can:
 - sign out on all your devices
 - check recent sign-ins to your account
 
-If your account is linked to an employee record in the business you have open, your contact details also appear there.
+If your account is linked to an employee record in the business you have open, your contact details also appear on the Account page.

@@ -1,6 +1,6 @@
 ---
 title: Home sidebar
-summary: The list of Home pages, beside the app bar or, on a phone, behind the menu button.
+summary: Where you move between Home pages.
 sources:
   - clients/app/src/features/settings/Settings/components/Account/NavigationSettings.tsx
   - clients/app/src/shell/navigation.tsx
