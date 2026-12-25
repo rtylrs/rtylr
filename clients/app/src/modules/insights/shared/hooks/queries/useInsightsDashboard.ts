@@ -35,6 +35,7 @@ export const useInsightsDashboard = (): UseQueryResult<InsightsDashboardResponse
           value: toFiniteNumber(res.margin?.value),
           deltaPct: toFiniteNumber(res.margin?.deltaPct),
         },
+        missingSources: res.missingSources ?? [],
       };
     },
   });

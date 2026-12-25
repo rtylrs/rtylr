@@ -162,7 +162,7 @@ impl Matcher {
         Ok(m)
     }
 }
-async fn fill(c: &mut MySqlConnection, b: i64, id: i64, l: &Lead) -> sqlx::Result<()> {
+pub(super) async fn fill(c: &mut MySqlConnection, b: i64, id: i64, l: &Lead) -> sqlx::Result<()> {
     let phone = digits(&l.phone);
     let mut q = sqlx::QueryBuilder::<sqlx::MySql>::new("UPDATE crm_leads SET ");
     for (col, v) in [

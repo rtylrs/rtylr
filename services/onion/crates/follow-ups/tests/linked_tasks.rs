@@ -10,7 +10,7 @@ use onion_flow_workspaces::{
         cycles::Decision,
         fields::Error as TaskError,
         statuses::{defaults, Error as StatusError},
-        Caller, LabelChange,
+        Caller, LabelChange, Page, ProjectSetting,
     },
     infrastructure::Store,
 };
@@ -827,19 +827,293 @@ async fn a_follow_up_keeps_its_due_date_and_its_project() {
 
 #[tokio::test]
 #[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
-async fn follow_ups_do_not_count_in_the_average_cycle_time() {
+async fn the_follow_ups_project_is_never_moved_transferred_or_shared() {
     let db = database().await;
-    let s = Shop::open(&db, 8851).await;
-    let board = insert(&db, format!("INSERT INTO flow_projects(workspace_id,owner_id,business_id,name,created_by) VALUES(0,1,{},'Board',1)", s.business)).await;
-    for (project, days) in [(board, 2), (s.project, 40)] {
-        insert(&db, format!("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,reporter_id,status,created_at,completed_at)
-            VALUES({project},0,1,{},'T',1,'done',NOW()-INTERVAL {days} DAY,NOW())", s.business)).await;
+    let s = Shop::open(&db, 8901).await;
+    let away = Shop::open(&db, 8902).await;
+    let (store, owner) = (s.work(), s.who(OWNER));
+    let rep = s.user(REP);
+    let workspace = insert(&db, format!("INSERT INTO flow_workspaces(owner_id,business_id,name,created_by) VALUES({0},{1},'Other',{0})", owner.user, s.business)).await;
+    let board = insert(&db, format!("INSERT INTO flow_projects(workspace_id,owner_id,business_id,name,created_by) VALUES(0,{0},{1},'Board',{0})", owner.user, s.business)).await;
+    // Somebody added by hand, whose role cannot change but who can be removed.
+    for project in [s.project, board] {
+        insert(&db, format!("INSERT INTO flow_project_members(project_id,user_id,role) VALUES({project},{},'member')", s.user(ADMIN))).await;
     }
-    let delivery = onion_flow_insights::infrastructure::Reader(&db)
-        .delivery(s.business)
+    let state = |project: i64| {
+        value::<String>(&db, format!("SELECT CONCAT_WS(' ',workspace_id=(SELECT id FROM flow_workspaces WHERE id={workspace}),owner_id,visibility,(SELECT GROUP_CONCAT(user_id,role ORDER BY user_id) FROM flow_project_members WHERE project_id=p.id)) FROM flow_projects p WHERE id={project}"))
+    };
+    let before = state(s.project).await;
+    for (project, refused) in [(s.project, true), (board, false)] {
+        let details = store.project(s.business, project).await.unwrap();
+        let public = ProjectSetting::Visibility("public".into());
+        let results = [
+            store
+                .apply_setting(owner, &details, public, "")
+                .await
+                .map(|p| p.visibility == "public"),
+            store
+                .change_project_member(owner, project, rep, Some("member"), true)
+                .await,
+            store
+                .change_project_member(owner, project, s.user(ADMIN), Some("admin"), false)
+                .await,
+            store
+                .move_project(owner, project, workspace)
+                .await
+                .map(|_| true),
+            store.transfer_project(owner, project, rep).await,
+        ];
+        for (n, result) in results.into_iter().enumerate() {
+            match result {
+                Err(StatusError::Conflict(m)) => {
+                    assert!(refused && m.contains("CRM follow-ups"), "{n}")
+                }
+                other => assert!(!refused && other.unwrap(), "{n}"),
+            }
+        }
+    }
+    assert_eq!(state(s.project).await, before);
+    let shared = format!("1 {rep} public {}admin,{rep}member", s.user(ADMIN));
+    assert_eq!(state(board).await, shared);
+    assert!(store
+        .change_project_member(owner, s.project, s.user(ADMIN), None, false)
+        .await
+        .unwrap());
+
+    // Another business is not told what the project is.
+    let stranger = away.who(OWNER);
+    assert!(!store
+        .transfer_project(stranger, s.project, stranger.user)
+        .await
+        .unwrap());
+    assert!(!store
+        .change_project_member(stranger, s.project, stranger.user, Some("admin"), true)
+        .await
+        .unwrap());
+}
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn an_assignee_reads_the_statuses_of_the_follow_ups_project_only() {
+    let db = database().await;
+    let s = Shop::open(&db, 8903).await;
+    let away = Shop::open(&db, 8904).await;
+    let (store, rep) = (s.work(), s.who(REP));
+    let denied = |r: Result<Vec<_>, StatusError>| matches!(r, Err(StatusError::Denied));
+    assert!(denied(store.statuses(rep, s.project).await));
+
+    let (work, _) = s.follow_up("todo").await;
+    let names: Vec<_> = store
+        .statuses(rep, s.project)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|status| status.name)
+        .collect();
+    let all: Vec<_> = defaults().into_iter().map(|status| status.name).collect();
+    assert_eq!(names, all);
+    assert!(denied(store.statuses(s.who(OTHER_REP), s.project).await));
+    // The board and the member list stay closed.
+    let details = store.project(s.business, s.project).await.unwrap();
+    assert!(!store.project_visible(rep, &details).await.unwrap());
+    let page = Page::new(1, 20);
+    assert!(store
+        .project_roster(rep, s.project, &page, true)
+        .await
+        .unwrap()
+        .is_none());
+
+    // Not across businesses, and not in an ordinary project.
+    away.follow_up("todo").await;
+    assert!(denied(store.statuses(rep, away.project).await));
+    let visitor = Caller {
+        business: away.business,
+        ..rep
+    };
+    assert!(denied(store.statuses(visitor, s.project).await));
+    assert!(denied(store.statuses(visitor, away.project).await));
+    let board = insert(&db, format!("INSERT INTO flow_projects(workspace_id,owner_id,business_id,name,created_by) VALUES(0,{0},{1},'Board',{0})", s.user(OWNER), s.business)).await;
+    s.statuses(board).await;
+    s.task(board).await;
+    assert!(denied(store.statuses(rep, board).await));
+
+    // It ends with the assignment.
+    let body = UpdateTaskBody {
+        assignee_id: Some(s.user(OTHER_REP)),
+        ..Default::default()
+    };
+    s.edit(OWNER, work, s.project, body).await.unwrap();
+    assert!(denied(store.statuses(rep, s.project).await));
+}
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn an_open_follow_up_is_not_archived_and_reopening_brings_it_back() {
+    let db = database().await;
+    let s = Shop::open(&db, 8905).await;
+    let away = Shop::open(&db, 8906).await;
+    let (store, crm, rep) = (s.work(), s.crm(), s.who(REP));
+    let archive = |archived| UpdateTaskBody {
+        archived: Some(archived),
+        title: "Changed".into(),
+        ..Default::default()
+    };
+    let state = |id: i64| {
+        value::<String>(
+            &db,
+            format!("SELECT CONCAT(title,' ',archived,' ',status) FROM flow_tasks WHERE id={id}"),
+        )
+    };
+    let (work, id) = s.follow_up("call").await;
+    let refused = s.edit(REP, work, s.project, archive(true)).await;
+    assert!(matches!(refused, Err(TaskError::Conflict(m)) if m.contains("CRM follow-up")));
+    assert_eq!(state(work).await, "Call Ada 0 todo");
+    assert_eq!(s.calls().await, 0);
+    assert!(!shown(&db, id).await.3);
+
+    // A finished one can be archived, and edited while it is.
+    store.legacy_status(rep, work, "done").await.unwrap();
+    for _ in 0..2 {
+        s.edit(REP, work, s.project, archive(true)).await.unwrap();
+    }
+    assert_eq!(state(work).await, "Changed 1 done");
+    // Reopening it in CRM shows it in My tasks again. Finishing it again does not change that.
+    crm.task(s.business, rep.user, Change::Complete(id, true))
         .await
         .unwrap();
-    assert_eq!((delivery.completed, delivery.cycle_days), (2, 2.));
+    assert_eq!(state(work).await, "Changed 1 done");
+    crm.task(s.business, rep.user, Change::Complete(id, false))
+        .await
+        .unwrap();
+    assert_eq!(state(work).await, "Changed 0 todo");
+    assert_eq!(s.calls().await, 1);
+
+    // An ordinary task is archived as before, also when another business points at it.
+    let plain = s.task(s.project).await;
+    away.link(plain, "todo").await;
+    s.edit(OWNER, plain, s.project, archive(true))
+        .await
+        .unwrap();
+    assert_eq!(state(plain).await, "Changed 1 todo");
+}
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn removing_a_status_reaches_a_task_linked_while_it_waited() {
+    let db = database().await;
+    let s = Shop::open(&db, 8907).await;
+    let (store, owner) = (s.work(), s.who(OWNER));
+    let (doing, closed) = (
+        s.status(s.project, "In Progress").await,
+        s.status(s.project, "Done").await,
+    );
+    let work = s.task(s.project).await;
+    store.set_status(owner, work, doing).await.unwrap();
+
+    let mut other = db.begin().await.unwrap();
+    sqlx::query("SELECT id FROM flow_statuses WHERE project_id=? FOR UPDATE")
+        .bind(s.project)
+        .fetch_all(&mut *other)
+        .await
+        .unwrap();
+    let removal = tokio::spawn(async move { store.delete_status(owner, doing, closed).await });
+    // MySQL refreshes this table only when nobody read it for a tenth of a second.
+    let waiting = "SELECT COUNT(*) FROM information_schema.innodb_trx t JOIN information_schema.processlist p ON p.id=t.trx_mysql_thread_id WHERE t.trx_state='LOCK WAIT' AND p.db=DATABASE()";
+    while value::<i64>(&db, waiting.into()).await == 0 {
+        assert!(!removal.is_finished());
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    let crm = sqlx::query("INSERT INTO crm_tasks(business_id,owner_id,lead_id,title,due_date,created_by,flow_task_id) VALUES(?,?,?,'Call Ada','2030-01-10',?,?)")
+        .bind(s.business).bind(owner.user).bind(s.lead).bind(owner.user).bind(work)
+        .execute(&mut *other).await.unwrap().last_insert_id() as i64;
+    other.commit().await.unwrap();
+    assert_eq!(removal.await.unwrap().unwrap().1, 1);
+    assert!(shown(&db, crm).await.3);
+}
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn follow_ups_are_left_out_of_what_work_delivers() {
+    let db = database().await;
+    let s = Shop::open(&db, 8851).await;
+    let away = Shop::open(&db, 8908).await;
+    let (store, rep) = (s.work(), s.user(REP));
+    let mut boards = vec![];
+    for (shop, days) in [(&s, 2), (&away, 9)] {
+        let b = shop.business;
+        let board = insert(&db, format!("INSERT INTO flow_projects(workspace_id,owner_id,business_id,name,created_by) VALUES(0,1,{b},'Board',1)")).await;
+        boards.push(board);
+        for (project, days) in [(board, days), (shop.project, 40)] {
+            for (status, done) in [
+                ("done", "UTC_TIMESTAMP()"),
+                ("in_progress", "NULL"),
+                ("todo", "NULL"),
+            ] {
+                insert(&db, format!("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,reporter_id,assignee_id,status,due_date,created_at,completed_at)
+                    VALUES({project},0,1,{b},'T',1,{rep},'{status}','2020-01-01',UTC_TIMESTAMP()-INTERVAL {days} DAY,{done})")).await;
+            }
+        }
+    }
+    let reader = onion_flow_insights::infrastructure::Reader(&db);
+    let delivery = reader.delivery(s.business).await.unwrap();
+    assert_eq!(
+        (
+            delivery.total,
+            delivery.completed,
+            delivery.overdue,
+            delivery.active,
+            delivery.this_week,
+            delivery.cycle_days
+        ),
+        (3, 1, 2, 1, 1, 2.)
+    );
+    let team = reader.workload(s.business).await.unwrap();
+    assert_eq!(team.len(), 1);
+    assert_eq!(
+        (
+            team[0].total,
+            team[0].completed,
+            team[0].active,
+            team[0].overdue
+        ),
+        (3, 1, 1, 2)
+    );
+    // The counts leave them out and My tasks keeps them.
+    let counts = store.dashboard(s.business, rep, None).await.unwrap();
+    assert_eq!(
+        (
+            counts.open_tasks,
+            counts.in_progress_tasks,
+            counts.completed_this_week,
+            counts.overdue_tasks,
+            counts.my_tasks.len()
+        ),
+        (1, 1, 1, 2, 6)
+    );
+    // Work insights: throughput and cycle time leave them out and logged time keeps them.
+    let work = value::<i64>(
+        &db,
+        format!(
+            "SELECT MIN(id) FROM flow_tasks WHERE project_id={}",
+            s.project
+        ),
+    )
+    .await;
+    store.add_log(s.who(REP), work, 30, "").await.unwrap();
+    let now =
+        value::<sqlx::types::chrono::NaiveDateTime>(&db, "SELECT UTC_TIMESTAMP()".into()).await;
+    let insights = store
+        .insights_v2(s.business, &[boards[0], s.project], now, now.date())
+        .await
+        .unwrap();
+    let finished: i64 = insights.throughput.iter().map(|(_, count)| count).sum();
+    assert_eq!((finished, insights.cycle_time), (1, 2.));
+    let logged: Vec<_> = insights
+        .members
+        .iter()
+        .map(|m| (m.user_id, m.minutes))
+        .collect();
+    assert_eq!(logged, [(rep, 30)]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

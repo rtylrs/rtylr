@@ -520,7 +520,9 @@
       "overdue": "En retard",
       "paid": "Payée",
       "approved": "Approuvée",
-      "rejected": "Rejetée"
+      "rejected": "Rejetée",
+      "settled": "Réglée",
+      "written_off": "Passée en perte"
     }
   },
   "purchasing": {
