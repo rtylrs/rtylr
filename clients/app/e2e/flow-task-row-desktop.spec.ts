@@ -28,3 +28,26 @@ for (const screen of TASK_ROW_SCREENS) {
     expect(await checkbox.boundingBox()).toMatchObject({ width: 16, height: 16 });
   });
 }
+
+test('A click beside a selected checkbox opens the task on desktop', async ({ page, context }) => {
+  await stubFlowWorkspace(page, context, taskRowWorkspace('en'));
+  await page.goto(`${FLOW_URL}/team-tasks`);
+  const row = page
+    .locator('main')
+    .getByRole('button', { name: ROW_TITLES.shortEnglish })
+    .filter({ has: page.locator('p') });
+  await row.click({ modifiers: ['ControlOrMeta'] });
+  const checkbox = row.getByRole('button', { name: 'Deselect task', exact: true });
+  await expect(checkbox).toBeVisible();
+  const box = await checkbox.boundingBox();
+  if (!box) throw new Error('No box for the checkbox');
+  expect(box).toMatchObject({ width: 16, height: 16 });
+
+  await page.mouse.click(box.x - 8, box.y + 8);
+  await expect(page.getByRole('dialog')).toBeVisible();
+  // Behind the open drawer the page has no roles to query.
+  await expect(
+    page.locator('main button[aria-label="Deselect task"]'),
+    'the task stays selected'
+  ).toHaveCount(1);
+});
