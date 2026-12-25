@@ -3,9 +3,9 @@ import enNames from '../../src/locales/en/appNames.json' with { type: 'json' };
 import { test, expect } from '../fixtures';
 import {
   captureMobile,
-  expectFitsViewport,
   expectNoHorizontalOverflow,
   expectTapTarget,
+  expectWithinWidth,
 } from './support/checks';
 import { MOBILE_LANGUAGES, PORTAL_URL, stubMobileSession } from './support/session';
 
@@ -42,14 +42,12 @@ for (const language of MOBILE_LANGUAGES) {
     await expect(page.getByRole('heading', { name: text.apps, exact: true })).toBeVisible();
     const apps = page.locator('.portal-home-apps').getByRole('link');
     await expect(apps).toHaveText(tiles.map((id) => text.names[id]));
-    await expectFitsViewport(apps.first());
     await expectTapTarget(apps.first());
 
     await expectNoHorizontalOverflow(page);
     await captureMobile(page, 'home');
-    // Nine tiles can run past the first screen, so the last one is reached by scrolling.
-    await apps.last().scrollIntoViewIfNeeded();
-    await expectFitsViewport(apps.last());
+    // Nine tiles can run past the first screen, so each one is scrolled to before it is measured.
+    for (const tile of await apps.all()) await expectWithinWidth(tile);
     await page.waitForLoadState('networkidle');
     expect(leaks, 'the default session leaves nothing unstubbed on Home').toEqual([]);
   });
