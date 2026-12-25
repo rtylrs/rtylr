@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { initTestI18n } from '../../shared/testing/i18n';
@@ -226,6 +226,36 @@ describe('Project list as a spreadsheet', () => {
     expect(accountViews.get(PREFS_KEY)).toMatchObject({
       sort: { column: 'dueDate', direction: 'desc' },
     });
+  });
+
+  it('shows a column at its new width while dragging and saves it once, on letting go', () => {
+    renderList();
+    const header = screen.getByRole('columnheader', { name: /Due Date/ });
+    const edge = within(header).getByRole('separator');
+    const start = Number(edge.getAttribute('aria-valuenow'));
+    const save = vi.spyOn(accountViews, 'set');
+
+    fireEvent.pointerDown(edge, { clientX: 100, pointerId: 1 });
+    fireEvent.pointerMove(edge, { clientX: 120, pointerId: 1 });
+    fireEvent.pointerMove(edge, { clientX: 140, pointerId: 1 });
+    expect(header).toHaveStyle({ width: `${start + 40}px` });
+    expect(cell('Bravo task', 'dueDate')).toHaveStyle({ width: `${start + 40}px` });
+    expect(accountViews.get(PREFS_KEY)).toBeUndefined();
+
+    fireEvent.pointerUp(edge, { clientX: 140, pointerId: 1 });
+    expect(header).toHaveStyle({ width: `${start + 40}px` });
+    expect(accountViews.get(PREFS_KEY)).toMatchObject({ widths: { dueDate: start + 40 } });
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws no rows until the account says how this person set the list up', async () => {
+    accountViews.set(PREFS_KEY, { columns: ['title', 'status'] });
+    const answer = accountViews.hold();
+    renderList();
+    expect(screen.queryByRole('columnheader')).toBeNull();
+
+    await act(async () => answer());
+    expect(await screen.findByRole('columnheader', { name: /Status/ })).toBeInTheDocument();
   });
 
   it('edits the priority in place with Enter, through the task update', async () => {
