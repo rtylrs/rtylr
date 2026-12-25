@@ -187,15 +187,15 @@ impl Store {
         Ok((Some(saved), previous))
     }
     pub async fn recalculate(&self, c: Caller, id: i64) -> sqlx::Result<()> {
-        // Task business lookup resolves through the workspace, even for v2 tasks.
-        sqlx::query("UPDATE flow_tasks t JOIN flow_workspaces ws ON ws.id=t.workspace_id SET t.actual_hours=ROUND((
+        // Only a task without a business of its own takes it from its workspace.
+        sqlx::query("UPDATE flow_tasks t LEFT JOIN flow_workspaces ws ON ws.id=t.workspace_id SET t.actual_hours=ROUND((
             COALESCE((SELECT SUM(duration_minutes) FROM flow_time_logs WHERE task_id=t.id AND time_entry_id IS NULL),0)+
-            COALESCE((SELECT SUM(duration_minutes) FROM hr_time_entries WHERE task_id=t.id AND business_id=ws.business_id AND source='flow'),0))/60,2)
-            WHERE t.id=? AND ws.business_id=? AND t.business_id IN (0,ws.business_id) AND (EXISTS(SELECT 1 FROM flow_project_members WHERE project_id=t.project_id AND user_id=?)
+            COALESCE((SELECT SUM(duration_minutes) FROM hr_time_entries WHERE task_id=t.id AND business_id=? AND source='flow'),0))/60,2)
+            WHERE t.id=? AND COALESCE(NULLIF(t.business_id,0),ws.business_id)=? AND (EXISTS(SELECT 1 FROM flow_project_members WHERE project_id=t.project_id AND user_id=?)
             OR EXISTS(SELECT 1 FROM flow_projects WHERE id=t.project_id AND (? IN (owner_id,created_by) OR (system_key=? AND t.assignee_id=?)))
             OR EXISTS(SELECT 1 FROM flow_workspaces WHERE id=t.workspace_id AND owner_id=?)
             OR EXISTS(SELECT 1 FROM flow_workspace_members WHERE workspace_id=t.workspace_id AND user_id=?))")
-            .bind(id).bind(c.business).bind(c.user).bind(c.user).bind(onion_follow_ups::PROJECT_KEY).bind(c.user).bind(c.user).bind(c.user).execute(&self.0).await?;
+            .bind(c.business).bind(id).bind(c.business).bind(c.user).bind(c.user).bind(onion_follow_ups::PROJECT_KEY).bind(c.user).bind(c.user).bind(c.user).execute(&self.0).await?;
         Ok(())
     }
 }

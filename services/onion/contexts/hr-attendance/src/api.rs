@@ -655,3 +655,5 @@ pub(super) async fn set_clock_in_pin(
 
 #[cfg(test)]
 mod history_tests;
+#[cfg(test)]
+mod session_tests;

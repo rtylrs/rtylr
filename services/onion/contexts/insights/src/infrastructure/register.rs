@@ -129,7 +129,7 @@ impl Store {
             AND ((m.occurred_at>=? AND m.occurred_at<?) OR (m.occurred_at IS NULL AND m.created_at>=? AND m.created_at<?))
             AND (m.to_place='outside' OR (m.to_place='' AND m.type='cash_out'))
             AND m.type NOT IN ('drop','cash_in','swap_out','swap_in','customer_payment','customer_deposit','adjustment')
-            AND m.review_status NOT IN ('voided','rejected') GROUP BY k,label,curr,bc");
+            AND m.review_status NOT IN ('voided','rejected','settled') GROUP BY k,label,curr,bc");
         sqlx::query(&sql)
             .bind(b)
             .bind(w.location)

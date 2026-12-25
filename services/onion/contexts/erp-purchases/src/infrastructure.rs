@@ -2,11 +2,12 @@ use crate::{
     domain::{self, Actor, Error},
     wire::*,
 };
+use onion_activity::infrastructure::entity_history;
 use onion_erp_stock_transfers::infrastructure::adjustment;
 use onion_platform::erp_outbox::Mutation;
 use serde_json::{json, Value};
 use sqlx::{mysql::MySqlRow, MySql, MySqlConnection, MySqlPool, QueryBuilder, Row};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 pub struct Store(pub MySqlPool);
 const SELECT:&str="SELECT id,owner_id,supplier_id,po_number,CAST(status AS CHAR),CAST(subtotal AS DOUBLE),CAST(tax_amount AS DOUBLE),CAST(total AS DOUBLE),
  DATE_FORMAT(expected_delivery,'%Y-%m-%d'),DATE_FORMAT(received_at,'%Y-%m-%dT%H:%i:%sZ'),notes,created_by,
@@ -247,6 +248,29 @@ impl Store {
             destination_location_name: location,
         })
     }
+    /// The order's recorded changes, from the activity log the worker fills from
+    /// `erp_outbox`, so a change can take a few seconds to appear.
+    pub async fn history(&self, b: i64, id: i64) -> Result<GetPurchaseOrderHistoryResponse, Error> {
+        sqlx::query("SELECT id FROM erp_purchase_orders WHERE business_id=? AND id=?")
+            .bind(b)
+            .bind(id)
+            .fetch_optional(&self.0)
+            .await?
+            .ok_or(Error::Missing)?;
+        let events = entity_history(&self.0, b, "erp", "purchase_order", id, 200)
+            .await?
+            .into_iter()
+            .map(|event| PurchaseOrderHistoryEvent {
+                kind: domain::history_kind(&event.action, event.status.as_deref()).into(),
+                has_actor: event.user_id > 0,
+                actor_name: event.user_name,
+                occurred_at: event
+                    .created_at
+                    .map(|at| at.format("%Y-%m-%dT%H:%M:%SZ").to_string()),
+            })
+            .collect();
+        Ok(GetPurchaseOrderHistoryResponse { events })
+    }
     pub async fn create(&self, a: &Actor<'_>, f: CreatePurchaseOrderRequest) -> Result<i64, Error> {
         let b = a.business;
         let mut tx = self.0.begin().await?;
@@ -357,28 +381,7 @@ impl Store {
             let location =
                 adjustment::receiving_location(&mut tx, b, f.warehouse_id.unwrap_or_default())
                     .await?;
-            let plan = domain::plan(&po.items, &f.items)?;
-            for batch in plan.updates.chunks(200) {
-                let mut query = QueryBuilder::<MySql>::new(
-                    "UPDATE erp_purchase_order_items SET quantity_received=CASE id",
-                );
-                for (line, qty) in batch {
-                    query
-                        .push(" WHEN ")
-                        .push_bind(*line)
-                        .push(" THEN ")
-                        .push_bind(qty.to_string());
-                }
-                query
-                    .push(" END WHERE purchase_order_id=")
-                    .push_bind(id)
-                    .push(" AND id IN (");
-                let mut ids = query.separated(",");
-                for (line, _) in batch {
-                    ids.push_bind(*line);
-                }
-                query.push(")").build().execute(&mut *tx).await?;
-            }
+            let plan = record_receipt(&mut tx, &po, &f.items).await?;
             adjustment::receive(&mut tx, b, location, id, plan.lines.into_values()).await?;
             (plan.status, "received", snapshot(b, &po))
         } else {
@@ -395,9 +398,129 @@ impl Store {
                 json!({"status":po.status}),
             )
         };
-        sqlx::query("UPDATE erp_purchase_orders SET status=?,received_at=IF(?='received',NOW(),received_at) WHERE business_id=? AND id=?").bind(next).bind(next).bind(b).bind(id).execute(&mut *tx).await?;
-        audit(&mut tx, a, id, action, old, json!({"status":next})).await?;
+        settle(&mut tx, a, id, next, action, old).await?;
         tx.commit().await?;
         Ok(())
     }
+}
+/// Writes the quantities received so far on a purchase order the caller has locked.
+async fn record_receipt(
+    conn: &mut MySqlConnection,
+    po: &PurchaseOrder,
+    submitted: &[PurchaseOrderItem],
+) -> Result<domain::Plan, Error> {
+    let plan = domain::plan(&po.items, submitted)?;
+    for batch in plan.updates.chunks(200) {
+        let mut query = QueryBuilder::<MySql>::new(
+            "UPDATE erp_purchase_order_items SET quantity_received=CASE id",
+        );
+        for (line, qty) in batch {
+            query
+                .push(" WHEN ")
+                .push_bind(*line)
+                .push(" THEN ")
+                .push_bind(qty.to_string());
+        }
+        query
+            .push(" END WHERE purchase_order_id=")
+            .push_bind(po.id)
+            .push(" AND id IN (");
+        let mut ids = query.separated(",");
+        for (line, _) in batch {
+            ids.push_bind(*line);
+        }
+        query.push(")").build().execute(&mut *conn).await?;
+    }
+    Ok(plan)
+}
+async fn settle(
+    conn: &mut MySqlConnection,
+    a: &Actor<'_>,
+    id: i64,
+    next: &str,
+    action: &str,
+    old: Value,
+) -> Result<(), Error> {
+    sqlx::query("UPDATE erp_purchase_orders SET status=?,received_at=IF(?='received',NOW(),received_at) WHERE business_id=? AND id=?").bind(next).bind(next).bind(a.business).bind(id).execute(&mut *conn).await?;
+    audit(conn, a, id, action, old, json!({"status":next})).await?;
+    Ok(())
+}
+/// Goods of a purchase order checked in at a till.
+pub struct TillReceipt {
+    /// Why nothing counted against the order: it was already received in full or cancelled
+    /// (`closed`), it goes to another location (`location`), or it is another supplier's
+    /// (`supplier`).
+    pub skipped: Option<&'static str>,
+    /// How much of what arrived counted against each order line.
+    pub counted: HashMap<i64, f64>,
+    /// The product and unit cost of each order line.
+    pub lines: HashMap<i64, (i64, f64)>,
+}
+fn thousandths(value: f64) -> f64 {
+    (value * 1000.).round() / 1000.
+}
+/// Counts goods that arrived at POS location `location` against a purchase order, inside the
+/// caller's transaction. `arrived` names order lines with the product and quantity that came;
+/// what goes past a line's ordered quantity is left out. Nothing counts when the order goes to
+/// another location, or to another supplier than `supplier` when one is given.
+pub async fn receive_at_till(
+    conn: &mut MySqlConnection,
+    a: &Actor<'_>,
+    id: i64,
+    location: i64,
+    supplier: Option<i64>,
+    arrived: &[(i64, i64, f64)],
+) -> Result<TillReceipt, Error> {
+    let b = a.business;
+    let po = detail(conn, b, id, true).await?;
+    let (owner, destination) = sqlx::query_as::<_, (i64, Option<i64>)>(
+        "SELECT supplier_id,destination_location_id FROM erp_purchase_orders WHERE business_id=? AND id=?",
+    )
+    .bind(b)
+    .bind(id)
+    .fetch_one(&mut *conn)
+    .await?;
+    let lines = po
+        .items
+        .iter()
+        .map(|line| (line.id, (line.product_id, line.unit_cost)))
+        .collect::<HashMap<_, _>>();
+    let mut wanted = HashMap::<i64, f64>::new();
+    for &(line, product, quantity) in arrived {
+        if lines.get(&line).is_none_or(|(owned, _)| *owned != product) {
+            return Err(Error::Reference);
+        }
+        *wanted.entry(line).or_default() += quantity;
+    }
+    let mut receipt = TillReceipt {
+        skipped: if matches!(po.status.as_str(), "received" | "cancelled") {
+            Some("closed")
+        } else if destination.is_some_and(|to| to != location) {
+            Some("location")
+        } else if supplier.is_some_and(|id| id != owner) {
+            Some("supplier")
+        } else {
+            None
+        },
+        counted: HashMap::new(),
+        lines,
+    };
+    if receipt.skipped.is_some() {
+        return Ok(receipt);
+    }
+    let mut submitted = po.items.clone();
+    for line in &mut submitted {
+        let open = thousandths((line.quantity_ordered - line.quantity_received).max(0.));
+        let take = thousandths(wanted.get(&line.id).copied().unwrap_or_default().min(open));
+        if take > 0. {
+            receipt.counted.insert(line.id, take);
+            line.quantity_received = thousandths(line.quantity_received + take);
+        }
+    }
+    if receipt.counted.is_empty() {
+        return Ok(receipt);
+    }
+    let plan = record_receipt(conn, &po, &submitted).await?;
+    settle(conn, a, id, plan.status, "received", snapshot(b, &po)).await?;
+    Ok(receipt)
 }
