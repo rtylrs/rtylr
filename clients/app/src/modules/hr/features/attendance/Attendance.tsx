@@ -50,6 +50,10 @@ const Attendance = (): React.JSX.Element => {
     isPending: loadingBreaks,
     refetch: retryBreaks,
   } = useBreaks({ enabled: records.length > 0 });
+  // The breaks endpoint returns the newest 100 entries, including team members for managers.
+  // A full page may omit entries tied at the oldest timestamp.
+  const oldestBreak =
+    breaks.length >= 100 ? Date.parse(breaks[breaks.length - 1]?.start ?? '') : -Infinity;
   const language = i18n.language;
   const activeRecord = useMemo((): AttendanceRecordPayload | undefined => {
     return records.find((r) => !r.clockOutAt);
@@ -134,6 +138,7 @@ const Attendance = (): React.JSX.Element => {
                 {records.map((record, idx) => {
                   const start = Number(record.clockInAt) * 1000;
                   const end = Number(record.clockOutAt) * 1000;
+                  const incomplete = !(start - 1000 > oldestBreak);
                   const sessionBreaks = breaks.filter(
                     (b) =>
                       b.employeeId === Number(record.employeeId) &&
@@ -181,24 +186,29 @@ const Attendance = (): React.JSX.Element => {
                           <button onClick={() => retryBreaks()}>{t('hrCommon.refresh')}</button>
                         ) : loadingBreaks ? (
                           <Skeleton height={16} />
-                        ) : sessionBreaks.length ? (
-                          sessionBreaks.map((b) => (
-                            <div key={b.id}>
-                              <bdi>
-                                {formatTime(Date.parse(b.start), language, start)} –{' '}
-                                {b.end ? (
-                                  <>
-                                    {formatTime(Date.parse(b.end), language, start)} (
-                                    {elapsed(Date.parse(b.start), Date.parse(b.end), language)})
-                                  </>
-                                ) : (
-                                  t('hrOperations.breakInProgress')
-                                )}
-                              </bdi>
-                            </div>
-                          ))
                         ) : (
-                          '—'
+                          <>
+                            {sessionBreaks.map((b) => (
+                              <div key={b.id}>
+                                <bdi>
+                                  {formatTime(Date.parse(b.start), language, start)} –{' '}
+                                  {b.end ? (
+                                    <>
+                                      {formatTime(Date.parse(b.end), language, start)} (
+                                      {elapsed(Date.parse(b.start), Date.parse(b.end), language)})
+                                    </>
+                                  ) : (
+                                    t('hrOperations.breakInProgress')
+                                  )}
+                                </bdi>
+                              </div>
+                            ))}
+                            {incomplete ? (
+                              <div>{t('hrAttendance.incompleteBreaks')}</div>
+                            ) : (
+                              !sessionBreaks.length && '—'
+                            )}
+                          </>
                         )}
                       </td>
                       <td style={{ padding: '12px', color: 'var(--hr-text-muted)' }}>

@@ -23,6 +23,7 @@
     "partial": "Partiel"
   },
   "clockOutFailed": "Impossible de confirmer la sortie. Actualisez les présences et réessayez.",
+  "incompleteBreaks": "Certaines pauses peuvent manquer",
   "table": {
     "breaks": "Pauses",
     "date": "Date",
