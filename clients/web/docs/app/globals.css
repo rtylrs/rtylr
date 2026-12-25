@@ -534,6 +534,7 @@ button { color: inherit; }
   .language-switcher { display: block; }
   .site-footer .language-links { display: none; }
 }
+:root:not(:lang(en)) .mobile-nav-submenu a { display: flex; align-items: center; min-height: 44px; }
 .nav-dropdown { max-height: calc(100vh - 100px); overflow-y: auto; }
 
 .guide-index__intro { margin: 0; font-size: 18px; }
