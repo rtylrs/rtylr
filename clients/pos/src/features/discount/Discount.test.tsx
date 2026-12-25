@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { switchLanguage } from '../../test/i18n';
 
-const capabilities = vi.hoisted(() => ({ canApplyDiscount: true, maxDiscountPct: 0 }));
+const capabilities = vi.hoisted(() => ({ canApplyDiscount: true, maxDiscountPct: 100, discountLimitZero: false }));
 const { flag, discountOrder } = vi.hoisted(() => ({ flag: { on: false }, discountOrder: vi.fn() }));
 
 vi.mock('@voxire/api', () => ({ createOneKitClient: () => ({ discountOrder }) }));
@@ -47,6 +47,8 @@ import DiscountScreen from './index';
 afterEach(() => {
   cleanup();
   capabilities.canApplyDiscount = true;
+  capabilities.maxDiscountPct = 100;
+  capabilities.discountLimitZero = false;
   flag.on = false;
   discountOrder.mockReset();
 });
@@ -69,6 +71,19 @@ describe('discount screen', () => {
     render(<DiscountScreen />);
 
     expect(screen.getByText(/ليست لديك صلاحية ⁨تطبيق الخصومات⁩/)).toBeTruthy();
+  });
+
+  it('tells a cashier whose limit is 0 that a manager can set one, and offers no discount', async () => {
+    capabilities.canApplyDiscount = false;
+    capabilities.maxDiscountPct = 0;
+    capabilities.discountLimitZero = true;
+    await switchLanguage('ar');
+    render(<DiscountScreen />);
+
+    expect(screen.getByRole('status').textContent).toBe(
+      'حدّ الخصم لديك 0، لذا لا يمكنك تطبيق خصومات. اطلب من المدير تحديد حدّ.'
+    );
+    expect(screen.queryByLabelText('الخصم (٪)')).toBeNull();
   });
 
   it("sends the owner's reason and the note when the Register is on", async () => {

@@ -13,6 +13,11 @@ const mocks = vi.hoisted(() => ({
   useInsightsSettings: vi.fn(),
 }));
 
+vi.mock('react-chartjs-2', () => ({
+  Line: () => null,
+  Bar: ({ data }: { data: { labels: string[] } }) => <p>{data.labels.join(', ')}</p>,
+}));
+
 vi.mock('@voxire/components', () => ({
   HelmetContainer: () => null,
 }));
@@ -69,6 +74,9 @@ describe('Revenue empty states', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Revenue on this page is incomplete. These could not be loaded: POS sales · invoices.'
     );
+    // The three figures and the split by app.
+    expect(screen.getAllByText('Some sales could not be loaded')).toHaveLength(4);
+    expect(screen.queryByText('No revenue in this period')).not.toBeInTheDocument();
   });
 
   it('shows an error with a retry, not zeros, for a part that failed to load', () => {
@@ -111,5 +119,64 @@ describe('Revenue empty states', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Refresh' })[1]);
     expect(refetchByApp).toHaveBeenCalledTimes(1);
+  });
+
+  it('names each app the way the rest of the Portal does', () => {
+    mocks.useRevenueByApp.mockReturnValue({
+      data: {
+        byApp: ['pos', 'finance', 'erp', 'crm'].map((app) => ({ app, amountMinorUnits: 100 })),
+      },
+      isLoading: false,
+      refetch: refetchByApp,
+    });
+    render(<Revenue />);
+
+    expect(screen.getByText('POS, Finance, Operations, CRM')).toBeInTheDocument();
+  });
+
+  it('shows the id of an app it has no name for', () => {
+    mocks.useRevenueByApp.mockReturnValue({
+      data: { byApp: [{ app: 'kiosk', amountMinorUnits: 100 }] },
+      isLoading: false,
+      refetch: refetchByApp,
+    });
+    render(<Revenue />);
+
+    expect(screen.getByText('kiosk')).toBeInTheDocument();
+  });
+
+  it('treats a range of zero days and zero apps as empty, not as a flat chart', () => {
+    mocks.useRevenueSeries.mockReturnValue({
+      data: { series: [{ date: '2026-12-01', amountMinorUnits: 0 }] },
+      isLoading: false,
+      isError: false,
+      refetch: refetchTrend,
+    });
+    mocks.useRevenueByApp.mockReturnValue({
+      data: { byApp: [{ app: 'pos', amountMinorUnits: 0, pct: 0 }] },
+      isLoading: false,
+      refetch: refetchByApp,
+    });
+
+    const { container } = render(<Revenue />);
+
+    expect(screen.getByText('No revenue trend yet')).toBeInTheDocument();
+    expect(screen.getByText('No revenue breakdown yet')).toBeInTheDocument();
+    expect(screen.getByText('No revenue in this period')).toBeInTheDocument();
+    expect(screen.getByText('No revenue in the period before')).toBeInTheDocument();
+    expect(container).not.toHaveTextContent('$0');
+    expect(container).not.toHaveTextContent('0.0%');
+  });
+
+  it('does not claim 0% growth when there was nothing before', () => {
+    mocks.useRevenueComparison.mockReturnValue({
+      data: { thisPeriod: 5000, lastPeriod: 0, deltaPct: 0 },
+      isLoading: false,
+    });
+
+    render(<Revenue />);
+
+    expect(screen.getByText('No earlier revenue to compare with')).toBeInTheDocument();
+    expect(screen.getAllByText('$50.00')).toHaveLength(2);
   });
 });

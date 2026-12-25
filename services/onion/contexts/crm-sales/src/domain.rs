@@ -140,6 +140,7 @@ pub enum SalesError {
 }
 pub mod contracts;
 pub mod deals;
+pub mod phone;
 pub mod pipelines;
 pub mod search;
 pub mod timeline;

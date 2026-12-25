@@ -178,6 +178,33 @@ async fn the_index_migration_dates_leads_whose_forms_were_already_copied() {
 
 #[tokio::test]
 #[ignore = "requires isolated MySQL"]
+async fn a_local_number_finds_the_lead_saved_with_a_country_code() {
+    let crm = Crm::new("phone").await;
+    crm.sql(
+        "INSERT INTO crm_leads(id,owner_id,business_id,first_name,phone,phone_digits) VALUES
+        (4,20,2,'Other','+961 3 849 744','9613849744'),
+        (5,10,1,'No number',NULL,NULL),
+        (6,10,1,'Rana','+961 3 849 744','9613849744'),
+        (7,10,1,'Sami','+966 3 849 744','9663849744')",
+    )
+    .await;
+    crm.sql(
+        "INSERT INTO voxire_website_leads(name,email,phone) VALUES
+        ('Rana','','00961 3 849 744'),('Nour','','03 111 222'),('Nour','','+961 3 111 222')",
+    )
+    .await;
+    let copied = crm.copy().await;
+    let ids: Vec<i64> = copied.announce.iter().map(|l| l.id).collect();
+    assert_eq!((ids[0], ids[1] == ids[2]), (6, true));
+    assert_eq!(crm.count(LEADS).await, 5);
+    assert_eq!(
+        crm.text("SELECT phone FROM crm_leads WHERE id=6").await,
+        "+961 3 849 744"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires isolated MySQL"]
 async fn a_signup_waits_in_nurture_until_the_person_asks() {
     let crm = Crm::new("nurture").await;
     crm.sql("INSERT INTO voxire_newsletter_subscribers(email,source,post_title,language) VALUES('rana@example.invalid','article_pdf_mid','A post','ar')").await;

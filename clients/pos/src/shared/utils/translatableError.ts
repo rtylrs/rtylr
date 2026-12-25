@@ -1,3 +1,5 @@
+import { getOneKitErrorMessage } from '@voxire/api';
+
 /** The part of i18next's `t` this needs; POS does not depend on i18next directly. */
 type Translate = (key: string) => string;
 
@@ -17,12 +19,38 @@ export class TranslatableError extends Error {
 }
 
 /**
+ * Server refusals a cashier can meet at the till, by their exact English
+ * message: the PIN user's own POS settings, or a PIN with no place here.
+ */
+const SERVER_REFUSALS = new Map<string, string>([
+  ['Your POS settings do not allow voids', 'pinSettings.noVoids'],
+  ['Your POS settings do not allow refunds', 'pinSettings.noRefunds'],
+  ['You cannot apply discounts', 'pinSettings.noDiscounts'],
+  ['Discount exceeds your allowed limit', 'pinSettings.overLimit'],
+  ['Your discount limit is 0', 'pinSettings.zeroLimit'],
+  ['Your PIN is not set up at this location', 'pinSettings.notHere'],
+]);
+
+/**
+ * The translated text of a known server refusal, or undefined for any other
+ * error. The server's text is read from the response body, where a generated
+ * client keeps it.
+ */
+export function refusalText(error: unknown, t: Translate): string | undefined {
+  if (!(error instanceof Error)) return undefined;
+  const key = SERVER_REFUSALS.get(getOneKitErrorMessage(error, ''));
+  return key ? t(key) : undefined;
+}
+
+/**
  * What to show for a failed action: the translated text of a
- * TranslatableError, else the error's own message (a server's message is
- * shown as sent), else the fallback key.
+ * TranslatableError or of a known server refusal, else the error's own
+ * message (a server's message is shown as sent), else the fallback key.
  */
 export function errorText(error: unknown, t: Translate, fallbackKey: string): string {
   if (error instanceof TranslatableError) return t(error.key);
+  const refusal = refusalText(error, t);
+  if (refusal) return refusal;
   if (error instanceof Error && error.message) return error.message;
   return t(fallbackKey);
 }

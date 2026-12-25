@@ -38,11 +38,10 @@ impl EventSubscriber for CustomerSpendSubscriber {
     }
 }
 
-/// Counts a sale once per event, net of refunds already given. Foreign currency sales count as a
-/// visit only. A guest's own menu order was counted, or declined, at checkout.
+/// Counts a paid sale once per event for its customer, unless checkout did.
 async fn count(pool: &MySqlPool, event: &Event) -> sqlx::Result<bool> {
     let (b, order) = (event.business_id, event.subject_id);
-    let mut tx = pool.begin().await?;
+    let mut tx = onion_platform::database::begin_read_committed(pool).await?;
     // Refunds lock the order too, so each one is either netted off here or taken off afterwards.
     sqlx::query("SELECT id FROM pos_orders WHERE business_id=? AND id=? FOR UPDATE")
         .bind(b)
@@ -59,26 +58,22 @@ async fn count(pool: &MySqlPool, event: &Event) -> sqlx::Result<bool> {
     if first.rows_affected() == 0 {
         return Ok(false);
     }
-    let sale = sqlx::query_as::<_, (i64, i64, String, String)>(
-        "SELECT c.id,c.owner_id,o.order_number,CAST(IF(COALESCE(NULLIF(UPPER(TRIM(l.currency)),''),b.currency)<=>b.currency,
-            GREATEST(COALESCE(o.total,0)-COALESCE((SELECT SUM(r.amount) FROM pos_refunds r WHERE r.business_id=o.business_id AND r.order_id=o.id),0),0),0) AS CHAR)
-        FROM pos_orders o JOIN businesses b ON b.id=o.business_id
-        JOIN crm_customers c ON c.business_id=o.business_id AND c.id=o.customer_id
-        LEFT JOIN pos_locations l ON l.business_id=o.business_id AND l.id=o.location_id
-        WHERE o.business_id=? AND o.id=? AND COALESCE(o.customer_phone,'')<>COALESCE(NULLIF(c.phone,''),'-')",
+    // An order that checkout has not counted, but with the customer's own phone, is a guest who
+    // declined, whose checkout is still being saved, or from before the purchase rows.
+    let customer: Option<i64> = sqlx::query_scalar(
+        "SELECT c.id FROM pos_orders o JOIN crm_customers c ON c.business_id=o.business_id AND c.id=o.customer_id
+        WHERE o.business_id=? AND o.id=? AND TRIM(COALESCE(o.customer_phone,''))<>COALESCE(NULLIF(TRIM(c.phone),''),'-') FOR UPDATE OF c",
     )
     .bind(b)
     .bind(order)
     .fetch_optional(&mut *tx)
     .await?;
-    if let Some((customer, owner, number, amount)) = &sale {
-        // Capped, so a customer at the column's limit never blocks the other subscribers.
-        sqlx::query("UPDATE crm_customers SET total_spent=LEAST(COALESCE(total_spent,0)+CAST(? AS DECIMAL(18,2)),9999999999999999.99),visit_count=COALESCE(visit_count,0)+1,last_visit_at=NOW()
-            WHERE business_id=? AND id=?").bind(amount).bind(b).bind(customer).execute(&mut *tx).await?;
-        sqlx::query("INSERT INTO crm_customer_timeline(owner_id,business_id,customer_id,type,description,metadata)
-            VALUES(?,?,?,'purchase',?,JSON_OBJECT('order_id',?,'amount',CAST(? AS DECIMAL(18,2))))")
-            .bind(owner).bind(b).bind(customer).bind(number).bind(order).bind(amount).execute(&mut *tx).await?;
-    }
+    let counted = match customer {
+        Some(customer) => {
+            onion_platform::customers::count_order(&mut tx, b, customer, order).await?
+        }
+        None => false,
+    };
     tx.commit().await?;
-    Ok(sale.is_some())
+    Ok(counted)
 }

@@ -2,6 +2,7 @@ import i18next from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import enInsights from '../../../../locales/en/insights.json';
 import enCommon from '../../../../locales/en/common.json';
+import enAppNames from '../../../../locales/en/appNames.json';
 
 let initialized = false;
 
@@ -20,7 +21,9 @@ export function initTestI18n(): void {
   void i18next.use(initReactI18next).init({
     lng: 'en',
     fallbackLng: 'en',
-    resources: { en: { translation: { insights: enInsights, common: enCommon } } },
+    resources: {
+      en: { translation: { insights: enInsights, common: enCommon, appNames: enAppNames } },
+    },
     interpolation: { escapeValue: false },
   });
 }

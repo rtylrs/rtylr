@@ -244,6 +244,7 @@ async fn create_terminal(
         .create(
             &TerminalInput {
                 business_id,
+                account: auth_user.user_id,
                 branch_id: req.branch_id.unwrap_or(0),
                 name: req.name,
                 device_id: Some(device_id),
@@ -344,6 +345,7 @@ async fn update_terminal(
             &TerminalUpdateInput {
                 id: req.id,
                 business_id,
+                account: auth_user.user_id,
                 branch_id: body.branch_id.unwrap_or(0),
                 name: body.name,
                 device_id: Some(device_id),

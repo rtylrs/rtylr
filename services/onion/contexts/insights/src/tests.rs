@@ -50,6 +50,10 @@ async fn rank_buyers_with_deleted_contacts_and_inactive_cohorts() -> sqlx::Resul
         2500
     );
     assert_eq!(s.performance(7).await?.out_of_stock, 1);
+    // Products sold at cost have a real 0% margin, unlike a business with no prices.
+    sqlx::raw_sql("INSERT INTO erp_products VALUES(4,8,'Kiwi',NULL,1,FALSE,TRUE,3,3),(5,9,'Lime',NULL,1,FALSE,TRUE,0,3)").execute(&s.0).await?;
+    assert_eq!(s.performance(8).await?.avg_margin_pct, Some(0.));
+    assert_eq!(s.performance(9).await?.avg_margin_pct, None);
     assert_eq!(s.slow(7, now, 60).await?.products[0].name, "Orange");
     assert_eq!(s.buckets(7).await?[3].product_count, 1);
     let margins = s.margins(7).await?;
@@ -207,7 +211,8 @@ async fn dashboard_compares_equal_elapsed_time_and_annualizes_monthly_deals() ->
         CREATE TEMPORARY TABLE pos_locations(id BIGINT,business_id BIGINT,currency VARCHAR(10));
         CREATE TEMPORARY TABLE store_orders(business_id BIGINT,status VARCHAR(16),total DECIMAL(10,2),created_at DATETIME);
         CREATE TEMPORARY TABLE crm_customers(business_id BIGINT,created_at DATETIME);
-        INSERT INTO pos_orders(business_id,created_at) VALUES(1,'2024-02-10 11:00:00'),(1,'2024-02-10 13:00:00')").execute(&s.0).await?;
+        INSERT INTO pos_orders(business_id,created_at) VALUES(1,'2024-02-10 11:00:00'),(1,'2024-02-10 13:00:00');
+        ALTER TABLE crm_deals ADD customer_id BIGINT; ALTER TABLE crm_contracts ADD customer_id BIGINT; ALTER TABLE finance_invoices ADD customer_id BIGINT").execute(&s.0).await?;
     let now: chrono::DateTime<chrono::Utc> = "2024-02-10T12:00:00Z".parse().unwrap();
     let result = s.sales(1, now.naive_utc()).await?;
     assert_eq!(
@@ -472,20 +477,20 @@ async fn register_targets_and_local_cash_out_boundaries() -> sqlx::Result<()> {
 #[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
 async fn financial_series_and_aging() -> sqlx::Result<()> {
     let pool = migrated().await?;
-    sqlx::raw_sql("DELETE FROM finance_invoices WHERE business_id=8855; DELETE FROM finance_expenses WHERE business_id=8855;
+    sqlx::raw_sql("DELETE FROM finance_invoices WHERE business_id=9855; DELETE FROM finance_expenses WHERE business_id=9855;
         INSERT INTO finance_invoices(owner_id,business_id,invoice_number,client_name,issue_date,due_date,paid_date,status,total,amount_due) VALUES
-        (8855,8855,'P','Paid','2024-02-01','2024-02-28','2024-02-29','paid',15,0),
-        (8855,8855,'A','Due',CURDATE(),CURDATE(),NULL,'sent',12,12),
-        (8855,8855,'B','Late',CURDATE(),DATE_SUB(CURDATE(),INTERVAL 31 DAY),NULL,'partial',15,4),
-        (8855,8855,'C','Void',CURDATE(),CURDATE(),NULL,'void',15,15);
+        (9855,9855,'P','Paid','2024-02-01','2024-02-28','2024-02-29','paid',15,0),
+        (9855,9855,'A','Due',CURDATE(),CURDATE(),NULL,'sent',12,12),
+        (9855,9855,'B','Late',CURDATE(),DATE_SUB(CURDATE(),INTERVAL 31 DAY),NULL,'partial',15,4),
+        (9855,9855,'C','Void',CURDATE(),CURDATE(),NULL,'void',15,15);
         INSERT INTO finance_expenses(owner_id,business_id,description,amount,expense_date,status) VALUES
-        (8855,8855,'Fuel',1.125,'2024-02-02','approved'),(8855,8855,'Hotel',4,'2024-02-02','pending')").execute(&pool).await?;
+        (9855,9855,'Fuel',1.125,'2024-02-02','approved'),(9855,9855,'Hotel',4,'2024-02-02','pending')").execute(&pool).await?;
     let s = Store(pool);
     let today = chrono::NaiveDate::from_ymd_opt(2024, 2, 20).unwrap();
     assert!(period("month", today, false).is_none());
     assert!(period("2024-02-29,2024-02-01", today, false).is_none());
     let flow = s
-        .flow(8855, period("this_month", today, true).unwrap())
+        .flow(9855, period("this_month", today, true).unwrap())
         .await?
         .analytics
         .unwrap();
@@ -493,14 +498,14 @@ async fn financial_series_and_aging() -> sqlx::Result<()> {
     assert_eq!(flow.trend[28].inflow, 15.);
     assert_eq!(flow.outflows, 1.13);
     let revenue = s
-        .overview(8855, period("month", today, true).unwrap())
+        .overview(9855, period("month", today, true).unwrap())
         .await?
         .overview
         .unwrap();
     assert_eq!(revenue.total, 15.);
     let comparison = s
         .compare(
-            8855,
+            9855,
             period("2024-02-29,2024-02-29", today, false).unwrap(),
             true,
             "leap".into(),
@@ -508,13 +513,13 @@ async fn financial_series_and_aging() -> sqlx::Result<()> {
         .await?;
     assert_eq!(comparison.comparisons[0].current, 15.);
     let expenses = s
-        .expenses(8855, period("2024-02-01,2024-02-29", today, false).unwrap())
+        .expenses(9855, period("2024-02-01,2024-02-29", today, false).unwrap())
         .await?
         .analytics
         .unwrap();
     assert_eq!(expenses.by_category[0].percentage, 100.);
     assert_eq!(expenses.total, flow.outflows);
-    let aging = s.aging(8855).await?.aging.unwrap();
+    let aging = s.aging(9855).await?.aging.unwrap();
     assert_eq!(aging.total_outstanding, 16.);
     assert_eq!(aging.buckets.len(), 5);
     assert_eq!(aging.buckets[1].count, 0);

@@ -368,7 +368,11 @@
       "wonHint_many": "{{count}} affaires",
       "wonHint_other": "{{count}} affaires",
       "winRate": "Taux de réussite, 90 jours",
-      "winRateHint": "{{days}} jours et {{amount}} en moyenne"
+      "winRateHint": "{{days}} jours et {{amount}} en moyenne",
+      "noOpen": "Aucune affaire ouverte",
+      "noneWon": "Aucune affaire gagnée ce mois-ci",
+      "noneClosed": "Aucune affaire conclue ces 90 derniers jours",
+      "allLost": "Aucune des affaires conclues ces 90 derniers jours n’a été gagnée"
     },
     "sort": {
       "newest": "Plus récentes",
