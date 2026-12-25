@@ -1,5 +1,6 @@
 import { canSendTwice, cashSessionIds, useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
+import { withoutDismissed } from '../../shared/stores/undoneEntries';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
 import { readsAsLostConnection } from '../../shared/utils/errorClassify';
 import { entryMatchesActiveBusiness, getActiveDrainBusinessId } from './queueBusinessGuard';
@@ -14,7 +15,7 @@ function queuedMoney(): { sessions: Set<number>; status: Status; unanswered?: bo
     sessions: new Set([Number(entry.sessionId ?? entry.order.sessionId)]),
     unanswered: entry.unanswered ?? readsAsLostConnection(entry.lastError),
   }));
-  const entries = useCashMovementQueueStore.getState().queue.map((entry) => ({
+  const entries = withoutDismissed(useCashMovementQueueStore.getState().queue).map((entry) => ({
     ...entry,
     sessions: cashSessionIds(entry),
     held: !canSendTwice(entry),
