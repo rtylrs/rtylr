@@ -1,8 +1,45 @@
 use super::{Caller, Workspaces};
 use crate::domain::statuses::TaskNotice;
 use onion_notifications::domain::{Event, Resolution};
+use onion_platform::{auth::AuthUser, authorization::APP_FLOW};
 use std::collections::{BTreeSet, HashSet};
 impl Workspaces {
+    /// Announces the task that CRM made for a follow-up, which is saved. Its assignee may have no
+    /// access to Work, and then hears nothing from here.
+    pub async fn follow_up_created(&self, b: i64, actor: i64, crm_task: i64) -> Result<(), String> {
+        let text = |e: sqlx::Error| e.to_string();
+        let work = onion_follow_ups::work_of(&self.store.0, b, crm_task);
+        let Some(id) = work.await.map_err(text)? else {
+            return Ok(());
+        };
+        let t = self.store.task_notice(b, id).await.map_err(text)?;
+        let c = Caller {
+            business: b,
+            user: actor,
+            admin: false,
+            team: false,
+        };
+        self.store.record_created(c, &[id]).await;
+        self.invalidate(b).await;
+        self.invalidate_people([t.assignee].into_iter()).await;
+        self.task_event(c, t.project, id, "task.created").await;
+        self.backplane
+            .publish_as(&format!("business:{b}"), "business.task_created", id, actor)
+            .await;
+        let opens_work = |u: &AuthUser| {
+            u.has_app_permission(APP_FLOW, "flow:tasks:view") && u.has_any_app_scope(APP_FLOW)
+        };
+        if t.assignee == actor
+            || !self
+                .identity
+                .allowed_users(b, &[t.assignee], opens_work)
+                .await?
+                .is_empty()
+        {
+            self.assignment(c, &t, 0).await;
+        }
+        Ok(())
+    }
     pub(super) fn task_notification(
         c: Caller,
         t: &TaskNotice,

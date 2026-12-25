@@ -4,10 +4,16 @@
 //! Rows are always locked in this order: Work task, the status it is in, lead, deal, CRM
 //! task. Several rows of one table are locked by ascending id. Lock the Work task before calling
 //! anything here. Two callers differ: deleting a deal locks the deal and its CRM tasks before the
-//! lead, and changing or removing a status locks the statuses before the Work tasks.
+//! lead, and changing or removing a status locks the statuses before the Work tasks. A new follow-up
+//! locks the status it starts in, and then adds its Work task, before anything else.
 use sqlx::{mysql::MySqlRow, types::Json, MySqlConnection, QueryBuilder, Row};
+mod project;
+pub mod statuses;
 mod work;
-pub use work::{delete_task, edit_task, lock_tasks, release, set_done, tasks_in_status};
+pub use project::project;
+pub use work::{
+    assign, create_task, delete_task, edit_task, lock_tasks, release, set_done, tasks_in_status,
+};
 
 /// `flow_projects.system_key` of the project that holds a business's CRM follow-ups.
 pub const PROJECT_KEY: &str = "crm_follow_ups";
@@ -111,6 +117,22 @@ pub async fn linked(c: &mut MySqlConnection, business: i64, task: i64) -> sqlx::
         .fetch_optional(c)
         .await
         .map(|row| row.is_some())
+}
+
+/// The Work task a CRM task of this business is linked to.
+pub async fn work_of(
+    c: impl sqlx::Executor<'_, Database = sqlx::MySql>,
+    business: i64,
+    id: i64,
+) -> sqlx::Result<Option<i64>> {
+    sqlx::query_scalar::<_, Option<i64>>(
+        "SELECT flow_task_id FROM crm_tasks WHERE business_id=? AND id=?",
+    )
+    .bind(business)
+    .bind(id)
+    .fetch_optional(c)
+    .await
+    .map(Option::flatten)
 }
 
 /// Whether the CRM task linked to the Work task is still open.

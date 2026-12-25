@@ -173,7 +173,7 @@ const Dashboard: React.FC = () => {
                 : t('crm.dashboard.stats.noOpenDeals')
               : undefined
           }
-          onClick={() => void navigate({ to: '/crm/sales/deals' })}
+          onClick={() => void navigate({ to: '/crm/sales' })}
         />
         <StatTile
           label={t('crm.dashboard.stats.won')}
@@ -348,7 +348,7 @@ const Dashboard: React.FC = () => {
           }
           link={{
             label: t('crm.dashboard.pipeline.all'),
-            onClick: () => void navigate({ to: '/crm/sales/deals' }),
+            onClick: () => void navigate({ to: '/crm/sales' }),
           }}
           refreshing={board.isPlaceholderData}
         >
@@ -378,7 +378,7 @@ const Dashboard: React.FC = () => {
                   hint: anyValue
                     ? t('crm.dashboard.pipeline.deals', { count: column.deals ?? 0 })
                     : undefined,
-                  onClick: () => void navigate({ to: '/crm/sales/deals' }),
+                  onClick: () => void navigate({ to: '/crm/sales' }),
                 }))}
               />
               {dealStats.data && (dealStats.data.averageDaysToWin ?? 0) > 0 && (
