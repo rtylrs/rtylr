@@ -214,6 +214,48 @@ describe('Register what arrived', () => {
     });
   });
 
+  it('refuses an order that would pass 100 lines, and keeps the lines typed by hand', async () => {
+    const big = {
+      ...ORDER,
+      id: '79',
+      poNumber: 'PO-0079',
+      items: Array.from({ length: 100 }, (_, n) => ({
+        id: String(900 + n),
+        productId: String(1000 + n),
+        productName: `Part ${n}`,
+        unit: 'pcs',
+        quantityOrdered: '1.000',
+        quantityReceived: '0.000',
+        quantityExpected: '1.000',
+      })),
+    };
+    listOrders.mockResolvedValue({ purchaseOrders: [big], hasMore: false });
+    openPaySupplier();
+    addProduct('sug', /^Sugar/);
+    fireEvent.click(screen.getByRole('button', { name: 'Pick an open order' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^PO-0079/ }));
+
+    expect(screen.getByRole('alert').textContent).toMatch(/come to 101 lines, and an entry takes at most 100/);
+    expect(screen.queryByText('Order PO-0079')).toBeNull();
+    expect(screen.queryByText('Part 0')).toBeNull();
+    expect(screen.getByText('Sugar')).toBeTruthy();
+  });
+
+  it('shows more open orders when the supplier has more than one page', async () => {
+    const next = { ...ORDER, id: '78', poNumber: 'PO-0078', expectedDelivery: '' };
+    listOrders
+      .mockResolvedValueOnce({ purchaseOrders: [ORDER], hasMore: true })
+      .mockResolvedValueOnce({ purchaseOrders: [next], hasMore: false });
+    openPaySupplier();
+    fireEvent.click(screen.getByRole('button', { name: 'Pick an open order' }));
+    await screen.findByRole('button', { name: /^PO-0077/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Show more orders' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: /^PO-0078/ }));
+    expect(listOrders.mock.calls[1][0]).toEqual({ locationId: '4', supplierId: '1', page: 2, pageSize: 20 });
+    expect(screen.getByText('Order PO-0078')).toBeTruthy();
+  });
+
   it('says an order needs a connection, and still takes products by hand', async () => {
     listOrders.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     openPaySupplier();
