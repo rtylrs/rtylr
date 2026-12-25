@@ -110,7 +110,8 @@ export const TaskRow: React.FC<TaskRowProps> = ({
       >
         {/* Checkbox, always visible when selected, appears on row hover otherwise.
             A phone has no hover, so there an unselected row leaves it out: unseen,
-            it would take the taps meant to open the task.
+            it would take the taps meant to open the task. A selected one takes a
+            44px tap, from the row's top edge down so none is meant for the row above.
             Its own click/keydown stop propagation so activating it never also
             triggers the row's activateRow (open task), and vice versa. */}
         <button
@@ -120,7 +121,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({
           className={cn(
             'flow-focus shrink-0 h-4 w-4 rounded-sm border items-center justify-center transition-all',
             selected
-              ? "relative flex min-h-0! opacity-100 after:absolute after:-inset-3.5 after:content-['']"
+              ? "relative flex min-h-0! opacity-100 after:absolute after:-inset-x-[15px] after:-top-2.5 after:h-11 after:content-[''] md:after:hidden"
               : 'hidden opacity-0 group-hover:opacity-100 md:flex'
           )}
           style={{
