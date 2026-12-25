@@ -39,14 +39,17 @@ pub(crate) fn to_wire(guide: &Guide) -> GuidePreferences {
     }
 }
 
-/// A storage failure keeps its detail on the server.
+/// A storage failure's detail goes to the server log, not to the caller.
 fn failure(error: GuideError) -> (StatusCode, String) {
     match error {
         GuideError::Rejected(message) => (StatusCode::BAD_REQUEST, message),
-        GuideError::Storage(_) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "internal server error".to_string(),
-        ),
+        GuideError::Storage(detail) => {
+            eprintln!("Failed to save guide preferences: {detail}");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal server error".to_string(),
+            )
+        }
     }
 }
 
@@ -60,7 +63,10 @@ async fn get_guide(
     };
     let saved = match store.guide(user_id).await {
         Ok(saved) => saved,
-        Err(_) => return internal_error(),
+        Err(detail) => {
+            eprintln!("Failed to read guide preferences: {detail}");
+            return internal_error();
+        }
     };
     json_response(
         StatusCode::OK,
