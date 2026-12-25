@@ -1,7 +1,7 @@
 import type { JSX } from 'react';
 import { useGuide, useRegionHasMarkers } from '@voxire/guide';
 import { cn } from '@voxire/ui';
-import { CircleHelp } from 'lucide-react';
+import { LifeBuoy } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useGuideReveal } from './PortalGuide';
 
@@ -30,7 +30,7 @@ export function GuideHelpButton({ className }: { className?: string }): JSX.Elem
       aria-label={label}
       title={label}
     >
-      <CircleHelp size={18} />
+      <LifeBuoy size={18} />
     </button>
   );
 }
