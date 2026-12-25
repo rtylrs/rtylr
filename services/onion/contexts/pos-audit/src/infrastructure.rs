@@ -133,4 +133,66 @@ impl Logs {
             scope: scope.into(),
         })
     }
+
+    /// The Register entry a slip is printed for, found by the till's own id
+    /// at its location, and whether the print time is before the entry was
+    /// made (ten minutes are allowed for clocks that differ between tills).
+    pub async fn slip_entry(
+        &self,
+        b: i64,
+        location: i64,
+        key: &str,
+        printed: chrono::DateTime<chrono::Utc>,
+    ) -> sqlx::Result<Option<(i64, bool)>> {
+        let row = sqlx::query(
+            "SELECT id, CAST(COALESCE(occurred_at > ? + INTERVAL 10 MINUTE, 0) AS SIGNED) early
+             FROM pos_cash_movements WHERE business_id=? AND branch_id=? AND client_entry_id=?",
+        )
+        .bind(printed)
+        .bind(b)
+        .bind(location)
+        .bind(key)
+        .fetch_optional(&self.0)
+        .await?;
+        row.map(|row| Ok((row.try_get("id")?, row.try_get::<i64, _>("early")? != 0)))
+            .transpose()
+    }
+    /// Writes the entry's "slip printed" line unless it is already written.
+    /// Returns whether this call wrote it.
+    pub async fn slip_printed(
+        &self,
+        b: i64,
+        entry: i64,
+        (employee, roster, device): (i64, Option<i64>, i64),
+        printed: &str,
+    ) -> sqlx::Result<bool> {
+        let key = format!("{}:{entry}", crate::slip::ACTION);
+        // The unique history key decides the first print in one statement: a
+        // second print, even at the same moment, is ignored and affects no
+        // row. ON DUPLICATE KEY UPDATE would not tell them apart, because the
+        // driver counts a found duplicate as an affected row. Merging into {}
+        // drops the fields the entry's line did not have.
+        let written = sqlx::query(
+            "INSERT IGNORE INTO pos_audit_log(business_id,branch_id,terminal_id,session_id,employee_id,pos_user_id,recorded_by_user_id,
+                action,entity_type,entity_id,details,reason,note,before_state,after_state,history_key)
+             SELECT m.business_id,m.branch_id,m.terminal_id,m.session_id,?,?,?,?,'register_entry',m.id,'{}','','',NULL,
+                JSON_MERGE_PATCH('{}',JSON_OBJECT('type',JSON_EXTRACT(r.after_state,'$.type'),'amount',JSON_EXTRACT(r.after_state,'$.amount'),
+                    'currency',JSON_EXTRACT(r.after_state,'$.currency'),'supplier_name',JSON_EXTRACT(r.after_state,'$.supplier_name'),
+                    'client_entry_id',m.client_entry_id,'printed_at',?)),?
+             FROM pos_cash_movements m
+             LEFT JOIN pos_audit_log r ON r.business_id=m.business_id AND r.history_key=CONCAT('register.entry.recorded:',m.id)
+             WHERE m.business_id=? AND m.id=?",
+        )
+        .bind(employee)
+        .bind(roster)
+        .bind(device)
+        .bind(crate::slip::ACTION)
+        .bind(printed)
+        .bind(&key)
+        .bind(b)
+        .bind(entry)
+        .execute(&self.0)
+        .await?;
+        Ok(written.rows_affected() > 0)
+    }
 }

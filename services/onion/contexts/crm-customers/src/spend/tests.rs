@@ -15,17 +15,18 @@ async fn a_paid_sale_counts_once_for_its_own_customer() -> sqlx::Result<()> {
     let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
     sqlx::raw_sql(CLEAR).execute(&pool).await?;
     sqlx::raw_sql("INSERT INTO users(id,email,password_hash) VALUES(8891,'spend@example.test','');
-        INSERT INTO businesses(id,owner_id,name,slug,currency) VALUES(8891,8891,'Spend 8891','spend-a','USD'),(8892,8891,'Spend 8892','spend-b','USD');
+        INSERT INTO businesses(id,owner_id,name,slug,currency) VALUES(8891,8891,'Spend 8891','spend-a','USD'),(8892,8891,'Spend 8892','spend-b','LBP');
         INSERT INTO crm_customers(id,owner_id,business_id,first_name,phone,total_spent,visit_count) VALUES
             (889101,8891,8891,'Ana','111',5,1),(889102,8891,8891,'Ben','222',NULL,NULL),
-            (889103,8891,8891,'Cap',NULL,99999990,1),(889201,8891,8892,'Other','111',0,0);
+            (889103,8891,8891,'Cap',NULL,9999999999999990,1),(889201,8891,8892,'Other','111',0,0),
+            (889202,8891,8892,'Dana',NULL,0,0);
         INSERT INTO pos_locations(id,owner_id,business_id,name,currency) VALUES(889101,8891,8891,'Lira','LBP');
         INSERT INTO pos_orders(id,owner_id,business_id,order_number,customer_id,customer_phone,location_id,total) VALUES
             (889101,8891,8891,'ORD-1',889101,NULL,NULL,20),(889102,8891,8891,'ORD-2',889102,NULL,889101,900000),
             (889103,8891,8891,'ORD-3',889101,'111',NULL,40),(889104,8891,8891,'ORD-4',889201,NULL,NULL,50),
             (889105,8891,8891,'ORD-5',NULL,NULL,NULL,60),(889106,8891,8891,'ORD-6',889103,NULL,NULL,70),
-            (889107,8891,8891,'ORD-7',889102,NULL,NULL,30);
-        INSERT INTO pos_refunds(owner_id,business_id,order_id,amount) VALUES(8891,8891,889107,10)")
+            (889107,8891,8891,'ORD-7',889102,NULL,NULL,30),(889201,8891,8892,'ORD-8',889202,NULL,NULL,120000000);
+        INSERT INTO pos_refunds(owner_id,business_id,order_id,amount) VALUES(8891,8891,889107,10),(8891,8892,889201,10000000)")
         .execute(&pool).await?;
     let subscriber = CustomerSpendSubscriber::new(
         pool.clone(),
@@ -53,6 +54,7 @@ async fn a_paid_sale_counts_once_for_its_own_customer() -> sqlx::Result<()> {
     }
     send(889108, 8892, 889101, "pos_order_paid").await;
     send(889109, 8891, 889101, "pos_order_refunded").await;
+    send(889201, 8892, 889201, "pos_order_paid").await;
     let customers = sqlx::query_as::<_, (i64, String, i64)>(
         "SELECT id,CAST(total_spent AS CHAR),CAST(visit_count AS SIGNED) FROM crm_customers
         WHERE business_id IN (8891,8892) ORDER BY id",
@@ -66,8 +68,10 @@ async fn a_paid_sale_counts_once_for_its_own_customer() -> sqlx::Result<()> {
             (889101, "25.00".to_string(), 2),
             // The lira sale is a visit only, the last one had 10 refunded before it was counted.
             (889102, "20.00".into(), 2),
-            (889103, "99999999.99".into(), 2),
+            (889103, "9999999999999999.99".into(), 2),
             (889201, "0.00".into(), 0),
+            // A lira business: 120 million sold, 10 million refunded before it was counted.
+            (889202, "110000000.00".into(), 1),
         ]
     );
     sqlx::raw_sql(CLEAR).execute(&pool).await?;

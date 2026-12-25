@@ -68,7 +68,10 @@
       "terminalNamePlaceholder": "Terminal name (e.g. Register 1)",
       "defaultTerminalName": "Register 1",
       "add": "Add",
-      "createTerminalError": "Failed to register terminal"
+      "createTerminalError": "Failed to register terminal",
+      "registerNeedsAdmin": "Only an owner or a POS admin can register a terminal. Ask one to register this device.",
+      "createTerminalNotAssigned": "You are not assigned to this location, so you cannot register a terminal here.",
+      "createTerminalNotAllowed": "Your role cannot register terminals at this location."
     }
   },
   "openSession": {
@@ -1451,6 +1454,34 @@
       "tooLarge": "This photo is larger than 10 MB. Choose a smaller one.",
       "notAnImage": "Choose a photo (an image file).",
       "queuedWithPhoto": "{{message}}. Kept offline with its photo; both are sent when the connection returns."
+    },
+    "slip": {
+      "title": "Register slip",
+      "printSlip": "Print slip",
+      "printSlipFor": "Print slip: {{what}}",
+      "print": "Print",
+      "close": "Close",
+      "type": "Type",
+      "amount": "Amount",
+      "method": "Method",
+      "supplier": "Supplier",
+      "bill": "Bill no.",
+      "purchaseOrder": "PO no.",
+      "reference": "Reference",
+      "issuedBy": "Issued by",
+      "description": "For",
+      "cashier": "Cashier",
+      "time": "Time",
+      "entryNumber": "Entry no.",
+      "cashierSignature": "Cashier signature",
+      "receiverSignature": "Received by: name and signature",
+      "methods": {
+        "cash": "Cash",
+        "card": "Card",
+        "whish": "Whish",
+        "omt": "OMT"
+      },
+      "printFailed": "The slip could not be printed. Check the printer and try again."
     }
   },
   "history": {
@@ -1637,7 +1668,8 @@
       "order_changed": "Order changed",
       "order_driver_assigned": "Driver set",
       "order_driver_changed": "Driver changed",
-      "order_driver_cleared": "Driver removed"
+      "order_driver_cleared": "Driver removed",
+      "print_register_slip_printed": "Slip printed"
     },
     "orderItem": "{{quantity}} × {{name}}",
     "movedTables": "{{from}} to {{to}}",

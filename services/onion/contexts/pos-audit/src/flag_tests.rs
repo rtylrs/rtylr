@@ -16,8 +16,10 @@ use std::sync::Arc;
 use tokio::sync::{Mutex, MutexGuard};
 use voxie_contracts::contracts::pos::audit::v1::types::ListAuditRequest;
 
-/// The check has one position in History, so its tests take turns.
-static TURN: Mutex<()> = Mutex::const_new(());
+/// The check has one position in History, so its tests take turns. The slip
+/// test takes a turn too: these tests add businesses and locations without an
+/// id, and its fixed ids would race them for the next one MySQL gives.
+pub(crate) static TURN: Mutex<()> = Mutex::const_new(());
 const RULE: &str = "history flag tests";
 
 struct Shop {

@@ -76,7 +76,7 @@ function hasStatus(error: unknown, status: number): boolean {
   );
 }
 
-function isForbidden(error: unknown): boolean {
+export function isForbidden(error: unknown): boolean {
   return hasStatus(error, 403);
 }
 
@@ -86,7 +86,7 @@ function registerAt(locationId: number): string | undefined {
   return till.terminalId && till.locationId === locationId ? String(till.terminalId) : undefined;
 }
 
-function isNotAssigned(error: unknown): boolean {
+export function isNotAssigned(error: unknown): boolean {
   return (
     isForbidden(error) &&
     error !== null &&
