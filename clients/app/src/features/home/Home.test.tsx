@@ -9,6 +9,9 @@ import { RENNILI_URL, resolveAppUrl } from '@voxire/config';
 import { useUserStore } from '../../shared/stores/userStore';
 import { useCommandPalette } from '../../shared/stores/commandPaletteStore';
 
+const requestAccess = vi.hoisted(() => vi.fn());
+
+vi.mock('../../shared/lib/clients', () => ({ accessClient: { requestAccess } }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ to, children }: React.PropsWithChildren<{ to: string }>) => <a href={to}>{children}</a>,
 }));
@@ -85,6 +88,27 @@ describe('Portal Home', () => {
     expect(rennili).toHaveAttribute('href', new URL('/board', RENNILI_URL).href);
     expect(rennili).toHaveAttribute('target', '_blank');
     expect(rennili).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+  it('tells a member that an app request failed and lets them try again', async () => {
+    requestAccess.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({});
+    useUserStore.setState({
+      user: { id: 2, businessId: 1, effectiveAccess: createEffectiveAccess() },
+    });
+    render(<Home />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Choose an app' }), {
+      target: { value: 'flow' },
+    });
+    const send = screen.getByRole('button', { name: 'Request access' });
+    fireEvent.click(send);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Couldn’t send your request. Try again or contact an admin.'
+    );
+    fireEvent.click(send);
+    expect(await screen.findByRole('status')).toHaveTextContent(/^Request sent\./);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(send).toBeDisabled();
+    expect(requestAccess).toHaveBeenCalledTimes(2);
+    expect(requestAccess).toHaveBeenLastCalledWith({ app: 'flow', roleIds: [], scopes: [] });
   });
   it('shows the no-apps message when no user is loaded', () => {
     render(<Home />);
