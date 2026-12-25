@@ -17,6 +17,12 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
  * below also proves the lookup.
  */
 
+const canReadResume = vi.hoisted(() => vi.fn());
+vi.mock('../../shared/hooks/useRecruitPermission', () => ({
+  useRecruitPermission: (key: string) =>
+    key === 'recruit:candidates:sensitive_view' && canReadResume(),
+}));
+
 const locationState = vi.hoisted(() => ({ searchStr: '' }));
 
 vi.mock('@tanstack/react-router', () => ({
@@ -50,6 +56,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  canReadResume.mockReturnValue(false);
   locationState.searchStr = '';
   useAdminSubmissionsMock.mockReturnValue({
     data: { submissions: [] },
@@ -155,5 +162,34 @@ describe('SubmissionsAdmin empty state', () => {
     expect(row).not.toBeNull();
     expect(row?.className).toContain('ring-[var(--app-recruit)]');
     expect(scrollIntoView).toHaveBeenCalled();
+  });
+});
+
+describe('submission resumes', () => {
+  it.each([true, false])('distinguishes missing and restricted resumes (access: %s)', (access) => {
+    canReadResume.mockReturnValue(access);
+    const application = {
+      careerId: 1,
+      careerTitle: 'Barista',
+      status: 'new',
+      createdAt: '2026-12-14T10:00:00Z',
+    };
+    useAdminSubmissionsMock.mockReturnValue({
+      data: {
+        submissions: [
+          { ...application, id: 1, candidateName: 'Alex Chen', resumeUrl: 'resumes/1/1/cv.pdf' },
+          { ...application, id: 2, candidateName: 'Maya Haddad', resumeUrl: '' },
+        ],
+      },
+    });
+    render(<SubmissionsAdmin />);
+    if (access) {
+      expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+      expect(screen.getByText('No resume attached')).toBeInTheDocument();
+    } else {
+      expect(screen.getAllByText('Resume access restricted')).toHaveLength(2);
+      expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
+      expect(screen.queryByText('No resume attached')).not.toBeInTheDocument();
+    }
   });
 });
