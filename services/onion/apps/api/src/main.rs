@@ -208,6 +208,17 @@ impl onion_pos_settings::api::RegisterAccess for RegisterSettingsAccess {
     }
 }
 
+impl onion_platform::posoperator::SignIns for RegisterSettingsAccess {
+    fn current(
+        &self,
+        token: &str,
+        business: i64,
+        device: i64,
+    ) -> Option<onion_platform::posoperator::SignIn> {
+        self.gate.current(token, business, device)
+    }
+}
+
 struct IdentityAdapter(Arc<IdentityService>);
 
 #[async_trait::async_trait]
@@ -1017,8 +1028,12 @@ async fn run_server() -> Result<(), String> {
             identity_adapter.clone(),
         ),
     ));
-    let pos_manager_router = onion_pos_manager::api::router(Arc::new(
-        onion_pos_manager::application::ManagerService::new(
+    let gate = Arc::new(onion_pos_orders::application::resume::Gate::new(
+        &config.jwt_secret,
+        identity_adapter.clone(),
+    ));
+    let pos_manager_router = onion_pos_manager::api::router(
+        Arc::new(onion_pos_manager::application::ManagerService::new(
             Arc::new(
                 onion_pos_manager::infrastructure::SqlxManagerRepository::new(
                     state.database.pool().clone(),
@@ -1033,8 +1048,9 @@ async fn run_server() -> Result<(), String> {
                 ),
             ),
             identity_adapter.clone(),
-        ),
-    ));
+        )),
+        gate.clone(),
+    );
     let pos_reasons_router = onion_pos_reasons::api::router(Arc::new(
         onion_pos_reasons::application::ReasonsService::new(
             Arc::new(
@@ -1218,11 +1234,6 @@ async fn run_server() -> Result<(), String> {
         orders.backplane.clone(),
     ));
     let kds_router = onion_pos_kds::api::router(kds_service);
-    let gate = onion_pos_orders::application::resume::Gate::new(
-        &config.jwt_secret,
-        identity_adapter.clone(),
-    );
-    let gate = Arc::new(gate);
     let register_catalog = Arc::new(onion_pos_register::application::Register {
         tenant: identity_adapter.clone(),
         orders: orders.clone(),

@@ -65,10 +65,17 @@ pub struct Reversal {
     pub reason: String,
     pub note: String,
     pub refund: Option<Refund>,
+    /// "override" or "approved" when a manager's permission allowed it.
+    pub approval: &'static str,
     /// Where the caller holds the action's permission.
     pub scope: PosLocationScope,
 }
 impl Reversal {
+    /// A void or refund the operator makes on their own authority, not one a
+    /// manager approves or overrides: a PIN user's own settings must allow it.
+    pub fn own(&self) -> bool {
+        self.approval.is_empty()
+    }
     pub fn authorize(&self, location: i64) -> Result<(), Failure> {
         within(&self.scope, location)
     }
@@ -84,7 +91,6 @@ pub(super) fn within(scope: &PosLocationScope, location: i64) -> Result<(), Fail
 }
 pub struct Refund {
     pub amount: f64,
-    pub approval: &'static str,
     /// The till's Idempotency-Key: a retry with it returns the refund already recorded.
     pub key: Option<String>,
 }
@@ -269,7 +275,6 @@ mod tests {
     fn refunds_compare_the_stored_cent_amount_against_net_tender() {
         let refund = Refund {
             amount: 0.27,
-            approval: "",
             key: None,
         };
         assert_eq!(refund.check(30, 100, 70, 3).ok(), Some((27, true)));
@@ -277,7 +282,6 @@ mod tests {
         assert!(refund.check(30, 100, 70, 4).is_err());
         assert!(Refund {
             amount: 0.004,
-            approval: "",
             key: None,
         }
         .check(30, 30, 0, 0)

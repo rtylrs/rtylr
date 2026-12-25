@@ -11,3 +11,6 @@ mod slip_tests;
 
 #[cfg(test)]
 mod flag_tests;
+
+#[cfg(test)]
+mod people_tests;

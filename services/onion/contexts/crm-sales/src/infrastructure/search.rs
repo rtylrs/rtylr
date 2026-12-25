@@ -13,6 +13,12 @@ use voxie_contracts::contracts::crm::sales::v1::types::{
 
 pub fn patterns(raw: &str) -> (String, Option<String>) {
     let phone = digits(raw);
+    // Without its leading zero, a local number is also found where it was
+    // saved with a country code.
+    let phone = match phone.trim_start_matches('0') {
+        local if local.len() >= 7 => local.into(),
+        _ => phone,
+    };
     (
         onion_platform::search::pattern(raw),
         (phone.len() >= 3).then(|| format!("%{phone}%")),

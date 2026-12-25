@@ -36,6 +36,7 @@ import { useInsightsSettings } from '../../shared/hooks/queries/useInsightsSetti
 import { formatMoney, type Currency } from '../../shared/utils/money';
 import { formatHours, formatNumber, formatPercent, NO_DATA } from '../../shared/lib/format';
 import { CardSkeleton } from '../../shared/components/Skeleton';
+import { Figure, FigureGrid } from '../../shared/components/Figures';
 import ErrorState from '../../shared/components/ErrorState';
 import IncompleteRevenue from '../../shared/components/IncompleteRevenue';
 import CaretAskBar from '../../shared/components/CaretAskBar';
@@ -103,9 +104,7 @@ interface Stat {
 
 const StatFigure = ({ stat }: { stat: Stat }): React.JSX.Element => (
   <>
-    <p className="text-2xl font-bold truncate" style={{ color: 'var(--hub-text)' }}>
-      {stat.emptyHint ? NO_DATA : stat.value}
-    </p>
+    <Figure>{stat.emptyHint ? NO_DATA : stat.value}</Figure>
     {(stat.emptyHint || stat.detail) && (
       <p className="text-xs mt-1" style={{ color: 'var(--hub-text-muted)' }}>
         {stat.emptyHint || stat.detail}
@@ -336,13 +335,13 @@ const Dashboard: React.FC = (): React.JSX.Element => {
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <FigureGrid>
           {stats.map((stat) => {
             const Icon = stat.icon;
             return (
               <div
                 key={stat.id}
-                className="rounded-xl p-5"
+                className="rounded-xl p-3.5 sm:p-5"
                 style={{
                   background: 'var(--hub-card)',
                   border: '1px solid var(--hub-border)',
@@ -361,7 +360,9 @@ const Dashboard: React.FC = (): React.JSX.Element => {
                 </div>
                 <StatFigure stat={stat} />
                 {stat.sparkline && revenueSparkPoints.some((p) => p.amountMinorUnits !== 0) && (
+                  // The chart follows the card's width and never sets it.
                   <div
+                    className="w-0 min-w-full"
                     style={{ height: 44, marginTop: 12 }}
                     aria-label={t('insights.charts.revenueSparkline')}
                   >
@@ -371,7 +372,7 @@ const Dashboard: React.FC = (): React.JSX.Element => {
               </div>
             );
           })}
-        </div>
+        </FigureGrid>
       )}
 
       {serviceStats.length > 0 && (
@@ -383,13 +384,13 @@ const Dashboard: React.FC = (): React.JSX.Element => {
           >
             {t('insights.dashboard.service.title')}
           </h2>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <FigureGrid>
             {serviceStats.map((stat) => {
               const Icon = stat.icon;
               return (
                 <div
                   key={stat.id}
-                  className="rounded-xl p-5"
+                  className="rounded-xl p-3.5 sm:p-5"
                   style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
                 >
                   <div className="flex items-center justify-between mb-3">
@@ -410,7 +411,7 @@ const Dashboard: React.FC = (): React.JSX.Element => {
                 </div>
               );
             })}
-          </div>
+          </FigureGrid>
         </section>
       )}
 
