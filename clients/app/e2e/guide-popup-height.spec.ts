@@ -20,6 +20,11 @@ const copy = {
   },
 };
 
+// The viewport is fixed here, so the 390px project would only repeat the run.
+test.beforeEach(() => {
+  test.skip(test.info().project.name === 'chromium-390', 'the width is set in this file');
+});
+
 for (const height of [900, 600]) {
   for (const language of MOBILE_LANGUAGES) {
     const text = copy[language];
@@ -42,9 +47,12 @@ for (const height of [900, 600]) {
       await expect(page.locator('input#email')).toHaveValue('sam@example.test');
 
       const marker = page.getByRole('button', { name: text.marker, exact: true });
-      await marker.evaluate((element) => element.scrollIntoView({ block: 'center' }));
-      const box = await marker.boundingBox();
-      expect(Math.abs((box?.y ?? 0) - height / 2), 'the marker is mid-screen').toBeLessThan(60);
+      // Retried, as a late layout shift can move the marker after the scroll.
+      await expect(async () => {
+        await marker.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+        const box = await marker.boundingBox();
+        expect(Math.abs((box?.y ?? 0) - height / 2), 'the marker is mid-screen').toBeLessThan(60);
+      }).toPass();
       await marker.click();
 
       const popup = page.getByRole('dialog', { name: text.title, exact: true });
