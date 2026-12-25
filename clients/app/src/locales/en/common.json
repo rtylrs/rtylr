@@ -346,6 +346,7 @@
     "accessDeniedTitle": "You don’t have access to this page",
     "accessDeniedDescription": "Ask your business owner or an admin to update your permissions.",
     "backHome": "Back to Home",
+    "requestFailed": "Couldn’t send your request. Try again or contact an admin.",
     "welcome": "Welcome back, {{name}}",
     "welcomeDescription": "Your business, in one place.",
     "search": "Search apps, pages and actions…",
@@ -358,7 +359,6 @@
     "requestHelp": "Need access to a workspace app? Choose an app and send a request to your admins.",
     "chooseApp": "Choose an app",
     "requestSent": "Request sent. An admin needs to approve access before you can open this app.",
-    "requestFailed": "Couldn’t send your request. Try again or contact an admin.",
     "openWorkspaceApp": "Open {{app}}"
   },
   "dashboard": "Dashboard",
