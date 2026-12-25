@@ -1,6 +1,7 @@
 {
   "incompleteRevenue": {
     "message": "Revenue on this page is incomplete. These could not be loaded: {{sources}}.",
+    "hint": "Some sales could not be loaded",
     "sources": {
       "pos": "POS sales",
       "erp": "online store orders",
