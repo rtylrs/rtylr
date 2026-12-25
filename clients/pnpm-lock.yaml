@@ -104,6 +104,9 @@ importers:
       '@voxire/consent':
         specifier: workspace:*
         version: link:../packages/consent
+      '@voxire/guide':
+        specifier: workspace:*
+        version: link:../packages/guide
       '@voxire/i18n':
         specifier: workspace:*
         version: link:../packages/i18n

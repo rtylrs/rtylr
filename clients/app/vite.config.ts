@@ -3,12 +3,14 @@ import { defineConfig } from 'vite';
 import path from 'path';
 import react from '@vitejs/plugin-react';
 import svgr from 'vite-plugin-svgr';
+import { guideContent } from '@voxire/guide/vite';
 
 export default defineConfig(() => ({
   root: __dirname,
   cacheDir: './node_modules/.vite',
   base: '/',
   plugins: [
+    guideContent(),
     react(),
     svgr({
       svgrOptions: {

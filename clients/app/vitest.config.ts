@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { guideContent } from '@voxire/guide/vite';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -11,6 +12,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEST_API_BASE = 'http://127.0.0.1:9';
 
 export default defineConfig({
+  plugins: [guideContent()],
   // `test.env` reaches process.env, but @voxire/config reads
   // `import.meta.env.VITE_API_URL` and is resolved as an external dependency,
   // so the value has to be substituted at transform time to reach it.

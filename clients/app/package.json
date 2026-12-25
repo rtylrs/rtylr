@@ -49,6 +49,7 @@
     "@voxire/caret": "workspace:*",
     "@voxire/config": "workspace:*",
     "@voxire/consent": "workspace:*",
+    "@voxire/guide": "workspace:*",
     "@voxire/i18n": "workspace:*",
     "@voxire/menu": "workspace:*",
     "@voxire/observability": "workspace:*",
