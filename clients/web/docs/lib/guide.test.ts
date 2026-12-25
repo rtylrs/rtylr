@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getGuidePage, getGuidePages } from './guide';
-import { directionOf, localPath } from './languages';
+import { directionOf, localPath, pathInLanguage } from './languages';
+import { moduleName } from './strings';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -30,6 +31,23 @@ describe('languages', () => {
     expect(localPath('en', '/faq/')).toBe('/faq/');
     expect(localPath('fr', '/guide/hub/account/')).toBe('/fr/guide/hub/account/');
     expect(localPath('ar', '/guide/')).toBe('/ar/guide/');
+  });
+
+  it('keeps the guide page when the language changes', () => {
+    expect(pathInLanguage('/guide/hub/account/', 'ar')).toBe('/ar/guide/hub/account/');
+    expect(pathInLanguage('/ar/guide/hub/account/', 'fr')).toBe('/fr/guide/hub/account/');
+    expect(pathInLanguage('/fr/guide/hub/account/', 'en')).toBe('/guide/hub/account/');
+  });
+
+  it('goes to the home of the language for a page only English has', () => {
+    expect(pathInLanguage('/faq/', 'fr')).toBe('/fr/');
+    expect(pathInLanguage('/guide/', 'ar')).toBe('/ar/');
+    expect(pathInLanguage('/ar/', 'en')).toBe('/');
+    expect(pathInLanguage('/fr', 'ar')).toBe('/ar/');
+  });
+
+  it('names the module that has no translated name', () => {
+    expect(() => moduleName('fr', 'nothing')).toThrow('"nothing"');
   });
 
   it('reads Arabic right to left', () => {
