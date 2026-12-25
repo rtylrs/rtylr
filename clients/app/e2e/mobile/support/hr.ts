@@ -1638,15 +1638,13 @@ export async function stubHrWorkspace(
       }))
       .filter((run) => run.entries.length > 0);
   await read('/hr/payroll/config', () => ({
-    config: {
-      id: 1,
-      owner_id: 1,
-      period_type: data.config.payroll_period,
-      pay_day_of_month: 28,
-      overtime_enabled: data.config.overtime_enabled,
-      created_at: data.config.created_at,
-      updated_at: data.config.created_at,
-    },
+    id: 1,
+    owner_id: 1,
+    period_type: data.config.payroll_period,
+    pay_day_of_month: 28,
+    overtime_enabled: data.config.overtime_enabled,
+    created_at: data.config.created_at,
+    updated_at: data.config.created_at,
   }));
   await read('/hr/payroll/runs', (url) => {
     const runs = where(data.payrollRuns, url, 'status', 'status');
