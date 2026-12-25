@@ -1,6 +1,6 @@
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createInstance } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,6 +37,13 @@ vi.mock('../../../shared/hooks/queries/useMenu', () => ({
   useUpdateMenuItem: () => ({ mutateAsync: mutations.update, isPending: false }),
 }));
 
+const categoryList = vi.hoisted(() => ({
+  state: {} as { data?: { id: string; name: string }[]; isLoading?: boolean; isError?: boolean },
+}));
+vi.mock('../../../modules/erp/features/categories/useCategories', () => ({
+  useCategories: () => categoryList.state,
+}));
+
 vi.mock('../../../shared/stores/userStore', () => ({
   useUserStore: () => ({ user: { id: 'u1' } }),
 }));
@@ -48,7 +55,14 @@ vi.mock('../../../shared/stores/menuStore', () => ({
         _id: '42',
         itemId: '42',
         type: 'item',
-        details: { name: 'Flat white', price: 4, stock: 3, isActive: true },
+        details: {
+          name: 'Flat white',
+          price: 4,
+          stock: 3,
+          isActive: true,
+          categoryId: '1',
+          category: 'Coffee',
+        },
       },
     ],
   }),
@@ -119,6 +133,12 @@ beforeEach(() => {
   menuApi.upsertBranchMenuItem.mockImplementation(async (req: unknown) => ({ item: req }));
   mutations.update.mockResolvedValue({});
   mutations.create.mockResolvedValue({ itemId: '77' });
+  categoryList.state = {
+    data: [
+      { id: '1', name: 'Coffee' },
+      { id: '2', name: 'Pastry' },
+    ],
+  };
 });
 
 describe('CreateItem prep time', () => {
@@ -252,5 +272,75 @@ describe('CreateItem edit URL itemId decoding (T-1006)', () => {
 
     await waitFor(() => expect(mutations.update).toHaveBeenCalledTimes(1));
     expect((mutations.update.mock.calls[0][0] as { id: string }).id).toBe('42');
+  });
+});
+
+describe('CreateItem category', () => {
+  const category = () => screen.getByLabelText('Category');
+
+  it('shows the item category and saves a changed one', async () => {
+    renderForm();
+    await waitFor(() => expect(category()).toHaveValue('1'));
+    fireEvent.change(category(), { target: { value: '2' } });
+    save();
+    await waitFor(() =>
+      expect(mutations.update).toHaveBeenCalledWith(expect.objectContaining({ categoryId: '2' }))
+    );
+  });
+
+  it('keeps the category when it was not touched', async () => {
+    renderForm();
+    await waitFor(() => expect(category()).toHaveValue('1'));
+    save();
+    await waitFor(() => expect(mutations.update).toHaveBeenCalled());
+    expect(mutations.update.mock.calls[0][0]).not.toHaveProperty('categoryId');
+  });
+
+  it('clears the category with No category', async () => {
+    renderForm();
+    await waitFor(() => expect(category()).toHaveValue('1'));
+    fireEvent.change(category(), { target: { value: '' } });
+    save();
+    await waitFor(() =>
+      expect(mutations.update).toHaveBeenCalledWith(expect.objectContaining({ categoryId: '0' }))
+    );
+  });
+
+  it('creates a new item in the chosen category', async () => {
+    routeState.searchStr = '';
+    renderForm();
+    fireEvent.change(screen.getByLabelText('Name *'), { target: { value: 'Muffin' } });
+    fireEvent.change(screen.getByLabelText('Price *'), { target: { value: '3' } });
+    fireEvent.change(category(), { target: { value: '2' } });
+    save();
+    await waitFor(() =>
+      expect(mutations.create).toHaveBeenCalledWith(expect.objectContaining({ categoryId: '2' }))
+    );
+  });
+});
+
+describe('CreateItem category list not loaded', () => {
+  it('keeps showing the saved category and says the list failed', async () => {
+    categoryList.state = { isError: true };
+    renderForm();
+    const select = screen.getByLabelText('Category');
+    await waitFor(() => expect(select).toHaveValue('1'));
+    expect(within(select).getByRole('option', { name: 'Coffee' })).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Categories could not load. The item keeps its category unless you change it.'
+      )
+    ).toBeInTheDocument();
+    save();
+    await waitFor(() => expect(mutations.update).toHaveBeenCalled());
+    expect(mutations.update.mock.calls[0][0]).not.toHaveProperty('categoryId');
+  });
+
+  it('cannot be changed while the list loads', async () => {
+    categoryList.state = { isLoading: true };
+    renderForm();
+    const select = screen.getByLabelText('Category');
+    await waitFor(() => expect(select).toHaveValue('1'));
+    expect(select).toBeDisabled();
   });
 });

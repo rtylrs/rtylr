@@ -68,7 +68,10 @@
       "terminalNamePlaceholder": "Nom du terminal (ex. : Caisse 1)",
       "defaultTerminalName": "Caisse 1",
       "add": "Ajouter",
-      "createTerminalError": "Échec de l’enregistrement du terminal"
+      "createTerminalError": "Échec de l’enregistrement du terminal",
+      "registerNeedsAdmin": "Seul le propriétaire ou un administrateur POS peut enregistrer un terminal. Demandez-lui d’enregistrer cet appareil.",
+      "createTerminalNotAssigned": "Vous n’êtes pas affecté à cet établissement, vous ne pouvez donc pas y enregistrer de terminal.",
+      "createTerminalNotAllowed": "Votre rôle ne permet pas d’enregistrer des terminaux dans cet établissement."
     }
   },
   "openSession": {
@@ -1509,6 +1512,34 @@
         "unitCost": "Indiquez un coût unitaire d’au plus 1 000 000 000 avec trois décimales au plus, ou laissez-le vide.",
         "tooManyLines": "Une opération compte au plus 100 lignes."
       }
+    },
+    "slip": {
+      "title": "Bon de caisse",
+      "printSlip": "Imprimer le bon",
+      "printSlipFor": "Imprimer le bon : {{what}}",
+      "print": "Imprimer",
+      "close": "Fermer",
+      "type": "Type",
+      "amount": "Montant",
+      "method": "Moyen de paiement",
+      "supplier": "Fournisseur",
+      "bill": "N° de facture",
+      "purchaseOrder": "N° de bon de commande",
+      "reference": "Référence",
+      "issuedBy": "Émis par",
+      "description": "Objet",
+      "cashier": "Caissier",
+      "time": "Heure",
+      "entryNumber": "N° d’opération",
+      "cashierSignature": "Signature du caissier",
+      "receiverSignature": "Reçu par : nom et signature",
+      "methods": {
+        "cash": "Espèces",
+        "card": "Carte",
+        "whish": "Whish",
+        "omt": "OMT"
+      },
+      "printFailed": "Le bon n’a pas pu être imprimé. Vérifiez l’imprimante et réessayez."
     }
   },
   "history": {
@@ -1629,7 +1660,10 @@
       "review_status": {
         "none": "Non requise",
         "pending": "En attente de validation",
-        "approved": "Validée"
+        "approved": "Validée",
+        "rejected": "Refusée",
+        "settled": "Réglée",
+        "written_off": "Passée en perte"
       },
       "rate_flag": {
         "gap": "Éloigné du taux du serveur",
@@ -1675,7 +1709,8 @@
       "order_driver_changed": "Livreur changé",
       "order_driver_cleared": "Livreur retiré",
       "register_entry_goods_received": "Marchandises reçues",
-      "register_entry_goods_flagged": "Livraison signalée pour vérification"
+      "register_entry_goods_flagged": "Livraison signalée pour vérification",
+      "print_register_slip_printed": "Bon de caisse imprimé"
     },
     "orderItem": "{{quantity}} × {{name}}",
     "movedTables": "{{from}} vers {{to}}",

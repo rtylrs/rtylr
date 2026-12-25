@@ -4,6 +4,8 @@ import type {
   CashMovementItem,
   CashMovementPayload,
 } from "../../shared/stores/cashMovementQueueStore";
+import type { RegisterEntryDetails } from "../../shared/stores/cashDrawerStore";
+import { useEmployeeSessionStore } from "../../shared/stores/employeeSessionStore";
 import { DrawerTradeError } from '../close-session/drawerTrade';
 import { TranslatableError } from '../../shared/utils/translatableError';
 import { typedDecimals } from '../../shared/utils/decimals';
@@ -12,9 +14,9 @@ export type CashDrawerAction = "drop" | "paid_out" | "paid_in" | "expense" | "fl
 
 interface CashDrawerActions {
   openDrawer: (amount: number) => void;
-  cashDrop: (amount: number, reason?: string, currency?: string) => void;
-  paidOut: (amount: number, reason: string, currency?: string) => void;
-  paidIn: (amount: number, reason: string, currency?: string) => void;
+  cashDrop: (amount: number, reason?: string, currency?: string, entry?: RegisterEntryDetails) => void;
+  paidOut: (amount: number, reason: string, currency?: string, entry?: RegisterEntryDetails) => void;
+  paidIn: (amount: number, reason: string, currency?: string, entry?: RegisterEntryDetails) => void;
 }
 
 /** The currency an entry is made in, picked by the cashier. */
@@ -176,19 +178,58 @@ function applyCashDrawerAction(
   reason: string,
   drawer: CashDrawerActions,
   currency?: EntryCurrency | null,
+  entry?: RegisterEntryDetails,
 ): void {
   // Cash in another currency is listed apart and never counted in the
   // drawer's own expected cash.
-  const foreign: [string] | [] = currency && !currency.isDrawerCurrency ? [currency.code] : [];
+  const foreign = currency && !currency.isDrawerCurrency ? currency.code : undefined;
+  const record = (
+    move: (amount: number, reason: string, currency?: string, entry?: RegisterEntryDetails) => void,
+  ) => {
+    if (entry) move(amount, reason, foreign, entry);
+    else if (foreign) move(amount, reason, foreign);
+    else move(amount, reason);
+  };
   if (action === "float") {
     throw new DrawerTradeError();
   } else if (action === "drop") {
-    drawer.cashDrop(amount, reason, ...foreign);
+    record(drawer.cashDrop);
   } else if (action === "paid_out" || action === "expense") {
-    drawer.paidOut(amount, reason, ...foreign);
+    record(drawer.paidOut);
   } else {
-    drawer.paidIn(amount, reason, ...foreign);
+    record(drawer.paidIn);
   }
+}
+
+/** What the entry's slip prints, from the payload the till sends. */
+function slipDetails(
+  action: Exclude<CashDrawerAction, "float">,
+  payload: CashMovementPayload,
+): RegisterEntryDetails {
+  const kind: RegisterEntryDetails["kind"] =
+    action === "expense"
+      ? payload.supplier_name
+        ? "supplier_payment"
+        : "expense"
+      : action === "paid_in"
+        ? payload.source === "safe"
+          ? "top_up"
+          : "cash_in"
+        : action;
+  const cashier = useEmployeeSessionStore.getState().employee;
+  const optional = (value: string | null | undefined) => value || undefined;
+  return {
+    clientEntryId: payload.client_entry_id ?? "",
+    kind,
+    currency: optional(payload.currency),
+    method: "cash",
+    supplierName: optional(payload.supplier_name),
+    referenceNumber: optional(payload.reference_number),
+    receiptName: optional(payload.receipt_name),
+    description: optional(payload.description),
+    cashierName: cashier && Number(cashier.id) === payload.employee_id ? cashier.name : undefined,
+    occurredAt: payload.occurred_at ?? new Date().toISOString(),
+  };
 }
 
 export function recordCashDrawerAction({
@@ -277,9 +318,12 @@ export async function processCashDrawerAction({
     // the cash moved, however long it waits offline.
     ...currencyFields,
   });
+  let sent: CashMovementPayload | undefined;
   const queued = await submitCashMovement(
-    context, action, buildPayload, { syncMovement, enqueueMovement },
-    () => applyCashDrawerAction(action, prepared.amount, prepared.reason, drawer, currency)
+    context, action, (sessionId) => (sent = buildPayload(sessionId)), { syncMovement, enqueueMovement },
+    () => applyCashDrawerAction(
+      action, prepared.amount, prepared.reason, drawer, currency, sent && slipDetails(action, sent),
+    )
   );
   return { amount: prepared.amount, message: prepared.message, queued };
 }

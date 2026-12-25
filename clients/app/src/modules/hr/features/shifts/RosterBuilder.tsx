@@ -10,6 +10,7 @@ import {
   useListShifts,
   useCreateShiftAssignment,
   usePublishRoster,
+  useSetShiftOutcome,
 } from '../../shared/hooks/queries/useShifts';
 import type { RosterEntry, ShiftAssignment } from '../../shared/hooks/queries/useShifts';
 import {
@@ -52,6 +53,16 @@ function formatWeekLabel(weekStart: string): string {
   return `${start.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} – ${end.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`;
 }
 
+const OUTCOMES = {
+  scheduled: { label: 'hrShifts.statuses.scheduled', color: '' },
+  completed: { label: 'hrShifts.statuses.completed', color: 'var(--hr-shift-green)' },
+  no_show: { label: 'hrShifts.statuses.noShow', color: 'var(--hr-shift-red)' },
+  cancelled: { label: 'hrShifts.statuses.cancelled', color: 'var(--hr-text-muted)' },
+};
+type Outcome = keyof typeof OUTCOMES;
+const outcomeOf = (status: string): Outcome =>
+  status in OUTCOMES ? (status as Outcome) : 'scheduled';
+
 const ROW_HEIGHT = 56;
 
 interface AssignModalState {
@@ -75,6 +86,7 @@ const RosterBuilderInner = (): React.JSX.Element => {
     date: '',
   });
   const [selectedShiftId, setSelectedShiftId] = useState<number>(0);
+  const [judged, setJudged] = useState<ShiftAssignment | null>(null);
 
   const parentRef = useRef<HTMLDivElement>(null);
 
@@ -304,7 +316,7 @@ const RosterBuilderInner = (): React.JSX.Element => {
                           }}
                         >
                           {cellAssignments.map((a) => (
-                            <ShiftChip key={a.id} assignment={a} />
+                            <ShiftChip key={a.id} assignment={a} onOpen={() => setJudged(a)} />
                           ))}
                         </div>
                       );
@@ -356,33 +368,99 @@ const RosterBuilderInner = (): React.JSX.Element => {
           </div>
         </div>
       </Modal>
+      {judged && <OutcomeModal assignment={judged} onClose={() => setJudged(null)} />}
     </div>
   );
 };
 
-const ShiftChip = ({ assignment }: { assignment: ShiftAssignment }): React.JSX.Element => {
-  const color = assignment.color || SHIFT_COLORS[assignment.shiftId % SHIFT_COLORS.length];
+const OutcomeModal = ({
+  assignment,
+  onClose,
+}: {
+  assignment: ShiftAssignment;
+  onClose: () => void;
+}): React.JSX.Element => {
+  const { t } = useTranslation('hrCommon');
+  const current = outcomeOf(assignment.status);
+  const [status, setStatus] = useState<string>(current);
+  const save = useSetShiftOutcome();
   return (
-    <div
+    <Modal open onClose={onClose} title={t('hrShifts.outcome.title')} width={360}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <div>
+          <Label htmlFor="shift-outcome">
+            {assignment.date} · {assignment.startTime}–{assignment.endTime}
+          </Label>
+          <Select id="shift-outcome" value={status} onChange={(e) => setStatus(e.target.value)}>
+            {Object.entries(OUTCOMES).map(([value, { label }]) => (
+              <option key={value} value={value}>
+                {t(label)}
+              </option>
+            ))}
+          </Select>
+          <p style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--hr-text-muted)' }}>
+            {t('hrShifts.outcome.hint')}
+          </p>
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          <Button variant="ghost" onClick={onClose}>
+            {t('hrCommon.cancel')}
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => save.mutate({ id: assignment.id, status }, { onSuccess: onClose })}
+            disabled={status === current || save.isPending}
+          >
+            {save.isPending ? t('hrCommon.loading') : t('hrCommon.save')}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+};
+
+const ShiftChip = ({
+  assignment,
+  onOpen,
+}: {
+  assignment: ShiftAssignment;
+  onOpen: () => void;
+}): React.JSX.Element => {
+  const { t } = useTranslation('hrCommon');
+  const outcome = OUTCOMES[outcomeOf(assignment.status)];
+  const color =
+    outcome.color || assignment.color || SHIFT_COLORS[assignment.shiftId % SHIFT_COLORS.length];
+  return (
+    <button
+      type="button"
+      title={t('hrShifts.outcome.title')}
+      onClick={(event) => {
+        event.stopPropagation();
+        onOpen();
+      }}
+      onKeyDown={(event) => event.stopPropagation()}
       style={{
+        cursor: 'pointer',
+        textAlign: 'start',
         padding: '2px 6px',
         borderRadius: 4,
         fontSize: 9,
         fontWeight: 600,
         background: assignment.conflict
           ? 'color-mix(in srgb, var(--hr-shift-red) 15%, transparent)'
-          : `${color}22`,
+          : `color-mix(in srgb, ${color} 13%, transparent)`,
         color: assignment.conflict ? 'var(--hr-shift-red)' : color,
         border: assignment.conflict
           ? '1px solid color-mix(in srgb, var(--hr-shift-red) 30%, transparent)'
-          : `1px solid ${color}33`,
+          : `1px solid color-mix(in srgb, ${color} 20%, transparent)`,
         overflow: 'hidden',
         textOverflow: 'ellipsis',
         whiteSpace: 'nowrap',
       }}
     >
       {assignment.startTime}–{assignment.endTime}
-    </div>
+      {outcome.color && <div>{t(outcome.label)}</div>}
+    </button>
   );
 };
 

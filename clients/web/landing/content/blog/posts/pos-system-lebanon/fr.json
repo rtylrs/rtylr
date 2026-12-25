@@ -1,0 +1,262 @@
+{
+  "slug": "pos-system-lebanon",
+  "locale": "fr",
+  "title": "Comment choisir un logiciel de caisse au Liban ?",
+  "metaTitle": "Choisir un logiciel de caisse au Liban | rtylr",
+  "description": "Cinq tests pour un logiciel de caisse au Liban : coupures de courant et d’internet, dollars et livres, arabe, support, stock et rapports. Avec une checklist.",
+  "excerpt": "Les tests qui comptent pour un point de vente au Liban, une checklist à emporter en démo, et un mot honnête sur ce qu’une caisse seule ne sait pas faire.",
+  "keyword": "logiciel de caisse Liban",
+  "segment": "small",
+  "type": "guide",
+  "format": "search",
+  "tags": [
+    "pos",
+    "lebanon",
+    "retail",
+    "restaurants"
+  ],
+  "author": "abed-el-fattah-amouneh",
+  "date": "2026-12-24",
+  "readingMinutes": 8,
+  "cover": {
+    "motif": "receipt",
+    "title": "Caisse / Test en démo",
+    "rows": [
+      {
+        "label": "Wi-Fi coupé, dix ventes en espèces",
+        "value": "Synchronisées une fois",
+        "tone": "good"
+      },
+      {
+        "label": "Payé en dollars et en livres",
+        "value": "Taux enregistré",
+        "tone": "good"
+      },
+      {
+        "label": "Reçu en arabe",
+        "value": "Imprimé"
+      },
+      {
+        "label": "Paiement par carte hors ligne",
+        "value": "Connexion requise",
+        "tone": "warn"
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "type": "p",
+      "text": "Pour choisir un logiciel de caisse au Liban, testez-le dans les conditions locales avant de comparer les fonctionnalités. Il doit continuer à vendre pendant les coupures de courant ou d’internet, encaisser dollars et livres dans une même vente au taux que vous fixez, bien fonctionner en arabe, offrir un support joignable et laisser stock et rapports justes."
+    },
+    {
+      "type": "p",
+      "text": "La plupart des conseils d’achat sur les logiciels de caisse sont écrits pour des pays où le réseau électrique est stable, où il n’y a qu’une devise et où les clients paient par carte. Une boutique à Hamra ou un café à Zahlé n’a rien de tout cela. Voici les cinq tests que je ferais, une checklist à emporter en démo, et un mot clair sur ce qu’une caisse ne peut pas faire à elle seule."
+    },
+    {
+      "type": "h2",
+      "text": "Pourquoi un logiciel de caisse au Liban demande-t-il des tests particuliers ?"
+    },
+    {
+      "type": "p",
+      "text": "Commençons par l’électricité. Dans un rapport publié en mars 2023, Human Rights Watch constatait que l’État ne fournissait du courant qu’[une à trois heures par jour en moyenne](https://www.hrw.org/report/2023/03/09/cut-life-itself/lebanons-failure-right-electricity). La situation a connu des hauts et des bas depuis, mais la plupart des entreprises vivent encore avec un générateur, des batteries ou les deux, et avec les quelques secondes de noir au moment où l’un prend le relais de l’autre."
+    },
+    {
+      "type": "p",
+      "text": "Ensuite, l’argent. La Banque mondiale a estimé l’économie en espèces dollarisée à [9,9 milliards de dollars américains en 2022, soit 45,7 % du PIB](https://www.worldbank.org/en/news/press-release/2023/05/16/lebanon-normalization-of-crisis-is-no-road-to-stabilization). Pour une caisse, cela veut dire que la plupart des paiements se font en billets, et que ces billets arrivent dans deux devises, souvent au cours de la même vente."
+    },
+    {
+      "type": "p",
+      "text": "Enfin, la connexion. En janvier 2022, l’Associated Press rapportait qu’une station du fournisseur d’accès à internet de l’État, dans l’ouest de Beyrouth, était [tombée à court de diesel et s’était retrouvée hors ligne](https://www.arabnews.com/node/2005386/middle-east), privant de service plus de 26 000 abonnés jusqu’à l’arrivée du carburant. C’était une journée extrême. C’est pourtant pour cette journée-là que votre caisse doit être conçue."
+    },
+    {
+      "type": "h2",
+      "text": "Continue-t-il à vendre quand le courant ou internet est coupé ?"
+    },
+    {
+      "type": "p",
+      "text": "Ce sont deux pannes différentes, et les vendeurs entretiennent volontiers la confusion. La coupure de courant est une question de matériel. Un ordinateur portable ou une tablette passe le basculement vers le générateur sur sa propre batterie. Un ordinateur de bureau, non, pas plus que le routeur, l’imprimante de reçus ou le tiroir-caisse qui s’ouvre par l’imprimante. Prévoyez un petit onduleur pour ces appareils, quel que soit le logiciel choisi."
+    },
+    {
+      "type": "p",
+      "text": "La coupure d’internet est une question de logiciel. « Fonctionne hors ligne » peut aller de « vous pouvez encore lire le menu » à « vous pouvez travailler toute la journée ». Demandez précisément ce qui continue de marcher :"
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Puis-je ouvrir une nouvelle vente et encaisser des espèces sans aucune connexion ?",
+        "Les commandes arrivent-elles toujours à l’imprimante ou à l’écran de cuisine par le réseau local ?",
+        "Que deviennent les paiements par carte et par QR, qui exigent par nature une connexion ?",
+        "Au retour de la ligne, tout se synchronise-t-il tout seul, et puis-je voir ce qui est encore en attente ?",
+        "Si l’appareil redémarre avant la synchronisation, les ventes faites hors ligne sont-elles toujours là ?"
+      ]
+    },
+    {
+      "type": "p",
+      "text": "C’est le test que je ferais en premier, et sur place. Coupez le Wi-Fi pendant la démo, enregistrez dix ventes en espèces, redémarrez l’appareil, reconnectez-le, puis vérifiez que les dix ventes apparaissent une seule fois dans le rapport des ventes et que le stock n’a baissé qu’une fois. Les doublons et les tickets manquants sont les deux échecs classiques."
+    },
+    {
+      "type": "p",
+      "text": "Pendant que vous parlez de matériel, demandez quelles imprimantes sont prises en charge. Beaucoup d’imprimantes de reçus comprennent [ESC/POS, un jeu de commandes pour les imprimantes de reçus des points de vente](https://en.wikipedia.org/wiki/ESC/P). Un système qui imprime sur n’importe quel modèle ESC/POS vous permet de garder l’imprimante que vous avez et, si elle lâche, d’en racheter une dans n’importe quel magasin de la ville."
+    },
+    {
+      "type": "h2",
+      "text": "Peut-il encaisser dollars et livres dans la même vente ?"
+    },
+    {
+      "type": "p",
+      "text": "Afficher les prix en dollars et accepter les livres est normal en caisse depuis des années. Quand les supermarchés ont été autorisés à afficher leurs prix en dollars en mars 2023, l’Agence France-Presse rapportait que les clients pouvaient payer dans l’une ou l’autre devise et que [chaque magasin devait annoncer chaque jour le taux de change qu’il appliquait](https://www.al-monitor.com/originals/2023/03/lebanese-supermarkets-mark-prices-dollars-local-currency-tanks). Votre caisse doit en faire une routine, au lieu de laisser ce calcul à une calculatrice posée à côté du tiroir."
+    },
+    {
+      "type": "p",
+      "text": "Demandez à voir une vente payée en partie en dollars et en partie en livres, avec la monnaie rendue en livres. L’écran doit afficher le total dans les deux devises et calculer lui-même la monnaie à rendre. Posez ensuite la question importante : le taux est-il enregistré avec chaque paiement ? Changez le taux dans les réglages et rouvrez une vente de la veille. Si ses chiffres ont bougé, vous ne pouvez pas vous fier aux rapports, car chaque changement de taux réécrit votre historique."
+    },
+    {
+      "type": "p",
+      "text": "Vérifiez aussi la fin de journée. Le rapport de clôture doit vous dire combien de dollars et combien de livres devraient se trouver dans le tiroir, en deux chiffres séparés. Un total unique converti ne sert à rien quand vous comptez deux piles de billets."
+    },
+    {
+      "type": "h2",
+      "text": "Fonctionne-t-il vraiment en arabe ?"
+    },
+    {
+      "type": "p",
+      "text": "« Arabe pris en charge » recouvre trois choses distinctes : les écrans que lit votre caissier, les noms de produits que vous saisissez et le reçu que le client emporte. Testez les trois. Passez l’interface en arabe et vérifiez que la mise en page va de droite à gauche et que les boutons sont entièrement traduits, pas à moitié en anglais."
+    },
+    {
+      "type": "p",
+      "text": "Saisissez un nom de produit qui mélange de l’arabe, une marque en caractères latins et un nombre, puis cherchez-le. Pour finir, imprimez-le. L’arabe est plus difficile sur papier qu’à l’écran, parce que les lettres se lient et que la ligne va dans l’autre sens, et certaines combinaisons de logiciel et d’imprimante n’y arrivent pas. Un seul reçu imprimé tranche la question."
+    },
+    {
+      "type": "h2",
+      "text": "Quelles questions poser sur le support ?"
+    },
+    {
+      "type": "p",
+      "text": "Une caisse tombe en panne au pire moment, par définition, puisque le pire moment est celui où vous l’utilisez le plus. Demandez donc qui répond, dans quelle langue, par quel canal et à quelles heures. « Aux heures de bureau » n’aide pas beaucoup un restaurant dont l’heure de pointe est le samedi soir."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Puis-je modifier moi-même les prix, le menu, le taux de change et les autorisations du personnel, ou faut-il un technicien à chaque changement ?",
+        "La mise en place exige-t-elle un intégrateur, et combien coûte-t-il en plus du logiciel ?",
+        "Puis-je exporter mes produits, mes clients et mes ventes dans des fichiers ordinaires quand je le veux ?",
+        "Que deviennent mes données si j’arrête de payer ?",
+        "Le prix est-il annoncé en dollars, et que comprend-il exactement ?"
+      ]
+    },
+    {
+      "type": "h2",
+      "text": "Que deviennent le stock et les rapports après la vente ?"
+    },
+    {
+      "type": "p",
+      "text": "Encaisser n’est que la moitié du travail. L’autre moitié, c’est ce que la vente déclenche ensuite. Chaque article vendu doit sortir de votre stock sans que personne ne le saisisse à nouveau. En cuisine, la vente d’un plat doit déduire ses ingrédients selon la recette, sinon votre stock alimentaire n’est plus qu’une estimation dès le week-end."
+    },
+    {
+      "type": "p",
+      "text": "Côté rapports, cherchez trois choses : les ventes réparties par mode de paiement et par devise, la liste des remises, annulations et remboursements avec le nom de la personne à l’origine de chaque opération, et des ventes hors ligne classées au jour où elles ont eu lieu, pas au jour de leur synchronisation. Demandez à voir ces rapports avec les ventes que vous venez d’enregistrer en démo, pas avec un bel exemple préparé d’avance."
+    },
+    {
+      "type": "h2",
+      "text": "Quelle checklist emporter en démo ?"
+    },
+    {
+      "type": "p",
+      "text": "Imprimez ce tableau et remplissez-le sous les yeux du commercial. Un vendeur sûr de son produit n’y verra pas d’inconvénient."
+    },
+    {
+      "type": "table",
+      "caption": "Checklist de démo pour un logiciel de caisse au Liban",
+      "head": [
+        "Test",
+        "Ce qu’il faut faire en démo",
+        "Ce qui montre que le test est réussi"
+      ],
+      "rows": [
+        [
+          "Coupure d’internet",
+          "Couper le Wi-Fi et enregistrer dix ventes en espèces",
+          "Les dix aboutissent sans erreur et s’affichent en attente de synchronisation"
+        ],
+        [
+          "Reprise",
+          "Redémarrer l’appareil, puis le reconnecter",
+          "Dix ventes dans le rapport, aucune manquante, aucune en double"
+        ],
+        [
+          "Coupure de courant",
+          "Demander quels appareils ont besoin d’un onduleur",
+          "Une liste claire : imprimante, routeur, tiroir, tout ordinateur de bureau"
+        ],
+        [
+          "Deux devises",
+          "Payer une addition en partie en dollars et en partie en livres",
+          "Total affiché dans les deux devises, rendu calculé dans la devise de votre choix"
+        ],
+        [
+          "Historique du taux",
+          "Changer le taux, puis rouvrir une ancienne vente",
+          "L’ancienne vente garde le taux auquel elle a été payée"
+        ],
+        [
+          "Clôture du tiroir",
+          "Lancer le rapport de fin de journée",
+          "Espèces attendues indiquées séparément en dollars et en livres"
+        ],
+        [
+          "Arabe",
+          "Changer de langue, ajouter un produit en arabe, imprimer un reçu",
+          "Affichage de droite à gauche, nom trouvé par la recherche, reçu lisible"
+        ],
+        [
+          "Imprimante",
+          "Demander s’il imprime sur votre imprimante ESC/POS actuelle",
+          "Oui, sans obligation d’acheter le matériel du vendeur"
+        ],
+        [
+          "Stock",
+          "Vendre un article et ouvrir sa fiche de stock",
+          "Quantité réduite une seule fois, avec la vente indiquée comme motif"
+        ],
+        [
+          "Vos données",
+          "Demander un export des produits et des ventes",
+          "Un fichier que vous ouvrez dans un tableur, sur-le-champ"
+        ]
+      ]
+    },
+    {
+      "type": "h2",
+      "text": "Que ne peut pas faire une caisse seule ?"
+    },
+    {
+      "type": "p",
+      "text": "Soyez lucide sur les limites. Une caisse autonome enregistre des ventes. Elle ne compte pas le tiroir : elle vous dit seulement ce qui devrait s’y trouver. Elle ne tient pas votre comptabilité, ne paie pas vos employés et ne déclare pas vos impôts. Elle n’accepte pas les cartes sans un terminal de votre banque et une connexion qui fonctionne. Et elle ne rend pas le stock exact si les livraisons des fournisseurs ne sont jamais saisies."
+    },
+    {
+      "type": "p",
+      "text": "En toute transparence, voici où en est notre propre produit : la [caisse rtylr](/pos/) continue d’encaisser les ventes en espèces hors ligne et les synchronise plus tard, tandis que les paiements par carte, par QR et par carte cadeau exigent une connexion. Elle accepte dollars et livres dans une même vente et enregistre avec chaque paiement le taux que vous avez fixé, imprime sur les imprimantes ESC/POS, et fonctionne en arabe, en français ou en anglais pour les [magasins](/retail/) et les [restaurants](/restaurants/). Elle ne se connecte ni aux terminaux de paiement ni aux applications de livraison : ces étapes restent donc séparées. Vous pouvez commencer gratuitement pendant la bêta."
+    },
+    {
+      "type": "cta"
+    },
+    {
+      "type": "p",
+      "text": "Quel que soit le système que vous étudiez, faites passer les mêmes tests à chacun, sur votre propre comptoir si possible, avec vos propres produits. Un système qui réussit avec le Wi-Fi coupé, deux devises dans le tiroir et un reçu en arabe dans votre main a mérité sa place dans votre sélection."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Un logiciel de caisse au Liban doit-il fonctionner hors ligne ?",
+      "answer": "Oui, au moins pour les espèces. Les connexions tombent encore, et une caisse qui se fige sans internet arrête vos ventes avec elle. Vérifiez que de nouvelles ventes en espèces peuvent être ouvertes et terminées hors ligne, qu’elles se synchronisent d’elles-mêmes plus tard, et que rien n’est perdu si l’appareil redémarre avant. Les paiements par carte et par QR exigent une connexion, quel que soit le logiciel."
+    },
+    {
+      "question": "Puis-je utiliser l’imprimante de reçus que j’ai déjà ?",
+      "answer": "Souvent, oui. Beaucoup d’imprimantes de reçus utilisent le jeu de commandes ESC/POS, et beaucoup de logiciels de caisse impriment sur toute imprimante qui le comprend. Posez directement la question au vendeur et faites l’essai avec votre propre imprimante pendant la démo, avec au moins un reçu en arabe. Méfiez-vous des systèmes qui ne marchent qu’avec le matériel vendu par le même fournisseur."
+    },
+    {
+      "question": "Quel est le test le plus important avant d’acheter ?",
+      "answer": "Le test hors ligne avec de vraies ventes. Coupez le Wi-Fi, enregistrez dix ventes en espèces en mélangeant les devises, redémarrez l’appareil, reconnectez-le, puis vérifiez le rapport des ventes, le rapport du tiroir et le stock. Cela prend dix minutes et met à l’épreuve presque tout ce qui se dérègle au quotidien."
+    }
+  ]
+}

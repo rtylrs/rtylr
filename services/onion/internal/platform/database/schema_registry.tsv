@@ -230,6 +230,7 @@ pos/zz_pos_register_notes.sql	internal/modules/pos/sql/schema/pos/zz_pos_registe
 erp/stock_pos_sales.sql	internal/modules/erp/sql/schema/erp/stock_pos_sales.sql
 pos/zz_pos_register_types.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_types.sql
 pos/zz_pos_tab_terms.sql	internal/modules/pos/sql/schema/pos/zz_pos_tab_terms.sql
+internal/modules/hr/hr_shifts/sql/migration_20261224_hr_shift_outcomes.sql	internal/modules/hr/hr_shifts/sql/migration_20261224_hr_shift_outcomes.sql
 pos/zz_pos_register_deliveries.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_deliveries.sql
 pos/zz_pos_register_reviewers.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_reviewers.sql
 pos/zz_pos_register_flag_limits.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_flag_limits.sql
@@ -239,9 +240,13 @@ erp/zz_pos_stock_uses.sql	internal/modules/erp/sql/schema/erp/zz_pos_stock_uses.
 pos/zz_pos_order_drivers.sql	internal/modules/pos/sql/schema/pos/zz_pos_order_drivers.sql
 finance/zz_finance_settings.sql	internal/modules/finance/sql/schema/finance/zz_finance_settings.sql
 shared/zz_authorization_finance_settings.sql	internal/modules/organization/sql/schema/shared/zz_authorization_finance_settings.sql
+finance/zz_finance_expense_reviews.sql	internal/modules/finance/sql/schema/finance/zz_finance_expense_reviews.sql
 internal/modules/websitelead/sql/migration_20261224_lead_notifications.sql	internal/modules/websitelead/sql/migration_20261224_lead_notifications.sql
 finance/zz_finance_money_precision.sql	internal/modules/finance/sql/schema/finance/zz_finance_money_precision.sql
 pos/zz_pos_session_money_precision.sql	internal/modules/pos/sql/schema/pos/zz_pos_session_money_precision.sql
 internal/modules/crm/crm_sales/sql/migration_20261224_crm_task_links.sql	internal/modules/crm/crm_sales/sql/migration_20261224_crm_task_links.sql
+pos/zz_pos_order_money_precision.sql	internal/modules/pos/sql/schema/pos/zz_pos_order_money_precision.sql
 internal/modules/flow/sql/migration_20261224_flow_project_system_key.sql	internal/modules/flow/sql/migration_20261224_flow_project_system_key.sql
 internal/modules/erp/sql/migration_20261224_category_position.sql	internal/modules/erp/sql/migration_20261224_category_position.sql
+finance/zz_finance_tax_single_default.sql	internal/modules/finance/sql/schema/finance/zz_finance_tax_single_default.sql
+internal/modules/websitelead/sql/migration_20261225_forms_to_crm.sql	internal/modules/websitelead/sql/migration_20261225_forms_to_crm.sql

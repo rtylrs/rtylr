@@ -1,0 +1,271 @@
+{
+  "slug": "dual-currency-pricing-lebanon",
+  "locale": "fr",
+  "title": "Comment tenir une boutique en dollars et en livres à la fois ?",
+  "metaTitle": "Double devise au Liban : prix en dollars et livres | rtylr",
+  "description": "Afficher en dollars et encaisser en livres au Liban : taux du jour, paiements mixtes, rendu de monnaie et clôture de caisse en deux devises, étape par étape.",
+  "excerpt": "Une méthode pour afficher en dollars et accepter la livre : un seul taux par jour, un taux sur chaque paiement, une règle de rendu de monnaie et un tiroir compté comme deux fonds de caisse.",
+  "keyword": "double devise Liban",
+  "segment": "small",
+  "type": "guide",
+  "format": "search",
+  "tags": [
+    "multi-currency",
+    "lebanon",
+    "pos"
+  ],
+  "author": "abed-el-fattah-amouneh",
+  "date": "2026-12-24",
+  "readingMinutes": 8,
+  "cover": {
+    "motif": "ledger",
+    "title": "Caisse / Clôture",
+    "rows": [
+      {
+        "label": "Taux du jour fixé par le propriétaire",
+        "value": "Verrouillé",
+        "tone": "good"
+      },
+      {
+        "label": "Dollars comptés",
+        "value": "Conforme",
+        "tone": "good"
+      },
+      {
+        "label": "Livres comptées",
+        "value": "Manquant",
+        "tone": "warn"
+      },
+      {
+        "label": "Écarts d’arrondi",
+        "value": "Enregistrés",
+        "tone": "muted"
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "type": "p",
+      "text": "Fixez tous vos prix en dollars, acceptez les deux devises et appliquez à chaque caisse un seul taux de la livre pour la journée. Enregistrez ce taux sur chaque paiement, rendez la monnaie selon une règle affichée et comptez séparément dollars et livres à la clôture. Gardez l’historique des taux pour votre comptable."
+    },
+    {
+      "type": "p",
+      "text": "Toute la méthode est là. La suite de ce guide donne les détails qui la font tenir un jour d’affluence : qui fixe le taux, quoi noter quand un client paie dans les deux devises, comment rendre la monnaie sans perdre d’argent en silence, et comment clôturer une caisse qui contient deux sortes de billets."
+    },
+    {
+      "type": "h2",
+      "text": "Pourquoi afficher les prix en dollars et accepter encore la livre ?"
+    },
+    {
+      "type": "p",
+      "text": "Parce que vos clients ont les deux devises dans leur portefeuille. Le Fonds monétaire international écrivait en juin 2023 que [la livre avait perdu 98 % de sa valeur](https://www.imf.org/en/news/articles/2023/06/28/pr23245-lebanon-imf-executive-board-concludes-2023-article-iv-consultation-with-lebanon) et avertissait que la dollarisation en espèces allait s’accentuer. La Banque mondiale évaluait l’économie dollarisée en espèces à [45,7 % du PIB en 2022](https://www.worldbank.org/en/news/press-release/2023/05/16/lebanon-normalization-of-crisis-is-no-road-to-stabilization)."
+    },
+    {
+      "type": "p",
+      "text": "Le commerce de détail a suivi. Quand les supermarchés ont été autorisés à afficher leurs prix en dollars en mars 2023, l’Agence France-Presse a rapporté que les clients pouvaient payer en dollars ou en livres, et que [chaque magasin devait annoncer le taux de change qu’il appliquait chaque jour](https://www.al-monitor.com/originals/2023/03/lebanese-supermarkets-mark-prices-dollars-local-currency-tanks). Des prix en dollars gardent vos étiquettes stables. Accepter la livre vous garde vos clients. Tout le travail se trouve à la jonction des deux."
+    },
+    {
+      "type": "h2",
+      "text": "Comment fixer le taux, et qui a le droit de le modifier ?"
+    },
+    {
+      "type": "p",
+      "text": "Un seul taux, fixé par une seule personne, à une heure fixe de la journée. Le budget citoyen 2026 du ministère des Finances convertit à un taux estimé de [1 USD = 89 500 LBP](https://www.finance.gov.lb/en-us/Finance/BI/ABDP/Annual%20Budget%20Documents%20and%20Process/Citizen%20Budget%202026-Apr26-En-final.pdf). Vous pouvez suivre le chiffre officiel ou l’arrondir pour faciliter le rendu de monnaie. Dans les deux cas, c’est une décision : prenez-la en connaissance de cause et notez-la."
+    },
+    {
+      "type": "p",
+      "text": "Un taux stable rend négligent, et la méthode ci-dessous reste la même quel que soit le chiffre. Trois règles suffisent à la garder propre :"
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Seul le propriétaire ou un responsable désigné peut modifier le taux. Les caissiers ne le peuvent pas.",
+        "Chaque modification est consignée avec la date, l’heure, le nouveau taux et le nom de son auteur.",
+        "Un nouveau taux s’applique aux ventes à partir de ce moment. Il ne réécrit jamais une vente déjà clôturée."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Affichez le taux là où le client peut le voir, à la caisse et sur le reçu. La plupart des discussions s’arrêtent avant d’avoir commencé, et c’est l’habitude que la règle de 2023 demandait déjà aux supermarchés."
+    },
+    {
+      "type": "h2",
+      "text": "Comment enregistrer une vente payée en deux devises ?"
+    },
+    {
+      "type": "p",
+      "text": "Voyez une vente comme un total en dollars, suivi d’une liste de paiements. Chaque ligne de paiement porte quatre informations : la devise, le montant remis, le taux appliqué et la valeur en dollars. La vente est soldée quand la valeur en dollars des paiements atteint le total."
+    },
+    {
+      "type": "p",
+      "text": "Prenons une note de 20 dollars. Le client tend un billet de dix dollars et veut régler le reste en livres. Au [taux de 89 500 utilisé par le ministère des Finances](https://www.finance.gov.lb/en-us/Finance/BI/ABDP/Annual%20Budget%20Documents%20and%20Process/Citizen%20Budget%202026-Apr26-En-final.pdf), les dix dollars restants font 895 000 livres. La vente compte alors deux lignes de paiement : 10 dollars en espèces, et 895 000 livres à 89 500, soit 10 dollars."
+    },
+    {
+      "type": "p",
+      "text": "Le taux doit figurer sur la ligne de paiement, pas seulement dans un écran de réglages. Si votre système ne garde qu’un taux courant et s’en sert pour recalculer les anciennes ventes, tous vos rapports passés changent le jour où vous changez le taux, et plus rien ne peut être rapproché. Un cahier de ventes en papier convient aussi, à condition d’avoir une colonne pour le taux."
+    },
+    {
+      "type": "h2",
+      "text": "Comment rendre la monnaie sans perdre d’argent ?"
+    },
+    {
+      "type": "p",
+      "text": "C’est au rendu de monnaie qu’une boutique en double devise perd de l’argent. Vous aurez rarement des pièces en dollars dans la caisse : tout ce qui est inférieur à un dollar doit donc être rendu en livres, et arrondi à un billet que vous avez vraiment. Fixez la règle une fois pour toutes et affichez-la."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Rendez la monnaie dans la devise utilisée par le client chaque fois que la caisse le permet.",
+        "Rendez en livres la partie inférieure à un dollar, convertie au taux du jour.",
+        "Arrondissez les livres au plus petit billet que vous gardez en caisse, et toujours dans le même sens.",
+        "Enregistrez l’arrondi sur une petite ligne à part, pour que le compte tombe juste en fin de journée."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Un exemple au même taux de 89 500. La note est de 17,50 dollars et le client paie avec un billet de vingt. Il faut rendre 2,50 dollars : deux billets de un dollar, plus un demi-dollar en livres, soit 44 750. Vous remettez 45 000 et enregistrez un écart d’arrondi de 250 livres en faveur du client. Sur une vente, ce n’est rien. Sur deux cents ventes par jour sans ligne d’arrondi, c’est une caisse qui ne tombe jamais juste et un caissier à qui on le reproche."
+    },
+    {
+      "type": "p",
+      "text": "Gardez dans le fond de caisse d’ouverture assez de petits billets en dollars et en livres pour pouvoir suivre votre propre règle. La plupart des litiges d’arrondi sont en réalité des problèmes de fond de caisse."
+    },
+    {
+      "type": "h2",
+      "text": "Comment clôturer la caisse en deux devises ?"
+    },
+    {
+      "type": "p",
+      "text": "Comptez deux caisses qui partagent par hasard le même tiroir. L’erreur à éviter : tout convertir d’abord dans une seule devise, puis comparer un total unique. Un manque en livres et un excédent en dollars s’annulent sur le papier, et vous ne verrez jamais ni l’un ni l’autre."
+    },
+    {
+      "type": "ol",
+      "items": [
+        "Notez le fond de caisse d’ouverture en dollars et celui en livres avant la première vente.",
+        "Pour chaque devise, calculez les espèces attendues : fond de caisse d’ouverture, plus espèces reçues, moins monnaie rendue, moins tout ce qui a été payé avec l’argent de la caisse.",
+        "Comptez les dollars et comparez-les aux dollars attendus.",
+        "Comptez les livres et comparez-les aux livres attendues.",
+        "Notez l’écart de chaque devise séparément, avec le nom du caissier.",
+        "Ensuite seulement, convertissez les livres en dollars au taux du jour si vous voulez un chiffre de ventes unique pour la journée."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Voici à quoi ressemble une feuille de clôture remplie. Les chiffres servent d’illustration et ne viennent pas d’une vraie boutique."
+    },
+    {
+      "type": "table",
+      "caption": "Feuille de clôture d’une caisse en deux devises, avec des chiffres d’exemple",
+      "head": [
+        "Ligne",
+        "Dollars",
+        "Livres"
+      ],
+      "rows": [
+        [
+          "Fond de caisse d’ouverture",
+          "100",
+          "5 000 000"
+        ],
+        [
+          "Espèces reçues",
+          "640",
+          "21 480 000"
+        ],
+        [
+          "Monnaie rendue",
+          "35",
+          "2 685 000"
+        ],
+        [
+          "Payé avec l’argent de la caisse",
+          "0",
+          "1 000 000"
+        ],
+        [
+          "Attendu en caisse",
+          "705",
+          "22 795 000"
+        ],
+        [
+          "Compté",
+          "705",
+          "22 750 000"
+        ],
+        [
+          "Écart",
+          "0",
+          "45 000 manquantes"
+        ]
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Dans cet exemple, les dollars sont exacts et il manque 45 000 livres. Cela oriente vers la monnaie rendue ou l’arrondi : c’est là qu’il faut regarder en premier. Un total unique converti aurait montré un écart d’environ un demi-dollar et ne vous aurait rien appris."
+    },
+    {
+      "type": "h2",
+      "text": "Que faut-il garder pour votre comptable ?"
+    },
+    {
+      "type": "p",
+      "text": "Votre comptable ne peut travailler qu’avec ce qui a été noté le jour même. Reconstituer les taux de mémoire en mars, ce n’est pas tenir une comptabilité. Quel que soit votre outil, conservez :"
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Le journal des taux : chaque date, chaque taux et la personne qui l’a fixé.",
+        "Les ventes quotidiennes en dollars, avec les espèces reçues ventilées par devise.",
+        "Chaque feuille de clôture de caisse, écarts compris.",
+        "Le total des écarts d’arrondi de la journée.",
+        "Les remboursements, chacun au taux de la vente d’origine et non au taux du jour du remboursement.",
+        "Chaque change de livres en dollars ou l’inverse : le montant, le taux obtenu et le lieu.",
+        "Les paiements aux fournisseurs, avec la devise réellement utilisée."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "La ligne des opérations de change est la plus importante. Si vous avez accepté des livres à un taux et les avez changées plus tard à un autre, l’écart est un gain ou une perte bien réels, qui ont leur propre ligne dans vos comptes. Demandez à votre comptable dans quelle devise votre comptabilité est tenue et comment il veut enregistrer cet écart."
+    },
+    {
+      "type": "h2",
+      "text": "Que disent les règles fiscales sur les factures en dollars ?"
+    },
+    {
+      "type": "p",
+      "text": "Je m’en tiens à ce que j’ai pu confirmer dans les documents du ministère des Finances lui-même, soit deux points. Premièrement, dans un communiqué daté de février 2021, le ministère décrivait son avis n° 114 comme portant sur [l’émission des factures en livres libanaises et la perception des taxes et droits en livres](https://finance.gov.lb/en-us/EventPdfs/English/Meeting%20with%20a%20delegation%20from%20Beirut%20Traders%20Association.pdf), au titre de l’article 25 de la loi sur la protection du consommateur. Dans le même communiqué, le ministre déclarait que l’émission de factures en devises étrangères entre commerçants ne posait pas de problème."
+    },
+    {
+      "type": "p",
+      "text": "Deuxièmement, la revue annuelle 2024 des finances publiques du ministère note qu’en vertu du décret n° 11230 du 18 avril 2023, [la TVA due en devises étrangères est calculée au taux de change Sayrafa](https://finance.gov.lb/en-us/Our_Latest/Latest%20News/English/Annual%20Public%20Finance%20Monitor%202024.pdf)."
+    },
+    {
+      "type": "p",
+      "text": "La leçon pratique a une portée plus limitée qu’un avis juridique. Le taux qui sert à calculer la taxe sur une facture en dollars est fixé par l’État, pas par votre caisse : il peut donc différer du taux auquel vous acceptez les livres de vos clients. Gardez une trace des deux. Ces règles ont changé plus d’une fois depuis 2020, et je n’ai pas pu confirmer auprès d’une source officielle quel taux s’applique aujourd’hui. Interrogez donc votre comptable avant de concevoir un modèle de facture."
+    },
+    {
+      "type": "p",
+      "text": "Un mot sur notre propre produit : la [caisse rtylr](/pos/) accepte des espèces en dollars et en livres dans une même vente et enregistre sur chaque paiement le taux que vous avez fixé, ce qui couvre la partie enregistrement de ce guide pour les [boutiques](/retail/). Les limites sont réelles. [rtylr Finance](/finance/) n’émet pas encore de factures en livres libanaises et n’a pas de connexion bancaire : une facture fiscale en livres se traite donc toujours avec votre comptable. Vous pouvez commencer gratuitement pendant la bêta."
+    },
+    {
+      "type": "cta"
+    },
+    {
+      "type": "p",
+      "text": "Rien de tout cela n’exige un logiciel particulier pour commencer. Un taux par jour, un taux sur chaque paiement, une règle de rendu affichée et deux comptages à la clôture : un cahier en papier suffit dès demain matin. Un logiciel rend seulement la méthode plus rapide et les erreurs moins faciles à commettre."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Est-il légal d’afficher ses prix en dollars au Liban ?",
+      "answer": "L’affichage en dollars se pratique ouvertement dans le commerce de détail depuis que les supermarchés y ont été autorisés en mars 2023, chaque magasin annonçant son taux de change. Les règles diffèrent selon le secteur et ont changé plusieurs fois, et les factures fiscales ont leurs propres exigences. Ce guide n’est pas un conseil juridique : vérifiez avec votre comptable les règles actuellement applicables à votre entreprise."
+    },
+    {
+      "question": "Quel taux de change ma boutique doit-elle appliquer ?",
+      "answer": "Appliquez chaque jour un seul taux dans toute la boutique, fixé par le propriétaire ou un responsable désigné, et affichez-le. Vous pouvez suivre le taux officiel ou l’arrondir pour simplifier le rendu de monnaie. Quel que soit votre choix, consignez-le avec la date et enregistrez-le sur chaque paiement en livres, pour que les anciennes ventes ne changent jamais."
+    },
+    {
+      "question": "Comment rembourser une vente payée en livres ?",
+      "answer": "Remboursez dans la devise du paiement, au taux enregistré sur le paiement d’origine. Si le taux a bougé depuis et que vous remboursez au nouveau, vous ou le client perdez de l’argent sans raison. C’est une raison de plus d’enregistrer le taux sur chaque ligne de paiement."
+    }
+  ]
+}

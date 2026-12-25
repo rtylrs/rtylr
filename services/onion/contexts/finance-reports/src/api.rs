@@ -1,9 +1,9 @@
 use crate::{application::Reports, domain::Range, report::*, tax};
 use axum::{
-    extract::{RawQuery, Request, State},
+    extract::{Path, RawQuery, Request, State},
     http::StatusCode,
     response::Response,
-    routing::get,
+    routing::{get, post},
     Extension, Router,
 };
 use onion_platform::{
@@ -30,6 +30,10 @@ pub fn router(s: Arc<Reports>) -> Router {
         .route(
             "/finance/report/v1/tax-config",
             get(configs).post(create_tax),
+        )
+        .route(
+            "/finance/report/v1/tax-config/{id}/default",
+            post(set_default_tax),
         )
         .route("/finance/tax/v1/tax", get(default_tax).put(replace))
         .route("/finance/tax/v1/pl", get(lifetime))
@@ -204,6 +208,8 @@ async fn configs(
         &ListTaxConfigResponse { configs },
     ))
 }
+/// The kinds the `finance_tax_config.type` column holds.
+const TAX_TYPES: [&str; 4] = ["vat", "sales_tax", "gst", "other"];
 async fn create_tax(
     State(s): State<Arc<Reports>>,
     Extension(u): Extension<AuthUser>,
@@ -215,15 +221,69 @@ async fn create_tax(
     c.required_nonnegative("rate", Some(f.rate));
     c.required("type", &f.r#type);
     c.finish()?;
+    // A rate above 100 is a typo, and overflows the decimal(5,2) column.
+    if !f.rate.is_finite() || f.rate > 100.0 {
+        return Err(onekit_error_response(
+            StatusCode::BAD_REQUEST,
+            "rate must be between 0 and 100",
+        ));
+    }
+    if !TAX_TYPES.contains(&f.r#type.as_str()) {
+        return Err(onekit_error_response(
+            StatusCode::BAD_REQUEST,
+            "type must be one of vat, sales_tax, gst or other",
+        ));
+    }
     let b = business(&s, &u, TAX).await?;
-    let config = s
-        .store
-        .create_tax(b, f)
-        .await
-        .map_err(|_| failed("Failed to create tax config"))?;
+    let is_default = f.is_default;
+    let config = s.store.create_tax(b, f).await.map_err(|e| match e {
+        sqlx::Error::Database(db) if db.is_unique_violation() => onekit_error_response(
+            StatusCode::CONFLICT,
+            "A tax rate with this name already exists",
+        ),
+        sqlx::Error::RowNotFound => {
+            onekit_error_response(StatusCode::NOT_FOUND, "Business not found")
+        }
+        _ => failed("Failed to create tax config"),
+    })?;
+    if is_default {
+        s.backplane.invalidate(&[format!("cache:tax:{b}:*")]).await;
+    }
     Ok(json_response(
         StatusCode::OK,
         &CreateTaxConfigResponse {
+            config: Some(Box::new(config)),
+        },
+    ))
+}
+async fn set_default_tax(
+    State(s): State<Arc<Reports>>,
+    Extension(u): Extension<AuthUser>,
+    Path(raw_id): Path<String>,
+) -> Result<Response, Response> {
+    let id = raw_id
+        .parse::<i64>()
+        .ok()
+        .filter(|id| *id > 0)
+        .ok_or_else(|| {
+            onekit_error_response(StatusCode::BAD_REQUEST, "id must be greater than 0")
+        })?;
+    let b = business(&s, &u, TAX).await?;
+    let config = s
+        .store
+        .set_default_tax(b, id)
+        .await
+        .map_err(|e| match e {
+            sqlx::Error::RowNotFound => {
+                onekit_error_response(StatusCode::NOT_FOUND, "Business not found")
+            }
+            _ => failed("Failed to set the default tax rate"),
+        })?
+        .ok_or_else(|| onekit_error_response(StatusCode::NOT_FOUND, "Tax config not found"))?;
+    s.backplane.invalidate(&[format!("cache:tax:{b}:*")]).await;
+    Ok(json_response(
+        StatusCode::OK,
+        &SetDefaultTaxConfigResponse {
             config: Some(Box::new(config)),
         },
     ))
@@ -283,3 +343,5 @@ async fn lifetime(
 }
 #[cfg(test)]
 mod sheet_tests;
+#[cfg(test)]
+mod tax_default_tests;

@@ -81,7 +81,9 @@ describe("entry currency", () => {
     expect(payload.amount).toBe(1.005);
     expect(payload.currency).toBe("KWD");
     expect(payload.exchange_rate).toBe("0.307");
-    expect(d.paidOut).toHaveBeenCalledWith(1.005, "Supplier", "KWD");
+    expect(d.paidOut).toHaveBeenCalledWith(1.005, "Supplier", "KWD", expect.objectContaining({
+      clientEntryId: payload.client_entry_id, kind: "paid_out", currency: "KWD",
+    }));
   });
 
   it("keeps the till's rate on an entry queued offline", async () => {
@@ -101,7 +103,8 @@ describe("entry currency", () => {
       action: "paid_in", amountInput: "12.50", reason: "Float", drawer: d, context,
       syncMovement: vi.fn(async () => undefined), enqueueMovement: vi.fn(useCashMovementQueueStore.getState().enqueue), currency: dollar,
     });
-    expect(d.paidIn).toHaveBeenCalledWith(12.5, "Float");
+    // Counted in the drawer: no currency of its own, only the slip keeps it.
+    expect(d.paidIn).toHaveBeenCalledWith(12.5, "Float", undefined, expect.objectContaining({ kind: "cash_in" }));
   });
 
   it("puts the currency and rate on the Register request", () => {

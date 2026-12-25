@@ -3,6 +3,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi, beforeAll } from 'vitest';
 import Quotes from './Quotes';
+import { FinanceSettingsReadyContext } from '../../shared/lib/financeSettingsReady';
 import { initTestI18n } from '../../shared/testing/i18n';
 import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
 
@@ -73,15 +74,18 @@ vi.mock('../../shared/components/Modal', () => ({
     open,
     title,
     children,
+    footer,
   }: {
     open?: boolean;
     title?: string;
     children?: React.ReactNode;
+    footer?: React.ReactNode;
   }) =>
     open ? (
       <div role="dialog">
         {title}
         {children}
+        {footer}
       </div>
     ) : null,
 }));
@@ -166,5 +170,18 @@ describe('Quotes empty state', () => {
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveTextContent('Expires');
     expect(dialog).not.toHaveTextContent('Issue Date');
+  });
+});
+
+describe('New quote without the business settings', () => {
+  it('keeps Create Quote off so no quote is saved in a default currency', () => {
+    render(
+      <FinanceSettingsReadyContext.Provider value={false}>
+        <Quotes />
+      </FinanceSettingsReadyContext.Provider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'New Quote' }));
+
+    expect(screen.getByRole('button', { name: /Create Quote/ })).toBeDisabled();
   });
 });
