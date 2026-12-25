@@ -127,11 +127,9 @@ pub(super) async fn apply(
                     "Paid or refunded orders cannot be discounted",
                 ));
             }
-            let (allowed, limit) =
-                resume::capability(&mut tx, business, staff, row.try_get("location_id")?).await?;
-            if !allowed {
-                return Err(Failure::Discount);
-            }
+            let who = resume::Discounter::of(&change, &actor, branch);
+            let limit =
+                resume::capability(&mut tx, business, who, row.try_get("location_id")?).await?;
             let (subtotal, tax) = totals(&mut tx, id).await?;
             let (discount, total) = d.apply(
                 subtotal.parse().map_err(|_| Failure::Internal)?,

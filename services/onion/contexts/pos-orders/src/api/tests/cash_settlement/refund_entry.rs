@@ -15,7 +15,7 @@ pub(super) fn refund_app(pool: &MySqlPool) -> Router {
     app_with(pool, Gate::new("test", Arc::new(NoAccess)))
 }
 
-fn app_with(pool: &MySqlPool, gate: Gate) -> Router {
+pub(super) fn app_with(pool: &MySqlPool, gate: Gate) -> Router {
     use onion_platform::idempotency::{idempotency_middleware, IdempotencyState};
     router(
         Orders {
@@ -100,7 +100,7 @@ async fn send(
     )
 }
 
-async fn place(
+pub(super) async fn place(
     pool: &MySqlPool,
     business: i64,
     session: Option<i64>,
@@ -135,7 +135,11 @@ pub(super) async fn drawer(
     Ok(i64::try_from(id).unwrap())
 }
 
-async fn refunds(pool: &MySqlPool, business: i64, order: i64) -> sqlx::Result<(i64, String)> {
+pub(super) async fn refunds(
+    pool: &MySqlPool,
+    business: i64,
+    order: i64,
+) -> sqlx::Result<(i64, String)> {
     sqlx::query_as(
         "SELECT COUNT(*),CAST(COALESCE(SUM(amount),0) AS CHAR) FROM pos_refunds WHERE business_id=? AND order_id=?",
     )
@@ -311,7 +315,7 @@ async fn refund_entry_pays_cash_once_from_an_open_drawer_at_the_order_location()
     Ok(())
 }
 
-struct Staff(AuthUser);
+pub(super) struct Staff(pub(super) AuthUser);
 #[async_trait::async_trait]
 impl crate::application::resume::EmployeeAccess for Staff {
     async fn load_employee(&self, _: i64, _: i64) -> Option<AuthUser> {
@@ -320,7 +324,7 @@ impl crate::application::resume::EmployeeAccess for Staff {
 }
 
 /// A member holding each permission only at the listed locations.
-fn limited(business: i64, grants: &[(&str, &[&str])]) -> AuthUser {
+pub(super) fn limited(business: i64, grants: &[(&str, &[&str])]) -> AuthUser {
     let mut user = cashier(business, "cashier");
     let app = &mut user.effective_access.as_mut().unwrap().apps[0];
     app.permissions = grants.iter().map(|(p, _)| (*p).to_owned()).collect();
@@ -340,7 +344,7 @@ fn limited(business: i64, grants: &[(&str, &[&str])]) -> AuthUser {
     user
 }
 
-async fn open_at(
+pub(super) async fn open_at(
     pool: &MySqlPool,
     business: i64,
     session: i64,
@@ -370,7 +374,7 @@ async fn refunds_and_voids_stay_at_the_callers_locations() -> sqlx::Result<()> {
     let mut rosters = [0; 3];
     for location in [1, 2] {
         let id = sqlx::query(
-            "INSERT INTO pos_users(owner_id,business_id,user_id,location_id,name) VALUES(?,?,?,?,'Sam')",
+            "INSERT INTO pos_users(owner_id,business_id,user_id,location_id,name,can_void,can_refund) VALUES(?,?,?,?,'Sam',TRUE,TRUE)",
         )
         .bind(business)
         .bind(business)

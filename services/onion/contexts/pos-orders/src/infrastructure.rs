@@ -85,9 +85,15 @@ impl Repository for SqlOrders {
     ) -> Result<(), crate::domain::resume::Failure> {
         resume::save(self, change).await
     }
-    async fn on_roster(&self, business: i64, location: i64, user: i64, roster: i64) -> bool {
-        matches!(sqlx::query("SELECT id FROM pos_users WHERE business_id=? AND location_id=? AND user_id=? AND id=? AND is_active=TRUE")
-            .bind(business).bind(location).bind(user).bind(roster).fetch_optional(&self.0).await,Ok(Some(_)))
+    async fn on_roster(
+        &self,
+        business: i64,
+        location: i64,
+        user: i64,
+        roster: i64,
+    ) -> Result<bool, sqlx::Error> {
+        sqlx::query("SELECT id FROM pos_users WHERE business_id=? AND location_id=? AND user_id=? AND id=? AND is_active=TRUE")
+            .bind(business).bind(location).bind(user).bind(roster).fetch_optional(&self.0).await.map(|row| row.is_some())
     }
     async fn checkout_allowed(
         &self,

@@ -25,7 +25,7 @@ const DiscountScreen: React.FC = () => {
   const { t } = useTranslation();
   const { orderId } = useParams<{ orderId: string }>();
   const navigate = useNavigate();
-  const { canApplyDiscount, maxDiscountPct } = useCapabilities();
+  const { canApplyDiscount, maxDiscountPct, discountLimitZero } = useCapabilities();
   const [mode, setMode] = useState<DiscountMode>('percent');
   const [value, setValue] = useState('');
   const [reason, setReason] = useState('');
@@ -45,11 +45,7 @@ const DiscountScreen: React.FC = () => {
         ...(reasonLists ? choicePayload(choice) : { reason }),
       });
       // Enforce the operator's discount ceiling for percent discounts.
-      if (
-        mode === 'percent' &&
-        maxDiscountPct > 0 &&
-        (request.payload.discountValue ?? 0) > maxDiscountPct
-      ) {
+      if (mode === 'percent' && (request.payload.discountValue ?? 0) > maxDiscountPct) {
         toast.error(t('discount.limit', { limit: maxDiscountPct }));
         return;
       }
@@ -75,7 +71,14 @@ const DiscountScreen: React.FC = () => {
     >
       <div className="p-5 max-w-md space-y-5">
         {!canApplyDiscount ? (
-          <ManagerRequired action={t('discount.managerAction')} />
+          <>
+            {discountLimitZero && (
+              <p role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-300">
+                {t('pinSettings.zeroLimit')}
+              </p>
+            )}
+            <ManagerRequired action={t('discount.managerAction')} />
+          </>
         ) : (
           <>
             <div className="grid grid-cols-2 gap-2">

@@ -57,7 +57,13 @@ pub trait Repository: Send + Sync {
         &self,
         change: resume::Change<'_>,
     ) -> Result<(), crate::domain::resume::Failure>;
-    async fn on_roster(&self, business: i64, location: i64, user: i64, roster: i64) -> bool;
+    async fn on_roster(
+        &self,
+        business: i64,
+        location: i64,
+        user: i64,
+        roster: i64,
+    ) -> Result<bool, sqlx::Error>;
     async fn checkout_allowed(
         &self,
         business: i64,
