@@ -213,6 +213,43 @@ describe('useUserProjectPref', () => {
     expect(result.current[0]).toBe(0);
   });
 
+  it('puts a change made after a failed load on top of what the account holds', async () => {
+    account.saved.set('board/2', '40');
+    account.get.mockRejectedValueOnce(new Error('500'));
+    const { result } = (await openBrowser())();
+    await waitFor(() => expect(result.current[2]).toBe(true));
+
+    account.get.mockRejectedValueOnce(new Error('500'));
+    act(() => result.current[1]((n) => n + 1));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    expect(result.current[0]).toBe(1);
+    expect(account.put).not.toHaveBeenCalled();
+
+    // The next one takes the first with it, and the screen shows all of it.
+    act(() => result.current[1]((n) => n + 2));
+    await waitFor(() => expect(account.saved.get('board/2')).toBe('43'));
+    await waitFor(() => expect(result.current[0]).toBe(43));
+    expect(account.put).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays drawn while it asks again after a failed load', async () => {
+    account.get.mockRejectedValueOnce(new Error('500'));
+    const { result } = (await openBrowser())();
+    await waitFor(() => expect(result.current[2]).toBe(true));
+    const slow = deferred();
+    account.get.mockImplementationOnce(async () => {
+      await slow.promise;
+      return { settings: '5' };
+    });
+    await act(async () => {
+      window.dispatchEvent(new Event('visibilitychange'));
+    });
+    await waitFor(() => expect(account.get).toHaveBeenCalledTimes(2));
+    expect(result.current[2]).toBe(true);
+    await act(async () => slow.resolve());
+    await waitFor(() => expect(result.current[0]).toBe(5));
+  });
+
   it('keeps people and projects apart', async () => {
     account.saved.set('board/3', '9');
     const { result, rerender } = (await openBrowser())('1', '3');
