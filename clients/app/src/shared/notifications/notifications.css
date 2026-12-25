@@ -53,6 +53,17 @@
 .notif-swipe + .notif-row {
   border-top: 1px solid var(--dash-border);
 }
+/* Stands in for a row that could not be drawn, so the rows around it stay. */
+.notif-row-failed {
+  padding: 14px 18px;
+  font-size: 14px;
+  color: var(--dash-text-muted);
+  background: var(--dash-card);
+}
+.notif-row-failed + *,
+* + .notif-row-failed {
+  border-top: 1px solid var(--dash-border);
+}
 .notif-row:hover {
   background: var(--dash-hover);
 }
