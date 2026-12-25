@@ -46,6 +46,12 @@ describe('languages', () => {
     expect(pathInLanguage('/fr', 'ar')).toBe('/ar/');
   });
 
+  it('stays on the page when the language is already in use', () => {
+    expect(pathInLanguage('/faq/', 'en')).toBe('/faq/');
+    expect(pathInLanguage('/fr/guide/hub/account/', 'fr')).toBe('/fr/guide/hub/account/');
+    expect(pathInLanguage('/ar/', 'ar')).toBe('/ar/');
+  });
+
   it('names the module that has no translated name', () => {
     expect(() => moduleName('fr', 'nothing')).toThrow('"nothing"');
   });
