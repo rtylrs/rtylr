@@ -6,6 +6,6 @@ sources:
   - clients/app/src/shell/PortalGuide.tsx
 ---
 
-When **Show guide markers** is off, no question marks appear anywhere in rtylr. To get them back, turn it on again on the Account page.
+When **Show guide markers** is off, you see no question marks anywhere in rtylr. To get them back, turn it on again on the Account page.
 
 The change is saved right away and follows you to your other devices. Markers you dismissed earlier stay dismissed.

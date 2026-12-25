@@ -26,7 +26,7 @@ sources:
   - clients/app/src/features/settings/Settings/components/Account/Account.tsx
 ---
 
-The Account page is about you, not your business. To open it, press the **Settings** gear in the app bar, then **Account** (on a phone, if the app bar is hidden, press the menu button first).
+The Account page is about you, not your business. What you change there applies to you, not to the rest of your team. To open the page, press the **Settings** gear in the app bar, then **Account** (on a phone, if the app bar is hidden, press the menu button first).
 
 On the Account page you can:
 

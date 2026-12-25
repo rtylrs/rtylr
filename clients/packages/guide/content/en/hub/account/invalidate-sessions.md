@@ -8,7 +8,7 @@ sources:
   - clients/app/src/features/security/Security.tsx
 ---
 
-This is the button in the **Security** section that ends every session of your account. rtylr first asks you to confirm. After that you are signed out everywhere, and you need to sign in again on each device.
+This is the button in the **Security** section that ends every session of your account. rtylr first asks you to confirm. After that you are signed out everywhere, including on the device you are using, and you need to sign in again on each device.
 
 This includes any POS register signed in with your account, and the apps you connected to it. Your data is not deleted.
 
