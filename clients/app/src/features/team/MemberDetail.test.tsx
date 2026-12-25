@@ -71,6 +71,10 @@ const groupsState = vi.hoisted(() => ({
   data: [] as { id: number; name: string; color: string }[],
 }));
 
+const rolesState = vi.hoisted(() => ({
+  data: [] as { id: string; name: string; appId: string }[],
+}));
+
 vi.mock('../../shared/hooks/queries/useTeam', () => ({
   useMember: () => {
     renderState.memberDetailRenders += 1;
@@ -129,7 +133,9 @@ vi.mock('../../shared/stores/userStore', () => ({
 }));
 
 vi.mock('@tanstack/react-query', () => ({
-  useQuery: () => ({ data: groupsState.data }),
+  useQuery: ({ queryKey }: { queryKey: string[] }) => ({
+    data: queryKey[0] === 'custom-roles' ? rolesState.data : groupsState.data,
+  }),
   useMutation: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
@@ -164,6 +170,7 @@ beforeEach(() => {
     effectiveAccess: { dashPermissions: ['hub:team:edit'] },
   };
   groupsState.data = [];
+  rolesState.data = [];
 });
 
 describe('MemberDetail: member-not-found empty state', () => {
@@ -279,6 +286,173 @@ describe('MemberDetail: group access stays inherited while editing direct assign
         groupIds: [12],
       }),
     });
+  });
+});
+
+describe('MemberDetail: Cancel restores the draft the page loaded with', () => {
+  const assignment = (
+    id: string,
+    source: 'explicit' | 'group'
+  ): Member['permissionProfileAssignments'][number] => ({
+    appId: 'flow',
+    permissionProfileIds: [id],
+    assignmentSource: source,
+    status: 'active',
+    ...(source === 'group' ? { groupId: '12' } : {}),
+    scopes: [],
+  });
+
+  const click = (name: string): void => {
+    fireEvent.click(screen.getByRole('button', { name }));
+  };
+
+  it('keeps a group permission out of the saved personal permissions', async () => {
+    groupsState.data = [{ id: 12, name: 'Flow users', color: '#64C5B9' }];
+    memberState.data = makeMember({
+      licensedAppIds: ['flow'],
+      permissionProfileAssignments: [assignment('41', 'explicit'), assignment('73', 'group')],
+    });
+
+    render(<MemberDetail />);
+    click('common.edit');
+    click('common.cancel');
+    click('common.edit');
+    click('common.save');
+
+    await waitFor(() => expect(updateMemberMock).toHaveBeenCalledTimes(1));
+    expect(updateMemberMock).toHaveBeenCalledWith({
+      id: '1',
+      patch: {
+        fullName: 'Jane Doe',
+        name: 'Jane Doe',
+        memberType: 'member',
+        licensedAppIds: ['flow'],
+        permissionProfileAssignments: [
+          {
+            appId: 'flow',
+            permissionProfileIds: ['41'],
+            assignmentSource: 'explicit',
+            status: 'active',
+            scopes: [],
+          },
+        ],
+        groupIds: [12],
+      },
+    });
+  });
+
+  it('keeps every personal permission when one app has several', async () => {
+    memberState.data = makeMember({
+      licensedAppIds: ['flow'],
+      permissionProfileAssignments: [assignment('41', 'explicit'), assignment('42', 'explicit')],
+    });
+
+    render(<MemberDetail />);
+    click('common.edit');
+    click('common.cancel');
+    click('common.edit');
+    click('common.save');
+
+    await waitFor(() => expect(updateMemberMock).toHaveBeenCalledTimes(1));
+    expect(updateMemberMock).toHaveBeenCalledWith({
+      id: '1',
+      patch: {
+        fullName: 'Jane Doe',
+        name: 'Jane Doe',
+        memberType: 'member',
+        licensedAppIds: ['flow'],
+        permissionProfileAssignments: [
+          {
+            appId: 'flow',
+            permissionProfileIds: ['41'],
+            assignmentSource: 'explicit',
+            status: 'active',
+            scopes: [],
+          },
+          {
+            appId: 'flow',
+            permissionProfileIds: ['42'],
+            assignmentSource: 'explicit',
+            status: 'active',
+            scopes: [],
+          },
+        ],
+        groupIds: [],
+      },
+    });
+  });
+
+  it('shows the original values again after changes are cancelled', () => {
+    rolesState.data = [
+      { id: '41', name: 'Flow editor', appId: 'flow' },
+      { id: '42', name: 'Flow viewer', appId: 'flow' },
+      { id: '73', name: 'Flow manager', appId: 'flow' },
+      { id: '90', name: 'CRM agent', appId: 'crm' },
+    ];
+    memberState.data = makeMember({
+      licensedAppIds: ['flow'],
+      permissionProfileAssignments: [
+        assignment('41', 'explicit'),
+        assignment('42', 'explicit'),
+        assignment('73', 'group'),
+      ],
+    });
+    const name = (): HTMLElement => screen.getByLabelText('team.memberDetail.nameLabel');
+    const memberType = (): HTMLElement =>
+      screen.getByLabelText('team.memberDetail.memberTypeLabel');
+    const role = (label: string): HTMLElement => screen.getByRole('checkbox', { name: label });
+
+    render(<MemberDetail />);
+    click('common.edit');
+    fireEvent.click(role('Flow editor'));
+    fireEvent.click(role('Flow manager'));
+    click('appNames.short.crm');
+    expect(role('CRM agent')).toBeInTheDocument();
+    fireEvent.change(name(), { target: { value: 'Someone Else' } });
+    fireEvent.change(memberType(), { target: { value: 'admin' } });
+    click('common.cancel');
+    click('common.edit');
+
+    expect(name()).toHaveValue('Jane Doe');
+    expect(memberType()).toHaveValue('member');
+    expect(role('Flow editor')).toBeChecked();
+    expect(role('Flow viewer')).toBeChecked();
+    expect(role('Flow manager')).not.toBeChecked();
+    expect(screen.queryByRole('checkbox', { name: 'CRM agent' })).not.toBeInTheDocument();
+  });
+
+  it('saves the original POS locations after a location change is cancelled', async () => {
+    posState.locations = [
+      { id: 9001, name: 'Downtown' },
+      { id: 9002, name: 'Uptown' },
+    ];
+    const held = {
+      id: 501,
+      locationId: 9001,
+      canManagePosUsers: false,
+      canManageTerminals: true,
+      canViewReports: false,
+    };
+    posState.memberLocations = [held];
+    memberState.data = makeMember({ licensedAppIds: ['pos'] });
+
+    render(<MemberDetail />);
+    click('common.edit');
+    click('Downtown');
+    click('Uptown');
+    click('common.cancel');
+    click('common.edit');
+    click('common.save');
+
+    await waitFor(() => expect(assignLocationMock).toHaveBeenCalledTimes(1));
+    expect(assignLocationMock).toHaveBeenCalledWith({
+      userId: 1,
+      locationId: 9001,
+      canManagePosUsers: false,
+      canManageTerminals: true,
+      canViewReports: false,
+    });
+    expect(removeLocationMock).not.toHaveBeenCalled();
   });
 });
 
