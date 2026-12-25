@@ -240,11 +240,46 @@ describe('BusinessRoute authorization', () => {
     const button = await screen.findByRole('button', { name: 'Request access' });
     expect(requestAccess).not.toHaveBeenCalled();
     await user.click(button);
-    expect(await screen.findByText('Could not send the request. Try again.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Couldn’t send your request. Try again or contact an admin.')
+    ).toBeInTheDocument();
     await user.click(button);
     expect(await screen.findByRole('button', { name: 'Requested' })).toBeDisabled();
     expect(requestAccess).toHaveBeenCalledWith({ app: 'hr', roleIds: [], scopes: [] });
     expect(screen.queryByTestId('outlet')).toBeNull();
+  });
+
+  it('does not offer HR access to a member who has HR but not that page', async () => {
+    mockGetMe.mockResolvedValue({
+      id: 6,
+      businessId: 10,
+      effectiveAccess: accessDocument({
+        appGrants: [{ appId: 'hr', permissions: ['hr:time_off:request'] }],
+      }),
+    });
+    routerState.pathname = '/hr/payroll';
+    routerState.routeId = '/business/hr/payroll';
+    render(<BusinessRoute />);
+    expect(
+      await screen.findByRole('heading', { name: 'You don’t have access to this page' })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Home' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Request access' })).toBeNull();
+    expect(screen.queryByTestId('outlet')).toBeNull();
+  });
+
+  it('offers HR access to a member who only has another app', async () => {
+    mockGetMe.mockResolvedValue({
+      id: 6,
+      businessId: 10,
+      effectiveAccess: accessDocument({
+        appGrants: [{ appId: 'crm', permissions: ['crm:customers:view'] }],
+      }),
+    });
+    routerState.pathname = '/hr/payroll';
+    routerState.routeId = '/business/hr/payroll';
+    render(<BusinessRoute />);
+    expect(await screen.findByRole('button', { name: 'Request access' })).toBeEnabled();
   });
 
   it('shows a missing page for the HR catch-all without offering access', async () => {
