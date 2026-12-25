@@ -6,6 +6,7 @@ import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
 import { useUserStore } from '../../../../shared/stores/userStore';
 import { initTestI18n } from '../testing/i18n';
 import { FINANCE_SETTINGS_DEFAULTS, useSettings } from '../lib/settings';
+import { useFinanceSettingsReady } from '../lib/financeSettingsReady';
 
 const client = vi.hoisted(() => ({
   getFinanceSettings: vi.fn(),
@@ -17,11 +18,16 @@ import FinanceSettingsGate from './FinanceSettingsGate';
 
 /** Reads the settings once, as a new invoice does when it opens. */
 function FirstRead() {
+  const ready = useFinanceSettingsReady();
   const [first] = useState(() => {
     const { currency, invoicePrefix } = useSettings.getState();
     return `${currency} ${invoicePrefix}`;
   });
-  return <p>opened with {first}</p>;
+  return (
+    <p>
+      opened with {first}, {ready ? 'saving on' : 'saving off'}
+    </p>
+  );
 }
 
 function renderGate(): void {
@@ -58,16 +64,18 @@ describe('Finance pages and the business settings', () => {
     });
     renderGate();
 
-    expect(await screen.findByText('opened with LBP TS')).toBeInTheDocument();
+    expect(await screen.findByText('opened with LBP TS, saving on')).toBeInTheDocument();
   });
 
-  it('stay closed, under a translated error, while the settings cannot load', async () => {
+  it('open to read, with saving off, under a translated error while the settings cannot load', async () => {
     client.getFinanceSettings.mockRejectedValue(new Error('offline'));
     renderGate();
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Impossible de charger les paramètres Finance');
-    expect(screen.queryByText(/opened with/)).not.toBeInTheDocument();
+    expect(alert).toHaveTextContent('Vous pouvez toujours consulter Finance');
+    expect(alert).toHaveTextContent("les montants peuvent s'afficher dans la mauvaise devise");
+    expect(screen.getByText('opened with USD INV, saving off')).toBeInTheDocument();
 
     client.getFinanceSettings.mockResolvedValue({
       companyName: 'Two Shots Coffee',
@@ -81,7 +89,8 @@ describe('Finance pages and the business settings', () => {
     });
     fireEvent.click(alert.querySelector('button')!);
 
-    expect(await screen.findByText('opened with KWD TS')).toBeInTheDocument();
+    // The page opens again from scratch, so it reads the loaded settings.
+    expect(await screen.findByText('opened with KWD TS, saving on')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

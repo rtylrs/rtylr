@@ -18,6 +18,7 @@ import { useErpReceivedPurchaseOrders } from '../../shared/hooks/queries/useErpR
 import { canFinancePermission } from '../../shared/lib/financePermissions';
 import { useUserStore } from '../../../../shared/stores/userStore';
 import { useSettings } from '../../shared/lib/settings';
+import { useFinanceSettingsReady } from '../../shared/lib/financeSettingsReady';
 import {
   cardStyle,
   ghostBtn,
@@ -46,6 +47,7 @@ interface NewBillForm {
 const NewBillModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
   const { t } = useTranslation('financeCommon');
   const baseCurrency = useSettings((s) => s.currency);
+  const settingsReady = useFinanceSettingsReady();
   const createBill = useCreateBill();
   const [form, setForm] = useState<NewBillForm>({
     vendor: '',
@@ -55,6 +57,7 @@ const NewBillModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, 
   });
 
   const handleSubmit = (): void => {
+    if (!settingsReady) return;
     if (!form.vendor.trim()) {
       toast.error(t('financeBills.vendorRequired'));
       return;
@@ -100,9 +103,9 @@ const NewBillModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, 
           </button>
           <button
             type="button"
-            style={{ ...primaryBtn, opacity: createBill.isPending ? 0.6 : 1 }}
+            style={{ ...primaryBtn, opacity: createBill.isPending || !settingsReady ? 0.6 : 1 }}
             onClick={handleSubmit}
-            disabled={createBill.isPending}
+            disabled={createBill.isPending || !settingsReady}
           >
             <CheckCircle size={13} />
             {createBill.isPending ? t('financeCommon.saving') : t('financeBills.create')}
