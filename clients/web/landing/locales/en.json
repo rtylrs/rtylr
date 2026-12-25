@@ -1535,12 +1535,12 @@
     "tiers": [
       {
         "name": "Registered",
-        "desc": "You\\u2019re in the program. Directory listing, referral tracking, basic co-marketing assets.",
+        "desc": "You’re in the program. Directory listing, referral tracking, basic co-marketing assets.",
         "commitment": "0 closed deals"
       },
       {
         "name": "Certified",
-        "desc": "You\\u2019ve completed the product training and closed your first deals. Higher referral rates.",
+        "desc": "You’ve completed the product training and closed your first deals. Higher referral rates.",
         "commitment": "3+ closed deals"
       },
       {
