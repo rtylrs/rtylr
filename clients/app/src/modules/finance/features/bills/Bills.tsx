@@ -15,6 +15,7 @@ import { BILLS_PAGE_SIZE, useBills } from './useBills';
 import { useCreateBill, useUpdateBill } from '../../shared/hooks/queries/useBills';
 import type { UpdateBillBody } from '@voxire/voxie/finance/bill/v1/types';
 import { useErpReceivedPurchaseOrders } from '../../shared/hooks/queries/useErpReceivedPurchaseOrders';
+import { useErpSuppliers } from '../../shared/hooks/queries/useErpSuppliers';
 import { canFinancePermission } from '../../shared/lib/financePermissions';
 import { useUserStore } from '../../../../shared/stores/userStore';
 import { useSettings } from '../../shared/lib/settings';
@@ -49,6 +50,9 @@ const NewBillModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, 
   const baseCurrency = useSettings((s) => s.currency);
   const settingsReady = useFinanceSettingsReady();
   const createBill = useCreateBill();
+  const { data: suppliers, isLoading } = useErpSuppliers();
+  const [supplierId, setSupplierId] = useState('');
+  const supplier = suppliers?.find((row) => row.id === supplierId);
   const [form, setForm] = useState<NewBillForm>({
     vendor: '',
     amount: 0,
@@ -58,7 +62,12 @@ const NewBillModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, 
 
   const handleSubmit = (): void => {
     if (!settingsReady) return;
-    if (!form.vendor.trim()) {
+    const vendor = supplier?.name ?? form.vendor.trim();
+    if (supplierId && !supplier) {
+      toast.error(t('financeExpenses.reviewRefused.supplierGone'));
+      return;
+    }
+    if (!vendor) {
       toast.error(t('financeBills.vendorRequired'));
       return;
     }
@@ -69,12 +78,13 @@ const NewBillModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, 
     createBill.mutate(
       {
         // One-off bills have no ERP supplier ID.
-        supplierName: form.vendor.trim(),
+        supplierId: supplier?.id,
+        supplierName: vendor,
         amount: minorToMajor(form.amount, baseCurrency),
         currency: baseCurrency ?? 'USD',
         dueDate: form.dueDate,
         status: 'pending',
-        description: form.description || form.vendor,
+        description: form.description || vendor,
       },
       {
         onSuccess: () => {
@@ -115,14 +125,40 @@ const NewBillModal: React.FC<{ open: boolean; onClose: () => void }> = ({ open, 
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <label style={labelStyle}>{t('financeBills.vendor')}</label>
-          <input
-            value={form.vendor}
-            onChange={(e) => setForm((f) => ({ ...f, vendor: e.target.value }))}
-            placeholder={t('financeBills.vendorPlaceholder')}
+          <label style={labelStyle} htmlFor="bill-supplier">
+            {t('financeExpenses.supplier')}
+          </label>
+          <select
+            id="bill-supplier"
             style={inputStyle}
-          />
+            value={supplierId}
+            disabled={isLoading}
+            onChange={(event) => setSupplierId(event.target.value)}
+          >
+            <option value="">{t('financeExpenses.noSupplier')}</option>
+            {suppliers?.map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.name}
+              </option>
+            ))}
+          </select>
+          {suppliers?.length === 0 && <small>{t('financeExpenses.supplierNone')}</small>}
+          {suppliers === null && <small>{t('financeBills.suppliersUnavailable')}</small>}
         </div>
+        {!supplier && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <label style={labelStyle} htmlFor="bill-vendor">
+              {t('financeBills.vendor')}
+            </label>
+            <input
+              id="bill-vendor"
+              value={form.vendor}
+              onChange={(e) => setForm((f) => ({ ...f, vendor: e.target.value }))}
+              placeholder={t('financeBills.vendorPlaceholder')}
+              style={inputStyle}
+            />
+          </div>
+        )}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <label style={labelStyle}>{t('financeBills.amount')}</label>
           <CurrencyInput
@@ -296,7 +332,7 @@ const Bills: React.FC = () => {
         }
       />
 
-      {canManageBills && <NewBillModal open={showCreate} onClose={() => setShowCreate(false)} />}
+      {canManageBills && showCreate && <NewBillModal open onClose={() => setShowCreate(false)} />}
 
       {receivedPos && receivedPos.length > 0 && (
         <div
