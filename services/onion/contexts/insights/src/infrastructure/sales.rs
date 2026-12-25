@@ -9,6 +9,8 @@ pub enum Source {
     Pos,
     Store,
     Invoices,
+    /// Invoices to a customer who came through a won deal or a contract.
+    Deals,
 }
 impl Source {
     /// The app the sales come from, as the contract names it.
@@ -17,6 +19,7 @@ impl Source {
             Self::Pos => "pos",
             Self::Store => "erp",
             Self::Invoices => "finance",
+            Self::Deals => "crm",
         }
     }
 }
@@ -88,26 +91,33 @@ impl Store {
                 .bind(b).bind(s.from).bind(s.until).fetch_all(&self.0).await
         };
         let invoices = async {
-            sqlx::query_as::<_, (NaiveDate, f64)>("SELECT /*+ MAX_EXECUTION_TIME(10000) */ reporting_date,CAST(SUM(COALESCE(total,0)) AS DOUBLE) FROM finance_invoices
-                WHERE business_id=? AND status='paid' AND reporting_date BETWEEN ? AND ? AND NOT (source_type<=>'pos_order')
-                AND COALESCE(NULLIF(UPPER(TRIM(currency)),''),'USD')=? GROUP BY reporting_date")
-                .bind(b).bind(s.first).bind(s.last).bind(&l.currency).fetch_all(&self.0).await
+            sqlx::query_as::<_, (NaiveDate, bool, f64)>("SELECT /*+ MAX_EXECUTION_TIME(10000) */ i.reporting_date,c.customer_id IS NOT NULL won,CAST(SUM(COALESCE(i.total,0)) AS DOUBLE)
+                FROM finance_invoices i LEFT JOIN (SELECT customer_id FROM crm_deals WHERE business_id=? AND status='won'
+                    UNION SELECT customer_id FROM crm_contracts WHERE business_id=? AND signed_at IS NOT NULL) c ON c.customer_id=i.customer_id
+                WHERE i.business_id=? AND i.status='paid' AND i.reporting_date BETWEEN ? AND ? AND NOT (i.source_type<=>'pos_order')
+                AND COALESCE(NULLIF(UPPER(TRIM(i.currency)),''),'USD')=? GROUP BY i.reporting_date,won")
+                .bind(b).bind(b).bind(b).bind(s.first).bind(s.last).bind(&l.currency).fetch_all(&self.0).await
         };
         let (pos, store, invoices) = tokio::join!(pos, store, invoices);
-        let local = |rows: Vec<(i64, f64)>| -> Vec<(NaiveDate, f64)> {
-            let day = |(slot, amount)| slot_day(slot, l.tz).map(|day| (day, amount));
+        let sales = |rows: Vec<(i64, f64)>, source| -> Vec<(NaiveDate, Source, f64)> {
+            let day = |(slot, amount)| slot_day(slot, l.tz).map(|day| (day, source, amount));
             rows.into_iter().filter_map(day).collect()
+        };
+        let billed = |rows: Vec<(NaiveDate, bool, f64)>| -> Vec<(NaiveDate, Source, f64)> {
+            let source = |won| if won { Source::Deals } else { Source::Invoices };
+            let row = |(day, won, amount)| (day, source(won), amount);
+            rows.into_iter().map(row).collect()
         };
         let mut revenue = Revenue::default();
         let mut unread = None;
         for (source, rows) in [
-            (Source::Pos, pos.map(local)),
-            (Source::Store, store.map(local)),
-            (Source::Invoices, invoices),
+            (Source::Pos, pos.map(|rows| sales(rows, Source::Pos))),
+            (Source::Store, store.map(|rows| sales(rows, Source::Store))),
+            (Source::Invoices, invoices.map(billed)),
         ] {
             match rows {
                 Ok(rows) => {
-                    for (day, amount) in rows {
+                    for (day, source, amount) in rows {
                         *revenue.amounts.entry((day, source)).or_default() += cents(amount);
                     }
                 }

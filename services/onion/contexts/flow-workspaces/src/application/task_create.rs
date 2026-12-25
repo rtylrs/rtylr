@@ -116,7 +116,7 @@ impl Workspaces {
         self.announce_new(c, p, tasks).await;
         Ok(())
     }
-    async fn invalidate_people(&self, users: impl Iterator<Item = i64>) {
+    pub(super) async fn invalidate_people(&self, users: impl Iterator<Item = i64>) {
         let users: BTreeSet<_> = users.filter(|user| *user > 0).collect();
         let keys: Vec<_> = users
             .into_iter()

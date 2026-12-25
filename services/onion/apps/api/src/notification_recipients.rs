@@ -344,6 +344,17 @@ async fn events_notify_only_people_whose_access_allows_it_now() {
     let sales = Notices {
         inbox: inbox.clone(),
         identity: identity.clone(),
+        work: Arc::new(onion_flow_workspaces::application::Workspaces {
+            files: onion_cdn::file_links::FileLinks {
+                base: String::new(),
+                secret: String::new(),
+            },
+            inbox: inbox.clone(),
+            identity: identity.clone(),
+            backplane: backplane.clone(),
+            github: None,
+            store: onion_flow_workspaces::infrastructure::Store(b.pool.clone()),
+        }),
     };
     let invoices = Invoices {
         identity: identity.clone(),

@@ -128,6 +128,8 @@ fn refused(reason: Refusal) -> Response {
         }
         Refusal::Location => ApiError::forbidden("PIN sign-in is for another location"),
         Refusal::Denied => ApiError::permission_denied(),
+        Refusal::Roster => ApiError::forbidden("Your PIN is not set up at this location"),
+        Refusal::Unchecked => ApiError::internal("Could not check the PIN sign-in"),
     }
     .into_response()
 }
@@ -166,7 +168,7 @@ async fn waste_actor(
         Ok(_) => Err(ApiError::permission_denied().into_response()),
         // Staff who left the till since the PIN sign-in: an entry is never lost for that
         // (decision 22). It is kept under them, flagged, if the device may record waste here.
-        Err(Refusal::Denied) if !token.is_empty() => {
+        Err(Refusal::Denied | Refusal::Roster) if !token.is_empty() => {
             let (user, roster) = s
                 .gate
                 .verified_staff(token, b, u.user_id, location, occurred)

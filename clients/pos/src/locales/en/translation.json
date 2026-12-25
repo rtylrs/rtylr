@@ -1310,6 +1310,8 @@
     "on": "On",
     "off": "Off",
     "maxDiscount": "Max discount %",
+    "maxDiscountHint": "0 means no discounts.",
+    "zeroLimitWarning": "Discounts are on, but the limit is 0, so this person cannot give any. Set a limit above 0.",
     "resetPin": "Reset PIN (optional)",
     "resetPinPlaceholder": "Leave blank to keep current",
     "pinHint": "{{min}} to {{max}} digits",
@@ -1850,5 +1852,13 @@
       "shift_meal": "Shift meal",
       "team_meal": "Team meal"
     }
+  },
+  "pinSettings": {
+    "noVoids": "Your POS settings do not allow voids. Ask a manager.",
+    "noRefunds": "Your POS settings do not allow refunds. Ask a manager.",
+    "noDiscounts": "Your POS settings do not allow discounts. Ask a manager.",
+    "overLimit": "This discount is above your allowed limit. Ask a manager.",
+    "notHere": "Your PIN is not set up at this location. Ask a manager to add you here.",
+    "zeroLimit": "Your discount limit is 0, so you cannot give discounts. Ask a manager to set a limit."
   }
 }

@@ -3269,6 +3269,7 @@ dependencies = [
  "sqlx",
  "subtle",
  "tokio",
+ "tower",
  "url",
  "uuid",
  "voxie-contracts",

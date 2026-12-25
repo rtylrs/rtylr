@@ -47,39 +47,12 @@ pub fn router(service: Arc<FeatureService>) -> Router {
         .with_state(service)
 }
 
-fn require_admin(user: Option<&AuthUser>) -> Result<&AuthUser, Response> {
-    let Some(user) = user else {
-        return Err(permission_denied());
-    };
-    if !user.is_business_admin() && !user.is_console_admin {
-        return Err(permission_denied());
+/// Flags, rules and targets decide what every business sees, so only console admins manage them.
+fn require_console_admin(user: Option<&Extension<AuthUser>>) -> Result<(), Response> {
+    match user {
+        Some(Extension(user)) if user.is_console_admin => Ok(()),
+        _ => Err(permission_denied()),
     }
-    Ok(user)
-}
-
-async fn require_target_scope(
-    service: &FeatureService,
-    user: &AuthUser,
-    requested_owner: i64,
-) -> Result<(), Response> {
-    require_admin(Some(user))?;
-    if user.is_console_admin {
-        return Ok(());
-    }
-    let caller_business = service
-        .tenant
-        .resolve_business_id(user.business_id, user.user_id)
-        .await
-        .map_err(|_| permission_denied())?;
-    let target_business = service
-        .tenant
-        .resolve_business_id(0, requested_owner)
-        .await
-        .map_err(|_| permission_denied())?;
-    if target_business != caller_business {
-        return Err(permission_denied());
-    }
-    Ok(())
 }
 
 fn resolution_payload(resolution: Resolution) -> feature::FeatureResolution {
@@ -243,8 +216,7 @@ async fn list_flags(
     State(service): State<Arc<FeatureService>>,
     auth_user: Option<Extension<AuthUser>>,
 ) -> Response {
-    let user = auth_user.map(|Extension(user)| user);
-    if let Err(response) = require_admin(user.as_ref()) {
+    if let Err(response) = require_console_admin(auth_user.as_ref()) {
         return response;
     }
     let flags = match service.list_flags().await {
@@ -276,8 +248,7 @@ async fn upsert_flag(
     if req.key.is_empty() {
         return validation_error_response(vec!["key is required".into()]);
     }
-    let user = auth_user.map(|Extension(user)| user);
-    if let Err(response) = require_admin(user.as_ref()) {
+    if let Err(response) = require_console_admin(auth_user.as_ref()) {
         return response;
     }
     let key = req.key.trim();
@@ -317,8 +288,7 @@ async fn delete_flag(
     if raw_key.is_empty() {
         return validation_error_response(vec!["key is required".into()]);
     }
-    let user = auth_user.map(|Extension(user)| user);
-    if let Err(response) = require_admin(user.as_ref()) {
+    if let Err(response) = require_console_admin(auth_user.as_ref()) {
         return response;
     }
     let key = raw_key.trim();
@@ -348,8 +318,7 @@ async fn list_targets(
     if feature_key.is_empty() {
         return validation_error_response(vec!["feature_key is required".into()]);
     }
-    let user = auth_user.map(|Extension(user)| user);
-    if let Err(response) = require_admin(user.as_ref()) {
+    if let Err(response) = require_console_admin(auth_user.as_ref()) {
         return response;
     }
     let key = feature_key.trim();
@@ -385,20 +354,15 @@ async fn upsert_target(
     if req.feature_key.is_empty() {
         return validation_error_response(vec!["feature_key is required".into()]);
     }
-    let user = auth_user.map(|Extension(user)| user);
-    let user = match require_admin(user.as_ref()) {
-        Ok(user) => user.clone(),
-        Err(response) => return response,
-    };
+    if let Err(response) = require_console_admin(auth_user.as_ref()) {
+        return response;
+    }
     let key = req.feature_key.trim();
     if key.is_empty() {
         return error(StatusCode::BAD_REQUEST, "feature_key is required");
     }
     if req.owner_id <= 0 {
         return error(StatusCode::BAD_REQUEST, "owner_id is required");
-    }
-    if let Err(response) = require_target_scope(&service, &user, req.owner_id).await {
-        return response;
     }
     if service
         .upsert_target(Target {
@@ -435,20 +399,15 @@ async fn delete_target(
     if raw_feature_key.is_empty() {
         return validation_error_response(vec!["feature_key is required".into()]);
     }
-    let user = auth_user.map(|Extension(user)| user);
-    let user = match require_admin(user.as_ref()) {
-        Ok(user) => user.clone(),
-        Err(response) => return response,
-    };
+    if let Err(response) = require_console_admin(auth_user.as_ref()) {
+        return response;
+    }
     let key = raw_feature_key.trim();
     if key.is_empty() {
         return error(StatusCode::BAD_REQUEST, "feature_key is required");
     }
     if owner_id <= 0 {
         return error(StatusCode::BAD_REQUEST, "owner_id is required");
-    }
-    if let Err(response) = require_target_scope(&service, &user, owner_id).await {
-        return response;
     }
     if service.delete_target(key, owner_id).await.is_err() {
         return error(
@@ -473,8 +432,7 @@ async fn list_rules(
     if feature_key.is_empty() {
         return validation_error_response(vec!["feature_key is required".into()]);
     }
-    let user = auth_user.map(|Extension(user)| user);
-    if let Err(response) = require_admin(user.as_ref()) {
+    if let Err(response) = require_console_admin(auth_user.as_ref()) {
         return response;
     }
     let key = feature_key.trim();
@@ -510,8 +468,7 @@ async fn create_rule(
     if req.feature_key.is_empty() {
         return validation_error_response(vec!["feature_key is required".into()]);
     }
-    let user = auth_user.map(|Extension(user)| user);
-    if let Err(response) = require_admin(user.as_ref()) {
+    if let Err(response) = require_console_admin(auth_user.as_ref()) {
         return response;
     }
     let key = req.feature_key.trim();
@@ -557,8 +514,7 @@ async fn update_rule(
         Ok(value) => value,
         Err(response) => return response,
     };
-    let user = auth_user.map(|Extension(user)| user);
-    if let Err(response) = require_admin(user.as_ref()) {
+    if let Err(response) = require_console_admin(auth_user.as_ref()) {
         return response;
     }
     if req.id == 0 {
@@ -600,8 +556,7 @@ async fn delete_rule(
         Ok(id) => id,
         Err(response) => return response,
     };
-    let user = auth_user.map(|Extension(user)| user);
-    if let Err(response) = require_admin(user.as_ref()) {
+    if let Err(response) = require_console_admin(auth_user.as_ref()) {
         return response;
     }
     if id == 0 {
