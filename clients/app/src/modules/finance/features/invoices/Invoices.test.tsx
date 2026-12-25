@@ -93,6 +93,13 @@ describe('Invoices table layout', () => {
     expect(screen.getByText('1.235')).toHaveAttribute('data-currency', 'KWD');
   });
 
+  it('names the status with the shared translated badge', () => {
+    render(<Invoices />);
+
+    expect(screen.getByText('financeInvoices.status.sent')).toBeInTheDocument();
+    expect(screen.queryByText('Sent')).not.toBeInTheDocument();
+  });
+
   it('keeps the wide table horizontally scrollable for RTL layouts', () => {
     render(<Invoices />);
 

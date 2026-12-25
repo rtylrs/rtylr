@@ -15,5 +15,6 @@ CREATE TABLE IF NOT EXISTS `voxire_newsletter_subscribers` (
   `crm_lead_id` bigint DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_newsletter_email` (`email`),
-  KEY `idx_newsletter_resend_pending` (`resend_synced_at`,`resend_sync_attempts`)
+  KEY `idx_newsletter_resend_pending` (`resend_synced_at`,`resend_sync_attempts`),
+  KEY `idx_newsletter_crm_due` (`crm_copied_at`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

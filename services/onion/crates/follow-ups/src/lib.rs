@@ -269,6 +269,17 @@ async fn copy(c: &mut MySqlConnection, business: i64, actor: i64, id: i64) -> sq
     let Some((title, due, assignee, completed, called)) = row else {
         return Ok(());
     };
+    // My tasks hides archived tasks, so an open follow-up is never one.
+    if completed.is_none() {
+        sqlx::query(
+            "UPDATE flow_tasks t JOIN crm_tasks c ON c.flow_task_id=t.id AND c.business_id=t.business_id
+            SET t.archived=FALSE WHERE c.id=? AND c.business_id=? AND t.archived",
+        )
+        .bind(id)
+        .bind(business)
+        .execute(&mut *c)
+        .await?;
+    }
     sqlx::query("UPDATE crm_tasks SET title=?,due_date=?,assigned_to=?,completed_at=? WHERE id=? AND business_id=?")
         .bind(title)
         .bind(due)

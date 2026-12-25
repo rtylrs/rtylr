@@ -23,6 +23,7 @@ import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStor
 import { useExpenseCategoryStore } from '../../shared/stores/expenseCategoryStore';
 import { useStockPickStore } from '../../shared/stores/stockPickStore';
 import { useRegisterSupplierStore } from '../../shared/stores/registerSupplierStore';
+import { useRegisterProductStore } from '../../shared/stores/registerProductStore';
 import { useRegisterSlipStore } from '../../shared/stores/registerSlipStore';
 import { useBusinessName } from '../../shared/hooks/useBusinessName';
 import { useReasonList } from '../../shared/services/reasons/useReasonList';
@@ -121,6 +122,7 @@ const RegisterForDrawer: React.FC = () => {
   const refreshCategories = useExpenseCategoryStore((s) => s.refresh);
   const refreshStockPicks = useStockPickStore((s) => s.refresh);
   const refreshSuppliers = useRegisterSupplierStore((s) => s.refresh);
+  const refreshProducts = useRegisterProductStore((s) => s.refresh);
   // Read when the screen opens, so a till that goes offline later still offers it.
   // A server that gives the cash list also takes notes.
   const takesNotes = useReasonList('cash').list !== undefined;
@@ -162,7 +164,8 @@ const RegisterForDrawer: React.FC = () => {
     if (!locationId) return;
     refreshCategories(locationId).catch(() => undefined);
     refreshSuppliers(locationId).catch(() => undefined);
-  }, [refreshCategories, refreshSuppliers, locationId, operatorToken]);
+    refreshProducts(locationId).catch(() => undefined);
+  }, [refreshCategories, refreshSuppliers, refreshProducts, locationId, operatorToken]);
 
   useEffect(() => {
     // Read with the screen too, so stock can still be picked after the till goes offline.

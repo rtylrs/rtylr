@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createEffectiveAccess } from '../../../../../test/effectiveAccess';
+import { useFinishedCalls } from '../../../crm/features/sales/data/finishedCalls';
+import { useUserStore } from '../stores/userStore';
 
 const { storeState, tasksResult, detailsState, roleQuery, restrictingRole } = vi.hoisted(() => ({
   storeState: {
@@ -29,13 +32,16 @@ vi.mock('../stores/flowStore', () => ({
   },
 }));
 
+const saveStatus = vi.hoisted(() => vi.fn());
+const myTasks = vi.hoisted(() => ({ data: [] as unknown[] }));
+vi.mock('../../features/tasks/useMyIssues', () => ({ useMyIssues: () => myTasks }));
 vi.mock('../../features/tasks/useTasks', () => ({
   useTasks: () => tasksResult,
   useTaskDetails: (ids: string[]) => {
     detailsState.ids = ids;
     return detailsState.value;
   },
-  useBulkUpdateStatus: () => ({ isPending: false, mutateAsync: vi.fn() }),
+  useBulkUpdateStatus: () => ({ isPending: false, mutateAsync: saveStatus }),
   useBulkUpdatePriority: () => ({ isPending: false, mutateAsync: vi.fn() }),
   useBulkUpdateArchive: () => ({ isPending: false, mutateAsync: vi.fn() }),
   useBulkUpdateCycle: () => ({ isPending: false, mutateAsync: vi.fn() }),
@@ -179,5 +185,44 @@ describe('BulkEditBar resolves its selection from the task query (#1042)', () =>
     const { container } = render(<BulkEditBar />);
 
     expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('BulkEditBar finishing CRM calls', () => {
+  it('asks about each open call that was saved, one after the other', async () => {
+    const task = (id: string, status: string, type?: string) => ({
+      id,
+      status,
+      crmTask: type && { id: `9${id}`, type, recordKind: 'lead', recordId: '41' },
+    });
+    myTasks.data = [
+      task('1', 'todo', 'call'),
+      task('2', 'todo', 'email'),
+      task('3', 'todo'),
+      task('4', 'done', 'call'),
+      task('5', 'todo', 'call'),
+      task('6', 'in_progress', 'call'),
+    ];
+    const ids = ['1', '2', '3', '4', '5', '6'];
+    storeState.selectedTaskIds = ids;
+    tasksResult.data = ids.map((id) => ({ id, projectId: '900' }));
+    restrictingRole.value = 'admin';
+    // Task 5 was not saved.
+    saveStatus.mockResolvedValue({ saved: ids.filter((id) => id !== '5') });
+    useFinishedCalls.setState({ calls: [] });
+    useUserStore.setState({
+      user: { id: 7, effectiveAccess: createEffectiveAccess('crm', { isOwner: true }) },
+    });
+
+    render(<BulkEditBar />);
+    fireEvent.click(markDone());
+
+    await waitFor(() =>
+      expect(useFinishedCalls.getState().calls).toEqual([
+        { taskId: '91', leadId: '41' },
+        { taskId: '96', leadId: '41' },
+      ])
+    );
+    expect(storeState.clearSelection).toHaveBeenCalled();
   });
 });

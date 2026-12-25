@@ -31,6 +31,8 @@ import type { CashRegisterType, CashTypeId } from './registerTypes';
 import ReceiptFields, { EMPTY_RECEIPT, type ReceiptValue } from './receipt/ReceiptFields';
 import { forgetReceiptPhoto, keepReceiptPhoto } from './receipt/receiptPhotoQueue';
 import SupplierPicker from './supplier/SupplierPicker';
+import WhatArrived from './goods/WhatArrived';
+import { NO_GOODS, entryGoods, goodsProblem, type ArrivedGoods } from './goods/arrivedGoods';
 import { TranslatableError } from '../../shared/utils/translatableError';
 
 interface RegisterEntryFormProps {
@@ -84,6 +86,15 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptValue>(EMPTY_RECEIPT);
   const [supplier, setSupplier] = useState<EntrySupplier | null>(null);
+  const [goods, setGoods] = useState<ArrivedGoods>(NO_GOODS);
+
+  const changeSupplier = (next: EntrySupplier | null) => {
+    setSupplier(next);
+    // An order belongs to the supplier it was picked for; lines typed by hand stay.
+    if (goods.order && next?.id !== supplier?.id) {
+      setGoods({ order: null, lines: goods.lines.filter((line) => !line.orderLineId) });
+    }
+  };
 
   // The opening float is the drawer's own count, always in its own currency.
   const offersCurrencies = currencies.length > 1 && type.id !== 'float';
@@ -111,6 +122,11 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
     if (sending.current || submitting || missingReason) return;
     if (type.supplier && !supplier) {
       toast.error(t('register.errors.supplierRequired'));
+      return;
+    }
+    const goodsError = type.supplier ? goodsProblem(goods) : null;
+    if (goodsError) {
+      toast.error(t(goodsError));
       return;
     }
     // Whoever reviews an expense must be able to tell what it was. A
@@ -153,6 +169,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
           : undefined,
         categoryId: type.category ? categoryId || null : null,
         supplier: type.supplier ? supplier : null,
+        goods: type.supplier ? entryGoods(goods) : null,
         action: type.action,
         amountInput: amount,
         // An older server drops a note without a word, so it gets the words as the reason.
@@ -192,6 +209,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
       setCategoryId('');
       setReceipt(EMPTY_RECEIPT);
       setSupplier(null);
+      setGoods(NO_GOODS);
     } catch (error) {
       if (keptPhoto) await forgetReceiptPhoto(clientEntryId).catch(() => undefined);
       if (origin !== closeIdentity()) return;
@@ -209,7 +227,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
   return (
     <form onSubmit={(event) => void submit(event)} className="space-y-4">
       {type.supplier && (
-        <SupplierPicker value={supplier} onChange={setSupplier} disabled={submitting} />
+        <SupplierPicker value={supplier} onChange={changeSupplier} disabled={submitting} />
       )}
       {entryCurrency && (
         <div className="space-y-2" role="group" aria-label={t('register.currency')}>
@@ -290,6 +308,15 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
             className={inputClass}
           />
         </div>
+      )}
+      {type.supplier && (
+        <WhatArrived
+          value={goods}
+          onChange={setGoods}
+          supplier={supplier}
+          locationId={branchId}
+          disabled={submitting}
+        />
       )}
       {type.receipt && (
         <ReceiptFields

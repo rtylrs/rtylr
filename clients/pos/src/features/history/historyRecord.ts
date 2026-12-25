@@ -404,14 +404,29 @@ export function personName(
   return line.employeeName ?? word(line.after ?? {}, 'reviewed_by');
 }
 
+/** Why goods that came with a Register entry were flagged for a manager. */
+const GOODS_FLAGS = [
+  'purchase_order_closed',
+  'purchase_order_supplier',
+  'purchase_order_location',
+  'purchase_order_exceeded',
+  'product_missing',
+  'stock_overflow',
+  'unit_cost_zero',
+  'unit_cost_out_of_range',
+];
+
 /**
  * A line's reason in words: a flagged rate's line gives its flag code as the
- * reason, a flagged line gives the rule that raised it, and an order change,
- * cash entry or stock use gives a built-in reason's code. Anything else is free
- * text and is shown as written.
+ * reason, flagged goods give one flag code each, a flagged line gives the rule that raised it,
+ * and an order change, cash entry or stock use gives a built-in reason's code. Anything else is
+ * free text and is shown as written.
  */
 export function reasonKey(line: Pick<HistoryLine, 'action'>, reason: string): string | null {
   if (line.action === 'register.entry.rate_flagged') return valueKey('rate_flag', reason);
+  if (line.action === 'register.entry.goods_flagged') {
+    return GOODS_FLAGS.includes(reason) ? `history.goodsFlags.${reason}` : null;
+  }
   if (line.action === FLAGGED) return valueKey('rule', reason);
   const kind = REASON_LISTS[line.action];
   return kind ? builtInReasonKey(kind, reason) : null;

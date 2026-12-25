@@ -1,13 +1,7 @@
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 
-import {
-  DEFAULT_LOCALE,
-  findLocale,
-  inServedSection,
-  localeFromPath,
-  localisePath,
-} from '../lib/locales';
+import { localeFromPath, localisePath } from '../lib/locales';
 import { localiseStructuredData } from '../lib/structured-data';
 
 interface HelmetContainerProps {
@@ -70,20 +64,9 @@ const DEFAULT_OG_IMAGE = `${OG_BASE}/og-default.png`;
  */
 export function ogImageFor(canonicalUrl: string): string {
   if (!canonicalUrl.startsWith(OG_BASE)) return DEFAULT_OG_IMAGE;
-  let segments = canonicalUrl.slice(OG_BASE.length).split('/').filter(Boolean);
-  // A section a locale serves on its own (the Arabic blog) is written per
-  // locale, so its image carries its own headline and keeps the prefix.
-  const prefix = segments.length > 0 ? findLocale(segments[0]) : undefined;
-  if (prefix && inServedSection(`/${segments.slice(1).join('/')}/`, prefix)) {
-    return `${OG_BASE}/og/${segments.join('-')}.png`;
-  }
-  // Strip a locale prefix before deriving the slug. The OG images are
-  // generated once per route, not once per route per locale, so /ar/pricing/
-  // shares pricing.png. Without this it would ask for ar-pricing.png and get
-  // a 404 on every shared Arabic link.
-  if (segments.length > 0 && findLocale(segments[0]) && segments[0] !== DEFAULT_LOCALE) {
-    segments = segments.slice(1);
-  }
+  // The locale prefix stays in the slug: every exported page has its own
+  // image with its own headline, so /ar/pricing/ uses ar-pricing.png.
+  const segments = canonicalUrl.slice(OG_BASE.length).split('/').filter(Boolean);
   const slug = segments.length > 0 ? segments.join('-') : 'home';
   return `${OG_BASE}/og/${slug}.png`;
 }

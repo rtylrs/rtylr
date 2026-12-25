@@ -23,7 +23,9 @@
     "project": "Project",
     "changeProject": "Change project",
     "projectChanged": "Project updated",
-    "projectChangeFailed": "Could not change the project"
+    "projectChangeFailed": "Could not change the project",
+    "send": "Send",
+    "sendAgain": "Send again"
   },
   "new": {
     "title": "New Invoice",
@@ -71,5 +73,12 @@
   },
   "send": {
     "notice": "This invoice will be sent to the recipient configured for it."
+  },
+  "status": {
+    "draft": "Draft",
+    "sent": "Sent",
+    "paid": "Paid",
+    "overdue": "Overdue",
+    "cancelled": "Cancelled"
   }
 }
