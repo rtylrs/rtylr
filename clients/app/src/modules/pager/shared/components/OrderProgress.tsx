@@ -1,5 +1,6 @@
 import React from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import { TypedText } from '@voxire/i18n';
 import {
   ORDER_STEPS,
   etaRange,
@@ -40,10 +41,8 @@ export function OrderProgress({
             <Trans
               t={t}
               i18nKey="pager.order.cancelReason"
-              values={{ reason }}
-              components={{ reason: <bdi /> }}
-              tOptions={{ interpolation: { escapeValue: false } }}
-              shouldUnescape
+              values={{ reason: '' }}
+              components={{ reason: <TypedText as="bdi" text={reason} /> }}
             />
           ) : (
             t('pager.order.cancelledHint', { venue })
