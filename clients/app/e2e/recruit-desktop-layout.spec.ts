@@ -1,5 +1,5 @@
 import type { Locator } from '@playwright/test';
-import { expectOneLine, expectUnder } from './desktop-layout';
+import { expectOneLine, expectUnder, shownText } from './desktop-layout';
 import { expect, test } from './fixtures';
 import { RECRUIT_URL, stubRecruitWorkspace, type RecruitWorkspace } from './mobile/support/recruit';
 import {
@@ -55,7 +55,7 @@ test('a submission keeps its status beside the applicant', async ({ page }) => {
     .filter({ hasText: recruit.submissions[0].candidateName });
 
   await expectOneLine([
-    row.getByText(recruit.submissions[0].candidateName, { exact: true }),
+    shownText(row, recruit.submissions[0].candidateName),
     row.getByRole('combobox', { name: 'Status' }),
   ]);
 });
@@ -72,8 +72,5 @@ test('a page section keeps its buttons beside its title', async ({ page }) => {
   const buttons = row.getByRole('button');
   await expect(buttons).toHaveCount(3);
   await expect(row.getByRole('button', { name: 'Hide from public page' })).toBeVisible();
-  await expectOneLine([
-    row.getByText(recruit.sections[0].title, { exact: true }),
-    ...(await buttons.all()),
-  ]);
+  await expectOneLine([shownText(row, recruit.sections[0].title), ...(await buttons.all())]);
 });
