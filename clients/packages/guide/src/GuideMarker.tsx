@@ -112,10 +112,14 @@ function FocusPlaceholder({ onBlur }: { onBlur: () => void }): JSX.Element {
   const ref = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
-    if (document.activeElement === document.body) ref.current?.focus({ preventScroll: true });
+    // Lost focus goes to the page body, or to the dialog around the marker.
+    if (document.activeElement?.contains(ref.current)) ref.current?.focus({ preventScroll: true });
   }, []);
 
-  return <span ref={ref} tabIndex={-1} className="sr-only" onBlur={onBlur} />;
+  // Removed only once focus has moved on, or a surrounding dialog claims it.
+  return (
+    <span ref={ref} tabIndex={-1} className="sr-only" onBlur={() => window.setTimeout(onBlur)} />
+  );
 }
 
 // Focus given back after a tap or mouse click must not bring the tooltip up.

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Dialog, DialogContent, DialogTitle } from '@voxire/ui';
 import { createInstance } from 'i18next';
 import { I18nextProvider, initReactI18next } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -74,10 +75,13 @@ async function renderMarkers(
   return value;
 }
 
-/** Remembers dismissals, as the portal does. */
+/** Remembers dismissals just after the press, as the portal does. */
 function StatefulGuide() {
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
-  const value = guideValue({ dismissed, dismiss: (id) => setDismissed(new Set([id])) });
+  const value = guideValue({
+    dismissed,
+    dismiss: (id) => setTimeout(() => setDismissed(new Set([id]))),
+  });
   return (
     <I18nextProvider i18n={i18n}>
       <GuideProvider value={value}>
@@ -324,6 +328,26 @@ describe.each([
 
     await waitFor(() => expect(screen.queryByRole('button', MARKER)).not.toBeInTheDocument());
     await waitFor(() => expect(document.body).not.toHaveFocus());
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'After' })).toHaveFocus();
+  });
+
+  it('keeps the keyboard position inside a dialog, which claims lost focus', async () => {
+    const user = userEvent.setup();
+    await act(async () => {
+      render(
+        <Dialog open>
+          <DialogContent aria-describedby={undefined}>
+            <DialogTitle>Settings</DialogTitle>
+            <StatefulGuide />
+          </DialogContent>
+        </Dialog>
+      );
+    });
+    await user.click(screen.getByRole('button', MARKER));
+    await user.click(screen.getByRole('button', { name: 'Got it' }));
+
+    await waitFor(() => expect(screen.queryByRole('button', MARKER)).not.toBeInTheDocument());
     await user.tab();
     expect(screen.getByRole('button', { name: 'After' })).toHaveFocus();
   });
