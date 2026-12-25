@@ -268,7 +268,7 @@ fn payload_staff(staff: &Staff, has_sensitive: bool, caller_user_id: i64) -> Sta
     }
 }
 
-fn can_view_sensitive_details(auth_user: &AuthUser, business_id: i64) -> bool {
+fn has_sensitive_app_grant(auth_user: &AuthUser, business_id: i64) -> bool {
     auth_user.user_id > 0
         && auth_user
             .effective_access
@@ -277,6 +277,32 @@ fn can_view_sensitive_details(auth_user: &AuthUser, business_id: i64) -> bool {
         && auth_user.has_any_app_scope(APP_HR)
         && (auth_user.has_app_permission(APP_HR, "hr:employees:sensitive_view")
             || auth_user.has_app_permission(APP_HR, "hr:payroll:manage"))
+}
+
+async fn can_view_sensitive_details(
+    service: &StaffService,
+    auth_user: &AuthUser,
+    business_id: i64,
+) -> bool {
+    if has_sensitive_app_grant(auth_user, business_id) {
+        return true;
+    }
+    if auth_user.user_id <= 0 || auth_user.business_id != business_id {
+        return false;
+    }
+    let Some(core) = service.core() else {
+        return false;
+    };
+    let employee_id = match core
+        .get_employee_id_by_user_id(business_id, auth_user.user_id)
+        .await
+    {
+        Ok(id) if id > 0 => id,
+        _ => return false,
+    };
+    core.has_permission(business_id, employee_id, "manage_payroll")
+        .await
+        .unwrap_or(false)
 }
 
 async fn can_manage_staff(service: &StaffService, auth_user: &AuthUser, business_id: i64) -> bool {
@@ -412,7 +438,7 @@ pub(super) async fn list_staff(
             return onekit_staff_error(StatusCode::INTERNAL_SERVER_ERROR, "Failed to list staff")
         }
     };
-    let has_sensitive = can_view_sensitive_details(&auth_user, business_id);
+    let has_sensitive = can_view_sensitive_details(&service, &auth_user, business_id).await;
     json_response(
         StatusCode::OK,
         &ListStaffResponse {
@@ -567,7 +593,7 @@ pub(super) async fn get_staff(
             )
         }
     };
-    let has_sensitive = can_view_sensitive_details(&auth_user, business_id);
+    let has_sensitive = can_view_sensitive_details(&service, &auth_user, business_id).await;
     json_response(
         StatusCode::OK,
         &GetStaffResponse {
@@ -674,7 +700,7 @@ pub(super) async fn update_staff(
             )
         }
     };
-    let has_sensitive = can_view_sensitive_details(&auth_user, business_id);
+    let has_sensitive = can_view_sensitive_details(&service, &auth_user, business_id).await;
     let mut input = StaffUpdateInput {
         id,
         department_id: body.department_id.unwrap_or(0),
@@ -990,7 +1016,7 @@ pub(super) async fn update_my_contact(
 
 #[cfg(test)]
 mod tests {
-    use super::{can_view_sensitive_details, manages_employees_of};
+    use super::{has_sensitive_app_grant, manages_employees_of};
     use onion_platform::auth::AuthUser;
     use onion_platform::authorization::{
         EffectiveAccess, EffectiveAppAccess, ProvisioningState, ProvisioningStatus, APP_FINANCE,
@@ -1046,12 +1072,12 @@ mod tests {
             APP_HR,
             &["hr:employees:view", "hr:employees:manage", "hr:payroll:view"],
         );
-        assert!(!can_view_sensitive_details(&manager, 1));
-        assert!(can_view_sensitive_details(&person(1, true, APP_HR, &[]), 1));
+        assert!(!has_sensitive_app_grant(&manager, 1));
+        assert!(has_sensitive_app_grant(&person(1, true, APP_HR, &[]), 1));
         for permission in ["hr:employees:sensitive_view", "hr:payroll:manage"] {
             let authorized = person(1, false, APP_HR, &[permission]);
-            assert!(can_view_sensitive_details(&authorized, 1));
-            assert!(!can_view_sensitive_details(&authorized, 2));
+            assert!(has_sensitive_app_grant(&authorized, 1));
+            assert!(!has_sensitive_app_grant(&authorized, 2));
         }
     }
 
