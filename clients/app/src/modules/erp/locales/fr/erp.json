@@ -653,6 +653,21 @@
     "topCategories": "Principales catégories",
     "noCategories": "Aucune catégorie pour l'instant",
     "recentActivity": "Activité récente",
+    "activitySubjects": {
+      "product": "Produit",
+      "purchase_order": "Bon de commande",
+      "stock_take": "Inventaire physique",
+      "record": "Enregistrement"
+    },
+    "activityActions": {
+      "created": "{{subject}} créé",
+      "updated": "{{subject}} mis à jour",
+      "deleted": "{{subject}} supprimé",
+      "approved": "{{subject}} approuvé",
+      "received": "{{subject}} reçu",
+      "status_changed": "{{subject}} : statut modifié",
+      "changed": "{{subject}} modifié"
+    },
     "noRecentActivity": "Aucune activité récente",
     "lowStockAlert": "Alerte de stock bas",
     "noLowStockItems": "Aucun article en stock bas",
