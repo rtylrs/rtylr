@@ -4,7 +4,9 @@
  * it) which URLs exist, so they are fetched now instead of whenever a
  * crawler next comes by.
  *
- * Run by hand after a deploy has gone live:
+ * The release runs it after every landing deploy: the landing target in
+ * `.github/deploy-targets.json` names it as its `post_deploy_script`. It can
+ * also be run by hand once a deploy has gone live:
  *
  *   pnpm --filter @rtylr/landing indexnow
  *
