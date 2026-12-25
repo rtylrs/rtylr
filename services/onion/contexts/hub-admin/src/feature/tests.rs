@@ -112,22 +112,31 @@ async fn only_console_admins_manage_flags() {
         .acquire_timeout(std::time::Duration::from_millis(200))
         .connect_lazy("mysql://nobody@127.0.0.1:1/none")
         .unwrap();
-    let mut allowed = Vec::new();
-    for (who, user) in [
-        ("owner", Some(owner)),
-        ("admin", Some(admin)),
-        ("member", Some(member)),
-        ("nobody", None),
+    let console_admin = AuthUser {
+        is_console_admin: true,
+        ..person(EffectiveAccess::default())
+    };
+    let mut wrong = Vec::new();
+    for (who, user, expected) in [
+        (
+            "console admin",
+            Some(console_admin),
+            StatusCode::INTERNAL_SERVER_ERROR,
+        ),
+        ("owner", Some(owner), StatusCode::FORBIDDEN),
+        ("admin", Some(admin), StatusCode::FORBIDDEN),
+        ("member", Some(member), StatusCode::FORBIDDEN),
+        ("nobody", None, StatusCode::FORBIDDEN),
     ] {
         let app = app(pool.clone(), user);
         for (method, path, body) in &routes {
             let (status, _) = call(&app, method.clone(), path, body.clone()).await;
-            if status != StatusCode::FORBIDDEN {
-                allowed.push(format!("{who} {method} {path}: {status}"));
+            if status != expected {
+                wrong.push(format!("{who} {method} {path}: {status}"));
             }
         }
     }
-    assert!(allowed.is_empty(), "{allowed:#?}");
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[tokio::test]
