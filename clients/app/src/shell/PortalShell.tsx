@@ -76,6 +76,8 @@ import { Tooltip } from '../shared/components/ui/tooltip';
 import SettingsModal from '../features/settings/SettingsModal';
 import { useSettingsModalStore } from '../features/settings/settingsModalStore';
 import { PortalHeaderActionsProvider } from './PortalHeaderActions';
+import { PortalGuide } from './PortalGuide';
+import { GuideHelpButton } from './GuideHelpButton';
 import { SidebarCollapseProvider } from './SidebarCollapseContext';
 import { PortalMenuButton, PortalMenuProvider, usePortalMenuDismiss } from './PortalMenu';
 import {
@@ -767,6 +769,7 @@ export default function PortalShell({ children }: { children: ReactNode }) {
                 )}
                 <span>{pageTitle}</span>
               </div>
+              <GuideHelpButton />
               {actions}
             </header>
           ) : null}
@@ -832,7 +835,9 @@ export default function PortalShell({ children }: { children: ReactNode }) {
   return (
     <ThemeScopeProvider style={appStyle}>
       <CaretHostProvider value={caretHost}>
-        <PortalMenuProvider value={menu}>{shell}</PortalMenuProvider>
+        <PortalMenuProvider value={menu}>
+          <PortalGuide>{shell}</PortalGuide>
+        </PortalMenuProvider>
       </CaretHostProvider>
     </ThemeScopeProvider>
   );
