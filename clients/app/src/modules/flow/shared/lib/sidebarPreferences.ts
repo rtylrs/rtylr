@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { unwrap } from '@voxire/api';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
@@ -530,6 +530,11 @@ export const recordRecentSidebarPage = (
 
 export const sidebarSettingsQueryKey = ['flow-settings'] as const;
 
+const saveMutationKey = ['flow-sidebar-preferences'] as const;
+
+const savesInFlight = (queryClient: QueryClient): number =>
+  queryClient.isMutating({ mutationKey: saveMutationKey });
+
 const toggleGroupCollapsed = (current: SidebarPreferences, groupId: string): SidebarPreferences => {
   const next = updatePreferencesCopy(current);
   const group = next.groups.find((candidate) => candidate.id === groupId);
@@ -542,7 +547,12 @@ export function useSidebarPreferences() {
   const queryClient = useQueryClient();
   const query = useQuery({
     queryKey: sidebarSettingsQueryKey,
-    queryFn: () => unwrap(flowApi.getUserSettings()),
+    queryFn: async () => {
+      const loaded = await unwrap(flowApi.getUserSettings());
+      // During a save this answer may not hold the change being saved.
+      if (savesInFlight(queryClient) === 0) return loaded;
+      return queryClient.getQueryData<ApiUserSettings>(sidebarSettingsQueryKey) ?? loaded;
+    },
   });
   const { data: settings, refetch } = query;
   // A later load that fails leaves the loaded document in place.
@@ -564,6 +574,7 @@ export function useSidebarPreferences() {
   );
 
   const save = useMutation({
+    mutationKey: saveMutationKey,
     // The payload is a whole document, so writes from every mounted instance
     // are serialized: an older response must not land after a newer one.
     scope: { id: 'flow-sidebar-preferences' },
@@ -582,6 +593,7 @@ export function useSidebarPreferences() {
       // A newer optimistic document wins: writing this response would revert a
       // change the user made while the request was in flight.
       if (latest?.sidebarPreferences === sent.sidebarPreferences) {
+        void queryClient.cancelQueries({ queryKey: sidebarSettingsQueryKey });
         queryClient.setQueryData(sidebarSettingsQueryKey, sent);
       }
     },
@@ -608,6 +620,9 @@ export function useSidebarPreferences() {
         ...cached,
         sidebarPreferences: serializeSidebarPreferences(next),
       };
+      // An older answer still on its way must not replace this change. Cancelled
+      // before the write, because cancelling restores what was cached earlier.
+      void queryClient.cancelQueries({ queryKey: sidebarSettingsQueryKey });
       // Written before the request so every instance reads the new document
       // immediately, including the one that did not make this change.
       queryClient.setQueryData(sidebarSettingsQueryKey, optimistic);
