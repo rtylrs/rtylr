@@ -53,18 +53,22 @@ function parseHeader(header: string): Pick<ParsedTopicFile, 'title' | 'summary' 
   for (const line of header.split('\n')) {
     const item = /^\s*-\s+(.+)$/.exec(line);
     if (inSources && item) {
-      sources.push(item[1].trim());
+      sources.push(unquote(item[1].trim()));
       continue;
     }
 
     const colon = line.indexOf(':');
     if (colon === -1) continue;
     const key = line.slice(0, colon).trim();
-    const value = line.slice(colon + 1).trim();
+    const value = unquote(line.slice(colon + 1).trim());
     inSources = key === 'sources';
     if (key === 'title') title = value;
     if (key === 'summary') summary = value;
   }
 
   return { title, summary, sources };
+}
+
+function unquote(value: string): string {
+  return value.replace(/^(["'])(.*)\1$/, '$2');
 }

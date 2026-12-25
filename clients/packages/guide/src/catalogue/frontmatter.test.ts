@@ -91,4 +91,20 @@ describe('parseTopicFile', () => {
 
     expect(parseTopicFile(text).sources).toEqual(['a.tsx', 'b.tsx']);
   });
+
+  it('removes matching quotes around a value', () => {
+    const text = file(
+      ['title: "Full name"', "summary: 'Seen by teammates.'", 'sources:', '  - "a.tsx"'],
+      'Body.'
+    );
+
+    expect(parseTopicFile(text)).toMatchObject({
+      title: 'Full name',
+      summary: 'Seen by teammates.',
+      sources: ['a.tsx'],
+    });
+    expect(
+      parseTopicFile(file(['title: The "Pro" plan', 'summary: "Open'], 'Body.'))
+    ).toMatchObject({ title: 'The "Pro" plan', summary: '"Open' });
+  });
 });
