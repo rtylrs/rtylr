@@ -68,7 +68,10 @@
       "terminalNamePlaceholder": "Terminal name (e.g. Register 1)",
       "defaultTerminalName": "Register 1",
       "add": "Add",
-      "createTerminalError": "Failed to register terminal"
+      "createTerminalError": "Failed to register terminal",
+      "registerNeedsAdmin": "Only an owner or a POS admin can register a terminal. Ask one to register this device.",
+      "createTerminalNotAssigned": "You are not assigned to this location, so you cannot register a terminal here.",
+      "createTerminalNotAllowed": "Your role cannot register terminals at this location."
     }
   },
   "openSession": {

@@ -68,7 +68,10 @@
       "terminalNamePlaceholder": "Nom du terminal (ex. : Caisse 1)",
       "defaultTerminalName": "Caisse 1",
       "add": "Ajouter",
-      "createTerminalError": "Échec de l’enregistrement du terminal"
+      "createTerminalError": "Échec de l’enregistrement du terminal",
+      "registerNeedsAdmin": "Seul le propriétaire ou un administrateur POS peut enregistrer un terminal. Demandez-lui d’enregistrer cet appareil.",
+      "createTerminalNotAssigned": "Vous n’êtes pas affecté à cet établissement, vous ne pouvez donc pas y enregistrer de terminal.",
+      "createTerminalNotAllowed": "Votre rôle ne permet pas d’enregistrer des terminaux dans cet établissement."
     }
   },
   "openSession": {

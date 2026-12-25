@@ -68,7 +68,10 @@
       "terminalNamePlaceholder": "اسم الجهاز (مثل: صندوق 1)",
       "defaultTerminalName": "صندوق 1",
       "add": "إضافة",
-      "createTerminalError": "تعذّر تسجيل الجهاز"
+      "createTerminalError": "تعذّر تسجيل الجهاز",
+      "registerNeedsAdmin": "يمكن لصاحب النشاط أو لمسؤول نقاط البيع فقط تسجيل جهاز. اطلب من أحدهما تسجيل هذا الجهاز.",
+      "createTerminalNotAssigned": "أنت غير معيَّن لهذا الفرع، لذا لا يمكنك تسجيل جهاز هنا.",
+      "createTerminalNotAllowed": "لا يسمح دورك بتسجيل أجهزة في هذا الفرع."
     }
   },
   "openSession": {
