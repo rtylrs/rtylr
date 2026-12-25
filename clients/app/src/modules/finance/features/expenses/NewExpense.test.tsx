@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import NewExpense from './NewExpense';
+import { FinanceSettingsReadyContext } from '../../shared/lib/financeSettingsReady';
 import { initTestI18n } from '../../shared/testing/i18n';
 
 const mocks = vi.hoisted(() => ({
@@ -115,5 +116,25 @@ describe('NewExpense', () => {
       .getAllByRole('option')
       .map((o) => o.textContent);
     expect(methods).toEqual(['Card', 'Cash', 'Bank transfer', 'Whish', 'OMT', 'Other']);
+  });
+});
+
+describe('NewExpense without the business settings', () => {
+  it('keeps Submit off so nothing is saved in a default currency', () => {
+    mocks.useErpSuppliers.mockReturnValue({ data: [], isLoading: false });
+    render(
+      <FinanceSettingsReadyContext.Provider value={false}>
+        <NewExpense />
+      </FinanceSettingsReadyContext.Provider>
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: 'Vendor' }), {
+      target: { value: 'Corner shop' },
+    });
+    fillIn();
+    const submit = screen.getByRole('button', { name: /Submit/ });
+    expect(submit).toBeDisabled();
+    fireEvent.click(submit);
+
+    expect(mocks.mutate).not.toHaveBeenCalled();
   });
 });
