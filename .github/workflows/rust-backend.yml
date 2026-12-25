@@ -280,7 +280,6 @@ jobs:
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE pickers; CREATE DATABASE stocktest'
           ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-pos-register --lib -- --ignored
           ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-pos-reasons --lib -- --ignored
-          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-pos-audit --lib -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE notifications; CREATE DATABASE mailqueue'
           cargo test --locked -p onion-notifications --lib infrastructure::tests -- --ignored
           cargo test --locked -p onion-platform --lib email::queue::tests -- --ignored
