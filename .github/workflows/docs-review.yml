@@ -1,0 +1,50 @@
+name: Docs header review
+on:
+  push:
+    branches: [screenshots/docs-theme-faq]
+    paths: ['.github/workflows/docs-review.yml']
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clients/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm -C clients install --frozen-lockfile
+      - run: pnpm -C clients --filter rtylr-docs docs:build
+      - run: pnpm -C clients/app exec playwright install --with-deps chromium
+      - working-directory: clients/app
+        run: |
+          python3 -m http.server 8833 --bind 127.0.0.1 --directory ../web/docs/out &
+          node <<'JS'
+          const {chromium,expect}=require('@playwright/test');
+          (async()=>{
+            const b=await chromium.launch();
+            try {
+              for(const [locale,url,width] of [['en','faq',1440],['fr','fr/guide',1360],['ar','ar/guide',390]]) {
+                const page=await b.newPage({viewport:{width,height:844}});
+                await page.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:8833/')?r.continue():r.abort());
+                await page.goto(`http://127.0.0.1:8833/${url}/`,{waitUntil:'networkidle'});
+                if(locale==='en') await expect(page.getByText('The admin portal is available', {exact:false})).toBeVisible();
+                if(locale==='ar'){
+                  await page.locator('.mobile-menu-button').click();
+                  await expect(page.getByRole('dialog')).toBeVisible();
+                }
+                await expect(page.getByRole('button',{name:/Toggle dark mode|Changer de thème|تبديل المظهر/})).toHaveCount(0);
+                await page.screenshot({path:`review/${locale}.png`,animations:'disabled'});
+                if(locale==='en') await page.getByText('The admin portal is available',{exact:false}).screenshot({path:'review/faq.png'});
+                await page.close();
+              }
+            } finally { await b.close() }
+          })()
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docs-review
+          path: clients/app/review/*.png
