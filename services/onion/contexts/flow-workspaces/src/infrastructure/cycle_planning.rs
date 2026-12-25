@@ -490,18 +490,38 @@ async fn append_to_cycles(
     }
     let tasks: Vec<i64> = moved.iter().map(|item| item.task_id).collect();
     let held = open_cycles_of(tx, business, &tasks).await?;
-    let mut q = QueryBuilder::<MySql>::new(
-        "SELECT cycle_id, task_id, sort_rank FROM flow_cycle_tasks WHERE cycle_id IN ",
-    );
-    push_ids(&mut q, &targets.keys().copied().collect::<Vec<_>>());
-    let rows = q
-        .build_query_as::<(i64, i64, i64)>()
-        .fetch_all(&mut *tx)
-        .await?;
+    // Only the moving tasks are read one by one: a cycle can hold thousands of others, and of those
+    // only the last rank matters.
+    let cycles: Vec<i64> = targets.keys().copied().collect();
     let mut ranks: HashMap<i64, HashMap<i64, i64>> = HashMap::new();
-    for (cycle, task, rank) in rows {
-        ranks.entry(cycle).or_default().insert(task, rank);
+    for chunk in tasks.chunks(BATCH_ROWS) {
+        let mut q = QueryBuilder::<MySql>::new(
+            "SELECT cycle_id, task_id, sort_rank FROM flow_cycle_tasks WHERE cycle_id IN ",
+        );
+        push_ids(&mut q, &cycles);
+        q.push(" AND task_id IN ");
+        push_ids(&mut q, chunk);
+        let rows = q
+            .build_query_as::<(i64, i64, i64)>()
+            .fetch_all(&mut *tx)
+            .await?;
+        for (cycle, task, rank) in rows {
+            ranks.entry(cycle).or_default().insert(task, rank);
+        }
     }
+    let mut q = QueryBuilder::<MySql>::new(
+        "SELECT cycle_id, MAX(sort_rank) FROM flow_cycle_tasks WHERE cycle_id IN ",
+    );
+    push_ids(&mut q, &cycles);
+    q.push(" AND task_id NOT IN ");
+    push_ids(&mut q, &tasks);
+    q.push(" GROUP BY cycle_id");
+    let others: HashMap<i64, i64> = q
+        .build_query_as::<(i64, i64)>()
+        .fetch_all(&mut *tx)
+        .await?
+        .into_iter()
+        .collect();
     let mut placed = Vec::with_capacity(moved.len());
     let mut last: HashMap<i64, i64> = HashMap::new();
     for item in moved {
@@ -514,10 +534,12 @@ async fn append_to_cycles(
             }
         }
         let list = ranks.entry(item.to_cycle_id).or_default();
-        let end = last
-            .get(&item.to_cycle_id)
-            .copied()
-            .or_else(|| list.values().copied().max());
+        let end = last.get(&item.to_cycle_id).copied().or_else(|| {
+            list.values()
+                .chain(others.get(&item.to_cycle_id))
+                .copied()
+                .max()
+        });
         let rank = end.map_or(CYCLE_RANK_GAP, |end| end + CYCLE_RANK_GAP);
         list.insert(item.task_id, rank);
         last.insert(item.to_cycle_id, rank);
