@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GuideDocsPage } from '../../../packages/guide/src/catalogue/catalogue.ts';
-import { getGuidePage, getGuidePages, guidePageContents, guidePageHtml } from './guide';
+import { guideDocsUrl } from '../../../packages/guide/src/docsUrl.ts';
+import {
+  getGuidePage,
+  getGuidePages,
+  guidePageContents,
+  guidePageHtml,
+  guidePagePath,
+} from './guide';
 import { directionOf, DOC_LANGUAGES, localPath, pathInLanguage } from './languages';
 import { moduleName, strings } from './strings';
 
@@ -24,6 +31,18 @@ describe('guide pages', () => {
   it('names the command to run when the guide is not built', () => {
     vi.spyOn(process, 'cwd').mockReturnValue('/nowhere/web/docs');
     expect(() => getGuidePages()).toThrow('pnpm --filter @voxire/guide build');
+  });
+});
+
+describe('"Read more" in the portal', () => {
+  it.each(DOC_LANGUAGES)('opens every page and section of the docs in %s', (language) => {
+    for (const { id, sections } of getGuidePages()) {
+      const address = `https://docs.rtylr.com${guidePagePath(language, id)}`;
+      expect(guideDocsUrl(id, language)).toBe(address);
+      for (const { anchor } of sections) {
+        expect(guideDocsUrl(`${id}.${anchor}`, language)).toBe(`${address}#${anchor}`);
+      }
+    }
   });
 });
 
