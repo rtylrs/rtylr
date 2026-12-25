@@ -6,7 +6,7 @@ import { initTestI18n } from '../../shared/testing/i18n';
 import ProductImport from './ProductImport';
 
 const client = vi.hoisted(() => ({ listProducts: vi.fn(), createProduct: vi.fn() }));
-const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), warning: vi.fn() }));
 
 vi.mock('sonner', () => ({ toast }));
 vi.mock('@voxire/api', async (importOriginal) => ({
@@ -15,6 +15,7 @@ vi.mock('@voxire/api', async (importOriginal) => ({
 }));
 
 let catalog: Array<{ sku: string }>;
+let leavePage: () => void;
 
 function refusal(statusCode: number, message: string): Error {
   return Object.assign(new Error(`Request failed with status ${statusCode}`), {
@@ -57,11 +58,11 @@ describe('product import dialog', () => {
         catalog.push({ sku });
       }
     );
-    render(
+    ({ unmount: leavePage } = render(
       <QueryClientProvider client={new QueryClient()}>
         <ProductImport />
       </QueryClientProvider>
-    );
+    ));
   });
 
   it('names the failed row 60 and never saves the first rows twice', async () => {
@@ -69,7 +70,7 @@ describe('product import dialog', () => {
     await pressImport(100);
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Rows saved: 58');
+    expect(alert).toHaveTextContent('Rows saved this time: 58');
     expect(alert).toHaveTextContent(/Row .?60 \(SKU-59\).? was not saved/);
     expect(alert).toHaveTextContent('product reference not found in business');
 
@@ -127,6 +128,31 @@ describe('product import dialog', () => {
     expect(alert).toHaveTextContent('You cannot view products');
     expect(client.createProduct).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Import 2 rows' })).toBeEnabled();
+  });
+
+  it('stops when the person leaves the page, and says how many rows were saved', async () => {
+    let answer = (): void => undefined;
+    client.createProduct.mockImplementationOnce(async ({ sku }: { sku: string }) => {
+      await new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      catalog.push({ sku });
+    });
+
+    await choose(fileRows(3));
+    await pressImport(3);
+    await waitFor(() => expect(client.createProduct).toHaveBeenCalledTimes(1));
+    leavePage();
+    answer();
+
+    await waitFor(() =>
+      expect(toast.warning).toHaveBeenCalledWith(
+        expect.stringContaining('Rows saved this time: 1'),
+        expect.anything()
+      )
+    );
+    expect(catalog).toEqual([{ sku: 'SKU-1' }]);
+    expect(client.createProduct).toHaveBeenCalledTimes(1);
   });
 
   it('asks the person to check a row that got no answer, and does not send it again', async () => {
