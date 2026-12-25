@@ -1,4 +1,4 @@
-import type { Locator } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { expectNoHorizontalOverflow } from './support/checks';
 import { HR_URL, hrEmployee, stubHrWorkspace } from './support/hr';
@@ -8,6 +8,7 @@ import { expectNoUnstubbedCalls, recordUnstubbedCalls } from './support/unstubbe
 const TEXT = {
   en: {
     title: 'Roster Builder',
+    monday: 'Mon9',
     sunday: 'Sun15',
     assign: 'Assign Shift',
     outcome: 'Shift outcome',
@@ -15,6 +16,7 @@ const TEXT = {
   },
   ar: {
     title: 'بناء جدول المناوبات',
+    monday: 'إثن9',
     sunday: 'أحد15',
     assign: 'تعيين مناوبة',
     outcome: 'نتيجة المناوبة',
@@ -35,6 +37,46 @@ const isOnTop = (target: Locator): Promise<boolean> =>
     const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
     return element.contains(hit);
   });
+
+/** Whether the focused element is in view with none of its corners under a pinned name or day. */
+const focusIsClear = (page: Page): Promise<boolean> =>
+  page.evaluate(() => {
+    const element = document.activeElement;
+    if (!element) return false;
+    const box = element.getBoundingClientRect();
+    return [box.left + 3, box.right - 3].every((x) =>
+      [box.top + 3, box.bottom - 3].every((y) => element.contains(document.elementFromPoint(x, y)))
+    );
+  });
+
+/** Whether the text draws the same when nothing clips it, so no letter has lost its tail. */
+async function keepsItsTails(text: Locator): Promise<boolean> {
+  const box = await text.boundingBox();
+  if (!box) throw new Error(`${text} is not drawn`);
+  const clip = { ...box, height: box.height + 6 };
+  const shown = await text.page().screenshot({ clip });
+  await text.evaluate((element: HTMLElement) => (element.style.overflow = 'visible'));
+  const whole = await text.page().screenshot({ clip });
+  await text.evaluate((element: HTMLElement) => (element.style.overflow = ''));
+  return shown.equals(whole);
+}
+
+/** Drags a finger up over the element, `distance` pixels. */
+async function swipeUp(page: Page, target: Locator, distance: number): Promise<void> {
+  const box = await target.boundingBox();
+  if (!box) throw new Error(`${target} is not drawn`);
+  const client = await page.context().newCDPSession(page);
+  await client.send('Input.synthesizeScrollGesture', {
+    x: Math.round(box.x + box.width / 2),
+    y: Math.round(box.y + Math.min(box.height, 400) / 2),
+    yDistance: -distance,
+    gestureSourceType: 'touch',
+    speed: 3000,
+  });
+  await client.detach();
+  // The list glides on after the finger lifts, and would move under the next step.
+  await page.waitForTimeout(500);
+}
 
 // HR-M02: each day was 25px wide and Sunday was cut off with no way to reach it.
 for (const language of MOBILE_LANGUAGES) {
@@ -67,8 +109,11 @@ for (const language of MOBILE_LANGUAGES) {
       await box.focus();
       await page.keyboard.press(onward);
       await expect.poll(scrolled).toBeGreaterThan(20);
-      await page.keyboard.press(back);
-      await expect.poll(scrolled).toBe(0);
+      const pressBack = async (): Promise<number> => {
+        await page.keyboard.press(back);
+        return scrolled();
+      };
+      await expect.poll(pressBack).toBe(0);
 
       // Person four works on Sunday from noon.
       const chip = cells.nth(3 * 7 + 6).getByRole('button', { name: '12:00–20:00', exact: true });
@@ -94,6 +139,22 @@ for (const language of MOBILE_LANGUAGES) {
       const longest = main.getByText(`${firstName} ${lastName}`, { exact: true });
       expect(await longest.evaluate((e) => e.scrollHeight > e.clientHeight + 1)).toBe(false);
       expect((await longest.boundingBox())?.height).toBeLessThanOrEqual(56);
+
+      for (const { firstName, lastName } of staff) {
+        const person = main.getByText(`${firstName} ${lastName}`, { exact: true });
+        expect(await keepsItsTails(person), `${firstName} ${lastName} is drawn whole`).toBe(true);
+      }
+
+      // Back through the week by keyboard: the pinned names never cover the focused day.
+      await cells.nth(3 * 7 + 6).focus();
+      for (let press = 0; press < 7; press += 1) {
+        await page.keyboard.press('Shift+Tab');
+        await expect
+          .poll(() => focusIsClear(page), `focus after ${press + 1} steps back`)
+          .toBe(true);
+      }
+      await expect(cells.nth(3 * 7)).toBeFocused();
+      await chip.scrollIntoViewIfNeeded();
 
       const shown = await chip.evaluate((element) => ({
         cut:
@@ -134,6 +195,42 @@ for (const language of MOBILE_LANGUAGES) {
     expect(await isOnTop(sunday), 'the days are drawn over the rows').toBe(true);
     await last.scrollIntoViewIfNeeded();
     expect(await isOnTop(last), 'the name stays over the days').toBe(true);
+  });
+
+  // Taller than the screen, but shorter than the limit the roster used to have.
+  test(`a finger reaches the end of a roster of 15 in ${language}`, async ({ page, context }) => {
+    const staff = Array.from({ length: 15 }, (_, index) =>
+      hrEmployee({ id: String(300 + index), firstName: 'Person', lastName: String(index + 1) })
+    );
+    await stubHrWorkspace(page, context, { language, staff, roster: [] });
+    await page.goto(`${HR_URL}/shifts/roster`);
+    const main = page.getByRole('main').last();
+    const box = main.getByRole('region', { name: text.title, exact: true });
+    const last = main.getByText('Person 15', { exact: true });
+    const monday = main.getByText(text.monday, { exact: true });
+    await expect(monday).toBeVisible();
+
+    await swipeUp(page, box, 1200);
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await expect(monday).toBeInViewport({ ratio: 1 });
+    expect(await isOnTop(monday)).toBe(true);
+
+    // Back up by keyboard: the pinned days never cover the focused row.
+    const cells = main.getByRole('button', { name: text.assign, exact: true });
+    await expect(cells).toHaveCount(15 * 7);
+    await cells.nth(4 * 7).focus();
+    for (let press = 0; press < 4 * 7; press += 1) {
+      await page.keyboard.press('Shift+Tab');
+      await expect.poll(() => focusIsClear(page), `focus after ${press + 1} steps back`).toBe(true);
+    }
+
+    // On a short screen the finger carries on past the roster to the end of the page.
+    await page.setViewportSize({ width: 440, height: 600 });
+    await swipeUp(page, box, 1200);
+    await swipeUp(page, box, 1200);
+    await expect(last).toBeInViewport({ ratio: 1 });
+    const end = await box.boundingBox();
+    expect((end?.y ?? 0) + (end?.height ?? 0)).toBeLessThanOrEqual(600);
   });
 }
 
