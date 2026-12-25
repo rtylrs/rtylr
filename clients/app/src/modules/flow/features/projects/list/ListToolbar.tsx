@@ -6,7 +6,7 @@ import {
   DEFAULT_LIST_PREFS,
   LIST_COLUMNS,
   moveListColumn,
-  toggleListColumn,
+  setListColumnShown,
   type ListColumnId,
   type ListColumnPrefs,
 } from './listColumns';
@@ -79,7 +79,7 @@ export function ListColumnPicker({
                     type="checkbox"
                     checked={shown}
                     disabled={id === 'title'}
-                    onChange={() => onChange((current) => toggleListColumn(current, id))}
+                    onChange={() => onChange((current) => setListColumnShown(current, id, !shown))}
                     className="h-3.5 w-3.5 shrink-0 accent-[var(--accent)]"
                   />
                   <span className="truncate">{label}</span>

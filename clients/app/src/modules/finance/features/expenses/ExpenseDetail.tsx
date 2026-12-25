@@ -478,6 +478,26 @@ const DECIDED: Record<string, string> = {
   voided: 'voided',
 };
 
+/** The built-in reasons a cashier undoes an entry for. Any other is the owner's own words. */
+const UNDO_REASONS = [
+  'entered_by_mistake',
+  'duplicate_entry',
+  'wrong_amount',
+  'wrong_item',
+  'other',
+];
+
+/** Why it was reviewed. A manager types it; an entry undone at the till has a reason from the list. */
+function reviewReason(
+  t: TFunction<'financeCommon'>,
+  reviewStatus: string | null | undefined,
+  reason: string
+): string {
+  return reviewStatus === 'voided' && UNDO_REASONS.includes(reason)
+    ? t(`financeExpenses.register.undoReasons.${reason}`)
+    : reason;
+}
+
 /** Where a till expense stands, and why it has no other buttons. */
 function registerExplainer(
   t: TFunction<'financeCommon'>,
@@ -541,7 +561,10 @@ const RegisterCard: React.FC<{ expense: ExpenseData; register: RegisterDetails }
         />
       )}
       {register.reviewReason && (
-        <Field label={t('financeExpenses.register.reviewReason')} value={register.reviewReason} />
+        <Field
+          label={t('financeExpenses.register.reviewReason')}
+          value={reviewReason(t, expense.reviewStatus, register.reviewReason)}
+        />
       )}
     </section>
   );

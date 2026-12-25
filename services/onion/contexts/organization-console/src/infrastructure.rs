@@ -877,6 +877,7 @@ impl ConsoleRepository for SqlxConsoleRepository {
                     "DELETE FROM flow_project_members WHERE user_id = ?",
                     "DELETE FROM flow_notifications WHERE user_id = ?",
                     "DELETE FROM flow_user_settings WHERE user_id = ?",
+                    "DELETE FROM flow_project_view_settings WHERE user_id = ?",
                     "DELETE FROM flow_task_focus_pins WHERE user_id = ?",
                 ] {
                     sqlx::query(statement)

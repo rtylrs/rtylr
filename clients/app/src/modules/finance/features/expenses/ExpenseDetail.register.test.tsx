@@ -492,6 +492,15 @@ describe('rejecting, settling and writing off', () => {
   });
 
   it.each([
+    ['voided', 'wrong_amount', 'Wrong amount'],
+    ['voided', 'Wrong till', 'Wrong till'],
+    ['settled', 'other', 'other'],
+  ])('says why a %s entry was decided: %s', (reviewStatus, reviewReason, shown) => {
+    open({ ...rejected, reviewStatus, reviewVersion: 2, register: { ...register, reviewReason } });
+    expect(screen.getByText(shown)).toBeInTheDocument();
+  });
+
+  it.each([
     ['fr', 'Régler', 'Passer en perte', /argent revient/],
     ['ar', 'تسوية', 'شطب', /عندما يعود المبلغ/],
   ])('reads in %s', async (language, settle, writeOff, explained) => {

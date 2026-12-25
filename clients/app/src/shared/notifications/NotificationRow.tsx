@@ -174,7 +174,7 @@ function Sentence({ notification }: { notification: Notification }) {
   const kind = kindOf(notification);
   const subject = notification.subjectTitle || notification.body || notification.title;
   if (kind === 'other' || !notification.subjectTitle) {
-    return <strong>{notification.title}</strong>;
+    return <strong dir="auto">{notification.title}</strong>;
   }
   const actor = notification.actorName || t('notifications.someone');
   const day = kind === 'due_changed' ? dueDay(notification.body, i18n.language) : null;
@@ -207,15 +207,28 @@ function Sentence({ notification }: { notification: Notification }) {
   } else if (kind === 'overdue' || kind === 'payment_received' || kind === 'short_close_flagged') {
     status = amountOf(notification.body, i18n.language) ?? notification.body;
   }
+  // The translation only places the three values: their text is handed to
+  // React directly, so text that looks like a tag is shown as typed.
   return (
     <Trans
       i18nKey={key}
-      values={{ actor, subject, status }}
-      components={{ actor: <strong />, subject: <strong />, status: <strong /> }}
-      tOptions={{ interpolation: { escapeValue: false } }}
-      shouldUnescape
+      values={{ actor: '', subject: '', status: '' }}
+      components={{
+        actor: <Value text={actor} />,
+        subject: <Value text={subject} />,
+        status: <Value text={status} />,
+      }}
     />
   );
+}
+
+/**
+ * One value of the sentence. Whatever the translation put inside the tag is dropped.
+ * Each value takes its direction from its own text, so an English title in an
+ * Arabic sentence keeps its brackets and full stops where they were typed.
+ */
+function Value({ text }: { text: string }) {
+  return <strong dir="auto">{text}</strong>;
 }
 
 function quoteOf(notification: Notification): string {

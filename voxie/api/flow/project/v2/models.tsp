@@ -896,3 +896,34 @@ model SetReleaseTaskInternalRequest {
 model SetReleaseTaskInternalResponse {
   message: string;
 }
+
+model GetProjectViewSettingsRequest {
+  /** id is the project id path parameter. */
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+
+  /** view is board, list-columns or list-groups. */
+  view: string;
+}
+
+model GetProjectViewSettingsResponse {
+  /** settings is the caller's own JSON object. Absent when they never changed this view. */
+  settings?: string;
+}
+
+model SaveProjectViewSettingsRequest {
+  /** id is the project id path parameter. */
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+
+  /** view is board, list-columns or list-groups. */
+  view: string;
+
+  /** settings is a JSON object, at most 8192 bytes. It replaces what was saved. */
+  @Onkt.required
+  settings: string;
+}
+
+model SaveProjectViewSettingsResponse {}

@@ -33,6 +33,11 @@ interface CashService {
   @route("/entries/receipt")
   attachRegisterReceipt(...AttachRegisterReceiptRequest): AttachRegisterReceiptResponse;
 
+  /** Undoes the caller's own Register entry while its register is still open. The entry stays in History. Refused with a 409 once the register has closed, and for entries only a manager may correct. */
+  @post
+  @route("/entries/void")
+  voidRegisterEntry(...VoidRegisterEntryRequest): VoidRegisterEntryResponse;
+
   /** Checks whether the current manager may review an unresolved cash posting at this till. */
   @post
   @route("/legacy-links/review")

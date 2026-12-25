@@ -503,6 +503,30 @@ impl PayrollRepository for SqlxPayrollRepository {
         Ok(entries)
     }
 
+    async fn count_payroll_entries_by_run(
+        &self,
+        business_id: i64,
+        run_ids: &[i64],
+    ) -> Result<HashMap<i64, i64>, PayrollError> {
+        if run_ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        // Counted run by run: grouping the entries makes MySQL read every run the business has had.
+        let placeholders = vec!["?"; run_ids.len()].join(",");
+        let query = format!(
+            "SELECT CAST(r.id AS SIGNED), \
+                    (SELECT COUNT(*) FROM hr_payroll_entries e WHERE e.business_id = r.business_id AND e.payroll_run_id = r.id) \
+             FROM hr_payroll_runs r WHERE r.business_id = ? AND r.id IN ({placeholders})"
+        );
+        let mut statement =
+            sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(query)).bind(business_id);
+        for run_id in run_ids {
+            statement = statement.bind(*run_id);
+        }
+        let counts = statement.fetch_all(&self.pool).await.map_err(other)?;
+        Ok(counts.into_iter().collect())
+    }
+
     async fn list_payroll_runs_for_employee(
         &self,
         business_id: i64,

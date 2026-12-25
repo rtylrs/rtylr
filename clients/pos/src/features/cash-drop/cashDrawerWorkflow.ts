@@ -228,6 +228,8 @@ function slipDetails(
     receiptName: optional(payload.receipt_name),
     description: optional(payload.description),
     cashierName: cashier && Number(cashier.id) === payload.employee_id ? cashier.name : undefined,
+    employeeId: payload.employee_id,
+    ...(payload.items?.length || payload.purchase_order_id ? { goods: true as const } : {}),
     occurredAt: payload.occurred_at ?? new Date().toISOString(),
   };
 }

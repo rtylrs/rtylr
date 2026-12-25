@@ -2,6 +2,7 @@ import { PageHeader } from '../../shared/components/dash/PageHeader';
 import { PermissionProfilePicker } from './PermissionProfilePicker';
 import React, { useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
+import { ApiError } from '@voxire/voxie/hub/team/invitations/v1/client';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { useNavigate } from '@tanstack/react-router';
@@ -94,6 +95,12 @@ const STATUS_COLORS: Record<BulkResult['status'], string> = {
   invited: '#10b981',
   existing: '#f59e0b',
   error: '#ef4444',
+};
+
+const STATUS_LABELS: Record<BulkResult['status'], string> = {
+  invited: 'team.inviteUser.resultInvited',
+  existing: 'team.inviteUser.resultExisting',
+  error: 'team.inviteUser.resultError',
 };
 
 type IdentityField = 'name' | 'email' | 'username' | 'password';
@@ -262,8 +269,12 @@ const InviteUser: React.FC = (): React.JSX.Element => {
         await assignLocations(userId, selectedLocations);
       }
       navigate({ to: '/team' });
-    } catch {
+    } catch (error) {
       // onError in hook handles toast
+      if (error instanceof ApiError && error.code === 'already_member') {
+        setFieldErrors({ email: t('team.inviteUser.alreadyMember') });
+        setSingleStep(0);
+      }
     }
   };
 
@@ -318,7 +329,7 @@ const InviteUser: React.FC = (): React.JSX.Element => {
       if (bulkMemberType === 'member' && posSelectedBulk && bulkLocations.length > 0) {
         await Promise.allSettled(
           res.results
-            .filter((r) => r.userId && (r.status === 'invited' || r.status === 'existing'))
+            .filter((r) => r.userId && r.status === 'invited')
             .map((r) => assignLocations(Number(r.userId), bulkLocations))
         );
       }
@@ -1053,7 +1064,7 @@ const InviteUser: React.FC = (): React.JSX.Element => {
                 style={{ background: 'var(--dash-card)', border: '1px solid var(--dash-border)' }}
               >
                 <div
-                  className="px-5 py-3 text-[10px] font-semibold uppercase tracking-wider grid grid-cols-12 gap-3"
+                  className="px-5 py-3 text-[10px] font-semibold uppercase tracking-wider hidden sm:grid grid-cols-12 gap-3"
                   style={{
                     color: 'var(--dash-text-dim)',
                     borderBottom: '1px solid var(--dash-border)',
@@ -1066,31 +1077,33 @@ const InviteUser: React.FC = (): React.JSX.Element => {
                 {bulkResults.map((r, idx) => (
                   <div
                     key={idx}
-                    className="grid grid-cols-12 gap-3 px-5 py-3 items-center"
+                    className="grid grid-cols-12 gap-x-3 gap-y-1.5 px-5 py-3 items-center"
                     style={{ borderBottom: '1px solid var(--dash-border)' }}
                   >
                     <div
-                      className="col-span-6 text-sm truncate"
+                      className="col-span-12 sm:col-span-6 text-sm truncate"
                       style={{ color: 'var(--dash-text)' }}
                     >
                       {r.email}
                     </div>
-                    <div className="col-span-3">
+                    <div className="col-span-5 sm:col-span-3">
                       <span
-                        className="text-[10px] px-1.5 py-0.5 rounded-md font-medium capitalize"
+                        className="inline-block text-[10px] px-1.5 py-0.5 rounded-md font-medium"
                         style={{
                           background: `${STATUS_COLORS[r.status]}18`,
                           color: STATUS_COLORS[r.status],
                         }}
                       >
-                        {r.status}
+                        {t(STATUS_LABELS[r.status])}
                       </span>
                     </div>
                     <div
-                      className="col-span-3 text-[11px] truncate"
+                      className="col-span-7 sm:col-span-3 text-[11px]"
                       style={{ color: 'var(--dash-text-dim)' }}
                     >
-                      {r.message}
+                      {r.status === 'existing'
+                        ? t('team.inviteUser.resultExistingNote')
+                        : r.message}
                     </div>
                   </div>
                 ))}

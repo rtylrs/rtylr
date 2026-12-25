@@ -76,6 +76,9 @@ import { Tooltip } from '../shared/components/ui/tooltip';
 import SettingsModal from '../features/settings/SettingsModal';
 import { useSettingsModalStore } from '../features/settings/settingsModalStore';
 import { PortalHeaderActionsProvider } from './PortalHeaderActions';
+import { PortalGuide } from './PortalGuide';
+import { GuideIntroNote } from './GuideIntroNote';
+import { GuideHelpButton } from './GuideHelpButton';
 import { SidebarCollapseProvider } from './SidebarCollapseContext';
 import { PortalMenuButton, PortalMenuProvider, usePortalMenuDismiss } from './PortalMenu';
 import {
@@ -346,8 +349,9 @@ export default function PortalShell({ children }: { children: ReactNode }) {
     [pathname, search, user?.businessName, apps]
   );
   useKeyboardShortcuts();
+  const tourExpected = pathname === '/' && canAccessPortalPath(user, '/team');
   // The tour's overlay would cover the settings modal, so it waits for it to close.
-  useOnboardingTour(pathname === '/' && !settingsOpen && canAccessPortalPath(user, '/team'));
+  useOnboardingTour(tourExpected && !settingsOpen);
   useEffect(() => {
     if (caretOpen) setCaretMounted(true);
   }, [caretOpen]);
@@ -767,6 +771,7 @@ export default function PortalShell({ children }: { children: ReactNode }) {
                 )}
                 <span>{pageTitle}</span>
               </div>
+              <GuideHelpButton />
               {actions}
             </header>
           ) : null}
@@ -832,7 +837,12 @@ export default function PortalShell({ children }: { children: ReactNode }) {
   return (
     <ThemeScopeProvider style={appStyle}>
       <CaretHostProvider value={caretHost}>
-        <PortalMenuProvider value={menu}>{shell}</PortalMenuProvider>
+        <PortalMenuProvider value={menu}>
+          <PortalGuide>
+            {shell}
+            <GuideIntroNote tourExpected={tourExpected} />
+          </PortalGuide>
+        </PortalMenuProvider>
       </CaretHostProvider>
     </ThemeScopeProvider>
   );

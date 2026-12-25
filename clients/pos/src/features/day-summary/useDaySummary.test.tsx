@@ -4,6 +4,7 @@ import { activeCloseScope } from '../close-session/closeIdentity';
 import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
+import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
 import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 
@@ -115,6 +116,35 @@ describe('useDaySummary', () => {
 
     expect(result.current.summary?.openingFloat).toBe(50);
     expect(result.current.summary?.closingCash).toBe(52.5);
+  });
+
+  it('leaves an undone entry out while offline, and counts one whose undo was refused', async () => {
+    const at = '2026-12-05T14:55:00.000Z';
+    useCashDrawerStore.setState({
+      openingFloat: 50,
+      movements: [
+        { id: 'undone', type: 'paid_out', amount: 20, at, undoKey: 'undo-key-gone' },
+        { id: 'refused', type: 'paid_out', amount: 5, at, undoKey: 'undo-key-refused' },
+      ],
+    });
+    useCashMovementQueueStore.setState({
+      queue: [
+        {
+          id: 'row-1', action: 'void', status: 'failed', retries: 1, queuedAt: at,
+          payload: {
+            branch_id: 1, session_id: 12, employee_id: 1, amount: 5, client_entry_id: 'undo-key-refused',
+            undoes: { client_entry_id: 'entry-0002' },
+          },
+        },
+      ],
+    });
+    daySummaryMock.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    const { result } = renderHook(() => useDaySummary('2026-12-05'));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.summary?.closingCash).toBe(45);
+    useCashMovementQueueStore.setState({ queue: [] });
   });
 
   it("shows the open session's expected cash from the server", async () => {

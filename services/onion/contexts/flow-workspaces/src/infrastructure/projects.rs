@@ -187,6 +187,7 @@ impl Store {
             "flow_project_repositories",
             "flow_milestones",
             "flow_cycles",
+            "flow_project_view_settings",
         ] {
             sqlx::query(sqlx::AssertSqlSafe(format!(
                 "DELETE FROM {table} WHERE project_id=? AND business_id=?"

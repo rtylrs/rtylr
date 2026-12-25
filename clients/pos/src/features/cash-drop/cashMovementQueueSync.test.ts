@@ -220,7 +220,9 @@ describe('cashMovementQueueSync', () => {
     });
     const sent: object[] = [];
     const result = await syncPendingCashMovements(async (action, payload) => {
-      if (action === 'swap' || !payload.client_entry_id) throw new Error('Not a Register entry');
+      if (action === 'swap' || action === 'void' || !payload.client_entry_id) {
+        throw new Error('Not a Register entry');
+      }
       const { clientEntryId, type, reason, note } = buildRegisterEntryRequest(action, {
         ...payload,
         client_entry_id: payload.client_entry_id,

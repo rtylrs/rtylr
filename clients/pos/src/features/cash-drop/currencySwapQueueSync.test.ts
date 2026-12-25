@@ -51,6 +51,48 @@ describe('queued swaps and per-currency closes reach the server whole', () => {
     useSessionCloseQueueStore.getState().clear();
   });
 
+  it.each([
+    [{ client_entry_id: 'entry-0001' }, { client_entry_id: 'entry-0001' }],
+    [{ swap_key: 'swap-key-0001' }, { swap_key: 'swap-key-0001' }],
+  ])('replays a queued undo of %j to the undo route', async (undoes, named) => {
+    useCashMovementQueueStore.getState().enqueue({
+      action: 'void',
+      payload: {
+        branch_id: 10, session_id: 50, employee_id: 1, amount: 10, client_entry_id: 'undo-key-0001', undoes,
+        reason: 'wrong_amount', note: 'Typed 25', occurred_at: '2026-12-15T08:00:00.000Z', operator_token: 'pin-token',
+      },
+    });
+    const seen = captureRequests();
+    expect(await syncPendingCashMovements()).toEqual({ attempted: 1, synced: 1, failed: 0 });
+    expect(seen).toHaveLength(1);
+    expect(seen[0].url).toContain('/pos/cash/v1/entries/void');
+    expect(seen[0].businessId).toBe('101');
+    expect(seen[0].body).toEqual({
+      void_key: 'undo-key-0001', ...named, branch_id: '10', session_id: '50', reason: 'wrong_amount',
+      note: 'Typed 25', occurred_at: '2026-12-15T08:00:00.000Z', operator_token: 'pin-token',
+    });
+  });
+
+  it.each([
+    ['register_entry_undone', 1, 0],
+    ['register_closed', 0, 1],
+  ])('takes %s as done: %i, and keeps the refused: %i', async (code, synced, failed) => {
+    useCashMovementQueueStore.getState().enqueue({
+      action: 'void',
+      payload: {
+        branch_id: 10, session_id: 50, employee_id: 1, amount: 10, client_entry_id: 'undo-key-0001',
+        undoes: { client_entry_id: 'entry-0001' }, reason: 'wrong_amount', operator_token: 'pin-token',
+      },
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      String(input).endsWith('/entries/void')
+        ? Response.json({ code, message: 'Refused' }, { status: 409 })
+        : Response.json({})
+    );
+    expect(await syncPendingCashMovements()).toEqual({ attempted: 1, synced, failed });
+    expect(useCashMovementQueueStore.getState().queue).toHaveLength(failed);
+  });
+
   it('replays a queued swap to the swaps route with its key, both sides and its business', async () => {
     useCashMovementQueueStore.getState().enqueue({
       action: 'swap',
