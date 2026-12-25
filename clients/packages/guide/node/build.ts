@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import {
   buildCatalogue,
   GUIDE_LANGUAGES,
+  type CatalogueResult,
   type CatalogueTopic,
 } from '../src/catalogue/catalogue.ts';
 
@@ -77,11 +78,14 @@ function write(topics: CatalogueTopic[]): void {
   );
 }
 
+/** Reads content/ and validates it, without writing anything. */
+export function readCatalogue(): CatalogueResult {
+  return buildCatalogue(readContent(), findUsedIds(), (path) => existsSync(join(repoRoot, path)));
+}
+
 /** Writes nothing when there are errors. */
 export function buildGuide(): { errors: string[]; warnings: string[] } {
-  const { topics, errors, warnings } = buildCatalogue(readContent(), findUsedIds(), (path) =>
-    existsSync(join(repoRoot, path))
-  );
+  const { topics, errors, warnings } = readCatalogue();
   if (!errors.length) write(topics);
   return { errors, warnings };
 }
