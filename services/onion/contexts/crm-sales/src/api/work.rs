@@ -120,7 +120,6 @@ pub async fn log(
     let at = work::activity(&mut a, chrono::Utc::now().timestamp())
         .map_err(|e| fail(e, "log activity"))?;
     let result = s
-        .repo
         .log(b, u.user_id, a, at)
         .await
         .map_err(|e| fail(e, "log activity"))?;
@@ -133,11 +132,7 @@ async fn apply(
     change: Change,
     op: &str,
 ) -> Result<Response, Response> {
-    let task = s
-        .repo
-        .task(b, actor, change)
-        .await
-        .map_err(|e| fail(e, op))?;
+    let task = s.task(b, actor, change).await.map_err(|e| fail(e, op))?;
     Ok(match task {
         Some(t) => json_response(
             StatusCode::OK,
