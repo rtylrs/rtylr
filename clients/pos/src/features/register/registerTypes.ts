@@ -98,6 +98,8 @@ export function availableRegisterTypes(
   });
 }
 
+export function registerType(id: CashTypeId): CashRegisterType;
+export function registerType(id: RegisterTypeId): RegisterType;
 export function registerType(id: RegisterTypeId): RegisterType {
   const found = REGISTER_TYPES.find((type) => type.id === id);
   if (!found) throw new Error(`Unknown Register type ${id}`);
