@@ -130,6 +130,14 @@ jobs:
       - name: End-to-end tests
         run: pnpm --filter @rtylr/portal test:e2e
 
+      - name: Upload PR screenshots
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: portal-pr-screenshots
+          path: clients/app/e2e/__screenshots__/*.png
+          retention-days: 7
+
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
