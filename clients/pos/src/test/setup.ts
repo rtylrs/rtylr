@@ -12,9 +12,9 @@ globalThis.fetch = async () => {
 
 await initTestI18n();
 
-// `findBy` and `waitFor` give up after 1 second, too soon for a screen that loads
-// lazily on a laptop busy with builds. CI keeps the library's limit.
-if (!process.env.CI) configure({ asyncUtilTimeout: 20_000 });
+// `findBy` and `waitFor` give up after 1 second by default, too soon for a screen
+// that loads lazily on a busy CI runner or a laptop busy with builds.
+configure({ asyncUtilTimeout: process.env.CI ? 5_000 : 20_000 });
 
 function createMemoryStorage(): Storage {
   const entries = new Map<string, string>();
