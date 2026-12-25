@@ -459,11 +459,16 @@ async fn list_payroll_runs(
                     .collect()
             })
     };
-    let Ok(payloads) = payloads else {
-        return onekit_error_response(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Failed to list payroll runs",
-        );
+    let payloads = match payloads {
+        Ok(payloads) => payloads,
+        Err(error) => {
+            let operation = if summary { "count" } else { "load" };
+            eprintln!("Failed to {operation} payroll entries for business {business_id}: {error}");
+            return onekit_error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to list payroll runs",
+            );
+        }
     };
     json_response(
         StatusCode::OK,
