@@ -1,6 +1,6 @@
 ---
 title: Repères d’aide
-summary: De courtes explications, là où vous en avez besoin.
+summary: De petits points d’interrogation qui ouvrent de courtes explications.
 ---
 
 Les repères d’aide sont les petits points d’interrogation placés à côté des éléments de rtylr. Appuyez sur l’un d’eux pour lire ce qu’est un élément et à quoi il sert. Quand vous n’avez plus besoin d’un repère, appuyez sur **Compris** et il disparaît.
