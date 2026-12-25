@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { syncMovement, send, myLocations, print, toastMock } = vi.hoisted(() => ({
   print: vi.fn(),
-  toastMock: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
+  toastMock: { success: vi.fn(), warning: vi.fn(), error: vi.fn(), dismiss: vi.fn() },
   syncMovement: vi.fn(async () => undefined),
   send: vi.fn(async () => ({ recorded: true, entryId: '41' })),
   myLocations: vi.fn(async () => ({ locations: [{ id: '4', name: 'Hamra' }] })),
@@ -43,6 +43,9 @@ vi.mock('@voxire/voxie/pos/access/v1/client', () => ({
 }));
 
 import RegisterScreen from '../index';
+import RegisterEntryForm from '../RegisterEntryForm';
+import { registerType } from '../registerTypes';
+import { slipToastId } from './printSlip';
 import { useTillCurrencyStore } from '../../../shared/stores/tillCurrencyStore';
 import { useCashDrawerStore } from '../../../shared/stores/cashDrawerStore';
 import { useExpenseCategoryStore } from '../../../shared/stores/expenseCategoryStore';
@@ -126,17 +129,62 @@ describe('Register slip from the Register screen', () => {
     const clientEntryId = (syncMovement.mock.calls[0] as unknown[])[1] as { client_entry_id: string };
     const [, options] = toastMock.success.mock.calls[0] as [
       string,
-      { action: { label: string; onClick: () => void }; duration: number },
+      { id: string; action: { label: string; onClick: () => void }; duration: number },
     ];
     expect(options.action.label).toBe('Print slip');
     expect(options.duration).toBe(10_000);
+    expect(options.id).toBe(slipToastId(clientEntryId.client_entry_id));
 
+    // The location name may load after the save; the slip is built at the click.
+    await waitFor(() => expect(useRegisterSlipStore.getState().places).toEqual({ 4: 'Hamra' }));
     act(() => options.action.onClick());
     const sheet = screen.getByRole('dialog', { name: 'Register slip' });
     const slip = within(within(sheet).getByRole('article', { name: 'Register slip' }));
+    expect(slip.getByText('Hamra')).toBeTruthy();
     expect(slip.getByText('Top up from safe')).toBeTruthy();
     expect(slip.getByText('$50.00')).toBeTruthy();
     expect(slip.getByText(clientEntryId.client_entry_id)).toBeTruthy();
+  });
+
+  it('closes the message offering the slip when the cashier leaves the Register', async () => {
+    const { unmount } = render(<RegisterScreen />);
+    fireEvent.click(screen.getByRole('button', { name: /Top up from safe/ }));
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '50' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalledTimes(1));
+    const clientEntryId = (syncMovement.mock.calls[0] as unknown[])[1] as { client_entry_id: string };
+    const [, options] = toastMock.success.mock.calls[0] as [string, { action: { onClick: () => void } }];
+
+    unmount();
+    expect(toastMock.dismiss).toHaveBeenCalledWith(slipToastId(clientEntryId.client_entry_id));
+    // A click that still lands opens nothing and throws nothing.
+    expect(() => options.action.onClick()).not.toThrow();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('keeps a saved entry saved when its slip cannot be built', async () => {
+    const topUp = registerType('top_up');
+    render(
+      <RegisterEntryForm
+        type={{ ...topUp, action: topUp.action! }}
+        currencies={[{ code: 'USD', minorUnits: 2, rate: '1' }]}
+        drawerCurrency="USD"
+        takesNotes
+        slipFor={() => {
+          throw new Error('slip broke');
+        }}
+      />
+    );
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '50' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalledTimes(1));
+    expect(toastMock.success).toHaveBeenCalledWith(expect.stringContaining('Top-up of'), undefined);
+    expect(toastMock.error).not.toHaveBeenCalled();
+    expect(syncMovement).toHaveBeenCalledTimes(1);
+    expect(useCashDrawerStore.getState().movements).toHaveLength(1);
+    // The form is cleared for the next entry, as after any save.
+    expect((screen.getByLabelText('Amount') as HTMLInputElement).value).toBe('');
   });
 
   it('offers the slip in Arabic, right to left', async () => {
