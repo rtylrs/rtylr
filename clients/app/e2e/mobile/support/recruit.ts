@@ -150,8 +150,14 @@ export function recSubmission(overrides: Partial<Submission> = {}): Submission {
   };
 }
 
-export function recSubmissions(language: MobileLanguage = 'en'): Submission[] {
-  const { candidates, coverLetter, roles, fieldOptions, startAnswer } = TEXT[language];
+/** Pass it as the letter of an Arabic workspace to see English text in an Arabic page. */
+export const REC_ENGLISH_COVER_LETTER = TEXT.en.coverLetter;
+
+export function recSubmissions(
+  language: MobileLanguage = 'en',
+  coverLetter: string = TEXT[language].coverLetter
+): Submission[] {
+  const { candidates, roles, fieldOptions, startAnswer } = TEXT[language];
   return [
     recSubmission({
       candidateName: candidates[0],
@@ -300,8 +306,9 @@ const wire = (row: object): object =>
 
 /**
  * Signs in and answers every read a Recruit screen makes. Applies the filters
- * the server applies: submission status and page, and a role's questions.
- * Writes are not answered. Call it before `page.goto`.
+ * the server applies: submission status and a role's questions. The server
+ * ignores `limit` and `offset` here and sends the first 100. Writes are not
+ * answered. Call it before `page.goto`.
  */
 export async function stubRecruitWorkspace(
   page: Page,
@@ -319,9 +326,7 @@ export async function stubRecruitWorkspace(
     customization: data.customization && wire(data.customization),
   }));
   await read('/recruit/submissions', (url) => {
-    const limit = Number(url.searchParams.get('limit') ?? 20);
-    const offset = Number(url.searchParams.get('offset') ?? 0);
-    const submissions = inStatus(data.submissions, url).slice(offset, offset + limit);
+    const submissions = inStatus(data.submissions, url).slice(0, 100);
     return { submissions: submissions.map(wire) };
   });
   await read('/recruit/sections', () => ({ sections: data.sections.map(wire) }));
