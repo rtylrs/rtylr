@@ -123,12 +123,16 @@ export function dayRange(value: string, language: string): string | null {
   return from === to ? start : `${start} – ${end}`;
 }
 
+/** The longest fraction every number formatter accepts. */
+const MAX_DECIMALS = 20;
+
 /** "$1,250.50" for "1250.5 USD", in the reader's language with Western digits. */
 export function amountOf(value: string, language: string): string | null {
   const [amount, currency] = value.trim().split(/\s+/);
   const number = Number(amount);
-  // Two decimals, or more when the amount has them, such as 5.001 KWD.
-  const digits = Math.max(2, amount.split('.')[1]?.length ?? 0);
+  // Two decimals, or more when the amount has them, such as 5.001 KWD. Capped,
+  // because the formatters refuse a longer fraction.
+  const digits = Math.min(MAX_DECIMALS, Math.max(2, amount.split('.')[1]?.length ?? 0));
   if (!amount || !Number.isFinite(number)) return null;
   try {
     return new Intl.NumberFormat(numberingLocale(language), {
