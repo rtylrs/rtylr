@@ -142,6 +142,8 @@ function sectionErrors(found: ReadonlyMap<string, TopicFiles>): string[] {
       const name = childId.slice(id.length + 1);
       if (!listed.includes(name)) errors.push(`${id}: sections does not list ${name}`);
     }
+    const repeated = new Set(listed.filter((name, index) => listed.indexOf(name) !== index));
+    for (const name of repeated) errors.push(`${id}: sections lists ${name} twice`);
     for (const name of listed) {
       if (!found.has(`${id}.${name}`)) {
         errors.push(`${id}: sections lists unknown topic ${name}`);

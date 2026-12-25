@@ -153,6 +153,12 @@ describe('page sections', () => {
     expect(result.errors).toEqual(['hub.account: sections does not list phone']);
   });
 
+  it('reports a section listed more than once, one time per name', () => {
+    const result = buildAll(withChildren(['phone', 'phone', 'phone'], ['phone']));
+
+    expect(result.errors).toEqual(['hub.account: sections lists phone twice']);
+  });
+
   it('reports a listed section with no topic', () => {
     const result = buildAll(withChildren(['avatar', 'fax'], ['avatar']));
 
