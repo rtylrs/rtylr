@@ -24,14 +24,22 @@ function ResizeHandle({
   label,
   width,
   onResize,
+  onDrag,
 }: {
   column: ListColumnId;
   label: string;
   width: number;
   onResize: (column: ListColumnId, width: number) => void;
+  onDrag: (column: ListColumnId, width: number) => void;
 }) {
   const { t } = useTranslation();
-  const drag = useRef<{ x: number; width: number; sign: number } | null>(null);
+  const drag = useRef<{ x: number; width: number; sign: number; to?: number } | null>(null);
+  // The width is kept once, on letting go, and only shown on the way.
+  const endDrag = (): void => {
+    const to = drag.current?.to;
+    drag.current = null;
+    if (to !== undefined) onResize(column, to);
+  };
   const min = listColumn(column).minWidth;
 
   return (
@@ -60,14 +68,11 @@ function ResizeHandle({
       onPointerMove={(event) => {
         const start = drag.current;
         if (!start) return;
-        onResize(column, start.width + (event.clientX - start.x) * start.sign);
+        start.to = start.width + (event.clientX - start.x) * start.sign;
+        onDrag(column, start.to);
       }}
-      onPointerUp={() => {
-        drag.current = null;
-      }}
-      onPointerCancel={() => {
-        drag.current = null;
-      }}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
       onKeyDown={(event) => {
         const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
         const grow = rtl ? 'ArrowLeft' : 'ArrowRight';
@@ -87,11 +92,13 @@ function HeaderCell({
   prefs,
   onSort,
   onResize,
+  onDrag,
 }: {
   column: ListColumnId;
   prefs: ListColumnPrefs;
   onSort: (column: ListColumnId) => void;
   onResize: (column: ListColumnId, width: number) => void;
+  onDrag: (column: ListColumnId, width: number) => void;
 }) {
   const { t } = useTranslation();
   const def = listColumn(column);
@@ -140,6 +147,7 @@ function HeaderCell({
           label={label}
           width={width}
           onResize={(id, next) => onResize(id, clampColumnWidth(id, next))}
+          onDrag={(id, next) => onDrag(id, clampColumnWidth(id, next))}
         />
       )}
     </div>
@@ -154,10 +162,12 @@ export function ListHeader({
   prefs,
   onSort,
   onResize,
+  onDrag,
 }: {
   prefs: ListColumnPrefs;
   onSort: (column: ListColumnId) => void;
   onResize: (column: ListColumnId, width: number) => void;
+  onDrag: (column: ListColumnId, width: number) => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -185,6 +195,7 @@ export function ListHeader({
           prefs={prefs}
           onSort={onSort}
           onResize={onResize}
+          onDrag={onDrag}
         />
       ))}
       <div

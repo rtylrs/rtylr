@@ -166,6 +166,25 @@ describe('structured data', () => {
   // /search?q={search_term_string}. No such route is exported, so Google
   // followed the markup and logged a 404. Sitelinks search box, the only
   // feature the block fed, was retired, so there is nothing to restore.
+  // Google rejects a Product that carries none of these three, and Search
+  // Console reported /ar/hardware/ as invalid for exactly that on 25 Dec
+  // 2026. rtylr publishes no price and has no reviews, so until it does no
+  // page may call itself a Product at all.
+  it('no page emits a Product that Google would reject', () => {
+    const offenders = [];
+    for (const p of pages) {
+      for (const block of jsonLd(read(p))) {
+        const doc = JSON.parse(block);
+        for (const node of doc['@graph'] ?? [doc]) {
+          if (node['@type'] !== 'Product') continue;
+          if (node.offers || node.review || node.aggregateRating) continue;
+          offenders.push(p);
+        }
+      }
+    }
+    assert.deepEqual(offenders, [], 'a Product needs offers, review or aggregateRating');
+  });
+
   it('no page advertises a search endpoint', () => {
     const offenders = [];
     for (const p of pages) {

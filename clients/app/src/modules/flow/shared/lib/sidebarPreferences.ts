@@ -1,10 +1,11 @@
-import { useCallback, useMemo } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { unwrap } from '@voxire/api';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import type { ApiUserSettings } from '../services/flowApi';
 import { flowApi } from '../services/flowApi';
+import { hasQueryFailed } from './queryFailureUtils';
 
 export type SidebarIconKey =
   | 'archive'
@@ -529,42 +530,68 @@ export const recordRecentSidebarPage = (
 
 export const sidebarSettingsQueryKey = ['flow-settings'] as const;
 
-const defaultSettings: ApiUserSettings = {
-  taskAssigned: true,
-  taskComments: true,
-  mentions: true,
-  statusChanges: false,
-  weeklyDigest: true,
-  emailNotifications: false,
+const saveMutationKey = ['flow-sidebar-preferences'] as const;
+
+const savesInFlight = (queryClient: QueryClient): number =>
+  queryClient.isMutating({ mutationKey: saveMutationKey });
+
+/**
+ * The last settings the server is known to hold. A failed save goes back to
+ * these: after two quick changes the cache only holds unsaved ones.
+ */
+const acceptedSettings = new WeakMap<QueryClient, ApiUserSettings>();
+
+const showSettings = (queryClient: QueryClient, settings: ApiUserSettings): void => {
+  // An older answer still on its way must not replace these. Cancelled before
+  // the write, because cancelling restores what was cached earlier.
+  void queryClient.cancelQueries({ queryKey: sidebarSettingsQueryKey });
+  queryClient.setQueryData(sidebarSettingsQueryKey, settings);
+};
+
+const toggleGroupCollapsed = (current: SidebarPreferences, groupId: string): SidebarPreferences => {
+  const next = updatePreferencesCopy(current);
+  const group = next.groups.find((candidate) => candidate.id === groupId);
+  if (group) group.collapsed = !group.collapsed;
+  return next;
 };
 
 export function useSidebarPreferences() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const { data: settings, isLoading } = useQuery({
+  const query = useQuery({
     queryKey: sidebarSettingsQueryKey,
-    queryFn: () => unwrap(flowApi.getUserSettings()),
+    queryFn: async () => {
+      const loaded = await unwrap(flowApi.getUserSettings());
+      // During a save this answer may not hold the change being saved.
+      if (savesInFlight(queryClient) === 0) return loaded;
+      return queryClient.getQueryData<ApiUserSettings>(sidebarSettingsQueryKey) ?? loaded;
+    },
   });
+  const { data: settings, refetch } = query;
+  // A later load that fails leaves the loaded document in place.
+  const hasLoadFailed = settings === undefined && hasQueryFailed(query);
+  const isLoading = settings === undefined && !hasLoadFailed;
+  // Groups opened or closed while there is no document to save that in.
+  const [unsaved, setUnsaved] = useState<SidebarPreferences>();
 
   // Derived from the shared cache rather than copied into per-instance state.
   // FlowLayout and SidebarSettingsSection each mount this hook, and a private
   // copy of the document is what let one instance autosave a snapshot taken
   // before the other's just-made change.
   const preferences = useMemo(
-    () => parseSidebarPreferences(settings?.sidebarPreferences),
-    [settings]
+    () =>
+      settings === undefined && unsaved
+        ? unsaved
+        : parseSidebarPreferences(settings?.sidebarPreferences),
+    [settings, unsaved]
   );
 
   const save = useMutation({
+    mutationKey: saveMutationKey,
     // The payload is a whole document, so writes from every mounted instance
     // are serialized: an older response must not land after a newer one.
     scope: { id: 'flow-sidebar-preferences' },
-    mutationFn: async ({ preferences: next }: { preferences: SidebarPreferences }) => {
-      const latest = queryClient.getQueryData<ApiUserSettings>(sidebarSettingsQueryKey);
-      const sent: ApiUserSettings = {
-        ...(latest ?? defaultSettings),
-        sidebarPreferences: serializeSidebarPreferences(next),
-      };
+    mutationFn: async (sent: ApiUserSettings) => {
       await unwrap(flowApi.updateUserSettings(sent));
       // Return what was sent, not what came back. UpdateUserSettingsResponse
       // carries no fields, so the endpoint answers `200 {}`, and caching that
@@ -574,54 +601,64 @@ export function useSidebarPreferences() {
       // immediately after a successful save.
       return sent;
     },
+    // Both belong to the mutation, not to the `mutate` call: callbacks given
+    // there do not run once the page that made the change is closed. While a
+    // newer change waits to be saved, the screen keeps that one.
     onSuccess: (sent) => {
-      const latest = queryClient.getQueryData<ApiUserSettings>(sidebarSettingsQueryKey);
-      // A newer optimistic document wins: writing this response would revert a
-      // change the user made while the request was in flight.
-      if (latest?.sidebarPreferences === sent.sidebarPreferences) {
-        queryClient.setQueryData(sidebarSettingsQueryKey, sent);
-      }
+      acceptedSettings.set(queryClient, sent);
+      if (savesInFlight(queryClient) === 1) showSettings(queryClient, sent);
     },
-    onError: () => toast.error(t('flow.sidebar.saveFailed')),
+    onError: () => {
+      toast.error(t('flow.sidebar.saveFailed'));
+      const accepted = acceptedSettings.get(queryClient);
+      if (accepted && savesInFlight(queryClient) === 1) showSettings(queryClient, accepted);
+    },
   });
+  const { mutate, isPending: isSaving } = save;
 
   const update = useCallback(
     (mutator: (draft: SidebarPreferences) => SidebarPreferences) => {
       const cached = queryClient.getQueryData<ApiUserSettings>(sidebarSettingsQueryKey);
+      // A save replaces the whole document. Without the loaded one it would put
+      // the defaults over the person's sidebar and notification choices.
+      if (cached === undefined) {
+        toast.error(t('flow.sidebar.saveFailed'));
+        void refetch();
+        return;
+      }
       const next = updateSidebarPreferences(
-        parseSidebarPreferences(cached?.sidebarPreferences),
+        parseSidebarPreferences(cached.sidebarPreferences),
         mutator
       );
       const optimistic: ApiUserSettings = {
-        ...(cached ?? defaultSettings),
+        ...cached,
         sidebarPreferences: serializeSidebarPreferences(next),
       };
-      // Written before the request so every instance reads the new document
+      if (savesInFlight(queryClient) === 0) acceptedSettings.set(queryClient, cached);
+      // Shown before the request so every instance reads the new document
       // immediately, including the one that did not make this change.
-      queryClient.setQueryData(sidebarSettingsQueryKey, optimistic);
-      save.mutate(
-        { preferences: next },
-        {
-          onError: () => {
-            // Restore the document this update replaced, and only if nothing
-            // newer has written since: rolling back over a newer change would
-            // lose it the way this fix exists to prevent.
-            const latest = queryClient.getQueryData<ApiUserSettings>(sidebarSettingsQueryKey);
-            if (latest?.sidebarPreferences === optimistic.sidebarPreferences) {
-              queryClient.setQueryData<ApiUserSettings | undefined>(
-                sidebarSettingsQueryKey,
-                cached
-              );
-            }
-          },
-        }
-      );
+      showSettings(queryClient, optimistic);
+      mutate(optimistic);
     },
-    [queryClient, save]
+    [queryClient, mutate, refetch, t]
   );
 
+  const toggleGroup = useCallback(
+    (groupId: string) => {
+      if (queryClient.getQueryData(sidebarSettingsQueryKey) !== undefined) {
+        update((draft) => toggleGroupCollapsed(draft, groupId));
+        return;
+      }
+      setUnsaved((current) =>
+        toggleGroupCollapsed(current ?? createDefaultSidebarPreferences(), groupId)
+      );
+    },
+    [queryClient, update]
+  );
+  const reload = useCallback(() => void refetch(), [refetch]);
+
   return useMemo(
-    () => ({ preferences, update, isLoading, isSaving: save.isPending }),
-    [preferences, update, isLoading, save.isPending]
+    () => ({ preferences, update, toggleGroup, reload, isLoading, hasLoadFailed, isSaving }),
+    [preferences, update, toggleGroup, reload, isLoading, hasLoadFailed, isSaving]
   );
 }

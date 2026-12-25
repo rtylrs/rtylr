@@ -4,6 +4,8 @@ import { createOneKitClient } from '@voxire/api';
 import { DaySummaryServiceClient } from '@voxire/voxie/pos/day_summary/v1/client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
+import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { stillCounts } from '../../shared/stores/undoneEntries';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
 import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { closeIdentity, sameCloseOperator, trustedSessionId } from '../close-session/closeIdentity';
@@ -47,6 +49,7 @@ export function useDaySummary(date?: string, includeDrawer = true) {
     if (!current()) return;
     const drawer = useCashDrawerStore.getState();
     const offline = cash.status === 'rejected' && lostDrawerConnection(cash.reason);
+    const { queue } = useCashMovementQueueStore.getState();
     const verifiedCurrency = drawer.scope && readableCurrency(drawer.scope);
     const local =
       offline &&
@@ -58,7 +61,12 @@ export function useDaySummary(date?: string, includeDrawer = true) {
       drawer.scope?.sessionId === drawer.sessionId &&
       sameCloseOperator(drawer.scope) &&
       drawer.openingFloat != null
-        ? { date: requestDate, movements, openingFloat: drawer.openingFloat, currency: verifiedCurrency }
+        ? {
+            date: requestDate,
+            movements: movements.filter((movement) => stillCounts(movement, queue)),
+            openingFloat: drawer.openingFloat,
+            currency: verifiedCurrency,
+          }
         : null;
     if (business.status === 'rejected') {
       const error = business.reason;

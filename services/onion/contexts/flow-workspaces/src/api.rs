@@ -28,6 +28,9 @@ mod dashboard;
 mod days;
 #[cfg(test)]
 mod days_tests;
+mod elsewhere;
+#[cfg(test)]
+mod elsewhere_tests;
 mod fields;
 #[cfg(test)]
 mod follow_ups_tests;
@@ -50,6 +53,9 @@ mod statuses;
 pub(crate) mod task_create;
 mod task_search;
 mod task_templates;
+mod view_settings;
+#[cfg(test)]
+mod view_settings_tests;
 mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
@@ -170,6 +176,14 @@ pub fn router(s: Arc<Workspaces>) -> Router {
             get(hierarchy::detail::<true>)
                 .put(task_create::update::<true>)
                 .delete(hierarchy::delete::<true>),
+        )
+        .route(
+            "/flow/task/v2/tasks/{task_id}/business",
+            get(elsewhere::task),
+        )
+        .route(
+            "/flow/project/v2/projects/{id}/business",
+            get(elsewhere::project),
         )
         .route(
             "/flow/task/v2/tasks/{task_id}/parent",
@@ -346,6 +360,10 @@ pub fn router(s: Arc<Workspaces>) -> Router {
         .route(
             "/flow/project/v1/projects/{id}",
             axum::routing::delete(projects::archive::<false>).put(projects::update::<false>),
+        )
+        .route(
+            "/flow/project/v2/projects/{id}/view-settings/{view}",
+            get(view_settings::get).put(view_settings::save),
         )
         .route(
             "/flow/project/v2/projects/archived/restore",

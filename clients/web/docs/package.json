@@ -5,10 +5,11 @@
   "type": "module",
   "packageManager": "pnpm@10.33.0",
   "scripts": {
-    "docs:dev": "next dev",
-    "docs:build": "next build",
+    "guide:build": "pnpm --filter @voxire/guide build",
+    "docs:dev": "pnpm run guide:build && next dev",
+    "docs:build": "pnpm run guide:build && next build",
     "docs:preview": "serve out",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "pnpm run guide:build && tsc --noEmit"
   },
   "dependencies": {
     "marked": "^15.0.12",

@@ -872,6 +872,16 @@ impl TeamService {
             .await
             .map_err(TeamError::Other)?;
         let existing_id = existing.as_ref().map(|row| row.0).unwrap_or(0);
+        // The invite below replaces all the access a person has in this business.
+        if existing_id != 0
+            && self
+                .repo
+                .is_active_member(business_id, existing_id)
+                .await
+                .map_err(TeamError::Other)?
+        {
+            return Err(TeamError::AlreadyMember);
+        }
         let mut user_id = existing_id;
         let mut created_user = false;
         if user_id == 0 {
@@ -940,12 +950,11 @@ impl TeamService {
             };
         if let Err(error) = self
             .repo
-            .upsert_provisioning_state(
+            .start_provisioning(
                 user_id,
                 business_id,
                 &provisioning_mode,
                 provisioning_state,
-                false,
                 password_change_required,
             )
             .await
@@ -1177,6 +1186,13 @@ impl TeamService {
                     token,
                     status: "invited".into(),
                     message: "Invitation created".into(),
+                }),
+                Err(error @ TeamError::AlreadyMember) => results.push(BulkInviteResult {
+                    email,
+                    user_id: 0,
+                    token: String::new(),
+                    status: "existing".into(),
+                    message: error.to_string(),
                 }),
                 Err(error) => {
                     let mut message = error.to_string();

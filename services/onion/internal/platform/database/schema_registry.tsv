@@ -227,6 +227,7 @@ pos/zz_pos_order_cash_lines.sql	internal/modules/pos/sql/schema/pos/zz_pos_order
 internal/modules/pos/sql/migration_20261225_gift_card_transactions.sql	internal/modules/pos/sql/migration_20261225_gift_card_transactions.sql
 pos/zz_pos_reason_lists.sql	internal/modules/pos/sql/schema/pos/zz_pos_reason_lists.sql
 pos/zz_pos_register_notes.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_notes.sql
+pos/zz_pos_register_voids.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_voids.sql
 erp/stock_pos_sales.sql	internal/modules/erp/sql/schema/erp/stock_pos_sales.sql
 pos/zz_pos_register_types.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_types.sql
 pos/zz_pos_tab_terms.sql	internal/modules/pos/sql/schema/pos/zz_pos_tab_terms.sql
@@ -249,5 +250,7 @@ pos/zz_pos_order_money_precision.sql	internal/modules/pos/sql/schema/pos/zz_pos_
 internal/modules/flow/sql/migration_20261224_flow_project_system_key.sql	internal/modules/flow/sql/migration_20261224_flow_project_system_key.sql
 internal/modules/erp/sql/migration_20261224_category_position.sql	internal/modules/erp/sql/migration_20261224_category_position.sql
 finance/zz_finance_tax_single_default.sql	internal/modules/finance/sql/schema/finance/zz_finance_tax_single_default.sql
+internal/modules/portal/sql/migration_20261225_portal_guide_preferences.sql	internal/modules/portal/sql/migration_20261225_portal_guide_preferences.sql
 internal/modules/websitelead/sql/migration_20261225_forms_to_crm.sql	internal/modules/websitelead/sql/migration_20261225_forms_to_crm.sql
 internal/modules/websitelead/sql/migration_20261225_forms_to_crm_index.sql	internal/modules/websitelead/sql/migration_20261225_forms_to_crm_index.sql
+internal/modules/flow/sql/migration_20261225_flow_project_view_settings.sql	internal/modules/flow/sql/migration_20261225_flow_project_view_settings.sql

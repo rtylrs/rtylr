@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import Shepherd, { type StepOptions, type StepOptionsButton, type Tour } from 'shepherd.js';
 import 'shepherd.js/dist/css/shepherd.css';
-import { useUserStore } from '../stores/userStore';
+import { useUserStore, type StoredUser } from '../stores/userStore';
 import { onboardingClient } from '../lib/clients';
 
 /**
@@ -81,6 +81,14 @@ export function buildTourSteps(t: TFunction): StepOptions[] {
   ];
 }
 
+const tourDoneKey = (userId: StoredUser['id']) => `rtylr-tour-done:${userId}`;
+
+/** Whether the first-login tour has still to run for this person. */
+export function isTourDue(user: Pick<StoredUser, 'id' | 'onboarded'> | null | undefined): boolean {
+  if (!user?.id || user.onboarded) return false;
+  return localStorage.getItem(tourDoneKey(user.id)) !== '1';
+}
+
 export function useOnboardingTour(enabled = true) {
   const { user } = useUserStore();
   const { t } = useTranslation();
@@ -94,9 +102,8 @@ export function useOnboardingTour(enabled = true) {
   const hasOnboarded = user?.onboarded;
 
   useEffect(() => {
-    if (!enabled || !userId || hasOnboarded) return;
-    const storageKey = `rtylr-tour-done:${userId}`;
-    if (localStorage.getItem(storageKey) === '1') return;
+    if (!enabled || !isTourDue({ id: userId, onboarded: hasOnboarded })) return;
+    const storageKey = tourDoneKey(userId);
     if (tourRef.current) return;
 
     let detachCancelListener: (() => void) | null = null;

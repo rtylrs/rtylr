@@ -121,6 +121,21 @@ pub async fn linked(c: &mut MySqlConnection, business: i64, task: i64) -> sqlx::
         .map(|row| row.is_some())
 }
 
+/// The ones of these Work tasks that are still to do. `tasks` must not be empty.
+pub async fn open_tasks(
+    c: impl sqlx::Executor<'_, Database = sqlx::MySql>,
+    business: i64,
+    tasks: &[i64],
+) -> sqlx::Result<Vec<i64>> {
+    let sql = format!(
+        "SELECT id FROM (SELECT t.id,t.business_id,{BUCKET} bucket FROM flow_tasks t
+        LEFT JOIN flow_statuses s ON s.id=t.status_id AND s.project_id=t.project_id) t
+        WHERE bucket NOT IN ('done','cancelled') AND business_id="
+    );
+    let mut q = ids_in(&sql, business, tasks, ")");
+    q.build_query_scalar().fetch_all(c).await
+}
+
 /// The Work task a CRM task of this business is linked to.
 pub async fn work_of(
     c: impl sqlx::Executor<'_, Database = sqlx::MySql>,

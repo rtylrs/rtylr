@@ -17,8 +17,8 @@ CREATE TABLE pos_cash_movements(id BIGINT PRIMARY KEY AUTO_INCREMENT,business_id
     recorded_by_user_id BIGINT,pos_user_id BIGINT,client_entry_id VARCHAR(64),swap_key VARCHAR(64),type VARCHAR(32),amount DECIMAL(19,3),currency CHAR(3),
     exchange_rate DECIMAL(24,10),server_exchange_rate DECIMAL(24,10),rate_flag TEXT,base_amount DECIMAL(19,3),base_currency CHAR(3),payment_method TEXT,category_id BIGINT,supplier_id BIGINT,
     from_place TEXT,from_place_id BIGINT,to_place TEXT,to_place_id BIGINT,customer_id BIGINT,reference_number TEXT,receipt_name TEXT,attachment_url TEXT,
-    description TEXT,reason TEXT,note TEXT,review_status TEXT,approved_by BIGINT,occurred_at DATETIME,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,UNIQUE(business_id,client_entry_id),UNIQUE(business_id,swap_key,type));
+    description TEXT,reason TEXT,note TEXT,review_status TEXT,approved_by BIGINT,occurred_at DATETIME,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,void_of_id BIGINT,UNIQUE(business_id,void_of_id),UNIQUE(business_id,client_entry_id),UNIQUE(business_id,swap_key,type));
 CREATE TABLE pos_outbox(business_id BIGINT,event_type TEXT,subject_type TEXT,subject_id BIGINT,payload JSON,dedupe_key VARCHAR(191),occurred_at TIMESTAMP,UNIQUE(business_id,dedupe_key));
 CREATE TABLE pos_audit_log(id BIGINT PRIMARY KEY AUTO_INCREMENT,business_id BIGINT,branch_id BIGINT,terminal_id BIGINT,session_id BIGINT,employee_id BIGINT,
-    pos_user_id BIGINT,recorded_by_user_id BIGINT,action TEXT,entity_type TEXT,entity_id BIGINT,details JSON,reason TEXT,note TEXT,before_state JSON,after_state JSON,history_key VARCHAR(191),UNIQUE(business_id,history_key));
+    pos_user_id BIGINT,recorded_by_user_id BIGINT,action TEXT,entity_type TEXT,entity_id BIGINT,details JSON,reason TEXT,note TEXT,before_state JSON,after_state JSON,corrects_id BIGINT,history_key VARCHAR(191),UNIQUE(business_id,history_key));
 CREATE TABLE erp_suppliers(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,business_id BIGINT,name VARCHAR(255),phone VARCHAR(50),is_active BOOLEAN DEFAULT TRUE);

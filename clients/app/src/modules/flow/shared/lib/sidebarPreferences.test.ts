@@ -451,3 +451,223 @@ describe('useSidebarPreferences keeps one shared document (#1484)', () => {
     expect(isPlanVisible(parseSidebarPreferences(restored.sidebarPreferences))).toBe(true);
   });
 });
+
+describe('useSidebarPreferences never loses the saved document', () => {
+  interface Deferred {
+    promise: Promise<Record<string, unknown>>;
+    resolve: (value: Record<string, unknown>) => void;
+    reject: (error: Error) => void;
+  }
+  const deferred = (): Deferred => {
+    let resolve: Deferred['resolve'] = () => undefined;
+    let reject: Deferred['reject'] = () => undefined;
+    const promise = new Promise<Record<string, unknown>>((onResolve, onReject) => {
+      resolve = onResolve;
+      reject = onReject;
+    });
+    return { promise, resolve, reject };
+  };
+  const body = (preferences: SidebarPreferences): Record<string, unknown> => ({
+    taskAssigned: false,
+    taskComments: false,
+    mentions: false,
+    statusChanges: true,
+    weeklyDigest: false,
+    emailNotifications: true,
+    sidebarPreferences: serializeSidebarPreferences(preferences),
+  });
+  const toggle =
+    (groupId: string) =>
+    (draft: SidebarPreferences): SidebarPreferences => ({
+      ...draft,
+      groups: draft.groups.map((group) =>
+        group.id === groupId ? { ...group, visible: !group.visible } : group
+      ),
+    });
+  const hidden = (preferences: SidebarPreferences): string[] =>
+    preferences.groups.filter((group) => !group.visible).map((group) => group.id);
+  const collapsed = (preferences: SidebarPreferences, groupId: string): boolean | undefined =>
+    preferences.groups.find((group) => group.id === groupId)?.collapsed;
+
+  const setup = () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: React.ReactNode }): React.JSX.Element =>
+      React.createElement(QueryClientProvider, { client: queryClient }, children);
+    const cachedHidden = (): string[] =>
+      hidden(
+        parseSidebarPreferences(
+          queryClient.getQueryData<{ sidebarPreferences?: string }>(sidebarSettingsQueryKey)
+            ?.sidebarPreferences
+        )
+      );
+    return {
+      ...renderHook(() => useSidebarPreferences(), { wrapper }),
+      queryClient,
+      cachedHidden,
+    };
+  };
+  const setupLoaded = async () => {
+    const view = setup();
+    await waitFor(() => expect(view.result.current.isLoading).toBe(false));
+    return view;
+  };
+
+  beforeEach(async () => {
+    await initTestI18n();
+    vi.resetAllMocks();
+    updateUserSettings.mockResolvedValue({});
+    getUserSettings.mockResolvedValue(body(toggle('time')(createDefaultSidebarPreferences())));
+  });
+
+  it('reports a failed load until one succeeds', async () => {
+    getUserSettings.mockRejectedValueOnce(new Error('500'));
+    const { result } = await setupLoaded();
+    expect(result.current.hasLoadFailed).toBe(true);
+    await act(async () => result.current.reload());
+    await waitFor(() => expect(result.current.hasLoadFailed).toBe(false));
+    expect(hidden(result.current.preferences)).toEqual(['time']);
+  });
+
+  it('sends nothing after a failed load, says so and loads again', async () => {
+    getUserSettings.mockRejectedValueOnce(new Error('500'));
+    const { result } = await setupLoaded();
+    await act(async () => result.current.update(toggle('plan')));
+    expect(updateUserSettings).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(
+      'Sidebar could not be saved. Check your connection and try again.'
+    );
+
+    // The next try starts from the saved document, not from the defaults.
+    await waitFor(() => expect(hidden(result.current.preferences)).toEqual(['time']));
+    await act(async () => result.current.update(toggle('plan')));
+    await waitFor(() => expect(updateUserSettings).toHaveBeenCalledOnce());
+    const sent = updateUserSettings.mock.calls[0][0] as { sidebarPreferences: string };
+    expect(sent).toMatchObject({ taskAssigned: false, statusChanges: true, weeklyDigest: false });
+    expect(hidden(parseSidebarPreferences(sent.sidebarPreferences))).toEqual(['plan', 'time']);
+  });
+
+  it('sends nothing before the first load answers', async () => {
+    const load = deferred();
+    getUserSettings.mockReturnValue(load.promise);
+    const { result } = setup();
+    await act(async () => result.current.update(toggle('plan')));
+    expect(updateUserSettings).not.toHaveBeenCalled();
+    await act(async () => load.resolve(body(toggle('time')(createDefaultSidebarPreferences()))));
+    await waitFor(() => expect(hidden(result.current.preferences)).toEqual(['time']));
+  });
+
+  it('still opens a group in the sidebar when nothing could be loaded', async () => {
+    getUserSettings.mockRejectedValueOnce(new Error('500'));
+    const { result } = await setupLoaded();
+    expect(collapsed(result.current.preferences, 'plan')).toBe(true);
+    act(() => result.current.toggleGroup('plan'));
+    expect(collapsed(result.current.preferences, 'plan')).toBe(false);
+    expect(updateUserSettings).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('keeps the loaded document when a later load fails', async () => {
+    const { result, queryClient } = await setupLoaded();
+    getUserSettings.mockRejectedValueOnce(new Error('500'));
+    await act(async () => queryClient.refetchQueries({ queryKey: sidebarSettingsQueryKey }));
+    expect(result.current.hasLoadFailed).toBe(false);
+    await act(async () => result.current.update(toggle('plan')));
+    await waitFor(() => expect(updateUserSettings).toHaveBeenCalledOnce());
+    expect(hidden(result.current.preferences)).toEqual(['plan', 'time']);
+  });
+
+  it('ignores a load that was in flight when the change was made', async () => {
+    const { result, queryClient, cachedHidden } = await setupLoaded();
+    const reload = deferred();
+    getUserSettings.mockReturnValueOnce(reload.promise);
+    act(() => void queryClient.refetchQueries({ queryKey: sidebarSettingsQueryKey }));
+    // On screen at once: nothing waits for the cancelled load.
+    act(() => {
+      result.current.update(toggle('plan'));
+      expect(cachedHidden()).toEqual(['plan', 'time']);
+    });
+    await waitFor(() => expect(updateUserSettings).toHaveBeenCalledOnce());
+    await waitFor(() => expect(result.current.isSaving).toBe(false));
+
+    await act(async () => reload.resolve(body(createDefaultSidebarPreferences())));
+    expect(cachedHidden()).toEqual(['plan', 'time']);
+    await act(async () => result.current.update(toggle('team')));
+    await waitFor(() => expect(updateUserSettings).toHaveBeenCalledTimes(2));
+    const sent = updateUserSettings.mock.calls[1][0] as { sidebarPreferences: string };
+    expect(hidden(parseSidebarPreferences(sent.sidebarPreferences))).toEqual([
+      'plan',
+      'team',
+      'time',
+    ]);
+  });
+
+  it.each(['before', 'after'])(
+    'ignores a load that started during a save and answers %s it',
+    async (order) => {
+      const { result, queryClient, cachedHidden } = await setupLoaded();
+      const saving = deferred();
+      const reload = deferred();
+      updateUserSettings.mockReturnValueOnce(saving.promise);
+      await act(async () => result.current.update(toggle('plan')));
+      getUserSettings.mockReturnValueOnce(reload.promise);
+      act(() => void queryClient.refetchQueries({ queryKey: sidebarSettingsQueryKey }));
+      const old = body(createDefaultSidebarPreferences());
+      if (order === 'before') await act(async () => reload.resolve(old));
+      await act(async () => saving.resolve({}));
+      await waitFor(() => expect(result.current.isSaving).toBe(false));
+      if (order === 'after') await act(async () => reload.resolve(old));
+      expect(cachedHidden()).toEqual(['plan', 'time']);
+    }
+  );
+
+  it('goes back to the last accepted document when two quick changes both fail', async () => {
+    const first = deferred();
+    const second = deferred();
+    updateUserSettings.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const { result, cachedHidden } = await setupLoaded();
+    act(() => result.current.update(toggle('plan')));
+    act(() => result.current.update(toggle('team')));
+    expect(cachedHidden()).toEqual(['plan', 'team', 'time']);
+    await act(async () => first.reject(new Error('500')));
+    await waitFor(() => expect(updateUserSettings).toHaveBeenCalledTimes(2));
+    await act(async () => second.reject(new Error('500')));
+    await waitFor(() => expect(cachedHidden()).toEqual(['time']));
+    await waitFor(() => expect(hidden(result.current.preferences)).toEqual(['time']));
+  });
+
+  it('keeps the first of two quick changes when only the second fails', async () => {
+    const second = deferred();
+    updateUserSettings.mockResolvedValueOnce({}).mockReturnValueOnce(second.promise);
+    const { result } = await setupLoaded();
+    act(() => result.current.update(toggle('plan')));
+    act(() => result.current.update(toggle('team')));
+    await waitFor(() => expect(updateUserSettings).toHaveBeenCalledTimes(2));
+    await act(async () => second.reject(new Error('500')));
+    await waitFor(() => expect(hidden(result.current.preferences)).toEqual(['plan', 'time']));
+  });
+
+  it('keeps a repeated change that is saved after its first try failed', async () => {
+    const first = deferred();
+    updateUserSettings.mockReturnValueOnce(first.promise);
+    const { result } = await setupLoaded();
+    act(() => result.current.update(toggle('plan')));
+    act(() => result.current.update(toggle('plan')));
+    act(() => result.current.update(toggle('plan')));
+    await act(async () => first.reject(new Error('500')));
+    await waitFor(() => expect(updateUserSettings).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(result.current.isSaving).toBe(false));
+    expect(hidden(result.current.preferences)).toEqual(['plan', 'time']);
+  });
+
+  it('goes back even when the page is closed before the answer', async () => {
+    const save = deferred();
+    updateUserSettings.mockReturnValueOnce(save.promise);
+    const { result, unmount, cachedHidden } = await setupLoaded();
+    await act(async () => result.current.update(toggle('plan')));
+    expect(cachedHidden()).toEqual(['plan', 'time']);
+    unmount();
+    await act(async () => save.reject(new Error('500')));
+    await waitFor(() => expect(cachedHidden()).toEqual(['time']));
+    expect(toast.error).toHaveBeenCalledOnce();
+  });
+});

@@ -521,27 +521,26 @@ test.describe('Flow - Project Board', () => {
     await expect(page.locator('body')).toBeVisible();
   });
 
-  test('group-by swimlanes option persists in localStorage', async ({ page }) => {
-    await page.goto(`${FLOW_URL}/p/1`);
-    await page.waitForLoadState('networkidle');
-
-    const groupPicker = page.getByRole('button', { name: /Group:/i }).first();
-    if (await groupPicker.isVisible({ timeout: 3000 })) {
-      await groupPicker.click();
-      const priorityOpt = page.getByRole('button', { name: 'Priority' }).first();
-      if (await priorityOpt.isVisible({ timeout: 2000 })) {
-        await priorityOpt.click();
-        // Board settings are stored per user and project under
-        // flow:board:view:<userId>:<projectId>, with the grouping inside.
-        const storedValue = await page.evaluate(() => {
-          const key = Object.keys(localStorage).find(
-            (k) => k.startsWith('flow:board:view:') && k.endsWith(':1')
-          );
-          return key ? JSON.parse(localStorage.getItem(key) ?? '{}').groupBy : null;
-        });
-        expect(storedValue).toBe('priority');
+  test('group-by choice is saved to the account and is there after a reload', async ({ page }) => {
+    let saved: string | undefined;
+    await page.route(
+      /localhost:9999\/flow\/project\/v2\/projects\/1\/view-settings\/board$/,
+      (route: Route) => {
+        const request = route.request();
+        if (request.method() === 'PUT') saved = request.postDataJSON().settings;
+        return route.fulfill({ json: request.method() === 'GET' ? { settings: saved } : {} });
       }
-    }
+    );
+    await page.goto(`${FLOW_URL}/p/1`);
+
+    await page.getByRole('button', { name: /Group:/i }).click();
+    await page.getByRole('button', { name: 'Priority', exact: true }).click();
+    await expect.poll(() => JSON.parse(saved ?? '{}').groupBy).toBe('priority');
+
+    // As another browser would find it: nothing kept here, only the account.
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await expect(page.getByRole('button', { name: /Group: Priority/i })).toBeVisible();
   });
 
   test('project list view renders tasks with filters', async ({ page }) => {

@@ -1035,6 +1035,24 @@ impl TeamRepository {
             .collect())
     }
 
+    /// Whether the user owns the business or has an active membership in it. An
+    /// owner may have no membership record.
+    pub async fn is_active_member(&self, business_id: i64, user_id: i64) -> Result<bool, String> {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT EXISTS (SELECT 1 FROM businesses WHERE id = ? AND owner_id = ?) \
+                 OR EXISTS (SELECT 1 FROM authorization_business_members \
+                            WHERE business_id = ? AND user_id = ? AND status = 'active')",
+        )
+        .bind(business_id)
+        .bind(user_id)
+        .bind(business_id)
+        .bind(user_id)
+        .fetch_one(&self.pool)
+        .await
+        .map(|found| found != 0)
+        .map_err(|error| error.to_string())
+    }
+
     pub async fn count_staff_users_by_business(&self, business_id: i64) -> Result<i64, String> {
         sqlx::query_scalar::<_, i64>(
             "SELECT COUNT(*) FROM authorization_business_members WHERE business_id = ?",
@@ -1719,6 +1737,42 @@ impl TeamRepository {
         .bind(mode)
         .bind(state)
         .bind(email_verified)
+        .bind(password_change_required)
+        .execute(&self.pool)
+        .await
+        .map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
+    /// Marks an invited account as waiting, unless it is already active: the state is
+    /// shared by all of a person's businesses, so changing it would lock them out of
+    /// the others. The membership itself stays pending until they accept.
+    pub async fn start_provisioning(
+        &self,
+        user_id: i64,
+        business_id: i64,
+        mode: &str,
+        state: &str,
+        password_change_required: bool,
+    ) -> Result<(), String> {
+        // MySQL assigns from left to right, so `state` has to change last.
+        sqlx::query(
+            "INSERT INTO user_provisioning_states \
+               (user_id, business_id, mode, state, email_verified, password_change_required) \
+             VALUES (?, ?, ?, ?, FALSE, ?) \
+             ON DUPLICATE KEY UPDATE \
+               business_id = IF(state = 'active', business_id, VALUES(business_id)), \
+               mode = IF(state = 'active', mode, VALUES(mode)), \
+               email_verified = IF(state = 'active', email_verified, VALUES(email_verified)), \
+               password_change_required = \
+                 IF(state = 'active', password_change_required, VALUES(password_change_required)), \
+               updated_at = IF(state = 'active', updated_at, NOW()), \
+               state = IF(state = 'active', state, VALUES(state))",
+        )
+        .bind(user_id)
+        .bind(business_id)
+        .bind(mode)
+        .bind(state)
         .bind(password_change_required)
         .execute(&self.pool)
         .await

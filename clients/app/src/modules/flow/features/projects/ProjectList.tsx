@@ -19,6 +19,7 @@ import { DUE_LANES, PRIORITY_LABEL_KEY, PRIORITY_ORDER, epicLanes, laneKeyFor } 
 import { EpicFilterContext } from '../../shared/components/EpicChip';
 import FlowSelect from '../../shared/components/FlowSelect';
 import { ListLoadFailed } from '../../shared/components/ListLoadFailed';
+import { ProjectUnavailable } from '../../shared/components/ProjectUnavailable';
 import { useCanCreateTask } from '../../shared/lib/currentUser';
 import ProjectViewTabs from './ProjectViewTabs';
 import type { ApiStatus } from '../../shared/services/flowApi';
@@ -31,36 +32,19 @@ import { ListHeader } from './list/ListHeader';
 import { ExportCsvButton, ImportCsvButton, ListColumnPicker } from './list/ListToolbar';
 import { ListGridContext, useListGrid, type ListGridState } from './list/listGridContext';
 import { handleGridKeyDown, GRID_CELL, GRID_ROW } from './list/gridKeyboard';
-import { useListPrefs } from './list/useListPrefs';
-import { nextSort, rowMinWidth, sortListTasks, type ListColumnId } from './list/listColumns';
+import { LIST_GROUP_KEYS, type ListGroupKey } from './list/listGroupBy';
+import { useListGroupBy, useListPrefs } from './list/useListPrefs';
+import {
+  nextSort,
+  rowMinWidth,
+  sortListTasks,
+  type ListColumnId,
+  type ListColumnPrefs,
+} from './list/listColumns';
 import { csvFileName, listTasksToCsv } from './list/listCsv';
 import { downloadCsv } from '../../../../shared/lib/csv';
 
 export { TaskRow };
-
-export type ListGroupKey = 'status' | 'assignee' | 'priority' | 'due' | 'epic' | 'none';
-
-const LIST_GROUP_KEYS: ListGroupKey[] = ['status', 'assignee', 'priority', 'due', 'epic', 'none'];
-
-const listGroupStorageKey = (projectId: string): string => `flow:list:groupBy:${projectId}`;
-
-export function loadListGroupBy(projectId: string): ListGroupKey {
-  try {
-    const raw = localStorage.getItem(listGroupStorageKey(projectId));
-    if (LIST_GROUP_KEYS.some((key) => key === raw)) return raw as ListGroupKey;
-  } catch {
-    // Storage unavailable (private mode, blocked site data): use the default.
-  }
-  return 'status';
-}
-
-function saveListGroupBy(projectId: string, key: ListGroupKey): void {
-  try {
-    localStorage.setItem(listGroupStorageKey(projectId), key);
-  } catch {
-    // A preference that cannot be stored still applies for this visit.
-  }
-}
 
 export interface ListGroup {
   id: string;
@@ -250,18 +234,9 @@ const ImportTasksDialog = React.lazy(() => import('./import/ImportTasksDialog'))
 const ProjectList: React.FC = () => {
   const { t } = useTranslation();
   const { projectId = '' } = useParams({ strict: false });
-  const [groupBy, setGroupByState] = useState<ListGroupKey>('status');
+  const [groupBy, setGroupBy, groupByReady] = useListGroupBy(projectId);
   const [importing, setImporting] = useState(false);
   const canImport = useCanCreateTask(projectId);
-
-  useEffect(() => {
-    if (projectId) setGroupByState(loadListGroupBy(projectId));
-  }, [projectId]);
-
-  const setGroupBy = (key: ListGroupKey): void => {
-    setGroupByState(key);
-    if (projectId) saveListGroupBy(projectId, key);
-  };
 
   useProjectRealtime(projectId);
 
@@ -291,8 +266,20 @@ const ProjectList: React.FC = () => {
   const { shownTasks, dimmedIds, matchingIds } = projectFilters;
   const saveAsView = useSaveFiltersAsView();
 
-  // Columns, widths and sort: per user and project, in this browser.
-  const [prefs, setPrefs] = useListPrefs(projectId);
+  // Columns, widths and sort: per user and project, on their account.
+  const [savedPrefs, setPrefs, prefsReady] = useListPrefs(projectId);
+  // A column edge being dragged. Its width is saved on letting go.
+  const [dragged, setDragged] = useState<{
+    projectId: string;
+    widths: ListColumnPrefs['widths'];
+  }>();
+  const prefs = useMemo(
+    () =>
+      dragged && dragged.projectId === projectId
+        ? { ...savedPrefs, widths: { ...savedPrefs.widths, ...dragged.widths } }
+        : savedPrefs,
+    [savedPrefs, dragged, projectId]
+  );
   const labelsShown = prefs.columns.includes('labels') || prefs.sort?.column === 'labels';
   const { data: labels } = useLabels({ enabled: labelsShown });
   const labelNames = useMemo(
@@ -333,14 +320,19 @@ const ProjectList: React.FC = () => {
   );
   const gridColumn = useRef(0);
 
-  const sortBy = (column: ListColumnId): void =>
-    setPrefs((current) => ({ ...current, sort: nextSort(current.sort, column) }));
-  const resize = (column: ListColumnId, width: number): void =>
+  const sortBy = (column: ListColumnId): void => {
+    // From what the header shows, so the click does what the person expects.
+    const sort = nextSort(prefs.sort, column);
+    setPrefs((current) => ({ ...current, sort }));
+  };
+  const resize = (column: ListColumnId, width: number): void => {
+    setDragged(undefined);
     setPrefs((current) =>
       current.widths[column] === width
         ? current
         : { ...current, widths: { ...current.widths, [column]: width } }
     );
+  };
 
   // What the export holds: the rows on screen in their order, less any that
   // only show faded because "Dim instead of hide" is on.
@@ -357,8 +349,19 @@ const ProjectList: React.FC = () => {
     downloadCsv(csvFileName(project?.name ?? '', todayIso()), csv);
   };
 
+  if (!project) {
+    return (
+      <ProjectUnavailable
+        projectId={projectId}
+        isLoading={projectLoading}
+        loadFailed={projectMetadataFailed}
+        onRetry={() => void refetchProjects()}
+      />
+    );
+  }
+
   if (
-    (projectLoading && !project) ||
+    !(prefsReady && groupByReady) ||
     (tasksQuery.isPending && !hasQueryFailed(tasksQuery)) ||
     (statusesQuery.isPending && !hasQueryFailed(statusesQuery))
   ) {
@@ -373,14 +376,6 @@ const ProjectList: React.FC = () => {
   // does, so a 500 used to tell the user their project had gone.
   if (projectLoadFailed) {
     return <ListLoadFailed onRetry={() => void refetchProjects()} />;
-  }
-
-  if (!project) {
-    return (
-      <div className="p-6" style={{ color: 'var(--flow-text-muted)' }}>
-        {t('flow.project.notFound')}
-      </div>
-    );
   }
 
   return (
@@ -441,7 +436,13 @@ const ProjectList: React.FC = () => {
               style={{ minWidth: rowMinWidth(prefs) }}
               onKeyDown={(event) => handleGridKeyDown(event, gridColumn)}
             >
-              <ListHeader prefs={prefs} onSort={sortBy} onResize={resize} />
+              <ListHeader
+                key={projectId}
+                prefs={prefs}
+                onSort={sortBy}
+                onResize={resize}
+                onDrag={(column, width) => setDragged({ projectId, widths: { [column]: width } })}
+              />
               {groups.map((group) => (
                 <TaskGroup
                   key={`${groupBy}:${group.id}`}

@@ -108,6 +108,7 @@ describe("processCashDrawerAction", () => {
     const sent = (syncMovement.mock.calls[0] as unknown[])[1] as CashMovementPayload;
     expect(drawer.paidOut).toHaveBeenCalledWith(15, "Petty cash", undefined, {
       clientEntryId: sent.client_entry_id,
+      employeeId: 3,
       kind: "paid_out",
       method: "cash",
       occurredAt: sent.occurred_at,
