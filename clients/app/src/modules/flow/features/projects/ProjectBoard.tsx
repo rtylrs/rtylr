@@ -207,9 +207,8 @@ interface Lane {
 }
 
 /**
- * Partition a column's tasks into lanes. Every column renders the same
- * set of lane keys in the same order so rows line up horizontally across
- * columns - this is the "swimlane" effect.
+ * Partition a column's tasks into lanes. Every column renders the same lane
+ * keys in the same order; one with no card here keeps a header line only.
  */
 function buildLanes(
   allLaneKeys: { key: string; label?: string; labelKey?: string }[],
@@ -275,6 +274,17 @@ function buildLaneIndex(
     }
   }
   return Array.from(seen.values()).map((k) => ({ key: k, label: k }));
+}
+
+/** The lanes some column has a card in. A lane empty everywhere is not drawn. */
+function usedLanes<L extends { key: string }>(
+  laneIndex: readonly L[],
+  shownTasks: readonly Task[],
+  groupBy: GroupKey,
+  known?: ReadonlySet<string>
+): L[] {
+  const used = new Set(shownTasks.flatMap((t) => laneKeysFor(t, groupBy, known)));
+  return laneIndex.filter((lane) => used.has(lane.key));
 }
 
 const ProjectBoard: React.FC = () => {
@@ -502,6 +512,18 @@ const ProjectBoard: React.FC = () => {
     const hidden = new Set(olderTasksForColumn(col, colIndex).map((t) => t.id));
     return allTasksForColumn(col, colIndex).filter((t) => !hidden.has(t.id));
   }
+
+  // The cards each shown column really displays: after the filters, and without
+  // the older Done cards. These decide which lanes the board draws.
+  const shownColumnTasks = new Map(
+    shownColumns.map(({ col, index }) => [col.id, tasksForColumn(col, index)])
+  );
+  const shownLanes = usedLanes(
+    laneIndex,
+    [...shownColumnTasks.values()].flat(),
+    groupBy,
+    knownLaneIds
+  );
 
   // Pointer-based card drag (B1). HTML5 drag-and-drop never fired on touch, so
   // the board was mouse-only; pointer events cover mouse, touch and pen in one
@@ -849,7 +871,12 @@ const ProjectBoard: React.FC = () => {
               <KanbanColumn
                 key={String(col.id)}
                 col={col}
-                lanes={buildLanes(laneIndex, tasksForColumn(col, i), groupBy, knownLaneIds)}
+                lanes={buildLanes(
+                  shownLanes,
+                  shownColumnTasks.get(col.id) ?? [],
+                  groupBy,
+                  knownLaneIds
+                )}
                 flexible={viewSettings.columnWidth === 'flexible'}
                 cardDisplay={cardDisplay}
                 dimmedIds={dimmedIds}
@@ -1164,6 +1191,13 @@ const KanbanColumn: React.FC<{
   // lanes: grouped by label, a card with two labels sits in two lanes.
   const columnIds = new Set(lanes.flatMap((l) => l.tasks.map((task) => task.id)));
   const colTaskCount = columnIds.size;
+  // Grouped, an empty column still lists the other columns' groups; with none
+  // to list, the board is empty and says so as an ungrouped one does.
+  const showsNothing =
+    colTaskCount === 0 &&
+    !placeholder &&
+    hiddenCount === 0 &&
+    (groupBy === 'none' || lanes.length === 0);
   // While dimming, the pill reads "matching/all" so the column still says how
   // much of it the filter picked out.
   const colMatchCount = dimmedIds ? [...columnIds].filter((id) => !dimmedIds.has(id)).length : null;
@@ -1271,68 +1305,53 @@ const KanbanColumn: React.FC<{
         data-board-list
         className="relative flex flex-col gap-1.5 flex-1 min-h-[80px] overflow-y-auto"
       >
-        {groupBy === 'none' ? (
-          <>
-            {renderCards(lanes[0]?.tasks ?? [])}
-            {colTaskCount === 0 && !placeholder && hiddenCount === 0 && (
-              // A sentence, not a second add control: the row above the cards is
-              // already the way in, and this said "Add task" in hardcoded
-              // English on a screen that ships in Arabic and French.
-              <p
-                className="flex flex-1 items-center justify-center rounded-md px-3 py-4 text-center text-flow-meta"
-                style={{
-                  color: 'var(--flow-text-muted)',
-                  border: '1px dashed var(--flow-border)',
-                }}
-              >
-                {t('flow.board.emptyColumn')}
-              </p>
-            )}
-          </>
-        ) : (
-          // Swimlanes: render each lane with a mini-header + its tasks.
-          // Lanes are rendered in the same order across every column so
-          // rows line up horizontally.
-          lanes.map((lane) => (
-            <div key={lane.key} className="flex flex-col gap-1">
-              <div
-                className="flex items-center gap-1.5 px-1 pt-1.5 pb-0.5 text-flow-meta font-semibold uppercase tracking-wider"
-                style={{ color: 'var(--flow-text-dim)' }}
-              >
-                <span className="truncate">{lane.labelKey ? t(lane.labelKey) : lane.label}</span>
-                <span style={{ color: 'var(--flow-border)' }}>·</span>
-                <span className="tabular-nums">{lane.tasks.length}</span>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                {lane.tasks.map((task) => (
-                  <TaskCard
-                    key={task.id}
-                    task={task}
-                    {...cardDisplay(task)}
-                    controls={renderCardControls(task.id, task.title)}
-                    dimmed={draggingTaskId === task.id}
-                    selected={selectedTaskIds.includes(task.id)}
-                    onSelect={() => onSelect(task.id)}
-                    onDragPointerDown={
-                      canEdit ? (e, id) => onDragPointerDown(e, id, String(col.id)) : undefined
-                    }
-                    onDragPointerEnd={onDragPointerEnd}
-                  />
-                ))}
-                {lane.tasks.length === 0 && (
-                  <p
-                    className="flex min-h-[28px] items-center justify-center rounded-md text-flow-meta"
-                    style={{
-                      color: 'var(--flow-text-muted)',
-                      border: '1px dashed var(--flow-border)',
-                    }}
-                  >
-                    {t('flow.board.emptyLane')}
-                  </p>
+        {groupBy === 'none'
+          ? renderCards(lanes[0]?.tasks ?? [])
+          : // Swimlanes: the same lanes in the same order in every column.
+            lanes.map((lane) => (
+              <div key={lane.key} data-board-lane className="flex flex-col gap-1">
+                <div
+                  data-board-lane-header
+                  className="flex items-center gap-1.5 px-1 pt-1.5 pb-0.5 text-flow-meta font-semibold uppercase tracking-wider"
+                  style={{ color: 'var(--flow-text-dim)' }}
+                >
+                  <span className="truncate">{lane.labelKey ? t(lane.labelKey) : lane.label}</span>
+                  <span style={{ color: 'var(--flow-border)' }}>·</span>
+                  <span className="tabular-nums">{lane.tasks.length}</span>
+                </div>
+                {lane.tasks.length > 0 && (
+                  <div className="flex flex-col gap-1.5">
+                    {lane.tasks.map((task) => (
+                      <TaskCard
+                        key={task.id}
+                        task={task}
+                        {...cardDisplay(task)}
+                        controls={renderCardControls(task.id, task.title)}
+                        dimmed={draggingTaskId === task.id}
+                        selected={selectedTaskIds.includes(task.id)}
+                        onSelect={() => onSelect(task.id)}
+                        onDragPointerDown={
+                          canEdit ? (e, id) => onDragPointerDown(e, id, String(col.id)) : undefined
+                        }
+                        onDragPointerEnd={onDragPointerEnd}
+                      />
+                    ))}
+                  </div>
                 )}
               </div>
-            </div>
-          ))
+            ))}
+        {showsNothing && (
+          // A sentence, not a second add control: the row above the cards is
+          // already the way in.
+          <p
+            className="flex flex-1 items-center justify-center rounded-md px-3 py-4 text-center text-flow-meta"
+            style={{
+              color: 'var(--flow-text-muted)',
+              border: '1px dashed var(--flow-border)',
+            }}
+          >
+            {t('flow.board.emptyColumn')}
+          </p>
         )}
         {hiddenCount > 0 && (
           <button
