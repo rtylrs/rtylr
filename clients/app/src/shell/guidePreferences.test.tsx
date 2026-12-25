@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { ReactNode } from 'react';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { SaveGuidePreferencesResponse } from '@voxire/voxie/hub/portal/v1/types';
 import { toast } from 'sonner';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -140,6 +140,22 @@ describe('guide preference hooks', () => {
     await waitFor(() => expect(errorToast).toHaveBeenCalledWith(en.saveFailed));
     expect(client.getQueryData(key)).toEqual(base);
     expect(portalGuideClient.getGuidePreferences).toHaveBeenCalledTimes(2);
+  });
+
+  it('tries a save while offline, so it fails at once instead of waiting', async () => {
+    vi.spyOn(portalGuideClient, 'saveGuidePreferences').mockRejectedValue(new Error('offline'));
+    const errorToast = vi.spyOn(toast, 'error');
+    const { client, view } = setup();
+    await waitFor(() => expect(view.result.current.guide).toEqual(base));
+
+    onlineManager.setOnline(false);
+    try {
+      act(() => view.result.current.save.mutate({ dismiss: ['crm.deal'] }));
+      await waitFor(() => expect(errorToast).toHaveBeenCalledWith(en.saveFailed));
+      expect(client.getQueryData(key)).toEqual(base);
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 
   it('keeps both of two overlapping dismissals, during and after the saves', async () => {

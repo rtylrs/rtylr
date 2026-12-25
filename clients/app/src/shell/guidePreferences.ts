@@ -104,6 +104,8 @@ export function useSaveGuidePreferences(userId: string | number | undefined) {
     mutationKey: [...guidePreferencesKey, 'save', userId],
     // One request at a time, so the server applies changes in click order.
     scope: { id: `portal-guide-save:${userId}` },
+    // Fails at once when offline; waiting would lose the change with the page.
+    networkMode: 'always',
     mutationFn: async (request: SaveGuidePreferencesRequest) =>
       normalizeGuide((await portalGuideClient.saveGuidePreferences(request)).guide),
     onMutate: async (request) => {
