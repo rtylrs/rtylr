@@ -10,7 +10,7 @@ vi.mock('@voxire/components', () => ({
   HelmetContainer: () => null,
 }));
 
-vi.mock('./ActiveTimer', () => ({ default: () => null }));
+vi.mock('./ActiveTimer', () => ({ default: () => <div>active timer</div> }));
 vi.mock('./TimeEntryForm', () => ({ default: () => null }));
 
 vi.mock('../../shared/hooks/queries/useTimeEntries', () => ({
@@ -56,6 +56,25 @@ describe('TimeLogging employee lookup', () => {
     expect(screen.getByText('hrTimeLogging.noEmployeeProfile')).toBeInTheDocument();
     expect(screen.queryByText('hrErrors.unauthorized')).not.toBeInTheDocument();
     expect(screen.queryByText('hrCommon.retry')).not.toBeInTheDocument();
+  });
+
+  // Nothing can be saved without a profile, so a timer run now would be lost.
+  it('offers no timer or new entry without an employee profile', () => {
+    lookupFails(404);
+    render(<TimeLogging />);
+
+    expect(screen.queryByText('active timer')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'hrTimeLogging.addEntry' })
+    ).not.toBeInTheDocument();
+  });
+
+  it('keeps the timer and new entry when the lookup can be retried', () => {
+    lookupFails(500);
+    render(<TimeLogging />);
+
+    expect(screen.getByText('active timer')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'hrTimeLogging.addEntry' })).toBeInTheDocument();
   });
 
   it('still says access is missing when the lookup answers 403', () => {
