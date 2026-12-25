@@ -127,6 +127,8 @@ export interface TaxConfig {
   id?: string;
   name: string;
   rate: number;
+  /** The rate new invoice lines start with. A business has at most one. */
+  isDefault: boolean;
 }
 
 export interface TaxPeriod {

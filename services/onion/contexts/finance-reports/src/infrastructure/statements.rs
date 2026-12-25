@@ -15,10 +15,13 @@ impl Store {
         let Some(code) = self.currency(b).await? else {
             return Ok(result);
         };
+        // Receivable counts what clients owe: an invoice once sent and until it
+        // is paid, as the Finance dashboard and Insights' Unpaid count it. A
+        // draft is not owed until it is sent.
         let totals = async {
             sqlx::query_as::<_,(f64,f64,f64,f64)>("SELECT
         (SELECT CAST(COALESCE(SUM(balance),0) AS DOUBLE) FROM finance_bank_accounts WHERE business_id=? AND COALESCE(NULLIF(currency,''),'USD')=?),
-        (SELECT CAST(COALESCE(SUM(amount_due),0) AS DOUBLE) FROM finance_invoices WHERE business_id=? AND COALESCE(NULLIF(currency,''),'USD')=? AND status NOT IN ('paid','cancelled','void')),
+        (SELECT CAST(COALESCE(SUM(amount_due),0) AS DOUBLE) FROM finance_invoices WHERE business_id=? AND COALESCE(NULLIF(currency,''),'USD')=? AND status IN ('sent','viewed','partial','overdue') AND amount_due>0),
         (SELECT CAST(COALESCE(SUM(amount),0) AS DOUBLE) FROM finance_bills WHERE business_id=? AND COALESCE(NULLIF(currency,''),'USD')=? AND status IN ('pending','overdue')),
         (SELECT CAST(COALESCE(SUM(l.credit-l.debit),0) AS DOUBLE) FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id=l.entry_id JOIN finance_accounts a ON a.id=l.account_id AND a.business_id=e.business_id WHERE e.business_id=? AND e.status='posted' AND e.date<=? AND a.type IN ('revenue','expense') AND COALESCE(NULLIF(a.currency,''),'USD')=? AND a.is_active)")
         .bind(b).bind(&code).bind(b).bind(&code).bind(b).bind(&code).bind(b).bind(date).bind(&code).fetch_one(&self.0).await
