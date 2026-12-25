@@ -70,6 +70,22 @@ describe('ImportCSV', () => {
     );
   });
 
+  it('numbers rows as they are in the file when it has empty lines', async () => {
+    const user = userEvent.setup();
+    const onImport = vi.fn().mockResolvedValue({ saved: 2, remaining: [] });
+
+    render(<ImportCSV onImport={onImport} />);
+    await user.upload(
+      screen.getByTestId('csv-file-input'),
+      new File(['name,sku\nCoffee,COF-1\n\n,\nTea,TEA-1'], 'products.csv', { type: 'text/csv' })
+    );
+    await user.click(await screen.findByRole('button', { name: 'Import 2 rows' }));
+    expect(onImport).toHaveBeenCalledWith([
+      expect.objectContaining({ number: 2 }),
+      expect.objectContaining({ number: 5 }),
+    ]);
+  });
+
   it('keeps the preview and reports a failed mutation', async () => {
     const user = userEvent.setup();
     const onImport = vi.fn().mockRejectedValue(new Error('Row 2: supplier_id is required'));

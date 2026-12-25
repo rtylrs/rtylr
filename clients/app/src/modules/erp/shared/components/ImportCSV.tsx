@@ -3,7 +3,7 @@ import { Upload, FileText, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 export interface CSVRow {
-  /** Row number in the file, where the header is row 1. */
+  /** Row number in the file, counting the header and empty rows. */
   number: number;
   values: Record<string, string>;
 }
@@ -26,7 +26,8 @@ interface ImportCSVProps {
 // Quote-aware so exports from ExportButton (which quotes fields containing
 // commas, quotes or newlines) can be re-imported without shifting columns.
 function parseCSV(text: string): CSVRow[] {
-  const records: string[][] = [];
+  const records: Array<{ number: number; fields: string[] }> = [];
+  let number = 0;
   let record: string[] = [];
   let field = '';
   let quoted = false;
@@ -40,7 +41,8 @@ function parseCSV(text: string): CSVRow[] {
 
   const endRecord = (): void => {
     endField();
-    if (record.some((value) => value !== '')) records.push(record);
+    number += 1;
+    if (record.some((value) => value !== '')) records.push({ number, fields: record });
     record = [];
   };
 
@@ -79,13 +81,13 @@ function parseCSV(text: string): CSVRow[] {
   if (field !== '' || record.length > 0) endRecord();
 
   if (records.length < 2) return [];
-  const headers = records[0];
-  return records.slice(1).map((fields, index) => {
+  const headers = records[0].fields;
+  return records.slice(1).map(({ number: rowNumber, fields }) => {
     const values: Record<string, string> = {};
     headers.forEach((h, i) => {
       values[h] = fields[i] ?? '';
     });
-    return { number: index + 2, values };
+    return { number: rowNumber, values };
   });
 }
 
