@@ -13,6 +13,8 @@ use sqlx::MySqlConnection;
 pub(super) const KIND: &str = "delivery_on_account";
 /// The days to pay when neither the cashier nor the supplier's terms say.
 const DEFAULT_DAYS: u64 = 30;
+/// The latest a bill can fall due, in days after the entry's day.
+const LATEST_DAYS: u64 = 366;
 
 /// What the entry gives its bill.
 pub(super) struct Bill {
@@ -26,10 +28,13 @@ pub(super) struct Bill {
 }
 
 /// When the bill falls due: the date the cashier set, else the supplier's
-/// payment terms, else [`DEFAULT_DAYS`], counted from the entry's day.
+/// payment terms, else [`DEFAULT_DAYS`], counted from the entry's day. A set
+/// date is kept between the entry's day and [`LATEST_DAYS`] after it: the entry
+/// may have been made offline, so a date out of range is moved, not refused.
 fn due_date(day: NaiveDate, set: Option<NaiveDate>, terms: Option<&str>) -> NaiveDate {
     if let Some(date) = set {
-        return date;
+        let latest = day.checked_add_days(Days::new(LATEST_DAYS)).unwrap_or(day);
+        return date.clamp(day, latest);
     }
     let days = terms
         .and_then(named::payment_days)
@@ -119,6 +124,18 @@ mod tests {
         let day = NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
         let set = NaiveDate::from_ymd_opt(2027, 2, 1);
         assert_eq!(due_date(day, set, Some("Net 15")), set.unwrap());
+        // A set date is kept between the entry's day and a year and a day on.
+        let ymd = |y, m, d| NaiveDate::from_ymd_opt(y, m, d);
+        assert_eq!(due_date(day, ymd(1900, 1, 1), None), day);
+        assert_eq!(due_date(day, ymd(2026, 12, 19), None), day);
+        assert_eq!(
+            due_date(day, ymd(9999, 12, 31), None),
+            ymd(2027, 12, 21).unwrap()
+        );
+        assert_eq!(
+            due_date(day, ymd(2027, 12, 21), None),
+            ymd(2027, 12, 21).unwrap()
+        );
         assert_eq!(
             due_date(day, None, Some("Net 15")),
             NaiveDate::from_ymd_opt(2027, 1, 4).unwrap()
