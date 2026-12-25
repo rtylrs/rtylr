@@ -1323,6 +1323,8 @@
     "on": "Activé",
     "off": "Désactivé",
     "maxDiscount": "Remise maximale (%)",
+    "maxDiscountHint": "0 signifie aucune remise.",
+    "zeroLimitWarning": "Les remises sont activées, mais la limite est de 0\u00a0: cette personne ne peut en accorder aucune. Fixez une limite supérieure à 0.",
     "resetPin": "Réinitialiser le code PIN (facultatif)",
     "resetPinPlaceholder": "Laissez vide pour conserver le code actuel",
     "pinHint": "De {{min}} à {{max}} chiffres",
@@ -1688,6 +1690,7 @@
     "noRefunds": "Vos réglages de caisse ne permettent pas de rembourser. Demandez à un responsable.",
     "noDiscounts": "Vos réglages de caisse ne permettent pas d’appliquer une remise. Demandez à un responsable.",
     "overLimit": "Cette remise dépasse votre limite autorisée. Demandez à un responsable.",
-    "notHere": "Votre code PIN n’est pas configuré à cet emplacement. Demandez à un responsable de vous ajouter ici."
+    "notHere": "Votre code PIN n’est pas configuré à cet emplacement. Demandez à un responsable de vous ajouter ici.",
+    "zeroLimit": "Votre limite de remise est de 0\u00a0: vous ne pouvez pas accorder de remise. Demandez à un responsable de fixer une limite."
   }
 }
