@@ -406,3 +406,45 @@ async fn a_new_follow_up_is_announced_to_somebody_else_who_opens_work() {
     assert_eq!((told().await, followed().await), (first, follows));
     assert_eq!(history().await.len(), 4);
 }
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn a_follow_up_that_crm_closed_clears_its_notifications() {
+    let (db, s) = workspaces().await;
+    let notice = |b: i64, user: i64, app: &str, event: &str, kind: &str, task: i64| {
+        format!("INSERT INTO hub_notifications(owner_id,business_id,user_id,actor_id,app,event_type,subject_type,subject_id,subject_title,title,needs_action) VALUES(1,{b},{user},887001,'{app}','{event}','{kind}',{task},'Call','Call',1);")
+    };
+    let (assigned, mentioned) = ("flow.task.assigned", "flow.task.mentioned");
+    // 887201 was finished, 887299 was deleted, and 887202 was kept for what people added to it.
+    let notices = [
+        notice(8873, 887002, "flow", assigned, "task", DEAL_CALL),
+        notice(8873, 887003, "flow", mentioned, "task", DEAL_CALL),
+        notice(8873, 887002, "flow", assigned, "task", 887299),
+        notice(8873, 887003, "flow", mentioned, "task", 887299),
+        notice(8873, 887002, "flow", assigned, "task", LEAD_CALL),
+        notice(8873, 887003, "flow", mentioned, "task", LEAD_CALL),
+        notice(8873, 887002, "crm", assigned, "crm_lead", DEAL_CALL),
+        notice(8874, 887004, "flow", assigned, "task", DEAL_CALL),
+        notice(8874, 887004, "flow", mentioned, "task", LEAD_CALL),
+    ];
+    let sql = format!(
+        "DELETE FROM hub_notifications WHERE business_id IN (8873,8874); {}
+        UPDATE flow_tasks SET status_id=NULL,status=IF(id={DEAL_CALL},'done','todo') WHERE id IN ({DEAL_CALL},{LEAD_CALL});",
+        notices.concat()
+    );
+    sqlx::raw_sql(&sql).execute(&db).await.unwrap();
+    let left = || async {
+        sqlx::query_as::<_, (i64, i64, String, i64)>("SELECT business_id,user_id,CAST(event_type AS CHAR),subject_id FROM hub_notifications WHERE business_id IN (8873,8874) AND resolved_at IS NULL AND is_read=FALSE ORDER BY id")
+            .fetch_all(&db).await.unwrap()
+    };
+    let all = left().await;
+    assert_eq!(all.len(), 9);
+    s.follow_ups_closed(8873, &[]).await.unwrap();
+    assert_eq!(left().await, all);
+    let tasks = [DEAL_CALL, 887299, LEAD_CALL];
+    s.follow_ups_closed(8873, &tasks).await.unwrap();
+    assert_eq!(left().await, all[5..]);
+    // The same tasks from the other business reach only its own notifications.
+    s.follow_ups_closed(8874, &tasks).await.unwrap();
+    assert_eq!(left().await, all[5..7]);
+}
