@@ -264,6 +264,7 @@
     "resultNote": "ملاحظة",
     "resultInvited": "تمت الدعوة",
     "resultExisting": "عضو بالفعل",
+    "resultExistingNote": "لم تتغير صلاحياته",
     "resultError": "لم تتم الدعوة",
     "alreadyMember": "هذا الشخص عضو بالفعل في هذا النشاط التجاري. لتغيير صلاحياته، افتح ملفه من صفحة الفريق.",
     "appliedToAllInvited": "يُطبَّق على جميع الأعضاء المدعوين",
