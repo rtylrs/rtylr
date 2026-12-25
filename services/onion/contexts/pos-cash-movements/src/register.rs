@@ -7,6 +7,7 @@ mod history;
 mod infrastructure;
 mod posting;
 mod swap;
+mod void;
 use axum::{
     extract::{Request, State},
     http::StatusCode,
@@ -66,6 +67,7 @@ pub fn router(service: Register) -> Router {
         .route("/pos/cash/v1/adjust", post(api::adjust))
         .route("/pos/cash/v1/entries", post(create))
         .route("/pos/cash/v1/entries/receipt", post(receipt::attach))
+        .route("/pos/cash/v1/entries/void", post(void::create))
         .with_state(Arc::new(service))
 }
 fn validate(r: &Input) -> Result<(), Response> {
@@ -180,8 +182,14 @@ async fn create(
         .await
         .map_err(failure)?;
     if !duplicate {
-        if entry.r#type == "expense" && posting::expense(&s.ledger.0, &entry).await.is_err() {
-            eprintln!("register expense deferred to Finance outbox");
+        if entry.r#type == "expense" {
+            let filed = match s.ledger.0.acquire().await {
+                Ok(mut conn) => posting::expense(&mut conn, &entry).await,
+                Err(error) => Err(error),
+            };
+            if filed.is_err() {
+                eprintln!("register expense deferred to Finance outbox");
+            }
         }
         let mut stale = vec![format!("cache:pos_cash_movements:{business}:*")];
         if entry.supplier_id.is_some() {

@@ -951,6 +951,9 @@ impl Repository for SqlSales {
     {
         work::task(&self.0, business, actor, change).await
     }
+    async fn work_tasks(&self, b: i64, key: &str, ids: &[i64]) -> sqlx::Result<Vec<i64>> {
+        work::linked(&self.0, b, key, ids, false).await
+    }
     async fn log(
         &self,
         business: i64,

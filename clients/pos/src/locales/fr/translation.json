@@ -1041,7 +1041,8 @@
       "paidOut": "sortie de caisse",
       "paidIn": "entrée de caisse",
       "expense": "dépense",
-      "swap": "change de devises"
+      "swap": "change de devises",
+      "void": "annulation"
     },
     "confirmTitle": "Effacer les ventes ci-dessous\u00a0?",
     "confirmMessage": "Les ventes en attente de confirmation seront définitivement supprimées de cet appareil. Les mouvements d’espèces et les demandes de clôture restent dans la file.",
@@ -1052,7 +1053,9 @@
     "clearCloses_many": "{{count}} clôtures de caisse",
     "clearCloses_other": "{{count}} clôtures de caisse",
     "discard": "Supprimer",
-    "swapAmounts": "{{out}} contre {{in}}"
+    "swapAmounts": "{{out}} contre {{in}}",
+    "undoFailed": "L’annulation n’a pas été acceptée : l’opération compte toujours. Si la caisse est clôturée ou si un responsable a déjà décidé, un responsable doit la corriger.",
+    "undoAfterEntry": "Envoyez d’abord l’opération à annuler, puis cette annulation."
   },
   "giftCards": {
     "title": "Cartes cadeaux",
@@ -1542,6 +1545,26 @@
         "omt": "OMT"
       },
       "printFailed": "Le bon n’a pas pu être imprimé. Vérifiez l’imprimante et réessayez."
+    },
+    "undo": {
+      "undo": "Annuler",
+      "undoFor": "Annuler : {{what}}",
+      "title": "Annuler cette opération ?",
+      "message": "{{type}}, {{amount}}. Remettez d’abord les espèces à leur place. L’opération reste dans l’historique, marquée comme annulée.",
+      "confirm": "Annuler l’opération",
+      "undone": "Annulé : {{type}}, {{amount}}",
+      "state": {
+        "waiting": "Annulation en attente d’envoi",
+        "done": "Annulée",
+        "refused": "Annulation refusée"
+      },
+      "errors": {
+        "notYours": "Seul l’employé qui a enregistré cette opération peut l’annuler.",
+        "closed": "La caisse est clôturée. Demandez à un responsable de corriger cette opération.",
+        "needsManager": "Cette opération ne peut pas être annulée en caisse. Demandez à un responsable de la corriger.",
+        "reviewed": "Un responsable a déjà pris une décision sur cette opération. Demandez-lui de la corriger.",
+        "failed": "Impossible d’annuler cette opération."
+      }
     }
   },
   "history": {
@@ -1670,7 +1693,8 @@
         "approved": "Validée",
         "rejected": "Refusée",
         "settled": "Réglée",
-        "written_off": "Passée en perte"
+        "written_off": "Passée en perte",
+        "voided": "Annulée"
       },
       "rate_flag": {
         "gap": "Éloigné du taux du serveur",
@@ -1733,7 +1757,8 @@
       "order_driver_cleared": "Livreur retiré",
       "register_entry_goods_received": "Marchandises reçues",
       "register_entry_goods_flagged": "Livraison signalée pour vérification",
-      "print_register_slip_printed": "Bon de caisse imprimé"
+      "print_register_slip_printed": "Bon de caisse imprimé",
+      "register_entry_voided": "Opération de caisse annulée"
     },
     "orderItem": "{{quantity}} × {{name}}",
     "movedTables": "{{from}} vers {{to}}",
@@ -1797,6 +1822,12 @@
       "delivery_cost": "Livraison ou transport",
       "change_for_till": "Monnaie pour la caisse",
       "count_correction": "Correction d’un comptage"
+    },
+    "correction": {
+      "entered_by_mistake": "Saisie par erreur",
+      "duplicate_entry": "Écriture en double",
+      "wrong_amount": "Montant incorrect",
+      "wrong_item": "Mauvais article"
     }
   },
   "pinSettings": {

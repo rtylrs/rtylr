@@ -1,18 +1,13 @@
 import type { BoardGroupKey } from '../../shared/lib/boardUtils';
-import {
-  readUserProjectPref,
-  userProjectStorageKey,
-  writeUserProjectPref,
-} from '../../shared/lib/userProjectStorage';
 import { CLOSED_WINDOW_DAYS } from './statusUtils';
 
 /**
  * One person's view of one project board: how it groups, what each card shows,
  * how long finished cards stay on it and how wide its columns are.
  *
- * These are personal, kept in this browser under the user id and the project
- * id (see userProjectStorage). Someone hiding done cards after a day leaves
- * everyone else's board as it was.
+ * These are personal, kept on the person's account for each project (see
+ * useUserProjectPref). Someone hiding done cards after a day leaves everyone
+ * else's board as it was.
  */
 export interface BoardViewSettings {
   groupBy: BoardGroupKey;
@@ -81,16 +76,6 @@ export const DEFAULT_BOARD_VIEW_SETTINGS: BoardViewSettings = {
   columnWidth: 'fixed',
 };
 
-/** The name these settings are kept under (see userProjectStorage). */
-export const BOARD_VIEW_PREF = 'board:view';
-
-export function boardViewStorageKey(userId: string, projectId: string): string {
-  return userProjectStorageKey(BOARD_VIEW_PREF, userId, projectId);
-}
-
-/** Group-by was kept per project, for whoever used the browser, before this. */
-const legacyGroupByKey = (projectId: string): string => `flow:board:groupBy:${projectId}`;
-
 // A custom field grouping is `field:<id>`. Whether the field still exists is
 // for the board to decide once the project's fields load.
 const isGroupKey = (value: unknown): value is BoardGroupKey =>
@@ -124,34 +109,4 @@ export function parseBoardViewSettings(raw: unknown): BoardViewSettings {
     columnWidth:
       r.columnWidth === 'flexible' || r.columnWidth === 'fixed' ? r.columnWidth : d.columnWidth,
   };
-}
-
-/**
- * Settings from what this person has stored for the project (undefined when
- * nothing). With nothing stored, or before the user is known, the board shows
- * the defaults with any group-by this browser remembered for the project.
- */
-export function boardViewSettingsFrom(stored: unknown, projectId: string): BoardViewSettings {
-  if (!projectId) return DEFAULT_BOARD_VIEW_SETTINGS;
-  if (stored !== undefined) return parseBoardViewSettings(stored);
-  try {
-    const legacy = localStorage.getItem(legacyGroupByKey(projectId));
-    if (isGroupKey(legacy)) return { ...DEFAULT_BOARD_VIEW_SETTINGS, groupBy: legacy };
-  } catch {
-    // Storage blocked: the defaults stand.
-  }
-  return DEFAULT_BOARD_VIEW_SETTINGS;
-}
-
-/** This person's settings for this project. */
-export function loadBoardViewSettings(userId: string | null, projectId: string): BoardViewSettings {
-  return boardViewSettingsFrom(readUserProjectPref(BOARD_VIEW_PREF, userId, projectId), projectId);
-}
-
-export function saveBoardViewSettings(
-  userId: string | null,
-  projectId: string,
-  settings: BoardViewSettings
-): void {
-  writeUserProjectPref(BOARD_VIEW_PREF, userId, projectId, settings);
 }

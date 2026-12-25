@@ -23,6 +23,8 @@ export function useQueuedCashText() {
         return t('offlineQueue.cashAction.expense');
       case 'swap':
         return t('offlineQueue.cashAction.swap');
+      case 'void':
+        return t('offlineQueue.cashAction.void');
     }
   };
 

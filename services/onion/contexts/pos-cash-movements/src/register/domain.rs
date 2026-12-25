@@ -208,6 +208,16 @@ pub fn text(v: &Option<String>) -> &str {
 pub fn due_date(r: &Input) -> Option<NaiveDate> {
     onion_platform::dates::parse_date_strict(text(&r.due_date))
 }
+pub mod undo {
+    /// The entries a cashier may undo at the till. Anything else moved more
+    /// than the drawer's cash, so a type is refused until it is listed here.
+    pub fn by_cashier(kind: &str) -> bool {
+        matches!(
+            kind,
+            "cash_in" | "cash_out" | "expense" | "drop" | "swap_out" | "swap_in"
+        )
+    }
+}
 pub fn customer(kind: &str) -> bool {
     matches!(kind, "customer_payment" | "customer_deposit")
 }

@@ -1018,6 +1018,13 @@ async fn invite_user(
                 ),
                 TeamError::Forbidden => permission_denied(),
                 TeamError::UserNotFound => error(StatusCode::NOT_FOUND, "User not found"),
+                TeamError::AlreadyMember => json_response(
+                    StatusCode::CONFLICT,
+                    &serde_json::json!({
+                        "code": "already_member",
+                        "message": "This person is already a member of this business",
+                    }),
+                ),
                 TeamError::Other(message) => {
                     let lower = message.to_lowercase();
                     if lower.contains("permission profile")

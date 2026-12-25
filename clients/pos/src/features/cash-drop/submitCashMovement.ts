@@ -7,6 +7,7 @@ import {
   type QueuedCashMovement,
   type QueuedCashMovementAction,
 } from '../../shared/stores/cashMovementQueueStore';
+import { queuedOriginal } from '../../shared/stores/undoneEntries';
 import { isRetryableTransportError } from '../../shared/utils/errorClassify';
 import { closeIdentity } from '../close-session/closeIdentity';
 import { DrawerTradeError, withDrawerTrade } from '../close-session/drawerTrade';
@@ -63,10 +64,13 @@ export function submitCashMovement(
 
     let answered = false;
     let request: Promise<void> | undefined;
-    let queued = false;
+    // An undo goes after the entry it undoes, or the server would not know that entry.
+    let queued = !!queuedOriginal(payload.undoes, useCashMovementQueueStore.getState().latest());
     try {
-      request = syncMovement(action, payload, scope.businessId).finally(() => { answered = true; });
-      await withinLimit(request);
+      if (!queued) {
+        request = syncMovement(action, payload, scope.businessId).finally(() => { answered = true; });
+        await withinLimit(request);
+      }
     } catch (error) {
       if (!isRetryableTransportError(error)) {
         await finish(false);

@@ -50,6 +50,9 @@ mod statuses;
 pub(crate) mod task_create;
 mod task_search;
 mod task_templates;
+mod view_settings;
+#[cfg(test)]
+mod view_settings_tests;
 mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
@@ -346,6 +349,10 @@ pub fn router(s: Arc<Workspaces>) -> Router {
         .route(
             "/flow/project/v1/projects/{id}",
             axum::routing::delete(projects::archive::<false>).put(projects::update::<false>),
+        )
+        .route(
+            "/flow/project/v2/projects/{id}/view-settings/{view}",
+            get(view_settings::get).put(view_settings::save),
         )
         .route(
             "/flow/project/v2/projects/archived/restore",
