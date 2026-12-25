@@ -7,6 +7,7 @@ import {
   expectUnder,
   formBox,
   headerRow,
+  shownText,
 } from './desktop-layout';
 import { expect, test } from './fixtures';
 import {
@@ -56,8 +57,8 @@ async function expectColumns(
   row: Locator,
   cells: Record<string, string | RegExp>
 ): Promise<void> {
-  const names = Object.keys(cells).map((name) => header.getByText(name, { exact: true }));
-  const values = Object.values(cells).map((value) => row.getByText(value, { exact: true }));
+  const names = Object.keys(cells).map((name) => shownText(header, name));
+  const values = Object.values(cells).map((value) => shownText(row, value));
   await expectOneLine(names);
   await expectOneLine(values);
   for (const [index, name] of names.entries()) await expectUnder(name, values[index]);
@@ -74,7 +75,12 @@ test('a purchase order sits on one line under its column headers', async ({ page
     Total: '$140,637.00',
     Status: 'Draft',
   });
-  await expectOneLine([row.getByRole('link'), row.getByRole('button', { name: 'Print' })]);
+  // The three together: a row split over two lines keeps some pairs side by side.
+  await expectOneLine([
+    row.getByRole('link'),
+    shownText(row, '$140,637.00'),
+    row.getByRole('button', { name: 'Print' }),
+  ]);
 });
 
 test('products keep their column headers and one line a row', async ({ page }) => {
@@ -99,7 +105,7 @@ test('products keep their column headers and one line a row', async ({ page }) =
   await expectOneLine([
     row.getByRole('checkbox'),
     row.getByRole('link', { name: 'Cup lid 12 oz', exact: true }),
-    row.getByText('LID-12', { exact: true }),
+    shownText(row, 'LID-12'),
   ]);
 });
 
@@ -113,10 +119,10 @@ test('a stock transfer reads from and to on one line', async ({ page }) => {
   ]);
 
   await expectOneLine([
-    row.getByText('#274', { exact: true }),
-    row.getByText('Karantina Central Warehouse', { exact: true }),
-    row.getByText('Hamra Branch Store', { exact: true }),
-    row.getByText('Draft', { exact: true }),
+    shownText(row, '#274'),
+    shownText(row, 'Karantina Central Warehouse'),
+    shownText(row, 'Hamra Branch Store'),
+    shownText(row, 'Draft'),
     row.getByRole('button'),
   ]);
 });
