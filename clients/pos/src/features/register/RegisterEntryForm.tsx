@@ -3,6 +3,7 @@ import { useCloseIdentity } from '../close-session/useCloseIdentity';
 import React, { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { slipToastId } from './slip/printSlip';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useExpenseCategoryStore } from '../../shared/stores/expenseCategoryStore';
@@ -206,9 +207,17 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
         amount: formatCurrency(result.amount, entryCurrency?.code ?? drawerCurrency ?? undefined),
         supplier: supplier?.name ?? '',
       });
-      const openSlip = slipFor?.(clientEntryId);
+      // The entry is saved: a slip that cannot be built only loses the button,
+      // and must never reach the catch below, which treats the save as failed.
+      let openSlip: (() => void) | null = null;
+      try {
+        openSlip = slipFor?.(clientEntryId) ?? null;
+      } catch {
+        openSlip = null;
+      }
       const slipAction = openSlip
         ? {
+            id: slipToastId(clientEntryId),
             action: { label: t('register.slip.printSlip'), onClick: openSlip },
             duration: SLIP_TOAST_MS,
           }
