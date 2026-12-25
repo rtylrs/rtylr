@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { Bell, CheckCheck, Check, Clock, Mail, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { ErrorBoundary } from '@voxire/ui';
 import { EmptyState } from '../components/dash/EmptyState';
 import { SkeletonList } from '../components/dash/SkeletonList';
 import { Button } from '../components/ui';
@@ -446,47 +447,55 @@ export const NotificationList: React.FC<NotificationListProps> = ({
     const id = row.notification.id;
     const replyable = canReply(row.notification);
     return (
-      <NotificationRow
+      <ErrorBoundary
         key={id}
-        notification={row.notification}
-        folded={row.folded}
-        waiting={row.waiting}
-        unread={row.unread}
-        touch={touch}
-        onOpen={open}
-        onDone={(n) => markDone.mutate(n.id)}
-        onMarkRead={(ids) => markManyRead.mutate(ids)}
-        onSnooze={filter.done ? undefined : snoozeOne}
-        snoozeOptions={snoozeOptions}
-        zone={zone}
-        onMute={(n) =>
-          mute.mutate(n.id, {
-            onSuccess: () =>
-              toast.success(
-                t('notifications.muted', { subject: isolated(n.subjectTitle || n.title) }),
-                {
-                  action: {
-                    label: t('notifications.undo'),
-                    onClick: () =>
-                      unmute.mutate({
-                        app: n.app,
-                        subjectType: n.subjectType ?? '',
-                        subjectId: n.subjectId ?? '',
-                      }),
-                  },
-                }
-              ),
-            onError: failed,
-          })
+        fallback={
+          <div role="listitem" className="notif-row-failed">
+            {t('notifications.rowFailed')}
+          </div>
         }
-        onReply={replyable ? reply : undefined}
-        panel={panel?.id === id ? panel.panel : null}
-        onPanel={(next) => setPanel(next ? { id, panel: next } : null)}
-        active={triage && activeId === id}
-        selectable={triage && !touch}
-        selected={selected.has(id)}
-        onToggleSelect={() => toggleSelect(id)}
-      />
+      >
+        <NotificationRow
+          notification={row.notification}
+          folded={row.folded}
+          waiting={row.waiting}
+          unread={row.unread}
+          touch={touch}
+          onOpen={open}
+          onDone={(n) => markDone.mutate(n.id)}
+          onMarkRead={(ids) => markManyRead.mutate(ids)}
+          onSnooze={filter.done ? undefined : snoozeOne}
+          snoozeOptions={snoozeOptions}
+          zone={zone}
+          onMute={(n) =>
+            mute.mutate(n.id, {
+              onSuccess: () =>
+                toast.success(
+                  t('notifications.muted', { subject: isolated(n.subjectTitle || n.title) }),
+                  {
+                    action: {
+                      label: t('notifications.undo'),
+                      onClick: () =>
+                        unmute.mutate({
+                          app: n.app,
+                          subjectType: n.subjectType ?? '',
+                          subjectId: n.subjectId ?? '',
+                        }),
+                    },
+                  }
+                ),
+              onError: failed,
+            })
+          }
+          onReply={replyable ? reply : undefined}
+          panel={panel?.id === id ? panel.panel : null}
+          onPanel={(next) => setPanel(next ? { id, panel: next } : null)}
+          active={triage && activeId === id}
+          selectable={triage && !touch}
+          selected={selected.has(id)}
+          onToggleSelect={() => toggleSelect(id)}
+        />
+      </ErrorBoundary>
     );
   };
 
