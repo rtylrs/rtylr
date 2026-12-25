@@ -49,7 +49,7 @@ const inputStyle: React.CSSProperties = {
   boxSizing: 'border-box',
 };
 
-const lineInputStyle: React.CSSProperties = { ...inputStyle, width: 'auto', flex: 1 };
+const lineInputStyle: React.CSSProperties = { ...inputStyle, width: 'auto' };
 const quantityInputStyle: React.CSSProperties = { ...inputStyle, width: '5rem' };
 
 function statusConfig(status: string): { color: string; bg: string } {
@@ -425,7 +425,7 @@ const StockTransfers: React.FC = () => {
           </div>
         ) : null}
         {newItems.map((item, idx) => (
-          <div key={idx} className="flex gap-1 items-center">
+          <div key={idx} className="flex flex-wrap gap-1 items-center sm:flex-nowrap">
             <select
               value={item.productId}
               onChange={(e) =>
@@ -435,6 +435,7 @@ const StockTransfers: React.FC = () => {
               }
               aria-label={`Product for transfer item ${idx + 1}`}
               disabled={productsLoading || productsError || products.length === 0}
+              className="min-w-0 basis-full flex-1 sm:basis-auto"
               style={lineInputStyle}
             >
               <option value="">
@@ -465,6 +466,7 @@ const StockTransfers: React.FC = () => {
               }
               aria-label={`Quantity for transfer item ${idx + 1}`}
               placeholder="Qty"
+              className="min-w-0 flex-1 sm:flex-none"
               style={quantityInputStyle}
             />
             <button
@@ -472,7 +474,7 @@ const StockTransfers: React.FC = () => {
               onClick={() => setNewItems((prev) => prev.filter((_, i) => i !== idx))}
               disabled={newItems.length === 1}
               aria-label={`Remove transfer item ${idx + 1}`}
-              className="p-2 rounded-lg disabled:opacity-30"
+              className="flex h-11 w-11 items-center justify-center rounded-lg p-2 disabled:opacity-30 sm:h-auto sm:w-auto"
               style={{ color: 'var(--hub-text-muted)' }}
             >
               <Trash2 size={14} />
