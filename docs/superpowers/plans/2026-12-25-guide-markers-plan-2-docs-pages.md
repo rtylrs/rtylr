@@ -12,9 +12,9 @@
 
 **This is plan 2 of 4 for phase 1.** Not in this plan: Help Center search (plan 3), and content for screens other than Settings, Account (plan 4).
 
-## Changes from the spec, for Abed to confirm
+## Changes from the spec, approved by Abed on 2026-12-25
 
-1. **The 16 existing English docs pages are not translated here.** They contain claims the spec forbids. `faq.txt` states SOC 2 compliance and regular penetration testing, while the landing site says it does not establish a completed SOC 2 examination. `faq.txt` also says the admin interface is English only, and `apps/hub.txt` promises an audit trail that cannot be deleted. Translating them would publish each claim three times. They stay in English, and French and Arabic readers get a link labelled as English. Correcting them against the code is its own task.
+1. **The 16 existing English docs pages are not translated here.** They have not been checked against the code, and at least one line is out of date: `faq.txt` says the admin interface is English only. Translating before checking would publish any mistake three times. They stay in English, and French and Arabic readers get a link labelled as English. Checking them is its own task. Abed confirmed on 2026-12-25 that the SOC 2 statement in `faq.txt` is correct and stays.
 2. **The Help button shows only where markers exist.** Today it is in the top bar of every page but does nothing outside Settings, Account. Flow, Insights and Caret get the button when they get content, not before.
 
 ## Global Constraints
