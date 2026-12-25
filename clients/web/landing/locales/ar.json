@@ -1553,7 +1553,11 @@
       "navLabel": "أقسام المدونة",
       "all": "كل المقالات",
       "browse": "تصفّح",
-      "otherLanguage": "The blog in English",
+      "otherLanguage": {
+        "en": "The blog in English",
+        "ar": "المدونة بالعربية",
+        "fr": "Le blog en français"
+      },
       "about": "لمن نكتب"
     },
     "segments": {
@@ -1621,7 +1625,11 @@
       "toc": "في هذه الصفحة",
       "faq": "أسئلة شائعة",
       "related": "تابع القراءة",
-      "otherLanguage": "Read this post in English",
+      "otherLanguage": {
+        "en": "Read this post in English",
+        "ar": "اقرأ هذه المقالة بالعربية",
+        "fr": "Lire cet article en français"
+      },
       "breadcrumb": "مسار التنقل",
       "aboutAuthor": "عن الكاتب"
     },
