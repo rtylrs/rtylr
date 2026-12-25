@@ -925,7 +925,10 @@
     "hero": {
       "eyebrow": "CENTRE D’AIDE",
       "title": "Comment pouvons-nous vous aider ?",
-      "searchPlaceholder": "Rechercher des articles, sujets ou réglages…"
+      "searchPlaceholder": "Rechercher des articles, sujets ou réglages…",
+      "subtitle": "Cherchez dans la documentation ou parcourez les thèmes ci-dessous. Bloqué ? Écrivez à <email>support@voxire.com</email> et nous vous répondons sous un jour ouvré.",
+      "clear": "Effacer",
+      "empty": "Aucun résultat. Essayez un autre terme ou écrivez à <email>support@voxire.com</email>."
     },
     "topicsTitle": "Parcourir par thème",
     "topics": [
@@ -1000,7 +1003,7 @@
     "channels": [
       {
         "title": "Chat en direct",
-        "detail": "Dans l’application, de 9 h à 21 h EST, du lun. au ven.",
+        "detail": "Dans l’application, du lundi au vendredi, de 9 h à 21 h, heure de Beyrouth",
         "cta": "Démarrer une conversation depuis l’espace"
       },
       {
@@ -1018,6 +1021,7 @@
     ],
     "docs": {
       "title": "Vous cherchez la documentation pour développeurs ?",
+      "copy": "Référence complète de l’API, événements webhook et utilisation du SDK sur <docs>docs.rtylr.com</docs>. Ouvert à tous, sans connexion.",
       "link": "Besoin d’un échange humain ? Contactez-nous →"
     }
   },
@@ -1092,6 +1096,7 @@
     "hero": {
       "eyebrow": "PROGRAMME PARTENAIRES",
       "title": "Développez avec rtylr.\nGrandissez à nos côtés.",
+      "subtitle": "Des agences qui l’installent. Des logiciels qui s’y branchent. Du matériel livré avec. Des formateurs qui l’enseignent. Nous partageons revenus, outils et co-marketing avec ceux qui aident nos clients à réussir.",
       "apply": "Postuler au programme",
       "email": "Écrire à partners@voxire.com"
     },
@@ -1103,8 +1108,31 @@
       "eyebrow": "VOTRE PROGRESSION",
       "title": "Trois niveaux. Au mérite, pas à l’achat."
     },
+    "perks": [
+      {
+        "title": "Jusqu’à 30 % de partage des revenus",
+        "detail": "sur les abonnements de première année que vous influencez."
+      },
+      {
+        "title": "Formation complète au produit",
+        "detail": "à votre rythme ou en direct, avec un parcours de certification."
+      },
+      {
+        "title": "Vente conjointe",
+        "detail": "une mise en relation directe avec notre équipe commerciale, pas un formulaire anonyme."
+      },
+      {
+        "title": "Accès anticipé à l’API",
+        "detail": "versions en avant-première et points d’accès bêta pour les partenaires d’intégration."
+      },
+      {
+        "title": "Rapports transparents",
+        "detail": "chaque recommandation, chaque commission, visible dans le portail partenaires."
+      }
+    ],
     "cta": {
       "title": "Prêt à nous rejoindre ?",
+      "copy": "Les candidatures sont étudiées chaque semaine. Nous répondons sous 5 jours ouvrés avec la prochaine étape.",
       "apply": "Déposer une candidature"
     }
   },

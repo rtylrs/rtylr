@@ -53,6 +53,36 @@ mod tests {
         assert!(create("drop", "card", None, 1000).is_err());
         assert!(create("expense", "cash", Some(4), 1000).is_err());
     }
+    #[test]
+    fn goods_need_the_client_key_that_makes_them_count_once() {
+        use voxie_contracts::contracts::pos::cash::v1::types::RegisterEntryItem;
+        let goods = |key: Option<&str>| {
+            draft(
+                Input {
+                    client_entry_id: key.map(Into::into),
+                    branch_id: Some(5),
+                    session_id: Some(9),
+                    r#type: Some("expense".into()),
+                    items: vec![RegisterEntryItem {
+                        product_id: Some(11),
+                        quantity: Some("1.5".into()),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                1,
+                2,
+                Actor {
+                    employee: 3,
+                    roster: None,
+                },
+                CurrencyAmount(1000),
+                None,
+            )
+        };
+        assert!(goods(None).is_err());
+        assert_eq!(goods(Some("offline-1")).unwrap().items.len(), 1);
+    }
 }
 pub fn text(v: &Option<String>) -> &str {
     v.as_deref().unwrap_or_default().trim()
@@ -90,14 +120,19 @@ pub fn draft(
     let category_id = r.category_id.filter(|id| *id != 0);
     let supplier_id = r.supplier_id.filter(|id| *id > 0);
     let supplier_name = text(&r.supplier_name);
+    let order = r.purchase_order_id.filter(|id| *id > 0);
+    let goods = !r.items.is_empty() || r.purchase_order_id.is_some();
     if (r.client_entry_id.is_some() && !(8..=64).contains(&client.len()))
-        || (customer(kind) && r.client_entry_id.is_none())
+        || ((customer(kind) || goods) && r.client_entry_id.is_none())
         || amount.0 <= 0
         || actor.employee <= 0
         || business_id <= 0
         || customer(kind) != r.customer_id.is_some()
         || category_id.is_some() && kind != "expense"
         || (supplier_id.is_some() || !supplier_name.is_empty()) && kind != "expense"
+        || goods && kind != "expense"
+        || r.purchase_order_id.is_some() && (order.is_none() || r.items.is_empty())
+        || super::goods::lines(&r.items, order).is_none()
         || method != "cash" && (!customer(kind) || !matches!(method, "card" | "omt" | "whish"))
         || kind == "customer_payment" && !amount.fits(2)
         || occurred.is_some_and(|v| v > Utc::now() + chrono::Duration::minutes(10))
@@ -139,6 +174,8 @@ pub fn draft(
         category_id,
         supplier_id,
         supplier_name: optional(Some(supplier_name.into())),
+        purchase_order_id: order,
+        items: r.items,
         from_place: Some(from.0.into()),
         from_place_id: from.1,
         to_place: Some(to.0.into()),
