@@ -58,6 +58,7 @@ pub(super) async fn list(
 
 #[cfg(test)]
 pub(super) mod safe_snapshot;
+pub(super) mod void;
 
 struct SafeConnection {
     conn: sqlx::pool::PoolConnection<sqlx::MySql>,
@@ -197,6 +198,7 @@ fn movement_at(r: sqlx::mysql::MySqlRow, branch_id: i64) -> sqlx::Result<CashMov
         recorded_by_user_id: r.try_get("recorded_by_user_id")?,
         client_entry_id: r.try_get("client_entry_id")?,
         swap_key: r.try_get("swap_key")?,
+        void_of_id: r.try_get("void_of_id")?,
         r#type: r.try_get("type")?,
         customer_id: r.try_get("customer_id")?,
         amount: amount("amt")?.ok_or_else(|| sqlx::Error::ColumnDecode {
