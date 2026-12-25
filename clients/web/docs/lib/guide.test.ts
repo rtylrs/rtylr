@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getGuidePage, getGuidePages } from './guide';
-import { directionOf, localPath, pathInLanguage } from './languages';
+import type { GuideDocsPage } from '../../../packages/guide/src/catalogue/catalogue.ts';
+import { getGuidePage, getGuidePages, guidePageHtml } from './guide';
+import { directionOf, DOC_LANGUAGES, localPath, pathInLanguage } from './languages';
 import { moduleName } from './strings';
 
 afterEach(() => {
@@ -23,6 +24,65 @@ describe('guide pages', () => {
   it('names the command to run when the guide is not built', () => {
     vi.spyOn(process, 'cwd').mockReturnValue('/nowhere/web/docs');
     expect(() => getGuidePages()).toThrow('pnpm --filter @voxire/guide build');
+  });
+});
+
+describe('guide page HTML', () => {
+  const topic = (title: string, body: string, more = '') => {
+    const text = { title, summary: `About ${title}`, body, more };
+    return { en: text, fr: text, ar: text };
+  };
+  const page: GuideDocsPage = {
+    id: 'hub.sample',
+    module: 'hub',
+    text: topic('Sample', 'Intro.', '## Phone\n\nPage text.\n\n### Notes'),
+    sections: [
+      {
+        anchor: 'phone',
+        text: topic('Phone & fax', '### Tips\n\nOne.', '## Notes\n\nTwo.'),
+      },
+      {
+        anchor: 'notes-2',
+        text: topic('Address', 'Three.', '## Notes\n\nFour.'),
+      },
+    ],
+  };
+  const headings = (html: string) =>
+    [...html.matchAll(/<(h\d)(?: id="([^"]*)")?>(.*?)<\/h\d>/g)].map(([, tag, id, text]) => [
+      tag,
+      id,
+      text,
+    ]);
+
+  it.each(DOC_LANGUAGES)('has one title and every section once, in order, in %s', (language) => {
+    const account = getGuidePage(['hub', 'account']);
+    if (!account) throw new Error('hub.account is missing');
+    const html = guidePageHtml(account, language);
+    expect(html.match(/<h1/g)).toHaveLength(1);
+    expect(html.match(/id="login-history"/g)).toHaveLength(1);
+    const anchors = [...html.matchAll(/<h2 id="([^"]*)"/g)].map(([, id]) => id);
+    expect(anchors).toEqual(account.sections.map(({ anchor }) => anchor));
+  });
+
+  it('moves section headings down a level and never repeats an id', () => {
+    expect(headings(guidePageHtml(page, 'en'))).toEqual([
+      ['h1', undefined, 'Sample'],
+      ['h2', 'phone-2', 'Phone'],
+      ['h3', 'notes', 'Notes'],
+      ['h2', 'phone', 'Phone &amp; fax'],
+      ['h4', 'tips', 'Tips'],
+      ['h3', 'notes-3', 'Notes'],
+      ['h2', 'notes-2', 'Address'],
+      ['h3', 'notes-4', 'Notes'],
+    ]);
+  });
+
+  it('shows the summary, the text and the further text of each topic in order', () => {
+    const text = guidePageHtml(page, 'en').replace(/<[^>]*>/g, ' ');
+    const parts = ['About Sample', 'Intro.', 'Page text.', 'About Phone &amp; fax', 'One.', 'Two.'];
+    const positions = parts.map((part) => text.indexOf(part));
+    expect(positions).not.toContain(-1);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
   });
 });
 
