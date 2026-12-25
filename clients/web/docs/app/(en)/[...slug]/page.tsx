@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { DocsPage } from '../../components/docs-page';
-import { getAllDocs, getDoc } from '../../lib/content';
+import { DocsPage } from '../../../components/docs-page';
+import { getAllDocs, getDoc } from '../../../lib/content';
 
 export const dynamicParams = false;
 

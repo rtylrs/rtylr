@@ -107,6 +107,7 @@
     "selectMember": "Select {{name}}",
     "activeStatus": "Active",
     "inactiveStatus": "Inactive",
+    "pendingStatus": "Pending",
     "editMember": "Edit member",
     "memberTypeFilter": "Member type",
     "statusFilter": "Member status",
@@ -165,7 +166,12 @@
     "memberTypeLabel": "Member type",
     "adminFullAccess": "Admins have full access to the business and all apps included in its plan.",
     "permissionProfiles": "Permissions",
-    "noPermissionProfile": "No permission profile"
+    "noPermissionProfile": "No permission profile",
+    "invitationPendingTitle": "Invitation not accepted yet",
+    "invitationPendingDescription": "They can’t use this business until they accept the invitation.",
+    "resendInvitationNote": "A new link works for 7 days. Links sent earlier stop working.",
+    "resendInvitation": "Send a new invitation",
+    "invitationSettled": "This person no longer has a pending invitation."
   },
   "inviteUser": {
     "progressLabel": "Member creation progress",
@@ -234,6 +240,11 @@
     "resultEmail": "Email",
     "resultStatus": "Status",
     "resultNote": "Note",
+    "resultInvited": "Invited",
+    "resultExisting": "Already a member",
+    "resultExistingNote": "Their access was not changed",
+    "resultError": "Not invited",
+    "alreadyMember": "This person is already a member of this business. To change their access, open them from the Team page.",
     "appliedToAllInvited": "Applied to all invited members",
     "permissionProfilesTitle": "Permissions",
     "permissionProfilesDescription": "Select one or more profiles for each app. Read and write permissions can be assigned separately.",

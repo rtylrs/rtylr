@@ -17,7 +17,7 @@ import type { LucideIcon } from 'lucide-react';
 import AppLayout from '../../components/Layout/AppLayout';
 import MainLayout from '../../layouts/Main/MainLayout';
 import HelmetContainer from '../../components/HelmetContainer';
-import { productPageSchema } from '../../lib/structured-data';
+import { webPageSchema } from '../../lib/structured-data';
 import { blurFadeIn, staggerBlur, viewportOnce } from '../../lib/animations';
 import styles from './hardware.module.scss';
 
@@ -63,7 +63,7 @@ const HardwarePage = (): React.JSX.Element => {
           title={t('hardware.meta.title')}
           description={t('hardware.meta.description')}
           canonical="https://rtylr.com/hardware/"
-          structuredData={productPageSchema({
+          structuredData={webPageSchema({
             name: 'Hardware',
             path: '/hardware/',
             description: t('hardware.meta.description'),

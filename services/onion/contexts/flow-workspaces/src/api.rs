@@ -1,6 +1,6 @@
 use crate::{
     application::Workspaces,
-    domain::{role, Change, Page},
+    domain::{role, Change, Page, MAX_COLOR_CHARS},
     wire::*,
 };
 use axum::{
@@ -21,6 +21,8 @@ use onion_platform::{
 use std::sync::Arc;
 mod activity;
 mod attachments;
+#[cfg(test)]
+mod colors_tests;
 mod columns;
 mod comments;
 mod cycles;
@@ -28,6 +30,9 @@ mod dashboard;
 mod days;
 #[cfg(test)]
 mod days_tests;
+mod elsewhere;
+#[cfg(test)]
+mod elsewhere_tests;
 mod fields;
 #[cfg(test)]
 mod follow_ups_tests;
@@ -50,6 +55,9 @@ mod statuses;
 pub(crate) mod task_create;
 mod task_search;
 mod task_templates;
+mod view_settings;
+#[cfg(test)]
+mod view_settings_tests;
 mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
@@ -170,6 +178,14 @@ pub fn router(s: Arc<Workspaces>) -> Router {
             get(hierarchy::detail::<true>)
                 .put(task_create::update::<true>)
                 .delete(hierarchy::delete::<true>),
+        )
+        .route(
+            "/flow/task/v2/tasks/{task_id}/business",
+            get(elsewhere::task),
+        )
+        .route(
+            "/flow/project/v2/projects/{id}/business",
+            get(elsewhere::project),
         )
         .route(
             "/flow/task/v2/tasks/{task_id}/parent",
@@ -346,6 +362,10 @@ pub fn router(s: Arc<Workspaces>) -> Router {
         .route(
             "/flow/project/v1/projects/{id}",
             axum::routing::delete(projects::archive::<false>).put(projects::update::<false>),
+        )
+        .route(
+            "/flow/project/v2/projects/{id}/view-settings/{view}",
+            get(view_settings::get).put(view_settings::save),
         )
         .route(
             "/flow/project/v2/projects/archived/restore",
@@ -660,6 +680,9 @@ fn page(q: Option<&str>) -> Result<Page, Response> {
         parse_query_i32(q, "limit")?,
     ))
 }
+fn color_fits(c: &mut ContractChecks, color: &str) {
+    c.max_chars("color", color, MAX_COLOR_CHARS)
+}
 fn fields(name: &str, description: &str, icon: &str, color: &str) -> ContractChecks {
     let mut c = ContractChecks::default();
     for (k, v) in [
@@ -670,6 +693,7 @@ fn fields(name: &str, description: &str, icon: &str, color: &str) -> ContractChe
     ] {
         c.required(k, v)
     }
+    color_fits(&mut c, color);
     c
 }
 async fn list(

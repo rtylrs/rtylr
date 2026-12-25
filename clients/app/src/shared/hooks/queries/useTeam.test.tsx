@@ -2,7 +2,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
+import i18next from 'i18next';
+import { toast } from 'sonner';
 import { decodeStaffUserPayload } from '@voxire/voxie/hub/team/members/v1/types';
+import { ApiError } from '@voxire/voxie/hub/team/invitations/v1/client';
+import arTeam from '../../../locales/ar/team.json';
+import enTeam from '../../../locales/en/team.json';
+import frTeam from '../../../locales/fr/team.json';
 
 const mockMembersClient = vi.hoisted(() => ({
   listTeam: vi.fn(),
@@ -15,6 +21,7 @@ const mockPermissionsClient = vi.hoisted(() => ({
 const mockInvitationsClient = vi.hoisted(() => ({
   inviteUser: vi.fn(),
   bulkInvite: vi.fn(),
+  resendInvitation: vi.fn(),
 }));
 const mockAccessClient = vi.hoisted(() => ({
   listAccessRequests: vi.fn(),
@@ -108,6 +115,26 @@ describe('useTeam', () => {
       isOwner: true,
       permissionProfileAssignments: [{ appId: 'flow', permissionProfileIds: ['23'], scopes: [] }],
     });
+  });
+
+  it('tells a pending invitation from a removed member', async () => {
+    const member = { full_name: 'A', email: 'a@example.test', member_type: 'member' };
+    mockMembersClient.listTeam.mockResolvedValue({
+      users: [
+        decodeStaffUserPayload({ ...member, id: '1', is_active: true }),
+        decodeStaffUserPayload({ ...member, id: '2', invitation_pending: true }),
+        decodeStaffUserPayload({ ...member, id: '3' }),
+      ],
+      total: 3,
+    });
+
+    const { result } = renderHook(() => useTeam(), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data?.members.map((m) => m.status)).toEqual([
+      'active',
+      'pending',
+      'inactive',
+    ]);
   });
 
   it('fetches team members', async () => {
@@ -344,6 +371,32 @@ describe('useInviteMember', () => {
       username: 'manual-user',
       temporaryPassword: 'strong-password',
     });
+  });
+
+  it.each([
+    ['en', enTeam],
+    ['ar', arTeam],
+    ['fr', frTeam],
+  ])('says in %s that the person is already a member', async (language, team) => {
+    await i18next.init({ lng: language, resources: { [language]: { translation: { team } } } });
+    mockInvitationsClient.inviteUser.mockRejectedValue(
+      new ApiError(409, JSON.stringify({ code: 'already_member', message: 'Already here' }))
+    );
+    const { result } = renderHook(() => useInviteMember(), { wrapper: createWrapper() });
+
+    await act(async () => {
+      await expect(
+        result.current.mutateAsync({
+          email: 'here@test.com',
+          fullName: 'Here Already',
+          memberType: 'member',
+          licensedAppIds: [],
+          permissionProfileAssignments: [],
+        })
+      ).rejects.toThrow();
+    });
+
+    expect(vi.mocked(toast.error).mock.calls).toEqual([[team.inviteUser.resultExisting]]);
   });
 });
 

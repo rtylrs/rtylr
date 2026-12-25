@@ -641,6 +641,12 @@ impl ContractChecks {
             }
         }
     }
+    pub fn max_chars(&mut self, field: &str, value: &str, max: usize) {
+        if value.chars().count() > max {
+            self.0
+                .push(format!("{field} must be at most {max} characters"))
+        }
+    }
     pub fn required(&mut self, field: &str, value: &str) {
         if value.is_empty() {
             self.0.push(format!("{field} is required"))

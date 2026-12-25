@@ -64,7 +64,7 @@ const sameFilters = (a: TaskFilters, b: TaskFilters): boolean =>
 import { hasQueryFailed } from '../../shared/lib/queryFailureUtils';
 import { ListLoadFailed } from '../../shared/components/ListLoadFailed';
 
-const ICON_MAP: Record<string, React.ComponentType<{ size?: number }>> = {
+const ICON_MAP: Record<string, React.ComponentType<{ size?: number; className?: string }>> = {
   flame: Flame,
   timer: Timer,
   'check-circle': CheckCircle2,
@@ -236,16 +236,13 @@ const Views: React.FC = () => {
   };
 
   return (
-    <div className="flex h-full">
+    <div className="flex h-full flex-col md:flex-row">
       <HelmetContainer title={`${t('flow.views.heading')} · Flow`} />
       <aside
-        className="w-[256px] shrink-0 px-3 py-4"
-        style={{
-          background: 'var(--flow-surface)',
-          borderRight: '1px solid var(--flow-border)',
-        }}
+        className="max-h-72 shrink-0 overflow-y-auto border-b px-3 py-2 md:max-h-none md:py-4 md:w-[256px] md:overflow-visible md:border-b-0 md:border-e"
+        style={{ background: 'var(--flow-surface)', borderColor: 'var(--flow-border)' }}
       >
-        <div className="flex items-center justify-between px-2 mb-3">
+        <div className="flex items-center justify-between ps-2 pe-1 mb-1 md:pe-2 md:mb-3">
           <h2
             className="text-flow-meta font-semibold uppercase tracking-wider"
             style={{ color: 'var(--flow-text-muted)' }}
@@ -256,12 +253,12 @@ const Views: React.FC = () => {
             type="button"
             onClick={handleCreateView}
             disabled={createView.isPending}
-            className="h-5 w-5 rounded-sm flex items-center justify-center hover:bg-[var(--flow-hover)]"
+            className="h-[44px] w-[44px] md:h-5 md:w-5 rounded-sm flex items-center justify-center hover:bg-[var(--flow-hover)]"
             style={{ color: 'var(--flow-text-dim)' }}
             title={t('flow.views.addTooltip')}
             aria-label={t('flow.views.newViewLabel')}
           >
-            <Plus size={11} />
+            <Plus size={11} className="size-4 md:size-[11px]" />
           </button>
         </div>
 
@@ -281,32 +278,33 @@ const Views: React.FC = () => {
                   <div className="flex items-center gap-1 flex-1 px-2 py-1">
                     <input
                       autoFocus
+                      dir="auto"
                       value={editName}
                       onChange={(e) => setEditName(e.target.value)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') commitEdit(v);
                         if (e.key === 'Escape') setEditingId(null);
                       }}
-                      className="flex-1 bg-transparent text-flow-meta"
+                      className="min-w-0 flex-1 bg-transparent text-left [[dir='rtl']_&]:text-right text-flow-meta"
                       style={{ color: 'var(--flow-text)' }}
                     />
                     <button
                       type="button"
                       onClick={() => commitEdit(v)}
                       aria-label={t('flow.views.confirmRenameLabel')}
-                      className="h-4 w-4 flex items-center justify-center rounded-sm hover:bg-[var(--flow-hover)]"
+                      className="h-[44px] w-[44px] md:h-4 md:w-4 flex shrink-0 items-center justify-center rounded-sm hover:bg-[var(--flow-hover)]"
                       style={{ color: 'var(--accent)' }}
                     >
-                      <Check size={10} />
+                      <Check size={10} className="size-4 md:size-[10px]" />
                     </button>
                     <button
                       type="button"
                       onClick={() => setEditingId(null)}
                       aria-label={t('flow.views.cancelRenameLabel')}
-                      className="h-4 w-4 flex items-center justify-center rounded-sm hover:bg-[var(--flow-hover)]"
+                      className="h-[44px] w-[44px] md:h-4 md:w-4 flex shrink-0 items-center justify-center rounded-sm hover:bg-[var(--flow-hover)]"
                       style={{ color: 'var(--flow-text-dim)' }}
                     >
-                      <X size={10} />
+                      <X size={10} className="size-4 md:size-[10px]" />
                     </button>
                   </div>
                 ) : (
@@ -314,18 +312,20 @@ const Views: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setSelected(v)}
-                      className="flex items-center gap-2 px-3 py-1.5 rounded-sm text-flow-meta text-left flex-1 min-w-0"
+                      className="flex items-center gap-2 px-3 py-1.5 rounded-sm text-flow-meta text-start flex-1 min-w-0"
                       style={{ color: active ? 'var(--flow-text)' : 'var(--flow-text-muted)' }}
                     >
-                      <Icon size={12} />
-                      <span className="truncate">{v.name}</span>
+                      <Icon size={12} className="shrink-0" />
+                      <span dir="auto" className="truncate">
+                        {v.name}
+                      </span>
                     </button>
-                    <div className="flex items-center gap-0.5 pr-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="flex items-center gap-0.5 pe-1 flow-reveal-on-hover">
                       <button
                         type="button"
                         onClick={(e) => toggleVisibility(v, e)}
                         disabled={updateView.isPending}
-                        className="h-5 w-5 flex items-center justify-center rounded-sm hover:bg-[var(--flow-hover)] disabled:opacity-50"
+                        className="h-[44px] w-[44px] md:h-5 md:w-5 flex items-center justify-center rounded-sm hover:bg-[var(--flow-hover)] disabled:opacity-50"
                         style={{ color: 'var(--flow-text-dim)' }}
                         title={
                           isPrivate(v)
@@ -339,22 +339,26 @@ const Views: React.FC = () => {
                         }
                         aria-pressed={isPrivate(v)}
                       >
-                        {isPrivate(v) ? <Lock size={9} /> : <Users size={9} />}
+                        {isPrivate(v) ? (
+                          <Lock size={9} className="size-4 md:size-[9px]" />
+                        ) : (
+                          <Users size={9} className="size-4 md:size-[9px]" />
+                        )}
                       </button>
                       <button
                         type="button"
                         onClick={(e) => startEdit(v, e)}
-                        className="h-5 w-5 flex items-center justify-center rounded-sm hover:bg-[var(--flow-hover)]"
+                        className="h-[44px] w-[44px] md:h-5 md:w-5 flex items-center justify-center rounded-sm hover:bg-[var(--flow-hover)]"
                         style={{ color: 'var(--flow-text-dim)' }}
                         title={t('flow.views.renameTooltip')}
                         aria-label={t('flow.views.renameLabel')}
                       >
-                        <Pencil size={9} />
+                        <Pencil size={9} className="size-4 md:size-[9px]" />
                       </button>
                       <button
                         type="button"
                         onClick={(e) => handleDelete(v, e)}
-                        className="h-5 w-5 flex items-center justify-center rounded-sm hover:bg-[var(--flow-hover)]"
+                        className="h-[44px] w-[44px] md:h-5 md:w-5 flex items-center justify-center rounded-sm hover:bg-[var(--flow-hover)]"
                         style={{ color: 'var(--flow-text-dim)' }}
                         title={t('flow.views.deleteTooltip')}
                         aria-label={t('flow.views.deleteLabel')}
@@ -363,7 +367,7 @@ const Views: React.FC = () => {
                         }
                         onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--flow-text-dim)')}
                       >
-                        <Trash2 size={9} />
+                        <Trash2 size={9} className="size-4 md:size-[9px]" />
                       </button>
                     </div>
                   </>
@@ -394,7 +398,11 @@ const Views: React.FC = () => {
 
       <div className="flex-1 overflow-y-auto">
         <div className="px-6 py-4" style={{ borderBottom: '1px solid var(--flow-border)' }}>
-          <h1 className="text-flow-title font-semibold" style={{ color: 'var(--flow-text)' }}>
+          <h1
+            dir="auto"
+            className="text-left [[dir='rtl']_&]:text-right text-flow-title font-semibold break-words"
+            style={{ color: 'var(--flow-text)' }}
+          >
             {displayView?.name || t('flow.views.noViewSelected')}
           </h1>
           {!tasksQuery.isLoading && !hasQueryFailed(tasksQuery) && (
@@ -482,7 +490,8 @@ const Views: React.FC = () => {
         title={t('flow.views.deleteDialog.title')}
         description={
           <>
-            {t('flow.views.deleteDialog.descriptionPrefix')} <strong>{pendingDelete?.name}</strong>{' '}
+            {t('flow.views.deleteDialog.descriptionPrefix')}{' '}
+            <strong dir="auto">{pendingDelete?.name}</strong>{' '}
             {t('flow.views.deleteDialog.descriptionSuffix')}
           </>
         }

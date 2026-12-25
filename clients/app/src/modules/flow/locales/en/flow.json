@@ -726,6 +726,9 @@
       "cancelled": "Cancelled"
     }
   },
+  "viewSettings": {
+    "saveFailed": "Your view change was not saved. It stays on this screen until you reload the page."
+  },
   "board": {
     "pageTitle": "Board · rtylr",
     "addTaskLabel": "Add task",
@@ -1422,7 +1425,12 @@
     "description": "The link may be old, or the item may have been deleted. Nothing has been lost.",
     "cta": "Go to my tasks"
   },
-  "projectNotFound": "Project not found. The link may be old, or it may have been deleted.",
+  "otherBusiness": {
+    "project": "This board is in {{business}}.",
+    "task": "This task is in {{business}}.",
+    "current": "You're in {{business}}.",
+    "switch": "Switch to {{business}}"
+  },
   "labels": {
     "removeLabel": "Remove {{name}}",
     "searchOrCreate": "Search or create a label",

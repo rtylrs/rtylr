@@ -123,12 +123,16 @@ export function dayRange(value: string, language: string): string | null {
   return from === to ? start : `${start} – ${end}`;
 }
 
+/** The longest fraction every number formatter accepts. */
+const MAX_DECIMALS = 20;
+
 /** "$1,250.50" for "1250.5 USD", in the reader's language with Western digits. */
 export function amountOf(value: string, language: string): string | null {
   const [amount, currency] = value.trim().split(/\s+/);
   const number = Number(amount);
-  // Two decimals, or more when the amount has them, such as 5.001 KWD.
-  const digits = Math.max(2, amount.split('.')[1]?.length ?? 0);
+  // Two decimals, or more when the amount has them, such as 5.001 KWD. Capped,
+  // because the formatters refuse a longer fraction.
+  const digits = Math.min(MAX_DECIMALS, Math.max(2, amount.split('.')[1]?.length ?? 0));
   if (!amount || !Number.isFinite(number)) return null;
   try {
     return new Intl.NumberFormat(numberingLocale(language), {
@@ -140,6 +144,13 @@ export function amountOf(value: string, language: string): string | null {
   } catch {
     return `${number.toFixed(digits)} ${currency ?? ''}`.trim();
   }
+}
+
+/** The task statuses that have a translated name. Any other text is shown as it came. */
+const TASK_STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'done', 'cancelled'] as const;
+
+function isTaskStatus(value: string): value is (typeof TASK_STATUSES)[number] {
+  return (TASK_STATUSES as readonly string[]).includes(value);
 }
 
 /** The record an event is about: lead in crm.lead.assigned. */
@@ -172,7 +183,9 @@ function Sentence({ notification }: { notification: Notification }) {
   // how many leads or where one came from.
   let status = day ?? '';
   if (kind === 'status_changed') {
-    status = t(`notifications.status.${notification.body}`, { defaultValue: notification.body });
+    status = isTaskStatus(notification.body)
+      ? t(`notifications.status.${notification.body}`)
+      : notification.body;
   } else if (kind === 'keyword') {
     status = notification.title;
   } else if (
@@ -194,21 +207,28 @@ function Sentence({ notification }: { notification: Notification }) {
   } else if (kind === 'overdue' || kind === 'payment_received' || kind === 'short_close_flagged') {
     status = amountOf(notification.body, i18n.language) ?? notification.body;
   }
+  // The translation only places the three values: their text is handed to
+  // React directly, so text that looks like a tag is shown as typed.
   return (
     <Trans
       i18nKey={key}
-      values={{ actor, subject, status }}
-      // Each value takes its direction from its own text, so an English title in
-      // an Arabic sentence keeps its brackets and full stops where they were typed.
+      values={{ actor: '', subject: '', status: '' }}
       components={{
-        actor: <strong dir="auto" />,
-        subject: <strong dir="auto" />,
-        status: <strong dir="auto" />,
+        actor: <Value text={actor} />,
+        subject: <Value text={subject} />,
+        status: <Value text={status} />,
       }}
-      tOptions={{ interpolation: { escapeValue: false } }}
-      shouldUnescape
     />
   );
+}
+
+/**
+ * One value of the sentence. Whatever the translation put inside the tag is dropped.
+ * Each value takes its direction from its own text, so an English title in an
+ * Arabic sentence keeps its brackets and full stops where they were typed.
+ */
+function Value({ text }: { text: string }) {
+  return <strong dir="auto">{text}</strong>;
 }
 
 function quoteOf(notification: Notification): string {

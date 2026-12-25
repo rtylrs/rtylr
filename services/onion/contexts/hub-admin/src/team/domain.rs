@@ -47,6 +47,7 @@ pub struct StaffUser {
     pub permission_profile_assignments: Vec<RoleAssignment>,
     pub effective_access: Option<EffectiveAccess>,
     pub is_active: bool,
+    pub invitation_pending: bool,
     pub groups: Vec<GroupSummary>,
 }
 
@@ -139,6 +140,8 @@ pub enum TeamError {
     TokenAlreadyUsed,
     TokenExpired,
     InviteRefused,
+    AlreadyMember,
+    NoPendingInvitation,
     Other(String),
 }
 
@@ -170,6 +173,8 @@ impl std::fmt::Display for TeamError {
             Self::TokenAlreadyUsed => formatter.write_str("invite token already used"),
             Self::TokenExpired => formatter.write_str("invite token expired"),
             Self::InviteRefused => formatter.write_str("invitation refused"),
+            Self::AlreadyMember => formatter.write_str("already a member of this business"),
+            Self::NoPendingInvitation => formatter.write_str("no pending invitation"),
             Self::Other(message) => formatter.write_str(message),
         }
     }

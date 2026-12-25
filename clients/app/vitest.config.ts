@@ -88,6 +88,15 @@ export default defineConfig({
           ],
         },
       },
+      {
+        extends: true,
+        test: {
+          name: 'docs',
+          root: path.resolve(__dirname, '../web/docs'),
+          include: ['lib/**/*.test.ts'],
+          setupFiles: [path.resolve(__dirname, '../web/docs/test/setup.ts')],
+        },
+      },
     ],
   },
 });

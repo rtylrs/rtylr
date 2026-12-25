@@ -102,6 +102,7 @@ import type { ApiStatus } from '../../shared/services/flowApi';
 import type { Task } from '../../shared/stores/flowStore';
 import { withAlpha, onTint } from '../../shared/lib/colorUtils';
 import { ListLoadFailed } from '../../shared/components/ListLoadFailed';
+import { ProjectUnavailable } from '../../shared/components/ProjectUnavailable';
 import FilterBar from '../../shared/filters/FilterBar';
 import { useProjectTaskFilters } from './useProjectTaskFilters';
 import { projectFiltersForView, useSaveFiltersAsView } from '../views/useSaveFiltersAsView';
@@ -370,11 +371,12 @@ const ProjectBoard: React.FC = () => {
   const saveAsView = useSaveFiltersAsView();
   const hideUnmatched = matchingIds !== null && !dim;
 
-  // This viewer's own board: grouping, card fields, done window, column width.
+  // This viewer's own board, on every device: grouping, card fields, done window, column width.
   const {
     settings: viewSettings,
     update: updateViewSettings,
     reset: resetViewSettings,
+    ready: viewSettingsReady,
   } = useBoardViewSettings(projectId, currentUserId);
   const { groupBy: storedGroupBy, cardFields, hideDoneAfterDays } = viewSettings;
   const setGroupBy = (k: GroupKey): void => updateViewSettings({ groupBy: k });
@@ -445,11 +447,14 @@ const ProjectBoard: React.FC = () => {
   const justDraggedRef = useRef(false);
   const dragRef = useRef<DragSession | null>(null);
 
-  if (projectLoading && !project) {
+  if (!project) {
     return (
-      <div className="p-6" style={{ color: 'var(--flow-text-muted)' }}>
-        {t('flow.project.loading')}
-      </div>
+      <ProjectUnavailable
+        projectId={projectId}
+        isLoading={projectLoading}
+        loadFailed={projectMetadataFailed}
+        onRetry={() => void refetchProjects()}
+      />
     );
   }
 
@@ -463,14 +468,6 @@ const ProjectBoard: React.FC = () => {
           void columnsQuery.refetch();
         }}
       />
-    );
-  }
-
-  if (!project) {
-    return (
-      <div className="p-6" style={{ color: 'var(--flow-text-muted)' }}>
-        {t('flow.project.notFound')}
-      </div>
     );
   }
 
@@ -758,6 +755,7 @@ const ProjectBoard: React.FC = () => {
     });
 
   if (
+    !viewSettingsReady ||
     (columnsQuery.isPending && !hasQueryFailed(columnsQuery)) ||
     (tasksQuery.isPending && !hasQueryFailed(tasksQuery))
   ) {

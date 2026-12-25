@@ -203,4 +203,29 @@ interface ProjectService {
   setReleaseTaskInternal(
     ...SetReleaseTaskInternalRequest,
   ): SetReleaseTaskInternalResponse;
+
+  /**
+   * getProjectViewSettings returns how the caller set up one view of a
+   * project: only their own settings, and only for a project they may open.
+   */
+  @get
+  @route("/projects/{id}/view-settings/{view}")
+  getProjectViewSettings(
+    ...GetProjectViewSettingsRequest,
+  ): GetProjectViewSettingsResponse;
+
+  /** saveProjectViewSettings replaces the caller's settings for one view of a project. The last save wins. */
+  @put
+  @route("/projects/{id}/view-settings/{view}")
+  saveProjectViewSettings(
+    ...SaveProjectViewSettingsRequest,
+  ): SaveProjectViewSettingsResponse;
+
+  /**
+   * getProjectBusiness names the caller's other business holding a project they may
+   * open there. Anything else, a missing project included, is the same 404.
+   */
+  @get
+  @route("/projects/{id}/business")
+  getProjectBusiness(...GetProjectBusinessRequest): GetProjectBusinessResponse;
 }

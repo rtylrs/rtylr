@@ -16,6 +16,7 @@ import FlowSelect from '../../shared/components/FlowSelect';
 import ProjectViewTabs from './ProjectViewTabs';
 import { useCurrentProject } from './useCurrentProject';
 import { ListLoadFailed } from '../../shared/components/ListLoadFailed';
+import { ProjectUnavailable } from '../../shared/components/ProjectUnavailable';
 import { hasQueryFailed } from '../../shared/lib/queryFailureUtils';
 import { activeTasks } from '../../shared/lib/taskArchiveUtils';
 import {
@@ -130,11 +131,14 @@ const ProjectTimeline: React.FC = () => {
   }, [arrows, tasks]);
   const unscheduled = tasks.filter((task) => !task.startDate && !task.dueDate);
 
-  if (projectLoading && !project) {
+  if (!project) {
     return (
-      <div className="p-6" style={{ color: 'var(--flow-text-muted)' }}>
-        {t('flowCommon.loading')}
-      </div>
+      <ProjectUnavailable
+        projectId={projectId}
+        isLoading={projectLoading}
+        loadFailed={projectLoadFailed}
+        onRetry={() => void refetchProjects()}
+      />
     );
   }
 
@@ -154,14 +158,6 @@ const ProjectTimeline: React.FC = () => {
     return (
       <div role="status" className="p-6 text-sm" style={{ color: 'var(--flow-text-muted)' }}>
         {t('flowCommon.loading')}
-      </div>
-    );
-  }
-
-  if (!project) {
-    return (
-      <div className="p-6 text-flow-body" style={{ color: 'var(--flow-text-muted)' }}>
-        {t('flow.projectNotFound')}
       </div>
     );
   }

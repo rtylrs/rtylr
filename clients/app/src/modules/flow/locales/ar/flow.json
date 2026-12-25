@@ -762,6 +762,9 @@
       "cancelled": "ملغى"
     }
   },
+  "viewSettings": {
+    "saveFailed": "لم يُحفظ تغيير العرض. سيبقى على هذه الشاشة حتى تعيد تحميل الصفحة."
+  },
   "board": {
     "pageTitle": "اللوحة · rtylr",
     "addTaskLabel": "إضافة مهمة",
@@ -1530,7 +1533,12 @@
     "description": "قد يكون الرابط قديماً، أو ربما حُذف العنصر. لم يُفقد أي شيء.",
     "cta": "الانتقال إلى مهامي"
   },
-  "projectNotFound": "المشروع غير موجود. قد يكون الرابط قديماً، أو ربما حُذف.",
+  "otherBusiness": {
+    "project": "هذه اللوحة موجودة في {{business}}.",
+    "task": "هذه المهمة موجودة في {{business}}.",
+    "current": "أنت الآن في {{business}}.",
+    "switch": "الانتقال إلى {{business}}"
+  },
   "labels": {
     "removeLabel": "إزالة {{name}}",
     "searchOrCreate": "ابحث عن تسمية أو أنشئ واحدة",

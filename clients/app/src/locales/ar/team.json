@@ -131,6 +131,7 @@
     "selectMember": "تحديد {{name}}",
     "activeStatus": "نشط",
     "inactiveStatus": "غير نشط",
+    "pendingStatus": "بانتظار القبول",
     "editMember": "تعديل العضو",
     "memberTypeFilter": "نوع العضو",
     "statusFilter": "حالة العضو",
@@ -189,7 +190,12 @@
     "memberTypeLabel": "نوع العضو",
     "adminFullAccess": "يتمتع المسؤولون بوصول كامل إلى المؤسسة وجميع التطبيقات المشمولة في خطتها.",
     "permissionProfiles": "الصلاحيات",
-    "noPermissionProfile": "لا يوجد ملف صلاحيات"
+    "noPermissionProfile": "لا يوجد ملف صلاحيات",
+    "invitationPendingTitle": "لم تُقبل الدعوة بعد",
+    "invitationPendingDescription": "لا يمكن لهذا الشخص الدخول إلى المؤسسة قبل قبول الدعوة.",
+    "resendInvitationNote": "يبقى الرابط الجديد صالحًا لمدة 7 أيام، وتتوقف الروابط السابقة عن العمل.",
+    "resendInvitation": "إرسال دعوة جديدة",
+    "invitationSettled": "لم تعد لدى هذا الشخص دعوة بانتظار القبول."
   },
   "inviteUser": {
     "progressLabel": "تقدم إنشاء العضو",
@@ -262,6 +268,11 @@
     "resultEmail": "البريد الإلكتروني",
     "resultStatus": "الحالة",
     "resultNote": "ملاحظة",
+    "resultInvited": "تمت الدعوة",
+    "resultExisting": "عضو بالفعل",
+    "resultExistingNote": "لم تتغير صلاحياته",
+    "resultError": "لم تتم الدعوة",
+    "alreadyMember": "هذا الشخص عضو بالفعل في هذا النشاط التجاري. لتغيير صلاحياته، افتح ملفه من صفحة الفريق.",
     "appliedToAllInvited": "يُطبَّق على جميع الأعضاء المدعوين",
     "permissionProfilesTitle": "الصلاحيات",
     "permissionProfilesDescription": "اختر ملف صلاحيات واحدًا أو أكثر لكل تطبيق. يمكن منح صلاحيات القراءة والكتابة بشكل مستقل.",

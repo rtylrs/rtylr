@@ -65,6 +65,10 @@ pub fn router(service: Arc<TeamService>) -> Router {
             post(bulk_invite),
         )
         .route(
+            "/hub/team/invitations/v1/invitations/{user_id}/resend",
+            post(resend_invitation),
+        )
+        .route(
             "/hub/team/invitations/v1/invitations/verify",
             post(verify_invite),
         )
@@ -157,6 +161,7 @@ fn staff_payload(user: StaffUser) -> members::StaffUserPayload {
         full_name: user.full_name,
         created_at,
         is_active: user.is_active,
+        invitation_pending: user.invitation_pending,
         member_type: user.member_type,
         licensed_app_ids,
         permission_profile_assignments,
@@ -898,6 +903,7 @@ async fn get_member(
                 full_name: staff.full_name,
                 created_at: staff.created_at,
                 is_active: staff.is_active,
+                invitation_pending: staff.invitation_pending,
                 member_type: staff.member_type,
                 licensed_app_ids: staff.licensed_app_ids,
                 permission_profile_assignments: staff.permission_profile_assignments,
@@ -1018,6 +1024,13 @@ async fn invite_user(
                 ),
                 TeamError::Forbidden => permission_denied(),
                 TeamError::UserNotFound => error(StatusCode::NOT_FOUND, "User not found"),
+                TeamError::AlreadyMember => json_response(
+                    StatusCode::CONFLICT,
+                    &serde_json::json!({
+                        "code": "already_member",
+                        "message": "This person is already a member of this business",
+                    }),
+                ),
                 TeamError::Other(message) => {
                     let lower = message.to_lowercase();
                     if lower.contains("permission profile")
@@ -1128,6 +1141,67 @@ async fn bulk_invite(
         &invitations::BulkInviteResponse {
             results: payloads,
             message: "Bulk invite complete".into(),
+        },
+    )
+}
+
+async fn resend_invitation(
+    State(service): State<Arc<TeamService>>,
+    auth_user: Option<Extension<AuthUser>>,
+    Path(raw_user_id): Path<String>,
+) -> Response {
+    let user_id = match parse_path_i64(&raw_user_id, "user_id") {
+        Ok(id) => id,
+        Err(response) => return response,
+    };
+    if user_id <= 0 {
+        return validation_error_response(vec!["user_id must be greater than 0".into()]);
+    }
+    let Some(Extension(user)) = auth_user else {
+        return permission_denied();
+    };
+    if let Err(response) = require_hub_permission(&user, "hub:team:invite") {
+        return response;
+    }
+    let (email, token) = match service
+        .resend_invitation(user.user_id, user.business_id, user_id)
+        .await
+    {
+        Ok(result) => result,
+        Err(TeamError::Forbidden) => return permission_denied(),
+        Err(TeamError::UserNotFound) => return error(StatusCode::NOT_FOUND, "Member not found"),
+        Err(TeamError::NoPendingInvitation) => {
+            return json_response(
+                StatusCode::CONFLICT,
+                &serde_json::json!({
+                    "code": "no_pending_invitation",
+                    "message": "This person has no pending invitation",
+                }),
+            )
+        }
+        Err(_) => {
+            return error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to send the invitation",
+            )
+        }
+    };
+    let sender = service.invite_sender(user.user_id, user.business_id).await;
+    let invite_link = format!("{}/invite/{token}", service.auth_app_url);
+    if service
+        .enqueue_invite_email(&sender, &email, &invite_link)
+        .await
+        .is_err()
+    {
+        return error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Failed to send the invitation",
+        );
+    }
+    json_response(
+        StatusCode::OK,
+        &invitations::ResendInvitationResponse {
+            message: "Invitation sent".into(),
         },
     )
 }

@@ -108,7 +108,7 @@ jobs:
           fi
           MYSQL_PWD=fixture mysql -h127.0.0.1 -P33306 -uroot -e 'CREATE DATABASE readregression'
           env -i PATH="$PATH" DATABASE_URL="$ONION_TEST_DATABASE_URL" bash scripts/migrate.sh
-          cargo test --locked -p onion-hr-core -p onion-hr-attendance -p onion-hr-leave -p onion-hr-shifts -p onion-flow-notifications --lib -- --include-ignored
+          cargo test --locked -p onion-hr-core -p onion-hr-attendance -p onion-hr-leave -p onion-hr-reports -p onion-hr-shifts -p onion-flow-notifications --lib -- --include-ignored
           cargo test --locked -p onion-hr-overtime -p onion-hr-time-off -p onion-hr-time --lib _tests -- --ignored --test-threads=1
           cargo test --locked -p onion-notifications --lib infrastructure::page::tests -- --ignored
           cargo test --locked -p onion-identity --lib infrastructure::name_tests -- --ignored
@@ -344,6 +344,12 @@ jobs:
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/schema/flow/v20_custom_fields.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/schema/flow/v25_github_deployments.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/migration_20261223_flow_task_client_keys.sql
+          view_settings() { docker exec settlement-mysql mysql -uroot -pfixture -N "$1" -e 'SHOW CREATE TABLE flow_project_view_settings'; }
+          # Twice: a run that stops halfway starts this file again.
+          for _ in 1 2; do
+            docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/sql/migration_20261225_flow_project_view_settings.sql
+          done
+          test "$(view_settings flowtest)" = "$(view_settings readregression)"
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/flow/workspaces/internal/outbox/sql/migration_20261117_flow_outbox.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/hr/sql/schema/hr_time/schema.sql
           docker exec -i settlement-mysql mysql -uroot -pfixture flowtest < internal/modules/crm/sql/schema/crm/v2_sales_pipeline.sql

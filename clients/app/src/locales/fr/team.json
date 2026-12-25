@@ -112,6 +112,7 @@
     "selectMember": "Sélectionner {{name}}",
     "activeStatus": "Actif",
     "inactiveStatus": "Inactif",
+    "pendingStatus": "En attente",
     "editMember": "Modifier le membre",
     "memberTypeFilter": "Type de membre",
     "statusFilter": "Statut du membre",
@@ -170,7 +171,12 @@
     "memberTypeLabel": "Type de membre",
     "adminFullAccess": "Les administrateurs ont un accès complet à l’entreprise et aux applications incluses dans son forfait.",
     "permissionProfiles": "Permissions",
-    "noPermissionProfile": "Aucun profil de permissions"
+    "noPermissionProfile": "Aucun profil de permissions",
+    "invitationPendingTitle": "Invitation pas encore acceptée",
+    "invitationPendingDescription": "Cette personne n’aura pas accès à l’entreprise avant d’avoir accepté l’invitation.",
+    "resendInvitationNote": "Le nouveau lien est valable 7 jours. Les liens envoyés auparavant ne fonctionnent plus.",
+    "resendInvitation": "Envoyer une nouvelle invitation",
+    "invitationSettled": "Cette personne n’a plus d’invitation en attente."
   },
   "inviteUser": {
     "progressLabel": "Progression de création du membre",
@@ -240,6 +246,11 @@
     "resultEmail": "E-mail",
     "resultStatus": "Statut",
     "resultNote": "Note",
+    "resultInvited": "Invité",
+    "resultExisting": "Déjà membre",
+    "resultExistingNote": "Son accès n’a pas changé",
+    "resultError": "Non invité",
+    "alreadyMember": "Cette personne fait déjà partie de cette entreprise. Pour modifier son accès, ouvrez sa fiche depuis la page Équipe.",
     "appliedToAllInvited": "Appliqué à tous les membres invités",
     "permissionProfilesTitle": "Permissions",
     "permissionProfilesDescription": "Sélectionnez un ou plusieurs profils par application. Les permissions de lecture et d’écriture peuvent être attribuées séparément.",
