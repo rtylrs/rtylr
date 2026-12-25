@@ -15,7 +15,7 @@
   },
   "intro": {
     "title": "New: guide markers",
-    "body": "Hover over a question mark for a short explanation, or click it for the full one. You can turn them off in your account settings.",
+    "body": "Click or tap a question mark to see what something is and how it works. On a computer, hovering shows a short summary first. You can turn them off in your account settings.",
     "openSettings": "Open settings",
     "dismiss": "Got it"
   },
