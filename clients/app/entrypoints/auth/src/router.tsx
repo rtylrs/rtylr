@@ -10,8 +10,8 @@ import { FullScreenLoader } from '@voxire/components';
 import { ErrorBoundary } from '@voxire/ui';
 import { AnimatedRoutes } from '@voxire/components';
 import Public from './layouts/Public/public';
+import Login from './features/login/Login';
 
-const Login = React.lazy(() => import('./features/login/Login'));
 const Register = React.lazy(() => import('./features/register/Register'));
 const ResetPassword = React.lazy(() => import('./features/reset-password/ResetPassword'));
 const ResetPasswordConfirm = React.lazy(
@@ -56,21 +56,13 @@ const publicLayoutRoute = createRoute({
 const indexRoute = createRoute({
   getParentRoute: () => publicLayoutRoute,
   path: '/',
-  component: () => (
-    <Suspense fallback={<FullScreenLoader />}>
-      <Login />
-    </Suspense>
-  ),
+  component: Login,
 });
 
 const loginRoute = createRoute({
   getParentRoute: () => publicLayoutRoute,
   path: '/login',
-  component: () => (
-    <Suspense fallback={<FullScreenLoader />}>
-      <Login />
-    </Suspense>
-  ),
+  component: Login,
 });
 
 const registerRoute = createRoute({
