@@ -383,7 +383,7 @@ impl QuoteRepository for SqlxQuoteRepository {
             "SELECT {QUOTE_COLUMNS} FROM finance_quotes WHERE business_id = ? \
              ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(i64::from(limit))
             .bind(i64::from(offset))
@@ -400,7 +400,7 @@ impl QuoteRepository for SqlxQuoteRepository {
     async fn get(&self, business_id: i64, id: i64) -> Result<Quote, QuoteError> {
         let query =
             format!("SELECT {QUOTE_COLUMNS} FROM finance_quotes WHERE id = ? AND business_id = ?");
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(id)
             .bind(business_id)
             .fetch_optional(&self.pool)
@@ -478,7 +478,7 @@ impl QuoteRepository for SqlxQuoteRepository {
             .map_err(|e| QuoteError::Other(e.to_string()))?;
         let query =
             format!("SELECT {QUOTE_COLUMNS} FROM finance_quotes WHERE id = ? AND business_id = ?");
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(id)
             .bind(business_id)
             .fetch_optional(&mut *tx)
@@ -606,7 +606,7 @@ impl QuoteRepository for SqlxQuoteRepository {
 
         let query =
             format!("SELECT {QUOTE_COLUMNS} FROM finance_quotes WHERE id = ? AND business_id = ?");
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(quote_id)
             .bind(business_id)
             .fetch_optional(&mut *tx)

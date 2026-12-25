@@ -92,7 +92,10 @@ async fn only_drafts_have_their_lines_replaced_and_totals_follow_the_stored_line
          INSERT INTO erp_products VALUES (40,71),(41,71),(50,72);
          INSERT INTO erp_suppliers(id,owner_id,business_id,name) VALUES (7,501,71,'Beirut Beans');",
     );
-    sqlx::raw_sql(&setup).execute(&pool).await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(setup.as_str()))
+        .execute(&pool)
+        .await
+        .unwrap();
     let store = Store(pool.clone());
     let creator = Actor {
         business: 71,

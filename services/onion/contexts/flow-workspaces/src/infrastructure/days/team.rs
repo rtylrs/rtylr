@@ -70,8 +70,8 @@ impl Store {
             OR (e.id IS NOT NULL AND (? OR e.user_id IN (SELECT user_id FROM candidates))
             AND (? OR d.employee_id<>d.logged_by OR a.user_id IS NULL OR ? OR a.user_id IN (SELECT user_id FROM candidates)))))";
         let v2 = workspace.is_none();
-        let query = |sql| {
-            sqlx::query(sql)
+        let query = |sql: &str| {
+            sqlx::query(sqlx::AssertSqlSafe(sql))
                 .bind(Json(users.clone()))
                 .bind(b)
                 .bind(b)

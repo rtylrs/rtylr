@@ -105,12 +105,14 @@ async fn fixture(business: i64) -> Fixture {
         "hr_staff",
         "hr_attendance_records",
     ] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE business_id IN (?, ?)"))
-            .bind(business)
-            .bind(other)
-            .execute(&pool)
-            .await
-            .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE business_id IN (?, ?)"
+        )))
+        .bind(business)
+        .bind(other)
+        .execute(&pool)
+        .await
+        .unwrap();
     }
     for (owner, user, first, last) in [
         (business, 1, "Olive", "Owner"),
@@ -437,10 +439,10 @@ async fn breaks_stay_inside_their_business() {
 /// Inserts an open break `started` (SQL) for employee `employee_id` with staff row
 /// `staff_id`, as rows from before the fix were left.
 async fn open_break(f: &Fixture, employee_id: i64, staff_id: i64, started: &str) -> i64 {
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO hr_breaks (owner_id, business_id, employee_id, staff_id, staff_name, started_at)
          VALUES (?, ?, ?, ?, 'Old break', {started})"
-    ))
+    )))
     .bind(f.business)
     .bind(f.business)
     .bind(employee_id)

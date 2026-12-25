@@ -84,7 +84,7 @@ impl StoreCategoryRepository for SqlxCategoryRepository {
         let query = format!(
             "{SELECT_COLUMNS} WHERE business_id = ? ORDER BY sort_order ASC, id ASC LIMIT 200"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .fetch_all(&self.pool)
             .await
@@ -102,7 +102,7 @@ impl StoreCategoryRepository for SqlxCategoryRepository {
         id: i64,
     ) -> Result<StoreCategory, StoreCategoryError> {
         let query = format!("{SELECT_COLUMNS} WHERE business_id = ? AND id = ?");
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(id)
             .fetch_optional(&self.pool)

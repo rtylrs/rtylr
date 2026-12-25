@@ -15,9 +15,9 @@ async fn lists_attach_each_items_to_the_right_checklist() {
         "hr_onboarding_employee_checklists",
         "hr_onboarding_employee_checklist_items",
     ] {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE test_copy LIKE {table}; ALTER TABLE test_copy RENAME TO {table};"
-        ))
+        )))
         .execute(&pool)
         .await
         .unwrap();

@@ -21,7 +21,7 @@ struct Shop {
 async fn shop() -> Shop {
     let (roster, pool) = roster().await.unwrap();
     let hash = onion_pos_manager::domain::hash_pin(PIN).unwrap();
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "INSERT INTO businesses(id,owner_id,name,is_active) VALUES (1,1,'Two Shots',TRUE),(2,30,'Other',TRUE);
          INSERT INTO authorization_business_members(business_id,user_id,status) VALUES
            (1,20,'active'),(1,22,'active'),(2,21,'active');
@@ -31,7 +31,7 @@ async fn shop() -> Shop {
            (31,1,1,20,4,'Maya','{hash}'),(32,1,1,22,4,'Rami','{hash}'),(33,30,2,21,9,'Lea','{hash}');
          INSERT INTO pos_terminals(id,business_id,branch_id,name,is_active) VALUES
            (40,1,4,'Bar',TRUE),(50,1,5,'Door',FALSE),(90,2,9,'Counter',TRUE);"
-    ))
+    )))
     .execute(&pool)
     .await
     .unwrap();

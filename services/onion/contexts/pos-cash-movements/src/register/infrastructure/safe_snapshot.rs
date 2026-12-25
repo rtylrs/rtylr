@@ -7,20 +7,20 @@ pub(in crate::register) async fn check_concurrent_transfer() -> sqlx::Result<()>
         .fetch_one(&admin)
         .await?;
     let schema = format!("safe_test_{id}");
-    sqlx::raw_sql(&format!("CREATE DATABASE {schema}"))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE DATABASE {schema}")))
         .execute(&admin)
         .await?;
     let result = tokio::spawn(read_during_transfer(admin.clone(), schema.clone())).await;
-    sqlx::raw_sql(&format!("DROP DATABASE {schema}"))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP DATABASE {schema}")))
         .execute(&admin)
         .await?;
     result.unwrap()
 }
 
 async fn read_during_transfer(admin: MySqlPool, schema: String) -> sqlx::Result<()> {
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "CREATE TABLE {schema}.pos_cash_movements LIKE pos_cash_movements"
-    ))
+    )))
     .execute(&admin)
     .await?;
     let pool = MySqlPoolOptions::new()

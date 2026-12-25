@@ -7,12 +7,14 @@ const OTHER: i64 = 94282;
 
 async fn reset(db: &MySqlPool) {
     for table in ["pos_terminals", "stock_locations", "hub_menu_profiles"] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE business_id IN (?, ?)"))
-            .bind(CAFE)
-            .bind(OTHER)
-            .execute(db)
-            .await
-            .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE business_id IN (?, ?)"
+        )))
+        .bind(CAFE)
+        .bind(OTHER)
+        .execute(db)
+        .await
+        .unwrap();
     }
     for table in ["pos_locations", "hr_locations", "businesses"] {
         let column = if table == "businesses" {
@@ -20,12 +22,14 @@ async fn reset(db: &MySqlPool) {
         } else {
             "business_id"
         };
-        sqlx::query(&format!("DELETE FROM {table} WHERE {column} IN (?, ?)"))
-            .bind(CAFE)
-            .bind(OTHER)
-            .execute(db)
-            .await
-            .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE {column} IN (?, ?)"
+        )))
+        .bind(CAFE)
+        .bind(OTHER)
+        .execute(db)
+        .await
+        .unwrap();
     }
 }
 

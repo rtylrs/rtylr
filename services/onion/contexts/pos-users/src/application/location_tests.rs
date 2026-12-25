@@ -84,9 +84,9 @@ pub(crate) async fn roster() -> sqlx::Result<(Roster, sqlx::MySqlPool)> {
         "pos_terminals",
         "pos_audit_log",
     ] {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE fixture LIKE {table}; ALTER TABLE fixture RENAME TO {table};"
-        ))
+        )))
         .execute(&pool)
         .await?;
     }
@@ -111,7 +111,7 @@ async fn pin_sign_in_needs_the_tills_and_the_employees_location_assignment() -> 
     // Business 1 has Mar Mikhael (4), Hamra (5) and Dekwaneh (6); business 2 has 9.
     // Employee 20 still has an active roster row at Dekwaneh after losing that
     // assignment. Employee 22 and till 16 have no assignment in business 1 yet.
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "INSERT INTO businesses(id,owner_id,name,is_active) VALUES (1,1,'Two Shots',TRUE),(2,30,'Other',TRUE);
          INSERT INTO authorization_business_members(business_id,user_id,status) VALUES
            (1,2,'active'),(1,20,'active'),(1,22,'active'),(2,21,'active');
@@ -121,7 +121,7 @@ async fn pin_sign_in_needs_the_tills_and_the_employees_location_assignment() -> 
            (1,1,20,4,'Rami','{hash}'),(1,1,20,5,'Rami','{hash}'),(1,1,20,6,'Rami','{hash}'),
            (1,1,22,6,'Nour','{hash}'),(1,1,1,6,'Owner','{hash}'),(1,1,2,6,'Admin','{hash}'),
            (30,2,21,9,'Lea','{hash}')"
-    ))
+    )))
     .execute(&pool)
     .await?;
     let owner = device(1, 1, true, false, &[]);

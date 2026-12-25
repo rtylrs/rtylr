@@ -16,10 +16,12 @@ async fn clean(pool: &MySqlPool, businesses: &[i64]) -> sqlx::Result<()> {
         "finance_settings",
     ] {
         for business in businesses {
-            sqlx::query(&format!("DELETE FROM {table} WHERE business_id = ?"))
-                .bind(business)
-                .execute(pool)
-                .await?;
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "DELETE FROM {table} WHERE business_id = ?"
+            )))
+            .bind(business)
+            .execute(pool)
+            .await?;
         }
     }
     Ok(())

@@ -374,11 +374,11 @@ async fn competing_links_are_atomic_and_survive_restart() -> sqlx::Result<()> {
         .fetch_one(&admin)
         .await?;
     let schema = format!("legacy_link_test_{id}");
-    sqlx::raw_sql(&format!("CREATE DATABASE {schema}"))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE DATABASE {schema}")))
         .execute(&admin)
         .await?;
     let result = tokio::spawn(race(admin.clone(), schema.clone())).await;
-    sqlx::raw_sql(&format!("DROP DATABASE {schema}"))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP DATABASE {schema}")))
         .execute(&admin)
         .await?;
     result.unwrap()
@@ -392,9 +392,11 @@ async fn race(admin: MySqlPool, schema: String) -> sqlx::Result<()> {
         "pos_users",
         "pos_audit_log",
     ] {
-        sqlx::raw_sql(&format!("CREATE TABLE {schema}.{table} LIKE {table}"))
-            .execute(&admin)
-            .await?;
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "CREATE TABLE {schema}.{table} LIKE {table}"
+        )))
+        .execute(&admin)
+        .await?;
     }
     let connect =
         || MySqlPool::connect_with(admin.connect_options().as_ref().clone().database(&schema));

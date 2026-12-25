@@ -33,7 +33,9 @@ struct Shop {
 }
 
 async fn insert(pool: &MySqlPool, sql: String) -> i64 {
-    let result = sqlx::query(&sql).execute(pool).await;
+    let result = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+        .execute(pool)
+        .await;
     result
         .unwrap_or_else(|e| panic!("{sql}: {e}"))
         .last_insert_id() as i64

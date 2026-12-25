@@ -10,11 +10,11 @@ async fn repair_skips_busy_drawers_and_times_out_on_a_blocked_scan() -> sqlx::Re
         .fetch_one(&admin)
         .await?;
     let schema = format!("repair_test_{id}");
-    sqlx::raw_sql(&format!("CREATE DATABASE {schema}"))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("CREATE DATABASE {schema}")))
         .execute(&admin)
         .await?;
     let result = tokio::spawn(block_repair(admin.clone(), schema.clone())).await;
-    sqlx::raw_sql(&format!("DROP DATABASE {schema}"))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP DATABASE {schema}")))
         .execute(&admin)
         .await?;
     result.unwrap()
@@ -22,9 +22,11 @@ async fn repair_skips_busy_drawers_and_times_out_on_a_blocked_scan() -> sqlx::Re
 
 async fn block_repair(admin: MySqlPool, schema: String) -> sqlx::Result<()> {
     for table in ["pos_sessions", "pos_session_close_counts", "pos_audit_log"] {
-        sqlx::raw_sql(&format!("CREATE TABLE {schema}.{table} LIKE {table}"))
-            .execute(&admin)
-            .await?;
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "CREATE TABLE {schema}.{table} LIKE {table}"
+        )))
+        .execute(&admin)
+        .await?;
     }
     let options = admin.connect_options().as_ref().clone().database(&schema);
     let pool = MySqlPool::connect_with(options.clone()).await?;

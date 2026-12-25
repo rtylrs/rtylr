@@ -299,13 +299,13 @@ impl Store {
         } else {
             vec![]
         };
-        let rows=sqlx::query(&format!("SELECT COALESCE(t.assignee_id,0), COUNT(*), CAST(COALESCE(SUM(COALESCE(t.effort_minutes, ROUND(t.estimated_hours*60),0)),0) AS DOUBLE)
+        let rows=sqlx::query(sqlx::AssertSqlSafe(format!("SELECT COALESCE(t.assignee_id,0), COUNT(*), CAST(COALESCE(SUM(COALESCE(t.effort_minutes, ROUND(t.estimated_hours*60),0)),0) AS DOUBLE)
           FROM flow_cycle_tasks ct
           JOIN flow_cycles cy ON cy.id=ct.cycle_id AND cy.business_id=?
           JOIN flow_tasks t ON t.id=ct.task_id AND t.business_id=cy.business_id
           LEFT JOIN flow_statuses fs ON fs.id=t.status_id AND fs.project_id=t.project_id
           WHERE ct.cycle_id=? AND COALESCE(t.archived,FALSE)=FALSE AND COALESCE({TASK_BUCKET},'') <> 'cancelled'
-          GROUP BY COALESCE(t.assignee_id,0)"))
+          GROUP BY COALESCE(t.assignee_id,0)")))
             .bind(c.business).bind(id).fetch_all(&self.0).await?;
         let mut loads = Vec::with_capacity(rows.len());
         for row in rows {
@@ -408,14 +408,14 @@ impl Store {
         let scope = format!(
             " FROM flow_cycle_tasks ct JOIN flow_tasks t ON t.id=ct.task_id AND t.business_id=? LEFT JOIN flow_statuses fs ON fs.id=t.status_id AND fs.project_id=t.project_id WHERE ct.cycle_id=? AND COALESCE({TASK_BUCKET},'') NOT IN ('done','cancelled')"
         );
-        let total = sqlx::query_scalar(&format!("SELECT COUNT(*){scope}"))
+        let total = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*){scope}")))
             .bind(b)
             .bind(id)
             .fetch_one(&self.0)
             .await?;
-        let tasks = sqlx::query(&format!(
+        let tasks = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT t.id,t.title,COALESCE(t.archived,FALSE),COALESCE((SELECT p.title FROM flow_tasks p WHERE p.id=t.parent_task_id AND p.business_id=t.business_id),''){scope} ORDER BY ct.sort_rank,ct.added_at,ct.task_id LIMIT ? OFFSET ?"
-        ))
+        )))
         .bind(b)
         .bind(id)
         .bind(page.limit)
