@@ -6,6 +6,6 @@ sources:
   - clients/app/src/shared/avatar/AvatarPicker.tsx
 ---
 
-Your avatar is the round picture your team sees for you in rtylr. It helps people spot you quickly.
+Your team sees it too, which helps them spot you quickly.
 
 Until you choose one, rtylr shows the initials of your name on a coloured circle.
