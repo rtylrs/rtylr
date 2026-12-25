@@ -227,6 +227,42 @@ describe('NewInvoice deep-linked client', () => {
       })
     );
   });
+  it.each([
+    ['keeps the payment term of', '2026-08-01', '2026-08-31', '2026-12-24', '2027-01-23'],
+    ['falls back to 30 days for', '2026-08-31', '2026-08-01', '2026-12-24', '2027-01-23'],
+    ['keeps a same day term of', '2026-08-01', '2026-08-01', '2026-12-24', '2026-12-24'],
+  ])('dates a clone today and %s its source', async (_case, issued, due, issueDate, dueDate) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 24, 10));
+    try {
+      mocks.routeSearch = { clone: 'INV-9', client: undefined };
+      mocks.sourceInvoice = {
+        id: 'INV-9',
+        client: 'Source Client',
+        amount: 10,
+        currency: 'USD',
+        paid: 0,
+        status: 'Sent',
+        issuedDate: issued,
+        dueDate: due,
+        items: [{ id: 's', description: 'Line', quantity: 1, unitPrice: 10, taxRate: 0 }],
+      };
+
+      render(<NewInvoice />);
+      await screen.findByText('Source Client');
+      for (let step = 0; step < 3; step++) {
+        fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+      }
+      fireEvent.click(screen.getByRole('button', { name: /Save as Draft/ }));
+
+      expect(mocks.createInvoiceMock.mock.calls[0]?.[0]).toEqual(
+        expect.objectContaining({ issueDate, dueDate })
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('gives cloned lines the rate of an invoice taxed as a whole', async () => {
     mocks.routeSearch = { clone: 'INV-7', client: undefined };
     mocks.sourceInvoice = {

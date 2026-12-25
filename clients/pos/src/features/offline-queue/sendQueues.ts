@@ -5,6 +5,7 @@ import { useStockUseQueueStore } from '../../shared/stores/stockUseQueueStore';
 import { retryCashMovement, syncPendingCashMovements } from '../cash-drop/cashMovementQueueSync';
 import { retrySessionClose, syncPendingSessionCloses } from '../close-session/sessionCloseQueueSync';
 import { syncPendingReceiptPhotos } from '../register/receipt/receiptPhotoQueue';
+import { syncPendingSlipPrints } from '../register/slip/slipPrintQueue';
 import { retryStockUse, syncPendingStockUses } from '../register/stock-use/stockUseSync';
 import { isDraining, runExclusiveDrain, runNextDrain } from './drainGuard';
 import { retryOfflineOrder, syncPendingOfflineOrders } from './offlineQueueSync';
@@ -15,9 +16,9 @@ import { countUnanswered, countWaiting, unresolvedLegacyCash } from './sessionQu
 
 /**
  * Everything the till sends from its queues goes through here, one at a time
- * and always in this order: sales, cash entries, photos, closes. The server
- * refuses an entry once its session is closed, so the close has to be last of
- * these. Waste, meals and stock used in service belong to no session: they go
+ * and always in this order: sales, cash entries, photos, slip prints, closes. The
+ * server refuses an entry once its session is closed, so the close has to be last
+ * of these. Waste, meals and stock used in service belong to no session: they go
  * after the closes, and never hold one back.
  */
 
@@ -32,6 +33,8 @@ export interface SendResult {
 interface PassResult extends SendResult {
   /** A photo is still waiting for a connection. */
   photosWaiting: boolean;
+  /** A slip print is still waiting for a connection. */
+  slipsWaiting: boolean;
 }
 
 /** Runs `send` alone: no other send of this tab, and none of another one. */
@@ -82,13 +85,19 @@ async function sendMoney(sales: WhichSales): Promise<SendResult> {
 }
 
 async function sendInOrder(sales: WhichSales): Promise<PassResult> {
-  if (!getActiveDrainBusinessId()) return { ...total(), photosWaiting: false };
+  if (!getActiveDrainBusinessId()) return { ...total(), photosWaiting: false, slipsWaiting: false };
   const money = await sendMoney(sales);
   const photos = hasTurn() ? await step(() => withinLimit(syncPendingReceiptPhotos())) : null;
+  // A slip print waits for its entry, sent just above.
+  const slips = hasTurn() ? await step(() => withinLimit(syncPendingSlipPrints())) : null;
   useCashMovementQueueStore.getState().latest();
   const closes = await step(() => syncPendingSessionCloses());
   const stockUses = await step(() => syncPendingStockUses());
-  return { ...total(money, closes, stockUses), photosWaiting: photos ? Boolean(photos.tryAgain) : true };
+  return {
+    ...total(money, closes, stockUses),
+    photosWaiting: photos ? Boolean(photos.tryAgain) : true,
+    slipsWaiting: slips ? Boolean(slips.tryAgain) : true,
+  };
 }
 
 function total(...results: (SendResult | null)[]): SendResult {

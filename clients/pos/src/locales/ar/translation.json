@@ -68,7 +68,10 @@
       "terminalNamePlaceholder": "اسم الجهاز (مثل: صندوق 1)",
       "defaultTerminalName": "صندوق 1",
       "add": "إضافة",
-      "createTerminalError": "تعذّر تسجيل الجهاز"
+      "createTerminalError": "تعذّر تسجيل الجهاز",
+      "registerNeedsAdmin": "يمكن لصاحب النشاط أو لمسؤول نقاط البيع فقط تسجيل جهاز. اطلب من أحدهما تسجيل هذا الجهاز.",
+      "createTerminalNotAssigned": "أنت غير معيَّن لهذا الفرع، لذا لا يمكنك تسجيل جهاز هنا.",
+      "createTerminalNotAllowed": "لا يسمح دورك بتسجيل أجهزة في هذا الفرع."
     }
   },
   "openSession": {
@@ -1580,6 +1583,34 @@
         "product": "اختر منتجًا.",
         "staff": "اختر من تناول الوجبة."
       }
+    },
+    "slip": {
+      "title": "قسيمة الصندوق",
+      "printSlip": "طباعة القسيمة",
+      "printSlipFor": "طباعة القسيمة: ⁨{{what}}⁩",
+      "print": "طباعة",
+      "close": "إغلاق",
+      "type": "النوع",
+      "amount": "المبلغ",
+      "method": "طريقة الدفع",
+      "supplier": "المورّد",
+      "bill": "رقم الفاتورة",
+      "purchaseOrder": "رقم أمر الشراء",
+      "reference": "المرجع",
+      "issuedBy": "صادر عن",
+      "description": "مقابل",
+      "cashier": "أمين الصندوق",
+      "time": "الوقت",
+      "entryNumber": "رقم العملية",
+      "cashierSignature": "توقيع أمين الصندوق",
+      "receiverSignature": "المستلم: الاسم والتوقيع",
+      "methods": {
+        "cash": "نقدًا",
+        "card": "بطاقة",
+        "whish": "عبر Whish",
+        "omt": "عبر OMT"
+      },
+      "printFailed": "تعذّرت طباعة القسيمة. تحقّق من الطابعة وحاول مجددًا."
     }
   },
   "history": {
@@ -1775,7 +1806,8 @@
       "order_changed": "تعديل طلب",
       "order_driver_assigned": "تعيين سائق",
       "order_driver_changed": "تغيير السائق",
-      "order_driver_cleared": "إزالة السائق"
+      "order_driver_cleared": "إزالة السائق",
+      "print_register_slip_printed": "طُبعت قسيمة الصندوق"
     },
     "orderItem": "⁨{{quantity}}⁩ × ⁨{{name}}⁩",
     "movedTables": "من ⁨{{from}}⁩ إلى ⁨{{to}}⁩",

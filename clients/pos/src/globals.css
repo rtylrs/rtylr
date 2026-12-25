@@ -100,3 +100,16 @@ html.hosted-pos {
 [dir='rtl'] .pos-directional-icon {
   transform: scaleX(-1);
 }
+
+/* A Register slip prints alone: the screen is hidden while it does. */
+.register-slip-print {
+  display: none;
+}
+@media print {
+  html.printing-register-slip body > *:not(.register-slip-print) {
+    display: none !important;
+  }
+  html.printing-register-slip .register-slip-print {
+    display: block;
+  }
+}

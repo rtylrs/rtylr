@@ -1,5 +1,5 @@
 import { useCloseIdentity } from '../close-session/useCloseIdentity';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import {
   ArrowDownToLine,
@@ -8,6 +8,7 @@ import {
   Banknote,
   ConciergeBell,
   HandCoins,
+  Printer,
   ReceiptText,
   Trash2,
   Truck,
@@ -22,6 +23,8 @@ import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStor
 import { useExpenseCategoryStore } from '../../shared/stores/expenseCategoryStore';
 import { useStockPickStore } from '../../shared/stores/stockPickStore';
 import { useRegisterSupplierStore } from '../../shared/stores/registerSupplierStore';
+import { useRegisterSlipStore } from '../../shared/stores/registerSlipStore';
+import { useBusinessName } from '../../shared/hooks/useBusinessName';
 import { useReasonList } from '../../shared/services/reasons/useReasonList';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { formatCurrency, formatDate } from '../../shared/utils/format';
@@ -30,6 +33,10 @@ import CurrencySwapForm from '../cash-drop/CurrencySwapForm';
 import RegisterEntryForm from './RegisterEntryForm';
 import StockUseForm from './stock-use/StockUseForm';
 import { useRegisterTypeSelection } from './useRegisterTypeSelection';
+import type { RegisterSlipData } from './slip/RegisterSlip';
+import RegisterSlipSheet from './slip/RegisterSlipSheet';
+import { slipFromMovement } from './slip/printSlip';
+import { refreshSlipPlace } from './slip/slipPlace';
 import {
   REGISTER_GROUPS,
   availableRegisterTypes,
@@ -132,6 +139,10 @@ const RegisterForDrawer: React.FC = () => {
   useReasonList('waste', offersWaste);
   useReasonList('staff_meal', offersMeals);
   const formRef = useRef<HTMLElement>(null);
+  const businessName = useBusinessName();
+  const locationName = useRegisterSlipStore((s) => (locationId ? s.places[locationId] : undefined));
+  const [slip, setSlip] = useState<RegisterSlipData | null>(null);
+  const closeSlip = useCallback(() => setSlip(null), []);
 
   useEffect(() => {
     // On a phone the form opens below the picker; bring it into view.
@@ -157,6 +168,11 @@ const RegisterForDrawer: React.FC = () => {
     // Read with the screen too, so stock can still be picked after the till goes offline.
     if (offersStock && locationId) void refreshStockPicks(locationId);
   }, [refreshStockPicks, offersStock, locationId, operatorToken]);
+
+  useEffect(() => {
+    // Kept for slips printed offline later.
+    if (locationId) refreshSlipPlace(locationId).catch(() => undefined);
+  }, [locationId]);
 
   const money = (value: number) =>
     drawerCurrency ? formatCurrency(value, drawerCurrency) : formatCurrency(value);
@@ -276,23 +292,41 @@ const RegisterForDrawer: React.FC = () => {
               <p className="text-sm text-pos-muted">{t('register.noEntries')}</p>
             ) : (
               <ul className="space-y-1.5">
-                {movements.slice(0, 20).map((m) => (
-                  <li
-                    key={m.id}
-                    className="flex items-center justify-between gap-3 p-3 rounded-lg bg-white/5 border border-pos-border text-sm"
-                  >
-                    <span className="text-pos-muted">{t(MOVEMENT_LABEL[m.type])}</span>
-                    <span className="text-pos-text font-semibold" dir="ltr">
-                      {m.currency ? formatCurrency(m.amount, m.currency) : money(m.amount)}
-                    </span>
-                    <span className="text-pos-muted text-xs">{formatDate(m.at, i18n.language)}</span>
-                  </li>
-                ))}
+                {movements.slice(0, 20).map((m) => {
+                  const entrySlip = slipFromMovement(m, { businessName, locationName, drawerCurrency });
+                  const label = t(MOVEMENT_LABEL[m.type]);
+                  return (
+                    <li
+                      key={m.id}
+                      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 p-3 rounded-lg bg-white/5 border border-pos-border text-sm"
+                    >
+                      <span className="text-pos-muted">{label}</span>
+                      <span className="text-pos-text font-semibold" dir="ltr">
+                        {m.currency ? formatCurrency(m.amount, m.currency) : money(m.amount)}
+                      </span>
+                      <span className="text-pos-muted text-xs">{formatDate(m.at, i18n.language)}</span>
+                      {entrySlip && locationId && (
+                        <button
+                          type="button"
+                          onClick={() => setSlip(entrySlip)}
+                          aria-label={t('register.slip.printSlipFor', { what: label })}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-pos-border bg-pos-card px-3 text-xs font-semibold text-pos-text hover:border-white/25"
+                        >
+                          <Printer className="h-4 w-4" aria-hidden="true" />
+                          {t('register.slip.printSlip')}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>
         )}
       </div>
+      {slip && locationId && (
+        <RegisterSlipSheet slip={slip} locationId={locationId} onClose={closeSlip} />
+      )}
     </ScreenLayout>
   );
 };
