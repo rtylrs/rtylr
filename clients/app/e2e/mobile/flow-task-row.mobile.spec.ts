@@ -11,7 +11,7 @@ import {
 } from './support/flow';
 import { scrollerOf } from './support/scroller';
 import { MOBILE_LANGUAGES } from './support/session';
-import { ROW_TITLES, TASK_ROW_SCREENS, taskRowWorkspace } from './support/task-rows';
+import { ROW_EPIC, ROW_TITLES, TASK_ROW_SCREENS, taskRowWorkspace } from './support/task-rows';
 
 const labels = {
   en: { select: 'Select task', deselect: 'Deselect task', waiting: 'Waiting on Omar Khoury' },
@@ -66,9 +66,35 @@ const wideBoxesAround = (row: Locator): Promise<string[]> =>
     return found;
   });
 
+/** The span of points around the centre of a control that reach it, one pixel apart. */
+const tapArea = (control: Locator) =>
+  control.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const x = Math.round(box.left + box.width / 2);
+    const y = Math.round(box.top + box.height / 2);
+    const reach = (across: number, down: number) => {
+      let steps = 0;
+      while (
+        document
+          .elementFromPoint(x + across * (steps + 1), y + down * (steps + 1))
+          ?.closest('button') === element
+      ) {
+        steps += 1;
+      }
+      return steps;
+    };
+    return {
+      x,
+      y,
+      left: x - reach(-1, 0),
+      right: x + reach(1, 0),
+      top: y - reach(0, -1),
+      bottom: y + reach(0, 1),
+    };
+  });
+
 for (const language of MOBILE_LANGUAGES) {
-  // Views still keeps its side list beside the tasks on a phone, so no row fits there yet.
-  for (const screen of TASK_ROW_SCREENS.filter(({ name }) => name !== 'views')) {
+  for (const screen of TASK_ROW_SCREENS) {
     test(`Task rows on ${screen.name} show readable titles (${language}) @screenshots`, async ({
       page,
       context,
@@ -104,6 +130,11 @@ for (const language of MOBILE_LANGUAGES) {
           await expect.soft(expectStartVisible(cell), at).resolves.toBeUndefined();
           expect.soft(await misplacedParts(row), at).toEqual([]);
         }
+        const epic = rowOf(page, ROW_TITLES.shortArabic).getByText(ROW_EPIC, { exact: true });
+        await epic.scrollIntoViewIfNeeded();
+        await expect
+          .soft(expectStartVisible(epic), `the epic at ${viewport.width}px`)
+          .resolves.toBeUndefined();
         for (const { row } of rows) {
           const box = await boxOf(row);
           drawn.push({ top: box.y, bottom: box.y + box.height });
@@ -177,6 +208,60 @@ for (const language of MOBILE_LANGUAGES) {
     await captureMobile(page, 'task-row-selected');
     await box.tap();
     await expect(box).toBeHidden();
+  });
+
+  test(`A selected checkbox takes a 44px tap and nothing meant for its neighbours (${language})`, async ({
+    page,
+    context,
+  }) => {
+    await stubFlowWorkspace(page, context, taskRowWorkspace(language));
+    await page.goto(`${FLOW_URL}/triage`);
+    const rows = page
+      .locator('main')
+      .getByRole('button')
+      .filter({ has: page.locator('p') });
+    await expect(rows).toHaveCount(Object.keys(ROW_TITLES).length);
+    const row = rows.nth(1);
+    const title = row.locator('p').first();
+    const box = row.getByRole('button', { name: labels[language].deselect, exact: true });
+    await title.click({ modifiers: ['ControlOrMeta'] });
+    await expect(box).toBeVisible();
+
+    const area = await tapArea(box);
+    expect.soft(area.right - area.left + 1, 'tap width').toBeGreaterThanOrEqual(44);
+    expect.soft(area.bottom - area.top + 1, 'tap height').toBeGreaterThanOrEqual(44);
+
+    const [above, own, cell] = [await boxOf(rows.first()), await boxOf(row), await boxOf(title)];
+    expect(Math.abs(above.y + above.height - own.y), 'the rows touch').toBeLessThanOrEqual(1);
+    expect.soft(area.top, 'clear of the row above').toBeGreaterThanOrEqual(Math.floor(own.y));
+    expect
+      .soft(area.bottom, 'clear of the row below')
+      .toBeLessThanOrEqual(Math.ceil(own.y + own.height));
+    if (language === 'ar') {
+      expect.soft(area.left, 'clear of the title').toBeGreaterThanOrEqual(cell.x + cell.width);
+    } else {
+      expect.soft(area.right, 'clear of the title').toBeLessThanOrEqual(cell.x);
+    }
+
+    for (const [x, y] of [
+      [area.x - 21, area.y],
+      [area.x + 21, area.y],
+      [area.x, area.top + 1],
+      [area.x, area.bottom - 1],
+    ]) {
+      await page.touchscreen.tap(x, y);
+      await expect(box, `a tap at ${x}, ${y} clears the row`).toBeHidden();
+      await title.click({ modifiers: ['ControlOrMeta'] });
+      await expect(box).toBeVisible();
+    }
+
+    await page.touchscreen.tap(area.x, above.y + above.height - 2);
+    await expect(page.getByRole('dialog')).toBeVisible();
+    // Behind the open drawer the page has no roles to query.
+    await expect(
+      page.locator(`main button[aria-label="${labels[language].deselect}"]`),
+      'the row above opens, this one stays selected'
+    ).toHaveCount(1);
   });
 }
 
