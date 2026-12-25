@@ -68,6 +68,21 @@ beforeEach(() => {
 });
 
 describe('useKeyboardShortcuts', () => {
+  it('leaves c alone in project settings and restores it on returning to a task view', () => {
+    const original = window.location.href;
+    try {
+      render(<Host />);
+      window.history.replaceState(null, '', '/flow/p/7/settings/?tab=members');
+      expect(fireEvent.keyDown(document.body, { key: 'c' })).toBe(true);
+      expect(storeState.setQuickCreateOpen).not.toHaveBeenCalled();
+      window.history.replaceState(null, '', '/flow/p/7/list');
+      fireEvent.keyDown(document.body, { key: 'c' });
+      expect(storeState.setQuickCreateOpen).toHaveBeenCalledWith(true);
+    } finally {
+      window.history.replaceState(null, '', original);
+    }
+  });
+
   it('opens quick create on c, the shortcut the command bar prints', () => {
     render(<Host />);
     fireEvent.keyDown(document.body, { key: 'c' });
