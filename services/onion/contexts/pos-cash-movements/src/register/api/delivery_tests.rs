@@ -352,6 +352,19 @@ async fn a_delivery_on_account_follows_its_due_date_supplier_and_rules() -> sqlx
     .await
     .unwrap();
     assert_eq!(bill(&pool, biz_n, &net["entry"]).await.4, "2026-12-16");
+    // A set date out of range is moved to a year and a day on, not refused:
+    // the entry may have been made offline.
+    let far = enter(
+        &service,
+        owner(),
+        biz_n,
+        "due-far-01",
+        delivery(json!({"supplier_id": terms.to_string(), "supplier_name": "Bakery", "occurred_at": "2026-12-01T10:00:00Z", "due_date": "9999-12-31"})),
+    )
+    .await
+    .unwrap();
+    assert_eq!(bill(&pool, biz_n, &far["entry"]).await.4, "2027-12-02");
+
     // The bill names the purchase order its goods counted against, and leaves
     // off one the goods skipped as another supplier's.
     let bread = product(&pool, biz_n, "Bread", false).await?;
