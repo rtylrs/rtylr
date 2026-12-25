@@ -13,7 +13,7 @@ use tower::ServiceExt;
 const FEATURES: &str = "/hub/feature/v1/features";
 const BUSINESS: i64 = 42;
 
-/// Puts every user in one business, so a target always belongs to the caller's own business.
+/// `HubAdmin::new` needs a tenant resolver for its other services. The flag routes never ask it.
 struct OneBusiness;
 
 impl onion_platform::tenant::TenantResolver for OneBusiness {
