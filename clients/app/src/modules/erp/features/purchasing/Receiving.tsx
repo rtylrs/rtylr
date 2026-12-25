@@ -29,6 +29,25 @@ const ACCENT = 'var(--erp-accent)';
 // The statuses an order can be received in, as the list below offers them.
 const RECEIVABLE = new Set(['sent', 'approved', 'partial']);
 
+/** The form's lines for an order, as the server counts it now. */
+function linesFrom(order: PurchaseOrder): ReceiveLine[] {
+  return (order.items ?? []).map((item) => ({
+    id: item.id,
+    productId: item.productId ?? '',
+    expected: item.quantityOrdered ?? 0,
+    received: item.quantityReceived ?? item.quantityOrdered ?? 0,
+    previouslyReceived: item.quantityReceived ?? 0,
+  }));
+}
+
+/** Whether two sets of lines agree on what was already received. */
+function sameReceipts(a: ReceiveLine[], b: ReceiveLine[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((line, i) => line.id === b[i].id && line.previouslyReceived === b[i].previouslyReceived)
+  );
+}
+
 interface ReceiveLine {
   id?: string;
   productId: string;
@@ -84,22 +103,14 @@ const Receiving: React.FC = () => {
     isError: isDetailError,
     isFetching: isDetailFetching,
     refetch: refetchDetail,
-  } = usePurchaseOrder(selectedId ?? undefined);
+  } = usePurchaseOrder(selectedId ?? undefined, { fresh: true });
 
   useEffect(() => {
     if (!selectedId || seededOrderId.current === selectedId) return;
     // Wait for the fresh copy, never seed from a cached one.
     if (!orderDetail || orderDetail.id !== selectedId || isDetailFetching) return;
     seededOrderId.current = selectedId;
-    setLines(
-      (orderDetail.items ?? []).map((item) => ({
-        id: item.id,
-        productId: item.productId ?? '',
-        expected: item.quantityOrdered ?? 0,
-        received: item.quantityReceived ?? item.quantityOrdered ?? 0,
-        previouslyReceived: item.quantityReceived ?? 0,
-      }))
-    );
+    setLines(linesFrom(orderDetail));
   }, [selectedId, orderDetail, isDetailFetching]);
 
   // Another link to Receiving while it is open names another order.
@@ -197,10 +208,14 @@ const Receiving: React.FC = () => {
         },
         onError: (error) => {
           toast.error(apiErrorMessage(error, t('erp.receiving.toast.updateFailed')));
-          // The order may have moved on meanwhile (another tab, a till delivery): count
-          // again from what the server has now, so a retry can succeed.
-          seededOrderId.current = null;
-          void refetchDetail();
+          // The order may have moved on meanwhile (another tab, a till delivery). Read it
+          // again, and count afresh only if what was received has changed; otherwise keep
+          // the quantities entered, so a blip costs nothing.
+          void refetchDetail().then(({ data }) => {
+            if (!data || data.id !== seededOrderId.current) return;
+            const fresh = linesFrom(data);
+            setLines((current) => (sameReceipts(current, fresh) ? current : fresh));
+          });
         },
       }
     );
