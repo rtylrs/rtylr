@@ -5,22 +5,7 @@ import type { ApiProject } from '../../shared/services/flowApi';
 import { useProjects } from './useProjects';
 import { useProject } from '../projects-v2/useAllProjects';
 import { hasQueryFailed } from '../../shared/lib/queryFailureUtils';
-
-/**
- * A refusal or a missing project from the direct lookup both mean the caller
- * cannot open it, so either reads as "not found". Anything else is a failed
- * load the user can retry.
- */
-function isNotOpenable(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  const candidate = error as {
-    statusCode?: unknown;
-    status?: unknown;
-    response?: { status?: unknown };
-  };
-  const status = candidate.statusCode ?? candidate.status ?? candidate.response?.status;
-  return status === 403 || status === 404;
-}
+import { isNotOpenable } from '../../shared/lib/notOpenable';
 
 export function useCurrentProject(projectId: string | undefined) {
   const storeProject = useFlowStore((s) =>
