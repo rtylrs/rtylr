@@ -65,6 +65,7 @@ const ICONS: Record<SidebarIconKey, React.ComponentType<{ size?: number; classNa
 interface SidebarNavigationProps {
   preferences: SidebarPreferences;
   update: (mutator: (draft: SidebarPreferences) => SidebarPreferences) => void;
+  onToggleGroup: (groupId: string) => void;
   showPreviewRoutes: boolean;
   unreadNotifications: number;
   myIssuesCount?: number;
@@ -138,13 +139,6 @@ const hideItem = (preferences: SidebarPreferences, itemId: string): SidebarPrefe
   const next = updatePreferencesCopy(preferences);
   const item = next.items.find((candidate) => candidate.id === itemId);
   if (item && !item.lockedVisibility) item.visible = false;
-  return next;
-};
-
-const toggleGroup = (preferences: SidebarPreferences, groupId: string): SidebarPreferences => {
-  const next = updatePreferencesCopy(preferences);
-  const group = next.groups.find((candidate) => candidate.id === groupId);
-  if (group) group.collapsed = !group.collapsed;
   return next;
 };
 
@@ -334,6 +328,7 @@ const SidebarGroup: React.FC<{
   group: SidebarGroupPreference;
   preferences: SidebarPreferences;
   update: SidebarNavigationProps['update'];
+  onToggleGroup: SidebarNavigationProps['onToggleGroup'];
   showPreviewRoutes: boolean;
   projects: ApiProject[];
   projectId?: string;
@@ -353,6 +348,7 @@ const SidebarGroup: React.FC<{
   group,
   preferences,
   update,
+  onToggleGroup,
   showPreviewRoutes,
   projects,
   projectId,
@@ -440,7 +436,7 @@ const SidebarGroup: React.FC<{
       >
         <button
           type="button"
-          onClick={() => update((draft) => toggleGroup(draft, group.id))}
+          onClick={() => onToggleGroup(group.id)}
           aria-expanded={!group.collapsed}
           className="flex min-h-8 min-w-0 flex-1 items-center gap-3 rounded-md px-3 py-1.5 text-start"
         >
@@ -635,6 +631,7 @@ const SidebarGroup: React.FC<{
 export const SidebarNavigation: React.FC<SidebarNavigationProps> = ({
   preferences,
   update,
+  onToggleGroup,
   showPreviewRoutes,
   unreadNotifications,
   myIssuesCount,
@@ -830,6 +827,7 @@ export const SidebarNavigation: React.FC<SidebarNavigationProps> = ({
             group={group}
             preferences={shown}
             update={update}
+            onToggleGroup={onToggleGroup}
             showPreviewRoutes={showPreviewRoutes}
             projects={projects}
             projectId={projectId}
