@@ -726,6 +726,9 @@
       "cancelled": "Cancelled"
     }
   },
+  "viewSettings": {
+    "saveFailed": "Your view change was not saved. It stays on this screen until you reload the page."
+  },
   "board": {
     "pageTitle": "Board · rtylr",
     "addTaskLabel": "Add task",

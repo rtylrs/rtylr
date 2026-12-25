@@ -62,6 +62,14 @@ async fn recorded(pool: &MySqlPool, e: &CashMovement) -> sqlx::Result<()> {
     )
     .await
 }
+fn swap_state(out: &CashMovement, incoming: &CashMovement) -> sqlx::Result<Value> {
+    let leg = |entry: &CashMovement| -> sqlx::Result<Value> {
+        Ok(compact(
+            json!({"amount":formatted(entry.amount,entry.minor_units)?,"currency":entry.currency,"exchange_rate":entry.exchange_rate,"rate_flag":entry.rate_flag,"entry_id":entry.id}),
+        ))
+    };
+    Ok(json!({"swap_key":out.swap_key,"out":leg(out)?,"in":leg(incoming)?}))
+}
 pub async fn swapped(
     pool: &MySqlPool,
     out: &CashMovement,
@@ -69,18 +77,13 @@ pub async fn swapped(
 ) -> sqlx::Result<()> {
     recorded(pool, out).await?;
     recorded(pool, incoming).await?;
-    let leg = |entry: &CashMovement| -> sqlx::Result<Value> {
-        Ok(compact(
-            json!({"amount":formatted(entry.amount,entry.minor_units)?,"currency":entry.currency,"exchange_rate":entry.exchange_rate,"rate_flag":entry.rate_flag,"entry_id":entry.id}),
-        ))
-    };
     write(
         pool,
         out,
         "register.currency.swapped",
         &reason(out),
         "",
-        json!({"swap_key":out.swap_key,"out":leg(out)?,"in":leg(incoming)?}),
+        swap_state(out, incoming)?,
     )
     .await?;
     flagged(pool, out).await?;
@@ -105,6 +108,34 @@ async fn late(pool: &MySqlPool, e: &CashMovement) {
             e.id, e.business_id
         )
     }
+}
+/// Writes that an entry was undone, on the entry itself, inside the undo's
+/// own transaction. A swap gets one line, on the line that recorded the swap.
+pub async fn voided(
+    conn: &mut sqlx::MySqlConnection,
+    entries: &[CashMovement],
+    device: i64,
+    reason: &str,
+    note: Option<&str>,
+) -> sqlx::Result<()> {
+    let (e, state, recorded) = match entries {
+        [out, incoming] => (out, swap_state(out, incoming)?, "register.currency.swapped"),
+        [e] => (e, snapshot(e)?, "register.entry.recorded"),
+        _ => return Err(sqlx::Error::Protocol("no register entry to undo".into())),
+    };
+    let mut after = state.clone();
+    after["review_status"] = json!("voided");
+    let corrects: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM pos_audit_log WHERE business_id=? AND history_key=?")
+            .bind(e.business_id)
+            .bind(format!("{recorded}:{}", e.id))
+            .fetch_optional(&mut *conn)
+            .await?;
+    sqlx::query("INSERT INTO pos_audit_log(business_id,branch_id,terminal_id,session_id,employee_id,pos_user_id,recorded_by_user_id,action,entity_type,entity_id,details,reason,note,before_state,after_state,history_key,corrects_id)
+        VALUES(?,?,?,?,?,?,?,'register.entry.voided','register_entry',?,'{}',?,?,?,?,?,?)")
+        .bind(e.business_id).bind(e.branch_id).bind(e.terminal_id).bind(e.session_id).bind(e.employee_id).bind(e.pos_user_id).bind(device)
+        .bind(e.id).bind(reason).bind(note.unwrap_or_default()).bind(state.to_string()).bind(after.to_string()).bind(format!("register.entry.voided:{}", e.id)).bind(corrects).execute(conn).await?;
+    Ok(())
 }
 async fn flagged(pool: &MySqlPool, e: &CashMovement) -> sqlx::Result<()> {
     if let Some(flag) = &e.rate_flag {

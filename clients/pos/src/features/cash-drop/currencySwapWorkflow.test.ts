@@ -78,7 +78,8 @@ describe('processCurrencySwap', () => {
     expect(p.drawer.currencySwap).toHaveBeenCalledWith(
       { amount: 10 },
       { amount: 895000, currency: 'LBP' },
-      'Customer change'
+      'Customer change',
+      { swapKey: payload.swap.swap_key, employeeId: 3 }
     );
   });
 

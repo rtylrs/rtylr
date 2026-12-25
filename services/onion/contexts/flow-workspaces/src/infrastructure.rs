@@ -32,6 +32,7 @@ mod task_page;
 mod task_query;
 mod task_templates;
 mod task_update;
+mod view_settings;
 mod views;
 mod work_types;
 pub struct Store(pub sqlx::MySqlPool);

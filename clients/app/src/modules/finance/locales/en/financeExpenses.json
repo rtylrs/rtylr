@@ -147,6 +147,13 @@
       "voided": "The register entry was voided, so there is nothing left to review."
     },
     "reviewReason": "Reason",
+    "undoReasons": {
+      "entered_by_mistake": "Entered by mistake",
+      "duplicate_entry": "Duplicate entry",
+      "wrong_amount": "Wrong amount",
+      "wrong_item": "Wrong item",
+      "other": "Other"
+    },
     "reviewReasonRequired": "Say why. The reason is kept in the POS history.",
     "settle": "Settle",
     "writeOff": "Write off",
