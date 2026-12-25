@@ -1,10 +1,5 @@
 import type { Task } from '../../../shared/stores/flowStore';
 import type { ApiStatus } from '../../../shared/services/flowApi';
-import {
-  readUserProjectPref,
-  userProjectStorageKey,
-  writeUserProjectPref,
-} from '../../../shared/lib/userProjectStorage';
 import { PRIORITY_ORDER } from '../taskGroups';
 import { defaultStatus, sortStatuses, statusIdOf } from '../statusUtils';
 
@@ -215,27 +210,6 @@ export function normalizeListPrefs(raw: unknown): ListColumnPrefs {
   }
 
   return { columns, widths, sort };
-}
-
-/**
- * The name these preferences are kept under: per user and per project, in
- * this browser only (see userProjectStorage).
- */
-export const LIST_COLUMNS_PREF = 'list:columns';
-
-export const listPrefsStorageKey = (userId: string, projectId: string): string =>
-  userProjectStorageKey(LIST_COLUMNS_PREF, userId, projectId);
-
-export function loadListPrefs(userId: string | null, projectId: string): ListColumnPrefs {
-  return normalizeListPrefs(readUserProjectPref(LIST_COLUMNS_PREF, userId, projectId) ?? null);
-}
-
-export function saveListPrefs(
-  userId: string | null,
-  projectId: string,
-  prefs: ListColumnPrefs
-): void {
-  writeUserProjectPref(LIST_COLUMNS_PREF, userId, projectId, prefs);
 }
 
 /** Shows or hides a column. The title cannot be hidden. */

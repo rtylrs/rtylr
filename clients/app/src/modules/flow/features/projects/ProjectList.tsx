@@ -31,36 +31,13 @@ import { ListHeader } from './list/ListHeader';
 import { ExportCsvButton, ImportCsvButton, ListColumnPicker } from './list/ListToolbar';
 import { ListGridContext, useListGrid, type ListGridState } from './list/listGridContext';
 import { handleGridKeyDown, GRID_CELL, GRID_ROW } from './list/gridKeyboard';
-import { useListPrefs } from './list/useListPrefs';
+import { LIST_GROUP_KEYS, type ListGroupKey } from './list/listGroupBy';
+import { useListGroupBy, useListPrefs } from './list/useListPrefs';
 import { nextSort, rowMinWidth, sortListTasks, type ListColumnId } from './list/listColumns';
 import { csvFileName, listTasksToCsv } from './list/listCsv';
 import { downloadCsv } from '../../../../shared/lib/csv';
 
 export { TaskRow };
-
-export type ListGroupKey = 'status' | 'assignee' | 'priority' | 'due' | 'epic' | 'none';
-
-const LIST_GROUP_KEYS: ListGroupKey[] = ['status', 'assignee', 'priority', 'due', 'epic', 'none'];
-
-const listGroupStorageKey = (projectId: string): string => `flow:list:groupBy:${projectId}`;
-
-export function loadListGroupBy(projectId: string): ListGroupKey {
-  try {
-    const raw = localStorage.getItem(listGroupStorageKey(projectId));
-    if (LIST_GROUP_KEYS.some((key) => key === raw)) return raw as ListGroupKey;
-  } catch {
-    // Storage unavailable (private mode, blocked site data): use the default.
-  }
-  return 'status';
-}
-
-function saveListGroupBy(projectId: string, key: ListGroupKey): void {
-  try {
-    localStorage.setItem(listGroupStorageKey(projectId), key);
-  } catch {
-    // A preference that cannot be stored still applies for this visit.
-  }
-}
 
 export interface ListGroup {
   id: string;
@@ -250,18 +227,9 @@ const ImportTasksDialog = React.lazy(() => import('./import/ImportTasksDialog'))
 const ProjectList: React.FC = () => {
   const { t } = useTranslation();
   const { projectId = '' } = useParams({ strict: false });
-  const [groupBy, setGroupByState] = useState<ListGroupKey>('status');
+  const [groupBy, setGroupBy, groupByReady] = useListGroupBy(projectId);
   const [importing, setImporting] = useState(false);
   const canImport = useCanCreateTask(projectId);
-
-  useEffect(() => {
-    if (projectId) setGroupByState(loadListGroupBy(projectId));
-  }, [projectId]);
-
-  const setGroupBy = (key: ListGroupKey): void => {
-    setGroupByState(key);
-    if (projectId) saveListGroupBy(projectId, key);
-  };
 
   useProjectRealtime(projectId);
 
@@ -291,8 +259,8 @@ const ProjectList: React.FC = () => {
   const { shownTasks, dimmedIds, matchingIds } = projectFilters;
   const saveAsView = useSaveFiltersAsView();
 
-  // Columns, widths and sort: per user and project, in this browser.
-  const [prefs, setPrefs] = useListPrefs(projectId);
+  // Columns, widths and sort: per user and project, on their account.
+  const [prefs, setPrefs, prefsReady] = useListPrefs(projectId);
   const labelsShown = prefs.columns.includes('labels') || prefs.sort?.column === 'labels';
   const { data: labels } = useLabels({ enabled: labelsShown });
   const labelNames = useMemo(
@@ -357,7 +325,9 @@ const ProjectList: React.FC = () => {
     downloadCsv(csvFileName(project?.name ?? '', todayIso()), csv);
   };
 
+  const viewPending = Boolean(project) && !(prefsReady && groupByReady);
   if (
+    viewPending ||
     (projectLoading && !project) ||
     (tasksQuery.isPending && !hasQueryFailed(tasksQuery)) ||
     (statusesQuery.isPending && !hasQueryFailed(statusesQuery))
