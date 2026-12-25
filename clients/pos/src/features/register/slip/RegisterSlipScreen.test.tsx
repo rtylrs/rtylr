@@ -1,15 +1,16 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { syncMovement, send, myLocations, print } = vi.hoisted(() => ({
+const { syncMovement, send, myLocations, print, toastMock } = vi.hoisted(() => ({
   print: vi.fn(),
+  toastMock: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
   syncMovement: vi.fn(async () => undefined),
   send: vi.fn(async () => ({ recorded: true, entryId: '41' })),
   myLocations: vi.fn(async () => ({ locations: [{ id: '4', name: 'Hamra' }] })),
 }));
 
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: toastMock }));
 vi.mock('../../../layouts/ScreenLayout', () => ({
   default: ({ title, children }: { title: string; children: React.ReactNode }) => (
     <div>
@@ -114,6 +115,28 @@ describe('Register slip from the Register screen', () => {
 
     fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('offers the slip from the message that confirms the entry', async () => {
+    render(<RegisterScreen />);
+    fireEvent.click(screen.getByRole('button', { name: /Top up from safe/ }));
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '50' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalledTimes(1));
+    const clientEntryId = (syncMovement.mock.calls[0] as unknown[])[1] as { client_entry_id: string };
+    const [, options] = toastMock.success.mock.calls[0] as [
+      string,
+      { action: { label: string; onClick: () => void }; duration: number },
+    ];
+    expect(options.action.label).toBe('Print slip');
+    expect(options.duration).toBe(10_000);
+
+    act(() => options.action.onClick());
+    const sheet = screen.getByRole('dialog', { name: 'Register slip' });
+    const slip = within(within(sheet).getByRole('article', { name: 'Register slip' }));
+    expect(slip.getByText('Top up from safe')).toBeTruthy();
+    expect(slip.getByText('$50.00')).toBeTruthy();
+    expect(slip.getByText(clientEntryId.client_entry_id)).toBeTruthy();
   });
 
   it('offers the slip in Arabic, right to left', async () => {
