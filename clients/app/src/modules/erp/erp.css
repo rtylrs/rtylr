@@ -44,3 +44,16 @@
     align-content: center;
   }
 }
+
+/* These follow the utility class names: small text is 12px on a phone, and as written elsewhere. */
+.portal-page.is-erp :is(.text-\[10px\], .text-\[11px\]) {
+  font-size: var(--text-xs);
+}
+@media print, (min-width: 768px) {
+  .portal-page.is-erp .text-\[10px\] {
+    font-size: 10px;
+  }
+  .portal-page.is-erp .text-\[11px\] {
+    font-size: 11px;
+  }
+}
