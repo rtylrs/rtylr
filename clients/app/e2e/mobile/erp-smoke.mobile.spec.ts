@@ -7,7 +7,12 @@ import {
   stubErpWorkspace,
   type ErpWorkspace,
 } from './support/erp';
-import { expectSmokeScreen, recordFailedResponses, type SmokeScreen } from './support/smoke';
+import {
+  expectNoFailures,
+  expectSmokeScreen,
+  recordFailures,
+  type SmokeScreen,
+} from './support/smoke';
 import { expectNoUnstubbedCalls, recordUnstubbedCalls } from './support/unstubbed';
 
 type Screen = SmokeScreen<ErpWorkspace>;
@@ -64,7 +69,7 @@ for (const language of ['en', 'ar'] as const) {
     for (const screen of language === 'en' ? screens : arabicScreens) {
       test(`${screen.path || '/'} opens with its heading and data`, async ({ page, context }) => {
         const unstubbed = await recordUnstubbedCalls(context);
-        const failed = recordFailedResponses(page);
+        const failures = recordFailures(page);
         const erp = await stubErpWorkspace(page, context, { language });
         await page.goto(`${ERP_URL}${screen.path}`);
 
@@ -74,7 +79,7 @@ for (const language of ['en', 'ar'] as const) {
         );
         await expectSmokeScreen(page, screen, erp);
         await expectNoUnstubbedCalls(page, unstubbed);
-        expect(failed).toEqual([]);
+        await expectNoFailures(page, failures);
       });
     }
   });
