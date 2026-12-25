@@ -62,6 +62,8 @@ export function useUserProjectPref<T>(
   // last render saw.
   const latest = useRef(value);
   latest.current = value;
+  const latestKey = useRef(queryKey);
+  latestKey.current = queryKey;
 
   const update = useCallback(
     (change: (current: T) => T) => {
@@ -81,7 +83,10 @@ export function useUserProjectPref<T>(
         known,
         onFailed: () =>
           toast.error(t('flow.viewSettings.saveFailed'), { id: 'flow-view-settings' }),
-        onCaughtUp: (value) => queryClient.setQueryData<AccountView>(queryKey, { value }),
+        onCaughtUp: (value) => {
+          queryClient.setQueryData<AccountView>(queryKey, { value });
+          if (latestKey.current === queryKey) latest.current = load(value);
+        },
       });
     },
     [scope, cached, load, queryKey, queryClient, t]
