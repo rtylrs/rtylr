@@ -18,6 +18,11 @@ export interface SlipTill {
 }
 
 /** The slip of a Register entry listed on the Register, or null for a line that has none. */
+/** The id of the message that offers an entry's slip, so the screen can close it. */
+export function slipToastId(clientEntryId: string): string {
+  return `register-slip:${clientEntryId}`;
+}
+
 export function slipFromMovement(movement: CashMovement, till: SlipTill): RegisterSlipData | null {
   const entry = movement.entry;
   if (!entry?.clientEntryId) return null;
