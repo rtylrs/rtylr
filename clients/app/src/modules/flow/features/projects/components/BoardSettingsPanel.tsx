@@ -15,6 +15,7 @@ import {
   type BoardViewSettings,
   type HideDoneAfter,
 } from '../boardViewSettings';
+import type { BoardViewPatch } from '../useBoardViewSettings';
 
 interface BoardSettingsPanelProps {
   open: boolean;
@@ -27,7 +28,7 @@ interface BoardSettingsPanelProps {
   settings: BoardViewSettings;
   /** The project's select fields, offered after the built-in groupings. */
   fieldGroupOptions?: readonly { key: BoardGroupKey; label: string }[];
-  onSettingsChange: (patch: Partial<BoardViewSettings>) => void;
+  onSettingsChange: (patch: BoardViewPatch) => void;
   onResetSettings: () => void;
   /** Columns are statuses, edited in the statuses panel. */
   onManageStatuses: () => void;
@@ -179,7 +180,7 @@ const BoardSettingsPanel = ({
                 <Switch
                   checked={settings.cardFields[field]}
                   onCheckedChange={(on: boolean) =>
-                    onSettingsChange({ cardFields: { ...settings.cardFields, [field]: on } })
+                    onSettingsChange({ cardFields: { [field]: on } })
                   }
                   aria-label={t(`flow.board.cardField.${field}`)}
                   className="shrink-0"
