@@ -46,6 +46,12 @@ function cacheView(scope: ViewScope, { value }: AccountView): void {
 /** Changes the account does not hold: on their way, or refused. Gone on reload. */
 const unsaved = new Map<string, AccountView>();
 const saving = new Map<string, Promise<void>>();
+/**
+ * Changes made on a guess, because the account could not be read. They are put
+ * on top of what the account holds before anything is sent, or saving one
+ * choice would overwrite all the others with the defaults.
+ */
+const guessed = new Map<string, ((stored: unknown) => unknown)[]>();
 /** Counts changes, so a load can tell that one overtook it. */
 const changes = new Map<string, number>();
 
@@ -60,13 +66,10 @@ export async function loadView(scope: ViewScope): Promise<AccountView> {
     const mine = unsaved.get(key);
     if (mine) return mine;
     const before = changes.get(key);
-    const { settings } = await projectV2.getProjectViewSettings({
-      id: scope.projectId,
-      view: scope.view,
-    });
+    const value = await readAccount(scope);
     // The answer predates a change made meanwhile: look again.
     if (changes.get(key) !== before) continue;
-    const loaded = { value: parse(settings) };
+    const loaded = { value };
     cacheView(scope, loaded);
     return loaded;
   }
@@ -81,26 +84,68 @@ function parse(settings: string | undefined): unknown {
   }
 }
 
+export interface ViewChange {
+  /** The whole view as it now looks on screen. */
+  value: unknown;
+  /** The same change, made to whatever the account holds. */
+  apply: (stored: unknown) => unknown;
+  /** False when `value` was built without ever seeing the account's. */
+  known: boolean;
+  onFailed: () => void;
+  /** The account held other choices too: this is the view with both. */
+  onCaughtUp: (value: unknown) => void;
+}
+
 /**
  * Saves a change at once. Saves of one view go one after another, so an older
  * one can never land last; of the changes that wait, only the newest is sent.
  */
-export function saveView(scope: ViewScope, value: unknown, onFailed: () => void): void {
+export function saveView(scope: ViewScope, change: ViewChange): void {
   const key = scopeKey(scope);
-  unsaved.set(key, { value });
+  const guesses = guessed.get(key);
+  if (guesses) guesses.push(change.apply);
+  else if (!change.known) guessed.set(key, [change.apply]);
+  unsaved.set(key, { value: change.value });
   changes.set(key, (changes.get(key) ?? 0) + 1);
   if (saving.has(key)) return;
   saving.set(
     key,
-    sendLatest(scope, key, onFailed).finally(() => saving.delete(key))
+    sendLatest(scope, key, change).finally(() => saving.delete(key))
   );
 }
 
-async function sendLatest(scope: ViewScope, key: string, onFailed: () => void): Promise<void> {
+async function readAccount(scope: ViewScope): Promise<unknown> {
+  const { settings } = await projectV2.getProjectViewSettings({
+    id: scope.projectId,
+    view: scope.view,
+  });
+  return parse(settings);
+}
+
+/** Puts the guessed changes on the account's value, which is then on screen. */
+async function catchUp(
+  scope: ViewScope,
+  key: string,
+  onCaughtUp: (value: unknown) => void
+): Promise<void> {
+  const held = await readAccount(scope);
+  const value = (guessed.get(key) ?? []).reduce((view, apply) => apply(view), held);
+  guessed.delete(key);
+  unsaved.set(key, { value });
+  onCaughtUp(value);
+}
+
+async function sendLatest(
+  scope: ViewScope,
+  key: string,
+  { onFailed, onCaughtUp }: ViewChange
+): Promise<void> {
   for (let next = unsaved.get(key); next;) {
-    const sent = next;
+    let sent = next;
     let saved = true;
     try {
+      if (guessed.has(key)) await catchUp(scope, key, onCaughtUp);
+      sent = unsaved.get(key) ?? sent;
       await projectV2.saveProjectViewSettings({
         id: scope.projectId,
         view: scope.view,

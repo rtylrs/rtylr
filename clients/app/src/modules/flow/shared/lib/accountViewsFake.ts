@@ -1,4 +1,4 @@
-import type { AccountView, ViewScope } from './projectViewSync';
+import type { AccountView, ViewChange, ViewScope } from './projectViewSync';
 
 /**
  * Stands in for projectViewSync in component tests: an account held in memory
@@ -37,6 +37,6 @@ export async function loadView(scope: ViewScope): Promise<AccountView> {
   return { value: views.get(keyOf(scope)) };
 }
 
-export function saveView(scope: ViewScope, value: unknown): void {
-  views.set(keyOf(scope), value);
+export function saveView(scope: ViewScope, { value }: ViewChange): void {
+  accountViews.set(keyOf(scope), value);
 }

@@ -69,16 +69,28 @@ export function useUserProjectPref<T>(
       if (Object.is(next, latest.current)) return;
       latest.current = next;
       const view = { value: next };
+      const known =
+        !scope || cached !== undefined || queryClient.getQueryData(queryKey) !== undefined;
       if (scope) queryClient.setQueryData<AccountView>(queryKey, view);
       // React Query tells its readers a tick later; this redraws with the event.
       setChanged({ queryKey, stored: view });
       if (!scope) return;
-      saveView(scope, next, () =>
-        toast.error(t('flow.viewSettings.saveFailed'), { id: 'flow-view-settings' })
-      );
+      saveView(scope, {
+        value: next,
+        apply: (held) => change(load(held)),
+        known,
+        onFailed: () =>
+          toast.error(t('flow.viewSettings.saveFailed'), { id: 'flow-view-settings' }),
+        onCaughtUp: (value) => queryClient.setQueryData<AccountView>(queryKey, { value }),
+      });
     },
-    [scope, queryKey, queryClient, t]
+    [scope, cached, load, queryKey, queryClient, t]
   );
 
-  return [value, update, stored !== undefined || scope === null || account.isError];
+  // Asking again after a failed load clears the error. A view that is already
+  // drawn stays, rather than give way to a loading line on every refocus.
+  const drawn = useRef<unknown>(null);
+  if (stored !== undefined || scope === null || account.isError) drawn.current = queryKey;
+
+  return [value, update, drawn.current === queryKey];
 }
