@@ -205,7 +205,8 @@ const LeaveCalendarInner = (): React.JSX.Element => {
                       {dayEntries.slice(0, 3).map((entry) => (
                         <div
                           key={entry.id}
-                          className="text-[12px] md:text-[9px]"
+                          dir="auto"
+                          className="text-left text-[12px] md:text-[9px] [[dir='rtl']_&]:text-right"
                           style={{
                             padding: '1px 4px',
                             borderRadius: 4,
