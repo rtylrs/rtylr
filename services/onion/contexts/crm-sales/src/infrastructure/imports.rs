@@ -2,6 +2,7 @@ use super::{
     digits, texts, validate_assignee, Chunk, ImportLeadRowResult, Lead, LeadImport, SalesError,
     UndoLeadImportResponse,
 };
+use crate::domain::phone;
 use sqlx::{mysql::MySqlRow, MySqlConnection, MySqlPool, Row};
 use std::collections::HashMap;
 
@@ -90,7 +91,8 @@ pub async fn undo(pool: &MySqlPool, b: i64, id: i64) -> Result<UndoLeadImportRes
 #[derive(Default)]
 struct Matcher {
     email: HashMap<String, i64>,
-    phone: HashMap<String, i64>,
+    /// Numbers and their leads by the digits all spellings end with.
+    phone: HashMap<String, Vec<(String, i64)>>,
     company: HashMap<(String, String), i64>,
 }
 fn company(name: &str, first: &str, last: &str) -> (String, String) {
@@ -103,16 +105,29 @@ impl Matcher {
     fn find(&self, l: &Lead) -> Option<i64> {
         self.email
             .get(&l.email)
-            .or_else(|| self.phone.get(&digits(&l.phone)))
-            .or_else(|| self.company.get(&company(&l.company, &l.first, &l.last)))
             .copied()
+            .or_else(|| {
+                let known = self.phone.get(&phone::tail(&l.phone))?;
+                phone::find(
+                    &l.phone,
+                    known.iter().map(|(phone, id)| (phone.as_str(), *id)),
+                )
+            })
+            .or_else(|| {
+                self.company
+                    .get(&company(&l.company, &l.first, &l.last))
+                    .copied()
+            })
     }
     fn remember(&mut self, id: i64, l: &Lead) {
         if !l.email.is_empty() {
             self.email.insert(l.email.clone(), id);
         }
         if !l.phone.is_empty() {
-            self.phone.insert(digits(&l.phone), id);
+            self.phone
+                .entry(phone::tail(&l.phone))
+                .or_default()
+                .push((l.phone.clone(), id));
         }
         if !l.company.is_empty() {
             self.company
@@ -121,12 +136,16 @@ impl Matcher {
     }
     async fn load(c: &mut MySqlConnection, b: i64, rows: &[(i32, Lead)]) -> sqlx::Result<Self> {
         let mut m = Self::default();
-        for key in ["email", "phone_digits", "company_name"] {
+        for (key, value) in [
+            ("email", "email"),
+            ("RIGHT(phone_digits,7)", "phone"),
+            ("company_name", "company_name"),
+        ] {
             let values = rows
                 .iter()
-                .map(|(_, l)| match key {
+                .map(|(_, l)| match value {
                     "email" => l.email.clone(),
-                    "phone_digits" => digits(&l.phone),
+                    "phone" => phone::tail(&l.phone),
                     _ => l.company.clone(),
                 })
                 .filter(|v| !v.is_empty())
@@ -134,27 +153,29 @@ impl Matcher {
             if values.is_empty() {
                 continue;
             }
-            let mut q=sqlx::QueryBuilder::<sqlx::MySql>::new(format!("SELECT id,{key},COALESCE(first_name,''),COALESCE(last_name,'') FROM crm_leads WHERE business_id="));
+            let mut q=sqlx::QueryBuilder::<sqlx::MySql>::new(format!("SELECT id,COALESCE({value},''),COALESCE(first_name,''),COALESCE(last_name,'') FROM crm_leads WHERE business_id="));
             q.push_bind(b).push(format!(" AND {key} IN ("));
             let mut args = q.separated(",");
             for v in values {
                 args.push_bind(v);
             }
-            for (id, value, first, last) in q
-                .push(")")
+            for (id, found, first, last) in q
+                .push(") ORDER BY id")
                 .build_query_as::<(i64, String, String, String)>()
                 .fetch_all(&mut *c)
                 .await?
             {
-                match key {
+                match value {
                     "email" => {
-                        m.email.insert(value.to_lowercase(), id);
+                        m.email.insert(found.to_lowercase(), id);
                     }
-                    "phone_digits" => {
-                        m.phone.insert(value, id);
-                    }
+                    "phone" => m
+                        .phone
+                        .entry(phone::tail(&found))
+                        .or_default()
+                        .push((found, id)),
                     _ => {
-                        m.company.insert(company(&value, &first, &last), id);
+                        m.company.insert(company(&found, &first, &last), id);
                     }
                 }
             }
@@ -342,6 +363,48 @@ pub async fn rows(
     sqlx::query("UPDATE crm_import_batches SET created_count=created_count+?,updated_count=updated_count+?,skipped_count=skipped_count+?,failed_count=failed_count+? WHERE business_id=? AND id=?").bind(created).bind(updated).bind(skipped).bind(failed).bind(b).bind(id).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(results)
+}
+
+#[cfg(test)]
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn an_imported_local_number_matches_its_international_spelling() -> sqlx::Result<()> {
+    const BUSINESS: i64 = 8_205;
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
+    for table in ["crm_leads", "crm_import_batches"] {
+        sqlx::query(&format!("DELETE FROM {table} WHERE business_id=?"))
+            .bind(BUSINESS)
+            .execute(&pool)
+            .await?;
+    }
+    let lead = |company: &str, phone: &str| Lead {
+        company: company.into(),
+        phone: phone.into(),
+        ..Default::default()
+    };
+    let mut seen = Vec::new();
+    for phones in [
+        vec!["+961 3 849 744"],
+        vec!["03 849 744", "70 000 001", "+96170000001"],
+    ] {
+        let batch = start(&pool, BUSINESS, 1, "f.csv".into(), 3).await.unwrap();
+        let chunk = Chunk {
+            rows: phones
+                .iter()
+                .enumerate()
+                .map(|(i, phone)| (i as i32, lead(&format!("{phone} Co"), phone)))
+                .collect(),
+            fill: false,
+            assigned: None,
+            source: "csv".into(),
+        };
+        let results = rows(&pool, BUSINESS, 1, batch.id, chunk).await.unwrap();
+        seen.extend(results.into_iter().map(|r| r.lead_id.unwrap()));
+    }
+    assert_eq!(seen[0], seen[1]);
+    assert_eq!(seen[2], seen[3]);
+    assert_ne!(seen[1], seen[2]);
+    Ok(())
 }
 
 #[cfg(test)]
