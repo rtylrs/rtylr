@@ -1,6 +1,6 @@
 use super::{
     major,
-    sales::{Revenue, Source},
+    sales::{missing_sources, Revenue, Source},
     Range, Store,
 };
 use crate::domain::span::Span;
@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use voxie_contracts::contracts::insights::revenue::v1::types::*;
 pub(super) fn by_day(revenue: &Revenue) -> BTreeMap<NaiveDate, i64> {
     let mut days = BTreeMap::new();
-    for ((day, _), amount) in revenue {
+    for ((day, _), amount) in &revenue.amounts {
         *days.entry(*day).or_default() += amount;
     }
     days
@@ -30,16 +30,17 @@ impl Store {
             .collect();
         Ok(GetRevenueOverviewResponse {
             overview: Some(Box::new(RevenueOverview {
-                total: major(revenue.values().sum()),
+                total: major(revenue.total()),
                 change: 0.,
                 trend,
             })),
+            missing_sources: missing_sources(&[&revenue]),
         })
     }
     pub async fn apps(&self, b: i64, r: Range) -> sqlx::Result<GetRevenueByAppResponse> {
         let locale = self.locale(b).await?;
         let revenue = self.revenue(b, Span::range(&r, locale.tz), &locale).await?;
-        let total = revenue.values().sum::<i64>();
+        let total = revenue.total();
         let apps = [
             ("pos", Source::Pos),
             ("finance", Source::Invoices),
@@ -49,6 +50,7 @@ impl Store {
         .into_iter()
         .map(|(app, source)| {
             let amount = revenue
+                .amounts
                 .iter()
                 .filter(|((_, s), _)| *s == source)
                 .map(|(_, v)| v)
@@ -64,7 +66,10 @@ impl Store {
             }
         })
         .collect();
-        Ok(GetRevenueByAppResponse { apps })
+        Ok(GetRevenueByAppResponse {
+            apps,
+            missing_sources: missing_sources(&[&revenue]),
+        })
     }
     pub async fn compare(
         &self,
@@ -89,10 +94,8 @@ impl Store {
             self.revenue(b, Span::range(&r, locale.tz), &locale),
             self.revenue(b, Span::days(start, end, locale.tz), &locale)
         )?;
-        let (current, previous) = (
-            current.values().sum::<i64>(),
-            previous.values().sum::<i64>(),
-        );
+        let missing_sources = missing_sources(&[&current, &previous]);
+        let (current, previous) = (current.total(), previous.total());
         let change = if previous > 0 {
             (current - previous) as f64 / previous as f64 * 100.
         } else {
@@ -109,6 +112,7 @@ impl Store {
                 previous: major(previous),
                 change,
             }],
+            missing_sources,
         })
     }
 }

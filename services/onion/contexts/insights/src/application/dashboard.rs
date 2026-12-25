@@ -1,4 +1,7 @@
-use crate::{domain::span::Span, infrastructure::Store};
+use crate::{
+    domain::span::Span,
+    infrastructure::{sales::missing_sources, Store},
+};
 use chrono::{DateTime, Datelike, Months, NaiveDateTime, NaiveTime, Utc};
 use onion_flow_insights::infrastructure::Reader;
 use voxie_contracts::contracts::insights::dashboard::v1::types::*;
@@ -117,6 +120,8 @@ impl Store {
             self.dashboard_totals(b, month, &locale),
             self.dashboard_totals(b, previous, &locale),
         )?;
+        let missing_sources = missing_sources(&[&r, &rp]);
+        let (r, rp) = (r.total(), rp.total());
         let margin = |revenue: i64, expense: i64| {
             if revenue > 0 {
                 (revenue - expense) as f64 / revenue as f64 * 100.
@@ -136,6 +141,7 @@ impl Store {
             orders: metric(o, op),
             customers: metric(c, cp),
             margin: Some(Box::new(InsightsPctCard { value, delta_pct })),
+            missing_sources,
         })
     }
     pub async fn sales(&self, b: i64, now: NaiveDateTime) -> sqlx::Result<GetSalesSummaryResponse> {

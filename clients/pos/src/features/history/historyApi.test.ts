@@ -120,4 +120,14 @@ describe('fetchLocationStaff', () => {
       headers: { [OPERATOR_TOKEN_HEADER]: 'tok' },
     });
   });
+
+  it('reads every page of a long staff list', async () => {
+    listRegisterStaff.mockReset();
+    listRegisterStaff
+      .mockResolvedValueOnce({ staff: [{ userId: '9', name: 'Rania' }], hasMore: true })
+      .mockResolvedValueOnce({ staff: [{ userId: '10', name: 'Sam' }], hasMore: false });
+    const members = await fetchLocationStaff(3);
+    expect(members.map((member) => member.name)).toEqual(['Rania', 'Sam']);
+    expect(listRegisterStaff.mock.calls.map(([request]) => request.page)).toEqual([1, 2]);
+  });
 });

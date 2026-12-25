@@ -20,7 +20,7 @@ pub async fn overview(
         .store
         .overview(b, range(&s, b, &raw).await?)
         .await
-        .map_err(|_| failure("Failed to load revenue overview"))?;
+        .map_err(|e| unreadable("Failed to load revenue overview", e))?;
     Ok(json_response(StatusCode::OK, &result))
 }
 pub async fn apps(
@@ -34,7 +34,7 @@ pub async fn apps(
         .store
         .apps(b, range(&s, b, &raw).await?)
         .await
-        .map_err(|_| failure("Failed to load revenue by app"))?;
+        .map_err(|e| unreadable("Failed to load revenue by app", e))?;
     Ok(json_response(StatusCode::OK, &result))
 }
 pub async fn compare(
@@ -62,6 +62,6 @@ pub async fn compare(
         .store
         .compare(b, range(&s, b, &raw).await?, annual, raw)
         .await
-        .map_err(|_| failure("Failed to load revenue comparison"))?;
+        .map_err(|e| unreadable("Failed to load revenue comparison", e))?;
     Ok(json_response(StatusCode::OK, &result))
 }

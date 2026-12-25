@@ -56,6 +56,42 @@ describe('Revenue empty states', () => {
     mocks.useInsightsSettings.mockReturnValue({ data: { defaultCurrency: 'USD' } });
   });
 
+  it('names every source missing from any figure, once, and nothing when all loaded', () => {
+    const { rerender } = render(<Revenue />);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    mocks.useRevenueByApp.mockReturnValue({
+      data: { byApp: [], missingSources: ['finance', 'pos'] },
+      isLoading: false,
+      refetch: refetchByApp,
+    });
+    mocks.useRevenueComparison.mockReturnValue({
+      data: { thisPeriod: 0, lastPeriod: 0, deltaPct: 0, missingSources: ['pos'] },
+      isLoading: false,
+    });
+    rerender(<Revenue />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Revenue on this page is incomplete. These could not be loaded: POS sales · invoices.'
+    );
+  });
+
+  it('shows an error with a retry, not zeros, for a part that failed to load', () => {
+    const refetchComparison = vi.fn();
+    const failed = { data: undefined, isLoading: false, isError: true };
+    mocks.useRevenueByApp.mockReturnValue({ ...failed, refetch: refetchByApp });
+    mocks.useRevenueComparison.mockReturnValue({ ...failed, refetch: refetchComparison });
+    render(<Revenue />);
+
+    expect(screen.queryByText('$0.00')).not.toBeInTheDocument();
+    expect(screen.queryByText('No revenue breakdown yet')).not.toBeInTheDocument();
+    for (const retry of screen.getAllByRole('button', { name: /try again|retry/i })) {
+      fireEvent.click(retry);
+    }
+    expect(refetchComparison).toHaveBeenCalledTimes(1);
+    expect(refetchByApp).toHaveBeenCalledTimes(1);
+  });
+
   it('shows a distinct title, description and working refresh action for the revenue trend', () => {
     render(<Revenue />);
 

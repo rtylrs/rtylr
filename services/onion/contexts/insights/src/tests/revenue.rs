@@ -78,6 +78,8 @@ async fn every_revenue_figure_adds_up_the_same_sales() -> sqlx::Result<()> {
         INSERT INTO pos_orders(id,owner_id,business_id,order_number,location_id,branch_id,session_id,total,payment_status,payment_method,paid_at) VALUES
         (984112,9841,9841,'other currency by branch',0,984102,NULL,800000,'paid','cash','2026-03-14 10:00:00'),
         (984113,9841,9841,'other currency by session',NULL,NULL,984101,700000,'paid','cash','2026-03-14 10:00:00');
+        INSERT INTO pos_orders(id,owner_id,business_id,order_number,total,payment_status,payment_method,paid_at) VALUES
+        (984114,9841,9841,'no total, alone in its slot',NULL,'paid','cash','2026-03-20 10:00:00');
         INSERT INTO pos_refunds(owner_id,business_id,order_id,amount,refunded_at) VALUES(9841,9841,984103,20,'2026-04-02'),(9841,9841,984104,25,'2026-04-02'),(9842,9842,984101,5,'2026-03-02');
         INSERT INTO pos_gift_card_transactions(gift_card_id,owner_id,business_id,type,order_ref,amount,balance_after,created_by) VALUES
         (984101,9841,9841,'issue','order:984107',30.05,30.05,1),(984101,9841,9841,'redeem','order:984108',30.05,0,1),(984201,9842,9842,'issue','order:984101',5,5,1);
@@ -91,6 +93,7 @@ async fn every_revenue_figure_adds_up_the_same_sales() -> sqlx::Result<()> {
         (9841,9841,'3','x','paid','2026-03-01','2026-03-01','2026-03-15','EUR',77,NULL,NULL),
         (9841,9841,'4','x','paid','2026-03-31','2026-03-31','2026-04-05','USD',60,'pos_order',984105),
         (9841,9841,'5','x','void','2026-03-12','2026-03-12',NULL,'USD',70,'pos_order',984106),
+        (9841,9841,'6','no total, alone on its day','paid','2026-03-20','2026-03-20','2026-03-20','USD',NULL,NULL,NULL),
         (9842,9842,'1','x','paid','2026-03-01','2026-03-01','2026-03-15','USD',4,NULL,NULL),
         (9842,9842,'2','x','void','2026-03-01','2026-03-01',NULL,'USD',60,'pos_order',984105);
         INSERT INTO finance_expenses(owner_id,business_id,description,amount,currency,expense_date,status) VALUES
@@ -100,7 +103,9 @@ async fn every_revenue_figure_adds_up_the_same_sales() -> sqlx::Result<()> {
     let march = || period("2026-03-01,2026-03-31", day(3, 31), false).unwrap();
     let evening: DateTime<Utc> = "2026-03-31T20:00:00Z".parse().unwrap();
 
-    let overview = s.overview(9841, march()).await?.overview.unwrap();
+    let overview = s.overview(9841, march()).await?;
+    assert!(overview.missing_sources.is_empty());
+    let overview = overview.overview.unwrap();
     assert_eq!(overview.total, 493.10);
     let on = |d: &str| overview.trend.iter().find(|p| p.date == d).unwrap().amount;
     assert_eq!(overview.trend.len(), 31);
@@ -155,5 +160,82 @@ async fn every_revenue_figure_adds_up_the_same_sales() -> sqlx::Result<()> {
     let other = s.overview(9842, march()).await?.overview.unwrap();
     assert_eq!(other.total, 7.);
     sqlx::raw_sql(clean).execute(&db).await?;
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn a_source_that_cannot_be_read_is_named_and_the_others_still_count() -> sqlx::Result<()> {
+    // A database that never got the gift card ledger, as production did not.
+    let db = migrated().await?;
+    let remove = "DROP DATABASE IF EXISTS insights_no_ledger";
+    sqlx::raw_sql(remove).execute(&db).await?;
+    sqlx::raw_sql("CREATE DATABASE insights_no_ledger")
+        .execute(&db)
+        .await?;
+    for table in [
+        "businesses",
+        "crm_contracts",
+        "crm_customers",
+        "crm_deals",
+        "finance_expenses",
+        "finance_invoices",
+        "pos_locations",
+        "pos_orders",
+        "pos_refunds",
+        "pos_sessions",
+        "store_orders",
+    ] {
+        let copy = format!("CREATE TABLE insights_no_ledger.{table} LIKE {table}");
+        sqlx::raw_sql(&copy).execute(&db).await?;
+    }
+    let options = (*db.connect_options())
+        .clone()
+        .database("insights_no_ledger");
+    let bare = sqlx::MySqlPool::connect_with(options).await?;
+    sqlx::raw_sql("INSERT INTO businesses(id,owner_id,name,currency,timezone) VALUES(9851,9851,'Insights 9851','USD','UTC');
+        INSERT INTO pos_orders(owner_id,business_id,order_number,total,payment_status,payment_method,paid_at,created_at) VALUES
+        (9851,9851,'mine',10,'paid','cash','2026-03-10 10:00:00','2026-03-10 10:00:00'),
+        (9852,9852,'other business',10,'paid','cash','2026-03-10 10:00:00','2026-03-10 10:00:00');
+        INSERT INTO crm_customers(owner_id,business_id,first_name,created_at) VALUES(9851,9851,'New','2026-03-10 10:00:00');
+        INSERT INTO finance_invoices(owner_id,business_id,invoice_number,client_name,status,issue_date,due_date,paid_date,currency,total) VALUES
+        (9851,9851,'1','x','paid','2026-03-01','2026-03-01','2026-03-15','USD',200),(9852,9852,'1','x','paid','2026-03-01','2026-03-01','2026-03-15','USD',4)")
+        .execute(&bare).await?;
+    let s = Store(bare.clone());
+    let march = || period("2026-03-01,2026-03-31", day(3, 31), false).unwrap();
+    let evening: DateTime<Utc> = "2026-03-31T20:00:00Z".parse().unwrap();
+    // The till cannot be read: the invoice still counts and every figure names what it lacks.
+    let overview = s.overview(9851, march()).await?;
+    assert_eq!(overview.missing_sources, ["pos"]);
+    assert_eq!(overview.overview.unwrap().total, 200.);
+    let apps = s.apps(9851, march()).await?;
+    assert_eq!(apps.missing_sources, ["pos"]);
+    let compared = s.compare(9851, march(), false, String::new()).await?;
+    assert_eq!(compared.missing_sources, ["pos"]);
+    let flow = s.flow(9851, march()).await?;
+    assert_eq!(flow.missing_sources, ["pos"]);
+    let summary = s.summary(9851, evening).await?;
+    assert_eq!(summary.missing_sources, ["pos"]);
+    assert_eq!(summary.revenue.unwrap().value, 20_000);
+    assert_eq!(summary.orders.unwrap().value, 1);
+    assert_eq!(summary.customers.unwrap().value, 1);
+    // Invoices that take too long are missing too, and do not hold up the rest.
+    let mut lock = bare.acquire().await?;
+    sqlx::raw_sql("LOCK TABLES finance_invoices WRITE")
+        .execute(&mut *lock)
+        .await?;
+    let wait = std::time::Duration::from_secs(20);
+    let overview = tokio::time::timeout(wait, s.overview(9851, march())).await;
+    sqlx::raw_sql("UNLOCK TABLES").execute(&mut *lock).await?;
+    drop(lock);
+    let overview = overview.expect("a locked source must not hold up the others")?;
+    assert_eq!(overview.missing_sources, ["pos", "finance"]);
+    // With no source left there is no figure to show.
+    sqlx::raw_sql("DROP TABLE store_orders; DROP TABLE finance_invoices")
+        .execute(&bare)
+        .await?;
+    assert!(s.overview(9851, march()).await.is_err());
+    bare.close().await;
+    sqlx::raw_sql(remove).execute(&db).await?;
     Ok(())
 }

@@ -110,7 +110,7 @@ mod tests {
     #[ignore = "requires ONION_TEST_DATABASE_URL"]
     async fn a_write_gives_up_on_a_locked_table_and_frees_its_connection() {
         use sqlx::Connection;
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
         let url = std::env::var("ONION_TEST_DATABASE_URL").unwrap();
         let table = format!("lock_wait_{}", uuid::Uuid::new_v4().simple());
         let mut migration = sqlx::MySqlConnection::connect(&url).await.unwrap();
@@ -128,21 +128,18 @@ mod tests {
             .connect(&url)
             .await
             .unwrap();
-        let started = Instant::now();
-        let blocked = sqlx::raw_sql(&format!("INSERT INTO {table} VALUES (1)"))
-            .execute(&pool)
-            .await;
+        let insert = format!("INSERT INTO {table} VALUES (1)");
+        let write = sqlx::raw_sql(&insert).execute(&pool);
+        let blocked = tokio::time::timeout(Duration::from_secs(10), write).await;
         // The only connection is free again before another request gives up on it.
         let next = sqlx::query("SELECT 1").execute(&pool).await;
-        let waited = started.elapsed();
         sqlx::raw_sql(&format!("UNLOCK TABLES; DROP TABLE {table}"))
             .execute(&mut migration)
             .await
             .unwrap();
-        let error = blocked.unwrap_err();
+        let error = blocked.expect("the write never gave up").unwrap_err();
         assert!(error.to_string().contains("1205"), "{error}");
         assert!(next.is_ok());
-        assert!(waited < Duration::from_secs(10), "waited {waited:?}");
     }
 
     #[tokio::test]
