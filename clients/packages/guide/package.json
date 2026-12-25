@@ -9,6 +9,7 @@
   },
   "scripts": {
     "build": "node --experimental-strip-types scripts/build.ts",
+    "changed": "node --experimental-strip-types scripts/changed-sources.ts",
     "typecheck": "tsc --noEmit",
     "dev": "tsc --noEmit --watch",
     "typecheck:tests": "tsc --noEmit -p tsconfig.test.json"
