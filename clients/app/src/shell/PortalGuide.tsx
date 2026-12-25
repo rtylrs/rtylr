@@ -2,6 +2,7 @@ import { createContext, useContext, useMemo, useState, type JSX, type ReactNode 
 import { useRouterState } from '@tanstack/react-router';
 import { GuideProvider, type GuideContextValue } from '@voxire/guide';
 import { useTranslation } from 'react-i18next';
+import { isSettingsPath } from '../features/settings/settingsModalStore';
 import { useUserStore } from '../shared/stores/userStore';
 import { useGuidePreferences, useSaveGuidePreferences } from './guidePreferences';
 
@@ -27,7 +28,10 @@ export function PortalGuide({ children }: { children: ReactNode }): JSX.Element 
 
   // Adjusted while rendering, so a new page never shows the last page's choice.
   const [shown, setShown] = useState({ pathname, revealAll: false });
-  if (shown.pathname !== pathname) setShown({ pathname, revealAll: false });
+  // Settings open over the page; their links only pass through a settings path.
+  if (shown.pathname !== pathname && !isSettingsPath(pathname)) {
+    setShown({ pathname, revealAll: false });
+  }
   const { revealAll } = shown;
 
   const enabled = preferences?.enabled ?? false;

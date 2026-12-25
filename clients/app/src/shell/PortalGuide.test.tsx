@@ -90,13 +90,26 @@ describe('PortalGuide', () => {
     view.navigate();
     expect(guide?.revealAll).toBe(true);
 
-    location.pathname = '/settings/account';
+    location.pathname = '/billing';
     view.navigate();
     expect(guide?.revealAll).toBe(false);
 
     location.pathname = '/team';
     view.navigate();
     expect(guide?.revealAll).toBe(false);
+  });
+
+  it('revealAll stays on when settings open over the page', async () => {
+    const view = renderGuide();
+    await waitFor(() => expect(guide?.enabled).toBe(true));
+    act(() => reveal?.toggle());
+
+    // A settings link passes through its own path, then returns to the page.
+    for (const pathname of ['/settings/account', '/team']) {
+      location.pathname = pathname;
+      view.navigate();
+      expect(guide?.revealAll).toBe(true);
+    }
   });
 
   it('keeps the same context value when the shell renders again', async () => {
