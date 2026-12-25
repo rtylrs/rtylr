@@ -169,7 +169,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({
           )}
           {task.waitingOn && (
             <p className="text-flow-meta mt-0.5 truncate" style={{ color: 'var(--flow-text-dim)' }}>
-              Waiting on {task.waitingOn}
+              {t('flow.taskDetail.waitingOn')} <bdi>{task.waitingOn}</bdi>
             </p>
           )}
         </div>
