@@ -16,7 +16,7 @@ mod dashboard;
 mod operations;
 mod products;
 mod register;
-mod reports;
+pub(crate) mod reports;
 mod revenue;
 use voxie_contracts::contracts::insights::setting::v1::types::*;
 pub fn router(s: Arc<Insights>) -> Router {
