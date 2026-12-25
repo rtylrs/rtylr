@@ -2,14 +2,30 @@ import React, { useRef, useState } from 'react';
 import { Upload, FileText, X } from 'lucide-react';
 import { toast } from 'sonner';
 
+export interface CSVRow {
+  /** Row number in the file, where the header is row 1. */
+  number: number;
+  values: Record<string, string>;
+}
+
+export interface ImportOutcome {
+  saved: number;
+  /** Rows that were not saved and stay in the dialog for the next import. */
+  remaining: CSVRow[];
+  /** What the person should know about this import. */
+  notices?: string[];
+  /** Something to check by hand. It stays on screen until the dialog is closed. */
+  check?: string;
+}
+
 interface ImportCSVProps {
-  onImport: (rows: Array<Record<string, string>>) => void | number | Promise<void | number>;
+  onImport: (rows: CSVRow[]) => Promise<ImportOutcome>;
   expectedColumns?: string[];
 }
 
 // Quote-aware so exports from ExportButton (which quotes fields containing
 // commas, quotes or newlines) can be re-imported without shifting columns.
-function parseCSV(text: string): Array<Record<string, string>> {
+function parseCSV(text: string): CSVRow[] {
   const records: string[][] = [];
   let record: string[] = [];
   let field = '';
@@ -64,19 +80,27 @@ function parseCSV(text: string): Array<Record<string, string>> {
 
   if (records.length < 2) return [];
   const headers = records[0];
-  return records.slice(1).map((values) => {
-    const row: Record<string, string> = {};
+  return records.slice(1).map((fields, index) => {
+    const values: Record<string, string> = {};
     headers.forEach((h, i) => {
-      row[h] = values[i] ?? '';
+      values[h] = fields[i] ?? '';
     });
-    return row;
+    return { number: index + 2, values };
   });
 }
 
 const ImportCSV: React.FC<ImportCSVProps> = ({ onImport, expectedColumns }) => {
   const fileRef = useRef<HTMLInputElement>(null);
-  const [preview, setPreview] = useState<Array<Record<string, string>> | null>(null);
+  const [preview, setPreview] = useState<CSVRow[] | null>(null);
+  const [notices, setNotices] = useState<string[]>([]);
+  const [checks, setChecks] = useState<string[]>([]);
   const [importing, setImporting] = useState(false);
+
+  const close = (): void => {
+    setPreview(null);
+    setNotices([]);
+    setChecks([]);
+  };
 
   const handleFile = async (file: File) => {
     const text = await file.text();
@@ -92,9 +116,18 @@ const ImportCSV: React.FC<ImportCSVProps> = ({ onImport, expectedColumns }) => {
     if (!preview || importing) return;
     setImporting(true);
     try {
-      const created = await onImport(preview);
-      toast.success(`Imported ${created ?? preview.length} rows`);
-      setPreview(null);
+      const { saved, remaining, notices: found = [], check } = await onImport(preview);
+      const nextChecks = check ? [...checks, check] : checks;
+      if (remaining.length === 0 && found.length === 0 && !check) {
+        toast.success(`Imported ${saved} rows`);
+        if (nextChecks.length === 0) {
+          close();
+          return;
+        }
+      }
+      setPreview(remaining);
+      setNotices(found);
+      setChecks(nextChecks);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Import failed');
     } finally {
@@ -112,6 +145,8 @@ const ImportCSV: React.FC<ImportCSVProps> = ({ onImport, expectedColumns }) => {
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
+          // Lets the person choose the same file again after correcting it.
+          e.target.value = '';
           if (file) handleFile(file);
         }}
       />
@@ -144,41 +179,54 @@ const ImportCSV: React.FC<ImportCSVProps> = ({ onImport, expectedColumns }) => {
               >
                 <FileText size={14} /> Preview ({preview.length} rows)
               </h3>
-              <button type="button" onClick={() => setPreview(null)}>
+              <button type="button" onClick={close} disabled={importing}>
                 <X size={14} style={{ color: 'var(--hub-text-muted)' }} />
               </button>
             </div>
-            <div
-              className="overflow-auto max-h-64 rounded-lg"
-              style={{ border: '1px solid var(--hub-border)' }}
-            >
-              <table className="w-full text-xs">
-                <thead>
-                  <tr style={{ background: 'var(--hub-hover)' }}>
-                    {Object.keys(preview[0]).map((k) => (
-                      <th
-                        key={k}
-                        className="p-2 text-left font-semibold"
-                        style={{ color: 'var(--hub-text-muted)' }}
-                      >
-                        {k}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {preview.slice(0, 10).map((row, i) => (
-                    <tr key={i} style={{ borderTop: '1px solid var(--hub-border)' }}>
-                      {Object.values(row).map((v, j) => (
-                        <td key={j} className="p-2" style={{ color: 'var(--hub-text)' }}>
-                          {v}
-                        </td>
+            {(checks.length > 0 || notices.length > 0) && (
+              <div
+                role="alert"
+                className="mb-3 max-h-40 space-y-1 overflow-auto rounded-lg p-3 text-xs"
+                style={{ color: 'var(--hub-text)', border: '1px solid var(--erp-danger)' }}
+              >
+                {[...checks, ...notices].map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+              </div>
+            )}
+            {preview.length > 0 && (
+              <div
+                className="overflow-auto max-h-64 rounded-lg"
+                style={{ border: '1px solid var(--hub-border)' }}
+              >
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr style={{ background: 'var(--hub-hover)' }}>
+                      {Object.keys(preview[0].values).map((k) => (
+                        <th
+                          key={k}
+                          className="p-2 text-left font-semibold"
+                          style={{ color: 'var(--hub-text-muted)' }}
+                        >
+                          {k}
+                        </th>
                       ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {preview.slice(0, 10).map((row) => (
+                      <tr key={row.number} style={{ borderTop: '1px solid var(--hub-border)' }}>
+                        {Object.values(row.values).map((v, j) => (
+                          <td key={j} className="p-2" style={{ color: 'var(--hub-text)' }}>
+                            {v}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
             {expectedColumns && (
               <p className="text-[10px] mt-2" style={{ color: 'var(--hub-text-dim)' }}>
                 Expected columns: {expectedColumns.join(', ')}
@@ -187,22 +235,24 @@ const ImportCSV: React.FC<ImportCSVProps> = ({ onImport, expectedColumns }) => {
             <div className="flex gap-2 justify-end mt-4">
               <button
                 type="button"
-                onClick={() => setPreview(null)}
+                onClick={close}
                 className="px-3 py-1.5 rounded-lg text-xs"
                 style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
                 disabled={importing}
               >
                 Cancel
               </button>
-              <button
-                type="button"
-                onClick={confirm}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold"
-                style={{ background: 'var(--erp-accent)', color: 'var(--erp-accent-foreground)' }}
-                disabled={importing}
-              >
-                {importing ? 'Importing…' : `Import ${preview.length} rows`}
-              </button>
+              {preview.length > 0 && (
+                <button
+                  type="button"
+                  onClick={confirm}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold"
+                  style={{ background: 'var(--erp-accent)', color: 'var(--erp-accent-foreground)' }}
+                  disabled={importing}
+                >
+                  {importing ? 'Importing…' : `Import ${preview.length} rows`}
+                </button>
+              )}
             </div>
           </div>
         </div>
