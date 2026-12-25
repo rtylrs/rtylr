@@ -547,7 +547,10 @@ button { color: inherit; }
 .guide-index li a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 
 .not-found { display: grid; place-content: center; min-height: 100vh; padding: 16px; text-align: center; }
-.not-found h1 { margin: 0 0 16px; color: var(--text); font-size: 32px; font-weight: 400; }
+.not-found h1 { margin: 0; color: var(--text); font-size: 32px; font-weight: 400; }
+.not-found section { margin-top: 20px; }
+.not-found p { margin: 0; }
+.not-found a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); text-underline-offset: 3px; }
 
 /* Arabic letters join and carry marks above and below the line. */
 :root:lang(ar) { --font-sans: 'Overbuilt Sans', var(--font-arabic), Arial, sans-serif; }

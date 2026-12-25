@@ -29,6 +29,8 @@ type SiteStrings = {
   guideIntro: string;
   guideGroup: (moduleName: string) => string;
   englishDocs: string;
+  pageNotFound: string;
+  backToHome: string;
   modules: Record<string, string>;
 };
 
@@ -62,6 +64,8 @@ const STRINGS: Record<DocLanguage, SiteStrings> = {
     guideIntro: 'What each screen, field and button does, page by page.',
     guideGroup: (moduleName) => `Guide: ${moduleName}`,
     englishDocs: 'Documentation (English)',
+    pageNotFound: 'This page could not be found.',
+    backToHome: 'Back to home',
     modules: { hub: 'Hub' },
   },
   fr: {
@@ -94,6 +98,8 @@ const STRINGS: Record<DocLanguage, SiteStrings> = {
     guideIntro: 'Le rôle de chaque écran, de chaque champ et de chaque bouton, page par page.',
     guideGroup: (moduleName) => `Guide\u00a0: ${moduleName}`,
     englishDocs: 'Documentation (en anglais)',
+    pageNotFound: 'Cette page est introuvable.',
+    backToHome: 'Retour à l’accueil',
     modules: { hub: 'Accueil' },
   },
   ar: {
@@ -125,6 +131,8 @@ const STRINGS: Record<DocLanguage, SiteStrings> = {
     guideIntro: 'وظيفة كل شاشة وكل حقل وكل زر، صفحةً بصفحة.',
     guideGroup: (moduleName) => `الدليل: ${moduleName}`,
     englishDocs: 'الوثائق (بالإنكليزية)',
+    pageNotFound: 'هذه الصفحة غير موجودة.',
+    backToHome: 'العودة إلى الرئيسية',
     modules: { hub: 'الرئيسية' },
   },
 };
