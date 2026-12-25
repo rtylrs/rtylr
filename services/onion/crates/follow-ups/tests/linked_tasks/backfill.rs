@@ -34,7 +34,7 @@ impl Shop {
             ("crm_touchpoints", "id"),
         ] {
             let sql = format!("SELECT CAST(JSON_ARRAY('{table}',{columns}) AS CHAR) FROM {table} WHERE business_id={} ORDER BY id", self.business);
-            rows.extend(sqlx::query_scalar::<_, String>(&sql).fetch_all(&self.db).await.unwrap());
+            rows.extend(sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(sql.as_str())).fetch_all(&self.db).await.unwrap());
         }
         rows
     }
@@ -411,7 +411,10 @@ impl Shop {
         let mut loose = self.db.acquire().await.unwrap();
         loose.close_on_drop();
         let sql = format!("SET SESSION sql_mode=''; INSERT INTO flow_status_templates(business_id,name,bucket,legacy_status,color,sort_order) VALUES({},'Odd','nowhere','todo','#222',1)", self.business);
-        sqlx::raw_sql(&sql).execute(&mut *loose).await.unwrap();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql.as_str()))
+            .execute(&mut *loose)
+            .await
+            .unwrap();
         loose
     }
     /// So many old tasks at once.
@@ -713,7 +716,10 @@ async fn the_undo_script_takes_only_the_backfill_back() {
     let list = include_str!("kept_by_undo.sql").replace("@business = 0", "@business = 8949");
     let mut c = db.acquire().await.unwrap();
     c.close_on_drop();
-    let kept = sqlx::raw_sql(&list).fetch_all(&mut *c).await.unwrap();
+    let kept = sqlx::raw_sql(sqlx::AssertSqlSafe(list.as_str()))
+        .fetch_all(&mut *c)
+        .await
+        .unwrap();
     let kept: Vec<(i64, i64)> = kept.iter().map(|r| (r.get(0), r.get(1))).collect();
     assert_eq!(kept, [(used_work, used)]);
     insert(
@@ -740,7 +746,10 @@ async fn undo(db: &MySqlPool, business: i64, tasks: String, script: &str) {
     );
     let mut c = db.acquire().await.unwrap();
     c.close_on_drop();
-    sqlx::raw_sql(&sql).execute(&mut *c).await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql.as_str()))
+        .execute(&mut *c)
+        .await
+        .unwrap();
 }
 
 /// What people can add to a Work task, one change each. `#` is the ID of the task.
