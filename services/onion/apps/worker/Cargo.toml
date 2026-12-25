@@ -22,7 +22,9 @@ onion-finance-recurring = { path = "../../contexts/finance-recurring" }
 onion-finance-invoices = { path = "../../contexts/finance-invoices" }
 onion-identity = { path = "../../contexts/identity" }
 onion-pager = { path = "../../contexts/pager" }
+onion-pos-audit = { path = "../../contexts/pos-audit" }
 onion-pos-sessions = { path = "../../contexts/pos-sessions" }
+onion-pos-settings = { path = "../../contexts/pos-settings" }
 onion-pos-gift-cards = { path = "../../contexts/pos-gift-cards" }
 onion-notifications = { path = "../../contexts/notifications" }
 onion-hr-leave = { path = "../../contexts/hr-leave" }

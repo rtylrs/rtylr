@@ -126,7 +126,7 @@
         },
         {
           "question": "What hardware does it need?",
-          "answer": "A computer or tablet with a browser is enough to start. For a fixed counter there is a desktop app for Windows, macOS and Linux. Receipts print on standard ESC/POS printers over the network, a serial port or the Windows spooler, and the printer can open the cash drawer. Card payments are taken on your bank's own terminal."
+          "answer": "A computer or tablet with a browser is enough to start. For a fixed counter there is a desktop app for Windows, macOS and Linux, and it is the desktop app that drives the hardware: receipts print on standard ESC/POS printers over the network, a serial port or the Windows spooler, and the printer can open the cash drawer. In a browser, receipts go through the browser's print dialog. Card payments are taken on your bank's own terminal."
         },
         {
           "question": "Is it suitable for a restaurant or a cafe?",
@@ -343,7 +343,7 @@
       "items": [
         {
           "question": "Can I scan barcodes at the register?",
-          "answer": "Products carry barcodes and the register finds a product by its barcode. Scanners that type the code like a keyboard are the common kind and work with any search field. If you rely on a specific scanner or scale, test it during the free beta before you commit, since not every device has been checked."
+          "answer": "Partly. Products carry barcodes, and a scanner that types the code like a keyboard, which is the common kind, finds the product in the register's search. You then tap the product to add it: a scan does not add to the sale by itself yet. Scales are not supported, and barcode labels cannot be printed yet, so test your own setup during the free beta."
         },
         {
           "question": "Can it manage sizes and colours?",
@@ -1118,13 +1118,13 @@
   },
   "integrations": {
     "meta": {
-      "title": "Integrations: Payments, Accounting, Delivery, Hardware | rtylr",
-      "description": "Every service rtylr connects to: payment gateways, accounting, delivery platforms, communications, hardware and productivity tools, with the status of each."
+      "title": "rtylr integrations: what connects today | rtylr",
+      "description": "What rtylr connects to today: Google sign-in, GitHub, email, webhooks, CSV and accounting exports, and receipt printers. And what is not connected yet."
     },
     "hero": {
       "eyebrow": "INTEGRATIONS",
-      "title": "Plug in what you\nalready use.",
-      "subtitle": "rtylr connects to payments, accounting, delivery marketplaces, communications, and hardware out of the box. Everything a real business runs on, ready from day one.",
+      "title": "What rtylr connects to\ntoday.",
+      "subtitle": "A short, plain list: what works now, what is a file you export, and what is not connected yet. Nothing here is a promise about later.",
       "searchPlaceholder": "Search integrations…"
     },
     "categories": {
@@ -1137,16 +1137,93 @@
       "productivity": "Productivity"
     },
     "status": {
-      "live": "Live",
-      "beta": "Beta",
-      "soon": "Coming soon"
+      "live": "Works today",
+      "export": "File export",
+      "none": "Not connected"
     },
+    "items": {
+      "email": {
+        "name": "Email",
+        "summary": "Invoices, customer campaigns, team invitations and notifications are sent by email."
+      },
+      "webPush": {
+        "name": "Browser notifications",
+        "summary": "Notifications in the browser, including an order ready alert a guest can follow from their phone."
+      },
+      "receiptPrinters": {
+        "name": "Receipt printers",
+        "summary": "ESC/POS printers over the network, a serial port or the Windows print spooler. Needs the desktop app."
+      },
+      "cashDrawer": {
+        "name": "Cash drawer",
+        "summary": "Opens through the receipt printer when you take cash. Needs the desktop app."
+      },
+      "kitchenDisplay": {
+        "name": "Kitchen display",
+        "summary": "A kitchen screen inside the app, on any computer or tablet with a browser."
+      },
+      "googleSignIn": {
+        "name": "Google sign-in",
+        "summary": "Sign in to rtylr with a Google account."
+      },
+      "github": {
+        "name": "GitHub",
+        "summary": "Link repositories to your projects in Flow."
+      },
+      "csv": {
+        "name": "CSV import and export",
+        "summary": "Bring in products, customers, leads and tasks from a CSV file, and export your lists the same way."
+      },
+      "webhooks": {
+        "name": "Webhooks",
+        "summary": "Signed webhooks when an order is created and for QR menu activity."
+      },
+      "quickbooks": {
+        "name": "QuickBooks",
+        "summary": "Invoices as a CSV file in the QuickBooks import layout. A file your accountant uploads, not a live sync."
+      },
+      "xero": {
+        "name": "Xero",
+        "summary": "Invoices as a CSV file in the Xero import layout. A file your accountant uploads, not a live sync."
+      },
+      "reportsCsv": {
+        "name": "Reports as CSV",
+        "summary": "Profit and loss, the tax summary and expenses download as CSV files."
+      },
+      "cardTerminals": {
+        "name": "Card terminals",
+        "summary": "No card terminal is connected. Take the card on your bank's terminal and record the payment at the register."
+      },
+      "paymentGateways": {
+        "name": "Online payment gateways",
+        "summary": "No gateway is connected. Your QR menu can send a guest to your own payment page, and rtylr does not confirm that payment."
+      },
+      "deliveryApps": {
+        "name": "Delivery apps",
+        "summary": "No delivery marketplace is connected. Delivery orders are entered at the register or come from your own QR menu."
+      },
+      "sms": {
+        "name": "SMS and WhatsApp",
+        "summary": "rtylr does not send SMS or WhatsApp messages. Campaigns go by email only."
+      },
+      "workTools": {
+        "name": "Slack, Zapier and calendars",
+        "summary": "Not connected. Use webhooks or CSV files to move data for now."
+      }
+    },
+    "empty": "Nothing matches. Clear the filter, or tell us what you need connected:",
     "api": {
-      "eyebrow": "BUILD YOUR OWN",
-      "title": "Nothing matching? Build on our API.",
-      "copy": "Full REST API covering every object in rtylr, menu items, orders, invoices, customers, shifts, tasks. Webhooks for every event. OAuth 2.0 for third-party apps. Rate-limited generously. Documented publicly.",
-      "docs": "Read API docs",
-      "contact": "Talk to an engineer"
+      "eyebrow": "FOR DEVELOPERS",
+      "title": "Webhooks today. No public API yet.",
+      "copy": "Register a webhook address in the app and rtylr sends a signed request when an order is created and for QR menu activity, and retries when your server does not answer. There is no documented public REST API yet, and API keys only work for file uploads.",
+      "docs": "Read the docs",
+      "contact": "Talk to an engineer",
+      "sampleTarget": "your webhook address"
+    },
+    "cta": {
+      "title": "Need something\nthat is not here?",
+      "primary": "Get started",
+      "secondary": "Tell us what you need"
     }
   },
   "notFound": {
@@ -1316,7 +1393,7 @@
     },
     "residency": {
       "title": "Where your data lives, and how you can take it with you.",
-      "body": "Customer Data is hosted in the cloud region that best matches your workspace settings. EU-region hosting is available on request for customers with data-residency requirements. You can export your full workspace (CSV, XLSX, or API dump) at any time from settings. On account termination, your data is retained for 30 days for recovery, then deleted within 60 days from live systems and within 90 days from backups."
+      "body": "Customer Data is hosted in the cloud region that best matches your workspace settings. EU-region hosting is available on request for customers with data-residency requirements. You can export your full workspace (CSV) at any time from settings. On account termination, your data is retained for 30 days for recovery, then deleted within 60 days from live systems and within 90 days from backups."
     },
     "packet": {
       "title": "Need our security packet, SIG, or DPA?",
@@ -1334,61 +1411,67 @@
   },
   "hardware": {
     "meta": {
-      "title": "POS Hardware · Terminals, Printers & Scanners | rtylr",
-      "description": "Tested and certified hardware ecosystem designed for rtylr POS. Every device is optimized out of the box: printers, card readers, scanners and kiosks."
+      "title": "POS hardware that works with rtylr today | rtylr",
+      "description": "The receipt printers, cash drawers, kitchen screens and scanners the rtylr register works with today, and what it does not support yet, like card terminals."
     },
     "items": [
       {
-        "name": "Digital Scale",
-        "description": "Precision weighing for ingredients and products. High-accuracy load cell with backlit LCD display."
+        "name": "Receipt printer",
+        "description": "ESC/POS receipt printers over the network, a serial port or the Windows print spooler. One layout, 42 characters wide, which suits 80 mm paper."
       },
       {
-        "name": "Cash Drawer",
-        "description": "Secure dual-bill, dual-coin POS cash drawer with heavy-duty steel construction and auto-open trigger."
+        "name": "Cash drawer",
+        "description": "Opens through the receipt printer when you take cash, so the drawer needs to be wired to that printer."
       },
       {
-        "name": "Thermal Receipt Printer",
-        "description": "80mm high-speed receipt printing at 250mm/s. Supports USB, LAN, and Bluetooth connectivity."
+        "name": "Kitchen display",
+        "description": "A kitchen screen inside the app, with stations, timers and new, cooking, ready and served states. Any computer or tablet with a browser can show it."
       },
       {
-        "name": "Barcode Scanner",
-        "description": "1D/2D omnidirectional USB scanner with 360° coverage. Reads damaged and low-contrast barcodes."
+        "name": "Computer or tablet",
+        "description": "The register runs in a browser on a computer or tablet. There is also a desktop app for Windows, macOS on Apple silicon and Linux."
       },
       {
-        "name": "Card Terminal",
-        "description": "Tap, chip & swipe EMV-certified payments. Supports NFC, Apple Pay, Google Pay, and Visa/MC."
+        "name": "The guest's own phone",
+        "description": "Guests scan a QR code at the table and order from their own phone, and the order lands on the register. Nothing to buy."
       },
       {
-        "name": "Kitchen Display System",
-        "description": "15\" wall-mount order display with real-time ticket management and multi-station routing."
+        "name": "Barcode scanner",
+        "description": "A scanner that types like a keyboard finds the product in the register's search, and you tap it to add it. A scan does not add to the sale by itself yet."
       },
       {
-        "name": "Tablet Stand",
-        "description": "Adjustable 360° rotating tablet mount. Compatible with 7\"–13\" tablets. Weighted non-slip base."
+        "name": "Card terminal",
+        "description": "No card terminal is connected. Take the card on your bank's terminal and record the payment as card at the register."
       },
       {
-        "name": "Customer Display",
-        "description": "Dual-screen customer-facing display. Rear LCD shows order totals, promotions, and loyalty points."
+        "name": "Scale",
+        "description": "No scale is connected, and barcodes that carry a weight are not read."
       },
       {
-        "name": "Label Printer",
-        "description": "4\" thermal label printer for shelf tags, product labels, and expiry stickers. 203 dpi resolution."
+        "name": "Label printer",
+        "description": "Barcode and shelf labels cannot be printed on a label printer yet."
       }
     ],
-    "hero": {
-      "eyebrow": "RTYLR HARDWARE",
-      "title": "Plug it in. Ring it up.",
-      "subtitle": "Certified printers, card readers, scanners, and kiosks, paired with rtylr POS out of the box. No drivers to install, no firmware to sideload, no configuration weekend."
+    "status": {
+      "works": "Works today",
+      "desktop": "Desktop app only",
+      "partial": "Partly",
+      "none": "Not yet"
     },
-    "gridTitle": "What you can plug in",
+    "hero": {
+      "eyebrow": "HARDWARE",
+      "title": "What the register works with today.",
+      "subtitle": "The plain list: the printers, drawers and screens the rtylr register works with now, and the devices it does not support yet. Checked against the app, not a wish list."
+    },
+    "gridTitle": "What works, and what does not yet",
     "strip": {
-      "badge": "Plug & Play",
-      "text": "All hardware integrates with rtylr POS out of the box. Zero drivers, zero configuration."
+      "badge": "Good to know",
+      "text": "Receipt printers and the cash drawer need the rtylr desktop app. In a browser, receipts go through the browser's print dialog. Bluetooth printers, customer facing screens and self service kiosks are not supported yet."
     },
     "cta": {
-      "title": "Get hardware for your business.",
-      "contactSales": "Contact sales",
-      "subtitle": "Our team will help you spec the right devices for your setup and ship everything pre-configured for your location."
+      "title": "Not sure your devices will work?",
+      "contactSales": "Ask us",
+      "subtitle": "Tell us what you have, and we will tell you plainly whether it works today."
     }
   },
   "partners": {
@@ -1432,13 +1515,13 @@
       },
       {
         "benefits": [
-          "Direct inclusion in the rtylr hardware catalog",
-          "Certification program for plug-and-play pairing",
-          "Joint customer fulfillment operations",
-          "SDK access for native driver integration"
+          "A listing on the rtylr hardware page",
+          "Joint testing, so your device is listed as working",
+          "Supply to shared customers, arranged deal by deal",
+          "Direct work with our engineers on device support"
         ],
         "name": "Hardware Partners",
-        "summary": "Printers, card readers, scanners, kiosk terminals, hardware that rtylr ships to the end customer.",
+        "summary": "Printers, scanners, card readers and kiosks for rtylr customers. rtylr does not ship hardware itself today. With the right partner we can supply and support it, so talk to us.",
         "who": "For hardware OEMs and authorized distributors."
       }
     ],
@@ -1462,6 +1545,7 @@
     "hero": {
       "eyebrow": "PARTNER PROGRAM",
       "title": "Build with rtylr.\nGrow with us.",
+      "subtitle": "Agencies that set it up. Software that plugs in. Hardware that ships with it. Trainers that teach it. We share revenue, tools, and co-marketing with the people who help our customers succeed.",
       "apply": "Apply to the program",
       "email": "Email partners@voxire.com"
     },
@@ -1473,8 +1557,31 @@
       "eyebrow": "HOW YOU LEVEL UP",
       "title": "Three tiers. Earned, not paid."
     },
+    "perks": [
+      {
+        "title": "Revenue share up to 30%",
+        "detail": "on first-year subscriptions you influence."
+      },
+      {
+        "title": "Full product training",
+        "detail": "self-paced or live-led, certification-track available."
+      },
+      {
+        "title": "Co-selling motions",
+        "detail": "warm handoff with our account team, not a cold form."
+      },
+      {
+        "title": "Early API access",
+        "detail": "preview builds and beta endpoints for integration partners."
+      },
+      {
+        "title": "Transparent reporting",
+        "detail": "every referral, every commission, visible in the partner portal."
+      }
+    ],
     "cta": {
       "title": "Want in?",
+      "copy": "Applications are reviewed weekly. We'll respond within 5 business days with a next step.",
       "apply": "Start an application"
     }
   },
@@ -1528,7 +1635,10 @@
     "hero": {
       "eyebrow": "HELP CENTER",
       "title": "How can we help?",
-      "searchPlaceholder": "Search articles, topics, or settings…"
+      "searchPlaceholder": "Search articles, topics, or settings…",
+      "subtitle": "Search our docs, or browse the topics below. Stuck? Email <email>support@voxire.com</email> and we'll get back to you within a business day.",
+      "clear": "Clear",
+      "empty": "No matches. Try a different term or email <email>support@voxire.com</email>."
     },
     "topicsTitle": "Browse by topic",
     "topics": [
@@ -1576,14 +1686,11 @@
       },
       {
         "articles": [
-          "Connect Stripe for card processing",
-          "Connect Square Reader hardware",
           "Export data to QuickBooks or Xero",
-          "Generate an API key",
           "Webhook reference"
         ],
         "title": "Integrations",
-        "description": "Payments, hardware, email, accounting, and API access."
+        "description": "Accounting exports, email and webhooks."
       },
       {
         "articles": [
@@ -1621,6 +1728,7 @@
     ],
     "docs": {
       "title": "Looking for developer docs?",
+      "copy": "Full API reference, webhook events, and SDK usage, at <docs>docs.rtylr.com</docs>. Public for everyone, no login required.",
       "link": "Still need a human? Contact us →"
     }
   },
@@ -2248,7 +2356,7 @@
           },
           {
             "title": "Print receipts on common printers",
-            "body": "ESC/POS receipt printers over the network, a serial port or the Windows print spooler, with a cash drawer kick."
+            "body": "ESC/POS receipt printers over the network, a serial port or the Windows print spooler, with a cash drawer kick. These need the desktop app."
           }
         ]
       },
@@ -2994,7 +3102,7 @@
           "Price lists are not applied at the register yet, so wholesale and retail prices on one product need a workaround.",
           "A partial refund does not return items to stock.",
           "Loyalty points are earned on online orders with a customer attached. Earning on every till sale is not complete yet.",
-          "Receipt labels print in English."
+          "Receipt labels print in English. Scales and label printers are not supported yet."
         ]
       }
     },

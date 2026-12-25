@@ -14,7 +14,7 @@ async fn partial_receipts_are_cumulative_and_audited() -> sqlx::Result<()> {
     .await?;
     sqlx::raw_sql("CREATE TABLE erp_suppliers(id BIGINT,business_id BIGINT);
     INSERT INTO erp_suppliers VALUES(2,1),(3,2);
-    CREATE TABLE erp_purchase_orders(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,business_id BIGINT,supplier_id BIGINT,po_number TEXT,status TEXT,subtotal DECIMAL(12,2),tax_amount DECIMAL(12,2),total DECIMAL(12,2),expected_delivery DATE,received_at TIMESTAMP NULL,notes TEXT,created_by BIGINT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,updated_at TIMESTAMP NULL);
+    CREATE TABLE erp_purchase_orders(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,business_id BIGINT,supplier_id BIGINT,po_number TEXT,status TEXT,subtotal DECIMAL(12,2),tax_amount DECIMAL(12,2),total DECIMAL(12,2),expected_delivery DATE,received_at TIMESTAMP NULL,notes TEXT,created_by BIGINT,created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,updated_at TIMESTAMP NULL,last_edited_by BIGINT NULL);
     CREATE TABLE erp_purchase_order_items(id BIGINT PRIMARY KEY AUTO_INCREMENT,purchase_order_id BIGINT,product_id BIGINT,quantity_ordered DECIMAL(10,3),quantity_received DECIMAL(10,3),unit_cost DECIMAL(10,2),total_cost DECIMAL(10,2));
     CREATE TABLE erp_purchase_order_receipts(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,business_id BIGINT,purchase_order_id BIGINT,received_by BIGINT);
     CREATE TABLE erp_inventory_transactions(owner_id BIGINT,business_id BIGINT,product_id BIGINT,type TEXT,quantity_change DECIMAL(14,3),quantity_before DECIMAL(14,3),quantity_after DECIMAL(14,3),reference_id BIGINT,reference_type TEXT,created_by BIGINT,notes TEXT);

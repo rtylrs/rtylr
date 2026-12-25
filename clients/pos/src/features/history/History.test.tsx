@@ -337,6 +337,34 @@ describe('HistoryScreen', () => {
     expect(screen.getByText('Table 6')).toBeTruthy();
   });
 
+  it('says who took a delivery order, in English and Arabic', async () => {
+    const order = { order_number: 'A-12', status: 'ready', total: 30 };
+    const change = (id: string, action: string, from?: string, to?: string) =>
+      line({
+        id,
+        action,
+        entityType: 'order',
+        before: { ...order, ...(from ? { driver_name: from } : {}) },
+        after: { ...order, ...(to ? { driver_name: to } : {}) },
+      });
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        change('1', 'order.driver_assigned', undefined, 'Rami'),
+        change('2', 'order.driver_changed', 'Rami', 'Sara'),
+        change('3', 'order.driver_cleared', 'Sara'),
+      ])
+    );
+    renderScreen();
+    expect(await screen.findByText('Driver set · Rami · Order A-12')).toBeTruthy();
+    expect(screen.getByText('Driver changed · Rami to Sara · Order A-12')).toBeTruthy();
+    fireEvent.click(screen.getByText('Driver removed · Sara · Order A-12'));
+    expect(screen.getByText('Driver')).toBeTruthy();
+    cleanup();
+    await switchLanguage('ar');
+    renderScreen();
+    expect(await screen.findByText(/^إزالة السائق/)).toBeTruthy();
+  });
+
   it('says what happened to an order on its line, without opening it', async () => {
     fetchHistoryPage.mockResolvedValue(
       page([
@@ -455,6 +483,62 @@ describe('HistoryScreen', () => {
       within(flagged).getByText('Reason: More than the order still expected, A unit cost of 0')
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: /Goods received/ })).toBeTruthy();
+  });
+
+  const flaggedLine = (after: Record<string, unknown>) =>
+    line({
+      action: 'history.flagged',
+      reason: String(after.rule),
+      after: { line_id: 91, ...after },
+    });
+
+  it('marks a flagged line and says why, without the limit or the raw code', async () => {
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        flaggedLine({ rule: 'voids', void_count: 4 }),
+        {
+          ...flaggedLine({
+            rule: 'short_close',
+            amount: '5.01',
+            currency: 'USD',
+          }),
+          id: '12',
+        },
+        { ...flaggedLine({ rule: 'edit_after_close' }), id: '13' },
+      ])
+    );
+    renderScreen();
+
+    const rows = await screen.findAllByRole('button', {
+      name: /Flagged for review/,
+    });
+    expect(rows).toHaveLength(3);
+    for (const row of rows) expect(within(row).getByText('Flagged')).toBeTruthy();
+    expect(within(rows[0]).getByText('Reason: Many voids in one shift')).toBeTruthy();
+    expect(within(rows[1]).getByText('Reason: Drawer short at close')).toBeTruthy();
+    expect(
+      within(rows[2]).getByText('Reason: Register entry changed after the shift closed')
+    ).toBeTruthy();
+
+    fireEvent.click(rows[0]);
+    const detail = screen.getByRole('region', { name: 'Flagged for review' });
+    expect(within(detail).getByText('Orders voided')).toBeTruthy();
+    expect(within(detail).getByText('4')).toBeTruthy();
+    expect(within(detail).queryByText('voids')).toBeNull();
+    fireEvent.click(rows[1]);
+    expect(within(screen.getByRole('region')).getByText('5.01 USD')).toBeTruthy();
+  });
+
+  it.each([
+    ['ar' as const, /تنبيه للمراجعة/, 'للمراجعة', /إلغاءات كثيرة في وردية واحدة/],
+    ['fr' as const, /Signalé pour vérification/, 'Signalé', /Nombreuses annulations en une seule session/],
+  ])('reads a flagged line in %s', async (language, name, badge, reason) => {
+    await switchLanguage(language);
+    fetchHistoryPage.mockResolvedValue(page([flaggedLine({ rule: 'voids', void_count: 4 })]));
+    renderScreen();
+    const row = await screen.findByRole('button', { name });
+    expect(within(row).getByText(badge)).toBeTruthy();
+    expect(within(row).getByText(reason)).toBeTruthy();
   });
 
   it('says what a swap and a close count were on their lines', async () => {

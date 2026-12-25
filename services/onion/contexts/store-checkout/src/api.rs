@@ -47,6 +47,8 @@ struct CreateRequest {
     tax: f64,
     #[serde(default)]
     total: f64,
+    #[serde(default)]
+    marketing_opt_in: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -126,6 +128,7 @@ async fn create_checkout(
                 subtotal: req.subtotal,
                 tax: req.tax,
                 total: req.total,
+                marketing_opt_in: req.marketing_opt_in,
             },
         )
         .await

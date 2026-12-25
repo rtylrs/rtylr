@@ -9,6 +9,31 @@ use crate::config::{self, AppConfig};
 /// sqlx otherwise pings on every acquire, doubling the round trips of each query.
 const PING_AFTER_IDLE: Duration = Duration::from_secs(5);
 
+/// How long a statement waits for a table a migration is changing. MySQL's own
+/// limit is a year, so a few blocked writes would hold every connection of the
+/// pool. Shorter than the acquire timeout, so requests for other tables go on.
+const TABLE_LOCK_WAIT: &str = "SET SESSION lock_wait_timeout = 5";
+
+fn pool_options() -> MySqlPoolOptions {
+    MySqlPoolOptions::new()
+        .acquire_timeout(Duration::from_secs(10))
+        .test_before_acquire(false)
+        .before_acquire(|conn, meta| {
+            Box::pin(async move {
+                if meta.idle_for < PING_AFTER_IDLE {
+                    return Ok(true);
+                }
+                Ok(conn.ping().await.is_ok())
+            })
+        })
+        .after_connect(|conn, _| {
+            Box::pin(async move {
+                sqlx::query(TABLE_LOCK_WAIT).execute(conn).await?;
+                Ok(())
+            })
+        })
+}
+
 #[derive(Clone)]
 pub struct Database {
     pool: MySqlPool,
@@ -41,21 +66,11 @@ impl Database {
             10
         };
 
-        let pool = MySqlPoolOptions::new()
+        let pool = pool_options()
             .max_connections(max_connections)
             .min_connections(min_connections)
-            .acquire_timeout(Duration::from_secs(10))
             .idle_timeout(config.db_conn_max_idle_time)
             .max_lifetime(config.db_conn_max_lifetime)
-            .test_before_acquire(false)
-            .before_acquire(|conn, meta| {
-                Box::pin(async move {
-                    if meta.idle_for < PING_AFTER_IDLE {
-                        return Ok(true);
-                    }
-                    Ok(conn.ping().await.is_ok())
-                })
-            })
             .connect_with(options)
             .await
             .map_err(|error| format!("failed to connect to main MySQL database: {error}"))?;
@@ -91,6 +106,42 @@ pub async fn begin_read_committed(
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    #[ignore = "requires ONION_TEST_DATABASE_URL"]
+    async fn a_write_gives_up_on_a_locked_table_and_frees_its_connection() {
+        use sqlx::Connection;
+        use std::time::Duration;
+        let url = std::env::var("ONION_TEST_DATABASE_URL").unwrap();
+        let table = format!("lock_wait_{}", uuid::Uuid::new_v4().simple());
+        let mut migration = sqlx::MySqlConnection::connect(&url).await.unwrap();
+        for statement in [
+            format!("CREATE TABLE {table} (id INT)"),
+            format!("LOCK TABLES {table} READ"),
+        ] {
+            sqlx::raw_sql(&statement)
+                .execute(&mut migration)
+                .await
+                .unwrap();
+        }
+        let pool = super::pool_options()
+            .max_connections(1)
+            .connect(&url)
+            .await
+            .unwrap();
+        let insert = format!("INSERT INTO {table} VALUES (1)");
+        let write = sqlx::raw_sql(&insert).execute(&pool);
+        let blocked = tokio::time::timeout(Duration::from_secs(10), write).await;
+        // The only connection is free again before another request gives up on it.
+        let next = sqlx::query("SELECT 1").execute(&pool).await;
+        sqlx::raw_sql(&format!("UNLOCK TABLES; DROP TABLE {table}"))
+            .execute(&mut migration)
+            .await
+            .unwrap();
+        let error = blocked.expect("the write never gave up").unwrap_err();
+        assert!(error.to_string().contains("1205"), "{error}");
+        assert!(next.is_ok());
+    }
+
     #[tokio::test]
     #[ignore = "requires ONION_TEST_DATABASE_URL"]
     async fn read_committed_applies_to_one_transaction() {

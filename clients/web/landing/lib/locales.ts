@@ -76,12 +76,10 @@ export const LOCALES: Locale[] = [
     dir: 'rtl',
     endonym: 'العربية',
     ogLocale: 'ar_AR',
-    // The copy exists: locales/ar.json covers the keys behind
-    // LOCALISED_ROUTES. What it has not had is a native review, and that is
-    // what this flag promises, so it stays false until a Lebanese native
-    // reader has confirmed the register and idiom choices, and the RTL
-    // rendering has been checked at 390px.
-    shipped: false,
+    // locales/ar.json covers every key behind LOCALISED_ROUTES, and the
+    // rendered pages were read by a Lebanese native reader and checked
+    // right to left at 390px before this was turned on.
+    shipped: true,
     // The blog is the exception, decided 2026-11-19: its Arabic posts are
     // written per post rather than read out of ar.json, and they ship on the
     // automated gates in tests/unit/blog.test.mjs.
@@ -138,6 +136,24 @@ export const LOCALISED_ROUTES: string[] = [
   '/legal/privacy-policy/',
   '/legal/security/',
   '/trust/',
+  '/about/',
+  '/workspace/',
+  '/pos/',
+  '/erp/',
+  '/crm/',
+  '/hr/',
+  '/finance/',
+  '/flow/',
+  '/insights/',
+  '/caret/',
+  '/restaurants/',
+  '/retail/',
+  '/services/',
+  '/gyms/',
+  '/integrations/',
+  '/hardware/',
+  '/partners/',
+  '/support/',
 ];
 
 /** Whether one route is translated in the non-default locales. */

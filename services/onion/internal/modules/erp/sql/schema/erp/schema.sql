@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS `erp_categories` (
   `description` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `position` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
   KEY `idx_erp_categories_business_name` (`business_id`,`name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

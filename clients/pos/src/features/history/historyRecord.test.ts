@@ -346,6 +346,22 @@ describe('order lines', () => {
     expect(split.order).toMatchObject({ splitInto: 2, number: 'A-12' });
   });
 
+  it('names the driver a delivery had and the one it got', () => {
+    const changed = lineSummary({
+      action: 'order.driver_changed',
+      before: { ...order, driver_user_id: 7, driver_name: 'Rami' },
+      after: { ...order, driver_user_id: 8, driver_name: 'Sara' },
+    });
+    expect(changed.order).toMatchObject({ fromDriver: 'Rami', toDriver: 'Sara', number: 'A-12' });
+    expect(changed.amount).toBeNull();
+    const cleared = lineSummary({
+      action: 'order.driver_cleared',
+      before: { ...order, driver_name: 'Sara' },
+      after: order,
+    });
+    expect(cleared.order).toMatchObject({ fromDriver: 'Sara', toDriver: null });
+  });
+
   it('shows the total of a voided order as money not kept', () => {
     expect(
       lineSummary({ action: 'order.voided', before: order, after: { ...order, status: 'voided' } })

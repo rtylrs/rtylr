@@ -605,7 +605,16 @@
       "notFoundDescription": "It may have been removed, or it belongs to another business.",
       "loadFailed": "Could not load this purchase order",
       "loadFailedDescription": "Check your connection and try again.",
-      "retry": "Try again"
+      "retry": "Try again",
+      "editLines": "Edit lines",
+      "editSave": "Save lines",
+      "editSaved": "Lines of {{label}} saved",
+      "editIncomplete": "Each line needs a product and a quantity of at least 0.001.",
+      "editTooMany": "A purchase order can have at most {{max}} lines.",
+      "editNotDraft": "This order is no longer a draft, so its lines cannot change. Reload the page to see it.",
+      "editGone": "This order or one of its products is no longer in this business. Reload the page and check the lines.",
+      "editTooLarge": "A quantity, a cost or the order total is too large.",
+      "editFailed": "Could not save the lines. Try again."
     }
   },
   "dashboard": {
@@ -625,6 +634,8 @@
     "noRecentActivity": "No recent activity",
     "lowStockAlert": "Low Stock Alert",
     "noLowStockItems": "No low stock items",
+    "lowStockCount_one": "{{count}} item",
+    "lowStockCount_other": "{{count}} items",
     "recentPurchaseOrders": "Recent Purchase Orders",
     "noPurchaseOrders": "No purchase orders yet",
     "criticalCount_one": "{{count}} critical",

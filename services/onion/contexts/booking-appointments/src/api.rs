@@ -284,6 +284,7 @@ async fn create_appointment(
         end_time,
         status: req.status,
         notes: req.notes,
+        marketing_opt_in: req.marketing_opt_in == Some(true),
     };
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,
@@ -343,6 +344,7 @@ async fn update_appointment(
         end_time,
         status: req.status,
         notes: req.notes,
+        marketing_opt_in: false,
     };
     let business_id = match resolve_business(&service, &auth_user).await {
         Ok(id) => id,

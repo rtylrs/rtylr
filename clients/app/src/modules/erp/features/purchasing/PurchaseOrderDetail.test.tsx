@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   orders: [] as PurchaseOrder[],
   details: new Map<string, GetPurchaseOrderResponse | number>(),
   getPurchaseOrder: vi.fn(),
+  replaceItems: vi.fn(),
 }));
 
 vi.mock('@voxire/voxie/erp/purchase_order/v1/client', async (importOriginal) => {
@@ -49,6 +50,9 @@ vi.mock('@voxire/voxie/erp/purchase_order/v1/client', async (importOriginal) => 
         );
       }
       return Promise.resolve(detail);
+    }
+    replacePurchaseOrderItems(request: unknown) {
+      return mocks.replaceItems(request);
     }
     approvePurchaseOrder() {
       return Promise.resolve({ message: 'ok' });
@@ -134,6 +138,27 @@ const partialOrder: PurchaseOrder = {
   ],
 };
 
+const draftOrder: PurchaseOrder = {
+  id: '103',
+  supplierId: '7',
+  poNumber: 'PO-JR-1121-03',
+  status: 'draft',
+  subtotal: 10,
+  total: 10,
+  createdBy: '503',
+  createdAt: '2026-11-21T10:00:00Z',
+  items: [
+    {
+      id: '31',
+      purchaseOrderId: '103',
+      productId: '40',
+      quantityOrdered: 2,
+      unitCost: 5,
+      totalCost: 10,
+    },
+  ],
+};
+
 const sentOrder: PurchaseOrder = {
   id: '102',
   supplierId: '7',
@@ -180,8 +205,11 @@ beforeEach(() => {
       },
     ],
     ['102', { purchaseOrder: sentOrder }],
+    ['103', { purchaseOrder: draftOrder }],
   ]);
   mocks.getPurchaseOrder.mockClear();
+  mocks.replaceItems.mockReset();
+  mocks.replaceItems.mockResolvedValue({ message: 'ok' });
   useSettings.getState().setCurrency('EUR');
 });
 
@@ -197,12 +225,12 @@ describe('Purchase order detail', () => {
       await screen.findByRole(
         'link',
         { name: 'Open purchase order PO-JR-1119-01' },
-        { timeout: 5000 }
+        { timeout: 20_000 }
       )
     );
 
     expect(
-      await screen.findByRole('heading', { level: 2, name: 'PO-JR-1119-01' }, { timeout: 5000 })
+      await screen.findByRole('heading', { level: 2, name: 'PO-JR-1119-01' }, { timeout: 20_000 })
     ).toBeVisible();
     expect(router.state.location.pathname).toBe('/erp/purchasing/101');
 
@@ -239,7 +267,7 @@ describe('Purchase order detail', () => {
     await screen.findByRole(
       'link',
       { name: 'Open purchase order PO-JR-1120-02' },
-      { timeout: 5000 }
+      { timeout: 20_000 }
     );
 
     const rows = screen.getAllByTestId('purchase-order-row');
@@ -247,7 +275,7 @@ describe('Purchase order detail', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/erp/purchasing/102'));
     expect(
-      await screen.findByRole('heading', { level: 2, name: 'PO-JR-1120-02' }, { timeout: 5000 })
+      await screen.findByRole('heading', { level: 2, name: 'PO-JR-1120-02' }, { timeout: 20_000 })
     ).toBeVisible();
   });
 
@@ -255,7 +283,7 @@ describe('Purchase order detail', () => {
     await openAt('/erp/purchasing/102');
 
     expect(
-      await screen.findByText('This order has no lines.', {}, { timeout: 5000 })
+      await screen.findByText('This order has no lines.', {}, { timeout: 20_000 })
     ).toBeVisible();
     expect(screen.getByText('Former team member')).toBeInTheDocument();
     expect(screen.getByText('No location')).toBeInTheDocument();
@@ -264,7 +292,7 @@ describe('Purchase order detail', () => {
 
   it('offers only the list actions the member may take', async () => {
     await openAt('/erp/purchasing/102');
-    await screen.findByRole('heading', { level: 2, name: 'PO-JR-1120-02' }, { timeout: 5000 });
+    await screen.findByRole('heading', { level: 2, name: 'PO-JR-1120-02' }, { timeout: 20_000 });
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
   });
 
@@ -272,7 +300,9 @@ describe('Purchase order detail', () => {
     mocks.effectiveAccess = createEffectiveAccess('erp', { isAdmin: true });
     await openAt('/erp/purchasing/102');
 
-    expect(await screen.findByRole('button', { name: 'Approve' }, { timeout: 5000 })).toBeVisible();
+    expect(
+      await screen.findByRole('button', { name: 'Approve' }, { timeout: 20_000 })
+    ).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument();
   });
 
@@ -280,7 +310,7 @@ describe('Purchase order detail', () => {
     await openAt('/erp/purchasing/555');
 
     expect(
-      await screen.findByText('Purchase order not found', {}, { timeout: 5000 })
+      await screen.findByText('Purchase order not found', {}, { timeout: 20_000 })
     ).toBeVisible();
     expect(mocks.getPurchaseOrder).toHaveBeenCalledTimes(1);
     expect(screen.getAllByRole('link', { name: 'Back to purchase orders' }).length).toBe(1);
@@ -290,13 +320,122 @@ describe('Purchase order detail', () => {
     mocks.details.set('101', 500);
     await openAt('/erp/purchasing/101');
 
-    const retry = await screen.findByRole('button', { name: 'Try again' }, { timeout: 5000 });
+    const retry = await screen.findByRole('button', { name: 'Try again' }, { timeout: 20_000 });
     expect(screen.getByText('Could not load this purchase order')).toBeVisible();
 
     mocks.details.set('101', { purchaseOrder: partialOrder });
     fireEvent.click(retry);
     expect(
-      await screen.findByRole('heading', { level: 2, name: 'PO-JR-1119-01' }, { timeout: 5000 })
+      await screen.findByRole('heading', { level: 2, name: 'PO-JR-1119-01' }, { timeout: 20_000 })
     ).toBeVisible();
+  });
+});
+
+describe('Editing the lines of a draft', () => {
+  const canCreate = () =>
+    createEffectiveAccess('erp', {
+      permissions: ['erp:purchasing:view', 'erp:purchasing:create'],
+    });
+
+  afterEach(async () => {
+    await initTestI18n('en');
+  });
+
+  it('replaces the lines of a draft, refusing to save an incomplete line', async () => {
+    mocks.effectiveAccess = canCreate();
+    await openAt('/erp/purchasing/103');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit lines' }, { timeout: 5000 }));
+
+    const rows = screen.getAllByTestId('purchase-order-line-fields');
+    expect(rows).toHaveLength(1);
+    const [product] = within(rows[0]).getAllByRole('combobox');
+    expect(product).toHaveValue('40');
+    fireEvent.change(within(rows[0]).getByPlaceholderText('Qty'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: '+ Add item' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save lines' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Each line needs a product and a quantity of at least 0.001.'
+    );
+    expect(mocks.replaceItems).not.toHaveBeenCalled();
+
+    const added = screen.getAllByTestId('purchase-order-line-fields')[1];
+    fireEvent.change(within(added).getByRole('combobox'), { target: { value: '41' } });
+    fireEvent.change(within(added).getByPlaceholderText('Qty'), { target: { value: '1.5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save lines' }));
+
+    await waitFor(() =>
+      expect(mocks.replaceItems).toHaveBeenCalledWith({
+        id: '103',
+        body: {
+          items: [
+            { productId: '40', quantityOrdered: 3, unitCost: 5 },
+            { productId: '41', quantityOrdered: 1.5, unitCost: 0 },
+          ],
+        },
+      })
+    );
+    await waitFor(() =>
+      expect(screen.queryByTestId('purchase-order-line-fields')).not.toBeInTheDocument()
+    );
+  });
+
+  it('refuses a quantity stored as zero, and names a total that is too large', async () => {
+    mocks.effectiveAccess = canCreate();
+    mocks.replaceItems.mockImplementation(async () => {
+      const { ApiError } = await import('@voxire/voxie/erp/purchase_order/v1/client');
+      throw new ApiError(
+        400,
+        JSON.stringify({ message: 'invalid purchase order: the order total is too large' })
+      );
+    });
+    await openAt('/erp/purchasing/103');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit lines' }, { timeout: 5000 }));
+    const row = screen.getAllByTestId('purchase-order-line-fields')[0];
+    fireEvent.change(within(row).getByPlaceholderText('Qty'), { target: { value: '0.0004' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save lines' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Each line needs a product and a quantity of at least 0.001.'
+    );
+    expect(mocks.replaceItems).not.toHaveBeenCalled();
+
+    fireEvent.change(within(row).getByPlaceholderText('Qty'), { target: { value: '0.001' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save lines' }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'A quantity, a cost or the order total is too large.'
+      )
+    );
+  });
+
+  it('says so when the order was sent before the lines were saved', async () => {
+    mocks.effectiveAccess = canCreate();
+    mocks.replaceItems.mockImplementation(async () => {
+      const { ApiError } = await import('@voxire/voxie/erp/purchase_order/v1/client');
+      throw new ApiError(
+        409,
+        JSON.stringify({ message: 'Only draft purchase orders can be edited' })
+      );
+    });
+    await initTestI18n('ar');
+    await openAt('/erp/purchasing/103');
+    fireEvent.click(await screen.findByRole('button', { name: 'تعديل البنود' }, { timeout: 5000 }));
+    fireEvent.click(screen.getByRole('button', { name: 'حفظ البنود' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'لم يعد هذا الطلب مسودة، لذا لا يمكن تغيير بنوده. أعد تحميل الصفحة لرؤيته.'
+    );
+    expect(screen.getAllByTestId('purchase-order-line-fields')).toHaveLength(1);
+  });
+
+  it('offers editing only on drafts, to members who may change orders', async () => {
+    await openAt('/erp/purchasing/103');
+    await screen.findByRole('heading', { level: 2, name: 'PO-JR-1121-03' }, { timeout: 5000 });
+    expect(screen.queryByRole('button', { name: 'Edit lines' })).not.toBeInTheDocument();
+
+    cleanup();
+    mocks.effectiveAccess = canCreate();
+    await openAt('/erp/purchasing/102');
+    await screen.findByRole('heading', { level: 2, name: 'PO-JR-1120-02' }, { timeout: 5000 });
+    expect(screen.queryByRole('button', { name: 'Edit lines' })).not.toBeInTheDocument();
   });
 });

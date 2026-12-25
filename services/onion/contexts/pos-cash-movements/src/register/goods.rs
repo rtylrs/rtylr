@@ -70,13 +70,21 @@ pub(super) fn lines(items: &[RegisterEntryItem], order: Option<i64>) -> Option<V
     Some(lines)
 }
 
-/// Products whose stock total would pass [`MAX_STOCK`] with what arrived. Locks the products in
-/// id order, as the stock write that follows does.
-async fn overflowing(
+/// The products of the arrivals as they stand once locked.
+pub(super) struct Locked {
+    /// Products whose stock total would pass [`MAX_STOCK`] with what arrived.
+    pub(super) full: BTreeSet<i64>,
+    /// Products still there. One deleted since the entry's products were first read is not.
+    pub(super) found: BTreeSet<i64>,
+}
+
+/// Locks the arrivals' products in id order, as the stock write that follows does, and reads
+/// them again under the lock.
+pub(super) async fn overflowing(
     conn: &mut MySqlConnection,
     b: i64,
     arrivals: &[Arrival],
-) -> sqlx::Result<BTreeSet<i64>> {
+) -> sqlx::Result<Locked> {
     let mut incoming = HashMap::<i64, i64>::new();
     for line in arrivals {
         *incoming.entry(line.product).or_default() += (line.quantity * 1000.0).round() as i64;
@@ -88,6 +96,7 @@ async fn overflowing(
     query.push_bind(b).push(" AND id IN (");
     ids(&mut query, &products);
     let mut full = BTreeSet::new();
+    let mut found = BTreeSet::new();
     for (id, total) in query
         .push(" ORDER BY id FOR UPDATE")
         .build_query_as::<(i64, String)>()
@@ -100,8 +109,9 @@ async fn overflowing(
         if held + incoming[&id] > MAX_STOCK {
             full.insert(id);
         }
+        found.insert(id);
     }
-    Ok(full)
+    Ok(Locked { full, found })
 }
 
 fn ids(query: &mut QueryBuilder<'_, MySql>, ids: &BTreeSet<i64>) {
@@ -120,6 +130,11 @@ fn base_cost(e: &CashMovement, cost: CurrencyAmount) -> Option<f64> {
     }
     let rate = e.exchange_rate.as_deref()?.parse::<f64>().ok()?;
     (rate > 0.0).then(|| cost.float64() / rate)
+}
+
+/// Whether a cost in the business currency fits a stored cost (below [`MAX_COST`]).
+fn storable(cost: f64) -> bool {
+    cost.is_finite() && (cost * 1000.0).round() < MAX_COST as f64
 }
 
 fn order_failure(error: domain::Error) -> Failure {
@@ -242,10 +257,17 @@ pub(super) async fn receive(
                 .order_line
                 .and_then(|id| order_lines.get(&id))
                 .map(|(_, cost)| *cost);
+            // A till cost converted at a tiny rate may not fit: the order's or product's cost
+            // is used instead and a manager is told.
+            let converted = line.cost.and_then(|cost| base_cost(e, cost));
+            let cost = converted.filter(|cost| storable(*cost));
+            if converted.is_some() && cost.is_none() {
+                flag("unit_cost_out_of_range", &mut flags);
+            }
             arrivals.push(Arrival {
                 product: line.product,
                 quantity: line.quantity.float64(),
-                cost: line.cost.and_then(|cost| base_cost(e, cost)).or(ordered),
+                cost: cost.or(ordered),
             });
         }
     }
@@ -272,9 +294,18 @@ pub(super) async fn receive(
     // An entry may have been queued offline, so a product that cannot hold more is flagged for
     // a manager instead of refusing the entry or failing it on every retry.
     if !arrivals.is_empty() {
-        let full = overflowing(conn, b, &arrivals).await?;
-        if !full.is_empty() {
-            arrivals.retain(|line| !full.contains(&line.product));
+        let locked = overflowing(conn, b, &arrivals).await?;
+        // The products were first read without a lock, so one may have been deleted since. It
+        // gets no stock, like a product already gone when the entry came in.
+        if arrivals
+            .iter()
+            .any(|line| !locked.found.contains(&line.product))
+        {
+            arrivals.retain(|line| locked.found.contains(&line.product));
+            flag("product_missing", &mut flags);
+        }
+        if !locked.full.is_empty() {
+            arrivals.retain(|line| !locked.full.contains(&line.product));
             flag("stock_overflow", &mut flags);
         }
     }
@@ -384,5 +415,21 @@ mod tests {
         assert_eq!(base_cost(&entry("LBP", Some("89500")), cost), Some(2.0));
         assert_eq!(base_cost(&entry("LBP", None), cost), None);
         assert_eq!(base_cost(&entry("LBP", Some("0")), cost), None);
+    }
+
+    #[test]
+    fn a_till_cost_too_large_to_store_is_not_kept() {
+        assert!(storable(999_999_999.999));
+        assert!(!storable(1_000_000_000.0));
+        assert!(!storable(f64::INFINITY));
+        assert!(!storable(f64::NAN));
+        let entry = CashMovement {
+            currency: "LBP".into(),
+            base_currency: "USD".into(),
+            exchange_rate: Some("0.000001".into()),
+            ..Default::default()
+        };
+        let cost = CurrencyAmount::parse("179000").unwrap();
+        assert!(base_cost(&entry, cost).is_some_and(|cost| !storable(cost)));
     }
 }
