@@ -3,7 +3,7 @@ import { defineConfig } from 'vite';
 import path from 'path';
 import react from '@vitejs/plugin-react';
 import svgr from 'vite-plugin-svgr';
-import { guideContent } from '../packages/guide/vite';
+import { guideContent } from '../packages/guide/vite.ts';
 
 export default defineConfig(() => ({
   root: __dirname,
