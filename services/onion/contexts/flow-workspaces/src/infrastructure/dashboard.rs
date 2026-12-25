@@ -49,13 +49,16 @@ impl Store {
             "SELECT COUNT(IF(status='todo',1,NULL)),COUNT(IF(status='in_progress',1,NULL)),
             COUNT(IF(status='done' AND completed_at>=? AND completed_at<?,1,NULL)),
             COUNT(IF(status NOT IN ('done','cancelled') AND due_date<NOW(),1,NULL))
-            FROM flow_tasks WHERE business_id=? AND (? IS NULL OR workspace_id=?)",
+            FROM flow_tasks WHERE business_id=? AND (? IS NULL OR workspace_id=?)
+            AND project_id NOT IN (SELECT id FROM flow_projects WHERE business_id=? AND system_key=?)",
         )
         .bind(monday)
         .bind(monday + Days::new(7))
         .bind(b)
         .bind(w)
         .bind(w)
+        .bind(b)
+        .bind(onion_follow_ups::PROJECT_KEY)
         .fetch_one(&self.0)
         .await?;
         let (my_tasks, _) = self.assigned_tasks(b, user, w, 500, 0).await?;

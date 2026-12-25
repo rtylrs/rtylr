@@ -6,6 +6,7 @@ import { matchesTaskFilters } from '../../shared/filters/taskFilters';
 import {
   labelField,
   namedField,
+  originField,
   priorityField,
   type FilterFieldConfig,
 } from '../../shared/filters/filterFields';
@@ -87,7 +88,16 @@ export function useCrossProjectTaskFilters(
   return { state, fields, matchingIds };
 }
 
-/** My tasks: the signed-in user's tasks across every project. */
+/**
+ * My tasks: the signed-in user's tasks across every project. Somebody with CRM follow-ups can also
+ * filter on them.
+ */
 export function useMyTaskFilters(tasks: Task[]): MyTaskFilters {
-  return useCrossProjectTaskFilters('my-tasks', tasks);
+  const { t } = useTranslation();
+  const hasFollowUps = tasks.some((task) => task.crmTask);
+  const extraFields = useMemo(
+    () => (hasFollowUps ? [originField(t)] : NO_EXTRA_FIELDS),
+    [hasFollowUps, t]
+  );
+  return useCrossProjectTaskFilters('my-tasks', tasks, extraFields);
 }

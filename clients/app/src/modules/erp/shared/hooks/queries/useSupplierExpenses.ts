@@ -43,7 +43,11 @@ export function useSupplierExpenses(supplierId: string | undefined, enabled = tr
         return (res.expenses ?? []).map((e) => ({
           id: e.id ?? '',
           description: e.description ?? '',
-          status: e.status ?? '',
+          // A rejected till expense ends settled or written off.
+          status:
+            e.reviewStatus === 'settled' || e.reviewStatus === 'written_off'
+              ? e.reviewStatus
+              : (e.status ?? ''),
           amount: toFiniteNumber(e.amount),
           currency: e.currency ?? '',
           expenseDate: e.expenseDate ?? '',

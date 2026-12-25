@@ -9,6 +9,10 @@ use sqlx::MySqlPool;
 
 pub const JOB_NAME: &str = "websitelead.notify_leads";
 
+/// Recorded by scripts/migrate.sh when leads could first ask for an alert.
+const ALERTS_MIGRATION: &str =
+    "internal/modules/websitelead/sql/migration_20261224_lead_notifications.sql";
+
 const TEAM: [&str; 4] = [
     "info@voxire.com",
     "sales@voxire.com",
@@ -126,6 +130,30 @@ async fn queue_requested(pool: &MySqlPool, team: &[String]) -> Result<(), String
     Ok(())
 }
 
+/// The visitor's address when every provider takes it. The form accepts more
+/// than that, and the email shows the address as typed either way.
+fn reply_address(typed: &str) -> Option<&str> {
+    let address = typed.trim();
+    let (local, domain) = address.split_once('@')?;
+    let local_ok = local.len() <= 64
+        && local.split('.').all(|part| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_%+-".contains(&b))
+        });
+    let domain_ok = domain.contains('.')
+        && domain.split('.').all(|label| {
+            (1..=63).contains(&label.len())
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        });
+    (local_ok && domain_ok && address.len() <= 254).then_some(address)
+}
+
 async fn queue_lead(pool: &MySqlPool, lead: &Lead, team: &[String]) -> sqlx::Result<()> {
     let (subject, html) = email::render(lead);
     let messages: Vec<Message> = team
@@ -136,10 +164,7 @@ async fn queue_lead(pool: &MySqlPool, lead: &Lead, team: &[String]) -> sqlx::Res
             html: html.clone(),
             from: "Voxire Leads <noreply@voxire.com>".into(),
             // A malformed address would make the provider reject the alert.
-            reply_to: Some(lead.email.trim())
-                .filter(|address| simple_email(address))
-                .unwrap_or_default()
-                .into(),
+            reply_to: reply_address(&lead.email).unwrap_or_default().into(),
             priority: 5,
             dedupe_key: format!("website_lead:{}:{to}", lead.id)
                 .chars()
@@ -191,8 +216,21 @@ async fn requeue_failed(pool: &MySqlPool) -> sqlx::Result<u64> {
         / 2)
 }
 
-/// Prints one line per run for log alarms. `unrequested` counts leads saved
-/// without an alert request after alerts went live: an older API is serving.
+/// Leads saved in the last day without an alert request, after alerts went
+/// live: an older API is serving. The day keeps one past gap from hiding the
+/// next. Without a record of when alerts went live, the whole day counts.
+pub async fn unrequested(pool: &MySqlPool) -> sqlx::Result<i64> {
+    sqlx::query_scalar(
+        "SELECT COUNT(*) FROM voxire_website_leads WHERE notify_requested_at IS NULL \
+         AND created_at > NOW() - INTERVAL 1 DAY \
+         AND NOT EXISTS (SELECT 1 FROM schema_migrations WHERE filename = ? AND applied_at >= created_at)",
+    )
+    .bind(ALERTS_MIGRATION)
+    .fetch_one(pool)
+    .await
+}
+
+/// Prints one line per run for log alarms.
 async fn report(pool: &MySqlPool, requeued: u64) -> sqlx::Result<()> {
     let late: Vec<(i64,)> = sqlx::query_as(
         "SELECT l.id FROM voxire_website_leads l WHERE l.notify_requested_at < NOW() - INTERVAL 10 MINUTE \
@@ -207,20 +245,19 @@ async fn report(pool: &MySqlPool, requeued: u64) -> sqlx::Result<()> {
     )
     .fetch_one(pool)
     .await?;
-    let unrequested: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM voxire_website_leads WHERE notify_requested_at IS NULL AND id > \
-         (SELECT MIN(id) FROM voxire_website_leads WHERE notify_requested_at <= created_at + INTERVAL 1 MINUTE)",
-    )
-    .fetch_one(pool)
-    .await?;
+    // The other counts still print when this one cannot be read.
+    let unrequested = unrequested(pool).await;
     println!(
-        "{JOB_NAME}: heartbeat late={} failed={failed} unrequested={unrequested} requeued={requeued}",
-        late.len()
+        "{JOB_NAME}: heartbeat late={} failed={failed} unrequested={} requeued={requeued}",
+        late.len(),
+        unrequested
+            .as_ref()
+            .map_or_else(|_| "unknown".to_string(), i64::to_string)
     );
     for (id,) in late {
         eprintln!("{JOB_NAME}: lead_id={id} saved but not notified");
     }
-    Ok(())
+    unrequested.map(|_| ())
 }
 
 #[cfg(test)]
@@ -238,5 +275,29 @@ mod tests {
             recipients("visitor@example.com,x@voxire.com.evil.test,a b@voxire.com"),
             TEAM
         );
+    }
+
+    #[test]
+    fn only_addresses_every_provider_takes_become_reply_to() {
+        for address in ["rana@example.com", " r.h+web_1@mail.example-shop.co "] {
+            assert_eq!(reply_address(address), Some(address.trim()));
+        }
+        for address in [
+            "",
+            "not an address",
+            "a\"b@x.com",
+            "a,b@x.com",
+            ".a@x.com",
+            "a..b@x.com",
+            "a@x",
+            "a@x..com",
+            "a@-x.com",
+            "a@b@x.com",
+            "rana<r@x.com>",
+            "رنا@example.com",
+            &format!("{}@x.com", "a".repeat(65)),
+        ] {
+            assert_eq!(reply_address(address), None, "{address}");
+        }
     }
 }

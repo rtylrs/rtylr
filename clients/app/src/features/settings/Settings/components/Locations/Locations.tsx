@@ -2,6 +2,7 @@ import React, { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { HelmetContainer } from '@voxire/components';
+import { canEffectiveAccess, canEffectiveAccessBusinessWide } from '@voxire/permissions';
 import { AlertTriangle, Boxes, Loader2, MapPin, Pencil, Power, RotateCcw } from 'lucide-react';
 import type { Warehouse } from '@voxire/voxie/erp/warehouse/v1/types';
 import type { Location } from '@voxire/voxie/pos/location/v1/types';
@@ -531,10 +532,16 @@ const LocationList: React.FC<{ canManage: boolean; warehouses?: Warehouse[] }> =
 const Locations: React.FC = () => {
   const { t } = useTranslation();
   const access = useUserStore((state) => state.user?.effectiveAccess);
-  // The server lets only the owner and admins change locations here.
-  const canManage = access?.isOwner === true || access?.isAdmin === true;
-  // Only those who may change a location choose its warehouse, and only when ERP can list them.
-  const warehouses = useStockWarehouses(canManage).data;
+  // The same rule as the server: the owner, admins, and POS managers for the whole business.
+  // A POS manager limited to some locations is refused there, so gets the read-only list.
+  const isBusinessAdmin = access?.isOwner === true || access?.isAdmin === true;
+  const canManage =
+    isBusinessAdmin || canEffectiveAccessBusinessWide(access, 'pos:employees:manage', 'pos');
+  // Choosing a location's warehouse also needs ERP warehouse management, as on the server, and
+  // is offered only when ERP can list the warehouses.
+  const canChooseWarehouse =
+    canManage && (isBusinessAdmin || canEffectiveAccess(access, 'erp:warehouses:manage', 'erp'));
+  const warehouses = useStockWarehouses(canChooseWarehouse).data;
 
   return (
     <>

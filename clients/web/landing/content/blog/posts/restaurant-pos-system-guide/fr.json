@@ -1,0 +1,174 @@
+{
+  "slug": "restaurant-pos-system-guide",
+  "locale": "fr",
+  "title": "Comment choisir un logiciel de caisse pour restaurant : la checklist du samedi soir",
+  "metaTitle": "Logiciel de caisse restaurant : la checklist | rtylr",
+  "description": "Checklist pour choisir un logiciel de caisse de restaurant : mode hors ligne, tables et tickets, pourboires en paie, stock par recette, résultat en temps réel.",
+  "excerpt": "Une checklist de terrain pour choisir un logiciel de caisse de restaurant, jugé sur sa tenue pendant le coup de feu du samedi, pas sur sa grille de fonctionnalités.",
+  "keyword": "logiciel de caisse restaurant",
+  "segment": "small",
+  "type": "guide",
+  "format": "legacy",
+  "tags": [
+    "pos",
+    "restaurants"
+  ],
+  "author": "abed-el-fattah-amouneh",
+  "date": "2026-05-21",
+  "readingMinutes": 6,
+  "cover": {
+    "motif": "receipt",
+    "title": "Ventes / Encaissement",
+    "rows": [
+      {
+        "label": "Table 12, 4 couverts",
+        "value": "Ouverte"
+      },
+      {
+        "label": "Partage par couvert",
+        "value": "4 additions"
+      },
+      {
+        "label": "Pourboires vers la paie",
+        "value": "Activé",
+        "tone": "good"
+      },
+      {
+        "label": "Connexion",
+        "value": "Hors ligne, en attente",
+        "tone": "warn"
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "type": "p",
+      "text": "Il est 20 h 40, un samedi. Vos tickets sortent en 25 minutes, deux serveurs annoncent les modifications de mémoire, et le lecteur de cartes vient de tourner neuf secondes avant d’abandonner. Le logiciel de caisse choisi un mardi tranquille, pendant une démo, se dresse maintenant entre votre cuisine et une salle pleine de gens qui vont tweeter sur l’attente. C’est ce test-là qui compte. Pas la grille de fonctionnalités de la page commerciale. Le coup de feu."
+    },
+    {
+      "type": "p",
+      "text": "La plupart des guides d’achat classent les logiciels de caisse selon le nombre d’intégrations affichées. Après avoir dirigé des salles et clôturé des comptes, je les classerais plutôt selon leur comportement quand quelque chose tourne mal. Voici la checklist que j’utilise vraiment, en commençant par ce dont l’absence fait le plus mal, avec un mot honnête sur les cas où un système tout-en-un est le mauvais choix."
+    },
+    {
+      "type": "h2",
+      "text": "Le mode hors ligne n’est pas un détail : tout se joue là"
+    },
+    {
+      "type": "p",
+      "text": "Votre internet tombera en plein service. Peut-être le fournisseur d’accès, peut-être un enfant qui a débranché le routeur près de l’accueil, peut-être un orage. La seule question est de savoir si votre logiciel de caisse continue à prendre les commandes et les cartes pendant ce temps. Beaucoup de systèmes pensés d’abord pour le cloud se figent à la seconde où la connexion se perd, et vous voilà à écrire les tickets sur un carnet, puis à ressaisir 40 transactions à la main à minuit."
+    },
+    {
+      "type": "p",
+      "text": "Pour évaluer le mode hors ligne, ne vous arrêtez pas à la case cochée sur la brochure et posez trois questions :"
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Peut-il encore envoyer les commandes en cuisine et lancer les tickets hors ligne, ou met-il seulement les paiements en attente ?",
+        "Transmet-il automatiquement les transactions par carte gardées en mémoire au retour de la connexion, ou devez-vous repasser chaque carte à la main ?",
+        "À la reconnexion, le stock, les pourboires et les ventes se recoupent-ils proprement, ou passez-vous le dimanche matin à chasser les doublons ?"
+      ]
+    },
+    {
+      "type": "p",
+      "text": "La caisse de rtylr continue d’encaisser les ventes en espèces quand internet tombe et les synchronise une fois la connexion revenue. Les paiements par carte, par QR et par carte cadeau attendent la connexion. Exigez au moins cela de chaque vendeur. Si un vendeur reste vague sur ce point, supposez le pire et vérifiez vous-même : débranchez le routeur pendant l’essai et passez dix commandes."
+    },
+    {
+      "type": "h2",
+      "text": "Une gestion des tables et des tickets qui résiste à une vraie salle"
+    },
+    {
+      "type": "p",
+      "text": "Le service à table et la restauration rapide ne cèdent pas au même endroit : pondérez donc cette partie selon votre formule. Pour le service à table, ce qui sauve ou ruine votre soirée, ce sont les gestes les plus banals : partager une addition en quatre après le dessert, déplacer un groupe d’une table de deux vers une banquette sans relancer la commande, ajouter un couvert en cours de repas, transférer une note ouverte du bar vers une table quand le groupe s’installe."
+    },
+    {
+      "type": "p",
+      "text": "Déroulez exactement cette séquence dans chaque démo et comptez les gestes à chaque étape :"
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Ouvrez une note au bar, ajoutez deux boissons, puis transférez-la à la table 12 quand les clients s’assoient.",
+        "Lancez une entrée tout de suite mais gardez les plats en attente, puis lancez-les depuis l’écran de cuisine.",
+        "Partagez l’addition finale par couvert, puis répartissez les articles d’un seul couvert sur deux cartes.",
+        "Offrez un article et vérifiez qu’il apparaît dans le rapport du responsable avec un code motif."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Si l’une de ces étapes demande plus de quelques gestes, ou l’accord d’un responsable pour une opération courante, vos serveurs se battront contre le système à chaque service. Les comptoirs et les cafés se soucient moins du plan de salle que de la vitesse de commande : des écrans d’options qui n’enterrent pas les choix courants trois menus plus loin, et un parcours clair pour envoyer la commande et encaisser en moins de quinze secondes."
+    },
+    {
+      "type": "h2",
+      "text": "Pourboires et paie : le rapprochement que personne ne montre en démo"
+    },
+    {
+      "type": "p",
+      "text": "Voici un coût qui n’apparaît jamais dans un comparatif : les heures que votre responsable passe, à chaque période de paie, à exporter les totaux de pourboires de la caisse, à les coller dans un tableur, à répartir la cagnotte et à tout ressaisir dans la paie. Deux fois par mois pendant un an, cela représente de l’argent bien réel et une source constante d’erreurs qui font douter le personnel de son salaire."
+    },
+    {
+      "type": "p",
+      "text": "Ce qu’il faut chercher : les pourboires saisis au terminal arrivent-ils dans la paie sans que quelqu’un les retape ? rtylr ne le fait pas encore : sa paie part des salaires, des taux horaires et des heures supplémentaires approuvées, et les pourboires s’ajoutent donc encore à la main. Demandez-le directement à chaque vendeur : le pourboire qu’un serveur reçoit par carte apparaît-il sur sa paie sans ballet d’exports et d’imports ? Si la réponse passe par un fichier CSV, ce CSV sera à vous pour toujours."
+    },
+    {
+      "type": "quote",
+      "text": "La meilleure gestion des pourboires est celle à laquelle votre responsable ne pense jamais, parce qu’elle n’a jamais demandé de tableur."
+    },
+    {
+      "type": "h2",
+      "text": "Le stock et les recettes décomptés en temps réel"
+    },
+    {
+      "type": "p",
+      "text": "C’est ici que les restaurants perdent de la marge en silence. Si votre caisse et votre stock ne partagent pas une base de données, vos quantités sont toujours une estimation, et vous découvrez qu’il n’y a plus de saumon quand un serveur retourne à la table 9 annoncer qu’il n’y a plus de saumon."
+    },
+    {
+      "type": "p",
+      "text": "Ce qu’il vous faut, c’est un décompte lié aux recettes : quand la cuisine vend un burger, le système retire automatiquement du stock un steak, un pain, deux tranches de fromage et le reste de la fiche technique. rtylr le fait. Une vente en caisse réduit le stock en temps réel et, comme les recettes sont liées, une seule assiette vendue décompte chacun des ingrédients qu’elle contient. Le gain est double. Vous avez des quantités à jour, si bien que les articles épuisés peuvent être signalés avant qu’un serveur ne promette ce que la cuisine ne peut plus préparer, et vous obtenez un vrai coût matière au lieu d’un choc chaque trimestre."
+    },
+    {
+      "type": "h3",
+      "text": "Plusieurs succursales, si vous en êtes là"
+    },
+    {
+      "type": "p",
+      "text": "Un seul établissement n’en a pas besoin. À partir de deux, c’est indispensable. Les questions qui comptent : pouvez-vous transférer du stock entre succursales avec une trace de qui a déplacé quoi et quand, comparer le coût du personnel et le coût matière par établissement sur un seul écran, et un responsable régional peut-il voir tous les sites sans se connecter à cinq comptes ? rtylr gère les transferts d’un établissement à l’autre avec un historique traçable, et c’est ce qui vous sauve quand deux responsables se disputent un stock en jurant chacun avoir eu les cartons."
+    },
+    {
+      "type": "h2",
+      "text": "Des rapports que vous lirez le dimanche, et le compte de résultat en temps réel"
+    },
+    {
+      "type": "p",
+      "text": "Les rapports de la plupart des caisses sont un mur de graphiques que personne n’ouvre. Ceux qui changent vraiment les décisions sont courts : les ventes par heure, pour renforcer les bons services ; la marge par article, pour retravailler la carte ; le journal des annulations et des articles offerts par employé, pour repérer tôt les vols ; et le coût du personnel en pourcentage des ventes, presque en temps réel."
+    },
+    {
+      "type": "p",
+      "text": "Le plus grand progrès, c’est de clôturer les comptes sans course de fin de mois. Quand chaque vente et chaque paie s’inscrivent automatiquement dans les livres, vous disposez d’un compte de résultat en temps réel, et non d’un chiffre que votre comptable vous remet avec trois semaines de retard. rtylr n’y est pas encore : les ventes en caisse apparaissent dans Insights au fur et à mesure, sans être comptabilisées dans Finance. Avec ces rapports, la question n’est déjà plus « comment s’est passé le mois dernier ? » mais « comment se passe la soirée ? ». C’est la différence entre une comptabilité qui archive et une comptabilité qui vous permet de réagir."
+    },
+    {
+      "type": "h2",
+      "text": "Quand le tout-en-un est le mauvais choix"
+    },
+    {
+      "type": "p",
+      "text": "Je ne vais pas prétendre qu’une seule plateforme convient à tout le monde. Regardez votre situation en face avant de tout regrouper :"
+    },
+    {
+      "type": "ul",
+      "items": [
+        "Vous avez déjà des intégrations poussées qui fonctionnent. Si votre prestataire de paie spécialisé, les outils de votre comptable et votre système de réservation sont reliés entre eux et que votre équipe les apprécie, tout arracher pour gagner une base de données unique peut coûter plus que cela ne rapporte.",
+        "Vous avez besoin d’une fonction de niche parmi les meilleures de sa catégorie. Une salle gastronomique de 200 couverts où l’envoi des plats est complexe, ou un bar dont le stock de mixologie est lourd à gérer, peut préférer un outil spécialisé pour cette seule tâche, même s’il faut ensuite rapprocher davantage de systèmes.",
+        "Vous êtes en pleine saison. Ne changez jamais de logiciel de caisse trois semaines avant votre période la plus chargée. Faites-le en saison creuse, avec du temps pour former l’équipe."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "L’argument en faveur d’une seule plateforme est simple : chaque fois que vos données franchissent la frontière entre deux systèmes, elles sont ressaisies, elles divergent ou elles se perdent. De la caisse au stock, des pourboires à la paie, des ventes à la comptabilité : chacun de ces passages, c’est un tableur, une personne et un taux d’erreur. Le pari de rtylr est qu’en réunissant caisse, stock, paie, CRM et finance sur une même base de données, on supprime ces ruptures. Pour un propriétaire exploitant à la tête de trois établissements, c’est en général le bon compromis."
+    },
+    {
+      "type": "p",
+      "text": "Choisissez le système qui se comporte bien lors de votre pire soirée, pas celui qui aligne la plus longue liste de fonctionnalités sur sa plus belle diapositive. Pour voir ce qu’une base de données partagée change au coup de feu du samedi, essayez rtylr sur rtylr.com et débranchez le routeur pendant votre essai. C’est la seule démo qui dit la vérité."
+    }
+  ]
+}

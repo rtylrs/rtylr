@@ -19,6 +19,11 @@ vi.mock("@voxire/api", () => ({
   createOneKitClient: () => ({ updatePOSSettings }),
 }));
 
+const signedIn = { "X-POS-Operator-Token": "maya.pin.token" };
+vi.mock("../../shared/services/api/operatorToken", () => ({
+  operatorTokenHeader: () => signedIn,
+}));
+
 vi.mock("sonner", () => ({ toast: toastMock }));
 
 vi.mock("../../layouts/ScreenLayout", () => ({
@@ -129,6 +134,7 @@ describe("SettingsScreen", () => {
     );
     expect(updatePOSSettings).toHaveBeenCalledWith(
       expect.objectContaining({ businessProfile: "retail" }),
+      { headers: signedIn },
     );
   });
 });

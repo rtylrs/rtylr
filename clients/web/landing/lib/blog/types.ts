@@ -4,9 +4,9 @@
  * must only be reached from getStaticProps and getStaticPaths.
  */
 
-export type BlogLocale = 'en' | 'ar';
+export type BlogLocale = 'en' | 'ar' | 'fr';
 
-export const BLOG_LOCALES: BlogLocale[] = ['en', 'ar'];
+export const BLOG_LOCALES: BlogLocale[] = ['en', 'ar', 'fr'];
 
 /** Who a post is written for. Every post belongs to exactly one. */
 export type SegmentId = 'small' | 'mid' | 'large' | 'vision';

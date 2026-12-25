@@ -1,5 +1,8 @@
 import { toFiniteNumber } from '@voxire/api';
 
+// What a card shows in place of a figure it has no data for.
+export const NO_DATA = '–';
+
 export function formatCurrency(value: number): string {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',

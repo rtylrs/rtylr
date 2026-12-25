@@ -42,7 +42,8 @@ async function openExpense(
   page: Page,
   context: BrowserContext,
   language: string,
-  answer: (route: Route) => Promise<void>
+  answer: (route: Route) => Promise<void>,
+  expense: Record<string, unknown> = waiting
 ): Promise<unknown[]> {
   const sent: unknown[] = [];
   await context.addCookies([
@@ -55,7 +56,7 @@ async function openExpense(
     route.fulfill(json(200, { subscription: null }))
   );
   await page.route(`${API_URL}/finance/expenses/v1/expenses/7`, (route) =>
-    route.fulfill(json(200, { expense: waiting, register }))
+    route.fulfill(json(200, { expense, register }))
   );
   await page.route(`${API_URL}/finance/expenses/v1/expenses/7/review`, async (route) => {
     expect(route.request().method()).toBe('PATCH');
@@ -91,5 +92,46 @@ test.describe('Finance - review of an expense from the register', () => {
     });
     await expect(page.getByText(message)).toHaveCount(0);
     expect(sent).toHaveLength(1);
+  });
+
+  test('Settle sends the account chosen from the accounts the server lists', async ({
+    page,
+    context,
+  }) => {
+    const rejected = {
+      ...waiting,
+      status: 'rejected',
+      review_status: 'rejected',
+      review_version: 1,
+    };
+    const sent = await openExpense(
+      page,
+      context,
+      'en',
+      (route) => route.fulfill(json(200, { expense: rejected })),
+      rejected
+    );
+    const bank = { id: '31', code: '1010', name: 'Bank', type: 'asset', currency: 'LBP' };
+    await page.route(`${API_URL}/finance/account/v1/accounts?*`, (route) =>
+      route.fulfill(
+        json(200, {
+          accounts: [
+            { ...bank, is_active: true },
+            { ...bank, id: '32', name: 'Dollar bank', currency: 'USD', is_active: true },
+          ],
+        })
+      )
+    );
+    await page.getByRole('button', { name: 'Settle', exact: true }).click({ timeout: 15_000 });
+    const dialog = page.getByRole('dialog', { name: 'Settle the expense' });
+    await expect(dialog.getByRole('option')).toHaveText(['Cash (LBP)', '1010 Bank']);
+    await dialog.getByLabel('Where the money went').selectOption('1010 Bank');
+    await dialog.getByLabel('Reason').fill('The shop gave it back');
+    await dialog.getByRole('button', { name: 'Settle expense' }).click();
+
+    await expect(page.getByText('Expense settled')).toBeVisible({ timeout: 10_000 });
+    expect(sent).toEqual([
+      { action: 'settle', reason: 'The shop gave it back', account_id: '31', review_version: 1 },
+    ]);
   });
 });

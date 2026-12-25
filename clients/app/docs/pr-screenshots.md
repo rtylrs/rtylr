@@ -71,7 +71,9 @@ Name a spec `e2e/mobile/<screen>.mobile.spec.ts` and build it from
   screen (feature flags, saved layout, avatars, notification choices) with empty
   values. Stub the screen's own endpoints with `page.route()`; a later route
   for the same URL wins.
-- `expectNoHorizontalOverflow(page)`, `expectFitsViewport(locator)` and
+- `expectNoHorizontalOverflow(page)`, `expectWithinWidth(locator)` (page
+  content: scrolls to it, then checks the left and right edges),
+  `expectFitsViewport(locator)` (fixed overlays only: both axes) and
   `expectTapTarget(locator)` are the guards. The Portal scrolls inside `<main>`,
   so the first one measures that and not only the document; pass a dialog or
   drawer as its second argument to measure it too. `guards.mobile.spec.ts`

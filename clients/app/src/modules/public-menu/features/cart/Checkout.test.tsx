@@ -223,6 +223,19 @@ describe('Checkout validation and submit', () => {
     expect(await order(true)).toMatchObject({ marketingOptIn: true });
   });
 
+  it('asks for consent and the address on a menu with one way to order', () => {
+    useCartStore.setState({ availableFulfillmentModes: ['pickup'], fulfillmentMode: 'pickup' });
+    const view = render(<Checkout />);
+    expect(screen.getByLabelText('Send me offers and news')).not.toBeChecked();
+    expect(screen.getByLabelText('Earn loyalty stamps & save order history')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pickup' })).not.toBeInTheDocument();
+    view.unmount();
+
+    useCartStore.setState({ availableFulfillmentModes: ['delivery'], fulfillmentMode: 'delivery' });
+    render(<Checkout />);
+    expect(screen.getByLabelText(/address/i)).toBeInTheDocument();
+  });
+
   it('clears the cart and navigates to the order status page with the slug and token', async () => {
     searchState.value = '?slug=acme';
     createPublicOrder.mockResolvedValue({

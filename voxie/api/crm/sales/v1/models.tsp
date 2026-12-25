@@ -1049,6 +1049,13 @@ model LogActivityRequest {
 
   /** follow_up schedules the next touch as a task. */
   follow_up?: SalesTaskFields;
+
+  /**
+   * task_id is the call task this call finishes. A task has one call: saving again changes that
+   * call instead of logging a second one. It needs crm:customers:edit.
+   */
+  @encode(string)
+  task_id?: int64;
 }
 
 /** LogActivityResponse returns the activity and any follow-up task. */
@@ -1751,6 +1758,9 @@ model GetDealStatsResponse {
    * (0-100).
    */
   win_rate: float64;
+
+  /** closed_deals counts the deals win_rate is based on, won or lost. */
+  closed_deals: int64;
 
   /** average_days_to_win is how long those won deals took. */
   average_days_to_win: float64;
