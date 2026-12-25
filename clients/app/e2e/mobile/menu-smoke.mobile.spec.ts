@@ -1,6 +1,11 @@
 import { test, expect } from '../fixtures';
 import { MENU_LONG_ITEM_ID, menuUrl, stubMenuWorkspace, type MenuWorkspace } from './support/menu';
-import { expectSmokeScreen, recordFailedResponses, type SmokeScreen } from './support/smoke';
+import {
+  expectNoFailures,
+  expectSmokeScreen,
+  recordFailures,
+  type SmokeScreen,
+} from './support/smoke';
 import { expectNoUnstubbedCalls, recordUnstubbedCalls } from './support/unstubbed';
 
 type Screen = SmokeScreen<MenuWorkspace>;
@@ -42,7 +47,7 @@ for (const language of ['en', 'ar'] as const) {
     for (const screen of language === 'en' ? screens : arabicScreens) {
       test(`${screen.path} opens with its heading and data`, async ({ page, context }) => {
         const unstubbed = await recordUnstubbedCalls(context);
-        const failed = recordFailedResponses(page);
+        const failures = recordFailures(page);
         const menu = await stubMenuWorkspace(page, context, { language });
         await page.goto(menuUrl(screen.path));
 
@@ -52,7 +57,7 @@ for (const language of ['en', 'ar'] as const) {
         );
         await expectSmokeScreen(page, screen, menu);
         await expectNoUnstubbedCalls(page, unstubbed);
-        expect(failed).toEqual([]);
+        await expectNoFailures(page, failures);
       });
     }
   });
@@ -66,7 +71,7 @@ const editors = [
     heading: 'Edit Menu Item',
     level: 2,
     field: 'Name *',
-    value: (menu: MenuWorkspace) => menu.items[0].name,
+    value: (menu: MenuWorkspace) => menu.items.find((item) => item.id === MENU_LONG_ITEM_ID)?.name,
   },
   {
     path: '/menus/pages',
@@ -80,7 +85,7 @@ const editors = [
 for (const editor of editors) {
   test(`${editor.path} opens with its fields filled`, async ({ page, context }) => {
     const unstubbed = await recordUnstubbedCalls(context);
-    const failed = recordFailedResponses(page);
+    const failures = recordFailures(page);
     const menu = await stubMenuWorkspace(page, context);
     await page.goto(menuUrl(editor.path));
 
@@ -91,6 +96,6 @@ for (const editor of editors) {
       editor.value(menu) ?? 'missing from the stubs'
     );
     await expectNoUnstubbedCalls(page, unstubbed);
-    expect(failed).toEqual([]);
+    await expectNoFailures(page, failures);
   });
 }
