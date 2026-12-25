@@ -242,7 +242,7 @@ async fn contact(
         onion_platform::customers::find_by_contact(&mut tx, business, &email, phone).await?;
     let customer = if let Some(id) = existing {
         sqlx::query("UPDATE crm_customers SET first_name=COALESCE(NULLIF(?,''),first_name),last_name=COALESCE(NULLIF(?,''),last_name),
-            email=COALESCE(NULLIF(?,''),email),phone=COALESCE(NULLIF(?,''),phone),total_spent=total_spent+?,visit_count=visit_count+?,
+            email=COALESCE(NULLIF(?,''),email),phone=COALESCE(NULLIF(?,''),phone),total_spent=COALESCE(total_spent,0)+CAST(? AS DECIMAL(18,2)),visit_count=COALESCE(visit_count,0)+?,
             last_visit_at=IF(?>0,UTC_TIMESTAMP(),last_visit_at),is_active=TRUE WHERE business_id=? AND id=?")
             .bind(if name.is_empty(){""}else{first}).bind(if name.is_empty(){""}else{&last}).bind(&email).bind(phone).bind(&spent).bind(visits).bind(visits).bind(business).bind(id).execute(&mut *tx).await?;
         id
