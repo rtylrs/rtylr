@@ -54,6 +54,8 @@ for (const language of MOBILE_LANGUAGES) {
           expect(title.y + title.height, 'the buttons start below the title').toBeLessThanOrEqual(
             box.y
           );
+          // Leaving with a request open would read as a leak.
+          await unstubbed.settled();
         });
       }
       await expectNoUnstubbedCalls(page, unstubbed);
