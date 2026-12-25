@@ -110,6 +110,114 @@ pub struct ReceiptLine {
     pub quantity: f64,
     pub cost: f64,
 }
+/// Goods that arrived. Without a cost the product's cost price is used.
+pub struct Arrival {
+    pub product: i64,
+    pub quantity: f64,
+    pub cost: Option<f64>,
+}
+/// What the stock movements of a receipt point back to.
+pub struct Receipt<'a> {
+    pub reference_type: &'a str,
+    pub reference_id: i64,
+    pub channel: &'a str,
+    pub note: &'a str,
+    /// The employee who took the goods in; their id is also recorded as the creator.
+    pub employee: Option<i64>,
+}
+pub struct Received {
+    pub product: i64,
+    pub quantity: f64,
+    pub before: f64,
+    pub after: f64,
+}
+/// The stock location of a POS location: where its sales take stock from.
+pub async fn till_location(
+    conn: &mut sqlx::MySqlConnection,
+    b: i64,
+    branch: i64,
+) -> Result<i64, Error> {
+    Ok(super::pos::location(conn, b, branch).await?)
+}
+/// Adds goods at `location_id` inside the caller's transaction, one movement per product in
+/// product order. The caller holds a lock that every writer of the reference takes first, so a
+/// retried receipt never adds the goods twice.
+pub async fn receive_for(
+    conn: &mut sqlx::MySqlConnection,
+    b: i64,
+    location_id: i64,
+    receipt: &Receipt<'_>,
+    items: impl IntoIterator<Item = Arrival>,
+) -> Result<Vec<Received>, Error> {
+    let mut lines = std::collections::BTreeMap::<i64, Vec<Arrival>>::new();
+    for line in items {
+        lines.entry(line.product).or_default().push(line);
+    }
+    if lines.is_empty() {
+        return Ok(Vec::new());
+    }
+    let products = lock_products(conn, b, lines.keys().copied()).await?;
+    let mut totals = Vec::with_capacity(lines.len());
+    for (product, arrived) in lines {
+        let fallback = products.cost(product).map_err(|_| Error::Storage)?;
+        let total = match arrived.as_slice() {
+            [line] => (line.quantity, line.cost.unwrap_or(fallback)),
+            _ => {
+                // Stock keeps three decimals; summing them as floats can leave a trace below.
+                let sum = arrived.iter().map(|line| line.quantity).sum::<f64>();
+                let quantity = (sum * 1000.0).round() / 1000.0;
+                let value = arrived
+                    .iter()
+                    .map(|line| line.quantity * line.cost.unwrap_or(fallback))
+                    .sum::<f64>();
+                (
+                    quantity,
+                    if quantity > 0.0 {
+                        value / quantity
+                    } else {
+                        fallback
+                    },
+                )
+            }
+        };
+        totals.push((product, total.0, total.1));
+    }
+    let entries = totals
+        .iter()
+        .map(|&(product, quantity, cost)| Entry {
+            movement: Movement {
+                created_by: Some(receipt.employee.unwrap_or(b)),
+                employee: receipt.employee,
+                business_id: b,
+                location_id,
+                product_id: product,
+                entry_type: "purchase",
+                change: quantity,
+                reference_id: Some(receipt.reference_id),
+                reference_type: receipt.reference_type,
+                transfer_group: None,
+                channel: receipt.channel,
+                note: receipt.note,
+                allow_negative: false,
+            },
+            cost: Cost::Unit(cost),
+            counted: None,
+        })
+        .collect::<Vec<_>>();
+    let posted = post(conn, &products, &entries, References::Guarded)
+        .await
+        .map_err(movement_error)?;
+    Ok(totals
+        .into_iter()
+        .zip(posted)
+        .map(|((product, quantity, _), line)| Received {
+            product,
+            quantity,
+            before: line.before,
+            after: line.after,
+        })
+        .collect())
+}
 pub async fn receive(
     conn: &mut sqlx::MySqlConnection,
     b: i64,
@@ -122,45 +230,30 @@ pub async fn receive(
         return Ok(());
     }
     let id=sqlx::query("INSERT INTO erp_purchase_order_receipts(owner_id,business_id,purchase_order_id,received_by) VALUES(?,?,?,?)").bind(b).bind(b).bind(po).bind(b).execute(&mut *conn).await?.last_insert_id();
-    let reference_id = Some(i64::try_from(id).map_err(|_| Error::Storage)?);
     let note = format!("received from purchase order {po}");
-    let products = lock_products(conn, b, items.iter().map(|line| line.product)).await?;
-    let entries = items
-        .iter()
-        .map(|line| Entry {
-            movement: Movement {
-                created_by: Some(b),
-                employee: None,
-                business_id: b,
-                location_id,
-                product_id: line.product,
-                entry_type: "purchase",
-                change: line.quantity,
-                reference_id,
-                reference_type: "purchase_order_receipt",
-                transfer_group: None,
-                channel: "erp",
-                note: &note,
-                allow_negative: false,
-            },
-            cost: Cost::Unit(line.cost),
-            counted: None,
-        })
-        .collect::<Vec<_>>();
-    let posted = post(conn, &products, &entries, References::Guarded)
-        .await
-        .map_err(movement_error)?;
-    let lines = items.iter().zip(posted).collect::<Vec<_>>();
+    let receipt = Receipt {
+        reference_type: "purchase_order_receipt",
+        reference_id: i64::try_from(id).map_err(|_| Error::Storage)?,
+        channel: "erp",
+        note: &note,
+        employee: None,
+    };
+    let arrivals = items.iter().map(|line| Arrival {
+        product: line.product,
+        quantity: line.quantity,
+        cost: Some(line.cost),
+    });
+    let lines = receive_for(conn, b, location_id, &receipt, arrivals).await?;
     for batch in lines.chunks(BATCH) {
         QueryBuilder::<MySql>::new("INSERT INTO erp_inventory_transactions(owner_id,business_id,product_id,type,quantity_change,quantity_before,quantity_after,reference_id,reference_type,created_by,notes) ")
-            .push_values(batch, |mut row, (line, posted)| {
+            .push_values(batch, |mut row, line| {
                 row.push_bind(b)
                     .push_bind(b)
                     .push_bind(line.product)
                     .push("'purchase'")
                     .push_bind(line.quantity.to_string())
-                    .push_bind(posted.before.to_string())
-                    .push_bind(posted.after.to_string())
+                    .push_bind(line.before.to_string())
+                    .push_bind(line.after.to_string())
                     .push_bind(po)
                     .push("'purchase_order'")
                     .push_bind(b)

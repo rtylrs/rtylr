@@ -388,3 +388,6 @@ mod legacy_tests;
 
 #[cfg(test)]
 mod supplier_tests;
+
+#[cfg(test)]
+mod goods_tests;

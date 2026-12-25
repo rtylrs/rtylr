@@ -207,7 +207,7 @@ pub async fn export(
     let date = |k| first_query_value(q.as_deref(), k).unwrap_or_default();
     let r = period(
         &format!("{},{}", date("from_date"), date("to_date")),
-        today(&s, b).await?,
+        chrono::Utc::now().date_naive(),
         false,
     )
     .ok_or_else(|| bad("Invalid date range"))?;

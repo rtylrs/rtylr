@@ -147,6 +147,10 @@
     "route": "/ar/legal/terms/",
     "headline": "شروط الاستخدام"
   },
+  "ar-partners": {
+    "route": "/ar/partners/",
+    "headline": "ابنِ مع rtylr. وانمُ معنا."
+  },
   "ar-pos": {
     "route": "/ar/pos/",
     "headline": "كاشير يواصل البيع حين ينقطع الإنترنت."
@@ -166,6 +170,10 @@
   "ar-services": {
     "route": "/ar/services/",
     "headline": "من أول مكالمة إلى الفاتورة المدفوعة."
+  },
+  "ar-support": {
+    "route": "/ar/support/",
+    "headline": "كيف يمكننا مساعدتك؟"
   },
   "ar-trust": {
     "route": "/ar/trust/",

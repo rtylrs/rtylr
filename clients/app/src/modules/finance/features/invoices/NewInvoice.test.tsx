@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import NewInvoice from './NewInvoice';
+import { FinanceSettingsReadyContext } from '../../shared/lib/financeSettingsReady';
 import { initTestI18n } from '../../shared/testing/i18n';
 
 const mocks = vi.hoisted(() => ({
@@ -261,5 +262,24 @@ describe('NewInvoice deep-linked client', () => {
         items: [expect.objectContaining({ taxRate: 11 }), expect.objectContaining({ taxRate: 11 })],
       })
     );
+  });
+});
+
+describe('NewInvoice without the business settings', () => {
+  it('keeps both save buttons off so no invoice gets default tax or currency', async () => {
+    mocks.listCrmCustomersMock.mockResolvedValue({
+      customers: [{ id: 42, name: 'Acme Corp', email: 'billing@acme.test' }],
+    });
+    render(
+      <FinanceSettingsReadyContext.Provider value={false}>
+        <NewInvoice />
+      </FinanceSettingsReadyContext.Provider>
+    );
+    await screen.findByText('Acme Corp');
+    fillLineAndSave();
+
+    expect(screen.getByRole('button', { name: /Save as Draft/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Save & Send/ })).toBeDisabled();
+    expect(mocks.createInvoiceMock).not.toHaveBeenCalled();
   });
 });
