@@ -2,6 +2,8 @@ import type { CloseScope } from '../../features/close-session/closeIdentity';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { posLocationStorage } from '../services/storage/posTenantStorage';
+import { useCashMovementQueueStore } from './cashMovementQueueStore';
+import { stillCounts } from './undoneEntries';
 
 export interface CashMovement {
   id: string;
@@ -17,6 +19,16 @@ export interface CashMovement {
   at: string;
   /** What a Register entry's slip prints; absent on sales and older entries. */
   entry?: RegisterEntryDetails;
+  /** Set on both sides of a currency swap; absent on older ones. */
+  swap?: SwapDetails;
+  /** The undo's own key, once the cashier undid this entry. */
+  undoKey?: string;
+}
+
+/** What ties the two sides of a swap together, and who made it. */
+export interface SwapDetails {
+  swapKey: string;
+  employeeId: number;
 }
 
 /** A Register entry as the cashier made it, kept so its slip prints offline. */
@@ -31,8 +43,15 @@ export interface RegisterEntryDetails {
   receiptName?: string;
   description?: string;
   cashierName?: string;
+  /** Who made it; absent on older entries. */
+  employeeId?: number;
+  /** Goods arrived with it, so the till cannot undo it. */
+  goods?: true;
   occurredAt: string;
 }
+
+/** What an undo undoes: an entry by its till id, or a swap by its key. */
+export type UndoTarget = { client_entry_id: string } | { swap_key: string };
 
 /** One side of a currency swap; currency is absent for the drawer's own. */
 export interface SwapSide {
@@ -62,7 +81,9 @@ interface CashDrawerActions {
    * Records a currency swap as two movements: what left the drawer and what
    * came in. A side in the drawer's own currency has no currency set.
    */
-  currencySwap: (out: SwapSide, into: SwapSide, reason?: string) => void;
+  currencySwap: (out: SwapSide, into: SwapSide, reason?: string, swap?: SwapDetails) => void;
+  /** Marks an entry, or both sides of a swap, with its undo's key; without a key the mark goes. */
+  markUndone: (target: UndoTarget, undoKey?: string) => void;
   recordCashSale: (amount: number, orderId: string) => void;
   /**
    * Records a sale taken in more than one currency: a sale movement per
@@ -169,19 +190,28 @@ export const useCashDrawerStore = create<CashDrawerState & CashDrawerActions>()(
           ...(entry ? { entry } : {}),
         });
       },
-      currencySwap: (out, into, reason) => {
+      currencySwap: (out, into, reason, swap) => {
         get().addMovement({
           type: 'swap_out',
           amount: out.amount,
           reason,
           ...(out.currency ? { currency: out.currency } : {}),
+          ...(swap ? { swap } : {}),
         });
         get().addMovement({
           type: 'swap_in',
           amount: into.amount,
           reason,
           ...(into.currency ? { currency: into.currency } : {}),
+          ...(swap ? { swap } : {}),
         });
+      },
+      markUndone: (target, undoKey) => {
+        const undoes = (m: CashMovement) =>
+          'swap_key' in target
+            ? m.swap?.swapKey === target.swap_key
+            : m.entry?.clientEntryId === target.client_entry_id;
+        set((s) => ({ movements: s.movements.map((m) => (undoes(m) ? { ...m, undoKey } : m)) }));
       },
       recordCashSale: (amount, orderId) => {
         get().addMovement({ type: 'sale', amount, reason: orderId });
@@ -208,7 +238,9 @@ export const useCashDrawerStore = create<CashDrawerState & CashDrawerActions>()(
       expectedCash: () => {
         const s = get();
         if (s.openingFloat == null) return null;
+        const { queue } = useCashMovementQueueStore.getState();
         const delta = s.movements.reduce((sum, m) => {
+          if (!stillCounts(m, queue)) return sum;
           // Cash in another currency is kept apart from the drawer's own.
           if (m.currency) return sum;
           if (m.type === 'paid_in' || m.type === 'sale' || m.type === 'swap_in') return sum + m.amount;
