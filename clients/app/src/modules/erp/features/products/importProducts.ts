@@ -91,6 +91,14 @@ export function toCreateProductInput(
   };
 }
 
+/**
+ * Two SKUs are the same when MySQL says so: the SKU column ignores letter case,
+ * accents and spaces at the end.
+ */
+export function skuKey(sku: string): string {
+  return sku.normalize('NFKD').replace(/\p{M}/gu, '').trim().toLowerCase();
+}
+
 export async function importProducts(
   rows: ProductImportRow[],
   createProduct: CreateProduct
