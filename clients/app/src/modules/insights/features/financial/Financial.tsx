@@ -14,6 +14,7 @@ import { formatMoney, type Currency } from '../../shared/utils/money';
 import { formatNumber, NO_DATA } from '../../shared/lib/format';
 import { SkeletonRow } from '../../shared/components/Skeleton';
 import ErrorState from '../../shared/components/ErrorState';
+import IncompleteRevenue from '../../shared/components/IncompleteRevenue';
 
 const Financial: React.FC = (): React.JSX.Element => {
   const { t } = useTranslation();
@@ -44,6 +45,8 @@ const Financial: React.FC = (): React.JSX.Element => {
           {t('insights.financial.title')}
         </h1>
       </div>
+
+      <IncompleteRevenue missing={[cfRes?.missingSources]} />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div

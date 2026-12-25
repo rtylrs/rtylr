@@ -1,9 +1,29 @@
 use super::*;
-use crate::application::SettingsRepository;
+use crate::application::{ReviewerDirectory, SettingsRepository};
+use crate::domain::Reviewer;
 use crate::infrastructure::SqlxSettingsRepository;
 use onion_platform::authorization::EffectiveAccess;
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+struct People;
+#[async_trait::async_trait]
+impl ReviewerDirectory for People {
+    async fn approvers(&self, business_id: i64) -> Result<Vec<Reviewer>, String> {
+        let people = match business_id {
+            1 => vec![(31, "Maya"), (32, "Rana")],
+            2 => vec![(41, "Karim")],
+            _ => vec![],
+        };
+        Ok(people
+            .into_iter()
+            .map(|(user_id, name)| Reviewer {
+                user_id,
+                name: name.into(),
+            })
+            .collect())
+    }
+}
 
 struct Till;
 #[async_trait::async_trait]
@@ -30,7 +50,7 @@ impl RegisterAccess for Till {
     }
 }
 
-fn member(business: i64, permissions: &[&str]) -> AuthUser {
+pub(in crate::api) fn member(business: i64, permissions: &[&str]) -> AuthUser {
     AuthUser {
         business_id: business,
         user_id: 7,
@@ -43,13 +63,13 @@ fn member(business: i64, permissions: &[&str]) -> AuthUser {
     }
 }
 
-fn service(pool: sqlx::MySqlPool) -> Arc<PosSettingsService> {
+pub(in crate::api) fn service(pool: sqlx::MySqlPool) -> Arc<PosSettingsService> {
     Arc::new(PosSettingsService::new(Arc::new(
         SqlxSettingsRepository::new(pool),
     )))
 }
 
-fn offline() -> Arc<PosSettingsService> {
+pub(in crate::api) fn offline() -> Arc<PosSettingsService> {
     service(
         sqlx::mysql::MySqlPoolOptions::new()
             .acquire_timeout(std::time::Duration::from_millis(50))
@@ -58,7 +78,7 @@ fn offline() -> Arc<PosSettingsService> {
     )
 }
 
-async fn call(
+pub(in crate::api) async fn call(
     service: &Arc<PosSettingsService>,
     user: &AuthUser,
     path: &str,
@@ -66,7 +86,8 @@ async fn call(
     body: Option<&str>,
     status: u16,
 ) -> Value {
-    let app = super::super::router(service.clone(), Arc::new(Till)).layer(Extension(user.clone()));
+    let app = super::super::router(service.clone(), Arc::new(Till), Arc::new(People))
+        .layer(Extension(user.clone()));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });

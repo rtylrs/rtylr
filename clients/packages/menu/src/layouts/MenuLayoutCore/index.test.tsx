@@ -156,6 +156,11 @@ describe("MenuLayoutCore", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Stay in touch" }));
+    // Nobody is signed up for offers by default.
+    const consent = screen.getByRole("checkbox") as HTMLInputElement;
+    expect(consent.checked).toBe(false);
+    expect((screen.getByRole("button", { name: "Save my details" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(consent);
     // Empty submission shows validation alert and does not submit.
     fireEvent.click(screen.getByRole("button", { name: "Save my details" }));
     expect(screen.getByRole("alert").textContent).toContain("phone number or email");

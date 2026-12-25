@@ -44,6 +44,9 @@ model CreateCustomerRequest {
   last_name?: string;
   email?: string;
   phone?: string;
+
+  /** The customer agreed to marketing, so campaigns may reach them. */
+  marketing_opt_in?: boolean;
 }
 
 model CreateCustomerResponse {

@@ -4,9 +4,9 @@ use std::sync::Arc;
 use async_trait::async_trait;
 
 use crate::domain::{
-    default_features, default_register_types, default_settings, known_register_type,
-    normalize_profile, normalize_settings, valid_register_types, Settings, SettingsError,
-    UpdateSettingsInput,
+    clean_reviewers, default_features, default_register_types, default_settings,
+    known_register_type, normalize_profile, normalize_settings, valid_register_types, FlagLimits,
+    Reviewer, Settings, SettingsError, StoredFlagLimits, UpdateSettingsInput,
 };
 
 #[async_trait]
@@ -19,8 +19,30 @@ pub trait SettingsRepository: Send + Sync {
     ) -> Result<(), SettingsError>;
     async fn tab_term_days(&self, business_id: i64) -> Result<Option<u16>, SettingsError>;
     async fn save_tab_term_days(&self, business_id: i64, days: u16) -> Result<(), SettingsError>;
+    async fn register_reviewers(&self, business_id: i64) -> Result<Vec<i64>, SettingsError>;
+    async fn save_register_reviewers(
+        &self,
+        business_id: i64,
+        ids: &[i64],
+    ) -> Result<(), SettingsError>;
+    /// The base currency of the business, with its limits when it saved any.
+    async fn flag_limits(
+        &self,
+        business_id: i64,
+    ) -> Result<(String, Option<StoredFlagLimits>), SettingsError>;
+    async fn save_flag_limits(
+        &self,
+        business_id: i64,
+        limits: &StoredFlagLimits,
+    ) -> Result<(), SettingsError>;
     async fn get_settings(&self, business_id: i64) -> Result<Settings, SettingsError>;
     async fn upsert_settings(&self, settings: &Settings) -> Result<(), SettingsError>;
+}
+
+/// The people of a business who may review flagged History lines.
+#[async_trait]
+pub trait ReviewerDirectory: Send + Sync {
+    async fn approvers(&self, business_id: i64) -> Result<Vec<Reviewer>, String>;
 }
 
 pub struct PosSettingsService {
@@ -75,6 +97,49 @@ impl PosSettingsService {
             return Err(SettingsError::InvalidTabTerms);
         }
         self.repository.save_tab_term_days(business_id, days).await
+    }
+
+    pub async fn register_reviewers(&self, business_id: i64) -> Result<Vec<i64>, SettingsError> {
+        self.repository.register_reviewers(business_id).await
+    }
+
+    /// Saves the reviewers when every one of them is in `approvers`.
+    pub async fn save_register_reviewers(
+        &self,
+        business_id: i64,
+        ids: Vec<i64>,
+        approvers: &[Reviewer],
+    ) -> Result<Vec<i64>, SettingsError> {
+        let ids = clean_reviewers(ids, approvers)?;
+        self.repository
+            .save_register_reviewers(business_id, &ids)
+            .await?;
+        Ok(ids)
+    }
+
+    /// The limits in force, with the base currency the short close amount is in.
+    pub async fn flag_limits(
+        &self,
+        business_id: i64,
+    ) -> Result<(FlagLimits, String), SettingsError> {
+        let (currency, stored) = self.repository.flag_limits(business_id).await?;
+        Ok((FlagLimits::from_stored(stored, &currency), currency))
+    }
+
+    /// `currency` is the one the amount was entered in. It must still be the base.
+    pub async fn save_flag_limits(
+        &self,
+        business_id: i64,
+        limits: &FlagLimits,
+        currency: &str,
+    ) -> Result<(), SettingsError> {
+        let (base, _) = self.repository.flag_limits(business_id).await?;
+        if !limits.valid() || !base.eq_ignore_ascii_case(currency.trim()) {
+            return Err(SettingsError::InvalidFlagLimits);
+        }
+        self.repository
+            .save_flag_limits(business_id, &limits.stored(&base))
+            .await
     }
 
     pub async fn get_settings(&self, business_id: i64) -> Result<Settings, SettingsError> {

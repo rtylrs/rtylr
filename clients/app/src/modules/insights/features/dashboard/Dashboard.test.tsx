@@ -78,6 +78,26 @@ describe('Dashboard empty state', () => {
     mocks.useInvoiceAging.mockReturnValue({ data: undefined });
   });
 
+  it('names the sales that could not be loaded instead of calling the business empty', () => {
+    mocks.useInsightsDashboard.mockReturnValue({
+      data: {
+        revenue: { value: 0, deltaPct: 0 },
+        customers: { value: 0, deltaPct: 0 },
+        orders: { value: 0, deltaPct: 0 },
+        margin: { value: 0, deltaPct: 0 },
+        missingSources: ['pos'],
+      },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+
+    render(<Dashboard />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('could not be loaded: POS sales.');
+    expect(screen.queryByText('No KPI data yet')).not.toBeInTheDocument();
+  });
+
   it('shows the illustration, real title/description and a refresh action when every KPI is zero', () => {
     const refetch = vi.fn();
     mocks.useInsightsDashboard.mockReturnValue({

@@ -26,6 +26,7 @@ export const useRevenueSeries = (
           date: point.date ?? '',
           amountMinorUnits: majorToMinor(point.amount ?? 0),
         })),
+        missingSources: res.missingSources ?? [],
       };
     },
   });
@@ -43,6 +44,7 @@ export const useRevenueByApp = (params?: DateRangeParams): UseQueryResult<Revenu
           amountMinorUnits: majorToMinor(entry.amount ?? 0),
           pct: entry.percentage ?? 0,
         })),
+        missingSources: res.missingSources ?? [],
       };
     },
   });
@@ -64,6 +66,7 @@ export const useRevenueComparison = (
         thisPeriod: majorToMinor(first?.current ?? 0),
         lastPeriod: majorToMinor(first?.previous ?? 0),
         deltaPct: first?.change ?? 0,
+        missingSources: res.missingSources ?? [],
       };
     },
   });

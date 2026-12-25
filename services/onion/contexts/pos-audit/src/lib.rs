@@ -5,3 +5,6 @@ pub mod infrastructure;
 
 #[cfg(test)]
 mod history_tests;
+
+#[cfg(test)]
+mod flag_tests;

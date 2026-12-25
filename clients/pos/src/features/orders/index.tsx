@@ -1,6 +1,6 @@
 import { createOneKitClient } from '@voxire/api';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ChevronLeft, ChevronRight, Globe, ReceiptText, Undo2, X } from 'lucide-react';
+import { AlertTriangle, Bike, ChevronLeft, ChevronRight, Globe, ReceiptText, Undo2, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -37,6 +37,8 @@ import { receiptBalanceDue } from '../payment/receiptArtifact';
 import { buildReceiptFromOrder } from '../receipts/orderReceipt';
 import { useBusinessName } from '../../shared/hooks/useBusinessName';
 import { receiptOrderNumbers, shortOrderNumber } from '../../shared/utils/orderNumber';
+import DriverPicker from './DriverPicker';
+import { driverId, driverLocation, takesDriver } from './orderDriver';
 import OrderViewSwitch, { orderViewTabId } from './OrderViewSwitch';
 import {
   ACTIVE_ORDER_STATUSES,
@@ -149,6 +151,7 @@ const OrdersForOperator: React.FC = () => {
   const reasonLists = useFeatureFlag(FLAG_KEYS.APP_POS_REGISTER);
   const [voidTarget, setVoidTarget] = useState<Order | null>(null);
   const [voidChoice, setVoidChoice] = useState<ReasonChoice>(NO_CHOICE);
+  const [driverTarget, setDriverTarget] = useState<Order | null>(null);
   const [noSession, setNoSession] = useState(false);
   const [activeReceipt, setActiveReceipt] = useState<Receipt | null>(null);
   const [receiptOrder, setReceiptOrder] = useState<Order | null>(null);
@@ -382,6 +385,18 @@ const OrdersForOperator: React.FC = () => {
     if (!voidTarget || !choiceReady(voidChoice)) return;
     // The dialog stays open on a refusal, so the cashier keeps their reason.
     if (await voidOrder(voidTarget, choicePayload(voidChoice))) setVoidTarget(null);
+  };
+
+  const applyDriver = (order: Order, driverUserId?: string, driverName?: string) => {
+    const update = (orders: Order[]) =>
+      orders.map((o) => (o.id === order.id ? { ...o, driverUserId, driverName } : o));
+    setActiveOrders(update);
+    setPastOrders(update);
+    setDriverTarget(null);
+    const values = { order: orderLabel(order), name: driverName ?? '' };
+    toast.success(
+      driverUserId ? t('orders.driver.saved', values) : t('orders.driver.cleared', values)
+    );
   };
 
   const handleOpenReceipt = async (e: React.MouseEvent, order: Order) => {
@@ -649,6 +664,35 @@ const OrdersForOperator: React.FC = () => {
                         <div className="text-[11px] text-pos-muted">{formatDate(o.createdAt ?? '', i18n.language)}</div>
                         {preview && <div className="text-xs text-pos-muted truncate">{preview}</div>}
                       </div>
+                      {!reopenMode && takesDriver(o) && (
+                        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-pos-text">
+                          <Bike className="h-4 w-4 shrink-0 text-pos-muted" aria-hidden="true" />
+                          <span className="min-w-0 break-words">
+                            {driverId(o)
+                              ? t('orders.driver.label', { name: o.driverName || driverId(o) })
+                              : driverLocation(o)
+                                ? t('orders.driver.unset')
+                                : t('orders.driver.noLocation')}
+                          </span>
+                          {driverLocation(o) && (
+                            <button
+                              type="button"
+                              aria-label={
+                                driverId(o)
+                                  ? t('orders.driver.changeFor', { order: orderLabel(o) })
+                                  : t('orders.driver.pickFor', { order: orderLabel(o) })
+                              }
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDriverTarget(o);
+                              }}
+                              className="h-9 px-3 rounded-lg bg-white/10 border border-pos-border text-pos-text text-xs font-semibold hover:bg-white/20 transition-colors"
+                            >
+                              {driverId(o) ? t('orders.driver.change') : t('orders.driver.pick')}
+                            </button>
+                          )}
+                        </div>
+                      )}
                       <OrderNotes {...parseOrderNotes(o.notes)} items={o.items} className="mt-2" />
                     </li>
                   );
@@ -765,6 +809,25 @@ const OrdersForOperator: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+      {driverTarget && driverLocation(driverTarget) && (
+        <DriverPicker
+          key={driverTarget.id}
+          order={orderLabel(driverTarget)}
+          locationId={driverLocation(driverTarget) ?? 0}
+          current={{ userId: driverId(driverTarget), name: driverTarget.driverName ?? '' }}
+          save={(userId) =>
+            orderClient.setOrderDriver({
+              orderId: String(driverTarget.id),
+              driverUserId: userId || '0',
+            })
+          }
+          onSaved={(saved) => applyDriver(driverTarget, saved.driverUserId, saved.driverName)}
+          onClose={(stale) => {
+            setDriverTarget(null);
+            if (stale) void loadOrders();
+          }}
+        />
       )}
       <ConfirmModal
         open={voidTarget !== null}

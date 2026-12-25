@@ -49,7 +49,7 @@ async fn detail(
             .await?
             .ok_or(Error::Missing)?,
     )?;
-    let rows=sqlx::query_as::<_,(i64,i64,f64,Option<f64>,f64,f64)>("SELECT id,product_id,CAST(quantity_ordered AS DOUBLE),CAST(quantity_received AS DOUBLE),CAST(unit_cost AS DOUBLE),CAST(total_cost AS DOUBLE) FROM erp_purchase_order_items WHERE purchase_order_id=?").bind(id).fetch_all(conn).await?;
+    let rows=sqlx::query_as::<_,(i64,i64,f64,Option<f64>,f64,f64)>("SELECT id,product_id,CAST(quantity_ordered AS DOUBLE),CAST(quantity_received AS DOUBLE),CAST(unit_cost AS DOUBLE),CAST(total_cost AS DOUBLE) FROM erp_purchase_order_items WHERE purchase_order_id=? ORDER BY id").bind(id).fetch_all(conn).await?;
     for (line, product_id, quantity_ordered, received, unit_cost, total_cost) in rows {
         po.items.push(PurchaseOrderItem {
             id: line,
@@ -88,6 +88,106 @@ async fn audit(
     .append(conn)
     .await
 }
+/// Refuses any product that is not the business's own.
+async fn check_products(
+    conn: &mut MySqlConnection,
+    b: i64,
+    items: &[CreatePurchaseOrderItemRequest],
+) -> Result<(), Error> {
+    let products = items
+        .iter()
+        .map(|line| line.product_id)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
+    for batch in products.chunks(500) {
+        let mut query =
+            QueryBuilder::<MySql>::new("SELECT COUNT(*) FROM erp_products WHERE business_id=");
+        query.push_bind(b).push(" AND id IN (");
+        let mut ids = query.separated(",");
+        for id in batch {
+            ids.push_bind(*id);
+        }
+        let found: i64 = query
+            .push(")")
+            .build_query_scalar()
+            .fetch_one(&mut *conn)
+            .await?;
+        if found != batch.len() as i64 {
+            return Err(Error::Reference);
+        }
+    }
+    Ok(())
+}
+
+/// Writes an order's lines and sets its subtotal to the sum of the stored line totals, so
+/// the header always agrees with the lines once MySQL has rounded them.
+async fn write_lines(
+    conn: &mut MySqlConnection,
+    b: i64,
+    id: i64,
+    items: &[CreatePurchaseOrderItemRequest],
+) -> Result<(), Error> {
+    for batch in items.chunks(500) {
+        QueryBuilder::<MySql>::new("INSERT INTO erp_purchase_order_items(purchase_order_id,product_id,quantity_ordered,quantity_received,unit_cost,total_cost) ")
+            .push_values(batch, |mut row, line| {
+                let quantity = line.quantity_ordered.to_string();
+                let cost = line.unit_cost.to_string();
+                row.push_bind(id)
+                    .push_bind(line.product_id)
+                    .push("CAST(")
+                    .push_bind_unseparated(quantity.clone())
+                    .push_unseparated(" AS DECIMAL(10,3))")
+                    .push("0")
+                    .push("CAST(")
+                    .push_bind_unseparated(cost.clone())
+                    .push_unseparated(" AS DECIMAL(10,2))")
+                    .push("ROUND(CAST(")
+                    .push_bind_unseparated(quantity)
+                    .push_unseparated(" AS DECIMAL(10,3))*CAST(")
+                    .push_bind_unseparated(cost)
+                    .push_unseparated(" AS DECIMAL(10,2)),2)");
+            })
+            .build()
+            .execute(&mut *conn)
+            .await?;
+    }
+    // Checked on MySQL's exact decimals, with the tax the order already has.
+    let too_large: i64 = sqlx::query_scalar(
+        "SELECT CAST((SELECT COALESCE(SUM(total_cost),0) FROM erp_purchase_order_items
+           WHERE purchase_order_id=?)+tax_amount > 99999999.99 AS SIGNED)
+         FROM erp_purchase_orders WHERE business_id=? AND id=?",
+    )
+    .bind(id)
+    .bind(b)
+    .bind(id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if too_large != 0 {
+        return Err(Error::TooLarge);
+    }
+    sqlx::query(
+        "UPDATE erp_purchase_orders SET subtotal=(SELECT COALESCE(SUM(total_cost),0)
+           FROM erp_purchase_order_items WHERE purchase_order_id=?),total=subtotal+tax_amount
+         WHERE business_id=? AND id=?",
+    )
+    .bind(id)
+    .bind(b)
+    .bind(id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+fn lines_json(p: &PurchaseOrder) -> Value {
+    let items = p
+        .items
+        .iter()
+        .map(|i| json!({"product_id":i.product_id,"quantity_ordered":i.quantity_ordered,"unit_cost":i.unit_cost,"total_cost":i.total_cost}))
+        .collect::<Vec<_>>();
+    json!({"items":items,"subtotal":p.subtotal,"total":p.total})
+}
+
 impl Store {
     pub async fn list(
         &self,
@@ -156,56 +256,74 @@ impl Store {
             .fetch_optional(&mut *tx)
             .await?
             .ok_or(Error::Reference)?;
-        let products = f
+        check_products(&mut tx, b, &f.items).await?;
+        let items = f
             .items
             .iter()
-            .map(|line| line.product_id)
-            .collect::<BTreeSet<_>>()
-            .into_iter()
+            .map(|line| json!({"product_id":line.product_id,"quantity_ordered":line.quantity_ordered,"unit_cost":line.unit_cost}))
             .collect::<Vec<_>>();
-        for batch in products.chunks(500) {
-            let mut query =
-                QueryBuilder::<MySql>::new("SELECT COUNT(*) FROM erp_products WHERE business_id=");
-            query.push_bind(b).push(" AND id IN (");
-            let mut ids = query.separated(",");
-            for id in batch {
-                ids.push_bind(*id);
-            }
-            let found: i64 = query
-                .push(")")
-                .build_query_scalar()
-                .fetch_one(&mut *tx)
-                .await?;
-            if found != batch.len() as i64 {
-                return Err(Error::Reference);
-            }
-        }
-        let mut subtotal = 0.;
-        let mut items = Vec::new();
-        for line in &f.items {
-            subtotal += line.quantity_ordered * line.unit_cost;
-            items.push(json!({"product_id":line.product_id,"quantity_ordered":line.quantity_ordered,"unit_cost":line.unit_cost}));
-        }
-        let result=sqlx::query("INSERT INTO erp_purchase_orders(owner_id,business_id,supplier_id,po_number,status,subtotal,tax_amount,total,expected_delivery,notes,created_by) VALUES(?,?,?,?,'draft',?,?,?,?,NULLIF(?,''),?)")
-        .bind(a.id).bind(b).bind(f.supplier_id).bind(&f.po_number).bind(format!("{subtotal:.2}")).bind(format!("{:.2}",f.tax_amount)).bind(format!("{:.2}",subtotal+f.tax_amount)).bind(&f.expected_delivery).bind(&f.notes).bind(a.id).execute(&mut *tx).await?;
+        let result=sqlx::query("INSERT INTO erp_purchase_orders(owner_id,business_id,supplier_id,po_number,status,subtotal,tax_amount,total,expected_delivery,notes,created_by) VALUES(?,?,?,?,'draft',0,?,?,?,NULLIF(?,''),?)")
+        .bind(a.id).bind(b).bind(f.supplier_id).bind(&f.po_number).bind(format!("{:.2}",f.tax_amount)).bind(format!("{:.2}",f.tax_amount)).bind(&f.expected_delivery).bind(&f.notes).bind(a.id).execute(&mut *tx).await?;
         let id = i64::try_from(result.last_insert_id()).map_err(|_| Error::Storage)?;
-        for batch in f.items.chunks(500) {
-            QueryBuilder::<MySql>::new("INSERT INTO erp_purchase_order_items(purchase_order_id,product_id,quantity_ordered,quantity_received,unit_cost,total_cost) ")
-                .push_values(batch, |mut row, line| {
-                    row.push_bind(id)
-                        .push_bind(line.product_id)
-                        .push_bind(line.quantity_ordered.to_string())
-                        .push("0")
-                        .push_bind(line.unit_cost.to_string())
-                        .push_bind((line.quantity_ordered * line.unit_cost).to_string());
-                })
-                .build()
-                .execute(&mut *tx)
-                .await?;
-        }
+        write_lines(&mut tx, b, id, &f.items).await?;
         audit(&mut tx,a,id,"created",Value::Null,json!({"supplier_id":f.supplier_id,"po_number":f.po_number,"tax_amount":f.tax_amount,"expected_delivery":f.expected_delivery,"notes":f.notes,"items":items})).await?;
         tx.commit().await?;
         Ok(id)
+    }
+    /// Replaces a draft's lines. Returns false when they already match, so a repeated save
+    /// writes nothing and adds nothing to the history.
+    pub async fn replace_items(
+        &self,
+        a: &Actor<'_>,
+        id: i64,
+        items: &[CreatePurchaseOrderItemRequest],
+    ) -> Result<bool, Error> {
+        let b = a.business;
+        let mut tx = self.0.begin().await?;
+        let po = detail(&mut tx, b, id, true).await?;
+        if po.status != "draft" || po.items.iter().any(|line| line.quantity_received > 0.) {
+            return Err(Error::NotDraft);
+        }
+        check_products(&mut tx, b, items).await?;
+        sqlx::query(
+            "DELETE i FROM erp_purchase_order_items i JOIN erp_purchase_orders po
+               ON po.id=i.purchase_order_id WHERE po.business_id=? AND po.id=?",
+        )
+        .bind(b)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        write_lines(&mut tx, b, id, items).await?;
+        // Compared with what MySQL stored, so its rounding decides: when nothing changed,
+        // the rollback leaves the lines, the editor and the history as they were.
+        let after = detail(&mut tx, b, id, false).await?;
+        let line = |l: &PurchaseOrderItem| (l.product_id, l.quantity_ordered, l.unit_cost);
+        if after.items.len() == po.items.len()
+            && after
+                .items
+                .iter()
+                .zip(&po.items)
+                .all(|(new, old)| line(new) == line(old))
+        {
+            return Ok(false);
+        }
+        sqlx::query("UPDATE erp_purchase_orders SET last_edited_by=?,updated_at=CURRENT_TIMESTAMP WHERE business_id=? AND id=?")
+            .bind(a.id)
+            .bind(b)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        audit(
+            &mut tx,
+            a,
+            id,
+            "items_changed",
+            lines_json(&po),
+            lines_json(&after),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(true)
     }
     pub async fn change(
         &self,
@@ -217,8 +335,18 @@ impl Store {
         let b = a.business;
         let mut tx = self.0.begin().await?;
         let po = detail(&mut tx, b, id, true).await?;
-        if approving && po.created_by == a.id {
-            return Err(Error::SelfApproval);
+        if approving {
+            // Whoever wrote the lines, at creation or by a later edit, cannot approve them.
+            let editor: i64 = sqlx::query_scalar(
+                "SELECT COALESCE(last_edited_by,0) FROM erp_purchase_orders WHERE business_id=? AND id=? FOR UPDATE",
+            )
+            .bind(b)
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+            if po.created_by == a.id || editor == a.id {
+                return Err(Error::SelfApproval);
+            }
         }
         let (next, action, old) = if f.status == "received" {
             match po.status.as_str() {

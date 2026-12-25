@@ -31,6 +31,9 @@ async fn quotes_and_account_orders_copy_every_line_to_the_invoice() -> sqlx::Res
     sqlx::raw_sql(r#"INSERT INTO finance_quotes(id,owner_id,business_id,customer_name,items,subtotal,total) VALUES
         (10,1,1,'Example','[{"description":"Setup","quantity":2,"unit_price":5.5,"tax_rate":10,"discount_pct":5},{"name":"Visit","price":4,"tax":1,"discount":2,"total":3.5},null]',14.5,14.5),
         (11,1,1,'Empty','[]',0,0);
+        INSERT INTO finance_quotes(id,owner_id,business_id,customer_name,items,subtotal,total) VALUES(12,2,2,'Other','[]',0,0);
+        CREATE TABLE businesses(id BIGINT PRIMARY KEY,currency VARCHAR(10));
+        INSERT INTO businesses VALUES(1,'aed'),(2,'');
         INSERT INTO crm_customers(id,owner_id,business_id,first_name) VALUES(9,1,1,'Example')"#).execute(&pool).await?;
     let quotes = SqlxQuoteRepository::new(pool.clone());
     assert_eq!(quotes.list(1, 10, 0).await.unwrap().len(), 2);
@@ -49,6 +52,14 @@ async fn quotes_and_account_orders_copy_every_line_to_the_invoice() -> sqlx::Res
     );
     let empty = quotes.convert_to_invoice(1, 11).await.unwrap();
     assert!(lines(&pool, empty).await?.is_empty());
+    let other = quotes.convert_to_invoice(2, 12).await.unwrap();
+    for (id, currency) in [(invoice, "AED"), (empty, "AED"), (other, "USD")] {
+        let saved: String = sqlx::query_scalar("SELECT currency FROM finance_invoices WHERE id=?")
+            .bind(id)
+            .fetch_one(&pool)
+            .await?;
+        assert_eq!(saved, currency);
+    }
 
     let charge = r#"{"customer_id":9,"order_number":"A1","charged_on":"2026-01-02","subtotal":"7.50","total":"7.50",
         "lines":[{"description":"Tea","quantity":"1.5","unit_price":"3","total":"4.50"},{"description":"Cake","quantity":"1","unit_price":"3","total":"3"}]}"#;

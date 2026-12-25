@@ -65,7 +65,7 @@ use voxie_contracts::contracts::pos::customer::v1::types::Customer;
 async fn search_scopes_contacts_and_products_and_matches_literal_wildcards() -> sqlx::Result<()> {
     let catalog =
         Catalog(sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/pickers").await?);
-    sqlx::raw_sql("CREATE TABLE crm_customers(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,business_id BIGINT,first_name VARCHAR(255),last_name VARCHAR(255),email VARCHAR(255),phone VARCHAR(50),tags JSON,loyalty_tier TEXT,is_active BOOLEAN,loyalty_points INT,FULLTEXT(first_name,last_name,email,phone));
+    sqlx::raw_sql("CREATE TABLE crm_customers(id BIGINT PRIMARY KEY AUTO_INCREMENT,owner_id BIGINT,business_id BIGINT,first_name VARCHAR(255),last_name VARCHAR(255),email VARCHAR(255),phone VARCHAR(50),tags JSON,loyalty_tier TEXT,is_active BOOLEAN,loyalty_points INT,consent JSON,FULLTEXT(first_name,last_name,email,phone));
     CREATE TABLE erp_products(id BIGINT,business_id BIGINT,name TEXT,sku TEXT,unit TEXT,is_supply BOOLEAN,is_active BOOLEAN);
     INSERT INTO erp_products VALUES(1,1,'A_1',NULL,NULL,0,1),(2,1,'B','B_1',NULL,1,1),(3,2,'A_1',NULL,NULL,1,1),(4,1,'A_1',NULL,NULL,1,0),(5,1,'AA1',NULL,NULL,1,1);").execute(&catalog.0).await?;
     let contact = Customer {
@@ -73,8 +73,14 @@ async fn search_scopes_contacts_and_products_and_matches_literal_wildcards() -> 
         last_name: "Saleh".into(),
         ..Default::default()
     };
-    let local = catalog.create_contact(1, 10, &contact).await?;
-    catalog.create_contact(2, 11, &contact).await?;
+    let local = catalog.create_contact(1, 10, &contact, false).await?;
+    let other = catalog.create_contact(2, 11, &contact, true).await?;
+    let agreed: Vec<(i64, bool)> = sqlx::query_as(
+        "SELECT id,COALESCE(consent->'$.marketing'=TRUE,FALSE) FROM crm_customers ORDER BY id",
+    )
+    .fetch_all(&catalog.0)
+    .await?;
+    assert_eq!(agreed, [(local, false), (other, true)]);
     for term in ["", "Dal Sal", "alia"] {
         let rows = catalog.contacts(1, term).await?;
         assert_eq!(rows.len(), 1);

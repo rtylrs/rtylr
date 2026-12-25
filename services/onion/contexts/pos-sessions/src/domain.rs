@@ -467,8 +467,9 @@ pub(crate) fn prepare_close(
         closing,
         counts,
     )?;
-    // pos_sessions uses DECIMAL(10,2) even when the count retains three decimals.
-    const MAX_SESSION_CENTS: i64 = 9_999_999_999;
+    // pos_sessions keeps cents, DECIMAL(18,2), even when the count retains three
+    // decimals; the largest count is one that CurrencyAmount can hold.
+    const MAX_SESSION_CENTS: i64 = 999_999_999_999_999;
     let closing_cents = close_amount(closing.0)?.to_cents();
     let expected_cents = i64::try_from(cash.expected_cents()).map_err(|_| range_error())?;
     let difference_cents = closing_cents

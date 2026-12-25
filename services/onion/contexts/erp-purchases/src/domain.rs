@@ -8,6 +8,9 @@ pub enum Error {
     Received,
     Approved,
     SelfApproval,
+    NotDraft,
+    /// The order total, with its stored tax, would not fit its column.
+    TooLarge,
     Invalid,
     Quantity(String),
     Stock(adjustment::Error),

@@ -53,6 +53,21 @@ describe('Financial empty states', () => {
     mocks.useInsightsSettings.mockReturnValue({ data: { defaultCurrency: 'USD' } });
   });
 
+  it('names the sales missing from the cash flow', () => {
+    mocks.useCashFlow.mockReturnValue({
+      data: { series: [], missingSources: ['erp'] },
+      isLoading: false,
+      isError: false,
+      refetch: refetchCashFlow,
+    });
+
+    render(<Financial />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'could not be loaded: online store orders.'
+    );
+  });
+
   it('shows a distinct title, description and working refresh action for expenses', () => {
     render(<Financial />);
 

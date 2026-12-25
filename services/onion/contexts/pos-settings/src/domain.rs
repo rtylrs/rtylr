@@ -1,3 +1,8 @@
+mod flag_limits;
+mod reviewers;
+pub use flag_limits::{default_short_close, FlagLimits, StoredFlagLimits, MAX_VOIDS};
+pub use reviewers::{can_review, clean_reviewers, Reviewer, MAX_REVIEWERS};
+
 use chrono::{NaiveDateTime, Utc};
 use serde::{Deserialize, Serialize};
 
@@ -8,6 +13,8 @@ pub enum SettingsError {
     NotFound,
     InvalidRegisterTypes,
     InvalidTabTerms,
+    InvalidReviewers,
+    InvalidFlagLimits,
     Other(String),
 }
 
