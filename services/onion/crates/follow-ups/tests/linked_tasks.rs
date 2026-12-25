@@ -1,5 +1,5 @@
 //! A CRM follow-up and its Work task stay the same, whichever side changes. Links are created by
-//! hand here: nothing in the product creates them yet.
+//! hand here, and by CRM itself in `new_follow_ups`.
 use onion_crm_sales::{
     application::Repository,
     domain::{work::Change, SalesError},
@@ -20,6 +20,9 @@ use voxie_contracts::contracts::{
     crm::sales::v1::types::{Activity, LogActivityRequest, SalesTaskFields},
     flow::{project::v2::types::UpdateProjectBody, task::v2::types::UpdateTaskBody},
 };
+
+#[path = "linked_tasks/new_follow_ups.rs"]
+mod new_follow_ups;
 
 const OWNER: i64 = 1;
 const ADMIN: i64 = 2;
@@ -211,6 +214,16 @@ impl Shop {
         self.work()
             .edit_task(self.who(n), work, project, &body, false)
             .await
+    }
+}
+
+/// Returns once the change waits for a lock.
+async fn waits<T>(db: &MySqlPool, change: &tokio::task::JoinHandle<T>) {
+    // MySQL refreshes this table only when nobody read it for a tenth of a second.
+    let waiting = "SELECT COUNT(*) FROM information_schema.innodb_trx t JOIN information_schema.processlist p ON p.id=t.trx_mysql_thread_id WHERE t.trx_state='LOCK WAIT' AND p.db=DATABASE()";
+    while value::<i64>(db, waiting.into()).await == 0 {
+        assert!(!change.is_finished());
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     }
 }
 
@@ -1221,12 +1234,7 @@ async fn removing_a_status_reaches_a_task_linked_while_it_waited() {
         .await
         .unwrap();
     let removal = tokio::spawn(async move { store.delete_status(owner, doing, closed).await });
-    // MySQL refreshes this table only when nobody read it for a tenth of a second.
-    let waiting = "SELECT COUNT(*) FROM information_schema.innodb_trx t JOIN information_schema.processlist p ON p.id=t.trx_mysql_thread_id WHERE t.trx_state='LOCK WAIT' AND p.db=DATABASE()";
-    while value::<i64>(&db, waiting.into()).await == 0 {
-        assert!(!removal.is_finished());
-        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-    }
+    waits(&db, &removal).await;
     let crm = sqlx::query("INSERT INTO crm_tasks(business_id,owner_id,lead_id,title,due_date,created_by,flow_task_id) VALUES(?,?,?,'Call Ada','2030-01-10',?,?)")
         .bind(s.business).bind(owner.user).bind(s.lead).bind(owner.user).bind(work)
         .execute(&mut *other).await.unwrap().last_insert_id() as i64;
