@@ -34,7 +34,7 @@ const DropdownMenuContent = React.forwardRef<
         data-theme-scope={scope ? "" : undefined}
         style={{ ...scope, ...style }}
         className={cn(
-          "z-50 min-w-[180px] overflow-hidden rounded-xl border border-black/8 bg-white dark:bg-admin dark:border-white/10",
+          "z-50 min-w-[180px] max-w-[calc(100vw-1rem)] overflow-hidden rounded-xl border border-black/8 bg-white dark:bg-admin dark:border-white/10",
           "p-1 shadow-dropdown",
           "data-[state=open]:animate-dropdown-in",
           className,
