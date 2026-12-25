@@ -1,6 +1,6 @@
 ---
 title: Guide markers
-summary: Short explanations, right where you need them.
+summary: Small question marks that open short explanations.
 sources:
   - clients/app/src/features/settings/Settings/components/Account/GuideSettings.tsx
 ---
