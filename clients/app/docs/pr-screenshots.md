@@ -67,11 +67,15 @@ Name a spec `e2e/mobile/<screen>.mobile.spec.ts` and build it from
 
 - `stubMobileSession(page, context, { language })` signs in as an owner with
   every app and sets the `language` cookie, which is how the Portal itself picks
-  Arabic and `dir="rtl"`. Stub the screen's own endpoints with `page.route()`.
+  Arabic and `dir="rtl"`. It also answers what the shell asks for on every
+  screen (feature flags, saved layout, avatars, notification choices) with empty
+  values. Stub the screen's own endpoints with `page.route()`; a later route
+  for the same URL wins.
 - `expectNoHorizontalOverflow(page)`, `expectFitsViewport(locator)` and
   `expectTapTarget(locator)` are the guards. The Portal scrolls inside `<main>`,
   so the first one measures that and not only the document; pass a dialog or
-  drawer as its second argument to measure it too.
+  drawer as its second argument to measure it too. `guards.mobile.spec.ts`
+  proves each one fails when it should.
 - `captureMobile(page, 'name')` writes `e2e/__screenshots__/name-en.png` or
   `name-ar.png`, at 1320x2868 pixels.
 
