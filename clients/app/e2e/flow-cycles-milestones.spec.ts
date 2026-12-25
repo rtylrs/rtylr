@@ -1,4 +1,6 @@
 import { flowAuthFields } from './support/flow-auth';
+import { captureForPR } from './support/screenshot';
+import { defaultStatuses, stubStatuses } from './support/flow-statuses';
 import { test, expect, type Route } from './fixtures';
 
 /**
@@ -121,6 +123,101 @@ test.describe('Flow - Cycles & Milestones', () => {
       })
     );
   });
+
+  for (const language of ['en', 'ar']) {
+    test(`2235 ${language}`, async ({ page }) => {
+      await page.context().addCookies([
+        { name: 'language', value: language, domain: 'localhost', path: '/' },
+        { name: 'rtylr-consent', value: 'denied', domain: 'localhost', path: '/' },
+      ]);
+      await page.route(/^https?:\/\/(?!localhost[:/])/, (route) => route.abort());
+      await page.clock.setFixedTime(new Date('2026-08-10T12:00:00Z'));
+      const project = {
+        id: '1',
+        name: 'New branch: Jounieh',
+        color: '#64C5B9',
+        status: 'active',
+        visibility: 'private',
+        icon: 'folder',
+        task_count: 1,
+      };
+      const cycle = { ...FAKE_CYCLES[0], name: 'Cycle 1', scope: 1, completed: 0 };
+      const tasks = [
+        {
+          id: '101',
+          project_id: '1',
+          owner_id: '1001',
+          cycle_id: '1',
+          title: 'Confirm opening hours',
+          status: 'todo',
+          status_id: '1',
+          priority: 'medium',
+          identifier: 'T-101',
+          archived: false,
+          subtask_count: 2,
+          completed_subtasks: 1,
+          created_at: '2026-08-02T10:00:00Z',
+        },
+      ];
+      await stubStatuses(page, () => defaultStatuses('1'));
+      await page.route(/localhost:9999\/flow\/project\/v2\/projects(\?.*)?$/, (r) =>
+        r.fulfill({
+          json: {
+            projects: [{ ...project, id: '2', name: 'Catering and events' }, project],
+            pagination: { total: 2 },
+          },
+        })
+      );
+      await page.route(/localhost:9999\/flow\/project\/v2\/projects\/1$/, (r) =>
+        r.fulfill({ json: { project } })
+      );
+      await page.route(/localhost:9999\/flow\/project\/v2\/projects\/members/, (r) =>
+        r.fulfill({
+          json: {
+            members: [
+              { id: '1', project_id: '1', user_id: '1001', name: 'Test Owner', role: 'admin' },
+            ],
+          },
+        })
+      );
+      await page.route(/localhost:9999\/flow\/task\/v2\/tasks(\?.*)?$/, (r) =>
+        r.fulfill({ json: { tasks, pagination: { total: 1 } } })
+      );
+      await page.route(/localhost:9999\/flow\/cycle\/v2\/cycles(\?.*)?$/, (r) =>
+        r.fulfill({
+          json: {
+            cycles:
+              new URL(r.request().url()).searchParams.get('project_id') === '1' ? [cycle] : [],
+          },
+        })
+      );
+      await page.setViewportSize({ width: 1280, height: 844 });
+      await page.goto(`${FLOW_URL}/cycles`);
+      await expect(page.getByRole('progressbar').filter({ visible: true }).first()).toHaveAttribute(
+        'aria-valuenow',
+        '50',
+        { timeout: 30000 }
+      );
+      await expect(page.locator('select').filter({ hasText: 'Jounieh' })).toHaveValue('1');
+      await captureForPR(page, `cycles-${language}`);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await captureForPR(page, `mobile-${language}`);
+      await page.setViewportSize({ width: 1280, height: 844 });
+      await page.goto(`${FLOW_URL}/p/1/dashboard`);
+      await expect(page.getByText('Cycle 1', { exact: true }).first()).toBeVisible({
+        timeout: 15000,
+      });
+      await page.waitForLoadState('networkidle');
+      await captureForPR(page, `current-${language}`);
+      await page.clock.setFixedTime(new Date('2026-08-16T12:00:00Z'));
+      const response = page.waitForResponse(/cycle\/v2\/cycles/);
+      await page.reload();
+      await response;
+      await page.waitForLoadState('networkidle');
+      await expect(page.getByText('Cycle 1', { exact: true })).toHaveCount(0);
+      await captureForPR(page, `ended-${language}`);
+    });
+  }
 
   test('cycles view renders cycle list', async ({ page }) => {
     await page.goto(`${FLOW_URL}/cycles`);
