@@ -3,7 +3,19 @@ import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
 import { cn } from "../lib/cn";
 import { useThemeScope } from "./ThemeScope";
 
-const DropdownMenu = DropdownMenuPrimitive.Root;
+// The menu is drawn in a portal on <body> and Radix writes its own `dir` on it
+// (left to right unless told), so without this it ignores a right-to-left page.
+const DropdownMenu: typeof DropdownMenuPrimitive.Root = ({ dir, ...props }) => {
+  const pageIsRtl =
+    typeof document !== "undefined" && document.documentElement.dir === "rtl";
+  return (
+    <DropdownMenuPrimitive.Root
+      dir={dir ?? (pageIsRtl ? "rtl" : "ltr")}
+      {...props}
+    />
+  );
+};
+DropdownMenu.displayName = "DropdownMenu";
 const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
 const DropdownMenuGroup = DropdownMenuPrimitive.Group;
 const DropdownMenuSub = DropdownMenuPrimitive.Sub;
