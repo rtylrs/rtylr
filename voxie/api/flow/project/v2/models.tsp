@@ -927,3 +927,19 @@ model SaveProjectViewSettingsRequest {
 }
 
 model SaveProjectViewSettingsResponse {}
+
+model GetProjectBusinessRequest {
+  /** id is the project id from the link. */
+  @minValueExclusive(0)
+  @encode(string)
+  id: int64;
+}
+
+model GetProjectBusinessResponse {
+  /** business_id is the caller's other business that holds the project. */
+  @encode(string)
+  business_id: int64;
+
+  /** business_name is that business's name. */
+  business_name: string;
+}

@@ -15,6 +15,7 @@ import { encodeListBusinessAvatarsResponse } from '@voxire/voxie/hub/user/v1/typ
 import type { BrowserContext, Page, Route } from '../../fixtures';
 import { PORTAL_URL, stubPortalSession } from '../../portal-session';
 import { GRANTABLE_APPS } from '../../../src/shared/config/appNames';
+import { failAsLeak } from './unstubbed';
 
 export { PORTAL_URL };
 
@@ -34,6 +35,14 @@ interface MobileSessionOptions {
 /** Answers reads only, so a write nobody stubbed still fails as a TEST_LEAK. */
 const onRead = (json: unknown) => (route: Route) =>
   route.request().method() === 'GET' ? route.fulfill({ json }) : route.fallback();
+
+/**
+ * `stubPortalSession` answers any method on the notification routes with 200.
+ * This refuses the writes, so marking a notification read fails until a spec
+ * stubs it.
+ */
+const refuseWrite = (route: Route): Promise<void> =>
+  ['GET', 'OPTIONS'].includes(route.request().method()) ? route.fallback() : failAsLeak(route);
 
 /**
  * What the shell asks for on every screen, answered empty: no feature flags,
@@ -85,6 +94,8 @@ export async function stubMobileSession(
   { language = 'en', isOwner = true, appIds = ALL_APP_IDS, permissions }: MobileSessionOptions = {}
 ): Promise<void> {
   await stubPortalSession(page, context, { isOwner, appIds, permissions });
+  await page.route('**/hub/notification/v1/notifications**', refuseWrite);
+  await page.route('**/hub/notification/v1/notifications/**', refuseWrite);
   await stubShellDefaults(page, language);
   await context.addCookies([{ name: 'language', value: language, url: PORTAL_URL }]);
 }
