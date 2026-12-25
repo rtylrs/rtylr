@@ -252,105 +252,101 @@ const Checkout = (): React.JSX.Element => {
         </h1>
 
         <form onSubmit={(e) => void handleSubmit(e)} noValidate>
-          {/* Fulfillment Mode & Table Badge */}
-          {(availableFulfillmentModes.length > 1 || tableLabel) && (
-            <section
+          {/* Table, ways to order and what the guest agrees to */}
+          <section
+            style={{
+              border: '1px solid rgba(0,0,0,0.1)',
+              borderRadius: 16,
+              padding: '14px 16px',
+              marginBottom: 18,
+            }}
+          >
+            {tableLabel && (
+              <div style={{ fontSize: '13px', fontWeight: 600, marginBottom: 8 }}>{tableLabel}</div>
+            )}
+            {availableFulfillmentModes.length > 1 && typeof setFulfillmentMode === 'function' && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {availableFulfillmentModes.map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setFulfillmentMode(mode)}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: 999,
+                      fontSize: '13px',
+                      fontWeight: 600,
+                      border: '1px solid rgba(0,0,0,0.15)',
+                      background:
+                        fulfillmentMode === mode ? 'var(--menu-accent, #111827)' : '#ffffff',
+                      color: fulfillmentMode === mode ? '#ffffff' : '#111827',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {mode === 'dine_in'
+                      ? t('checkout.fulfillmentDineIn')
+                      : mode === 'self_service'
+                        ? t('checkout.fulfillmentSelfService')
+                        : mode === 'pickup'
+                          ? t('checkout.fulfillmentPickup')
+                          : t('checkout.fulfillmentDelivery')}
+                  </button>
+                ))}
+              </div>
+            )}
+            {fulfillmentMode === 'delivery' && (
+              <input
+                type="text"
+                value={deliveryAddress}
+                onChange={(e) => setDeliveryAddress(e.target.value)}
+                placeholder={t('checkout.deliveryAddressPlaceholder')}
+                aria-label={t('checkout.deliveryAddressPlaceholder')}
+                style={{
+                  width: '100%',
+                  marginTop: 10,
+                  padding: '9px 12px',
+                  fontSize: '14px',
+                  border: '1px solid rgba(0,0,0,0.15)',
+                  borderRadius: 8,
+                  boxSizing: 'border-box',
+                }}
+              />
+            )}
+            <label
               style={{
-                border: '1px solid rgba(0,0,0,0.1)',
-                borderRadius: 16,
-                padding: '14px 16px',
-                marginBottom: 18,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                marginTop: 10,
+                fontSize: '13px',
+                color: 'rgba(0,0,0,0.7)',
               }}
             >
-              {tableLabel && (
-                <div style={{ fontSize: '13px', fontWeight: 600, marginBottom: 8 }}>
-                  {tableLabel}
-                </div>
-              )}
-              {availableFulfillmentModes.length > 1 && typeof setFulfillmentMode === 'function' && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  {availableFulfillmentModes.map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => setFulfillmentMode(mode)}
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: 999,
-                        fontSize: '13px',
-                        fontWeight: 600,
-                        border: '1px solid rgba(0,0,0,0.15)',
-                        background:
-                          fulfillmentMode === mode ? 'var(--menu-accent, #111827)' : '#ffffff',
-                        color: fulfillmentMode === mode ? '#ffffff' : '#111827',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {mode === 'dine_in'
-                        ? t('checkout.fulfillmentDineIn')
-                        : mode === 'self_service'
-                          ? t('checkout.fulfillmentSelfService')
-                          : mode === 'pickup'
-                            ? t('checkout.fulfillmentPickup')
-                            : t('checkout.fulfillmentDelivery')}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {fulfillmentMode === 'delivery' && (
-                <input
-                  type="text"
-                  value={deliveryAddress}
-                  onChange={(e) => setDeliveryAddress(e.target.value)}
-                  placeholder={t('checkout.deliveryAddressPlaceholder')}
-                  aria-label={t('checkout.deliveryAddressPlaceholder')}
-                  style={{
-                    width: '100%',
-                    marginTop: 10,
-                    padding: '9px 12px',
-                    fontSize: '14px',
-                    border: '1px solid rgba(0,0,0,0.15)',
-                    borderRadius: 8,
-                    boxSizing: 'border-box',
-                  }}
-                />
-              )}
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  marginTop: 10,
-                  fontSize: '13px',
-                  color: 'rgba(0,0,0,0.7)',
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={crmOptIn}
-                  onChange={(e) => setCrmOptIn(e.target.checked)}
-                />
-                {t('checkout.crmOptInLabel')}
-              </label>
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  marginTop: 10,
-                  fontSize: '13px',
-                  color: 'rgba(0,0,0,0.7)',
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={marketingOptIn}
-                  onChange={(e) => setMarketingOptIn(e.target.checked)}
-                />
-                {t('checkout.marketingOptInLabel')}
-              </label>
-            </section>
-          )}
+              <input
+                type="checkbox"
+                checked={crmOptIn}
+                onChange={(e) => setCrmOptIn(e.target.checked)}
+              />
+              {t('checkout.crmOptInLabel')}
+            </label>
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                marginTop: 10,
+                fontSize: '13px',
+                color: 'rgba(0,0,0,0.7)',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={marketingOptIn}
+                onChange={(e) => setMarketingOptIn(e.target.checked)}
+              />
+              {t('checkout.marketingOptInLabel')}
+            </label>
+          </section>
 
           {/* Cart summary */}
           <section
