@@ -380,7 +380,7 @@
     },
     "errors": {
       "limit": "La limite d'emplacements de votre forfait est atteinte, emplacements inactifs compris. Changez de forfait dans Facturation pour en ajouter.",
-      "forbidden": "Seuls le propriétaire et les administrateurs peuvent modifier les emplacements.",
+      "forbidden": "Seuls le propriétaire, les administrateurs et les responsables PDV de toute l’entreprise peuvent modifier les emplacements.",
       "notFound": "Cet emplacement n'existe plus. Rechargez la page.",
       "invalid": "Vérifiez le nom, l'adresse et le téléphone, puis réessayez.",
       "failed": "Impossible d'enregistrer l'emplacement. Réessayez.",
