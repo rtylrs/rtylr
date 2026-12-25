@@ -1,7 +1,7 @@
-import type { Locator } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { captureMobile, expectNoHorizontalOverflow, expectWithinWidth } from './support/checks';
 import { FLOW_SECOND_PROJECT_ID, FLOW_URL, flowProject, stubFlowWorkspace } from './support/flow';
+import { scrollerOf } from './support/scroller';
 import { MOBILE_LANGUAGES } from './support/session';
 
 const dir = { en: 'ltr', ar: 'rtl' };
@@ -21,14 +21,6 @@ const copy = {
     second: 'تحديث الموقع',
   },
 };
-
-/**
- * The screen scrolls in its own box inside `<main>`, so that box is what would
- * scroll sideways. `expectNoHorizontalOverflow` only measures `<main>` and
- * what wraps it unless it is handed the box.
- */
-const scrollerOf = (heading: Locator): Locator =>
-  heading.locator('xpath=ancestor::div[contains(@class, "overflow-")][1]');
 
 for (const language of MOBILE_LANGUAGES) {
   test(`Project cards fit the phone and show the whole name (${language}) @screenshots`, async ({

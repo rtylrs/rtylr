@@ -10,6 +10,7 @@ import {
   stubFlowWorkspace,
   type FlowWorkspaceOptions,
 } from './support/flow';
+import { scrollerOf } from './support/scroller';
 import { MOBILE_LANGUAGES, type MobileLanguage } from './support/session';
 
 const dir = { en: 'ltr', ar: 'rtl' };
@@ -45,14 +46,6 @@ function longNames(language: MobileLanguage): FlowWorkspaceOptions {
     cycles: [{ ...running, name: cycle }, upcoming],
   };
 }
-
-/**
- * The screen scrolls in its own box inside `<main>`, so that box is what would
- * scroll sideways. `expectNoHorizontalOverflow` only measures `<main>` and
- * what wraps it unless it is handed the box.
- */
-const scrollerOf = (heading: Locator): Locator =>
-  heading.locator('xpath=ancestor::div[contains(@class, "overflow-")][1]');
 
 const widths = (locator: Locator): Promise<number[]> =>
   locator.evaluate((element) => [element.scrollWidth, element.clientWidth]);
