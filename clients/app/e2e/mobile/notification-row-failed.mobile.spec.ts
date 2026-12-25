@@ -8,6 +8,7 @@ const BROKEN_AT = '2001-02-03T04:05:06Z';
 const BEFORE = 'Print the menus';
 const AFTER = 'Count the till';
 const BELL = { en: 'Notifications', ar: 'الإشعارات' };
+const DONE = { en: 'Done', ar: 'تم' };
 const LINE = { en: 'This notification can’t be shown.', ar: 'تعذّر عرض هذا الإشعار.' };
 
 const notifications = [
@@ -41,6 +42,13 @@ for (const language of MOBILE_LANGUAGES) {
       await expect(rows.getByText(AFTER, { exact: true })).toBeVisible();
       await expect(rows.getByText(LINE[language], { exact: true })).toBeVisible();
       await expect(rows).toHaveCount(3);
+      // It waits for the reader, so a thumb must be able to clear it.
+      const done = rows
+        .filter({ hasText: LINE[language] })
+        .getByRole('button', { name: DONE[language], exact: true });
+      const box = await done.boundingBox();
+      expect(box?.width).toBeGreaterThanOrEqual(44);
+      expect(box?.height).toBeGreaterThanOrEqual(44);
     }
 
     test('leaves the other rows in the Work inbox', async ({ page }) => {
