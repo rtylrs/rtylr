@@ -1,0 +1,25 @@
+name: T-1247 hosted verification
+on:
+  push:
+    branches: [verify/t1247-menu]
+permissions:
+  contents: read
+jobs:
+  locations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      VITEST_MAX_WORKERS: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clients/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm -C clients install --frozen-lockfile
+      - run: make -C voxie generate
+      - run: clients/app/scripts/vitest.sh run clients/app/src/modules/public-menu/screens/Public/SlugLanding/SlugLanding.test.tsx
+      - run: pnpm -C clients/app exec playwright install --with-deps chromium
+      - run: pnpm -C clients/app exec playwright test menu-browse.spec.ts --grep T-1247 --project chromium --reporter=list

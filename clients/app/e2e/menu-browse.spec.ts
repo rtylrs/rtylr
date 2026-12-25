@@ -112,6 +112,47 @@ test.describe('Public Menu Browsing', () => {
     await expect(page.getByText('123 Main St')).toBeVisible();
   });
 
+  test('T-1247: six workplace and branch rows give three working menu links', async ({ page }) => {
+    await page
+      .context()
+      .route('**/*', (route) =>
+        ['localhost', '127.0.0.1'].includes(new URL(route.request().url()).hostname)
+          ? route.fallback()
+          : route.abort()
+      );
+    const branches = [
+      ...BROWSE_STUB_DATA.locations,
+      {
+        ...BROWSE_STUB_DATA.locations[0],
+        id: 103,
+        name: 'Harbour',
+        slug: 'harbour',
+        address: 'Port',
+      },
+    ];
+    const workplaces = branches.map((branch, i) => ({ ...branch, id: i + 1, slug: '' }));
+    await page.route('**/hub/business/v1/businesses/by-slug*', (route) =>
+      route.fulfill({
+        json: { business: BROWSE_STUB_DATA.business, locations: [...workplaces, ...branches] },
+      })
+    );
+    await page.route('**/pos/menu-item/v1/menu-items/public*', (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const id = params.get('location_id') ?? params.get('locationId');
+      return route.fulfill({
+        json: { items: [{ ...BROWSE_STUB_DATA.items[0], name: `Coffee ${id}` }] },
+      });
+    });
+    for (const branch of branches) {
+      await page.goto(`${PORTAL_URL}/acme/menu`);
+      await expect(page.locator('a[href*="/acme/menu/"]')).toHaveCount(3);
+      await page.getByRole('link', { name: new RegExp(branch.name) }).click();
+      await expect(page).toHaveURL(`${PORTAL_URL}/acme/menu/${branch.slug}`);
+      await expect(page.getByRole('heading', { name: `Acme Cafe - ${branch.name}` })).toBeVisible();
+      await expect(page.getByText(`Coffee ${branch.id}`)).toBeVisible();
+    }
+  });
+
   test('clicking a location navigates to /acme/menu/<location> and renders menu sections/items', async ({
     page,
   }) => {
