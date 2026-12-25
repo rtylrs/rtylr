@@ -1,4 +1,12 @@
 {
+  "incompleteRevenue": {
+    "message": "الإيرادات في هذه الصفحة غير مكتملة. تعذّر تحميل ما يلي: {{sources}}.",
+    "sources": {
+      "pos": "مبيعات نقطة البيع",
+      "erp": "طلبات المتجر الإلكتروني",
+      "finance": "الفواتير"
+    }
+  },
   "errors": {
     "generic": "Something went wrong. Please try again."
   },
