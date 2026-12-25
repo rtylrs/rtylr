@@ -23,7 +23,9 @@
     "project": "Projet",
     "changeProject": "Changer de projet",
     "projectChanged": "Projet mis à jour",
-    "projectChangeFailed": "Impossible de changer le projet"
+    "projectChangeFailed": "Impossible de changer le projet",
+    "send": "Envoyer",
+    "sendAgain": "Renvoyer"
   },
   "new": {
     "title": "Nouvelle facture",
@@ -71,5 +73,12 @@
   },
   "send": {
     "notice": "Cette facture sera envoyée au destinataire configuré."
+  },
+  "status": {
+    "draft": "Brouillon",
+    "sent": "Envoyée",
+    "paid": "Payée",
+    "overdue": "En retard",
+    "cancelled": "Annulée"
   }
 }

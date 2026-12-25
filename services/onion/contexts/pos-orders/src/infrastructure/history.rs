@@ -127,12 +127,12 @@ pub(super) async fn record(
             note = &input.note;
             let old = state(before, &Counts::default(), &currency);
             let mut new = reread();
+            if !input.approval.is_empty() {
+                new["approval"] = json!(input.approval)
+            }
             if let (Some(refund), Some(id)) = (&input.refund, id) {
                 new["refund_id"] = json!(id);
                 new["amount"] = json!(refund.amount);
-                if !refund.approval.is_empty() {
-                    new["approval"] = json!(refund.approval)
-                }
                 ("order.refunded", id.to_string(), old, new)
             } else {
                 ("order.voided", "once".into(), old, new)
@@ -319,6 +319,7 @@ mod tests {
             reason: "wrong order".into(),
             note: "guest left".into(),
             refund: None,
+            approval: "override",
             scope: onion_platform::auth::PosLocationScope::BusinessWide,
             own: true,
         };
@@ -327,9 +328,9 @@ mod tests {
             note: String::new(),
             refund: Some(Refund {
                 amount: 12.5,
-                approval: "override",
                 key: Some("history-refund".into()),
             }),
+            approval: "override",
             scope: onion_platform::auth::PosLocationScope::BusinessWide,
             own: true,
         };
@@ -407,7 +408,7 @@ mod tests {
         assert_eq!(old["total"].as_f64(), Some(20.0));
         assert_eq!(
             new,
-            &serde_json::json!({"partial": true, "currency": "LBP"})
+            &serde_json::json!({"partial": true, "currency": "LBP", "approval": "override"})
         );
         let new = &ours[1].4;
         assert_eq!(

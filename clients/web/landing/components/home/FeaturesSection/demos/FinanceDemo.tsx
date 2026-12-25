@@ -27,7 +27,7 @@ const INVOICES = [
   { id: 'INV-1042', who: 'Voxire', amount: 4200, status: 'paid' },
   { id: 'INV-1043', who: 'Northwind', amount: 1850, status: 'due' },
 ];
-// The overdue invoice the demo resolves: overdue → reminder sent → paid.
+// The overdue invoice the demo resolves: overdue → customer called → paid.
 const RESOLVING = { id: 'INV-1039', who: 'Lumen Studio', amount: 2600 };
 const RESOLVE_STEPS = ['overdue', 'sent', 'paid'] as const;
 const TONE: Record<string, string> = { paid: 'green', due: 'neutral', overdue: 'red', sent: 'amber' };

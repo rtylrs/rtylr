@@ -1,4 +1,4 @@
-import { unwrap } from '@voxire/api';
+import { getOneKitErrorMessage, unwrap } from '@voxire/api';
 import { useQuery, useQueries, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import i18next from '../../shared/services/i18next';
@@ -94,6 +94,11 @@ export function useTaskDetails(ids: string[]) {
  */
 export function newTaskFailure(error: unknown, failedKey: string): string {
   return isConflict(error) ? 'flowToasts.task.projectInBin' : failedKey;
+}
+
+/** The server never copies a CRM follow-up: the copy would have no lead or deal. */
+function isFollowUpCopy(error: unknown): boolean {
+  return isConflict(error) && getOneKitErrorMessage(error, '').includes('CRM follow-up');
 }
 
 export function useCreateTask() {
@@ -273,17 +278,23 @@ export function useUpdateTaskStatus() {
 // Bulk operations: report partial-success accurately and ALWAYS
 // invalidate caches on settle, so items that did succeed don't show
 // stale state when one item in the batch fails.
-type BulkResult = { ok: number; failed: number };
+type BulkResult = {
+  ok: number;
+  failed: number;
+  /** How many of the failed ones the server refused because of what is already there. */
+  refused: number;
+  /** The items that were saved. */
+  saved: string[];
+};
 
-async function bulkSettle<T>(items: T[], op: (item: T) => Promise<unknown>): Promise<BulkResult> {
+async function bulkSettle(
+  items: string[],
+  op: (item: string) => Promise<unknown>
+): Promise<BulkResult> {
   const results = await Promise.allSettled(items.map((item) => op(item)));
-  let ok = 0;
-  let failed = 0;
-  for (const r of results) {
-    if (r.status === 'fulfilled') ok++;
-    else failed++;
-  }
-  return { ok, failed };
+  const saved = items.filter((_, index) => results[index]?.status === 'fulfilled');
+  const refused = results.filter((r) => r.status === 'rejected' && isConflict(r.reason)).length;
+  return { ok: saved.length, failed: items.length - saved.length, refused, saved };
 }
 
 function reportBulk(result: BulkResult, successKey: string, failKey: string) {
@@ -350,8 +361,19 @@ export function useBulkUpdateArchive() {
     onSettled: () => {
       invalidateTaskProgress(qc);
     },
-    onSuccess: (res) =>
-      reportBulk(res, 'flowToasts.task.bulkUpdated', 'flowToasts.task.bulkUpdateFailed'),
+    onSuccess: (res) => {
+      // The server refuses to archive a follow-up that is still open, and nothing else that way.
+      if (res.refused > 0) {
+        toast.error(t('flowToasts.task.bulkFollowUpsOpen', { count: res.refused }));
+      }
+      const failed = res.failed - res.refused;
+      if (res.ok === 0 && failed === 0) return;
+      reportBulk(
+        { ...res, failed },
+        'flowToasts.task.bulkUpdated',
+        'flowToasts.task.bulkUpdateFailed'
+      );
+    },
     onError: () => toast.error(t('flowToasts.task.bulkUpdateFailed')),
   });
 }
@@ -447,7 +469,12 @@ export function useDuplicateTask() {
       qc.invalidateQueries({ queryKey: ['milestones'] });
       qc.invalidateQueries({ queryKey: ['epic-rollups'] });
     },
-    onError: (error) => toast.error(t(newTaskFailure(error, 'flowToasts.task.duplicateFailed'))),
+    onError: (error) => {
+      const reason = isFollowUpCopy(error)
+        ? 'flowToasts.task.followUpDuplicate'
+        : newTaskFailure(error, 'flowToasts.task.duplicateFailed');
+      toast.error(t(reason));
+    },
   });
 }
 

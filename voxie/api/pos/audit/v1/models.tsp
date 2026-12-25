@@ -28,7 +28,7 @@ model AuditLog {
   @encode(string)
   employee_id: int64;
 
-  /** employee_name is that person's name on the location's POS staff list. */
+  /** employee_name is that person's name on the location's POS staff list, else their account's name when the business is or was theirs to work in. */
   employee_name?: string;
 
   /** pos_user_id is the PIN employee's POS staff row, when a PIN was used. */

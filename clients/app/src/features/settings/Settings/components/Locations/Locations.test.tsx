@@ -249,7 +249,11 @@ describe('Settings > Business > Locations', () => {
     signIn({ dashPermissions: ['hub:business:settings:view', 'hub:business:settings:manage'] });
     renderPage();
     const list = await listRegion();
-    expect(screen.getByText('Only the owner and admins can add or change locations.')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Only the owner, admins and POS managers for the whole business can add or change locations.'
+      )
+    ).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Add a location' })).toBeNull();
     expect(list.queryByRole('button')).toBeNull();
   });
@@ -264,6 +268,77 @@ describe('Settings > Business > Locations', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     await listRegion();
+  });
+});
+
+describe('POS managers', () => {
+  /** A POS manager, for the whole business or for one location, with ERP rights or not. */
+  function signInPosManager(options: { oneLocation?: boolean; erp?: string[] } = {}): void {
+    const access = createEffectiveAccess('pos', {
+      permissions: ['pos:employees:manage', 'pos:orders:view'],
+      appIds: options.erp ? ['pos', 'erp'] : ['pos'],
+    });
+    if (options.oneLocation) {
+      access.apps[0]!.permissionScopes['pos:employees:manage'] = [
+        { scopeType: 'location', scopeId: '11' },
+      ];
+    }
+    if (options.erp) {
+      const erp = access.apps.find((app) => app.appId === 'erp')!;
+      erp.permissions = options.erp as typeof erp.permissions;
+      erp.permissionScopes = Object.fromEntries(options.erp.map((key) => [key, []]));
+    }
+    useUserStore.setState({ user: { effectiveAccess: access } });
+  }
+
+  // #2059 left the page read-only for them, though the server lets them add and edit.
+  it('lets a POS manager for the whole business add and edit locations', async () => {
+    signInPosManager();
+    renderPage();
+    const list = await listRegion();
+    expect(screen.getByRole('region', { name: 'Add a location' })).toBeTruthy();
+    expect(list.getAllByRole('button', { name: /edit/i }).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/can add or change locations/)).toBeNull();
+  });
+
+  it('keeps the page read-only for a POS manager of one location, as the server refuses', async () => {
+    signInPosManager({ oneLocation: true });
+    renderPage();
+    const list = await listRegion();
+    expect(screen.queryByRole('region', { name: 'Add a location' })).toBeNull();
+    expect(list.queryByRole('button')).toBeNull();
+  });
+
+  it('does not offer the warehouse choice without ERP warehouse management', async () => {
+    warehouses.listWarehouses.mockResolvedValue({ warehouses: [HAMRA_CAFE] });
+    signInPosManager({ erp: ['erp:inventory:view'] });
+    const user = userEvent.setup();
+    renderPage();
+    const list = await listRegion();
+    await user.click(list.getByRole('button', { name: 'Edit [test] Harbour' }));
+    expect(list.queryByLabelText('Stock comes from')).toBeNull();
+    expect(warehouses.listWarehouses).not.toHaveBeenCalled();
+  });
+
+  it('offers the warehouse choice with ERP warehouse management and sends it', async () => {
+    warehouses.listWarehouses.mockResolvedValue({ warehouses: [HAMRA_CAFE] });
+    signInPosManager({ erp: ['erp:warehouses:manage'] });
+    const user = userEvent.setup();
+    renderPage();
+    const list = await listRegion();
+    await user.click(list.getByRole('button', { name: 'Edit [test] Harbour' }));
+    const select = await list.findByLabelText('Stock comes from');
+    await waitFor(() =>
+      expect(within(select).getByRole('option', { name: '[test] Hamra Cafe' })).toBeTruthy()
+    );
+    await user.selectOptions(select, '21');
+    await user.click(list.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(client.updateLocation).toHaveBeenCalledWith({
+        id: '12',
+        body: expect.objectContaining({ warehouseId: '21' }),
+      })
+    );
   });
 });
 

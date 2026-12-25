@@ -2426,6 +2426,8 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "onion-follow-ups",
+ "onion-identity",
+ "onion-notifications",
  "onion-platform",
  "serde",
  "serde_json",
@@ -3402,6 +3404,7 @@ dependencies = [
 name = "onion-insights"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "chrono",
  "chrono-tz",
@@ -3835,6 +3838,7 @@ dependencies = [
  "hmac 0.12.1",
  "jsonwebtoken",
  "num-bigint",
+ "onion-crm-customers",
  "onion-erp-stock-transfers",
  "onion-finance-quotes",
  "onion-platform",
@@ -3973,6 +3977,7 @@ dependencies = [
  "axum",
  "chrono",
  "onion-platform",
+ "onion-pos-access",
  "serde",
  "serde_json",
  "sqlx",
@@ -3990,6 +3995,7 @@ dependencies = [
  "onion-pos-access",
  "onion-pos-manager",
  "onion-pos-orders",
+ "serde_json",
  "sqlx",
  "tokio",
  "voxie-contracts",
@@ -4269,6 +4275,8 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
+ "chrono",
+ "onion-crm-sales",
  "onion-platform",
  "regex",
  "serde",

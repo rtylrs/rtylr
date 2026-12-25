@@ -110,6 +110,10 @@ impl Store {
         });
         Ok(linked.collect())
     }
+    /// Whether a CRM task of this business is linked to the task.
+    pub async fn follow_up(&self, b: i64, id: i64) -> sqlx::Result<bool> {
+        onion_follow_ups::linked(&mut *self.0.acquire().await?, b, id).await
+    }
     pub fn without_memberships(task: &mut FlowTask) {
         task.cycle_id = None;
         task.cycle_name.clear();

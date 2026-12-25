@@ -75,10 +75,15 @@ function purchaseOrderDetailQuery(id: string | undefined) {
  * Detail fetch for one purchase order. The list response carries no line
  * items, so screens that need the lines (Receiving) must load the order
  * through getPurchaseOrder.
+ *
+ * `fresh` is for Receiving, which counts from the order: a copy cached by the order
+ * page can predate a delivery, and the server refuses to lower what was received.
+ * Other callers, such as the list rows, keep the app's cache.
  */
-export function usePurchaseOrder(id: string | undefined) {
+export function usePurchaseOrder(id: string | undefined, options: { fresh?: boolean } = {}) {
   return useQuery<GetPurchaseOrderResponse, Error, PurchaseOrder | null>({
     ...purchaseOrderDetailQuery(id),
+    ...(options.fresh ? { staleTime: 0 } : {}),
     select: (response) => response.purchaseOrder ?? null,
   });
 }

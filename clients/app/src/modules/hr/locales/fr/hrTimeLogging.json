@@ -5,6 +5,7 @@
   "created": "Entrée de temps créée",
   "deleted": "Entrée de temps supprimée",
   "employeeLookupFailed": "Votre profil employé n'a pas pu être chargé",
+  "noEmployeeProfile": "La saisie du temps est indisponible car votre compte n'est pas encore associé à un profil employé. Demandez à un administrateur RH de vous ajouter dans RH > Personnel.",
   "noDescription": "Pas de description",
   "billable": "Facturable",
   "emptyTitle": "Aucune entrée de temps cette semaine",
