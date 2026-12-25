@@ -196,19 +196,20 @@ async fn only_a_new_follow_up_is_announced_and_only_once_it_is_saved() {
 async fn work_hears_which_follow_ups_crm_finished_or_deleted() {
     let (db, quiet, s) = sales([8951, 8952]).await;
     // Numbers 1 to 7 of each business are a CRM task and its Work task. Number 8 has none.
-    for b in [8951, 8952] {
-        let mut sql = format!("INSERT INTO crm_leads(id,business_id,owner_id,first_name,status) VALUES({b}01,{b},1,'Ada','new'),({b}02,{b},1,'Bo','qualified');
+    // The highest ids come first, so that no test beside this one is given one of the others.
+    for b in [8952, 8951] {
+        let mut sql = format!("INSERT INTO crm_leads(id,business_id,owner_id,first_name,status) VALUES({b}02,{b},1,'Bo','qualified'),({b}01,{b},1,'Ada','new');
             INSERT INTO crm_deals(id,business_id,owner_id,title,pipeline_id,stage_id) VALUES({b}01,{b},1,'Machine',1,1);
             INSERT INTO flow_projects(id,workspace_id,owner_id,business_id,name,visibility,created_by,system_key) VALUES({b}01,0,1,{b},'CRM follow-ups','private',1,'crm_follow_ups');");
         for (n, parent) in [
-            (1, "NULL,NULL"),
-            (2, "NULL,NULL"),
-            (3, "02,NULL"),
-            (4, "01,NULL"),
-            (5, "01,NULL"),
-            (6, "NULL,01"),
-            (7, "02,NULL"),
             (8, "NULL,NULL"),
+            (7, "02,NULL"),
+            (6, "NULL,01"),
+            (5, "01,NULL"),
+            (4, "01,NULL"),
+            (3, "02,NULL"),
+            (2, "NULL,NULL"),
+            (1, "NULL,NULL"),
         ] {
             let parent = parent.replace('0', &format!("{b}0"));
             let work = if n < 8 {
