@@ -211,7 +211,7 @@ async fn contact(
     email: &str,
     phone: &str,
     // What the guest agreed to: their order kept on their profile, and marketing.
-    order: Option<(i64, f64)>,
+    order: Option<i64>,
     marketing_opt_in: bool,
 ) -> sqlx::Result<()> {
     let email = email.trim().to_lowercase();
@@ -224,38 +224,34 @@ async fn contact(
     let mut parts = if name.is_empty() { fallback } else { name }.split_whitespace();
     let first = parts.next().unwrap_or("Customer");
     let last = parts.collect::<Vec<_>>().join(" ");
-    let spent = format!("{:.2}", order.map(|(_, total)| total).unwrap_or_default());
-    let visits = i64::from(order.is_some());
     let owner: i64 =
         sqlx::query_scalar("SELECT owner_id FROM businesses WHERE id=? AND owner_id>0")
             .bind(business)
             .fetch_one(pool)
             .await?;
-    let number: Option<String> =
-        sqlx::query_scalar("SELECT order_number FROM pos_orders WHERE business_id=? AND id=?")
+    let mut tx = onion_platform::database::begin_read_committed(pool).await?;
+    // The till may be taking the payment already. Whoever comes second sees that it is counted.
+    if let Some(order) = order {
+        sqlx::query("SELECT id FROM pos_orders WHERE business_id=? AND id=? FOR UPDATE")
             .bind(business)
-            .bind(order.map(|(id, _)| id))
-            .fetch_optional(pool)
+            .bind(order)
+            .fetch_optional(&mut *tx)
             .await?;
-    let mut tx = pool.begin().await?;
+    }
     let existing =
         onion_platform::customers::find_by_contact(&mut tx, business, &email, phone).await?;
     let customer = if let Some(id) = existing {
         sqlx::query("UPDATE crm_customers SET first_name=COALESCE(NULLIF(?,''),first_name),last_name=COALESCE(NULLIF(?,''),last_name),
-            email=COALESCE(NULLIF(?,''),email),phone=COALESCE(NULLIF(?,''),phone),total_spent=COALESCE(total_spent,0)+CAST(? AS DECIMAL(18,2)),visit_count=COALESCE(visit_count,0)+?,
-            last_visit_at=IF(?>0,UTC_TIMESTAMP(),last_visit_at),is_active=TRUE WHERE business_id=? AND id=?")
-            .bind(if name.is_empty(){""}else{first}).bind(if name.is_empty(){""}else{&last}).bind(&email).bind(phone).bind(&spent).bind(visits).bind(visits).bind(business).bind(id).execute(&mut *tx).await?;
+            email=COALESCE(NULLIF(?,''),email),phone=COALESCE(NULLIF(?,''),phone),is_active=TRUE WHERE business_id=? AND id=?")
+            .bind(if name.is_empty(){""}else{first}).bind(if name.is_empty(){""}else{&last}).bind(&email).bind(phone).bind(business).bind(id).execute(&mut *tx).await?;
         id
     } else {
-        sqlx::query("INSERT INTO crm_customers (owner_id,business_id,first_name,last_name,email,phone,total_spent,visit_count,last_visit_at,loyalty_tier,tags,is_active)
-            VALUES (?,?,?,NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),?,?,IF(?>0,UTC_TIMESTAMP(),NULL),'bronze',JSON_ARRAY(),TRUE)")
-            .bind(owner).bind(business).bind(first).bind(last).bind(&email).bind(phone).bind(&spent).bind(visits).bind(visits).execute(&mut *tx).await?.last_insert_id() as i64
+        sqlx::query("INSERT INTO crm_customers (owner_id,business_id,first_name,last_name,email,phone,loyalty_tier,tags,is_active)
+            VALUES (?,?,?,NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),'bronze',JSON_ARRAY(),TRUE)")
+            .bind(owner).bind(business).bind(first).bind(last).bind(&email).bind(phone).execute(&mut *tx).await?.last_insert_id() as i64
     };
-    if let Some((order, _)) = order {
-        // The worker sees by this row that the order is counted, and refunds come off it.
-        sqlx::query("INSERT INTO crm_customer_timeline(owner_id,business_id,customer_id,type,description,metadata)
-            VALUES(?,?,?,'purchase',?,JSON_OBJECT('order_id',?,'amount',CAST(? AS DECIMAL(18,2))))")
-            .bind(owner).bind(business).bind(customer).bind(number).bind(order).bind(&spent).execute(&mut *tx).await?;
+    if let Some(order) = order {
+        onion_platform::customers::count_order(&mut tx, business, customer, order).await?;
     }
     if marketing_opt_in {
         onion_platform::customers::opt_in(&mut tx, business, customer).await?;
@@ -298,7 +294,7 @@ pub(super) async fn callbacks(pool: &MySqlPool, sale: &PublicSale<'_>, id: i64) 
                 &req.customer_name,
                 &req.customer_email,
                 phone,
-                (req.crm_opt_in == Some(true)).then_some((id, subtotal + tax)),
+                (req.crm_opt_in == Some(true)).then_some(id),
                 marketing,
             )
             .await
