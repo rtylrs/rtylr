@@ -127,6 +127,8 @@ describe('flow locale parity', () => {
       'taskDetail.points',
       'cycles.detail.unitPointsLabel',
       'cycles.detail.unitPoints',
+      // The name of the app. Its siblings crmFollowUp.lead and .deal differ.
+      'crmFollowUp.label',
     ]);
 
     const copied = keyPaths(en).filter((path) => {

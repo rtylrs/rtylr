@@ -56,14 +56,15 @@ pub async fn edit_task(
     tasks_changed(c, business, actor, &[task]).await
 }
 
-/// Finishes or reopens a linked task that is already locked, unless it already is.
+/// Finishes or reopens a linked task that is already locked, unless it already is. Returns whether
+/// it was done before.
 pub async fn set_done(
     c: &mut MySqlConnection,
     business: i64,
     actor: i64,
     task: i64,
     done: bool,
-) -> sqlx::Result<()> {
+) -> sqlx::Result<bool> {
     let (project, bucket) = sqlx::query_as::<_, (i64, String)>(&format!(
         "SELECT t.project_id,{BUCKET} FROM flow_tasks t LEFT JOIN flow_statuses s ON s.id=t.status_id AND s.project_id=t.project_id
         WHERE t.business_id=? AND t.id=?"
@@ -74,7 +75,7 @@ pub async fn set_done(
     .await?;
     let closed = matches!(bucket.as_str(), "done" | "cancelled");
     if if done { bucket != "done" } else { closed } {
-        // A reopened task goes back to where new tasks start, also from the archive.
+        // A reopened task goes back to where new tasks start.
         let (buckets, fallback) = if done {
             ("'done'", "done")
         } else {
@@ -100,10 +101,11 @@ pub async fn set_done(
             Some((id, status)) => (Some(id), status),
             None => (None, fallback.into()),
         };
-        sqlx::query("UPDATE flow_tasks SET status_id=?,section_id=?,status=?,completed_at=IF(?,COALESCE(completed_at,CURRENT_TIMESTAMP),NULL),archived=IF(?,archived,FALSE) WHERE business_id=? AND id=?")
-            .bind(id).bind(id).bind(status).bind(done).bind(done).bind(business).bind(task).execute(&mut *c).await?;
+        sqlx::query("UPDATE flow_tasks SET status_id=?,section_id=?,status=?,completed_at=IF(?,COALESCE(completed_at,CURRENT_TIMESTAMP),NULL) WHERE business_id=? AND id=?")
+            .bind(id).bind(id).bind(status).bind(done).bind(business).bind(task).execute(&mut *c).await?;
     }
-    tasks_changed(c, business, actor, &[task]).await
+    tasks_changed(c, business, actor, &[task]).await?;
+    Ok(bucket == "done")
 }
 
 /// Deletes one Work task, its CRM task and the rows that only describe it. Returns how many tasks

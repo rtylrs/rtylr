@@ -527,23 +527,13 @@ describe('HistoryScreen', () => {
     ).toBeTruthy();
   });
 
-  it('names goods and matched older entries instead of calling them other activity', async () => {
-    const actions = [
-      'register.entry.goods_received',
-      'register.entry.goods_flagged',
-      'cash.legacy.linked',
-      'device.legacy.linked',
-    ];
+  it('names matched older entries instead of calling them other activity', async () => {
+    const actions = ['cash.legacy.linked', 'device.legacy.linked'];
     fetchHistoryPage.mockResolvedValue(
       page(actions.map((action, index) => line({ id: String(index + 1), action, reason: '', after: {} })), 'location')
     );
     renderScreen();
-    for (const name of [
-      /^Goods received/,
-      /^Received goods flagged for review/,
-      /^Older cash entry matched/,
-      /^Older till entry matched/,
-    ]) {
+    for (const name of [/^Older cash entry matched/, /^Older till entry matched/]) {
       expect(await screen.findByRole('button', { name })).toBeTruthy();
     }
     expect(screen.queryByRole('button', { name: /^Other activity/ })).toBeNull();
@@ -571,6 +561,27 @@ describe('HistoryScreen', () => {
       const words = `${row.textContent} ${screen.getByRole('region').textContent}`;
       expect(words).not.toMatch(/people[._]|device[._]|history[._]|settings\.|_/);
     }
+  });
+
+  it('names goods that arrived, and every flag a manager should check, in words', async () => {
+    fetchHistoryPage.mockResolvedValue(
+      page([
+        line({
+          id: '1',
+          action: 'register.entry.goods_flagged',
+          reason: 'purchase_order_exceeded,unit_cost_zero',
+          after: { purchase_order_id: '77', flags: ['purchase_order_exceeded', 'unit_cost_zero'] },
+        }),
+        line({ id: '2', action: 'register.entry.goods_received', reason: '', after: { purchase_order_id: '77' } }),
+      ])
+    );
+    renderScreen();
+
+    const flagged = await screen.findByRole('button', { name: /Delivery flagged for review/ });
+    expect(
+      within(flagged).getByText('Reason: More than the order still expected, A unit cost of 0')
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Goods received/ })).toBeTruthy();
   });
 
   const flaggedLine = (after: Record<string, unknown>) =>

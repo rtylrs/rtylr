@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   usePurchaseOrder: vi.fn(),
   updateStatus: vi.fn(),
   navigate: vi.fn(),
+  search: {} as { order?: string },
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
 }));
@@ -33,11 +34,16 @@ vi.mock('motion/react', () => ({
 
 vi.mock('@tanstack/react-router', () => ({
   useNavigate: () => mocks.navigate,
+  useSearch: () => mocks.search,
 }));
 
 vi.mock('./usePurchaseOrders', () => ({
   usePurchaseOrders: mocks.usePurchaseOrders,
-  usePurchaseOrder: mocks.usePurchaseOrder,
+  // The real query always has a refetch; most tests below only describe the data.
+  usePurchaseOrder: (id?: string) => ({
+    refetch: vi.fn().mockResolvedValue({ data: undefined }),
+    ...mocks.usePurchaseOrder(id),
+  }),
   useUpdatePurchaseOrderStatus: () => ({ mutate: mocks.updateStatus, isPending: false }),
 }));
 
@@ -358,5 +364,157 @@ describe('Receiving into a warehouse', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mark Received' }));
     expect(mocks.updateStatus).toHaveBeenCalledTimes(1);
     expect(sentWarehouse()).toBeUndefined();
+  });
+});
+
+describe('Receiving from the order page', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.products = [{ id: 'p1', name: 'Arabica beans', sku: 'ARB-1' }];
+    mocks.warehouses = [];
+    mocks.settings = undefined;
+    // The linked order need not be on the first page of open orders.
+    mocks.usePurchaseOrders.mockReturnValue({ data: { purchaseOrders: [] }, isLoading: false });
+  });
+
+  afterEach(() => {
+    mocks.search = {};
+  });
+
+  it('opens on the order the link names, and goes back to it once received', () => {
+    mocks.search = { order: 'po7' };
+    mocks.usePurchaseOrder.mockReturnValue({
+      data: {
+        id: 'po7',
+        status: 'approved',
+        poNumber: 'ACME-7',
+        items: [{ id: 'i1', productId: 'p1', quantityOrdered: 3 }],
+      },
+      isLoading: false,
+      isError: false,
+    });
+
+    render(<Receiving />);
+    expect(screen.getByText('Receive items for ACME-7')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Received' }));
+
+    const [request, handlers] = mocks.updateStatus.mock.calls[0];
+    expect(request).toMatchObject({ id: 'po7', body: { status: 'received' } });
+    act(() => handlers.onSuccess());
+    expect(mocks.navigate).toHaveBeenCalledWith({
+      to: '/erp/purchasing/$id',
+      params: { id: 'po7' },
+      replace: true,
+    });
+  });
+
+  it('sends nothing for a linked order it cannot load, such as one of another business', () => {
+    mocks.search = { order: '999' };
+    mocks.usePurchaseOrder.mockReturnValue({ data: undefined, isLoading: false, isError: true });
+
+    render(<Receiving />);
+    expect(screen.getByText('Failed to load order items')).toBeInTheDocument();
+    const submit = screen.getByRole('button', { name: 'Mark Received' });
+    expect(submit).toBeDisabled();
+    fireEvent.click(submit);
+    expect(mocks.updateStatus).not.toHaveBeenCalled();
+  });
+
+  const linkedDetail = (received?: number, isFetching = false) => ({
+    data: {
+      id: 'po7',
+      status: 'partial',
+      items: [{ id: 'i1', productId: 'p1', quantityOrdered: 3, quantityReceived: received }],
+    },
+    isLoading: false,
+    isError: false,
+    isFetching,
+  });
+  const decrease = () =>
+    screen.getByRole('button', { name: 'Decrease received quantity for Arabica beans' });
+
+  it('counts again from the server after a failed receipt, so a retry can succeed', async () => {
+    mocks.search = { order: 'po7' };
+    const refetch = vi.fn();
+    mocks.usePurchaseOrder.mockReturnValue({ ...linkedDetail(undefined), refetch });
+
+    render(<Receiving />);
+    expect(decrease()).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Received' }));
+    const [, handlers] = mocks.updateStatus.mock.calls[0];
+
+    // Meanwhile a till delivery received all three.
+    refetch.mockResolvedValue({ data: linkedDetail(3).data });
+    await act(async () => handlers.onError(new Error('item 1 cannot decrease')));
+    expect(refetch).toHaveBeenCalled();
+    expect(decrease()).toBeDisabled();
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it('keeps the quantities entered when a failure changed nothing on the server', async () => {
+    mocks.search = { order: 'po7' };
+    const refetch = vi.fn().mockResolvedValue({ data: linkedDetail(undefined).data });
+    mocks.usePurchaseOrder.mockReturnValue({ ...linkedDetail(undefined), refetch });
+
+    render(<Receiving />);
+    fireEvent.click(decrease());
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Received' }));
+    const [, handlers] = mocks.updateStatus.mock.calls[0];
+    await act(async () => handlers.onError(new Error('network')));
+    expect(refetch).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Received' }));
+    const [retry] = mocks.updateStatus.mock.calls[1];
+    expect(retry.body.items).toEqual([{ id: 'i1', quantityOrdered: 3, quantityReceived: 2 }]);
+  });
+
+  it('waits for a fresh copy of the order before showing or sending its lines', () => {
+    mocks.search = { order: 'po7' };
+    // A copy cached by the order page, while the fresh one loads.
+    mocks.usePurchaseOrder.mockReturnValue(linkedDetail(undefined, true));
+
+    const { rerender } = render(<Receiving />);
+    expect(screen.queryByText('Arabica beans')).not.toBeInTheDocument();
+    const submit = screen.getByRole('button', { name: 'Mark Received' });
+    expect(submit).toBeDisabled();
+    fireEvent.click(submit);
+    expect(mocks.updateStatus).not.toHaveBeenCalled();
+
+    // The fresh copy says one has arrived since.
+    mocks.usePurchaseOrder.mockReturnValue(linkedDetail(1));
+    rerender(<Receiving />);
+    expect(screen.getByText('Arabica beans')).toBeInTheDocument();
+    expect(decrease()).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Received' }));
+    const [request] = mocks.updateStatus.mock.calls[0];
+    expect(request.body.items).toEqual([{ id: 'i1', quantityOrdered: 3, quantityReceived: 1 }]);
+  });
+
+  it('says why, without a form, when the linked order is not waiting for goods', () => {
+    mocks.search = { order: 'po8' };
+    mocks.usePurchaseOrder.mockReturnValue({
+      data: {
+        id: 'po8',
+        status: 'received',
+        items: [{ id: 'i1', productId: 'p1', quantityOrdered: 3, quantityReceived: 3 }],
+      },
+      isLoading: false,
+      isError: false,
+    });
+
+    render(<Receiving />);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'This order is not waiting for goods, so it cannot be received.'
+    );
+    expect(screen.queryByText('Arabica beans')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Mark Received' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close receiving details' }));
+    expect(mocks.navigate).toHaveBeenCalledWith({
+      to: '/erp/purchasing/$id',
+      params: { id: 'po8' },
+      replace: true,
+    });
+    expect(mocks.updateStatus).not.toHaveBeenCalled();
   });
 });
