@@ -1,13 +1,8 @@
 import { marked } from 'marked';
 import { describe, expect, it } from 'vitest';
-import {
-  getAllDocs,
-  getSearchEntries,
-  getTableOfContents,
-  renderMarkdown,
-  slugifyHeading,
-} from './content';
+import { getAllDocs, getSearchEntries } from './content';
 import { getGuidePages } from './guide';
+import { getTableOfContents, renderMarkdown, slugifyHeading } from './markdown';
 
 const renderedIds = (html: string) => [...html.matchAll(/<h\d id="([^"]*)"/g)].map(([, id]) => id);
 

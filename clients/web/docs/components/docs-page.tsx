@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { getTableOfContents, renderMarkdown, type Doc } from '../lib/content';
+import type { Doc } from '../lib/content';
+import { getTableOfContents, renderMarkdown } from '../lib/markdown';
 import { strings } from '../lib/strings';
 import { DocsSidebar } from './docs-sidebar';
 
