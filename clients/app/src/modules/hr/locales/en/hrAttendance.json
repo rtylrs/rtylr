@@ -39,6 +39,7 @@
     "startBreakBtn": "Start Break",
     "endBreakBtn": "End Break",
     "onBreak": "On Break",
+    "onBreakSince": "On break since {{time}}",
     "clockInApp": "Clock In (App)",
     "clockInQR": "Scan QR Code",
     "clockInPin": "Clock In (PIN)",

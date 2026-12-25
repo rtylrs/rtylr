@@ -41,6 +41,8 @@ pub async fn receive(tx: &mut MySqlConnection, form: Submission) -> sqlx::Result
         sqlx::query("UPDATE crm_leads SET first_name=NULL WHERE business_id=? AND id=? AND first_name=email AND ?<>email")
             .bind(business).bind(id).bind(&lead.first).execute(&mut *tx).await?;
         fill(tx, business, id, &lead).await?;
+        sqlx::query("UPDATE crm_leads SET last_activity_at=GREATEST(COALESCE(last_activity_at,?),?) WHERE business_id=? AND id=?")
+            .bind(form.received).bind(form.received).bind(business).bind(id).execute(&mut *tx).await?;
         if status == "nurture" && !form.nurture && form.fresh {
             sqlx::query("UPDATE crm_leads SET status='new' WHERE business_id=? AND id=?")
                 .bind(business)

@@ -30,6 +30,7 @@ import {
   UserPen,
   UserPlus,
   Printer,
+  Handshake,
 } from 'lucide-react';
 import { HelmetContainer } from '@voxire/components';
 
@@ -80,6 +81,8 @@ import SubtaskList from '../../shared/components/SubtaskList';
 import AttachmentUpload from '../../shared/components/AttachmentUpload';
 import AssigneeAvatar from '../../shared/components/AssigneeAvatar';
 import FlowSelect from '../../shared/components/FlowSelect';
+import CrmRecordLink from '../../shared/components/CrmRecordLink';
+import { askFollowUpOutcome } from '../../shared/lib/crmTask';
 import PriorityIcon from '../../shared/components/PriorityIcon';
 import LabelChip from '../../shared/components/LabelChip';
 import DueDatePicker from '../../shared/components/DueDatePicker';
@@ -153,7 +156,10 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
   // Read up here rather than below the isLoading early return: these gates are
   // hooks, so they have to run on every render, and they need the task's project.
   const detail = taskData as ApiTaskDetail | undefined;
-  const canEdit = useCanEditTask(detail?.task?.projectId);
+  // The server's answer first: somebody given a CRM follow-up may edit it without
+  // a role in its project.
+  const roleCanEdit = useCanEditTask(detail?.task?.projectId);
+  const canEdit = detail?.canEdit ?? roleCanEdit;
   // The project's statuses are its board columns; while they load (or for a
   // task whose project has none) the built-in statuses stand in.
   const { data: rawProjectStatuses = [] } = useProjectStatuses(detail?.task?.projectId ?? '');
@@ -430,6 +436,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
       description: t('flow.taskDetail.taskMarkedComplete'),
       icon: <PartyPopper size={16} />,
     });
+    askFollowUpOutcome(task.crmTask);
   };
   // A status made from the task panel is an in-flight state, appended at the end.
   const createAndApplyStatus = (name: string): void => {
@@ -518,7 +525,7 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
               <Copy size={11} />
               <span className="hidden sm:inline">{t('flow.taskDetail.copyId')}</span>
             </button>
-            {canAddTasks && (
+            {canAddTasks && !task.crmTask && (
               <button
                 type="button"
                 disabled={duplicateTask.isPending}
@@ -838,6 +845,15 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
             />
           )}
         </DetailField>
+
+        {task.crmTask?.recordId && (
+          <DetailField
+            icon={Handshake}
+            label={t(`flow.crmFollowUp.${task.crmTask.recordKind === 'deal' ? 'deal' : 'lead'}`)}
+          >
+            <CrmRecordLink crmTask={task.crmTask} />
+          </DetailField>
+        )}
 
         <DetailField icon={Flag} label={t('flow.taskDetail.priority')}>
           <FlowSelect

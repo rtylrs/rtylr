@@ -1060,6 +1060,11 @@
     "taskCount_one": "{{count}} tâche qui vous est assignée",
     "taskCount_other": "{{count}} tâches qui vous sont assignées"
   },
+  "crmFollowUp": {
+    "label": "CRM",
+    "lead": "Prospect CRM",
+    "deal": "Affaire CRM"
+  },
   "commandBar": {
     "goToInbox": "Aller à la boîte de réception",
     "workspaceDashboard": "Tableau de bord de l'espace de travail",
@@ -1503,6 +1508,7 @@
       "project": "Projet",
       "epic": "Épopée",
       "type": "Type de tâche",
+      "origin": "Origine",
       "checks": "Vérifications PR"
     },
     "due": {
@@ -1515,6 +1521,10 @@
       "from": "Du",
       "to": "Au",
       "range": "du {{from}} au {{to}}"
+    },
+    "origin": {
+      "crm": "Relances CRM",
+      "other": "Autres tâches"
     },
     "changed": {
       "created7d": "Créées ces 7 derniers jours",

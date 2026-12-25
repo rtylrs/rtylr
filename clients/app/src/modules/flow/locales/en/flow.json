@@ -1044,6 +1044,11 @@
     "taskCount_one": "{{count}} task assigned to you",
     "taskCount_other": "{{count}} tasks assigned to you"
   },
+  "crmFollowUp": {
+    "label": "CRM",
+    "lead": "CRM lead",
+    "deal": "CRM deal"
+  },
   "commandBar": {
     "goToInbox": "Go to Inbox",
     "workspaceDashboard": "Workspace Dashboard",
@@ -1482,6 +1487,7 @@
       "project": "Project",
       "epic": "Epic",
       "type": "Type",
+      "origin": "Source",
       "checks": "PR checks"
     },
     "due": {
@@ -1494,6 +1500,10 @@
       "from": "From",
       "to": "To",
       "range": "{{from}} to {{to}}"
+    },
+    "origin": {
+      "crm": "CRM follow-ups",
+      "other": "Other tasks"
     },
     "changed": {
       "created7d": "Created in the last 7 days",

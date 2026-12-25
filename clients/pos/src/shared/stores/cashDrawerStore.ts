@@ -15,6 +15,23 @@ export interface CashMovement {
   reason?: string;
   employeeName?: string;
   at: string;
+  /** What a Register entry's slip prints; absent on sales and older entries. */
+  entry?: RegisterEntryDetails;
+}
+
+/** A Register entry as the cashier made it, kept so its slip prints offline. */
+export interface RegisterEntryDetails {
+  clientEntryId: string;
+  kind: 'supplier_payment' | 'expense' | 'paid_out' | 'cash_in' | 'top_up' | 'drop';
+  /** The entry's currency; absent means the drawer's own. */
+  currency?: string;
+  method: string;
+  supplierName?: string;
+  referenceNumber?: string;
+  receiptName?: string;
+  description?: string;
+  cashierName?: string;
+  occurredAt: string;
 }
 
 /** One side of a currency swap; currency is absent for the drawer's own. */
@@ -38,9 +55,9 @@ interface CashDrawerActions {
   closeDrawer: () => void;
   syncSession: (sessionId: number, openingFloat?: number) => void;
   addMovement: (partial: Omit<CashMovement, 'id' | 'at'>) => CashMovement;
-  cashDrop: (amount: number, reason?: string, currency?: string) => void;
-  paidOut: (amount: number, reason: string, currency?: string) => void;
-  paidIn: (amount: number, reason: string, currency?: string) => void;
+  cashDrop: (amount: number, reason?: string, currency?: string, entry?: RegisterEntryDetails) => void;
+  paidOut: (amount: number, reason: string, currency?: string, entry?: RegisterEntryDetails) => void;
+  paidIn: (amount: number, reason: string, currency?: string, entry?: RegisterEntryDetails) => void;
   /**
    * Records a currency swap as two movements: what left the drawer and what
    * came in. A side in the drawer's own currency has no currency set.
@@ -125,14 +142,32 @@ export const useCashDrawerStore = create<CashDrawerState & CashDrawerActions>()(
         set((s) => ({ movements: [movement, ...s.movements] }));
         return movement;
       },
-      cashDrop: (amount, reason, currency) => {
-        get().addMovement({ type: 'drop', amount, reason, ...(currency ? { currency } : {}) });
+      cashDrop: (amount, reason, currency, entry) => {
+        get().addMovement({
+          type: 'drop',
+          amount,
+          reason,
+          ...(currency ? { currency } : {}),
+          ...(entry ? { entry } : {}),
+        });
       },
-      paidOut: (amount, reason, currency) => {
-        get().addMovement({ type: 'paid_out', amount, reason, ...(currency ? { currency } : {}) });
+      paidOut: (amount, reason, currency, entry) => {
+        get().addMovement({
+          type: 'paid_out',
+          amount,
+          reason,
+          ...(currency ? { currency } : {}),
+          ...(entry ? { entry } : {}),
+        });
       },
-      paidIn: (amount, reason, currency) => {
-        get().addMovement({ type: 'paid_in', amount, reason, ...(currency ? { currency } : {}) });
+      paidIn: (amount, reason, currency, entry) => {
+        get().addMovement({
+          type: 'paid_in',
+          amount,
+          reason,
+          ...(currency ? { currency } : {}),
+          ...(entry ? { entry } : {}),
+        });
       },
       currencySwap: (out, into, reason) => {
         get().addMovement({

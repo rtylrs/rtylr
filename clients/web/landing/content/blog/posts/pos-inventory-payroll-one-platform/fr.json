@@ -35,8 +35,8 @@
         "value": "61,5"
       },
       {
-        "label": "Pourboires dans la paie",
-        "value": "Comptabilisés",
+        "label": "Commandes payées",
+        "value": "Sorties du stock",
         "tone": "good"
       }
     ]
@@ -84,11 +84,11 @@
     },
     {
       "type": "h3",
-      "text": "Des pourboires qui passent directement dans la paie"
+      "text": "Des pourboires qui peuvent passer directement dans la paie"
     },
     {
       "type": "p",
-      "text": "Les pourboires sont saisis en caisse et rattachés à l’employé qui a enregistré la vente. Le jour de la paie, ils sont déjà attribués, déjà mis en commun ou répartis selon vos règles, déjà sur le bulletin de paie. Personne n’exporte de rapport de pourboires, personne ne le ressaisit, personne ne découvre un écart de 40 $ trois jours plus tard. Les heures que votre équipe a pointées sur la caisse sont celles sur lesquelles la paie est calculée."
+      "text": "Avec une base partagée, les pourboires peuvent être rattachés à l’employé qui a enregistré la vente, mis en commun ou répartis selon vos règles, puis reportés sur le bulletin de paie. Personne n’exporte de rapport de pourboires, personne ne le ressaisit, personne ne découvre un écart de 40 $ trois jours plus tard. Demandez à chaque éditeur de vous montrer ce lien en fonctionnement. Dans rtylr, il n’existe pas encore : les pourboires restent en caisse, et la paie horaire se calcule sur des feuilles de temps approuvées, pas sur les pointages bruts."
     },
     {
       "type": "h3",
@@ -96,7 +96,7 @@
     },
     {
       "type": "p",
-      "text": "Chaque vente est comptabilisée en chiffre d’affaires au moment où elle a lieu. Chaque paie comptabilise les salaires. Chaque bon de commande réceptionné est comptabilisé en coût des marchandises. Le compte de résultat est donc à jour en permanence, au lieu d’être reconstitué en fin de mois. Clôturer les comptes, c’est relire un état déjà écrit plutôt que le reconstruire à partir de quatre exports. La fin de période passe de deux jours de corvée à une simple relecture."
+      "text": "Quand chaque vente, chaque paie et chaque livraison s’inscrivent dans les livres au moment où elles ont lieu, le compte de résultat est à jour, au lieu d’être reconstitué en fin de mois. Clôturer les comptes, c’est relire un état déjà écrit plutôt que le reconstruire à partir de quatre exports. rtylr a fait une partie du chemin : les paiements de factures et les dépenses sont comptabilisés dès leur saisie, et la paie quand vous le décidez. Les ventes courantes en caisse figurent dans Insights, mais ne sont pas encore reportées en comptabilité."
     },
     {
       "type": "h3",
@@ -112,7 +112,7 @@
     },
     {
       "type": "p",
-      "text": "C’est en début et en fin de semaine que les exploitants le ressentent le plus. Voici une esquisse de la différence :"
+      "text": "C’est en début et en fin de semaine que les exploitants le ressentent le plus. Voici une esquisse de la différence, une fois tous ces liens en place :"
     },
     {
       "type": "ul",

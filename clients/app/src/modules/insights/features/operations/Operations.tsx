@@ -1,6 +1,6 @@
 import React from 'react';
 import { HelmetContainer } from '@voxire/components';
-import { Users, Calendar, Clock, Activity, Gauge } from 'lucide-react';
+import { Users, Calendar, Clock, Activity, Gauge, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { EmptyState } from '@voxire/ui';
 import { refreshEmptyStateAction } from '../../shared/lib/refreshAction';
@@ -11,7 +11,7 @@ import {
   useTimeOff,
   useUtilization,
 } from '../../shared/hooks/queries/useInsightsOperations';
-import { formatNumber, formatPercent } from '../../shared/lib/format';
+import { formatNumber, formatPercent, NO_DATA } from '../../shared/lib/format';
 import { CardSkeleton, SkeletonRow } from '../../shared/components/Skeleton';
 import ErrorState from '../../shared/components/ErrorState';
 
@@ -31,17 +31,26 @@ const Operations: React.FC = (): React.JSX.Element => {
     refetch: refetchUtilization,
   } = useUtilization();
 
+  const hasOutcomes = !!shifts && shifts.completed + shifts.noShows > 0;
+
   if (isError) {
     return <ErrorState message={t('insights.errors.generic')} onRetry={refetch} />;
   }
 
-  const stats = [
+  const stats: {
+    id: string;
+    label: string;
+    value: string;
+    icon: LucideIcon;
+    emptyHint?: string | false;
+  }[] = [
     {
       id: 'activeStaff',
 
       label: t('insights.operations.kpis.activeStaff'),
       value: formatNumber(kpis?.activeStaff ?? 0),
       icon: Users,
+      emptyHint: !kpis?.activeStaff && t('insights.operations.noData.activeStaff'),
     },
     {
       id: 'shiftsThisWeek',
@@ -49,6 +58,7 @@ const Operations: React.FC = (): React.JSX.Element => {
       label: t('insights.operations.kpis.shiftsThisWeek'),
       value: formatNumber(kpis?.shiftsThisWeek ?? 0),
       icon: Calendar,
+      emptyHint: !kpis?.shiftsThisWeek && t('insights.operations.noData.shiftsThisWeek'),
     },
     {
       id: 'pendingTimeOff',
@@ -103,8 +113,13 @@ const Operations: React.FC = (): React.JSX.Element => {
                   </span>
                 </div>
                 <p className="text-2xl font-bold" style={{ color: 'var(--hub-text)' }}>
-                  {stat.value}
+                  {stat.emptyHint ? NO_DATA : stat.value}
                 </p>
+                {stat.emptyHint && (
+                  <p className="text-xs mt-1" style={{ color: 'var(--hub-text-muted)' }}>
+                    {stat.emptyHint}
+                  </p>
+                )}
               </div>
             );
           })}
@@ -121,7 +136,7 @@ const Operations: React.FC = (): React.JSX.Element => {
           </h2>
           {headcountLoading ? (
             <SkeletonRow cols={2} />
-          ) : !headcount ? (
+          ) : !headcount?.activeStaff ? (
             <EmptyState
               icon={Users}
               title={t('insights.operations.emptyHeadcount.title')}
@@ -157,7 +172,7 @@ const Operations: React.FC = (): React.JSX.Element => {
           </h2>
           {utilLoading ? (
             <SkeletonRow cols={2} />
-          ) : !utilization ? (
+          ) : !utilization?.scheduledHours || !utilization.availableHours ? (
             <EmptyState
               icon={Gauge}
               title={t('insights.operations.emptyUtilization.title')}
@@ -187,7 +202,7 @@ const Operations: React.FC = (): React.JSX.Element => {
           </h2>
           {shiftsLoading ? (
             <SkeletonRow cols={2} />
-          ) : !shifts ? (
+          ) : !shifts?.scheduled ? (
             <EmptyState
               icon={Calendar}
               title={t('insights.operations.emptyShifts.title')}
@@ -219,8 +234,15 @@ const Operations: React.FC = (): React.JSX.Element => {
                 <span style={{ color: 'var(--hub-text-muted)' }}>
                   {t('insights.operations.completion')}
                 </span>
-                <span className="font-semibold">{shifts.completionRatePct.toFixed(1)}%</span>
+                <span className="font-semibold">
+                  {hasOutcomes ? `${shifts.completionRatePct.toFixed(1)}%` : NO_DATA}
+                </span>
               </div>
+              {!hasOutcomes && (
+                <p style={{ color: 'var(--hub-text-muted)' }}>
+                  {t('insights.operations.noData.completion')}
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -234,7 +256,7 @@ const Operations: React.FC = (): React.JSX.Element => {
           </h2>
           {timeOffLoading ? (
             <SkeletonRow cols={2} />
-          ) : !timeOff ? (
+          ) : !timeOff || timeOff.pending + timeOff.approved === 0 ? (
             <EmptyState
               icon={Clock}
               title={t('insights.operations.emptyTimeOff.title')}

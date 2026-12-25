@@ -104,7 +104,20 @@ describe("processCashDrawerAction", () => {
     });
 
     expect(result).toEqual({ amount: 15, message: "Paid out", queued: false });
-    expect(drawer.paidOut).toHaveBeenCalledWith(15, "Petty cash");
+    // The drawer keeps what the entry's slip prints, under the id the server gets.
+    const sent = (syncMovement.mock.calls[0] as unknown[])[1] as CashMovementPayload;
+    expect(drawer.paidOut).toHaveBeenCalledWith(15, "Petty cash", undefined, {
+      clientEntryId: sent.client_entry_id,
+      kind: "paid_out",
+      method: "cash",
+      occurredAt: sent.occurred_at,
+      currency: undefined,
+      supplierName: undefined,
+      referenceNumber: undefined,
+      receiptName: undefined,
+      description: undefined,
+      cashierName: expect.anything(),
+    });
 
     const expectedPayload: CashMovementPayload = {
       branch_id: 1,
@@ -143,7 +156,7 @@ describe("processCashDrawerAction", () => {
       message: "Cash drop recorded",
       queued: true,
     });
-    expect(drawer.cashDrop).toHaveBeenCalledWith(20, "Safe deposit");
+    expect(drawer.cashDrop).toHaveBeenCalledWith(20, "Safe deposit", undefined, expect.objectContaining({ kind: "drop" }));
     expect(enqueueMovement).toHaveBeenCalledWith({
       reserve: true,
       businessId: "101",

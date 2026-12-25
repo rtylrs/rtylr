@@ -144,6 +144,12 @@ jobs:
             internal/modules/pos/sql/schema/pos/zz_pos_session_money_precision.sql \
             ../../.github/scripts/money-precision-sessions-seed.sql \
             pos_sessions pos_order_payments pos_refunds
+      - name: POS order money columns widen on MySQL as production has it
+        run: |
+          MYSQL_PWD=fixture bash ../../.github/scripts/money-precision-upgrade-check.sh readregression \
+            internal/modules/pos/sql/schema/pos/zz_pos_order_money_precision.sql \
+            ../../.github/scripts/money-precision-orders-seed.sql \
+            pos_orders pos_order_items crm_customers
       - name: Activity and webhook lists on migrated MySQL
         env:
           ONION_TEST_DATABASE_URL: mysql://root:fixture@127.0.0.1:33306/readregression
@@ -188,6 +194,7 @@ jobs:
           cargo test --locked -p onion-pos-settings --lib -- --include-ignored
           REDIS_ENABLED=false cargo test --locked -p onion-pos-audit --lib -- --ignored
           cargo test --locked -p onion-pos-sessions --lib -- --include-ignored
+          cargo test --locked -p onion-pos-terminals --lib -- --include-ignored
           REDIS_ENABLED=false cargo test --locked -p onion-pos-users --lib location_tests -- --ignored
           cargo test --locked -p onion-hub-currency -p onion-organization-currency --lib --tests -- --include-ignored
           cargo test --locked -p onion-pos-orders --lib register_ -- --ignored

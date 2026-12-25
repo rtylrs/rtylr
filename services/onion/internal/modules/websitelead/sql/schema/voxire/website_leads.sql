@@ -14,5 +14,6 @@ CREATE TABLE IF NOT EXISTS `voxire_website_leads` (
   `crm_copied_at` timestamp NULL DEFAULT NULL,
   `crm_lead_id` bigint DEFAULT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_website_leads_submission` (`submission_key`)
+  UNIQUE KEY `uk_website_leads_submission` (`submission_key`),
+  KEY `idx_website_leads_crm_due` (`crm_copied_at`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
