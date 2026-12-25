@@ -5,8 +5,26 @@
 -- till can save a sale until its copy ends, so release this at a quiet hour.
 -- Each table is copied once, only while one of its columns is still narrower,
 -- and the copy gives up after 10 seconds behind a long transaction.
+-- Customers go first: a menu order commits before its customer total is added,
+-- so wide orders with a narrow customer total would lose that total.
 
 SET SESSION lock_wait_timeout = 10;
+
+SET @sql := IF(
+    EXISTS (
+        SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'crm_customers'
+          AND COLUMN_NAME IN ('total_spent')
+          AND NUMERIC_PRECISION < 18
+    ),
+    'ALTER TABLE crm_customers
+        MODIFY COLUMN `total_spent` decimal(18,2) DEFAULT ''0.00'',
+        ALGORITHM=COPY, LOCK=SHARED',
+    'SELECT 1'
+);
+PREPARE pos_order_money_precision_step FROM @sql;
+EXECUTE pos_order_money_precision_step;
+DEALLOCATE PREPARE pos_order_money_precision_step;
 
 SET @sql := IF(
     EXISTS (
@@ -42,22 +60,6 @@ SET @sql := IF(
         MODIFY COLUMN `unit_price` decimal(18,2) NOT NULL,
         MODIFY COLUMN `discount_amount` decimal(18,2) DEFAULT ''0.00'',
         MODIFY COLUMN `total` decimal(18,2) NOT NULL,
-        ALGORITHM=COPY, LOCK=SHARED',
-    'SELECT 1'
-);
-PREPARE pos_order_money_precision_step FROM @sql;
-EXECUTE pos_order_money_precision_step;
-DEALLOCATE PREPARE pos_order_money_precision_step;
-
-SET @sql := IF(
-    EXISTS (
-        SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
-        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'crm_customers'
-          AND COLUMN_NAME IN ('total_spent')
-          AND NUMERIC_PRECISION < 18
-    ),
-    'ALTER TABLE crm_customers
-        MODIFY COLUMN `total_spent` decimal(18,2) DEFAULT ''0.00'',
         ALGORITHM=COPY, LOCK=SHARED',
     'SELECT 1'
 );
