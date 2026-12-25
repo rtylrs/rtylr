@@ -24,6 +24,10 @@ const saveAsView = vi.hoisted(() => ({ save: vi.fn(), pending: false }));
 // The Releases tab reads developer mode (T-378); these screens test other things.
 // The person's view comes from their account; it has its own tests.
 vi.mock('../../shared/lib/projectViewSync', () => import('../../shared/lib/accountViewsFake'));
+// Looks the item up on the server, which its own suite covers.
+vi.mock('../../shared/components/ItemNotHere', () => ({
+  ItemNotHere: ({ item, id }: { item: string; id: string }) => <p>{`not here: ${item} ${id}`}</p>,
+}));
 vi.mock('../projects-v2/useDeveloperMode', () => ({ useIsDeveloperProject: () => false }));
 vi.mock('../projects-v2/useAllProjects', () => ({ useProject: () => ({ data: undefined }) }));
 vi.mock('./components/RecycleBinNotice', () => ({ default: () => null }));

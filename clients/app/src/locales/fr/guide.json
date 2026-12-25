@@ -18,6 +18,7 @@
   "intro": {
     "title": "Nouveau\u00a0: les repères d’aide",
     "body": "Cliquez ou appuyez sur un point d’interrogation pour découvrir à quoi correspond un élément et comment il fonctionne. Sur ordinateur, le survol affiche d’abord un bref résumé. Vous pouvez désactiver ces repères dans les paramètres de votre compte.",
+    "bodyShort": "Touchez un «\u00a0?\u00a0» pour obtenir de l’aide.",
     "openSettings": "Ouvrir les paramètres",
     "dismiss": "Compris"
   },

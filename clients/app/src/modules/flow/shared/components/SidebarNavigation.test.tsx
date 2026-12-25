@@ -36,6 +36,7 @@ function renderNav(projects: ApiProject[], preferences = createDefaultSidebarPre
     <SidebarNavigation
       preferences={preferences}
       update={vi.fn()}
+      onToggleGroup={vi.fn()}
       showPreviewRoutes={false}
       unreadNotifications={0}
       myIssuesCount={0}

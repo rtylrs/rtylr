@@ -122,12 +122,12 @@ const TEXT = {
       'Accounts payable',
       'Owner equity',
       'Coffee sales',
-      'Ingredients',
+      'Operating expenses',
     ],
     banks: ['Operating account', 'Payroll reserve'],
     bankName: 'Bank of Beirut and the Arab Countries',
-    feeds: ['Transfer from Cedar Roastery', 'Card settlement', 'Dairy cooperative payment'],
-    journal: ['February rent accrual', 'Catering income, partner conference'],
+    feeds: ['Transfer from Bright Mornings Bakery', 'Card settlement', 'Dairy cooperative payment'],
+    journal: ['March rent, Hamra branch', 'Income from Bright Mornings Bakery'],
     taxes: ['Value added tax', 'Zero rated'],
     project: 'Branch opening in Jounieh',
     plan: 'Weekly coffee supply',
@@ -168,12 +168,12 @@ const TEXT = {
       'الذمم الدائنة',
       'حقوق المالك',
       'مبيعات القهوة',
-      'المكونات',
+      'المصاريف التشغيلية',
     ],
     banks: ['الحساب التشغيلي', 'احتياطي الرواتب'],
     bankName: 'بنك بيروت والبلاد العربية',
-    feeds: ['تحويل من محمصة الأرز', 'تسوية البطاقات', 'دفعة لتعاونية الألبان'],
-    journal: ['استحقاق إيجار شباط', 'إيراد تموين المؤتمر'],
+    feeds: ['تحويل من مخبز الصباح', 'تسوية البطاقات', 'دفعة لتعاونية الألبان'],
+    journal: ['إيجار آذار، فرع الحمرا', 'إيراد من مخبز الصباح'],
     taxes: ['ضريبة القيمة المضافة', 'خاضع لنسبة الصفر'],
     project: 'افتتاح فرع جونية',
     plan: 'توريد القهوة الأسبوعي',
@@ -205,7 +205,7 @@ export function finInvoice(overrides: Partial<InvoiceSummary> = {}): InvoiceSumm
   };
 }
 
-/** One sent, one overdue, one paid and one draft. The first is partly paid and six figures. */
+/** One sent and partly paid, one overdue, one paid and one draft. The first is six figures. */
 export function finInvoices(language: MobileLanguage = 'en'): InvoiceSummary[] {
   const { clients } = TEXT[language];
   return [
@@ -229,8 +229,8 @@ export function finInvoices(language: MobileLanguage = 'en'): InvoiceSummary[] {
       issueDate: finDay(-25),
       dueDate: finDay(-3),
       paidDate: finDay(-4),
-      total: 615.9,
-      amountPaid: 615.9,
+      total: 96320.75,
+      amountPaid: 96320.75,
       amountDue: 0,
     }),
     finInvoice({
@@ -330,7 +330,7 @@ export function finExpense(overrides: Partial<Expense> = {}): Expense {
   };
 }
 
-/** Four expenses inside the stubbed month: two pending, one approved, one rejected. */
+/** Four expenses inside the stubbed month: one pending, two approved, one rejected. */
 export function finExpenses(language: MobileLanguage = 'en'): Expense[] {
   const { expenses, suppliers } = TEXT[language];
   return [
@@ -372,9 +372,10 @@ export function finExpenses(language: MobileLanguage = 'en'): Expense[] {
       vendor: '',
       supplierId: undefined,
       supplierName: undefined,
-      amount: 2750,
+      amount: 12750,
+      taxAmount: 1263.51,
       paymentMethod: 'bank_transfer',
-      status: 'pending',
+      status: 'approved',
       expenseDate: finDay(-9),
       reference: 'EXP-0122',
     }),
@@ -528,7 +529,7 @@ export function finBankTransaction(
     id: 6604,
     owner_id: 1,
     bank_account_id: Number(FIN_BANK_ACCOUNT_IDS[0]),
-    amount_minor_units: 12845042,
+    amount_minor_units: 9632075,
     currency: 'USD',
     occurred_at: stamp(-1),
     description: TEXT.en.feeds[0],
@@ -549,21 +550,22 @@ export function finAccount(overrides: Partial<Account> = {}): Account {
     type: 'asset',
     currency: 'USD',
     balance: 5000,
-    currentBalance: 184310.65,
+    currentBalance: 206451.05,
     isActive: true,
     createdAt: stamp(-300),
     ...overrides,
   };
 }
 
+/** Balances that agree with the default banks, invoices, bills and journal, so the sheet balances. */
 export function finAccounts(language: MobileLanguage = 'en'): Account[] {
   const rows: [string, number][] = [
-    ['asset', 184310.65],
-    ['asset', 104140.9],
+    ['asset', 206451.05],
+    ['asset', 101840.57],
     ['liability', 105651.65],
-    ['equity', 150000],
-    ['revenue', 48210.3],
-    ['expense', 15410.4],
+    ['equity', 119069.22],
+    ['revenue', 96320.75],
+    ['expense', 12750],
   ];
   return rows.map(([type, currentBalance], index) =>
     finAccount({
@@ -587,14 +589,14 @@ export function finJournalEntry(overrides: Partial<JournalEntry> = {}): JournalE
       {
         accountId: FIN_ACCOUNT_IDS[5],
         accountName: TEXT.en.accounts[5],
-        debit: 2750.25,
+        debit: 12750,
         credit: 0,
       },
       {
         accountId: FIN_ACCOUNT_IDS[2],
         accountName: TEXT.en.accounts[2],
         debit: 0,
-        credit: 2750.25,
+        credit: 12750,
       },
     ],
     createdAt: stamp(-8),
@@ -659,99 +661,179 @@ export function finPurchaseOrder(overrides: Partial<PurchaseOrder> = {}): Purcha
   };
 }
 
-/** Revenue and spend for the last six months, oldest first. */
-function dashboard(language: MobileLanguage): GetFinanceDashboardResponse {
-  const { clients, expenses } = TEXT[language];
+/** Adds amounts in cents, so a total never shows a float's rounding error. */
+const sum = (amounts: (number | undefined)[]): number =>
+  amounts.reduce<number>((cents, amount) => cents + Math.round((amount ?? 0) * 100), 0) / 100;
+
+const today = finDay();
+const inMonth = (day: string | undefined): boolean => day?.slice(0, 7) === today.slice(0, 7);
+const sameCategory = (a: Expense, b: Expense): boolean => a.categoryId === b.categoryId;
+
+type Rows = Pick<
+  FinanceWorkspace,
+  'invoices' | 'expenses' | 'categories' | 'bills' | 'bankAccounts' | 'accounts' | 'journalEntries'
+>;
+
+/** The statuses the server counts as owed. */
+const owed = ({ invoices }: Rows): InvoiceSummary[] =>
+  invoices.filter((row) => ['sent', 'viewed', 'partial', 'overdue'].includes(row.status ?? ''));
+const paidThisMonth = ({ invoices }: Rows): InvoiceSummary[] =>
+  invoices.filter((row) => row.status === 'paid' && inMonth(row.paidDate));
+const spentThisMonth = ({ expenses }: Rows, status: string): Expense[] =>
+  expenses.filter((row) => row.status === status && inMonth(row.expenseDate));
+
+/**
+ * Computed from the rows the way the server does: revenue is what paid invoices
+ * came to, and spend is approved expenses only. The five months before the
+ * stubbed one have no rows, so their figures are made up.
+ */
+function dashboard(rows: Rows): GetFinanceDashboardResponse {
+  const revenue = sum(paidThisMonth(rows).map((row) => row.total));
+  const spent = sum(spentThisMonth(rows, 'approved').map((row) => row.amount));
+  const pending = rows.expenses.filter((row) => row.status === 'pending');
+  const overdue = owed(rows).filter((row) => (row.dueDate ?? today) < today);
+  const days = (from: string | undefined): number =>
+    Math.round((Date.parse(today) - Date.parse(from ?? today)) / 86_400_000);
+  const activity = [
+    ...rows.expenses
+      .filter((row) => row.status !== 'rejected')
+      .map(({ id, description, amount, expenseDate, status }) => ({
+        kind: 'expense',
+        id,
+        description,
+        amount,
+        date: expenseDate,
+        status,
+      })),
+    ...rows.invoices
+      .filter((row) => row.status === 'paid')
+      .map(({ id, invoiceNumber, clientName, total, paidDate }) => ({
+        kind: 'payment',
+        id,
+        description: `${invoiceNumber} · ${clientName}`,
+        amount: total,
+        date: paidDate,
+        status: '',
+      })),
+  ];
   return {
-    totalRevenueMtd: 128450.42,
-    totalReceivable: 101840.57,
-    overdueAmount: 1840.4,
-    totalExpensesMtd: 4461.05,
-    netProfitMtd: 123989.37,
-    pendingExpenses: 4034.6,
-    pendingExpenseCount: '2',
+    totalRevenueMtd: revenue,
+    totalReceivable: sum(owed(rows).map((row) => row.amountDue)),
+    overdueAmount: sum(overdue.map((row) => row.amountDue)),
+    totalExpensesMtd: spent,
+    netProfitMtd: sum([revenue, -spent]),
+    pendingExpenses: sum(pending.map((row) => row.amount)),
+    pendingExpenseCount: String(pending.length),
     monthly: [
       { month: '2025-10', revenue: 31200.5, expenses: 18940.2 },
       { month: '2025-11', revenue: 35480, expenses: 20110.75 },
       { month: '2025-12', revenue: 48210.3, expenses: 25600.4 },
       { month: '2026-01', revenue: 29870.9, expenses: 19480.1 },
       { month: '2026-02', revenue: 33640.25, expenses: 18220.6 },
-      { month: '2026-03', revenue: 128450.42, expenses: 4461.05 },
+      { month: today.slice(0, 7), revenue, expenses: spent },
     ],
-    recentActivity: [
-      {
-        kind: 'payment',
-        id: '8801',
-        description: clients[0],
-        amount: 28450.25,
-        date: finDay(-2),
-        status: 'completed',
-      },
-      {
-        kind: 'expense',
-        id: FIN_EXPENSE_ID,
-        description: expenses[0],
-        amount: 1284.6,
-        date: finDay(-1),
-        status: 'pending',
-      },
-    ],
-    overdueInvoices: [
-      {
-        id: FIN_INVOICE_IDS[1],
-        invoiceNumber: 'INV-2026-0431',
-        clientName: clients[1],
-        amountDue: 1840.4,
-        daysOverdue: '10',
-      },
-    ],
-    overdueInvoiceCount: '1',
+    recentActivity: activity.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).slice(0, 8),
+    overdueInvoices: overdue.map(({ id, invoiceNumber, clientName, amountDue, dueDate }) => ({
+      id,
+      invoiceNumber,
+      clientName,
+      amountDue,
+      daysOverdue: String(days(dueDate)),
+    })),
+    overdueInvoiceCount: String(overdue.length),
   };
 }
 
-function profitAndLoss(language: MobileLanguage): GetPLReportResponse {
-  const { categories } = TEXT[language];
+/** Computed from the rows like the dashboard. The server always sends no cost of goods. */
+function profitAndLoss(rows: Rows): GetPLReportResponse {
+  const revenue = sum(paidThisMonth(rows).map((row) => row.total));
+  const approved = spentThisMonth(rows, 'approved');
+  const pending = spentThisMonth(rows, 'pending');
+  const spent = sum(approved.map((row) => row.amount));
+  const netProfit = sum([revenue, -spent]);
+  const firstOfCategory = approved.filter(
+    (row, index) => approved.findIndex((other) => sameCategory(other, row)) === index
+  );
   return {
-    period: '2026-03',
-    revenue: 128450.42,
-    cogs: 41200.3,
-    grossProfit: 87250.12,
-    operatingExpenses: 4461.05,
-    netProfit: 82789.07,
-    marginPct: 64.45,
-    expensesByCategory: [
-      { categoryId: FIN_CATEGORY_IDS[1], name: categories[1], color: '#6366f1', amount: 2750 },
-      { categoryId: FIN_CATEGORY_IDS[2], name: categories[2], color: '#f59e0b', amount: 1284.6 },
-      { categoryId: FIN_CATEGORY_IDS[0], name: categories[0], color: '#10b981', amount: 426.45 },
-    ],
-    pendingExpenses: 4034.6,
-    pendingExpenseCount: '2',
+    period: today.slice(0, 7),
+    revenue,
+    cogs: 0,
+    grossProfit: revenue,
+    operatingExpenses: spent,
+    netProfit,
+    marginPct: revenue > 0 ? (netProfit / revenue) * 100 : 0,
+    expensesByCategory: firstOfCategory
+      .map((row) => {
+        const category = rows.categories.find(({ id }) => id === row.categoryId);
+        return {
+          categoryId: row.categoryId,
+          name: category?.name ?? '',
+          color: category?.color ?? '',
+          amount: sum(approved.filter((other) => sameCategory(other, row)).map((e) => e.amount)),
+        };
+      })
+      .sort((a, b) => b.amount - a.amount),
+    pendingExpenses: sum(pending.map((row) => row.amount)),
+    pendingExpenseCount: String(pending.length),
   };
 }
 
-function balanceSheet(language: MobileLanguage): GetBalanceSheetResponse {
-  const [cash, receivable, payable, equity] = finAccounts(language);
-  const line = (account: Account) => ({
-    accountId: account.id,
-    code: account.code,
-    name: account.name,
-    type: account.type,
-    amount: account.currentBalance,
-  });
+/** The list rows hold no tax, so this takes every invoice to charge the default 11%. */
+function taxReport(rows: Rows): GetTaxReportResponse {
   return {
-    totalAssets: 288451.55,
-    totalLiabilities: 105651.65,
-    totalEquity: 182799.9,
-    cashBalance: 184310.65,
-    accountsReceivable: 104140.9,
-    accountsPayable: 105651.65,
-    asOf: finDay(),
-    lines: [line(cash), line(receivable), line(payable), line(equity)],
-    netIncome: 32799.9,
+    period: today.slice(0, 7),
+    taxCollected: sum(paidThisMonth(rows).map((row) => ((row.total ?? 0) * 11) / 111)),
+    taxOwed: sum(
+      spentThisMonth(rows, 'approved')
+        .filter((row) => row.isTaxDeductible)
+        .map((row) => row.taxAmount)
+    ),
   };
 }
 
-/** One entry per day of the stubbed month so far. */
+/** Lines come from the accounts, and what the period earned from the posted journal. */
+function balanceSheet(rows: Rows): GetBalanceSheetResponse {
+  const total = (type: string): number =>
+    sum(rows.accounts.filter((row) => row.type === type).map((row) => row.currentBalance));
+  const earning = rows.accounts
+    .filter((row) => row.type === 'revenue' || row.type === 'expense')
+    .map((row) => row.id);
+  const netIncome = sum(
+    rows.journalEntries
+      .filter((entry) => entry.status === 'posted')
+      .flatMap((entry) => entry.lines ?? [])
+      .filter((line) => earning.includes(line.accountId))
+      .map((line) => (line.credit ?? 0) - (line.debit ?? 0))
+  );
+  return {
+    totalAssets: total('asset'),
+    totalLiabilities: total('liability'),
+    totalEquity: sum([total('equity'), netIncome]),
+    cashBalance: sum(rows.bankAccounts.map((row) => row.balance)),
+    accountsReceivable: sum(owed(rows).map((row) => row.amountDue)),
+    accountsPayable: sum(
+      rows.bills
+        .filter((row) => row.status === 'pending' || row.status === 'overdue')
+        .map((row) => row.amount)
+    ),
+    asOf: today,
+    lines: rows.accounts
+      .filter((row) => ['asset', 'liability', 'equity'].includes(row.type ?? ''))
+      .map(({ id, code, name, type, currentBalance }) => ({
+        accountId: id,
+        code,
+        name,
+        type,
+        amount: currentBalance,
+      })),
+    netIncome,
+  };
+}
+
+/**
+ * One entry per day of the stubbed month so far. Made up rather than taken from
+ * the invoices and expenses, which would leave the chart almost empty.
+ */
 function cashFlowDays(): DailyCashFlow[] {
   return Array.from({ length: 11 }, (_, index) => {
     const inflow = 1200.5 + index * 310;
@@ -817,7 +899,46 @@ const pagination = (total: number) => ({
 function resolve(options: FinanceWorkspaceOptions): FinanceWorkspace {
   const language = options.language ?? 'en';
   const text = TEXT[language];
+  const rows: Rows = {
+    invoices: options.invoices ?? finInvoices(language),
+    expenses: options.expenses ?? finExpenses(language),
+    categories: options.categories ?? finCategories(language),
+    bills: options.bills ?? finBills(language),
+    bankAccounts: options.bankAccounts ?? [
+      finBankAccount({ name: text.banks[0], bankName: text.bankName }),
+      finBankAccount({
+        id: FIN_BANK_ACCOUNT_IDS[1],
+        name: text.banks[1],
+        bankName: text.bankName,
+        accountType: 'savings',
+        lastFour: '0937',
+        balance: 22140.4,
+        isPrimary: false,
+      }),
+    ],
+    accounts: options.accounts ?? finAccounts(language),
+    journalEntries: options.journalEntries ?? [
+      finJournalEntry({
+        description: text.journal[0],
+        lines: [
+          { accountId: '6010', accountName: text.accounts[5], debit: 12750, credit: 0 },
+          { accountId: '2010', accountName: text.accounts[2], debit: 0, credit: 12750 },
+        ],
+      }),
+      finJournalEntry({
+        id: '1921',
+        number: 'JE-1921',
+        date: finDay(-2),
+        description: text.journal[1],
+        lines: [
+          { accountId: '1010', accountName: text.accounts[0], debit: 96320.75, credit: 0 },
+          { accountId: '4010', accountName: text.accounts[4], debit: 0, credit: 96320.75 },
+        ],
+      }),
+    ],
+  };
   return {
+    ...rows,
     language,
     settings: options.settings ?? {
       companyName: text.company,
@@ -830,14 +951,10 @@ function resolve(options: FinanceWorkspaceOptions): FinanceWorkspace {
       saved: true,
       updatedAt: stamp(-30),
     },
-    dashboard: options.dashboard ?? dashboard(language),
-    invoices: options.invoices ?? finInvoices(language),
+    dashboard: options.dashboard ?? dashboard(rows),
     invoiceDetails: options.invoiceDetails ?? {
       [FIN_INVOICE_ID]: { invoice: finInvoiceDetail(language), payments: [finPayment()] },
     },
-    expenses: options.expenses ?? finExpenses(language),
-    categories: options.categories ?? finCategories(language),
-    bills: options.bills ?? finBills(language),
     quotes: options.quotes ?? [
       finQuote({ customerName: text.clients[0] }),
       finQuote({
@@ -858,18 +975,6 @@ function resolve(options: FinanceWorkspaceOptions): FinanceWorkspace {
         isActive: false,
       }),
     ],
-    bankAccounts: options.bankAccounts ?? [
-      finBankAccount({ name: text.banks[0], bankName: text.bankName }),
-      finBankAccount({
-        id: FIN_BANK_ACCOUNT_IDS[1],
-        name: text.banks[1],
-        bankName: text.bankName,
-        accountType: 'savings',
-        lastFour: '0937',
-        balance: 22140.4,
-        isPrimary: false,
-      }),
-    ],
     bankTransactions: options.bankTransactions ?? [
       finBankTransaction({ description: text.feeds[0] }),
       finBankTransaction({
@@ -881,44 +986,20 @@ function resolve(options: FinanceWorkspaceOptions): FinanceWorkspace {
       }),
       finBankTransaction({
         id: 6588,
-        amount_minor_units: -91835,
+        amount_minor_units: -8645,
         description: text.feeds[2],
         external_id: 'feed-6588',
         matched_expense_id: Number(FIN_EXPENSE_IDS[1]),
-        occurred_at: stamp(-6),
-      }),
-    ],
-    accounts: options.accounts ?? finAccounts(language),
-    journalEntries: options.journalEntries ?? [
-      finJournalEntry({
-        description: text.journal[0],
-        lines: [
-          { accountId: '6010', accountName: text.accounts[5], debit: 2750.25, credit: 0 },
-          { accountId: '2010', accountName: text.accounts[2], debit: 0, credit: 2750.25 },
-        ],
-      }),
-      finJournalEntry({
-        id: '1921',
-        number: 'JE-1921',
-        date: finDay(-2),
-        description: text.journal[1],
-        lines: [
-          { accountId: '1010', accountName: text.accounts[0], debit: 128450.42, credit: 0 },
-          { accountId: '4010', accountName: text.accounts[4], debit: 0, credit: 128450.42 },
-        ],
+        occurred_at: stamp(-3),
       }),
     ],
     taxConfigs: options.taxConfigs ?? [
       finTaxConfig({ name: text.taxes[0] }),
       finTaxConfig({ id: '78', name: text.taxes[1], rate: 0, isDefault: false }),
     ],
-    taxReport: options.taxReport ?? {
-      period: '2026-03',
-      taxCollected: 12729.32,
-      taxOwed: 12602.02,
-    },
-    profitAndLoss: options.profitAndLoss ?? profitAndLoss(language),
-    balanceSheet: options.balanceSheet ?? balanceSheet(language),
+    taxReport: options.taxReport ?? taxReport(rows),
+    profitAndLoss: options.profitAndLoss ?? profitAndLoss(rows),
+    balanceSheet: options.balanceSheet ?? balanceSheet(rows),
     cashFlowDays: options.cashFlowDays ?? cashFlowDays(),
     customers:
       options.customers ??
@@ -982,8 +1063,9 @@ function resolve(options: FinanceWorkspaceOptions): FinanceWorkspace {
 
 /**
  * Signs in through `stubMobileSession` and answers every read the Finance
- * layout and its screens make, from one consistent dataset. Call before
- * `page.goto`. Only reads are answered, so a write nobody stubbed still fails
+ * layout and its screens make. Report totals are computed from the rows, also
+ * from overridden ones; past months, the daily cash flow and the balances of
+ * accounts and banks are fixed figures. Call before `page.goto`. Only reads are answered, so a write nobody stubbed still fails
  * as a TEST_LEAK. A later `page.route` for the same URL wins over these.
  */
 export async function stubFinanceWorkspace(
@@ -1099,16 +1181,14 @@ export async function stubFinanceWorkspace(
   await read('/finance/statement/v1/balance-sheet', () =>
     encodeGetBalanceSheetResponse(data.balanceSheet)
   );
-  await read('/finance/statement/v1/cash-flow/daily', () => {
-    const sum = (key: 'inflow' | 'outflow' | 'net'): number =>
-      data.cashFlowDays.reduce((total, day) => total + (day[key] ?? 0), 0);
-    return encodeGetDailyCashFlowResponse({
-      inflows: sum('inflow'),
-      outflows: sum('outflow'),
-      net: sum('net'),
+  await read('/finance/statement/v1/cash-flow/daily', () =>
+    encodeGetDailyCashFlowResponse({
+      inflows: sum(data.cashFlowDays.map((day) => day.inflow)),
+      outflows: sum(data.cashFlowDays.map((day) => day.outflow)),
+      net: sum(data.cashFlowDays.map((day) => day.net)),
       days: data.cashFlowDays,
-    });
-  });
+    })
+  );
 
   // Read from the other apps.
   await read('/crm/customer/v1/customers', () =>

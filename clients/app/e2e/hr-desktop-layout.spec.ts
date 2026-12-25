@@ -10,6 +10,11 @@ import { HR_URL, stubHrWorkspace } from './mobile/support/hr';
  */
 test.use({ viewport: { width: 1280, height: 720 } });
 
+// The viewport is fixed here, so the 390px project would only repeat the run.
+test.beforeEach(() => {
+  test.skip(test.info().project.name === 'chromium-390', 'the width is set in this file');
+});
+
 interface Box {
   x: number;
   y: number;
@@ -80,19 +85,27 @@ test('employees keep four equal columns at 1280', async ({ page, context }) => {
   }
   expect(headers[3].x + step).toBeLessThanOrEqual(1280);
 
-  // The first row: each value under its header, all on one line.
-  const row = await Promise.all(
-    ['Maria-Christina Abou Ghazaleh-Papadopoulos', 'Full-time', '2021-04-05'].map((value) =>
-      boxOf(shown(value))
-    )
+  // The first row: whatever sits under each header, all on one line. The cells are
+  // found by position, so the date may be written in any format.
+  const name = await boxOf(shown('Maria-Christina Abou Ghazaleh-Papadopoulos'));
+  const row = await page.evaluate(
+    ([columns, middle]) =>
+      columns.map((x) => {
+        const cell = document.elementFromPoint(x + 4, middle);
+        const box = cell?.getBoundingClientRect();
+        return { text: cell?.textContent ?? '', x: box?.x ?? 0, height: box?.height ?? 0 };
+      }),
+    [headers.map((header) => header.x), name.y + name.height / 2] as const
   );
-  for (const [index, value] of row.entries()) {
-    expect(Math.abs(value.x - headers[index].x)).toBeLessThan(1);
-    expect(Math.abs(value.y - row[0].y)).toBeLessThan(4);
-    expect(value.height).toBeLessThanOrEqual(24);
+  expect(row.map(({ text }) => text)).toEqual([
+    'Maria-Christina Abou Ghazaleh-Papadopoulos',
+    'Full-time',
+    expect.stringMatching(/2021/),
+    'Active',
+  ]);
+  for (const [index, cell] of row.entries()) {
+    expect(Math.abs(cell.x - headers[index].x)).toBeLessThan(1);
+    expect(cell.height).toBeLessThanOrEqual(24);
   }
-  const status = await boxOf(main.locator('span').getByText('Active', { exact: true }).first());
-  expect(Math.abs(status.x - headers[3].x)).toBeLessThan(1);
-  expect(Math.abs(status.y - row[0].y)).toBeLessThan(6);
-  expect(status.y).toBeGreaterThan(headers[3].y);
+  expect(name.y).toBeGreaterThan(headers[0].y);
 });
