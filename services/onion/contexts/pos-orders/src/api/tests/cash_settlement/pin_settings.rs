@@ -8,6 +8,7 @@ const VOIDS: &str = "Your POS settings do not allow voids";
 const REFUNDS: &str = "Your POS settings do not allow refunds";
 const DISCOUNTS: &str = "You cannot apply discounts";
 const LIMIT: &str = "Discount exceeds your allowed limit";
+const ZERO: &str = "Your discount limit is 0";
 const NOT_HERE: &str = "Your PIN is not set up at this location";
 
 async fn call(
@@ -235,6 +236,23 @@ async fn pin_users_own_settings_decide_voids_refunds_and_discounts() -> sqlx::Re
     assert_eq!(code, StatusCode::FORBIDDEN, "token for location 2");
     assert_eq!(status(&pool, business, open).await?.0, "pending");
 
+    // Discounts on with a limit of 0: no discount at all, with its own reason.
+    set(&pool, here, "can_apply_discount=TRUE").await?;
+    let (code, message) = call(
+        &app,
+        account(),
+        discount(open),
+        Some(&pin),
+        None,
+        percent(5.),
+    )
+    .await;
+    assert_eq!((code, message.as_str()), (StatusCode::FORBIDDEN, ZERO));
+    let flat = json!({"discount_type": "fixed", "discount_value": 1.0, "reason": "regular"});
+    let (code, message) = call(&app, account(), discount(open), Some(&pin), None, flat).await;
+    assert_eq!((code, message.as_str()), (StatusCode::FORBIDDEN, ZERO));
+    assert_eq!(status(&pool, business, open).await?.1, "0.00");
+
     // Flags on: allowed, up to the PIN user's own limit and not the account's.
     set(
         &pool,
@@ -266,6 +284,18 @@ async fn pin_users_own_settings_decide_voids_refunds_and_discounts() -> sqlx::Re
         status(&pool, business, open).await?,
         ("pending".into(), "2.00".into())
     );
+    // A second discount may not take the order past the limit.
+    let (code, message) = call(
+        &app,
+        account(),
+        discount(open),
+        Some(&pin),
+        None,
+        percent(1.),
+    )
+    .await;
+    assert_eq!((code, message.as_str()), (StatusCode::BAD_REQUEST, LIMIT));
+    assert_eq!(status(&pool, business, open).await?.1, "2.00");
     let (code, _) = call(&app, account(), void(open), Some(&pin), None, reversal()).await;
     assert_eq!(code, StatusCode::OK, "void with the flag");
     let paid = place(&pool, business, Some(till), 1).await?;

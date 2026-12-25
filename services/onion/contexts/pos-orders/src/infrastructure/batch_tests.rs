@@ -261,16 +261,75 @@ async fn line_discounts_follow_the_pin_users_own_settings() -> sqlx::Result<()> 
     tx.rollback().await
 }
 
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn a_zero_limit_allows_no_line_discount_and_amounts_are_capped() -> sqlx::Result<()> {
+    let pool = pool().await;
+    let mut tx = pool.begin().await?;
+    menu(&mut tx).await?;
+    // Two cakes at 7.25: a line of 14.50. The account (9) may take 50% off, the
+    // PIN user (11) 10% at place 82006001, and the account 10 none: its limit is 0.
+    sqlx::raw_sql(
+        "INSERT INTO pos_users(id,owner_id,business_id,user_id,location_id,name,can_apply_discount,max_discount_pct,is_active) VALUES
+         (82006000,8201,8201,9,1,'Owner',TRUE,50,TRUE),(82006001,8201,8201,11,1,'Sam',TRUE,10,TRUE),
+         (82006003,8201,8201,10,1,'Zero',TRUE,0,TRUE);",
+    )
+    .execute(&mut *tx)
+    .await?;
+    let sam = resume::Discounter::Pin(resume::Pin {
+        roster: 82_006_001,
+        employee: 11,
+        location: 1,
+    });
+    let account = resume::Discounter::Account(9);
+    let zero = resume::Discounter::Account(10);
+    let refused = |result: Result<(), Failure>, expected: &str| match result {
+        Err(Failure::Setting(message)) => assert_eq!(message, expected),
+        Err(Failure::Limit) => assert_eq!("limit", expected),
+        Ok(()) => assert_eq!("ok", expected),
+        Err(_) => panic!("unexpected refusal, expected {expected}"),
+    };
+    // A limit of 0 refuses percent and amount alike.
+    refused(cut(&mut tx, zero, 5., 0.).await, resume::ZERO_LIMIT);
+    refused(cut(&mut tx, zero, 0., 0.5).await, resume::ZERO_LIMIT);
+    sqlx::query("UPDATE pos_users SET max_discount_pct=0 WHERE id=82006001")
+        .execute(&mut *tx)
+        .await?;
+    refused(cut(&mut tx, sam, 0., 0.5).await, resume::ZERO_LIMIT);
+    sqlx::query("UPDATE pos_users SET max_discount_pct=10 WHERE id=82006001")
+        .execute(&mut *tx)
+        .await?;
+    // An amount counts against the limit at the line's real price, with its percent.
+    refused(cut(&mut tx, account, 0., 7.25).await, "ok");
+    refused(cut(&mut tx, account, 0., 7.30).await, "limit");
+    refused(cut(&mut tx, sam, 0., 1.45).await, "ok");
+    refused(cut(&mut tx, sam, 0., 1.50).await, "limit");
+    refused(cut(&mut tx, sam, 5., 0.70).await, "ok");
+    refused(cut(&mut tx, sam, 5., 1.).await, "limit");
+    tx.rollback().await
+}
+
 /// One line of cake at location 1 with this discount, priced for `who`.
 async fn discounted(
     conn: &mut MySqlConnection,
     who: resume::Discounter,
     pct: f64,
 ) -> Result<(), Failure> {
+    cut(conn, who, pct, 0.).await
+}
+
+/// Two cakes (14.50) at location 1 with this percent and amount off, priced for `who`.
+async fn cut(
+    conn: &mut MySqlConnection,
+    who: resume::Discounter,
+    pct: f64,
+    amount: f64,
+) -> Result<(), Failure> {
     let mut edit = Edit {
         location_id: 1,
         items: vec![Line {
             discount_pct: pct,
+            discount_amount: amount,
             ..line(82_001_002, 0, &[])
         }],
         ..Default::default()
