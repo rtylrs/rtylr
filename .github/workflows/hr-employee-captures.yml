@@ -1,0 +1,58 @@
+name: HR employee component capture
+on:
+  push:
+    branches: [ci/hr-employee-2252]
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clients/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: clients/pnpm-lock.yaml
+      - run: pnpm -C clients install --frozen-lockfile
+      - run: make -C voxie generate
+      - run: pnpm -C clients/app exec playwright install --with-deps chromium
+      - name: Render fixture components
+        env:
+          VITEST_MAX_WORKERS: 2
+        run: |
+          file=clients/app/src/modules/hr/features/employees/NewEmployee.test.tsx
+          sed -i '1i import {writeFileSync} from "node:fs";' "$file"
+          sed -i '/expect(mocks.mutate).toHaveBeenCalledWith/i document.querySelectorAll("select").forEach(el=>Array.from(el.options).forEach(o=>o.toggleAttribute("selected",o.selected)));writeFileSync("/tmp/employee.html",document.body.innerHTML);' "$file"
+          clients/app/scripts/vitest.sh run "$file"
+      - name: Capture tables
+        working-directory: clients/app
+        run: |
+          mkdir -p captures
+          node --input-type=module <<'JS'
+          import {chromium} from '@playwright/test';
+          import fs from 'node:fs';
+          const read=p=>fs.readFileSync(p,'utf8');
+          const browser=await chromium.launch();
+          for (const name of ['employee']) {
+            const page=await browser.newPage({viewport:{width:940,height:960},deviceScaleFactor:1.5});
+            const strings=Object.fromEntries(['hrEmployees','hrDepartments','hrCommon'].map(k=>[k,JSON.parse(read(`src/modules/hr/locales/en/${k}.json`))]));
+            const html=read(`/tmp/${name}.html`).replace(/hr(?:Employees|Departments|Common)\.[a-zA-Z._]+/g,key=>key.split('.').reduce((o,k)=>o?.[k],strings)??key);
+            const css=read('src/globals.css').match(/:root\[data-theme='light'\]\s*\{[^}]*\}/)[0]+read('src/modules/hr/hr.css');
+            await page.setContent(`<html data-theme="light" dir="${name==='arabic'?'rtl':'ltr'}"><style>${css}\nbody{font-family:Arial,sans-serif;background:var(--dash-bg);color:var(--dash-text);padding:24px}button{cursor:pointer;border:0;background:none}button,input,select{font:inherit}label{display:block;margin-bottom:4px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.flex{display:flex;gap:8px;align-items:center}.flex-col{flex-direction:column;align-items:stretch}.whitespace-nowrap{white-space:nowrap}.underline{text-decoration:underline}.mt-6{margin-top:24px}.justify-end{justify-content:flex-end}form{padding:24px;border-radius:12px;font-size:14px;--accent:#10b981}button{padding:8px;border-radius:8px}*{box-sizing:border-box}</style><body>${html}</body></html>`);
+            const table=page.locator('form');
+            console.log(await table.innerText());
+            await table.screenshot({path:`captures/${name}.png`});
+          }
+          await browser.close();
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hr-employee-2252
+          path: clients/app/captures
