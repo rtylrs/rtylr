@@ -134,7 +134,11 @@ const TimeLogging = (): React.JSX.Element => {
             action={{ label: t('hrTimeLogging.addEntry'), onClick: handleNewEntry }}
           />
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          // On a phone the end padding lets the last row scroll clear of the add button.
+          <div
+            className="pb-16 md:pb-0"
+            style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+          >
             {sortedDates.map((date, dateIdx) => {
               const dayEntries = grouped.get(date) ?? [];
               const dayTotal = dayEntries.reduce((sum, e) => sum + (e.durationMinutes ?? 0), 0);
@@ -277,7 +281,7 @@ const TimeLogging = (): React.JSX.Element => {
             style={{
               position: 'fixed',
               bottom: 24,
-              right: 24,
+              insetInlineEnd: 24,
               width: 48,
               height: 48,
               borderRadius: '50%',
