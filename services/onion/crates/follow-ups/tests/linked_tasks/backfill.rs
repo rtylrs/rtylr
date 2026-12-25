@@ -452,6 +452,51 @@ async fn many_that_fail_do_not_block_those_after_them() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn a_task_that_breaks_the_connection_does_not_block_those_after_it() {
+    let db = database().await;
+    let s = Shop::unused(&db, 8955).await;
+    s.old("First", &[]).await;
+    s.on().await;
+    let mut ids = vec![];
+    for n in 0..5 {
+        ids.push(s.old(&format!("Old {n}"), &[]).await);
+    }
+    let lines = std::sync::Arc::new(Mutex::new(vec![]));
+    let sink = lines.clone();
+    let log = move |line: String| sink.lock().unwrap().push(line);
+    let backfill = std::sync::Arc::new(Backfill::new("8955", &log));
+    let change = holds(
+        &db,
+        format!("UPDATE crm_tasks SET title='Busy' WHERE id={}", ids[0]),
+    )
+    .await;
+    let (pool, job, sink) = (db.clone(), backfill.clone(), log.clone());
+    let task = tokio::spawn(async move { job.run(&pool, &sink).await });
+    waits(&db, &task).await;
+    let waiting = "SELECT CAST(trx_mysql_thread_id AS SIGNED) FROM information_schema.innodb_trx WHERE trx_state='LOCK WAIT' LIMIT 1";
+    let thread: i64 = value(&db, waiting.into()).await;
+    insert(&db, format!("KILL {thread}")).await;
+    assert!(task.await.unwrap().is_err());
+    change.rollback().await.unwrap();
+
+    // The next run begins after the ones that were tried, although nothing holds them now.
+    let failed = |line: &String| line.contains("failed crm_task=");
+    let tried = lines.lock().unwrap().iter().filter(|l| failed(l)).count();
+    assert!((1..3).contains(&tried), "{:?}", lines.lock().unwrap());
+    lines.lock().unwrap().clear();
+    backfill.run(&db, &log).await.unwrap();
+    let start = format!("ids={}-{}", ids[tried], ids[4]);
+    assert!(lines.lock().unwrap()[0].ends_with(&start));
+    assert_eq!(s.works().await, 6 - tried as i64);
+    let last = format!(
+        "total=6 linked={} unlinked={tried} failed={tried} mismatched=0",
+        6 - tried
+    );
+    assert!(lines.lock().unwrap().last().unwrap().ends_with(&last));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
 async fn it_goes_on_where_it_stopped_and_then_rests() {
     let db = database().await;
     let s = Shop::unused(&db, 8942).await;
