@@ -562,7 +562,7 @@ pub(super) async fn set_total(
     }
     Ok(())
 }
-pub use manual::{record, record_use, StockError};
+pub use manual::{record, record_use, repeated_use, StockError};
 
 #[cfg(test)]
 mod tests {

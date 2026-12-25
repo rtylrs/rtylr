@@ -2,10 +2,10 @@ use super::*;
 use chrono::{DateTime, Utc};
 use onion_erp_stock_transfers::{
     domain::{StockAction, StockChange, StockUse},
-    infrastructure::pos::{record, record_use, StockError},
+    infrastructure::pos::{record, record_use, repeated_use, StockError},
 };
 use onion_platform::auth::has_scoped_app_permission;
-use onion_pos_orders::domain::resume::Refusal;
+use onion_pos_orders::{application::resume::device_at, domain::resume::Refusal};
 use voxie_contracts::contracts::pos::stock::v1::types::{
     AdjustStockRequest, AdjustStockResponse, ReceiveStockRequest, ReceiveStockResponse,
     TransferStockRequest, TransferStockResponse, WasteStockRequest, WasteStockResponse,
@@ -188,21 +188,21 @@ async fn waste_actor(
         Err(reason) => Err(refused(reason)),
     }
 }
-/// When a till says the entry was made: at most the week an operator token still counts for, and no
-/// further ahead than a wrong clock.
+/// When a till says the entry was made.
 fn made_at(raw: Option<&str>) -> Result<Option<DateTime<Utc>>, Response> {
-    let refuse = |message| ApiError::bad_request(message).into_response();
     let Some(raw) = raw.map(str::trim).filter(|v| !v.is_empty()) else {
         return Ok(None);
     };
     let at = DateTime::parse_from_rfc3339(raw)
-        .map_err(|_| refuse("occurred_at must be an RFC 3339 time"))?
+        .map_err(|_| ApiError::bad_request("occurred_at must be an RFC 3339 time").into_response())?
         .with_timezone(&Utc);
-    let now = Utc::now();
-    if at > now + chrono::Duration::minutes(10) || at < now - chrono::Duration::days(7) {
-        return Err(refuse("occurred_at must be within the last 7 days and not ahead of now: check the clock of this till"));
-    }
     Ok(Some(at))
+}
+/// Whether a new entry may carry this time: at most the week an operator token still counts for,
+/// and no further ahead than a wrong clock.
+fn acceptable(at: DateTime<Utc>) -> bool {
+    let now = Utc::now();
+    at <= now + chrono::Duration::minutes(10) && at >= now - chrono::Duration::days(7)
 }
 fn use_kind(raw: Option<&str>) -> Option<&'static str> {
     match raw.map(str::trim).unwrap_or_default() {
@@ -276,8 +276,7 @@ pub(super) async fn waste(
     }
     let b = business(&s, &u).await?;
     let location = r.branch_id.unwrap_or_default();
-    let taken_by = waste_actor(&s, &u, b, location, &token, occurred).await?;
-    let input = StockChange {
+    let mut input = StockChange {
         action: StockAction::Waste,
         branch: location,
         product: r.product_id.unwrap_or_default(),
@@ -287,9 +286,9 @@ pub(super) async fn waste(
         } else {
             note.into()
         },
-        employee: taken_by.employee,
+        employee: 0,
     };
-    let stock_use = StockUse {
+    let mut stock_use = StockUse {
         // A till that sends no key gets one of its own, which only this request uses.
         client_key: key.map_or_else(|| format!("server:{}", uuid::Uuid::new_v4()), Into::into),
         kind,
@@ -299,13 +298,32 @@ pub(super) async fn waste(
         related_user: r.related_user_id,
         order: r.order_id,
         register: r.from_register.unwrap_or_default(),
-        roster: taken_by.roster,
-        actor_verified: taken_by.verified,
+        roster: None,
+        actor_verified: false,
         recorded_by: u.user_id,
     };
-    let done = record_use(&s.catalog.0, b, input, stock_use)
-        .await
-        .map_err(|e| failure(e, "Failed to record waste"))?;
+    let failed = |e| failure(e, "Failed to record waste");
+    let done = if occurred.is_none_or(acceptable) {
+        let taken_by = waste_actor(&s, &u, b, location, &token, occurred).await?;
+        input.employee = taken_by.employee;
+        stock_use.roster = taken_by.roster;
+        stock_use.actor_verified = taken_by.verified;
+        record_use(&s.catalog.0, b, input, stock_use)
+            .await
+            .map_err(failed)?
+    } else {
+        // Too late for a new entry, and for its PIN sign-in. The first answer may have been lost
+        // though, so an entry that is already recorded still gets it.
+        let here = may_waste(&u, location) || device_at(&u, location);
+        let repeated = if key.is_some() && here {
+            repeated_use(&s.catalog.0, b, &input, &stock_use)
+                .await
+                .map_err(failed)?
+        } else {
+            None
+        };
+        repeated.ok_or_else(|| refuse("occurred_at must be within the last 7 days and not ahead of now: check the clock of this till"))?
+    };
     if !done.duplicate {
         changed(&s, b).await;
     }

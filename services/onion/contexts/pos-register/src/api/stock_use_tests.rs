@@ -512,6 +512,61 @@ async fn stock_use_sent_later_keeps_its_time_and_its_person() {
         assert_eq!(status, expected, "{when}: {answer}");
     }
 
+    // The answer was lost and the till asks again after more than a week.
+    let days_ago = |days| now - chrono::Duration::days(days);
+    sqlx::query("UPDATE pos_stock_uses SET occurred_at=? WHERE client_key='late-key-0003'")
+        .bind(days_ago(9).naive_utc())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let before = on_hand(&pool, A, FLOUR).await.unwrap();
+    let late = |key: &str, days| at(entry("waste", FLOUR, 1.0, key), days_ago(days));
+    let (status, answer) = waste(
+        &s,
+        owner(A, false),
+        Some(&cashier),
+        late("late-key-0003", 9),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(answer["duplicate"], true);
+    // A till account that records only through a PIN asks again too, but not from elsewhere.
+    for (location, expected) in [
+        (TILL, StatusCode::OK),
+        (OTHER_TILL, StatusCode::BAD_REQUEST),
+    ] {
+        let till = member(A, DEVICE, &[], location);
+        let (status, answer) = waste(&s, till, Some(&cashier), late("late-key-0003", 9)).await;
+        assert_eq!(status, expected, "{answer}");
+    }
+    for (body, expected) in [
+        (late("late-key-0003", 8), StatusCode::CONFLICT),
+        (late("late-key-0003", 2), StatusCode::CONFLICT),
+        (
+            with(late("late-key-0003", 9), "reason", "spilled"),
+            StatusCode::CONFLICT,
+        ),
+        (late("late-key-0009", 9), StatusCode::BAD_REQUEST),
+    ] {
+        let (status, answer) = waste(&s, owner(A, false), None, body).await;
+        assert_eq!(status, expected, "{answer}");
+    }
+    assert_eq!(on_hand(&pool, A, FLOUR).await.unwrap(), before);
+
+    // The Inventory form keeps its key while the reason can still be edited.
+    for (reason, duplicate) in [("expired", false), ("expired today", true)] {
+        let mut typed = with(
+            entry("waste", FLOUR, 1.0, "late-key-0010"),
+            "reason",
+            reason,
+        );
+        typed["from_register"] = json!(false);
+        let (status, answer) = waste(&s, owner(A, false), None, typed).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        assert_eq!(answer["duplicate"] == true, duplicate);
+    }
+    assert_eq!(on_hand(&pool, A, FLOUR).await.unwrap(), before - 1.0);
+
     // 22:30 UTC is already the next day in Beirut.
     let evening = (now - chrono::Duration::days(2))
         .date_naive()

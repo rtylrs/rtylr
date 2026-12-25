@@ -84,7 +84,9 @@ pub async fn record_use(
     {
         Ok(done) => done.last_insert_id() as i64,
         Err(sqlx::Error::Database(e)) if e.is_unique_violation() => {
-            return recorded(&mut tx, b, &input, &stock_use).await;
+            return recorded(&mut tx, b, &input, &stock_use)
+                .await?
+                .ok_or(StockError::Storage);
         }
         Err(e) => return Err(e.into()),
     };
@@ -114,15 +116,32 @@ pub async fn record_use(
     })
 }
 
+/// The first result of an entry that is already recorded, or None when its client key is new. It
+/// moves nothing.
+pub async fn repeated_use(
+    pool: &MySqlPool,
+    b: i64,
+    input: &StockChange,
+    stock_use: &StockUse,
+) -> Result<Option<StockUseRecorded>, StockError> {
+    let mut conn = pool.acquire().await?;
+    recorded(&mut conn, b, input, stock_use).await
+}
+
+/// The entry with this client key. One with other details is refused. The note changes neither the
+/// stock nor the cost, so it is not compared. The Inventory form keeps its key while its reason is
+/// still being typed, so a reason is only compared for the Register, which resends what it stored.
 async fn recorded(
     conn: &mut MySqlConnection,
     b: i64,
     input: &StockChange,
     stock_use: &StockUse,
-) -> Result<StockUseRecorded, StockError> {
+) -> Result<Option<StockUseRecorded>, StockError> {
     // The column keeps three decimals, so MySQL rounds the retried quantity
-    // the way it rounded the stored one: 1.2345 is 1.235 both times.
-    let (kind, location, product, same_quantity, movement, staff, order) = sqlx::query_as::<
+    // the way it rounded the stored one: 1.2345 is 1.235 both times. The time
+    // is rounded to seconds likewise. An entry kept without a time by a server
+    // that did not store it yet matches any.
+    let Some((kind, location, product, same_details, movement, staff, order)) = sqlx::query_as::<
         _,
         (
             String,
@@ -134,28 +153,35 @@ async fn recorded(
             Option<i64>,
         ),
     >(
-        "SELECT CAST(use_kind AS CHAR),location_id,product_id,quantity=CAST(? AS DECIMAL(14,3)),movement_id,related_user_id,order_id
+        "SELECT CAST(use_kind AS CHAR),location_id,product_id,quantity=CAST(? AS DECIMAL(14,3)) AND (? OR reason<=>?)
+                AND (occurred_at IS NULL OR occurred_at<=>CAST(? AS DATETIME)),movement_id,related_user_id,order_id
              FROM pos_stock_uses WHERE business_id=? AND client_key=?",
     )
     .bind(input.quantity)
+    .bind(!stock_use.register)
+    .bind(&stock_use.reason)
+    .bind(stock_use.occurred_at)
     .bind(b)
     .bind(&stock_use.client_key)
-    .fetch_one(conn)
+    .fetch_optional(conn)
     .await
-    .map_err(|_| StockError::Storage)?;
+    .map_err(|_| StockError::Storage)?
+    else {
+        return Ok(None);
+    };
     if kind != stock_use.kind
         || location != input.branch
         || product != input.product
-        || !same_quantity
+        || !same_details
         || staff != stock_use.related_user
         || order != stock_use.order
     {
         return Err(StockError::KeyReused);
     }
-    Ok(StockUseRecorded {
+    Ok(Some(StockUseRecorded {
         movement_id: movement.unwrap_or_default(),
         duplicate: true,
-    })
+    }))
 }
 
 /// Finds the product and, for waste, takes out what the entry used: its own stock, or that of the
