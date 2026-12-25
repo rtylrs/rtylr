@@ -257,25 +257,6 @@ async fn place_task(
     Ok(placement.rank)
 }
 
-async fn log_activity(
-    tx: &mut MySqlConnection,
-    task: i64,
-    user: i64,
-    action: &str,
-    old: &str,
-    new: &str,
-) -> Result<(), Error> {
-    sqlx::query("INSERT INTO flow_task_activity(task_id,user_id,action,old_value,new_value) VALUES(?,?,?,?,?)")
-        .bind(task)
-        .bind(user)
-        .bind(action)
-        .bind(if old.is_empty() { None } else { Some(old) })
-        .bind(if new.is_empty() { None } else { Some(new) })
-        .execute(&mut *tx)
-        .await?;
-    Ok(())
-}
-
 /// How many rows one statement of a batch carries.
 const BATCH_ROWS: usize = 500;
 
