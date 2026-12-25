@@ -35,7 +35,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: lookup }),
+  useTranslation: () => ({ t: lookup, i18n: { language: 'en' } }),
 }));
 
 vi.mock('@voxire/components', () => ({
@@ -57,7 +57,19 @@ vi.mock('../../shared/hooks/queries/useAttendance', () => ({
 }));
 
 vi.mock('../../shared/hooks/useHrExtras', () => ({
-  useBreaks: () => ({ data: [] }),
+  useBreaks: () => ({
+    data: [
+      {
+        id: 1,
+        employeeId: 9,
+        start: '2026-12-24T11:12:00Z',
+        end: '2026-12-24T11:14:00Z',
+        durationMin: 0,
+      },
+      { id: 2, employeeId: 10, start: '2026-12-24T11:12:00Z', end: '2026-12-24T11:15:00Z' },
+      { id: 3, employeeId: 9, start: '2026-12-23T11:12:00Z', end: '2026-12-23T11:16:00Z' },
+    ],
+  }),
   useStartBreak: () => ({ mutate: vi.fn(), isPending: false }),
   useEndBreak: () => ({ mutate: vi.fn(), isPending: false }),
 }));
@@ -84,6 +96,26 @@ describe('Attendance page', () => {
       isFetching: false,
       refetch: vi.fn(),
     };
+  });
+
+  it('shows only this employee’s session breaks and uses elapsed timestamps for both durations', () => {
+    mocks.attendanceState.data = {
+      records: [
+        {
+          id: '1',
+          employeeId: '9',
+          clockInAt: String(Date.parse('2026-12-24T11:11:00Z') / 1000),
+          clockOutAt: String(Date.parse('2026-12-24T11:19:00Z') / 1000),
+          durationMinutes: 7207,
+          clockInMethod: 'app',
+          status: 'present',
+        },
+      ],
+    };
+    render(<Attendance />);
+    expect(screen.getByText('8 min')).toBeInTheDocument();
+    expect(screen.getByText(/\(2 min\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/\([34] min\)/)).not.toBeInTheDocument();
   });
 
   it('shows a clear message and disables clock-in when the account has no HR employee profile', () => {

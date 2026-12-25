@@ -22,7 +22,9 @@
     "absent": "Absent",
     "partial": "Partiel"
   },
+  "clockOutFailed": "Impossible de confirmer la sortie. Actualisez les présences et réessayez.",
   "table": {
+    "breaks": "Pauses",
     "date": "Date",
     "clockIn": "Entrée",
     "clockOut": "Sortie",
