@@ -7,4 +7,6 @@ sources:
 
 Write your name the way your team knows you. It needs at least 2 characters.
 
-You have one name for your whole account, so a change here applies in every business you belong to. If you have no avatar, your initials come from this name.
+You have one account name, so a change here shows in every business you belong to. If you also have an employee record in HR, the name on it is separate: ask HR to change it there.
+
+If you have no avatar, your initials come from this name.

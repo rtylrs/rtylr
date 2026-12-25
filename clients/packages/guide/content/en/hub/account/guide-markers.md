@@ -1,6 +1,6 @@
 ---
 title: Guide markers
-summary: The small question marks, like the one you just opened, that explain things in rtylr.
+summary: The small question marks, like this one, that explain things in rtylr.
 sources:
   - clients/app/src/features/settings/Settings/components/Account/GuideSettings.tsx
 ---

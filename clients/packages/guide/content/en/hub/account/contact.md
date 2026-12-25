@@ -9,4 +9,4 @@ You see this section because your account is linked to an employee record in the
 
 These details are saved on that employee record, where HR can use them. If you work in more than one business, each one keeps its own copy.
 
-Press **Save changes** to keep what you typed. A field you leave empty is saved as empty.
+Press **Save changes** to keep what you typed. If you clear a field and save, the old detail is removed. HR can also edit these details.

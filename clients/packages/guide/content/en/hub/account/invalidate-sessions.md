@@ -4,10 +4,14 @@ summary: Signs you out on every device, including this one.
 sources:
   - clients/app/src/features/settings/Settings/components/Account/Account.tsx
   - services/onion/contexts/hub-admin/src/security/service.rs
+  - services/onion/apps/api/src/auth.rs
+  - clients/app/src/features/security/Security.tsx
 ---
 
-rtylr first asks you to confirm. After that you are signed out everywhere, here too, and you need to sign in again on each device. Your data is not deleted.
+This is the button in the **Security** section that ends every session of your account. rtylr first asks you to confirm. After that you are signed out everywhere, here too, and you need to sign in again on each device.
+
+This includes any POS register signed in with your account, and the apps you connected to it. Your data is not deleted.
 
 This does not change your password. If someone else may know it, also set a new one with **Forgot password?** on the sign-in page.
 
-If you use MFA codes, this works only within 5 minutes of entering a code.
+If you use codes from an authenticator app (MFA), you must have entered one recently. Otherwise nothing is signed out and rtylr opens the **Security** page. If you only see an error message, reload the page: if a code is needed, rtylr asks you to verify. Enter a new code, then come back and try again.

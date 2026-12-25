@@ -14,4 +14,4 @@ You can choose between:
 - **Initials**: your initials, in a colour you pick.
 - **Emoji**: an emoji on a colour you pick.
 
-For the last three, press **Save** to keep your choice. **Use default** removes your avatar and goes back to your initials.
+For the last three, press **Save** to keep your choice. **Use default** removes your avatar and goes back to your initials right away, without pressing **Save**.

@@ -6,8 +6,8 @@ sources:
   - services/onion/contexts/identity/src/api/auth.rs
 ---
 
-The newest sign-ins come first, 20 to a page. Each row shows the email used, the device and browser, the network address (IP) and the time. On a computer, hold the pointer over the time to see the exact date.
+The newest sign-ins come first, 20 to a page. Each row shows the email used, the device and browser, the sign-in method, the network address (IP), the status and the time. On a computer, hold the pointer over the time to see the exact date.
 
-Only successful sign-ins with an email and password are listed. Signing in with Google and failed attempts do not appear.
+Only successful sign-ins with an email and password are listed. Signing in with Google and failed attempts do not appear, so if you always use Google this list stays empty. When the list is empty or could not be loaded, **Refresh** checks again for sign-ins.
 
-If you do not recognise a sign-in, end all your sessions in the Security section above, then set a new password.
+If you do not recognise a sign-in, end all your sessions in the Security section above, then set a new password with **Forgot password?** on the sign-in page.
