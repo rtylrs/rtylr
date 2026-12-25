@@ -229,9 +229,17 @@ test.describe('Flow - Cycles & Milestones', () => {
       await select.press('ArrowDown');
       await expect(select).toHaveValue('1');
       await expect(page.getByText('July launch').first()).toBeVisible();
-      for (const width of [1280, 390, 640, 768, 320]) {
+      await expect(select).toHaveAttribute('title', project.name);
+      for (const width of [1280, 390, 640, 768, 320, 1024]) {
         await page.setViewportSize({ width, height: 844 });
         await captureForPR(page, `long-${language}-${width}`);
+        expect
+          .soft(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+            )
+          )
+          .toBe(0);
         const controls = await select.evaluate((el) =>
           [el, el.parentElement.nextElementSibling].map((node) => {
             const r = node.getBoundingClientRect();
