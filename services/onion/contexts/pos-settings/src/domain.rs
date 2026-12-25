@@ -4,9 +4,17 @@ pub use flag_limits::{default_short_close, FlagLimits, StoredFlagLimits, MAX_VOI
 pub use reviewers::{can_review, clean_reviewers, Reviewer, MAX_REVIEWERS};
 
 use chrono::{NaiveDateTime, Utc};
+use onion_platform::pos_history::Who;
 use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_RECEIPT_FOOTER: &str = "Thank you for your purchase!";
+
+/// Who saves a setting, and from which register when a till names it.
+#[derive(Debug, Clone, Copy)]
+pub struct Author {
+    pub who: Who,
+    pub terminal: Option<i64>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SettingsError {

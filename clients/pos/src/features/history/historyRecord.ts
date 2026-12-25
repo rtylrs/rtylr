@@ -41,6 +41,11 @@ export const RECORD_FIELDS = [
   'discount_value',
   'discount_amount',
   'approval',
+  'person',
+  'register_name',
+  'settings',
+  'ended',
+  'made_at',
 ] as const;
 
 export type RecordField = (typeof RECORD_FIELDS)[number];
@@ -76,6 +81,7 @@ const CODED_VALUES: Partial<Record<RecordField, readonly string[]>> = {
   ],
   discount_type: ['percentage', 'fixed'],
   approval: ['approved', 'override'],
+  ended: ['expired'],
 };
 
 /** Where a field's codes are named: a flagged rate's line stores its flag as `flag`. */
@@ -88,6 +94,33 @@ export function valueKey(field: RecordField, value: string): string | null {
   return CODED_VALUES[field]?.includes(value)
     ? `history.values.${codeNamespace(field)}.${value}`
     : null;
+}
+
+/** Where each setting a line can name has its label. */
+const SETTING_LABELS: Partial<Record<string, string>> = {
+  business_profile: 'settings.experience.workflow',
+  theme: 'settings.experience.defaultTheme',
+  receipt_footer: 'settings.receipt.footer',
+  tables: 'settings.features.tables',
+  kitchen_display: 'settings.features.kitchenDisplay',
+  modifiers: 'settings.features.modifiers',
+  combos: 'settings.features.combos',
+  tips: 'settings.features.tips',
+  gift_cards: 'settings.features.giftCards',
+  customers: 'settings.features.customers',
+  inventory: 'settings.features.inventory',
+  cash_drawer: 'settings.features.cashDrawer',
+  register_types: 'history.settings.register_types',
+  tab_term_days: 'history.settings.tab_term_days',
+  register_reviewers: 'history.settings.register_reviewers',
+  register_flag_limits: 'history.settings.register_flag_limits',
+};
+
+/** The i18n keys of the settings a line says changed. One this till does not know is "another setting". */
+export function settingKeys(state: Record<string, unknown> | null): string[] {
+  if (!Array.isArray(state?.settings)) return [];
+  const names = state.settings.filter((name): name is string => typeof name === 'string');
+  return [...new Set(names.map((name) => SETTING_LABELS[name] ?? 'history.settings.other'))];
 }
 
 export interface RecordRow {
@@ -114,6 +147,7 @@ function text(state: Record<string, unknown> | null, field: RecordField): string
   if (!state) return null;
   if (field === 'swap_out') return swapLeg(state, 'out');
   if (field === 'swap_in') return swapLeg(state, 'in');
+  if (field === 'settings') return settingKeys(state).join(' ') || null;
   const value = state[field];
   if (value === null || value === undefined || value === '') return null;
   if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean')
@@ -207,6 +241,12 @@ export interface LineSummary {
   closeCount: { expected: string; counted: string | null } | null;
   /** What an order line is about, or null for a line that is not about an order. */
   order: OrderDetail | null;
+  /** Whom or what a people or device line is about, by name. */
+  subject: string | null;
+  /** The settings that changed, as i18n keys. */
+  settings: string[];
+  /** When the till says it was made, on a line that reached the server late. */
+  madeAt: string | null;
   badges: LineBadge[];
 }
 
@@ -295,6 +335,9 @@ function orderSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after'>): L
     swap: null,
     closeCount: null,
     order: orderDetail(line.action, before, after),
+    subject: null,
+    settings: [],
+    madeAt: null,
     badges,
   };
 }
@@ -359,8 +402,18 @@ export function lineSummary(line: Pick<HistoryLine, 'action' | 'before' | 'after
     swap: swapOut !== null && swapIn !== null ? { out: swapOut, in: swapIn } : null,
     closeCount: closing && expected !== null ? { expected, counted: word(state, 'counted') } : null,
     order: null,
+    subject: word(state, 'person') ?? word(state, 'register_name'),
+    settings: settingKeys(state),
+    madeAt: word(state, 'made_at'),
     badges,
   };
+}
+
+const PIN_NOT_ACCEPTED = new Set(['people.pin_wrong', 'people.pin_locked']);
+
+/** Whether the line's person was only chosen on screen: nobody proved it was them. */
+export function namesChosenPerson(line: Pick<HistoryLine, 'action'>): boolean {
+  return PIN_NOT_ACCEPTED.has(line.action);
 }
 
 /** The reason list each order change or cash entry picks from. */

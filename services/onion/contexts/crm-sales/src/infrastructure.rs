@@ -328,6 +328,9 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(again.deal.lost_reason, "Price");
+        // A lost deal is a real 0%, unlike a pipeline that has closed nothing.
+        let stats = repo.deal_stats(1, board, day).await.unwrap();
+        assert_eq!((stats.closed_deals, stats.win_rate), (1, 0.0));
         let history = repo
             .timeline(1, true, opened.id, String::new(), 50)
             .await
@@ -363,6 +366,7 @@ mod tests {
         let stats = repo.deal_stats(1, board, day).await.unwrap();
         assert_eq!(stats.won_amount_this_month, "148.08");
         assert_eq!(stats.win_rate, 100.0);
+        assert_eq!(stats.closed_deals, 1);
         assert_eq!(contract.mrr, "12.34");
         assert_eq!(contract.plan, "Example");
         assert_eq!(

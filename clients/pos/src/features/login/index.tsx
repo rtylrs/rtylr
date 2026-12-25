@@ -36,6 +36,7 @@ type Step = 'roster' | 'enter' | 'setup';
 const PinLogin: React.FC = () => {
   const { t } = useTranslation();
   const locationId = useTerminalContextStore((s) => s.locationId);
+  const terminalId = useTerminalContextStore((s) => s.terminalId);
   const clearTerminalContext = useTerminalContextStore((s) => s.clearTerminalContext);
   const effectiveAccess = useUserStore((s) => s.effectiveAccess);
   const userId = useUserStore((s) => s.userId);
@@ -189,6 +190,7 @@ const PinLogin: React.FC = () => {
       await userClient.resetPIN({
         userId: String(member.userId),
         locationId: String(locationId),
+        terminalId: terminalId ? String(terminalId) : undefined,
       });
       toast.success(t('login.pin.resetSuccess', { name: member.name }));
       if (mountedRef.current) {
@@ -201,12 +203,16 @@ const PinLogin: React.FC = () => {
       }
       await loadRoster();
     } catch (err) {
+      if (httpStatus(err) === 404) {
+        clearTerminalContext?.();
+        return;
+      }
       const msg = err instanceof Error ? err.message : t('login.pin.resetError');
       toast.error(msg);
     } finally {
       if (mountedRef.current) setResettingPin(false);
     }
-  }, [canResetPin, clearError, loadRoster, locationId, member, resettingPin, t]);
+  }, [canResetPin, clearError, clearTerminalContext, loadRoster, locationId, member, resettingPin, t, terminalId]);
 
   const submitEnter = useCallback(
     async (value: string) => {

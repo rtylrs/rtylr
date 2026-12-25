@@ -1,6 +1,6 @@
 use super::migrated;
 use crate::{
-    api::reports::export,
+    api::{reports::export, revenue::apps as apps_api},
     application::Insights,
     domain::{
         period,
@@ -24,8 +24,11 @@ impl TenantResolver for OwnBusiness {
         Ok(business)
     }
 }
-/// The status of the owner's revenue export for March 2026.
-async fn export_status(store: &Store, business: i64) -> u16 {
+type Caller = (
+    axum::extract::State<Arc<Insights>>,
+    axum::Extension<AuthUser>,
+);
+fn owner(store: &Store, business: i64) -> Caller {
     let insights = Insights {
         tenant: Arc::new(OwnBusiness),
         store: Store(store.0.clone()),
@@ -46,11 +49,15 @@ async fn export_status(store: &Store, business: i64) -> u16 {
         }),
         ..Default::default()
     };
-    let march = Some("from_date=2026-03-01&to_date=2026-03-31".into());
-    let (state, user) = (
+    (
         axum::extract::State(Arc::new(insights)),
         axum::Extension(owner),
-    );
+    )
+}
+/// The status of the owner's revenue export for March 2026.
+async fn export_status(store: &Store, business: i64) -> u16 {
+    let (state, user) = owner(store, business);
+    let march = Some("from_date=2026-03-01&to_date=2026-03-31".into());
     match export(state, user, axum::extract::RawQuery(march)).await {
         Ok(response) | Err(response) => response.status().as_u16(),
     }
@@ -103,7 +110,8 @@ async fn every_revenue_figure_adds_up_the_same_sales() -> sqlx::Result<()> {
         DELETE FROM pos_gift_card_transactions WHERE business_id IN (9841,9842); DELETE FROM pos_locations WHERE business_id IN (9841,9842);
         DELETE FROM pos_sessions WHERE business_id IN (9841,9842);
         DELETE FROM store_orders WHERE business_id IN (9841,9842); DELETE FROM finance_invoices WHERE business_id IN (9841,9842);
-        DELETE FROM finance_expenses WHERE business_id IN (9841,9842); DELETE FROM businesses WHERE id IN (9841,9842);";
+        DELETE FROM finance_expenses WHERE business_id IN (9841,9842); DELETE FROM businesses WHERE id IN (9841,9842);
+        DELETE FROM crm_deals WHERE business_id IN (9841,9842); DELETE FROM crm_contracts WHERE business_id IN (9841,9842);";
     sqlx::raw_sql(clean).execute(&db).await?;
     sqlx::raw_sql("INSERT INTO businesses(id,owner_id,name,currency,timezone) VALUES(9841,9841,'Insights 9841','USD','Asia/Beirut'),(9842,9842,'Insights 9842','USD','UTC');
         INSERT INTO pos_locations(id,owner_id,business_id,name,currency) VALUES(984101,9841,9841,'Main',NULL),(984102,9841,9841,'Lira till','LBP');
@@ -170,16 +178,48 @@ async fn every_revenue_figure_adds_up_the_same_sales() -> sqlx::Result<()> {
         .await?
         .comparisons;
     assert_eq!((compared[0].current, compared[0].previous), (493.10, 40.));
-    let apps = s.apps(9841, evening).await?.apps;
+    let apps = s.apps(9841, march()).await?.apps;
     let app = |name: &str| apps.iter().find(|a| a.app == name).unwrap().amount;
     assert_eq!(
-        (app("pos"), app("erp"), app("finance")),
-        (243.10, 50., 200.)
+        (app("pos"), app("erp"), app("finance"), app("crm")),
+        (243.10, 50., 200., 0.)
     );
     assert_eq!(apps.iter().map(|a| cents(a.amount)).sum::<i64>(), 49_310);
     let summary = s.summary(9841, evening).await?;
     assert_eq!(summary.revenue.unwrap().value, 49_310);
     assert_eq!(summary.margin.unwrap().value, 90.);
+
+    // One paid invoice each for a won deal's customer, a signed contract's customer, a customer whose
+    // deal was lost and contract is unsigned, and a customer who only won a deal in the other business.
+    sqlx::raw_sql("INSERT INTO finance_invoices(owner_id,business_id,invoice_number,client_name,status,issue_date,due_date,paid_date,currency,total,customer_id) VALUES
+        (9841,9841,'11','x','paid','2026-02-01','2026-02-01','2026-02-10','USD',1,1),(9841,9841,'12','x','paid','2026-02-01','2026-02-01','2026-02-11','USD',2,2),
+        (9841,9841,'13','x','paid','2026-02-01','2026-02-01','2026-02-12','USD',4,3),(9841,9841,'14','x','paid','2026-02-01','2026-02-01','2026-02-13','USD',8,4);
+        INSERT INTO crm_deals(owner_id,business_id,pipeline_id,stage_id,title,status,customer_id) VALUES
+        (9841,9841,1,1,'a','won',1),(9841,9841,1,1,'again','won',1),(9841,9841,1,1,'c','lost',3),(9841,9841,1,1,'no customer','won',NULL),(9842,9842,1,1,'d','won',4);
+        INSERT INTO crm_contracts(owner_id,business_id,customer_id,signed_at) VALUES(9841,9841,1,'2026-01-05'),(9841,9841,2,'2026-01-05'),(9841,9841,3,NULL),(9842,9842,4,'2026-01-05')")
+        .execute(&db).await?;
+    let february = || period("2026-02-01,2026-02-28", day(3, 31), false).unwrap();
+    let apps = s.apps(9841, february()).await?.apps;
+    let app = |name: &str| apps.iter().find(|a| a.app == name).unwrap().amount;
+    assert_eq!(
+        (app("pos"), app("erp"), app("finance"), app("crm")),
+        (40., 0., 12., 3.)
+    );
+    // The page asks the API, which has to pass the period on.
+    let (state, user) = owner(&s, 9841);
+    let query = Some("period=2026-02-01,2026-02-28".into());
+    let Ok(answer) = apps_api(state, user, axum::extract::RawQuery(query)).await else {
+        panic!("revenue by app was refused");
+    };
+    let answer = axum::body::to_bytes(answer.into_body(), usize::MAX).await;
+    let answer: serde_json::Value = serde_json::from_slice(&answer.unwrap()).unwrap();
+    let crm = &answer["apps"][3];
+    assert_eq!(
+        (crm["app"].as_str(), crm["amount"].as_f64()),
+        (Some("crm"), Some(3.))
+    );
+    let february = s.overview(9841, february()).await?.overview.unwrap();
+    assert_eq!(february.total, 55.);
 
     // The tab counted in March, so settling it in April adds nothing.
     let april = period("2026-04-01,2026-04-30", day(4, 30), false).unwrap();
@@ -203,7 +243,9 @@ async fn a_source_that_cannot_be_read_is_named_and_the_others_still_count() -> s
         .await?;
     for table in [
         "businesses",
+        "crm_contracts",
         "crm_customers",
+        "crm_deals",
         "finance_expenses",
         "finance_invoices",
         "pos_locations",
@@ -234,7 +276,7 @@ async fn a_source_that_cannot_be_read_is_named_and_the_others_still_count() -> s
     let overview = s.overview(9851, march()).await?;
     assert_eq!(overview.missing_sources, ["pos"]);
     assert_eq!(overview.overview.unwrap().total, 200.);
-    let apps = s.apps(9851, evening).await?;
+    let apps = s.apps(9851, march()).await?;
     assert_eq!(apps.missing_sources, ["pos"]);
     let compared = s.compare(9851, march(), false, String::new()).await?;
     assert_eq!(compared.missing_sources, ["pos"]);
