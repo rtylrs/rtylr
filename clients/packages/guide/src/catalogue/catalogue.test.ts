@@ -132,10 +132,10 @@ const page = (sections: string[]): Record<string, string> => ({
 });
 
 const withChildren = (sections: string[], children: string[]): Record<string, string> =>
-  Object.assign(
-    page(sections),
-    ...children.map((child) => files(`hub/account/${child}.md`))
-  ) as Record<string, string>;
+  children.reduce(
+    (input, child) => ({ ...input, ...files(`hub/account/${child}.md`) }),
+    page(sections)
+  );
 
 const buildAll = (input: Record<string, string>) =>
   build(input, [ID, `${ID}.avatar`, `${ID}.phone`]);
