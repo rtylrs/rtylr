@@ -47,6 +47,15 @@
     "sentFailed": "Invoice {{number}} saved as draft, but it could not be marked as sent",
     "saveFailed": "Failed to save invoice"
   },
+  "wizard": {
+    "steps": {
+      "client": "Client",
+      "items": "Items",
+      "taxAndNotes": "Tax & Notes",
+      "preview": "Preview"
+    },
+    "previewHint": "Review the invoice preview. Click <draft/> or <send/> to finalize."
+  },
   "preview": {
     "heading": "INVOICE",
     "billTo": "Bill To",
