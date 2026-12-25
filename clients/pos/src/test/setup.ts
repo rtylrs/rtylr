@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach } from 'vitest';
 import i18n, { initTestI18n } from './i18n';
 import { installFakeLocks } from './fakeLocks';
+import { clearCookies } from './cookies';
 
 // A missing or exhausted test response must never fall through to the hosted API.
 // Restoring a fetch spy also restores this guard.
@@ -49,22 +50,6 @@ function ensureStorage(name: 'localStorage' | 'sessionStorage') {
     configurable: true,
     value: createMemoryStorage(),
   });
-}
-
-function clearCookies() {
-  if (typeof document === 'undefined') return;
-
-  const names = new Set(
-    document.cookie
-      .split(';')
-      .map((cookie) => cookie.split('=')[0]?.trim())
-      .filter((name): name is string => Boolean(name))
-  );
-  for (const name of names) {
-    document.cookie = `${name}=; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
-    document.cookie = `${name}=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
-    document.cookie = `${name}=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/`;
-  }
 }
 
 ensureStorage('localStorage');
