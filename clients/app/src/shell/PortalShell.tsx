@@ -77,6 +77,7 @@ import SettingsModal from '../features/settings/SettingsModal';
 import { useSettingsModalStore } from '../features/settings/settingsModalStore';
 import { PortalHeaderActionsProvider } from './PortalHeaderActions';
 import { PortalGuide } from './PortalGuide';
+import { GuideIntroNote } from './GuideIntroNote';
 import { GuideHelpButton } from './GuideHelpButton';
 import { SidebarCollapseProvider } from './SidebarCollapseContext';
 import { PortalMenuButton, PortalMenuProvider, usePortalMenuDismiss } from './PortalMenu';
@@ -836,7 +837,10 @@ export default function PortalShell({ children }: { children: ReactNode }) {
     <ThemeScopeProvider style={appStyle}>
       <CaretHostProvider value={caretHost}>
         <PortalMenuProvider value={menu}>
-          <PortalGuide>{shell}</PortalGuide>
+          <PortalGuide>
+            {shell}
+            <GuideIntroNote />
+          </PortalGuide>
         </PortalMenuProvider>
       </CaretHostProvider>
     </ThemeScopeProvider>
