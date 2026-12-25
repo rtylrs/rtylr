@@ -1,0 +1,26 @@
+name: Priority capture
+on:
+  push:
+    branches: [capture/flow-priority-labels]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clients/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm -C clients install --frozen-lockfile
+      - run: make -C voxie generate
+      - run: pnpm -C clients/app exec playwright install --with-deps chromium
+      - run: pnpm -C clients/app exec playwright test flow-task-detail.spec.ts -g 'new task shows priority' --reporter=list --retries=0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: priority
+          path: clients/app/e2e/__screenshots__/flow-priorities*.png
