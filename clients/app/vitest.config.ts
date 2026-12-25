@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { guideContent } from '@voxire/guide/vite';
+import { guideContent } from '../packages/guide/vite';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
