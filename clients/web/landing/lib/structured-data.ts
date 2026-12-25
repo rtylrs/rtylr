@@ -86,38 +86,6 @@ export function productSchema(opts: {
 }
 
 /**
- * productPageSchema describes a physical product line, which is what
- * /hardware/ is: registers, printers, scanners and drawers. It was
- * emitting WebPage, which is true of any URL and says nothing.
- *
- * No `offers`, for the same reason nothing else has one: rtylr does not
- * publish hardware prices on the page.
- */
-export function productPageSchema(opts: {
-  name: string;
-  path: string;
-  description: string;
-}): Record<string, unknown> {
-  return {
-    '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': 'Product',
-        name: opts.name,
-        url: `${BASE}${opts.path}`,
-        description: opts.description,
-        brand: { '@type': 'Brand', name: 'rtylr' },
-        manufacturer: ORG,
-      },
-      breadcrumbList([
-        { label: 'rtylr', path: '/' },
-        { label: opts.name, path: opts.path },
-      ]),
-    ],
-  };
-}
-
-/**
  * organizationContact is the ContactPage + Organization block for the
  * /contact page. Gives Google an explicit signal that this page is
  * the canonical contact entry point, with phone / email / hours.
@@ -169,41 +137,6 @@ export function productWithBreadcrumbs(opts: {
 export interface FAQEntry {
   question: string;
   answer: string;
-}
-
-/**
- * pricingPageSchema describes /pricing/ as a Product plus a breadcrumb.
- *
- * There is deliberately no Offer and no AggregateOffer. It used to emit
- * both, built from placeholder numbers, which meant the page asserted a
- * `lowPrice` of 0 and a `highPrice` derived from figures that were never
- * real. A price is a fact. rtylr does not publish one yet, and /pricing/
- * now shows tier names and inclusions only, so there is nothing to
- * express and nothing to get wrong.
- *
- * When real pricing ships, generate the Offer nodes from the same tier
- * data the page renders, in one pass, so the markup cannot drift from
- * the visible text.
- *
- * There is also no FAQPage: see the note on faqs.ts. The questions stay
- * on the page, where a reader and an extractor can both find them.
- */
-export function pricingPageSchema(): Record<string, unknown> {
-  return {
-    '@context': 'https://schema.org',
-    '@graph': [
-      {
-        '@type': 'Product',
-        name: 'rtylr',
-        description: 'All-in-one business operating system',
-        brand: { '@type': 'Brand', name: 'rtylr' },
-      },
-      breadcrumbList([
-        { label: 'rtylr', path: '/' },
-        { label: 'Pricing', path: '/pricing/' },
-      ]),
-    ],
-  };
 }
 
 /**

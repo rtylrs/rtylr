@@ -37,6 +37,8 @@ interface ListPayrollRunsParams {
   status?: string;
   limit?: number;
   offset?: number;
+  /** Return how many people each run pays, without everyone's pay. */
+  summary?: boolean;
 }
 
 interface PayrollQueryOptions {

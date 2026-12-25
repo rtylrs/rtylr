@@ -102,6 +102,7 @@ import type { ApiStatus } from '../../shared/services/flowApi';
 import type { Task } from '../../shared/stores/flowStore';
 import { withAlpha, onTint } from '../../shared/lib/colorUtils';
 import { ListLoadFailed } from '../../shared/components/ListLoadFailed';
+import { ProjectUnavailable } from '../../shared/components/ProjectUnavailable';
 import FilterBar from '../../shared/filters/FilterBar';
 import { useProjectTaskFilters } from './useProjectTaskFilters';
 import { projectFiltersForView, useSaveFiltersAsView } from '../views/useSaveFiltersAsView';
@@ -446,11 +447,14 @@ const ProjectBoard: React.FC = () => {
   const justDraggedRef = useRef(false);
   const dragRef = useRef<DragSession | null>(null);
 
-  if (projectLoading && !project) {
+  if (!project) {
     return (
-      <div className="p-6" style={{ color: 'var(--flow-text-muted)' }}>
-        {t('flow.project.loading')}
-      </div>
+      <ProjectUnavailable
+        projectId={projectId}
+        isLoading={projectLoading}
+        loadFailed={projectMetadataFailed}
+        onRetry={() => void refetchProjects()}
+      />
     );
   }
 
@@ -464,14 +468,6 @@ const ProjectBoard: React.FC = () => {
           void columnsQuery.refetch();
         }}
       />
-    );
-  }
-
-  if (!project) {
-    return (
-      <div className="p-6" style={{ color: 'var(--flow-text-muted)' }}>
-        {t('flow.project.notFound')}
-      </div>
     );
   }
 

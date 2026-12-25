@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { Bell, CheckCheck, Check, Clock, Mail, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { ErrorBoundary } from '@voxire/ui';
 import { EmptyState } from '../components/dash/EmptyState';
 import { SkeletonList } from '../components/dash/SkeletonList';
 import { Button } from '../components/ui';
@@ -21,8 +22,10 @@ import {
 } from '../hooks/queries/useNotificationPreferences';
 import type { Notification } from '../schemas/notifications';
 import { buildSections, needsYou, waitingCount } from './present';
+import { FailedRow } from './FailedRow';
 import { NotificationRow } from './NotificationRow';
 import { canReply, sendReply } from './reply';
+import { reportFailedRow } from './reportFailedRow';
 import { resolveNotificationTarget } from './target';
 import { TimeMenu } from './TimeMenu';
 import { useReaderZone, useSnoozeOptions } from './timeOptions';
@@ -72,6 +75,11 @@ type Panel = { id: string; panel: 'snooze' | 'reply' } | null;
 // Inputs that only take a click keep the shortcuts working.
 const CLICK_INPUTS = new Set(['checkbox', 'radio', 'button', 'submit', 'reset']);
 
+/** Keeps typed text apart from the sentence around it, whichever way either one reads. */
+function isolated(text: string): string {
+  return `\u2068${text}\u2069`;
+}
+
 function typing(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target instanceof HTMLInputElement) return !CLICK_INPUTS.has(target.type);
@@ -116,6 +124,8 @@ export const NotificationList: React.FC<NotificationListProps> = ({
   const [panel, setPanel] = useState<Panel>(null);
   const [bulkSnoozing, setBulkSnoozing] = useState(false);
   const bulkSnoozeAnchor = useRef<HTMLButtonElement>(null);
+  // A row can fail again after another try: one report for each notification.
+  const reported = useRef(new Set<string>());
 
   const notifications = useMemo(
     () => main.data?.pages.flatMap((page) => page.notifications) ?? [],
@@ -437,48 +447,72 @@ export const NotificationList: React.FC<NotificationListProps> = ({
     </div>
   );
 
+  const reportOnce = (error: Error, notification: Notification) => {
+    if (reported.current.has(notification.id)) return;
+    reported.current.add(notification.id);
+    reportFailedRow(error, notification);
+  };
+
   const renderRow = (row: Row) => {
     const id = row.notification.id;
     const replyable = canReply(row.notification);
     return (
-      <NotificationRow
+      <ErrorBoundary
         key={id}
-        notification={row.notification}
-        folded={row.folded}
-        waiting={row.waiting}
-        unread={row.unread}
-        touch={touch}
-        onOpen={open}
-        onDone={(n) => markDone.mutate(n.id)}
-        onMarkRead={(ids) => markManyRead.mutate(ids)}
-        onSnooze={filter.done ? undefined : snoozeOne}
-        snoozeOptions={snoozeOptions}
-        zone={zone}
-        onMute={(n) =>
-          mute.mutate(n.id, {
-            onSuccess: () =>
-              toast.success(t('notifications.muted', { subject: n.subjectTitle || n.title }), {
-                action: {
-                  label: t('notifications.undo'),
-                  onClick: () =>
-                    unmute.mutate({
-                      app: n.app,
-                      subjectType: n.subjectType ?? '',
-                      subjectId: n.subjectId ?? '',
-                    }),
-                },
-              }),
-            onError: failed,
-          })
-        }
-        onReply={replyable ? reply : undefined}
-        panel={panel?.id === id ? panel.panel : null}
-        onPanel={(next) => setPanel(next ? { id, panel: next } : null)}
-        active={triage && activeId === id}
-        selectable={triage && !touch}
-        selected={selected.has(id)}
-        onToggleSelect={() => toggleSelect(id)}
-      />
+        onError={(error) => reportOnce(error, row.notification)}
+        fallback={({ reset }) => (
+          <FailedRow
+            notification={row.notification}
+            waiting={row.waiting}
+            unread={row.unread}
+            active={triage && activeId === id}
+            retry={reset}
+            onDone={() => markDone.mutate(id)}
+            onMarkRead={() => markManyRead.mutate(row.ids)}
+          />
+        )}
+      >
+        <NotificationRow
+          notification={row.notification}
+          folded={row.folded}
+          waiting={row.waiting}
+          unread={row.unread}
+          touch={touch}
+          onOpen={open}
+          onDone={(n) => markDone.mutate(n.id)}
+          onMarkRead={(ids) => markManyRead.mutate(ids)}
+          onSnooze={filter.done ? undefined : snoozeOne}
+          snoozeOptions={snoozeOptions}
+          zone={zone}
+          onMute={(n) =>
+            mute.mutate(n.id, {
+              onSuccess: () =>
+                toast.success(
+                  t('notifications.muted', { subject: isolated(n.subjectTitle || n.title) }),
+                  {
+                    action: {
+                      label: t('notifications.undo'),
+                      onClick: () =>
+                        unmute.mutate({
+                          app: n.app,
+                          subjectType: n.subjectType ?? '',
+                          subjectId: n.subjectId ?? '',
+                        }),
+                    },
+                  }
+                ),
+              onError: failed,
+            })
+          }
+          onReply={replyable ? reply : undefined}
+          panel={panel?.id === id ? panel.panel : null}
+          onPanel={(next) => setPanel(next ? { id, panel: next } : null)}
+          active={triage && activeId === id}
+          selectable={triage && !touch}
+          selected={selected.has(id)}
+          onToggleSelect={() => toggleSelect(id)}
+        />
+      </ErrorBoundary>
     );
   };
 

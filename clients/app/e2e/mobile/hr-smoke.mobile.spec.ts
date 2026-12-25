@@ -10,7 +10,13 @@ import {
   type HrWorkspace,
   type HrWorkspaceOptions,
 } from './support/hr';
-import { expectSmokeScreen, recordFailedResponses, type SmokeScreen } from './support/smoke';
+import {
+  expectNoFailures,
+  expectSmokeScreen,
+  recordFailures,
+  usd,
+  type SmokeScreen,
+} from './support/smoke';
 import { expectNoUnstubbedCalls, recordUnstubbedCalls } from './support/unstubbed';
 
 interface Screen extends SmokeScreen<HrWorkspace> {
@@ -111,11 +117,15 @@ const screens: Screen[] = [
   },
   { path: '/offboarding', heading: 'Offboarding', shows: (hr) => hr.offboardingTasks[0].task },
   { path: '/training', heading: 'Training', shows: (hr) => hr.courses[0].name },
-  { path: '/payroll', heading: 'Payroll', shows: () => '$169,651.05' },
+  {
+    path: '/payroll',
+    heading: 'Payroll',
+    shows: (hr) => usd(hr.payrollRuns.reduce((sum, run) => sum + (run.totalGross ?? 0), 0)),
+  },
   {
     path: `/payroll/${HR_PAYROLL_RUN_ID}`,
     heading: '2026-02-01, 2026-02-28',
-    shows: () => '$128,450.75',
+    shows: (hr) => usd(hr.payrollRuns[0].totalGross),
   },
   {
     path: '/payroll/my-payslips',
@@ -155,7 +165,7 @@ for (const language of ['en', 'ar'] as const) {
     for (const screen of language === 'en' ? screens : arabicScreens) {
       test(`${screen.path || '/'} opens with its heading and data`, async ({ page, context }) => {
         const unstubbed = await recordUnstubbedCalls(context);
-        const failed = recordFailedResponses(page);
+        const failures = recordFailures(page);
         const hr = await stubHrWorkspace(page, context, { ...screen.options, language });
         await page.goto(`${HR_URL}${screen.path}`);
 
@@ -165,7 +175,7 @@ for (const language of ['en', 'ar'] as const) {
         );
         await expectSmokeScreen(page, screen, hr);
         await expectNoUnstubbedCalls(page, unstubbed);
-        expect(failed).toEqual([]);
+        await expectNoFailures(page, failures);
       });
     }
   });
