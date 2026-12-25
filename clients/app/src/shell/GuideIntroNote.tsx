@@ -66,7 +66,7 @@ export function GuideIntroNote({ tourExpected }: GuideIntroNoteProps): JSX.Eleme
               variant="ghost"
               className="min-h-[44px] min-w-[44px]"
               onClick={() => {
-                // First, so the settings dialog returns focus there when it closes.
+                // First, because the settings dialog takes focus as it opens.
                 focusMain();
                 useSettingsModalStore.getState().open('/settings/account');
                 markSeen();

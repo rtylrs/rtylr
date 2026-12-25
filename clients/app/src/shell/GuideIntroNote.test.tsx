@@ -138,7 +138,7 @@ describe('GuideIntroNote', () => {
     expect(screen.getByRole('main')).toHaveFocus();
   });
 
-  it('moves focus to the main content before settings open, so closing them returns there', async () => {
+  it('moves focus to the main content before settings open', async () => {
     renderNote(<ShellWithMain />);
     await findNote();
     const focusedAtOpen: (Element | null)[] = [];
