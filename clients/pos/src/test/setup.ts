@@ -61,9 +61,9 @@ function clearCookies() {
       .filter((name): name is string => Boolean(name))
   );
   for (const name of names) {
-    document.cookie = `${name}=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0`;
-    document.cookie = `${name}=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; path=/`;
-    document.cookie = `${name}=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=/`;
+    document.cookie = `${name}=; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+    document.cookie = `${name}=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
+    document.cookie = `${name}=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/`;
   }
 }
 
