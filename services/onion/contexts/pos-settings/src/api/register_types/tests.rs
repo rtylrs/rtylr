@@ -334,7 +334,7 @@ async fn a_changed_setting_is_named_with_who_changed_it_and_never_its_value() {
     let legacy = "/pos/settings/v1/settings";
     let shop = r#"{"theme":"light","receipt_footer":"Ask for Maya"}"#;
     // Sent twice, and defaults stored for the first time: neither changes anything.
-    for body in [shop, shop, r#"{"theme":"light"}"#] {
+    for body in [r#"{"theme":"dark"}"#, shop, shop, r#"{"theme":"light"}"#] {
         call(&service, &owner, legacy, &["cashier"], Some(body), 200).await;
     }
     call(

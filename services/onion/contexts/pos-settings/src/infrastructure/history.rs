@@ -1,7 +1,7 @@
 use super::decode_features;
 use crate::domain::{
     default_features, default_register_types, normalize_profile, normalize_theme, Author,
-    FlagLimits, StoredFlagLimits,
+    FlagLimits, StoredFlagLimits, DEFAULT_RECEIPT_FOOTER,
 };
 use onion_platform::pos_history::{self, new_key, Line};
 use serde_json::{json, Value};
@@ -41,7 +41,10 @@ async fn snapshot(conn: &mut MySqlConnection, business: i64) -> sqlx::Result<Sna
     .await?;
     let profile = normalize_profile(&row.try_get::<String, _>("business_profile")?);
     let features = decode_features(row.try_get("features")?, &profile);
-    let footer: Option<String> = row.try_get("receipt_footer")?;
+    let footer = row
+        .try_get::<Option<String>, _>("receipt_footer")?
+        .filter(|text| !text.trim().is_empty())
+        .unwrap_or_else(|| DEFAULT_RECEIPT_FOOTER.into());
     let mut types = row
         .try_get::<Option<Json<Vec<String>>>, _>("register_types")?
         .map_or_else(default_register_types, |Json(ids)| ids);
@@ -64,7 +67,7 @@ async fn snapshot(conn: &mut MySqlConnection, business: i64) -> sqlx::Result<Sna
             "theme",
             json!(normalize_theme(&row.try_get::<String, _>("theme")?)),
         ),
-        ("receipt_footer", json!(footer.unwrap_or_default())),
+        ("receipt_footer", json!(footer)),
         ("tables", json!(features.tables)),
         ("kitchen_display", json!(features.kitchen_display)),
         ("modifiers", json!(features.modifiers)),
