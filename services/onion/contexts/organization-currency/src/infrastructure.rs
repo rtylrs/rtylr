@@ -195,6 +195,25 @@ impl SqlxRefreshStore {
         Self { pool }
     }
 
+    /// Whether an accepted currency has no automatic rate, or one older than a day.
+    pub async fn overdue(&self) -> Result<bool, CurrencyError> {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT EXISTS( \
+               SELECT 1 FROM business_currencies c \
+               JOIN businesses b ON b.id = c.business_id AND b.is_active = TRUE \
+               LEFT JOIN business_exchange_rates r \
+                 ON r.business_id = c.business_id AND r.code = c.code \
+               WHERE c.removed_at IS NULL \
+                 AND c.code <> COALESCE(NULLIF(UPPER(TRIM(b.currency)), ''), 'USD') \
+                 AND (r.auto_rate_at IS NULL OR r.auto_rate_at < ?))",
+        )
+        .bind(now_truncated() - chrono::Duration::days(1))
+        .fetch_one(&self.pool)
+        .await
+        .map(|overdue| overdue == 1)
+        .map_err(other)
+    }
+
     async fn ensure_exchange_rate(
         &self,
         business_id: i64,
@@ -300,10 +319,12 @@ impl RefreshStore for SqlxRefreshStore {
         limit: i64,
     ) -> Result<Vec<i64>, CurrencyError> {
         sqlx::query_scalar::<_, i64>(
-            "SELECT DISTINCT CAST(business_id AS SIGNED) \
-             FROM business_currencies \
-             WHERE removed_at IS NULL AND business_id > ? \
-             ORDER BY business_id LIMIT ?",
+            // MySQL refuses to order DISTINCT rows by a column that is only selected inside CAST.
+            "SELECT DISTINCT c.business_id \
+             FROM business_currencies c \
+             JOIN businesses b ON b.id = c.business_id AND b.is_active = TRUE \
+             WHERE c.removed_at IS NULL AND c.business_id > ? \
+             ORDER BY c.business_id LIMIT ?",
         )
         .bind(after_id)
         .bind(limit)

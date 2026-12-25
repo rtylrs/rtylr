@@ -16,8 +16,6 @@
     "members": "الأعضاء",
     "insights": "الرؤى",
     "archive": "الأرشيف",
-    "openMenu": "فتح القائمة",
-    "closeMenu": "إغلاق القائمة",
     "newTask": "مهمة جديدة",
     "searchPlaceholder": "بحث…",
     "plan": "الخطة",
@@ -214,6 +212,18 @@
     "uploadingAttachment": "جارٍ الرفع...",
     "openOriginal": "فتح الأصل",
     "fileUnavailable": "الملف غير متاح.",
+    "attachmentDropHint": "أفلت ملفًا هنا أو الصق لقطة شاشة",
+    "attachmentsLoadFailed": "تعذّر تحميل المرفقات.",
+    "attachmentErrors": {
+      "tooLarge": "هذا الملف كبير جدًا ولا يمكن إرفاقه.",
+      "empty": "هذا الملف فارغ.",
+      "network": "تعذّر الوصول إلى الخادم. تحقق من اتصالك وحاول مرة أخرى.",
+      "blocked": "حُظرت هذه الصورة بواسطة فحص المحتوى.",
+      "unavailable": "رفع الملفات غير متاح حاليًا.",
+      "signedOut": "انتهت جلستك. سجّل الدخول مجددًا لإرفاق الملفات.",
+      "denied": "ليست لديك صلاحية إرفاق ملفات هنا.",
+      "unreadable": "تعذّرت قراءة هذا الملف. جرّب ملفًا آخر."
+    },
     "development": "التطوير",
     "developmentEmpty": "ستظهر هنا الفروع وطلبات الدمج وعمليات النشر المرتبطة بهذه المهمة.",
     "devType": "النوع",
@@ -821,7 +831,6 @@
     "groupByLabel": "تجميع:",
     "addTask": "إضافة مهمة",
     "emptyColumn": "لا شيء هنا بعد.",
-    "emptyLane": "لا شيء",
     "noLabel": "بدون تصنيف",
     "noCycle": "بدون دورة",
     "noMilestone": "بدون مرحلة",
@@ -1105,6 +1114,11 @@
     "taskCount_other": "{{count}} مهمة مسندة إليك",
     "taskCount_two": "مهمتان مسندتان إليك",
     "taskCount_zero": "لا توجد مهام مسندة إليك"
+  },
+  "crmFollowUp": {
+    "label": "CRM",
+    "lead": "عميل محتمل في CRM",
+    "deal": "صفقة في CRM"
   },
   "commandBar": {
     "goToInbox": "الذهاب إلى صندوق الوارد",
@@ -1580,6 +1594,7 @@
       "project": "المشروع",
       "epic": "الملحمة",
       "type": "النوع",
+      "origin": "المصدر",
       "checks": "فحوصات طلب الدمج"
     },
     "due": {
@@ -1592,6 +1607,10 @@
       "from": "من",
       "to": "إلى",
       "range": "من {{from}} إلى {{to}}"
+    },
+    "origin": {
+      "crm": "متابعات CRM",
+      "other": "مهام أخرى"
     },
     "changed": {
       "created7d": "أُنشئت في آخر 7 أيام",

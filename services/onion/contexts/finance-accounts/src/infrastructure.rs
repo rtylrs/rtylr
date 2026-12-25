@@ -2,10 +2,13 @@ use crate::{domain, wire::*};
 use sqlx::{MySqlPool, Row};
 pub struct Store(pub MySqlPool);
 mod bank;
+pub mod customer_money;
+pub mod expense_review;
 mod feeds;
 mod journal;
 mod postings;
 pub mod register;
+mod register_void;
 impl Store {
     pub async fn list(&self, b: i64, limit: i64, offset: i64) -> sqlx::Result<Vec<Account>> {
         sqlx::query("SELECT a.id,a.owner_id,a.name,COALESCE(a.code,'') code,a.type,COALESCE(a.currency,'') currency,CAST(COALESCE(a.balance,0) AS DOUBLE) opening,a.is_active,COALESCE(DATE_FORMAT(a.created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') created,CAST(COALESCE(p.debit,0)-COALESCE(p.credit,0) AS DOUBLE) net
@@ -51,7 +54,7 @@ impl Store {
         } else {
             format!("INSERT INTO finance_accounts SET {fields},business_id=?,owner_id=?")
         };
-        let mut q = sqlx::query(&sql)
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(name)
             .bind(code)
             .bind(kind)

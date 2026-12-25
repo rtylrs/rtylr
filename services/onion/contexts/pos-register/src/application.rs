@@ -1,5 +1,9 @@
 use crate::infrastructure::Catalog;
-use onion_erp_suppliers::{application::SupplierService, domain::SupplierInput};
+use onion_erp_suppliers::{
+    application::SupplierService,
+    domain::SupplierInput,
+    named::{self, NameLock},
+};
 use onion_platform::tenant::TenantResolver;
 use onion_pos_orders::application::{resume::Gate, Orders};
 use std::sync::Arc;
@@ -10,7 +14,6 @@ pub struct Register {
     pub orders: Orders,
     pub gate: Arc<Gate>,
     pub catalog: Catalog,
-    pub suppliers: Arc<SupplierService>,
 }
 impl Register {
     pub async fn add_customer(
@@ -18,8 +21,12 @@ impl Register {
         b: i64,
         owner: i64,
         mut customer: Customer,
+        marketing_opt_in: bool,
     ) -> sqlx::Result<Customer> {
-        customer.id = self.catalog.create_contact(b, owner, &customer).await?;
+        customer.id = self
+            .catalog
+            .create_contact(b, owner, &customer, marketing_opt_in)
+            .await?;
         self.orders
             .backplane
             .invalidate(&[
@@ -29,6 +36,8 @@ impl Register {
             .await;
         Ok(customer)
     }
+    /// Finds the business's active supplier of that name or adds it, under
+    /// the same name lock as a Register entry naming a new supplier.
     pub async fn find_or_create(
         &self,
         b: i64,
@@ -42,27 +51,19 @@ impl Register {
             ..Default::default()
         };
         input.validate()?;
-        if let Some(row) = self
-            .catalog
-            .find_supplier(b, name)
+        let mut lock = NameLock::acquire(&self.catalog.0, b, name)
             .await
-            .map_err(|e| e.to_string())?
-        {
-            return Ok((row, false));
+            .map_err(|e| e.to_string())?;
+        let found = named::find_or_add(lock.connection(), b, name, phone).await;
+        let _ = lock.release().await;
+        let (id, name, phone, created) = found.map_err(|e| e.to_string())?;
+        if created {
+            self.orders
+                .backplane
+                .invalidate(&[SupplierService::cache_scope_pattern(b)])
+                .await;
         }
-        let id = self.suppliers.create_supplier(b, &input).await?;
-        self.orders
-            .backplane
-            .invalidate(&[SupplierService::cache_scope_pattern(b)])
-            .await;
-        Ok((
-            RegisterSupplier {
-                id,
-                name: input.name,
-                phone: input.phone,
-            },
-            true,
-        ))
+        Ok((RegisterSupplier { id, name, phone }, created))
     }
 }
 use voxie_contracts::contracts::pos::customer::v1::types::Customer;

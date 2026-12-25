@@ -6,19 +6,12 @@ use crate::{
     },
     status::{Status, StatusTemplateItem as Item},
 };
+use onion_follow_ups::statuses::{seed, template};
 use onion_platform::database::begin_read_committed;
 use sqlx::{types::Json, MySqlConnection, QueryBuilder, Row};
 mod columns;
 mod transitions;
 const BATCH: usize = 500;
-async fn template(db: &mut MySqlConnection, b: i64) -> sqlx::Result<Vec<Item>> {
-    let rows=sqlx::query("SELECT name,bucket,legacy_status,color,sort_order FROM flow_status_templates WHERE business_id=? ORDER BY sort_order,id").bind(b).try_map(|r:sqlx::mysql::MySqlRow|Ok(Item{name:r.try_get(0)?,bucket:r.try_get(1)?,legacy_status:r.try_get(2)?,color:r.try_get(3)?,sort_order:r.try_get(4)?})).fetch_all(db).await?;
-    Ok(if rows.is_empty() {
-        statuses::defaults()
-    } else {
-        rows
-    })
-}
 async fn project_admin(db: &mut MySqlConnection, c: Caller, p: i64) -> Result<(), Error> {
     let row=sqlx::query("SELECT 1 FROM flow_projects p LEFT JOIN flow_project_members m ON m.project_id=p.id AND m.user_id=?
         LEFT JOIN flow_workspaces w ON w.id=p.workspace_id LEFT JOIN flow_workspace_members wm ON wm.workspace_id=w.id AND wm.user_id=?
@@ -36,7 +29,7 @@ async fn read_statuses(
     lock: bool,
 ) -> sqlx::Result<Vec<Status>> {
     let suffix = if lock { "FOR UPDATE" } else { "" };
-    sqlx::query(&format!("SELECT id,project_id,name,bucket,legacy_status,color,sort_order,is_default,COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'') FROM flow_statuses WHERE business_id=? AND project_id=? ORDER BY sort_order,id {suffix}"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("SELECT id,project_id,name,bucket,legacy_status,color,sort_order,is_default,COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'') FROM flow_statuses WHERE business_id=? AND project_id=? ORDER BY sort_order,id {suffix}")))
         .bind(b).bind(p).try_map(|r:sqlx::mysql::MySqlRow|Ok(Status{id:r.try_get(0)?,project_id:r.try_get(1)?,name:r.try_get(2)?,bucket:r.try_get(3)?,legacy_status:r.try_get(4)?,color:r.try_get(5)?,sort_order:r.try_get(6)?,is_default:r.try_get(7)?,created_at:r.try_get(8)?})).fetch_all(db).await
 }
 impl Store {
@@ -80,32 +73,13 @@ impl Store {
         if !super::days::readable(&mut tx, c, p, None)
             .await
             .unwrap_or(false)
+            && !onion_follow_ups::assigned_in(&mut tx, b, p, c.user).await?
         {
             return Err(Error::Denied);
         }
         let mut rows = read_statuses(&mut tx, b, p, false).await?;
         if rows.is_empty() {
-            let items = template(&mut tx, b).await?;
-            let mut assigned = false;
-            for items in items.chunks(BATCH) {
-                QueryBuilder::new("INSERT INTO flow_statuses(business_id,project_id,name,bucket,legacy_status,color,sort_order,is_default,created_by) ")
-                    .push_values(items, |mut row, i| {
-                        let default = !assigned && i.legacy_status == "todo";
-                        assigned |= default;
-                        row.push_bind(b)
-                            .push_bind(p)
-                            .push_bind(&i.name)
-                            .push_bind(&i.bucket)
-                            .push_bind(&i.legacy_status)
-                            .push_bind(&i.color)
-                            .push_bind(i.sort_order)
-                            .push_bind(default)
-                            .push_bind(c.user);
-                    })
-                    .build()
-                    .execute(&mut *tx)
-                    .await?;
-            }
+            seed(&mut tx, b, p, c.user).await?;
             rows = read_statuses(&mut tx, b, p, false).await?;
         }
         tx.commit().await?;
@@ -139,6 +113,7 @@ impl Store {
         }
         let id = if let Some(id) = id {
             let old = rows.iter().find(|s| s.id == id).ok_or(Error::Missing)?;
+            let moved = old.bucket != item.bucket;
             if !default
                 && !old.is_default
                 && old.name == item.name
@@ -151,6 +126,10 @@ impl Store {
             }
             sqlx::query("UPDATE flow_statuses SET name=?,bucket=?,legacy_status=?,color=?,sort_order=?,is_default=? WHERE id=? AND business_id=? AND project_id=?")
                 .bind(item.name).bind(item.bucket).bind(item.legacy_status).bind(item.color).bind(item.sort_order).bind(default).bind(id).bind(b).bind(p).execute(&mut *tx).await?;
+            if moved {
+                let linked = onion_follow_ups::tasks_in_status(&mut tx, b, id).await?;
+                onion_follow_ups::tasks_changed(&mut tx, b, c.user, &linked).await?;
+            }
             id
         } else {
             if item.sort_order == 0 {

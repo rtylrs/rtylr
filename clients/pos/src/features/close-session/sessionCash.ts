@@ -1,6 +1,11 @@
+import { rememberCashAccess } from "../open-session/drawerAccess";
+import type { SessionCash } from "@voxire/voxie/pos/session/v1/types";
+import { useCashDrawerStore } from "../../shared/stores/cashDrawerStore";
+import { useRegisterSessionStore } from "../../shared/stores/registerSessionStore";
 import { createOneKitClient } from "@voxire/api";
 import { SessionServiceClient } from "@voxire/voxie/pos/session/v1/client";
-import { resolveOpenSessionId } from "./closeSessionWorkflow";
+import { closeIdentity, drawerOwner, subscribeCloseIdentity, trustedSessionId } from "./closeIdentity";
+import { CloseIdentityError, InvalidCurrentSessionError, lostDrawerConnection, resolveViewedSessionId } from "./closeSessionWorkflow";
 import { useTillCurrencyStore } from "../../shared/stores/tillCurrencyStore";
 
 const sessionClient = createOneKitClient(SessionServiceClient, "pos");
@@ -36,17 +41,59 @@ function amount(value: number | undefined): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-/** Reads the open session's cash from the server. Throws when it cannot. */
+let latestRead = 0;
+
 export async function fetchSessionCash(
-  resolveSessionId: () => Promise<number> = resolveOpenSessionId,
+  resolveSessionId: () => Promise<number> = resolveViewedSessionId,
 ): Promise<SessionCashFigures> {
-  const sessionId = await resolveSessionId();
-  const res = await sessionClient.getSessionCash({ id: String(sessionId) });
-  const cash = res.cash;
+  return readCash(resolveSessionId, closeIdentity());
+}
+
+export function fetchSessionCashForId(sessionId: number, origin: string): Promise<SessionCashFigures> {
+  return readCash(async () => sessionId, origin);
+}
+
+async function readCash(resolve: () => Promise<number>, origin: string): Promise<SessionCashFigures> {
+  const request = ++latestRead;
+  const stop = subscribeCloseIdentity();
+  const { cashRevision } = useRegisterSessionStore.getState();
+  const current = () => origin === closeIdentity() && drawerOwner() && request === latestRead &&
+    cashRevision === useRegisterSessionStore.getState().cashRevision;
+  const recordAccess = (cashReadable: boolean, currency?: string) => {
+    const drawer = useCashDrawerStore.getState();
+    if (drawer.sessionId && drawer.sessionId === trustedSessionId() && drawer.scope?.sessionId === drawer.sessionId) {
+      rememberCashAccess(drawer.scope, currency);
+      if (drawer.cashReadable !== cashReadable) useCashDrawerStore.setState({ cashReadable });
+    }
+  };
+  try {
+    const sessionId = await resolve();
+    if (!current()) throw new CloseIdentityError();
+    const { cash } = await sessionClient.getSessionCash({ id: String(sessionId) });
+    if (!current()) throw new CloseIdentityError();
+    const activeId = useRegisterSessionStore.getState().activeSession?.id;
+    if (activeId && activeId !== sessionId) throw new CloseIdentityError();
+    // Rust omits numeric zeros, including expected_cash on an empty drawer.
+    if (!cash || (cash.expectedCash !== undefined && !Number.isFinite(cash.expectedCash)) ||
+        !cash.currency?.trim()) {
+      throw new InvalidCurrentSessionError();
+    }
+    const figures = cashFigures(cash);
+    if (activeId === sessionId && figures.currency) {
+      useTillCurrencyStore.getState().setDrawerCurrency(figures.currency);
+      recordAccess(true, figures.currency);
+    }
+    return figures;
+  } catch (error) {
+    if (current() && !lostDrawerConnection(error)) recordAccess(false);
+    throw error;
+  } finally {
+    stop();
+  }
+}
+
+function cashFigures(cash: SessionCash): SessionCashFigures {
   const currency = cash?.currency?.trim().toUpperCase();
-  // Remember the drawer's currency for when the session can no longer be
-  // read: after it closes, or offline. Day Summary shows its amounts in it.
-  if (currency) useTillCurrencyStore.getState().setDrawerCurrency(currency);
   return {
     ...(currency ? { currency } : {}),
     openingFloat: amount(cash?.openingFloat),

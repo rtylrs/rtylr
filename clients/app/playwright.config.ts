@@ -14,6 +14,9 @@ import { defineConfig, devices } from '@playwright/test';
  * To keep CI runtime manageable, we only boot the apps we actually
  * have specs for. Add more entries here when specs for other apps land.
  */
+// Phone specs live in their own folder and run only on the phone project.
+const mobileSpecs = '**/e2e/mobile/**';
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
@@ -44,6 +47,7 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
+      testIgnore: mobileSpecs,
       use: {
         ...devices['Desktop Chrome'],
         // Opt-in escape hatch for a browser cache that does not match the
@@ -67,9 +71,26 @@ export default defineConfig({
     },
     {
       name: 'chromium-390',
+      testIgnore: mobileSpecs,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 390, height: 844 },
+        ...(process.env.PLAYWRIGHT_CHROMIUM_PATH
+          ? { launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH } }
+          : {}),
+      },
+    },
+    {
+      // iPhone 16 Pro Max. Playwright's device list stops at the 15, whose
+      // Safari user agent is the one reused here.
+      name: 'iphone-16-pro-max',
+      testMatch: `${mobileSpecs}/*.spec.ts`,
+      use: {
+        viewport: { width: 440, height: 956 },
+        deviceScaleFactor: 3,
+        isMobile: true,
+        hasTouch: true,
+        userAgent: devices['iPhone 15 Pro Max'].userAgent,
         ...(process.env.PLAYWRIGHT_CHROMIUM_PATH
           ? { launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH } }
           : {}),

@@ -54,7 +54,9 @@ impl Store {
         if !Self::valid_labels(&mut tx, b, &added).await? {
             return Ok(Unknown);
         }
+        let follow_up: bool = row.try_get(17)?;
         if !owns
+            && !follow_up
             && member.is_none()
             && !workspace_owner
             && row.try_get::<Option<i64>, _>(16)?.is_none()
@@ -80,13 +82,13 @@ impl Store {
         use sqlx::Row;
         let Some(row)=sqlx::query("SELECT t.project_id,t.workspace_id,t.owner_id,t.business_id,t.assignee_id,t.labels,
             COALESCE(tw.business_id,0),p.owner_id,p.created_by,IF(p.business_id=0 OR (p.is_personal AND p.business_id=p.owner_id),COALESCE(w.business_id,0),p.business_id),
-            p.is_personal,p.workspace_id,pm.role,wm.role,tw.owner_id,w.owner_id,tm.user_id
+            p.is_personal,p.workspace_id,pm.role,wm.role,tw.owner_id,w.owner_id,tm.user_id,COALESCE(t.assignee_id=? AND p.system_key=?,FALSE)
             FROM flow_tasks t LEFT JOIN flow_workspaces tw ON tw.id=t.workspace_id
             LEFT JOIN flow_projects p ON p.id=t.project_id LEFT JOIN flow_workspaces w ON w.id=p.workspace_id
             LEFT JOIN flow_project_members pm ON pm.project_id=p.id AND pm.user_id=?
             LEFT JOIN flow_workspace_members wm ON wm.workspace_id=IF(t.project_id=0,t.workspace_id,p.workspace_id) AND wm.user_id=?
             LEFT JOIN flow_workspace_members tm ON tm.workspace_id=t.workspace_id AND tm.user_id=?
-            WHERE t.id=? AND t.business_id IN (0,?) FOR UPDATE").bind(user).bind(user).bind(user).bind(id).bind(b).fetch_optional(&mut *tx).await? else{return Ok(None)};
+            WHERE t.id=? AND t.business_id IN (0,?) FOR UPDATE").bind(user).bind(onion_follow_ups::PROJECT_KEY).bind(user).bind(user).bind(user).bind(id).bind(b).fetch_optional(&mut *tx).await? else{return Ok(None)};
         let project: i64 = row.try_get(0)?;
         let workspace: i64 = row.try_get(1)?;
         let owner: i64 = row.try_get(2)?;
@@ -105,7 +107,7 @@ impl Store {
             if tenant != b && !(tenant == 0 && (stamp == b || owns)) {
                 return Ok(None);
             }
-            if admin || po == Some(user) {
+            if admin || po == Some(user) || row.try_get::<bool, _>(17)? {
                 true
             } else if member.is_some() {
                 writes(member)
@@ -171,12 +173,13 @@ impl Store {
             Some(w) => ("workspace_id", w),
             None => ("business_id", b),
         };
-        let total =
-            sqlx::query_scalar(&format!("SELECT COUNT(*) FROM flow_labels WHERE {field}=?"))
-                .bind(id)
-                .fetch_one(&self.0)
-                .await?;
-        let rows=sqlx::query_as::<_,(i64,i64,String,String,String)>(&format!("SELECT id,workspace_id,name,color,COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') FROM flow_labels WHERE {field}=? ORDER BY name LIMIT ? OFFSET ?"))
+        let total = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT COUNT(*) FROM flow_labels WHERE {field}=?"
+        )))
+        .bind(id)
+        .fetch_one(&self.0)
+        .await?;
+        let rows=sqlx::query_as::<_,(i64,i64,String,String,String)>(sqlx::AssertSqlSafe(format!("SELECT id,workspace_id,name,color,COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') FROM flow_labels WHERE {field}=? ORDER BY name LIMIT ? OFFSET ?")))
             .bind(id).bind(p.limit).bind(p.offset().min(i32::MAX.into())).fetch_all(&self.0).await?;
         Ok((
             rows.into_iter()

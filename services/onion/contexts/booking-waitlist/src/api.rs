@@ -114,6 +114,7 @@ fn build_input(
         preferred_date,
         preferred_time,
         status,
+        marketing_opt_in: false,
     })
 }
 
@@ -199,7 +200,10 @@ async fn create_entry(
         String::new(),
         true,
     ) {
-        Ok(input) => input,
+        Ok(input) => WaitlistInput {
+            marketing_opt_in: req.marketing_opt_in == Some(true),
+            ..input
+        },
         Err(response) => return response,
     };
     let business_id = match resolve_business(&service, &auth_user).await {

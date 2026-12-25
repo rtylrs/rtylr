@@ -28,10 +28,11 @@ import {
   ACCENT,
 } from '../../shared/lib/tokens';
 import { useSettings } from '../../shared/lib/settings';
+import { useFinanceSettingsReady } from '../../shared/lib/financeSettingsReady';
 import { unwrap } from '@voxire/api';
 import { listCrmCustomers } from '../../shared/lib/clients';
 import { parseClientsResponse } from '../../shared/schemas/clients';
-import { toLocalIso, todayIso } from '../../shared/lib/date';
+import { addDays, paymentTermDays, toLocalIso, todayIso } from '../../shared/lib/date';
 
 const newInvoiceRoute = getRouteApi('/business/finance/invoices/new');
 
@@ -42,15 +43,14 @@ const NewInvoice: React.FC = () => {
   const navigate = useNavigate();
   const { clone, client: clientId } = newInvoiceRoute.useSearch();
   const settings = useSettings();
+  const settingsReady = useFinanceSettingsReady();
   const [step, setStep] = useState(0);
   const [client, setClient] = useState<Client | null>(null);
   const today = todayIso();
-  const due = toLocalIso(new Date(Date.now() + 30 * 86_400_000));
+  // Calendar days: 30 times 24 hours lands a day early across a change of clocks.
+  const due = toLocalIso(addDays(today, 30));
   const [issuedDate, setIssuedDate] = useState(today);
   const [dueDate, setDueDate] = useState(due);
-  const [invoiceNumber, setInvoiceNumber] = useState(
-    `${settings.invoicePrefix}-${String(Date.now()).slice(-6)}`
-  );
   const [items, setItems] = useState<LineItem[]>([
     { id: 'l1', description: '', quantity: 1, unitPrice: 0, taxRate: settings.defaultTaxRate },
   ]);
@@ -79,16 +79,26 @@ const NewInvoice: React.FC = () => {
         name: sourceInvoice.client,
         email: sourceInvoice.clientEmail,
       });
-      setIssuedDate(sourceInvoice.issuedDate ?? today);
-      setDueDate(sourceInvoice.dueDate ?? due);
-      setInvoiceNumber(sourceInvoice.number ?? sourceInvoice.id);
+      // A clone is a new invoice: it is issued today, and is due after the
+      // same term as its source. Keeping the source's dates backdated its
+      // revenue into the source's period.
+      const term = paymentTermDays(sourceInvoice.issuedDate, sourceInvoice.dueDate);
+      setIssuedDate(today);
+      setDueDate(term === null ? due : toLocalIso(addDays(today, term)));
+      // An invoice taxed as a whole has its rate on the invoice and none on
+      // its lines. A new invoice taxes per line, so its lines take that rate:
+      // the server charges both on the same discounted amounts.
+      const sourceLines = sourceInvoice.items ?? [];
+      const wholeRate = sourceLines.some((item) => (item.taxRate ?? 0) > 0)
+        ? 0
+        : (sourceInvoice.taxRate ?? 0);
       setItems(
-        (sourceInvoice.items ?? []).map((item, index) => ({
+        sourceLines.map((item, index) => ({
           id: `clone-${index}`,
           description: item.description ?? '',
           quantity: item.quantity ?? 1,
           unitPrice: item.unitPrice ?? 0,
-          taxRate: item.taxRate ?? settings.defaultTaxRate,
+          taxRate: wholeRate > 0 ? wholeRate : (item.taxRate ?? settings.defaultTaxRate),
         }))
       );
       setNotes(sourceInvoice.notes ?? settings.invoiceNotes);
@@ -167,7 +177,7 @@ const NewInvoice: React.FC = () => {
   };
 
   const handleSave = (status: 'Draft' | 'Sent'): void => {
-    if (saving) return;
+    if (saving || !settingsReady) return;
     if (!client) {
       toast.error(t('financeInvoices.new.selectClientFirst'));
       return;
@@ -195,7 +205,9 @@ const NewInvoice: React.FC = () => {
       // No discount is a fixed discount of zero; the API knows no 'none'.
       discountType: discount > 0 && discountType !== 'none' ? discountType : 'fixed',
       discountValue: discount,
-      taxRate: settings.defaultTaxRate,
+      // Each line carries its own rate. An invoice rate as well would tax
+      // every line a second time on the server.
+      taxRate: 0,
       notes,
       terms: '',
       items: mappedItems,
@@ -204,20 +216,19 @@ const NewInvoice: React.FC = () => {
       onSuccess: (created) => {
         // Create always persists a Draft. For "Save & Send", transition it to
         // Sent so the toast isn't lying about what happened.
+        // The server numbers the invoice, so the toast names it from the response.
+        const number = created.number?.trim() || created.id;
         if (status === 'Sent' && created?.id) {
           updateInvoiceStatus.mutate(
             { id: created.id, status: 'Sent' },
             {
               onSuccess: () => {
-                toast.success(`Invoice ${invoiceNumber} sent`);
+                toast.success(t('financeInvoices.new.savedSent', { number }));
                 navigate({ to: '/finance/invoices' });
               },
               onError: (error) => {
                 toast.error(
-                  getOneKitErrorMessage(
-                    error,
-                    `Invoice ${invoiceNumber} saved as draft — couldn't mark it sent`
-                  )
+                  getOneKitErrorMessage(error, t('financeInvoices.new.sentFailed', { number }))
                 );
                 navigate({ to: '/finance/invoices' });
               },
@@ -225,10 +236,11 @@ const NewInvoice: React.FC = () => {
           );
           return;
         }
-        toast.success(`Invoice ${invoiceNumber} saved as Draft`);
+        toast.success(t('financeInvoices.new.savedDraft', { number }));
         navigate({ to: '/finance/invoices' });
       },
-      onError: (error) => toast.error(getOneKitErrorMessage(error, 'Failed to save invoice')),
+      onError: (error) =>
+        toast.error(getOneKitErrorMessage(error, t('financeInvoices.new.saveFailed'))),
     });
   };
 
@@ -304,15 +316,7 @@ const NewInvoice: React.FC = () => {
                   <ClientSelect value={client} onChange={setClient} />
                 </div>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }}>
-                <div>
-                  <label style={labelStyle}>{t('financeInvoices.new.number')}</label>
-                  <input
-                    value={invoiceNumber}
-                    onChange={(e) => setInvoiceNumber(e.target.value)}
-                    style={{ ...inputStyle, marginTop: 6 }}
-                  />
-                </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div>
                   <label style={labelStyle}>{t('financeInvoices.new.issued')}</label>
                   <input
@@ -496,7 +500,6 @@ const NewInvoice: React.FC = () => {
 
         {step === 3 && (
           <InvoicePreview
-            invoiceNumber={invoiceNumber}
             client={client}
             issuedDate={issuedDate}
             dueDate={dueDate}
@@ -530,17 +533,17 @@ const NewInvoice: React.FC = () => {
             <>
               <button
                 type="button"
-                style={{ ...ghostBtn, opacity: saving ? 0.6 : 1 }}
+                style={{ ...ghostBtn, opacity: saving || !settingsReady ? 0.6 : 1 }}
                 onClick={() => handleSave('Draft')}
-                disabled={saving}
+                disabled={saving || !settingsReady}
               >
                 <Save size={13} /> {saving ? 'Saving...' : 'Save as Draft'}
               </button>
               <button
                 type="button"
-                style={{ ...primaryBtn, opacity: saving ? 0.6 : 1 }}
+                style={{ ...primaryBtn, opacity: saving || !settingsReady ? 0.6 : 1 }}
                 onClick={() => handleSave('Sent')}
-                disabled={saving}
+                disabled={saving || !settingsReady}
               >
                 {saving ? 'Saving...' : 'Save & Send'}
               </button>

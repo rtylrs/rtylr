@@ -8,6 +8,18 @@ fn timestamp(at: Option<chrono::NaiveDateTime>) -> String {
         .unwrap_or_else(|| "0001-01-01T00:00:00Z".into())
 }
 impl Catalog {
+    /// Whether this roster entry of the location belongs to the user and is no longer active.
+    pub async fn left_roster(
+        &self,
+        b: i64,
+        location: i64,
+        user: i64,
+        roster: i64,
+    ) -> sqlx::Result<bool> {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM pos_users WHERE business_id=? AND location_id=? AND user_id=? AND id=? AND is_active=FALSE")
+            .bind(b).bind(location).bind(user).bind(roster).fetch_one(&self.0).await
+            .map(|found| found > 0)
+    }
     pub async fn movements(
         &self,
         b: i64,
@@ -58,11 +70,11 @@ impl Catalog {
         } else {
             "ORDER BY p.name"
         };
-        let rows=sqlx::query(&format!("SELECT p.id,p.name,p.sku,p.unit,CAST(COALESCE(sl.on_hand,0) AS DOUBLE) qty,
+        let rows=sqlx::query(sqlx::AssertSqlSafe(format!("SELECT p.id,p.name,p.sku,p.unit,CAST(COALESCE(sl.on_hand,0) AS DOUBLE) qty,
             CAST(COALESCE(sl.reorder_point,p.low_stock_threshold,0) AS DOUBLE) rp,CAST(COALESCE(sl.reorder_quantity,p.reorder_quantity,0) AS DOUBLE) rq,
             CAST(COALESCE(p.low_stock_threshold,0) AS DOUBLE) threshold,CAST(COALESCE(sl.updated_at,p.updated_at) AS DATETIME) updated_at
             FROM erp_products p LEFT JOIN stock_levels sl ON sl.business_id=p.business_id AND sl.location_id=? AND sl.product_id=p.id
-            WHERE p.business_id=? AND p.is_active=TRUE AND p.track_inventory=TRUE {suffix}"))
+            WHERE p.business_id=? AND p.is_active=TRUE AND p.track_inventory=TRUE {suffix}")))
             .bind(location).bind(b).fetch_all(&mut *conn).await?;
         rows.into_iter()
             .map(|r| {

@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS `finance_customer_payments` (
   `business_id` bigint NOT NULL,
   `customer_id` bigint NOT NULL,
   `reference` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `amount` decimal(10,2) NOT NULL,
+  `amount` decimal(18,2) NOT NULL,
   `currency` varchar(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `method` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,

@@ -69,7 +69,7 @@ fn product(r: MySqlRow, list: bool) -> sqlx::Result<Product> {
     }
     Ok(p)
 }
-fn filters(q: &mut QueryBuilder<'_, MySql>, b: i64, search: &str, category: i64) {
+fn filters(q: &mut QueryBuilder<MySql>, b: i64, search: &str, category: i64) {
     q.push(" FROM erp_products p WHERE p.business_id=")
         .push_bind(b)
         .push(" AND TRIM(COALESCE(p.name,''))<>''");
@@ -133,7 +133,7 @@ impl Store {
         }
         let sql = format!("{BASE}{DETAIL} AND (p.id=? OR p.barcode=?) LIMIT 1");
         product(
-            sqlx::query(&sql)
+            sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
                 .bind(b)
                 .bind(id)
                 .bind(code)
@@ -161,10 +161,12 @@ impl Store {
             "stock_quantity,id LIMIT 5"
         };
         let sql=format!("SELECT id,name,COALESCE(sku,''),CAST(stock_quantity AS DOUBLE),CAST(low_stock_threshold AS DOUBLE),CAST(COALESCE(reorder_quantity,0) AS DOUBLE) FROM erp_products WHERE business_id=? AND is_active AND track_inventory AND stock_quantity<=low_stock_threshold ORDER BY stock_quantity-low_stock_threshold,{tail}");
-        let rows = sqlx::query_as::<_, (i64, String, String, f64, f64, f64)>(&sql)
-            .bind(b)
-            .fetch_all(&self.0)
-            .await?;
+        let rows = sqlx::query_as::<_, (i64, String, String, f64, f64, f64)>(sqlx::AssertSqlSafe(
+            sql.as_str(),
+        ))
+        .bind(b)
+        .fetch_all(&self.0)
+        .await?;
         Ok(rows
             .into_iter()
             .map(|(product_id, name, sku, current_stock, reorder_point, n)| {
@@ -196,7 +198,7 @@ impl Store {
     }
     pub async fn dashboard(&self, b: i64) -> sqlx::Result<GetDashboardResponse> {
         let totals = async {
-            sqlx::query_as::<_,(i64,i64,f64,i64,i64)>("SELECT COUNT(*),COUNT(IF(track_inventory AND stock_quantity<=low_stock_threshold,1,NULL)),CAST(COALESCE(SUM(IF(track_inventory,stock_quantity*cost_price,0)),0) AS DOUBLE),
+            sqlx::query_as::<_,(i64,i64,i64,i64)>("SELECT COUNT(*),COUNT(IF(track_inventory AND stock_quantity<=low_stock_threshold,1,NULL)),
         (SELECT COUNT(*) FROM erp_purchase_orders WHERE business_id=? AND status IN ('draft','sent','partial')),
         (SELECT COUNT(*) FROM erp_suppliers WHERE business_id=? AND is_active) FROM erp_products WHERE business_id=? AND is_active").bind(b).bind(b).bind(b).fetch_one(&self.0).await
         };
@@ -209,8 +211,15 @@ impl Store {
             FROM (SELECT category_id,COUNT(*) n FROM erp_products WHERE business_id=? AND is_active GROUP BY category_id) p
             LEFT JOIN erp_categories c ON c.id=p.category_id AND c.business_id=? GROUP BY c.id,c.name ORDER BY n DESC,c.id LIMIT 5").bind(b).bind(b).fetch_all(&self.0).await
         };
-        let ((products, low, value, pending, suppliers), low_stock, orders, categories) =
-            tokio::try_join!(totals, self.low(b, false), orders, categories)?;
+        // Valued like the Valuation page and the Balance Sheet: by cost layer, not cost_price.
+        let inventory = onion_erp_inventory::infrastructure::Store(self.0.clone());
+        let ((products, low, pending, suppliers), value, low_stock, orders, categories) = tokio::try_join!(
+            totals,
+            inventory.total_value(b),
+            self.low(b, false),
+            orders,
+            categories
+        )?;
         let low_stock_items = low_stock.into_iter().map(|(i, _)| i).collect();
         let recent_orders = orders
             .into_iter()

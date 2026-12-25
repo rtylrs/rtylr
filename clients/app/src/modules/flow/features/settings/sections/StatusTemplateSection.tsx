@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Plus, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import ColorSwatchRow from '../../../shared/components/ColorSwatchRow';
 import GateNotice from '../../../shared/components/GateNotice';
 import { ListLoadFailed } from '../../../shared/components/ListLoadFailed';
 import { hasQueryFailed } from '../../../shared/lib/queryFailureUtils';
@@ -127,98 +128,94 @@ const StatusTemplateSection = (): React.JSX.Element => {
                 className="rounded-md p-2"
                 style={{ background: 'var(--flow-hover)' }}
               >
-                <div className="flex items-center gap-2">
-                  <span
-                    aria-hidden="true"
-                    className="h-2.5 w-2.5 shrink-0 rounded-full"
-                    style={{ background: item.color }}
-                  />
-                  <input
-                    aria-label={t('flow.status.statusName')}
-                    value={item.name}
-                    disabled={!canManage}
-                    maxLength={100}
-                    onChange={(e) => patch(item.key, { name: e.target.value })}
-                    className="flow-focus min-h-[44px] min-w-0 flex-1 rounded-sm bg-transparent px-2 text-flow-body disabled:opacity-70 md:min-h-0 md:py-1"
-                    style={{ color: 'var(--flow-text)' }}
-                  />
-                  <select
-                    aria-label={t('flow.status.bucketFor', { name: item.name })}
-                    value={item.bucket}
-                    disabled={!canManage}
-                    // The built-in value follows the bucket, so a stale one is dropped.
-                    onChange={(e) =>
-                      patch(item.key, {
-                        bucket: e.target.value as StatusBucket,
-                        legacyStatus: undefined,
-                      })
-                    }
-                    className="flow-focus min-h-[44px] rounded-sm px-1.5 text-flow-body disabled:opacity-70 md:min-h-0 md:py-1"
-                    style={inputStyle}
-                  >
-                    {STATUS_BUCKETS.map((b) => (
-                      <option key={b} value={b}>
-                        {t(`flow.status.bucket.${b}`)}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => move(index, -1)}
-                    disabled={!canManage || index === 0}
-                    aria-label={t('flow.status.moveUpLabel', { name: item.name })}
-                    className="flow-focus flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-sm disabled:opacity-30 md:h-8 md:w-8"
-                    style={{ color: 'var(--flow-text-muted)' }}
-                  >
-                    <ChevronUp size={14} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => move(index, 1)}
-                    disabled={!canManage || index === draft.length - 1}
-                    aria-label={t('flow.status.moveDownLabel', { name: item.name })}
-                    className="flow-focus flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-sm disabled:opacity-30 md:h-8 md:w-8"
-                    style={{ color: 'var(--flow-text-muted)' }}
-                  >
-                    <ChevronDown size={14} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => change(draft.filter((other) => other.key !== item.key))}
-                    disabled={!canManage}
-                    aria-label={t('flow.status.removeStatusLabel', { name: item.name })}
-                    className="flow-focus flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-sm disabled:opacity-30 md:h-8 md:w-8"
-                    style={{ color: 'var(--flow-text-muted)' }}
-                  >
-                    <X size={14} aria-hidden="true" />
-                  </button>
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  {STATUS_COLORS.map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      disabled={!canManage}
-                      onClick={() => patch(item.key, { color: c })}
-                      aria-label={t('flow.status.chooseColorLabel', { color: c })}
-                      aria-pressed={item.color === c}
-                      className="flow-focus h-5 w-5 shrink-0 rounded-full disabled:opacity-40"
-                      style={{
-                        background: c,
-                        outline: item.color === c ? `2px solid ${c}` : 'none',
-                        outlineOffset: 2,
-                      }}
+                <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
+                  <div className="flex min-w-0 flex-1 items-center gap-2 md:min-w-52">
+                    <span
+                      aria-hidden="true"
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      style={{ background: item.color }}
                     />
-                  ))}
+                    <input
+                      aria-label={t('flow.status.statusName')}
+                      dir="auto"
+                      value={item.name}
+                      disabled={!canManage}
+                      maxLength={100}
+                      onChange={(e) => patch(item.key, { name: e.target.value })}
+                      className="flow-focus min-h-[44px] min-w-0 flex-1 rounded-sm bg-transparent px-2 text-left [[dir='rtl']_&]:text-right text-flow-title disabled:opacity-70 md:min-h-0 md:py-1 md:text-flow-body"
+                      style={{ color: 'var(--flow-text)' }}
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <select
+                      aria-label={t('flow.status.bucketFor', { name: item.name })}
+                      value={item.bucket}
+                      disabled={!canManage}
+                      // The built-in value follows the bucket, so a stale one is dropped.
+                      onChange={(e) =>
+                        patch(item.key, {
+                          bucket: e.target.value as StatusBucket,
+                          legacyStatus: undefined,
+                        })
+                      }
+                      className="flow-focus min-h-[44px] min-w-0 flex-1 rounded-sm px-1.5 text-flow-body disabled:opacity-70 md:min-h-0 md:flex-none md:py-1"
+                      style={inputStyle}
+                    >
+                      {STATUS_BUCKETS.map((b) => (
+                        <option key={b} value={b}>
+                          {t(`flow.status.bucket.${b}`)}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => move(index, -1)}
+                      disabled={!canManage || index === 0}
+                      aria-label={t('flow.status.moveUpLabel', { name: item.name })}
+                      className="flow-focus flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-sm disabled:opacity-30 md:h-8 md:w-8"
+                      style={{ color: 'var(--flow-text-muted)' }}
+                    >
+                      <ChevronUp size={14} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => move(index, 1)}
+                      disabled={!canManage || index === draft.length - 1}
+                      aria-label={t('flow.status.moveDownLabel', { name: item.name })}
+                      className="flow-focus flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-sm disabled:opacity-30 md:h-8 md:w-8"
+                      style={{ color: 'var(--flow-text-muted)' }}
+                    >
+                      <ChevronDown size={14} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => change(draft.filter((other) => other.key !== item.key))}
+                      disabled={!canManage}
+                      aria-label={t('flow.status.removeStatusLabel', { name: item.name })}
+                      className="flow-focus flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-sm disabled:opacity-30 md:h-8 md:w-8"
+                      style={{ color: 'var(--flow-text-muted)' }}
+                    >
+                      <X size={14} aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
+                <ColorSwatchRow
+                  className="mt-2"
+                  size="touch"
+                  value={item.color ?? ''}
+                  onChange={(color) => patch(item.key, { color })}
+                  labelFor={(color) => t('flow.status.chooseColorLabel', { color })}
+                  disabled={!canManage}
+                />
               </li>
             ))}
           </ul>
 
           {canManage && (
-            <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="flex flex-col gap-2 md:flex-row">
               <input
                 aria-label={t('flow.status.newStatusName')}
+                dir="auto"
                 value={newName}
                 maxLength={100}
                 onChange={(e) => setNewName(e.target.value)}
@@ -229,7 +226,7 @@ const StatusTemplateSection = (): React.JSX.Element => {
                   }
                 }}
                 placeholder={t('flow.status.newStatusPlaceholder')}
-                className="flow-focus min-h-[44px] min-w-0 flex-1 rounded-sm px-2 text-flow-body md:min-h-0 md:py-1.5"
+                className="flow-focus min-h-[44px] min-w-0 flex-1 rounded-sm px-2 text-left [[dir='rtl']_&]:text-right text-flow-title md:min-h-0 md:py-1.5 md:text-flow-body"
                 style={inputStyle}
               />
               <button

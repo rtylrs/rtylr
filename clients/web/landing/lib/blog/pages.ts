@@ -1,9 +1,9 @@
 /**
- * Static paths and props for every blog route, in both locales. Server side
+ * Static paths and props for every blog route, in every locale. Server side
  * only (it reads the post files): call it from getStaticPaths and
- * getStaticProps in pages/blog and pages/ar/blog, nowhere else.
+ * getStaticProps in pages/blog, pages/ar/blog and pages/fr/blog, nowhere else.
  *
- * Routes under /blog/ (and /ar/blog/):
+ * Routes under /blog/ (and /ar/blog/, /fr/blog/):
  *   /                     index
  *   /<segment>/           one of SEGMENTS
  *   /tag/<tag>/           a tag with at least MIN_POSTS_PER_TAG posts
@@ -42,13 +42,19 @@ import {
   type SegmentId,
 } from './types';
 
+/** One page as it exists in another language. */
+export interface BlogAlternate {
+  locale: BlogLocale;
+  path: string;
+}
+
 export type BlogPageProps =
   | {
       kind: 'index';
       locale: BlogLocale;
       posts: ListedPost[];
       segments: SegmentId[];
-      alternate: string | null;
+      alternates: BlogAlternate[];
     }
   | {
       kind: 'segment';
@@ -56,7 +62,7 @@ export type BlogPageProps =
       segment: SegmentId;
       posts: ListedPost[];
       segments: SegmentId[];
-      alternate: string | null;
+      alternates: BlogAlternate[];
     }
   | {
       kind: 'tag';
@@ -64,7 +70,7 @@ export type BlogPageProps =
       tag: string;
       posts: ListedPost[];
       segments: SegmentId[];
-      alternate: string | null;
+      alternates: BlogAlternate[];
     }
   | {
       kind: 'author';
@@ -72,7 +78,7 @@ export type BlogPageProps =
       author: AuthorId;
       posts: ListedPost[];
       segments: SegmentId[];
-      alternate: string | null;
+      alternates: BlogAlternate[];
     }
   | {
       kind: 'post';
@@ -82,7 +88,7 @@ export type BlogPageProps =
       updatedLabel: string | null;
       related: ListedPost[];
       linkedTags: string[];
-      alternate: string | null;
+      alternates: BlogAlternate[];
     };
 
 /** Every route under /blog/ one locale exports, as path segments. */
@@ -107,10 +113,12 @@ function routesFor(locale: BlogLocale): string[][] {
 
 const key = (path: string[]): string => path.join('/');
 
-function alternateOf(path: string[], locale: BlogLocale): string | null {
-  const other = BLOG_LOCALES.find((l) => l !== locale) as BlogLocale;
-  const exported = new Set(routesFor(other).map(key));
-  return exported.has(key(path)) ? blogPath(other, path.length ? `${key(path)}/` : '') : null;
+/** The same page in each other locale that exported it, in registry order. */
+function alternatesOf(path: string[], locale: BlogLocale): BlogAlternate[] {
+  const rest = path.length ? `${key(path)}/` : '';
+  return BLOG_LOCALES.filter(
+    (other) => other !== locale && routesFor(other).some((r) => key(r) === key(path))
+  ).map((other) => ({ locale: other, path: blogPath(other, rest) }));
 }
 
 /** Up to three posts from the same segment, then the newest from any. */
@@ -128,12 +136,12 @@ function relatedTo(post: Post): ListedPost[] {
 
 function propsFor(locale: BlogLocale, path: string[]): BlogPageProps | null {
   if (!routesFor(locale).some((r) => key(r) === key(path))) return null;
-  const alternate = alternateOf(path, locale);
+  const alternates = alternatesOf(path, locale);
   const list = (posts: Post[]): ListedPost[] => posts.map(listed);
   const segments = SEGMENTS.filter((s) => postsInSegment(s.id, locale).length).map((s) => s.id);
 
   if (path.length === 0) {
-    return { kind: 'index', locale, posts: list(getAllPosts(locale)), segments, alternate };
+    return { kind: 'index', locale, posts: list(getAllPosts(locale)), segments, alternates };
   }
   if (path[0] === 'tag') {
     return {
@@ -142,7 +150,7 @@ function propsFor(locale: BlogLocale, path: string[]): BlogPageProps | null {
       tag: path[1],
       posts: list(postsWithTag(path[1], locale)),
       segments,
-      alternate,
+      alternates,
     };
   }
   if (path[0] === 'author') {
@@ -154,7 +162,7 @@ function propsFor(locale: BlogLocale, path: string[]): BlogPageProps | null {
       author: author.id,
       posts: list(postsByAuthor(author.id, locale)),
       segments,
-      alternate,
+      alternates,
     };
   }
   const segment = segmentBySlug(path[0]);
@@ -165,7 +173,7 @@ function propsFor(locale: BlogLocale, path: string[]): BlogPageProps | null {
       segment: segment.id,
       posts: list(postsInSegment(segment.id, locale)),
       segments,
-      alternate,
+      alternates,
     };
   }
   const post = getPost(path[0], locale);
@@ -181,7 +189,7 @@ function propsFor(locale: BlogLocale, path: string[]): BlogPageProps | null {
         : null,
     related: relatedTo(post),
     linkedTags: listedTags(locale),
-    alternate,
+    alternates,
   };
 }
 

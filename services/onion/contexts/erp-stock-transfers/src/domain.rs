@@ -122,3 +122,20 @@ pub struct StockChange {
     pub note: String,
     pub employee: i64,
 }
+/// A till entry that takes stock out without a sale, such as waste. Its
+/// `client_key` makes a retried or replayed entry move stock once.
+pub struct StockUse {
+    pub client_key: String,
+    pub kind: &'static str,
+    pub reason: Option<String>,
+    /// False when the PIN employee was no longer active staff of the location.
+    pub actor_verified: bool,
+    /// The account the till is signed in with.
+    pub recorded_by: i64,
+}
+#[derive(Debug, PartialEq)]
+pub struct StockUseRecorded {
+    pub movement_id: i64,
+    /// True when `client_key` had already been recorded and nothing moved.
+    pub duplicate: bool,
+}

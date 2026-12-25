@@ -138,6 +138,7 @@ const Categories: React.FC = () => {
                               toast.success(t('erp.categories.updated'));
                               setEditingId(null);
                             },
+                            onError: () => toast.error(t('erp.categories.updateFailed')),
                           }
                         );
                       }
@@ -180,6 +181,7 @@ const Categories: React.FC = () => {
                             toast.success(t('erp.categories.updated'));
                             setEditingId(null);
                           },
+                          onError: () => toast.error(t('erp.categories.updateFailed')),
                         }
                       )
                     }
@@ -266,7 +268,7 @@ const Categories: React.FC = () => {
               await deleteMut.mutateAsync(confirmDelete);
               toast.success(t('erp.categories.deleted'));
             } catch {
-              // onError in hook handles toast
+              toast.error(t('erp.categories.deleteFailed'));
             }
           }
           setConfirmDelete(null);

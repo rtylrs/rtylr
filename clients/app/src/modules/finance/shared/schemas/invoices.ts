@@ -31,6 +31,8 @@ export const invoiceSchema = z.object({
   discountType: z.string().optional().nullable(),
   discountAmount: z.number().optional().nullable(),
   tax: z.number().optional().nullable(),
+  // A rate on the invoice as a whole; invoices made in the Portal tax per line.
+  taxRate: z.number().optional().nullable(),
   subtotal: z.number().optional().nullable(),
   number: z.string().optional().nullable(),
   // Work project the invoice bills. Absent on the wire when untagged.

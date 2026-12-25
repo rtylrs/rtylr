@@ -128,7 +128,7 @@ async fn upload(
     State(service): State<Arc<Delivery>>,
     request: axum::extract::Request,
 ) -> Result<Response, Response> {
-    use crate::{application::Writer, upload::Failure};
+    use crate::application::Writer;
     use axum::extract::{FromRequest, Multipart};
     let Writer::Tenant(business) = writer(&service, request.headers()).await? else {
         return Err(error(
@@ -178,18 +178,27 @@ async fn upload(
     let uploaded = service
         .upload(business, name, &declared, data, public)
         .await
-        .map_err(|err| match err {
-            Failure::Failed => error(StatusCode::INTERNAL_SERVER_ERROR, "upload failed"),
-            Failure::Blocked => error(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "image rejected by content policy",
-            ),
-            Failure::Unconfigured => error(
-                StatusCode::NOT_IMPLEMENTED,
-                "file uploads are not configured on this server",
-            ),
-        })?;
+        .map_err(upload_failure)?;
     Ok(json_response(StatusCode::CREATED, &uploaded))
+}
+
+fn upload_failure(err: crate::upload::Failure) -> Response {
+    use crate::upload::Failure;
+    match err {
+        Failure::Failed => error(StatusCode::INTERNAL_SERVER_ERROR, "upload failed"),
+        Failure::Unsupported => error(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "unsupported or unreadable file",
+        ),
+        Failure::Blocked => error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "image rejected by content policy",
+        ),
+        Failure::Unconfigured => error(
+            StatusCode::NOT_IMPLEMENTED,
+            "file uploads are not configured on this server",
+        ),
+    }
 }
 
 fn bearer(headers: &HeaderMap) -> &str {
@@ -770,4 +779,22 @@ async fn capabilities() -> Response {
         HeaderValue::from_static(UPLOAD_CACHE),
     );
     response
+}
+
+#[cfg(test)]
+mod upload_failure_tests {
+    use super::{upload_failure, StatusCode};
+    use crate::upload::Failure;
+
+    #[test]
+    fn each_upload_failure_has_its_own_status() {
+        for (failure, status) in [
+            (Failure::Failed, StatusCode::INTERNAL_SERVER_ERROR),
+            (Failure::Unsupported, StatusCode::UNSUPPORTED_MEDIA_TYPE),
+            (Failure::Blocked, StatusCode::UNPROCESSABLE_ENTITY),
+            (Failure::Unconfigured, StatusCode::NOT_IMPLEMENTED),
+        ] {
+            assert_eq!(upload_failure(failure).status(), status);
+        }
+    }
 }

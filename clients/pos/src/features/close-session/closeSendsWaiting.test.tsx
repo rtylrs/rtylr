@@ -1,4 +1,5 @@
 import React from 'react';
+import { signInForClose } from './closeTestIdentity';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -10,7 +11,7 @@ import {
   TEST_SESSION_ID,
   TEST_STAFF_ID,
 } from '../../test/fakeTillServer';
-import { clearTestBusinessToken, setTestBusinessToken } from '../../test/tokenHelper';
+import { clearTestBusinessToken } from '../../test/tokenHelper';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
@@ -40,7 +41,7 @@ const queueExpense = (clientEntryId: string | null = 'expense-50') =>
     payload: {
       branch_id: 4,
       session_id: TEST_SESSION_ID,
-      employee_id: 7,
+      employee_id: 8,
       amount: 50,
       currency: 'USD',
       ...(clientEntryId ? { client_entry_id: clientEntryId } : {}),
@@ -59,10 +60,18 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetServer();
   clearTestBusinessToken();
-  setTestBusinessToken(101);
+  signInForClose(TEST_SESSION_ID, '8', Number(TEST_STAFF_ID));
+  Object.assign(fakeTillClient(), {
+    getCurrentSession: async () => {
+      server.before('sessions', '');
+      return server.open
+        ? { hasOpenSession: true, session: { id: String(TEST_SESSION_ID), locationId: '4' } }
+        : { hasOpenSession: false };
+    },
+  });
   cash.setState({ queue: [] });
   useOfflineQueueStore.setState({ queue: [], online: true });
-  useSessionCloseQueueStore.setState({ queue: [], countNotices: [] });
+  useSessionCloseQueueStore.setState({ queue: [], receipts: [] });
   useUserStore.setState({ userId: TEST_STAFF_ID });
   useRegisterSessionStore.getState().setActiveSession({ id: TEST_SESSION_ID, openingFloat: 200 });
   useCashDrawerStore.setState({ sessionId: TEST_SESSION_ID, openingFloat: 200, movements: [], opened: true });
@@ -70,6 +79,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   clearTestBusinessToken();
 });
 
@@ -107,7 +117,7 @@ describe('closing with entries that were not sent', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close anyway' }));
     await waitFor(() => expect(server.closes).toHaveLength(1));
     await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Session closed'));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Close Session' })).toHaveProperty('disabled', false));
+    expect(useRegisterSessionStore.getState().status).toBe('none');
     expect(toastMock.info).not.toHaveBeenCalled();
   });
 
@@ -120,11 +130,13 @@ describe('closing with entries that were not sent', () => {
       useOfflineQueueStore.getState().enqueue({ sessionId: String(TEST_SESSION_ID), items: [], notes })
     );
     render(<CloseSessionScreen />);
-    expect(await screen.findByText(/3 sales or cash entries of this session are not sent yet/)).toBeTruthy();
+    expect(await screen.findByText('3 pending sync')).toBeTruthy();
     expect(server.log).toEqual([]);
     expect(useOfflineQueueStore.getState().queue.map((sale) => sale.status)).toEqual(sales.map(() => 'pending'));
 
     down = false;
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    await expected();
     count('200');
     pressClose();
     await waitFor(() => expect(server.closes).toHaveLength(1));
@@ -139,14 +151,17 @@ describe('closing with entries that were not sent', () => {
     };
     useOfflineQueueStore.getState().enqueue({ sessionId: String(TEST_SESSION_ID), items: [] });
     render(<CloseSessionScreen />);
-    await screen.findByText(/1 sale or cash entry of this session is not sent yet/);
+    await screen.findByText('1 pending sync');
 
     down = false;
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    await expected();
     count('200');
     pressClose();
     expect(screen.getByRole('spinbutton')).toHaveProperty('disabled', true);
     await waitFor(() => expect(server.closes).toMatchObject([{ closingFloat: 200 }]));
-    await waitFor(() => expect(screen.getByRole('spinbutton')).toHaveProperty('disabled', false));
+    await waitFor(() => expect(useRegisterSessionStore.getState().status).toBe('none'));
+    expect(screen.queryByDisplayValue('200')).toBeNull();
   });
 
   it('asks before it closes without a sale that got no answer', async () => {
@@ -213,7 +228,7 @@ describe('closing with entries that were not sent', () => {
     await waitFor(async () => expect(await expected()).toBe('$150.00'));
   });
 
-  it('keeps both counts when the session turns out to be closed with another one', async () => {
+  it('keeps a neutral discrepancy when the session turns out to be closed with another one', async () => {
     render(<CloseSessionScreen />);
     await expected();
     count('180');
@@ -222,8 +237,8 @@ describe('closing with entries that were not sent', () => {
     });
     pressClose();
     await waitFor(() =>
-      expect(useSessionCloseQueueStore.getState().countNotices).toMatchObject([
-        { differences: [{ currency: 'USD', sent: 180, recorded: 90 }] },
+      expect(useSessionCloseQueueStore.getState().receipts).toMatchObject([
+        { kind: 'difference', scope: { userId: '8', locationId: 4 } },
       ])
     );
   });
@@ -254,4 +269,17 @@ describe('closing with entries that were not sent', () => {
       payload: { sessionId: TEST_SESSION_ID, closingFloat: 150 },
     });
   });
+});
+
+it('keeps unkeyed cash private and explains the hold instead of offering Close anyway', async () => {
+  const legacy = queueExpense(null);
+  render(<CloseSessionScreen />);
+  await expected();
+  expect(screen.getByText(/A manager must review/)).toBeTruthy();
+  expect(screen.queryByText('Cash entries to review')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Close Session' })).toHaveProperty('disabled', true);
+  expect(screen.queryByRole('button', { name: 'Close anyway' })).toBeNull();
+  expect(cash.getState().latest()).toMatchObject([{ id: legacy.id }]);
+  expect(server.entries).toHaveLength(0);
+  expect(server.closes).toHaveLength(0);
 });

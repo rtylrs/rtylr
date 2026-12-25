@@ -5,13 +5,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import { HiChevronDown } from 'react-icons/hi';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../lib/cn';
-import {
-  shippedLocales,
-  localeFromPath,
-  basePathOf,
-  localisePath,
-  isLocalisedRoute,
-} from '../../lib/locales';
+import { useLanguageHref } from '../../hooks/useLanguageHref';
+import { shippedLocales, localeFromPath } from '../../lib/locales';
 import styles from './LanguageSwitcher.module.scss';
 
 /**
@@ -35,7 +30,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ openUpward =
   const [open, setOpen] = useState(false);
   const locales = shippedLocales();
   const current = localeFromPath(router.asPath);
-  const base = basePathOf(router.asPath);
+  const targetHref = useLanguageHref();
 
   useEffect(() => {
     if (!open) return undefined;
@@ -59,9 +54,6 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ openUpward =
   const toggle = useCallback(() => setOpen((prev) => !prev), []);
 
   if (locales.length < 2) return null;
-
-  const targetHref = (code: string): string =>
-    isLocalisedRoute(base) ? localisePath(base, code) : localisePath('/', code);
 
   return (
     <div className={cn(styles.container, 'language-switcher-container')}>

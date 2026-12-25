@@ -7,7 +7,7 @@
 // carried the raw colour as a plain hex, which was the defect fixed in
 // rtylr#1246.
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
@@ -244,6 +244,49 @@ describe('Calendar day-add submission (#1057)', () => {
     });
 
     expect(createTaskMutate).not.toHaveBeenCalled();
+  });
+
+  it('sends one create with a client key when Create is clicked twice in a row', () => {
+    render(<Calendar />);
+
+    openModalAndType('Double click');
+    // Both clicks land before React Query publishes isPending.
+    submit();
+    submit();
+
+    expect(createTaskMutate).toHaveBeenCalledTimes(1);
+    const payload = createTaskMutate.mock.calls[0][0] as Record<string, unknown>;
+    expect(payload.clientKey).toEqual(expect.any(String));
+    expect(payload.clientKey).not.toBe('');
+  });
+
+  it('resends the same key after a failure and a new one for the next task', () => {
+    type Callbacks = { onError?: () => void; onSuccess?: () => void; onSettled?: () => void };
+    const keyOf = (call: number): unknown =>
+      (createTaskMutate.mock.calls[call][0] as Record<string, unknown>).clientKey;
+    const callbacks = (call: number): Callbacks =>
+      createTaskMutate.mock.calls[call][1] as Callbacks;
+    render(<Calendar />);
+
+    openModalAndType('Retry me');
+    submit();
+    act(() => {
+      callbacks(0).onError?.();
+      callbacks(0).onSettled?.();
+    });
+    submit();
+    expect(createTaskMutate).toHaveBeenCalledTimes(2);
+    expect(keyOf(1)).toBe(keyOf(0));
+
+    act(() => {
+      callbacks(1).onSuccess?.();
+      callbacks(1).onSettled?.();
+    });
+    openModalAndType('The next task');
+    submit();
+    expect(createTaskMutate).toHaveBeenCalledTimes(3);
+    expect(keyOf(2)).toEqual(expect.any(String));
+    expect(keyOf(2)).not.toBe(keyOf(0));
   });
 
   it('still refuses when the business has no project to create into', async () => {

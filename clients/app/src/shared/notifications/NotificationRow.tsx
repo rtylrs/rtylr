@@ -11,6 +11,7 @@ import {
   CalendarPlus,
   CalendarX,
   FileInput,
+  Flag,
   Inbox,
   Check,
   CheckCheck,
@@ -51,6 +52,9 @@ const KIND_ICON: Record<
   imported: { icon: FileInput, color: '#2b6cb0' },
   captured: { icon: Inbox, color: '#2b6cb0' },
   received: { icon: UserPlus, color: '#0d9488' },
+  voids_flagged: { icon: Flag, color: '#b7791f' },
+  short_close_flagged: { icon: Flag, color: '#b7791f' },
+  edit_flagged: { icon: Flag, color: '#b7791f' },
   other: { icon: Bell, color: 'var(--dash-text-dim)' },
 };
 
@@ -123,16 +127,18 @@ export function dayRange(value: string, language: string): string | null {
 export function amountOf(value: string, language: string): string | null {
   const [amount, currency] = value.trim().split(/\s+/);
   const number = Number(amount);
+  // Two decimals, or more when the amount has them, such as 5.001 KWD.
+  const digits = Math.max(2, amount.split('.')[1]?.length ?? 0);
   if (!amount || !Number.isFinite(number)) return null;
   try {
     return new Intl.NumberFormat(numberingLocale(language), {
       style: currency ? 'currency' : 'decimal',
       currency: currency || undefined,
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
     }).format(number);
   } catch {
-    return `${number.toFixed(2)} ${currency ?? ''}`.trim();
+    return `${number.toFixed(digits)} ${currency ?? ''}`.trim();
   }
 }
 
@@ -157,7 +163,7 @@ function Sentence({ notification }: { notification: Notification }) {
   const kind = kindOf(notification);
   const subject = notification.subjectTitle || notification.body || notification.title;
   if (kind === 'other' || !notification.subjectTitle) {
-    return <strong>{notification.title}</strong>;
+    return <strong dir="auto">{notification.title}</strong>;
   }
   const actor = notification.actorName || t('notifications.someone');
   const day = kind === 'due_changed' ? dueDay(notification.body, i18n.language) : null;
@@ -173,7 +179,8 @@ function Sentence({ notification }: { notification: Notification }) {
     kind === 'reassigned' ||
     kind === 'stage_changed' ||
     kind === 'captured' ||
-    kind === 'received'
+    kind === 'received' ||
+    kind === 'voids_flagged'
   ) {
     status = notification.body;
   } else if (kind === 'imported') {
@@ -184,14 +191,20 @@ function Sentence({ notification }: { notification: Notification }) {
   } else if (kind === 'requested' || kind === 'approved' || kind === 'rejected') {
     const days = firstLine(notification.body);
     status = dayRange(days, i18n.language) ?? days;
-  } else if (kind === 'overdue' || kind === 'payment_received') {
+  } else if (kind === 'overdue' || kind === 'payment_received' || kind === 'short_close_flagged') {
     status = amountOf(notification.body, i18n.language) ?? notification.body;
   }
   return (
     <Trans
       i18nKey={key}
       values={{ actor, subject, status }}
-      components={{ actor: <strong />, subject: <strong />, status: <strong /> }}
+      // Each value takes its direction from its own text, so an English title in
+      // an Arabic sentence keeps its brackets and full stops where they were typed.
+      components={{
+        actor: <strong dir="auto" />,
+        subject: <strong dir="auto" />,
+        status: <strong dir="auto" />,
+      }}
       tOptions={{ interpolation: { escapeValue: false } }}
       shouldUnescape
     />

@@ -11,8 +11,10 @@ import ReceiptUpload from '../../shared/components/ReceiptUpload';
 import CurrencyInput from '../../shared/components/CurrencyInput';
 import { minorToMajor } from '../../shared/lib/money';
 import { useSettings } from '../../shared/lib/settings';
+import { useFinanceSettingsReady } from '../../shared/lib/financeSettingsReady';
 import { useExpenseCategories } from '../../shared/hooks/useExpenseCategories';
 import { useCreateExpense } from './useExpenses';
+import { useErpSuppliers } from '../../shared/hooks/queries/useErpSuppliers';
 import { cardStyle, ghostBtn, primaryBtn, inputStyle, labelStyle } from '../../shared/lib/tokens';
 import { todayIso } from '../../shared/lib/date';
 import { PAYMENT_METHODS, lastPaymentMethod, rememberPaymentMethod } from './expenseDisplay';
@@ -21,6 +23,7 @@ const NewExpense: React.FC = () => {
   const { t } = useTranslation('financeCommon');
   const navigate = useNavigate();
   const currency = useSettings((state) => state.currency);
+  const settingsReady = useFinanceSettingsReady();
   const { data: categories = [] } = useExpenseCategories();
   const [receipt, setReceipt] = useState<string | null>(null);
   const [description, setDescription] = useState('');
@@ -30,9 +33,13 @@ const NewExpense: React.FC = () => {
   const [notes, setNotes] = useState('');
   const [vendor, setVendor] = useState('');
   const [paymentMethod, setPaymentMethod] = useState(lastPaymentMethod);
+  const [supplierId, setSupplierId] = useState('');
+  const { data: suppliers, isLoading: suppliersLoading } = useErpSuppliers();
+  const supplier = suppliers?.find((s) => s.id === supplierId);
   const createExpense = useCreateExpense();
 
   const handleSave = (): void => {
+    if (!settingsReady) return;
     if (!description.trim() || categoryId === undefined) {
       toast.error(t('financeExpenses.descriptionAndCategoryRequired'));
       return;
@@ -51,7 +58,9 @@ const NewExpense: React.FC = () => {
         expenseDate: date,
         receiptUrl: receipt ?? undefined,
         notes,
-        vendor: vendor.trim(),
+        // The name is kept with the expense, so search and exports still read it.
+        vendor: supplier ? supplier.name : vendor.trim(),
+        supplierId: supplier?.id,
         paymentMethod,
       },
       {
@@ -79,7 +88,13 @@ const NewExpense: React.FC = () => {
         ]}
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))',
+          gap: 20,
+        }}
+      >
         <div
           style={{ ...cardStyle, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}
         >
@@ -129,19 +144,53 @@ const NewExpense: React.FC = () => {
               ))}
             </select>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            <div>
-              <label style={labelStyle} htmlFor="expense-vendor">
-                {t('financeExpenses.vendor')}
-              </label>
-              <input
-                id="expense-vendor"
-                value={vendor}
-                onChange={(e) => setVendor(e.target.value)}
+          <div>
+            <label style={labelStyle} htmlFor="expense-supplier">
+              {t('financeExpenses.supplier')}
+            </label>
+            {suppliers === null || suppliers?.length === 0 ? (
+              <p
+                id="expense-supplier"
+                style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--hub-text-dim)' }}
+              >
+                {t(
+                  suppliers === null
+                    ? 'financeExpenses.supplierUnavailable'
+                    : 'financeExpenses.supplierNone'
+                )}
+              </p>
+            ) : (
+              <select
+                id="expense-supplier"
+                value={supplierId}
+                onChange={(e) => setSupplierId(e.target.value)}
+                disabled={suppliersLoading}
                 style={{ ...inputStyle, marginTop: 6 }}
-                placeholder={t('financeExpenses.vendorPlaceholder')}
-              />
-            </div>
+              >
+                <option value="">{t('financeExpenses.noSupplier')}</option>
+                {(suppliers ?? []).map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            {!supplier && (
+              <div>
+                <label style={labelStyle} htmlFor="expense-vendor">
+                  {t('financeExpenses.vendor')}
+                </label>
+                <input
+                  id="expense-vendor"
+                  value={vendor}
+                  onChange={(e) => setVendor(e.target.value)}
+                  style={{ ...inputStyle, marginTop: 6 }}
+                  placeholder={t('financeExpenses.vendorPlaceholder')}
+                />
+              </div>
+            )}
             <div>
               <label style={labelStyle} htmlFor="expense-payment-method">
                 {t('financeExpenses.paymentMethod')}
@@ -197,9 +246,9 @@ const NewExpense: React.FC = () => {
         </button>
         <button
           type="button"
-          style={{ ...primaryBtn, opacity: createExpense.isPending ? 0.6 : 1 }}
+          style={{ ...primaryBtn, opacity: createExpense.isPending || !settingsReady ? 0.6 : 1 }}
           onClick={handleSave}
-          disabled={createExpense.isPending}
+          disabled={createExpense.isPending || !settingsReady}
         >
           <Save size={13} />{' '}
           {createExpense.isPending ? t('financeExpenses.submitting') : t('financeExpenses.submit')}

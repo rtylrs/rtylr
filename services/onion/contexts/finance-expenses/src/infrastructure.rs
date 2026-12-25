@@ -16,16 +16,18 @@ fn category(r: MySqlRow) -> sqlx::Result<ExpenseCategory> {
 }
 impl Store {
     pub async fn categories(&self, b: i64) -> sqlx::Result<Vec<ExpenseCategory>> {
-        sqlx::query(&format!("{CATEGORIES} ORDER BY name,id"))
-            .bind(b)
-            .fetch_all(&self.0)
-            .await?
-            .into_iter()
-            .map(category)
-            .collect()
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "{CATEGORIES} ORDER BY name,id"
+        )))
+        .bind(b)
+        .fetch_all(&self.0)
+        .await?
+        .into_iter()
+        .map(category)
+        .collect()
     }
     pub async fn category(&self, b: i64, id: i64) -> Result<ExpenseCategory, CategoryError> {
-        let r = sqlx::query(&format!("{CATEGORIES} AND id=?"))
+        let r = sqlx::query(sqlx::AssertSqlSafe(format!("{CATEGORIES} AND id=?")))
             .bind(b)
             .bind(id)
             .fetch_optional(&self.0)
@@ -34,13 +36,15 @@ impl Store {
         Ok(category(r)?)
     }
     pub async fn find(&self, b: i64, name: &str) -> sqlx::Result<Option<ExpenseCategory>> {
-        sqlx::query(&format!("{CATEGORIES} AND name=? ORDER BY id LIMIT 1"))
-            .bind(b)
-            .bind(name)
-            .fetch_optional(&self.0)
-            .await?
-            .map(category)
-            .transpose()
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "{CATEGORIES} AND name=? ORDER BY id LIMIT 1"
+        )))
+        .bind(b)
+        .bind(name)
+        .fetch_optional(&self.0)
+        .await?
+        .map(category)
+        .transpose()
     }
     pub async fn insert(
         &self,

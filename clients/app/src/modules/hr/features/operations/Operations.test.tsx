@@ -120,7 +120,10 @@ describe('Operations empty states', () => {
     expect(mocks.refetchAvailability).toHaveBeenCalledOnce();
   });
 
-  it('shows the breaks empty state and starts a lunch break on CTA click', () => {
+  it('starts the lunch break of the person signed in, not the first staff row', () => {
+    mocks.useStaff.mockReturnValue({
+      data: [{ id: 9, name: 'Someone Else', department: 'Bar' }],
+    });
     render(<Operations />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Breaks' }));
@@ -131,6 +134,32 @@ describe('Operations empty states', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'hrOperations.startLunchBreak' })[0]);
 
     expect(mocks.startBreakMutate).toHaveBeenCalledOnce();
+    expect(mocks.startBreakMutate.mock.calls[0][0]).toEqual({ type: 'Lunch' });
+  });
+
+  it('shows a running break as in progress with its translated type', () => {
+    mocks.useBreaks.mockReturnValue({
+      data: [
+        { id: 3, staffId: 1, staffName: 'Eli', type: 'Lunch', start: '2026-12-23T10:00:00Z' },
+        {
+          id: 4,
+          staffId: 1,
+          staffName: 'Eli',
+          type: 'Short',
+          start: '2026-12-23T08:00:00Z',
+          end: '2026-12-23T08:12:00Z',
+          durationMin: 12,
+        },
+      ],
+    });
+    render(<Operations />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Breaks' }));
+
+    expect(screen.getByText('hrOperations.breakInProgress')).toBeInTheDocument();
+    expect(screen.getByText('hrOperations.breakTypes.Lunch')).toBeInTheDocument();
+    expect(screen.getByText('hrOperations.breakMinutes')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'hrOperations.endBreak' })).toHaveLength(1);
   });
 
   it('shows the overtime empty state and refetches on CTA click', () => {

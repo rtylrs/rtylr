@@ -7,7 +7,11 @@ use std::collections::HashMap;
 const SELECT:&str="SELECT id,owner_id,session_id,table_id,location_id,order_number,type,status,customer_id,customer_name,staff_id,
     CAST(subtotal AS CHAR) subtotal,CAST(discount_amount AS CHAR) discount_amount,CAST(tax_amount AS CHAR) tax_amount,
     CAST(total AS CHAR) total,payment_method,payment_status,CAST(amount_paid AS CHAR) amount_paid,CAST(change_due AS CHAR) change_due,
-    notes,kitchen_notes,CAST(created_at AS DATETIME) AS created_at,CAST(updated_at AS DATETIME) AS updated_at,CAST(paid_at AS DATETIME) AS paid_at FROM pos_orders o WHERE business_id=";
+    notes,kitchen_notes,CAST(created_at AS DATETIME) AS created_at,CAST(updated_at AS DATETIME) AS updated_at,CAST(paid_at AS DATETIME) AS paid_at,
+    (SELECT d.driver_user_id FROM pos_order_drivers d WHERE d.business_id=o.business_id AND d.order_id=o.id) AS driver_user_id,
+    (SELECT u.name FROM pos_order_drivers d JOIN pos_users u ON u.business_id=d.business_id AND u.user_id=d.driver_user_id
+        AND u.location_id=COALESCE(NULLIF(o.location_id,0),o.branch_id,0) WHERE d.business_id=o.business_id AND d.order_id=o.id) AS driver_name
+    FROM pos_orders o WHERE business_id=";
 
 fn text(row: &MySqlRow, key: &str) -> sqlx::Result<String> {
     row.try_get::<Option<String>, _>(key)
@@ -53,6 +57,8 @@ fn order(r: MySqlRow) -> sqlx::Result<Order> {
         updated_at: time(&r, "updated_at")?,
         paid_at: time(&r, "paid_at")?,
         items: Vec::new(),
+        driver_user_id: r.try_get("driver_user_id")?,
+        driver_name: r.try_get("driver_name")?,
     })
 }
 async fn items(pool: &MySqlPool, business: i64, orders: &mut [Order]) -> sqlx::Result<()> {
@@ -118,7 +124,7 @@ async fn lines(
 
 pub(super) async fn detail(pool: &MySqlPool, business: i64, id: i64) -> Result<Order, OrderError> {
     let query = format!("{SELECT}? AND id=?");
-    let record = sqlx::query(&query)
+    let record = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
         .bind(business)
         .bind(id)
         .try_map(order)
@@ -131,7 +137,7 @@ pub(super) async fn detail(pool: &MySqlPool, business: i64, id: i64) -> Result<O
     Ok(record)
 }
 
-fn filtered<'a>(prefix: &str, business: i64, q: &'a ListOrdersRequest) -> QueryBuilder<'a, MySql> {
+fn filtered<'a>(prefix: &str, business: i64, q: &'a ListOrdersRequest) -> QueryBuilder<MySql> {
     let mut sql = QueryBuilder::new(prefix);
     sql.push_bind(business);
     if let Some(session) = q.session_id.filter(|v| *v > 0) {
@@ -224,9 +230,9 @@ pub(super) async fn list(
     })
 }
 pub(super) async fn held(pool: &MySqlPool, business: i64) -> sqlx::Result<Vec<Order>> {
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "{SELECT}? AND status='held' ORDER BY o.created_at DESC LIMIT 200"
-    ))
+    )))
     .bind(business)
     .try_map(order)
     .fetch_all(pool)

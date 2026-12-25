@@ -63,6 +63,20 @@ model DeleteCategoryResponse {
   message: string;
 }
 
+model ReorderCategoriesBody {
+  /** Every category id of the business, once each, in the new order. */
+  category_ids: string[];
+}
+
+model ReorderCategoriesRequest {
+  @body
+  body: ReorderCategoriesBody;
+}
+
+model ReorderCategoriesResponse {
+  message: string;
+}
+
 model ListCategoriesRequest {
   /** Maximum number of categories to return. */
   @query("limit")

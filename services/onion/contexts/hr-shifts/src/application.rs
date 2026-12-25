@@ -47,6 +47,13 @@ pub trait ShiftRepository: Send + Sync {
         week_start: &str,
         week_end: &str,
     ) -> Result<(), ShiftError>;
+    async fn set_assignment_outcome(
+        &self,
+        business_id: i64,
+        id: i64,
+        status: &str,
+        decided_by: i64,
+    ) -> Result<ShiftAssignmentRecord, ShiftError>;
     async fn list_employee_assignments_for_date(
         &self,
         business_id: i64,
@@ -60,10 +67,10 @@ pub trait ShiftRepository: Send + Sync {
         week_start: &str,
         week_end: &str,
     ) -> Result<Vec<ShiftRecord>, ShiftError>;
-    async fn list_published_employee_assignments_in_range(
+    async fn list_published_staff_assignments_in_range(
         &self,
         business_id: i64,
-        employee_id: i64,
+        staff_id: i64,
         week_start: &str,
         week_end: &str,
     ) -> Result<Vec<MyScheduleShift>, ShiftError>;
@@ -103,11 +110,11 @@ pub trait ShiftRepository: Send + Sync {
         business_id: i64,
         employee_id: i64,
     ) -> Result<Option<BreakRecord>, ShiftError>;
-    async fn get_open_break_by_staff(
+    async fn has_open_attendance(
         &self,
         business_id: i64,
-        staff_id: i64,
-    ) -> Result<Option<BreakRecord>, ShiftError>;
+        employee_id: i64,
+    ) -> Result<bool, ShiftError>;
     async fn create_break(
         &self,
         business_id: i64,
@@ -126,6 +133,12 @@ pub trait ShiftRepository: Send + Sync {
         business_id: i64,
         user_id: i64,
     ) -> Result<i64, ShiftError>;
+    /// The employee a staff row belongs to, or 0 when it has none.
+    async fn employee_id_by_staff_id(
+        &self,
+        business_id: i64,
+        staff_id: i64,
+    ) -> Result<i64, ShiftError>;
     async fn has_permission(
         &self,
         business_id: i64,
@@ -140,7 +153,7 @@ pub trait ShiftRepository: Send + Sync {
     async fn has_approved_leave(
         &self,
         business_id: i64,
-        employee_id: i64,
+        staff_id: i64,
         date: &str,
     ) -> Result<bool, ShiftError>;
 }
@@ -327,6 +340,19 @@ impl ShiftService {
         Ok((created, warnings))
     }
 
+    /// A manager's decision outranks the clock-in job. `scheduled` hands the shift back to it.
+    pub async fn set_assignment_outcome(
+        &self,
+        business_id: i64,
+        id: i64,
+        status: &str,
+        decided_by: i64,
+    ) -> Result<ShiftAssignmentRecord, ShiftError> {
+        self.repository
+            .set_assignment_outcome(business_id, id, status, decided_by)
+            .await
+    }
+
     pub async fn publish_roster(
         &self,
         business_id: i64,
@@ -367,7 +393,7 @@ impl ShiftService {
             .list_employee_assignments_for_date(business_id, employee_id, date)
             .await
         {
-            if !existing.is_empty() {
+            if existing.iter().any(|shift| shift.status != "cancelled") {
                 conflicts.push(ConflictInfo {
                     employee_id,
                     date: date.to_string(),
@@ -510,19 +536,11 @@ impl ShiftService {
     async fn detect_availability_conflicts(
         &self,
         business_id: i64,
-        employee_id: i64,
+        staff_id: i64,
         date: &str,
         shift_start: &str,
         shift_end: &str,
     ) -> Vec<ConflictInfo> {
-        let staff_id = match self
-            .repository
-            .staff_id_by_employee_id(business_id, employee_id)
-            .await
-        {
-            Ok(id) => id,
-            Err(_) => return Vec::new(),
-        };
         let day = match parse_date_strict(date) {
             Some(value) => value,
             None => return Vec::new(),
@@ -561,7 +579,7 @@ impl ShiftService {
             if let Some(window) = parse_window(&blocked_entry.start_time, &blocked_entry.end_time) {
                 if windows_overlap(&shift_window, &window) {
                     return vec![ConflictInfo {
-                        employee_id,
+                        employee_id: staff_id,
                         date: date.to_string(),
                         conflict_type: "availability".to_string(),
                         description: format!(
@@ -583,7 +601,7 @@ impl ShiftService {
             }
         }
         vec![ConflictInfo {
-            employee_id,
+            employee_id: staff_id,
             date: date.to_string(),
             conflict_type: "availability".to_string(),
             description: format!(
@@ -653,6 +671,8 @@ impl ShiftService {
         self.repository.list_breaks(business_id, &params).await
     }
 
+    /// Starts a break for one employee, the caller unless a manager names
+    /// someone else. The employee must be clocked in and not already on one.
     pub async fn start_break(
         &self,
         business_id: i64,
@@ -661,96 +681,64 @@ impl ShiftService {
         mut input: StartBreakInput,
     ) -> Result<BreakRecord, ShiftError> {
         input.break_type = normalize_break_type(&input.break_type)?;
-        input.staff_name = input.staff_name.trim().to_string();
         let caller_employee_id = self
             .resolve_caller_employee_id(business_id, caller_user_id)
             .await;
-        let mut caller_staff_id = if caller_user_id > 0 {
+        let staff_employee_id = if input.staff_id > 0 {
             self.repository
-                .staff_id_by_user_id(business_id, caller_user_id)
-                .await
-                .unwrap_or(0)
+                .employee_id_by_staff_id(business_id, input.staff_id)
+                .await?
         } else {
             0
         };
-        if caller_staff_id < 0 {
-            caller_staff_id = 0;
+        let employee_id = if input.employee_id > 0 {
+            input.employee_id
+        } else if input.staff_id > 0 {
+            staff_employee_id
+        } else {
+            caller_employee_id
+        };
+        if !can_manage && employee_id != caller_employee_id {
+            return Err(ShiftError::PermissionDenied);
         }
-        if !can_manage {
-            if caller_employee_id <= 0 {
-                return Err(ShiftError::PermissionDenied);
-            }
-            if input.employee_id > 0 && input.employee_id != caller_employee_id {
-                return Err(ShiftError::PermissionDenied);
-            }
-            if input.staff_id > 0 && caller_staff_id > 0 && input.staff_id != caller_staff_id {
-                return Err(ShiftError::PermissionDenied);
-            }
-            input.employee_id = caller_employee_id;
-            if caller_staff_id > 0 {
-                input.staff_id = caller_staff_id;
-            } else {
-                input.staff_id = caller_employee_id;
-            }
-        } else if input.employee_id == 0 && input.staff_id == 0 {
-            input.employee_id = caller_employee_id;
-            if caller_staff_id > 0 {
-                input.staff_id = caller_staff_id;
-            } else if caller_employee_id > 0 {
-                input.staff_id = caller_employee_id;
-            } else {
-                input.staff_id = caller_user_id;
-            }
-        } else if input.employee_id == 0
-            && input.staff_id > 0
-            && caller_staff_id > 0
-            && input.staff_id == caller_staff_id
-        {
-            input.employee_id = caller_employee_id;
-        } else if input.staff_id == 0 && input.employee_id > 0 {
-            if let Ok(staff_id) = self
-                .repository
-                .staff_id_by_employee_id(business_id, input.employee_id)
-                .await
-            {
-                if staff_id > 0 {
-                    input.staff_id = staff_id;
-                }
-            }
-            if input.staff_id == 0 {
-                input.staff_id = input.employee_id;
-            }
+        if employee_id <= 0 {
+            return Err(ShiftError::NoEmployeeProfile);
         }
-        if input.staff_name.is_empty() && input.employee_id > 0 {
-            input.staff_name = self
-                .resolve_employee_name(business_id, input.employee_id)
-                .await;
-        }
-        if input.staff_name.is_empty() {
-            if input.staff_id > 0 {
-                input.staff_name = format!("Staff #{}", input.staff_id);
-            } else {
-                input.staff_name = "Team member".to_string();
-            }
-        }
-        if input.employee_id > 0 {
-            if self
-                .repository
-                .get_open_break_by_employee(business_id, input.employee_id)
-                .await?
-                .is_some()
-            {
-                return Err(ShiftError::BreakAlreadyOpen);
-            }
-        } else if input.staff_id > 0
-            && self
-                .repository
-                .get_open_break_by_staff(business_id, input.staff_id)
-                .await?
-                .is_some()
+        if self
+            .repository
+            .get_open_break_by_employee(business_id, employee_id)
+            .await?
+            .is_some()
         {
             return Err(ShiftError::BreakAlreadyOpen);
         }
+        if !self
+            .repository
+            .has_open_attendance(business_id, employee_id)
+            .await?
+        {
+            return Err(ShiftError::NotClockedIn);
+        }
+        input.employee_id = employee_id;
+        // A named staff row is kept only when it is this employee's own;
+        // otherwise the break takes the employee's staff row.
+        if staff_employee_id != employee_id {
+            input.staff_id = match self
+                .repository
+                .staff_id_by_employee_id(business_id, employee_id)
+                .await
+            {
+                Ok(id) if id > 0 => id,
+                Ok(_) | Err(ShiftError::StaffNotLinked) => employee_id,
+                Err(error) => return Err(error),
+            };
+        }
+        let name = self.resolve_employee_name(business_id, employee_id).await;
+        input.staff_name = if name.is_empty() {
+            format!("Staff #{}", input.staff_id)
+        } else {
+            name
+        };
         self.repository.create_break(business_id, &input).await
     }
 
@@ -859,13 +847,11 @@ impl ShiftService {
                     published: true,
                 });
             }
-        }
-        if caller_employee_id > 0 {
             let assignments = self
                 .repository
-                .list_published_employee_assignments_in_range(
+                .list_published_staff_assignments_in_range(
                     business_id,
-                    caller_employee_id,
+                    caller_staff_id,
                     &week_start,
                     &week_end,
                 )

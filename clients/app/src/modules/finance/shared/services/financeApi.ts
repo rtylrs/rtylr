@@ -43,6 +43,8 @@ export interface Invoice {
   discountType?: string | null;
   discountAmount?: number;
   tax?: number;
+  /** A rate on the invoice as a whole; invoices made in the Portal tax per line. */
+  taxRate?: number | null;
   subtotal?: number;
   number?: string;
   /** Work project the invoice bills; null or absent when untagged. */
@@ -71,7 +73,11 @@ export interface Expense {
   amount: number;
   currency?: string | null;
   vendor?: string | null;
-  /** cash, card, bank_transfer or other. */
+  /** The Operations supplier that was paid, when one was picked. */
+  supplierId?: string | null;
+  /** That supplier's current name. Empty when the supplier was deleted. */
+  supplierName?: string | null;
+  /** cash, card, bank_transfer, whish, omt or other. */
   paymentMethod?: string | null;
   receiptUrl?: string | null;
   expenseDate: string;
@@ -121,6 +127,8 @@ export interface TaxConfig {
   id?: string;
   name: string;
   rate: number;
+  /** The rate new invoice lines start with. A business has at most one. */
+  isDefault: boolean;
 }
 
 export interface TaxPeriod {

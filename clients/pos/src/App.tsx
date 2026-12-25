@@ -39,6 +39,7 @@ import { capturePinnedBusinessId } from '@voxire/api';
 import { BusinessMismatchPrompt } from './shared/components/BusinessMismatchPrompt';
 import { LegacyQuarantineBanner } from './shared/components/LegacyQuarantineBanner';
 import { useTokenBusinessWatcher } from './shared/hooks/useTokenBusinessWatcher';
+import { useSignOutSync } from './shared/hooks/useSignOutSync';
 import {
   hydratePosBusinessStores,
   hydratePosLocationStores,
@@ -102,7 +103,7 @@ const AppShell = (): React.JSX.Element => {
   const { token, setToken, getUserInfo } = useUserStore();
   const businessId = useUserStore((s) => s.businessId);
   const userBusinessProfile = useUserStore((s) => s.businessProfile);
-  const { isActive, employee, endSession } = useEmployeeSessionStore();
+  const { isActive, employee, endSession, moveToRegister } = useEmployeeSessionStore();
   const setContext = useCartStore((s) => s.setContext);
   const setBusiness = useSettingsStore((s) => s.setBusiness);
   const { locationId, terminalId, setTerminalContext, syncBusinessContext } =
@@ -111,6 +112,7 @@ const AppShell = (): React.JSX.Element => {
 
   useTokenBusinessWatcher();
   useQueueWarnings();
+  useSignOutSync(hydratedBusinessId);
 
   useEffect(() => {
     runDesktopAutoUpdater();
@@ -240,6 +242,7 @@ const AppShell = (): React.JSX.Element => {
       <LocationSelect
         onComplete={(locId, termId) => {
           setTerminalContext(locId, termId, businessId ?? hydratedBusinessId);
+          void moveToRegister(locId, termId);
         }}
       />
     );

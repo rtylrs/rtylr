@@ -1,4 +1,5 @@
-use super::resume::Failure;
+use super::resume::{Failure, Refusal};
+use onion_platform::auth::PosLocationScope;
 
 pub struct Tender {
     pub paid: f64,
@@ -64,10 +65,34 @@ pub struct Reversal {
     pub reason: String,
     pub note: String,
     pub refund: Option<Refund>,
+    /// "override" or "approved" when a manager's permission allowed it.
+    pub approval: &'static str,
+    /// Where the caller holds the action's permission.
+    pub scope: PosLocationScope,
+}
+impl Reversal {
+    /// A void or refund the operator makes on their own authority, not one a
+    /// manager approves or overrides: a PIN user's own settings must allow it.
+    pub fn own(&self) -> bool {
+        self.approval.is_empty()
+    }
+    pub fn authorize(&self, location: i64) -> Result<(), Failure> {
+        within(&self.scope, location)
+    }
+}
+/// A location-limited caller may only act on orders at one of their locations.
+pub(super) fn within(scope: &PosLocationScope, location: i64) -> Result<(), Failure> {
+    match scope {
+        PosLocationScope::Restricted(ids) if location <= 0 || !ids.contains(&location) => {
+            Err(Failure::Actor(Refusal::Denied))
+        }
+        _ => Ok(()),
+    }
 }
 pub struct Refund {
     pub amount: f64,
-    pub approval: &'static str,
+    /// The till's Idempotency-Key: a retry with it returns the refund already recorded.
+    pub key: Option<String>,
 }
 pub fn voidable(status: &str, payment: &str) -> Result<bool, Failure> {
     if matches!(payment, "partial" | "paid" | "refunded") || matches!(status, "paid" | "refunded") {
@@ -95,6 +120,9 @@ pub fn refundable(status: &str, payment: &str, method: &str) -> Result<(), Failu
     Ok(())
 }
 impl Refund {
+    pub fn cents(&self) -> i64 {
+        (self.amount * 100.0).round() as i64
+    }
     pub fn check(
         &self,
         total: i64,
@@ -103,7 +131,7 @@ impl Refund {
         prior: i64,
     ) -> Result<(i64, bool), Failure> {
         let cap = total.max(paid.checked_sub(change).ok_or(Failure::Internal)?);
-        let cents = (self.amount * 100.0).round() as i64;
+        let cents = self.cents();
         if cap <= 0 || cents <= 0 {
             return Err(Failure::Internal);
         }
@@ -112,6 +140,118 @@ impl Refund {
             return Err(Failure::Invalid("Refund exceeds order total"));
         }
         Ok((cents, cents == remaining))
+    }
+}
+#[derive(Clone, Copy)]
+pub enum PaymentRequest<'a> {
+    Standard(&'a super::cash::Payment, &'a PosLocationScope),
+    WithGift(&'a GiftPayment),
+}
+
+impl<'a> PaymentRequest<'a> {
+    pub fn payment(self) -> &'a super::cash::Payment {
+        match self {
+            Self::Standard(p, _) => p,
+            Self::WithGift(gift) => &gift.payment,
+        }
+    }
+
+    pub fn authorize(self, location: i64) -> Result<(), Failure> {
+        let scopes = match self {
+            Self::Standard(_, scope) => std::slice::from_ref(scope),
+            Self::WithGift(gift) => gift.scopes.as_slice(),
+        };
+        scopes.iter().try_for_each(|scope| within(scope, location))
+    }
+}
+
+pub enum Settlement {
+    Recorded(Option<i64>),
+    Replay,
+}
+
+pub struct GiftPayment {
+    scopes: [PosLocationScope; 2],
+    pub payment: super::cash::Payment,
+    pub total_cents: i64,
+    pub subtotals: std::collections::BTreeMap<String, i64>,
+    pub gifts: Vec<(String, i64)>,
+    pub history_key: String,
+    pub fingerprint: String,
+    pub replay_only: bool,
+}
+
+impl GiftPayment {
+    pub fn from_request(
+        mut request: voxie_contracts::contracts::pos::orders::payments::v2::types::SettleGiftPaymentRequest,
+        recorder: i64,
+        key: &str,
+        scopes: [PosLocationScope; 2],
+    ) -> Result<Self, Failure> {
+        use sha2::{Digest, Sha256};
+        let invalid = || Failure::Invalid("Invalid gift card tender");
+        request.validate().map_err(|_| invalid())?;
+        let mut total_cents = 0;
+        let mut gifts = Vec::new();
+        let mut totals = std::collections::BTreeMap::new();
+        for line in &request.tenders {
+            match line.method.as_str() {
+                "gift_card" => {
+                    let code = line
+                        .code
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .ok_or_else(invalid)?;
+                    gifts.push((code.to_owned(), line.amount_cents));
+                }
+                "card" | "cash" | "other" if line.code.is_none() => {}
+                _ => return Err(invalid()),
+            }
+            total_cents += line.amount_cents;
+            *totals.entry(line.method.clone()).or_insert(0_i64) += line.amount_cents;
+        }
+        if gifts.is_empty() || total_cents > 9_999_999_999 {
+            return Err(invalid());
+        }
+        let mut method = "split";
+        let mut largest = 0;
+        for line in &request.tenders {
+            let amount = totals[line.method.as_str()];
+            if amount > largest {
+                largest = amount;
+                method = match line.method.as_str() {
+                    "cash" => "cash",
+                    "card" => "card",
+                    _ => "split",
+                };
+            }
+        }
+        // Recovery changes the allowed operation, never the original tender proof.
+        let replay_only = request.replay_only.take().unwrap_or(false);
+        let payload = serde_json::to_vec(&(key, &request)).map_err(|error| {
+            eprintln!("cannot encode gift card payment: {error}");
+            Failure::Internal
+        })?;
+        Ok(Self {
+            scopes,
+            payment: super::cash::Payment {
+                order_id: request.order_id,
+                payment_method: method.into(),
+                amount_paid: Some(total_cents as f64 / 100.0),
+                cash_amount: Some(totals.get("cash").copied().unwrap_or(0) as f64 / 100.0),
+                ..Default::default()
+            },
+            total_cents,
+            subtotals: totals,
+            gifts,
+            history_key: format!(
+                "gift_card.settled:{recorder}:{:x}",
+                Sha256::digest(key.as_bytes())
+            ),
+            fingerprint: format!("{:x}", Sha256::digest(payload)),
+            replay_only,
+        })
     }
 }
 #[cfg(test)]
@@ -135,14 +275,14 @@ mod tests {
     fn refunds_compare_the_stored_cent_amount_against_net_tender() {
         let refund = Refund {
             amount: 0.27,
-            approval: "",
+            key: None,
         };
         assert_eq!(refund.check(30, 100, 70, 3).ok(), Some((27, true)));
         assert_eq!(refund.check(30, 100, 69, 3).ok(), Some((27, false)));
         assert!(refund.check(30, 100, 70, 4).is_err());
         assert!(Refund {
             amount: 0.004,
-            approval: ""
+            key: None,
         }
         .check(30, 30, 0, 0)
         .is_err());

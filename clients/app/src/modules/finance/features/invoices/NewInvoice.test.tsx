@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import NewInvoice from './NewInvoice';
+import { FinanceSettingsReadyContext } from '../../shared/lib/financeSettingsReady';
 import { initTestI18n } from '../../shared/testing/i18n';
 
 const mocks = vi.hoisted(() => ({
@@ -225,5 +226,96 @@ describe('NewInvoice deep-linked client', () => {
         items: [expect.objectContaining({ taxRate: 17.5 })],
       })
     );
+  });
+  it.each([
+    ['keeps the payment term of', '2026-08-01', '2026-08-31', '2026-12-24', '2027-01-23'],
+    ['falls back to 30 days for', '2026-08-31', '2026-08-01', '2026-12-24', '2027-01-23'],
+    ['keeps a same day term of', '2026-08-01', '2026-08-01', '2026-12-24', '2026-12-24'],
+  ])('dates a clone today and %s its source', async (_case, issued, due, issueDate, dueDate) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 24, 10));
+    try {
+      mocks.routeSearch = { clone: 'INV-9', client: undefined };
+      mocks.sourceInvoice = {
+        id: 'INV-9',
+        client: 'Source Client',
+        amount: 10,
+        currency: 'USD',
+        paid: 0,
+        status: 'Sent',
+        issuedDate: issued,
+        dueDate: due,
+        items: [{ id: 's', description: 'Line', quantity: 1, unitPrice: 10, taxRate: 0 }],
+      };
+
+      render(<NewInvoice />);
+      await screen.findByText('Source Client');
+      for (let step = 0; step < 3; step++) {
+        fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+      }
+      fireEvent.click(screen.getByRole('button', { name: /Save as Draft/ }));
+
+      expect(mocks.createInvoiceMock.mock.calls[0]?.[0]).toEqual(
+        expect.objectContaining({ issueDate, dueDate })
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives cloned lines the rate of an invoice taxed as a whole', async () => {
+    mocks.routeSearch = { clone: 'INV-7', client: undefined };
+    mocks.sourceInvoice = {
+      id: 'INV-7',
+      client: 'Whole Rate Client',
+      amount: 222,
+      currency: 'USD',
+      paid: 0,
+      status: 'Sent',
+      issuedDate: '2026-08-01',
+      dueDate: '2026-08-31',
+      notes: '',
+      discount: 0,
+      discountType: 'fixed',
+      taxRate: 11,
+      items: [
+        { id: 'a', description: 'First', quantity: 1, unitPrice: 100, taxRate: 0 },
+        { id: 'b', description: 'Second', quantity: 1, unitPrice: 100, taxRate: 0 },
+      ],
+    };
+
+    render(<NewInvoice />);
+    await screen.findByText('Whole Rate Client');
+
+    fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Save as Draft/ }));
+
+    expect(mocks.createInvoiceMock.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        taxRate: 0,
+        items: [expect.objectContaining({ taxRate: 11 }), expect.objectContaining({ taxRate: 11 })],
+      })
+    );
+  });
+});
+
+describe('NewInvoice without the business settings', () => {
+  it('keeps both save buttons off so no invoice gets default tax or currency', async () => {
+    mocks.listCrmCustomersMock.mockResolvedValue({
+      customers: [{ id: 42, name: 'Acme Corp', email: 'billing@acme.test' }],
+    });
+    render(
+      <FinanceSettingsReadyContext.Provider value={false}>
+        <NewInvoice />
+      </FinanceSettingsReadyContext.Provider>
+    );
+    await screen.findByText('Acme Corp');
+    fillLineAndSave();
+
+    expect(screen.getByRole('button', { name: /Save as Draft/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Save & Send/ })).toBeDisabled();
+    expect(mocks.createInvoiceMock).not.toHaveBeenCalled();
   });
 });

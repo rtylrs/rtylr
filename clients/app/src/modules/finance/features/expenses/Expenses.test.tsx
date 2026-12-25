@@ -283,10 +283,74 @@ describe('Expenses', () => {
     expect(within(row).queryByRole('link', { name: 'Review Ice' })).not.toBeInTheDocument();
   });
 
+  it('says how a rejected expense ended, in the list and in the export', () => {
+    withExpenses([
+      till({ id: '7', description: 'Ice', status: 'rejected', reviewStatus: 'settled' }),
+      till({ id: '8', description: 'Taxi', reviewStatus: 'written_off' }),
+    ]);
+
+    render(<Expenses />);
+    const badge = (description: string) => within(screen.getByText(description).closest('tr')!);
+    expect(badge('Ice').getByText('Settled')).toBeInTheDocument();
+    expect(badge('Taxi').getByText('Written off')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Export/ }));
+    const [, rows] = mocks.exportCsv.mock.calls[0] as [string, { status: string }[]];
+    expect(rows.map((row) => row.status).sort()).toEqual(['Settled', 'Written off']);
+  });
+
   it('has no register filter when nothing is left to review', () => {
     withExpenses([till({ id: '7', reviewStatus: 'approved' }), expense({ id: '8' })]);
     render(<Expenses />);
     expect(screen.queryByRole('button', { name: /From the register/ })).not.toBeInTheDocument();
+  });
+
+  it('names the supplier in its own column and filters the table by it', () => {
+    withExpenses([
+      expense({ id: '1', description: 'Eggs', supplierId: '501', supplierName: 'Fresh Farms' }),
+      expense({ id: '2', description: 'Milk', supplierId: '502', supplierName: 'Milk Co' }),
+      expense({ id: '3', description: 'Stamps', vendor: 'Post office' }),
+      expense({ id: '4', description: 'Flour', supplierId: '503', supplierName: '' }),
+    ]);
+
+    render(<Expenses />);
+    const eggs = screen.getByText('Eggs').closest('tr')!;
+    expect(within(eggs).getByText('Fresh Farms')).toBeInTheDocument();
+    const flour = screen.getByText('Flour').closest('tr')!;
+    expect(within(flour).getByText('Deleted supplier')).toBeInTheDocument();
+    const stamps = screen.getByText('Stamps').closest('tr')!;
+    expect(within(stamps).getByText('Post office · Card')).toBeInTheDocument();
+
+    const filter = screen.getByRole('combobox', { name: 'Supplier' });
+    expect(
+      within(filter)
+        .getAllByRole('option')
+        .map((o) => o.textContent)
+    ).toEqual(['All suppliers', 'Deleted supplier', 'Fresh Farms', 'Milk Co']);
+    fireEvent.change(filter, { target: { value: '501' } });
+    expect(screen.getByText('Eggs')).toBeInTheDocument();
+    expect(screen.queryByText('Milk')).not.toBeInTheDocument();
+    expect(screen.queryByText('Stamps')).not.toBeInTheDocument();
+    expect(screen.getByText('Showing 1 of 4 expenses this month.')).toBeInTheDocument();
+  });
+
+  it('finds an expense by its supplier name', () => {
+    withExpenses([
+      expense({ id: '1', description: 'Eggs', supplierId: '501', supplierName: 'Fresh Farms' }),
+      expense({ id: '2', description: 'Stamps' }),
+    ]);
+
+    render(<Expenses />);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search expenses' }), {
+      target: { value: 'farms' },
+    });
+    expect(screen.getByText('Eggs')).toBeInTheDocument();
+    expect(screen.queryByText('Stamps')).not.toBeInTheDocument();
+  });
+
+  it('has no supplier filter when no expense names a supplier', () => {
+    withExpenses([expense({ id: '1' })]);
+    render(<Expenses />);
+    expect(screen.queryByRole('combobox', { name: 'Supplier' })).not.toBeInTheDocument();
   });
 
   it('shows a retryable failure instead of a zero total', () => {

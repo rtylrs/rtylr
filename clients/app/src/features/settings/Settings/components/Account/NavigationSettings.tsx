@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { ArrowDown, ArrowUp, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { getOneKitErrorMessage } from '@voxire/api';
+import { GuideMarker, type GuideTopicId } from '@voxire/guide';
 import { useUserStore } from '../../../../../shared/stores/userStore';
 import { canAccessPortalPath } from '../../../../../shared/utils/canAccessPortalPath';
 import { rawNavItems } from '../../../../../shell/navigation';
@@ -62,6 +63,7 @@ function placedIds(entries: Entry[], arrangement: PortalArrangement | undefined,
 
 function ArrangeList({
   area,
+  guide,
   title,
   description,
   entries,
@@ -72,6 +74,7 @@ function ArrangeList({
   onReset,
 }: {
   area: Area;
+  guide: GuideTopicId;
   title: string;
   description: string;
   entries: Entry[];
@@ -119,19 +122,25 @@ function ArrangeList({
 
   return (
     <section className="nav-arrange" aria-labelledby={`nav-arrange-${area}`}>
-      <div className="nav-arrange-head">
-        <div>
-          <h3 id={`nav-arrange-${area}`}>{title}</h3>
+      <div className="nav-arrange-head flex-wrap">
+        <div className="min-w-0 flex-1 basis-28">
+          <div className="flex items-center gap-2 pe-1">
+            <h3 id={`nav-arrange-${area}`}>{title}</h3>
+            <GuideMarker topic={guide} />
+          </div>
           <p>{description}</p>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={!arrangement?.customized || saving}
-          onClick={onReset}
-        >
-          {t('settings.navigation.restore')}
-        </Button>
+        <div className="flex shrink-0 items-center gap-4">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!arrangement?.customized || saving}
+            onClick={onReset}
+          >
+            {t('settings.navigation.restore')}
+          </Button>
+          <GuideMarker topic="hub.account.restore-navigation" />
+        </div>
       </div>
       <ol className="nav-arrange-list">
         {rows.map((row, index) => {
@@ -222,12 +231,16 @@ export default function NavigationSettings() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t('settings.navigation.title')}</CardTitle>
+        <div className="flex items-center gap-2">
+          <CardTitle>{t('settings.navigation.title')}</CardTitle>
+          <GuideMarker topic="hub.account.navigation" />
+        </div>
         <CardDescription>{t('settings.navigation.description')}</CardDescription>
       </CardHeader>
       <CardContent className="pt-0 nav-arrange-areas">
         <ArrangeList
           area="rail"
+          guide="hub.account.app-bar"
           title={t('settings.navigation.railTitle')}
           description={t('settings.navigation.railDescription')}
           entries={railItems(user, t)}
@@ -239,6 +252,7 @@ export default function NavigationSettings() {
         />
         <ArrangeList
           area="workspace"
+          guide="hub.account.home-sidebar"
           title={t('settings.navigation.workspaceTitle')}
           description={t('settings.navigation.workspaceDescription')}
           entries={workspace}

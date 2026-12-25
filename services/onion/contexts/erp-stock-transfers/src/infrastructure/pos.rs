@@ -39,6 +39,11 @@ fn add(
     Ok(())
 }
 
+// A link counts only while its warehouse is active in the same business, so a deleted or
+// closed warehouse sends sales back to the automatic rules instead of failing every one.
+const LINKED: &str = "FROM pos_locations l LEFT JOIN erp_warehouses w ON w.id=l.warehouse_id
+    AND w.business_id=l.business_id AND COALESCE(w.is_active,1)=1";
+
 async fn branch_warehouse(
     conn: &mut MySqlConnection,
     b: i64,
@@ -46,9 +51,9 @@ async fn branch_warehouse(
 ) -> sqlx::Result<Option<i64>> {
     let mut wh = None;
     if branch != 0 {
-        let (name, explicit) = sqlx::query_as::<_, (String, Option<i64>)>(
-            "SELECT COALESCE(name,''),warehouse_id FROM pos_locations WHERE business_id=? AND id=?",
-        )
+        let (name, explicit) = sqlx::query_as::<_, (String, Option<i64>)>(sqlx::AssertSqlSafe(
+            format!("SELECT COALESCE(l.name,''),w.id {LINKED} WHERE l.business_id=? AND l.id=?"),
+        ))
         .bind(b)
         .bind(branch)
         .fetch_one(&mut *conn)
@@ -111,13 +116,71 @@ pub async fn lookup_locations(
     b: i64,
     branches: &[i64],
 ) -> sqlx::Result<BTreeMap<i64, i64>> {
+    let warehouses = sale_warehouses(conn, b, branches).await?;
+
+    let linked = warehouses
+        .values()
+        .flatten()
+        .copied()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
+    let native = warehouses
+        .iter()
+        .filter(|(_, warehouse)| warehouse.is_none())
+        .map(|(branch, _)| *branch)
+        .collect::<Vec<_>>();
+    let mut by_warehouse = BTreeMap::new();
+    for batch in linked.chunks(500) {
+        let mut query = QueryBuilder::<MySql>::new("SELECT l.source_id,l.id FROM stock_locations l JOIN erp_warehouses w ON w.id=l.source_id AND w.business_id=l.business_id
+            WHERE l.source_table='erp_warehouses' AND l.owner_id=");
+        query.push_bind(b).push(" AND l.business_id=").push_bind(b);
+        query.push(" AND l.source_id IN (");
+        by_warehouse.extend(
+            id_list(query, batch)
+                .build_query_as::<(i64, i64)>()
+                .fetch_all(&mut *conn)
+                .await?,
+        );
+    }
+    let mut by_branch = BTreeMap::new();
+    for batch in native.chunks(500) {
+        let mut query = QueryBuilder::<MySql>::new("SELECT source_id,id FROM stock_locations WHERE source_table='pos_locations' AND owner_id=");
+        query.push_bind(b).push(" AND business_id=").push_bind(b);
+        query.push(" AND source_id IN (");
+        by_branch.extend(
+            id_list(query, batch)
+                .build_query_as::<(i64, i64)>()
+                .fetch_all(&mut *conn)
+                .await?,
+        );
+    }
+    Ok(warehouses
+        .into_iter()
+        .map(|(branch, warehouse)| {
+            let id = match warehouse {
+                Some(id) => by_warehouse.get(&id),
+                None => by_branch.get(&branch),
+            };
+            (branch, id.copied().unwrap_or_default())
+        })
+        .collect())
+}
+
+/// The warehouse each branch's POS sales take stock from, or `None` when they use a stock
+/// location of the branch's own. Unknown branches are left out.
+pub async fn sale_warehouses(
+    conn: &mut MySqlConnection,
+    b: i64,
+    branches: &[i64],
+) -> sqlx::Result<BTreeMap<i64, Option<i64>>> {
     let mut warehouses = BTreeMap::new();
     let mut names = BTreeMap::<String, Vec<i64>>::new();
     for batch in branches.chunks(500) {
-        let mut query = QueryBuilder::<MySql>::new(
-            "SELECT id,COALESCE(name,''),warehouse_id FROM pos_locations WHERE business_id=",
-        );
-        query.push_bind(b).push(" AND id IN (");
+        let mut query = QueryBuilder::<MySql>::new(format!(
+            "SELECT l.id,COALESCE(l.name,''),w.id {LINKED} WHERE l.business_id="
+        ));
+        query.push_bind(b).push(" AND l.id IN (");
         for (id, name, explicit) in id_list(query, batch)
             .build_query_as::<(i64, String, Option<i64>)>()
             .fetch_all(&mut *conn)
@@ -171,57 +234,10 @@ pub async fn lookup_locations(
             *warehouse = warehouse.or(fallback);
         }
     }
-
-    let linked = warehouses
-        .values()
-        .flatten()
-        .copied()
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect::<Vec<_>>();
-    let native = warehouses
-        .iter()
-        .filter(|(_, warehouse)| warehouse.is_none())
-        .map(|(branch, _)| *branch)
-        .collect::<Vec<_>>();
-    let mut by_warehouse = BTreeMap::new();
-    for batch in linked.chunks(500) {
-        let mut query = QueryBuilder::<MySql>::new("SELECT l.source_id,l.id FROM stock_locations l JOIN erp_warehouses w ON w.id=l.source_id AND w.business_id=l.business_id
-            WHERE l.source_table='erp_warehouses' AND l.owner_id=");
-        query.push_bind(b).push(" AND l.business_id=").push_bind(b);
-        query.push(" AND l.source_id IN (");
-        by_warehouse.extend(
-            id_list(query, batch)
-                .build_query_as::<(i64, i64)>()
-                .fetch_all(&mut *conn)
-                .await?,
-        );
-    }
-    let mut by_branch = BTreeMap::new();
-    for batch in native.chunks(500) {
-        let mut query = QueryBuilder::<MySql>::new("SELECT source_id,id FROM stock_locations WHERE source_table='pos_locations' AND owner_id=");
-        query.push_bind(b).push(" AND business_id=").push_bind(b);
-        query.push(" AND source_id IN (");
-        by_branch.extend(
-            id_list(query, batch)
-                .build_query_as::<(i64, i64)>()
-                .fetch_all(&mut *conn)
-                .await?,
-        );
-    }
-    Ok(warehouses
-        .into_iter()
-        .map(|(branch, warehouse)| {
-            let id = match warehouse {
-                Some(id) => by_warehouse.get(&id),
-                None => by_branch.get(&branch),
-            };
-            (branch, id.copied().unwrap_or_default())
-        })
-        .collect())
+    Ok(warehouses)
 }
 
-fn id_list<'a>(mut query: QueryBuilder<'a, MySql>, ids: &[i64]) -> QueryBuilder<'a, MySql> {
+fn id_list<'a>(mut query: QueryBuilder<MySql>, ids: &[i64]) -> QueryBuilder<MySql> {
     let mut list = query.separated(",");
     for id in ids {
         list.push_bind(*id);
@@ -540,7 +556,7 @@ pub(super) async fn set_total(
     }
     Ok(())
 }
-pub use manual::{record, StockError};
+pub use manual::{record, record_use, StockError};
 
 #[cfg(test)]
 mod tests {

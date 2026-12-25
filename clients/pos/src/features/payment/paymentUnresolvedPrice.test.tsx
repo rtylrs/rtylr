@@ -11,7 +11,11 @@ const toastMock = vi.hoisted(() => ({
   warning: vi.fn(),
 }));
 
+import { saveTestCart } from './checkoutFixture';
+import { setActiveLocationScope } from '../../shared/services/storage/posTenantStorage';
+
 const cart = vi.hoisted(() => ({
+  localOrderId: 'cart-1',
   items: [] as Array<Record<string, unknown>>,
   subtotal: (): number => 14,
   taxTotal: (): number => 0,
@@ -32,8 +36,11 @@ const cart = vi.hoisted(() => ({
   setServerOrderId: vi.fn(),
 }));
 
-vi.mock('@voxire/api', () => ({
+const getCurrentSession = vi.hoisted(() => vi.fn());
+vi.mock('@voxire/api', async original => ({
+  ...(await original<typeof import('@voxire/api')>()),
   createOneKitClient: (client: { name?: string }) =>
+    client.name === 'SessionServiceClient' ? { getCurrentSession } :
     client.name === 'OrderPaymentServiceClient'
       ? { processPayment }
       : { createOrder },
@@ -64,9 +71,6 @@ vi.mock('./paymentHardware', () => ({
 vi.mock('../loyalty/loyaltyWorkflow', () => ({
   earnPointsAfterPayment: vi.fn(() => Promise.resolve(null)),
 }));
-vi.mock('../close-session/closeSessionWorkflow', () => ({
-  resolveOpenSessionId: vi.fn(() => Promise.resolve(5)),
-}));
 vi.mock('../orders/orderCompatWorkflow', () => ({
   buildOrderCompatPayload: vi.fn(),
   buildResumeOrderPayload: vi.fn(),
@@ -74,8 +78,11 @@ vi.mock('../orders/orderCompatWorkflow', () => ({
   requiresCompatOrder: () => false,
   persistResumedOrder: vi.fn(() => Promise.resolve()),
 }));
-vi.mock('../../shared/stores/cartStore', () => ({
-  useCartStore: (selector: (s: typeof cart) => unknown) => selector(cart),
+vi.mock('../../shared/stores/cartStore', async original => ({
+  useCartStore: Object.assign((selector: (s: typeof cart) => unknown) => selector(cart), {
+    getState: () => cart,
+    persist: (await original<typeof import('../../shared/stores/cartStore')>()).useCartStore.persist,
+  }),
 }));
 vi.mock('../../shared/stores/settingsStore', () => ({
   useSettingsStore: (selector: (s: unknown) => unknown) =>
@@ -85,19 +92,21 @@ vi.mock('../../shared/stores/settingsStore', () => ({
       features: { tables: false, cashDrawer: false, giftCards: false },
     }),
 }));
-vi.mock('../../shared/stores/offlineQueueStore', () => ({
-  useOfflineQueueStore: (selector: (s: unknown) => unknown) => selector({ enqueue: vi.fn() }),
-}));
-vi.mock('../../shared/stores/terminalContextStore', () => ({
-  useTerminalContextStore: (selector: (s: unknown) => unknown) => selector({ locationId: 1 }),
-}));
 vi.mock('../../shared/stores/receiptsStore', () => ({
   useReceiptsStore: (selector: (s: unknown) => unknown) => selector({ add: vi.fn() }),
 }));
-vi.mock('../../shared/stores/cashDrawerStore', () => ({
-  useCashDrawerStore: (selector: (s: unknown) => unknown) =>
-    selector({ recordCashSale: vi.fn() }),
-}));
+
+import { openTradeDrawer, resetTradeDrawer } from '../cash-drop/tradeFixture';
+vi.mock('../close-session/sessionCash', () => ({ fetchSessionCash: async () => undefined }));
+beforeEach(() => {
+  resetTradeDrawer();
+  openTradeDrawer();
+  getCurrentSession.mockReset().mockResolvedValue({ hasOpenSession: true, session: { id: '10', locationId: '1' } });
+  cart.serverOrderId = null;
+  cart.setServerOrderId.mockImplementation((id: number) => { cart.serverOrderId = id; saveTestCart(cart); });
+  cart.newOrder.mockImplementation(() => { cart.serverOrderId = null; saveTestCart(cart); });
+});
+afterEach(() => { cleanup(); resetTradeDrawer(); setActiveLocationScope(null); });
 
 import Payment from './index';
 
@@ -150,6 +159,7 @@ describe('Payment unresolved item price handling', () => {
       },
     });
 
+    saveTestCart(cart);
     render(<Payment />);
     fireEvent.click(screen.getByText('Cash'));
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '20' } });

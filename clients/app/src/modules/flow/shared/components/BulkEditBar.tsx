@@ -14,8 +14,10 @@ import {
   useTaskDetails,
 } from '../../features/tasks/useTasks';
 import { useMostRestrictiveProjectRole } from '../lib/currentUser';
+import { useMyIssues } from '../../features/tasks/useMyIssues';
 import { useCycles } from '../../features/cycles/useCycles';
 import { canEditTask, canDelete } from '../lib/roleUtils';
+import { askFollowUpOutcome } from '../lib/crmTask';
 import FlowSelect from './FlowSelect';
 
 const t = (key: string, options?: Record<string, unknown>): string =>
@@ -39,6 +41,9 @@ export const BulkEditBar: React.FC = () => {
     [selectedTaskIds, taskList]
   );
   const taskDetails = useTaskDetails(unresolvedIds);
+  // Only My tasks and a task's own page know which task is a CRM follow-up. This reads what My
+  // tasks already loaded.
+  const { data: myTasks = [] } = useMyIssues(false);
   const bulkStatus = useBulkUpdateStatus();
   const bulkPriority = useBulkUpdatePriority();
   const bulkArchive = useBulkUpdateArchive();
@@ -96,6 +101,17 @@ export const BulkEditBar: React.FC = () => {
 
   if (selectedTaskIds.length === 0) return null;
 
+  // Asks about the calls this finishes, once they are saved.
+  const markDone = async (): Promise<void> => {
+    const known = [...myTasks, ...taskDetails.flatMap(({ data }) => (data ? [data.task] : []))];
+    const { saved } = await bulkStatus.mutateAsync({ ids: selectedTaskIds, status: 'done' });
+    clearSelection();
+    for (const id of saved) {
+      const task = known.find((other) => String(other.id) === String(id));
+      if (task?.status !== 'done') askFollowUpOutcome(task?.crmTask);
+    }
+  };
+
   const isPending =
     bulkStatus.isPending ||
     bulkPriority.isPending ||
@@ -130,12 +146,7 @@ export const BulkEditBar: React.FC = () => {
           type="button"
           disabled={isPending || !canEdit}
           title={!canEdit ? t(editBlockedReason) : undefined}
-          onClick={() =>
-            bulkStatus
-              .mutateAsync({ ids: selectedTaskIds, status: 'done' })
-              .then(() => clearSelection())
-              .catch(() => toast.error(t('flowErrors.generic')))
-          }
+          onClick={() => void markDone().catch(() => toast.error(t('flowErrors.generic')))}
           className="h-7 px-2 rounded-sm text-flow-meta flex items-center gap-1 hover:bg-[var(--flow-hover)] disabled:opacity-40"
           style={{ color: 'var(--flow-text-muted)' }}
         >

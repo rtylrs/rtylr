@@ -36,6 +36,7 @@ interface ShiftAssignment {
   startTime: string;
   endTime: string;
   color: string;
+  status: string;
   conflict: boolean;
 }
 
@@ -189,6 +190,7 @@ export const useGetRoster = (params: RosterParams) => {
                 startTime: shift?.startTime ?? '',
                 endTime: shift?.endTime ?? '',
                 color: shift?.color ?? '',
+                status: assignment.status || 'scheduled',
                 conflict: hasUnscopedConflict || conflictKeys.has(`${staffId}:${assignment.date}`),
               };
             }),
@@ -225,6 +227,24 @@ export const useCreateShiftAssignment = () => {
       for (const warning of response.warnings ?? []) {
         toast.warning(warning, { duration: WARNING_TOAST_DURATION_MS });
       }
+    },
+    onError: () => {
+      toast.error(t('hrErrors.generic'));
+    },
+  });
+};
+
+/** Overrides what clock-in decided about a shift. `scheduled` lets it decide again. */
+export const useSetShiftOutcome = () => {
+  const queryClient = useQueryClient();
+  const { t } = useTranslation('hrCommon');
+
+  return useMutation({
+    mutationFn: ({ id, status }: { id: number; status: string }): Promise<unknown> =>
+      unwrap(hrTransport.put(`/hr/shifts/roster/assignments/${id}/outcome`, { status })),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['hr', 'roster'] });
+      toast.success(t('hrShifts.outcome.saved'));
     },
     onError: () => {
       toast.error(t('hrErrors.generic'));

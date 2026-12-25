@@ -8,9 +8,9 @@ async fn repository(tables: &[&str]) -> SqlxPayrollRepository {
         .await
         .unwrap();
     for table in tables {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE test_copy LIKE {table}; ALTER TABLE test_copy RENAME TO {table};"
-        ))
+        )))
         .execute(&pool)
         .await
         .unwrap();

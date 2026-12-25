@@ -1,5 +1,8 @@
-import { createOneKitClient } from '@voxire/api';
-import { OrderRefundServiceClient } from '@voxire/voxie/pos/orders/refunds/v1/client';
+import { useOrderTrade } from '../orders/useOrderTrade';
+import { DrawerTradeError } from '../close-session/drawerTrade';
+import { BUSINESS_ID_HEADER, createOneKitClient, getOneKitErrorMessage } from '@voxire/api';
+import { validateProcessRefundResponse } from '@voxire/voxie/pos/orders/refunds/v1/types';
+import { ApiError, OrderRefundServiceClient, RequestValidationError } from '@voxire/voxie/pos/orders/refunds/v1/client';
 import { OrderServiceClient } from '@voxire/voxie/pos/orders/v1/client';
 import type { Order } from '@voxire/voxie/pos/orders/v1/types';
 import React, { useEffect, useRef, useState } from 'react';
@@ -22,6 +25,7 @@ import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useReceiptsStore } from '../../shared/stores/receiptsStore';
 import { formatCurrency } from '../../shared/utils/format';
 import { processRefund } from './refundWorkflow';
+import { isRetryableTransportError } from '../../shared/utils/errorClassify';
 import { errorText } from '../../shared/utils/translatableError';
 
 const orderRefundClient = createOneKitClient(OrderRefundServiceClient, 'pos');
@@ -41,6 +45,8 @@ const REASONS = [
 const RefundScreen: React.FC = () => {
   const { t } = useTranslation();
   const { orderId } = useParams<{ orderId: string }>();
+  const trade = useOrderTrade('refund', orderId);
+  const confirmedFor = useRef<() => boolean>(() => false);
   const navigate = useNavigate();
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState<string>(REASONS[0].value);
@@ -49,10 +55,31 @@ const RefundScreen: React.FC = () => {
   const [choice, setChoice] = useState<ReasonChoice>(NO_CHOICE);
   const [fullRefund, setFullRefund] = useState(true);
   const [confirm, setConfirm] = useState(false);
+  const [unconfirmedOrder, setUnconfirmedOrder] = useState<string>();
+  const unconfirmed = !!orderId && unconfirmedOrder === orderId;
+  const [refusedOrderId, setRefusedOrderId] = useState<string>();
+  const giftRefundRefused = !!orderId && refusedOrderId === orderId;
+  const [drawerRefusedOrder, setDrawerRefusedOrder] = useState<string>();
+  const drawerRefused = !!orderId && drawerRefusedOrder === orderId;
+  // One key per order on this screen: the server records at most one refund
+  // for it, so a retry after a lost answer can never pay out twice.
+  const refundKey = useRef<{ orderId?: string; key: string }>({ key: '' });
+  const keyFor = (id: string | undefined): string => {
+    if (refundKey.current.orderId !== id || !refundKey.current.key) {
+      refundKey.current = { orderId: id, key: crypto.randomUUID() };
+    }
+    return refundKey.current.key;
+  };
   const [busy, setBusy] = useState(false);
+  // The retry resends with the same key, so it must resend the same refund.
+  const frozen = busy || unconfirmed;
   // A disabled button alone is not enough: two clicks in one tick both read
   // `busy === false`, so the guard is a ref that flips before the first await.
   const refundingRef = useRef(false);
+  // Once a refund for this order is sent and not settled, its total and method
+  // stay as sent: a late order detail must not change what the retry resends.
+  const sentFor = useRef<string | undefined>(undefined);
+  const heldDetail = useRef<{ orderId: string; order: Order | null } | undefined>(undefined);
   const receipt = useReceiptsStore((s) => (orderId ? s.byOrder(orderId) : undefined));
   const recordCashRefund = useCashDrawerStore((s) => s.recordCashRefund);
   const { canRefund } = useCapabilities();
@@ -60,6 +87,10 @@ const RefundScreen: React.FC = () => {
   // tender; local receipts rarely exist for server order ids.
   const [order, setOrder] = useState<Order | null>(null);
   const [refundMethod, setRefundMethod] = useState<'cash' | 'other'>('cash');
+  const applyDetail = (detail: Order | null) => {
+    setOrder(detail);
+    if (detail?.paymentMethod && detail.paymentMethod !== 'cash') setRefundMethod('other');
+  };
 
   useEffect(() => {
     const id = Number(orderId);
@@ -69,10 +100,11 @@ const RefundScreen: React.FC = () => {
       .getOrderDetail({ orderId: String(id) })
       .then((res) => {
         if (!active) return;
-        setOrder(res.order ?? null);
-        if (res.order?.paymentMethod && res.order.paymentMethod !== 'cash') {
-          setRefundMethod('other');
+        if (sentFor.current === orderId) {
+          heldDetail.current = { orderId, order: res.order ?? null };
+          return;
         }
+        applyDetail(res.order ?? null);
       })
       .catch(() => {
         // Total falls back to the local receipt; the workflow throws an
@@ -83,33 +115,78 @@ const RefundScreen: React.FC = () => {
     };
   }, [orderId]);
 
-  const submit = async () => {
+  const submit = async (retry = false) => {
     // A double refund pays the customer twice, so the second click must be a
     // no-op rather than a second request.
-    if (refundingRef.current) return;
+    if (refundingRef.current || (unconfirmed && !retry) || giftRefundRefused) return;
+    const idempotencyKey = keyFor(orderId);
+    let dispatched = false;
     refundingRef.current = true;
+    sentFor.current = orderId;
     setBusy(true);
     try {
-      await processRefund({
-        orderId,
-        fullRefund,
-        amountInput: amount,
-        ...(reasonLists ? choicePayload(choice) : { reason }),
-        orderTotal: order?.total,
-        receipt,
-        refundMethod,
-        refundOrder: async (payload) => {
-          await orderRefundClient.processRefund(payload);
-        },
-        recordCashRefund,
+      await trade.run(async ({ businessId, settle, check }) => {
+        if (!confirmedFor.current() || (order && (order.id !== orderId ||
+            (order.ownerId !== undefined && order.ownerId !== businessId)))) throw new DrawerTradeError();
+        await processRefund({
+          orderId,
+          fullRefund,
+          amountInput: amount,
+          ...(reasonLists ? choicePayload(choice) : { reason }),
+          orderTotal: order?.total,
+          receipt,
+          refundMethod,
+          refundOrder: payload => settle(async () => {
+            dispatched = true;
+            try {
+              const response = await orderRefundClient.processRefund(payload, {
+                headers: { [BUSINESS_ID_HEADER]: businessId, 'Idempotency-Key': idempotencyKey },
+              });
+              if (validateProcessRefundResponse(response).length || !response.refundId ||
+                  !/^[1-9]\d{0,18}$/.test(response.refundId) ||
+                  BigInt(response.refundId) > 9223372036854775807n || !response.message?.trim()) {
+                throw new Error('Invalid refund acknowledgement');
+              }
+            } catch (error) {
+              if (error instanceof RequestValidationError ||
+                  (error instanceof ApiError && error.statusCode >= 400 && error.statusCode < 500 &&
+                    !isRetryableTransportError(error))) dispatched = false;
+              throw error;
+            }
+          }),
+          recordCashRefund: (value, id) => { check(); recordCashRefund(value, id); },
+        });
+        check();
       });
+      if (!trade.current()) return;
+      sentFor.current = undefined;
+      setUnconfirmedOrder(undefined);
       toast.success(t('refund.processed'));
       setConfirm(false);
       navigate('/receipts');
     } catch (error) {
-      toast.error(errorText(error, t, 'refund.failed'));
-      // Keep the dialog open so the cashier can retry without re-entering
-      // the amount; the latch is released below either way.
+      if (!dispatched) {
+        sentFor.current = undefined;
+        // Nothing was sent, so a detail that came in meanwhile applies now.
+        const held = heldDetail.current;
+        heldDetail.current = undefined;
+        if (held && held.orderId === orderId) applyDetail(held.order);
+      }
+      // A lost acknowledgement can still mean money moved: only the same key may retry.
+      if (dispatched) {
+        setUnconfirmedOrder(orderId);
+        setConfirm(false);
+      } else if (trade.current() && error instanceof ApiError && error.statusCode === 409 &&
+          getOneKitErrorMessage(error, '') === 'Gift card payments cannot be refunded') {
+        setConfirm(false);
+        setRefusedOrderId(orderId);
+      } else if (trade.current() && error instanceof ApiError && error.statusCode === 409 &&
+          getOneKitErrorMessage(error, '') === 'Open a register at this location to refund cash') {
+        setConfirm(false);
+        setDrawerRefusedOrder(orderId);
+      } else if (trade.current()) {
+        toast.error(errorText(error, t, 'refund.failed'));
+      }
     } finally {
       refundingRef.current = false;
       setBusy(false);
@@ -140,7 +217,8 @@ const RefundScreen: React.FC = () => {
         <div className="grid grid-cols-2 gap-2">
           <button
             onClick={() => setFullRefund(true)}
-            className={`h-14 rounded-lg font-semibold ${
+            disabled={frozen}
+            className={`h-14 rounded-lg font-semibold disabled:opacity-50 ${
               fullRefund ? 'bg-pos-text text-pos-bg' : 'bg-white/8 text-pos-text'
             }`}
           >
@@ -148,7 +226,8 @@ const RefundScreen: React.FC = () => {
           </button>
           <button
             onClick={() => setFullRefund(false)}
-            className={`h-14 rounded-lg font-semibold ${
+            disabled={frozen}
+            className={`h-14 rounded-lg font-semibold disabled:opacity-50 ${
               !fullRefund ? 'bg-pos-text text-pos-bg' : 'bg-white/8 text-pos-text'
             }`}
           >
@@ -163,20 +242,22 @@ const RefundScreen: React.FC = () => {
               inputMode="decimal"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
+              disabled={frozen}
               placeholder="0.00"
-              className="w-full h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25"
+              className="w-full h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none focus:border-white/25 disabled:opacity-50"
             />
           </div>
         )}
         {reasonLists ? (
-          <ReasonPicker kind="refund" value={choice} onChange={setChoice} disabled={busy} />
+          <ReasonPicker kind="refund" value={choice} onChange={setChoice} disabled={frozen} />
         ) : (
           <div className="space-y-1">
             <label className="text-xs text-pos-muted">{t('refund.reason')}</label>
             <select
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              className="w-full h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none"
+              disabled={frozen}
+              className="w-full h-12 px-4 rounded-lg bg-white/8 border border-pos-border text-pos-text outline-none disabled:opacity-50"
             >
               {REASONS.map((r) => (
                 <option key={r.value} value={r.value}>
@@ -192,7 +273,8 @@ const RefundScreen: React.FC = () => {
             <button
               type="button"
               onClick={() => setRefundMethod('cash')}
-              className={`h-12 rounded-lg font-semibold ${
+              disabled={frozen}
+              className={`h-12 rounded-lg font-semibold disabled:opacity-50 ${
                 refundMethod === 'cash' ? 'bg-pos-text text-pos-bg' : 'bg-white/8 text-pos-text'
               }`}
             >
@@ -201,7 +283,8 @@ const RefundScreen: React.FC = () => {
             <button
               type="button"
               onClick={() => setRefundMethod('other')}
-              className={`h-12 rounded-lg font-semibold ${
+              disabled={frozen}
+              className={`h-12 rounded-lg font-semibold disabled:opacity-50 ${
                 refundMethod === 'other' ? 'bg-pos-text text-pos-bg' : 'bg-white/8 text-pos-text'
               }`}
             >
@@ -214,9 +297,32 @@ const RefundScreen: React.FC = () => {
             </p>
           )}
         </div>
+        {giftRefundRefused && (
+          <p role="alert" className="text-sm font-medium text-destructive">
+            {t('refund.giftCardUnavailable')}
+          </p>
+        )}
+        {drawerRefused && (
+          <p role="alert" className="text-sm font-medium text-destructive">
+            {t('refund.errors.registerRequired')}
+          </p>
+        )}
+        {unconfirmed && (
+          <div className="space-y-2">
+            <p role="alert" className="text-destructive font-medium">{t('refund.unconfirmed')}</p>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => { confirmedFor.current = trade.current; void submit(true); }}
+              className="w-full h-12 rounded-xl bg-pos-card border border-pos-border text-pos-text font-semibold disabled:opacity-50"
+            >
+              {busy ? t('refund.refunding') : t('refund.retrySame')}
+            </button>
+          </div>
+        )}
         <button
-          onClick={() => setConfirm(true)}
-          disabled={(!fullRefund && !Number(amount)) || (reasonLists && !choiceReady(choice))}
+          onClick={() => { confirmedFor.current = trade.current; setDrawerRefusedOrder(undefined); setConfirm(true); }}
+          disabled={unconfirmed || giftRefundRefused || busy || (!fullRefund && !Number(amount)) || (reasonLists && !choiceReady(choice))}
           className="w-full h-14 rounded-xl bg-destructive text-white font-bold text-base disabled:opacity-50"
         >
           {fullRefund
@@ -235,7 +341,7 @@ const RefundScreen: React.FC = () => {
           if (refundingRef.current) return;
           setConfirm(false);
         }}
-        onConfirm={submit}
+        onConfirm={() => void submit()}
       />
     </ScreenLayout>
   );

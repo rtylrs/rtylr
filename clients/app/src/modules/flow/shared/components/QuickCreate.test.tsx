@@ -663,3 +663,64 @@ describe('leaving the New task dialog', () => {
     expect(screen.getByPlaceholderText('Task name')).toHaveValue('Ship the thing');
   });
 });
+
+describe('one submit makes one task', () => {
+  function pendingCreate() {
+    let finish: (value: { task: { id: string; identifier: string; title: string } }) => void = () =>
+      undefined;
+    mocks.create.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
+    return () =>
+      act(async () => finish({ task: { id: '101', identifier: 'FLOW-101', title: 'Ship' } }));
+  }
+  const createButton = () => screen.getByRole('button', { name: /Create task|Creating/ });
+
+  it('sends a double click once and keeps the button disabled while it is sent', async () => {
+    const finish = pendingCreate();
+    render(<QuickCreate />);
+    fillTitle();
+    fireEvent.click(createButton());
+    fireEvent.click(createButton());
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    expect(createButton()).toBeDisabled();
+    await finish();
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends Ctrl+Enter followed by a click once', async () => {
+    const finish = pendingCreate();
+    render(<QuickCreate />);
+    fillTitle();
+    fireEvent.keyDown(screen.getByPlaceholderText('Task name'), { key: 'Enter', ctrlKey: true });
+    fireEvent.click(createButton());
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    await finish();
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the same key again after a failure and a new one for the next task', async () => {
+    window.sessionStorage.clear();
+    mocks.create.mockRejectedValueOnce(new Error('network'));
+    render(<QuickCreate />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Create more' }));
+    fillTitle();
+    create();
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(createButton()).not.toBeDisabled());
+    create();
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByPlaceholderText('Task name')).toHaveValue(''));
+    fillTitle();
+    create();
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(3));
+    const keys = mocks.create.mock.calls.map(([input]) => input.clientKey);
+    expect(keys[0]).toEqual(expect.any(String));
+    expect(keys[0]).not.toBe('');
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+});

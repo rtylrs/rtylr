@@ -36,6 +36,17 @@ describe('remaining app member routes', () => {
     expect(canAccessPortalPath(user, '/settings/finance')).toBe(false);
   });
 
+  it('opens Finance settings to members granted to manage them', () => {
+    const manager = {
+      effectiveAccess: createEffectiveAccess('finance', {
+        permissions: ['finance:settings:manage'],
+      }),
+    };
+    expect(canAccessPortalPath(manager, '/settings/finance')).toBe(true);
+    expect(canAccessPortalPath(manager, '/finance/settings')).toBe(true);
+    expect(canAccessPortalPath(manager, '/finance/invoices')).toBe(false);
+  });
+
   it('opens Reconcile with either reconciliation permission, as the server does', () => {
     const viewer = {
       effectiveAccess: createEffectiveAccess('finance', {
@@ -102,6 +113,87 @@ describe('remaining app member routes', () => {
     expect(canAccessPortalPath(hrAdmin, '/hr/setup')).toBe(true);
     expect(canAccessPortalPath(hrAdmin, '/settings/hr/leave-policy')).toBe(true);
     expect(canAccessPortalPath(hrAdmin, '/settings/general')).toBe(false);
+  });
+});
+
+describe('HR employee self-service', () => {
+  // The built-in Employee profile, which the server also gives anyone handed
+  // the HR app without a profile.
+  const employee = {
+    effectiveAccess: createEffectiveAccess('hr', {
+      permissions: ['hr:employees:view', 'hr:time_off:request'],
+    }),
+  };
+  const selfService = [
+    '/hr',
+    '/hr/attendance',
+    '/hr/leave',
+    '/hr/leave/new',
+    '/hr/time-off',
+    '/hr/time-off/new',
+    '/hr/my-schedule',
+    '/hr/payroll/my-payslips',
+    '/hr/payroll/my-payslips/view',
+    '/hr/performance/my-review',
+  ];
+  const administration = [
+    '/hr/setup',
+    '/hr/settings',
+    '/settings/hr',
+    '/settings/hr/payroll-config',
+    '/settings/hr/leave-policy',
+    '/hr/employees/new',
+    '/hr/staff/7/edit',
+    '/hr/staff/reporting-lines',
+    '/hr/payroll',
+    '/hr/payroll/12',
+    '/hr/timesheets',
+    '/hr/timesheets/approvals',
+    '/hr/onboarding',
+    '/hr/operations',
+  ];
+
+  it('opens every self-service screen to a plain employee', () => {
+    for (const path of selfService) expect(canAccessPortalPath(employee, path), path).toBe(true);
+  });
+
+  it('keeps HR administration closed to a plain employee', () => {
+    for (const path of administration)
+      expect(canAccessPortalPath(employee, path), path).toBe(false);
+  });
+
+  it('opens everything to the owner and an admin, and administration to an HR manager', () => {
+    const owner = { effectiveAccess: createEffectiveAccess('hr', { isOwner: true }) };
+    const admin = { effectiveAccess: createEffectiveAccess('hr', { isAdmin: true }) };
+    const manager = {
+      effectiveAccess: createEffectiveAccess('hr', {
+        permissions: [
+          'hr:employees:view',
+          'hr:employees:manage',
+          'hr:time_off:request',
+          'hr:time_off:approve',
+          'hr:schedules:manage',
+        ],
+      }),
+    };
+    for (const path of [...selfService, ...administration]) {
+      expect(canAccessPortalPath(owner, path), path).toBe(true);
+      expect(canAccessPortalPath(admin, path), path).toBe(true);
+    }
+    for (const path of [...selfService, '/hr/timesheets', '/hr/onboarding', '/hr/settings'])
+      expect(canAccessPortalPath(manager, path), path).toBe(true);
+    expect(canAccessPortalPath(manager, '/hr/payroll')).toBe(false);
+  });
+
+  it('opens no HR screen to a member without HR or with HR but no profile', () => {
+    const sales = {
+      effectiveAccess: createEffectiveAccess('crm', { permissions: ['crm:customers:view'] }),
+    };
+    const noProfile = { effectiveAccess: createEffectiveAccess('hr', { hasAccess: false }) };
+    for (const path of selfService) {
+      expect(canAccessPortalPath(sales, path), path).toBe(false);
+      expect(canAccessPortalPath(noProfile, path), path).toBe(false);
+    }
   });
 });
 
@@ -177,5 +269,37 @@ describe('Insights register route access', () => {
     };
     expect(canAccessPortalPath(financialViewer, '/insights/register')).toBe(true);
     expect(canAccessPortalPath(dashboardOnly, '/insights/register')).toBe(false);
+  });
+});
+
+describe('Settings > Locations', () => {
+  const posManager = (oneLocation = false) => {
+    const effectiveAccess = createEffectiveAccess('pos', {
+      permissions: ['pos:employees:manage', 'pos:orders:view'],
+    });
+    if (oneLocation) {
+      effectiveAccess.apps[0]!.permissionScopes['pos:employees:manage'] = [
+        { scopeType: 'location', scopeId: '11' },
+      ];
+    }
+    return { effectiveAccess };
+  };
+
+  it('lists Locations for a POS manager for the whole business, and no other workspace settings', () => {
+    expect(canAccessPortalPath(posManager(), '/settings/locations')).toBe(true);
+    expect(canAccessPortalPath(posManager(), '/settings/general')).toBe(false);
+  });
+
+  it('keeps Locations out of Settings for a POS manager of one location', () => {
+    expect(canAccessPortalPath(posManager(true), '/settings/locations')).toBe(false);
+  });
+
+  it('still lists Locations for members who see the workspace settings', () => {
+    const user = {
+      effectiveAccess: createEffectiveAccess(undefined, {
+        dashPermissions: ['hub:business:settings:view'],
+      }),
+    };
+    expect(canAccessPortalPath(user, '/settings/locations')).toBe(true);
   });
 });

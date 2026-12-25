@@ -6,6 +6,9 @@
 // hiringOrganization logo URL) only happens in one place, and the
 // per-page code stays to three lines.
 
+import { BRAND_ALTERNATE_NAMES, BRAND_PROFILES } from './brand';
+import { DEFAULT_LOCALE, isLocalisedRoute, localisePath } from './locales';
+
 const BASE = 'https://rtylr.com';
 
 // Stable node identity for the publisher. _document.tsx emits the full
@@ -20,7 +23,8 @@ const ORG = {
   name: 'rtylr',
   url: BASE,
   logo: `${BASE}/favicon/android-chrome-512x512.png`,
-  sameAs: ['https://voxire.com'],
+  alternateName: BRAND_ALTERNATE_NAMES,
+  sameAs: BRAND_PROFILES,
 } as const;
 
 interface BreadcrumbInput {
@@ -346,7 +350,8 @@ export function organizationSchema(): Record<string, unknown> {
     description:
       'The rtylr suite for modern teams, connecting sales, inventory, people, customers, finance and operations on one shared data model.',
     foundingDate: '2024',
-    sameAs: ['https://voxire.com'],
+    alternateName: BRAND_ALTERNATE_NAMES,
+    sameAs: BRAND_PROFILES,
     address: {
       '@type': 'PostalAddress',
       addressCountry: 'LB',
@@ -367,6 +372,7 @@ export function webSiteSchema(): Record<string, unknown> {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
     name: 'rtylr',
+    alternateName: BRAND_ALTERNATE_NAMES,
     url: BASE,
     description: 'One rtylr suite for your entire business, on one connected workspace.',
     publisher: { '@type': 'Organization', name: 'rtylr', url: BASE },
@@ -442,4 +448,46 @@ export function blogPostingSchema(opts: {
       breadcrumbList(opts.breadcrumbs),
     ],
   };
+}
+
+/** The keys whose value is the address of a page, not of the company. */
+const PAGE_URL_KEYS = new Set(['url', 'item']);
+
+function localiseNode(value: unknown, code: string, key?: string): unknown {
+  if (Array.isArray(value)) return value.map((entry) => localiseNode(entry, code));
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [k, localiseNode(v, code, k)])
+    );
+  }
+  // `${BASE}/` and not BASE: the organisation and the website are named by
+  // the bare origin and stay there in every language, while a page address
+  // always carries a path, the home breadcrumb's single slash included.
+  if (typeof value !== 'string' || !key || !PAGE_URL_KEYS.has(key)) return value;
+  if (!value.startsWith(`${BASE}/`)) return value;
+  const route = value.slice(BASE.length);
+  return isLocalisedRoute(route) ? `${BASE}${localisePath(route, code)}` : value;
+}
+
+/**
+ * localiseStructuredData points a page's JSON-LD at the address of the
+ * language being rendered.
+ *
+ * The builders above take a bare path, so /ar/pos/ described itself as
+ * https://rtylr.com/pos/ while its canonical said /ar/pos/. Two signals
+ * disagreeing about which page this is. Doing it here, once, at the point
+ * HelmetContainer embeds the block, means no builder and no page has to
+ * know about locales.
+ *
+ * Only routes in LOCALISED_ROUTES move. A link to a page with no
+ * translation keeps its English address, because the Arabic one would 404.
+ */
+export function localiseStructuredData(
+  data: Record<string, unknown>,
+  code: string
+): Record<string, unknown> {
+  if (code === DEFAULT_LOCALE) return data;
+  return Object.fromEntries(
+    Object.entries(data).map(([k, v]) => [k, localiseNode(v, code, k)])
+  );
 }

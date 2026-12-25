@@ -628,3 +628,6 @@ async fn redeem_gift_card(
     };
     json_response(StatusCode::OK, &JsonRedeemGiftCardResponse::from(response))
 }
+
+#[cfg(test)]
+mod marker_tests;

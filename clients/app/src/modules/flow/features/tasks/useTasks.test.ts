@@ -85,6 +85,14 @@ describe('useTasks (remote mode)', () => {
     expect(result.current.data).toEqual([{ id: '1' }, { id: '2' }]);
     expect(flowApi.getTasks).toHaveBeenNthCalledWith(2, { projectId: '7', page: 2, limit: 500 });
   });
+  it('shows a task once when a new task shifts it onto the next page between reads', async () => {
+    vi.mocked(flowApi.getTasks)
+      .mockResolvedValueOnce({ tasks: [{ id: '1' }, { id: '2' }], pagination: { hasNext: true } })
+      .mockResolvedValueOnce({ tasks: [{ id: '2' }, { id: '3' }], pagination: { hasNext: false } });
+    const { result } = renderHook(() => useTasks({ projectId: '7' }), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toEqual([{ id: '1' }, { id: '2' }, { id: '3' }]);
+  });
   it('does not report a partial task list as successful when a later page fails', async () => {
     vi.mocked(flowApi.getTasks)
       .mockResolvedValueOnce({ tasks: [{ id: '1' }], pagination: { hasNext: true } })
@@ -137,6 +145,23 @@ describe('useMyTasks', () => {
     expect(result.current.data).toEqual([{ id: 't-1' }, { id: 't-2' }]);
     expect(flowApi.getMyTasks).toHaveBeenNthCalledWith(1, { page: 1, limit: 500 });
     expect(flowApi.getMyTasks).toHaveBeenNthCalledWith(2, { page: 2, limit: 500 });
+  });
+
+  it('shows my task once when a new task shifts it onto the next page between reads', async () => {
+    (flowApi.getMyTasks as unknown as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce({
+        tasks: [{ id: 't-1' }, { id: 't-2' }],
+        pagination: { page: 1, hasNext: true },
+      })
+      .mockResolvedValueOnce({
+        tasks: [{ id: 't-2' }, { id: 't-3' }],
+        pagination: { page: 2, hasNext: false },
+      });
+    const { result } = renderHook(() => useMyTasks(), { wrapper: createWrapper() });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(result.current.data).toEqual([{ id: 't-1' }, { id: 't-2' }, { id: 't-3' }]);
   });
 });
 
@@ -199,6 +224,21 @@ describe('useCreateTask', () => {
     });
     const input = { projectId: 'p-1', title: 'New task' };
     await act(() => result.current.mutateAsync(input));
+    expect(flowApi.createTask).toHaveBeenCalledWith(input);
+  });
+
+  it('sends a create once even where mutations retry by default', async () => {
+    vi.mocked(flowApi.createTask).mockRejectedValue(new Error('timeout'));
+    const client = new QueryClient({
+      defaultOptions: { mutations: { retry: 3, retryDelay: 0 } },
+    });
+    const { result } = renderHook(() => useCreateTask(), {
+      wrapper: ({ children }: { children: React.ReactNode }) =>
+        React.createElement(QueryClientProvider, { client }, children),
+    });
+    const input = { projectId: 'p-1', title: 'New task', clientKey: 'key-1' };
+    await act(() => result.current.mutateAsync(input).catch(() => undefined));
+    expect(flowApi.createTask).toHaveBeenCalledTimes(1);
     expect(flowApi.createTask).toHaveBeenCalledWith(input);
   });
 
@@ -344,7 +384,44 @@ describe('useTasks without a projectId', () => {
   });
 });
 
-describe('a task the recycle bin refuses', () => {
+describe('archiving several tasks when some are open follow-ups', () => {
+  const archive = async (outcomes: Array<'saved' | 409 | 500>) => {
+    vi.clearAllMocks();
+    for (const status of outcomes) {
+      const call = vi.mocked(flowApi.updateTask);
+      if (status === 'saved') call.mockResolvedValueOnce({ ok: true } as never);
+      else call.mockRejectedValueOnce(Object.assign(new Error('refused'), { status }));
+    }
+    const { result } = renderHook(() => useBulkUpdateArchive(), { wrapper: createWrapper() });
+    await act(() => result.current.mutateAsync({ ids: outcomes.map((_, n) => String(n)) }));
+  };
+  const reason = (count: number) => i18next.t('flowToasts.task.bulkFollowUpsOpen', { count });
+  const updated = (count: number) => i18next.t('flowToasts.task.bulkUpdated', { count });
+
+  it('says why, and how many were archived', async () => {
+    await archive(['saved', 409, 'saved', 409]);
+    expect(reason(2)).toContain('2 open CRM follow-ups');
+    expect(vi.mocked(toast.error).mock.calls).toEqual([[reason(2)]]);
+    expect(vi.mocked(toast.success).mock.calls).toEqual([[updated(2)]]);
+  });
+
+  it('says only why when every one is refused', async () => {
+    await archive([409]);
+    expect(reason(1)).toContain('1 open CRM follow-up was');
+    expect(vi.mocked(toast.error).mock.calls).toEqual([[reason(1)]]);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('keeps the usual message for another failure', async () => {
+    await archive([500, 409]);
+    expect(vi.mocked(toast.error).mock.calls).toEqual([
+      [reason(1)],
+      [i18next.t('flowToasts.task.bulkUpdateFailed')],
+    ]);
+  });
+});
+
+describe('a task change the server refuses', () => {
   const refused = Object.assign(new Error('refused'), { status: 409 });
   const inBin = 'flowToasts.task.projectInBin';
 
@@ -362,6 +439,13 @@ describe('a task the recycle bin refuses', () => {
       useUpdateTask,
       { id: '1', data: { archived: false } },
       'flowToasts.task.restoreProjectFirst',
+    ],
+    [
+      'archived follow-up',
+      'updateTask',
+      useUpdateTask,
+      { id: '1', data: { archived: true } },
+      'flowToasts.task.followUpOpen',
     ],
   ] as const)('gives the reason: %s', async (_name, call, hook, input, key) => {
     vi.mocked(flowApi[call]).mockRejectedValue(refused);
@@ -409,5 +493,17 @@ describe('a task the recycle bin refuses', () => {
       result.current.mutateAsync({ id: '1', data: { cycleId: '5' } }).catch(() => undefined)
     );
     expect(toast.error).toHaveBeenCalledWith(i18next.t('flowToasts.task.updateFailed'));
+  });
+
+  it('says that a CRM follow-up cannot be duplicated', async () => {
+    const message = 'This task is a CRM follow-up, so it cannot be duplicated.';
+    vi.mocked(flowApi.duplicateTask).mockRejectedValue(
+      Object.assign(new Error('refused'), { status: 409, body: JSON.stringify({ message }) })
+    );
+    const { result } = renderHook(() => useDuplicateTask(), { wrapper: createWrapper() });
+    await act(() => result.current.mutateAsync({ id: '1' }).catch(() => undefined));
+    const reason = i18next.t('flowToasts.task.followUpDuplicate');
+    expect(reason).toContain('CRM follow-up');
+    expect(vi.mocked(toast.error).mock.calls).toEqual([[reason]]);
   });
 });

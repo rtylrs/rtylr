@@ -14,7 +14,7 @@ interface MoneyDisplayProps {
 const MoneyDisplay: React.FC<MoneyDisplayProps> = ({
   amount,
   currency,
-  fractionDigits = 2,
+  fractionDigits,
   className,
   style,
   signed = false,

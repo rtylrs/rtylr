@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS `pos_order_payments` (
   `id` bigint NOT NULL AUTO_INCREMENT,
   `order_id` bigint NOT NULL,
   `method` enum('cash','card','online','gift_card','store_credit','other') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
-  `amount` decimal(10,2) NOT NULL,
+  `amount` decimal(18,2) NOT NULL,
   `reference` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `card_last4` varchar(4) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `gift_card_code` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -66,6 +66,18 @@ CREATE TABLE IF NOT EXISTS `pos_order_cash_lines` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_pos_order_cash_lines_currency` (`business_id`,`order_id`,`direction`,`currency`),
   KEY `idx_pos_order_cash_lines_session` (`business_id`,`session_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- The driver of a delivery order, when it has one.
+-- Brought to existing databases by zz_pos_order_drivers.sql.
+CREATE TABLE IF NOT EXISTS `pos_order_drivers` (
+  `business_id` bigint NOT NULL,
+  `order_id` bigint NOT NULL,
+  `driver_user_id` bigint NOT NULL,
+  `assigned_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`business_id`,`order_id`),
+  KEY `idx_pos_order_drivers_driver` (`business_id`,`driver_user_id`,`order_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
@@ -145,14 +157,17 @@ CREATE TABLE IF NOT EXISTS `pos_cash_movements` (
   `occurred_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `review_version` int NOT NULL DEFAULT '0',
+  `void_of_id` bigint DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_pos_cash_movements_client_entry` (`business_id`,`client_entry_id`),
   UNIQUE KEY `uq_pos_cash_movements_swap_leg` (`business_id`,`swap_key`,`type`),
+  UNIQUE KEY `uq_pos_cash_movements_void_of` (`business_id`,`void_of_id`),
   KEY `idx_cash_session` (`session_id`),
   KEY `idx_pos_cash_movements_business_session` (`business_id`,`session_id`),
   KEY `idx_pos_cash_movements_business_review` (`business_id`,`review_status`),
   KEY `idx_pos_cash_movements_business_from_place` (`business_id`,`from_place`,`from_place_id`),
-  KEY `idx_pos_cash_movements_business_to_place` (`business_id`,`to_place`,`to_place_id`)
+  KEY `idx_pos_cash_movements_business_to_place` (`business_id`,`to_place`,`to_place_id`),
+  KEY `idx_pos_cash_movements_business_supplier` (`business_id`,`supplier_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `pos_session_close_counts` (

@@ -36,6 +36,13 @@ model GetBalanceSheetResponse {
   /** accounts_payable is what unpaid bills still owe. Not in total_liabilities. */
   accounts_payable: float64;
 
+  /**
+   * inventory_value is the stock on hand today at cost, the same total as the
+   * ERP inventory valuation. It is shown beside the statement, not added to
+   * it, and is absent when the business holds no valued stock.
+   */
+  inventory_value?: float64;
+
   /** as_of is the date the figures are for. */
   as_of: string;
 

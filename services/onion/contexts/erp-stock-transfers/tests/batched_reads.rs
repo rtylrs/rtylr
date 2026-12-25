@@ -15,9 +15,9 @@ async fn fixture(tables: &[&str]) -> sqlx::Result<MySqlPool> {
         .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
         .await?;
     for table in tables {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE test_copy LIKE {table}; ALTER TABLE test_copy RENAME TO {table}"
-        ))
+        )))
         .execute(&pool)
         .await?;
     }
@@ -79,7 +79,9 @@ async fn many_branches_resolve_like_one_at_a_time() -> sqlx::Result<()> {
         let main = lookup_locations(&mut tx, 9001, &branches).await?;
         let twin = if with_default { 9307 } else { 9312 };
         assert_eq!((main[&9201], main[&9202], main[&9203]), (9301, 9302, twin));
-        assert_eq!((main[&9205], main[&9207], main.len()), (0, 0, 8));
+        // A link to another business's warehouse is ignored, like no link at all.
+        let foreign = if with_default { 9307 } else { 0 };
+        assert_eq!((main[&9205], main[&9207], main.len()), (0, foreign, 8));
     }
     assert!(lookup_locations(&mut tx, 9001, &[]).await?.is_empty());
     tx.rollback().await

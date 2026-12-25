@@ -23,15 +23,19 @@ async fn clean(pool: &MySqlPool) -> sqlx::Result<()> {
     .execute(pool)
     .await?;
     for table in TABLES {
-        sqlx::query(&format!("DELETE FROM {table} WHERE business_id=9211"))
-            .execute(pool)
-            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE business_id=9211"
+        )))
+        .execute(pool)
+        .await?;
     }
     Ok(())
 }
 
 async fn rows(pool: &MySqlPool, sql: &str) -> sqlx::Result<Vec<String>> {
-    sqlx::query_scalar(sql).fetch_all(pool).await
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .fetch_all(pool)
+        .await
 }
 
 #[tokio::test]

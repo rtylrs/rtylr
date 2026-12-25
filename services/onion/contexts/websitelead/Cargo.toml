@@ -8,9 +8,16 @@ publish.workspace = true
 [dependencies]
 async-trait.workspace = true
 axum.workspace = true
+chrono.workspace = true
+onion-crm-sales = { path = "../crm-sales" }
 onion-platform = { path = "../../crates/platform" }
+regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
+url.workspace = true
 voxie-contracts = { path = "../../crates/voxie" }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

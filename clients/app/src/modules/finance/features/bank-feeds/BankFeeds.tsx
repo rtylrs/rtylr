@@ -276,7 +276,7 @@ const BankFeeds: React.FC = () => {
                       marginTop: 6,
                     }}
                   >
-                    <MoneyDisplay amount={a.balance} />
+                    <MoneyDisplay amount={a.balance} currency={a.currency || undefined} />
                   </div>
                 </button>
               );
@@ -374,7 +374,11 @@ const BankFeeds: React.FC = () => {
                             (t.amount ?? 0) >= 0 ? 'var(--finance-success)' : 'var(--hub-text)',
                         }}
                       >
-                        <MoneyDisplay amount={t.amount ?? 0} signed />
+                        <MoneyDisplay
+                          amount={t.amount ?? 0}
+                          currency={t.currency || undefined}
+                          signed
+                        />
                       </td>
                       <td style={{ padding: '10px 16px', fontSize: 11 }}>
                         <span

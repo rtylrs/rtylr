@@ -31,6 +31,9 @@ impl Discount {
             note,
         })
     }
+    /// The order's discounts after this one, and its total. All the order's
+    /// discounts together stay within `max` percent of the subtotal, so
+    /// several discounts cannot add up past the limit.
     pub fn apply(
         &self,
         subtotal: f64,
@@ -39,16 +42,17 @@ impl Discount {
         max: f64,
     ) -> Result<(f64, f64), Failure> {
         let amount = if self.kind == "percentage" {
-            if self.value > max {
-                return Err(Failure::Limit);
-            }
             subtotal * self.value / 100.0
         } else {
-            if subtotal <= 0.0 || self.value > subtotal * max / 100.0 {
+            if subtotal <= 0.0 {
                 return Err(Failure::Limit);
             }
             self.value
         };
+        // Half a cent of slack for the rounding of stored amounts.
+        if existing + amount > subtotal * max / 100.0 + 0.005 {
+            return Err(Failure::Limit);
+        }
         let discount = existing + amount;
         Ok((discount, (subtotal + tax - discount).max(0.0)))
     }
@@ -105,18 +109,25 @@ mod tests {
         assert!(partition([1, 2, 3], &[vec![2, 1], vec![3]]).is_ok());
     }
     #[test]
-    fn discount_caps_each_application_and_keeps_tax_and_prior_discounts() {
+    fn discount_caps_all_the_order_discounts_together_and_keeps_tax() {
         for kind in ["percentage", "percent", "pct"] {
-            let d = Discount::new(kind, 25.0, " offer ", "").ok().unwrap();
-            assert_eq!(d.apply(80.0, 8.0, 10.0, 25.0).ok(), Some((30.0, 58.0)));
-            assert!(matches!(
-                d.apply(80.0, 8.0, 10.0, 24.0),
-                Err(Failure::Limit)
-            ));
+            let d = Discount::new(kind, 20.0, " offer ", "").ok().unwrap();
+            assert_eq!(d.apply(80.0, 8.0, 0.0, 25.0).ok(), Some((16.0, 72.0)));
+            assert_eq!(d.apply(80.0, 8.0, 4.0, 25.0).ok(), Some((20.0, 68.0)));
+            // A second discount may not take the order past the limit.
+            assert!(matches!(d.apply(80.0, 8.0, 4.5, 25.0), Err(Failure::Limit)));
+            assert!(matches!(d.apply(80.0, 8.0, 0.0, 19.0), Err(Failure::Limit)));
+            // A limit of 0 allows no discount.
+            assert!(matches!(d.apply(80.0, 8.0, 0.0, 0.0), Err(Failure::Limit)));
         }
         assert!(Discount::new("fixed", 1.0, " other ", " ").is_err());
         let d = Discount::new("fixed", 20.0, "other", "sale").ok().unwrap();
-        assert_eq!(d.apply(80.0, 8.0, 70.0, 25.0).ok(), Some((90.0, 0.0)));
+        assert_eq!(d.apply(80.0, 8.0, 0.0, 25.0).ok(), Some((20.0, 68.0)));
+        assert!(matches!(
+            d.apply(80.0, 8.0, 0.01, 25.0),
+            Err(Failure::Limit)
+        ));
         assert!(matches!(d.apply(79.0, 8.0, 0.0, 25.0), Err(Failure::Limit)));
+        assert!(matches!(d.apply(0.0, 0.0, 0.0, 100.0), Err(Failure::Limit)));
     }
 }

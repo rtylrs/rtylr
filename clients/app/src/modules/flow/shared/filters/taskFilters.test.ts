@@ -284,3 +284,22 @@ describe('epic filter', () => {
     expect(parseTaskFilters(serializeTaskFilters(filters))).toEqual(filters);
   });
 });
+
+describe('the origin of a task', () => {
+  const followUp = task({ crmTask: { id: '9', type: 'call' } });
+
+  it('tells CRM follow-ups from other tasks', () => {
+    const passes = (origins: string[]) =>
+      [followUp, task()].map((t) => matchesTaskFilters(t, f({ origins }), ctx));
+    expect(passes(['crm'])).toEqual([true, false]);
+    expect(passes(['other'])).toEqual([false, true]);
+    expect(passes(['crm', 'other'])).toEqual([true, true]);
+    expect(passes([])).toEqual([true, true]);
+  });
+
+  it('survives a link', () => {
+    const filters = f({ origins: ['crm'] });
+    expect(parseTaskFilters(serializeTaskFilters(filters))).toEqual(filters);
+    expect(activeFieldCount(filters)).toBe(1);
+  });
+});

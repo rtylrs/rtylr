@@ -41,7 +41,8 @@
       "resetSuccess": "{{name}}'s PIN was reset. They will choose a new PIN at next sign-in.",
       "resetError": "Could not reset PIN",
       "sessionUnavailable": "Could not start your session. Try signing in again.",
-      "deviceNoAccess": "This device's account has no access to this location. Ask a manager to give it access."
+      "deviceNoAccess": "This device's account has no access to this location. Ask a manager to give it access.",
+      "notAssigned": "You are not assigned to this location. Ask a manager to add you to it."
     },
     "location": {
       "selectLocation": "Select your location",
@@ -67,7 +68,10 @@
       "terminalNamePlaceholder": "Terminal name (e.g. Register 1)",
       "defaultTerminalName": "Register 1",
       "add": "Add",
-      "createTerminalError": "Failed to register terminal"
+      "createTerminalError": "Failed to register terminal",
+      "registerNeedsAdmin": "Only an owner or a POS admin can register a terminal. Ask one to register this device.",
+      "createTerminalNotAssigned": "You are not assigned to this location, so you cannot register a terminal here.",
+      "createTerminalNotAllowed": "Your role cannot register terminals at this location."
     }
   },
   "openSession": {
@@ -88,6 +92,19 @@
     }
   },
   "closeSession": {
+    "verifyDrawer": "Could not verify this drawer. Check your connection and access, then try again.",
+    "draftOffline": "You’re offline. Save the count here and review it when you reconnect. The drawer stays open.",
+    "draftSave": "Save count on this device",
+    "draftSaved": "Count saved on this device. The drawer stays open. Reconnect to review and send it.",
+    "draftRestored": "This count is saved on this device only. Recount the drawer and check each currency before closing.",
+    "draftReplace": "Replace saved count",
+    "draftReview": "Review saved count",
+    "draftConfirm": "Confirm you’ve recounted the drawer. This sends the amounts below and requests closure.",
+    "draftCurrenciesChanged": "Currencies or decimal places changed. Enter a new count for this drawer. Your previous count stays saved until you replace it.",
+    "draftChanged": "Another tab changed the saved count. Retry to load the latest version.",
+    "draftReadError": "Could not read the count on this device. Check storage access and try again.",
+    "draftSaveError": "Could not save the count. Keep this screen open and check storage access or changes in another tab.",
+    "draftReviewError": "Could not verify the saved count. Check the queue and your access, then retry and recount the drawer.",
     "title": "Close Session",
     "openedOn": "Opened {{date}}",
     "expectedCash": "Expected cash in drawer",
@@ -321,6 +338,7 @@
       "addProductFailed": "Failed to add product",
       "addItemFailed": "Failed to add item",
       "inStock": "{{stock}} in stock",
+      "oversold": "Oversold by {{stock}}",
       "outOfStock": "Out of stock",
       "unavailable": "Unavailable"
     }
@@ -432,6 +450,7 @@
     },
     "itemTile": {
       "inStock": "{{stock}} in stock",
+      "oversold": "Oversold by {{stock}}",
       "outOfStock": "Out of stock"
     },
     "quickAccess": {
@@ -558,6 +577,7 @@
     "settledHint": "This order is already settled and cannot be charged again",
     "receipt": "Receipt",
     "reopen": "Reopen",
+    "refund": "Refund",
     "void": "Void",
     "listSeparator": ", ",
     "pagination": {
@@ -596,7 +616,38 @@
       "items_other": "{{count}} items"
     },
     "itemsMore_one": "{{preview}}, +{{count}} more",
-    "itemsMore_other": "{{preview}}, +{{count}} more"
+    "itemsMore_other": "{{preview}}, +{{count}} more",
+    "driver": {
+      "title": "Driver for order {{order}}",
+      "hint": "Pick who takes this order to the customer.",
+      "now": "Driver now: {{name}}",
+      "label": "Driver: {{name}}",
+      "unset": "No driver yet",
+      "noLocation": "This order has no location, so it cannot have a driver.",
+      "pick": "Pick driver",
+      "change": "Change driver",
+      "pickFor": "Pick the driver for order {{order}}",
+      "changeFor": "Change the driver for order {{order}}",
+      "none": "No driver",
+      "search": "Search staff",
+      "noMatch": "No one matches this search.",
+      "noStaff": "No active staff at this order's location.",
+      "loading": "Loading staff…",
+      "staffFailed": "The staff list could not be loaded.",
+      "staffDenied": "You cannot see the staff of this order's location. Ask a manager.",
+      "retry": "Try again",
+      "offline": "You are offline. The driver can be saved once the connection is back.",
+      "saving": "Saving…",
+      "saveFailed": "The driver was not saved. Try again.",
+      "unconfirmed": "The save could not be confirmed. Try again, or close this to see the order as it is now.",
+      "staffSignedOut": "Your PIN sign-in ended. Sign in again to see the staff list.",
+      "orderClosed": "The driver was not saved: this order was paid, cancelled or changed. Close this to see it as it is now.",
+      "notHere": "The driver was not saved: this person or this order is no longer available at this location.",
+      "signedOut": "The driver was not saved: your PIN sign-in ended. Sign in again.",
+      "denied": "The driver was not saved: you cannot change orders at this location.",
+      "saved": "{{name}} takes order {{order}}",
+      "cleared": "Order {{order}} has no driver now"
+    }
   },
   "refund": {
     "title": "Refund",
@@ -623,11 +674,15 @@
     "refunding": "Refunding…",
     "confirm": "Refund",
     "processed": "Refund processed",
+    "unconfirmed": "We couldn’t confirm this refund. Check History before issuing another refund.",
     "failed": "Refund failed",
+    "giftCardUnavailable": "This order used a gift card and can’t be refunded here. No money was returned.",
+    "retrySame": "Try the same refund again",
     "errors": {
       "selectOrder": "Select a valid order before refunding.",
       "totalUnknown": "The order total is unknown, so a full refund is not possible.",
-      "amountRequired": "Enter a refund amount greater than zero."
+      "amountRequired": "Enter a refund amount greater than zero.",
+      "registerRequired": "Open a register at this location to refund cash. No money was returned."
     }
   },
   "receipts": {
@@ -695,6 +750,7 @@
       "lastName": "Last name",
       "phone": "Phone number",
       "email": "Email address",
+      "marketingOptIn": "Customer agrees to receive offers and news",
       "creating": "Creating…",
       "submit": "Create & Attach"
     },
@@ -899,6 +955,35 @@
     }
   },
   "offlineQueue": {
+    "held": {
+      "title": "Held cash entries",
+      "hold": "A manager must review the cash entry in Offline Queue before this drawer can close. Do not record it again.",
+      "review": "Review held entry {{number}}",
+      "instructions": "Check the full register history and receipt. Link only one verified match. If the movement is missing or unclear, cancel and leave it on hold.",
+      "origin": "Cashier {{cashier}} · Location {{branch}} · Till {{terminal}} · Session {{session}}",
+      "queued": "Queued",
+      "occurred": "Recorded on the till",
+      "movement": "Movement ID",
+      "currency": "Currency code",
+      "evidence": "Evidence",
+      "confirm": "I checked the amount, currency, cashier and original receipt. Exactly one movement matches.",
+      "link": "Link existing movement",
+      "check": "Check saved link {{number}}",
+      "confirmed": "The server confirmed the saved link. No cash changed.",
+      "unchecked": "The saved link could not be confirmed. Keep it on hold. Do not record the cash again.",
+      "retry": "Retry exact link",
+      "linked": "Movement linked. No cash was added or removed.",
+      "wait": "Checking with the server…",
+      "offline": "Connect to review this entry. It stays on hold.",
+      "denied": "Access could not be verified. Use the original till and an authorized manager sign-in.",
+      "storage": "The device could not verify the saved entry. Keep the queue intact and check device storage.",
+      "unavailable": "An exclusive browser lock is required. Keep the entry on hold.",
+      "conflict": "The movement could not be matched. Check the original record before trying again.",
+      "invalid": "Check the movement ID, currency code and evidence.",
+      "uncertain": "No confirmation was received. Review the saved details and retry only this same link.",
+      "stale": "The entry or sign-in changed. Review it again."
+    },
+    "hiddenCash": "Hidden cash entries ({{total}}). Only entries you can view for this drawer and sign-in appear here.",
     "notStoredTitle": "Not saved on this device",
     "notStored": "The browser did not store everything that waits on this till. Open Offline Queue and press Sync All. If you must reload, write the sale down first: what is not saved is lost.",
     "otherTabTitle": "Another till tab has been sending for a long time",
@@ -907,7 +992,7 @@
     "title": "Offline Queue",
     "online": "Online",
     "syncAll": "Sync All",
-    "clear": "Clear",
+    "clear": "Clear sales",
     "retry": "Retry",
     "synced": "Queue synced",
     "syncLeft": "Sent {{synced}}. Not sent: {{left}}. Check the entries below.",
@@ -920,9 +1005,8 @@
     "closeNeedsYou_one": "Not closed by itself: the server did not confirm {{count}} sale of this session. Retry the sale first, or press Retry here to close without it.",
     "closeNeedsYou_other": "Not closed by itself: the server did not confirm {{count}} sales of this session. Retry them first, or press Retry here to close without them.",
     "send": "Send",
-    "failedTitle": "Cash entries that were not sent",
-    "failedHint": "Check that an entry was not typed again before you send it. If it was, sending it counts it twice.",
-    "cannotSend": "It cannot be sent safely from here. Ask a manager to record it in Finance.",
+    "failedTitle": "Cash entries to review",
+    "failedHint": "Check the register history before sending. If the entry was recorded again, sending it could count it twice.",
     "emptyTitle": "Nothing queued",
     "emptyMessage": "Offline orders, session closes, and cash movements will appear here.",
     "orderEntry_one": "Order · {{count}} item",
@@ -941,16 +1025,19 @@
       "paidOut": "paid out",
       "paidIn": "paid in",
       "expense": "expense",
-      "swap": "currency swap"
+      "swap": "currency swap",
+      "void": "Undo"
     },
-    "confirmTitle": "Clear the offline queue?",
-    "confirmMessage": "The server has not confirmed these. Clearing deletes them from this till for good:",
+    "confirmTitle": "Clear the sales shown below?",
+    "confirmMessage": "These unconfirmed sales will be permanently deleted from this device. Cash entries and session closes stay in the queue.",
     "clearOrders_one": "{{count}} sale, {{amount}}",
     "clearOrders_other": "{{count}} sales, {{amount}}",
     "clearCloses_one": "{{count}} session close",
     "clearCloses_other": "{{count}} session closes",
     "discard": "Discard",
-    "swapAmounts": "{{out}} for {{in}}"
+    "swapAmounts": "{{out}} for {{in}}",
+    "undoFailed": "The undo was not accepted, so the entry still counts. If the register has closed or a manager already decided, a manager has to correct it.",
+    "undoAfterEntry": "Send the entry it undoes first, then this undo."
   },
   "giftCards": {
     "title": "Gift Cards",
@@ -1220,6 +1307,8 @@
     "on": "On",
     "off": "Off",
     "maxDiscount": "Max discount %",
+    "maxDiscountHint": "0 means no discounts.",
+    "zeroLimitWarning": "Discounts are on, but the limit is 0, so this person cannot give any. Set a limit above 0.",
     "resetPin": "Reset PIN (optional)",
     "resetPinPlaceholder": "Leave blank to keep current",
     "pinHint": "{{min}} to {{max}} digits",
@@ -1281,6 +1370,10 @@
   },
   "register": {
     "title": "Register",
+    "loadingTypes": "Loading Register types",
+    "noTypes": "No Register types are turned on for this business. An owner can turn them on in Dash, under Settings, Register types.",
+    "typesFailed": "The Register types could not be read, so none are offered. Try again, or ask an owner to check Dash.",
+    "retryTypes": "Try again",
     "openingFloat": "Opening float",
     "expectedCash": "Expected cash in the drawer",
     "groups": {
@@ -1290,6 +1383,7 @@
     },
     "types": {
       "expense": "Expense",
+      "supplierPayment": "Pay a supplier",
       "paidOut": "Other payout",
       "cashIn": "Cash in",
       "drop": "Drop to safe",
@@ -1299,6 +1393,7 @@
     },
     "hints": {
       "expense": "Pay a small expense in cash from the drawer",
+      "supplierPayment": "A delivery paid on the spot, in cash from the drawer",
       "paidOut": "Cash leaves the drawer for anything else",
       "cashIn": "Cash comes in from outside the business",
       "drop": "Cash goes from the drawer to the safe",
@@ -1312,11 +1407,19 @@
     "amount": "Amount",
     "category": "Category",
     "chooseCategory": "Choose a category",
+    "supplier": {
+      "label": "Supplier",
+      "hint": "Search by name or phone, or type a new name to add it.",
+      "add": "Add “{{name}}”",
+      "change": "Change supplier",
+      "new": "New supplier, a manager completes it later"
+    },
     "note": "Note (optional)",
     "save": "Save",
     "saving": "Saving…",
     "recorded": {
       "expense": "Expense of {{amount}} saved",
+      "supplierPayment": "Payment of {{amount}} to {{supplier}} saved",
       "paidOut": "Payout of {{amount}} saved",
       "cashIn": "Cash in of {{amount}} saved",
       "drop": "Drop of {{amount}} to the safe saved",
@@ -1327,6 +1430,7 @@
     "queued": "{{message}}. Kept offline and sent when the connection returns.",
     "errors": {
       "categoryOrDescription": "Choose a category or say what it was for.",
+      "supplierRequired": "Choose a supplier or add one by name.",
       "descriptionRequired": "Say what it was for.",
       "recordFailed": "Could not save this entry."
     },
@@ -1355,6 +1459,89 @@
       "tooLarge": "This photo is larger than 10 MB. Choose a smaller one.",
       "notAnImage": "Choose a photo (an image file).",
       "queuedWithPhoto": "{{message}}. Kept offline with its photo; both are sent when the connection returns."
+    },
+    "goods": {
+      "title": "What arrived",
+      "hint": "Optional. Each product adds stock at this location.",
+      "addProduct": "Add a product",
+      "noMatch": "No product matches.",
+      "noProducts": "This till has no products yet. Open the Register once while online to load them.",
+      "full": "An entry takes at most {{count}} lines.",
+      "orderTooBig": "This order and the lines already added come to {{count}} lines, and an entry takes at most {{max}}. Remove some lines, or receive the order in Dash.",
+      "quantity": "Quantity",
+      "unitCost": "Unit cost",
+      "unitCostHint": "Unit cost is in the payment's currency. Leave it empty to use the order's or the product's cost.",
+      "remove": "Remove {{name}}",
+      "pickOrder": "Pick an open order",
+      "order": "Order {{number}}",
+      "removeOrder": "Remove order",
+      "orders": {
+        "title": "Open orders from this supplier",
+        "loading": "Loading orders…",
+        "offline": "Picking an order needs a connection. You can still add products by hand.",
+        "failed": "The orders could not be loaded.",
+        "retry": "Try again",
+        "more": "Show more orders",
+        "none": "This supplier has no open order for this location.",
+        "expected": "Expected {{date}}",
+        "lines_one": "{{count}} line",
+        "lines_other": "{{count}} lines",
+        "cancel": "Close"
+      },
+      "errors": {
+        "quantity": "Enter how much of each product arrived, or remove the line.",
+        "tooMuch": "One entry takes at most 1,000,000 of a product.",
+        "unitCost": "Enter a unit cost of at most 1,000,000,000 with up to three decimals, or leave it empty.",
+        "tooManyLines": "An entry takes at most 100 lines."
+      }
+    },
+    "slip": {
+      "title": "Register slip",
+      "printSlip": "Print slip",
+      "printSlipFor": "Print slip: {{what}}",
+      "print": "Print",
+      "close": "Close",
+      "type": "Type",
+      "amount": "Amount",
+      "method": "Method",
+      "supplier": "Supplier",
+      "bill": "Bill no.",
+      "purchaseOrder": "PO no.",
+      "reference": "Reference",
+      "issuedBy": "Issued by",
+      "description": "For",
+      "cashier": "Cashier",
+      "time": "Time",
+      "entryNumber": "Entry no.",
+      "cashierSignature": "Cashier signature",
+      "receiverSignature": "Received by: name and signature",
+      "methods": {
+        "cash": "Cash",
+        "card": "Card",
+        "whish": "Whish",
+        "omt": "OMT"
+      },
+      "printFailed": "The slip could not be printed. Check the printer and try again."
+    },
+    "undo": {
+      "undo": "Undo",
+      "undoFor": "Undo: {{what}}",
+      "title": "Undo this entry?",
+      "message": "{{type}}, {{amount}}. Put the cash back where it was first. The entry stays in History, marked as undone.",
+      "confirm": "Undo entry",
+      "undone": "Undone: {{type}}, {{amount}}",
+      "state": {
+        "waiting": "Undo waiting to be sent",
+        "done": "Undone",
+        "refused": "Undo not accepted"
+      },
+      "errors": {
+        "notYours": "Only the employee who recorded this entry can undo it.",
+        "closed": "The register has closed. Ask a manager to correct this entry.",
+        "needsManager": "This entry cannot be undone at the till. Ask a manager to correct it.",
+        "reviewed": "A manager already decided on this entry. Ask them to correct it.",
+        "failed": "Could not undo this entry."
+      }
     }
   },
   "history": {
@@ -1390,6 +1577,7 @@
     "loadMore": "Show more",
     "loadMoreFailed": "Could not load more. Try again.",
     "swapFor": "{{out}} for {{in}}",
+    "paidSupplier": "Paid supplier {{name}}",
     "countedOf": "Counted {{counted}} of {{expected}} {{currency}}",
     "expectedOnly": "Expected {{expected}} {{currency}}, not counted",
     "loading": "Loading…",
@@ -1405,6 +1593,8 @@
     "record": "Record",
     "removed": "Removed",
     "fields": {
+      "rule": "Why it was flagged",
+      "void_count": "Orders voided",
       "type": "Type",
       "amount": "Amount",
       "base_amount": "In base currency",
@@ -1413,6 +1603,7 @@
       "rate_flag": "Rate check",
       "reference_number": "Reference",
       "receipt_name": "Receipt name",
+      "supplier_name": "Supplier",
       "description": "Description",
       "reason": "Reason",
       "review_status": "Review",
@@ -1434,10 +1625,17 @@
       "discount_type": "Discount type",
       "discount_value": "Discount",
       "discount_amount": "Discount amount",
-      "approval": "Allowed by"
+      "person": "Employee",
+      "register_name": "Register",
+      "settings": "Settings changed",
+      "ended": "How it ended",
+      "made_at": "Time on the till",
+      "approval": "Allowed by",
+      "driver_name": "Driver"
     },
     "reasonInline": "Reason: {{reason}}",
     "badges": {
+      "flagged": "Flagged",
       "rate": "Rate flagged",
       "receipt": "Receipt photo",
       "foreign": "In {{currency}}",
@@ -1445,6 +1643,11 @@
       "override": "Override"
     },
     "values": {
+      "rule": {
+        "voids": "Many voids in one shift",
+        "short_close": "Drawer short at close",
+        "edit_after_close": "Register entry changed after the shift closed"
+      },
       "type": {
         "drop": "Cash drop",
         "cash_in": "Paid in",
@@ -1464,7 +1667,11 @@
       "review_status": {
         "none": "Not needed",
         "pending": "Waiting for review",
-        "approved": "Reviewed"
+        "approved": "Reviewed",
+        "rejected": "Rejected",
+        "settled": "Settled",
+        "written_off": "Written off",
+        "voided": "Undone"
       },
       "rate_flag": {
         "gap": "Far from the server rate",
@@ -1489,13 +1696,19 @@
       "approval": {
         "approved": "Manager approval",
         "override": "Manager override"
+      },
+      "ended": {
+        "expired": "The PIN sign-in ran out"
       }
     },
     "actions": {
+      "history_flagged": "Flagged for review",
       "register_entry_recorded": "Register entry recorded",
       "register_entry_receipt_attached": "Receipt photo added",
       "register_entry_rate_flagged": "Exchange rate flagged for review",
       "register_entry_reviewed": "Expense reviewed by a manager",
+      "cash_legacy_linked": "Older cash entry matched",
+      "device_legacy_linked": "Older till entry matched",
       "register_currency_swapped": "Currency swapped",
       "session_close_counted": "Drawer counted at close",
       "order_voided": "Order voided",
@@ -1504,7 +1717,25 @@
       "order_discounted": "Discount",
       "order_split": "Order split",
       "order_moved": "Order moved",
-      "order_changed": "Order changed"
+      "people_signed_in": "Signed in",
+      "people_signed_out": "Signed out",
+      "people_pin_wrong": "Wrong PIN",
+      "people_pin_locked": "PIN tried while locked",
+      "people_pin_reset": "PIN reset",
+      "people_override_allowed": "Manager PIN accepted",
+      "people_override_refused": "Manager PIN refused",
+      "device_terminal_added": "Register added",
+      "device_terminal_removed": "Register removed",
+      "device_settings_changed": "Settings changed",
+      "device_synced_late": "Reached the server late",
+      "order_changed": "Order changed",
+      "order_driver_assigned": "Driver set",
+      "order_driver_changed": "Driver changed",
+      "order_driver_cleared": "Driver removed",
+      "register_entry_goods_received": "Goods received",
+      "register_entry_goods_flagged": "Delivery flagged for review",
+      "print_register_slip_printed": "Slip printed",
+      "register_entry_voided": "Register entry undone"
     },
     "orderItem": "{{quantity}} × {{name}}",
     "movedTables": "{{from}} to {{to}}",
@@ -1512,7 +1743,28 @@
     "splitInto": "Into {{count}} orders",
     "orderNumber": "Order {{number}}",
     "removedItem": "Removed {{quantity}} × {{name}}",
-    "addedItem": "Added {{quantity}} × {{name}}"
+    "addedItem": "Added {{quantity}} × {{name}}",
+    "otherEvent": "Other activity",
+    "chosenPerson": "Chosen employee",
+    "madeAt": "{{time}} on the till",
+    "listSeparator": ", ",
+    "settings": {
+      "register_types": "Register entry types",
+      "tab_term_days": "Tab payment terms",
+      "register_reviewers": "Who reviews flags",
+      "register_flag_limits": "Limits for flags",
+      "other": "Another setting"
+    },
+    "goodsFlags": {
+      "purchase_order_closed": "The order was already received or cancelled",
+      "purchase_order_supplier": "The order is from another supplier",
+      "purchase_order_location": "The order goes to another location",
+      "purchase_order_exceeded": "More than the order still expected",
+      "product_missing": "A product was deleted",
+      "stock_overflow": "Stock too high to add more",
+      "unit_cost_zero": "A unit cost of 0",
+      "unit_cost_out_of_range": "A unit cost too large to keep"
+    }
   },
   "reasons": {
     "pick": "Reason",
@@ -1547,6 +1799,20 @@
       "delivery_cost": "Delivery or transport",
       "change_for_till": "Change for the till",
       "count_correction": "Correcting a count"
+    },
+    "correction": {
+      "entered_by_mistake": "Entered by mistake",
+      "duplicate_entry": "Duplicate entry",
+      "wrong_amount": "Wrong amount",
+      "wrong_item": "Wrong item"
     }
+  },
+  "pinSettings": {
+    "noVoids": "Your POS settings do not allow voids. Ask a manager.",
+    "noRefunds": "Your POS settings do not allow refunds. Ask a manager.",
+    "noDiscounts": "Your POS settings do not allow discounts. Ask a manager.",
+    "overLimit": "This discount is above your allowed limit. Ask a manager.",
+    "notHere": "Your PIN is not set up at this location. Ask a manager to add you here.",
+    "zeroLimit": "Your discount limit is 0, so you cannot give discounts. Ask a manager to set a limit."
   }
 }

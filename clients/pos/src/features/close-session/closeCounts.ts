@@ -1,5 +1,5 @@
-import type { CloseCurrencyCount, CloseSessionRequest } from '@voxire/voxie/pos/session/v1/types';
-import { useSessionCloseQueueStore, type CountDifference, type CountedBy } from '../../shared/stores/sessionCloseQueueStore';
+import type { CloseCurrencyCount, CloseSessionRequest, CloseSessionResponse } from '@voxire/voxie/pos/session/v1/types';
+import type { CountDifference, CloseReceipt } from '../../shared/stores/sessionCloseQueueStore';
 
 /** Less than the smallest amount any currency takes. */
 const SAME_AMOUNT = 0.0005;
@@ -18,15 +18,10 @@ export function countDifferences(sent: CloseSessionRequest, recorded: CloseCurre
     .filter((count) => !isSame(count.sent, count.recorded));
 }
 
-/**
- * The server answers a close it already has with the counts it stored first,
- * so another count would disappear without a word. Keeps both, with who counted.
- */
-export function noteOtherCount(
+export function receiptKind(
   sent: CloseSessionRequest,
-  recorded: CloseCurrencyCount[] = [],
-  by?: CountedBy
-): void {
-  const differences = countDifferences(sent, recorded);
-  if (differences.length > 0) useSessionCloseQueueStore.getState().addCountNotice(differences, by);
+  receipt: CloseSessionResponse | undefined
+): CloseReceipt['kind'] {
+  if (receipt?.replayed === true && !receipt.counts?.length) return 'replay';
+  return countDifferences(sent, receipt?.counts ?? []).length ? 'difference' : 'confirmed';
 }

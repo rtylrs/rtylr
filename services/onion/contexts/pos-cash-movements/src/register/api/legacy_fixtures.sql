@@ -25,3 +25,6 @@ VALUES (12,1,2,'Market'),(13,1,3,'Mall'),(14,2,4,'Station');
 INSERT INTO pos_sessions (id,business_id,owner_id,staff_id,location_id,status)
 VALUES (22,1,7,7,2,'open'),(23,1,7,7,3,'open'),(24,2,8,7,4,'open'),
        (25,1,7,7,NULL,'open'),(26,1,7,8,2,'open'),(27,1,7,7,2,'closed');
+
+CREATE TEMPORARY TABLE fixture LIKE pos_audit_log;
+ALTER TABLE fixture RENAME TO pos_audit_log;

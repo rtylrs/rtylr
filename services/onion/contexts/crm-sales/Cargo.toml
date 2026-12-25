@@ -13,6 +13,9 @@ base64.workspace = true
 chrono.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+onion-follow-ups = { path = "../../crates/follow-ups" }
+onion-identity = { path = "../identity" }
+onion-notifications = { path = "../notifications" }
 onion-platform = { path = "../../crates/platform" }
 voxie-contracts = { path = "../../crates/voxie" }
 tokio.workspace = true

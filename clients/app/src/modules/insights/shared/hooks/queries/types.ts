@@ -112,6 +112,8 @@ export interface InsightsDashboardResponse {
   customers: CountCard;
   orders: CountCard;
   margin: PctCard;
+  /** The apps whose sales could not be loaded, so the figures are short of them. */
+  missingSources?: string[];
 }
 
 export interface RevenuePoint {
@@ -121,6 +123,8 @@ export interface RevenuePoint {
 
 export interface RevenueSeriesResponse {
   series: RevenuePoint[];
+  /** The apps whose sales could not be loaded, so the figures are short of them. */
+  missingSources?: string[];
 }
 
 export interface AppRevenueShare {
@@ -131,12 +135,16 @@ export interface AppRevenueShare {
 
 export interface RevenueByAppResponse {
   byApp: AppRevenueShare[];
+  /** The apps whose sales could not be loaded, so the figures are short of them. */
+  missingSources?: string[];
 }
 
 export interface RevenueComparisonResponse {
   thisPeriod: number;
   lastPeriod: number;
   deltaPct: number;
+  /** The apps whose sales could not be loaded, so the figures are short of them. */
+  missingSources?: string[];
 }
 
 export interface CustomerKPIResponse {
@@ -184,7 +192,8 @@ export interface ProductKPIResponse {
   totalSkus: number;
   activeSkus: number;
   outOfStock: number;
-  avgMarginPct: number;
+  /** Absent when no product has a sale price. */
+  avgMarginPct?: number;
 }
 
 export interface BestSeller {
@@ -238,6 +247,8 @@ export interface CashFlowPoint {
 
 export interface CashFlowResponse {
   series: CashFlowPoint[];
+  /** The apps whose sales could not be loaded, so the figures are short of them. */
+  missingSources?: string[];
 }
 
 export interface ExpenseByCategory {

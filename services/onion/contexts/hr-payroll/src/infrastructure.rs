@@ -307,7 +307,7 @@ impl PayrollRepository for SqlxPayrollRepository {
             "SELECT {RUN_COLUMNS} FROM hr_payroll_runs WHERE business_id = ? \
              ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(limit as i64)
             .bind(offset as i64)
@@ -338,7 +338,7 @@ impl PayrollRepository for SqlxPayrollRepository {
         let query = format!(
             "SELECT {RUN_COLUMNS} FROM hr_payroll_runs WHERE business_id = ? AND id = ? LIMIT 1"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(run_id)
             .fetch_optional(&self.pool)
@@ -360,7 +360,7 @@ impl PayrollRepository for SqlxPayrollRepository {
             "SELECT {RUN_COLUMNS} FROM hr_payroll_runs \
              WHERE business_id = ? AND period_start = ? AND period_end = ? ORDER BY id ASC LIMIT 1"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(period_start)
             .bind(period_end)
@@ -464,7 +464,7 @@ impl PayrollRepository for SqlxPayrollRepository {
             "SELECT {ENTRY_COLUMNS} FROM hr_payroll_entries \
              WHERE business_id = ? AND payroll_run_id = ? ORDER BY employee_id"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(run_id)
             .fetch_all(&self.pool)
@@ -492,7 +492,7 @@ impl PayrollRepository for SqlxPayrollRepository {
              WHERE business_id = ? AND payroll_run_id IN ({placeholders}) \
              ORDER BY payroll_run_id, employee_id"
         );
-        let mut statement = sqlx::query(&query).bind(business_id);
+        let mut statement = sqlx::query(sqlx::AssertSqlSafe(query.as_str())).bind(business_id);
         for run_id in run_ids {
             statement = statement.bind(*run_id);
         }
@@ -584,7 +584,7 @@ impl PayrollRepository for SqlxPayrollRepository {
             "SELECT {ENTRY_COLUMNS} FROM hr_payroll_entries \
              WHERE business_id = ? AND payroll_run_id = ? AND employee_id = ? LIMIT 1"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(run_id)
             .bind(employee_id)
@@ -854,17 +854,17 @@ impl PayrollRepository for SqlxPayrollRepository {
                     status, CAST(paid_at AS DATETIME) AS paid_at, notes, CAST(created_at AS DATETIME) AS created_at \
                     FROM hr_payroll_records WHERE business_id = ?";
         let rows = if period_label.is_empty() {
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "{base} ORDER BY period_start DESC, staff_id ASC, id ASC LIMIT 200"
-            ))
+            )))
             .bind(business_id)
             .fetch_all(&self.pool)
             .await
             .map_err(other)?
         } else {
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "{base} AND period_label = ? ORDER BY period_start DESC, staff_id ASC, id ASC"
-            ))
+            )))
             .bind(business_id)
             .bind(period_label)
             .fetch_all(&self.pool)
@@ -1002,7 +1002,7 @@ impl PayrollRepository for SqlxPayrollRepository {
                     CAST(overtime_rate AS CHAR) \
              FROM hr_staff WHERE business_id = ? AND id IN ({placeholders})"
         );
-        let mut statement = sqlx::query(&query).bind(business_id);
+        let mut statement = sqlx::query(sqlx::AssertSqlSafe(query.as_str())).bind(business_id);
         for staff_id in staff_ids {
             statement = statement.bind(*staff_id);
         }

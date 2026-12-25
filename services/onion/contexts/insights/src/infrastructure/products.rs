@@ -11,12 +11,12 @@ struct Sale {
 }
 impl Store {
     pub async fn performance(&self, b: i64) -> sqlx::Result<GetProductPerformanceResponse> {
-        let (total_skus,active_skus,out_of_stock,margin)=sqlx::query_as("SELECT COUNT(*),COUNT(IF(is_active,1,NULL)),COUNT(IF(track_inventory AND stock_quantity<=0,1,NULL)),CAST(COALESCE(AVG(IF(is_active AND sale_price>0,(sale_price-cost_price)/sale_price*100,NULL)),0) AS DOUBLE) FROM erp_products WHERE business_id=?").bind(b).fetch_one(&self.0).await?;
+        let (total_skus,active_skus,out_of_stock,margin)=sqlx::query_as::<_,(i64,i64,i64,Option<f64>)>("SELECT COUNT(*),COUNT(IF(is_active,1,NULL)),COUNT(IF(track_inventory AND stock_quantity<=0,1,NULL)),CAST(AVG(IF(is_active AND sale_price>0,(sale_price-cost_price)/sale_price*100,NULL)) AS DOUBLE) FROM erp_products WHERE business_id=?").bind(b).fetch_one(&self.0).await?;
         Ok(GetProductPerformanceResponse {
             total_skus,
             active_skus,
             out_of_stock,
-            avg_margin_pct: major(cents(margin)),
+            avg_margin_pct: margin.map(|m| major(cents(m))),
         })
     }
     async fn product_sales(
@@ -141,9 +141,17 @@ impl Store {
     }
     pub async fn margins(&self, b: i64) -> sqlx::Result<Vec<ProductMargin>> {
         // The lifetime table includes unpaid and cancelled lines.
-        let rows=sqlx::query_as::<_,(i64,String,f64,i64,Option<i64>)>("SELECT p.id,p.name,CAST(SUM(i.quantity) AS DOUBLE),CAST(COALESCE(SUM(i.total),0)*100 AS SIGNED) revenue,NULLIF(CAST(p.cost_price*100 AS SIGNED),0)
-            FROM pos_order_items i JOIN pos_orders o ON o.id=i.order_id JOIN erp_products p ON p.business_id=o.business_id AND p.id=i.menu_item_id
-            WHERE o.business_id=? GROUP BY p.id,p.name,p.cost_price HAVING SUM(i.quantity)>0 ORDER BY revenue DESC,p.id LIMIT 200").bind(b).fetch_all(&self.0).await?;
+        // Added up per product first, so each product is looked up once and not once per line sold.
+        let rows = sqlx::query_as::<_, (i64, String, f64, i64, Option<i64>)>(
+            "SELECT p.id,p.name,CAST(sold.units AS DOUBLE),CAST(COALESCE(sold.total,0)*100 AS SIGNED) revenue,NULLIF(CAST(p.cost_price*100 AS SIGNED),0)
+            FROM (SELECT i.menu_item_id,SUM(i.quantity) units,SUM(i.total) total FROM pos_orders o JOIN pos_order_items i ON i.order_id=o.id
+                WHERE o.business_id=? GROUP BY i.menu_item_id HAVING units>0) sold
+            JOIN erp_products p ON p.id=sold.menu_item_id AND p.business_id=? ORDER BY revenue DESC,p.id LIMIT 200",
+        )
+        .bind(b)
+        .bind(b)
+        .fetch_all(&self.0)
+        .await?;
         Ok(rows
             .into_iter()
             .map(

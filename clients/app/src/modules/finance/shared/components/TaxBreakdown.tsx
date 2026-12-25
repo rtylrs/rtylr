@@ -1,7 +1,8 @@
 import React from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import MoneyDisplay from './MoneyDisplay';
 import type { LineItem } from './LineItemRow';
+import { priceInvoice, roundCents, type InvoiceTotals } from '../lib/invoiceTotals';
 
 interface TaxBreakdownProps {
   items: LineItem[];
@@ -15,15 +16,14 @@ interface TaxBucket {
   tax: number;
 }
 
-function bucketize(items: LineItem[]): TaxBucket[] {
+function bucketize(items: LineItem[], totals: InvoiceTotals): TaxBucket[] {
   const map = new Map<number, TaxBucket>();
-  for (const it of items) {
-    const sub = it.quantity * it.unitPrice;
+  items.forEach((it, i) => {
     const b = map.get(it.taxRate) ?? { rate: it.taxRate, taxable: 0, tax: 0 };
-    b.taxable += sub;
-    b.tax += sub * (it.taxRate / 100);
+    b.taxable = roundCents(b.taxable + totals.lineTaxable[i]);
+    b.tax = roundCents(b.tax + totals.lineTax[i]);
     map.set(it.taxRate, b);
-  }
+  });
   return Array.from(map.values()).sort((a, b) => a.rate - b.rate);
 }
 
@@ -33,14 +33,14 @@ const TaxBreakdown: React.FC<TaxBreakdownProps> = ({
   discountType = 'fixed',
 }) => {
   const { t } = useTranslation('financeCommon');
-  const buckets = bucketize(items);
-  const subtotal = items.reduce((s, it) => s + it.quantity * it.unitPrice, 0);
-  const totalTax = buckets.reduce((s, b) => s + b.tax, 0);
-  const appliedDiscount =
-    discountType === 'percentage'
-      ? (subtotal * Math.max(discount, 0)) / 100
-      : Math.max(discount, 0);
-  const total = subtotal + totalTax - appliedDiscount;
+  const totals = priceInvoice({
+    items,
+    discountType: discountType === 'percentage' ? 'percentage' : 'fixed',
+    discountValue: Math.max(discount, 0),
+    taxRate: 0,
+  });
+  const buckets = bucketize(items, totals);
+  const { subtotal, discount: appliedDiscount, total } = totals;
 
   return (
     <div
@@ -65,22 +65,6 @@ const TaxBreakdown: React.FC<TaxBreakdownProps> = ({
         <span>{t('financeCommon.subtotal')}</span>
         <MoneyDisplay amount={subtotal} />
       </div>
-      {buckets.map((b) => (
-        <div
-          key={b.rate}
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            fontSize: 12,
-            color: 'var(--hub-text-dim)',
-          }}
-        >
-          <span>
-            Tax ({b.rate.toFixed(1)}% of <MoneyDisplay amount={b.taxable} />)
-          </span>
-          <MoneyDisplay amount={b.tax} />
-        </div>
-      ))}
       {appliedDiscount > 0 && (
         <div
           style={{
@@ -96,6 +80,30 @@ const TaxBreakdown: React.FC<TaxBreakdownProps> = ({
           </span>
         </div>
       )}
+      {buckets.map((b) => (
+        <div
+          key={b.rate}
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            fontSize: 12,
+            color: 'var(--hub-text-dim)',
+          }}
+        >
+          <span>
+            <Trans
+              t={t}
+              i18nKey="financeCommon.taxOfAmount"
+              values={{ rate: b.rate.toFixed(1) }}
+              // Isolated, so a currency sign keeps its place in a right to left line.
+              components={{
+                amount: <MoneyDisplay amount={b.taxable} style={{ unicodeBidi: 'isolate' }} />,
+              }}
+            />
+          </span>
+          <MoneyDisplay amount={b.tax} />
+        </div>
+      ))}
       <div
         style={{
           display: 'flex',

@@ -12,7 +12,7 @@ import { getOneKitErrorMessage } from '@voxire/api';
 import { useInvoiceDetail, useSetInvoiceProject, useUpdateInvoiceStatus } from './useInvoices';
 import PageHeader from '../../shared/components/PageHeader';
 import MoneyDisplay from '../../shared/components/MoneyDisplay';
-import PaymentBadge from '../../shared/components/PaymentBadge';
+import InvoiceStatusBadge from '../../shared/components/InvoiceStatusBadge';
 import DownloadPdfButton from '../../shared/components/DownloadPdfButton';
 import InvoicePreview from '../../shared/components/InvoicePreview';
 import SendInvoiceModal from '../../shared/components/SendInvoiceModal';
@@ -257,8 +257,9 @@ const InvoiceDetail: React.FC = () => {
     );
   }
 
-  const paymentStatus =
-    invoice.status === 'Paid' ? 'paid' : invoice.status === 'Overdue' ? 'overdue' : 'unpaid';
+  // The server refuses to send a paid or cancelled invoice. A draft is sent
+  // for the first time; anything else goes to the client again.
+  const sendable = invoice.status !== 'Paid' && invoice.status !== 'Cancelled';
   const balanceDue = Math.max(0, invoice.amount - (invoice.paid ?? 0));
   const invoiceNumber = invoice.number?.trim() || invoice.id;
 
@@ -285,7 +286,8 @@ const InvoiceDetail: React.FC = () => {
         title={`Invoice ${invoiceNumber}`}
         subtitle={
           <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <PaymentBadge status={paymentStatus} /> <MoneyDisplay amount={invoice.amount} /> total
+            <InvoiceStatusBadge status={invoice.status} />{' '}
+            <MoneyDisplay amount={invoice.amount} currency={invoice.currency || undefined} /> total
           </span>
         }
         breadcrumbs={[
@@ -313,9 +315,12 @@ const InvoiceDetail: React.FC = () => {
                 <CreditCard size={13} /> Record Payment
               </button>
             )}
-            {canSendInvoice && (
+            {canSendInvoice && sendable && (
               <button type="button" style={primaryBtn} onClick={() => setShowSend(true)}>
-                <Send size={13} /> Send
+                <Send size={13} />{' '}
+                {invoice.status === 'Draft'
+                  ? t('financeInvoices.detail.send')
+                  : t('financeInvoices.detail.sendAgain')}
               </button>
             )}
             {canSendInvoice && invoice.status !== 'Paid' && invoice.status !== 'Cancelled' && (
@@ -355,6 +360,7 @@ const InvoiceDetail: React.FC = () => {
           subtotal={invoice.subtotal}
           tax={invoice.tax}
           total={invoice.amount}
+          currency={invoice.currency || undefined}
         />
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -380,7 +386,7 @@ const InvoiceDetail: React.FC = () => {
               }}
             >
               <span>{t('financeInvoices.detail.totalInvoiced')}</span>
-              <MoneyDisplay amount={invoice.amount} />
+              <MoneyDisplay amount={invoice.amount} currency={invoice.currency || undefined} />
             </div>
             <div
               style={{
@@ -392,7 +398,7 @@ const InvoiceDetail: React.FC = () => {
               }}
             >
               <span>{t('financeInvoices.detail.paid')}</span>
-              <MoneyDisplay amount={invoice.paid} />
+              <MoneyDisplay amount={invoice.paid} currency={invoice.currency || undefined} />
             </div>
             <div
               style={{
@@ -406,7 +412,7 @@ const InvoiceDetail: React.FC = () => {
               }}
             >
               <span>{t('financeInvoices.detail.balanceDue')}</span>
-              <MoneyDisplay amount={balanceDue} />
+              <MoneyDisplay amount={balanceDue} currency={invoice.currency || undefined} />
             </div>
           </div>
 

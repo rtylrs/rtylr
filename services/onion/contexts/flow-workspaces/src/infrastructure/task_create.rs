@@ -16,7 +16,7 @@ impl Store {
     ) -> sqlx::Result<()> {
         if let Some(user) = assignee.filter(|v| *v > 0 && *v != c.user) {
             sqlx::query("INSERT INTO flow_project_members(project_id,user_id,role)
-                SELECT p.id,?,'member' FROM flow_projects p WHERE p.id=? AND p.business_id=? AND ? NOT IN (p.owner_id,p.created_by)
+                SELECT p.id,?,'member' FROM flow_projects p WHERE p.id=? AND p.business_id=? AND p.system_key IS NULL AND ? NOT IN (p.owner_id,p.created_by)
                 AND NOT EXISTS(SELECT 1 FROM flow_workspace_members wm WHERE wm.workspace_id=p.workspace_id AND wm.user_id=?)
                 ON DUPLICATE KEY UPDATE role=flow_project_members.role")
                 .bind(user).bind(p).bind(c.business).bind(user).bind(user).execute(tx).await?;
@@ -142,22 +142,53 @@ impl Store {
             ORDER BY (legacy_status=?) DESC,sort_order,id LIMIT 1")
             .bind(p).bind(b).bind(section).bind(section).bind(status).bind(status).bind(status).bind(status).fetch_optional(tx).await
     }
+    /// Creates the task and returns its ID and whether it is new. A create whose
+    /// client key the caller already used returns that task instead of a copy.
     pub async fn insert_task(
         &self,
         c: Caller,
         w: i64,
         f: &CreateTaskRequest,
         writes: Vec<(&Field, TaskFieldValueInput)>,
-    ) -> Result<i64, Error> {
+    ) -> Result<(i64, bool), Error> {
         let b = c.business;
         let p = f.project_id;
+        let key = f
+            .client_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|k| !k.is_empty());
         let mut tx = begin_read_committed(&self.0).await?;
         Self::lock_open_project(&mut tx, b, p).await?;
+        // A repeat waits on the project lock above, so it sees the first create once that commits.
+        if let Some(key) = key {
+            if let Some(id) = Self::keyed_task(&mut tx, c, key).await? {
+                tx.rollback().await?;
+                return Ok((id, false));
+            }
+            // A key whose task is gone no longer protects anything, so a resend may use it again.
+            sqlx::query(
+                "DELETE k FROM flow_task_client_keys k LEFT JOIN flow_tasks t ON t.id=k.task_id AND t.business_id=k.business_id
+                WHERE k.business_id=? AND k.client_key=? AND t.id IS NULL",
+            )
+            .bind(b)
+            .bind(key)
+            .execute(&mut *tx)
+            .await?;
+        }
         if !Self::valid_labels(&mut tx, b, &f.labels.iter().copied().collect()).await? {
             return Err(Error::Invalid("One or more labels were not found".into()));
         }
         let (parent, epic) = match f.parent_task_id.filter(|v| *v != 0) {
-            Some(id) => Self::place_under(&mut tx, b, p, id, f.task_type == "epic").await?,
+            Some(id) => {
+                if !super::days::visible_tasks(&mut tx, c, &[id])
+                    .await?
+                    .contains(&id)
+                {
+                    return Err(Error::Missing);
+                }
+                Self::place_under(&mut tx, b, p, id, f.task_type == "epic").await?
+            }
             None => (None, None),
         };
         Self::grant_assignment(&mut tx, c, p, f.assignee_id).await?;
@@ -181,10 +212,51 @@ impl Store {
             status: legacy,
         };
         let id = Self::insert_rows(&mut tx, c, p, &place, std::slice::from_ref(f)).await?;
+        if let Some(key) = key {
+            let saved = sqlx::query(
+                "INSERT INTO flow_task_client_keys(business_id,client_key,task_id) VALUES(?,?,?)",
+            )
+            .bind(b)
+            .bind(key)
+            .bind(id)
+            .execute(&mut *tx)
+            .await;
+            if let Err(e) = saved {
+                if !e
+                    .as_database_error()
+                    .is_some_and(|e| e.is_unique_violation())
+                {
+                    return Err(e.into());
+                }
+                // Another create with this key committed first: undo this copy and answer with it.
+                tx.rollback().await?;
+                let mut db = self.0.acquire().await?;
+                return match Self::keyed_task(&mut db, c, key).await? {
+                    Some(id) => Ok((id, false)),
+                    None => Err(Error::Invalid("client_key is already in use".into())),
+                };
+            }
+        }
         Self::persist_values(&mut tx, b, p, &[id], writes).await?;
         tx.commit().await?;
         if let Err(e)=sqlx::query("INSERT INTO flow_task_activity(task_id,user_id,action,old_value,new_value) VALUES(?,?,'created_task','',?)").bind(id).bind(c.user).bind(&f.title).execute(&self.0).await{eprintln!("Flow task creation history failed: {e}")}
-        Ok(id)
+        Ok((id, true))
+    }
+    /// The caller's task made by an earlier create with this client key.
+    async fn keyed_task(
+        db: &mut sqlx::MySqlConnection,
+        c: Caller,
+        key: &str,
+    ) -> sqlx::Result<Option<i64>> {
+        sqlx::query_scalar(
+            "SELECT t.id FROM flow_task_client_keys k JOIN flow_tasks t ON t.id=k.task_id AND t.business_id=k.business_id
+            WHERE k.business_id=? AND k.client_key=? AND t.reporter_id=?",
+        )
+        .bind(c.business)
+        .bind(key)
+        .bind(c.user)
+        .fetch_optional(db)
+        .await
     }
     /// Locks the parent and returns where a new task goes under it, as its parent task and epic.
     async fn place_under(
@@ -321,7 +393,7 @@ impl Store {
         });
         Ok(q.build().execute(tx).await?.last_insert_id() as i64)
     }
-    pub(super) async fn record_created(&self, c: Caller, ids: &[i64]) {
+    pub async fn record_created(&self, c: Caller, ids: &[i64]) {
         if let Err(e) = sqlx::query("INSERT INTO flow_task_activity(task_id,user_id,action,old_value,new_value) SELECT t.id,?,'created_task','',t.title FROM JSON_TABLE(?,'$[*]' COLUMNS(id BIGINT PATH '$')) j JOIN flow_tasks t ON t.id=j.id ORDER BY t.id")
             .bind(c.user).bind(Json(ids)).execute(&self.0).await {
             eprintln!("Flow task creation history failed: {e}")

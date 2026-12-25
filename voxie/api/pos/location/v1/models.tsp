@@ -19,6 +19,17 @@ model Location {
   phone: string;
   is_active: boolean;
 
+  /** warehouse_id is the warehouse chosen for this location's stock; 0 means automatic. */
+  @encode(string)
+  warehouse_id: int64;
+
+  /**
+   * stock_warehouse_id is the warehouse POS sales here take stock from now. 0 means none:
+   * they use a stock location of their own, outside every warehouse.
+   */
+  @encode(string)
+  stock_warehouse_id: int64;
+
   /** created_at is when the record was created. */
   created_at: string;
 
@@ -35,6 +46,10 @@ model CreateLocationRequest {
 
   /** Defaults to true when absent. */
   is_active?: boolean;
+
+  /** The warehouse POS sales here take stock from. Absent or 0 means automatic. */
+  @encode(string)
+  warehouse_id?: int64;
 }
 
 model CreateLocationResponse {
@@ -59,6 +74,10 @@ model UpdateLocationBody {
 
   /** Unchanged when absent. */
   is_active?: boolean;
+
+  /** The warehouse POS sales here take stock from. Unchanged when absent; 0 means automatic. */
+  @encode(string)
+  warehouse_id?: int64;
 }
 
 model UpdateLocationRequest {

@@ -12,7 +12,7 @@ use axum::{
 };
 use onion_platform::{
     auth::AuthUser,
-    authorization::APP_FLOW,
+    authorization::{APP_CRM, APP_FLOW},
     http::{
         contract_body, first_query_value, json_response, onekit_error_response, parse_query_i32,
         parse_query_i64, ContractChecks,
@@ -26,7 +26,11 @@ mod comments;
 mod cycles;
 mod dashboard;
 mod days;
+#[cfg(test)]
+mod days_tests;
 mod fields;
+#[cfg(test)]
+mod follow_ups_tests;
 mod follows;
 mod github;
 mod github_webhook;
@@ -35,13 +39,15 @@ mod insights;
 mod labels;
 mod links;
 mod logs;
+#[cfg(test)]
+mod logs_tests;
 mod milestones;
 mod project_members;
 mod projects;
 mod relations;
 mod releases;
 mod statuses;
-mod task_create;
+pub(crate) mod task_create;
 mod task_search;
 mod task_templates;
 mod views;

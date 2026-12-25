@@ -10,7 +10,9 @@ async fn fact(pool: &MySqlPool, kind: &str, payload: serde_json::Value) -> sqlx:
 #[tokio::test]
 #[ignore = "requires the isolated settlement MySQL container"]
 async fn replay_and_refund_preserve_original_stock_and_invoice() -> sqlx::Result<()> {
-    let pool = MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/settlement").await?;
+    let url = std::env::var("ONION_TEST_SETTLEMENT_DATABASE_URL")
+        .unwrap_or_else(|_| "mysql://root:fixture@127.0.0.1:33306/settlement".into());
+    let pool = MySqlPool::connect(&url).await?;
     sqlx::raw_sql(include_str!("fixtures.sql"))
         .execute(&pool)
         .await?;
@@ -19,7 +21,7 @@ async fn replay_and_refund_preserve_original_stock_and_invoice() -> sqlx::Result
     fact(
         &pool,
         ACCOUNT,
-        json!({"customer_id":42,"order_number":"ORD-8","currency":"USD","charged_on":"2026-12-18",
+        json!({"customer_id":42,"order_number":"ORD-8","currency":"USD","charged_on":"2026-12-18","term_days":14,
         "subtotal":"12.00","discount_amount":"2.00","tax_amount":"1.00","total":"11.00",
         "lines":[{"description":"test","quantity":"2","unit_price":"6.00","total":"12.00"}]}),
     )
@@ -41,14 +43,34 @@ async fn replay_and_refund_preserve_original_stock_and_invoice() -> sqlx::Result
     );
     sqlx::raw_sql(
         "INSERT INTO crm_customers VALUES(1,42,'Local','Customer',NULL,NULL);
+        UPDATE pos_outbox SET payload=JSON_SET(payload,'$.term_days',NULL) WHERE business_id=1 AND subject_id=8 AND relayed_at IS NULL;",
+    )
+    .execute(&pool)
+    .await?;
+    assert!(matches!(
+        deliver(&pool, 1, 8).await,
+        Err(sqlx::Error::Decode(_))
+    ));
+    assert_eq!(count("SELECT COUNT(*) FROM finance_invoices").await?, 0);
+    assert_eq!(
+        count("SELECT COUNT(*) FROM pos_outbox WHERE relayed_at IS NULL").await?,
+        1
+    );
+    sqlx::raw_sql(
+        "UPDATE pos_outbox SET payload=JSON_SET(payload,'$.term_days',14) WHERE business_id=1 AND subject_id=8 AND relayed_at IS NULL;
         UPDATE pos_outbox SET relayed_at=NULL; UPDATE erp_recipe_lines SET quantity=9;",
     )
     .execute(&pool)
     .await?;
     tokio::try_join!(deliver(&pool, 1, 8), deliver(&pool, 1, 8))?;
-    assert_eq!(count("SELECT COUNT(*) FROM finance_invoices WHERE client_name='Local Customer' AND amount_due=11 AND due_date='2027-01-17'").await?,1);
+    assert_eq!(count("SELECT COUNT(*) FROM finance_invoices WHERE client_name='Local Customer' AND amount_due=11 AND due_date='2027-01-01'").await?,1);
     assert_eq!(
         count("SELECT COUNT(*) FROM finance_invoice_items").await?,
+        1
+    );
+    // The sale on account is numbered with the prefix saved in Finance settings.
+    assert_eq!(
+        count("SELECT COUNT(*) FROM finance_invoices WHERE invoice_number='TSC-2026-0001'").await?,
         1
     );
     assert_eq!(count("SELECT COUNT(*) FROM finance_outbox").await?, 1);

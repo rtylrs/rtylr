@@ -22,12 +22,15 @@ onion-finance-recurring = { path = "../../contexts/finance-recurring" }
 onion-finance-invoices = { path = "../../contexts/finance-invoices" }
 onion-identity = { path = "../../contexts/identity" }
 onion-pager = { path = "../../contexts/pager" }
+onion-pos-audit = { path = "../../contexts/pos-audit" }
 onion-pos-sessions = { path = "../../contexts/pos-sessions" }
+onion-pos-settings = { path = "../../contexts/pos-settings" }
 onion-pos-gift-cards = { path = "../../contexts/pos-gift-cards" }
 onion-notifications = { path = "../../contexts/notifications" }
 onion-hr-leave = { path = "../../contexts/hr-leave" }
 onion-hr-overtime = { path = "../../contexts/hr-overtime" }
 onion-hr-payroll = { path = "../../contexts/hr-payroll" }
+onion-hr-shifts = { path = "../../contexts/hr-shifts" }
 onion-hr-time = { path = "../../contexts/hr-time" }
 onion-hub-admin = { path = "../../contexts/hub-admin" }
 onion-organization-currency = { path = "../../contexts/organization-currency" }

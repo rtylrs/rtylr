@@ -236,11 +236,6 @@
     "saveChanges": "Save changes",
     "business": "Business",
     "timezone": "Timezone",
-    "tzLosAngeles": "Pacific Time (Los Angeles)",
-    "tzNewYork": "Eastern Time (New York)",
-    "tzLondon": "London",
-    "tzParis": "Paris",
-    "tzTokyo": "Tokyo",
     "messaging": "Messaging",
     "fromEmail": "From email",
     "fromName": "From name",
@@ -327,7 +322,10 @@
       "followUpsHint_other": "{{count}} overdue",
       "customers": "Customers",
       "customersHint_one": "+{{value}} this month",
-      "customersHint_other": "+{{value}} this month"
+      "customersHint_other": "+{{value}} this month",
+      "noOpenDeals": "No open deals",
+      "noneWon": "No deals won in this period",
+      "noCalls": "No calls logged in this period"
     },
     "calls": {
       "title": "Calls",

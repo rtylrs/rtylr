@@ -326,10 +326,33 @@ async fn can_manage_staff(service: &StaffService, auth_user: &AuthUser, business
         .unwrap_or(false)
 }
 
+/// Who reads the staff list while the company directory is off: whoever views
+/// and manages employees in the HR app of this business, because HR plans
+/// shifts with its own people. Both rights are needed, so that turning the
+/// directory on never takes the list away from someone who had it. The switch
+/// keeps contact details inside HR, and they stay there. The directory itself,
+/// legacy HR role grants and everybody else keep the plain rule.
+fn manages_employees_of(auth_user: &AuthUser, business_id: i64) -> bool {
+    auth_user
+        .effective_access
+        .as_ref()
+        .is_some_and(|access| access.business_id == business_id)
+        && auth_user.has_any_app_scope(APP_HR)
+        && auth_user.has_app_permission(APP_HR, "hr:employees:view")
+        && auth_user.has_app_permission(APP_HR, "hr:employees:manage")
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DirectoryOff {
+    RefuseEveryone,
+    LetEmployeeManagersIn,
+}
+
 async fn check_directory_access(
     service: &StaffService,
     auth_user: &AuthUser,
     business_id: i64,
+    when_off: DirectoryOff,
 ) -> Result<(), Response> {
     if auth_user.user_id <= 0 {
         return Err(directory_permission_missing());
@@ -347,6 +370,11 @@ async fn check_directory_access(
         }
     };
     if !enabled {
+        if when_off == DirectoryOff::LetEmployeeManagersIn
+            && manages_employees_of(auth_user, business_id)
+        {
+            return Ok(());
+        }
         return Err(directory_disabled());
     }
     if auth_user.has_any_app_scope(APP_HR)
@@ -384,7 +412,14 @@ pub(super) async fn list_staff(
         Ok(id) => id,
         Err(response) => return response,
     };
-    if let Err(response) = check_directory_access(&service, &auth_user, business_id).await {
+    if let Err(response) = check_directory_access(
+        &service,
+        &auth_user,
+        business_id,
+        DirectoryOff::LetEmployeeManagersIn,
+    )
+    .await
+    {
         return response;
     }
     let search = first_query_value(raw_query.as_deref(), "search").unwrap_or_default();
@@ -835,7 +870,14 @@ pub(super) async fn list_staff_directory(
         Ok(id) => id,
         Err(response) => return response,
     };
-    if let Err(response) = check_directory_access(&service, &auth_user, business_id).await {
+    if let Err(response) = check_directory_access(
+        &service,
+        &auth_user,
+        business_id,
+        DirectoryOff::RefuseEveryone,
+    )
+    .await
+    {
         return response;
     }
     if page_size > 100 {
@@ -966,5 +1008,113 @@ pub(super) async fn update_my_contact(
             StatusCode::INTERNAL_SERVER_ERROR,
             "Failed to update contact details",
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::manages_employees_of;
+    use onion_platform::auth::AuthUser;
+    use onion_platform::authorization::{
+        EffectiveAccess, EffectiveAppAccess, ProvisioningState, ProvisioningStatus, APP_FINANCE,
+        APP_HR,
+    };
+
+    fn person(business_id: i64, is_owner: bool, app: &str, permissions: &[&str]) -> AuthUser {
+        AuthUser {
+            user_id: 10,
+            business_id: 1,
+            effective_access: Some(EffectiveAccess {
+                business_id,
+                is_owner,
+                apps: vec![EffectiveAppAccess {
+                    app_id: app.into(),
+                    licensed: true,
+                    has_access: true,
+                    permissions: permissions.iter().map(|key| key.to_string()).collect(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    fn not_active(state: ProvisioningState) -> AuthUser {
+        AuthUser {
+            provisioning_status: Some(ProvisioningStatus {
+                mode: "direct_credentials".into(),
+                state,
+                email_verified: true,
+                password_change_required: false,
+                mfa_required: false,
+                mfa_enrolled: false,
+                mfa_verified: false,
+                recovery_available: false,
+            }),
+            ..person(
+                1,
+                false,
+                APP_HR,
+                &["hr:employees:view", "hr:employees:manage"],
+            )
+        }
+    }
+
+    #[test]
+    fn only_employee_managers_of_this_business_pass_the_switch() {
+        for (name, user, want) in [
+            (
+                "manages employees",
+                person(
+                    1,
+                    false,
+                    APP_HR,
+                    &["hr:employees:view", "hr:employees:manage"],
+                ),
+                true,
+            ),
+            ("owner with HR", person(1, true, APP_HR, &[]), true),
+            (
+                "manages employees without viewing them",
+                person(1, false, APP_HR, &["hr:employees:manage"]),
+                false,
+            ),
+            (
+                "only views employees",
+                person(1, false, APP_HR, &["hr:employees:view"]),
+                false,
+            ),
+            (
+                "only plans shifts",
+                person(1, false, APP_HR, &["hr:schedules:manage"]),
+                false,
+            ),
+            (
+                "manages another business",
+                person(
+                    2,
+                    false,
+                    APP_HR,
+                    &["hr:employees:view", "hr:employees:manage"],
+                ),
+                false,
+            ),
+            ("owner without HR", person(1, true, APP_FINANCE, &[]), false),
+            (
+                "the permission in Finance",
+                person(1, false, APP_FINANCE, &["hr:employees:manage"]),
+                false,
+            ),
+            ("nobody signed in", AuthUser::default(), false),
+            (
+                "invited, not active yet",
+                not_active(ProvisioningState::PendingInvitation),
+                false,
+            ),
+            ("suspended", not_active(ProvisioningState::Suspended), false),
+        ] {
+            assert_eq!(manages_employees_of(&user, 1), want, "{name}");
+        }
     }
 }

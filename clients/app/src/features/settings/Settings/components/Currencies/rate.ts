@@ -1,3 +1,5 @@
+import { validateSetCurrencySettingsRequest } from '@voxire/voxie/hub/currency/v1/types';
+
 /** A rate as the API takes it: up to 14 whole digits and 10 decimals. */
 const RATE_PATTERN = /^[0-9]{1,14}$|^[0-9]{1,14}[.][0-9]{1,10}$/;
 
@@ -14,6 +16,23 @@ function decimalSeparator(locale: string): string {
   );
 }
 
+function normalizeDigits(input: string): string {
+  return input
+    .replace(ARABIC_INDIC, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(EASTERN_ARABIC_INDIC, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .trim();
+}
+
+export function normalizeRateGap(input: string, locale: string): string | null {
+  const digits = normalizeDigits(input);
+  const comma = decimalSeparator(locale) === ',';
+  if (comma && digits.includes('.')) return null;
+  const registerRateGapPercent = comma ? digits.replace(',', '.') : digits.replace('٫', '.');
+  return validateSetCurrencySettingsRequest({ registerRateGapPercent }).length
+    ? null
+    : registerRateGapPercent;
+}
+
 /**
  * Turns what a manager typed into the API's rate text, or null when it is not
  * a positive rate. Digits may be Latin or Arabic-Indic. The reader's language
@@ -23,10 +42,7 @@ function decimalSeparator(locale: string): string {
  */
 export function normalizeRate(input: string, locale: string): string | null {
   const commaIsDecimal = decimalSeparator(locale) === ',';
-  let text = input
-    .replace(ARABIC_INDIC, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(EASTERN_ARABIC_INDIC, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .trim();
+  let text = normalizeDigits(input);
   if (!ALLOWED.test(text)) return null;
   // Mark the decimal point as "d" and every thousands separator as "g".
   text = text.replace(/٫/g, 'd');

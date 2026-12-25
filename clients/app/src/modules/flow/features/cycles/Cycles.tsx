@@ -78,7 +78,7 @@ const Cycles: React.FC = () => {
     <div className="flex flex-col h-full overflow-auto">
       <HelmetContainer title={`${t('flow.shell.cycles')} · Flow`} />
       <div
-        className="flex items-center justify-between px-6 py-4 shrink-0"
+        className="flex flex-col gap-3 px-6 py-4 shrink-0 sm:flex-row sm:items-center sm:justify-between sm:gap-0"
         style={{ borderBottom: '1px solid var(--flow-border)' }}
       >
         <div>
@@ -90,7 +90,7 @@ const Cycles: React.FC = () => {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <label className="flex items-center gap-1.5">
+          <label className="flex min-w-0 flex-1 items-center gap-1.5 sm:flex-none">
             {/* Visible, not sr-only. S-15 asks for a Project label, and a
                 selector holding a 60-character truncated project name is
                 exactly the case where the reader needs to know what the
@@ -105,7 +105,7 @@ const Cycles: React.FC = () => {
               value={selectedProjectId}
               onChange={(e) => setProjectId(e.target.value)}
               aria-label={t('flow.cycles.project')}
-              className="min-h-[44px] rounded-md px-2 text-flow-title sm:min-h-0 sm:py-1.5 sm:text-flow-meta"
+              className="min-h-[44px] w-full min-w-0 rounded-md px-2 text-flow-title sm:min-h-0 sm:w-auto sm:py-1.5 sm:text-flow-meta"
               style={fieldStyle}
             >
               {projects.length === 0 ? (

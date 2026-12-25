@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 
+import type { SolutionId } from './solutions';
 import type { FAQEntry } from './structured-data';
 
 /**
@@ -55,10 +56,12 @@ import type { FAQEntry } from './structured-data';
 
 /** Sections that carry their own FAQ. Matches the locale namespaces. */
 export type FaqSection =
+  | 'about'
   | 'home'
   | 'pricing'
   | 'workspace'
-  | 'demo';
+  | 'demo'
+  | SolutionId;
 
 interface Faq {
   /** Section heading for the block. */

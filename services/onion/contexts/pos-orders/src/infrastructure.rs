@@ -1,3 +1,4 @@
+use crate::domain::settlement::{PaymentRequest, Settlement};
 use crate::{
     application::Repository,
     domain::{OrderError, Snapshot},
@@ -11,12 +12,14 @@ mod checkout;
 pub use checkout::menu_addons;
 mod create;
 pub mod delivery;
+mod driver;
 mod history;
 mod payment;
 pub use payment::load_quotes;
 mod reads;
 mod resume;
 mod settlement;
+mod spend;
 
 pub struct SqlOrders(pub MySqlPool);
 
@@ -31,9 +34,9 @@ impl Repository for SqlOrders {
         &self,
         business: i64,
         recorder: i64,
-        p: &crate::domain::cash::Payment,
-    ) -> Result<Option<i64>, crate::domain::resume::Failure> {
-        payment::settle(&self.0, business, recorder, p).await
+        request: PaymentRequest<'_>,
+    ) -> Result<Settlement, crate::domain::resume::Failure> {
+        payment::settle(&self.0, business, recorder, request).await
     }
     async fn refresh_sales(
         &self,
@@ -53,6 +56,12 @@ impl Repository for SqlOrders {
         change: crate::application::resume::Change<'_, crate::domain::adjustments::Adjustment>,
     ) -> Result<Vec<i64>, crate::domain::resume::Failure> {
         adjustments::apply(self, change).await
+    }
+    async fn set_driver(
+        &self,
+        change: crate::application::resume::Change<'_, crate::domain::driver::DriverChange>,
+    ) -> Result<(Option<crate::domain::driver::Driver>, bool), crate::domain::resume::Failure> {
+        driver::set(self, change).await
     }
     async fn register_sale(
         &self,
@@ -76,9 +85,15 @@ impl Repository for SqlOrders {
     ) -> Result<(), crate::domain::resume::Failure> {
         resume::save(self, change).await
     }
-    async fn on_roster(&self, business: i64, location: i64, user: i64, roster: i64) -> bool {
-        matches!(sqlx::query("SELECT id FROM pos_users WHERE business_id=? AND location_id=? AND user_id=? AND id=? AND is_active=TRUE")
-            .bind(business).bind(location).bind(user).bind(roster).fetch_optional(&self.0).await,Ok(Some(_)))
+    async fn on_roster(
+        &self,
+        business: i64,
+        location: i64,
+        user: i64,
+        roster: i64,
+    ) -> Result<bool, sqlx::Error> {
+        sqlx::query("SELECT id FROM pos_users WHERE business_id=? AND location_id=? AND user_id=? AND id=? AND is_active=TRUE")
+            .bind(business).bind(location).bind(user).bind(roster).fetch_optional(&self.0).await.map(|row| row.is_some())
     }
     async fn checkout_allowed(
         &self,
