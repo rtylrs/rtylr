@@ -266,6 +266,16 @@ describe.each([
     await waitFor(() => expect(screen.getByRole('button', MARKER)).toHaveFocus());
   });
 
+  it('returns focus to the marker when pressing it closes the pop-up', async () => {
+    const { user } = await open();
+    // The sheet covers the marker, so there only the popover case can be pressed.
+    if (width === MOBILE_WIDTH) await user.click(screen.getByRole('button', { name: 'Close' }));
+    else await user.click(screen.getByRole('button', MARKER));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', MARKER)).toHaveFocus());
+  });
+
   it('keeps the keyboard position when "Got it" removes the marker', async () => {
     const user = userEvent.setup();
     await act(async () => {

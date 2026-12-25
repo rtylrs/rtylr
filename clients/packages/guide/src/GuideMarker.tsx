@@ -6,6 +6,7 @@ import {
   useSyncExternalStore,
   type FocusEvent,
   type JSX,
+  type RefObject,
 } from 'react';
 import {
   Button,
@@ -59,6 +60,24 @@ function subscribeToWidth(onChange: () => void): () => void {
 }
 
 const isWideScreen = () => !hasMatchMedia() || window.matchMedia(WIDE_SCREEN).matches;
+
+/**
+ * The tooltip remounts the button when the pop-up closes, and Radix skips its
+ * own focus return when a press on the marker closed the popover.
+ */
+function useFocusAfterClose(open: boolean): RefObject<HTMLButtonElement | null> {
+  const button = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+
+  useEffect(() => {
+    if (wasOpen.current && !open && document.activeElement === document.body) {
+      button.current?.focus({ preventScroll: true });
+    }
+    wasOpen.current = open;
+  }, [open]);
+
+  return button;
+}
 
 /** Undefined while loading, after a failed load, and when the module lacks the topic. */
 function useTopicText(guide: GuideContextValue, topic: string): GuideTopic | undefined {
@@ -128,6 +147,7 @@ function VisibleMarker({
   const { t } = useTranslation();
   const id = useId();
   const [open, setOpen] = useState(false);
+  const buttonRef = useFocusAfterClose(open);
   const isWide = useSyncExternalStore(subscribeToWidth, isWideScreen, () => true);
   const text = useTopicText(guide, topic);
   if (!text) return null;
@@ -155,6 +175,7 @@ function VisibleMarker({
       >
         <Trigger asChild>
           <button
+            ref={buttonRef}
             type="button"
             aria-label={t('guide.marker.label', { title })}
             aria-describedby={summaryId}
