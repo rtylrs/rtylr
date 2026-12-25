@@ -115,8 +115,8 @@ describe('TaskRow due date colour (#1077)', () => {
   const dateEl = (dueDate: string): HTMLElement => {
     render(<TaskRow task={{ ...baseTask, dueDate, status: 'todo' }} />);
     // Both the due date and the task identifier carry a 64px column, and the
-    // identifier comes first in the DOM, so the right-aligned one is the date.
-    const el = document.querySelector('span.w-\\[64px\\].text-right');
+    // identifier comes first in the DOM, so the end-aligned one is the date.
+    const el = document.querySelector('span.md\\:w-\\[64px\\].text-end');
     expect(el, 'the due date cell').not.toBeNull();
     return el as HTMLElement;
   };
