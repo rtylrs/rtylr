@@ -210,6 +210,7 @@
     "pickOutcome": "Pick how the call went to log it.",
     "finishedTitle": "How did the call go?",
     "skipOutcome": "Skip",
+    "alreadyLogged": "Already logged this call? Choose {{skip}}.",
     "finishes": "Finishes",
     "finishesNone": "No task",
     "notes": "Notes",
