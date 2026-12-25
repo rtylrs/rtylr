@@ -8,6 +8,13 @@ import {
 } from './support/smoke';
 import { expectNoUnstubbedCalls, recordUnstubbedCalls } from './support/unstubbed';
 
+test.afterEach(async ({ page }) => {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+  );
+  expect(overflow, 'Recruit must fit the viewport').toBe(0);
+});
+
 type Screen = SmokeScreen<RecruitWorkspace>;
 
 const screens: Screen[] = [
