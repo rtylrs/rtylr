@@ -195,6 +195,20 @@ describe("a message that says what went wrong", () => {
     expect(reports[0]?.exception?.values[0]?.value).toBe(expected);
   });
 
+  it("stays whole when it is a listed message of ours, and only then", async () => {
+    const sdk = await start();
+    const ours = "A notification row could not be drawn";
+    sdk.captureException(new RangeError(ours));
+    sdk.captureException(new RangeError(`${ours}: ${TYPED}`));
+
+    const { reports, text } = await readSent(sdk);
+    expectNoTypedText(text);
+    expect(reports.map(({ exception }) => exception?.values[0])).toEqual([
+      expect.objectContaining({ type: "RangeError", value: ours }),
+      expect.objectContaining({ type: "RangeError", value: "Message removed" }),
+    ]);
+  });
+
   it("stays whole when we wrote it for the report", async () => {
     const sdk = await start();
     sdk.captureMessage("AppGuard: missing effective access document", {
