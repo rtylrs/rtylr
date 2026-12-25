@@ -86,6 +86,8 @@ export default function Home() {
   );
   const canOpenRennili = canAccessPortalPath(user, '/pager');
   const hasVisibleApps = visibleApps.length > 0 || canOpenRennili;
+  const canRequest = visibleApps.length === 0 && user?.effectiveAccess &&
+    !user.effectiveAccess.isOwner && !user.effectiveAccess.isAdmin;
   const renniliName = t('appNames.short.rennili');
   return (
     <div className="portal-home">
@@ -121,7 +123,10 @@ export default function Home() {
         <div className="portal-home-section-heading">
           <h2>{t('common.nav.apps')}</h2>
         </div>
-        {hasVisibleApps ? (
+        {canRequest && (
+          <RequestAppAccess key={`${user.businessId}:${user.id}`} />
+        )}
+        {hasVisibleApps && (
           <div className="portal-home-app-grid">
             {visibleApps.map((id) => {
               const Icon = APP_ICONS[id];
@@ -173,9 +178,8 @@ export default function Home() {
               </a>
             ) : null}
           </div>
-        ) : user?.effectiveAccess && !user.effectiveAccess.isOwner && !user.effectiveAccess.isAdmin ? (
-          <RequestAppAccess key={`${user.businessId}:${user.id}`} />
-        ) : (
+        )}
+        {!hasVisibleApps && !canRequest && (
           <p className="portal-home-no-apps">{t('common.portal.noApps')}</p>
         )}
       </section>
