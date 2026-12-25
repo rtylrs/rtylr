@@ -1,5 +1,6 @@
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useCartStore } from '../../../../shared/stores/cartStore';
 import { useSessionCloseQueueStore } from '../../../../shared/stores/sessionCloseQueueStore';
@@ -115,6 +116,37 @@ it('never clears a successor cart or navigates on a late success', async () => {
   expect(navigate).not.toHaveBeenCalled();
   expect(success).not.toHaveBeenCalled();
   expect(failure).not.toHaveBeenCalled();
+});
+
+// React shows the button before it runs the screen's effects. A tap in that
+// moment was refused with "Could not verify this drawer", most often on a busy
+// till, so the click here lands as soon as the button is in the page.
+it('takes Complete Order the moment the button appears', async () => {
+  const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const actEnvironment = env.IS_REACT_ACT_ENVIRONMENT;
+  env.IS_REACT_ACT_ENVIRONMENT = false;
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  try {
+    const clicked = new Promise<void>(done => {
+      const observer = new MutationObserver(() => {
+        const button = Array.from(host.querySelectorAll('button')).find(b => /Complete Order/.test(b.textContent ?? ''));
+        if (!button) return;
+        observer.disconnect();
+        button.click();
+        done();
+      });
+      observer.observe(host, { childList: true, subtree: true });
+    });
+    root.render(<OrderPanel />);
+    await clicked;
+    await waitFor(() => expect(create).toHaveBeenCalledOnce());
+    expect(failure).not.toHaveBeenCalled();
+  } finally {
+    root.unmount();
+    host.remove();
+    env.IS_REACT_ACT_ENVIRONMENT = actEnvironment;
+  }
 });
 
 it.each(['10', '11'])('handles focus during order creation when discovery returns drawer %s', async id => {
