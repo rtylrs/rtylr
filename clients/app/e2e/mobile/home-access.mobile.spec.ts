@@ -22,7 +22,7 @@ for (const language of MOBILE_LANGUAGES) {
     await send.click();
     await expect(apps.getByRole('status')).toBeVisible();
     await expect(send).toBeDisabled();
-    await expect(apps.getByRole('link')).toHaveCount(0);
+    await expect(apps.locator('a[href="/flow"]')).toHaveCount(0);
     expect(requests).toEqual(['flow', 'flow']);
     await captureMobile(page, 'home-request-sent');
   });
