@@ -100,6 +100,8 @@ export function useSaveGuidePreferences(userId: string | number | undefined) {
     return ledger;
   };
   return useMutation({
+    // A user change then resets the observer, so a pending save keeps its own user's callbacks.
+    mutationKey: [...guidePreferencesKey, 'save', userId],
     // One request at a time, so the server applies changes in click order.
     scope: { id: `portal-guide-save:${userId}` },
     mutationFn: async (request: SaveGuidePreferencesRequest) =>

@@ -30,11 +30,16 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-function setup() {
+function createClient() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
+  return { client, wrapper };
+}
+
+function setup() {
+  const { client, wrapper } = createClient();
   const view = renderHook(
     () => ({ guide: useGuidePreferences(7), save: useSaveGuidePreferences(7) }),
     { wrapper }
@@ -245,4 +250,44 @@ describe('guide preference hooks', () => {
 
     expect(client.getQueryData<GuidePreferences>(key)).toMatchObject(saved);
   });
+
+  it.each([
+    { outcome: 'succeeds', fails: false, dismissedForA: ['hr.leave'], toasts: 0 },
+    { outcome: 'fails', fails: true, dismissedForA: ['flow.board'], toasts: 1 },
+  ])(
+    'keeps a pending save with its own person when it $outcome after a user change',
+    async ({ fails, dismissedForA, toasts }) => {
+      const answer = deferred();
+      vi.spyOn(portalGuideClient, 'saveGuidePreferences').mockReturnValue(answer.promise);
+      const errorToast = vi.spyOn(toast, 'error');
+      const other = { enabled: true, dismissed: ['erp.stock'], introSeen: true };
+      vi.mocked(portalGuideClient.getGuidePreferences)
+        .mockResolvedValueOnce({ guide: base })
+        .mockResolvedValueOnce({ guide: other });
+      const { client, wrapper } = createClient();
+      const view = renderHook(
+        (userId: number) => ({
+          guide: useGuidePreferences(userId),
+          save: useSaveGuidePreferences(userId),
+        }),
+        { wrapper, initialProps: 7 }
+      );
+      await waitFor(() => expect(view.result.current.guide).toEqual(base));
+      act(() => view.result.current.save.mutate({ dismiss: ['crm.deal'] }));
+      await waitFor(() => expect(view.result.current.guide?.dismissed).toContain('crm.deal'));
+
+      view.rerender(8);
+      await waitFor(() => expect(view.result.current.guide).toEqual(other));
+      await act(async () => {
+        if (fails) answer.reject(new Error('offline'));
+        else answer.resolve({ guide: { enabled: true, dismissed: ['hr.leave'] } });
+      });
+      await waitFor(() => expect(client.isMutating()).toBe(0));
+
+      expect(client.getQueryData([...guidePreferencesKey, 8])).toEqual(other);
+      expect(client.getQueryData<GuidePreferences>(key)?.dismissed).toEqual(dismissedForA);
+      expect(client.getQueryData(['portal-guide-saves', 7])).toMatchObject({ pending: [] });
+      expect(errorToast).toHaveBeenCalledTimes(toasts);
+    }
+  );
 });
