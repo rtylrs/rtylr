@@ -13,7 +13,14 @@
   "statuses": {
     "scheduled": "Planifié",
     "inProgress": "En cours",
-    "completed": "Terminé"
+    "completed": "Terminé",
+    "noShow": "Absence",
+    "cancelled": "Annulé"
+  },
+  "outcome": {
+    "title": "Résultat du quart",
+    "hint": "Le pointage le décide après le quart. Votre choix le remplace. Choisissez Planifié pour laisser le pointage décider à nouveau.",
+    "saved": "Résultat du quart enregistré"
   },
   "roster": {
     "title": "Planificateur de planning",

@@ -230,6 +230,7 @@ pos/zz_pos_register_notes.sql	internal/modules/pos/sql/schema/pos/zz_pos_registe
 erp/stock_pos_sales.sql	internal/modules/erp/sql/schema/erp/stock_pos_sales.sql
 pos/zz_pos_register_types.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_types.sql
 pos/zz_pos_tab_terms.sql	internal/modules/pos/sql/schema/pos/zz_pos_tab_terms.sql
+internal/modules/hr/hr_shifts/sql/migration_20261224_hr_shift_outcomes.sql	internal/modules/hr/hr_shifts/sql/migration_20261224_hr_shift_outcomes.sql
 pos/zz_pos_register_deliveries.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_deliveries.sql
 pos/zz_pos_register_reviewers.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_reviewers.sql
 pos/zz_pos_register_flag_limits.sql	internal/modules/pos/sql/schema/pos/zz_pos_register_flag_limits.sql

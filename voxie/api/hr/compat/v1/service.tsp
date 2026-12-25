@@ -68,6 +68,11 @@ interface CompatibilityService {
   @route("/shifts/roster/assignments")
   createShiftAssignment(...BodyRequest): JsonResponse;
 
+  /** Overrides how a shift ended: scheduled | completed | no_show | cancelled. */
+  @put
+  @route("/shifts/roster/assignments/{id}/outcome")
+  setShiftOutcome(...PathBodyRequest): JsonResponse;
+
   @post
   @route("/shifts/roster/publish")
   publishRoster(...BodyRequest): JsonResponse;
