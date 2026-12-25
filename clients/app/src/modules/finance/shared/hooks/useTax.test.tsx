@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, expect, it, vi } from 'vitest';
 
@@ -17,7 +17,7 @@ vi.mock('@voxire/api', () => ({
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
 
-import { useCreateTaxConfig, useSetDefaultTaxConfig } from './useTax';
+import { useCreateTaxConfig, useSetDefaultTaxConfig, useTaxConfig } from './useTax';
 
 let qc: QueryClient;
 const wrapper = ({ children }: { children: React.ReactNode }) => (
@@ -29,10 +29,25 @@ const refreshed = (): unknown[][] =>
   );
 
 beforeEach(() => {
-  qc = new QueryClient();
+  qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   vi.spyOn(qc, 'invalidateQueries');
   client.createTaxConfig.mockReset().mockResolvedValue({});
   client.setDefaultTaxConfig.mockReset().mockResolvedValue({});
+});
+
+it('loads an empty list when the service omits configs on first load', async () => {
+  client.listTaxConfig.mockResolvedValueOnce({});
+  const { result } = renderHook(() => useTaxConfig(), { wrapper });
+
+  await waitFor(() => expect(result.current.status).toBe('success'));
+  expect(result.current.data).toEqual([]);
+});
+
+it('keeps malformed tax rates in the error state', async () => {
+  client.listTaxConfig.mockResolvedValueOnce({ configs: [{ rate: 'invalid' }] });
+  const { result } = renderHook(() => useTaxConfig(), { wrapper });
+
+  await waitFor(() => expect(result.current.status).toBe('error'));
 });
 
 it('adds a rate with a type the service stores, as the default when asked', async () => {

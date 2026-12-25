@@ -659,7 +659,14 @@ impl TeamService {
             .repo
             .get_inviting_business_name(invite.business_id, invite.user_id)
             .await?;
-        if used {
+        // A link sent again while the person was accepting must not work afterwards.
+        if used
+            || self
+                .repo
+                .is_active_member(invite.business_id, invite.user_id)
+                .await
+                .map_err(TeamError::Other)?
+        {
             return Err(TeamError::TokenAlreadyUsed);
         }
         Ok((invite, business_name))
@@ -791,6 +798,45 @@ impl TeamService {
     ) -> Result<(i64, String), TeamError> {
         self.invite_one(actor_id, business_id, input, &mut None)
             .await
+    }
+
+    /// Makes a new link for someone who has not accepted yet and returns it with
+    /// their email. The access they were given stays as it is.
+    pub async fn resend_invitation(
+        &self,
+        actor_id: i64,
+        business_id: i64,
+        user_id: i64,
+    ) -> Result<(String, String), TeamError> {
+        self.require_team_manager(actor_id, business_id).await?;
+        let member = self.get_staff_user(business_id, user_id).await?;
+        if !member.invitation_pending {
+            return Err(TeamError::NoPendingInvitation);
+        }
+        let token = random_hex(32);
+        let expires_at = chrono::Utc::now().naive_utc() + Duration::days(7);
+        if !self
+            .repo
+            .replace_invite_token(user_id, business_id, &token, expires_at)
+            .await
+            .map_err(TeamError::Other)?
+        {
+            return Err(TeamError::NoPendingInvitation);
+        }
+        record_team_audit(
+            &self.repo.pool,
+            business_id,
+            actor_id,
+            "member",
+            user_id,
+            "member.invitation_resent",
+            &format!(
+                "Sent {} a new invitation",
+                member_label(&member.full_name, &member.email)
+            ),
+        )
+        .await;
+        Ok((member.email, token))
     }
 
     /// `may_invite` carries the permission check between the people of one bulk
