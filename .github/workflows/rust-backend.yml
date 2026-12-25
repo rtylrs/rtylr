@@ -117,6 +117,7 @@ jobs:
           cargo test --locked -p onion-pos-access -p onion-pos-gift-cards -p onion-pos-receipts --lib -- --ignored
           cargo test --locked -p onion-platform --lib customers::tests -- --ignored
           cargo test --locked -p onion-platform --lib database::tests -- --ignored
+          cargo test --locked -p onion-websitelead --test crm -- --ignored
       - name: Register schema files on fresh and upgraded MySQL
         run: |
           for file in \

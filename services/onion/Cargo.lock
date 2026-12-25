@@ -2426,6 +2426,8 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "onion-follow-ups",
+ "onion-identity",
+ "onion-notifications",
  "onion-platform",
  "serde",
  "serde_json",
@@ -4269,6 +4271,8 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
+ "chrono",
+ "onion-crm-sales",
  "onion-platform",
  "regex",
  "serde",

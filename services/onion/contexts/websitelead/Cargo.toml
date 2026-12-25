@@ -8,6 +8,8 @@ publish.workspace = true
 [dependencies]
 async-trait.workspace = true
 axum.workspace = true
+chrono.workspace = true
+onion-crm-sales = { path = "../crm-sales" }
 onion-platform = { path = "../../crates/platform" }
 regex.workspace = true
 serde.workspace = true
