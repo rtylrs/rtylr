@@ -1016,6 +1016,142 @@ async fn people_who_are_not_active_here_can_still_be_invited() {
     }
 }
 
+/// The account state is one record per person, shared by all their businesses.
+async fn account_state(pool: &MySqlPool, user: i64) -> (i64, String, String, i64, i64) {
+    sqlx::query_as(
+        "SELECT business_id, mode, state, CAST(email_verified AS SIGNED), \
+                CAST(password_change_required AS SIGNED) \
+         FROM user_provisioning_states WHERE user_id = ?",
+    )
+    .bind(user)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+async fn an_invite_keeps_the_persons_other_businesses_working() {
+    use crate::authorization::get_effective_access_for_profile;
+    use crate::team::domain::{BulkInviteInput, InviteUserInput};
+
+    let _guard = ONE_AT_A_TIME.lock().await;
+    let elsewhere = team(&[
+        ("single", "admin", "active"),
+        ("bulk", "admin", "active"),
+        ("waiting", "member", "pending"),
+    ])
+    .await;
+    let mut team = team(&[]).await;
+    for (person, state) in [
+        ("single", "active"),
+        ("bulk", "active"),
+        ("waiting", "pending_activation"),
+    ] {
+        let id = elsewhere.people[person];
+        team.people.insert(person, id);
+        insert(
+            &team.pool,
+            &format!(
+                "INSERT INTO user_provisioning_states \
+                   (user_id, business_id, mode, state, email_verified) \
+                 VALUES ({id}, {}, 'direct_credentials', '{state}', TRUE)",
+                elsewhere.business
+            ),
+        )
+        .await;
+    }
+    let invite = |email: String| InviteUserInput {
+        email,
+        licensed_app_ids: vec!["crm".into()],
+        ..Default::default()
+    };
+    let service = team.service();
+    let (_, token) = service
+        .invite_user(
+            team.owner,
+            team.business,
+            invite(team.email("single").await),
+        )
+        .await
+        .unwrap();
+    service
+        .invite_user(
+            team.owner,
+            team.business,
+            invite(team.email("waiting").await),
+        )
+        .await
+        .unwrap();
+    let results = service
+        .bulk_invite(
+            team.owner,
+            team.business,
+            BulkInviteInput {
+                emails: vec![team.email("bulk").await],
+                licensed_app_ids: vec!["crm".into()],
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(results[0].status, "invited");
+
+    for person in ["single", "bulk"] {
+        let id = team.people[person];
+        assert_eq!(
+            account_state(&team.pool, id).await,
+            (
+                elsewhere.business,
+                "direct_credentials".into(),
+                "active".into(),
+                1,
+                0
+            ),
+            "{person}"
+        );
+        let there = get_effective_access_for_profile(&team.pool, elsewhere.business, id).await;
+        assert!(there.unwrap().is_admin, "{person}");
+        let here = get_effective_access_for_profile(&team.pool, team.business, id)
+            .await
+            .unwrap();
+        assert!(
+            !here.is_admin && here.dash_permissions.is_empty(),
+            "{person}"
+        );
+        assert!(here.apps.iter().all(|app| !app.has_access), "{person}");
+    }
+    assert_eq!(
+        account_state(&team.pool, team.people["waiting"]).await,
+        (
+            team.business,
+            "invitation".into(),
+            "pending_invitation".into(),
+            0,
+            0
+        )
+    );
+
+    service
+        .accept_invite(&token, "Fixture-Passw0rd!")
+        .await
+        .unwrap();
+    for business in [elsewhere.business, team.business] {
+        let status: String = sqlx::query_scalar(
+            "SELECT status FROM authorization_business_members \
+             WHERE business_id = ? AND user_id = ?",
+        )
+        .bind(business)
+        .bind(team.people["single"])
+        .fetch_one(&team.pool)
+        .await
+        .unwrap();
+        assert_eq!(status, "active");
+    }
+    let state = account_state(&team.pool, team.people["single"]).await;
+    assert_eq!((state.2.as_str(), state.3), ("active", 1));
+}
+
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
 async fn access_saved_at_the_same_moment_does_not_deadlock() {
