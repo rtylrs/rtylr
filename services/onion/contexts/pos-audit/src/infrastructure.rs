@@ -49,15 +49,26 @@ impl Logs {
         );
         let mut q=QueryBuilder::new(format!("SELECT l.id,l.business_id,l.branch_id,l.terminal_id,l.session_id,l.employee_id,l.pos_user_id,l.recorded_by_user_id,
             l.action,l.entity_type,l.entity_id,{details},l.reason,l.note,{before},
-            {after},l.corrects_id,l.ip_address,CAST(l.created_at AS DATETIME) AS created_at,pu.name employee_name FROM pos_audit_log l
+            {after},l.corrects_id,l.ip_address,CAST(l.created_at AS DATETIME) AS created_at,pu.name employee_name,
+            (SELECT u.full_name FROM users u JOIN businesses b ON b.id=l.business_id WHERE u.id=l.employee_id AND (b.owner_id=u.id
+                OR EXISTS(SELECT 1 FROM authorization_business_members m WHERE m.business_id=b.id AND m.user_id=u.id))) account_name
+            FROM pos_audit_log l
             LEFT JOIN pos_users pu ON pu.business_id=l.business_id AND pu.user_id=l.employee_id AND pu.location_id=l.branch_id WHERE l.business_id="));
         q.push_bind(b)
             .push(" AND l.created_at>=")
             .push_bind(f.from)
             .push(" AND l.created_at<")
             .push_bind(f.to);
+        if r.location_id > 0 {
+            q.push(" AND (l.branch_id=").push_bind(r.location_id);
+            // A business-wide setting changed every location's till, so whoever
+            // reads all of a location's History sees it there too.
+            if scope == "location" {
+                q.push(" OR (l.branch_id=0 AND l.action='device.settings_changed')");
+            }
+            q.push(")");
+        }
         for (key, id) in [
-            ("branch_id", r.location_id),
             ("terminal_id", r.terminal_id),
             ("employee_id", r.employee_id),
         ] {
@@ -111,7 +122,10 @@ impl Logs {
                 terminal_id: row.try_get("terminal_id")?,
                 session_id: row.try_get("session_id")?,
                 employee_id: row.try_get("employee_id")?,
-                employee_name: row.try_get("employee_name")?,
+                employee_name: match optional("employee_name")? {
+                    None => optional("account_name")?,
+                    name => name,
+                },
                 pos_user_id: row.try_get("pos_user_id")?,
                 recorded_by_user_id: row.try_get("recorded_by_user_id")?,
                 action: row.try_get("action")?,

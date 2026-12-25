@@ -109,6 +109,7 @@ export async function hydratePosBusinessStores(businessId: string): Promise<void
 
   await Promise.all([
     Promise.resolve(useUserStore.persist.rehydrate()),
+    // Before the employee: it sets the location a stored PIN sign-in must match.
     Promise.resolve(useTerminalContextStore.persist.rehydrate()),
     Promise.resolve(useSettingsStore.persist.rehydrate()),
     Promise.resolve(useGiftCardStore.persist.rehydrate()),

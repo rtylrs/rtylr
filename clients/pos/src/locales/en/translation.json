@@ -1646,6 +1646,11 @@
       "cost_state": "Cost check",
       "discount_value": "Discount",
       "discount_amount": "Discount amount",
+      "person": "Employee",
+      "register_name": "Register",
+      "settings": "Settings changed",
+      "ended": "How it ended",
+      "made_at": "Time on the till",
       "approval": "Allowed by",
       "driver_name": "Driver"
     },
@@ -1729,6 +1734,9 @@
         "partial": "Part of the cost is not known",
         "none": "There is no cost",
         "other_currency": "The cost is in another currency"
+      },
+      "ended": {
+        "expired": "The PIN sign-in ran out"
       }
     },
     "actions": {
@@ -1737,6 +1745,8 @@
       "register_entry_receipt_attached": "Receipt photo added",
       "register_entry_rate_flagged": "Exchange rate flagged for review",
       "register_entry_reviewed": "Expense reviewed by a manager",
+      "cash_legacy_linked": "Older cash entry matched",
+      "device_legacy_linked": "Older till entry matched",
       "register_currency_swapped": "Currency swapped",
       "session_close_counted": "Drawer counted at close",
       "order_voided": "Order voided",
@@ -1748,6 +1758,17 @@
       "stock_used_in_service": "Stock used in service",
       "order_split": "Order split",
       "order_moved": "Order moved",
+      "people_signed_in": "Signed in",
+      "people_signed_out": "Signed out",
+      "people_pin_wrong": "Wrong PIN",
+      "people_pin_locked": "PIN tried while locked",
+      "people_pin_reset": "PIN reset",
+      "people_override_allowed": "Manager PIN accepted",
+      "people_override_refused": "Manager PIN refused",
+      "device_terminal_added": "Register added",
+      "device_terminal_removed": "Register removed",
+      "device_settings_changed": "Settings changed",
+      "device_synced_late": "Reached the server late",
       "order_changed": "Order changed",
       "order_driver_assigned": "Driver set",
       "order_driver_changed": "Driver changed",
@@ -1763,6 +1784,17 @@
     "orderNumber": "Order {{number}}",
     "removedItem": "Removed {{quantity}} × {{name}}",
     "addedItem": "Added {{quantity}} × {{name}}",
+    "otherEvent": "Other activity",
+    "chosenPerson": "Chosen employee",
+    "madeAt": "{{time}} on the till",
+    "listSeparator": ", ",
+    "settings": {
+      "register_types": "Register entry types",
+      "tab_term_days": "Tab payment terms",
+      "register_reviewers": "Who reviews flags",
+      "register_flag_limits": "Limits for flags",
+      "other": "Another setting"
+    },
     "goodsFlags": {
       "purchase_order_closed": "The order was already received or cancelled",
       "purchase_order_supplier": "The order is from another supplier",
