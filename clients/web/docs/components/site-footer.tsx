@@ -1,50 +1,27 @@
 import Link from 'next/link';
+import type { DocLanguage } from '../lib/languages';
+import { strings } from '../lib/strings';
+import { LanguageLinks } from './language-switcher';
+import { getFooterGroups } from './navigation-data';
 
-const footerGroups = [
-  {
-    title: 'Platform',
-    links: [
-      ['Apps', '/apps/hub'],
-      ['API', '/api/overview'],
-      ['Addon system', '/platform/addons'],
-    ],
-  },
-  {
-    title: 'Capabilities',
-    links: [
-      ['Getting started', '/getting-started/introduction'],
-      ['Multi-tenant', '/getting-started/multi-tenant'],
-      ['Flow', '/apps/flow'],
-      ['FAQ', '/faq'],
-    ],
-  },
-  {
-    title: 'Resources',
-    links: [
-      ['Documentation', '/'],
-      ['rtylr.com', 'https://rtylr.com'],
-    ],
-  },
-];
-
-export function SiteFooter() {
+export function SiteFooter({ language }: { language: DocLanguage }) {
   return (
     <footer className="site-footer">
       <div className="site-footer__grid">
         <div className="site-footer__brand">
           <img src="/logo-light.png" alt="rtylr" />
-          <p>One platform for the work that keeps your business moving.</p>
+          <p>{strings(language).tagline}</p>
         </div>
-        {footerGroups.map((group) => (
-          <div className="site-footer__group" key={group.title}>
-            <h2>{group.title}</h2>
+        {getFooterGroups(language).map((group) => (
+          <div className="site-footer__group" key={group.label}>
+            <h2>{group.label}</h2>
             <ul>
-              {group.links.map(([label, href]) => (
+              {group.items.map(({ label, href, lang }) => (
                 <li key={href}>
                   {href.startsWith('http') ? (
                     <a href={href} target="_blank" rel="noreferrer">{label}</a>
                   ) : (
-                    <Link href={href}>{label}</Link>
+                    <Link href={href} lang={lang}>{label}</Link>
                   )}
                 </li>
               ))}
@@ -52,9 +29,10 @@ export function SiteFooter() {
           </div>
         ))}
       </div>
+      <LanguageLinks language={language} />
       <div className="site-footer__bottom">
         <div>
-          <Link href="/faq">Help</Link>
+          {language === 'en' && <Link href="/faq">Help</Link>}
           <a href="https://github.com/tryrtylr" target="_blank" rel="noreferrer">GitHub</a>
         </div>
         <span>© {new Date().getFullYear()} rtylr</span>

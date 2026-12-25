@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { getGuidePages, guidePagePath } from './guide';
+import type { DocLanguage } from './languages';
 
 export type Doc = {
   slug: string[];
@@ -83,30 +85,28 @@ export function getDoc(slug: string[]) {
   return docs.find((doc) => doc.route === route);
 }
 
-export function getSearchEntries(): SearchEntry[] {
-  return docs
-    .filter((doc) => doc.route !== '/')
-    .map(({ title, description, route }) => ({ title, description, route }));
+function guideSearchEntries(language: DocLanguage): SearchEntry[] {
+  return getGuidePages().flatMap((page) => {
+    const route = guidePagePath(language, page.id);
+    const { title, summary } = page.text[language];
+    return [
+      { title, description: summary, route },
+      ...page.sections.map((section) => ({
+        title: section.text[language].title,
+        description: section.text[language].summary,
+        route: `${route}#${section.anchor}`,
+      })),
+    ];
+  });
 }
 
-export function slugifyHeading(value: string) {
-  return value
-    .toLowerCase()
-    .trim()
-    .replace(/[`*_]/g, '')
-    .replace(/[^a-z0-9\s-]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-');
-}
-
-export function getTableOfContents(body: string) {
-  return body
-    .split('\n')
-    .map((line) => line.match(/^(##|###)\s+(.+)$/))
-    .filter((match): match is RegExpMatchArray => Boolean(match))
-    .map((match) => ({
-      title: match[2].replace(/[`*_]/g, '').trim(),
-      id: slugifyHeading(match[2]),
-      level: match[1].length,
-    }));
+/** The pages outside the guide are written in English only. */
+export function getSearchEntries(language: DocLanguage): SearchEntry[] {
+  const englishPages =
+    language === 'en'
+      ? docs
+          .filter((doc) => doc.route !== '/')
+          .map(({ title, description, route }) => ({ title, description, route }))
+      : [];
+  return [...englishPages, ...guideSearchEntries(language)];
 }

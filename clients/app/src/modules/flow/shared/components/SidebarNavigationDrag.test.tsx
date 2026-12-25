@@ -31,6 +31,7 @@ const renderNav = () =>
     <SidebarNavigation
       preferences={preferences}
       update={update}
+      onToggleGroup={vi.fn()}
       showPreviewRoutes={false}
       unreadNotifications={0}
       myIssuesCount={0}

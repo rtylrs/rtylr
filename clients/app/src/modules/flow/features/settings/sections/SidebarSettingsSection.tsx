@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useProjects } from '../../projects/useProjects';
+import { ListLoadFailed } from '../../../shared/components/ListLoadFailed';
 import { ACCENT_DEFAULT } from '../../../shared/lib/colorUtils';
 import { cn } from '../../../shared/lib/utils';
 import {
@@ -113,12 +114,20 @@ const ItemRow: React.FC<{
   const upRef = useRef<HTMLButtonElement>(null);
   const downRef = useRef<HTMLButtonElement>(null);
   const pressed = useRef<-1 | 1 | null>(null);
+  const focused = useRef<HTMLButtonElement | null>(null);
   const name = itemName(item, t);
 
   // The row changes place in the page, which drops focus. Put it back on the
   // button that was pressed, or on the other one once the item is at an end.
+  // A move that could not be saved goes back without a press, and in a list of
+  // two that turns off the button in focus.
   useLayoutEffect(() => {
-    if (pressed.current === null) return;
+    if (pressed.current === null) {
+      if (focused.current?.disabled) {
+        (focused.current === upRef.current ? downRef : upRef).current?.focus();
+      }
+      return;
+    }
     const [first, second] = pressed.current === -1 ? [upRef, downRef] : [downRef, upRef];
     pressed.current = null;
     (first.current?.disabled ? second : first).current?.focus();
@@ -128,6 +137,12 @@ const ItemRow: React.FC<{
     pressed.current = offset;
     update((draft) => moveItemInPreferences(draft, item.id, offset));
     announce(t('flow.status.movedAnnouncement', { name, position: index + offset + 1, total }));
+  };
+  const trackFocus = (event: React.FocusEvent<HTMLButtonElement>): void => {
+    focused.current = event.currentTarget;
+  };
+  const trackBlur = (): void => {
+    focused.current = null;
   };
   // Every move is saved at once, so a key held down must not repeat it.
   const ignoreRepeat = (event: React.KeyboardEvent): void => {
@@ -145,6 +160,8 @@ const ItemRow: React.FC<{
       </span>
       <button
         ref={upRef}
+        onFocus={trackFocus}
+        onBlur={trackBlur}
         type="button"
         aria-label={t('flow.status.moveUpLabel', { name })}
         disabled={item.lockedGroup || index === 0}
@@ -157,6 +174,8 @@ const ItemRow: React.FC<{
       </button>
       <button
         ref={downRef}
+        onFocus={trackFocus}
+        onBlur={trackBlur}
         type="button"
         aria-label={t('flow.status.moveDownLabel', { name })}
         disabled={item.lockedGroup || index === total - 1}
@@ -460,7 +479,7 @@ const GroupEditor: React.FC<{
 
 const SidebarSettingsSection: React.FC = () => {
   const { t } = useTranslation();
-  const { preferences, update, isLoading } = useSidebarPreferences();
+  const { preferences, update, isLoading, hasLoadFailed, reload } = useSidebarPreferences();
   const { data: projects = [] } = useProjects();
   const [newGroupName, setNewGroupName] = useState('');
   const [groupError, setGroupError] = useState<string | null>(null);
@@ -565,20 +584,30 @@ const SidebarSettingsSection: React.FC = () => {
         {t('flow.shell.loading')}
       </div>
     );
+  const heading = (
+    <div>
+      <h2 className="text-flow-title font-semibold" style={{ color: 'var(--flow-text)' }}>
+        {t('flow.sidebar.title')}
+      </h2>
+      <p className="mt-1 max-w-2xl text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
+        {t('flow.sidebar.subtitle')}
+      </p>
+    </div>
+  );
+  if (hasLoadFailed)
+    return (
+      <div className="flex flex-col gap-6 sm:p-6">
+        {heading}
+        <ListLoadFailed onRetry={reload} />
+      </div>
+    );
   return (
     <div className="flex flex-col gap-6 sm:p-6">
       <p role="status" className="sr-only">
         {announcement}
       </p>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-flow-title font-semibold" style={{ color: 'var(--flow-text)' }}>
-            {t('flow.sidebar.title')}
-          </h2>
-          <p className="mt-1 max-w-2xl text-flow-meta" style={{ color: 'var(--flow-text-muted)' }}>
-            {t('flow.sidebar.subtitle')}
-          </p>
-        </div>
+        {heading}
         <button
           type="button"
           onClick={() => update(() => createDefaultSidebarPreferences())}

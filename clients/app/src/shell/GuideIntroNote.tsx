@@ -53,15 +53,19 @@ export function GuideIntroNote({ tourExpected }: GuideIntroNoteProps): JSX.Eleme
           aria-labelledby={titleId}
           // Placed to clear bottom action bars. On phones Caret covers the page at 45; the
           // menu starts at 47 and dialogs are at 50, so the note sits between them.
-          className="fixed bottom-[calc(88px+env(safe-area-inset-bottom))] end-[max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))] z-[46] w-[calc(100%-2rem)] max-w-[22rem] rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface)] p-4 font-sans text-[var(--dash-text)] shadow-[var(--dash-shadow)]"
+          className="fixed bottom-[calc(88px+env(safe-area-inset-bottom))] end-[max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))] z-[46] w-[calc(100%-2rem)] max-w-[22rem] rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface)] p-3 font-sans text-[var(--dash-text)] shadow-[var(--dash-shadow)] sm:p-4"
         >
           <p id={titleId} className="text-sm font-semibold">
             {t('guide.intro.title')}
           </p>
-          <p className="mt-1 text-sm leading-relaxed text-[var(--dash-text-dim)]">
+          {/* One line on phones, where the full text would cover a quarter of the page. */}
+          <p className="mt-1 text-sm text-[var(--dash-text-dim)] sm:hidden">
+            {t('guide.intro.bodyShort')}
+          </p>
+          <p className="mt-1 hidden text-sm leading-relaxed text-[var(--dash-text-dim)] sm:block">
             {t('guide.intro.body')}
           </p>
-          <div className="mt-3 flex flex-wrap justify-end gap-2">
+          <div className="mt-1 flex flex-wrap justify-end gap-2 sm:mt-3">
             <Button
               variant="ghost"
               className="min-h-[44px] min-w-[44px]"

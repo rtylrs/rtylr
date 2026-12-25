@@ -45,7 +45,11 @@ const Payroll = (): React.JSX.Element => {
   const canRunPayroll = canHrPermission('hr:payroll:execute');
   const payrollConfigured = usePayrollConfigured();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [params] = useState<ListPayrollRunsParams>({ limit: 50, offset: 0 });
+  const [params] = useState<ListPayrollRunsParams>({
+    limit: 50,
+    offset: 0,
+    summary: true,
+  });
 
   const { data, isLoading, isError, isFetching, refetch } = useListPayrollRuns(params, {
     enabled: payrollConfigured,
@@ -218,8 +222,10 @@ const Payroll = (): React.JSX.Element => {
                     </div>
                     <div style={{ fontSize: 11, color: 'var(--hr-text-muted)', marginTop: 3 }}>
                       <Users size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                      {t('hrPayroll.employeeCount', { count: run.entries?.length ?? 0 })} ·{' '}
-                      {t('hrPayroll.netTotal')}:{' '}
+                      {t('hrPayroll.employeeCount', {
+                        count: run.employeeCount ?? run.entries?.length ?? 0,
+                      })}{' '}
+                      · {t('hrPayroll.netTotal')}:{' '}
                       {formatCurrency(run.totalNet ?? 0, settings?.currency)}
                     </div>
                   </div>

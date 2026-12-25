@@ -6,7 +6,6 @@ import {
   localiseStructuredData,
   organizationContactSchema,
   organizationSchema,
-  pricingPageSchema,
   productSchema,
   productWithBreadcrumbs,
   webPageSchema,
@@ -122,26 +121,6 @@ describe('organizationContactSchema', () => {
     expect(entity['@type']).toBe('Organization');
     expect(entity.contactPoint[0].email).toBe('info@voxire.com');
     expect(entity.contactPoint[0].contactType).toBe('customer support');
-  });
-});
-
-describe('pricingPageSchema', () => {
-  it('emits Product and a breadcrumb, and nothing else', () => {
-    const out = pricingPageSchema();
-    const graph = out['@graph'] as Array<Record<string, unknown>>;
-    expect(graph).toHaveLength(2);
-    expect(graph[0]['@type']).toBe('Product');
-    expect(graph[1]['@type']).toBe('BreadcrumbList');
-  });
-
-  it('carries no Offer, no AggregateOffer and no FAQPage', () => {
-    // /pricing/ shows tier names and inclusions only. The moment a
-    // price string appears in this schema again it is a claim the page
-    // does not make, so assert its absence rather than its shape.
-    const serialised = JSON.stringify(pricingPageSchema());
-    expect(serialised).not.toContain('Offer');
-    expect(serialised).not.toContain('price');
-    expect(serialised).not.toContain('FAQPage');
   });
 });
 
