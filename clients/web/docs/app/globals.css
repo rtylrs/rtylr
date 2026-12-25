@@ -546,6 +546,10 @@ button { color: inherit; }
 .guide-index li strong { color: var(--text); font-size: 18px; font-weight: 500; }
 .guide-index li a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 
+.guide-summary { color: var(--text); }
+h1 + .guide-summary { font-size: 18px; }
+.doc-toc { max-height: calc(100vh - 140px); overflow-y: auto; }
+
 .not-found { display: grid; place-content: center; min-height: 100vh; padding: 16px; text-align: center; }
 .not-found h1 { margin: 0; color: var(--text); font-size: 32px; font-weight: 400; }
 .not-found section { margin-top: 20px; }
@@ -554,7 +558,7 @@ button { color: inherit; }
 
 /* Arabic letters join and carry marks above and below the line. */
 :root:lang(ar) { --font-sans: 'Overbuilt Sans', var(--font-arabic), Arial, sans-serif; }
-:root:lang(ar) body { line-height: 1.7; }
+:root:lang(ar) :is(body, .prose) { line-height: 1.7; }
 :root:lang(ar) * { letter-spacing: normal; text-transform: none; }
 :root:lang(ar) :is(h1, h2, h3) { font-weight: 700; line-height: 1.45; }
 :root:lang(ar) .nav-dropdown__items small { line-height: 1.6; }
