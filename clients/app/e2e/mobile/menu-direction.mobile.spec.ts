@@ -127,13 +127,13 @@ const SHORT_ARABIC_TASK = 'حجز موعد التفتيش';
 const PARENT_TITLES = [LONG_TASK, LONG_ARABIC_TASK, SHORT_ARABIC_TASK];
 
 /** Fails when the first letter of `title` in a menu row is drawn outside the menu. */
-async function expectTitleStartsInside(menu: Locator, row: Locator, title: string): Promise<void> {
+async function expectTitleStartsInside(frame: Locator, row: Locator, title: string): Promise<void> {
   const at = ((await row.textContent()) ?? '').indexOf(title);
   expect(at, `"${title}" is in the row`).toBeGreaterThanOrEqual(0);
-  const [frame, letter] = [await edges(menu), await charBox(row, at)];
-  const message = `the first letter "${letter.char}" of "${title}" is inside the menu`;
-  expect(letter.left, message).toBeGreaterThanOrEqual(frame.left);
-  expect(letter.right, message).toBeLessThanOrEqual(frame.right);
+  const [inside, letter] = [await edges(frame), await charBox(row, at)];
+  const message = `the first letter "${letter.char}" of "${title}" is inside its frame`;
+  expect(letter.left, message).toBeGreaterThanOrEqual(inside.left);
+  expect(letter.right, message).toBeLessThanOrEqual(inside.right);
 }
 
 for (const language of MOBILE_LANGUAGES) {
@@ -296,4 +296,44 @@ for (const language of MOBILE_LANGUAGES) {
 
     await captureMobile(page, 'menu-direction-parent-picker');
   });
+
+  for (const [script, title] of [
+    ['latin', LONG_TASK],
+    ['arabic', LONG_ARABIC_TASK],
+  ] as const) {
+    test(`The closed parent picker shows the start of a long ${script} title (${language}) @screenshots`, async ({
+      page,
+      context,
+    }) => {
+      const [onScreen, parent, ...others] = flowTasks(language);
+      const tasks = [
+        { ...onScreen, epicId: parent.id },
+        { ...parent, title, taskType: 'epic' },
+        ...others,
+      ];
+      await stubFlowWorkspace(page, context, { language, tasks });
+      await page.goto(`${FLOW_URL}/task/${FLOW_DETAIL_TASK_ID}`);
+      await expect(page.locator('html')).toHaveAttribute('dir', text.dir);
+
+      const trigger = page.getByRole('button', {
+        name: new RegExp(`^${text.flow.epics.changeParent}`),
+      });
+      await trigger.scrollIntoViewIfNeeded();
+      // The whole choice is still in the name, though the title is cut on screen.
+      await expect(trigger).toHaveAccessibleName(
+        `${text.flow.epics.changeParent}: ${parent.identifier} ${title}`
+      );
+      await captureMobile(page, `menu-direction-parent-closed-${script}`);
+
+      await expectFitsViewport(trigger);
+      await expectTitleStartsInside(trigger, trigger, title);
+
+      // A select with no task ID in it is the measure: the two spans must not make this one taller.
+      const plain = page.getByRole('button', {
+        name: new RegExp(`^${text.flow.taskType.label}`),
+      });
+      const [box, plainBox] = [await trigger.boundingBox(), await plain.boundingBox()];
+      expect(box?.height, 'the parent picker is as tall as a plain select').toBe(plainBox?.height);
+    });
+  }
 }
