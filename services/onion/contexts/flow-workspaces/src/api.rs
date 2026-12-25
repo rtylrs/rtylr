@@ -21,6 +21,8 @@ use onion_platform::{
 use std::sync::Arc;
 mod activity;
 mod attachments;
+#[cfg(test)]
+mod colors_tests;
 mod columns;
 mod comments;
 mod cycles;
