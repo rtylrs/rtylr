@@ -40,6 +40,7 @@ function parseHeader(header: string): Pick<ParsedTopicFile, 'title' | 'summary' 
     }
 
     const colon = line.indexOf(':');
+    if (colon === -1) continue;
     const key = line.slice(0, colon).trim();
     const value = line.slice(colon + 1).trim();
     inSources = key === 'sources';

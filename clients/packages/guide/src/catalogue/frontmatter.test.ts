@@ -51,6 +51,16 @@ describe('parseTopicFile', () => {
     expect(parseTopicFile(text).summary).toBe('Rate: how much per hour.');
   });
 
+  it('ignores header lines without a colon', () => {
+    const text = file(
+      ['titles', 'summary: S.', 'sources:', '  - a.tsx', '', '  - b.tsx', 'title: T'],
+      'Body.',
+    );
+
+    expect(parseTopicFile(text)).toMatchObject({ title: 'T', sources: ['a.tsx', 'b.tsx'] });
+    expect(() => parseTopicFile(file(['titles', 'summary: S.'], 'Body.'))).toThrow('missing title');
+  });
+
   it('accepts Windows line endings', () => {
     const text = file(
       [...header, 'sources:', '  - clients/app/src/a.tsx'],
