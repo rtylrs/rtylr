@@ -278,6 +278,7 @@ pub async fn stats(
         } else {
             won as f64 * 100.0 / closed as f64
         },
+        closed_deals: closed,
         average_days_to_win,
         average_won_amount: format_cents(total.checked_div(won).unwrap_or(0)),
     })

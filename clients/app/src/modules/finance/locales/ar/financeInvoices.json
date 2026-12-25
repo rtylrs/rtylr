@@ -23,7 +23,9 @@
     "project": "المشروع",
     "changeProject": "تغيير المشروع",
     "projectChanged": "تم تحديث المشروع",
-    "projectChangeFailed": "تعذّر تغيير المشروع"
+    "projectChangeFailed": "تعذّر تغيير المشروع",
+    "send": "إرسال",
+    "sendAgain": "إرسال مرة أخرى"
   },
   "new": {
     "title": "فاتورة جديدة",
@@ -71,5 +73,12 @@
   },
   "send": {
     "notice": "ستُرسل هذه الفاتورة إلى المستلم المحدد لها."
+  },
+  "status": {
+    "draft": "مسودة",
+    "sent": "مرسلة",
+    "paid": "مدفوعة",
+    "overdue": "متأخرة",
+    "cancelled": "ملغاة"
   }
 }

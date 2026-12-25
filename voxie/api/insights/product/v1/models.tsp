@@ -138,8 +138,8 @@ model GetProductPerformanceResponse {
   @encode(string)
   out_of_stock: int64;
 
-  /** avg_margin_pct is the average margin percentage. */
-  avg_margin_pct: float64;
+  /** avg_margin_pct is the average margin percentage. Absent when no active product has a sale price, which is distinct from a margin of zero. */
+  avg_margin_pct?: float64;
 }
 
 model GetSlowMoversRequest {

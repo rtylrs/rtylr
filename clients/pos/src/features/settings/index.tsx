@@ -15,6 +15,7 @@ import {
 } from '../../shared/stores/themeStore';
 import { useCartStore } from '../../shared/stores/cartStore';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
+import { operatorTokenHeader } from '../../shared/services/api/operatorToken';
 import { listPrinters, listSerialPorts } from '../../shared/services/hardware/hardwareDiscovery';
 import type { PrinterInfo, SerialPortInfo } from '../../shared/services/hardware/hardwareDiscovery';
 import { isTauri } from '../../shared/utils/platform';
@@ -142,12 +143,15 @@ const SettingsScreen: React.FC = () => {
     setSavingPOSSettings(true);
     try {
       const selectedTheme: POSTheme = normalizePOSTheme(theme);
-      const response = await settingsClient.updatePOSSettings({
-        businessProfile: businessProfile,
-        theme: selectedTheme,
-        features: features,
-        receiptFooter: receiptFooter,
-      });
+      const response = await settingsClient.updatePOSSettings(
+        {
+          businessProfile: businessProfile,
+          theme: selectedTheme,
+          features: features,
+          receiptFooter: receiptFooter,
+        },
+        { headers: operatorTokenHeader() }
+      );
       const settings = response.settings;
       if (settings) {
         setBusinessProfile(settings.businessProfile as POSBusinessProfile);

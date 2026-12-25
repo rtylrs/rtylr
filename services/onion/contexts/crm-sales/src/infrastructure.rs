@@ -57,6 +57,7 @@ use voxie_contracts::contracts::crm::sales::v1::types::{
 use voxie_contracts::contracts::crm::sales::v1::types::{
     GetDealBoardResponse, GetDealStatsResponse, ListDealsRequest, ListDealsResponse,
 };
+pub mod forms;
 mod imports;
 mod pipelines;
 mod search;
@@ -313,6 +314,9 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(again.deal.lost_reason, "Price");
+        // A lost deal is a real 0%, unlike a pipeline that has closed nothing.
+        let stats = repo.deal_stats(1, board, day).await.unwrap();
+        assert_eq!((stats.closed_deals, stats.win_rate), (1, 0.0));
         let history = repo
             .timeline(1, true, opened.id, String::new(), 50)
             .await
@@ -348,6 +352,7 @@ mod tests {
         let stats = repo.deal_stats(1, board, day).await.unwrap();
         assert_eq!(stats.won_amount_this_month, "148.08");
         assert_eq!(stats.win_rate, 100.0);
+        assert_eq!(stats.closed_deals, 1);
         assert_eq!(contract.mrr, "12.34");
         assert_eq!(contract.plan, "Example");
         assert_eq!(
@@ -1243,18 +1248,11 @@ impl Repository for SqlSales {
             .collect())
     }
     async fn capture(&self, venue: i64) -> sqlx::Result<Option<(i64, i64, Lead)>> {
-        let configured = env_trimmed("VOXIRE_CRM_BUSINESS_ID")
-            .parse::<i64>()
-            .ok()
-            .filter(|id| *id > 0);
-        let slug = env_trimmed("VOXIRE_CRM_BUSINESS_SLUG");
         let mut tx = self.0.begin().await?;
-        let target=sqlx::query_as::<_,(i64,i64)>("SELECT id,COALESCE(owner_id,0) FROM businesses WHERE is_active=TRUE AND (id=? OR (? IS NULL AND slug=?)) LIMIT 1 FOR UPDATE")
-            .bind(configured).bind(configured).bind(if slug.is_empty(){"voxire"}else{&slug}).fetch_optional(&mut *tx).await?;
-        let Some((business, owner)) = target else {
+        let Some((business, owner)) = target(&mut tx).await? else {
             return Ok(None);
         };
-        if owner <= 0 || business == venue {
+        if business == venue {
             return Ok(None);
         }
         let (name,site,slug,email,phone,full,account)=sqlx::query_as::<_,(String,String,String,String,String,String,String)>("SELECT b.name,COALESCE(c.site_name,''),COALESCE(b.slug,''),COALESCE(c.contact_email,''),COALESCE(c.contact_number,''),COALESCE(u.full_name,''),COALESCE(u.email,'') FROM businesses b LEFT JOIN config c ON c.business_id=b.id LEFT JOIN users u ON u.id=b.owner_id WHERE b.id=? AND b.is_active=TRUE LIMIT 1").bind(venue).fetch_one(&mut *tx).await?;
@@ -1308,6 +1306,18 @@ impl Repository for SqlSales {
         tx.commit().await?;
         Ok(Some((business, id, lead)))
     }
+}
+/// The workspace that receives Voxire's own leads, and its owner. Its row is
+/// locked so two arrivals from one person cannot both create a lead.
+async fn target(tx: &mut sqlx::MySqlConnection) -> sqlx::Result<Option<(i64, i64)>> {
+    let configured = env_trimmed("VOXIRE_CRM_BUSINESS_ID")
+        .parse::<i64>()
+        .ok()
+        .filter(|id| *id > 0);
+    let slug = env_trimmed("VOXIRE_CRM_BUSINESS_SLUG");
+    let target=sqlx::query_as::<_,(i64,i64)>("SELECT id,COALESCE(owner_id,0) FROM businesses WHERE is_active=TRUE AND (id=? OR (? IS NULL AND slug=?)) LIMIT 1 FOR UPDATE")
+        .bind(configured).bind(configured).bind(if slug.is_empty(){"voxire"}else{&slug}).fetch_optional(tx).await?;
+    Ok(target.filter(|(_, owner)| *owner > 0))
 }
 async fn validate_assignee(
     conn: &mut sqlx::MySqlConnection,

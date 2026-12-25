@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { Task } from '../stores/flowStore';
 
 vi.mock('react-i18next', async (importOriginal) => ({
@@ -9,7 +9,19 @@ vi.mock('react-i18next', async (importOriginal) => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en-US' } }),
 }));
 
-vi.mock('@tanstack/react-router', () => ({ useNavigate: () => vi.fn() }));
+const navigate = vi.hoisted(() => vi.fn());
+vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => navigate,
+  Link: ({
+    to,
+    children,
+    ...rest
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) => (
+    <a href={to} {...rest}>
+      {children}
+    </a>
+  ),
+}));
 
 // TaskRow renders its own chip markup rather than using LabelChip, so it is
 // covered separately from TaskCard even though the defect was shared.
@@ -129,5 +141,39 @@ describe('TaskRow due date colour (#1077)', () => {
     const el = dateEl('2026-06-01');
     expect(el.style.color).toBe('var(--flow-text-muted)');
     expect(el.style.color).not.toBe('var(--flow-text-dim)');
+  });
+});
+
+describe('TaskRow of a CRM follow-up', () => {
+  const crmTask = {
+    id: '9',
+    type: 'call',
+    recordKind: 'lead',
+    recordId: '41',
+    recordName: 'Ada Karam',
+  };
+
+  it('is labelled and links to its lead without opening the task', () => {
+    navigate.mockClear();
+    render(<TaskRow task={{ ...baseTask, crmTask }} />);
+    expect(screen.getByText('flow.crmFollowUp.label')).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: 'Ada Karam' });
+    expect(link).toHaveAttribute('href', '/crm/sales/leads/41');
+    fireEvent.click(link);
+    fireEvent.keyDown(link, { key: 'Enter' });
+    expect(navigate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText(baseTask.title));
+    expect(navigate).toHaveBeenCalledOnce();
+  });
+
+  it('is labelled without a link when its lead or deal is gone', () => {
+    render(<TaskRow task={{ ...baseTask, crmTask: { id: '9', type: 'call' } }} />);
+    expect(screen.getByText('flow.crmFollowUp.label')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('says nothing about CRM on an ordinary task', () => {
+    render(<TaskRow task={baseTask} />);
+    expect(screen.queryByText('flow.crmFollowUp.label')).not.toBeInTheDocument();
   });
 });

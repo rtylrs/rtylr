@@ -90,8 +90,8 @@ fn error(e: Error, op: &str) -> Response {
         Error::Transition=>conflict("Expense review status transitions are one-way"),
         Error::Category=>bad("Expense category not found"),
         Error::Kept=>refusal("register_expense_not_deletable","An expense from the Register cannot be deleted. Its cash has already left the drawer"),
-        Error::Reject=>refusal("register_expense_not_rejectable","An expense from the Register cannot be rejected yet. Its cash has already left the drawer"),
-        Error::NeedsReview=>refusal("register_expense_needs_review","An expense from the Register is not changed here. Confirm or correct it in its review"),
+        Error::Reject=>refusal("register_expense_not_rejectable","An expense from the Register is rejected from its own page, with a reason. Its cash has already left the drawer"),
+        Error::NeedsReview=>refusal("register_expense_needs_review","An expense from the Register is not changed here. Confirm, correct or reject it in its review"),
         Error::Storage=>failed(&format!("Failed to {op}"))
     }
 }

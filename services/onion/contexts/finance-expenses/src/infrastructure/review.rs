@@ -3,7 +3,7 @@ use super::{
     Store,
 };
 use crate::{
-    domain::review::{decide, Failure, Record},
+    domain::review::{decide, kept_by_register, till_currency, Failure, Record},
     wire::*,
 };
 use onion_pos_sessions::domain::{minor_units, CurrencyAmount};
@@ -35,6 +35,24 @@ async fn state(conn: &mut MySqlConnection, b: i64, r: &Record) -> sqlx::Result<V
     Ok(compact(
         json!({"base_amount":valued.then(||r.amount.string()),"base_currency":valued.then_some(&e.currency),"exchange_rate":e.exchange_rate,"category_id":e.category_id,"category_name":name,"description":e.description,"vendor":e.vendor,"reference":e.reference,"review_status":e.review_status}),
     ))
+}
+/// Whether money can come back to this account: an active asset account of the
+/// business, in the currency that was paid.
+async fn takes_money(
+    conn: &mut MySqlConnection,
+    b: i64,
+    account: i64,
+    currency: &str,
+) -> sqlx::Result<bool> {
+    let code = sqlx::query_scalar::<_, String>(
+        "SELECT COALESCE(code,'') FROM finance_accounts WHERE business_id=? AND id=? AND type='asset' AND is_active=TRUE AND COALESCE(NULLIF(TRIM(currency),''),'USD')=? FOR SHARE",
+    )
+    .bind(b)
+    .bind(account)
+    .bind(currency)
+    .fetch_optional(conn)
+    .await?;
+    Ok(code.is_some_and(|code| !kept_by_register(&code)))
 }
 impl Store {
     pub async fn entry(
@@ -95,9 +113,16 @@ impl Store {
                 .transpose()?,
             reason: row.try_get("review_reason")?,
         };
+        let (action, account) = (f.action.clone(), f.account_id);
         let Some(next) = decide(&old, f, base)? else {
             return Ok(());
         };
+        let currency = till_currency(&next.expense);
+        if let Some(account) = account {
+            if !takes_money(&mut tx, b, account, &currency).await? {
+                return Err(Failure::Account);
+            }
+        }
         let before = state(&mut tx, b, &old).await?;
         let after = state(&mut tx, b, &next).await?;
         let e = &next.expense;
@@ -111,13 +136,15 @@ impl Store {
         let entry = e.source_id.ok_or(Failure::Storage)?;
         let at = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
         let stamp = at[..19].replace('T', " ");
-        let changed=sqlx::query("UPDATE finance_expenses SET category_id=?,description=?,vendor=NULLIF(?,''),reference=?,amount=?,currency=?,exchange_rate=?,status='approved',review_status='approved',review_version=review_version+1,reviewed_by=?,reviewed_at=?,review_reason=? WHERE business_id=? AND id=? AND review_version=? AND source_type='pos_register_entry'")
-            .bind(e.category_id).bind(&e.description).bind(&e.vendor).bind(&e.reference).bind(next.amount.string()).bind(&e.currency).bind(&e.exchange_rate).bind(actor).bind(&stamp).bind(&next.reason).bind(b).bind(id).bind(version-1).execute(&mut *tx).await?;
+        let changed=sqlx::query("UPDATE finance_expenses SET category_id=?,description=?,vendor=NULLIF(?,''),reference=?,amount=?,currency=?,exchange_rate=?,status=?,review_status=?,review_version=review_version+1,reviewed_by=?,reviewed_at=?,review_reason=? WHERE business_id=? AND id=? AND review_version=? AND source_type='pos_register_entry'")
+            .bind(e.category_id).bind(&e.description).bind(&e.vendor).bind(&e.reference).bind(next.amount.string()).bind(&e.currency).bind(&e.exchange_rate).bind(&e.status).bind(&e.review_status).bind(actor).bind(&stamp).bind(&next.reason).bind(b).bind(id).bind(version-1).execute(&mut *tx).await?;
         if changed.rows_affected() != 1 {
             return Err(Failure::Stale);
         }
+        let event=sqlx::query("INSERT INTO finance_expense_review_events(business_id,expense_id,review_version,action,amount,currency,account_id,actor_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)")
+            .bind(b).bind(id).bind(version).bind(&action).bind(next.paid.unwrap_or(next.amount).string()).bind(&currency).bind(account).bind(actor).bind(&stamp).execute(&mut *tx).await?.last_insert_id();
         let fact = compact(
-            json!({"expense_id":id,"entry_id":entry,"version":version,"reviewed_by":actor,"reviewer_name":name,"reviewed_at":at,"reason":next.reason,"before":before,"after":after}),
+            json!({"expense_id":id,"entry_id":entry,"review_event_id":event,"action":action,"version":version,"reviewed_by":actor,"reviewer_name":name,"reviewed_at":at,"reason":next.reason,"before":before,"after":after}),
         );
         sqlx::query("INSERT INTO finance_outbox(business_id,event_type,subject_type,subject_id,payload,dedupe_key,occurred_at) VALUES(?,'finance_register_expense_reviewed','finance_expense',?,?,?,?)").bind(b).bind(id).bind(fact.to_string()).bind(key(id,version)).bind(stamp).execute(&mut *tx).await?;
         tx.commit().await?;
@@ -140,10 +167,11 @@ impl Store {
             let v = n + 1;
             let fact:Value=sqlx::query_scalar("SELECT payload FROM finance_outbox WHERE business_id=? AND subject_id=? AND dedupe_key=?").bind(b).bind(e.id).bind(key(e.id,v)).fetch_one(&mut *tx).await?;
             let invalid = || sqlx::Error::Protocol("invalid expense review".into());
+            let status = fact["after"]["review_status"].as_str().unwrap_or_default();
             if fact["entry_id"] != entry
                 || fact["expense_id"] != e.id
                 || fact["version"] != v
-                || fact["after"]["review_status"] != "approved"
+                || !matches!(status, "approved" | "rejected" | "settled" | "written_off")
             {
                 return Err(invalid());
             }
@@ -179,8 +207,8 @@ impl Store {
             .await?;
             sqlx::query("INSERT INTO pos_audit_log(business_id,branch_id,employee_id,recorded_by_user_id,action,entity_type,entity_id,details,reason,before_state,after_state,history_key,corrects_id) VALUES(?,?,?,?,'register.entry.reviewed','register_entry',?,'{}',?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id")
                 .bind(b).bind(branch).bind(actor).bind(actor).bind(entry).bind(fact["reason"].as_str().unwrap_or_default()).bind(snapshot(&fact["before"],None).to_string()).bind(snapshot(after,fact["reviewer_name"].as_str()).to_string()).bind(format!("register.entry.reviewed:{entry}:v{v}")).bind(corrects).execute(&mut *tx).await?;
-            sqlx::query("UPDATE pos_cash_movements SET base_amount=COALESCE(?,base_amount),base_currency=COALESCE(?,base_currency),exchange_rate=COALESCE(?,exchange_rate),category_id=?,review_status='approved',reviewed_by=?,reviewed_at=?,review_version=? WHERE business_id=? AND id=? AND review_version=?")
-                .bind(after["base_amount"].as_str()).bind(after["base_currency"].as_str()).bind(after["exchange_rate"].as_str()).bind(after["category_id"].as_i64()).bind(actor).bind(stamp).bind(v).bind(b).bind(entry).bind(n).execute(&mut *tx).await?;
+            sqlx::query("UPDATE pos_cash_movements SET base_amount=COALESCE(?,base_amount),base_currency=COALESCE(?,base_currency),exchange_rate=COALESCE(?,exchange_rate),category_id=?,review_status=?,reviewed_by=?,reviewed_at=?,review_version=? WHERE business_id=? AND id=? AND review_version=?")
+                .bind(after["base_amount"].as_str()).bind(after["base_currency"].as_str()).bind(after["exchange_rate"].as_str()).bind(after["category_id"].as_i64()).bind(status).bind(actor).bind(stamp).bind(v).bind(b).bind(entry).bind(n).execute(&mut *tx).await?;
         }
         tx.commit().await
     }
