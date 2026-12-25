@@ -3,6 +3,7 @@ import { useCloseIdentity } from '../close-session/useCloseIdentity';
 import React, { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
+import { slipToastId } from './slip/printSlip';
 import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useExpenseCategoryStore } from '../../shared/stores/expenseCategoryStore';
@@ -31,6 +32,8 @@ import type { RegisterType, RegisterTypeId } from './registerTypes';
 import ReceiptFields, { EMPTY_RECEIPT, type ReceiptValue } from './receipt/ReceiptFields';
 import { forgetReceiptPhoto, keepReceiptPhoto } from './receipt/receiptPhotoQueue';
 import SupplierPicker from './supplier/SupplierPicker';
+import WhatArrived from './goods/WhatArrived';
+import { NO_GOODS, entryGoods, goodsProblem, type ArrivedGoods } from './goods/arrivedGoods';
 import { TranslatableError } from '../../shared/utils/translatableError';
 
 interface RegisterEntryFormProps {
@@ -41,7 +44,15 @@ interface RegisterEntryFormProps {
   drawerCurrency: string | null;
   /** Whether the server is known to keep a note apart from the reason. */
   takesNotes: boolean;
+  /**
+   * Opens the slip of the entry just recorded, or gives null when it has none.
+   * When given, the message that confirms the entry offers "Print slip".
+   */
+  slipFor?: (clientEntryId: string) => (() => void) | null;
 }
+
+/** Long enough to reach for the button after the message appears. */
+const SLIP_TOAST_MS = 10_000;
 
 const RECORDED_KEY: Record<RegisterTypeId, string> = {
   supplier_payment: 'register.recorded.supplierPayment',
@@ -62,6 +73,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
   currencies,
   drawerCurrency,
   takesNotes,
+  slipFor,
 }) => {
   const { t } = useTranslation();
   const openDrawer = useCashDrawerStore((s) => s.openDrawer);
@@ -84,6 +96,15 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<ReceiptValue>(EMPTY_RECEIPT);
   const [supplier, setSupplier] = useState<EntrySupplier | null>(null);
+  const [goods, setGoods] = useState<ArrivedGoods>(NO_GOODS);
+
+  const changeSupplier = (next: EntrySupplier | null) => {
+    setSupplier(next);
+    // An order belongs to the supplier it was picked for; lines typed by hand stay.
+    if (goods.order && next?.id !== supplier?.id) {
+      setGoods({ order: null, lines: goods.lines.filter((line) => !line.orderLineId) });
+    }
+  };
 
   // The opening float is the drawer's own count, always in its own currency.
   const offersCurrencies = currencies.length > 1 && type.id !== 'float';
@@ -111,6 +132,11 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
     if (sending.current || submitting || missingReason) return;
     if (type.supplier && !supplier) {
       toast.error(t('register.errors.supplierRequired'));
+      return;
+    }
+    const goodsError = type.supplier ? goodsProblem(goods) : null;
+    if (goodsError) {
+      toast.error(t(goodsError));
       return;
     }
     // Whoever reviews an expense must be able to tell what it was. A
@@ -153,6 +179,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
           : undefined,
         categoryId: type.category ? categoryId || null : null,
         supplier: type.supplier ? supplier : null,
+        goods: type.supplier ? entryGoods(goods) : null,
         action: type.action,
         amountInput: amount,
         // An older server drops a note without a word, so it gets the words as the reason.
@@ -180,18 +207,35 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
         amount: formatCurrency(result.amount, entryCurrency?.code ?? drawerCurrency ?? undefined),
         supplier: supplier?.name ?? '',
       });
+      // The entry is saved: a slip that cannot be built only loses the button,
+      // and must never reach the catch below, which treats the save as failed.
+      let openSlip: (() => void) | null = null;
+      try {
+        openSlip = slipFor?.(clientEntryId) ?? null;
+      } catch {
+        openSlip = null;
+      }
+      const slipAction = openSlip
+        ? {
+            id: slipToastId(clientEntryId),
+            action: { label: t('register.slip.printSlip'), onClick: openSlip },
+            duration: SLIP_TOAST_MS,
+          }
+        : undefined;
       if (result.queued) {
         toast.warning(
           t(keptPhoto ? 'register.receipt.queuedWithPhoto' : 'register.queued', { message }),
+          slipAction,
         );
       } else {
-        toast.success(message);
+        toast.success(message, slipAction);
       }
       setAmount('');
       setChoice(NO_CHOICE);
       setCategoryId('');
       setReceipt(EMPTY_RECEIPT);
       setSupplier(null);
+      setGoods(NO_GOODS);
     } catch (error) {
       if (keptPhoto) await forgetReceiptPhoto(clientEntryId).catch(() => undefined);
       if (origin !== closeIdentity()) return;
@@ -209,7 +253,7 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
   return (
     <form onSubmit={(event) => void submit(event)} className="space-y-4">
       {type.supplier && (
-        <SupplierPicker value={supplier} onChange={setSupplier} disabled={submitting} />
+        <SupplierPicker value={supplier} onChange={changeSupplier} disabled={submitting} />
       )}
       {entryCurrency && (
         <div className="space-y-2" role="group" aria-label={t('register.currency')}>
@@ -290,6 +334,15 @@ const RegisterEntryForm: React.FC<RegisterEntryFormProps> = ({
             className={inputClass}
           />
         </div>
+      )}
+      {type.supplier && (
+        <WhatArrived
+          value={goods}
+          onChange={setGoods}
+          supplier={supplier}
+          locationId={branchId}
+          disabled={submitting}
+        />
       )}
       {type.receipt && (
         <ReceiptFields

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { cn } from '../../lib/cn';
 import { blogPostingSchema } from '../../lib/structured-data';
+import type { BlogAlternate } from '../../lib/blog/pages';
 import {
   authorById,
   blogPath,
@@ -47,7 +48,7 @@ interface Props {
   publishedLabel: string;
   updatedLabel: string | null;
   related: ListedPost[];
-  alternate: string | null;
+  alternates: BlogAlternate[];
   linkedTags: string[];
 }
 
@@ -56,7 +57,7 @@ export function BlogPost({
   publishedLabel,
   updatedLabel,
   related,
-  alternate,
+  alternates,
   linkedTags,
 }: Props): React.JSX.Element {
   const { t } = useTranslation();
@@ -221,15 +222,20 @@ export function BlogPost({
             <span aria-hidden="true">·</span>
             <span>{t('blog.readingTime', { minutes: post.readingMinutes })}</span>
           </p>
-          {alternate && (
-            <Link
-              href={alternate}
-              className={styles.otherLanguage}
-              hrefLang={post.locale === 'en' ? 'ar' : 'en'}
-              lang={post.locale === 'en' ? 'ar' : 'en'}
-            >
-              {t('blog.post.otherLanguage')}
-            </Link>
+          {alternates.length > 0 && (
+            <p className={styles.otherLanguages}>
+              {alternates.map((alt) => (
+                <Link
+                  key={alt.locale}
+                  href={alt.path}
+                  className={styles.otherLanguage}
+                  hrefLang={alt.locale}
+                  lang={alt.locale}
+                >
+                  {t(`blog.post.otherLanguage.${alt.locale}`)}
+                </Link>
+              ))}
+            </p>
           )}
         </header>
 

@@ -57,10 +57,10 @@ describe('a refused expense review', () => {
   });
 
   it.each([
-    ['en', 'An expense from the Register cannot be rejected yet'],
-    ['fr', 'Une dépense de la caisse ne peut pas encore être refusée'],
-    ['ar', 'لا يمكن رفض مصروف مسجّل من الصندوق بعد'],
-  ])('says in %s that a till expense cannot be rejected yet', async (lang, text) => {
+    ['en', 'An expense from the Register is rejected from its own page'],
+    ['fr', 'Une dépense de la caisse se refuse depuis sa propre page'],
+    ['ar', 'يُرفض المصروف المسجّل من الصندوق من صفحته'],
+  ])('says in %s where a till expense is rejected', async (lang, text) => {
     await initTestI18n(lang);
     refuseWith('server text', 'register_expense_not_rejectable');
     expect(await refusal(useRejectExpense)).toContain(text);
@@ -125,6 +125,33 @@ describe('the review of a till expense', () => {
     expect(mocks.toast.success).toHaveBeenCalledWith('Expense corrected');
   });
 
+  it.each([
+    [{ action: 'reject', reason: 'Not ours' }, 'Expense rejected'],
+    [{ action: 'settle', reason: 'Returned', accountId: '31' }, 'Expense settled'],
+    [{ action: 'write_off', reason: 'Gone', exchangeRate: '89500' }, 'Expense written off'],
+  ] as const)(
+    'sends the decision %o and refreshes the accounts it moves',
+    async (decision, told) => {
+      const queryClient = new QueryClient();
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+      const { result } = renderHook(() => useReviewRegisterExpense(), {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+        ),
+      });
+      await act(() => result.current.mutateAsync({ id: '7', version: 1, decision }));
+      expect(mocks.client.reviewRegisterExpense).toHaveBeenCalledWith({
+        id: '7',
+        body: { ...decision, reviewVersion: 1 },
+      });
+      expect(mocks.toast.success).toHaveBeenCalledWith(told);
+      const keys = invalidate.mock.calls.map(([filter]) => filter?.queryKey?.join('/'));
+      expect(keys).toEqual(
+        expect.arrayContaining(['finance/chart-of-accounts', 'finance/journal'])
+      );
+    }
+  );
+
   // Each refusal is told in the reader's language, never as the server's text.
   it.each([
     'expense_not_valued',
@@ -135,6 +162,12 @@ describe('the review of a till expense', () => {
     'nothing_to_correct',
     'register_expense_needs_review',
     'register_expense_not_deletable',
+    'register_expense_rejected',
+    'register_expense_not_rejected',
+    'register_expense_settled',
+    'register_expense_written_off',
+    'register_expense_voided',
+    'settle_account_invalid',
   ])('translates the refusal %s', async (code) => {
     const told = new Set<string>();
     for (const lang of ['en', 'fr', 'ar']) {

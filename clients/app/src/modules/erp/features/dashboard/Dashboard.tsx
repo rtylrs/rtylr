@@ -16,6 +16,7 @@ import {
 import { Link } from '@tanstack/react-router';
 import { useProducts } from '../products/useProducts';
 import { useActivity } from '../../shared/hooks/useActivity';
+import { describeActivity } from './activityDescription';
 import { timeAgo, formatCurrency } from '../../shared/lib/format';
 import { useErpCurrency } from '../../shared/hooks/useErpCurrency';
 import { SkeletonRow } from '../../shared/components/Skeleton';
@@ -368,7 +369,7 @@ const Dashboard: React.FC = () => {
                       className="text-[11px] font-medium truncate"
                       style={{ color: 'var(--hub-text)' }}
                     >
-                      {a.description}
+                      {describeActivity(a, t)}
                     </p>
                     <p className="text-[10px]" style={{ color: 'var(--hub-text-dim)' }}>
                       {timeAgo(a.createdAt ?? '')}

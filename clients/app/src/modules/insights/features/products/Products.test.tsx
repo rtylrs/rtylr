@@ -40,7 +40,7 @@ describe('Products empty states', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.useProductKPIs.mockReturnValue({
-      data: { totalSkus: 0, activeSkus: 0, outOfStock: 0, avgMarginPct: 0 },
+      data: { totalSkus: 0, activeSkus: 0, outOfStock: 0 },
       isLoading: false,
       isError: false,
       refetch: vi.fn(),
@@ -66,6 +66,22 @@ describe('Products empty states', () => {
       refetch: refetchCategories,
     });
     mocks.useInsightsSettings.mockReturnValue({ data: { defaultCurrency: 'USD' } });
+  });
+
+  it('shows a dash without prices and a real 0% when products sell at cost', () => {
+    const { container, rerender } = render(<Products />);
+    expect(screen.getByText('Add cost and sale prices to see a margin')).toBeInTheDocument();
+    expect(container).not.toHaveTextContent('0.0%');
+
+    mocks.useProductKPIs.mockReturnValue({
+      data: { totalSkus: 1, activeSkus: 1, outOfStock: 0, avgMarginPct: 0 },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    rerender(<Products />);
+    expect(screen.getByText('0.0%')).toBeInTheDocument();
+    expect(screen.queryByText('Add cost and sale prices to see a margin')).not.toBeInTheDocument();
   });
 
   it('shows a distinct title, description and working refresh action for best sellers', () => {

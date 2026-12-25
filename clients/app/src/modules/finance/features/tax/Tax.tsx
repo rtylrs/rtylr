@@ -2,11 +2,15 @@ import React, { useState } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { HelmetContainer } from '@voxire/components';
 import { motion } from 'motion/react';
-import { Plus } from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { getOneKitErrorMessage } from '@voxire/api';
-import { useTaxConfig, useCreateTaxConfig } from '../../shared/hooks/useTax';
+import {
+  useTaxConfig,
+  useCreateTaxConfig,
+  useSetDefaultTaxConfig,
+} from '../../shared/hooks/useTax';
 import { canFinancePermission } from '../../shared/lib/financePermissions';
 import PageHeader from '../../shared/components/PageHeader';
 import { SkeletonRow } from '../../shared/components/Skeleton';
@@ -14,29 +18,48 @@ import { cardStyle, ghostBtn, inputStyle, labelStyle, primaryBtn } from '../../s
 
 /**
  * Tax rates the business charges on invoices and quotes. The service can
- * add a rate but not edit or remove one, so existing rates are listed as they
- * are and only the form below writes. It used to re-save every listed rate on
- * each save, creating a copy of each one every time.
+ * add a rate and choose the default, but not edit or remove one. The default
+ * is the rate new invoice lines start with (Finance settings reads it); a
+ * business has at most one, and once it has one it always has one.
  */
 const Tax: React.FC = () => {
   const { t } = useTranslation('financeCommon');
   const { data: rates = [], isLoading, isError, refetch } = useTaxConfig();
   const createRate = useCreateTaxConfig();
+  const setDefault = useSetDefaultTaxConfig();
   const canManageTax = canFinancePermission('finance:tax:configure');
   const [name, setName] = useState('');
   const [rate, setRate] = useState('');
+  const [asDefault, setAsDefault] = useState(false);
+  const hasDefault = rates.some((r) => r.isDefault);
+
+  const makeDefault = async (id: string): Promise<void> => {
+    try {
+      await setDefault.mutateAsync(id);
+      toast.success(t('financeTax.defaultChanged'));
+    } catch (error) {
+      toast.error(getOneKitErrorMessage(error, t('financeErrors.generic')));
+    }
+  };
 
   const addRate = async (): Promise<void> => {
     const parsed = Number(rate);
-    if (!name.trim() || rate.trim() === '' || !Number.isFinite(parsed) || parsed < 0) {
+    if (
+      !name.trim() ||
+      rate.trim() === '' ||
+      !Number.isFinite(parsed) ||
+      parsed < 0 ||
+      parsed > 100
+    ) {
       toast.error(t('financeTax.ratesInvalid'));
       return;
     }
     try {
-      await createRate.mutateAsync({ name: name.trim(), rate: parsed });
+      await createRate.mutateAsync({ name: name.trim(), rate: parsed, isDefault: asDefault });
       toast.success(t('financeTax.rateAdded'));
       setName('');
       setRate('');
+      setAsDefault(false);
     } catch (error) {
       toast.error(getOneKitErrorMessage(error, t('financeErrors.generic')));
     }
@@ -51,6 +74,22 @@ const Tax: React.FC = () => {
     >
       <HelmetContainer title={pageTitle(t('financeTax.ratesTitle'))} />
       <PageHeader title={t('financeTax.ratesTitle')} subtitle={t('financeTax.ratesSubtitle')} />
+
+      {!isLoading && !isError && rates.length > 0 && !hasDefault && (
+        <div
+          role="status"
+          style={{
+            ...cardStyle,
+            padding: '12px 16px',
+            fontSize: 13,
+            color: 'var(--hub-text)',
+            background: 'var(--finance-warning-soft)',
+            borderColor: 'var(--finance-warning)',
+          }}
+        >
+          {t(canManageTax ? 'financeTax.noDefault' : 'financeTax.noDefaultReadOnly')}
+        </div>
+      )}
 
       <div style={{ ...cardStyle, overflow: 'hidden' }}>
         {isLoading ? (
@@ -88,6 +127,10 @@ const Tax: React.FC = () => {
               <tr style={{ borderBottom: '1px solid var(--hub-border)' }}>
                 <th style={th}>{t('financeTax.rateName')}</th>
                 <th style={{ ...th, textAlign: 'end' }}>{t('financeTax.rateValue')}</th>
+                {/* As narrow as its badge or button, so the rate stays at the end. */}
+                <th style={{ ...th, width: '1%' }}>
+                  <span style={visuallyHidden}>{t('financeTax.defaultColumn')}</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -112,6 +155,23 @@ const Tax: React.FC = () => {
                     }}
                   >
                     {r.rate}%
+                  </td>
+                  <td style={{ padding: '8px 16px', whiteSpace: 'nowrap' }}>
+                    {r.isDefault ? (
+                      <span style={defaultBadge}>
+                        <Check size={12} aria-hidden /> {t('financeTax.defaultBadge')}
+                      </span>
+                    ) : canManageTax && r.id ? (
+                      <button
+                        type="button"
+                        style={{ ...ghostBtn, padding: '4px 10px', fontSize: 12 }}
+                        disabled={setDefault.isPending}
+                        aria-label={t('financeTax.makeDefaultFor', { name: r.name })}
+                        onClick={() => void makeDefault(r.id as string)}
+                      >
+                        {t('financeTax.makeDefault')}
+                      </button>
+                    ) : null}
                   </td>
                 </tr>
               ))}
@@ -155,6 +215,7 @@ const Tax: React.FC = () => {
               id="tax-rate-value"
               type="number"
               min={0}
+              max={100}
               step={0.01}
               value={rate}
               onChange={(e) => setRate(e.target.value)}
@@ -162,6 +223,26 @@ const Tax: React.FC = () => {
               style={{ ...inputStyle, marginTop: 6, textAlign: 'end' }}
             />
           </div>
+          <label
+            htmlFor="tax-rate-default"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              minHeight: 36,
+              fontSize: 13,
+              color: 'var(--hub-text)',
+              cursor: 'pointer',
+            }}
+          >
+            <input
+              id="tax-rate-default"
+              type="checkbox"
+              checked={asDefault}
+              onChange={(e) => setAsDefault(e.target.checked)}
+            />
+            {t('financeTax.addAsDefault')}
+          </label>
           <button type="submit" style={primaryBtn} disabled={createRate.isPending}>
             <Plus size={13} /> {t('financeTax.ratesEmptyCta')}
           </button>
@@ -179,6 +260,27 @@ const th: React.CSSProperties = {
   textTransform: 'uppercase',
   letterSpacing: '0.07em',
   color: 'var(--hub-text-dim)',
+};
+
+const defaultBadge: React.CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 4,
+  padding: '2px 8px',
+  borderRadius: 999,
+  fontSize: 11,
+  fontWeight: 600,
+  color: 'var(--finance-success)',
+  background: 'var(--finance-success-soft)',
+};
+
+const visuallyHidden: React.CSSProperties = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  overflow: 'hidden',
+  clip: 'rect(0 0 0 0)',
+  whiteSpace: 'nowrap',
 };
 
 export default Tax;

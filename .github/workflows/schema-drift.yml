@@ -1,0 +1,34 @@
+name: Schema drift
+
+on:
+  pull_request:
+    paths:
+      - 'services/onion/internal/**.sql'
+      - 'services/onion/internal/platform/database/schema_registry.tsv'
+      - 'services/onion/scripts/schema_drift*.py'
+      - '.github/workflows/schema-drift.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: schema-drift-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  drift:
+    name: Additions reach existing databases
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # The merge commit and its first parent, which is main as this will land on it.
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Test the check
+        run: python3 services/onion/scripts/schema_drift_test.py
+
+      - name: Compare the schema files with main
+        run: python3 services/onion/scripts/schema_drift.py HEAD^1

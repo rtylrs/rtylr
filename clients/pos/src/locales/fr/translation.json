@@ -68,7 +68,10 @@
       "terminalNamePlaceholder": "Nom du terminal (ex. : Caisse 1)",
       "defaultTerminalName": "Caisse 1",
       "add": "Ajouter",
-      "createTerminalError": "Échec de l’enregistrement du terminal"
+      "createTerminalError": "Échec de l’enregistrement du terminal",
+      "registerNeedsAdmin": "Seul le propriétaire ou un administrateur POS peut enregistrer un terminal. Demandez-lui d’enregistrer cet appareil.",
+      "createTerminalNotAssigned": "Vous n’êtes pas affecté à cet établissement, vous ne pouvez donc pas y enregistrer de terminal.",
+      "createTerminalNotAllowed": "Votre rôle ne permet pas d’enregistrer des terminaux dans cet établissement."
     }
   },
   "openSession": {
@@ -1323,6 +1326,8 @@
     "on": "Activé",
     "off": "Désactivé",
     "maxDiscount": "Remise maximale (%)",
+    "maxDiscountHint": "0 signifie aucune remise.",
+    "zeroLimitWarning": "Les remises sont activées, mais la limite est de 0\u00a0: cette personne ne peut en accorder aucune. Fixez une limite supérieure à 0.",
     "resetPin": "Réinitialiser le code PIN (facultatif)",
     "resetPinPlaceholder": "Laissez vide pour conserver le code actuel",
     "pinHint": "De {{min}} à {{max}} chiffres",
@@ -1474,6 +1479,69 @@
       "tooLarge": "Cette photo dépasse 10 Mo. Choisissez-en une plus légère.",
       "notAnImage": "Choisissez une photo (un fichier image).",
       "queuedWithPhoto": "{{message}}. Saisie et photo conservées hors ligne, envoyées au retour de la connexion."
+    },
+    "goods": {
+      "title": "Ce qui est arrivé",
+      "hint": "Facultatif. Chaque produit s’ajoute au stock de ce site.",
+      "addProduct": "Ajouter un produit",
+      "noMatch": "Aucun produit ne correspond.",
+      "noProducts": "Cette caisse n’a pas encore de produits. Ouvrez le Registre une fois en ligne pour les charger.",
+      "full": "Une opération compte au plus {{count}} lignes.",
+      "orderTooBig": "Cette commande et les lignes déjà ajoutées font {{count}} lignes, et une opération en compte au plus {{max}}. Retirez des lignes, ou réceptionnez la commande dans Dash.",
+      "quantity": "Quantité",
+      "unitCost": "Coût unitaire",
+      "unitCostHint": "Le coût unitaire est dans la devise du paiement. Laissez-le vide pour reprendre le coût de la commande ou du produit.",
+      "remove": "Retirer {{name}}",
+      "pickOrder": "Choisir une commande ouverte",
+      "order": "Commande {{number}}",
+      "removeOrder": "Retirer la commande",
+      "orders": {
+        "title": "Commandes ouvertes de ce fournisseur",
+        "loading": "Chargement des commandes…",
+        "offline": "Choisir une commande demande une connexion. Vous pouvez toujours ajouter les produits à la main.",
+        "failed": "Impossible de charger les commandes.",
+        "retry": "Réessayer",
+        "more": "Afficher d’autres commandes",
+        "none": "Ce fournisseur n’a aucune commande ouverte pour ce site.",
+        "expected": "Prévue le {{date}}",
+        "lines_one": "{{count}} ligne",
+        "lines_other": "{{count}} lignes",
+        "cancel": "Fermer"
+      },
+      "errors": {
+        "quantity": "Indiquez la quantité arrivée de chaque produit, ou retirez la ligne.",
+        "tooMuch": "Une opération compte au plus 1 000 000 d’un même produit.",
+        "unitCost": "Indiquez un coût unitaire d’au plus 1 000 000 000 avec trois décimales au plus, ou laissez-le vide.",
+        "tooManyLines": "Une opération compte au plus 100 lignes."
+      }
+    },
+    "slip": {
+      "title": "Bon de caisse",
+      "printSlip": "Imprimer le bon",
+      "printSlipFor": "Imprimer le bon : {{what}}",
+      "print": "Imprimer",
+      "close": "Fermer",
+      "type": "Type",
+      "amount": "Montant",
+      "method": "Moyen de paiement",
+      "supplier": "Fournisseur",
+      "bill": "N° de facture",
+      "purchaseOrder": "N° de bon de commande",
+      "reference": "Référence",
+      "issuedBy": "Émis par",
+      "description": "Objet",
+      "cashier": "Caissier",
+      "time": "Heure",
+      "entryNumber": "N° d’opération",
+      "cashierSignature": "Signature du caissier",
+      "receiverSignature": "Reçu par : nom et signature",
+      "methods": {
+        "cash": "Espèces",
+        "card": "Carte",
+        "whish": "Whish",
+        "omt": "OMT"
+      },
+      "printFailed": "Le bon n’a pas pu être imprimé. Vérifiez l’imprimante et réessayez."
     }
   },
   "history": {
@@ -1557,6 +1625,11 @@
       "discount_type": "Type de remise",
       "discount_value": "Remise",
       "discount_amount": "Montant de la remise",
+      "person": "Employé",
+      "register_name": "Caisse",
+      "settings": "Paramètres modifiés",
+      "ended": "Fin de la session",
+      "made_at": "Heure sur la caisse",
       "approval": "Autorisé par",
       "driver_name": "Livreur"
     },
@@ -1594,7 +1667,10 @@
       "review_status": {
         "none": "Non requise",
         "pending": "En attente de validation",
-        "approved": "Validée"
+        "approved": "Validée",
+        "rejected": "Refusée",
+        "settled": "Réglée",
+        "written_off": "Passée en perte"
       },
       "rate_flag": {
         "gap": "Éloigné du taux du serveur",
@@ -1619,6 +1695,9 @@
       "approval": {
         "approved": "Accord du responsable",
         "override": "Dérogation du responsable"
+      },
+      "ended": {
+        "expired": "La connexion par code PIN a expiré"
       }
     },
     "actions": {
@@ -1627,6 +1706,8 @@
       "register_entry_receipt_attached": "Photo du reçu ajoutée",
       "register_entry_rate_flagged": "Taux de change signalé pour vérification",
       "register_entry_reviewed": "Dépense vérifiée par un responsable",
+      "cash_legacy_linked": "Ancienne opération en espèces associée",
+      "device_legacy_linked": "Ancienne opération de la caisse associée",
       "register_currency_swapped": "Change de devises",
       "session_close_counted": "Caisse comptée à la clôture",
       "order_voided": "Commande annulée",
@@ -1635,10 +1716,24 @@
       "order_discounted": "Remise",
       "order_split": "Commande divisée",
       "order_moved": "Commande déplacée",
+      "people_signed_in": "Connexion",
+      "people_signed_out": "Déconnexion",
+      "people_pin_wrong": "Code PIN incorrect",
+      "people_pin_locked": "Code PIN essayé pendant le blocage",
+      "people_pin_reset": "Code PIN réinitialisé",
+      "people_override_allowed": "Code PIN du responsable accepté",
+      "people_override_refused": "Code PIN du responsable refusé",
+      "device_terminal_added": "Caisse ajoutée",
+      "device_terminal_removed": "Caisse retirée",
+      "device_settings_changed": "Paramètres modifiés",
+      "device_synced_late": "Arrivé en retard sur le serveur",
       "order_changed": "Commande modifiée",
       "order_driver_assigned": "Livreur choisi",
       "order_driver_changed": "Livreur changé",
-      "order_driver_cleared": "Livreur retiré"
+      "order_driver_cleared": "Livreur retiré",
+      "register_entry_goods_received": "Marchandises reçues",
+      "register_entry_goods_flagged": "Livraison signalée pour vérification",
+      "print_register_slip_printed": "Bon de caisse imprimé"
     },
     "orderItem": "{{quantity}} × {{name}}",
     "movedTables": "{{from}} vers {{to}}",
@@ -1646,7 +1741,28 @@
     "splitInto": "En {{count}} commandes",
     "orderNumber": "Commande {{number}}",
     "removedItem": "Retrait de {{quantity}} × {{name}}",
-    "addedItem": "Ajout de {{quantity}} × {{name}}"
+    "addedItem": "Ajout de {{quantity}} × {{name}}",
+    "otherEvent": "Autre activité",
+    "chosenPerson": "Employé choisi",
+    "madeAt": "{{time}} sur la caisse",
+    "listSeparator": ", ",
+    "settings": {
+      "register_types": "Types d’opérations de caisse",
+      "tab_term_days": "Délai de paiement des ardoises",
+      "register_reviewers": "Personnes prévenues des signalements",
+      "register_flag_limits": "Seuils de signalement",
+      "other": "Un autre paramètre"
+    },
+    "goodsFlags": {
+      "purchase_order_closed": "La commande était déjà reçue ou annulée",
+      "purchase_order_supplier": "La commande est d’un autre fournisseur",
+      "purchase_order_location": "La commande va vers un autre site",
+      "purchase_order_exceeded": "Plus que ce que la commande attendait encore",
+      "product_missing": "Un produit a été supprimé",
+      "stock_overflow": "Stock trop élevé pour en ajouter",
+      "unit_cost_zero": "Un coût unitaire de 0",
+      "unit_cost_out_of_range": "Un coût unitaire trop élevé pour être gardé"
+    }
   },
   "reasons": {
     "pick": "Motif",
@@ -1682,5 +1798,13 @@
       "change_for_till": "Monnaie pour la caisse",
       "count_correction": "Correction d’un comptage"
     }
+  },
+  "pinSettings": {
+    "noVoids": "Vos réglages de caisse ne permettent pas d’annuler une commande. Demandez à un responsable.",
+    "noRefunds": "Vos réglages de caisse ne permettent pas de rembourser. Demandez à un responsable.",
+    "noDiscounts": "Vos réglages de caisse ne permettent pas d’appliquer une remise. Demandez à un responsable.",
+    "overLimit": "Cette remise dépasse votre limite autorisée. Demandez à un responsable.",
+    "notHere": "Votre code PIN n’est pas configuré à cet emplacement. Demandez à un responsable de vous ajouter ici.",
+    "zeroLimit": "Votre limite de remise est de 0\u00a0: vous ne pouvez pas accorder de remise. Demandez à un responsable de fixer une limite."
   }
 }

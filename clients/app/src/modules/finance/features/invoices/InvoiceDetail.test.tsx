@@ -75,7 +75,12 @@ vi.mock('../../shared/hooks/queries/useWorkProjects', () => ({
 }));
 
 vi.mock('../../shared/components/PageHeader', () => ({
-  default: ({ actions }: { actions?: React.ReactNode }) => <div>{actions}</div>,
+  default: ({ subtitle, actions }: { subtitle?: React.ReactNode; actions?: React.ReactNode }) => (
+    <div>
+      <div data-testid="subtitle">{subtitle}</div>
+      {actions}
+    </div>
+  ),
 }));
 
 vi.mock('../../shared/components/MoneyDisplay', () => ({
@@ -83,7 +88,6 @@ vi.mock('../../shared/components/MoneyDisplay', () => ({
     <span data-currency={currency}>{amount}</span>
   ),
 }));
-vi.mock('../../shared/components/PaymentBadge', () => ({ default: () => null }));
 vi.mock('../../shared/components/DownloadPdfButton', () => ({
   default: () => <button type="button">PDF</button>,
 }));
@@ -95,6 +99,7 @@ vi.mock('../../shared/components/Skeleton', () => ({ SkeletonRow: () => null }))
 
 describe('InvoiceDetail send/void actions', () => {
   beforeEach(() => {
+    mocks.status = 'Sent';
     mocks.effectiveAccess = createEffectiveAccess('finance', {
       permissions: ['finance:invoices:view'],
     });
@@ -123,7 +128,9 @@ describe('InvoiceDetail send/void actions', () => {
     mocks.effectiveAccess = createEffectiveAccess('finance', { isAdmin: true });
     render(<InvoiceDetail />);
 
-    expect(screen.getByText('Send')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'financeInvoices.detail.sendAgain' })
+    ).toBeInTheDocument();
     expect(screen.getByText('Void')).toBeInTheDocument();
   });
 
@@ -131,8 +138,35 @@ describe('InvoiceDetail send/void actions', () => {
     mocks.effectiveAccess = createEffectiveAccess('finance', { isOwner: true });
     render(<InvoiceDetail />);
 
-    expect(screen.getByText('Send')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'financeInvoices.detail.sendAgain' })
+    ).toBeInTheDocument();
     expect(screen.getByText('Void')).toBeInTheDocument();
+  });
+});
+
+describe('InvoiceDetail status', () => {
+  beforeEach(() => {
+    mocks.effectiveAccess = createEffectiveAccess('finance', { isOwner: true });
+  });
+
+  // INV-2026-0003 read Sent in the list but Unpaid here, with a Send button.
+  it.each([
+    ['Draft', 'financeInvoices.detail.send'],
+    ['Sent', 'financeInvoices.detail.sendAgain'],
+    ['Overdue', 'financeInvoices.detail.sendAgain'],
+    ['Paid', null],
+    ['Cancelled', null],
+  ] as const)('reads %s as the list does, and offers %s', (status, send) => {
+    mocks.status = status;
+    render(<InvoiceDetail />);
+
+    expect(screen.getByTestId('subtitle')).toHaveTextContent(
+      `financeInvoices.status.${status.toLowerCase()}`
+    );
+    expect(screen.getByTestId('subtitle')).not.toHaveTextContent(/unpaid/i);
+    const sendButtons = screen.queryAllByRole('button', { name: /detail\.send/ });
+    expect(sendButtons.map((b) => b.textContent?.trim())).toEqual(send ? [send] : []);
   });
 });
 

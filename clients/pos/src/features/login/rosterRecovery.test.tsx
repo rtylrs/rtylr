@@ -41,6 +41,7 @@ vi.mock('../../shared/stores/terminalContextStore', () => ({
   useTerminalContextStore: (selector: (s: Record<string, unknown>) => unknown) =>
     selector({
       locationId: 7,
+      terminalId: 12,
       clearTerminalContext,
     }),
 }));
@@ -143,9 +144,25 @@ describe('PinLogin roster recovery', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm reset' }));
 
     await waitFor(() =>
-      expect(resetPIN).toHaveBeenCalledWith({ userId: '23', locationId: '7' })
+      expect(resetPIN).toHaveBeenCalledWith({ userId: '23', locationId: '7', terminalId: '12' })
     );
     expect(await screen.findByText('Set up PIN')).toBeTruthy();
+  });
+
+  it('returns to the register choice when the register is gone at a PIN reset', async () => {
+    getLocationRoster.mockResolvedValue({
+      roster: [
+        { userId: 23, name: 'Fadi Karam', hasPin: true, isManager: false, posRole: 'cashier' },
+      ],
+    });
+    resetPIN.mockRejectedValueOnce(
+      Object.assign(new Error('Register not found'), { statusCode: 404 })
+    );
+    render(<PinLogin />);
+    fireEvent.click(await screen.findByText('Fadi Karam'));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset PIN' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm reset' }));
+    await waitFor(() => expect(clearTerminalContext).toHaveBeenCalledTimes(1));
   });
 
   it('hides Reset PIN for a regular cashier without manager or POS Admin access', async () => {

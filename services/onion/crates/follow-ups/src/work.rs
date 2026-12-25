@@ -56,14 +56,94 @@ pub async fn edit_task(
     tasks_changed(c, business, actor, &[task]).await
 }
 
-/// Finishes or reopens a linked task that is already locked, unless it already is.
+/// Locks the status a finished task goes to, or the one where new and reopened tasks start.
+async fn lock_status(
+    c: &mut MySqlConnection,
+    business: i64,
+    project: i64,
+    done: bool,
+) -> sqlx::Result<(Option<i64>, String)> {
+    let (buckets, fallback) = if done {
+        ("'done'", "done")
+    } else {
+        ("'backlog','active'", "todo")
+    };
+    let first = sqlx::query_scalar::<_, i64>(&format!(
+        "SELECT id FROM flow_statuses WHERE business_id=? AND project_id=? AND bucket IN ({buckets})
+        ORDER BY is_default DESC,sort_order,id LIMIT 1"
+    ))
+    .bind(business)
+    .bind(project)
+    .fetch_optional(&mut *c)
+    .await?;
+    // Only this one is locked, and it may have been removed or have changed bucket since.
+    let status = sqlx::query_as::<_, (i64, String)>(&format!(
+        "SELECT id,legacy_status FROM flow_statuses WHERE id=? AND business_id=? AND project_id=?
+        AND bucket IN ({buckets}) FOR SHARE"
+    ))
+    .bind(first)
+    .bind(business)
+    .bind(project)
+    .fetch_optional(&mut *c)
+    .await?;
+    Ok(match status {
+        Some((id, status)) => (Some(id), status),
+        None => (None, fallback.into()),
+    })
+}
+
+/// Adds the Work task of a new follow-up to the project from [`project`](super::project). Call it
+/// before anything locks the lead or deal.
+pub async fn create_task(
+    c: &mut MySqlConnection,
+    business: i64,
+    actor: i64,
+    project: i64,
+    (title, due, assignee): (&str, &str, Option<i64>),
+) -> sqlx::Result<i64> {
+    let (column, status) = lock_status(c, business, project, false).await?;
+    let id = sqlx::query("INSERT INTO flow_tasks(project_id,workspace_id,owner_id,business_id,title,assignee_id,reporter_id,due_date,labels,section_id,status_id,status) VALUES(?,0,?,?,?,?,?,?,JSON_ARRAY(),?,?,?)")
+        .bind(project)
+        .bind(actor)
+        .bind(business)
+        .bind(title)
+        .bind(assignee)
+        .bind(actor)
+        .bind(due)
+        .bind(column)
+        .bind(column)
+        .bind(status)
+        .execute(c)
+        .await?
+        .last_insert_id();
+    Ok(id as i64)
+}
+
+/// Gives a Work task to somebody, before its CRM task exists.
+pub async fn assign(
+    c: &mut MySqlConnection,
+    business: i64,
+    task: i64,
+    assignee: i64,
+) -> sqlx::Result<()> {
+    sqlx::query("UPDATE flow_tasks SET assignee_id=? WHERE business_id=? AND id=?")
+        .bind(assignee)
+        .bind(business)
+        .bind(task)
+        .execute(c)
+        .await
+        .map(|_| ())
+}
+
+/// Finishes or reopens a linked task that is already locked, unless it already is. Returns whether
+/// it was done before.
 pub async fn set_done(
     c: &mut MySqlConnection,
     business: i64,
     actor: i64,
     task: i64,
     done: bool,
-) -> sqlx::Result<()> {
+) -> sqlx::Result<bool> {
     let (project, bucket) = sqlx::query_as::<_, (i64, String)>(&format!(
         "SELECT t.project_id,{BUCKET} FROM flow_tasks t LEFT JOIN flow_statuses s ON s.id=t.status_id AND s.project_id=t.project_id
         WHERE t.business_id=? AND t.id=?"
@@ -74,36 +154,12 @@ pub async fn set_done(
     .await?;
     let closed = matches!(bucket.as_str(), "done" | "cancelled");
     if if done { bucket != "done" } else { closed } {
-        // A reopened task goes back to where new tasks start.
-        let (buckets, fallback) = if done {
-            ("'done'", "done")
-        } else {
-            ("'backlog','active'", "todo")
-        };
-        let first = sqlx::query_scalar::<_, i64>(&format!(
-            "SELECT id FROM flow_statuses WHERE business_id=? AND project_id=? AND bucket IN ({buckets})
-            ORDER BY is_default DESC,sort_order,id LIMIT 1"
-        ))
-        .bind(business)
-        .bind(project)
-        .fetch_optional(&mut *c)
-        .await?;
-        // Only this one is locked, and it may have been removed since.
-        let status = sqlx::query_as::<_, (i64, String)>(
-            "SELECT id,legacy_status FROM flow_statuses WHERE id=? AND business_id=? FOR SHARE",
-        )
-        .bind(first)
-        .bind(business)
-        .fetch_optional(&mut *c)
-        .await?;
-        let (id, status) = match status {
-            Some((id, status)) => (Some(id), status),
-            None => (None, fallback.into()),
-        };
+        let (id, status) = lock_status(c, business, project, done).await?;
         sqlx::query("UPDATE flow_tasks SET status_id=?,section_id=?,status=?,completed_at=IF(?,COALESCE(completed_at,CURRENT_TIMESTAMP),NULL) WHERE business_id=? AND id=?")
             .bind(id).bind(id).bind(status).bind(done).bind(business).bind(task).execute(&mut *c).await?;
     }
-    tasks_changed(c, business, actor, &[task]).await
+    tasks_changed(c, business, actor, &[task]).await?;
+    Ok(bucket == "done")
 }
 
 /// Deletes one Work task, its CRM task and the rows that only describe it. Returns how many tasks

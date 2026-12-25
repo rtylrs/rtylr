@@ -1,5 +1,5 @@
 import { useCloseIdentity } from '../close-session/useCloseIdentity';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import {
   ArrowDownToLine,
@@ -7,6 +7,7 @@ import {
   ArrowUpFromLine,
   Banknote,
   HandCoins,
+  Printer,
   ReceiptText,
   Truck,
   Vault,
@@ -18,6 +19,9 @@ import { useTillCurrencyStore } from '../../shared/stores/tillCurrencyStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useExpenseCategoryStore } from '../../shared/stores/expenseCategoryStore';
 import { useRegisterSupplierStore } from '../../shared/stores/registerSupplierStore';
+import { useRegisterProductStore } from '../../shared/stores/registerProductStore';
+import { useRegisterSlipStore } from '../../shared/stores/registerSlipStore';
+import { useBusinessName } from '../../shared/hooks/useBusinessName';
 import { useReasonList } from '../../shared/services/reasons/useReasonList';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { formatCurrency, formatDate } from '../../shared/utils/format';
@@ -25,6 +29,11 @@ import { fetchSessionCash } from '../close-session/sessionCash';
 import CurrencySwapForm from '../cash-drop/CurrencySwapForm';
 import RegisterEntryForm from './RegisterEntryForm';
 import { useRegisterTypeSelection } from './useRegisterTypeSelection';
+import type { RegisterSlipData } from './slip/RegisterSlip';
+import RegisterSlipSheet from './slip/RegisterSlipSheet';
+import { slipFromMovement, slipToastId } from './slip/printSlip';
+import { toast } from 'sonner';
+import { refreshSlipPlace } from './slip/slipPlace';
 import {
   REGISTER_GROUPS,
   availableRegisterTypes,
@@ -98,6 +107,7 @@ const RegisterForDrawer: React.FC = () => {
   const operatorToken = useEmployeeSessionStore((s) => s.employee?.operatorToken ?? null);
   const refreshCategories = useExpenseCategoryStore((s) => s.refresh);
   const refreshSuppliers = useRegisterSupplierStore((s) => s.refresh);
+  const refreshProducts = useRegisterProductStore((s) => s.refresh);
   // Read when the screen opens, so a till that goes offline later still offers it.
   // A server that gives the cash list also takes notes.
   const takesNotes = useReasonList('cash').list !== undefined;
@@ -111,6 +121,46 @@ const RegisterForDrawer: React.FC = () => {
   const [selected, setSelected] = useState<RegisterTypeId | null>(null);
   const current = types.find((type) => type.id === selected) ?? null;
   const formRef = useRef<HTMLElement>(null);
+  const businessName = useBusinessName();
+  const locationName = useRegisterSlipStore((s) => (locationId ? s.places[locationId] : undefined));
+  const [slip, setSlip] = useState<RegisterSlipData | null>(null);
+  const closeSlip = useCallback(() => setSlip(null), []);
+  const mounted = useRef(true);
+  const offered = useRef(new Set<string>());
+  useEffect(() => {
+    mounted.current = true;
+    const shown = offered.current;
+    return () => {
+      // The messages outlive this screen: close the ones offering its slip.
+      mounted.current = false;
+      shown.forEach((id) => toast.dismiss(slipToastId(id)));
+      shown.clear();
+    };
+  }, []);
+  // The entry just recorded is already in the store when this is asked. The
+  // slip is built again at the click, from the stores as they are then, so a
+  // location name that loads after the save is on it.
+  const slipFor = useCallback(
+    (clientEntryId: string) => {
+      const build = () => {
+        const movement = useCashDrawerStore
+          .getState()
+          .movements.find((m) => m.entry?.clientEntryId === clientEntryId);
+        const place = locationId ? useRegisterSlipStore.getState().places[locationId] : undefined;
+        return movement
+          ? slipFromMovement(movement, { businessName, locationName: place, drawerCurrency })
+          : null;
+      };
+      if (!build()) return null;
+      offered.current.add(clientEntryId);
+      return () => {
+        offered.current.delete(clientEntryId);
+        const entrySlip = build();
+        if (mounted.current && entrySlip) setSlip(entrySlip);
+      };
+    },
+    [businessName, drawerCurrency, locationId],
+  );
 
   useEffect(() => {
     // On a phone the form opens below the picker; bring it into view.
@@ -130,7 +180,13 @@ const RegisterForDrawer: React.FC = () => {
     if (!locationId) return;
     refreshCategories(locationId).catch(() => undefined);
     refreshSuppliers(locationId).catch(() => undefined);
-  }, [refreshCategories, refreshSuppliers, locationId, operatorToken]);
+    refreshProducts(locationId).catch(() => undefined);
+  }, [refreshCategories, refreshSuppliers, refreshProducts, locationId, operatorToken]);
+
+  useEffect(() => {
+    // Kept for slips printed offline later.
+    if (locationId) refreshSlipPlace(locationId).catch(() => undefined);
+  }, [locationId]);
 
   const money = (value: number) =>
     drawerCurrency ? formatCurrency(value, drawerCurrency) : formatCurrency(value);
@@ -232,6 +288,7 @@ const RegisterForDrawer: React.FC = () => {
                 currencies={currencies}
                 drawerCurrency={drawerCurrency}
                 takesNotes={takesNotes}
+                slipFor={locationId ? slipFor : undefined}
               />
             ) : (
               <CurrencySwapForm currencies={currencies} drawerCurrency={drawerCurrency} />
@@ -248,23 +305,41 @@ const RegisterForDrawer: React.FC = () => {
               <p className="text-sm text-pos-muted">{t('register.noEntries')}</p>
             ) : (
               <ul className="space-y-1.5">
-                {movements.slice(0, 20).map((m) => (
-                  <li
-                    key={m.id}
-                    className="flex items-center justify-between gap-3 p-3 rounded-lg bg-white/5 border border-pos-border text-sm"
-                  >
-                    <span className="text-pos-muted">{t(MOVEMENT_LABEL[m.type])}</span>
-                    <span className="text-pos-text font-semibold" dir="ltr">
-                      {m.currency ? formatCurrency(m.amount, m.currency) : money(m.amount)}
-                    </span>
-                    <span className="text-pos-muted text-xs">{formatDate(m.at, i18n.language)}</span>
-                  </li>
-                ))}
+                {movements.slice(0, 20).map((m) => {
+                  const entrySlip = slipFromMovement(m, { businessName, locationName, drawerCurrency });
+                  const label = t(MOVEMENT_LABEL[m.type]);
+                  return (
+                    <li
+                      key={m.id}
+                      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 p-3 rounded-lg bg-white/5 border border-pos-border text-sm"
+                    >
+                      <span className="text-pos-muted">{label}</span>
+                      <span className="text-pos-text font-semibold" dir="ltr">
+                        {m.currency ? formatCurrency(m.amount, m.currency) : money(m.amount)}
+                      </span>
+                      <span className="text-pos-muted text-xs">{formatDate(m.at, i18n.language)}</span>
+                      {entrySlip && locationId && (
+                        <button
+                          type="button"
+                          onClick={() => setSlip(entrySlip)}
+                          aria-label={t('register.slip.printSlipFor', { what: label })}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-pos-border bg-pos-card px-3 text-xs font-semibold text-pos-text hover:border-white/25"
+                        >
+                          <Printer className="h-4 w-4" aria-hidden="true" />
+                          {t('register.slip.printSlip')}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>
         )}
       </div>
+      {slip && locationId && (
+        <RegisterSlipSheet slip={slip} locationId={locationId} onClose={closeSlip} />
+      )}
     </ScreenLayout>
   );
 };

@@ -10,6 +10,7 @@ async-trait.workspace = true
 axum.workspace = true
 chrono.workspace = true
 onion-platform = { path = "../../crates/platform" }
+onion-pos-access = { path = "../pos-access" }
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true

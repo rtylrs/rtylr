@@ -87,7 +87,7 @@
     },
     {
       "type": "p",
-      "text": "Every number that lives in two systems has to be entered or checked twice. Day-end sales get keyed into accounting. Tips get keyed into payroll. New hires get set up in the POS, the payroll system, and the scheduling app. A 20-table restaurant can easily burn 5 to 8 hours a week on re-keying that produces nothing a customer would pay for. At a manager's loaded rate, that's a part-time wage spent moving numbers between boxes."
+      "text": "Every number that lives in two systems has to be entered or checked twice. Day-end sales get keyed into accounting. Tips get keyed into payroll. New hires get set up in the POS, the payroll system, and the scheduling app. A 20-table restaurant can easily lose hours every week to re-keying that produces nothing a customer would pay for. At a manager's loaded rate, that's real money spent moving numbers between boxes."
     },
     {
       "type": "h3",
@@ -180,7 +180,7 @@
     },
     {
       "type": "p",
-      "text": "rtylr is built as one business operating system for small and mid-sized businesses, with POS, inventory and ERP, HR and payroll, CRM, Finance, and Flow for ops all writing to the same database. So the Saturday-night sale that started this article drops your stock, moves the customer's loyalty balance, routes the tip into payroll, and posts to a live P&L, all from one ring-up, and keeps selling if the internet drops. It's strongest for restaurants, cafes, bars, retail, grocery, and services, the operations where those seams cost the most. If your audit came back boring, keep what you have. If it came back as a page of re-keying, that's the gap rtylr was built to close. See how it runs at rtylr.com."
+      "text": "rtylr is built as one business operating system for small and mid-sized businesses, with POS, inventory and ERP, HR and payroll, CRM, Finance, and Flow for ops all writing to the same database. So the Saturday-night sale that started this article takes its items out of stock and shows up in that day's figures, all from one ring-up. Cash sales carry on if the internet drops, while card payments need a connection. Tips are not passed to payroll yet, so that one is still entered by hand. It's strongest for restaurants, cafes, bars, retail, grocery, and services, the operations where those seams cost the most. If your audit came back boring, keep what you have. If it came back as a page of re-keying, that's the gap rtylr was built to close. See how it runs at rtylr.com."
     }
   ]
 }
