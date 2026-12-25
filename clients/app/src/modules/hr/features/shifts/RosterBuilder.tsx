@@ -231,8 +231,8 @@ const RosterBuilderInner = (): React.JSX.Element => {
             role="region"
             tabIndex={0}
             aria-label={t('hrShifts.roster.title')}
-            className="outline-none"
-            style={{ maxHeight: 21 * ROW_HEIGHT, overflow: 'auto' }}
+            className="max-h-[75dvh] outline-none md:max-h-[1176px]"
+            style={{ overflow: 'auto' }}
           >
             <div style={{ minWidth: 'min-content' }}>
               <div
