@@ -3,7 +3,6 @@ import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { Bell, CheckCheck, Check, Clock, Mail, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { Sentry } from '@voxire/observability';
 import { ErrorBoundary } from '@voxire/ui';
 import { EmptyState } from '../components/dash/EmptyState';
 import { SkeletonList } from '../components/dash/SkeletonList';
@@ -26,6 +25,7 @@ import { buildSections, needsYou, waitingCount } from './present';
 import { FailedRow } from './FailedRow';
 import { NotificationRow } from './NotificationRow';
 import { canReply, sendReply } from './reply';
+import { reportFailedRow } from './reportFailedRow';
 import { resolveNotificationTarget } from './target';
 import { TimeMenu } from './TimeMenu';
 import { useReaderZone, useSnoozeOptions } from './timeOptions';
@@ -447,13 +447,10 @@ export const NotificationList: React.FC<NotificationListProps> = ({
     </div>
   );
 
-  const reportFailedRow = (error: Error, notification: Notification) => {
+  const reportOnce = (error: Error, notification: Notification) => {
     if (reported.current.has(notification.id)) return;
     reported.current.add(notification.id);
-    // Never the title or the body: they are the reader's own words.
-    Sentry.captureException(error, {
-      extra: { notificationId: notification.id, eventType: notification.eventType },
-    });
+    reportFailedRow(error, notification);
   };
 
   const renderRow = (row: Row) => {
@@ -462,7 +459,7 @@ export const NotificationList: React.FC<NotificationListProps> = ({
     return (
       <ErrorBoundary
         key={id}
-        onError={(error) => reportFailedRow(error, row.notification)}
+        onError={(error) => reportOnce(error, row.notification)}
         fallback={({ reset }) => (
           <FailedRow
             notification={row.notification}
