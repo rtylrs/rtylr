@@ -6,7 +6,7 @@ import { Check, Minus } from 'lucide-react';
 import AppLayout from '../../components/Layout/AppLayout';
 import MainLayout from '../../layouts/Main/MainLayout';
 import HelmetContainer from '../../components/HelmetContainer';
-import { pricingPageSchema } from '../../lib/structured-data';
+import { webPageSchema } from '../../lib/structured-data';
 import DirectAnswer from '../../components/DirectAnswer/DirectAnswer';
 import FaqSection from '../../components/FaqSection/FaqSection';
 import { useFaq } from '../../lib/faqs';
@@ -113,7 +113,11 @@ const PricingPage = (): React.JSX.Element => {
           title={t('pricing.meta.title')}
           description={t('pricing.meta.description')}
           canonical="https://rtylr.com/pricing/"
-          structuredData={pricingPageSchema()}
+          structuredData={webPageSchema({
+            name: 'Pricing',
+            path: '/pricing/',
+            description: t('pricing.meta.description'),
+          })}
         />
 
         <div className={styles.pricingPage}>
