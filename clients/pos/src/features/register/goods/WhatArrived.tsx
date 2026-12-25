@@ -56,6 +56,8 @@ const WhatArrived: React.FC<WhatArrivedProps> = ({ value, onChange, supplier, lo
   const products = useRegisterProductStore((s) => s.products);
   const [query, setQuery] = useState('');
   const [picking, setPicking] = useState(false);
+  /** How many lines a refused order would have made, to say why it was refused. */
+  const [tooBig, setTooBig] = useState<number | null>(null);
   const searchId = useId();
   const costHintId = useId();
 
@@ -67,6 +69,7 @@ const WhatArrived: React.FC<WhatArrivedProps> = ({ value, onChange, supplier, lo
     onChange({ ...value, lines: value.lines.map((line) => (line.key === key ? { ...line, ...change } : line)) });
 
   const removeLine = (key: string) => {
+    setTooBig(null);
     const lines = value.lines.filter((line) => line.key !== key);
     // An order with none of its lines left is no longer confirmed by this entry.
     const order = lines.some((line) => line.orderLineId) ? value.order : null;
@@ -98,10 +101,14 @@ const WhatArrived: React.FC<WhatArrivedProps> = ({ value, onChange, supplier, lo
     setPicking(false);
     if (!order.id) return;
     const handTyped = value.lines.filter((line) => !line.orderLineId);
-    onChange({
-      order: { id: order.id, number: order.poNumber || order.id },
-      lines: [...orderLines(order), ...handTyped].slice(0, MAX_LINES),
-    });
+    const lines = [...orderLines(order), ...handTyped];
+    // Cutting lines would lose what the cashier typed, or the end of the order, without a word.
+    if (lines.length > MAX_LINES) {
+      setTooBig(lines.length);
+      return;
+    }
+    setTooBig(null);
+    onChange({ order: { id: order.id, number: order.poNumber || order.id }, lines });
   };
 
   const dropOrder = () =>
@@ -203,13 +210,22 @@ const WhatArrived: React.FC<WhatArrivedProps> = ({ value, onChange, supplier, lo
           <button
             type="button"
             disabled={disabled}
-            onClick={() => setPicking(true)}
+            onClick={() => {
+              setTooBig(null);
+              setPicking(true);
+            }}
             className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-white/8 px-3 text-sm font-semibold text-pos-text disabled:opacity-50"
           >
             <ClipboardList className="h-4 w-4" aria-hidden="true" />
             {t('register.goods.pickOrder')}
           </button>
         )
+      )}
+
+      {tooBig !== null && (
+        <p className="text-xs text-pos-muted" role="alert">
+          {t('register.goods.orderTooBig', { count: tooBig, max: MAX_LINES })}
+        </p>
       )}
 
       <div className="space-y-1.5">
