@@ -55,7 +55,7 @@ const loginHistoryState = vi.hoisted(() => ({
 // The guide, navigation and HR contact cards have their own tests and their own queries.
 vi.mock('./EmployeeContactSettings', () => ({ default: () => null }));
 vi.mock('./NavigationSettings', () => ({ default: () => null }));
-vi.mock('./GuideSettings', () => ({ default: () => null }));
+vi.mock('./GuideSettings', () => ({ default: () => <div data-testid="guide-settings" /> }));
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>();
   return {
@@ -74,6 +74,14 @@ beforeEach(() => {
   loginHistoryState.isLoading = false;
   loginHistoryState.isError = false;
   loginHistoryState.isFetching = false;
+});
+
+describe('Account: guide settings', () => {
+  it('shows the guide settings, the only place to turn the guide off', () => {
+    render(<Account />);
+
+    expect(screen.getByTestId('guide-settings')).toBeInTheDocument();
+  });
 });
 
 describe('Account: login history empty state', () => {
