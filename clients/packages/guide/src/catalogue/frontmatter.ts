@@ -18,12 +18,30 @@ export function parseTopicFile(text: string): ParsedTopicFile {
   if (!summary) throw new Error('missing summary');
 
   const content = normalized.slice(match[0].length);
-  const heading = content.search(/^## /m);
-  const split = heading === -1 ? content.length : heading;
+  const split = moreStart(content);
   const body = content.slice(0, split).trim();
   if (!body) throw new Error('empty body');
 
   return { title, summary, sources, body, more: content.slice(split).trim() };
+}
+
+// Index of the first "## " heading outside a fenced code block, else the length.
+function moreStart(content: string): number {
+  let fence = '';
+  let offset = 0;
+
+  for (const line of content.split('\n')) {
+    const [, marker = '', info = ''] = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
+    if (!fence) {
+      if (line.startsWith('## ')) return offset;
+      fence = marker;
+    } else if (marker.startsWith(fence) && !info.trim()) {
+      fence = '';
+    }
+    offset += line.length + 1;
+  }
+
+  return content.length;
 }
 
 function parseHeader(header: string): Pick<ParsedTopicFile, 'title' | 'summary' | 'sources'> {

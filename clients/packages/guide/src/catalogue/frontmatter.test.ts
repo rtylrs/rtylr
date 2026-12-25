@@ -74,4 +74,15 @@ describe('parseTopicFile', () => {
       more: '## More\nText.',
     });
   });
+
+  it('does not split at a "## " line inside a fenced code block', () => {
+    const backticks = '```md\n## Not a heading\n```';
+    const tildes = '~~~~\n~~~\n## Still code\n~~~~';
+    const text = file(header, `${backticks}\n\n${tildes}\n\n## More detail\nText.`);
+
+    expect(parseTopicFile(text)).toMatchObject({
+      body: `${backticks}\n\n${tildes}`,
+      more: '## More detail\nText.',
+    });
+  });
 });
