@@ -59,8 +59,8 @@ const Barcodes: React.FC = () => {
         description={t('erp.barcodes.subtitle')}
         actions={
           <div className="flex items-center gap-2">
-            <div
-              className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg"
+            <label
+              className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg pointer-coarse:min-h-11 pointer-coarse:py-0"
               style={{ background: 'var(--hub-hover)', border: '1px solid var(--hub-border)' }}
             >
               <span className="text-[10px]" style={{ color: 'var(--hub-text-dim)' }}>
@@ -74,7 +74,7 @@ const Barcodes: React.FC = () => {
                 className="w-12 bg-transparent text-xs font-semibold outline-none"
                 style={{ color: 'var(--hub-text)' }}
               />
-            </div>
+            </label>
             <button
               type="button"
               onClick={handlePrint}
@@ -89,7 +89,7 @@ const Barcodes: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div
-          className="lg:col-span-1 rounded-xl p-3 max-h-[calc(100vh-220px)] overflow-y-auto"
+          className="lg:col-span-1 rounded-xl p-3 max-h-64 overflow-y-auto sm:max-h-[calc(100vh-220px)]"
           style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
         >
           <p className="text-xs font-semibold mb-2 px-2" style={{ color: 'var(--hub-text-muted)' }}>
@@ -158,7 +158,7 @@ const Barcodes: React.FC = () => {
               />
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 print:grid-cols-2">
               {selectedProducts.flatMap((p) =>
                 Array.from({ length: copies }).map((_, i) => (
                   <div
