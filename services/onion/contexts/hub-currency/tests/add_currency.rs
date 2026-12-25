@@ -96,7 +96,10 @@ async fn add_lbp(up: bool) -> [(String, &'static str); 2] {
 }
 
 async fn execute(pool: &MySqlPool, sql: &str) {
-    sqlx::raw_sql(sql).execute(pool).await.unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+        .execute(pool)
+        .await
+        .unwrap();
 }
 
 async fn shown_rate(service: &CurrencyService) -> (String, &'static str) {

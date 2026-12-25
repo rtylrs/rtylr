@@ -115,7 +115,7 @@ const BusinessSwitcher = ({
           data-portal-profile-menu
           align="start"
           side="bottom"
-          className="portal-business-menu"
+          className="portal-business-menu z-[70]"
         >
           <div className="portal-business-menu-label">{t('businesses.myBusinesses')}</div>
           {showSearch && (

@@ -16,7 +16,7 @@ async fn detection_flags_each_employee_over_the_threshold_once() {
         .fetch_one(&pool)
         .await
         .unwrap();
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "CREATE TEMPORARY TABLE test_entries LIKE hr_time_entries;
          INSERT INTO test_entries (owner_id,business_id,employee_id,date,duration_minutes,status)
          VALUES (7,{business},1,'2001-01-02',300,'approved'),(7,{business},1,'2001-01-02',240,'submitted'),
@@ -30,7 +30,7 @@ async fn detection_flags_each_employee_over_the_threshold_once() {
          ALTER TABLE test_config RENAME TO hr_overtime_config;
          INSERT INTO hr_overtime_requests (owner_id,business_id,employee_id,date,planned_extra_minutes,status)
          VALUES (7,{business},4,'2001-01-02',5,'pending'),(7,{business},5,'2001-01-02',5,'rejected');"
-    ))
+    )))
     .execute(&pool)
     .await
     .unwrap();
@@ -108,7 +108,7 @@ async fn the_daily_job_flags_only_yesterday_for_businesses_that_opted_in() {
         .await
         .unwrap();
     let (second, opted_out) = (business + 1, business + 2);
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "CREATE TEMPORARY TABLE test_entries LIKE hr_time_entries;
          INSERT INTO test_entries (owner_id,business_id,employee_id,date,duration_minutes,status)
          VALUES (7,{business},1,UTC_DATE() - INTERVAL 1 DAY,540,'approved'),
@@ -121,7 +121,7 @@ async fn the_daily_job_flags_only_yesterday_for_businesses_that_opted_in() {
          INSERT INTO test_config (owner_id,business_id,daily_threshold_minutes,default_multiplier,auto_detect_enabled)
          VALUES (8,{second},600,1.5,TRUE),(7,{business},480,1.5,TRUE),(9,{opted_out},480,1.5,FALSE);
          ALTER TABLE test_config RENAME TO hr_overtime_config;"
-    ))
+    )))
     .execute(&pool)
     .await
     .unwrap();

@@ -153,13 +153,15 @@ pub(super) async fn fixtures() -> sqlx::Result<sqlx::MySqlPool> {
         "pos_users",
         "pos_locations",
     ] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE business_id IN (?,?)"))
-            .bind(A)
-            .bind(B)
-            .execute(&pool)
-            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE business_id IN (?,?)"
+        )))
+        .bind(A)
+        .bind(B)
+        .execute(&pool)
+        .await?;
     }
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "INSERT INTO pos_locations(id,owner_id,business_id,name) VALUES
             ({TILL},{A},{A},'Waste till'),({OTHER_TILL},{A},{A},'Waste back'),({B_TILL},{B},{B},'Other till');
          INSERT INTO erp_products(id,owner_id,business_id,name,cost_price,track_inventory) VALUES
@@ -170,7 +172,7 @@ pub(super) async fn fixtures() -> sqlx::Result<sqlx::MySqlPool> {
             (97371,{A},{A},{CASHIER},{TILL},'Cashier',1),(97372,{A},{A},{LEFT},{TILL},'Left',0),
             (97374,{A},{A},{NO_GRANT},{TILL},'No grant',1),
             (97375,{A},{A},{UNLOADED},{TILL},'Unloaded',1);"
-    ))
+    )))
     .execute(&pool)
     .await?;
     for (b, location, product) in [(A, TILL, FLOUR), (B, B_TILL, B_FLOUR)] {

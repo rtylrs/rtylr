@@ -130,7 +130,7 @@ impl Store {
             AND (m.to_place='outside' OR (m.to_place='' AND m.type='cash_out'))
             AND m.type NOT IN ('drop','cash_in','swap_out','swap_in','customer_payment','customer_deposit','adjustment')
             AND m.review_status NOT IN ('voided','rejected','settled') GROUP BY k,label,curr,bc");
-        sqlx::query(&sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(b)
             .bind(w.location)
             .bind(w.location)

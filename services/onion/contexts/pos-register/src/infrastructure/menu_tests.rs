@@ -46,12 +46,14 @@ async fn clean(pool: &MySqlPool) {
         "erp_products",
         "erp_categories",
     ] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE business_id IN (?,?)"))
-            .bind(A)
-            .bind(B)
-            .execute(pool)
-            .await
-            .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE business_id IN (?,?)"
+        )))
+        .bind(A)
+        .bind(B)
+        .execute(pool)
+        .await
+        .unwrap();
     }
 }
 

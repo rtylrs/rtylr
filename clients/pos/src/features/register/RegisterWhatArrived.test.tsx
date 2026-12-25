@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { toastMock, syncMovement, listOrders } = vi.hoisted(() => ({
-  toastMock: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
+  toastMock: { success: vi.fn(), warning: vi.fn(), error: vi.fn(), dismiss: vi.fn() },
   syncMovement: vi.fn(async () => undefined),
   listOrders: vi.fn(),
 }));

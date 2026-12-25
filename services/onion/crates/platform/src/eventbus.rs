@@ -162,7 +162,7 @@ pub async fn get_event(
 ) -> Result<Event, ReadEventError> {
     let query =
         format!("SELECT {EVENT_COLUMNS} FROM platform_events WHERE id = ? AND business_id = ?");
-    let row = sqlx::query(&query)
+    let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
         .bind(event_id)
         .bind(business_id)
         .fetch_optional(pool)
@@ -188,7 +188,7 @@ pub async fn list_dispatched(
          WHERE event_type = ? AND dispatched_at >= ? AND id > ? \
          ORDER BY id ASC LIMIT ?"
     );
-    let rows = sqlx::query(&query)
+    let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
         .bind(event_type)
         .bind(since)
         .bind(after_id)
@@ -248,7 +248,7 @@ impl FactSource for OutboxSource {
              FROM {} WHERE relayed_at IS NULL ORDER BY id LIMIT ?",
             self.table
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(limit)
             .fetch_all(&self.pool)
             .await
@@ -289,7 +289,7 @@ impl FactSource for OutboxSource {
             "UPDATE {} SET relayed_at = CURRENT_TIMESTAMP WHERE id = ? AND relayed_at IS NULL",
             self.table
         );
-        sqlx::query(&query)
+        sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(id)
             .execute(&self.pool)
             .await
@@ -375,7 +375,7 @@ impl Dispatcher {
             "SELECT {EVENT_COLUMNS} FROM platform_events \
              WHERE dispatched_at IS NULL ORDER BY id ASC LIMIT ?"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(self.batch_size)
             .fetch_all(&self.pool)
             .await

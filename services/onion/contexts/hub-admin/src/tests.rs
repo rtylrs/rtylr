@@ -15,7 +15,7 @@ async fn pool() -> MySqlPool {
 }
 
 async fn insert(pool: &MySqlPool, sql: &str) -> i64 {
-    sqlx::query(sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql))
         .execute(pool)
         .await
         .unwrap()
@@ -535,9 +535,9 @@ async fn invite_records(pool: &MySqlPool, user_id: i64) -> Vec<String> {
         ("invite_tokens", "business_id, LENGTH(token), used_at, expires_at > NOW() + INTERVAL 6 DAY", "user_id = ?"),
         ("team_outbox", "business_id, event_type, subject_type, JSON_REMOVE(payload, '$.description'), JSON_UNQUOTE(JSON_EXTRACT(payload, '$.description')) = (SELECT CONCAT('Invited ', email, ' as member') FROM users WHERE id = subject_id)", "subject_type = 'member' AND subject_id = ?"),
     ] {
-        let mut rows: Vec<String> = sqlx::query_scalar(&format!(
+        let mut rows: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT CAST(JSON_ARRAY({columns}) AS CHAR) FROM {table} WHERE {filter}"
-        ))
+        )))
         .bind(user_id)
         .fetch_all(pool)
         .await
@@ -863,10 +863,10 @@ async fn system_role(pool: &MySqlPool, key: &str) -> i64 {
 
 /// The HR profiles held by one person or group, by status, oldest first.
 async fn hr_profiles(pool: &MySqlPool, business: i64, target: &str, id: i64) -> Vec<(i64, String)> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT role_id, CAST(status AS CHAR) FROM authorization_role_assignments \
          WHERE business_id = ? AND {target} = ? AND app_id = 'hr' AND status <> 'revoked' ORDER BY id"
-    ))
+    )))
     .bind(business)
     .bind(id)
     .fetch_all(pool)
@@ -1040,7 +1040,7 @@ async fn people_already_given_hr_without_a_profile_get_employee_self_service_onc
     let (floor, leads) = (group("Floor").await, group("Leads").await);
     // The licence key holds a NULL user, so a group can carry HR twice.
     let kitchen = group("Kitchen").await;
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "INSERT INTO authorization_license_assignments (business_id, user_id, group_id, app_id, source, status) VALUES
             ({business}, {plain}, NULL, 'hr', 'explicit', 'active'),
             ({business}, {invited}, NULL, 'hr', 'explicit', 'pending'),
@@ -1062,7 +1062,7 @@ async fn people_already_given_hr_without_a_profile_get_employee_self_service_onc
         sales = people["sales"],
         elsewhere = other.business,
         other_plain = other.people["plain"],
-    ))
+    )))
     .execute(&team.pool)
     .await
     .unwrap();

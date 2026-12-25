@@ -21,7 +21,7 @@ impl Crm {
             .await
             .unwrap();
         for sql in ["DROP DATABASE IF EXISTS", "CREATE DATABASE"] {
-            sqlx::raw_sql(&format!("{sql} forms_{name}"))
+            sqlx::raw_sql(sqlx::AssertSqlSafe(format!("{sql} forms_{name}")))
                 .execute(&admin)
                 .await
                 .unwrap();
@@ -43,20 +43,31 @@ impl Crm {
         crm
     }
     async fn sql(&self, sql: &str) {
-        sqlx::raw_sql(sql).execute(&self.0).await.unwrap();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+            .execute(&self.0)
+            .await
+            .unwrap();
     }
     async fn count(&self, sql: &str) -> i64 {
-        sqlx::query_scalar(sql).fetch_one(&self.0).await.unwrap()
-    }
-    async fn text(&self, sql: &str) -> String {
-        sqlx::query_scalar(sql).fetch_one(&self.0).await.unwrap()
-    }
-    async fn shape(&self, table: &str) -> String {
-        sqlx::query_as::<_, (String, String)>(&format!("SHOW CREATE TABLE {table}"))
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
             .fetch_one(&self.0)
             .await
             .unwrap()
-            .1
+    }
+    async fn text(&self, sql: &str) -> String {
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .fetch_one(&self.0)
+            .await
+            .unwrap()
+    }
+    async fn shape(&self, table: &str) -> String {
+        sqlx::query_as::<_, (String, String)>(sqlx::AssertSqlSafe(format!(
+            "SHOW CREATE TABLE {table}"
+        )))
+        .fetch_one(&self.0)
+        .await
+        .unwrap()
+        .1
     }
     async fn copy(&self) -> Copied {
         let copied = run(&self.0).await.unwrap();

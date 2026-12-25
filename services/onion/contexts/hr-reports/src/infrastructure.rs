@@ -80,7 +80,7 @@ impl ReportRepository for SqlxReportRepository {
              GROUP BY d.name, l.name, e.employment_type, e.status \
              ORDER BY department, location LIMIT 5001"
         );
-        let statement = sqlx::query(&sql)
+        let statement = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(business_id)
             .bind(date_cutoff_after(params.date_to));
         let rows = statement
@@ -129,7 +129,7 @@ impl ReportRepository for SqlxReportRepository {
              GROUP BY e.id, e.first_name, e.last_name, d.name \
              ORDER BY employee_name LIMIT 5001"
         );
-        let statement = sqlx::query(&sql)
+        let statement = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(date_text(params.date_from))
             .bind(date_text(params.date_to))
             .bind(business_id);
@@ -196,7 +196,7 @@ impl ReportRepository for SqlxReportRepository {
                       lr.requests_in_period, lr.approved_days_in_period \
              ORDER BY employee_name, leave_type LIMIT 5001"
         );
-        let statement = sqlx::query(&sql)
+        let statement = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(date_text(params.date_to))
             .bind(business_id)
             .bind(date_text(params.date_to))
@@ -262,7 +262,7 @@ impl ReportRepository for SqlxReportRepository {
              GROUP BY e.id, e.first_name, e.last_name, d.name \
              ORDER BY employee_name LIMIT 5001"
         );
-        let statement = sqlx::query(&sql)
+        let statement = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(business_id)
             .bind(date_text(params.date_to))
             .bind(date_text(params.date_from))
@@ -320,7 +320,7 @@ impl ReportRepository for SqlxReportRepository {
              GROUP BY e.id, e.first_name, e.last_name, d.name \
              ORDER BY employee_name LIMIT 5001"
         );
-        let statement = sqlx::query(&sql)
+        let statement = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(date_text(params.date_from))
             .bind(date_text(params.date_to))
             .bind(business_id);
@@ -374,7 +374,7 @@ impl ReportRepository for SqlxReportRepository {
              GROUP BY e.id, e.first_name, e.last_name, d.name \
              ORDER BY employee_name LIMIT 5001"
         );
-        let statement = sqlx::query(&sql)
+        let statement = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(date_text(params.date_from))
             .bind(date_text(params.date_to))
             .bind(business_id);

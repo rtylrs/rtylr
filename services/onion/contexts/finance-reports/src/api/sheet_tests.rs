@@ -62,7 +62,7 @@ async fn balance_sheet_carries_inventory_value_for_finance_readers_only() {
         .await
         .unwrap();
     let ids = format!("{STOCKED},{OTHER},{EMPTY}");
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "DELETE FROM inventory_cost_layers WHERE business_id IN ({ids});
          DELETE FROM stock_levels WHERE business_id IN ({ids});
          DELETE FROM stock_locations WHERE business_id IN ({ids});
@@ -82,7 +82,7 @@ async fn balance_sheet_carries_inventory_value_for_finance_readers_only() {
          INSERT INTO inventory_cost_layers (owner_id,business_id,product_id,location_id,quantity_remaining,unit_cost) VALUES
            ({STOCKED},{STOCKED},9310111,9310101,3,1.5),({STOCKED},{STOCKED},9310112,9310101,2,4.05),
            ({OTHER},{OTHER},9310211,9310201,7,2);"
-    ))
+    )))
     .execute(&pool)
     .await
     .unwrap();
@@ -167,14 +167,14 @@ async fn balance_sheet_counts_only_what_clients_owe_as_receivable() {
         invoice(10, "sent", "999.00", "LBP"),
     ]
     .join(",");
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "DELETE FROM finance_invoices WHERE business_id={b};
          DELETE FROM businesses WHERE id={b};
          INSERT INTO businesses (id,name,owner_id,currency,is_active) VALUES ({b},'Balance sheet receivable',{b},'USD',TRUE);
          INSERT INTO finance_invoices
            (owner_id,business_id,invoice_number,client_name,status,issue_date,due_date,currency,total,amount_due)
          VALUES {rows};"
-    ))
+    )))
     .execute(&pool)
     .await
     .unwrap();

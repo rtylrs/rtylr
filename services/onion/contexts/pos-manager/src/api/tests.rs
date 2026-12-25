@@ -64,19 +64,19 @@ async fn an_override_names_the_manager_who_allowed_it_and_never_a_stranger() -> 
         "pos_manager_pin_attempts",
         "pos_audit_log",
     ] {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE fixture LIKE {table}; ALTER TABLE fixture RENAME TO {table};"
-        ))
+        )))
         .execute(&pool)
         .await?;
     }
     // Manager 22 works here. Someone gave a PIN to 99, who belongs to nobody here.
     let [manager, stranger] = ["728364", "615243"].map(|pin| hash_pin(pin).unwrap());
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "INSERT INTO businesses(id,owner_id,name) VALUES (1,1,'Two Shots'),(2,30,'Other');
          INSERT INTO authorization_business_members(business_id,user_id,status) VALUES (1,22,'active'),(2,99,'active');
          INSERT INTO pos_manager_pins(owner_id,business_id,staff_id,pin_hash) VALUES (1,1,22,'{manager}'),(1,1,99,'{stranger}');"
-    ))
+    )))
     .execute(&pool)
     .await?;
     let service = Arc::new(ManagerService::new(
