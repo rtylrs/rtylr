@@ -215,4 +215,14 @@ mod tests {
         };
         assert_eq!(apply(current, change), Ok(Guide::default()));
     }
+
+    #[test]
+    fn decode_rejects_malformed_json() {
+        assert!(decode(Some("{")).is_err());
+    }
+
+    #[test]
+    fn decode_of_an_empty_object_is_enabled() {
+        assert_eq!(decode(Some("{}")).map(|guide| guide.enabled), Ok(true));
+    }
 }
