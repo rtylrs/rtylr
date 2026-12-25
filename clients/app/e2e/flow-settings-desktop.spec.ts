@@ -1,6 +1,7 @@
 import type { Locator } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { BIN_PROJECTS, openFlowSettings } from './mobile/support/flowSettings';
+import { PORTAL_URL } from './mobile/support/session';
 import { captureForPR } from './support/screenshot';
 
 // The phone layout of these screens starts below `md`. This keeps the desktop one.
@@ -68,4 +69,39 @@ test('Work settings keep their desktop sizes in Sidebar, Labels and Recycle bin 
   await captureForPR(page, 'flow-settings-bin-desktop');
   const date = bin.content.getByText('Deletes 2026-04-15').first();
   expect(await spread([project, date])).toBeLessThanOrEqual(2);
+});
+
+test('A sidebar that could not be loaded still opens its groups and saves nothing @screenshots', async ({
+  page,
+  context,
+}) => {
+  const { writes } = await openFlowSettings(page, context, 'sidebar');
+  await page.route('**/flow/setting/v1/settings', (route) =>
+    route.fulfill({ status: 500, json: { error: 'unavailable' } })
+  );
+  const failed = page.waitForResponse('**/flow/setting/v1/settings');
+  await page.goto(`${PORTAL_URL}/flow/inbox`);
+  await failed;
+  const sidebar = page.locator('#portal-flow-sidebar');
+  const plan = sidebar.getByRole('button', { name: 'Plan', exact: true });
+  await expect(plan).toHaveAttribute('aria-expanded', 'false');
+  await plan.click();
+  await expect(plan).toHaveAttribute('aria-expanded', 'true');
+  await expect(sidebar.getByRole('link', { name: 'Cycles' })).toBeVisible();
+  expect(writes).toEqual([]);
+
+  await sidebar.getByRole('link', { name: 'Triage' }).hover();
+  await sidebar.getByRole('button', { name: 'Actions for Triage' }).click();
+  await sidebar.getByRole('button', { name: 'Hide item' }).click();
+  await expect(
+    page.getByText('Sidebar could not be saved. Check your connection and try again.')
+  ).toBeVisible();
+  await expect(sidebar.getByRole('link', { name: 'Triage' })).toBeVisible();
+  await captureForPR(page, 'flow-sidebar-load-failed-desktop');
+  await expect(plan).toHaveAttribute('aria-expanded', 'true');
+
+  await sidebar
+    .getByRole('link', { name: 'Today' })
+    .dragTo(sidebar.getByRole('link', { name: 'Inbox' }));
+  expect(writes).toEqual([]);
 });
