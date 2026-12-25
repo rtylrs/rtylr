@@ -72,7 +72,9 @@ export function FlowMenuItem({
       style={{ color: 'var(--flow-text)' }}
     >
       {icon}
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span dir="auto" className="min-w-0 flex-1 truncate text-left [[dir='rtl']_&]:text-right">
+        {label}
+      </span>
       {selected && <Check size={13} aria-hidden="true" className="shrink-0" />}
     </DropdownMenuItem>
   );
@@ -247,7 +249,12 @@ export const FlowMultiSelect: React.FC<FlowMultiSelectProps> = ({
               style={{ color: 'var(--flow-text)' }}
             >
               {option.icon}
-              <span className="min-w-0 flex-1 truncate">{option.label}</span>
+              <span
+                dir="auto"
+                className="min-w-0 flex-1 truncate text-left [[dir='rtl']_&]:text-right"
+              >
+                {option.label}
+              </span>
               {isPicked && <Check size={13} aria-hidden="true" className="shrink-0" />}
             </DropdownMenuItem>
           );
