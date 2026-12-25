@@ -37,9 +37,9 @@ export async function stubRead(page: Page, path: string, answer: ReadAnswer): Pr
 const numberParam = (url: URL, name: string, fallback: number): number =>
   Number(url.searchParams.get(name) ?? fallback);
 
-/** Slices rows by `limit` and `offset`, the way the server pages most lists. */
-export function byOffset<T>(rows: T[], url: URL) {
-  const limit = numberParam(url, 'limit', 100);
+/** Slices rows by `limit` and `offset`. `size` is the page the server serves without a limit. */
+export function byOffset<T>(rows: T[], url: URL, size = 100) {
+  const limit = numberParam(url, 'limit', size);
   const offset = numberParam(url, 'offset', 0);
   return {
     rows: rows.slice(offset, offset + limit),
@@ -47,10 +47,10 @@ export function byOffset<T>(rows: T[], url: URL) {
   };
 }
 
-/** Slices rows by `page` and `page_size`. */
+/** Slices rows by `page` and `page_size`, 50 a page unless the URL says otherwise. */
 export function byPage<T>(rows: T[], url: URL) {
   const page = numberParam(url, 'page', 1);
-  const pageSize = numberParam(url, 'page_size', 20);
+  const pageSize = numberParam(url, 'page_size', 50);
   return {
     rows: rows.slice((page - 1) * pageSize, page * pageSize),
     paging: { page, pageSize, hasMore: page * pageSize < rows.length },
