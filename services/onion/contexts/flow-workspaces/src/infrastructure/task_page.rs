@@ -1,7 +1,7 @@
 use super::Store;
 use crate::domain::releases::version_name;
 use sqlx::{types::Json, Row};
-use voxie_contracts::contracts::flow::task::v2::types::FlowTask;
+use voxie_contracts::contracts::flow::task::v2::types::{FlowTask, LinkedCrmTask};
 impl Store {
     pub async fn legacy_project_member(
         &self,
@@ -84,6 +84,31 @@ impl Store {
             }
         }
         Ok(tasks)
+    }
+    /// The CRM task of each of these tasks that has one, by task ID.
+    pub async fn crm_tasks(
+        &self,
+        b: i64,
+        ids: &[i64],
+    ) -> sqlx::Result<std::collections::HashMap<i64, LinkedCrmTask>> {
+        let linked = onion_follow_ups::records(&self.0, b, ids).await?;
+        let linked = linked.into_iter().map(|c| {
+            let deal = c.deal.map(|(id, name)| ("deal", id, name));
+            let record = deal.or(c.lead.map(|(id, name)| ("lead", id, name)));
+            let (kind, id, name) = match record {
+                Some((kind, id, name)) => (Some(kind.into()), Some(id), Some(name)),
+                None => (None, None, None),
+            };
+            let task = LinkedCrmTask {
+                id: c.id,
+                r#type: c.kind,
+                record_kind: kind,
+                record_id: id,
+                record_name: name,
+            };
+            (c.work, task)
+        });
+        Ok(linked.collect())
     }
     pub fn without_memberships(task: &mut FlowTask) {
         task.cycle_id = None;

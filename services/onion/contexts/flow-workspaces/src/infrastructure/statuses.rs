@@ -80,6 +80,7 @@ impl Store {
         if !super::days::readable(&mut tx, c, p, None)
             .await
             .unwrap_or(false)
+            && !onion_follow_ups::assigned_in(&mut tx, b, p, c.user).await?
         {
             return Err(Error::Denied);
         }
