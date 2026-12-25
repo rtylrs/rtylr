@@ -147,6 +147,11 @@ const Dashboard: React.FC = (): React.JSX.Element => {
     ],
   };
 
+  // A zero that is short of a source does not say that there were no sales.
+  const noRevenue = (text: string): string | false =>
+    data?.revenue.value === 0 &&
+    (data.missingSources?.length ? t('insights.incompleteRevenue.hint') : text);
+
   const stats: Stat[] = [
     {
       id: 'revenue',
@@ -154,7 +159,7 @@ const Dashboard: React.FC = (): React.JSX.Element => {
       label: t('insights.dashboard.cards.revenue'),
       value: data ? formatMoney(data.revenue.value, currency) : NO_DATA,
       deltaPct: data?.revenue.deltaPct ?? 0,
-      emptyHint: data?.revenue.value === 0 && t('insights.dashboard.noData.revenue'),
+      emptyHint: noRevenue(t('insights.dashboard.noData.revenue')),
       icon: DollarSign,
       sparkline: true,
     },
@@ -183,7 +188,7 @@ const Dashboard: React.FC = (): React.JSX.Element => {
       value: data ? `${data.margin.value.toFixed(1)}%` : NO_DATA,
       deltaPct: data?.margin.deltaPct ?? 0,
       // The margin is a share of revenue, so without revenue there is none to show.
-      emptyHint: data?.revenue.value === 0 && t('insights.dashboard.noData.margin'),
+      emptyHint: noRevenue(t('insights.dashboard.noData.margin')),
       icon: Percent,
     },
   ];

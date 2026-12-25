@@ -161,9 +161,12 @@ const Revenue: React.FC = (): React.JSX.Element => {
   const deltaUp = deltaPct > 0;
   const current = comparison?.thisPeriod ?? 0;
   const previous = comparison?.lastPeriod ?? 0;
+  // A zero that is short of a source does not say that there were no sales.
+  const none = (part: { missingSources?: string[] } | undefined, text: string): string =>
+    part?.missingSources?.length ? t('insights.incompleteRevenue.hint') : text;
   const hint = (text: string): React.JSX.Element => (
     <p className="text-xs mt-1" style={{ color: 'var(--hub-text-muted)' }}>
-      {text}
+      {none(comparison, text)}
     </p>
   );
 
@@ -278,7 +281,7 @@ const Revenue: React.FC = (): React.JSX.Element => {
           <EmptyState
             icon={TrendingUp}
             title={t('insights.revenue.emptyTrend.title')}
-            description={t('insights.revenue.emptyTrend.description')}
+            description={none(series, t('insights.revenue.emptyTrend.description'))}
             action={refreshEmptyStateAction(t('common.refresh'), () => refetch())}
           />
         ) : (
@@ -303,7 +306,7 @@ const Revenue: React.FC = (): React.JSX.Element => {
           <EmptyState
             icon={PieChart}
             title={t('insights.revenue.emptyByApp.title')}
-            description={t('insights.revenue.emptyByApp.description')}
+            description={none(byApp, t('insights.revenue.emptyByApp.description'))}
             action={refreshEmptyStateAction(t('common.refresh'), () => refetchByApp())}
           />
         ) : (
