@@ -77,17 +77,17 @@ async fn ensure_report_access(
 
 #[derive(Debug, Default, Clone, Deserialize)]
 struct ReportRequestData {
-    #[serde(default)]
+    #[serde(default, alias = "reportType")]
     report_type: String,
-    #[serde(default)]
+    #[serde(default, alias = "dateFrom")]
     date_from: String,
-    #[serde(default)]
+    #[serde(default, alias = "dateTo")]
     date_to: String,
-    #[serde(default)]
+    #[serde(default, alias = "locationId")]
     location_id: Option<i64>,
-    #[serde(default)]
+    #[serde(default, alias = "departmentId")]
     department_id: Option<i64>,
-    #[serde(default)]
+    #[serde(default, alias = "employeeId")]
     employee_id: Option<i64>,
     #[serde(default)]
     format: String,
@@ -95,34 +95,17 @@ struct ReportRequestData {
 
 #[derive(Debug, Default, Deserialize)]
 struct LegacyGenerateEnvelope {
-    #[serde(default)]
-    report_type: String,
-    #[serde(default)]
-    date_from: String,
-    #[serde(default)]
-    date_to: String,
-    #[serde(default)]
-    location_id: Option<i64>,
-    #[serde(default)]
-    department_id: Option<i64>,
-    #[serde(default)]
-    employee_id: Option<i64>,
-    #[serde(default)]
-    format: String,
-    #[serde(default)]
-    request: Option<Box<LegacyGenerateEnvelope>>,
+    #[serde(flatten)]
+    data: ReportRequestData,
+    request: Option<ReportRequestData>,
 }
 
 impl LegacyGenerateEnvelope {
-    fn into_data(&self) -> ReportRequestData {
-        ReportRequestData {
-            report_type: self.report_type.clone(),
-            date_from: self.date_from.clone(),
-            date_to: self.date_to.clone(),
-            location_id: self.location_id,
-            department_id: self.department_id,
-            employee_id: self.employee_id,
-            format: self.format.clone(),
+    fn into_data(self) -> ReportRequestData {
+        if self.data.report_type.trim().is_empty() {
+            self.request.unwrap_or(self.data)
+        } else {
+            self.data
         }
     }
 }
@@ -130,7 +113,11 @@ impl LegacyGenerateEnvelope {
 fn validated_params(
     data: &ReportRequestData,
 ) -> Result<(String, String, String, NaiveDate, NaiveDate), Response> {
-    let report_type = data.report_type.trim().to_string();
+    let report_type = match data.report_type.trim() {
+        "leave_balance" => REPORT_TYPE_LEAVE_SUMMARY,
+        other => other,
+    }
+    .to_string();
     if report_type.is_empty() {
         return Err(onekit_error_response(
             StatusCode::BAD_REQUEST,
@@ -405,12 +392,7 @@ async fn generate_report_legacy(
             }
         }
     };
-    let mut data = envelope.into_data();
-    if let Some(inner) = envelope.request.as_deref() {
-        if data.report_type.trim().is_empty() {
-            data = inner.into_data();
-        }
-    }
+    let data = envelope.into_data();
     let (report_type, _from_text, _to_text, date_from, date_to) = match validated_params(&data) {
         Ok(value) => value,
         Err(response) => return response,
@@ -446,4 +428,35 @@ async fn generate_report_legacy(
             rows,
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_leave_balance_uses_summary_dates_columns_and_filters() {
+        let parse = |json: &str| {
+            serde_json::from_str::<LegacyGenerateEnvelope>(json)
+                .unwrap()
+                .into_data()
+        };
+        let legacy = parse(
+            r#"{"request":{"reportType":"leave_balance","dateFrom":"2026-03-01",
+            "dateTo":"2026-03-31","departmentId":4,"locationId":5,"employeeId":6}}"#,
+        );
+        let current = parse(
+            r#"{"report_type":"leave_summary","date_from":"2026-03-01",
+            "date_to":"2026-03-31"}"#,
+        );
+        let params = validated_params(&legacy).unwrap();
+        assert_eq!(params, validated_params(&current).unwrap());
+        assert!(report_columns_for(&params.0, &[])
+            .iter()
+            .any(|c| c == "remaining_days"));
+        assert_eq!(
+            (legacy.department_id, legacy.location_id, legacy.employee_id),
+            (Some(4), Some(5), Some(6))
+        );
+    }
 }
