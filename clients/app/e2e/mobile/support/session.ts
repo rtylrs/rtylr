@@ -7,7 +7,10 @@ import {
   encodeGetPreferencesResponse,
   encodeUpdateNotificationProfileResponse,
 } from '@voxire/voxie/hub/notification/v1/types';
-import { encodeGetPortalLayoutResponse } from '@voxire/voxie/hub/portal/v1/types';
+import {
+  encodeGetGuidePreferencesResponse,
+  encodeGetPortalLayoutResponse,
+} from '@voxire/voxie/hub/portal/v1/types';
 import { encodeListBusinessAvatarsResponse } from '@voxire/voxie/hub/user/v1/types';
 import type { BrowserContext, Page, Route } from '../../fixtures';
 import { PORTAL_URL, stubPortalSession } from '../../portal-session';
@@ -44,6 +47,7 @@ const refuseWrite = (route: Route): Promise<void> =>
 /**
  * What the shell asks for on every screen, answered empty: no feature flags,
  * no saved layout, no avatars, default notification choices, no live channel.
+ * The guide is on, with its one-time note already answered.
  * A later `page.route` for the same URL wins over these.
  */
 async function stubShellDefaults(page: Page, language: MobileLanguage): Promise<void> {
@@ -54,6 +58,10 @@ async function stubShellDefaults(page: Page, language: MobileLanguage): Promise<
     route.fulfill({ json: encodeResolveMyFeaturesResponse({ features: {} }) })
   );
   await page.route('**/portal/layout', onRead(encodeGetPortalLayoutResponse({})));
+  await page.route(
+    '**/portal/guide',
+    onRead(encodeGetGuidePreferencesResponse({ guide: { enabled: true, introSeen: true } }))
+  );
   await page.route(
     '**/hub/user/v1/users/avatars',
     onRead(encodeListBusinessAvatarsResponse({ avatars: [] }))

@@ -25,7 +25,7 @@ function ProjectCard({ project }: { project: Project }) {
     <button
       type="button"
       onClick={() => navigate({ to: `/flow/p/${project.id}` })}
-      className="w-full text-start rounded-lg border p-4 transition-colors hover:bg-[var(--flow-hover)] focus-visible:ring-2 focus-visible:ring-ring"
+      className="w-full min-w-0 text-start rounded-lg border p-4 transition-colors hover:bg-[var(--flow-hover)] focus-visible:ring-2 focus-visible:ring-ring"
       style={{ borderColor: 'var(--flow-border)', background: 'var(--flow-surface)' }}
     >
       <div className="flex items-start justify-between gap-2">
@@ -45,7 +45,10 @@ function ProjectCard({ project }: { project: Project }) {
             <ProjectIcon icon={project.icon} size={16} />
           </span>
           <div className="min-w-0">
-            <p className="font-medium text-sm truncate" style={{ color: 'var(--flow-text)' }}>
+            <p
+              className="font-medium text-sm break-words sm:truncate"
+              style={{ color: 'var(--flow-text)' }}
+            >
               {project.name}
             </p>
             {project.description ? (
@@ -198,7 +201,7 @@ export const AllProjects: React.FC = () => {
 
         {/* Loading skeleton */}
         {isLoading ? (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {[...Array(6)].map((_, i) => (
               <div
                 key={i}
@@ -242,7 +245,7 @@ export const AllProjects: React.FC = () => {
                 >
                   {t('flow.allProjects.yourProjects')}
                 </h2>
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {ownProjects.map((p) => (
                     <ProjectCard key={p.id} project={p} />
                   ))}
@@ -256,7 +259,7 @@ export const AllProjects: React.FC = () => {
               >
                 {t('flow.allProjects.yourReports')}
               </h2>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {reportProjects.map((p) => (
                   <ProjectCard key={p.id} project={p} />
                 ))}
@@ -264,7 +267,7 @@ export const AllProjects: React.FC = () => {
             </section>
           </>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {projects.map((p) => (
               <ProjectCard key={p.id} project={p} />
             ))}

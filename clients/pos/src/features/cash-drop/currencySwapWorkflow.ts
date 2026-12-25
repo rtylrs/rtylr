@@ -5,7 +5,7 @@ import type {
   CashMovementPayload,
   CurrencySwapPayload,
 } from '../../shared/stores/cashMovementQueueStore';
-import type { SwapSide } from '../../shared/stores/cashDrawerStore';
+import type { SwapDetails, SwapSide } from '../../shared/stores/cashDrawerStore';
 import type { EntryCurrency } from './cashDrawerWorkflow';
 
 interface SwapContext {
@@ -24,7 +24,7 @@ export interface ProcessCurrencySwapParams extends MovementTransport {
   into: EntryCurrency;
   inAmountInput: string;
   reason: string;
-  drawer: { currencySwap: (out: SwapSide, into: SwapSide, reason?: string) => void };
+  drawer: { currencySwap: (out: SwapSide, into: SwapSide, reason?: string, swap?: SwapDetails) => void };
   context: SwapContext;
 }
 
@@ -125,7 +125,8 @@ export async function processCurrencySwap({
     () => drawer.currencySwap(
       { amount: outAmount, ...(out.isDrawerCurrency ? {} : { currency: out.code }) },
       { amount: inAmount, ...(into.isDrawerCurrency ? {} : { currency: into.code }) },
-      trimmedReason || undefined
+      trimmedReason || undefined,
+      { swapKey: swap.swap_key, employeeId }
     )
   );
   return { outAmount, inAmount, queued };

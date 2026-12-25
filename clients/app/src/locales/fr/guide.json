@@ -1,0 +1,23 @@
+{
+  "marker": { "label": "Aide\u00a0: {{title}}" },
+  "popup": {
+    "gotIt": "Compris",
+    "showAgain": "Afficher à nouveau",
+    "close": "Fermer"
+  },
+  "help": { "show": "Afficher les repères d’aide", "hide": "Masquer les repères d’aide" },
+  "settings": {
+    "title": "Repères d’aide",
+    "description": "De petits points d’interrogation placés à côté des éléments de rtylr expliquent ce qu’ils sont et comment ils fonctionnent.",
+    "enabled": "Afficher les repères d’aide",
+    "restoreAll": "Réafficher tous les repères fermés",
+    "restored": "Les repères fermés sont de nouveau affichés."
+  },
+  "intro": {
+    "title": "Nouveau\u00a0: les repères d’aide",
+    "body": "Cliquez ou appuyez sur un point d’interrogation pour découvrir à quoi correspond un élément et comment il fonctionne. Sur ordinateur, le survol affiche d’abord un bref résumé. Vous pouvez désactiver ces repères dans les paramètres de votre compte.",
+    "openSettings": "Ouvrir les paramètres",
+    "dismiss": "Compris"
+  },
+  "saveFailed": "Votre préférence pour les repères d’aide n’a pas été enregistrée. Vérifiez votre connexion et réessayez."
+}

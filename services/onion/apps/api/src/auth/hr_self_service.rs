@@ -28,7 +28,7 @@ impl TenantResolver for BoundBusiness {
 }
 
 async fn insert(pool: &MySqlPool, sql: String) -> i64 {
-    sqlx::query(&sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .execute(pool)
         .await
         .unwrap()

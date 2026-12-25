@@ -72,12 +72,14 @@ async fn cleanup(pool: &MySqlPool, base: i64) -> sqlx::Result<()> {
         } else {
             "business_id"
         };
-        sqlx::query(&format!("DELETE FROM {table} WHERE {column} IN (?,?,?)"))
-            .bind(north)
-            .bind(south)
-            .bind(dark)
-            .execute(pool)
-            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE {column} IN (?,?,?)"
+        )))
+        .bind(north)
+        .bind(south)
+        .bind(dark)
+        .execute(pool)
+        .await?;
     }
     // By id: a delete by feature key locks a range of that shared index, and two tests cleaning
     // up at once deadlocked on it. Each rule goes with its conditions in one transaction: a rule
@@ -150,7 +152,7 @@ async fn seed(pool: &MySqlPool, base: i64) -> sqlx::Result<()> {
 }
 
 async fn insert(pool: &MySqlPool, sql: &str, binds: &[Value]) -> sqlx::Result<i64> {
-    let mut query = sqlx::query(sql);
+    let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
     for value in binds {
         query = match value {
             Value::Number(n) => query.bind(n.as_i64()),
@@ -262,7 +264,7 @@ async fn stock(pool: &MySqlPool, business: i64, location: i64, product: i64) -> 
 }
 
 async fn count(pool: &MySqlPool, sql: &str, business: i64) -> i64 {
-    sqlx::query_scalar(sql)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(business)
         .fetch_one(pool)
         .await

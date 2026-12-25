@@ -174,15 +174,17 @@ impl Store {
                 .bind(f.project_id).bind(task).bind(work_type).bind(mode).bind(f.duration_minutes).bind(f.description).bind(f.is_billable).bind(id).bind(b).bind(b).execute(&mut *tx).await?;
             id
         };
-        let saved = sqlx::query(&format!("{LINE} AND id=? AND employee_id=?"))
-            .bind(b)
-            .bind(b)
-            .bind(id)
-            .bind(employee)
-            .try_map(line)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or(Missing)?;
+        let saved = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "{LINE} AND id=? AND employee_id=?"
+        )))
+        .bind(b)
+        .bind(b)
+        .bind(id)
+        .bind(employee)
+        .try_map(line)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Missing)?;
         tx.commit().await?;
         Ok((Some(saved), previous))
     }

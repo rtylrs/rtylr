@@ -228,7 +228,7 @@ async fn prepare_levels(
 ) -> Result<Earlier, String> {
     let (locations, products) = scope(entries.iter());
     let reference = entries.iter().find_map(Entry::reference);
-    let ledger = |query: &mut QueryBuilder<'_, MySql>, (kind, id): (&str, i64)| {
+    let ledger = |query: &mut QueryBuilder<MySql>, (kind, id): (&str, i64)| {
         query
             .push(
                 "SELECT location_id,product_id,CAST(entry_type AS CHAR),id FROM stock_ledger
@@ -613,7 +613,7 @@ fn scope<'a, 'b: 'a>(entries: impl Iterator<Item = &'a Entry<'b>>) -> (Vec<i64>,
     )
 }
 
-fn within(query: &mut QueryBuilder<'_, MySql>, locations: &[i64], products: &[i64]) {
+fn within(query: &mut QueryBuilder<MySql>, locations: &[i64], products: &[i64]) {
     query.push(" AND location_id IN (");
     list(query, locations);
     query.push(") AND product_id IN (");
@@ -622,7 +622,7 @@ fn within(query: &mut QueryBuilder<'_, MySql>, locations: &[i64], products: &[i6
 }
 
 /// `CASE id WHEN .. THEN .. END WHERE id IN (..)`
-fn by_id(query: &mut QueryBuilder<'_, MySql>, values: &[(i64, String)]) {
+fn by_id(query: &mut QueryBuilder<MySql>, values: &[(i64, String)]) {
     query.push("CASE id");
     for (id, value) in values {
         query
@@ -639,7 +639,7 @@ fn by_id(query: &mut QueryBuilder<'_, MySql>, values: &[(i64, String)]) {
     query.push(")");
 }
 
-fn list(query: &mut QueryBuilder<'_, MySql>, ids: &[i64]) {
+fn list(query: &mut QueryBuilder<MySql>, ids: &[i64]) {
     let mut list = query.separated(",");
     for id in ids {
         list.push_bind(*id);

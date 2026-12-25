@@ -111,6 +111,38 @@ describe('ProjectNotifyMenu', () => {
     expect(client.setNotificationLevel).not.toHaveBeenCalled();
   });
 
+  it('names the bell and the menu and says when the menu is open', async () => {
+    renderMenu();
+    await waitFor(() => expect(trigger()).toHaveAccessibleName(/mentions/));
+    expect(trigger()).toHaveAttribute('aria-haspopup', 'menu');
+    expect(trigger()).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(trigger());
+
+    const menu = screen.getByRole('menu', { name: 'flow.notifyLevel.menu' });
+    expect(trigger()).toHaveAttribute('aria-expanded', 'true');
+    expect(trigger()).toHaveAttribute('aria-controls', menu.id);
+
+    fireEvent.click(trigger());
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(trigger()).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('goes back to the bell after a choice and when Tab leaves the menu', async () => {
+    renderMenu();
+    await waitFor(() => expect(trigger()).toHaveAccessibleName(/mentions/));
+
+    fireEvent.click(trigger());
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /flow\.notifyLevel\.all\.title/ }));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(trigger());
+
+    fireEvent.click(trigger());
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Tab' });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(trigger());
+  });
+
   it('keeps the level and says so when the save fails', async () => {
     client.setNotificationLevel.mockRejectedValue(new Error('offline'));
     renderMenu();

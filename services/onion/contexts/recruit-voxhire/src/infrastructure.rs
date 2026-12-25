@@ -559,7 +559,9 @@ impl Repository {
                     COALESCE(next_step,''), CAST(reviewed_at AS DATETIME), CAST(created_at AS DATETIME) \
              FROM voxire_career_applications WHERE {where_sql} ORDER BY {order} LIMIT ? OFFSET ?"
         );
-        let mut list_query = sqlx::query(&list_sql).bind(filter.job_id).bind(owner_id);
+        let mut list_query = sqlx::query(sqlx::AssertSqlSafe(list_sql.as_str()))
+            .bind(filter.job_id)
+            .bind(owner_id);
         for value in &args {
             list_query = list_query.bind(value.as_str());
         }
@@ -574,9 +576,10 @@ impl Repository {
                 let count_sql = format!(
                     "SELECT CAST(COUNT(*) AS SIGNED) FROM voxire_career_applications WHERE {where_sql}"
                 );
-                let mut count_query = sqlx::query_scalar::<_, i64>(&count_sql)
-                    .bind(filter.job_id)
-                    .bind(owner_id);
+                let mut count_query =
+                    sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(count_sql.as_str()))
+                        .bind(filter.job_id)
+                        .bind(owner_id);
                 for value in &args {
                     count_query = count_query.bind(value.as_str());
                 }
@@ -1800,7 +1803,7 @@ impl Repository {
              ) profiles",
             selects.join(", ")
         );
-        let mut query = sqlx::query(&sql);
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()));
         for function in functions {
             query = query.bind(format!("%\"{function}\"%"));
         }
@@ -1905,9 +1908,9 @@ impl<'a> CandidateBranches<'a> {
 
     fn push(
         &self,
-        query: &mut QueryBuilder<'a, MySql>,
+        query: &mut QueryBuilder<MySql>,
         owner_id: i64,
-        tail: impl Fn(&mut QueryBuilder<'a, MySql>, &str),
+        tail: impl Fn(&mut QueryBuilder<MySql>, &str),
     ) {
         if self.career {
             query
@@ -1937,7 +1940,7 @@ impl<'a> CandidateBranches<'a> {
         }
     }
 
-    fn push_cv_status(&self, query: &mut QueryBuilder<'a, MySql>, alias: &str) {
+    fn push_cv_status(&self, query: &mut QueryBuilder<MySql>, alias: &str) {
         if let Some(status) = self.cv_status {
             query
                 .push(format!(
@@ -1948,12 +1951,12 @@ impl<'a> CandidateBranches<'a> {
     }
 }
 
-fn push_with_owner(query: &mut QueryBuilder<'_, MySql>, sql: &str, owner_id: i64) {
+fn push_with_owner(query: &mut QueryBuilder<MySql>, sql: &str, owner_id: i64) {
     let (before, after) = sql.split_once('?').unwrap_or((sql, ""));
     query.push(before).push_bind(owner_id).push(after);
 }
 
-fn push_source_keys(query: &mut QueryBuilder<'_, MySql>, keys: &[(String, i64)]) {
+fn push_source_keys(query: &mut QueryBuilder<MySql>, keys: &[(String, i64)]) {
     query.push("(FALSE");
     for source in ["career", "talent"] {
         let mut found = keys.iter().filter(|key| key.0 == source).peekable();
@@ -1970,7 +1973,7 @@ fn push_source_keys(query: &mut QueryBuilder<'_, MySql>, keys: &[(String, i64)])
     query.push(")");
 }
 
-fn push_candidate_filter<'a>(query: &mut QueryBuilder<'a, MySql>, filter: &'a CandidateFilter) {
+fn push_candidate_filter<'a>(query: &mut QueryBuilder<MySql>, filter: &'a CandidateFilter) {
     query.push("TRUE");
     let source = filter.source.trim();
     if !source.is_empty() && source != "all" {
@@ -2297,7 +2300,7 @@ impl Repository {
                 cv_extracted_text = ?, cv_summary = ?, cv_profile_json = ?, \
                 cv_processed_at = CURRENT_TIMESTAMP WHERE id = ?"
         );
-        sqlx::query(&sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(status)
             .bind(opt_string(&result.error))
             .bind(opt_string(&result.extracted_text))

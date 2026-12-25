@@ -1,7 +1,7 @@
 use chrono::{NaiveDate, NaiveDateTime};
 use onion_finance_accounts::infrastructure::{
     expense_review::{replay_held_expense_reviews, ExpenseReviewSubscriber},
-    register::RegisterEntrySubscriber,
+    register::{replay_held_register_facts, RegisterEntrySubscriber},
 };
 use onion_finance_expenses::{
     domain::review::normalize,
@@ -50,7 +50,10 @@ impl Till {
         ids.join(",")
     }
     async fn run(&self, sql: &str) {
-        sqlx::query(sql).execute(&self.pool).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(&self.pool)
+            .await
+            .unwrap();
     }
     async fn clean(&self) {
         let ids = self.ids();
@@ -120,11 +123,11 @@ impl Till {
     }
     /// Moves one outbox's facts into the event log, as the worker's relay does.
     async fn relay(&self, outbox: &str) {
-        let rows = sqlx::query_as::<_, (u64, i64, String, String, i64, String, String, NaiveDateTime)>(&format!(
+        let rows = sqlx::query_as::<_, (u64, i64, String, String, i64, String, String, NaiveDateTime)>(sqlx::AssertSqlSafe(format!(
             "SELECT id,business_id,event_type,subject_type,subject_id,CAST(payload AS CHAR),dedupe_key,CAST(occurred_at AS DATETIME)
              FROM {outbox} WHERE relayed_at IS NULL AND business_id IN ({}) ORDER BY id",
             self.ids()
-        ))
+        )))
         .fetch_all(&self.pool)
         .await
         .unwrap();
@@ -151,11 +154,11 @@ impl Till {
         }
     }
     async fn pending(&self) -> Vec<Event> {
-        sqlx::query_as::<_, (u64, i64, String, String, i64, String, NaiveDateTime)>(&format!(
+        sqlx::query_as::<_, (u64, i64, String, String, i64, String, NaiveDateTime)>(sqlx::AssertSqlSafe(format!(
             "SELECT id,business_id,event_type,subject_type,subject_id,CAST(payload AS CHAR),CAST(occurred_at AS DATETIME)
              FROM platform_events WHERE business_id IN ({}) AND dispatched_at IS NULL ORDER BY id",
             self.ids()
-        ))
+        )))
         .fetch_all(&self.pool)
         .await
         .unwrap()
@@ -328,10 +331,10 @@ async fn each_review_that_moves_money_posts_once_in_the_currency_paid() {
     // The other business keeps its one entry, on its own accounts.
     assert_eq!(till.entries(b).await, 1);
     assert_eq!(till.balance(b, "1210").await, []);
-    let foreign: i64 = sqlx::query_scalar(&format!(
+    let foreign: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT COUNT(*) FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id=l.entry_id
          JOIN finance_accounts a ON a.id=l.account_id WHERE e.business_id IN ({a},{b}) AND a.business_id<>e.business_id"
-    ))
+    )))
     .fetch_one(&till.pool)
     .await
     .unwrap();
@@ -671,5 +674,97 @@ async fn an_account_changed_after_the_review_never_strands_the_money() {
         [("LBP".to_string(), "1000000.000".to_string())],
         "only the last rejection is still to recover"
     );
+    till.clean().await;
+}
+
+impl Till {
+    /// The cashier undoes an entry. The fact names the entry and no places.
+    async fn undo(&self, b: i64, void: i64, entry: i64, amount: &str, currency: &str) {
+        let fact = json!({
+            "location_id": 8, "location_name": "Hamra", "type": "void", "voids_id": entry,
+            "amount": amount, "currency": currency, "occurred_on": PAID_ON, "description": "Wrong amount",
+        });
+        sqlx::query("INSERT INTO pos_outbox(business_id,event_type,subject_type,subject_id,payload,dedupe_key,occurred_at) VALUES(?,'pos_register_entry_recorded','pos_register_entry',?,?,?,UTC_TIMESTAMP())")
+            .bind(b).bind(void).bind(fact.to_string())
+            .bind(format!("pos_register_entry_recorded:pos_register_entry:{void}"))
+            .execute(&self.pool).await.unwrap();
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn an_undone_entry_is_taken_back_out_of_the_accounts_it_was_posted_to() {
+    let _turn = SERIAL.lock().await;
+    let (a, b) = (9_616_008_i64, 9_616_009_i64);
+    let till = Till::open(&[a, b]).await;
+    let (lira, dollars, early, lost) = (a * 100 + 1, a * 100 + 2, a * 100 + 3, a * 100 + 4);
+    let void = |entry: i64| entry + 50;
+    till.pay(a, lira, "1000000.00", "LBP", Some(("11.170", "89500")))
+        .await;
+    till.pay(b, b * 100 + 1, "40.00", "USD", None).await;
+    till.deliver().await;
+    let posted = till.lines(a, "pos_register_entry", lira).await;
+    assert_eq!(posted.len(), 2);
+
+    // The owner renumbers the cost account. The undo still goes to it.
+    till.run(&format!(
+        "UPDATE finance_accounts SET code='6001' WHERE business_id={a} AND code='6000'"
+    ))
+    .await;
+    till.undo(a, void(lira), lira, "1000000.000", "LBP").await;
+    till.deliver().await;
+    assert_eq!(
+        till.balance(a, "6001").await,
+        [("LBP".to_string(), "0.000".to_string())]
+    );
+    let mirrored = till.lines(a, "pos_register_entry", void(lira)).await;
+    assert_eq!(mirrored.len(), 2);
+    for (line, back) in posted.iter().zip(&mirrored) {
+        assert_eq!((&line.2, &line.3), (&back.3, &back.2));
+    }
+
+    // Delivered again, and replayed after a worker lost the entry, it posts once.
+    till.run(&format!(
+        "UPDATE platform_events SET dispatched_at=NULL WHERE business_id={a}"
+    ))
+    .await;
+    assert_eq!(till.dispatch().await, Vec::<String>::new());
+    assert_eq!(till.entries(a).await, 2);
+    till.run(&format!("DELETE l FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id=l.entry_id WHERE e.business_id={a} AND e.source_id={}", void(lira))).await;
+    till.run(&format!(
+        "DELETE FROM finance_journal_entries WHERE business_id={a} AND source_id={}",
+        void(lira)
+    ))
+    .await;
+    let since = NaiveDate::from_ymd_opt(2020, 1, 1)
+        .unwrap()
+        .and_hms_opt(0, 0, 0)
+        .unwrap();
+    replay_held_register_facts(&till.pool, since).await;
+    replay_held_register_facts(&till.pool, since).await;
+    assert_eq!(till.entries(a).await, 2);
+
+    // Ahead of the entry it undoes, it waits.
+    till.pay(a, dollars, "40.00", "USD", None).await;
+    till.undo(a, void(early), early, "3.00", "USD").await;
+    till.relay("pos_outbox").await;
+    till.pay(a, early, "3.00", "USD", None).await;
+    let held = till.dispatch().await;
+    assert_eq!(held.len(), 1, "{held:?}");
+    assert!(held[0].contains("its undo waits"), "{held:?}");
+    till.relay("pos_outbox").await;
+    till.dispatch().await;
+    till.deliver().await;
+    assert_eq!(till.entries(a).await, 5);
+
+    // An amount that is not the one posted is never forced in, and an entry
+    // that never reached Finance leaves nothing to take back.
+    till.undo(a, void(dollars), dollars, "39.00", "USD").await;
+    till.undo(a, void(lost), lost, "9.00", "USD").await;
+    till.relay("pos_outbox").await;
+    let held = till.dispatch().await;
+    assert_eq!(held.len(), 1, "{held:?}");
+    assert!(held[0].contains("is not in the journal for"), "{held:?}");
+    assert_eq!((till.entries(a).await, till.entries(b).await), (5, 1));
     till.clean().await;
 }

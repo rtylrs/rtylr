@@ -14,9 +14,9 @@ async fn saved_appointments_can_be_read_back_and_block_their_time() {
         "booking_schedule_locks",
         "booking_outbox",
     ] {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE test_copy LIKE {table}; ALTER TABLE test_copy RENAME TO {table};"
-        ))
+        )))
         .execute(&pool)
         .await
         .unwrap();

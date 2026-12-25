@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 struct Quiet {
     db: sqlx::MySqlPool,
     told: std::sync::Mutex<Vec<(i64, i64, i64)>>,
+    closed: std::sync::Mutex<Vec<(i64, Vec<i64>)>>,
 }
 #[async_trait::async_trait]
 impl TenantResolver for Quiet {
@@ -54,6 +55,10 @@ impl Notices for Quiet {
         if !first {
             std::future::pending::<()>().await;
         }
+        Err("nobody listens".into())
+    }
+    async fn follow_ups_closed(&self, business: i64, work: &[i64]) -> Sent {
+        self.closed.lock().unwrap().push((business, work.to_vec()));
         Err("nobody listens".into())
     }
 }
@@ -105,19 +110,27 @@ async fn sales(businesses: [i64; 2]) -> (sqlx::MySqlPool, Arc<Quiet>, Arc<Sales>
             "crm_tasks",
             "crm_touchpoints",
             "crm_leads",
+            "crm_deals",
             "flow_tasks",
             "flow_statuses",
             "flow_projects",
         ] {
             let clean = format!("DELETE FROM {table} WHERE business_id={b}");
-            sqlx::raw_sql(&clean).execute(&db).await.unwrap();
+            sqlx::raw_sql(sqlx::AssertSqlSafe(clean.as_str()))
+                .execute(&db)
+                .await
+                .unwrap();
         }
         let open = format!("DELETE FROM businesses WHERE id={b}; INSERT INTO businesses(id,name,owner_id) VALUES({b},'Calls {b}',1)");
-        sqlx::raw_sql(&open).execute(&db).await.unwrap();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(open.as_str()))
+            .execute(&db)
+            .await
+            .unwrap();
     }
     let quiet = Arc::new(Quiet {
         db: db.clone(),
         told: Default::default(),
+        closed: Default::default(),
     });
     let sales = Arc::new(Sales {
         backplane: Arc::new(Backplane::from_env().unwrap()),
@@ -176,6 +189,81 @@ async fn only_a_new_follow_up_is_announced_and_only_once_it_is_saved() {
     let (state, user) = at();
     assert!(delete(state, user, path()).await.is_ok());
     assert_eq!(*quiet.told.lock().unwrap(), expected);
+}
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn work_hears_which_follow_ups_crm_finished_or_deleted() {
+    let (db, quiet, s) = sales([8951, 8952]).await;
+    // Numbers 1 to 7 of each business are a CRM task and its Work task. Number 8 has none.
+    // The highest ids come first, so that no test beside this one is given one of the others.
+    for b in [8952, 8951] {
+        let mut sql = format!("INSERT INTO crm_leads(id,business_id,owner_id,first_name,status) VALUES({b}02,{b},1,'Bo','qualified'),({b}01,{b},1,'Ada','new');
+            INSERT INTO crm_deals(id,business_id,owner_id,title,pipeline_id,stage_id) VALUES({b}01,{b},1,'Machine',1,1);
+            INSERT INTO flow_projects(id,workspace_id,owner_id,business_id,name,visibility,created_by,system_key) VALUES({b}01,0,1,{b},'CRM follow-ups','private',1,'crm_follow_ups');");
+        for (n, parent) in [
+            (8, "NULL,NULL"),
+            (7, "02,NULL"),
+            (6, "NULL,01"),
+            (5, "01,NULL"),
+            (4, "01,NULL"),
+            (3, "02,NULL"),
+            (2, "NULL,NULL"),
+            (1, "NULL,NULL"),
+        ] {
+            let parent = parent.replace('0', &format!("{b}0"));
+            let work = if n < 8 {
+                format!("{b}0{n}")
+            } else {
+                "NULL".into()
+            };
+            sql += &format!("INSERT INTO flow_tasks(id,project_id,workspace_id,owner_id,business_id,title,reporter_id,due_date,labels,status) SELECT {b}0{n},{b}01,0,1,{b},'Call',1,'2030-01-10',JSON_ARRAY(),'todo' FROM DUAL WHERE {n}<8;
+                INSERT INTO crm_tasks(id,business_id,owner_id,title,type,due_date,created_by,lead_id,deal_id,flow_task_id) VALUES({b}0{n},{b},1,'Call','call','2030-01-10',1,{parent},{work});");
+        }
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql.as_str()))
+            .execute(&db)
+            .await
+            .unwrap();
+    }
+    let heard = || std::mem::take(&mut *quiet.closed.lock().unwrap());
+    let edited = || SalesTaskFields {
+        title: "Call again".into(),
+        r#type: "call".into(),
+        due_date: "2030-01-11".into(),
+        ..Default::default()
+    };
+    for (change, expected) in [
+        (Change::Edit(895101, edited()), None),
+        (Change::Complete(895101, true), Some(895101)),
+        (Change::Complete(895101, false), None),
+        (Change::Delete(895102), Some(895102)),
+        (Change::Complete(895108, true), None),
+        (Change::Delete(895108), None),
+    ] {
+        assert!(s.task(8951, 1, change).await.is_ok());
+        let expected: Vec<_> = expected.map(|id| (8951, vec![id])).into_iter().collect();
+        assert_eq!(heard(), expected);
+    }
+    let call =
+        json!({"task_id": "895103", "lead_id": "895102", "type": "call", "outcome": "connected"});
+    assert_eq!(send(&s, &person(8951, None), call).await, StatusCode::OK);
+    assert_eq!(heard(), [(8951, vec![895103])]);
+
+    // The other business reaches none of them.
+    for change in [Change::Complete(895107, true), Change::Delete(895107)] {
+        assert!(s.task(8952, 1, change).await.is_err());
+    }
+    assert!(s.remove(8952, &[895101], true).await.is_err());
+    assert!(s.delete_deal(8952, 895101).await.is_err());
+    assert_eq!(heard(), []);
+
+    // Those of a lead or a deal go with it. A converted lead is not deleted.
+    assert_eq!(s.remove(8951, &[895101, 895102], false).await.unwrap(), 1);
+    let mut leads = heard();
+    leads[0].1.sort_unstable();
+    assert_eq!(leads, [(8951, vec![895104, 895105])]);
+    assert!(s.delete_deal(8951, 895101).await.is_ok());
+    assert_eq!(heard(), [(8951, vec![895106])]);
 }
 
 #[tokio::test]

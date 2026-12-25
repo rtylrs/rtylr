@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { GuideMarker } from '@voxire/guide';
 import { hrStaffClient } from '../../../../../shared/lib/clients';
 import { useUserStore } from '../../../../../shared/stores/userStore';
 import {
@@ -132,14 +133,19 @@ const EmployeeContactSettings: React.FC = () => {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t('settings.accountPage.hrContactTitle')}</CardTitle>
+        <div className="flex items-center gap-2">
+          <CardTitle>{t('settings.accountPage.hrContactTitle')}</CardTitle>
+          <GuideMarker topic="hub.account.contact" />
+        </div>
         <CardDescription>{t('settings.accountPage.hrContactDescription')}</CardDescription>
       </CardHeader>
       <CardContent className="pt-0">
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="hr-phone">{t('settings.accountPage.phone')}</Label>
+              <Label htmlFor="hr-phone" guide="hub.account.phone">
+                {t('settings.accountPage.phone')}
+              </Label>
               <Input
                 id="hr-phone"
                 name="phone"
@@ -151,7 +157,9 @@ const EmployeeContactSettings: React.FC = () => {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="hr-address">{t('settings.accountPage.address')}</Label>
+              <Label htmlFor="hr-address" guide="hub.account.address">
+                {t('settings.accountPage.address')}
+              </Label>
               <Input
                 id="hr-address"
                 name="address"
@@ -162,7 +170,7 @@ const EmployeeContactSettings: React.FC = () => {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="hr-emergency-contact-name">
+              <Label htmlFor="hr-emergency-contact-name" guide="hub.account.emergency-contact-name">
                 {t('settings.accountPage.emergencyContactName')}
               </Label>
               <Input
@@ -175,7 +183,10 @@ const EmployeeContactSettings: React.FC = () => {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="hr-emergency-contact-phone">
+              <Label
+                htmlFor="hr-emergency-contact-phone"
+                guide="hub.account.emergency-contact-phone"
+              >
                 {t('settings.accountPage.emergencyContactPhone')}
               </Label>
               <Input

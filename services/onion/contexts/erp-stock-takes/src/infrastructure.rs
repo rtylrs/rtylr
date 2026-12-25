@@ -243,7 +243,7 @@ async fn load_stock_take_items_batch(
         "SELECT {STOCK_TAKE_ITEM_COLUMNS} FROM erp_stock_take_items \
          WHERE stock_take_id IN ({placeholders}) ORDER BY id ASC"
     );
-    let mut query_builder = sqlx::query(&query);
+    let mut query_builder = sqlx::query(sqlx::AssertSqlSafe(query.as_str()));
     for id in ids {
         query_builder = query_builder.bind(*id);
     }
@@ -281,10 +281,10 @@ async fn fetch_raw_stock_take_items(
     tx: &mut MySqlTransaction<'_>,
     stock_take_id: i64,
 ) -> Result<Vec<RawStockTakeItem>, StockTakeError> {
-    let rows = sqlx::query(&format!(
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
         "SELECT {STOCK_TAKE_ITEM_COLUMNS} FROM erp_stock_take_items \
          WHERE stock_take_id = ? ORDER BY id ASC"
-    ))
+    )))
     .bind(stock_take_id)
     .fetch_all(&mut **tx)
     .await

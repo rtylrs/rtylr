@@ -12,14 +12,16 @@ async fn a_till_payment_settles_the_oldest_invoices_once() -> sqlx::Result<()> {
     let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
     let b = 9_602_001_i64;
     let clean = format!("DELETE FROM finance_payments WHERE business_id={b}; DELETE FROM finance_customer_payments WHERE business_id={b}; DELETE FROM finance_invoices WHERE business_id={b}");
-    sqlx::raw_sql(&clean).execute(&pool).await?;
-    sqlx::raw_sql(&format!("INSERT INTO finance_invoices(id,owner_id,business_id,customer_id,invoice_number,client_name,status,issue_date,due_date,total,amount_paid,amount_due,currency,paid_date) VALUES
+    sqlx::raw_sql(sqlx::AssertSqlSafe(clean.as_str()))
+        .execute(&pool)
+        .await?;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("INSERT INTO finance_invoices(id,owner_id,business_id,customer_id,invoice_number,client_name,status,issue_date,due_date,total,amount_paid,amount_due,currency,paid_date) VALUES
         ({b}1,{b},{b},8,'1','A','sent','2026-01-01','2026-01-09',30,0,30,'USD',NULL),
         ({b}2,{b},{b},8,'2','A','partial','2026-01-01','2026-01-02',10,2.50,7.50,'USD','2025-12-01'),
         ({b}3,{b},{b},8,'3','A','overdue','2026-01-01','2026-01-05',5.25,0,5.25,'USD',NULL),
         ({b}4,{b},{b},8,'4','A','sent','2026-01-01','2026-01-01',9,0,9,'EUR',NULL),
         ({b}5,{b},{b},9,'5','B','sent','2026-01-01','2026-01-01',9,0,9,'USD',NULL),
-        ({b}6,{b},{b},8,'6','A','sent','2026-01-01','2026-02-01',4,0,4,'USD',NULL)"))
+        ({b}6,{b},{b},8,'6','A','sent','2026-01-01','2026-02-01',4,0,4,'USD',NULL)")))
         .execute(&pool).await?;
     let pay = |cents, reference| {
         apply(
@@ -78,7 +80,9 @@ async fn a_till_payment_settles_the_oldest_invoices_once() -> sqlx::Result<()> {
             paid(6, "4.00", "till-2"),
         ]
     );
-    sqlx::raw_sql(&clean).execute(&pool).await?;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(clean.as_str()))
+        .execute(&pool)
+        .await?;
     Ok(())
 }
 
@@ -95,11 +99,13 @@ async fn a_till_payment_settles_a_lira_tab_in_its_own_business() -> sqlx::Result
     ]
     .map(|t| format!("DELETE FROM {t} WHERE business_id IN ({b},{other})"))
     .join(";");
-    sqlx::raw_sql(&clean).execute(&pool).await?;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(clean.as_str()))
+        .execute(&pool)
+        .await?;
     // 120,000,000.00 overflowed decimal(10,2).
-    sqlx::raw_sql(&format!("INSERT INTO finance_invoices(owner_id,business_id,customer_id,invoice_number,client_name,status,issue_date,due_date,total,amount_paid,amount_due,currency) VALUES
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("INSERT INTO finance_invoices(owner_id,business_id,customer_id,invoice_number,client_name,status,issue_date,due_date,total,amount_paid,amount_due,currency) VALUES
         ({b},{b},8,'1','A','sent','2026-01-01','2026-01-09',120000000,0,120000000,'LBP'),
-        ({other},{other},8,'1','A','sent','2026-01-01','2026-01-09',120000000,0,120000000,'LBP')"))
+        ({other},{other},8,'1','A','sent','2026-01-01','2026-01-09',120000000,0,120000000,'LBP')")))
         .execute(&pool).await?;
     let pay = || {
         apply(
@@ -130,6 +136,8 @@ async fn a_till_payment_settles_a_lira_tab_in_its_own_business() -> sqlx::Result
     let stored: (String, String) = sqlx::query_as("SELECT (SELECT CAST(SUM(amount) AS CHAR) FROM finance_payments WHERE business_id=?),(SELECT CAST(SUM(amount) AS CHAR) FROM finance_customer_payments WHERE business_id=?)")
         .bind(b).bind(b).fetch_one(&pool).await?;
     assert_eq!(stored, ("120000000.00".into(), "150000000.00".into()));
-    sqlx::raw_sql(&clean).execute(&pool).await?;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(clean.as_str()))
+        .execute(&pool)
+        .await?;
     Ok(())
 }

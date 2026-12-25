@@ -1,7 +1,7 @@
 import type { ReasonList } from "@voxire/voxie/pos/reason/v1/types";
 
 /** The lists a cashier picks a reason from. */
-export type ReasonKind = "void" | "refund" | "discount" | "cash";
+export type ReasonKind = "void" | "refund" | "discount" | "cash" | "correction";
 
 /** The reason a cashier picks when none on the owner's list fits; it needs a note. */
 export const OTHER_REASON = "other";
@@ -35,6 +35,12 @@ export const BUILT_IN_REASONS: Record<ReasonKind, readonly string[]> = {
     "delivery_cost",
     "change_for_till",
     "count_correction",
+  ],
+  correction: [
+    "entered_by_mistake",
+    "duplicate_entry",
+    "wrong_amount",
+    "wrong_item",
   ],
 };
 

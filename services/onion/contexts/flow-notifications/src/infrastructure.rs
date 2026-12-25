@@ -12,9 +12,9 @@ const VISIBLE: &str = "n.business_id = ? AND n.user_id = ? AND n.app = 'flow'
 #[async_trait::async_trait]
 impl NotificationStore for SqlxInbox {
     async fn list(&self, recipient: Recipient, page: &Page) -> Result<(Vec<Notice>, i64), String> {
-        let total = sqlx::query_scalar(&format!(
+        let total = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*) FROM hub_notifications n WHERE {VISIBLE}"
-        ))
+        )))
         .bind(recipient.business)
         .bind(recipient.user)
         .fetch_one(&self.0)
@@ -30,7 +30,7 @@ impl NotificationStore for SqlxInbox {
                 (b.owner_id = u.id OR u.business_id = b.id OR EXISTS (
                     SELECT 1 FROM authorization_business_members m WHERE m.business_id = b.id AND m.user_id = u.id)))
             WHERE {VISIBLE} ORDER BY n.created_at DESC, n.id DESC LIMIT ? OFFSET ?");
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(recipient.business)
             .bind(recipient.user)
             .bind(page.limit)

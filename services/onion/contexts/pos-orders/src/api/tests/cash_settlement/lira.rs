@@ -113,11 +113,13 @@ async fn a_lira_sale_is_created_paid_in_cash_and_refunded_in_full() -> sqlx::Res
         "pos_locations",
         "erp_products",
     ] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE business_id IN (?,?)"))
-            .bind(business)
-            .bind(other)
-            .execute(&pool)
-            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE business_id IN (?,?)"
+        )))
+        .bind(business)
+        .bind(other)
+        .execute(&pool)
+        .await?;
     }
     Ok(())
 }

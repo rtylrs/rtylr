@@ -121,14 +121,11 @@ pub(crate) mod fixture {
             .after_connect(|conn, _| {
                 Box::pin(async move {
                     for table in ["businesses", "finance_settings", "finance_tax_config"] {
-                        sqlx::Executor::execute(
-                            &mut *conn,
-                            format!(
-                                "CREATE TEMPORARY TABLE fixture LIKE {table}; \
+                        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+                            "CREATE TEMPORARY TABLE fixture LIKE {table}; \
                                  ALTER TABLE fixture RENAME TO {table}"
-                            )
-                            .as_str(),
-                        )
+                        )))
+                        .execute(&mut *conn)
                         .await?;
                     }
                     Ok(())

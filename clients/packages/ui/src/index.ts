@@ -67,6 +67,9 @@ export {
   DropdownMenuRadioGroup,
 } from "./components/DropdownMenu";
 
+export { Tooltip } from "./components/Tooltip";
+export type { TooltipProps, TooltipSide } from "./components/Tooltip";
+
 export { AnimatedRoutes } from "./components/AnimatedRoutes";
 
 export { Calendar, toISODate, todayISODate } from "./components/Calendar";

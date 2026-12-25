@@ -113,7 +113,7 @@ async fn fetch_campaigns(
     query: &str,
     bind_business: i64,
 ) -> Result<Vec<Campaign>, CampaignError> {
-    let rows = sqlx::query(query)
+    let rows = sqlx::query(sqlx::AssertSqlSafe(query))
         .bind(bind_business)
         .fetch_all(pool)
         .await
@@ -148,8 +148,8 @@ impl CampaignRepository for SqlxCampaignRepository {
         }
         let count = format!("SELECT COUNT(*) FROM crm_customers WHERE {conditions}");
         let list=format!("SELECT id,first_name,last_name,email,CAST(loyalty_points AS SIGNED),CAST(loyalty_tier AS CHAR) FROM crm_customers WHERE {conditions} AND COALESCE(email,'')<>'' AND JSON_EXTRACT(consent,'$.marketing')=CAST('true' AS JSON) ORDER BY id");
-        let mut count_query = sqlx::query(&count).bind(b);
-        let mut list_query = sqlx::query(&list).bind(b);
+        let mut count_query = sqlx::query(sqlx::AssertSqlSafe(count.as_str())).bind(b);
+        let mut list_query = sqlx::query(sqlx::AssertSqlSafe(list.as_str())).bind(b);
         for arg in args {
             match arg {
                 RuleArg::Int(n) => {
@@ -279,7 +279,7 @@ impl CampaignRepository for SqlxCampaignRepository {
             "SELECT {CAMPAIGN_COLUMNS} FROM crm_campaigns \
              WHERE business_id = ? AND status = ? ORDER BY created_at DESC, id DESC LIMIT 100"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(status)
             .fetch_all(&self.pool)
@@ -302,7 +302,7 @@ impl CampaignRepository for SqlxCampaignRepository {
             "SELECT {CAMPAIGN_COLUMNS} FROM crm_campaigns WHERE business_id = ? \
              ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(limit)
             .bind(offset)
@@ -330,7 +330,7 @@ impl CampaignRepository for SqlxCampaignRepository {
         let query = format!(
             "SELECT {CAMPAIGN_COLUMNS} FROM crm_campaigns WHERE id = ? AND business_id = ?"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(id)
             .bind(business_id)
             .fetch_optional(&self.pool)

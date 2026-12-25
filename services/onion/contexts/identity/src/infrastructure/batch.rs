@@ -15,7 +15,7 @@ struct Member {
     authorization_version: i64,
 }
 
-fn push_ids(query: &mut QueryBuilder<'_, MySql>, ids: &[i64]) {
+fn push_ids(query: &mut QueryBuilder<MySql>, ids: &[i64]) {
     let mut list = query.separated(",");
     for id in ids {
         list.push_bind(*id);
@@ -337,7 +337,7 @@ impl IdentityRepository {
 
 /// Limits a licence or role query to rows that reach one of the people.
 fn push_reach(
-    query: &mut QueryBuilder<'_, MySql>,
+    query: &mut QueryBuilder<MySql>,
     table: &str,
     user_ids: &[i64],
     groups: &HashMap<i64, Vec<i64>>,

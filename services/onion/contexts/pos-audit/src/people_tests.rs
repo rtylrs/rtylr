@@ -37,9 +37,9 @@ async fn people_and_settings_lines_keep_to_who_may_read_them() -> sqlx::Result<(
         "pos_users",
         "pos_audit_log",
     ] {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE fixture LIKE {table}; ALTER TABLE fixture RENAME TO {table};"
-        ))
+        )))
         .execute(&pool)
         .await?;
     }

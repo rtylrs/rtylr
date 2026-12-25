@@ -19,11 +19,13 @@ fn project((id, name, status, visibility): ProjectRow) -> DashboardProject {
 }
 impl Reader<'_> {
     pub async fn managed_users(&self, b: i64, user: i64) -> sqlx::Result<Vec<i64>> {
-        sqlx::query_scalar(&format!("{MANAGED} SELECT DISTINCT user_id FROM managed"))
-            .bind(b)
-            .bind(user)
-            .fetch_all(self.0)
-            .await
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "{MANAGED} SELECT DISTINCT user_id FROM managed"
+        )))
+        .bind(b)
+        .bind(user)
+        .fetch_all(self.0)
+        .await
     }
     pub async fn projects(&self, b: i64, user: i64) -> sqlx::Result<Vec<DashboardProject>> {
         // Flow's sidebar and Insights' public list each have their own 500-project cap.
@@ -43,7 +45,7 @@ impl Reader<'_> {
             ORDER BY p.created_at DESC,p.id DESC LIMIT 500)
         SELECT id,name,status,visibility FROM available WHERE status<>'archived' AND
             (id IN (SELECT id FROM direct) OR id IN (SELECT id FROM sidebar)) ORDER BY name,id");
-        let rows = sqlx::query_as::<_, ProjectRow>(&sql)
+        let rows = sqlx::query_as::<_, ProjectRow>(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(b)
             .bind(user)
             .bind(b)
@@ -74,7 +76,7 @@ impl Reader<'_> {
             OR EXISTS(SELECT 1 FROM managed m WHERE m.user_id IN (p.created_by,p.owner_id)
                 OR EXISTS(SELECT 1 FROM flow_project_members pm WHERE pm.project_id=p.id AND pm.user_id=m.user_id)
                 OR EXISTS(SELECT 1 FROM flow_workspace_members wm WHERE wm.workspace_id=p.workspace_id AND wm.user_id=m.user_id)))");
-        sqlx::query_as::<_, ProjectRow>(&sql)
+        sqlx::query_as::<_, ProjectRow>(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(b)
             .bind(user)
             .bind(b)

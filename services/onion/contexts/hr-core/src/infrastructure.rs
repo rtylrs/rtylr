@@ -418,7 +418,7 @@ impl CoreRepository for SqlxCoreRepository {
              AND (? IS NULL OR status = ?) \
              ORDER BY created_at DESC LIMIT ? OFFSET ?"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(department_id)
             .bind(department_id)
@@ -445,7 +445,7 @@ impl CoreRepository for SqlxCoreRepository {
     ) -> Result<EmployeeRecord, CoreError> {
         let query =
             format!("SELECT {EMPLOYEE_COLUMNS} FROM hr_employees WHERE business_id = ? AND id = ?");
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(employee_id)
             .fetch_optional(&self.pool)
@@ -899,7 +899,7 @@ impl CoreRepository for SqlxCoreRepository {
              WHERE business_id = ? AND (? = 0 OR location_id = ?) \
              ORDER BY name ASC LIMIT 500"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(location_id)
             .bind(location_id)
@@ -965,7 +965,7 @@ impl CoreRepository for SqlxCoreRepository {
                 "SELECT {DEPARTMENT_COLUMNS} FROM hr_departments \
                  WHERE business_id = ? AND id = ?"
             );
-            let exists = sqlx::query(&query)
+            let exists = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
                 .bind(business_id)
                 .bind(department.id)
                 .fetch_optional(&self.pool)
@@ -988,7 +988,7 @@ impl CoreRepository for SqlxCoreRepository {
             "SELECT {LOCATION_COLUMNS} FROM hr_locations \
              WHERE business_id = ? ORDER BY name ASC LIMIT 500"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .fetch_all(&self.pool)
             .await
@@ -1009,7 +1009,7 @@ impl CoreRepository for SqlxCoreRepository {
             "SELECT {LOCATION_COLUMNS} FROM hr_locations \
              WHERE business_id = ? AND id = ?"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(location_id)
             .fetch_optional(&self.pool)
@@ -1139,7 +1139,7 @@ impl CoreRepository for SqlxCoreRepository {
             "SELECT {ROLE_COLUMNS} FROM hr_roles WHERE business_id = ? \
              ORDER BY is_system DESC, name ASC LIMIT 500"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .fetch_all(&self.pool)
             .await
@@ -1153,7 +1153,7 @@ impl CoreRepository for SqlxCoreRepository {
 
     async fn get_role(&self, business_id: i64, role_id: i64) -> Result<RoleRecord, CoreError> {
         let query = format!("SELECT {ROLE_COLUMNS} FROM hr_roles WHERE business_id = ? AND id = ?");
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(role_id)
             .fetch_optional(&self.pool)

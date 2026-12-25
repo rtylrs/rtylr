@@ -18,6 +18,7 @@ import {
 import {
   encodeGetProjectLabourCostResponse,
   encodeGetProjectResponse,
+  encodeGetProjectViewSettingsResponse,
   encodeListArchivedProjectsResponse,
   encodeListProjectMembersResponse,
   encodeListProjectsResponse,
@@ -994,6 +995,12 @@ export async function stubFlowWorkspace(
     const project = [...data.projects, ...data.archivedProjects].find((row) => row.id === id);
     return project ? encodeGetProjectResponse({ project }) : null;
   });
+  // Nobody has changed a view, so every screen shows its defaults.
+  for (const view of ['board', 'list-columns', 'list-groups']) {
+    await read(`/flow/project/v2/projects/:id/view-settings/${view}`, () =>
+      encodeGetProjectViewSettingsResponse({})
+    );
+  }
   await read('/flow/project/v2/projects/:id/labour-cost', (_url, [projectId]) =>
     encodeGetProjectLabourCostResponse({
       cost: {
