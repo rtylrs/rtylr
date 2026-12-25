@@ -110,8 +110,11 @@ async fn save_guide(
 
 #[cfg(test)]
 mod tests {
-    use axum::http::StatusCode;
-    use serde_json::json;
+    use async_trait::async_trait;
+    use axum::body::{to_bytes, Body};
+    use axum::http::{Method, StatusCode};
+    use serde_json::{json, Value};
+    use tower::ServiceExt;
     use voxie_contracts::contracts::hub::portal::v1::types::{
         GetGuidePreferencesResponse, SaveGuidePreferencesRequest, SaveGuidePreferencesResponse,
     };
@@ -124,6 +127,84 @@ mod tests {
 
     fn ids(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| value.to_string()).collect()
+    }
+
+    enum FakeStore {
+        Rejecting(&'static str),
+        Broken,
+    }
+
+    #[async_trait]
+    impl GuideStore for FakeStore {
+        async fn guide(&self, _user_id: i64) -> Result<Guide, String> {
+            match self {
+                Self::Rejecting(_) => Ok(Guide::default()),
+                Self::Broken => Err("SELECT failed".to_string()),
+            }
+        }
+
+        async fn change_guide(
+            &self,
+            _user_id: i64,
+            _change: GuideChange,
+        ) -> Result<Guide, GuideError> {
+            Err(match self {
+                Self::Rejecting(message) => GuideError::Rejected(message.to_string()),
+                Self::Broken => GuideError::Storage("UPDATE failed".to_string()),
+            })
+        }
+    }
+
+    async fn call(store: FakeStore, method: Method, user: Option<AuthUser>) -> (StatusCode, Value) {
+        let mut request = Request::builder()
+            .method(method)
+            .uri("/portal/guide")
+            .body(Body::from("{}"))
+            .expect("request");
+        if let Some(user) = user {
+            request.extensions_mut().insert(user);
+        }
+        let response = router(Arc::new(store))
+            .oneshot(request)
+            .await
+            .expect("response");
+        let status = response.status();
+        let body = to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("body");
+        (status, serde_json::from_slice(&body).expect("JSON body"))
+    }
+
+    fn caller() -> Option<AuthUser> {
+        Some(AuthUser {
+            user_id: 7,
+            ..AuthUser::default()
+        })
+    }
+
+    #[tokio::test]
+    async fn a_caller_without_a_user_is_forbidden() {
+        for method in [Method::GET, Method::PUT] {
+            let (status, _) = call(FakeStore::Broken, method, None).await;
+            assert_eq!(status, StatusCode::FORBIDDEN);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_rejected_save_answers_400_with_the_rule_message() {
+        let store = FakeStore::Rejecting("too many topics");
+        let (status, body) = call(store, Method::PUT, caller()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body, json!({"message": "too many topics"}));
+    }
+
+    #[tokio::test]
+    async fn a_storage_failure_answers_500_without_its_detail() {
+        for method in [Method::GET, Method::PUT] {
+            let (status, body) = call(FakeStore::Broken, method, caller()).await;
+            assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+            assert_eq!(body, json!({"message": "internal server error"}));
+        }
     }
 
     #[test]
