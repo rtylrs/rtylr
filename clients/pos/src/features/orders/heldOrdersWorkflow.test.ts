@@ -52,6 +52,32 @@ describe("heldOrdersWorkflow", () => {
     });
   });
 
+  it("resumes a percent line discount once, not with the stored amount on top", () => {
+    // The server stores the percent's money (1.45 of 14.50) as the line's amount.
+    const resumed = buildServerHeldOrderResume({
+      id: "22",
+      orderNumber: "1001",
+      total: 13.05,
+      createdAt: "2026-01-01T10:00:00.000Z",
+      items: [
+        { menuItemId: "5", name: "Cake", quantity: 1, unitPrice: 14.5, discountPct: 10, discountAmount: 1.45 },
+        { menuItemId: "6", name: "Tea", quantity: 1, unitPrice: 4, discountAmount: 0.5 },
+      ],
+    });
+    expect(resumed.products[0]).toMatchObject({ discountPct: 10 });
+    expect(resumed.products[0]).not.toHaveProperty("discountAmount");
+    expect(resumed.products[1]).toMatchObject({ discountAmount: 0.5 });
+    expect(resumed.products[1]).not.toHaveProperty("discountPct");
+
+    const [held] = buildHeldOrderCartProducts(
+      heldOrder([
+        { id: "7::", productId: 7, name: "Cake", price: 14.5, quantity: 1, discountPct: 10, discountAmount: 1.45 },
+      ]),
+    );
+    expect(held).toMatchObject({ discountPct: 10 });
+    expect(held).not.toHaveProperty("discountAmount");
+  });
+
   it("rejects held order items without a recoverable product id", () => {
     expect(() =>
       buildHeldOrderCartProducts(

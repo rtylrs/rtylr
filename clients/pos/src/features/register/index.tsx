@@ -31,7 +31,8 @@ import RegisterEntryForm from './RegisterEntryForm';
 import { useRegisterTypeSelection } from './useRegisterTypeSelection';
 import type { RegisterSlipData } from './slip/RegisterSlip';
 import RegisterSlipSheet from './slip/RegisterSlipSheet';
-import { slipFromMovement } from './slip/printSlip';
+import { slipFromMovement, slipToastId } from './slip/printSlip';
+import { toast } from 'sonner';
 import { refreshSlipPlace } from './slip/slipPlace';
 import {
   REGISTER_GROUPS,
@@ -124,6 +125,42 @@ const RegisterForDrawer: React.FC = () => {
   const locationName = useRegisterSlipStore((s) => (locationId ? s.places[locationId] : undefined));
   const [slip, setSlip] = useState<RegisterSlipData | null>(null);
   const closeSlip = useCallback(() => setSlip(null), []);
+  const mounted = useRef(true);
+  const offered = useRef(new Set<string>());
+  useEffect(() => {
+    mounted.current = true;
+    const shown = offered.current;
+    return () => {
+      // The messages outlive this screen: close the ones offering its slip.
+      mounted.current = false;
+      shown.forEach((id) => toast.dismiss(slipToastId(id)));
+      shown.clear();
+    };
+  }, []);
+  // The entry just recorded is already in the store when this is asked. The
+  // slip is built again at the click, from the stores as they are then, so a
+  // location name that loads after the save is on it.
+  const slipFor = useCallback(
+    (clientEntryId: string) => {
+      const build = () => {
+        const movement = useCashDrawerStore
+          .getState()
+          .movements.find((m) => m.entry?.clientEntryId === clientEntryId);
+        const place = locationId ? useRegisterSlipStore.getState().places[locationId] : undefined;
+        return movement
+          ? slipFromMovement(movement, { businessName, locationName: place, drawerCurrency })
+          : null;
+      };
+      if (!build()) return null;
+      offered.current.add(clientEntryId);
+      return () => {
+        offered.current.delete(clientEntryId);
+        const entrySlip = build();
+        if (mounted.current && entrySlip) setSlip(entrySlip);
+      };
+    },
+    [businessName, drawerCurrency, locationId],
+  );
 
   useEffect(() => {
     // On a phone the form opens below the picker; bring it into view.
@@ -251,6 +288,7 @@ const RegisterForDrawer: React.FC = () => {
                 currencies={currencies}
                 drawerCurrency={drawerCurrency}
                 takesNotes={takesNotes}
+                slipFor={locationId ? slipFor : undefined}
               />
             ) : (
               <CurrencySwapForm currencies={currencies} drawerCurrency={drawerCurrency} />

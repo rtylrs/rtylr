@@ -1,4 +1,5 @@
 use crate::domain::deals::Board;
+use crate::domain::work::Change;
 use crate::domain::Chunk;
 use crate::domain::Lead;
 use crate::domain::SalesError;
@@ -13,6 +14,9 @@ use voxie_contracts::contracts::crm::sales::v1::types::{
 };
 use voxie_contracts::contracts::crm::sales::v1::types::{
     ImportLeadRowResult, LeadImport, UndoLeadImportResponse,
+};
+use voxie_contracts::contracts::crm::sales::v1::types::{
+    LogActivityRequest, LogActivityResponse, SalesTask,
 };
 use voxie_contracts::contracts::crm::sales::v1::types::{Pipeline, PipelineFields};
 #[async_trait::async_trait]
@@ -242,6 +246,8 @@ pub trait Notices: Send + Sync {
         title: String,
         source: String,
     ) -> Result<(), String>;
+    /// Tells Work about the task it got for a new follow-up, given the ID of the CRM task.
+    async fn follow_up_created(&self, business: i64, actor: i64, id: i64) -> Result<(), String>;
 }
 pub struct Sales {
     pub backplane: Arc<onion_platform::backplane::Backplane>,
@@ -250,6 +256,39 @@ pub struct Sales {
     pub notices: Arc<dyn Notices>,
 }
 impl Sales {
+    pub async fn task(
+        &self,
+        b: i64,
+        actor: i64,
+        change: Change,
+    ) -> Result<Option<SalesTask>, SalesError> {
+        let created = matches!(change, Change::Create(_));
+        let task = self.repo.task(b, actor, change).await?;
+        self.announce(b, actor, task.as_ref().filter(|_| created))
+            .await;
+        Ok(task)
+    }
+    pub async fn log(
+        &self,
+        b: i64,
+        actor: i64,
+        input: LogActivityRequest,
+        at: i64,
+    ) -> Result<LogActivityResponse, SalesError> {
+        let logged = self.repo.log(b, actor, input, at).await?;
+        self.announce(b, actor, logged.follow_up.as_deref()).await;
+        Ok(logged)
+    }
+    /// The follow-up is saved by now, so it stays when nobody can be told, and
+    /// whoever saved it does not wait long for that.
+    async fn announce(&self, b: i64, actor: i64, follow_up: Option<&SalesTask>) {
+        let Some(task) = follow_up else { return };
+        let told = self.notices.follow_up_created(b, actor, task.id);
+        let told = tokio::time::timeout(std::time::Duration::from_secs(5), told).await;
+        if let Err(e) = told.unwrap_or_else(|_| Err("timed out".into())) {
+            eprintln!("crm sales: failed to announce a follow-up in Work: {e}")
+        }
+    }
     pub async fn finish_import(&self, b: i64, id: i64) -> Result<LeadImport, SalesError> {
         let batch = self.repo.finish(b, id).await?;
         if batch.status == "completed" {

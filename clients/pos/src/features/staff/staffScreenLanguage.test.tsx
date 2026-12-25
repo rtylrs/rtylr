@@ -108,4 +108,21 @@ describe("staff screen in Arabic", () => {
     );
     expect(updatePOSUser).not.toHaveBeenCalled();
   });
+
+  it("explains a limit of 0 and warns when discounts are on without a limit", async () => {
+    await switchLanguage("ar");
+    render(<StaffScreen />);
+    fireEvent.click(await screen.findByText("Amira"));
+
+    expect(screen.getByText("القيمة 0 تعني عدم السماح بأي خصم.")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByText("تطبيق الخصومات"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.change(screen.getByLabelText("الحد الأقصى للخصم (٪)"), {
+      target: { value: "" },
+    });
+    expect(screen.getByRole("alert").textContent).toBe(
+      "الخصومات مفعّلة لكن الحدّ 0، لذا لا يمكن لهذا الموظف تطبيق أي خصم. حدّد حدًّا أكبر من 0.",
+    );
+  });
 });
