@@ -21,6 +21,8 @@ use voxie_contracts::contracts::{
     flow::{project::v2::types::UpdateProjectBody, task::v2::types::UpdateTaskBody},
 };
 
+#[path = "linked_tasks/deletes.rs"]
+mod deletes;
 #[path = "linked_tasks/new_follow_ups.rs"]
 mod new_follow_ups;
 

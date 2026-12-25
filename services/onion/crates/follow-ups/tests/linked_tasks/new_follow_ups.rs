@@ -26,7 +26,7 @@ fn ok<T>(result: Result<T, SalesError>, what: &str) -> T {
 
 impl Shop {
     /// A business that never had a follow-up.
-    async fn unused(db: &MySqlPool, business: i64) -> Shop {
+    pub(super) async fn unused(db: &MySqlPool, business: i64) -> Shop {
         let shop = Shop::open(db, business).await;
         for table in ["flow_statuses", "flow_projects", "flow_status_templates"] {
             insert(
@@ -37,16 +37,20 @@ impl Shop {
         }
         Shop { project: 0, ..shop }
     }
-    async fn add(&self, n: i64, t: SalesTaskFields) -> Result<SalesTask, SalesError> {
+    pub(super) async fn add(&self, n: i64, t: SalesTaskFields) -> Result<SalesTask, SalesError> {
         let (crm, new) = (self.crm(), Change::Create(t));
         let saved = crm.task(self.business, self.user(n), new).await?;
         saved.ok_or(SalesError::Storage)
     }
-    async fn log(&self, n: i64, a: LogActivityRequest) -> Result<LogActivityResponse, SalesError> {
+    pub(super) async fn log(
+        &self,
+        n: i64,
+        a: LogActivityRequest,
+    ) -> Result<LogActivityResponse, SalesError> {
         self.crm().log(self.business, self.user(n), a, AT).await
     }
     /// On the lead and the deal.
-    fn both(&self, t: SalesTaskFields) -> SalesTaskFields {
+    pub(super) fn both(&self, t: SalesTaskFields) -> SalesTaskFields {
         SalesTaskFields {
             lead_id: Some(self.lead),
             deal_id: Some(self.deal),
@@ -54,14 +58,14 @@ impl Shop {
         }
     }
     /// How many CRM tasks, Work tasks and activities there are.
-    async fn saved(&self) -> (i64, i64, i64) {
+    pub(super) async fn saved(&self) -> (i64, i64, i64) {
         let b = self.business;
         sqlx::query_as(&format!("SELECT (SELECT COUNT(*) FROM crm_tasks WHERE business_id={b}),(SELECT COUNT(*) FROM flow_tasks WHERE business_id={b}),(SELECT COUNT(*) FROM crm_touchpoints WHERE business_id={b})"))
             .fetch_one(&self.db)
             .await
             .unwrap()
     }
-    async fn my_tasks(&self, n: i64) -> Vec<i64> {
+    pub(super) async fn my_tasks(&self, n: i64) -> Vec<i64> {
         let tasks = self
             .work()
             .assigned_tasks(self.business, self.user(n), None, 50, 0)
