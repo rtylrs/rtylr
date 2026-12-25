@@ -1,0 +1,57 @@
+name: HR staff edit UI
+on:
+  push:
+    branches: [ci/hr-t1375-ui]
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clients/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: clients/pnpm-lock.yaml
+      - run: pnpm -C clients install --frozen-lockfile
+      - run: make -C voxie generate
+      - run: pnpm -C clients/app exec playwright install --with-deps chromium
+      - run: |
+          f=clients/app/src/modules/hr/features/staff/StaffEdit.test.tsx
+          sed -i '1i import {writeFileSync} from "node:fs";' "$f"
+          sed -i "s/'hr:employees:manage'\]/'hr:employees:manage', 'hr:payroll:view']/g" "$f"
+          sed -i '/^    expect(screen.getByLabelText(.*salary.*2400/i\    writeFileSync("/tmp/admin.html",document.body.innerHTML);' "$f"
+          sed -i '/^    expect(screen.queryByLabelText(.*salary.*not/i\    writeFileSync("/tmp/manager.html",document.body.innerHTML);' "$f"
+          clients/app/scripts/vitest.sh run "$f" -t 'lets an HR'
+      - working-directory: clients/app
+        run: |
+          node --input-type=module <<'JS'
+          import {chromium} from '@playwright/test';
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const read=p=>fs.readFileSync(p,'utf8');
+          const browser=await chromium.launch();
+          for(const role of ['admin','manager']) {
+            const page=await browser.newPage({viewport:{width:1100,height:900}});
+            await page.route('**/*',r=>r.abort());
+            const html=read(`/tmp/${role}.html`).replace(/hr(Staff|Common)\.[a-zA-Z.]+/g,key=>{const [file,...keys]=key.split('.');return keys.reduce((obj,k)=>obj?.[k],JSON.parse(read(`src/modules/hr/locales/en/${file}.json`)))??key});
+            const css=read('src/globals.css').match(/:root\[data-theme='light'\]\s*\{[^}]*\}/)[0]+read('src/modules/hr/hr.css');
+            await page.setContent(`<html data-theme="light"><style>${css} body{font-family:Arial;background:#eee;padding:12px}</style><body>${html}</body></html>`);
+            assert(await page.locator('#staff-role').isVisible());
+            for(const id of ['salary','hourly-rate','overtime-rate','address','emergency-name','emergency-phone','notes']) assert.equal(await page.locator('#staff-'+id).count(),role==='admin'?1:0);
+            assert.equal((await page.locator('body').innerText()).includes('Compensation & confidential details'),role==='admin');
+            await page.screenshot({path:`captures/${role}.png`,fullPage:true});
+          }
+          await browser.close();
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: staff-edit
+          path: clients/app/captures
