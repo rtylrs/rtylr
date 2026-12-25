@@ -153,6 +153,33 @@ describe('GuideMarker visibility', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it('replaces the text when the language changes, without showing the old one', async () => {
+    let finishArabic = () => {};
+    const load: GuideLoader = async (language) => {
+      if (language === 'en') return loadText(language, 'hub');
+      await new Promise<void>((resolve) => {
+        finishArabic = resolve;
+      });
+      return { [TOPIC]: { title: 'الاسم الكامل', summary: 'الاسم الظاهر.', body: 'يظهر.' } };
+    };
+    const page = (language: string) => (
+      <I18nextProvider i18n={i18n}>
+        <GuideProvider value={guideValue({ language, load })}>
+          <GuideMarkerBase topic={TOPIC} />
+        </GuideProvider>
+      </I18nextProvider>
+    );
+    const { rerender } = render(page('en'));
+    expect(await screen.findByRole('button', MARKER)).toBeInTheDocument();
+
+    rerender(page('ar'));
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+
+    await act(async () => finishArabic());
+    const marker = screen.getByRole('button', { name: 'Help: الاسم الكامل' });
+    expect(marker).toHaveAccessibleDescription('الاسم الظاهر.');
+  });
+
   it('calls the loader once for two markers in the same module', async () => {
     const { load } = await renderMarkers(
       {},
