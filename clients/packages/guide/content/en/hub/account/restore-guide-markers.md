@@ -10,4 +10,4 @@ All the markers you dismissed return, on every page. If guide markers are turned
 
 The button is greyed out when you have not dismissed any.
 
-The question mark button beside the Settings title shows only the dismissed markers of the section you are in, until you leave it. Pages with markers have the same button at the top.
+The button with the round rescue ring, beside the Settings title, shows only the dismissed markers of the section you are in, until you leave it. Pages with markers have the same button at the top.
