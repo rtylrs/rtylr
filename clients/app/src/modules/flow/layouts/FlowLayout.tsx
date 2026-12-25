@@ -53,7 +53,7 @@ export default function FlowLayout({ children }: { children: ReactNode }) {
   const user = useUserStore((state) => state.user);
   const { projectId } = useParams({ strict: false });
   const showPreviewRoutes = useFeatureFlag(FLAG_KEYS.APP_FLOW_PREVIEW_ROUTES);
-  const { preferences, update } = useSidebarPreferences();
+  const { preferences, update, toggleGroup } = useSidebarPreferences();
   const { prefs: lifePrefs } = useLifePreferences();
   const setProjects = useFlowStore((state) => state.setProjects);
   const setMembers = useFlowStore((state) => state.setMembers);
@@ -181,6 +181,7 @@ export default function FlowLayout({ children }: { children: ReactNode }) {
       <SidebarNavigation
         preferences={visiblePreferences}
         update={update}
+        onToggleGroup={toggleGroup}
         showPreviewRoutes={showPreviewRoutes}
         unreadNotifications={notifications.filter((notification) => !notification.read).length}
         myIssuesCount={myIssuesQuery.isError ? undefined : activeTasks.length}

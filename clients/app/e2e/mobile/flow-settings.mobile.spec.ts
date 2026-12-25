@@ -45,6 +45,15 @@ const copy = {
   },
 };
 
+const failed = {
+  en: { title: "Couldn't load this", retry: 'Try again', reset: 'Reset to system default' },
+  ar: {
+    title: 'تعذّر تحميل هذا',
+    retry: 'حاول مرة أخرى',
+    reset: 'إعادة ضبط الإعدادات الافتراضية للنظام',
+  },
+};
+
 const TOP_IDS = [
   'builtin:inbox',
   'builtin:my-issues',
@@ -464,6 +473,181 @@ test('A sidebar move that cannot be saved goes back', async ({ page, context }) 
   ).toBeVisible();
   await expect.poll(() => drawnOrder(content, names)).toEqual(names);
   expect(writes.length).toBeGreaterThanOrEqual(1);
+});
+
+/** A sidebar its owner has changed: a hidden item, a custom group and another group order. */
+const CUSTOM_SIDEBAR = {
+  version: 1,
+  topLevelItemIds: [
+    'builtin:my-issues',
+    'builtin:inbox',
+    'builtin:projects-shortcut',
+    'builtin:triage',
+  ],
+  groupOrder: ['custom:1', 'time', 'projects', 'plan', 'team'],
+  groups: [
+    {
+      id: 'custom:1',
+      kind: 'custom',
+      label: 'Weekly review with the Hamra branch',
+      icon: 'bell',
+      color: '#f97316',
+      itemIds: ['builtin:team-tasks', 'builtin:today'],
+      visible: true,
+      collapsed: true,
+    },
+    {
+      id: 'plan',
+      kind: 'system',
+      label: 'flow.shell.plan',
+      icon: 'map',
+      itemIds: [
+        'builtin:calendar',
+        'builtin:roadmap',
+        'builtin:cycles',
+        'builtin:milestones',
+        'builtin:timeline',
+        'builtin:views',
+        'builtin:archive',
+      ],
+      visible: false,
+      collapsed: false,
+    },
+  ],
+  items: [
+    {
+      id: 'builtin:triage',
+      kind: 'builtin',
+      label: 'flow.shell.triage',
+      route: '/flow/triage',
+      icon: 'eye',
+      visible: false,
+    },
+    {
+      id: 'builtin:team-tasks',
+      kind: 'builtin',
+      label: 'flow.shell.teamTasks',
+      route: '/flow/team-tasks',
+      icon: 'users',
+      groupId: 'custom:1',
+      visible: true,
+    },
+    {
+      id: 'builtin:today',
+      kind: 'builtin',
+      label: 'flowNav.focusToday',
+      route: '/flow/today',
+      icon: 'sun',
+      groupId: 'custom:1',
+      visible: true,
+    },
+  ],
+};
+
+test('Moving one item leaves the rest of a customised sidebar as it was', async ({
+  page,
+  context,
+}) => {
+  const { content, writes } = await openFlowSettings(page, context, 'sidebar', {
+    sidebarPreferences: JSON.stringify(CUSTOM_SIDEBAR),
+  });
+  // The name of a custom group has a line of its own above its buttons.
+  const [group] = CUSTOM_SIDEBAR.groups;
+  const name = content.getByText(group.label, { exact: true });
+  const nameBox = (await name.boundingBox())!;
+  const edit = content.getByRole('button', { name: 'Edit group' });
+  expect((await edit.boundingBox())!.y).toBeGreaterThanOrEqual(nameBox.y + nameBox.height);
+  await expect(content.getByRole('button', { name: 'Show item' })).toHaveCount(1);
+
+  await content.getByRole('button', { name: 'Move Today up', exact: true }).tap();
+  await expect.poll(() => writes.length).toBe(1);
+  const { rest, sidebar } = sidebarSent(writes[0].body);
+  expect(rest).toEqual({
+    task_assigned: true,
+    task_comments: false,
+    mentions: true,
+    status_changes: true,
+    weekly_digest: false,
+    email_notifications: true,
+  });
+  expect(sidebar.topLevelItemIds.filter((id) => id !== 'builtin:today')).toEqual(
+    CUSTOM_SIDEBAR.topLevelItemIds
+  );
+  expect(sidebar.topLevelItemIds).toHaveLength(CUSTOM_SIDEBAR.topLevelItemIds.length);
+  expect(sidebar.groupOrder).toEqual(CUSTOM_SIDEBAR.groupOrder);
+  const sent = (rows: { id: string }[], id: string) => rows.find((row) => row.id === id);
+  expect(sent(sidebar.groups, 'custom:1')).toMatchObject({
+    ...group,
+    itemIds: ['builtin:today', 'builtin:team-tasks'],
+  });
+  expect(sent(sidebar.groups, 'plan')).toMatchObject(CUSTOM_SIDEBAR.groups[1]);
+  for (const item of CUSTOM_SIDEBAR.items) {
+    expect(sent(sidebar.items, item.id)).toMatchObject(item);
+  }
+  expect(sidebar.items.filter(({ visible }) => !visible).map(({ id }) => id)).toEqual([
+    'builtin:triage',
+  ]);
+});
+
+for (const language of MOBILE_LANGUAGES) {
+  test(`A sidebar that could not be loaded cannot be changed (${language}) @screenshots`, async ({
+    page,
+    context,
+  }) => {
+    const text = failed[language];
+    const { content, writes, reopen } = await openFlowSettings(page, context, 'sidebar', {
+      language,
+      sidebarPreferences: JSON.stringify(CUSTOM_SIDEBAR),
+    });
+    let broken = true;
+    await page.route('**/flow/setting/v1/settings', (route) =>
+      broken ? route.fulfill({ status: 500, json: { error: 'unavailable' } }) : route.fallback()
+    );
+    await reopen();
+    await expect(content.getByRole('alert')).toContainText(text.title);
+    await captureMobile(page, 'flow-settings-sidebar-load-failed');
+    await expect(content.getByRole('button', { name: text.reset })).toHaveCount(0);
+    await expect(content.getByRole('button', { name: copy[language].hideItem })).toHaveCount(0);
+    const retry = content.getByRole('button', { name: text.retry, exact: true });
+    await expectTapTarget(retry);
+    await expectNoOverflowOnPhones(page, content);
+
+    broken = false;
+    await retry.tap();
+    await expect(content.getByText(CUSTOM_SIDEBAR.groups[0].label, { exact: true })).toBeVisible();
+    await expect(content.getByRole('alert')).toHaveCount(0);
+    expect(writes).toEqual([]);
+  });
+}
+
+test('Focus stays on the item when its move cannot be saved', async ({ page, context }) => {
+  const { content } = await openFlowSettings(page, context, 'sidebar', {
+    sidebarPreferences: JSON.stringify(CUSTOM_SIDEBAR),
+  });
+  let answer: () => void = () => undefined;
+  await page.route('**/flow/setting/v1/settings', async (route) => {
+    await new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await route.fulfill({ status: 500, json: { error: 'unavailable' } });
+  });
+  const button = (name: string) => content.getByRole('button', { name, exact: true });
+  const cases = [
+    // In a longer list, then to either end of a list of two.
+    { press: 'Move Inbox up', during: 'Move Inbox down', after: 'Move Inbox down' },
+    { press: 'Move Today up', during: 'Move Today down', after: 'Move Today up' },
+    { press: 'Move Team tasks down', during: 'Move Team tasks up', after: 'Move Team tasks down' },
+  ];
+  for (const { press, during, after } of cases) {
+    await button(press).focus();
+    const sending = page.waitForRequest((request) => request.method() === 'PUT');
+    await page.keyboard.press('Enter');
+    await sending;
+    await expect(button(during)).toBeFocused();
+    answer();
+    await expect(button(press)).toBeEnabled();
+    await expect.soft(button(after), `after "${press}" failed`).toBeFocused();
+  }
 });
 
 test('A label takes the colour that was tapped', async ({ page, context }) => {
