@@ -207,11 +207,13 @@ async fn a_menu_order_counts_once_when_the_till_attaches_the_guest() -> sqlx::Re
         Arc::new(onion_platform::backplane::Backplane::from_env().unwrap()),
     );
     // Only an email, another phone for the stamps, and a phone with a space that is typed in.
-    for (phone, loyalty, agreed) in [
-        ("", None, true),
-        ("+9611000001", Some("+9611000002"), true),
-        ("+9611000001 ", None, true),
-        ("+9611000001 ", None, false),
+    // The last guest is known already, without any spend or visits yet.
+    for (phone, loyalty, agreed, known) in [
+        ("", None, true, false),
+        ("+9611000001", Some("+9611000002"), true, false),
+        ("+9611000001 ", None, true, false),
+        ("+9611000001 ", None, false, false),
+        ("", None, true, true),
     ] {
         let business = i64::try_from(uuid::Uuid::new_v4().as_u128() >> 66).unwrap() + 1000000;
         sqlx::query("INSERT INTO businesses(id,owner_id,name,currency) VALUES(?,?,'Menu','USD')")
@@ -219,6 +221,10 @@ async fn a_menu_order_counts_once_when_the_till_attaches_the_guest() -> sqlx::Re
             .bind(business)
             .execute(&pool)
             .await?;
+        if known {
+            sqlx::query("INSERT INTO crm_customers(owner_id,business_id,first_name,email,total_spent,visit_count) VALUES(?,?,'Ana','ana@example.test',NULL,NULL)")
+                .bind(business).bind(business).execute(&pool).await?;
+        }
         let request = CreatePublicOrderRequest {
             owner_id: business,
             customer_name: "Ana".into(),
