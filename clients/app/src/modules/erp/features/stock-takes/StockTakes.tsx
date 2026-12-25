@@ -425,7 +425,7 @@ const StockTakes: React.FC = () => {
         >
           <option value="">{t('erp.stockTakes.selectWarehouse')}</option>
           {warehouses.map((w) => (
-            <option key={w.id} value={w.id}>
+            <option key={w.id} value={w.id} dir="auto">
               {w.name}
             </option>
           ))}

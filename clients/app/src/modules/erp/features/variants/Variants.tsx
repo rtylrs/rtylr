@@ -243,7 +243,7 @@ const Variants: React.FC = () => {
                   : t('erp.variants.selectProduct')}
           </option>
           {products.map((product) => (
-            <option key={product.id} value={product.id}>
+            <option key={product.id} value={product.id} dir="auto">
               {product.name} {product.sku ? `(${product.sku})` : ''}
             </option>
           ))}

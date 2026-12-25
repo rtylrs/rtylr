@@ -435,7 +435,7 @@ const Purchasing: React.FC = () => {
         >
           <option value="">{t('erp.purchasing.form.selectSupplier')}</option>
           {suppliers.map((s) => (
-            <option key={s.id} value={s.id}>
+            <option key={s.id} value={s.id} dir="auto">
               {s.name}
             </option>
           ))}

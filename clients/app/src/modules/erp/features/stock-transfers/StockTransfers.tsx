@@ -365,7 +365,7 @@ const StockTransfers: React.FC = () => {
                 : t('erp.stockTransfers.fromWarehouse')}
           </option>
           {warehouses.map((w) => (
-            <option key={w.id} value={w.id}>
+            <option key={w.id} value={w.id} dir="auto">
               {w.name}
             </option>
           ))}
@@ -384,7 +384,7 @@ const StockTransfers: React.FC = () => {
                 : t('erp.stockTransfers.toWarehouse')}
           </option>
           {warehouses.map((w) => (
-            <option key={w.id} value={w.id}>
+            <option key={w.id} value={w.id} dir="auto">
               {w.name}
             </option>
           ))}
@@ -448,7 +448,7 @@ const StockTransfers: React.FC = () => {
                       : t('erp.stockTransfers.selectProduct')}
               </option>
               {products.map((product) => (
-                <option key={product.id} value={product.id}>
+                <option key={product.id} value={product.id} dir="auto">
                   {product.name ?? `Product #${product.id}`}
                   {product.sku ? ` (${product.sku})` : ''}
                 </option>
