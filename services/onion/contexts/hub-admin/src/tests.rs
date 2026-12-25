@@ -8,6 +8,7 @@ use crate::permission::domain::{CreateRoleInput, PermissionError};
 use crate::permission::repo::PermissionRepository;
 use crate::team::domain::AppRoleAssignmentInput;
 use crate::team::repo::TeamRepository;
+use crate::team::service::TeamService;
 
 async fn pool() -> MySqlPool {
     let url = std::env::var("ONION_TEST_DATABASE_URL").expect("ONION_TEST_DATABASE_URL");
@@ -79,6 +80,25 @@ async fn team(members: &[(&'static str, &str, &str)]) -> Team {
 }
 
 impl Team {
+    fn service(&self) -> TeamService {
+        TeamService {
+            repo: self.repo.clone(),
+            backplane: std::sync::Arc::new(
+                onion_platform::backplane::Backplane::from_env().unwrap(),
+            ),
+            tenant: std::sync::Arc::new(SameBusiness),
+            auth_app_url: String::new(),
+        }
+    }
+
+    async fn email(&self, person: &str) -> String {
+        sqlx::query_scalar("SELECT email FROM users WHERE id = ?")
+            .bind(self.people[person])
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+
     async fn role(&self, app: &str, key: &str, parent: Option<i64>, permissions: &[&str]) -> i64 {
         PermissionRepository::new(self.pool.clone())
             .create_normalized(
@@ -556,12 +576,7 @@ async fn a_bulk_invite_saves_the_same_as_inviting_one_by_one() {
     let _guard = ONE_AT_A_TIME.lock().await;
     let team = team(&[("known", "member", "active")]).await;
     let business = team.business;
-    let service = crate::team::service::TeamService {
-        repo: team.repo.clone(),
-        backplane: std::sync::Arc::new(onion_platform::backplane::Backplane::from_env().unwrap()),
-        tenant: std::sync::Arc::new(SameBusiness),
-        auth_app_url: String::new(),
-    };
+    let service = team.service();
     insert(
         &team.pool,
         &format!("INSERT INTO hr_roles (owner_id, business_id, name, is_system) VALUES ({business}, {business}, 'Employee', TRUE)"),
@@ -660,7 +675,7 @@ async fn a_bulk_invite_saves_the_same_as_inviting_one_by_one() {
 
     // New people around someone with an account, a blank and a repeated address.
     let known: String = sqlx::query_scalar("SELECT email FROM users WHERE id = ?")
-        .bind(team.people["known"])
+        .bind(team.people["outsider"])
         .fetch_one(&team.pool)
         .await
         .unwrap();
@@ -688,7 +703,7 @@ async fn a_bulk_invite_saves_the_same_as_inviting_one_by_one() {
         emails,
         [&name("a"), &known, &name("b"), &name("a"), &name("c")]
     );
-    assert_eq!(results[1].user_id, team.people["known"]);
+    assert_eq!(results[1].user_id, team.people["outsider"]);
     assert!(results[3].message.contains("Duplicate entry"));
     for position in [2, 4] {
         assert_eq!(
@@ -762,6 +777,243 @@ async fn a_bulk_invite_saves_the_same_as_inviting_one_by_one() {
         results[0].message
     );
     assert_eq!(count(format!("_{business}@example.test")).await, 6);
+}
+
+/// A member, an admin and an owner who each have groups, apps and profiles, and are
+/// signed up. Returns the group.
+async fn give_everyone_access(team: &Team) -> i64 {
+    let business = team.business;
+    let group = insert(
+        &team.pool,
+        &format!("INSERT INTO user_groups (business_id, name) VALUES ({business}, 'Floor')"),
+    )
+    .await;
+    let till = team.role("pos", "till", None, &[]).await;
+    let shop = team.location(business).await;
+    for (person, member_type) in [("member", "member"), ("admin", "admin"), ("owner", "admin")] {
+        team.repo
+            .upsert_normalized_authorization(
+                business,
+                team.owner,
+                team.people[person],
+                &["pos".to_string(), "crm".to_string()],
+                member_type,
+                "active",
+                &[grant("pos", &[till], &[("pos_location", shop.to_string())])],
+                &[group],
+            )
+            .await
+            .unwrap();
+    }
+    for id in team.people.values() {
+        team.repo
+            .upsert_provisioning_state(*id, business, "invitation", "active", true, false)
+            .await
+            .unwrap();
+    }
+    group
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+async fn inviting_an_active_member_again_changes_nothing() {
+    use crate::team::domain::{InviteUserInput, TeamError};
+
+    let _guard = ONE_AT_A_TIME.lock().await;
+    let team = team(&[("member", "member", "active"), ("admin", "admin", "active")]).await;
+    give_everyone_access(&team).await;
+    let service = team.service();
+    let mut changed = Vec::new();
+    for person in ["member", "admin", "owner"] {
+        let id = team.people[person];
+        let before = invite_records(&team.pool, id).await;
+        assert!(before.len() > 7, "{before:#?}");
+        for password in ["", "Str0ng!Passw0rd"] {
+            let result = service
+                .invite_user(
+                    team.owner,
+                    team.business,
+                    InviteUserInput {
+                        email: format!(" {} ", team.email(person).await.to_uppercase()),
+                        username: "someone".into(),
+                        password: password.into(),
+                        ..Default::default()
+                    },
+                )
+                .await;
+            let after = invite_records(&team.pool, id).await;
+            let lost: Vec<_> = before.iter().filter(|row| !after.contains(row)).collect();
+            if !matches!(result, Err(TeamError::AlreadyMember)) || after != before {
+                changed.push(format!("{person}: {result:?}, lost {lost:#?}"));
+            }
+        }
+    }
+    assert!(changed.is_empty(), "{changed:#?}");
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+async fn an_owner_without_a_membership_record_is_not_invited() {
+    use crate::team::domain::{InviteUserInput, TeamError};
+
+    let _guard = ONE_AT_A_TIME.lock().await;
+    let team = team(&[]).await;
+    let before = invite_records(&team.pool, team.owner).await;
+    let result = team
+        .service()
+        .invite_user(
+            team.owner,
+            team.business,
+            InviteUserInput {
+                email: team.email("owner").await,
+                ..Default::default()
+            },
+        )
+        .await;
+    assert!(
+        matches!(result, Err(TeamError::AlreadyMember)),
+        "{result:?}"
+    );
+    assert_eq!(invite_records(&team.pool, team.owner).await, before);
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+async fn the_invite_endpoint_says_who_is_already_a_member() {
+    use axum::body::{to_bytes, Body};
+    use axum::http::{Request, StatusCode};
+    use onion_platform::auth::AuthUser;
+    use tower::ServiceExt;
+
+    let _guard = ONE_AT_A_TIME.lock().await;
+    let team = team(&[("member", "member", "active")]).await;
+    let owner = AuthUser {
+        user_id: team.owner,
+        business_id: team.business,
+        effective_access: Some(EffectiveAccess {
+            is_owner: true,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let body = serde_json::json!({
+        "email": team.email("member").await,
+        "full_name": "Member",
+        "member_type": "member",
+        "licensed_app_ids": [],
+        "permission_profile_assignments": [],
+        "group_ids": [],
+    });
+    let response = crate::team::router(std::sync::Arc::new(team.service()))
+        .layer(axum::Extension(owner))
+        .oneshot(
+            Request::post("/hub/team/invitations/v1/invitations")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+    let body = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(body["code"], "already_member");
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+async fn a_bulk_invite_reports_active_members_and_invites_the_others() {
+    use crate::team::domain::BulkInviteInput;
+
+    let _guard = ONE_AT_A_TIME.lock().await;
+    let team = team(&[("member", "member", "active"), ("admin", "admin", "active")]).await;
+    let group = give_everyone_access(&team).await;
+    let mut before = Vec::new();
+    for person in ["member", "admin", "owner"] {
+        before.push(invite_records(&team.pool, team.people[person]).await);
+    }
+    let new = |name: &str| format!("{name}{}@example.test", team.business);
+    let results = team
+        .service()
+        .bulk_invite(
+            team.owner,
+            team.business,
+            BulkInviteInput {
+                emails: vec![
+                    team.email("member").await,
+                    new("first"),
+                    team.email("admin").await,
+                    team.email("outsider").await,
+                    team.email("owner").await,
+                    new("second"),
+                ],
+                licensed_app_ids: vec!["hr".into()],
+                group_ids: vec![group],
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let statuses: Vec<&str> = results.iter().map(|r| r.status.as_str()).collect();
+    assert_eq!(
+        statuses,
+        ["existing", "invited", "existing", "invited", "existing", "invited"]
+    );
+    for result in results.iter().filter(|r| r.status == "existing") {
+        assert_eq!((result.user_id, result.token.as_str()), (0, ""));
+        assert_eq!(result.message, "already a member of this business");
+    }
+    for (person, before) in ["member", "admin", "owner"].into_iter().zip(before) {
+        assert_eq!(
+            invite_records(&team.pool, team.people[person]).await,
+            before,
+            "{person}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
+async fn people_who_are_not_active_here_can_still_be_invited() {
+    use crate::team::domain::InviteUserInput;
+
+    let _guard = ONE_AT_A_TIME.lock().await;
+    let elsewhere = team(&[("abroad", "admin", "active")]).await;
+    let mut team = team(&[
+        ("pending", "member", "pending"),
+        ("revoked", "member", "revoked"),
+    ])
+    .await;
+    team.people.insert("abroad", elsewhere.people["abroad"]);
+    for person in ["abroad", "pending", "revoked"] {
+        let (id, token) = team
+            .service()
+            .invite_user(
+                team.owner,
+                team.business,
+                InviteUserInput {
+                    email: team.email(person).await,
+                    licensed_app_ids: vec!["crm".into()],
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!((id, token.len()), (team.people[person], 64), "{person}");
+        let memberships: Vec<(i64, String, String)> = sqlx::query_as(
+            "SELECT business_id, member_type, status FROM authorization_business_members \
+             WHERE user_id = ? ORDER BY business_id",
+        )
+        .bind(id)
+        .fetch_all(&team.pool)
+        .await
+        .unwrap();
+        let mut expected = vec![(team.business, "member".to_string(), "pending".to_string())];
+        if person == "abroad" {
+            expected.insert(0, (elsewhere.business, "admin".into(), "active".into()));
+        }
+        assert_eq!(memberships, expected, "{person}");
+    }
 }
 
 #[tokio::test]
