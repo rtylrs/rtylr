@@ -79,7 +79,8 @@ pub fn apply(current: Guide, change: GuideChange) -> Result<Guide, String> {
     }
     for id in change.dismiss {
         if !valid_topic_id(&id) {
-            return Err(format!("invalid guide topic id: {id}"));
+            let echoed: String = id.chars().take(MAX_TOPIC_ID_LEN).collect();
+            return Err(format!("invalid guide topic id: {echoed}"));
         }
         dismissed.insert(id);
     }
@@ -196,13 +197,27 @@ mod tests {
         assert_eq!(too_long.len(), 121);
         for id in ["Hub.A", "hub", "hub..a", "hub.a_b", too_long.as_str()] {
             let error = apply(Guide::default(), dismiss(&[id])).unwrap_err();
-            assert!(error.contains(id), "{error}");
+            let echoed = &id[..id.len().min(MAX_TOPIC_ID_LEN)];
+            assert!(error.contains(echoed), "{error}");
         }
         assert!(valid_topic_id("hub.account.full-name"));
         assert!(valid_topic_id(&too_long[..MAX_TOPIC_ID_LEN]));
         for id in ["hub.-a", "hub.a-", "hub.a--b", ".hub.a", "hub.a."] {
             assert!(!valid_topic_id(id), "{id}");
         }
+    }
+
+    #[test]
+    fn rejected_id_is_echoed_only_up_to_the_length_limit() {
+        let huge = "\u{e9}".repeat(10_000);
+        let error = apply(Guide::default(), dismiss(&[&huge])).unwrap_err();
+        assert_eq!(
+            error,
+            format!(
+                "invalid guide topic id: {}",
+                "\u{e9}".repeat(MAX_TOPIC_ID_LEN)
+            )
+        );
     }
 
     #[test]
