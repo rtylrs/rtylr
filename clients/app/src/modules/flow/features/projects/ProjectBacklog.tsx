@@ -13,6 +13,7 @@ import { useCanCreateTask, useCanEditTask } from '../../shared/lib/currentUser';
 import { formatShortDate, getInitials } from '../../shared/lib/utils';
 import { withAlpha } from '../../shared/lib/colorUtils';
 import { ListLoadFailed } from '../../shared/components/ListLoadFailed';
+import { ProjectUnavailable } from '../../shared/components/ProjectUnavailable';
 import TaskRow from '../../shared/components/TaskRow';
 import WorkloadBar from '../../shared/components/WorkloadBar';
 import CycleBadge from '../../shared/components/CycleBadge';
@@ -239,13 +240,17 @@ const ProjectBacklog: React.FC = () => {
   // ── Loading and failure ────────────────────────────────────────────────
   const tasksFailed = hasQueryFailed(tasksQuery);
   const cyclesFailed = hasQueryFailed(cyclesQuery);
-  if (projectLoading && !project) {
+  if (!project) {
     return (
-      <div className="p-6" style={{ color: 'var(--flow-text-muted)' }}>
-        {t('flow.project.loading')}
-      </div>
+      <ProjectUnavailable
+        projectId={projectId}
+        isLoading={projectLoading}
+        loadFailed={projectFailed}
+        onRetry={() => void refetchProject()}
+      />
     );
   }
+
   if (projectFailed || tasksFailed || cyclesFailed) {
     return (
       <ListLoadFailed
@@ -255,13 +260,6 @@ const ProjectBacklog: React.FC = () => {
           void cyclesQuery.refetch();
         }}
       />
-    );
-  }
-  if (!project) {
-    return (
-      <div className="p-6" style={{ color: 'var(--flow-text-muted)' }}>
-        {t('flow.project.notFound')}
-      </div>
     );
   }
   const loading = (tasksQuery.isPending || cyclesQuery.isPending) && !tasksFailed;

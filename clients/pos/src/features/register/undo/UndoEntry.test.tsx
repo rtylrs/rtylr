@@ -41,6 +41,7 @@ import { useExpenseCategoryStore } from '../../../shared/stores/expenseCategoryS
 import { useTillCurrencyStore } from '../../../shared/stores/tillCurrencyStore';
 import { openTradeDrawer, resetTradeDrawer } from '../../cash-drop/tradeFixture';
 import { retryCashMovement, syncPendingCashMovements } from '../../cash-drop/cashMovementQueueSync';
+import { sendAll } from '../../offline-queue/sendQueues';
 import { countUnsent, countWaiting } from '../../offline-queue/sessionQueue';
 import { switchLanguage } from '../../../test/i18n';
 
@@ -349,6 +350,14 @@ describe('an undo whose first answer is in doubt', () => {
 it('does not read as undone when a refusal could not be tidied up at once', async () => {
   drawer().paidOut(20, 'Ice', undefined, entry());
   render(<RegisterScreen />);
+  // The undo is still noting the refusal when the next pass is asked for, as on a busy till.
+  let noteRefusal!: () => void;
+  const passAsked = new Promise<void>((resolve) => { noteRefusal = resolve; });
+  const digest = crypto.subtle.digest.bind(crypto.subtle);
+  vi.spyOn(crypto.subtle, 'digest').mockImplementation(async (...args) => {
+    await passAsked;
+    return digest(...args);
+  });
   const { finishReservation } = useCashMovementQueueStore.getState();
   // As when another tab took the turn to send: the row stays until a later pass.
   useCashMovementQueueStore.setState({ finishReservation: () => false });
@@ -359,11 +368,15 @@ it('does not read as undone when a refusal could not be tidied up at once', asyn
     useCashMovementQueueStore.setState({ finishReservation });
   }
   expect(queue()).toHaveLength(1);
-  const sent = vi.fn(async () => undefined);
+  expect(toastMock.error).not.toHaveBeenCalled();
   await act(async () => {
-    await syncPendingCashMovements(sent);
+    const pass = sendAll();
+    noteRefusal();
+    await pass;
   });
-  expect(sent).not.toHaveBeenCalled();
+  expect(toastMock.error).toHaveBeenCalledTimes(1);
+  const posts = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST');
+  expect(posts).toEqual([]);
   expect(queue()).toEqual([]);
   expect(screen.queryByText('Undone')).toBeNull();
   expect(drawer().expectedCash()).toBe(80);

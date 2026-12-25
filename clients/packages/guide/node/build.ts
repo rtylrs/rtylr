@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   buildCatalogue,
+  docsPages,
   GUIDE_LANGUAGES,
   type CatalogueResult,
   type CatalogueTopic,
@@ -64,6 +65,9 @@ function write(topics: CatalogueTopic[]): void {
       json.set(`${language}/${name}.json`, `${JSON.stringify(Object.fromEntries(entries))}\n`);
     }
   }
+
+  // Read by the docs site. Outside the language folders, so the portal does not load it.
+  json.set('docs.json', `${JSON.stringify(docsPages(topics))}\n`);
 
   for (const name of listFiles(generatedDir, '.json')) {
     if (!json.has(name)) rmSync(join(generatedDir, name));

@@ -425,14 +425,19 @@ pub async fn detail(
     let id = checks.positive_path_id("id", &raw)?;
     checks.finish()?;
     let c = caller(&s, &u, "flow:projects:view").await?;
+    // One answer for both, so it never says that a project someone cannot open exists.
+    let missing = || onekit_error_response(StatusCode::NOT_FOUND, "Project not found");
     let p = s.store.project(c.business, id).await.map_err(|e| match e {
-        sqlx::Error::RowNotFound => {
-            onekit_error_response(StatusCode::NOT_FOUND, "Project not found")
-        }
+        sqlx::Error::RowNotFound => missing(),
         _ => failure("Failed to get project"),
     })?;
-    if !s.store.project_visible(c, &p).await.unwrap_or(false) {
-        return Err(denied());
+    if !s
+        .store
+        .project_visible(c, &p)
+        .await
+        .map_err(|_| failure("Failed to get project"))?
+    {
+        return Err(missing());
     }
     Ok(json_response(
         StatusCode::OK,

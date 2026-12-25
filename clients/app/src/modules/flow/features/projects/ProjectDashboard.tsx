@@ -15,6 +15,7 @@ import ProjectViewTabs from './ProjectViewTabs';
 import { useCurrentProject } from './useCurrentProject';
 import { useProjectLabourCost } from '../../shared/hooks/queries/useProjectLabourCost';
 import { ListLoadFailed } from '../../shared/components/ListLoadFailed';
+import { ProjectUnavailable } from '../../shared/components/ProjectUnavailable';
 import { hasQueryFailed } from '../../shared/lib/queryFailureUtils';
 import ProjectDashboardPanel from '../../../insights/shared/components/ProjectDashboardPanel';
 import { useEpicRollups } from '../tasks/useTasks';
@@ -117,11 +118,14 @@ const ProjectDashboard: React.FC = () => {
     return { total, statusCounts };
   }, [apiTasks]);
 
-  if (projectLoading && !project) {
+  if (!project) {
     return (
-      <div className="p-6" style={{ color: 'var(--flow-text-muted)' }}>
-        Loading project…
-      </div>
+      <ProjectUnavailable
+        projectId={projectId}
+        isLoading={projectLoading}
+        loadFailed={projectLoadFailed}
+        onRetry={() => void refetchProjects()}
+      />
     );
   }
 
@@ -143,14 +147,6 @@ const ProjectDashboard: React.FC = () => {
     return (
       <div role="status" className="p-6 text-sm" style={{ color: 'var(--flow-text-muted)' }}>
         {t('flowCommon.loading')}
-      </div>
-    );
-  }
-
-  if (!project) {
-    return (
-      <div className="p-6 text-flow-body" style={{ color: 'var(--flow-text-muted)' }}>
-        {t('flow.projectNotFound')}
       </div>
     );
   }
