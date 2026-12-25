@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import ConfirmModal from '../../shared/components/ConfirmModal';
 import { builtInReasonKey } from '../../shared/services/reasons/reasonChoice';
+import { useEmployeeSessionStore, type Employee } from '../../shared/stores/employeeSessionStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useStockUseQueueStore, type QueuedStockUse } from '../../shared/stores/stockUseQueueStore';
 import { formatDate } from '../../shared/utils/format';
@@ -20,16 +21,24 @@ const KIND_LABEL: Record<StockUseKind, string> = {
 
 const isKind = (kind: string | undefined): kind is StockUseKind => kind !== undefined && kind in KIND_LABEL;
 
+/**
+ * Whether this employee may discard the entry: their own, or anyone's for a
+ * manager. The role is the PIN employee's, not that of the till's account.
+ */
+const mayDiscard = (entry: QueuedStockUse, employee: Employee | null): boolean =>
+  employee !== null && (employee.role === 'manager' || employee.id === entry.employeeId);
+
 /** Waste, staff meals and stock used in service that the server does not have yet. */
 const QueuedStockUses: React.FC<{ entries: QueuedStockUse[] }> = ({ entries }) => {
   const { t, i18n } = useTranslation();
   const online = useOfflineQueueStore((s) => s.online);
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
-  const isRefused = (id: string | null, among: QueuedStockUse[]): boolean =>
-    among.some((entry) => entry.id === id && entry.status === 'failed');
-  const removing = isRefused(removingId, entries);
-  // The question goes when the entry is sent again, and does not come back by itself.
+  const employee = useEmployeeSessionStore((s) => s.employee);
+  const canRemove = (id: string | null, among: QueuedStockUse[], by: Employee | null): boolean =>
+    among.some((entry) => entry.id === id && entry.status === 'failed' && mayDiscard(entry, by));
+  const removing = canRemove(removingId, entries, employee);
+  // The question goes when the entry is sent again or somebody else signs in, and does not come back by itself.
   useEffect(() => {
     if (!removing) setRemovingId(null);
   }, [removing]);
@@ -56,7 +65,9 @@ const QueuedStockUses: React.FC<{ entries: QueuedStockUse[] }> = ({ entries }) =
   const removeEntry = (): void => {
     const { latest, remove } = useStockUseQueueStore.getState();
     // Another tab may be sending it again by now.
-    if (removingId && isRefused(removingId, latest())) remove(removingId);
+    if (removingId && canRemove(removingId, latest(), useEmployeeSessionStore.getState().employee)) {
+      remove(removingId);
+    }
     setRemovingId(null);
   };
 
@@ -101,9 +112,12 @@ const QueuedStockUses: React.FC<{ entries: QueuedStockUse[] }> = ({ entries }) =
                     <bdi>{entry.lastError}</bdi>
                   </div>
                 )}
+                {entry.status === 'failed' && !mayDiscard(entry, employee) && (
+                  <p className="text-xs text-pos-muted mt-1">{t('offlineQueue.stockUseDiscardBy')}</p>
+                )}
               </div>
               <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
-                {entry.status === 'failed' && (
+                {entry.status === 'failed' && mayDiscard(entry, employee) && (
                   <button
                     type="button"
                     onClick={() => setRemovingId(entry.id)}

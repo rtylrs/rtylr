@@ -17,6 +17,8 @@ export interface QueuedStockUse extends Partial<FailedTries> {
   productName: string;
   unit: string;
   staffName?: string;
+  /** The employee who made it. Only they or a manager may discard it. */
+  employeeId?: string;
   cashierName?: string;
   queuedAt: string;
   retries: number;
@@ -26,7 +28,14 @@ export interface QueuedStockUse extends Partial<FailedTries> {
 
 export type NewStockUse = Pick<
   QueuedStockUse,
-  'businessId' | 'operatorToken' | 'request' | 'productName' | 'unit' | 'staffName' | 'cashierName'
+  | 'businessId'
+  | 'operatorToken'
+  | 'request'
+  | 'productName'
+  | 'unit'
+  | 'staffName'
+  | 'employeeId'
+  | 'cashierName'
 > & { request: { clientKey: string } };
 
 interface StockUseQueueState {

@@ -33,6 +33,7 @@ vi.mock('../../../shared/services/reasons/useReasonList', () => ({
   }),
 }));
 
+import { useEmployeeSessionStore } from '../../../shared/stores/employeeSessionStore';
 import { withPersistenceSuppressed } from '../../../shared/services/storage/posTenantStorage';
 import { useOfflineQueueStore } from '../../../shared/stores/offlineQueueStore';
 import { useStockPickStore } from '../../../shared/stores/stockPickStore';
@@ -395,5 +396,54 @@ describe('without a connection', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     act(() => useStockUseQueueStore.getState().markFailed(id, 'Still not turned on'));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  describe('when somebody else is signed in', () => {
+    const discard = () => screen.queryByRole('button', { name: 'Discard' });
+    const signIn = (id: string, role = 'cashier') =>
+      act(() =>
+        useEmployeeSessionStore.setState(({ employee }) => ({ employee: employee && { ...employee, id, role } }))
+      );
+
+    async function refusedMilk(): Promise<void> {
+      open('waste');
+      await wasteMilk();
+      client.wasteStock.mockRejectedValue(apiError(409, 'This is not turned on for this business.'));
+      await act(sendWaiting);
+      expect(queue()[0]).toMatchObject({ status: 'failed', employeeId: '7' });
+    }
+
+    it('lets only its own cashier or a manager discard a refused entry', async () => {
+      await refusedMilk();
+      expect(discard()).toBeTruthy();
+      expect(screen.queryByText(/or a manager can discard it/)).toBeNull();
+      signIn('8');
+      expect(discard()).toBeNull();
+      expect(screen.getByText(/or a manager can discard it/)).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+      signIn('8', 'manager');
+      expect(discard()).toBeTruthy();
+    });
+
+    it('takes the question away with the employee who asked it', async () => {
+      await refusedMilk();
+      fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+      expect(screen.getByRole('dialog')).toBeTruthy();
+      signIn('8');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      signIn('7');
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(queue()).toHaveLength(1);
+    });
+
+    it('leaves an entry kept without its employee to a manager', async () => {
+      await refusedMilk();
+      act(() =>
+        useStockUseQueueStore.setState((s) => ({ queue: s.queue.map((q) => ({ ...q, employeeId: undefined })) }))
+      );
+      expect(discard()).toBeNull();
+      signIn('8', 'manager');
+      expect(discard()).toBeTruthy();
+    });
   });
 });

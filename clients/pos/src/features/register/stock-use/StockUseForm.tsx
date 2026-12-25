@@ -65,6 +65,7 @@ const StockUseForm: React.FC<{ kind: StockUseKind }> = ({ kind }) => {
         businessId: resolveTenantBusinessId(),
         locationId,
         operatorToken: employee?.operatorToken ?? null,
+        employeeId: employee?.id,
         cashierName: employee?.name,
         product,
         quantityInput: quantity,

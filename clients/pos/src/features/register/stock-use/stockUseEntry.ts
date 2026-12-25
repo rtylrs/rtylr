@@ -17,6 +17,7 @@ interface StockUseInput {
   businessId: string | null;
   locationId: number | null;
   operatorToken: string | null;
+  employeeId?: string;
   cashierName?: string;
   product: StockProduct | null;
   quantityInput: string;
@@ -56,6 +57,7 @@ export function buildStockUse(input: StockUseInput): NewStockUse {
     productName: product.name,
     unit: product.unit,
     ...(kind === 'staff_meal' && staff ? { staffName: staff.name } : {}),
+    ...(input.employeeId ? { employeeId: input.employeeId } : {}),
     ...(input.cashierName ? { cashierName: input.cashierName } : {}),
     request: {
       branchId: String(locationId),

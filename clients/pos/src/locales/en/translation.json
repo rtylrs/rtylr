@@ -1039,6 +1039,7 @@
     "stockUses": "Stock entries",
     "stockUseWaiting": "Waiting to be sent",
     "stockUseRefused": "Not accepted",
+    "stockUseDiscardBy": "Only the employee who made this entry or a manager can discard it.",
     "stockUseDiscardTitle": "Discard this entry?",
     "stockUseDiscardMessage": "It will be deleted from this till and never sent. If you are not sure whether it arrived, press Retry first: it is never recorded twice.",
     "stockUseFor": "For {{name}}",
