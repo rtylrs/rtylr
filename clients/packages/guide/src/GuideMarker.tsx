@@ -29,6 +29,7 @@ import type { GuideTopicId } from './generated/topics';
 import { useGuide } from './GuideProvider';
 import { useCountedInRegion } from './GuideRegion';
 import { loadCachedGuideModule, loadGuideModule } from './loadGuide';
+import { ScrollingText } from './ScrollingText';
 import type { GuideContextValue, GuideModuleText, GuideTopic } from './types';
 
 const WIDE_SCREEN = '(min-width: 640px)';
@@ -86,7 +87,10 @@ function useTopicText(guide: GuideContextValue, topic: string): GuideTopic | und
   const { language, load = loadGuideModule } = guide;
   const module = moduleOfTopic(topic);
   const key = `${language}/${module}`;
-  const [loaded, setLoaded] = useState<{ key: string; text: GuideModuleText }>();
+  const [loaded, setLoaded] = useState<{
+    key: string;
+    text: GuideModuleText;
+  }>();
 
   useEffect(() => {
     let current = true;
@@ -202,25 +206,24 @@ function VisibleMarker({
 
   const details = (
     <>
-      <div
-        id={bodyId}
-        className="mt-2 space-y-2 text-sm leading-relaxed break-words [&_ol]:list-decimal [&_ol]:ps-5 [&_ul]:list-disc [&_ul]:ps-5"
-      >
+      <ScrollingText id={bodyId} label={title} borderColor={surface.borderColor}>
         <ReactMarkdown components={markdownComponents}>{body}</ReactMarkdown>
+      </ScrollingText>
+      <div className="shrink-0">
+        <a
+          href={guideDocsUrl(topic, guide.language)}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={t('guide.popup.readMoreLabel')}
+          className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium underline"
+        >
+          {t('guide.popup.readMore')}
+          <ExternalLink size={14} aria-hidden="true" className="rtl:-scale-x-100" />
+        </a>
+        <Button className="mt-2 h-11 w-full" style={primaryAction} onClick={act}>
+          {t(isDismissed ? 'guide.popup.showAgain' : 'guide.popup.gotIt')}
+        </Button>
       </div>
-      <a
-        href={guideDocsUrl(topic, guide.language)}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={t('guide.popup.readMoreLabel')}
-        className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium underline"
-      >
-        {t('guide.popup.readMore')}
-        <ExternalLink size={14} aria-hidden="true" className="rtl:-scale-x-100" />
-      </a>
-      <Button className="mt-2 h-11 w-full" style={primaryAction} onClick={act}>
-        {t(isDismissed ? 'guide.popup.showAgain' : 'guide.popup.gotIt')}
-      </Button>
     </>
   );
 
@@ -233,9 +236,9 @@ function VisibleMarker({
           aria-describedby={bodyId}
           onOpenAutoFocus={focusPopup}
           style={surface}
-          className="max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-xl border p-4 text-start shadow-dropdown"
+          className="flex max-h-[var(--radix-popover-content-available-height)] w-80 flex-col max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-xl border p-4 text-start shadow-dropdown"
         >
-          <h2 id={titleId} className="text-base font-semibold">
+          <h2 id={titleId} className="shrink-0 text-base font-semibold">
             {title}
           </h2>
           {details}
@@ -252,9 +255,9 @@ function VisibleMarker({
         onOpenAutoFocus={focusPopup}
         closeLabel={t('guide.popup.close')}
         style={surface}
-        className="inset-x-0 top-auto bottom-0 max-h-[85dvh] max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-none rounded-t-2xl border-t pb-[max(1.5rem,env(safe-area-inset-bottom))] text-start outline-none [&>button:last-child]:end-2 [&>button:last-child]:top-3 [&>button:last-child]:flex [&>button:last-child]:size-11 [&>button:last-child]:items-center [&>button:last-child]:justify-center"
+        className="inset-x-0 top-auto bottom-0 flex max-h-[85dvh] flex-col max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-none rounded-t-2xl border-t pb-[max(1.5rem,env(safe-area-inset-bottom))] text-start outline-none [&>button:last-child]:end-2 [&>button:last-child]:top-3 [&>button:last-child]:flex [&>button:last-child]:size-11 [&>button:last-child]:items-center [&>button:last-child]:justify-center"
       >
-        <DialogTitle className="pe-8">{title}</DialogTitle>
+        <DialogTitle className="shrink-0 pe-8">{title}</DialogTitle>
         {details}
       </DialogContent>
     </Dialog>
