@@ -179,13 +179,13 @@ const ProjectSettings: React.FC = () => {
         <h1 className="text-flow-title font-bold mt-1" style={{ color: 'var(--flow-text)' }}>
           {t('flowNav.settings')}
         </h1>
-        <div className="flex gap-4 mt-3">
+        <div className="-mx-6 mt-3 flex gap-4 overflow-x-auto px-6">
           {shownTabs.map((t) => (
             <button
               type="button"
               key={t.id}
               onClick={() => setTab(t.id)}
-              className="text-flow-meta pb-1 border-b-2 transition-colors"
+              className="shrink-0 whitespace-nowrap text-flow-meta pb-1 border-b-2 transition-colors"
               style={{
                 color: tab === t.id ? 'var(--flow-text)' : 'var(--flow-text-muted)',
                 borderColor: tab === t.id ? 'var(--accent)' : 'transparent',
