@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
+import { useMediaQuery } from '@voxire/utils';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { Contact, Phone, Plus, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -98,7 +99,8 @@ const Leads: React.FC = () => {
     [leads.data]
   );
   const total = leads.data?.pages[0]?.total;
-  const virtual = useVirtualRows(rows.length, { estimateSize: 53, headerRows: 1 });
+  const stacked = useMediaQuery('(max-width: 720px)');
+  const virtual = useVirtualRows(rows.length, { estimateSize: stacked ? 220 : 53, headerRows: 1 });
   const counts = useMemo(() => {
     const byStatus = new Map(
       (stats.data?.byStatus ?? []).map((item) => [item.status, item.count ?? 0])

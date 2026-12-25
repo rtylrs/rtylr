@@ -678,6 +678,9 @@ button.sales-stat:hover {
   .sales-leads :is(table, thead, tbody) {
     display: block;
   }
+  .sales-leads .virtual-spacer {
+    display: block;
+  }
   .sales-leads .sales-lead-heading {
     display: none;
   }
