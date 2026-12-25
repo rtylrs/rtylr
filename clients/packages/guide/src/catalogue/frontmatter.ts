@@ -69,6 +69,7 @@ function parseHeader(header: string): Pick<ParsedTopicFile, 'title' | 'summary' 
   return { title, summary, sources };
 }
 
+// Only a value wholly inside one pair: `"Save" and "Cancel"` keeps its quotes.
 function unquote(value: string): string {
-  return value.replace(/^(["'])(.*)\1$/, '$2');
+  return value.replace(/^(["'])((?:(?!\1).)*)\1$/, '$2');
 }

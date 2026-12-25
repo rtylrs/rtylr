@@ -107,4 +107,13 @@ describe('parseTopicFile', () => {
       parseTopicFile(file(['title: The "Pro" plan', 'summary: "Open'], 'Body.'))
     ).toMatchObject({ title: 'The "Pro" plan', summary: '"Open' });
   });
+
+  it('keeps the quotes of a value that only starts and ends with a quoted word', () => {
+    const text = file(['title: "Save" and "Cancel"', "summary: 'Yes' or 'No'"], 'Body.');
+
+    expect(parseTopicFile(text)).toMatchObject({
+      title: '"Save" and "Cancel"',
+      summary: "'Yes' or 'No'",
+    });
+  });
 });
