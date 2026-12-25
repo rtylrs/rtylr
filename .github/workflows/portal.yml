@@ -138,3 +138,10 @@ jobs:
         with:
           name: portal-playwright-report
           path: clients/app/playwright-report
+
+      - name: Upload Team Leave directory screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hr-directory
+          path: clients/app/test-results/hr-directory/
