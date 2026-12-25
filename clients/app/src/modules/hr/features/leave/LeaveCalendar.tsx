@@ -144,85 +144,95 @@ const LeaveCalendarInner = (): React.JSX.Element => {
         <Skeleton height={400} />
       ) : (
         <Card style={{ padding: 0, overflow: 'hidden' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)' }}>
-            {DAYS_OF_WEEK_KEYS.map((key) => (
-              <div
-                key={key}
-                style={{
-                  padding: '8px 4px',
-                  textAlign: 'center',
-                  fontSize: 10,
-                  fontWeight: 600,
-                  color: 'var(--hr-text-muted)',
-                  textTransform: 'uppercase',
-                  borderBottom: '1px solid var(--hr-border)',
-                }}
-              >
-                {t(key)}
-              </div>
-            ))}
-
-            {calendarDays.map((date, idx) => {
-              const isCurrentMonth = date.getMonth() === month - 1;
-              const isToday = date.toDateString() === now.toDateString();
-              const dayEntries = getEntriesForDate(date);
-
-              return (
+          <div style={{ overflowX: 'auto' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(7, minmax(96px, 1fr))',
+                minWidth: 672,
+              }}
+            >
+              {DAYS_OF_WEEK_KEYS.map((key) => (
                 <div
-                  key={idx}
+                  key={key}
                   style={{
-                    minHeight: 72,
-                    padding: 4,
+                    padding: '8px 4px',
+                    textAlign: 'center',
+                    fontSize: 10,
+                    fontWeight: 600,
+                    color: 'var(--hr-text-muted)',
+                    textTransform: 'uppercase',
                     borderBottom: '1px solid var(--hr-border)',
-                    borderRight: (idx + 1) % 7 !== 0 ? '1px solid var(--hr-border)' : undefined,
-                    opacity: isCurrentMonth ? 1 : 0.35,
-                    background: isToday
-                      ? 'color-mix(in srgb, var(--hr-accent) 3%, transparent)'
-                      : undefined,
                   }}
                 >
+                  {t(key)}
+                </div>
+              ))}
+
+              {calendarDays.map((date, idx) => {
+                const isCurrentMonth = date.getMonth() === month - 1;
+                const isToday = date.toDateString() === now.toDateString();
+                const dayEntries = getEntriesForDate(date);
+
+                return (
                   <div
+                    key={idx}
                     style={{
-                      fontSize: 11,
-                      fontWeight: isToday ? 700 : 500,
-                      color: isToday ? 'var(--hr-accent)' : 'var(--hr-text)',
-                      marginBottom: 2,
-                      textAlign: 'right',
-                      padding: '2px 4px',
+                      minHeight: 72,
+                      padding: 4,
+                      borderBottom: '1px solid var(--hr-border)',
+                      borderInlineEnd:
+                        (idx + 1) % 7 !== 0 ? '1px solid var(--hr-border)' : undefined,
+                      opacity: isCurrentMonth ? 1 : 0.35,
+                      background: isToday
+                        ? 'color-mix(in srgb, var(--hr-accent) 3%, transparent)'
+                        : undefined,
                     }}
                   >
-                    {date.getDate()}
+                    <div
+                      style={{
+                        fontSize: 11,
+                        fontWeight: isToday ? 700 : 500,
+                        color: isToday ? 'var(--hr-accent)' : 'var(--hr-text)',
+                        marginBottom: 2,
+                        textAlign: 'end',
+                        padding: '2px 4px',
+                      }}
+                    >
+                      {date.getDate()}
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                      {dayEntries.slice(0, 3).map((entry) => (
+                        <div
+                          key={entry.id}
+                          className="text-[12px] md:text-[9px]"
+                          style={{
+                            padding: '1px 4px',
+                            borderRadius: 4,
+                            background: 'color-mix(in srgb, var(--hr-accent) 13%, transparent)',
+                            color: 'var(--hr-accent)',
+                            fontWeight: 600,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {entry.employeeName || t('hrLeave.employee')}
+                        </div>
+                      ))}
+                      {dayEntries.length > 3 && (
+                        <div
+                          className="text-[12px] md:text-[9px]"
+                          style={{ color: 'var(--hr-text-dim)', textAlign: 'center' }}
+                        >
+                          +{dayEntries.length - 3}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                    {dayEntries.slice(0, 3).map((entry) => (
-                      <div
-                        key={entry.id}
-                        style={{
-                          fontSize: 9,
-                          padding: '1px 4px',
-                          borderRadius: 4,
-                          background: 'color-mix(in srgb, var(--hr-accent) 13%, transparent)',
-                          color: 'var(--hr-accent)',
-                          fontWeight: 600,
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {entry.employeeName || t('hrLeave.employee')}
-                      </div>
-                    ))}
-                    {dayEntries.length > 3 && (
-                      <div
-                        style={{ fontSize: 9, color: 'var(--hr-text-dim)', textAlign: 'center' }}
-                      >
-                        +{dayEntries.length - 3}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </Card>
       )}
