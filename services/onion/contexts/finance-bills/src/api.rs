@@ -583,7 +583,7 @@ async fn update_bill(
         ),
         Err(BillError::FromTill) => onekit_error_response(
             StatusCode::CONFLICT,
-            "This bill came from the till and is already in the journal, so its amount and currency cannot change",
+            "This bill came from the till and is already in the journal, so its amount, currency and supplier cannot change",
         ),
         Err(BillError::BelowPaid) => onekit_error_response(
             StatusCode::CONFLICT,

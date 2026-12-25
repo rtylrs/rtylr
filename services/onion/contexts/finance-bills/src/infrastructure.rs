@@ -8,7 +8,7 @@ use sqlx::{MySql, QueryBuilder, Row};
 
 use crate::application::BillRepository;
 use crate::domain::{
-    parse_date_strict, validate_bill_status_transition, Bill, BillError, BillInput,
+    parse_date_strict, validate_bill_status_transition, Bill, BillChange, BillError, BillInput,
 };
 
 const BILL_COLUMNS: &str = "CAST(id AS SIGNED), CAST(owner_id AS SIGNED), \
@@ -429,7 +429,13 @@ impl BillRepository for SqlxBillRepository {
         validate_bill_status_transition(&current.status, &next_status)?;
         input.status = next_status;
         merge_bill_input(&mut input, &current);
-        current.check_change(input.amount_cents, &input.currency, &input.status)?;
+        let change = BillChange {
+            supplier_id: input.supplier_id,
+            amount_cents: input.amount_cents,
+            currency: &input.currency,
+            status: &input.status,
+        };
+        current.check_change(&change)?;
         validate_bill_references(&self.pool, business_id, input.purchase_order_id).await?;
 
         let due_date = match parse_date_strict(&input.due_date) {
@@ -449,7 +455,8 @@ impl BillRepository for SqlxBillRepository {
         let amount = money::format_cents(input.amount_cents);
         // The guards repeat in the statement against what is stored now: the
         // amount stays at or above what is paid, and a till bill keeps the
-        // amount and currency its journal entry posted.
+        // amount and currency its journal entry posted and the supplier the
+        // till named.
         let result = sqlx::query(
             "UPDATE finance_bills \
              SET supplier_id = ?, supplier_name = ?, purchase_order_id = ?, amount = ?, \
@@ -457,6 +464,7 @@ impl BillRepository for SqlxBillRepository {
              WHERE id = ? AND business_id = ? AND status = ? AND status <> 'paid' \
                AND amount_paid <= ? \
                AND (source_type IS NULL OR (amount = ? AND currency <=> ? \
+                 AND (COALESCE(supplier_id, 0) = 0 OR supplier_id <=> ?) \
                  AND NOT (? = 'paid' AND amount_paid < amount)))",
         )
         .bind(supplier_id)
@@ -473,16 +481,13 @@ impl BillRepository for SqlxBillRepository {
         .bind(&amount)
         .bind(&amount)
         .bind(optional(&input.currency))
+        .bind(supplier_id)
         .bind(&input.status)
         .execute(&self.pool)
         .await
         .map_err(|e| BillError::Other(e.to_string()))?;
         if result.rows_affected() == 0 {
-            self.get(business_id, id).await?.check_change(
-                input.amount_cents,
-                &input.currency,
-                &input.status,
-            )?;
+            self.get(business_id, id).await?.check_change(&change)?;
         }
         Ok(())
     }
