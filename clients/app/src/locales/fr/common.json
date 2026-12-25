@@ -356,6 +356,10 @@
     "accountDescription": "Votre profil et vos préférences",
     "openApp": "Ouvrir {{app}} dans un nouvel onglet",
     "noApps": "Aucune application n’est attribuée à votre compte. Contactez le propriétaire ou un administrateur.",
+    "requestHelp": "Aucune application ne vous est encore attribuée. Choisissez une application et envoyez une demande à vos administrateurs.",
+    "chooseApp": "Choisir une application",
+    "requestSent": "Demande envoyée. Un administrateur doit approuver votre accès avant que vous puissiez ouvrir cette application.",
+    "requestFailed": "Échec de l’envoi. Réessayez ou contactez un administrateur.",
     "openWorkspaceApp": "Ouvrir {{app}}"
   },
   "dashboard": "Tableau de bord",
