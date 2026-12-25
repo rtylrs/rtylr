@@ -96,7 +96,9 @@ const VerifyEmail: React.FC = () => {
   // The emailed link usually opens in another tab. This one waits for it and
   // moves on by itself once the account is verified.
   useEffect(() => {
-    if (!signedIn || status === 'loading') return;
+    // Only the waiting tab should auto-advance. Keep the link result visible,
+    // even when the browser has a cookie for another account.
+    if (!signedIn || hasLinkToken || status === 'loading') return;
     if (status === 'success') {
       window.location.assign(continuePath);
       return;
@@ -112,7 +114,7 @@ const VerifyEmail: React.FC = () => {
         });
     }, VERIFIED_POLL_MS);
     return () => window.clearInterval(timer);
-  }, [signedIn, status, continuePath]);
+  }, [signedIn, hasLinkToken, status, continuePath]);
 
   const [resendEmail, setResendEmail] = useState(params.get('email') ?? '');
 
