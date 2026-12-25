@@ -7,8 +7,15 @@ import enCommon from '../../src/locales/en/common.json' with { type: 'json' };
 import arFlow from '../../src/modules/flow/locales/ar/flow.json' with { type: 'json' };
 import enFlow from '../../src/modules/flow/locales/en/flow.json' with { type: 'json' };
 import { test, expect, type Page } from '../fixtures';
+import { expectStartVisible } from './support/bidi';
 import { captureMobile, expectFitsViewport } from './support/checks';
-import { FLOW_DETAIL_TASK_ID, FLOW_PROJECT_ID, FLOW_URL, stubFlowWorkspace } from './support/flow';
+import {
+  FLOW_DETAIL_TASK_ID,
+  FLOW_PROJECT_ID,
+  FLOW_URL,
+  flowTasks,
+  stubFlowWorkspace,
+} from './support/flow';
 import {
   MOBILE_LANGUAGES,
   PORTAL_URL,
@@ -110,6 +117,11 @@ async function openedMenu(page: Page): Promise<Locator> {
   return menu;
 }
 
+// Typed in Latin letters and longer than a phone menu can show on one line.
+const LONG_BUSINESS = 'Harbour Bakery and Coffee Roasters of the Central District';
+const LONG_TASK =
+  'Order the espresso machine and both grinders from the supplier before the kitchen is fitted';
+
 for (const language of MOBILE_LANGUAGES) {
   const text = copy[language];
 
@@ -123,7 +135,7 @@ for (const language of MOBILE_LANGUAGES) {
         json: encodeListMyBusinessesResponse({
           businesses: [
             { id: '1', name: 'Northwind', isOwned: true, isActive: true, parentId: '0' },
-            { id: '2', name: 'Harbour Bakery', isOwned: true, isActive: true, parentId: '0' },
+            { id: '2', name: LONG_BUSINESS, isOwned: true, isActive: true, parentId: '0' },
           ],
         }),
       })
@@ -158,6 +170,11 @@ for (const language of MOBILE_LANGUAGES) {
       language,
       menu,
       menu.getByRole('menuitem', { name: text.businesses.manage })
+    );
+
+    // A long name is cut at its end, so the reader still sees how it starts.
+    await expectStartVisible(
+      menu.getByRole('menuitem', { name: LONG_BUSINESS }).getByText(LONG_BUSINESS, { exact: true })
     );
 
     await captureMobile(page, 'menu-direction-switcher');
@@ -219,5 +236,34 @@ for (const language of MOBILE_LANGUAGES) {
     );
 
     await captureMobile(page, 'menu-direction-subtask');
+  });
+
+  test(`A long option keeps the parent picker on the phone (${language}) @screenshots`, async ({
+    page,
+    context,
+  }) => {
+    // An epic, because the task on screen has subtasks and may only sit under one.
+    const tasks = flowTasks(language).map((task, index) =>
+      index === 1 ? { ...task, title: LONG_TASK, taskType: 'epic' } : task
+    );
+    await stubFlowWorkspace(page, context, { language, tasks });
+    await page.goto(`${FLOW_URL}/task/${FLOW_DETAIL_TASK_ID}`);
+    await expect(page.locator('html')).toHaveAttribute('dir', text.dir);
+
+    const trigger = page.getByRole('button', {
+      name: new RegExp(`^${text.flow.epics.changeParent}`),
+    });
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.click();
+
+    const menu = await openedMenu(page);
+    await expectFitsViewport(menu);
+    // The short first option starts the list: a menu wider than the phone pushed it off screen.
+    await expectFitsViewport(menu.getByText(text.flow.epics.noParent, { exact: true }));
+    const long = menu.getByText(`${tasks[1].identifier} ${LONG_TASK}`, { exact: true });
+    await expectFitsViewport(long);
+    await expectStartVisible(long);
+
+    await captureMobile(page, 'menu-direction-parent-picker');
   });
 }
