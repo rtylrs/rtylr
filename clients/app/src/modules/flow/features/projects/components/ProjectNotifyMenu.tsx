@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AtSign, Bell, BellOff, BellRing, Check } from 'lucide-react';
 import { toast } from 'sonner';
+import { Popover, PopoverContent, PopoverTrigger } from '@voxire/ui';
 import {
   LEVELS,
   type Level,
@@ -22,12 +23,10 @@ const ICONS: Record<Level, typeof Bell> = {
  * assignments, or only assignments. The bell shows the choice at a glance.
  */
 const ProjectNotifyMenu = ({ projectId }: { projectId: string }): React.JSX.Element => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const level = useProjectLevel(projectId);
   const setLevel = useSetNotificationLevel();
   const [open, setOpen] = useState(false);
-  const menuId = useId();
-  const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const Icon = ICONS[level];
@@ -42,21 +41,12 @@ const ProjectNotifyMenu = ({ projectId }: { projectId: string }): React.JSX.Elem
     if (restore) triggerRef.current?.focus();
   }, []);
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [open]);
-
   // Focus lands on the current choice, so Enter keeps it and arrows move on.
-  useEffect(() => {
-    if (!open) return;
+  const focusCurrent = (e: Event) => {
+    e.preventDefault();
     const list = items();
     (list.find((el) => el.getAttribute('aria-checked') === 'true') ?? list[0])?.focus();
-  }, [open]);
+  };
 
   const choose = (next: Level) => {
     close(true);
@@ -77,8 +67,9 @@ const ProjectNotifyMenu = ({ projectId }: { projectId: string }): React.JSX.Elem
       close(true);
       return;
     }
+    // The menu is drawn outside the header, so Tab carries on from the bell.
     if (e.key === 'Tab') {
-      close(false);
+      close(true);
       return;
     }
     const list = items();
@@ -96,90 +87,90 @@ const ProjectNotifyMenu = ({ projectId }: { projectId: string }): React.JSX.Elem
   const label = t('flow.notifyLevel.button', { level: t(`flow.notifyLevel.${level}.title`) });
 
   return (
-    <div ref={rootRef} className="relative">
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowDown' && !open) {
-            e.preventDefault();
-            setOpen(true);
-          }
-        }}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        aria-label={label}
-        title={label}
-        className="h-7 w-7 rounded-sm flex items-center justify-center hover:bg-[var(--flow-hover)] transition-colors"
-        style={{
-          color: level === 'default' ? 'var(--flow-text-dim)' : 'var(--accent-on-muted)',
-          background: level === 'default' ? undefined : 'var(--accent-muted)',
-        }}
-      >
-        <Icon size={13} aria-hidden="true" />
-      </button>
-      {open && (
-        <div
-          ref={menuRef}
-          id={menuId}
-          role="menu"
-          aria-label={t('flow.notifyLevel.menu')}
-          onKeyDown={onMenuKeyDown}
-          className="absolute end-0 top-full mt-1 z-30 w-[280px] max-w-[calc(100vw-2rem)] rounded-lg py-1"
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          ref={triggerRef}
+          type="button"
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' && !open) {
+              e.preventDefault();
+              setOpen(true);
+            }
+          }}
+          aria-haspopup="menu"
+          aria-label={label}
+          title={label}
+          className="h-11 w-11 md:h-7 md:w-7 rounded-sm flex items-center justify-center hover:bg-[var(--flow-hover)] transition-colors"
           style={{
-            background: 'var(--flow-card)',
-            border: '1px solid var(--flow-border)',
-            boxShadow: 'var(--flow-shadow)',
+            color: level === 'default' ? 'var(--flow-text-dim)' : 'var(--accent-on-muted)',
+            background: level === 'default' ? undefined : 'var(--accent-muted)',
           }}
         >
-          <p
-            className="px-3 pt-1.5 pb-1 text-flow-meta font-semibold"
-            style={{ color: 'var(--flow-text-dim)' }}
-          >
-            {t('flow.notifyLevel.menu')}
-          </p>
-          {LEVELS.map((option) => {
-            const OptionIcon = ICONS[option];
-            const checked = option === level;
-            return (
-              <button
-                key={option}
-                type="button"
-                role="menuitemradio"
-                aria-checked={checked}
-                tabIndex={-1}
-                onClick={() => choose(option)}
-                className="w-full text-start px-3 py-2 flex items-start gap-2.5 hover:bg-[var(--flow-hover)] focus-visible:bg-[var(--flow-hover)]"
-                style={{ color: 'var(--flow-text)' }}
-              >
-                <OptionIcon
-                  size={14}
-                  aria-hidden="true"
-                  className="mt-0.5 shrink-0"
-                  style={{ color: 'var(--flow-text-dim)' }}
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-flow-meta font-medium">
-                    {t(`flow.notifyLevel.${option}.title`)}
-                  </span>
-                  <span className="block text-flow-meta" style={{ color: 'var(--flow-text-dim)' }}>
-                    {t(`flow.notifyLevel.${option}.description`)}
-                  </span>
+          <Icon size={13} aria-hidden="true" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent
+        ref={menuRef}
+        role="menu"
+        dir={i18n?.dir?.()}
+        align="end"
+        collisionPadding={12}
+        onOpenAutoFocus={focusCurrent}
+        aria-label={t('flow.notifyLevel.menu')}
+        onKeyDown={onMenuKeyDown}
+        className="w-[280px] max-w-[calc(100vw-1.5rem)] rounded-lg py-1"
+        style={{
+          background: 'var(--flow-card)',
+          border: '1px solid var(--flow-border)',
+          boxShadow: 'var(--flow-shadow)',
+        }}
+      >
+        <p
+          className="px-3 pt-1.5 pb-1 text-flow-meta font-semibold"
+          style={{ color: 'var(--flow-text-dim)' }}
+        >
+          {t('flow.notifyLevel.menu')}
+        </p>
+        {LEVELS.map((option) => {
+          const OptionIcon = ICONS[option];
+          const checked = option === level;
+          return (
+            <button
+              key={option}
+              type="button"
+              role="menuitemradio"
+              aria-checked={checked}
+              tabIndex={-1}
+              onClick={() => choose(option)}
+              className="w-full text-start px-3 py-2 flex items-start gap-2.5 hover:bg-[var(--flow-hover)] focus-visible:bg-[var(--flow-hover)]"
+              style={{ color: 'var(--flow-text)' }}
+            >
+              <OptionIcon
+                size={14}
+                aria-hidden="true"
+                className="mt-0.5 shrink-0"
+                style={{ color: 'var(--flow-text-dim)' }}
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block text-flow-meta font-medium">
+                  {t(`flow.notifyLevel.${option}.title`)}
                 </span>
-                <Check
-                  size={13}
-                  aria-hidden="true"
-                  className="mt-0.5 shrink-0"
-                  style={{ visibility: checked ? 'visible' : 'hidden', color: 'var(--accent)' }}
-                />
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
+                <span className="block text-flow-meta" style={{ color: 'var(--flow-text-dim)' }}>
+                  {t(`flow.notifyLevel.${option}.description`)}
+                </span>
+              </span>
+              <Check
+                size={13}
+                aria-hidden="true"
+                className="mt-0.5 shrink-0"
+                style={{ visibility: checked ? 'visible' : 'hidden', color: 'var(--accent)' }}
+              />
+            </button>
+          );
+        })}
+      </PopoverContent>
+    </Popover>
   );
 };
 

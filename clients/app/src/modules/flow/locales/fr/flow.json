@@ -733,6 +733,9 @@
       "cancelled": "Annulé"
     }
   },
+  "viewSettings": {
+    "saveFailed": "La modification de l’affichage n’a pas été enregistrée. Elle reste à l’écran jusqu’au rechargement de la page."
+  },
   "board": {
     "pageTitle": "Tableau · rtylr",
     "addTaskLabel": "Ajouter une tâche",

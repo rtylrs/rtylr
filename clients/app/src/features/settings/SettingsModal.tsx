@@ -113,7 +113,16 @@ export default function SettingsModal() {
   return (
     <Dialog open={router !== null} onOpenChange={(open) => !open && close()}>
       {router && (
-        <DialogContent className="settings-modal-dialog" aria-describedby={undefined}>
+        <DialogContent
+          className="settings-modal-dialog"
+          aria-describedby={undefined}
+          onCloseAutoFocus={(event) => {
+            // Opened from a store, so there is no trigger to return focus to. The page's main
+            // region takes it: an app bar link would show its tooltip on focus.
+            event.preventDefault();
+            document.getElementById('main-content')?.focus({ preventScroll: true });
+          }}
+        >
           {/* Outside the modal router so the dialog is named as soon as it opens. */}
           <DialogTitle className="sr-only">{t('common.nav.settings')}</DialogTitle>
           {/* The modal router is separate from the app's registered router type. */}

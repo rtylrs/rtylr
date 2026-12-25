@@ -4,6 +4,8 @@ use sqlx::{mysql::MySqlRow, MySql, MySqlPool, QueryBuilder, Row};
 use std::collections::HashSet;
 
 pub struct SqlCustomers(pub MySqlPool);
+#[cfg(test)]
+mod index_tests;
 mod loyalty;
 #[cfg(test)]
 #[tokio::test]
@@ -732,7 +734,18 @@ impl Repository for SqlCustomers {
         .flatten()
         .unwrap_or_default();
         let (start, end) = domain::month(chrono::Utc::now(), &zone);
-        let totals=sqlx::query_as("SELECT COUNT(IF(is_active=TRUE,1,NULL)),COUNT(IF(created_at>=? AND created_at<?,1,NULL)),COUNT(IF(is_active=TRUE AND loyalty_points>0,1,NULL)) FROM crm_customers WHERE business_id=?").bind(start).bind(end).bind(b).fetch_one(&self.0);
+        // Counted separately so that each count can be answered from an index alone.
+        let totals = sqlx::query_as(
+            "SELECT (SELECT COUNT(*) FROM crm_customers WHERE business_id=? AND is_active=TRUE),
+                (SELECT COUNT(*) FROM crm_customers WHERE business_id=? AND created_at>=? AND created_at<?),
+                (SELECT COUNT(*) FROM crm_customers WHERE business_id=? AND is_active=TRUE AND loyalty_points>0)",
+        )
+        .bind(b)
+        .bind(b)
+        .bind(start)
+        .bind(end)
+        .bind(b)
+        .fetch_one(&self.0);
         let top_customers=sqlx::query("SELECT id,first_name,last_name,email,CAST(total_spent AS DOUBLE) spent,loyalty_points,loyalty_tier FROM crm_customers WHERE business_id=? AND is_active=TRUE ORDER BY total_spent DESC LIMIT 10").bind(b).fetch_all(&self.0);
         let ((total_customers, new_this_month, active_loyalty_members), top_customers) =
             tokio::try_join!(totals, top_customers)?;

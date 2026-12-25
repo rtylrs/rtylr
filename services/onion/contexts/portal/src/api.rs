@@ -24,7 +24,7 @@ pub fn router(service: Arc<PortalService>) -> Router {
         .with_state(service)
 }
 
-async fn read_body(request: Request) -> Result<Vec<u8>, Response> {
+pub(crate) async fn read_body(request: Request) -> Result<Vec<u8>, Response> {
     let (_parts, body) = request.into_parts();
     axum::body::to_bytes(body, MAX_REQUEST_BODY_BYTES)
         .await
@@ -32,7 +32,9 @@ async fn read_body(request: Request) -> Result<Vec<u8>, Response> {
         .map_err(|_| onekit_error_response(StatusCode::PAYLOAD_TOO_LARGE, "request body too large"))
 }
 
-fn decode_json<T: serde::de::DeserializeOwned + Default>(bytes: &[u8]) -> Result<T, Response> {
+pub(crate) fn decode_json<T: serde::de::DeserializeOwned + Default>(
+    bytes: &[u8],
+) -> Result<T, Response> {
     let trimmed = bytes
         .iter()
         .position(|byte| !matches!(byte, b' ' | b'\t' | b'\n' | b'\r'));
@@ -77,7 +79,7 @@ fn strip_nulls(value: serde_json::Value) -> serde_json::Value {
     }
 }
 
-fn signed_in(auth_user: Option<Extension<AuthUser>>) -> Result<i64, Response> {
+pub(crate) fn signed_in(auth_user: Option<Extension<AuthUser>>) -> Result<i64, Response> {
     auth_user
         .map(|Extension(user)| user.user_id)
         .filter(|user_id| *user_id > 0)
@@ -210,6 +212,6 @@ async fn reset_layout(
     )
 }
 
-fn internal_error() -> Response {
+pub(crate) fn internal_error() -> Response {
     onekit_error_response(StatusCode::INTERNAL_SERVER_ERROR, "internal server error")
 }

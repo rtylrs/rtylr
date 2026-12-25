@@ -10,6 +10,7 @@ pub mod links;
 pub mod relations;
 pub mod releases;
 pub mod task_query;
+pub mod view_settings;
 pub fn task_type(value: &str) -> Result<(), &'static str> {
     match value {
         "task" | "bug" | "feature" | "chore" | "spike" | "epic" => Ok(()),
