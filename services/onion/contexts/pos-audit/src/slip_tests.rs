@@ -39,10 +39,6 @@ fn history(pool: MySqlPool) -> Arc<History> {
     })
 }
 
-fn location(business: i64) -> i64 {
-    business + 10
-}
-
 /// A device account; `register_at` grants Use the Register at that location.
 fn user(business: i64, owner: bool, admin: bool, register_at: Option<i64>) -> AuthUser {
     let mut app = EffectiveAppAccess {
@@ -99,30 +95,33 @@ async fn cleanup(pool: &MySqlPool) -> sqlx::Result<()> {
 
 /// Seeds a till per business and its entries, by client entry id. The
 /// first entry has its "recorded" History line; the others are older
-/// entries without one.
-async fn seed(pool: &MySqlPool) -> sqlx::Result<()> {
+/// entries without one. Returns the tills' locations, north then south.
+/// MySQL picks the location and session ids, so they never meet a row another
+/// test left behind.
+async fn seed(pool: &MySqlPool) -> sqlx::Result<[i64; 2]> {
     cleanup(pool).await?;
-    for business in [NORTH, SOUTH] {
-        let (place, session) = (location(business), business + 30);
+    let mut places = [0; 2];
+    for (index, business) in [NORTH, SOUTH].into_iter().enumerate() {
         sqlx::query("INSERT INTO businesses (id,name,owner_id,currency,timezone) VALUES (?,?,?,'USD','UTC')")
             .bind(business)
             .bind(format!("Slip test {business}"))
             .bind(business)
             .execute(pool)
             .await?;
-        sqlx::query("INSERT INTO pos_locations (id,business_id,owner_id,name,currency) VALUES (?,?,?,'Cafe','USD')")
-            .bind(place)
+        let place = sqlx::query("INSERT INTO pos_locations (business_id,owner_id,name,currency) VALUES (?,?,'Cafe','USD')")
             .bind(business)
             .bind(business)
             .execute(pool)
-            .await?;
-        sqlx::query("INSERT INTO pos_sessions (id,business_id,owner_id,staff_id,location_id,status) VALUES (?,?,?,7,?,'open')")
-            .bind(session)
+            .await?
+            .last_insert_id() as i64;
+        places[index] = place;
+        let session = sqlx::query("INSERT INTO pos_sessions (business_id,owner_id,staff_id,location_id,status) VALUES (?,?,7,?,'open')")
             .bind(business)
             .bind(business)
             .bind(place)
             .execute(pool)
-            .await?;
+            .await?
+            .last_insert_id() as i64;
         for key in ["slip-entry-1", "slip-entry-2", "slip-entry-3"] {
             let prefix = if business == NORTH { "north" } else { "south" };
             sqlx::query(
@@ -147,7 +146,7 @@ async fn seed(pool: &MySqlPool) -> sqlx::Result<()> {
         .execute(pool)
         .await?;
     }
-    Ok(())
+    Ok(places)
 }
 
 async fn print(
@@ -194,15 +193,15 @@ async fn register_slip_first_print_writes_one_history_line_for_allowed_tills() -
         .max_connections(2)
         .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
         .await?;
-    seed(&pool).await?;
+    let _turn = crate::flag_tests::TURN.lock().await;
+    let [north, south] = seed(&pool).await?;
     let service = history(pool.clone());
-    let north = location(NORTH);
     let at = "2026-12-20T09:05:00Z";
 
     // Without Use the Register, or with it at another location, nothing is written.
     for denied in [
         user(NORTH, false, false, None),
-        user(NORTH, false, false, Some(location(SOUTH))),
+        user(NORTH, false, false, Some(south)),
     ] {
         assert_eq!(
             print(&service, denied, north, "north-slip-entry-1", at).await,
@@ -252,7 +251,7 @@ async fn register_slip_first_print_writes_one_history_line_for_allowed_tills() -
 
     // Another business's entry is never found, at its location or this one.
     let owner = || user(NORTH, true, false, None);
-    for place in [north, location(SOUTH)] {
+    for place in [north, south] {
         assert_eq!(
             print(&service, owner(), place, "south-slip-entry-1", at).await,
             Err(StatusCode::NOT_FOUND)
@@ -271,7 +270,7 @@ async fn register_slip_first_print_writes_one_history_line_for_allowed_tills() -
             print(
                 &service,
                 user(SOUTH, true, false, None),
-                location(SOUTH),
+                south,
                 "south-slip-entry-2",
                 bad
             )
@@ -284,7 +283,6 @@ async fn register_slip_first_print_writes_one_history_line_for_allowed_tills() -
 
     // Two first prints of one entry at the same moment: one line, and only
     // one of them is told it wrote it.
-    let south = location(SOUTH);
     let owner = || user(SOUTH, true, false, None);
     let (one, two) = tokio::join!(
         print(&service, owner(), south, "south-slip-entry-3", at),
