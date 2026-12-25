@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 
 use crate::domain::{
     check_dummy_hash, check_pin_hash, hash_pin, validate_pin, ManagerError, ManagerPinCandidate,
-    SetPinInput, VerifyResult, MAX_MANAGER_PIN_CANDIDATES,
+    Override, SetPinInput, VerifyResult, MAX_MANAGER_PIN_CANDIDATES,
 };
 
 #[async_trait]
@@ -107,7 +107,7 @@ impl ManagerService {
         if let Some(retry_at) = retry_at {
             if Utc::now() < retry_at {
                 check_dummy_hash(pin);
-                return Err(ManagerError::InvalidPin);
+                return Err(ManagerError::Locked(retry_at));
             }
         }
 
@@ -150,12 +150,13 @@ impl ManagerService {
     }
 
     /// Records whether a manager PIN was accepted, and whose it was. Nothing in
-    /// the request says what it was asked for, so the line does not either.
+    /// the request says what it was asked for, so the line does not either. A
+    /// wait gets one line, however many times a PIN is tried during it.
     pub async fn record_override(
         &self,
         business: i64,
         asked: (Who, Option<SignIn>),
-        manager: Option<i64>,
+        outcome: Override,
     ) {
         let (who, sign_in) = asked;
         let mut line = Line {
@@ -168,7 +169,7 @@ impl ManagerService {
             state: json!({}),
             ..Default::default()
         };
-        if let Some(manager) = manager {
+        if let Override::Allowed(manager) = outcome {
             line.action = "people.override_allowed";
             line.entity = Some(manager);
             line.state = json!({"asked_by": who.employee});
@@ -182,7 +183,10 @@ impl ManagerService {
                 };
             }
         }
-        line.key = new_key(line.action);
+        line.key = match outcome {
+            Override::Locked(until) => format!("{}:locked:{}", line.action, until.timestamp()),
+            _ => new_key(line.action),
+        };
         self.repository.record(&line).await;
     }
 

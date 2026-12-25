@@ -14,7 +14,7 @@ use voxie_contracts::contracts::pos::manager::v1::types::{
 };
 
 use crate::application::ManagerService;
-use crate::domain::{ManagerError, SetPinInput};
+use crate::domain::{ManagerError, Override, SetPinInput};
 
 const MAX_REQUEST_BODY_BYTES: usize = 4 << 20;
 const PERMISSION_DENIED: &str = "You don't have permission to access this resource";
@@ -114,18 +114,19 @@ async fn verify_pin(
         Err(response) => return response,
     };
     let verified = service.verify_pin(business_id, req.pin.trim()).await;
-    let manager = match &verified {
-        Ok(result) if result.valid => Some(Some(result.staff_id)),
-        Err(ManagerError::WrongPin) => Some(None),
+    let outcome = match &verified {
+        Ok(result) if result.valid => Some(Override::Allowed(result.staff_id)),
+        Err(ManagerError::WrongPin) => Some(Override::Refused),
+        Err(ManagerError::Locked(until)) => Some(Override::Locked(*until)),
         _ => None,
     };
-    if let Some(manager) = manager {
+    if let Some(outcome) = outcome {
         let asked = sign_ins.who(&token, business_id, auth_user.user_id);
-        service.record_override(business_id, asked, manager).await;
+        service.record_override(business_id, asked, outcome).await;
     }
     let result = match verified {
         Ok(result) => result,
-        Err(ManagerError::InvalidPin | ManagerError::WrongPin) => {
+        Err(ManagerError::InvalidPin | ManagerError::Locked(_) | ManagerError::WrongPin) => {
             return onekit_error_response(StatusCode::UNAUTHORIZED, INVALID_PIN_MESSAGE)
         }
         Err(error) => {

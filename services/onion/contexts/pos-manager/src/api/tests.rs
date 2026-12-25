@@ -108,7 +108,12 @@ async fn an_override_names_the_manager_who_allowed_it_and_never_a_stranger() -> 
     assert_eq!(verify(1, "maya", "915273").await, 401);
     assert_eq!(verify(1, "maya", "915273").await, 401);
     // Locked by now, so the PIN is not looked at. The other business is not.
-    assert_eq!(verify(1, "maya", "728364").await, 401);
+    sqlx::query("UPDATE pos_manager_pin_attempts SET failures=5 WHERE business_id=1")
+        .execute(&pool)
+        .await?;
+    for _ in 0..3 {
+        assert_eq!(verify(1, "maya", "728364").await, 401);
+    }
     assert_eq!(verify(2, "maya", "728364").await, 401);
 
     type Row = (
@@ -153,7 +158,8 @@ async fn an_override_names_the_manager_who_allowed_it_and_never_a_stranger() -> 
             "{}".to_string(),
         )
     };
-    assert_eq!(lines[2..], [refused(), refused()]);
+    // Two wrong PINs, then one line for the wait however often it was tried.
+    assert_eq!(lines[2..], [refused(), refused(), refused()]);
 
     sqlx::query("DELETE FROM pos_manager_pin_attempts")
         .execute(&pool)
