@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { resolveAppUrl, resolveAuthUrl } from '@voxire/config';
 import { capturePinnedBusinessId } from '@voxire/api';
 import { parseEffectiveAccess } from '@voxire/auth';
+import { hasEffectiveAppAccess } from '@voxire/permissions';
 import CreateBusinessOnboarding from '../../features/onboarding/CreateBusinessOnboarding';
 import { useUserStore, type StoredUser } from '../stores/userStore';
 import { useConfigStore } from '../stores/configStore';
@@ -269,9 +270,10 @@ function BusinessRoute({
     <section role="alert" className="portal-access-denied">
       <h1>{t('common.portal.accessDeniedTitle')}</h1>
       <p>{t('common.portal.accessDeniedDescription')}</p>
-      {(portalPath === '/hr' || portalPath.startsWith('/hr/')) && (
-        <HrAccessRequest key={user?.businessId} />
-      )}
+      {(portalPath === '/hr' || portalPath.startsWith('/hr/')) &&
+        !hasEffectiveAppAccess(user?.effectiveAccess, 'hr') && (
+          <HrAccessRequest key={user?.businessId} />
+        )}
       <Link to="/">{t('common.portal.backHome')}</Link>
     </section>
   );
