@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { marked } from 'marked';
-import { getGuidePages } from './guide';
-import { localPath, type DocLanguage } from './languages';
+import { getGuidePages, guidePagePath } from './guide';
+import type { DocLanguage } from './languages';
 
 export type Doc = {
   slug: string[];
@@ -88,7 +88,7 @@ export function getDoc(slug: string[]) {
 
 function guideSearchEntries(language: DocLanguage): SearchEntry[] {
   return getGuidePages().flatMap((page) => {
-    const route = localPath(language, `/guide/${page.id.split('.').join('/')}/`);
+    const route = guidePagePath(language, page.id);
     const { title, summary } = page.text[language];
     return [
       { title, description: summary, route },
