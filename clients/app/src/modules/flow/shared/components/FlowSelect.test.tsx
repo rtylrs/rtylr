@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import FlowSelect from './FlowSelect';
 import { chooseFlowOption, flowSelectTrigger } from '../../../../../test/flowSelect';
@@ -64,10 +64,19 @@ describe('FlowSelect', () => {
       return screen.findByRole('menu');
     };
 
-    it('reads the prefix and the label together on the trigger', () => {
+    it('reads the prefix and the label together on the trigger, and draws them apart', () => {
       renderSelect({ label: 'Parent', value: '8', options: parents });
-      expect(flowSelectTrigger('Parent')).toHaveAccessibleName('Parent: OPS-31 حجز موعد التفتيش');
-      expect(flowSelectTrigger('Parent')).toHaveTextContent('OPS-31 حجز موعد التفتيش');
+      const trigger = flowSelectTrigger('Parent');
+      expect(trigger).toHaveAccessibleName('Parent: OPS-31 حجز موعد التفتيش');
+      expect(within(trigger).getByText('OPS-31')).toHaveAttribute('dir', 'ltr');
+      expect(within(trigger).getByText('حجز موعد التفتيش')).toHaveAttribute('dir', 'auto');
+    });
+
+    it('leaves the trigger of an option with no prefix as one plain line', () => {
+      renderSelect({ label: 'Parent', value: '', options: parents });
+      const line = within(flowSelectTrigger('Parent')).getByText('No parent');
+      expect(line).not.toHaveAttribute('dir');
+      expect(line).toHaveClass('min-w-0', 'flex-1', 'truncate', { exact: true });
     });
 
     it('names each option by its prefix and label, and draws them apart', async () => {
