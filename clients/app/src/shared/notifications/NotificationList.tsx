@@ -72,6 +72,11 @@ type Panel = { id: string; panel: 'snooze' | 'reply' } | null;
 // Inputs that only take a click keep the shortcuts working.
 const CLICK_INPUTS = new Set(['checkbox', 'radio', 'button', 'submit', 'reset']);
 
+/** Keeps typed text apart from the sentence around it, whichever way either one reads. */
+function isolated(text: string): string {
+  return `\u2068${text}\u2069`;
+}
+
 function typing(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target instanceof HTMLInputElement) return !CLICK_INPUTS.has(target.type);
@@ -457,17 +462,20 @@ export const NotificationList: React.FC<NotificationListProps> = ({
         onMute={(n) =>
           mute.mutate(n.id, {
             onSuccess: () =>
-              toast.success(t('notifications.muted', { subject: n.subjectTitle || n.title }), {
-                action: {
-                  label: t('notifications.undo'),
-                  onClick: () =>
-                    unmute.mutate({
-                      app: n.app,
-                      subjectType: n.subjectType ?? '',
-                      subjectId: n.subjectId ?? '',
-                    }),
-                },
-              }),
+              toast.success(
+                t('notifications.muted', { subject: isolated(n.subjectTitle || n.title) }),
+                {
+                  action: {
+                    label: t('notifications.undo'),
+                    onClick: () =>
+                      unmute.mutate({
+                        app: n.app,
+                        subjectType: n.subjectType ?? '',
+                        subjectId: n.subjectId ?? '',
+                      }),
+                  },
+                }
+              ),
             onError: failed,
           })
         }
