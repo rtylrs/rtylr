@@ -1,6 +1,6 @@
 import type { Locator } from '@playwright/test';
 import { test, expect } from '../fixtures';
-import { captureMobile, expectFitsViewport, expectNoHorizontalOverflow } from './support/checks';
+import { captureMobile, expectNoHorizontalOverflow, expectWithinWidth } from './support/checks';
 import {
   FLOW_ACTIVE_CYCLE_ID,
   FLOW_SECOND_PROJECT_ID,
@@ -69,14 +69,14 @@ for (const language of MOBILE_LANGUAGES) {
     await expect(pageTitle).toBeVisible();
 
     const create = main.getByRole('button', { name: newCycle, exact: true });
-    await expectFitsViewport(create);
+    await expectWithinWidth(create);
     const button = await create.boundingBox();
     expect(button?.height, 'New cycle is a full touch target').toBeGreaterThanOrEqual(44);
     expect(button?.height, 'New cycle stays on one line').toBeLessThan(50);
 
     const lead = await main.getByText(subtitle, { exact: true }).boundingBox();
     expect(lead?.width, 'the subtitle has the row to itself').toBeGreaterThanOrEqual(250);
-    await expectFitsViewport(main.getByRole('combobox').first());
+    await expectWithinWidth(main.getByRole('combobox').first());
     await expectNoHorizontalOverflow(page, scrollerOf(pageTitle));
 
     await captureMobile(page, 'flow-cycles');
@@ -92,7 +92,7 @@ for (const language of MOBILE_LANGUAGES) {
 
     await expect(page.locator('html')).toHaveAttribute('dir', dir[language]);
     const title = page.locator('main').getByRole('heading', { name: cycle, exact: true });
-    await expectFitsViewport(title);
+    await expectWithinWidth(title);
     const [scrollWidth, clientWidth] = await widths(title);
     expect(scrollWidth, 'the name wraps instead of being cut').toBeLessThanOrEqual(clientWidth);
     await expectNoHorizontalOverflow(page, scrollerOf(title));
