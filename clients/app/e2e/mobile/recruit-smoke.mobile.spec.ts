@@ -1,6 +1,11 @@
 import { test, expect } from '../fixtures';
 import { RECRUIT_URL, stubRecruitWorkspace, type RecruitWorkspace } from './support/recruit';
-import { expectSmokeScreen, recordFailedResponses, type SmokeScreen } from './support/smoke';
+import {
+  expectNoFailures,
+  expectSmokeScreen,
+  recordFailures,
+  type SmokeScreen,
+} from './support/smoke';
 import { expectNoUnstubbedCalls, recordUnstubbedCalls } from './support/unstubbed';
 
 type Screen = SmokeScreen<RecruitWorkspace>;
@@ -24,7 +29,7 @@ for (const language of ['en', 'ar'] as const) {
     for (const screen of language === 'en' ? screens : arabicScreens) {
       test(`${screen.path} opens with its heading and data`, async ({ page, context }) => {
         const unstubbed = await recordUnstubbedCalls(context);
-        const failed = recordFailedResponses(page);
+        const failures = recordFailures(page);
         const recruit = await stubRecruitWorkspace(page, context, { language });
         await page.goto(`${RECRUIT_URL}${screen.path}`);
 
@@ -34,7 +39,7 @@ for (const language of ['en', 'ar'] as const) {
         );
         await expectSmokeScreen(page, screen, recruit);
         await expectNoUnstubbedCalls(page, unstubbed);
-        expect(failed).toEqual([]);
+        await expectNoFailures(page, failures);
       });
     }
   });
@@ -43,7 +48,7 @@ for (const language of ['en', 'ar'] as const) {
 // The editor is a dialog drawn outside `main`, so the shared check cannot see it.
 test('/careers/new opens the role editor', async ({ page, context }) => {
   const unstubbed = await recordUnstubbedCalls(context);
-  const failed = recordFailedResponses(page);
+  const failures = recordFailures(page);
   await stubRecruitWorkspace(page, context);
   await page.goto(`${RECRUIT_URL}/careers/new`);
 
@@ -51,5 +56,5 @@ test('/careers/new opens the role editor', async ({ page, context }) => {
   await expect(editor).toBeVisible();
   await expect(editor.getByRole('button', { name: 'Create role' })).toBeVisible();
   await expectNoUnstubbedCalls(page, unstubbed);
-  expect(failed).toEqual([]);
+  await expectNoFailures(page, failures);
 });
