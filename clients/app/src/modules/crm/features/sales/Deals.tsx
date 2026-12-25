@@ -36,6 +36,7 @@ import {
   RepFilterSelect,
   RepName,
   SearchBox,
+  NO_DATA,
   StatTile,
   useMoney,
   useNextPageOnScroll,
@@ -340,6 +341,11 @@ const Deals: React.FC = () => {
   const move = useMoveDeal();
   const pipeline = board.data?.pipeline;
   const columns = board.data?.columns ?? [];
+  const figures = stats.data;
+  const amountOrDash = (value?: string, deals?: number): string =>
+    deals ? money(amountOf(value)) : NO_DATA;
+  // An API that predates closedDeals still sends a win rate above zero once one was won.
+  const closedDeals = figures?.closedDeals || (figures?.winRate ? 1 : 0);
   const allDeals = columns.reduce((sum, column) => sum + (column.deals ?? 0), 0);
 
   const openDeal = (deal: Deal) => navigate({ to: `/crm/sales/deals/${deal.id}` });
@@ -373,26 +379,43 @@ const Deals: React.FC = () => {
       <div className="sales-stats">
         <StatTile
           label={t('crmSales.deals.stats.open')}
-          value={money(stats.data?.openAmount)}
-          hint={t('crmSales.deals.stats.openHint', { count: stats.data?.openDeals ?? 0 })}
+          value={amountOrDash(figures?.openAmount, figures?.openDeals)}
+          hint={
+            figures &&
+            (figures.openDeals
+              ? t('crmSales.deals.stats.openHint', { count: figures.openDeals })
+              : t('crmSales.deals.stats.noOpen'))
+          }
         />
         <StatTile
           label={t('crmSales.deals.stats.weighted')}
-          value={money(stats.data?.weightedAmount)}
+          value={amountOrDash(figures?.weightedAmount, figures?.openDeals)}
           hint={t('crmSales.deals.stats.weightedHint')}
         />
         <StatTile
           label={t('crmSales.deals.stats.wonThisMonth')}
-          value={money(stats.data?.wonAmountThisMonth)}
-          hint={t('crmSales.deals.stats.wonHint', { count: stats.data?.wonThisMonth ?? 0 })}
+          value={amountOrDash(figures?.wonAmountThisMonth, figures?.wonThisMonth)}
+          hint={
+            figures &&
+            (figures.wonThisMonth
+              ? t('crmSales.deals.stats.wonHint', { count: figures.wonThisMonth })
+              : t('crmSales.deals.stats.noneWon'))
+          }
         />
         <StatTile
           label={t('crmSales.deals.stats.winRate')}
-          value={`${Math.round(stats.data?.winRate ?? 0)}%`}
-          hint={t('crmSales.deals.stats.winRateHint', {
-            days: Math.round(stats.data?.averageDaysToWin ?? 0),
-            amount: money(amountOf(stats.data?.averageWonAmount)),
-          })}
+          value={closedDeals > 0 ? `${Math.round(figures?.winRate ?? 0)}%` : NO_DATA}
+          hint={
+            figures &&
+            (closedDeals === 0
+              ? t('crmSales.deals.stats.noneClosed')
+              : figures.winRate
+                ? t('crmSales.deals.stats.winRateHint', {
+                    days: Math.round(figures.averageDaysToWin ?? 0),
+                    amount: money(amountOf(figures.averageWonAmount)),
+                  })
+                : t('crmSales.deals.stats.allLost'))
+          }
         />
       </div>
 

@@ -356,7 +356,11 @@
       "wonHint_one": "{{count}} deal",
       "wonHint_other": "{{count}} deals",
       "winRate": "Win rate, 90 days",
-      "winRateHint": "{{days}} days and {{amount}} on average"
+      "winRateHint": "{{days}} days and {{amount}} on average",
+      "noOpen": "No open deals",
+      "noneWon": "No deals won yet this month",
+      "noneClosed": "No deals closed in the last 90 days",
+      "allLost": "None of the deals closed in the last 90 days were won"
     },
     "sort": {
       "newest": "Newest",
