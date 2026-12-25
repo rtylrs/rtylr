@@ -98,6 +98,8 @@ import { TASK_STATUSES, STATUS_LABEL_KEYS } from '../../shared/lib/constantsFlow
 import { withAlpha } from '../../shared/lib/colorUtils';
 import { toLocalIso, todayIso } from '../../shared/lib/dateUtils';
 import { hasQueryFailed } from '../../shared/lib/queryFailureUtils';
+import { isNotOpenable } from '../../shared/lib/notOpenable';
+import { ItemNotHere } from '../../shared/components/ItemNotHere';
 import { ListLoadFailed } from '../../shared/components/ListLoadFailed';
 import DevelopmentSection from './components/DevelopmentSection';
 import { useIsDeveloperProject, useProjectPointsScale } from '../projects-v2/useDeveloperMode';
@@ -311,21 +313,16 @@ const TaskDetail: React.FC<{ taskId?: string }> = ({ taskId }) => {
     toggleSubtaskMut.mutate({ id: subtaskId, completed: raw?.status === 'done' });
   };
 
+  // Refused or gone, even if it was open a moment ago: a failed refetch keeps
+  // the old data, which this person may no longer see.
+  const closed = taskLoadFailed && isNotOpenable(taskQuery.error);
   // A failed request leaves `task` undefined exactly as a deleted one does,
   // so a 500 used to report the task as gone.
-  if (taskLoadFailed) {
+  if (taskLoadFailed && !closed) {
     return <ListLoadFailed onRetry={() => void taskQuery.refetch()} />;
   }
 
-  if (!task) {
-    return (
-      <div className="p-10 text-center">
-        <p className="text-flow-body" style={{ color: 'var(--flow-text-muted)' }}>
-          {t('flow.taskDetail.notFound')}
-        </p>
-      </div>
-    );
-  }
+  if (!task || closed) return <ItemNotHere item="task" id={id} />;
 
   const mappedTask = apiTaskToTask(task);
   const { assignee, assigneeInitials } = mappedTask;
