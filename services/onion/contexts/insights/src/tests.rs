@@ -96,7 +96,7 @@ async fn operations_use_historical_headcount_and_inclusive_workdays() -> sqlx::R
     sqlx::raw_sql("CREATE TABLE hr_employees(business_id BIGINT,status VARCHAR(16),start_date DATE,end_date DATE);
         INSERT INTO hr_employees VALUES(1,'inactive',NULL,'2024-02-02'),(1,'active','2024-02-02',NULL),(2,'active',NULL,NULL);
         CREATE TABLE hr_shift_assignments(business_id BIGINT,shift_id BIGINT,date DATE,status VARCHAR(16));
-        INSERT INTO hr_shift_assignments VALUES(1,1,'2024-02-02','completed'),(1,1,'2024-02-03','no_show'),(1,1,'2024-02-04','cancelled');
+        INSERT INTO hr_shift_assignments VALUES(1,1,'2024-02-02','completed'),(1,1,'2024-02-03','no_show'),(1,1,'2024-02-04','cancelled'),(1,1,CURDATE(),'completed'),(1,1,CURDATE(),'cancelled'),(2,1,CURDATE(),'completed');
         CREATE TABLE hr_shifts(id BIGINT,business_id BIGINT,start_time VARCHAR(5),end_time VARCHAR(5));
         INSERT INTO hr_shifts VALUES(1,1,'09:00','11:30');
         CREATE TABLE hr_leave_requests(business_id BIGINT,status VARCHAR(16),start_date DATE);
@@ -134,7 +134,8 @@ async fn operations_use_historical_headcount_and_inclusive_workdays() -> sqlx::R
         s.leave(1, range()).await?.metrics.unwrap().total_requests,
         1
     );
-    assert_eq!(s.operations(1).await?.open_leave_requests, 2);
+    let now = s.operations(1).await?;
+    assert_eq!((now.open_leave_requests, now.shifts_this_week), (2, 1));
     Ok(())
 }
 #[tokio::test]
@@ -352,7 +353,9 @@ async fn register_targets_and_local_cash_out_boundaries() -> sqlx::Result<()> {
         (1,1,'cash_out','',3.25,1.025,'KWD',NULL,'2024-03-10 05:00:00','','approved'),
         (1,1,'bill','JPY',500,NULL,NULL,'2024-03-11 03:59:59',NULL,'outside','approved'),
         (1,1,'bill','JPY',100,NULL,NULL,'2024-03-11 04:00:00',NULL,'outside','approved'),
-        (1,1,'bill','JPY',100,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','rejected')").execute(&s.0).await?;
+        (1,1,'bill','JPY',100,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','rejected'),
+        (1,1,'bill','JPY',70,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','settled'),
+        (1,1,'bill','JPY',40,NULL,NULL,'2024-03-10 13:00:00',NULL,'outside','written_off')").execute(&s.0).await?;
     assert!(s.register_access(1, 12).await?);
     assert!(!s.register_access(1, 13).await?);
     sqlx::query("UPDATE feature_flags SET enabled=TRUE")
@@ -377,11 +380,13 @@ async fn register_targets_and_local_cash_out_boundaries() -> sqlx::Result<()> {
     let report = cash_out(w, "type".into(), page(), rows);
     assert_eq!(
         (report.entry_count, report.missing_base_amount_count),
-        (2, 1)
+        (3, 2)
     );
     assert_eq!(report.groups[0].key, "cash_out");
     assert_eq!(report.pagination.unwrap().total, 2);
-    assert_eq!(report.totals[0].amount, "500");
+    // The written off one still cost the business its cash. The rejected and
+    // the settled ones did not.
+    assert_eq!(report.totals[0].amount, "540");
     assert_eq!(report.totals[1].amount, "3.25");
     assert_eq!(report.base_totals[0].amount, "1.025");
     sqlx::raw_sql("ALTER TABLE businesses ADD owner_id BIGINT;

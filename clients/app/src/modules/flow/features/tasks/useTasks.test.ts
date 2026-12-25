@@ -384,7 +384,7 @@ describe('useTasks without a projectId', () => {
   });
 });
 
-describe('a task the recycle bin refuses', () => {
+describe('a task change the server refuses', () => {
   const refused = Object.assign(new Error('refused'), { status: 409 });
   const inBin = 'flowToasts.task.projectInBin';
 
@@ -402,6 +402,13 @@ describe('a task the recycle bin refuses', () => {
       useUpdateTask,
       { id: '1', data: { archived: false } },
       'flowToasts.task.restoreProjectFirst',
+    ],
+    [
+      'archived follow-up',
+      'updateTask',
+      useUpdateTask,
+      { id: '1', data: { archived: true } },
+      'flowToasts.task.followUpOpen',
     ],
   ] as const)('gives the reason: %s', async (_name, call, hook, input, key) => {
     vi.mocked(flowApi[call]).mockRejectedValue(refused);

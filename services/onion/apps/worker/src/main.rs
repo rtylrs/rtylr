@@ -39,9 +39,11 @@ enum Job {
     PagerSweep,
     Newsletter,
     LeadAlerts,
+    LeadsToCrm,
     CleanUnsubscribeLinks,
     LeaveAccrual,
     OvertimeDetection,
+    ShiftOutcomes,
     CaretBuddy,
     WebhookDeliver,
     WebhookNotifyDead,
@@ -58,7 +60,7 @@ enum Job {
 }
 
 impl Job {
-    const ALL: [Self; 26] = [
+    const ALL: [Self; 28] = [
         Self::Overdue,
         Self::Recurring,
         Self::Automations,
@@ -69,9 +71,11 @@ impl Job {
         Self::PagerSweep,
         Self::Newsletter,
         Self::LeadAlerts,
+        Self::LeadsToCrm,
         Self::CleanUnsubscribeLinks,
         Self::LeaveAccrual,
         Self::OvertimeDetection,
+        Self::ShiftOutcomes,
         Self::CaretBuddy,
         Self::WebhookDeliver,
         Self::WebhookNotifyDead,
@@ -98,9 +102,11 @@ impl Job {
             Self::PagerSweep => "pager.sweep",
             Self::Newsletter => "websitelead.sync_newsletter_audience",
             Self::LeadAlerts => onion_websitelead::alerts::JOB_NAME,
+            Self::LeadsToCrm => onion_websitelead::crm::JOB_NAME,
             Self::CleanUnsubscribeLinks => "notifications.clean_unsubscribe_links",
             Self::LeaveAccrual => "hr_leave.monthly_accrual",
             Self::OvertimeDetection => "hr_overtime.daily_detection",
+            Self::ShiftOutcomes => onion_hr_shifts::outcomes::JOB_NAME,
             Self::EventDispatch => onion_platform::eventbus::JOB_NAME,
             Self::CaretBuddy => BUDDY_SCHEDULE_JOB_NAME,
             Self::WebhookDeliver => onion_webhooks::DELIVER_JOB_NAME,
@@ -129,8 +135,10 @@ impl Job {
             Self::PagerSweep => ("PAGER_SWEEP_SCHEDULE", "*/15 * * * *"),
             Self::Newsletter => ("NEWSLETTER_AUDIENCE_SYNC_SCHEDULE", "*/5 * * * *"),
             Self::LeadAlerts => ("WEBSITE_LEAD_ALERT_SCHEDULE", "* * * * *"),
+            Self::LeadsToCrm => ("WEBSITE_LEAD_CRM_SCHEDULE", "* * * * *"),
             Self::LeaveAccrual => ("HR_LEAVE_MONTHLY_ACCRUAL_SCHEDULE", "0 0 1 * *"),
             Self::OvertimeDetection => ("HR_OVERTIME_DAILY_DETECTION_SCHEDULE", "0 0 * * *"),
+            Self::ShiftOutcomes => ("HR_SHIFT_OUTCOMES_SCHEDULE", "*/15 * * * *"),
             Self::CleanUnsubscribeLinks => {
                 ("NOTIFICATIONS_UNSUBSCRIBE_CLEANUP_SCHEDULE", "17 3 * * *")
             }
@@ -257,6 +265,14 @@ impl Worker {
                     self.backplane.clone(),
                 ),
             ),
+            // After ExpensesSubscriber: a review that waits for its entry to be
+            // posted still reaches the till and its History.
+            Arc::new(
+                onion_finance_accounts::infrastructure::expense_review::ExpenseReviewSubscriber::new(
+                    pool.clone(),
+                    self.backplane.clone(),
+                ),
+            ),
             Arc::new(onion_activity::infrastructure::ActivitySubscriber::new(
                 pool.clone(),
             )),
@@ -298,6 +314,36 @@ impl Worker {
         }
         if !outcome.relay_errors.is_empty() {
             return Err(outcome.relay_errors.join("; "));
+        }
+        Ok(())
+    }
+
+    async fn copy_leads_to_crm(&self) -> Result<(), String> {
+        let copied = onion_websitelead::crm::run(self.database.pool()).await?;
+        let mut failed = copied.failed;
+        if let Some(business) = copied.business {
+            self.backplane
+                .invalidate(&[format!("cache:crm_sales:{business}:*")])
+                .await;
+        }
+        for lead in copied.announce {
+            // The lead is saved either way, and the team email still goes out.
+            if let Err(error) = onion_crm_sales::announce::captured(
+                &self.invoices.inbox,
+                &self.identity,
+                lead.business,
+                lead.id,
+                lead.title,
+                lead.source,
+            )
+            .await
+            {
+                failed += 1;
+                eprintln!("crm lead_id={} saved but not announced: {error}", lead.id);
+            }
+        }
+        if failed > 0 {
+            return Err(format!("{failed} form(s) not copied or not announced"));
         }
         Ok(())
     }
@@ -358,6 +404,20 @@ impl Worker {
             .businesses
             .extend(customer_money.result.businesses);
         outcome.errors.extend(customer_money.errors);
+        let reviews =
+            onion_finance_accounts::infrastructure::expense_review::replay_held_expense_reviews(
+                self.database.pool(),
+                since.naive_utc(),
+            )
+            .await;
+        if reviews.result.posted > 0 || reviews.result.failed > 0 {
+            eprintln!(
+                "finance: replayed held expense reviews posted={} failed={}",
+                reviews.result.posted, reviews.result.failed
+            );
+        }
+        outcome.result.businesses.extend(reviews.result.businesses);
+        outcome.errors.extend(reviews.errors);
         if !outcome.result.businesses.is_empty() {
             let mut patterns = Vec::with_capacity(outcome.result.businesses.len() * 2);
             for business in &outcome.result.businesses {
@@ -457,6 +517,7 @@ impl Worker {
                     )
                     .await
                 }
+                Job::LeadsToCrm => self.copy_leads_to_crm().await,
                 Job::CleanUnsubscribeLinks => {
                     clean_unsubscribe_links(&SqlxUnsubscribeLinks(pool.clone()), Utc::now()).await
                 }
@@ -470,6 +531,10 @@ impl Worker {
                         .await
                         .map_err(|err| format!("{err:?}"))
                 }
+                Job::ShiftOutcomes => onion_hr_shifts::outcomes::run(pool, Utc::now())
+                    .await
+                    .map(|_| ())
+                    .map_err(|err| err.to_string()),
                 Job::SubscriptionsExpireTrials => SubscriptionService::new(Arc::new(
                     SqlxSubscriptionRepository::new(pool.clone()),
                 ))
