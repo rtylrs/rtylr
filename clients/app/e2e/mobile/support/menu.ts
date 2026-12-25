@@ -40,6 +40,7 @@ export const MENU_LONG_ITEM_ID = '2417';
 /** Pending, preparing and completed, newest first. The first has two lines and a long customer. */
 export const MENU_ORDER_IDS = [9374, 9351, 9338];
 export const MENU_BRANCH_IDS = ['63', '58'];
+const BRANCH_SLUGS: Record<string, string> = { '63': 'karantina', '58': 'hamra' };
 export const MENU_SLUG = 'northwind';
 
 export const menuUrl = (path: string): string => `${PORTAL_URL}${path}`;
@@ -264,10 +265,13 @@ export function menuItem(overrides: Partial<MenuItem> = {}): MenuItem {
   };
 }
 
+/**
+ * By category position, then name, like the server, which sends active items
+ * only. For a switched off item pass `items` with `menuItem({ isActive: false })`.
+ */
 export function menuItems(language: MobileLanguage = 'en'): MenuItem[] {
   const { items, itemNote, categories } = TEXT[language];
   return [
-    menuItem({ name: items[0], description: itemNote, category: categories[2] }),
     menuItem({
       id: '2402',
       productId: '2402',
@@ -278,6 +282,7 @@ export function menuItems(language: MobileLanguage = 'en'): MenuItem[] {
       description: '',
       salePrice: 4.25,
     }),
+    menuItem({ name: items[0], description: itemNote, category: categories[2] }),
     menuItem({
       id: '2388',
       productId: '2388',
@@ -287,7 +292,6 @@ export function menuItems(language: MobileLanguage = 'en'): MenuItem[] {
       sku: 'CROISSANT-PIST',
       description: '',
       salePrice: 4.5,
-      isActive: false,
     }),
   ];
 }
@@ -380,17 +384,19 @@ function resolve(options: MenuWorkspaceOptions): MenuWorkspace {
         phone: '+961 1 555 014',
         isActive: true,
         ...saved,
-      })),
+      })).sort((a, b) => a.name.localeCompare(b.name, language)),
     tables:
       options.tables ??
-      text.tables.map((label, index) => ({
-        id: String(327 - index * 8),
-        locationId: MENU_BRANCH_IDS[index === 2 ? 1 : 0],
-        label,
-        seats: [4, 2, 8][index],
-        status: ['available', 'occupied', 'reserved'][index],
-        ...saved,
-      })),
+      text.tables
+        .map((label, index) => ({
+          id: String(327 - index * 8),
+          locationId: MENU_BRANCH_IDS[index === 2 ? 1 : 0],
+          label,
+          seats: [4, 2, 8][index],
+          status: ['available', 'occupied', 'reserved'][index],
+          ...saved,
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label, language)),
     banners: options.banners ?? [
       {
         id: '416',
@@ -486,8 +492,9 @@ function resolve(options: MenuWorkspaceOptions): MenuWorkspace {
 
 /**
  * Signs in and answers every read a Menus or Orders screen makes. Applies the
- * filters the server applies: order status and page, review branch and status,
- * and table branch. Writes are not answered. Call it before `page.goto`.
+ * filters the server applies: order status and page, and review branch and
+ * status. The server sends every branch's tables. Writes are not answered.
+ * Call it before `page.goto`.
  */
 export async function stubMenuWorkspace(
   page: Page,
@@ -509,10 +516,10 @@ export async function stubMenuWorkspace(
   await read('/hub/business/v1/businesses/by-slug', () =>
     encodeLookupBusinessBySlugResponse({
       business,
-      locations: data.branches.map((branch, index) => ({
+      locations: data.branches.map((branch) => ({
         id: branch.id,
         name: branch.name,
-        slug: ['karantina', 'hamra'][index] ?? `branch-${branch.id}`,
+        slug: BRANCH_SLUGS[branch.id ?? ''] ?? `branch-${branch.id}`,
         address: branch.address,
         timezone: 'Asia/Beirut',
         isActive: branch.isActive,
@@ -542,12 +549,7 @@ export async function stubMenuWorkspace(
   await read('/pos/location/v1/locations', () =>
     encodeListLocationsResponse({ locations: data.branches })
   );
-  await read('/pos/table/v1/tables', (url) => {
-    const branch = Number(url.searchParams.get('location_id') ?? 0);
-    return encodeListTablesResponse({
-      tables: data.tables.filter((table) => !branch || Number(table.locationId) === branch),
-    });
-  });
+  await read('/pos/table/v1/tables', () => encodeListTablesResponse({ tables: data.tables }));
 
   await read('/hub/menu/v1/menu/banners', () =>
     encodeListMenuBannersResponse({ banners: data.banners })
