@@ -107,7 +107,13 @@ const NewExpense: React.FC = () => {
               placeholder={t('financeExpenses.descriptionPlaceholder')}
             />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))',
+              gap: 12,
+            }}
+          >
             <div>
               <label style={labelStyle}>{t('financeExpenses.amount')}</label>
               <div style={{ marginTop: 6 }}>
