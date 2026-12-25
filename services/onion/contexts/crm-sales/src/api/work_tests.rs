@@ -46,7 +46,14 @@ impl Notices for Quiet {
             "SELECT c.id FROM crm_tasks c JOIN flow_tasks t ON t.id=c.flow_task_id WHERE c.id=?",
         );
         saved.bind(id).fetch_one(&self.db).await.unwrap();
-        self.told.lock().unwrap().push((business, actor, id));
+        let first = {
+            let mut told = self.told.lock().unwrap();
+            told.push((business, actor, id));
+            told.len() == 1
+        };
+        if !first {
+            std::future::pending::<()>().await;
+        }
         Err("nobody listens".into())
     }
 }
@@ -145,8 +152,11 @@ async fn only_a_new_follow_up_is_announced_and_only_once_it_is_saved() {
     expected.push((8928, 1, first));
     let mut note = json!({"lead_id": "892801", "type": "note", "notes": "Spoke to Ada"});
     assert_eq!(send(&s, &owner, note.clone()).await, StatusCode::OK);
+    // Telling them hangs, and the answer comes all the same.
     note["follow_up"] = json!({"due_date": "2030-02-02"});
-    assert_eq!(send(&s, &owner, note.clone()).await, StatusCode::OK);
+    let slow = send(&s, &owner, note.clone());
+    let answer = tokio::time::timeout(std::time::Duration::from_secs(20), slow).await;
+    assert_eq!(answer.unwrap(), StatusCode::OK);
     expected.push((8928, 1, last().await.unwrap()));
     assert_ne!(expected[0], expected[1]);
     assert_eq!(*quiet.told.lock().unwrap(), expected);
