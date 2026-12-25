@@ -13,7 +13,7 @@ use voxie_contracts::contracts::hub::portal::v1::types::{
 };
 
 use crate::api::{decode_json, internal_error, read_body, signed_in};
-use crate::guide::{self, Guide, GuideChange, GuideStore};
+use crate::guide::{Guide, GuideChange, GuideError, GuideStore};
 
 pub fn router(store: Arc<dyn GuideStore>) -> Router {
     Router::new()
@@ -39,13 +39,14 @@ pub(crate) fn to_wire(guide: &Guide) -> GuidePreferences {
     }
 }
 
-/// The store reports a refused change and a failed query the same way, so the
-/// rules run again on the stored value to tell which one happened. A refused
-/// change is never saved, which means it is refused again here.
-fn change_failure(current: Result<Guide, String>, change: GuideChange) -> Response {
-    match current.map(|current| guide::apply(current, change)) {
-        Ok(Err(message)) => onekit_error_response(StatusCode::BAD_REQUEST, &message),
-        Ok(Ok(_)) | Err(_) => internal_error(),
+/// A storage failure keeps its detail on the server.
+fn failure(error: GuideError) -> (StatusCode, String) {
+    match error {
+        GuideError::Rejected(message) => (StatusCode::BAD_REQUEST, message),
+        GuideError::Storage(_) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal server error".to_string(),
+        ),
     }
 }
 
@@ -86,10 +87,12 @@ async fn save_guide(
         Ok(user_id) => user_id,
         Err(response) => return response,
     };
-    let change = change_from_request(&req);
-    let saved = match store.change_guide(user_id, change.clone()).await {
+    let saved = match store.change_guide(user_id, change_from_request(&req)).await {
         Ok(saved) => saved,
-        Err(_) => return change_failure(store.guide(user_id).await, change),
+        Err(error) => {
+            let (status, message) = failure(error);
+            return onekit_error_response(status, &message);
+        }
     };
     json_response(
         StatusCode::OK,
@@ -175,20 +178,16 @@ mod tests {
     }
 
     #[test]
-    fn a_change_the_rules_reject_is_a_bad_request() {
-        let change = GuideChange {
-            dismiss: ids(&["Not A Topic"]),
-            ..GuideChange::default()
-        };
-        let response = change_failure(Ok(Guide::default()), change);
-        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    fn a_rejected_change_is_a_bad_request_with_the_rule_message() {
+        let (status, message) = failure(GuideError::Rejected("invalid guide topic id: x".into()));
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(message, "invalid guide topic id: x");
     }
 
     #[test]
-    fn a_store_failure_is_an_internal_error() {
-        for current in [Ok(Guide::default()), Err("connection lost".to_string())] {
-            let response = change_failure(current, GuideChange::default());
-            assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-        }
+    fn a_storage_failure_is_an_internal_error_without_its_detail() {
+        let (status, message) = failure(GuideError::Storage("SELECT failed".into()));
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(message, "internal server error");
     }
 }

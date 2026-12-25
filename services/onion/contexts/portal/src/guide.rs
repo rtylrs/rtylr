@@ -37,12 +37,21 @@ pub struct GuideChange {
     pub intro_seen: Option<bool>,
 }
 
+/// Why a change was not saved.
+#[derive(Debug, PartialEq)]
+pub enum GuideError {
+    /// The rules refuse the change; the message is safe to show the caller.
+    Rejected(String),
+    /// The stored value could not be read or written.
+    Storage(String),
+}
+
 #[async_trait]
 pub trait GuideStore: Send + Sync {
     async fn guide(&self, user_id: i64) -> Result<Guide, String>;
 
     /// Merges the change into the stored value and returns the result.
-    async fn change_guide(&self, user_id: i64, change: GuideChange) -> Result<Guide, String>;
+    async fn change_guide(&self, user_id: i64, change: GuideChange) -> Result<Guide, GuideError>;
 }
 
 pub fn valid_topic_id(id: &str) -> bool {
