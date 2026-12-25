@@ -33,7 +33,13 @@ import { ListGridContext, useListGrid, type ListGridState } from './list/listGri
 import { handleGridKeyDown, GRID_CELL, GRID_ROW } from './list/gridKeyboard';
 import { LIST_GROUP_KEYS, type ListGroupKey } from './list/listGroupBy';
 import { useListGroupBy, useListPrefs } from './list/useListPrefs';
-import { nextSort, rowMinWidth, sortListTasks, type ListColumnId } from './list/listColumns';
+import {
+  nextSort,
+  rowMinWidth,
+  sortListTasks,
+  type ListColumnId,
+  type ListColumnPrefs,
+} from './list/listColumns';
 import { csvFileName, listTasksToCsv } from './list/listCsv';
 import { downloadCsv } from '../../../../shared/lib/csv';
 
@@ -260,7 +266,13 @@ const ProjectList: React.FC = () => {
   const saveAsView = useSaveFiltersAsView();
 
   // Columns, widths and sort: per user and project, on their account.
-  const [prefs, setPrefs, prefsReady] = useListPrefs(projectId);
+  const [savedPrefs, setPrefs, prefsReady] = useListPrefs(projectId);
+  // A column edge being dragged. Its width is saved on letting go.
+  const [dragged, setDragged] = useState<ListColumnPrefs['widths']>();
+  const prefs = useMemo(
+    () => (dragged ? { ...savedPrefs, widths: { ...savedPrefs.widths, ...dragged } } : savedPrefs),
+    [savedPrefs, dragged]
+  );
   const labelsShown = prefs.columns.includes('labels') || prefs.sort?.column === 'labels';
   const { data: labels } = useLabels({ enabled: labelsShown });
   const labelNames = useMemo(
@@ -303,12 +315,14 @@ const ProjectList: React.FC = () => {
 
   const sortBy = (column: ListColumnId): void =>
     setPrefs((current) => ({ ...current, sort: nextSort(current.sort, column) }));
-  const resize = (column: ListColumnId, width: number): void =>
+  const resize = (column: ListColumnId, width: number): void => {
+    setDragged(undefined);
     setPrefs((current) =>
       current.widths[column] === width
         ? current
         : { ...current, widths: { ...current.widths, [column]: width } }
     );
+  };
 
   // What the export holds: the rows on screen in their order, less any that
   // only show faded because "Dim instead of hide" is on.
@@ -411,7 +425,12 @@ const ProjectList: React.FC = () => {
               style={{ minWidth: rowMinWidth(prefs) }}
               onKeyDown={(event) => handleGridKeyDown(event, gridColumn)}
             >
-              <ListHeader prefs={prefs} onSort={sortBy} onResize={resize} />
+              <ListHeader
+                prefs={prefs}
+                onSort={sortBy}
+                onResize={resize}
+                onDrag={(column, width) => setDragged({ [column]: width })}
+              />
               {groups.map((group) => (
                 <TaskGroup
                   key={`${groupBy}:${group.id}`}
