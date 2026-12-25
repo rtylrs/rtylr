@@ -29,6 +29,7 @@ vi.mock('./useProjectTaskFilters', () => ({
         epics: [],
         checks: [],
         types: [],
+        origins: [],
         query: '',
       },
       setFilters: vi.fn(),
