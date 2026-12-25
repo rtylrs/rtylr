@@ -116,6 +116,7 @@ pub async fn create<const V2: bool>(
     checks.required("description", &f.description);
     checks.required("icon", &f.icon);
     checks.required("color", &f.color);
+    color_fits(&mut checks, &f.color);
     checks.finish()?;
     let c = caller(&s, &u, "flow:projects:create").await?;
     let w = if V2 { 0 } else { workspace(&s, c, w).await? };
@@ -188,6 +189,7 @@ pub async fn update<const V2: bool>(
         fields.required("description", &body.description);
         fields.required("icon", &body.icon);
         fields.required("color", &body.color);
+        color_fits(&mut fields, &body.color);
         fields.required("status", &body.status);
         if !V2 {
             fields.required("start_date", &body.start_date);
@@ -425,14 +427,19 @@ pub async fn detail(
     let id = checks.positive_path_id("id", &raw)?;
     checks.finish()?;
     let c = caller(&s, &u, "flow:projects:view").await?;
+    // One answer for both, so it never says that a project someone cannot open exists.
+    let missing = || onekit_error_response(StatusCode::NOT_FOUND, "Project not found");
     let p = s.store.project(c.business, id).await.map_err(|e| match e {
-        sqlx::Error::RowNotFound => {
-            onekit_error_response(StatusCode::NOT_FOUND, "Project not found")
-        }
+        sqlx::Error::RowNotFound => missing(),
         _ => failure("Failed to get project"),
     })?;
-    if !s.store.project_visible(c, &p).await.unwrap_or(false) {
-        return Err(denied());
+    if !s
+        .store
+        .project_visible(c, &p)
+        .await
+        .map_err(|_| failure("Failed to get project"))?
+    {
+        return Err(missing());
     }
     Ok(json_response(
         StatusCode::OK,

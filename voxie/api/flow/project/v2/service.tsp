@@ -220,4 +220,12 @@ interface ProjectService {
   saveProjectViewSettings(
     ...SaveProjectViewSettingsRequest,
   ): SaveProjectViewSettingsResponse;
+
+  /**
+   * getProjectBusiness names the caller's other business holding a project they may
+   * open there. Anything else, a missing project included, is the same 404.
+   */
+  @get
+  @route("/projects/{id}/business")
+  getProjectBusiness(...GetProjectBusinessRequest): GetProjectBusinessResponse;
 }

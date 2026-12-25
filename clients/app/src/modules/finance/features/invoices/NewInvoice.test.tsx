@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import NewInvoice from './NewInvoice';
 import { FinanceSettingsReadyContext } from '../../shared/lib/financeSettingsReady';
 import { initTestI18n } from '../../shared/testing/i18n';
@@ -317,5 +317,37 @@ describe('NewInvoice without the business settings', () => {
     expect(screen.getByRole('button', { name: /Save as Draft/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Save & Send/ })).toBeDisabled();
     expect(mocks.createInvoiceMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('NewInvoice preview hint', () => {
+  afterEach(async () => {
+    await initTestI18n('en');
+  });
+
+  // The preview sits beside the hint on a wide page and below it on a phone.
+  it.each([
+    [
+      'en',
+      'Preview',
+      'Review the invoice preview. Click Save as Draft or Save & Send to finalize.',
+    ],
+    ['ar', 'المعاينة', 'راجع معاينة الفاتورة. اضغط حفظ كمسودة أو حفظ وإرسال لإنهائها.'],
+    [
+      'fr',
+      'Aperçu',
+      "Vérifiez l'aperçu de la facture. Cliquez sur Enregistrer comme brouillon ou Enregistrer et envoyer pour finaliser.",
+    ],
+  ])('names both save buttons and no side of the page in %s', async (lang, step, hint) => {
+    await initTestI18n(lang);
+    mocks.listCrmCustomersMock.mockResolvedValue({ customers: [] });
+
+    render(<NewInvoice />);
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(step) }));
+
+    const [saveDraft] = screen.getAllByText(/^(Save as Draft|حفظ كمسودة|Enregistrer comme)/, {
+      selector: 'strong',
+    });
+    expect(saveDraft.parentElement).toHaveTextContent(hint);
   });
 });

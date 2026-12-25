@@ -1,0 +1,43 @@
+.account-login-history {
+  container-type: inline-size;
+}
+
+@container (max-width: 48rem) {
+  .account-login-history :is(table, tbody, tr, td) {
+    display: block;
+    width: 100%;
+  }
+
+  .account-login-history thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .account-login-history td[data-label] {
+    display: grid;
+    grid-template-columns: 30% minmax(0, 1fr);
+    justify-items: start;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .account-login-history td[data-label]::before {
+    content: attr(data-label);
+    color: var(--dash-text-muted);
+    font-size: 0.75rem;
+  }
+
+  .account-login-history td[data-label] > div {
+    min-width: 0;
+  }
+
+  .account-login-history td[data-label] p {
+    white-space: normal;
+  }
+}
