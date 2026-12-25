@@ -10,6 +10,11 @@ import { FINANCE_URL, FIN_INVOICE_ID, stubFinanceWorkspace } from './mobile/supp
  */
 test.use({ viewport: { width: 1280, height: 720 } });
 
+// The viewport is fixed here, so the 390px project would only repeat the run.
+test.beforeEach(() => {
+  test.skip(test.info().project.name === 'chromium-390', 'the width is set in this file');
+});
+
 interface TableCase {
   path: string;
   headers: string[];
