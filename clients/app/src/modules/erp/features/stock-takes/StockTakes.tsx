@@ -261,7 +261,7 @@ const StockTakes: React.FC = () => {
                 className="rounded-xl p-4"
                 style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
               >
-                <div className="flex items-center justify-between mb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3 sm:flex-nowrap sm:gap-0">
                   <div className="flex items-center gap-3">
                     <div
                       className="h-10 w-10 rounded-lg flex items-center justify-center"
