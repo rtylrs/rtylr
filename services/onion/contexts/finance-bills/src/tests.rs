@@ -87,14 +87,16 @@ async fn till_and_part_paid_bills_keep_what_is_posted_and_paid() -> sqlx::Result
     // A bill a delivery on account opened at the till, and one Finance
     // entered that is 40.00 paid. Their ids stay clear of the fixed ids the
     // other tests insert.
-    let (till, paid) = (4101, 4102);
+    let (till, paid, named) = (4101, 4102, 4103);
     sqlx::query(
-        "INSERT INTO finance_bills(id,owner_id,business_id,supplier_name,amount,amount_paid,currency,due_date,status,source_type,source_id)
-         VALUES(?,41,41,'Dairy',100,0,'USD','2026-12-31','pending','pos_register_entry',9),
-               (?,41,41,'Bakery',100,40,'USD','2026-12-31','pending',NULL,NULL)",
+        "INSERT INTO finance_bills(id,owner_id,business_id,supplier_id,supplier_name,amount,amount_paid,currency,due_date,status,source_type,source_id)
+         VALUES(?,41,41,NULL,'Dairy',100,0,'USD','2026-12-31','pending','pos_register_entry',9),
+               (?,41,41,NULL,'Bakery',100,40,'USD','2026-12-31','pending',NULL,NULL),
+               (?,41,41,77,'Mill',100,0,'USD','2026-12-31','pending','pos_register_entry',10)",
     )
     .bind(till)
     .bind(paid)
+    .bind(named)
     .execute(&pool)
     .await?;
     let service = BillsService::new(Arc::new(SqlxBillRepository::new(pool)), Arc::new(Tenant));
@@ -126,6 +128,22 @@ async fn till_and_part_paid_bills_keep_what_is_posted_and_paid() -> sqlx::Result
         service.update(41, till, &change(12_000, "USD")).await,
         Err(BillError::FromTill)
     );
+    // The till pays a bill for the supplier it named, so that supplier stays.
+    // A till bill that names no supplier may be given one.
+    let supplier = |supplier_id, name: &str| BillInput {
+        supplier_id,
+        supplier_name: name.into(),
+        ..change(10_000, "USD")
+    };
+    assert_eq!(
+        service.update(41, named, &supplier(78, "Other")).await,
+        Err(BillError::FromTill)
+    );
+    service
+        .update(41, named, &supplier(77, "Mill"))
+        .await
+        .unwrap();
+    assert_eq!(service.get_bill(41, named).await.unwrap().supplier_id, 77);
     // A till bill is paid only by payments, never by marking it paid.
     let paid_by_hand = BillInput {
         status: "paid".into(),
