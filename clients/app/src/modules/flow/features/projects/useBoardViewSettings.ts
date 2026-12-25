@@ -5,10 +5,15 @@ import {
   type BoardViewSettings,
 } from './boardViewSettings';
 
+/** Only what changed: card fields that are left out stay as they are too. */
+export type BoardViewPatch = Partial<Omit<BoardViewSettings, 'cardFields'>> & {
+  cardFields?: Partial<BoardViewSettings['cardFields']>;
+};
+
 export interface BoardViewSettingsState {
   settings: BoardViewSettings;
   /** Change some settings; the rest stay as they are. Saved at once. */
-  update: (patch: Partial<BoardViewSettings>) => void;
+  update: (patch: BoardViewPatch) => void;
   /** Back to the default board. */
   reset: () => void;
   /** False while a browser with no copy waits for the account's settings. */
@@ -33,7 +38,12 @@ export function useBoardViewSettings(
 
   return {
     settings,
-    update: (patch) => change((current) => ({ ...current, ...patch })),
+    update: (patch) =>
+      change((current) => ({
+        ...current,
+        ...patch,
+        cardFields: { ...current.cardFields, ...patch.cardFields },
+      })),
     reset: () => change(() => DEFAULT_BOARD_VIEW_SETTINGS),
     ready,
   };
