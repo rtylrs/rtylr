@@ -24,7 +24,7 @@ export interface QueuedStockUse extends Partial<FailedTries> {
   retries: number;
   status: 'pending' | 'syncing' | 'failed';
   lastError?: string;
-  /** It failed because no answer came, so the server may have it. */
+  /** It kept failing without a clear answer, so the server may have it. */
   unanswered?: boolean;
 }
 

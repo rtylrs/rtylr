@@ -447,14 +447,25 @@ describe('without a connection', () => {
     });
   });
 
-  it('says that no answer came instead of calling the entry refused', async () => {
+  it('says that an entry is not confirmed instead of calling it refused', async () => {
     open('waste');
     await wasteMilk();
-    const [{ id }] = queue();
-    act(() => useStockUseQueueStore.getState().markFailed(id, 'Sync failed', true));
-    expect(waitingRow().textContent).toContain('No answer from the server');
-    act(() => useStockUseQueueStore.getState().markFailed(id, 'Not turned on'));
-    expect(waitingRow().textContent).not.toContain('No answer from the server');
+    // It has failed long enough while the server answers other calls.
+    const failingSince = new Date(Date.now() - 31 * 60_000).toISOString();
+    act(() =>
+      useStockUseQueueStore.setState((s) => ({
+        queue: s.queue.map((q) => ({ ...q, failedAttempts: 4, failingSince })),
+      }))
+    );
+    client.wasteStock.mockRejectedValue(apiError(500, 'Failed to record waste'));
+    await act(sendWaiting);
+    expect(queue()[0].status).toBe('failed');
+    expect(waitingRow().textContent).toContain('Not confirmed by the server');
+
+    client.wasteStock.mockRejectedValue(apiError(409, 'This is not turned on for this business.'));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(waitingRow().textContent).toContain('Not accepted'));
+    expect(waitingRow().textContent).not.toContain('Not confirmed by the server');
   });
 
   it('does not say an entry was sent when it was discarded in another tab', async () => {
