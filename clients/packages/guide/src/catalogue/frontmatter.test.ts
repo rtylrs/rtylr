@@ -85,4 +85,10 @@ describe('parseTopicFile', () => {
       more: '## More detail\nText.',
     });
   });
+
+  it('accepts a sources item written at column 0', () => {
+    const text = file([...header, 'sources:', '- a.tsx', '  - b.tsx'], 'Body.');
+
+    expect(parseTopicFile(text).sources).toEqual(['a.tsx', 'b.tsx']);
+  });
 });

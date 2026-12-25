@@ -51,7 +51,7 @@ function parseHeader(header: string): Pick<ParsedTopicFile, 'title' | 'summary' 
   let inSources = false;
 
   for (const line of header.split('\n')) {
-    const item = /^\s+-\s+(.+)$/.exec(line);
+    const item = /^\s*-\s+(.+)$/.exec(line);
     if (inSources && item) {
       sources.push(item[1].trim());
       continue;
