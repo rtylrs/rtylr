@@ -181,6 +181,26 @@ test.describe('Finance - Expenses list', () => {
     });
   });
 
+  test('submits an uncategorized expense before the first category exists', async ({ page }) => {
+    await page.route(`${API_URL}/finance/expenses/v1/categories`, (route) =>
+      route.fulfill({ json: {} })
+    );
+    let posted: unknown;
+    await page.route(`${API_URL}/finance/expenses/v1/expenses`, (route) => {
+      if (route.request().method() !== 'POST') return route.fulfill({ json: {} });
+      posted = route.request().postDataJSON();
+      return route.fulfill({ json: { expense_id: '502' } });
+    });
+    await page.goto(`${FINANCE_URL}/expenses/new`);
+    await page.getByPlaceholder('Client dinner, Uber ride...').fill('Stationery');
+    await page.getByPlaceholder('0.00').fill('12.00');
+    await expect(page.getByLabel('Category').locator('option:checked')).toHaveText('Uncategorized');
+    await page.getByRole('button', { name: 'Submit' }).click();
+    await expect(page).toHaveURL(/\/finance\/expenses$/);
+    expect(posted).toMatchObject({ description: 'Stationery', amount: 12 });
+    expect(posted).not.toHaveProperty('category_id');
+  });
+
   test('says why when the server refuses a new expense', async ({ page }) => {
     await page.route(`${API_URL}/finance/expenses/v1/categories`, (route) =>
       route.fulfill({
