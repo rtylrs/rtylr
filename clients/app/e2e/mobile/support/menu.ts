@@ -266,8 +266,8 @@ export function menuItem(overrides: Partial<MenuItem> = {}): MenuItem {
 }
 
 /**
- * By category position, then name, like the server, which sends active items
- * only. For a switched off item pass `items` with `menuItem({ isActive: false })`.
+ * By category position, then name, like the server. It sends active items only,
+ * so a switched off item passed as `items` never reaches the page.
  */
 export function menuItems(language: MobileLanguage = 'en'): MenuItem[] {
   const { items, itemNote, categories } = TEXT[language];
@@ -540,7 +540,7 @@ export async function stubMenuWorkspace(
     };
   });
   await read('/pos/menu-item/v1/menu-items', () =>
-    encodeListMenuItemsResponse({ items: data.items })
+    encodeListMenuItemsResponse({ items: data.items.filter((item) => item.isActive) })
   );
   await read('/erp/category/v1/categories', (url) => {
     const { rows, paging } = byOffset(data.categories, url);
