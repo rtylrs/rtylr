@@ -1,13 +1,14 @@
 import type { Locator } from '@playwright/test';
 import { test, expect } from '../fixtures';
+import { expectStartVisible } from './support/bidi';
 import { expectFitsViewport, expectNoHorizontalOverflow, expectTapTarget } from './support/checks';
 import { HR_URL, hrDay, hrTimeEntry, stubHrWorkspace } from './support/hr';
 import { MOBILE_LANGUAGES } from './support/session';
 import { expectNoUnstubbedCalls, recordUnstubbedCalls } from './support/unstubbed';
 
 const TEXT = {
-  en: { add: 'Add Entry', remove: 'Delete' },
-  ar: { add: 'إضافة إدخال', remove: 'حذف' },
+  en: { add: 'Add Entry', remove: 'Delete', dialog: 'New Time Entry' },
+  ar: { add: 'إضافة إدخال', remove: 'حذف', dialog: 'إدخال وقت جديد' },
 };
 
 async function overlaps(first: Locator, second: Locator): Promise<boolean> {
@@ -52,7 +53,20 @@ for (const language of MOBILE_LANGUAGES) {
       await expect
         .poll(() => overlaps(add, last.locator('xpath=..')), { message: 'covers the last row' })
         .toBe(false);
+      // The stubbed description is long and in English, whatever the reader's language.
+      await expectStartVisible(last.locator('xpath=..').getByText('Stock count', { exact: false }));
       await expectNoUnstubbedCalls(page, unstubbed);
+
+      // The dialog it opens lies over the button.
+      await add.tap();
+      await expect(page.getByRole('heading', { name: text.dialog, exact: true })).toBeVisible();
+      const reachable = await add.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return element.contains(
+          document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+        );
+      });
+      expect(reachable, 'the add button is over its dialog').toBe(false);
     });
   }
 }
