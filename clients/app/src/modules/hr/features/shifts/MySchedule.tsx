@@ -25,6 +25,8 @@ const STATUS_KEY: Record<string, string> = {
   scheduled: 'hrShifts.statuses.scheduled',
   in_progress: 'hrShifts.statuses.inProgress',
   completed: 'hrShifts.statuses.completed',
+  no_show: 'hrShifts.statuses.noShow',
+  cancelled: 'hrShifts.statuses.cancelled',
 };
 
 const MySchedule = (): React.JSX.Element => {
@@ -139,7 +141,13 @@ const MySchedule = (): React.JSX.Element => {
                       </span>
                     </div>
                   </div>
-                  <Pill color="var(--hr-status-approved)">
+                  <Pill
+                    color={
+                      shift.status === 'no_show'
+                        ? 'var(--hr-shift-red)'
+                        : 'var(--hr-status-approved)'
+                    }
+                  >
                     {statusKey ? t(statusKey) : shift.status}
                   </Pill>
                 </Card>

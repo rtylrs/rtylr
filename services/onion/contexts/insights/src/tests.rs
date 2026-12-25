@@ -96,7 +96,7 @@ async fn operations_use_historical_headcount_and_inclusive_workdays() -> sqlx::R
     sqlx::raw_sql("CREATE TABLE hr_employees(business_id BIGINT,status VARCHAR(16),start_date DATE,end_date DATE);
         INSERT INTO hr_employees VALUES(1,'inactive',NULL,'2024-02-02'),(1,'active','2024-02-02',NULL),(2,'active',NULL,NULL);
         CREATE TABLE hr_shift_assignments(business_id BIGINT,shift_id BIGINT,date DATE,status VARCHAR(16));
-        INSERT INTO hr_shift_assignments VALUES(1,1,'2024-02-02','completed'),(1,1,'2024-02-03','no_show'),(1,1,'2024-02-04','cancelled');
+        INSERT INTO hr_shift_assignments VALUES(1,1,'2024-02-02','completed'),(1,1,'2024-02-03','no_show'),(1,1,'2024-02-04','cancelled'),(1,1,CURDATE(),'completed'),(1,1,CURDATE(),'cancelled'),(2,1,CURDATE(),'completed');
         CREATE TABLE hr_shifts(id BIGINT,business_id BIGINT,start_time VARCHAR(5),end_time VARCHAR(5));
         INSERT INTO hr_shifts VALUES(1,1,'09:00','11:30');
         CREATE TABLE hr_leave_requests(business_id BIGINT,status VARCHAR(16),start_date DATE);
@@ -134,7 +134,8 @@ async fn operations_use_historical_headcount_and_inclusive_workdays() -> sqlx::R
         s.leave(1, range()).await?.metrics.unwrap().total_requests,
         1
     );
-    assert_eq!(s.operations(1).await?.open_leave_requests, 2);
+    let now = s.operations(1).await?;
+    assert_eq!((now.open_leave_requests, now.shifts_this_week), (2, 1));
     Ok(())
 }
 #[tokio::test]

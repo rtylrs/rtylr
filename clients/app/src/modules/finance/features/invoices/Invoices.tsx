@@ -19,6 +19,7 @@ import { Invoice } from '../../shared/services/financeApi';
 import { useCreateInvoice, useInvoices } from './useInvoices';
 import PageHeader from '../../shared/components/PageHeader';
 import { useSettings } from '../../shared/lib/settings';
+import { useFinanceSettingsReady } from '../../shared/lib/financeSettingsReady';
 import { useUnbilledBillableEntries } from '../../shared/hooks/queries/useUnbilledBillableEntries';
 import type { UnbilledBillableEntry } from '../../shared/hooks/queries/useUnbilledBillableEntries';
 import MoneyDisplay from '../../shared/components/MoneyDisplay';
@@ -206,6 +207,7 @@ const Invoices: React.FC = () => {
   const [markingInvoiced, setMarkingInvoiced] = useState(false);
   const [pickedHours, setPickedHours] = useState<Set<string>>(new Set());
   const baseCurrency = useSettings((st) => st.currency);
+  const settingsReady = useFinanceSettingsReady();
   const createInvoice = useCreateInvoice();
   const [billToName, setBillToName] = useState('');
   const [exporting, setExporting] = useState(false);
@@ -361,7 +363,8 @@ const Invoices: React.FC = () => {
   const billSelectedHours = (): void => {
     const picked = (unbilled ?? []).filter((e) => pickedHours.has(e.id));
     const client = billToName.trim();
-    if (!picked.length || !client || createInvoice.isPending || markingInvoiced) return;
+    if (!picked.length || !client || !settingsReady || createInvoice.isPending || markingInvoiced)
+      return;
     createInvoice.mutate(
       {
         clientName: client,
@@ -468,6 +471,7 @@ const Invoices: React.FC = () => {
               disabled={
                 !pickedHours.size ||
                 !billToName.trim() ||
+                !settingsReady ||
                 createInvoice.isPending ||
                 markingInvoiced
               }

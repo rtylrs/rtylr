@@ -13,7 +13,14 @@
   "statuses": {
     "scheduled": "Scheduled",
     "inProgress": "In Progress",
-    "completed": "Completed"
+    "completed": "Completed",
+    "noShow": "No-show",
+    "cancelled": "Cancelled"
+  },
+  "outcome": {
+    "title": "Shift outcome",
+    "hint": "Clock-in decides this after the shift. Your choice replaces it. Pick Scheduled to let clock-in decide again.",
+    "saved": "Shift outcome saved"
   },
   "roster": {
     "title": "Roster Builder",

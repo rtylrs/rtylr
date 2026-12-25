@@ -42,6 +42,7 @@ enum Job {
     CleanUnsubscribeLinks,
     LeaveAccrual,
     OvertimeDetection,
+    ShiftOutcomes,
     CaretBuddy,
     WebhookDeliver,
     WebhookNotifyDead,
@@ -58,7 +59,7 @@ enum Job {
 }
 
 impl Job {
-    const ALL: [Self; 26] = [
+    const ALL: [Self; 27] = [
         Self::Overdue,
         Self::Recurring,
         Self::Automations,
@@ -72,6 +73,7 @@ impl Job {
         Self::CleanUnsubscribeLinks,
         Self::LeaveAccrual,
         Self::OvertimeDetection,
+        Self::ShiftOutcomes,
         Self::CaretBuddy,
         Self::WebhookDeliver,
         Self::WebhookNotifyDead,
@@ -101,6 +103,7 @@ impl Job {
             Self::CleanUnsubscribeLinks => "notifications.clean_unsubscribe_links",
             Self::LeaveAccrual => "hr_leave.monthly_accrual",
             Self::OvertimeDetection => "hr_overtime.daily_detection",
+            Self::ShiftOutcomes => onion_hr_shifts::outcomes::JOB_NAME,
             Self::EventDispatch => onion_platform::eventbus::JOB_NAME,
             Self::CaretBuddy => BUDDY_SCHEDULE_JOB_NAME,
             Self::WebhookDeliver => onion_webhooks::DELIVER_JOB_NAME,
@@ -131,6 +134,7 @@ impl Job {
             Self::LeadAlerts => ("WEBSITE_LEAD_ALERT_SCHEDULE", "* * * * *"),
             Self::LeaveAccrual => ("HR_LEAVE_MONTHLY_ACCRUAL_SCHEDULE", "0 0 1 * *"),
             Self::OvertimeDetection => ("HR_OVERTIME_DAILY_DETECTION_SCHEDULE", "0 0 * * *"),
+            Self::ShiftOutcomes => ("HR_SHIFT_OUTCOMES_SCHEDULE", "*/15 * * * *"),
             Self::CleanUnsubscribeLinks => {
                 ("NOTIFICATIONS_UNSUBSCRIBE_CLEANUP_SCHEDULE", "17 3 * * *")
             }
@@ -504,6 +508,10 @@ impl Worker {
                         .await
                         .map_err(|err| format!("{err:?}"))
                 }
+                Job::ShiftOutcomes => onion_hr_shifts::outcomes::run(pool, Utc::now())
+                    .await
+                    .map(|_| ())
+                    .map_err(|err| err.to_string()),
                 Job::SubscriptionsExpireTrials => SubscriptionService::new(Arc::new(
                     SqlxSubscriptionRepository::new(pool.clone()),
                 ))

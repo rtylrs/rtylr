@@ -8,11 +8,22 @@ import type { TaxConfig, PLReport } from '../services/financeApi';
 import { taxConfigSchema, plReportSchema } from '../schemas/tax';
 import { toLocalIso } from '../lib/date';
 
+const TAX_CONFIG_KEY = ['finance', 'tax-config'] as const;
+
+/**
+ * Finance settings carry the default rate as the default tax of new invoice
+ * lines, so a change of default refreshes them as well as the list.
+ */
+function refreshAfterDefaultChange(qc: ReturnType<typeof useQueryClient>): void {
+  void qc.invalidateQueries({ queryKey: TAX_CONFIG_KEY });
+  void qc.invalidateQueries({ queryKey: ['finance', 'settings'] });
+}
+
 const reportClient = createOneKitClient(ReportServiceClient, 'finance');
 
 export function useTaxConfig() {
   return useQuery({
-    queryKey: ['finance', 'tax-config'],
+    queryKey: TAX_CONFIG_KEY,
     queryFn: async () => {
       const res = await reportClient.listTaxConfig({});
       return z.array(taxConfigSchema).parse(res.configs) as TaxConfig[];
@@ -24,17 +35,28 @@ export function useCreateTaxConfig() {
   const qc = useQueryClient();
   const { t } = useTranslation('financeCommon');
   return useMutation({
-    mutationFn: (data: { name: string; rate: number }) =>
+    mutationFn: (data: { name: string; rate: number; isDefault: boolean }) =>
       reportClient.createTaxConfig({
         name: data.name,
         rate: data.rate,
-        type: 'sales',
-        isDefault: false,
+        // The service stores vat, sales_tax, gst or other; it rejected 'sales'.
+        type: 'vat',
+        isDefault: data.isDefault,
       }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['finance', 'tax-config'] });
+    onSuccess: (_res, data) => {
+      if (data.isDefault) refreshAfterDefaultChange(qc);
+      else void qc.invalidateQueries({ queryKey: TAX_CONFIG_KEY });
     },
     onError: (error) => toast.error(getOneKitErrorMessage(error, t('financeErrors.generic'))),
+  });
+}
+
+/** Makes a rate the default; the previous default stops being one. */
+export function useSetDefaultTaxConfig() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => reportClient.setDefaultTaxConfig({ id }),
+    onSuccess: () => refreshAfterDefaultChange(qc),
   });
 }
 

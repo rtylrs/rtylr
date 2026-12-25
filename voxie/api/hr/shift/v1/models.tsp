@@ -107,7 +107,7 @@ model ShiftAssignmentPayload {
   /** Date the assignment is for (ISO-8601 date). */
   date: string;
 
-  /** Assignment status (scheduled | worked | missed | swapped). */
+  /** Assignment status (scheduled | completed | no_show | cancelled). */
   status: string;
 
   /** Unix timestamp when this record was created. */
