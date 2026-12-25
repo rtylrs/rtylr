@@ -2,6 +2,8 @@ import React, { useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Plus, Folder, Edit3, Trash2 } from 'lucide-react';
 import { HelmetContainer } from '@voxire/components';
+import { canEffectiveAccess } from '@voxire/permissions';
+import { useUserStore } from '../../../../shared/stores/userStore';
 import { EmptyState } from '@voxire/ui';
 import { useTranslation } from 'react-i18next';
 import {
@@ -24,6 +26,10 @@ const Categories: React.FC = () => {
   const { data: categories = [], isLoading } = useCategories();
   const createMut = useCreateCategory();
   const deleteMut = useDeleteCategory();
+  const access = useUserStore((state) => state.user?.effectiveAccess);
+  const canDelete =
+    canEffectiveAccess(access, 'erp:products:delete') ||
+    canEffectiveAccess(access, 'menu:menus:edit');
   const updateMut = useUpdateCategory();
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
@@ -234,21 +240,24 @@ const Categories: React.FC = () => {
                   >
                     <Edit3 size={12} />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(cat.id ?? null)}
-                    className="h-7 w-7 rounded-lg flex items-center justify-center"
-                    style={{ color: 'var(--erp-danger)' }}
-                    onMouseEnter={(e) => {
-                      (e.currentTarget as HTMLElement).style.background =
-                        'color-mix(in srgb, var(--erp-danger) 10%, transparent)';
-                    }}
-                    onMouseLeave={(e) => {
-                      (e.currentTarget as HTMLElement).style.background = 'transparent';
-                    }}
-                  >
-                    <Trash2 size={12} />
-                  </button>
+                  {canDelete && (
+                    <button
+                      type="button"
+                      aria-label={t('erpCommon.delete')}
+                      onClick={() => setConfirmDelete(cat.id ?? null)}
+                      className="h-7 w-7 rounded-lg flex items-center justify-center"
+                      style={{ color: 'var(--erp-danger)' }}
+                      onMouseEnter={(e) => {
+                        (e.currentTarget as HTMLElement).style.background =
+                          'color-mix(in srgb, var(--erp-danger) 10%, transparent)';
+                      }}
+                      onMouseLeave={(e) => {
+                        (e.currentTarget as HTMLElement).style.background = 'transparent';
+                      }}
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  )}
                 </>
               )}
             </div>
@@ -257,13 +266,13 @@ const Categories: React.FC = () => {
       </div>
 
       <ConfirmModal
-        open={confirmDelete !== null}
+        open={canDelete && confirmDelete !== null}
         title={t('erp.categories.confirmDeleteTitle')}
         description={t('erp.categories.confirmDeleteBody')}
         danger
         confirmLabel={t('erpCommon.delete')}
         onConfirm={async () => {
-          if (confirmDelete !== null) {
+          if (canDelete && confirmDelete !== null) {
             try {
               await deleteMut.mutateAsync(confirmDelete);
               toast.success(t('erp.categories.deleted'));
