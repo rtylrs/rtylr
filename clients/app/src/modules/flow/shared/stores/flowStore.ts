@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { ApiTask } from '../services/flowApi';
 import type { DueWindow } from '../filters/taskFilters';
 
 // -- Types ---------------------------------------------------------------
@@ -204,6 +205,8 @@ export interface Task {
   sectionId?: string;
   /** Position within a board column once arranged by hand (1-based); 0 or absent until then. */
   sortOrder?: number;
+  /** The CRM task behind a follow-up. */
+  crmTask?: ApiTask['crmTask'];
   /** Custom field values keyed by field id (flow.field.v2), held on the server. */
   fieldValues?: Record<string, { value?: string; values?: string[] }>;
   /** F-A: the custom status (flow.status.v2) applied to this task, if any.

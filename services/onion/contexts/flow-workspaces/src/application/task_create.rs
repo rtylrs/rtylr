@@ -13,6 +13,11 @@ impl Workspaces {
     ) -> Result<FlowTask, Error> {
         use crate::domain::{hierarchy::copy_input, relations::Edge};
         let b = c.business;
+        if self.store.follow_up(b, id).await? {
+            return Err(Error::Conflict(
+                "This task is a CRM follow-up, so it cannot be duplicated.",
+            ));
+        }
         let source = self.store.detail_tasks(b, c.user, id).await?;
         let src = source.first().ok_or(Error::Storage)?;
         let (_, w) = self.store.parent_scope(b, id).await?;

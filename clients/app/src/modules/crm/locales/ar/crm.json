@@ -374,7 +374,10 @@
       "customersHint_two": "+{{value}} هذا الشهر",
       "customersHint_few": "+{{value}} هذا الشهر",
       "customersHint_many": "+{{value}} هذا الشهر",
-      "customersHint_other": "+{{value}} هذا الشهر"
+      "customersHint_other": "+{{value}} هذا الشهر",
+      "noOpenDeals": "لا صفقات مفتوحة",
+      "noneWon": "لم تُربح أي صفقة في هذه الفترة",
+      "noCalls": "لم تُسجَّل مكالمات في هذه الفترة"
     },
     "calls": {
       "title": "المكالمات",

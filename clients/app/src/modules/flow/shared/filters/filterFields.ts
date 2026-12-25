@@ -5,7 +5,9 @@ import { statusLabelKey } from '../lib/statusLabels';
 import type { ApiField } from '../services/flowApi';
 import { fieldKey, isListFilterable } from '../lib/customFields';
 import {
+  CRM_FOLLOW_UP,
   NO_FIELD_VALUE,
+  OTHER_ORIGIN,
   PRIORITIES,
   UNASSIGNED,
   type CustomFilterField,
@@ -129,6 +131,18 @@ export function typeField(types: readonly string[], t: TFunction): FilterFieldCo
     field: 'types',
     label: t('flow.filters.fields.type'),
     options: types.map((type) => ({ value: type, label: t(`flow.taskType.${type}`) })),
+  };
+}
+
+/** CRM follow-ups apart from the other tasks. */
+export function originField(t: TFunction): FilterFieldConfig {
+  return {
+    field: 'origins',
+    label: t('flow.filters.fields.origin'),
+    options: [
+      { value: CRM_FOLLOW_UP, label: t('flow.filters.origin.crm') },
+      { value: OTHER_ORIGIN, label: t('flow.filters.origin.other') },
+    ],
   };
 }
 

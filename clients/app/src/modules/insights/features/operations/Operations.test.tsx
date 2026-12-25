@@ -109,4 +109,48 @@ describe('Operations empty states', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Refresh' })[3]);
     expect(refetchTimeOff).toHaveBeenCalledTimes(1);
   });
+
+  it('treats figures that are all zero as no data', () => {
+    mocks.useHeadcount.mockReturnValue({
+      data: { activeStaff: 0, momDelta: 0, momDeltaPct: 0 },
+      isLoading: false,
+      refetch: refetchHeadcount,
+    });
+    mocks.useShiftMetrics.mockReturnValue({
+      data: { scheduled: 0, completed: 0, noShows: 0, completionRatePct: 0 },
+      isLoading: false,
+      refetch: refetchShifts,
+    });
+    mocks.useTimeOff.mockReturnValue({
+      data: { pending: 0, approved: 0 },
+      isLoading: false,
+      refetch: refetchTimeOff,
+    });
+    mocks.useUtilization.mockReturnValue({
+      data: { scheduledHours: 0, availableHours: 160, utilizationPct: 0 },
+      isLoading: false,
+      refetch: refetchUtilization,
+    });
+
+    const { container } = render(<Operations />);
+
+    expect(screen.getByText('No headcount data yet')).toBeInTheDocument();
+    expect(screen.getByText('No utilization data yet')).toBeInTheDocument();
+    expect(screen.getByText('No shift data yet')).toBeInTheDocument();
+    expect(screen.getByText('No time-off data yet')).toBeInTheDocument();
+    expect(screen.getByText('No shifts planned this week')).toBeInTheDocument();
+    expect(container).not.toHaveTextContent('0.0%');
+  });
+
+  it('shows no completion rate until a shift has an outcome, and a real 0% after a no-show', () => {
+    const shifts = { scheduled: 4, completed: 0, noShows: 0, completionRatePct: 0 };
+    mocks.useShiftMetrics.mockReturnValue({ data: shifts, isLoading: false });
+    const { rerender } = render(<Operations />);
+    expect(screen.getByText('Shows once a shift is completed or missed')).toBeInTheDocument();
+    expect(screen.queryByText('0.0%')).not.toBeInTheDocument();
+
+    mocks.useShiftMetrics.mockReturnValue({ data: { ...shifts, noShows: 1 }, isLoading: false });
+    rerender(<Operations />);
+    expect(screen.getByText('0.0%')).toBeInTheDocument();
+  });
 });

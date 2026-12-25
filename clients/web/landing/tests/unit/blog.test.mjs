@@ -283,6 +283,13 @@ describe('the built blog', () => {
     assert.deepEqual(broken, [], 'internal links to pages that do not exist');
   });
 
+  it('links the English post from the footer of its translations', () => {
+    for (const { post } of posts.filter(({ post: p }) => p.locale !== 'en')) {
+      const footer = read(`${urlOf(post)}index.html`).match(/<footer.*<\/footer>/s)?.[0] ?? '';
+      assert.ok(footer.includes(`href="/blog/${post.slug}/"`), `${urlOf(post)} footer`);
+    }
+  });
+
   it('pairs every translated post in the sitemap', () => {
     const xml = read('sitemap-0.xml');
     const unpaired = [];

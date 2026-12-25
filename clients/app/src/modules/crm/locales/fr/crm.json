@@ -335,7 +335,10 @@
       "customers": "Clients",
       "customersHint_one": "+{{value}} ce mois-ci",
       "customersHint_many": "+{{value}} ce mois-ci",
-      "customersHint_other": "+{{value}} ce mois-ci"
+      "customersHint_other": "+{{value}} ce mois-ci",
+      "noOpenDeals": "Aucune affaire ouverte",
+      "noneWon": "Aucune affaire gagnée sur cette période",
+      "noCalls": "Aucun appel enregistré sur cette période"
     },
     "calls": {
       "title": "Appels",

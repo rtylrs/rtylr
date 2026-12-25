@@ -10,6 +10,7 @@ import { useCashMovementQueueStore } from '../../stores/cashMovementQueueStore';
 import { useTillCurrencyStore } from '../../stores/tillCurrencyStore';
 import { useExpenseCategoryStore } from '../../stores/expenseCategoryStore';
 import { useRegisterSupplierStore } from '../../stores/registerSupplierStore';
+import { useRegisterProductStore } from '../../stores/registerProductStore';
 import { useRegisterSlipStore } from '../../stores/registerSlipStore';
 import { useReasonListStore } from '../../stores/reasonListStore';
 import { useRegisterTypeStore } from '../../stores/registerTypeStore';
@@ -75,6 +76,7 @@ function resetBusinessStoresInMemory(): void {
     useTillCurrencyStore.setState({ base: null, currencies: [], fetchedAt: null });
     useExpenseCategoryStore.setState({ categories: [] });
     useRegisterSupplierStore.setState({ suppliers: [] });
+    useRegisterProductStore.setState({ products: [] });
     useRegisterSlipStore.setState({ places: {}, printed: [], prints: [] });
     useReasonListStore.setState({ businessId: null, lists: {} });
     useRegisterTypeStore.setState({ businessId: null, enabled: null });
@@ -103,6 +105,7 @@ export async function hydratePosBusinessStores(businessId: string): Promise<void
 
   await Promise.all([
     Promise.resolve(useUserStore.persist.rehydrate()),
+    // Before the employee: it sets the location a stored PIN sign-in must match.
     Promise.resolve(useTerminalContextStore.persist.rehydrate()),
     Promise.resolve(useSettingsStore.persist.rehydrate()),
     Promise.resolve(useGiftCardStore.persist.rehydrate()),
@@ -112,6 +115,7 @@ export async function hydratePosBusinessStores(businessId: string): Promise<void
     Promise.resolve(useTillCurrencyStore.persist.rehydrate()),
     Promise.resolve(useExpenseCategoryStore.persist.rehydrate()),
     Promise.resolve(useRegisterSupplierStore.persist.rehydrate()),
+    Promise.resolve(useRegisterProductStore.persist.rehydrate()),
     Promise.resolve(useRegisterSlipStore.persist.rehydrate()),
     Promise.resolve(useReasonListStore.persist.rehydrate()),
     Promise.resolve(useRegisterTypeStore.persist.rehydrate()),

@@ -3,9 +3,13 @@ use super::Users;
 mod tests;
 use crate::{
     application::compare,
-    domain::{Failure, Operator},
+    domain::{
+        history::{self, Till},
+        Failure, Lockout, Operator,
+    },
 };
 use chrono::Utc;
+use onion_platform::pos_history;
 use sqlx::{MySql, Row, Transaction};
 use voxie_contracts::contracts::pos::user::v1::types::VerifyPOSUserPINResponse;
 
@@ -13,6 +17,10 @@ impl From<sqlx::Error> for Failure {
     fn from(_: sqlx::Error) -> Self {
         Self::Storage
     }
+}
+enum Attempt<'a> {
+    Open(Transaction<'a, MySql>),
+    Locked(Lockout),
 }
 const ASSIGNED:&str="SELECT CAST(COALESCE(can_manage_pos_users,FALSE) AS SIGNED) FROM pos_member_locations WHERE business_id=? AND user_id=? AND location_id=? LIMIT 1";
 impl Users {
@@ -43,6 +51,7 @@ impl Users {
         &self,
         k: Operator,
         value: Option<(String, String)>,
+        till: Till,
     ) -> Result<(), Failure> {
         let mut tx = self.0.begin().await?;
         let manager = sqlx::query_scalar::<_, i64>(&format!("{ASSIGNED} FOR UPDATE"))
@@ -53,11 +62,15 @@ impl Users {
             .await?
             .ok_or(Failure::NotAssigned)?
             != 0;
-        let existing=sqlx::query_as::<_,(i64,Option<String>)>("SELECT id,pin_hash FROM pos_users WHERE business_id=? AND user_id=? AND location_id=? LIMIT 1 FOR UPDATE")
+        let existing=sqlx::query_as::<_,(i64,Option<String>,String)>("SELECT id,pin_hash,name FROM pos_users WHERE business_id=? AND user_id=? AND location_id=? LIMIT 1 FOR UPDATE")
             .bind(k.business).bind(k.user).bind(k.location).fetch_optional(&mut *tx).await?;
-        if let Some((id, current)) = existing {
-            if value.is_some() && current.is_some_and(|v| !v.trim().is_empty()) {
+        if let Some((id, current, name)) = existing {
+            let had_pin = current.is_some_and(|v| !v.trim().is_empty());
+            if value.is_some() && had_pin {
                 return Err(Failure::AlreadySet);
+            }
+            if had_pin {
+                pos_history::write(&mut tx, &history::pin_reset(k, till, id, name)).await?;
             }
             sqlx::query("UPDATE pos_users SET pin_hash=? WHERE business_id=? AND id=?")
                 .bind(value.map(|(_, hash)| hash))
@@ -78,7 +91,7 @@ impl Users {
         self.clear_attempts(k).await;
         Ok(())
     }
-    async fn attempt(&self, k: Operator) -> sqlx::Result<Option<Transaction<'_, MySql>>> {
+    async fn attempt(&self, k: Operator) -> sqlx::Result<Attempt<'_>> {
         let mut tx = self.0.begin().await?;
         // Lock even the first attempt so concurrent guesses share one budget.
         sqlx::query("INSERT INTO pos_user_pin_attempts(business_id,location_id,user_id,failures,last_failure_at) VALUES(?,?,?,0,0)
@@ -86,18 +99,27 @@ impl Users {
         let (count,last)=sqlx::query_as::<_,(i32,i64)>("SELECT failures,last_failure_at FROM pos_user_pin_attempts WHERE business_id=? AND location_id=? AND user_id=? FOR UPDATE")
             .bind(k.business).bind(k.location).bind(k.user).fetch_one(&mut *tx).await?;
         if Operator::locked(count, last, Utc::now().timestamp()) {
-            return Ok(None);
+            return Ok(Attempt::Locked(Lockout {
+                failures: count,
+                last_failure: last,
+            }));
         }
-        Ok(Some(tx))
+        Ok(Attempt::Open(tx))
     }
     pub async fn verify(
         &self,
         k: Operator,
         pin: String,
     ) -> Result<(VerifyPOSUserPINResponse, bool), Failure> {
-        let Ok(Some(mut tx)) = self.attempt(k).await else {
-            compare(pin, None).await?;
-            return Err(Failure::Credentials);
+        let mut tx = match self.attempt(k).await {
+            Ok(Attempt::Open(tx)) => tx,
+            refused => {
+                compare(pin, None).await?;
+                return Err(match refused {
+                    Ok(Attempt::Locked(lockout)) => Failure::Locked(lockout),
+                    _ => Failure::Credentials,
+                });
+            }
         };
         let row=sqlx::query("SELECT id,name,role,pin_hash,can_void,can_refund,can_open_drawer,can_apply_discount,CAST(max_discount_pct AS CHAR) discount
             FROM pos_users WHERE business_id=? AND location_id=? AND user_id=? AND is_active=TRUE LIMIT 1 FOR SHARE")
@@ -113,7 +135,7 @@ impl Users {
             if recorded.is_err() || tx.commit().await.is_err() {
                 eprintln!("failed to record POS PIN failure")
             }
-            return Err(Failure::Credentials);
+            return Err(Failure::WrongPin);
         }
         let row = row.ok_or(Failure::Credentials)?;
         let (authorization_version,owner)=sqlx::query_as::<_,(i64,i64)>("SELECT CAST(COALESCE(m.authorization_version,1) AS SIGNED),CAST(b.owner_id=? AS SIGNED) FROM businesses b

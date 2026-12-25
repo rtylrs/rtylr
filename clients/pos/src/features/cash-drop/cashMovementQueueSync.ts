@@ -76,6 +76,15 @@ export function buildRegisterEntryRequest(
   if (payload.category_id) request.categoryId = payload.category_id;
   if (payload.supplier_id) request.supplierId = payload.supplier_id;
   if (payload.supplier_name) request.supplierName = payload.supplier_name;
+  if (payload.purchase_order_id) request.purchaseOrderId = payload.purchase_order_id;
+  if (payload.items?.length) {
+    request.items = payload.items.map((item) => ({
+      productId: item.product_id,
+      quantity: item.quantity,
+      ...(item.unit_cost ? { unitCost: item.unit_cost } : {}),
+      ...(item.purchase_order_item_id ? { purchaseOrderItemId: item.purchase_order_item_id } : {}),
+    }));
+  }
   if (payload.operator_token) request.operatorToken = payload.operator_token;
   return request;
 }

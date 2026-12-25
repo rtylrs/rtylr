@@ -17,7 +17,9 @@ import {
   localisePath,
   alternatesFor,
   inServedSection,
+  languageHref,
   navPath,
+  navPathWithHash,
 } from '../../lib/locales.ts';
 
 // ---------------------------------------------------------------------------
@@ -53,6 +55,24 @@ const localeKeys = (code) => {
   };
   return flat(JSON.parse(readFileSync(path.join(APP, `locales/${code}.json`), 'utf8')));
 };
+
+describe('links between pages', () => {
+  it('keeps the fragment after the localised path', () => {
+    assert.equal(navPathWithHash('/blog/offline-pos/#cash', 'ar'), '/ar/blog/offline-pos/#cash');
+    assert.equal(navPathWithHash('/legal/security/#program', 'fr'), '/fr/legal/security/#program');
+    assert.equal(navPathWithHash('/pricing/?plan=pro#faq', 'ar'), '/ar/pricing/?plan=pro#faq');
+  });
+
+  it('leads to the same page, the blog, or the home page of a language', () => {
+    const post = [{ locale: 'en', path: '/blog/offline-pos/' }];
+    assert.equal(languageHref('/ar/pricing/?a=1#b', 'en'), '/pricing/');
+    assert.equal(languageHref('/pricing/', 'ar'), '/ar/pricing/');
+    assert.equal(languageHref('/demo/', 'ar'), '/ar/');
+    assert.equal(languageHref('/ar/blog/offline-pos/', 'en', post), '/blog/offline-pos/');
+    assert.equal(languageHref('/ar/blog/offline-pos/', 'fr', post), '/fr/blog/');
+    assert.equal(languageHref('/ar/blog/offline-pos/', 'ar', post), '/ar/blog/offline-pos/');
+  });
+});
 
 describe('the locale registry', () => {
   it('has exactly one default, and it ships', () => {
