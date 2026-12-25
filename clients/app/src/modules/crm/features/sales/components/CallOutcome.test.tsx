@@ -49,7 +49,8 @@ const allow = (...permissions: string[]): void => {
 const saved = (mutate: typeof log): void => (mutate.mock.lastCall?.[1] as Saved).onSuccess?.();
 const button = (name: string) => screen.getByRole('button', { name });
 
-beforeAll(() => initTestI18nFrom(path.resolve(__dirname, '../../../locales')));
+const locales = path.resolve(__dirname, '../../../locales');
+beforeAll(() => initTestI18nFrom(locales));
 beforeEach(() => {
   vi.clearAllMocks();
   open.tasks = [];
@@ -112,6 +113,22 @@ describe('finishing a call task in CRM', () => {
   it('does not ask when a call is reopened', () => {
     tick({ ...call, completedAt: '1900000000' });
     expect(complete).toHaveBeenCalledWith({ id: '9', done: false }, undefined);
+  });
+
+  it.each([
+    ['en', 'Already logged this call? Choose Skip.', 'Skip'],
+    ['ar', 'هل سجّلت هذه المكالمة من قبل؟ اختر «تخطٍّ».', 'تخطٍّ'],
+    ['fr', 'Vous avez déjà noté cet appel ? Choisissez « Passer ».', 'Passer'],
+  ])('says to skip a call that was logged before: %s', async (lang, line, skip) => {
+    await initTestI18nFrom(locales, lang);
+    try {
+      useFinishedCalls.setState({ calls: [{ taskId: '9', leadId: '41' }] });
+      render(<CallOutcomePrompt />);
+      expect(await screen.findByText(line)).toBeVisible();
+      expect(button(skip)).toBeVisible();
+    } finally {
+      await initTestI18nFrom(locales);
+    }
   });
 
   it('offers the next follow-up only to somebody who may add one', async () => {
