@@ -3,7 +3,7 @@ title: Invalider toutes les sessions
 summary: Vous déconnecte de tous vos appareils, y compris celui que vous utilisez.
 ---
 
-C’est le bouton de la section **Sécurité** qui ferme toutes les sessions de votre compte. rtylr vous demande d’abord de confirmer. Toutes vos sessions sont ensuite fermées, et vous devez vous reconnecter sur chaque appareil.
+C’est le bouton de la section **Sécurité** qui ferme toutes les sessions de votre compte. rtylr vous demande d’abord de confirmer. Toutes vos sessions sont ensuite fermées, y compris sur l’appareil que vous utilisez, et vous devez vous reconnecter sur chaque appareil.
 
 Cela vaut aussi pour les caisses POS ouvertes avec votre compte et pour les applications que vous y avez connectées. Vos données ne sont pas supprimées.
 

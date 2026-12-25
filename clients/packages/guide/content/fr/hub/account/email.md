@@ -1,8 +1,8 @@
 ---
 title: E-mail
-summary: L’adresse e-mail associée à votre compte rtylr.
+summary: L’adresse e-mail de votre compte rtylr. Vous pouvez la lire, mais pas la modifier.
 ---
 
-Saisissez cette adresse quand vous vous connectez avec un mot de passe.
+C’est l’adresse associée à votre compte. Saisissez-la quand vous vous connectez avec un mot de passe.
 
-Sur la page Compte, le champ est verrouillé : vous pouvez lire l’adresse, mais pas la modifier.
+Le champ est verrouillé : l’adresse ne peut pas être modifiée sur la page Compte.
