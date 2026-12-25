@@ -26,7 +26,7 @@ fn optional(value: &str) -> Option<&str> {
 }
 
 fn push_filters<'args>(
-    query: &mut QueryBuilder<'args, MySql>,
+    query: &mut QueryBuilder<MySql>,
     prefix: &str,
     business_id: i64,
     filters: &ListFilters,

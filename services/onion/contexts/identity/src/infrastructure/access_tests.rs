@@ -10,7 +10,9 @@ async fn access_comes_from_the_person_and_their_groups_in_this_business() {
     let insert = |sql: String| {
         let pool = pool.clone();
         async move {
-            let done = sqlx::query(&sql).execute(&pool).await;
+            let done = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+                .execute(&pool)
+                .await;
             done.unwrap_or_else(|error| panic!("{sql}: {error}"))
                 .last_insert_id() as i64
         }

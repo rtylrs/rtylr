@@ -53,7 +53,7 @@ impl Store {
         } else {
             format!("INSERT INTO finance_accounts SET {fields},business_id=?,owner_id=?")
         };
-        let mut q = sqlx::query(&sql)
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(name)
             .bind(code)
             .bind(kind)

@@ -42,7 +42,9 @@ async fn location_managers_refund_and_cashiers_do_not_in_every_business() {
     let run = |sql: String| {
         let pool = pool.clone();
         async move {
-            let done = sqlx::query(&sql).execute(&pool).await;
+            let done = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+                .execute(&pool)
+                .await;
             done.unwrap_or_else(|error| panic!("{sql}: {error}"))
                 .last_insert_id() as i64
         }

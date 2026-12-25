@@ -108,7 +108,7 @@ impl ReceiptRepository for SqlxReceiptRepository {
         }
         sql.push_str(" ORDER BY COALESCE(paid_at, created_at) DESC, id DESC LIMIT 500");
 
-        let mut query = sqlx::query(&sql).bind(business_id);
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).bind(business_id);
         if has_from && has_to {
             let end = parse_time(date_to)
                 .checked_add_signed(Duration::days(1))
@@ -138,7 +138,7 @@ impl ReceiptRepository for SqlxReceiptRepository {
             "SELECT {RECEIPT_COLUMNS} FROM pos_orders \
              WHERE id = ? AND business_id = ? AND {RECEIPT_FILTER}"
         );
-        let row = sqlx::query(&sql)
+        let row = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(id)
             .bind(business_id)
             .fetch_optional(&self.pool)
@@ -189,12 +189,12 @@ async fn stored_receipts_can_be_listed_and_opened() -> sqlx::Result<()> {
             .iter()
             .map(|receipt| receipt.id)
             .collect();
-        let expected: Vec<i64> = sqlx::query_scalar(&format!(
+        let expected: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT id FROM pos_orders WHERE business_id = ? AND {RECEIPT_FILTER} \
              AND (? = '' OR COALESCE(paid_at, created_at) >= ?) \
              AND (? = '' OR COALESCE(paid_at, created_at) < DATE_ADD(?, INTERVAL 1 DAY)) \
              ORDER BY COALESCE(paid_at, created_at) DESC, id DESC LIMIT 500"
-        ))
+        )))
         .bind(BUSINESS)
         .bind(from)
         .bind((!from.is_empty()).then_some(from))

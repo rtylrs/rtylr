@@ -267,9 +267,9 @@ mod tests {
             .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
             .await?;
         for table in ["pos_locations", "pos_terminals", "pos_audit_log"] {
-            sqlx::raw_sql(&format!(
+            sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
                 "CREATE TEMPORARY TABLE fixture LIKE {table}; ALTER TABLE fixture RENAME TO {table};"
-            ))
+            )))
             .execute(&pool)
             .await?;
         }

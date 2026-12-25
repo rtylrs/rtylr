@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createMemoryHistory,
@@ -57,6 +58,19 @@ describe('SettingsModal', () => {
       screen.getByRole('heading', { name: 'Notification preferences' })
     );
     expect(app.state.location.pathname).toBe('/');
+  });
+
+  it('moves focus to the main content when closed', async () => {
+    render(<main id="main-content" tabIndex={-1} />);
+    await renderOverPage();
+    act(() => useSettingsModalStore.getState().open('/settings/flow'));
+    await screen.findByRole('dialog');
+    expect(screen.getByRole('button', { name: 'Close dialog' })).toHaveFocus();
+
+    await userEvent.keyboard('{Escape}');
+
+    await vi.waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('closes and hands non-settings locations to the app router', async () => {

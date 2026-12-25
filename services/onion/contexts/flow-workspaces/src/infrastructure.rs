@@ -47,7 +47,7 @@ pub async fn manages_project<'a>(
     let sql = format!("{} SELECT 1 FROM managed s
         WHERE s.user_id IN (?,?) OR EXISTS(SELECT 1 FROM flow_project_members pm WHERE pm.project_id=? AND pm.user_id=s.user_id)
         OR EXISTS(SELECT 1 FROM flow_workspace_members wm WHERE wm.workspace_id=? AND wm.user_id=s.user_id) LIMIT 1", onion_flow_insights::infrastructure::MANAGED);
-    Ok(sqlx::query(&sql)
+    Ok(sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(business)
         .bind(user)
         .bind(owner)

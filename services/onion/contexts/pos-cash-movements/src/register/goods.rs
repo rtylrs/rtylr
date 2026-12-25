@@ -114,7 +114,7 @@ pub(super) async fn overflowing(
     Ok(Locked { full, found })
 }
 
-fn ids(query: &mut QueryBuilder<'_, MySql>, ids: &BTreeSet<i64>) {
+fn ids(query: &mut QueryBuilder<MySql>, ids: &BTreeSet<i64>) {
     let mut list = query.separated(",");
     for id in ids {
         list.push_bind(*id);

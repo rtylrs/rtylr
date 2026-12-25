@@ -70,7 +70,7 @@ impl Store {
         }
         if !items.is_empty() {
             let used=format!("SELECT 1 FROM erp_recipe_lines l JOIN erp_recipes r ON r.business_id=l.business_id AND r.id=l.recipe_id WHERE l.business_id=? AND l.ingredient_product_id=? {LATEST} LIMIT 1");
-            if sqlx::query(&used)
+            if sqlx::query(sqlx::AssertSqlSafe(used.as_str()))
                 .bind(b)
                 .bind(product)
                 .fetch_optional(&mut *tx)

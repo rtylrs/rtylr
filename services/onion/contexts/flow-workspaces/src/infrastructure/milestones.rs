@@ -110,7 +110,7 @@ impl Store {
         modern: bool,
     ) -> sqlx::Result<bool> {
         let date = if modern { "target_date" } else { "due_date" };
-        Ok(sqlx::query(&format!("UPDATE flow_milestones SET name=?,description=COALESCE(NULLIF(?,''),description),status=COALESCE(NULLIF(?,''),status),completed_at=IF(?='completed',NOW(),completed_at),{date}=COALESCE(NULLIF(?,''),{date}) WHERE id=? AND project_id=? AND business_id IN (0,?)"))
+        Ok(sqlx::query(sqlx::AssertSqlSafe(format!("UPDATE flow_milestones SET name=?,description=COALESCE(NULLIF(?,''),description),status=COALESCE(NULLIF(?,''),status),completed_at=IF(?='completed',NOW(),completed_at),{date}=COALESCE(NULLIF(?,''),{date}) WHERE id=? AND project_id=? AND business_id IN (0,?)")))
             .bind(&m.name).bind(&m.description).bind(&m.status).bind(&m.status).bind(&m.target_date).bind(m.id).bind(m.project_id).bind(b).execute(&self.0).await?.rows_affected()>0)
     }
     pub async fn delete_milestone(&self, b: i64, p: i64, id: i64) -> sqlx::Result<bool> {

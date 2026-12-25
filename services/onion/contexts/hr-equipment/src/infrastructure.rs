@@ -213,7 +213,7 @@ impl EquipmentRepository for SqlxEquipmentRepository {
             "SELECT {EQUIPMENT_REQUEST_COLUMNS} FROM hr_equipment_requests \
              WHERE business_id = ? AND id = ?"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(id)
             .fetch_optional(&self.pool)
@@ -272,7 +272,7 @@ impl EquipmentRepository for SqlxEquipmentRepository {
 
         let rows = match (has_employee, has_status) {
             (true, true) => {
-                sqlx::query(&list_sql)
+                sqlx::query(sqlx::AssertSqlSafe(list_sql.as_str()))
                     .bind(business_id)
                     .bind(params.employee_id)
                     .bind(&params.status)
@@ -282,7 +282,7 @@ impl EquipmentRepository for SqlxEquipmentRepository {
                     .await
             }
             (true, false) => {
-                sqlx::query(&list_sql)
+                sqlx::query(sqlx::AssertSqlSafe(list_sql.as_str()))
                     .bind(business_id)
                     .bind(params.employee_id)
                     .bind(params.limit)
@@ -291,7 +291,7 @@ impl EquipmentRepository for SqlxEquipmentRepository {
                     .await
             }
             (false, true) => {
-                sqlx::query(&list_sql)
+                sqlx::query(sqlx::AssertSqlSafe(list_sql.as_str()))
                     .bind(business_id)
                     .bind(&params.status)
                     .bind(params.limit)
@@ -300,7 +300,7 @@ impl EquipmentRepository for SqlxEquipmentRepository {
                     .await
             }
             (false, false) => {
-                sqlx::query(&list_sql)
+                sqlx::query(sqlx::AssertSqlSafe(list_sql.as_str()))
                     .bind(business_id)
                     .bind(params.limit)
                     .bind(params.offset)
@@ -442,7 +442,7 @@ impl EquipmentRepository for SqlxEquipmentRepository {
     async fn get_asset(&self, business_id: i64, id: i64) -> Result<AssetRecord, EquipmentError> {
         let query =
             format!("SELECT {ASSET_COLUMNS} FROM hr_assets WHERE business_id = ? AND id = ?");
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(id)
             .fetch_optional(&self.pool)
@@ -476,7 +476,7 @@ impl EquipmentRepository for SqlxEquipmentRepository {
                AND (? IS NULL OR assigned_to = ?) \
              ORDER BY name ASC, id ASC LIMIT ? OFFSET ?"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(location_id)
             .bind(location_id)

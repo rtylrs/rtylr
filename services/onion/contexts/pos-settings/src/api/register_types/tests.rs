@@ -452,11 +452,13 @@ async fn two_first_saves_at_once_both_succeed() {
         .await
         .unwrap();
     for table in ["pos_audit_log", "pos_business_settings"] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE business_id=?"))
-            .bind(business)
-            .execute(&pool)
-            .await
-            .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE business_id=?"
+        )))
+        .bind(business)
+        .execute(&pool)
+        .await
+        .unwrap();
     }
     assert_eq!(lines, 2);
 }

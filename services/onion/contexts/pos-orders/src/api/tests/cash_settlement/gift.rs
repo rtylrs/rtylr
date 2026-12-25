@@ -97,10 +97,12 @@ async fn cleanup(pool: &MySqlPool, b: i64) -> sqlx::Result<()> {
         "pos_orders",
         "pos_sessions",
     ] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE business_id=?"))
-            .bind(b)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE business_id=?"
+        )))
+        .bind(b)
+        .execute(&mut *tx)
+        .await?;
     }
     tx.commit().await
 }
@@ -880,9 +882,9 @@ async fn gift_closed_drawer_refusal_requires_unambiguous_nonpayment() -> sqlx::R
         "amount_paid=0,cash_amount=1",
         "cash_amount=NULL,total=25",
     ] {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE pos_orders SET {field} WHERE business_id=? AND id=?"
-        ))
+        )))
         .bind(b)
         .bind(sale)
         .execute(&pool)

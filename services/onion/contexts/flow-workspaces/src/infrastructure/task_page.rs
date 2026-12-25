@@ -31,8 +31,8 @@ impl Store {
         let scope=format!(" FROM flow_tasks WHERE business_id=? AND {column}=? AND parent_task_id IS NULL AND (?='' OR status=?) AND (?='' OR priority=?) AND (? IS NULL OR assignee_id=?)");
         let count = format!("SELECT COUNT(*){scope}");
         let rows = format!("SELECT id{scope} ORDER BY {order} LIMIT ? OFFSET ?");
-        let bind = |sql| {
-            sqlx::query(sql)
+        let bind = |sql: &str| {
+            sqlx::query(sqlx::AssertSqlSafe(sql))
                 .bind(b)
                 .bind(key)
                 .bind(&f.status)
@@ -140,8 +140,8 @@ impl Store {
             AND (t.workspace_id=? OR (? IS NULL AND EXISTS(SELECT 1 FROM flow_projects p WHERE p.id=t.project_id AND (p.created_by=? OR p.owner_id=? OR EXISTS(SELECT 1 FROM flow_project_members m WHERE m.project_id=p.id AND m.user_id=?)))))";
         let count = format!("SELECT COUNT(*){scope}");
         let rows = format!("SELECT t.id{scope} ORDER BY t.updated_at DESC LIMIT ? OFFSET ?");
-        let bind = |sql| {
-            sqlx::query(sql)
+        let bind = |sql: &str| {
+            sqlx::query(sqlx::AssertSqlSafe(sql))
                 .bind(c.business)
                 .bind(&query)
                 .bind(w)

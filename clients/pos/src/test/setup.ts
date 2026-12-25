@@ -5,6 +5,9 @@ import i18n, { initTestI18n } from './i18n';
 import { installFakeLocks } from './fakeLocks';
 import { clearCookies } from './cookies';
 
+// Use Motion's JS fallback: happy-dom rejects unfinished animations on teardown.
+Reflect.deleteProperty(Element.prototype, 'animate');
+
 // A missing or exhausted test response must never fall through to the hosted API.
 // Restoring a fetch spy also restores this guard.
 globalThis.fetch = async () => {
