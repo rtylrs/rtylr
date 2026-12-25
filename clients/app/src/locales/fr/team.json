@@ -242,6 +242,7 @@
     "resultNote": "Note",
     "resultInvited": "Invité",
     "resultExisting": "Déjà membre",
+    "resultExistingNote": "Son accès n’a pas changé",
     "resultError": "Non invité",
     "alreadyMember": "Cette personne fait déjà partie de cette entreprise. Pour modifier son accès, ouvrez sa fiche depuis la page Équipe.",
     "appliedToAllInvited": "Appliqué à tous les membres invités",
