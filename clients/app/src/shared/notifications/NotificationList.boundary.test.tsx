@@ -34,7 +34,7 @@ const calls = vi.hoisted(() => ({
   drawn: [] as string[],
 }));
 
-vi.mock('@voxire/observability', () => ({ Sentry: { captureException: calls.report } }));
+vi.mock('./reportFailedRow', () => ({ reportFailedRow: calls.report }));
 vi.mock('../../modules/flow/shared/lib/clients', () => ({ taskV2: { addComment: vi.fn() } }));
 vi.mock('../hooks/queries/useNotificationPreferences', () => ({
   useNotificationPreferences: () => ({ data: undefined }),
@@ -150,19 +150,58 @@ describe('a notification row that cannot be drawn', () => {
     await act(() => i18next.changeLanguage('en'));
   });
 
-  it('is reported once, by id and event type only', () => {
+  it('is tried once for each new copy of the same bad data', () => {
     pages.list = around(bad({ read: true }));
     const { rerender } = render(<NotificationList />);
-    // Still failing after a change to its data: the same report is not sent twice.
+    const first = calls.drawn.filter((id) => id === '2').length;
+
+    const tries: number[] = [];
+    for (let copy = 0; copy < 4; copy += 1) {
+      const before = calls.drawn.filter((id) => id === '2').length;
+      pages.list = around(bad({ read: true }));
+      rerender(<NotificationList />);
+      tries.push(calls.drawn.filter((id) => id === '2').length - before);
+    }
+    // React draws a failing row as often each time as it did the first time.
+    expect(tries).toEqual([first, first, first, first]);
+    expect(texts()).toContain(LINE);
+  });
+
+  it('is reported once, however often it fails', () => {
+    pages.list = around(bad({ read: true }));
+    const { rerender } = render(<NotificationList />);
     pages.list = around(bad({ read: true, body: 'Other private words' }));
     rerender(<NotificationList />);
 
     expect(calls.report).toHaveBeenCalledTimes(1);
-    const [error, context] = calls.report.mock.calls[0];
+    const [error, notification] = calls.report.mock.calls[0];
     expect(error).toBeInstanceOf(Error);
-    expect(context).toEqual({
-      extra: { notificationId: '2', eventType: 'flow.task.commented' },
-    });
+    expect(notification).toMatchObject({ id: '2', eventType: 'flow.task.commented' });
+  });
+
+  it('does not take focus from where the reader is typing when another try fails', () => {
+    pages.list = around(bad({ read: true }));
+    const { rerender } = render(
+      <>
+        <input aria-label="Search" />
+        <NotificationList triage />
+      </>
+    );
+    fireEvent.keyDown(document, { key: 'j' });
+    fireEvent.keyDown(document, { key: 'j' });
+    const search = screen.getByRole('textbox', { name: 'Search' });
+    search.focus();
+
+    pages.list = around(bad({ read: true }));
+    rerender(
+      <>
+        <input aria-label="Search" />
+        <NotificationList triage />
+      </>
+    );
+    expect(search).toHaveFocus();
+    const failed = screen.getByText(LINE).closest('[role="listitem"]') as HTMLElement;
+    expect(failed).toHaveAttribute('aria-current', 'true');
   });
 
   it('shows where the keyboard is, as any other row does', () => {
