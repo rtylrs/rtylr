@@ -596,7 +596,13 @@ impl IdentityService {
         if business.is_none() {
             return Err(UserError::InviteNotFound);
         }
-        if used {
+        // A link sent again while the person was accepting must not work afterwards.
+        if used
+            || self
+                .repository
+                .is_active_member(row.business_id, row.user_id)
+                .await?
+        {
             return Err(UserError::InviteTokenAlreadyUsed);
         }
         Ok(row)
