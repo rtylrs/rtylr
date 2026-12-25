@@ -63,13 +63,13 @@ function sessionUnavailable(): TranslatableError {
   return new TranslatableError(INVALID_EMPLOYEE_ERROR, 'login.pin.sessionUnavailable');
 }
 
-function isForbidden(error: unknown): boolean {
+export function isForbidden(error: unknown): boolean {
   return (
     error !== null && typeof error === 'object' && 'statusCode' in error && error.statusCode === 403
   );
 }
 
-function isNotAssigned(error: unknown): boolean {
+export function isNotAssigned(error: unknown): boolean {
   return (
     isForbidden(error) &&
     error !== null &&

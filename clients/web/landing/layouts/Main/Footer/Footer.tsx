@@ -9,13 +9,11 @@ import { cn } from '../../../lib/cn';
 import { fadeInUp, staggerContainer, viewportOnce } from '../../../lib/animations';
 import { navigateExternal } from '../../../lib/navigation';
 import {
-  basePathOf,
-  isLocalisedRoute,
   localeFromPath,
-  localisePath,
   navPath,
   shippedLocales,
 } from '../../../lib/locales';
+import { useLanguageHref } from '../../../hooks/useLanguageHref';
 import { track, EV_SIGNUP_CLICK, EV_CTA_CLICK } from '../../../lib/analytics';
 import { INDUSTRY_IDS, PRODUCT_IDS, SOLUTIONS } from '../../../lib/solutions';
 import styles from './Footer.module.scss';
@@ -31,16 +29,15 @@ const Footer: React.FC = () => {
   const locale = localeFromPath(router.asPath).code;
   // The header's language menu only renders its links once it is opened, so
   // a crawler reading the served HTML never sees them. These are the same
-  // links as plain anchors: this page in each other shipped language, or
-  // that language's home page when this page has no translation.
-  const base = basePathOf(router.asPath.split(/[?#]/)[0]);
+  // links as plain anchors.
+  const languageHref = useLanguageHref();
   const otherLanguages = shippedLocales()
     .filter((l) => l.code !== locale)
     .map((l) => ({
       code: l.code,
       htmlLang: l.htmlLang,
       endonym: l.endonym,
-      href: localisePath(isLocalisedRoute(base) ? base : '/', l.code),
+      href: languageHref(l.code),
     }));
 
   const handleSignupClick = () => {
@@ -64,7 +61,7 @@ const Footer: React.FC = () => {
           label: t(`pages.${id}.meta.name`),
         })),
         { to: navPath('/pricing', locale), label: t('footer.link.pricing') },
-        { to: '/hardware', label: t('footer.link.hardware') },
+        { to: navPath('/hardware', locale), label: t('footer.link.hardware') },
       ],
     },
     {
@@ -85,8 +82,8 @@ const Footer: React.FC = () => {
           label: t('footer.link.documentation'),
           external: true,
         },
-        { to: '/integrations', label: t('footer.link.integrations') },
-        { to: '/support', label: t('footer.link.helpCenter') },
+        { to: navPath('/integrations', locale), label: t('footer.link.integrations') },
+        { to: navPath('/support', locale), label: t('footer.link.helpCenter') },
       ],
     },
     {
@@ -107,7 +104,7 @@ const Footer: React.FC = () => {
       links: [
         { to: navPath('/about/', locale), label: t('footer.link.about') },
         { to: 'https://voxire.com/careers', label: t('footer.link.careers'), external: true },
-        { to: '/partners', label: t('footer.link.partners') },
+        { to: navPath('/partners', locale), label: t('footer.link.partners') },
         { to: navPath('/contact', locale), label: t('footer.link.contact') },
       ],
     },

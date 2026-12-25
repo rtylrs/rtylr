@@ -476,6 +476,51 @@ async fn a_new_follow_up_waits_for_the_status_before_it_locks_its_lead_or_deal()
 
 #[tokio::test]
 #[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn an_open_follow_up_never_lands_in_a_status_that_was_just_closed() {
+    let db = database().await;
+    let s = Shop::unused(&db, 8961).await;
+    let away = Shop::unused(&db, 8962).await;
+    let next = || fields("Call Ada", "todo", "2030-01-10", None);
+    let first = ok(s.add(REP, s.both(next())).await, "the first").id;
+    ok(away.add(REP, away.both(next())).await, "their first");
+    let work = work_of(&db, first).await.unwrap();
+    let project = format!("SELECT project_id FROM flow_tasks WHERE id={work}");
+    let start = s.status(value(&db, project).await, "To Do").await;
+    let (b, user) = (s.business, s.user(REP));
+    let finish = Change::Complete(first, true);
+    ok(s.crm().task(b, user, finish).await, "finishing it");
+    for (what, change) in [
+        ("a new one", Change::Create(s.both(next()))),
+        ("a reopened one", Change::Complete(first, false)),
+    ] {
+        // Somebody turns the status where tasks start into a closed one.
+        let mut other = db.begin().await.unwrap();
+        sqlx::query("UPDATE flow_statuses SET bucket='done',legacy_status='done' WHERE id=?")
+            .bind(start)
+            .execute(&mut *other)
+            .await
+            .unwrap();
+        let crm = s.crm();
+        let saving = tokio::spawn(async move { crm.task(b, user, change).await });
+        waits(&db, &saving).await;
+        ok(away.add(REP, away.both(next())).await, "theirs");
+        other.commit().await.unwrap();
+        ok(saving.await.unwrap(), what);
+        let closed = "SELECT COUNT(*) FROM flow_tasks t LEFT JOIN flow_statuses s ON s.id=t.status_id
+            WHERE t.completed_at IS NULL AND COALESCE(s.bucket,t.status) IN ('done','cancelled') AND t.business_id=";
+        assert_eq!(value::<i64>(&db, format!("{closed}{b}")).await, 0, "{what}");
+        let open = format!(
+            "UPDATE flow_statuses SET bucket='active',legacy_status='todo' WHERE id={start}"
+        );
+        sqlx::query(&open).execute(&db).await.unwrap();
+    }
+    assert!(!shown(&db, first).await.3);
+    let theirs = "SELECT COUNT(*) FROM flow_tasks t JOIN flow_statuses s ON s.id=t.status_id WHERE s.name='To Do' AND t.business_id=8962";
+    assert_eq!(value::<i64>(&db, theirs.into()).await, 3);
+}
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
 async fn a_follow_up_goes_to_who_has_the_lead_when_it_is_saved() {
     let db = database().await;
     let s = Shop::unused(&db, 8927).await;

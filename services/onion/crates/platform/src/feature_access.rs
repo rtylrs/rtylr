@@ -557,6 +557,7 @@ fn pos_feature_permission(method: &str, is_get: bool, path: &str) -> Option<&'st
     if method == "POST"
         && (path == "/pos/cash/v1/entries"
             || path == "/pos/cash/v1/entries/receipt"
+            || path == "/pos/register-slip/v1/prints"
             || path == "/pos/cash/v1/swaps")
     {
         return Some("pos:orders:view");
@@ -702,6 +703,17 @@ fn recruit_feature_permission(method: &str, path: &str) -> Option<&'static str> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_register_slip_print_passes_the_till_gate_like_a_register_entry() {
+        for path in ["/pos/cash/v1/entries", "/pos/register-slip/v1/prints"] {
+            assert_eq!(
+                feature_permission_for_request(&Method::POST, path),
+                Some((APP_POS, "pos:orders:view")),
+                "{path}"
+            );
+        }
+    }
 
     #[test]
     fn finance_settings_need_finance_access_to_read_and_a_grant_to_save() {

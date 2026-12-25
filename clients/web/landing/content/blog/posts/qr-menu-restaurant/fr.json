@@ -1,0 +1,248 @@
+{
+  "slug": "qr-menu-restaurant",
+  "locale": "fr",
+  "title": "Le menu QR vaut-il le coup pour un restaurant ou un café ?",
+  "metaTitle": "Menu QR pour restaurant ou café : utile ou non ? | rtylr",
+  "description": "Menu QR pour restaurant : simple consultation ou commande à table, avis des clients, menu imprimé, cuisine, paiement et mise à jour, par type d’établissement.",
+  "excerpt": "Un menu QR à consulter coûte peu et rend service si un menu imprimé reste à portée de main. La commande à table est rentable dans certains lieux et nuit dans d’autres. Voici comment trancher.",
+  "keyword": "menu QR code restaurant",
+  "segment": "small",
+  "type": "guide",
+  "format": "search",
+  "tags": [
+    "qr-menu",
+    "restaurants"
+  ],
+  "author": "abed-el-fattah-amouneh",
+  "date": "2026-12-24",
+  "readingMinutes": 8,
+  "cover": {
+    "motif": "board",
+    "title": "Menu / Commandes à table",
+    "rows": [
+      {
+        "label": "Table 7, commande QR",
+        "value": "Nouvelle",
+        "tone": "good"
+      },
+      {
+        "label": "2 articles, 1 note",
+        "value": "En cuisine"
+      },
+      {
+        "label": "Halloumi grillé",
+        "value": "Épuisé",
+        "tone": "warn"
+      },
+      {
+        "label": "Menus imprimés",
+        "value": "Disponibles",
+        "tone": "muted"
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "type": "p",
+      "text": "Un menu QR à consulter vaut le coup presque partout, si un menu imprimé reste disponible : il coûte peu et facilite les changements de prix. La commande à table n’est utile que si les clients se servent déjà seuls ou si l’équipe est débordée. En service à table, imposer le téléphone peut nuire à la fidélité, suggère la recherche."
+    },
+    {
+      "type": "h2",
+      "text": "Quelle différence entre un menu à consulter et la commande à table ?"
+    },
+    {
+      "type": "p",
+      "text": "Ils partagent un autocollant sur la table, et presque rien d’autre. Un menu à consulter est une page web : le client scanne, lit, puis commande à une personne exactement comme avant. Il remplace le papier ou l’accompagne. Rien ne change dans votre service."
+    },
+    {
+      "type": "p",
+      "text": "La commande à table est un tout autre projet. Le client choisit ses articles, ajoute des notes et envoie la commande seul. Celle-ci doit alors arriver en cuisine, rejoindre une addition, tenir compte de ce qui est épuisé et être payée. Cela change le travail de vos serveurs, la façon dont la cuisine reçoit les commandes et celle dont on corrige les erreurs."
+    },
+    {
+      "type": "h2",
+      "text": "Qu’est-ce que les clients aiment ou n’aiment pas dans les menus QR ?"
+    },
+    {
+      "type": "p",
+      "text": "Les chiffres les plus connus ne sont pas flatteurs. Dans une enquête Technomic de mai 2022 auprès de 1 000 consommateurs, [relayée par Restaurant Business](https://www.restaurantbusinessonline.com/technology/customers-really-dont-qr-code-menus), 88 % disaient préférer les menus papier aux menus numériques. Dans la même enquête, 66 % n’aimaient pas devoir sortir leur téléphone à peine assis, et 55 % trouvaient les menus QR difficiles à lire et à parcourir. Le seul point clairement en leur faveur : 67 % les jugeaient plus hygiéniques que le papier."
+    },
+    {
+      "type": "p",
+      "text": "À lire avec prudence. C’est une seule enquête, aux États-Unis, menée à un moment où beaucoup d’établissements avaient entièrement retiré les menus papier. Elle mesure ce que ressentent les gens quand le téléphone est la seule option. Elle dit peu de chose d’un établissement qui propose les deux."
+    },
+    {
+      "type": "p",
+      "text": "La recherche universitaire va dans le même sens et explique pourquoi. Un article de 2024 du Journal of Hospitality and Tourism Management a constaté, à travers deux études, que [les menus QR réduisaient la fidélité des clients par rapport aux menus traditionnels](https://digitalcommons.memphis.edu/facpub2/169), et que la cause en était le désagrément perçu. L’effet était plus fort chez les clients qui tiennent au contact avec le personnel. Les plus gênés sont donc ceux qui viennent pour le service."
+    },
+    {
+      "type": "p",
+      "text": "Ma lecture des deux : les clients ne reprochent rien au code. Ce qui les gêne, c’est de ne pas avoir d’autre choix et de tomber sur des pages lentes et malcommodes. Proposez le menu QR, ne l’imposez jamais, et faites une page rapide et lisible."
+    },
+    {
+      "type": "h2",
+      "text": "Faut-il encore un menu imprimé ?"
+    },
+    {
+      "type": "p",
+      "text": "Oui. Certains clients ont une batterie à plat, pas de données mobiles ou un téléphone qui peine sur votre Wi-Fi. Certains voient mal. D’autres ne veulent tout simplement pas d’écran au dîner. Quelques menus imprimés gardés à l’accueil coûtent très peu et répondent à tous ces cas."
+    },
+    {
+      "type": "p",
+      "text": "Le menu numérique lui-même doit se lire sans effort. L’erreur la plus courante est de mettre en ligne une photo ou un PDF du menu imprimé, ce qui oblige à zoomer et à faire glisser une page conçue pour le papier. Les règles d’accessibilité du W3C demandent que [le texte puisse être agrandi jusqu’à 200 % sans perte de contenu ni de fonctionnalité](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html). Une image de menu échoue à ce test. Préférez une vraie page avec du vrai texte, de grands caractères, un fort contraste et chacune des langues de votre service : l’arabe, l’anglais et le français si vos clients lisent les trois."
+    },
+    {
+      "type": "p",
+      "text": "Il y a aussi une petite habitude de sécurité à prendre. La Federal Trade Commission américaine a mis en garde contre [des escrocs qui recouvrent de vrais codes QR avec les leurs](https://consumer.ftc.gov/consumer-alerts/2023/12/scammers-hide-harmful-links-qr-codes-steal-your-information), et conseille d’examiner l’adresse avant de l’ouvrir. Imprimez votre adresse web en toutes lettres sous chaque code, pour que les clients voient où il doit mener, et demandez au personnel de jeter un œil aux autocollants en nettoyant les tables."
+    },
+    {
+      "type": "h2",
+      "text": "Comment les commandes doivent-elles arriver en cuisine ?"
+    },
+    {
+      "type": "p",
+      "text": "C’est cette question qui décide si la commande à table aide ou gêne. La pire installation : une tablette à part, une boîte de réception ou un groupe de discussion qui reçoit les commandes QR, que quelqu’un retape ensuite dans la caisse. Vous ajoutez une étape, un délai et une nouvelle source d’erreurs au moment où la salle est la plus chargée."
+    },
+    {
+      "type": "p",
+      "text": "La commande doit arriver en caisse comme une commande normale pour cette table, s’imprimer ou s’afficher en cuisine comme les autres, et figurer sur la même addition que ce que le serveur ajoute ensuite. Avant de vous engager, obtenez des réponses claires à ces questions :"
+    },
+    {
+      "type": "ul",
+      "items": [
+        "**Comment le système reconnaît-il la table ?** Chaque table a besoin de son propre code. Demandez ce qui se passe quand des clients changent de place ou réunissent deux tables.",
+        "**Quelqu’un confirme-t-il la commande avant l’envoi en cuisine ?** Un code peut être photographié et utilisé de l’extérieur. Une confirmation rapide du personnel, ou l’obligation d’ouvrir d’abord la table, évite les fausses commandes.",
+        "**Et les articles épuisés ?** Si la cuisine n’en a plus, l’article doit disparaître aussitôt du téléphone, pas après que le client l’a commandé.",
+        "**Les clients peuvent-ils ajouter des notes et des choix ?** Cuisson, sans oignons, supplément de sauce. Si les options du téléphone ne correspondent pas à celles de la caisse, la cuisine s’y perd.",
+        "**Comment se passe une deuxième tournée ?** C’est avec les commandes répétées que la commande à table se justifie. Elles doivent rejoindre l’addition ouverte, pas en créer une nouvelle.",
+        "**Que se passe-t-il quand internet tombe ?** Le téléphone du client ne peut plus vous joindre. Le personnel doit le savoir immédiatement pour recommencer à prendre les commandes en personne."
+      ]
+    },
+    {
+      "type": "h2",
+      "text": "Comment les clients doivent-ils payer une commande QR ?"
+    },
+    {
+      "type": "p",
+      "text": "Trois formules tiennent la route. Les clients commandent depuis leur téléphone et paient le serveur à la fin, comme d’habitude. Ils commandent et paient au comptoir, ce qui convient au libre-service. Ou ils paient en ligne depuis ce même téléphone, ce qui exige un prestataire de paiement, un compte marchand et une façon de gérer les remboursements."
+    },
+    {
+      "type": "p",
+      "text": "Au Liban, les deux premières suffiront à la plupart des établissements. La Banque mondiale a estimé l’économie en espèces dollarisée à [9,9 milliards de dollars américains, soit 45,7 % du PIB, en 2022](https://www.worldbank.org/en/news/press-release/2023/05/16/lebanon-normalization-of-crisis-is-no-road-to-stabilization) : un parcours qui impose le paiement en ligne fera fuir une grande partie de vos clients. Gardez les espèces et l’addition habituelle par défaut, et traitez le paiement en ligne comme un plus. Quel que soit votre choix, assurez-vous qu’une table peut toujours partager l’addition, et qu’une commande passée depuis un téléphone n’est jamais considérée comme payée avant de l’être."
+    },
+    {
+      "type": "h2",
+      "text": "Combien de travail demande la mise à jour d’un menu QR ?"
+    },
+    {
+      "type": "p",
+      "text": "L’installation prend un après-midi. Le vrai coût, c’est de le tenir à jour, et il se paie en attention, pas en argent. Un menu qui affiche les prix du mois dernier ou un plat que vous ne servez plus fait plus de mal que l’absence de menu QR."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "**Les prix.** Si vous affichez en dollars et acceptez les livres, décidez où se trouve le taux et qui le modifie. Le téléphone et la caisse ne doivent jamais se contredire.",
+        "**La disponibilité.** Les articles épuisés doivent être désactivés en plein service, par quelqu’un qui est déjà occupé.",
+        "**Les traductions.** Chaque nouveau plat a besoin d’un nom et d’une description dans chaque langue, relus par quelqu’un dont c’est la langue maternelle.",
+        "**Les photos.** Les bonnes photos font vendre. Vieilles ou absentes, elles donnent à la page un air d’abandon.",
+        "**Les allergènes et les mentions.** Si vous les indiquez, ils doivent être exacts. Si vous ne pouvez pas les tenir à jour, invitez les clients à demander au personnel."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Le facteur qui pèse le plus : le menu QR et la caisse partagent-ils une seule liste de produits ? Si oui, un changement de prix se fait une fois. Si le menu est un outil à part, chaque changement se fait deux fois et, tôt ou tard, une des deux copies est oubliée. Désignez une personne responsable du menu, et donnez-lui cinq minutes avant chaque service pour le vérifier sur un téléphone."
+    },
+    {
+      "type": "h2",
+      "text": "Le menu QR vaut-il le coup pour votre type d’établissement ?"
+    },
+    {
+      "type": "p",
+      "text": "C’est mon propre jugement, par type d’établissement, fondé sur les points ci-dessus. Adaptez-le à vos clients."
+    },
+    {
+      "type": "table",
+      "caption": "Menu QR : que décider selon le type d’établissement",
+      "head": [
+        "Type d’établissement",
+        "Menu QR à consulter",
+        "Commande à table",
+        "Pourquoi"
+      ],
+      "rows": [
+        [
+          "Restaurant avec service à table ou gastronomique",
+          "Facultatif, à côté des menus imprimés",
+          "Non",
+          "Les clients viennent pour le service, et ce sont les plus rebutés selon la recherche"
+        ],
+        [
+          "Restaurant décontracté",
+          "Oui, avec menus imprimés sur demande",
+          "Seulement pour les deuxièmes tournées et les suppléments",
+          "La première commande gagne à passer par un serveur, pas les boissons suivantes"
+        ],
+        [
+          "Café avec service au comptoir",
+          "Oui",
+          "Oui, si les files d’attente posent problème",
+          "Les clients se servent déjà eux-mêmes, donc commander depuis son téléphone supprime une file"
+        ],
+        [
+          "Lounge, bar ou terrasse à narguilé",
+          "Oui",
+          "Oui",
+          "Longs moments à table, beaucoup de petites commandes répétées, souvent dans le bruit"
+        ],
+        [
+          "Beach club ou grand espace extérieur",
+          "Oui",
+          "Oui, si le signal atteint chaque table",
+          "Longues distances à parcourir pour le personnel. Testez d’abord la couverture"
+        ],
+        [
+          "Stand de food court ou libre-service",
+          "Oui",
+          "Oui, avec retrait",
+          "Aucun service à table à préserver, et le téléphone peut annoncer que la commande est prête"
+        ],
+        [
+          "Vente à emporter et retrait",
+          "Oui, comme menu en ligne",
+          "Oui, comme commande à retirer",
+          "Le code sur un dépliant ou un sac incite à commander à nouveau"
+        ],
+        [
+          "Petite boulangerie ou kiosque",
+          "Rarement nécessaire",
+          "Non",
+          "Les produits sont sous les yeux du client et le menu affiché suffit"
+        ]
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Si vous décidez de vous lancer, commencez par un mois de simple consultation, observez combien de clients demandent encore le papier, puis essayez la commande sur quelques tables avant de l’étendre à toute la salle."
+    },
+    {
+      "type": "p",
+      "text": "Par transparence, voici ce que fait notre propre produit : dans [rtylr](/restaurants/), les clients commandent depuis le code QR d’une table et la commande arrive sur [la caisse](/pos/), sur place, en libre-service ou à retirer, avec la même liste de produits. Le paiement en ligne n’est qu’un lien vers votre propre page de paiement : rtylr ne traite donc pas le paiement pour vous. Vous pouvez commencer gratuitement pendant la bêta."
+    },
+    {
+      "type": "cta"
+    }
+  ],
+  "faq": [
+    {
+      "question": "Les clients aiment-ils les menus par code QR ?",
+      "answer": "Les enquêtes laissent penser que la plupart des clients préfèrent un menu imprimé quand on leur demande de choisir. Ils se plaignent surtout de devoir sortir leur téléphone et de pages difficiles à lire. Ils acceptent bien mieux le menu QR quand il est proposé à côté du papier, qu’il s’ouvre vite et que son texte est grand et net. C’est la contrainte qui dérange, pas le code."
+    },
+    {
+      "question": "Dois-je retirer les menus imprimés si j’ai un menu QR ?",
+      "answer": "Non. Gardez quelques menus imprimés pour les clients qui n’ont plus de batterie ou pas de données mobiles, qui voient mal ou qui ne veulent pas de téléphone à table. Cela coûte très peu et supprime la principale raison d’en vouloir aux menus QR. Réimprimez-les quand les prix changent, ou glissez un encart pour les articles qui changent le plus souvent."
+    },
+    {
+      "question": "Un PDF suffit-il pour un menu QR ?",
+      "answer": "Il fonctionne, mais mal. Un PDF ou une photo du menu imprimé oblige à zoomer et à faire glisser la page sur un petit écran, ne peut pas masquer un article épuisé, et doit être exporté et remis en ligne à chaque changement de prix. Une vraie page web avec du vrai texte est plus facile à lire, plus facile à tenir à jour et plus accueillante pour les clients qui ont besoin de grands caractères."
+    }
+  ]
+}

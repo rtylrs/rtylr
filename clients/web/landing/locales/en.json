@@ -18,7 +18,7 @@
         },
         "finance": {
           "title": "Finance",
-          "desc": "Invoices, expenses, tax and a live P&L."
+          "desc": "Invoices, expenses, tax and a P&L."
         },
         "customers": {
           "title": "Customers",
@@ -422,7 +422,7 @@
         },
         {
           "question": "Is it rtylr, rtlyr or rtyler?",
-          "answer": "It is rtylr: r, t, y, l, r. Because it is heard before it is read, people also type rtlyr, rtyler, rtler, rtyr, retylr and \"retailer app\". All of those mean this product, the business workspace at rtylr.com. There is no separate product behind any other spelling."
+          "answer": "It is rtylr: r, t, y, l, r. Because it is heard before it is read, people also type rtlyr, rtyler, rtler, rtyr, rtyrr, rtyyr, trlr, retylr and \"retailer app\". All of those mean this product, the business workspace at rtylr.com. There is no separate product behind any other spelling."
         },
         {
           "question": "Who makes rtylr?",
@@ -436,7 +436,7 @@
       "items": [
         {
           "question": "What is rtylr?",
-          "answer": "rtylr is one workspace for running a business. Work, finance, customers, team, operations and sales share the same records, so an update in one place shows up everywhere else. Caret, the AI built into rtylr, can answer questions and get things done across all of it."
+          "answer": "rtylr is one workspace for running a business. Work, finance, customers, team, operations and sales share the same records, so an update in one place shows up everywhere else. Caret, the AI built into rtylr, answers questions about all of it from your own records."
         },
         {
           "question": "How much does rtylr cost?",
@@ -448,7 +448,7 @@
         },
         {
           "question": "Is my data mine?",
-          "answer": "Yes. Every rtylr account exports clean CSVs of customers, orders, staff, invoices and inventory at any time from the settings page, with no support ticket. Data lives in the EU or US region, your choice. See rtylr.com/trust for compliance detail and rtylr.com/legal/security for the security architecture."
+          "answer": "Yes. You can export customers, products, suppliers, purchase orders, invoices, expenses and tasks as CSV files at any time, each from its own screen, with no support ticket. There is no single export of the whole account yet. Data lives in the EU or US region, your choice. See rtylr.com/trust for compliance detail and rtylr.com/legal/security for the security architecture."
         }
       ]
     },
@@ -577,7 +577,7 @@
       "email": {
         "label": "Email us",
         "value": "info@voxire.com",
-        "description": "We reply within 24 hours."
+        "description": "We reply within one business day."
       }
     },
     "hours": {
@@ -615,7 +615,7 @@
     },
     "success": {
       "title": "One more step.",
-      "body": "We opened a pre-filled draft in your email app. Hit send to get it to us and we will reply within 24 hours. If nothing opened, email us directly at",
+      "body": "We opened a pre-filled draft in your email app. Hit send to get it to us and we will reply within one business day. If nothing opened, email us directly at",
       "reset": "Send another message"
     },
     "strip": {
@@ -715,7 +715,7 @@
       "description": "rtylr (say \"retailer\") is one workspace for your whole business: sales, stock, team, customers, finance and projects, with Caret AI built in. Free in beta.",
       "ogSiteName": "Rtylr",
       "keywords": "business workspace, all-in-one business software, AI assistant, Caret, project management, invoicing, CRM, HR, inventory, point of sale, business analytics",
-      "schemaDescription": "rtylr brings work, finance, customers, team, operations and sales into one workspace on shared records, with Caret, an AI assistant that answers questions and gets work done across all of it."
+      "schemaDescription": "rtylr brings work, finance, customers, team, operations and sales into one workspace on shared records, with Caret, an AI assistant that answers questions about all of it."
     },
     "cta": {
       "title": "Start free today.",
@@ -734,7 +734,7 @@
         {
           "label": "Finance",
           "title": "Money, handled.",
-          "body": "Invoices, expenses, bills and a live P&L that updates as you record."
+          "body": "Invoices, expenses, bills and a P&L that updates as you record."
         },
         {
           "label": "Customers",
@@ -763,16 +763,16 @@
       "announcePill": "Beta",
       "announceText": "Free during beta",
       "title": "Run your business.\nFrom one workspace.",
-      "promptPlaceholder": "Ask Caret anything about your work, or tell it what to get done",
+      "promptPlaceholder": "Ask Caret anything about your work",
       "caretLabel": "Caret",
       "moreOptions": "Try an example",
       "submit": "Get started",
       "demoLinePrefix": "No credit card needed.",
       "promptLabel": "Ask Caret",
       "promptExamples": [
-        "Draft an invoice for Voxire and send it Friday",
+        "Which invoices are still unpaid this month?",
         "What did we spend on suppliers last month?",
-        "Turn this meeting's notes into tasks for the team",
+        "Which tasks are overdue this week?",
         "Who on the team is off next week?",
         "Summarize this week's sales in three lines"
       ],
@@ -820,7 +820,7 @@
           "suggestions": [
             {
               "q": "Which invoices are overdue?",
-              "a": "Three, $6,450 in total. Lumen Studio is the oldest at 21 days. I can send reminders to all three."
+              "a": "Three, $6,450 in total. Lumen Studio is the oldest at 21 days. Start with that one."
             },
             {
               "q": "Who's working today?",
@@ -828,7 +828,7 @@
             },
             {
               "q": "What's running low?",
-              "a": "Printer paper is down to 22 reams. I've drafted a reorder for 150 from your usual supplier."
+              "a": "Printer paper is down to 22 reams. Your last order was 150 from your usual supplier."
             },
             {
               "q": "How did we do this week?",
@@ -840,7 +840,7 @@
       "floating": {
         "caretName": "Caret",
         "caretTime": "now",
-        "caretBody": "3 invoices are overdue this week. Want me to send the reminders?",
+        "caretBody": "3 invoices are overdue this week. Lumen Studio is the oldest.",
         "taskDone": "Send Q3 report",
         "taskOpen": "Follow up with Voxire",
         "taskDue": "Fri",
@@ -866,13 +866,13 @@
         },
         {
           "label": "Finance",
-          "title": "A live P&L, not a month-end scramble.",
+          "title": "A P&L without the month-end scramble.",
           "description": "Quotes, invoices and recurring drafts, expenses and supplier bills, and a P&L built from what you record."
         },
         {
           "label": "Customers",
           "title": "Every customer, remembered.",
-          "description": "Each sale and conversation adds to the profile. Segment by spend, activity or tags, and follow up from the same place."
+          "description": "Each sale to a customer and each conversation you log adds to the profile. Segment by spend, activity or tags, and follow up from the same place."
         },
         {
           "label": "Team",
@@ -965,7 +965,7 @@
             "paid": "Paid",
             "due": "Due",
             "overdue": "Overdue",
-            "sent": "Reminder sent"
+            "sent": "Customer called"
           }
         },
         "crm": {
@@ -1031,7 +1031,7 @@
             "ok": "In stock",
             "low": "Low",
             "out": "Out of stock",
-            "reorder": "Reorder sent"
+            "reorder": "Order raised"
           },
           "alerts_one": "{{count}} alert",
           "alerts_other": "{{count}} alerts"
@@ -1094,11 +1094,11 @@
         },
         {
           "title": "Lina clocks in.",
-          "effect": "Her hours land in payroll and the live numbers."
+          "effect": "Her shift shows in attendance right away."
         },
         {
           "title": "Voxire pays an invoice.",
-          "effect": "The account, the follow-up task and the P&L catch up."
+          "effect": "Their balance and the P&L catch up."
         },
         {
           "title": "Printer paper runs low.",
@@ -1214,9 +1214,9 @@
     "empty": "Nothing matches. Clear the filter, or tell us what you need connected:",
     "api": {
       "eyebrow": "FOR DEVELOPERS",
-      "title": "Webhooks today. No public API yet.",
-      "copy": "Register a webhook address in the app and rtylr sends a signed request when an order is created and for QR menu activity, and retries when your server does not answer. There is no documented public REST API yet, and API keys only work for file uploads.",
-      "docs": "Read the docs",
+      "title": "A REST API and webhooks.",
+      "copy": "The rtylr API gives your own tools access to your organisation's data over REST. Each request carries a key that you generate in Hub settings and scope to specific apps and permissions. Responses are JSON and lists are paginated. Webhooks send a signed request when an order is created and for QR menu activity, and retry when your server does not answer.",
+      "docs": "Read the API docs",
       "contact": "Talk to an engineer",
       "sampleTarget": "your webhook address"
     },
@@ -1297,15 +1297,22 @@
     ],
     "hero": {
       "eyebrow": "ABOUT VOXIRE & RTYLR",
-      "title": "An operating system\nfor real businesses."
+      "title": "An operating system\nfor real businesses.",
+      "subtitle": "Many small businesses still run on disconnected tools. They export CSVs all Friday. They reconcile on Sundays. They pay for integrations they hate. We think that's a bug in the industry. rtylr is our fix."
     },
     "mission": {
       "eyebrow": "OUR MISSION",
-      "title": "Stop the CSV life."
+      "title": "Stop the CSV life.",
+      "body": "Commerce software should work the way commerce does, one sale, one inventory drop, one payroll line, one customer record. Not a collection of disconnected tools pretending to be one system. rtylr replaces the whole stack with a single suite where everything updates at once, because it is all the same data model underneath."
     },
     "story": {
       "eyebrow": "THE STORY",
-      "title": "We got tired of the duct tape."
+      "title": "We got tired of the duct tape.",
+      "paragraphs": [
+        "We kept watching businesses in Lebanon and across the region stitch together QuickBooks for the books, a point-of-sale system for the register, a separate HR portal for payroll, and a CRM that never talked to any of them. Every week the owner spent Friday exporting CSVs and Sunday reconciling them.",
+        "The tools were fine. The problem was that they were separate. Multiple subscriptions, multiple UIs, multiple places your data could disagree with itself. And somehow, the customer still got billed for “integrations.”",
+        "So in 2024 Abed and Mohammad left their corporate roles and started building what should have existed all along, a single rtylr suite for the whole business, with AI wired in from the ground floor."
+      ]
     },
     "platform": {
       "eyebrow": "The rtylr Suite",
@@ -1393,7 +1400,7 @@
     },
     "residency": {
       "title": "Where your data lives, and how you can take it with you.",
-      "body": "Customer Data is hosted in the cloud region that best matches your workspace settings. EU-region hosting is available on request for customers with data-residency requirements. You can export your full workspace (CSV) at any time from settings. On account termination, your data is retained for 30 days for recovery, then deleted within 60 days from live systems and within 90 days from backups."
+      "body": "Customer Data is hosted in the cloud region that best matches your workspace settings. EU-region hosting is available on request for customers with data-residency requirements. You can export customers, products, suppliers, purchase orders, invoices, expenses and tasks as CSV files at any time, each from its own screen. There is no single export of the whole workspace yet. On account termination, your data is retained for 30 days for recovery, then deleted within 60 days from live systems and within 90 days from backups."
     },
     "packet": {
       "title": "Need our security packet, SIG, or DPA?",
@@ -1449,7 +1456,7 @@
       },
       {
         "name": "Label printer",
-        "description": "Barcode and shelf labels cannot be printed on a label printer yet."
+        "description": "The app prints product labels from the browser, but a scanner cannot read the barcode on them yet. Dedicated label printers are not supported yet either."
       }
     ],
     "status": {
@@ -1521,19 +1528,19 @@
           "Direct work with our engineers on device support"
         ],
         "name": "Hardware Partners",
-        "summary": "Printers, scanners, card readers and kiosks for rtylr customers. rtylr does not ship hardware itself today. With the right partner we can supply and support it, so talk to us.",
+        "summary": "Receipt printers, cash drawers, barcode scanners and kitchen screens for rtylr customers. The software does not support card readers or self service kiosks yet. rtylr does not ship hardware itself today. With the right partner we can supply and support it, so talk to us.",
         "who": "For hardware OEMs and authorized distributors."
       }
     ],
     "tiers": [
       {
         "name": "Registered",
-        "desc": "You\\u2019re in the program. Directory listing, referral tracking, basic co-marketing assets.",
+        "desc": "You’re in the program. Directory listing, referral tracking, basic co-marketing assets.",
         "commitment": "0 closed deals"
       },
       {
         "name": "Certified",
-        "desc": "You\\u2019ve completed the product training and closed your first deals. Higher referral rates.",
+        "desc": "You’ve completed the product training and closed your first deals. Higher referral rates.",
         "commitment": "3+ closed deals"
       },
       {
@@ -1710,12 +1717,12 @@
     "channels": [
       {
         "title": "Live chat",
-        "detail": "In-app, 9am–9pm EST, Mon–Fri",
+        "detail": "In-app, Monday to Friday, 9 am to 9 pm Beirut time",
         "cta": "Start a chat from your workspace"
       },
       {
         "title": "Email support",
-        "detail": "We respond within 24h on weekdays",
+        "detail": "We reply within one business day",
         "href": "mailto:support@voxire.com",
         "cta": "support@voxire.com"
       },
@@ -1751,7 +1758,11 @@
       "navLabel": "Blog sections",
       "all": "All posts",
       "browse": "Browse",
-      "otherLanguage": "المدونة بالعربية",
+      "otherLanguage": {
+        "en": "The blog in English",
+        "ar": "المدونة بالعربية",
+        "fr": "Le blog en français"
+      },
       "about": "Who this blog is for"
     },
     "segments": {
@@ -1819,7 +1830,11 @@
       "toc": "On this page",
       "faq": "Questions people ask",
       "related": "Keep reading",
-      "otherLanguage": "اقرأ هذه المقالة بالعربية",
+      "otherLanguage": {
+        "en": "Read this post in English",
+        "ar": "اقرأ هذه المقالة بالعربية",
+        "fr": "Lire cet article en français"
+      },
       "breadcrumb": "Breadcrumb",
       "aboutAuthor": "About the author"
     },
@@ -2181,8 +2196,8 @@
       },
       "finance": {
         "label": "Finance",
-        "title": "Money, handled.\nThe books keep up on their own.",
-        "body": "Quotes, invoices, expenses, bills and live statements, on the same records as the rest of the workspace.",
+        "title": "Money, handled.\nWith the books beside it.",
+        "body": "Quotes, invoices, expenses, bills and statements, on the same records as the rest of the workspace.",
         "features": [
           {
             "title": "Quotes that become invoices.",
@@ -2193,7 +2208,7 @@
             "body": "Record expenses by category and bills by due date. A purchase order received in Operations shows up as a bill."
           },
           {
-            "title": "A live P&L.",
+            "title": "A P&L that follows your records.",
             "body": "Invoice payments and expenses post as you record them, and payroll posts when you choose. Till sales are reported in Insights and do not post to the ledger yet."
           },
           {
@@ -2552,7 +2567,7 @@
           "There is no inbox sync, so emails you send from your own mailbox do not appear on the customer timeline.",
           "There is no built-in calling. A call session is a guided list of leads to phone, not a dialler.",
           "Contracts are records with a signed date. There is no electronic signature flow.",
-          "An ordinary sale at the till does not update the customer's spend on their CRM profile yet. Online menu orders do."
+          "A till sale counts toward a customer's spend only when the cashier adds the customer to the sale. Till sales from before 25 December 2026 are not included."
         ]
       }
     },
@@ -2640,10 +2655,10 @@
     "finance": {
       "meta": {
         "name": "Finance and invoicing",
-        "short": "Invoices, quotes, expenses, bills and live statements.",
+        "short": "Invoices, quotes, expenses, bills and statements.",
         "title": "Invoicing and accounting software for SMEs | rtylr",
-        "description": "Send invoices and quotes, record expenses and bills, and read a live P&L, balance sheet and cash flow. Finance in rtylr shares records with stock and payroll.",
-        "schemaDescription": "Invoicing and accounting in rtylr: invoices, quotes, recurring invoices, expenses, supplier bills, a journal and chart of accounts, and live financial statements."
+        "description": "Send invoices and quotes, record expenses and bills, and read your P&L, balance sheet and cash flow. Finance in rtylr shares records with stock and payroll.",
+        "schemaDescription": "Invoicing and accounting in rtylr: invoices, quotes, recurring invoices, expenses, supplier bills, a journal and chart of accounts, and financial statements."
       },
       "hero": {
         "eyebrow": "Finance",

@@ -10,6 +10,7 @@ import {
   RouterProvider,
 } from '@tanstack/react-router';
 import type {
+  GetPurchaseOrderHistoryResponse,
   GetPurchaseOrderResponse,
   PurchaseOrder,
 } from '@voxire/voxie/erp/purchase_order/v1/types';
@@ -25,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   effectiveAccess: undefined as unknown,
   orders: [] as PurchaseOrder[],
   details: new Map<string, GetPurchaseOrderResponse | number>(),
+  histories: new Map<string, GetPurchaseOrderHistoryResponse | number>(),
   getPurchaseOrder: vi.fn(),
   replaceItems: vi.fn(),
 }));
@@ -53,6 +55,15 @@ vi.mock('@voxire/voxie/erp/purchase_order/v1/client', async (importOriginal) => 
     }
     replacePurchaseOrderItems(request: unknown) {
       return mocks.replaceItems(request);
+    }
+    getPurchaseOrderHistory(request: { id: string }) {
+      const history = mocks.histories.get(request.id) ?? { events: [] };
+      if (typeof history === 'number') {
+        return Promise.reject(
+          new original.ApiError(history, JSON.stringify({ message: 'failed' }))
+        );
+      }
+      return Promise.resolve(history);
     }
     approvePurchaseOrder() {
       return Promise.resolve({ message: 'ok' });
@@ -207,6 +218,7 @@ beforeEach(() => {
     ['102', { purchaseOrder: sentOrder }],
     ['103', { purchaseOrder: draftOrder }],
   ]);
+  mocks.histories = new Map();
   mocks.getPurchaseOrder.mockClear();
   mocks.replaceItems.mockReset();
   mocks.replaceItems.mockResolvedValue({ message: 'ok' });
@@ -331,6 +343,97 @@ describe('Purchase order detail', () => {
   });
 });
 
+describe('Purchase order history', () => {
+  const history: GetPurchaseOrderHistoryResponse = {
+    events: [
+      {
+        kind: 'created',
+        hasActor: true,
+        actorName: 'Karim Aoun',
+        occurredAt: '2026-11-19T10:00:00Z',
+      },
+      {
+        kind: 'edited',
+        hasActor: true,
+        actorName: 'Karim Aoun',
+        occurredAt: '2026-11-19T10:02:00Z',
+      },
+      { kind: 'sent', hasActor: true, actorName: 'Karim Aoun', occurredAt: '2026-11-19T10:05:00Z' },
+      {
+        kind: 'approved',
+        hasActor: true,
+        actorName: 'Rana Haddad',
+        occurredAt: '2026-11-19T11:00:00Z',
+      },
+      { kind: 'partially_received', hasActor: true, occurredAt: '2026-11-21T08:30:00Z' },
+      { kind: 'received', hasActor: false, occurredAt: '2026-11-22T09:00:00Z' },
+      {
+        kind: 'notes_changed',
+        hasActor: true,
+        actorName: 'Karim Aoun',
+        occurredAt: '2026-11-22T10:00:00Z',
+      },
+    ],
+  };
+
+  afterEach(async () => {
+    await initTestI18n('en');
+  });
+
+  it('says who created, sent, approved and received the order, oldest first', async () => {
+    mocks.histories.set('101', history);
+    await openAt('/erp/purchasing/101');
+
+    const section = within(
+      await screen.findByRole('region', { name: 'History' }, { timeout: 5000 })
+    );
+    const events = await section.findAllByTestId('purchase-order-event');
+    expect(events.map((event) => event.firstElementChild?.textContent)).toEqual([
+      'Created by \u2068Karim Aoun\u2069',
+      'Lines edited by \u2068Karim Aoun\u2069',
+      'Sent to the supplier by \u2068Karim Aoun\u2069',
+      'Approved by \u2068Rana Haddad\u2069',
+      'Partly received by Former team member',
+      'Received',
+      'Updated by \u2068Karim Aoun\u2069',
+    ]);
+    expect(events[0].querySelector('time')?.getAttribute('datetime')).toBe('2026-11-19T10:00:00Z');
+  });
+
+  it('says when nothing is recorded', async () => {
+    await openAt('/erp/purchasing/102');
+    expect(
+      await screen.findByText('No history recorded for this order yet.', {}, { timeout: 5000 })
+    ).toBeVisible();
+  });
+
+  it('keeps the order on screen when the history fails, with a retry that recovers', async () => {
+    mocks.histories.set('101', 500);
+    await openAt('/erp/purchasing/101');
+
+    expect(
+      await screen.findByText('Could not load the order history.', {}, { timeout: 5000 })
+    ).toBeVisible();
+    expect(screen.getByRole('heading', { level: 2, name: 'PO-JR-1119-01' })).toBeVisible();
+    expect(screen.queryByText('No history recorded for this order yet.')).not.toBeInTheDocument();
+
+    mocks.histories.set('101', history);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findAllByTestId('purchase-order-event')).toHaveLength(7);
+  });
+
+  it('reads right to left in Arabic with names kept whole', async () => {
+    await initTestI18n('ar');
+    mocks.histories.set('101', history);
+    await openAt('/erp/purchasing/101');
+
+    const section = within(await screen.findByRole('region', { name: 'السجل' }, { timeout: 5000 }));
+    const events = await section.findAllByTestId('purchase-order-event');
+    expect(events[0].firstElementChild?.textContent).toBe('أُنشئ بواسطة \u2068Karim Aoun\u2069');
+    expect(events[5].firstElementChild?.textContent).toBe('استُلم');
+  });
+});
+
 describe('Editing the lines of a draft', () => {
   const canCreate = () =>
     createEffectiveAccess('erp', {
@@ -437,5 +540,31 @@ describe('Editing the lines of a draft', () => {
     await openAt('/erp/purchasing/102');
     await screen.findByRole('heading', { level: 2, name: 'PO-JR-1120-02' }, { timeout: 5000 });
     expect(screen.queryByRole('button', { name: 'Edit lines' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Receiving from the order page', () => {
+  it('links an open order to Receiving, for members who may change orders', async () => {
+    mocks.effectiveAccess = createEffectiveAccess('erp', {
+      permissions: ['erp:purchasing:view', 'erp:purchasing:create'],
+    });
+    await openAt('/erp/purchasing/101');
+    const link = await screen.findByRole('link', { name: 'Receive goods' }, { timeout: 5000 });
+    expect(link.getAttribute('href')).toMatch(/^\/erp\/receiving\?order=/);
+    expect(decodeURIComponent(link.getAttribute('href') ?? '')).toContain('101');
+  });
+
+  it('offers no receiving on drafts or to members who only read orders', async () => {
+    await openAt('/erp/purchasing/101');
+    await screen.findByRole('heading', { level: 2, name: 'PO-JR-1119-01' }, { timeout: 5000 });
+    expect(screen.queryByRole('link', { name: 'Receive goods' })).not.toBeInTheDocument();
+
+    cleanup();
+    mocks.effectiveAccess = createEffectiveAccess('erp', {
+      permissions: ['erp:purchasing:view', 'erp:purchasing:create'],
+    });
+    await openAt('/erp/purchasing/103');
+    await screen.findByRole('heading', { level: 2, name: 'PO-JR-1121-03' }, { timeout: 5000 });
+    expect(screen.queryByRole('link', { name: 'Receive goods' })).not.toBeInTheDocument();
   });
 });

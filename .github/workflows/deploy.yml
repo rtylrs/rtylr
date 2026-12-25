@@ -54,6 +54,7 @@ jobs:
       working_directory: ${{ matrix.working_directory }}
       project_name: ${{ matrix.project_name }}
       node_version: ${{ matrix.node_version }}
+      post_deploy_script: ${{ matrix.post_deploy_script }}
     secrets: inherit
 
   migrate:

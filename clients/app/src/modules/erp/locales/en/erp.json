@@ -267,6 +267,7 @@
     "description": "Receive items against open purchase orders",
     "receiveFor": "Receive items for {{label}}",
     "closeDetails": "Close receiving details",
+    "notOpen": "This order is not waiting for goods, so it cannot be received. Open the order to see its status.",
     "expected": "Expected {{count}}",
     "ok": "OK",
     "markReceived": "Mark Received",
@@ -515,7 +516,9 @@
       "overdue": "Overdue",
       "paid": "Paid",
       "approved": "Approved",
-      "rejected": "Rejected"
+      "rejected": "Rejected",
+      "settled": "Settled",
+      "written_off": "Written off"
     }
   },
   "purchasing": {
@@ -606,6 +609,22 @@
       "loadFailed": "Could not load this purchase order",
       "loadFailedDescription": "Check your connection and try again.",
       "retry": "Try again",
+      "receive": "Receive goods",
+      "history": "History",
+      "historyEmpty": "No history recorded for this order yet.",
+      "historyLag": "A change can take up to a minute to appear here.",
+      "historyFailed": "Could not load the order history.",
+      "historyBy": "by {{name}}",
+      "historyEvent": {
+        "created": "Created",
+        "edited": "Lines edited",
+        "sent": "Sent to the supplier",
+        "approved": "Approved",
+        "cancelled": "Cancelled",
+        "partially_received": "Partly received",
+        "received": "Received",
+        "other": "Updated"
+      },
       "editLines": "Edit lines",
       "editSave": "Save lines",
       "editSaved": "Lines of {{label}} saved",
@@ -631,6 +650,21 @@
     "topCategories": "Top Categories",
     "noCategories": "No categories yet",
     "recentActivity": "Recent Activity",
+    "activitySubjects": {
+      "product": "Product",
+      "purchase_order": "Purchase order",
+      "stock_take": "Stock take",
+      "record": "Record"
+    },
+    "activityActions": {
+      "created": "{{subject}} created",
+      "updated": "{{subject}} updated",
+      "deleted": "{{subject}} deleted",
+      "approved": "{{subject}} approved",
+      "received": "{{subject}} received",
+      "status_changed": "{{subject}} status changed",
+      "changed": "{{subject}} changed"
+    },
     "noRecentActivity": "No recent activity",
     "lowStockAlert": "Low Stock Alert",
     "noLowStockItems": "No low stock items",

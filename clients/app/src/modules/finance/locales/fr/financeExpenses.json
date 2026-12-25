@@ -46,7 +46,9 @@
   "status": {
     "pending": "En attente",
     "approved": "Approuvée",
-    "rejected": "Refusée"
+    "rejected": "Refusée",
+    "settled": "Réglée",
+    "written_off": "Passée en perte"
   },
   "searchPlaceholder": "Rechercher des dépenses",
   "allStatuses": "Tous les statuts",
@@ -81,15 +83,21 @@
   "pendingExplainer": "En attente d’approbation. Les rapports comme le compte de résultat et le tableau de bord comptent cette dépense une fois approuvée.",
   "reviewRefused": {
     "notValued": "Cette dépense n’a pas encore de taux de change. Il faut d’abord sa valeur dans la devise de votre entreprise pour l’approuver.",
-    "fromRegister": "Une dépense de la caisse ne peut pas encore être refusée. L’argent est déjà sorti du tiroir.",
-    "needsReview": "Une dépense de la caisse se confirme ou se corrige depuis sa propre page. Ouvrez-la et utilisez Confirmer ou Corriger.",
+    "fromRegister": "Une dépense de la caisse se refuse depuis sa propre page, avec un motif. Ouvrez-la et utilisez Refuser.",
+    "needsReview": "Une dépense de la caisse se vérifie depuis sa propre page. Ouvrez-la et utilisez Confirmer, Corriger ou Refuser.",
     "notDeletable": "Une dépense de la caisse ne peut pas être supprimée. L’argent est déjà sorti du tiroir.",
     "stale": "Quelqu’un d’autre a vérifié cette dépense entre-temps. Regardez-la telle qu’elle est maintenant, puis réessayez.",
     "invalidRate": "Saisissez le taux de change sous forme de nombre supérieur à zéro, par exemple 89500 ou 3.75.",
     "rateNotNeeded": "Cette dépense a été payée dans la devise de votre entreprise : elle n’a pas besoin de taux de change.",
     "categoryGone": "Cette catégorie n’existe plus. Choisissez-en une autre.",
     "supplierGone": "Ce fournisseur n'existe plus. Choisissez-en un autre.",
-    "nothingToCorrect": "Rien n’a changé. Modifiez quelque chose ou fermez le formulaire."
+    "nothingToCorrect": "Rien n’a changé. Modifiez quelque chose ou fermez le formulaire.",
+    "rejected": "Cette dépense est déjà refusée. Réglez-la ou passez-la en perte.",
+    "notRejected": "Seule une dépense refusée peut être réglée ou passée en perte. Refusez-la d’abord.",
+    "settled": "Cette dépense est déjà réglée : sa vérification est terminée.",
+    "writtenOff": "Cette dépense est déjà passée en perte : sa vérification est terminée.",
+    "voided": "Cette écriture de caisse a été annulée : il n’y a plus rien à vérifier.",
+    "accountInvalid": "L’argent ne peut pas aller dans ce compte. Choisissez un de vos comptes d’actif actifs dans la devise payée."
   },
   "viewReceipt": "Voir le reçu",
   "noReceipt": "Aucun reçu joint.",
@@ -129,10 +137,42 @@
     "emptyDescription": "Toutes les dépenses de la caisse ont été vérifiées.",
     "showingFiltered": "{{shown}} sur {{total}} dépenses à vérifier affichées.",
     "explain": {
-      "toReview": "En attente qu’un responsable la confirme ou la corrige. Les rapports la comptent déjà.",
+      "toReview": "En attente qu’un responsable la confirme, la corrige ou la refuse. Les rapports la comptent déjà.",
       "needsRate": "Cette dépense n’a pas encore de valeur dans la devise de votre entreprise. Un responsable la corrige avec son taux de change, et les rapports la comptent dès lors.",
       "reviewed": "Un responsable a vérifié cette dépense.",
-      "locked": "Elle a été payée depuis le tiroir : elle ne peut pas encore être refusée, ni être modifiée ici ou supprimée."
+      "locked": "Elle a été payée depuis le tiroir : elle ne peut être ni modifiée ici ni supprimée.",
+      "rejected": "Un responsable a refusé cette dépense. Les rapports ne la comptent pas comme un coût. Réglez-la quand l’argent revient, ou passez-la en perte s’il ne revient pas.",
+      "settled": "Cette dépense a été refusée et son argent est revenu. Les rapports ne la comptent pas comme un coût.",
+      "writtenOff": "Cette dépense a été refusée et son argent n’est pas revenu. Les rapports la comptent comme un coût.",
+      "voided": "L’écriture de caisse a été annulée : il n’y a plus rien à vérifier."
+    },
+    "reviewReason": "Motif",
+    "reviewReasonRequired": "Indiquez pourquoi. Le motif est conservé dans l’historique du POS.",
+    "settle": "Régler",
+    "writeOff": "Passer en perte",
+    "rejected": "Dépense refusée",
+    "settled": "Dépense réglée",
+    "writtenOff": "Dépense passée en perte",
+    "settleAccount": "Où est allé l’argent",
+    "settleCash": "Espèces ({{currency}})",
+    "settleAccountHint": "Vos comptes d’actif actifs en {{currency}}.",
+    "settleAccountsUnavailable": "Vos autres comptes n’ont pas pu être chargés. Vous pouvez quand même régler vers Espèces.",
+    "decision": {
+      "reject": {
+        "title": "Refuser la dépense",
+        "submit": "Refuser la dépense",
+        "intro": "À utiliser quand l’entreprise ne doit pas payer cette dépense. {{paid}} sont sortis du tiroir : la somme reste à récupérer, et les rapports ne la comptent pas comme un coût. Ensuite, vous la réglez ou la passez en perte. Elle ne peut plus être confirmée ni corrigée."
+      },
+      "settle": {
+        "title": "Régler la dépense",
+        "submit": "Régler la dépense",
+        "intro": "À utiliser quand les {{paid}} sont revenus, par exemple du caissier ou du magasin. La somme va dans le compte que vous choisissez, et les rapports ne la comptent toujours pas comme un coût. Cette action est définitive."
+      },
+      "write_off": {
+        "title": "Passer la dépense en perte",
+        "submit": "Passer en perte",
+        "intro": "À utiliser quand les {{paid}} ne reviendront pas. La somme devient une perte, et les rapports la comptent comme un coût. Cette action est définitive."
+      }
     }
   }
 }
