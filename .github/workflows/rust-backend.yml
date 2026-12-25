@@ -184,7 +184,7 @@ jobs:
           done
           test "$fresh" = "$(categories readregression)"
           test "$fresh" = "$(categories category_upgrade)"
-          cargo test --locked -p onion-erp-stock-transfers -p onion-erp-stock-takes -p onion-erp-suppliers --lib api::list_tests -- --ignored
+          cargo test --locked -p onion-erp-stock-transfers -p onion-erp-stock-takes -p onion-erp-suppliers -p onion-erp-warehouses --lib api::list_tests -- --ignored
           cargo test --locked -p onion-erp-suppliers --lib named::tests -- --ignored
           cargo test --locked -p onion-erp-categories --lib api::write_tests -- --ignored
           cargo test --locked -p onion-organization-console --test resources -- --ignored
