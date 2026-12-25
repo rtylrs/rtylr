@@ -43,11 +43,13 @@ for (const language of MOBILE_LANGUAGES) {
     const apps = page.locator('.portal-home-apps').getByRole('link');
     await expect(apps).toHaveText(tiles.map((id) => text.names[id]));
     await expectFitsViewport(apps.first());
-    await expectFitsViewport(apps.last());
     await expectTapTarget(apps.first());
 
     await expectNoHorizontalOverflow(page);
     await captureMobile(page, 'home');
+    // Nine tiles can run past the first screen, so the last one is reached by scrolling.
+    await apps.last().scrollIntoViewIfNeeded();
+    await expectFitsViewport(apps.last());
     await page.waitForLoadState('networkidle');
     expect(leaks, 'the default session leaves nothing unstubbed on Home').toEqual([]);
   });
