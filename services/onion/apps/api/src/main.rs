@@ -354,6 +354,9 @@ async fn run_server() -> Result<(), String> {
             onion_portal::infrastructure::SqlxPortalRepository::new(state.database.pool().clone()),
         )),
     ));
+    let guide_router = onion_portal::guide_api::router(Arc::new(
+        onion_portal::infrastructure::SqlxPortalRepository::new(state.database.pool().clone()),
+    ));
     let emailtest_router = onion_emailtest::api::router(Arc::new(
         onion_emailtest::application::EmailTestService::new(Arc::new(
             onion_emailtest::infrastructure::SqlxEmailQueue::new(state.database.pool().clone()),
@@ -1382,6 +1385,7 @@ async fn run_server() -> Result<(), String> {
         .with_state(state)
         .merge(cache_router)
         .merge(portal_router)
+        .merge(guide_router)
         .merge(emailtest_router)
         .merge(caret_router)
         .merge(cdn)
