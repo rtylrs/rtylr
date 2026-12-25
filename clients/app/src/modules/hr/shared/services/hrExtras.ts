@@ -258,6 +258,7 @@ const toScheduleShiftCreatePayload = (shift: Omit<ScheduleShift, 'id'> & { id?: 
   date: shift.day,
   start_time: shift.start,
   end_time: shift.end,
+  ...(shift.color ? { color: shift.color } : {}),
 });
 
 const toScheduleShiftUpdatePayload = (shift: Omit<ScheduleShift, 'id'> & { id?: number }) => ({
@@ -265,6 +266,7 @@ const toScheduleShiftUpdatePayload = (shift: Omit<ScheduleShift, 'id'> & { id?: 
   date: shift.day,
   start_time: shift.start,
   end_time: shift.end,
+  ...(shift.color ? { color: shift.color } : {}),
 });
 
 const toTrainingPayload = (task: Omit<OnboardingTask, 'id' | 'completed'>) => ({
