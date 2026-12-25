@@ -63,7 +63,22 @@ type Outcome = keyof typeof OUTCOMES;
 const outcomeOf = (status: string): Outcome =>
   status in OUTCOMES ? (status as Outcome) : 'scheduled';
 
+/** The server sends `09:00:00`. */
+const hoursAndMinutes = (time: string): string => time.slice(0, 5);
+
 const ROW_HEIGHT = 56;
+
+/** Names, then seven days. Narrower screens scroll sideways past the names. */
+const WEEK_GRID =
+  'grid grid-cols-[clamp(112px,28vw,160px)_repeat(7,minmax(96px,1fr))] md:grid-cols-[160px_repeat(7,minmax(88px,1fr))]';
+const NAME_CELL: React.CSSProperties = {
+  position: 'sticky',
+  insetInlineStart: 0,
+  zIndex: 1,
+  background: 'var(--hr-card)',
+  // The line before the days. A border would scroll away with the first day.
+  boxShadow: '1px 0 var(--hr-border), -1px 0 var(--hr-border)',
+};
 
 interface AssignModalState {
   open: boolean;
@@ -205,125 +220,141 @@ const RosterBuilderInner = (): React.JSX.Element => {
           action={{ label: t('hrCommon.refresh'), onClick: () => refetch() }}
         />
       ) : (
-        <Card style={{ padding: 0, overflow: 'hidden' }}>
-          {/* Header row */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '160px repeat(7, 1fr)',
-              borderBottom: '1px solid var(--hr-border)',
-            }}
-          >
-            <div
-              style={{
-                padding: '10px 14px',
-                fontSize: 11,
-                fontWeight: 600,
-                color: 'var(--hr-text-muted)',
-                textTransform: 'uppercase',
-              }}
-            >
-              {t('hrShifts.roster.employee')}
-            </div>
-            {DAY_KEYS.map((key, i) => (
-              <div
-                key={key}
-                style={{
-                  padding: '10px 8px',
-                  fontSize: 11,
-                  fontWeight: 600,
-                  color: 'var(--hr-text-muted)',
-                  textTransform: 'uppercase',
-                  textAlign: 'center',
-                  borderLeft: '1px solid var(--hr-border)',
-                }}
-              >
-                {t(`hrTimesheets.days.${key}`)}
-                <div
-                  style={{
-                    fontSize: 10,
-                    fontWeight: 500,
-                    color: 'var(--hr-text-dim)',
-                    marginTop: 2,
-                  }}
-                >
-                  {new Date(weekDates[i]).getDate()}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Body with virtualisation */}
+        // The card shows the box's focus: inside it the pinned days and names cover the outline.
+        <Card
+          className="has-[>[role=region]:focus-visible]:outline-2 has-[>[role=region]:focus-visible]:outline-[var(--app-focus,var(--dash-text-dim))]"
+          style={{ padding: 0, overflow: 'hidden' }}
+        >
+          {/* One box scrolls both ways, so the days and the names stay with their rows. */}
           <div
             ref={parentRef}
-            style={{
-              maxHeight: 20 * ROW_HEIGHT,
-              overflowY: 'auto',
-              position: 'relative',
-            }}
+            role="region"
+            tabIndex={0}
+            aria-label={t('hrShifts.roster.title')}
+            className="outline-none"
+            style={{ maxHeight: 21 * ROW_HEIGHT, overflow: 'auto' }}
           >
-            <div style={{ height: rowVirtualizer.getTotalSize(), position: 'relative' }}>
-              {rowVirtualizer.getVirtualItems().map((virtualRow) => {
-                const entry = entries[virtualRow.index];
-                return (
+            <div style={{ minWidth: 'min-content' }}>
+              <div
+                className={WEEK_GRID}
+                style={{
+                  position: 'sticky',
+                  top: 0,
+                  zIndex: 2,
+                  background: 'var(--hr-card)',
+                  borderBottom: '1px solid var(--hr-border)',
+                }}
+              >
+                <div
+                  className="px-2 md:px-3.5"
+                  style={{
+                    ...NAME_CELL,
+                    paddingBlock: 10,
+                    fontSize: 11,
+                    fontWeight: 600,
+                    color: 'var(--hr-text-muted)',
+                    textTransform: 'uppercase',
+                  }}
+                >
+                  {t('hrShifts.roster.employee')}
+                </div>
+                {DAY_KEYS.map((key, i) => (
                   <div
-                    key={entry.staffId}
+                    key={key}
                     style={{
-                      position: 'absolute',
-                      top: 0,
-                      left: 0,
-                      width: '100%',
-                      height: virtualRow.size,
-                      transform: `translateY(${virtualRow.start}px)`,
-                      display: 'grid',
-                      gridTemplateColumns: '160px repeat(7, 1fr)',
-                      borderBottom: '1px solid var(--hr-border)',
+                      padding: '10px 8px',
+                      fontSize: 11,
+                      fontWeight: 600,
+                      color: 'var(--hr-text-muted)',
+                      textTransform: 'uppercase',
+                      textAlign: 'center',
+                      borderInlineStart: i > 0 ? '1px solid var(--hr-border)' : undefined,
                     }}
                   >
+                    {t(`hrTimesheets.days.${key}`)}
                     <div
                       style={{
-                        padding: '10px 14px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        fontSize: 12,
-                        fontWeight: 600,
-                        color: 'var(--hr-text)',
+                        fontSize: 10,
+                        fontWeight: 500,
+                        color: 'var(--hr-text-dim)',
+                        marginTop: 2,
                       }}
                     >
-                      {entry.staffName}
+                      {new Date(weekDates[i]).getDate()}
                     </div>
-                    {weekDates.map((date) => {
-                      const cellAssignments = entry.assignments.filter((a) => a.date === date);
-                      return (
-                        <div
-                          key={date}
-                          onClick={() => openAssignModal(entry.staffId, date)}
-                          style={{
-                            padding: 4,
-                            borderLeft: '1px solid var(--hr-border)',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            gap: 2,
-                            minHeight: 48,
-                          }}
-                          role="button"
-                          tabIndex={0}
-                          aria-label={t('hrShifts.roster.assignShift')}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ')
-                              openAssignModal(entry.staffId, date);
-                          }}
-                        >
-                          {cellAssignments.map((a) => (
-                            <ShiftChip key={a.id} assignment={a} onOpen={() => setJudged(a)} />
-                          ))}
-                        </div>
-                      );
-                    })}
                   </div>
-                );
-              })}
+                ))}
+              </div>
+              <div style={{ height: rowVirtualizer.getTotalSize(), position: 'relative' }}>
+                {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+                  const entry = entries[virtualRow.index];
+                  return (
+                    <div
+                      key={entry.staffId}
+                      className={WEEK_GRID}
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        insetInlineStart: 0,
+                        width: '100%',
+                        height: virtualRow.size,
+                        transform: `translateY(${virtualRow.start}px)`,
+                        gridTemplateRows: 'minmax(0, 1fr)',
+                        borderBottom: '1px solid var(--hr-border)',
+                      }}
+                    >
+                      <div
+                        className="px-2 md:px-3.5"
+                        style={{
+                          ...NAME_CELL,
+                          display: 'flex',
+                          alignItems: 'center',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          color: 'var(--hr-text)',
+                        }}
+                      >
+                        <span
+                          dir="auto"
+                          title={entry.staffName}
+                          className="line-clamp-4 text-left leading-[1.1] md:leading-[1.3] [[dir='rtl']_&]:text-right"
+                        >
+                          {entry.staffName}
+                        </span>
+                      </div>
+                      {weekDates.map((date, i) => {
+                        const cellAssignments = entry.assignments.filter((a) => a.date === date);
+                        return (
+                          <div
+                            key={date}
+                            onClick={() => openAssignModal(entry.staffId, date)}
+                            style={{
+                              padding: 4,
+                              borderInlineStart: i > 0 ? '1px solid var(--hr-border)' : undefined,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 2,
+                              minHeight: 48,
+                            }}
+                            role="button"
+                            tabIndex={0}
+                            aria-label={t('hrShifts.roster.assignShift')}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ')
+                                openAssignModal(entry.staffId, date);
+                            }}
+                          >
+                            {cellAssignments.map((a) => (
+                              <ShiftChip key={a.id} assignment={a} onOpen={() => setJudged(a)} />
+                            ))}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </Card>
@@ -433,6 +464,7 @@ const ShiftChip = ({
   return (
     <button
       type="button"
+      className="px-0.5 text-[12px] leading-[1.25] md:px-1.5 md:text-[9px] md:[line-height:inherit]"
       title={t('hrShifts.outcome.title')}
       onClick={(event) => {
         event.stopPropagation();
@@ -442,9 +474,8 @@ const ShiftChip = ({
       style={{
         cursor: 'pointer',
         textAlign: 'start',
-        padding: '2px 6px',
+        paddingBlock: 2,
         borderRadius: 4,
-        fontSize: 9,
         fontWeight: 600,
         background: assignment.conflict
           ? 'color-mix(in srgb, var(--hr-shift-red) 15%, transparent)'
@@ -458,7 +489,7 @@ const ShiftChip = ({
         whiteSpace: 'nowrap',
       }}
     >
-      {assignment.startTime}–{assignment.endTime}
+      {hoursAndMinutes(assignment.startTime)}–{hoursAndMinutes(assignment.endTime)}
       {outcome.color && <div>{t(outcome.label)}</div>}
     </button>
   );
