@@ -89,7 +89,7 @@ jobs:
       - name: Register supplier and due date rules
         run: cargo test --locked -p onion-pos-register --lib
       - name: POS recipe inventory
-        run: cargo test --locked -p onion-erp-stock-transfers --lib infrastructure::pos::
+        run: "cargo test --locked -p onion-erp-stock-transfers --lib infrastructure::pos::"
       - name: Start MySQL fixtures
         id: mysql
         run: |
