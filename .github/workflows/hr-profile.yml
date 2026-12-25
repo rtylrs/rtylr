@@ -1,0 +1,57 @@
+name: HR profile captures
+on:
+  push:
+    branches: [ci/hr-t1223]
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clients/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: clients/pnpm-lock.yaml
+      - run: pnpm -C clients install --frozen-lockfile
+      - run: make -C voxie generate
+      - run: pnpm -C clients/app exec playwright install --with-deps chromium
+      - run: |
+          f=clients/app/src/modules/hr/features/staff/EmployeeProfile.test.tsx
+          TZ=America/Los_Angeles clients/app/scripts/vitest.sh run "$f"
+          sed -i '1i import {writeFileSync} from "node:fs";' "$f"
+          sed -i '/expect(screen.getByText(.*Hired Nov/c\    writeFileSync("/tmp/card.html", screen.getByText("hrStaff.profile.employment").parentElement!.parentElement!.outerHTML);' "$f"
+          for lang in en ar fr; do
+            sed -i -E "s@locales/../hrStaff@locales/$lang/hrStaff@g;s/language: '..'/language: '$lang'/g" "$f"
+            clients/app/scripts/vitest.sh run "$f" -t 'formats the hire date'
+            mv /tmp/card.html /tmp/$lang.html
+          done
+      - working-directory: clients/app
+        run: |
+          node --input-type=module <<'JS'
+          import {chromium} from '@playwright/test';
+          import fs from 'node:fs';
+          const read=p=>fs.readFileSync(p,'utf8');
+          const browser=await chromium.launch();
+          for(const lang of ['en','ar','fr']) {
+            const page=await browser.newPage({viewport:{width:390,height:260},deviceScaleFactor:2});
+            await page.route('**/*',r=>r.abort());
+            const html=read(`/tmp/${lang}.html`).replace('hrStaff.profile.employment',JSON.parse(read(`src/modules/hr/locales/${lang}/hrStaff.json`)).profile.employment);
+            const css=read('src/globals.css').match(/:root\[data-theme='light'\]\s*\{[^}]*\}/)[0]+read('src/modules/hr/hr.css');
+            await page.setContent(`<html data-theme="light" dir="${lang==='ar'?'rtl':'ltr'}"><style>${css} body{font-family:Arial;background:#eee;padding:12px}</style><body><main>${html}</main></body></html>`);
+            console.log(await page.locator('main').innerText());
+            await page.locator('main').screenshot({path:`captures/${lang}.png`});
+          }
+          await browser.close();
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: profile
+          path: clients/app/captures
