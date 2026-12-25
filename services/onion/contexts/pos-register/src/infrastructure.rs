@@ -44,8 +44,8 @@ impl Catalog {
     ) -> sqlx::Result<ListRegisterProductsResponse> {
         let search = pattern(query);
         let filter = if takes_stock { TAKES_STOCK } else { "" };
-        let mut products=sqlx::query_as::<_,(i64,String,String,String,bool)>(&format!("SELECT id,name,COALESCE(sku,''),COALESCE(unit,''),is_supply FROM erp_products
-            WHERE business_id=? AND is_active=TRUE AND (name LIKE ? OR sku LIKE ?){filter} ORDER BY is_supply DESC,name,id LIMIT ? OFFSET ?"))
+        let mut products=sqlx::query_as::<_,(i64,String,String,String,bool)>(sqlx::AssertSqlSafe(format!("SELECT id,name,COALESCE(sku,''),COALESCE(unit,''),is_supply FROM erp_products
+            WHERE business_id=? AND is_active=TRUE AND (name LIKE ? OR sku LIKE ?){filter} ORDER BY is_supply DESC,name,id LIMIT ? OFFSET ?")))
             .bind(p.business).bind(&search).bind(&search).bind(p.limit+1).bind(p.offset).fetch_all(&self.0).await?.into_iter()
             .map(|(id,name,sku,unit,is_supply)|RegisterProduct{id,name,sku,unit,is_supply}).collect();
         let has_more = p.trim(&mut products);

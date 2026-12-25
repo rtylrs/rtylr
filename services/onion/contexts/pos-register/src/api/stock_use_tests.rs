@@ -43,7 +43,7 @@ async fn receive(pool: &MySqlPool, product: i64, quantity: f64, cost: &str) {
 /// euros. Toast is made of flour, salt and syrup.
 async fn shop(register: bool) -> MySqlPool {
     let pool = fixtures().await.unwrap();
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "DELETE FROM businesses WHERE id IN ({A},{B});
          INSERT INTO businesses(id,name,owner_id,currency,timezone) VALUES
             ({A},'Stock use',1,'USD','Asia/Beirut'),({B},'Stock use other',1,'USD','UTC');
@@ -58,7 +58,7 @@ async fn shop(register: bool) -> MySqlPool {
             (97471,{B},{B},{B_CASHIER},{B_TILL},'Foreign',1);
          INSERT INTO pos_orders(id,owner_id,business_id,location_id,order_number) VALUES
             ({ORDER},{A},{A},{TILL},'ORD-1'),({BACK_ORDER},{A},{A},{OTHER_TILL},'ORD-2'),({B_ORDER},{B},{B},{B_TILL},'ORD-3');"
-    ))
+    )))
     .execute(&pool)
     .await
     .unwrap();
@@ -144,10 +144,10 @@ async fn history(pool: &MySqlPool, b: i64) -> Vec<(String, i64, String, String, 
     })
     .collect()
 }
-async fn count(pool: &MySqlPool, table: &str) -> i64 {
-    sqlx::query_scalar(&format!(
+async fn count(pool: &MySqlPool, table: &'static str) -> i64 {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT COUNT(*) FROM {table} WHERE business_id IN ({A},{B})"
-    ))
+    )))
     .fetch_one(pool)
     .await
     .unwrap()
