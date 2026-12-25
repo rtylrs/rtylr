@@ -418,12 +418,14 @@ async fn register_totals_do_not_wait_for_a_refund_in_progress() -> sqlx::Result<
     let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
     let clean = "DELETE FROM pos_orders WHERE business_id=8103; DELETE FROM pos_sessions WHERE business_id=8103;";
     sqlx::raw_sql(clean).execute(&pool).await?;
+    // Highest id first: it moves the auto increment past every id used here, so
+    // an order inserted by a test running at the same time cannot take one.
     sqlx::raw_sql(
         "INSERT INTO pos_sessions(id,owner_id,business_id,staff_id,status) VALUES (810301,8103,8103,1,'open');
          INSERT INTO pos_orders(id,owner_id,business_id,session_id,order_number,status,payment_status,payment_method,total,cash_amount) VALUES
-            (810301,8103,8103,810301,'A','paid','paid','cash',10,NULL),(810302,8103,8103,810301,'B','paid','paid','card',7.5,NULL),
-            (810303,8103,8103,810301,'C','paid','paid','split',9,4),(810304,8103,8103,810301,'D','paid','paid','online',3.25,NULL),
-            (810305,8103,8103,810301,'E','pending','unpaid',NULL,50,NULL);",
+            (810305,8103,8103,810301,'E','pending','unpaid',NULL,50,NULL),
+            (810304,8103,8103,810301,'D','paid','paid','online',3.25,NULL),(810303,8103,8103,810301,'C','paid','paid','split',9,4),
+            (810302,8103,8103,810301,'B','paid','paid','card',7.5,NULL),(810301,8103,8103,810301,'A','paid','paid','cash',10,NULL);",
     )
     .execute(&pool)
     .await?;

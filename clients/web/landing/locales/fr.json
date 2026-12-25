@@ -18,7 +18,7 @@
         },
         "finance": {
           "title": "Finance",
-          "desc": "Factures, dépenses, taxes et compte de résultat en temps réel."
+          "desc": "Factures, dépenses, taxes et compte de résultat."
         },
         "customers": {
           "title": "Clients",
@@ -422,7 +422,7 @@
         },
         {
           "question": "Faut-il écrire rtylr, rtlyr ou rtyler ?",
-          "answer": "On écrit rtylr : r, t, y, l, r. Comme on l’entend avant de le lire, on tape aussi rtlyr, rtyler, rtler, rtyr, retylr et « retailer app ». Toutes ces formes désignent ce produit, l’espace de travail pour entreprises sur rtylr.com. Aucune autre orthographe ne cache un produit différent."
+          "answer": "On écrit rtylr : r, t, y, l, r. Comme on l’entend avant de le lire, on tape aussi rtlyr, rtyler, rtler, rtyr, rtyrr, rtyyr, trlr, retylr et « retailer app ». Toutes ces formes désignent ce produit, l’espace de travail pour entreprises sur rtylr.com. Aucune autre orthographe ne cache un produit différent."
         },
         {
           "question": "Qui crée rtylr ?",
@@ -448,7 +448,7 @@
         },
         {
           "question": "Mes données m’appartiennent-elles ?",
-          "answer": "Oui. Chaque compte rtylr peut exporter à tout moment, depuis la page des réglages et sans ticket d’assistance, des fichiers CSV bien structurés de ses clients, commandes, employés, factures et stocks. Les données sont hébergées dans la région UE ou États-Unis, à votre choix. Consultez rtylr.com/trust pour le détail de la conformité et rtylr.com/legal/security pour l’architecture de sécurité."
+          "answer": "Oui. Vous pouvez exporter à tout moment, en CSV et sans ticket d’assistance, vos clients, produits, fournisseurs, bons de commande, factures, dépenses et tâches, chacun depuis son écran. Il n’existe pas encore d’export unique de tout le compte. Les données sont hébergées dans la région UE ou États-Unis, à votre choix. Consultez rtylr.com/trust pour le détail de la conformité et rtylr.com/legal/security pour l’architecture de sécurité."
         }
       ]
     },
@@ -734,7 +734,7 @@
         {
           "label": "Finance",
           "title": "Les finances, bien tenues.",
-          "body": "Factures, dépenses, factures fournisseurs et compte de résultat en temps réel, actualisé à mesure de vos saisies."
+          "body": "Factures, dépenses, factures fournisseurs et compte de résultat actualisé à mesure de vos saisies."
         },
         {
           "label": "Clients",
@@ -763,7 +763,7 @@
       "announcePill": "Bêta",
       "announceText": "Gratuit pendant la bêta",
       "title": "Gérez votre entreprise.\nDepuis un seul espace.",
-      "promptPlaceholder": "Posez à Caret vos questions sur votre travail, ou dites-lui ce qu’il faut faire",
+      "promptPlaceholder": "Posez à Caret vos questions sur votre travail",
       "caretLabel": "Caret",
       "moreOptions": "Essayer un exemple",
       "submit": "Commencer",
@@ -820,7 +820,7 @@
           "suggestions": [
             {
               "q": "Quelles factures sont en retard ?",
-              "a": "Trois factures, pour un montant de 6 450 $. Celle de Lumen Studio est la plus ancienne (21 jours). Je peux envoyer des relances à ces trois clients."
+              "a": "Trois factures, pour un montant de 6 450 $. Celle de Lumen Studio est la plus ancienne (21 jours). Commencez par celle-là."
             },
             {
               "q": "Qui travaille aujourd’hui ?",
@@ -828,7 +828,7 @@
             },
             {
               "q": "Quels articles commencent à manquer ?",
-              "a": "Il ne reste que 22 ramettes de papier pour imprimante. J’ai préparé une commande de 150 ramettes auprès de votre fournisseur habituel."
+              "a": "Il ne reste que 22 ramettes de papier pour imprimante. Votre dernière commande était de 150 ramettes, auprès de votre fournisseur habituel."
             },
             {
               "q": "Quel est le bilan de cette semaine ?",
@@ -840,7 +840,7 @@
       "floating": {
         "caretName": "Caret",
         "caretTime": "à l’instant",
-        "caretBody": "3 factures sont en retard cette semaine. Voulez-vous que j’envoie les relances ?",
+        "caretBody": "3 factures sont en retard cette semaine. La plus ancienne est celle de Lumen Studio.",
         "taskDone": "Envoyer le rapport du T3",
         "taskOpen": "Relancer Voxire",
         "taskDue": "Ven",
@@ -866,13 +866,13 @@
         },
         {
           "label": "Finance",
-          "title": "Un compte de résultat en temps réel, pas une clôture dans l’urgence.",
+          "title": "Un compte de résultat sans clôture dans l’urgence.",
           "description": "Devis, factures et brouillons récurrents, dépenses et factures fournisseurs, et un compte de résultat établi à partir de ce que vous enregistrez."
         },
         {
           "label": "Clients",
           "title": "Chaque client, gardé en mémoire.",
-          "description": "Chaque vente et chaque échange enrichit la fiche. Segmentez par dépenses, activité ou étiquettes, et assurez le suivi au même endroit."
+          "description": "Chaque vente à un client et chaque échange consigné enrichit sa fiche. Segmentez par dépenses, activité ou étiquettes, et assurez le suivi au même endroit."
         },
         {
           "label": "Équipe",
@@ -965,7 +965,7 @@
             "paid": "Payée",
             "due": "À payer",
             "overdue": "En retard",
-            "sent": "Relance envoyée"
+            "sent": "Client appelé"
           }
         },
         "crm": {
@@ -1031,7 +1031,7 @@
             "ok": "En stock",
             "low": "Faible",
             "out": "Rupture",
-            "reorder": "Commande envoyée"
+            "reorder": "Commande créée"
           },
           "alerts_one": "{{count}} alerte",
           "alerts_other": "{{count}} alertes"
@@ -1094,11 +1094,11 @@
         },
         {
           "title": "Lina pointe à son arrivée.",
-          "effect": "Ses heures arrivent dans la paie et dans les chiffres en temps réel."
+          "effect": "Son pointage apparaît aussitôt dans les présences."
         },
         {
           "title": "Voxire règle une facture.",
-          "effect": "Le compte client, la tâche de relance et le compte de résultat se mettent à jour."
+          "effect": "Son solde et le compte de résultat se mettent à jour."
         },
         {
           "title": "Le papier pour imprimante commence à manquer.",
@@ -1400,7 +1400,7 @@
     },
     "residency": {
       "title": "Où sont hébergées vos données, et comment les emporter avec vous.",
-      "body": "Les Données client sont hébergées dans la région cloud qui correspond le mieux aux réglages de votre espace de travail. Un hébergement en région UE est disponible sur demande pour les clients soumis à des exigences de résidence des données. Vous pouvez exporter l’intégralité de votre espace de travail (CSV) à tout moment depuis les réglages. À la clôture du compte, vos données sont conservées 30 jours pour permettre une restauration, puis supprimées des systèmes actifs sous 60 jours et des sauvegardes sous 90 jours."
+      "body": "Les Données client sont hébergées dans la région cloud qui correspond le mieux aux réglages de votre espace de travail. Un hébergement en région UE est disponible sur demande pour les clients soumis à des exigences de résidence des données. Vous pouvez exporter à tout moment, en CSV, vos clients, produits, fournisseurs, bons de commande, factures, dépenses et tâches, chacun depuis son écran. Il n’existe pas encore d’export unique de tout l’espace de travail. À la clôture du compte, vos données sont conservées 30 jours pour permettre une restauration, puis supprimées des systèmes actifs sous 60 jours et des sauvegardes sous 90 jours."
     },
     "packet": {
       "title": "Besoin de notre dossier de sécurité, de notre SIG ou de notre DPA ?",
@@ -1456,7 +1456,7 @@
       },
       {
         "name": "Imprimante d’étiquettes",
-        "description": "Il n’est pas encore possible d’imprimer des étiquettes de code-barres ou de rayon sur une imprimante d’étiquettes."
+        "description": "L’application imprime les étiquettes des produits depuis le navigateur, mais un lecteur ne peut pas encore lire le code-barres imprimé. Les imprimantes d’étiquettes ne sont pas encore prises en charge non plus."
       }
     ],
     "status": {
@@ -1528,7 +1528,7 @@
           "Un travail direct avec nos ingénieurs sur la prise en charge des appareils"
         ],
         "name": "Partenaires matériels",
-        "summary": "Imprimantes, lecteurs de codes-barres, lecteurs de cartes et bornes pour les clients de rtylr. Aujourd’hui, rtylr n’expédie pas lui-même de matériel. Avec le bon partenaire, nous pouvons en fournir et en assurer l’assistance : parlons-en.",
+        "summary": "Imprimantes de reçus, tiroirs-caisses, lecteurs de codes-barres et écrans de cuisine pour les clients de rtylr. Le logiciel ne prend pas encore en charge les lecteurs de cartes ni les bornes. Aujourd’hui, rtylr n’expédie pas lui-même de matériel. Avec le bon partenaire, nous pouvons en fournir et en assurer l’assistance : parlons-en.",
         "who": "Pour les fabricants OEM et les distributeurs agréés de matériel."
       }
     ],
@@ -2196,8 +2196,8 @@
       },
       "finance": {
         "label": "Finance",
-        "title": "Les finances, bien tenues.\nLa comptabilité suit d’elle-même.",
-        "body": "Devis, factures, dépenses, factures fournisseurs et états financiers en temps réel, sur les mêmes données que le reste de l’espace de travail.",
+        "title": "Les finances, bien tenues.\nAvec la comptabilité à côté.",
+        "body": "Devis, factures, dépenses, factures fournisseurs et états financiers, sur les mêmes données que le reste de l’espace de travail.",
         "features": [
           {
             "title": "Des devis qui deviennent des factures.",
@@ -2208,7 +2208,7 @@
             "body": "Enregistrez les dépenses par catégorie et les factures fournisseurs par échéance. Un bon de commande réceptionné dans Opérations apparaît comme facture fournisseur."
           },
           {
-            "title": "Un compte de résultat en temps réel.",
+            "title": "Un compte de résultat qui suit vos saisies.",
             "body": "Les paiements de factures et les dépenses sont comptabilisés dès leur saisie, et la paie quand vous le décidez. Les ventes en caisse figurent dans Insights, mais ne sont pas encore reportées en comptabilité."
           },
           {
@@ -2567,7 +2567,7 @@
           "Il n’y a pas de synchronisation de messagerie : les e-mails envoyés depuis votre propre boîte n’apparaissent pas dans la chronologie du client.",
           "Il n’y a pas de téléphonie intégrée. Une session d’appels est une liste guidée de prospects à appeler, pas un composeur de numéros.",
           "Les contrats sont des fiches avec une date de signature. Il n’y a pas de signature électronique.",
-          "Une vente ordinaire à la caisse ne met pas encore à jour les dépenses du client sur son profil CRM. Les commandes du menu en ligne, si."
+          "Une vente en caisse compte dans les dépenses d’un client seulement si le caissier ajoute ce client à la vente. Les ventes en caisse antérieures au 25 décembre 2026 ne sont pas incluses."
         ]
       }
     },
@@ -2655,10 +2655,10 @@
     "finance": {
       "meta": {
         "name": "Finance et facturation",
-        "short": "Factures, devis, dépenses, achats et états financiers en temps réel.",
+        "short": "Factures, devis, dépenses, achats et états financiers.",
         "title": "Logiciel de facturation et comptabilité pour PME | rtylr",
-        "description": "Créez devis et factures, enregistrez vos dépenses et lisez compte de résultat, bilan et trésorerie en temps réel. Données partagées avec le stock et la paie.",
-        "schemaDescription": "Facturation et comptabilité dans rtylr : factures, devis, factures récurrentes, dépenses, factures fournisseurs, journal et plan comptable, états financiers en temps réel."
+        "description": "Créez devis et factures, enregistrez vos dépenses et lisez compte de résultat, bilan et trésorerie. Données partagées avec le stock et la paie.",
+        "schemaDescription": "Facturation et comptabilité dans rtylr : factures, devis, factures récurrentes, dépenses, factures fournisseurs, journal et plan comptable, états financiers."
       },
       "hero": {
         "eyebrow": "Finance",

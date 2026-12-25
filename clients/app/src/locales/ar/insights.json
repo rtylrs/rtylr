@@ -1,6 +1,7 @@
 {
   "incompleteRevenue": {
     "message": "الإيرادات في هذه الصفحة غير مكتملة. تعذّر تحميل ما يلي: {{sources}}.",
+    "hint": "تعذّر تحميل بعض المبيعات",
     "sources": {
       "pos": "مبيعات نقطة البيع",
       "erp": "طلبات المتجر الإلكتروني",
@@ -51,6 +52,17 @@
       "unpaidInvoices": "الفواتير غير المدفوعة",
       "overdueInvoices": "الفواتير المتأخرة",
       "projectsTitle": "تقدّم المشاريع"
+    },
+    "noData": {
+      "revenue": "لا مبيعات أو فواتير مدفوعة هذا الشهر بعد",
+      "customers": "لا عملاء جدد هذا الشهر بعد",
+      "orders": "لا طلبات هذا الشهر بعد",
+      "margin": "يظهر عند تسجيل إيرادات هذا الشهر",
+      "openPipeline": "لا صفقات مفتوحة",
+      "won": "لا قيمة لصفقات رابحة هذا الشهر بعد",
+      "recurringRevenue": "لا قيمة متكررة في العقود النشطة",
+      "hours": "لم تُسجَّل ساعات هذا الشهر بعد",
+      "overdueInvoices": "لا شيء متأخر"
     }
   },
   "projectDashboard": {
@@ -119,7 +131,13 @@
       "description": "سيظهر التوزيع حسب التطبيق بعد ورود إيرادات من أكثر من تطبيق واحد."
     },
     "vsPrevious": "مقابل السابق",
-    "metaTitle": "الإيرادات · rtylr"
+    "metaTitle": "الإيرادات · rtylr",
+    "noData": {
+      "current": "لا إيرادات في هذه الفترة",
+      "previous": "لا إيرادات في الفترة السابقة",
+      "comparison": "لا إيرادات سابقة للمقارنة",
+      "difference": "يظهر عند وجود إيرادات في إحدى الفترتين"
+    }
   },
   "customers": {
     "title": "Customers",
@@ -194,7 +212,10 @@
     "products_few": "{{formatted}} منتجات",
     "products_many": "{{formatted}} منتجًا",
     "products_other": "{{formatted}} منتج",
-    "metaTitle": "المنتجات · rtylr"
+    "metaTitle": "المنتجات · rtylr",
+    "noData": {
+      "avgMargin": "أضف سعر التكلفة وسعر البيع لرؤية الهامش"
+    }
   },
   "financial": {
     "title": "Financial",
@@ -256,7 +277,12 @@
     "completion": "نسبة الإتمام",
     "pending": "قيد الانتظار",
     "approved": "معتمد",
-    "metaTitle": "القوى العاملة · rtylr"
+    "metaTitle": "القوى العاملة · rtylr",
+    "noData": {
+      "activeStaff": "أضف الموظفين في الموارد البشرية ليظهروا هنا",
+      "shiftsThisWeek": "لا ورديات مخططة هذا الأسبوع",
+      "completion": "يظهر بعد إكمال وردية أو التغيب عنها"
+    }
   },
   "reports": {
     "title": "Reports",

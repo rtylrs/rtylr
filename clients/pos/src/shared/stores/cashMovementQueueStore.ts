@@ -86,6 +86,21 @@ export interface CashMovementPayload {
   supplier_id?: string | null;
   /** Sent with supplier_id, so the server can fall back to the name if the id is no longer valid. */
   supplier_name?: string | null;
+  /** The supplier's open purchase order that the goods confirm, on a supplier payment only. */
+  purchase_order_id?: string | null;
+  /** What arrived with a supplier payment; each line adds stock at the till's location. */
+  items?: CashMovementItem[] | null;
+}
+
+/** One product that arrived, as the cashier entered it. */
+export interface CashMovementItem {
+  product_id: string;
+  /** How much arrived, as a decimal string with at most three decimals. */
+  quantity: string;
+  /** What one unit cost in the entry's currency; absent to use the order's or the product's cost. */
+  unit_cost?: string | null;
+  /** The purchase order line this confirms. */
+  purchase_order_item_id?: string | null;
 }
 
 export interface LegacyCashLink {

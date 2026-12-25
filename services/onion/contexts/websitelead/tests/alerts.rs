@@ -98,6 +98,8 @@ impl Site {
             include_str!("../../../internal/platform/emailqueue/sql/schema/shared/email_jobs.sql"),
             include_str!("../../../internal/modules/websitelead/sql/schema/voxire/website_leads.sql"),
             include_str!("../../../internal/modules/websitelead/sql/migration_20261224_lead_notifications.sql"),
+            "CREATE TABLE schema_migrations(filename VARCHAR(255) PRIMARY KEY, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);
+             INSERT INTO schema_migrations VALUES('internal/modules/websitelead/sql/migration_20261224_lead_notifications.sql', NOW() - INTERVAL 1 HOUR)",
         ] {
             sqlx::raw_sql(schema).execute(&pool).await.unwrap();
         }
@@ -236,17 +238,22 @@ async fn quote_phone_only_and_contact_each_alert_the_team_once() {
             json!({"name":"C","email":VISITOR,"message":"hello"}),
         ),
         ("/contact", json!({"name":"D","email":"not an address"})),
+        // The form takes this one, the provider may refuse it as reply_to.
+        (
+            "/quote",
+            json!({"name":"E","email":"a\"b@x.com","service":"web"}),
+        ),
     ] {
         assert_eq!(site.submit(path, None, body).await, 200);
     }
     site.job().await;
     site.job().await;
-    assert_eq!(site.count(JOBS).await, 8);
+    assert_eq!(site.count(JOBS).await, 10);
     let (stop, task) = site.worker();
-    site.wait("sent", SENT, 8, 20).await;
+    site.wait("sent", SENT, 10, 20).await;
     stop.send_replace(true);
     task.await.unwrap().unwrap();
-    site.assert_notified_once(4).await;
+    site.assert_notified_once(5).await;
     let mut subjects: Vec<_> = site
         .sent()
         .iter()
@@ -266,6 +273,7 @@ async fn quote_phone_only_and_contact_each_alert_the_team_once() {
             ("[Lead #2] seo from B".into(), Value::Null),
             ("[Lead #3] Contact message from C".into(), json!(VISITOR)),
             ("[Lead #4] Contact message from D".into(), Value::Null),
+            ("[Lead #5] web from E".into(), Value::Null),
         ]
     );
 }
@@ -496,4 +504,20 @@ async fn leads_saved_before_alerts_are_left_alone() {
     site.run_sql("DELETE FROM email_jobs").await;
     site.job().await;
     assert_eq!(site.count(JOBS).await, 0);
+}
+
+#[tokio::test]
+#[ignore = "requires isolated MySQL"]
+async fn an_older_api_alone_shows_in_the_heartbeat() {
+    let site = Site::new("old_api").await;
+    // No lead has ever asked for an alert. Alerts went live an hour ago.
+    site.run_sql("INSERT INTO voxire_website_leads(name,email,created_at) VALUES('Old','old@example.invalid',NOW()-INTERVAL 2 HOUR),('New','new@example.invalid',NOW())").await;
+    assert_eq!(alerts::unrequested(&site.pool).await.unwrap(), 1);
+    site.quote().await;
+    assert_eq!(alerts::unrequested(&site.pool).await.unwrap(), 1);
+    site.run_sql("DELETE FROM schema_migrations").await;
+    assert_eq!(alerts::unrequested(&site.pool).await.unwrap(), 2);
+    // A gap that is over stops counting after a day.
+    site.run_sql("UPDATE voxire_website_leads SET created_at=NOW()-INTERVAL 25 HOUR WHERE notify_requested_at IS NULL").await;
+    assert_eq!(alerts::unrequested(&site.pool).await.unwrap(), 0);
 }

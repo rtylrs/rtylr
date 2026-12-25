@@ -34,6 +34,9 @@
     "projectInBin": "This project is in the recycle bin. Restore it to add tasks.",
     "restoreProjectFirst": "This project is in the recycle bin. Restore it first.",
     "followUpOpen": "This is an open CRM follow-up. Finish or cancel it before you archive it.",
+    "bulkFollowUpsOpen_one": "{{count}} open CRM follow-up was not archived. Finish or cancel it first.",
+    "bulkFollowUpsOpen_other": "{{count}} open CRM follow-ups were not archived. Finish or cancel them first.",
+    "followUpDuplicate": "This is a CRM follow-up, so it cannot be duplicated. Add a new one from the lead or deal.",
     "imported_one": "Imported {{count}} task",
     "imported_other": "Imported {{count}} tasks",
     "importFailed": "Failed to import the tasks"

@@ -384,6 +384,43 @@ describe('useTasks without a projectId', () => {
   });
 });
 
+describe('archiving several tasks when some are open follow-ups', () => {
+  const archive = async (outcomes: Array<'saved' | 409 | 500>) => {
+    vi.clearAllMocks();
+    for (const status of outcomes) {
+      const call = vi.mocked(flowApi.updateTask);
+      if (status === 'saved') call.mockResolvedValueOnce({ ok: true } as never);
+      else call.mockRejectedValueOnce(Object.assign(new Error('refused'), { status }));
+    }
+    const { result } = renderHook(() => useBulkUpdateArchive(), { wrapper: createWrapper() });
+    await act(() => result.current.mutateAsync({ ids: outcomes.map((_, n) => String(n)) }));
+  };
+  const reason = (count: number) => i18next.t('flowToasts.task.bulkFollowUpsOpen', { count });
+  const updated = (count: number) => i18next.t('flowToasts.task.bulkUpdated', { count });
+
+  it('says why, and how many were archived', async () => {
+    await archive(['saved', 409, 'saved', 409]);
+    expect(reason(2)).toContain('2 open CRM follow-ups');
+    expect(vi.mocked(toast.error).mock.calls).toEqual([[reason(2)]]);
+    expect(vi.mocked(toast.success).mock.calls).toEqual([[updated(2)]]);
+  });
+
+  it('says only why when every one is refused', async () => {
+    await archive([409]);
+    expect(reason(1)).toContain('1 open CRM follow-up was');
+    expect(vi.mocked(toast.error).mock.calls).toEqual([[reason(1)]]);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('keeps the usual message for another failure', async () => {
+    await archive([500, 409]);
+    expect(vi.mocked(toast.error).mock.calls).toEqual([
+      [reason(1)],
+      [i18next.t('flowToasts.task.bulkUpdateFailed')],
+    ]);
+  });
+});
+
 describe('a task change the server refuses', () => {
   const refused = Object.assign(new Error('refused'), { status: 409 });
   const inBin = 'flowToasts.task.projectInBin';
@@ -456,5 +493,17 @@ describe('a task change the server refuses', () => {
       result.current.mutateAsync({ id: '1', data: { cycleId: '5' } }).catch(() => undefined)
     );
     expect(toast.error).toHaveBeenCalledWith(i18next.t('flowToasts.task.updateFailed'));
+  });
+
+  it('says that a CRM follow-up cannot be duplicated', async () => {
+    const message = 'This task is a CRM follow-up, so it cannot be duplicated.';
+    vi.mocked(flowApi.duplicateTask).mockRejectedValue(
+      Object.assign(new Error('refused'), { status: 409, body: JSON.stringify({ message }) })
+    );
+    const { result } = renderHook(() => useDuplicateTask(), { wrapper: createWrapper() });
+    await act(() => result.current.mutateAsync({ id: '1' }).catch(() => undefined));
+    const reason = i18next.t('flowToasts.task.followUpDuplicate');
+    expect(reason).toContain('CRM follow-up');
+    expect(vi.mocked(toast.error).mock.calls).toEqual([[reason]]);
   });
 });

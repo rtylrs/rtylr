@@ -11,7 +11,7 @@ impl OrderObserver for Quiet {
 }
 
 // Behind the real idempotency middleware, which must leave refunds to the stored key.
-fn refund_app(pool: &MySqlPool) -> Router {
+pub(super) fn refund_app(pool: &MySqlPool) -> Router {
     app_with(pool, Gate::new("test", Arc::new(NoAccess)))
 }
 
@@ -32,7 +32,7 @@ fn app_with(pool: &MySqlPool, gate: Gate) -> Router {
     ))
 }
 
-fn member(business: i64, role: &str) -> AuthUser {
+pub(super) fn member(business: i64, role: &str) -> AuthUser {
     let mut user = cashier(business, if role == "manager" { "cashier" } else { role });
     if role == "cashier" {
         let access = user.effective_access.as_mut().unwrap();
@@ -44,7 +44,7 @@ fn member(business: i64, role: &str) -> AuthUser {
     user
 }
 
-async fn refund(
+pub(super) async fn refund(
     app: &Router,
     user: AuthUser,
     order: i64,
@@ -116,7 +116,12 @@ async fn place(
     Ok(id)
 }
 
-async fn drawer(pool: &MySqlPool, business: i64, staff: i64, location: i64) -> sqlx::Result<i64> {
+pub(super) async fn drawer(
+    pool: &MySqlPool,
+    business: i64,
+    staff: i64,
+    location: i64,
+) -> sqlx::Result<i64> {
     let id = sqlx::query(
         "INSERT INTO pos_sessions(owner_id,business_id,staff_id,location_id) VALUES(?,?,?,?)",
     )

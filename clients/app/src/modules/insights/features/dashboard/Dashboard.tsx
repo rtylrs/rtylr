@@ -34,7 +34,7 @@ import { useInvoiceAging } from '../../shared/hooks/queries/useInsightsFinancial
 import { useRevenueSeries } from '../../shared/hooks/queries/useRevenue';
 import { useInsightsSettings } from '../../shared/hooks/queries/useInsightsSettings';
 import { formatMoney, type Currency } from '../../shared/utils/money';
-import { formatHours, formatNumber, formatPercent } from '../../shared/lib/format';
+import { formatHours, formatNumber, formatPercent, NO_DATA } from '../../shared/lib/format';
 import { CardSkeleton } from '../../shared/components/Skeleton';
 import { Figure, FigureGrid } from '../../shared/components/Figures';
 import ErrorState from '../../shared/components/ErrorState';
@@ -90,14 +90,31 @@ const DeltaBadge = ({ deltaPct }: DeltaBadgeProps): React.JSX.Element => {
   );
 };
 
-interface ServiceStat {
+interface Stat {
   id: string;
   label: string;
   value: string;
   icon: LucideIcon;
   detail?: string;
   deltaPct?: number;
+  sparkline?: boolean;
+  /** Why the card has no figure. Set, it replaces the value with a dash. */
+  emptyHint?: string | false;
 }
+
+const StatFigure = ({ stat }: { stat: Stat }): React.JSX.Element => (
+  <>
+    <Figure>{stat.emptyHint ? NO_DATA : stat.value}</Figure>
+    {(stat.emptyHint || stat.detail) && (
+      <p className="text-xs mt-1" style={{ color: 'var(--hub-text-muted)' }}>
+        {stat.emptyHint || stat.detail}
+      </p>
+    )}
+    {stat.deltaPct !== undefined && !(stat.emptyHint && stat.deltaPct === 0) && (
+      <DeltaBadge deltaPct={stat.deltaPct} />
+    )}
+  </>
+);
 
 const Dashboard: React.FC = (): React.JSX.Element => {
   const { t, i18n } = useTranslation();
@@ -129,13 +146,19 @@ const Dashboard: React.FC = (): React.JSX.Element => {
     ],
   };
 
-  const stats = [
+  // A zero that is short of a source does not say that there were no sales.
+  const noRevenue = (text: string): string | false =>
+    data?.revenue.value === 0 &&
+    (data.missingSources?.length ? t('insights.incompleteRevenue.hint') : text);
+
+  const stats: Stat[] = [
     {
       id: 'revenue',
 
       label: t('insights.dashboard.cards.revenue'),
-      value: data ? formatMoney(data.revenue.value, currency) : '-',
+      value: data ? formatMoney(data.revenue.value, currency) : NO_DATA,
       deltaPct: data?.revenue.deltaPct ?? 0,
+      emptyHint: noRevenue(t('insights.dashboard.noData.revenue')),
       icon: DollarSign,
       sparkline: true,
     },
@@ -143,28 +166,29 @@ const Dashboard: React.FC = (): React.JSX.Element => {
       id: 'customers',
 
       label: t('insights.dashboard.cards.customers'),
-      value: data ? formatNumber(data.customers.value) : '-',
+      value: data ? formatNumber(data.customers.value) : NO_DATA,
       deltaPct: data?.customers.deltaPct ?? 0,
+      emptyHint: data?.customers.value === 0 && t('insights.dashboard.noData.customers'),
       icon: Users,
-      sparkline: false,
     },
     {
       id: 'orders',
 
       label: t('insights.dashboard.cards.orders'),
-      value: data ? formatNumber(data.orders.value) : '-',
+      value: data ? formatNumber(data.orders.value) : NO_DATA,
       deltaPct: data?.orders.deltaPct ?? 0,
+      emptyHint: data?.orders.value === 0 && t('insights.dashboard.noData.orders'),
       icon: ShoppingCart,
-      sparkline: false,
     },
     {
       id: 'margin',
 
       label: t('insights.dashboard.cards.margin'),
-      value: data ? `${data.margin.value.toFixed(1)}%` : '-',
+      value: data ? `${data.margin.value.toFixed(1)}%` : NO_DATA,
       deltaPct: data?.margin.deltaPct ?? 0,
+      // The margin is a share of revenue, so without revenue there is none to show.
+      emptyHint: noRevenue(t('insights.dashboard.noData.margin')),
       icon: Percent,
-      sparkline: false,
     },
   ];
 
@@ -178,7 +202,7 @@ const Dashboard: React.FC = (): React.JSX.Element => {
   const hasContracts = !!sales && sales.activeContractCount > 0;
   const hasHours = !!hours && (hours.logged.value > 0 || hours.priorMinutes > 0);
   const projectMinutes = new Map((hours?.projects ?? []).map((p) => [p.projectId, p.minutes]));
-  const serviceStats: ServiceStat[] = [
+  const serviceStats: Stat[] = [
     ...(sales && hasSales
       ? [
           {
@@ -190,6 +214,7 @@ const Dashboard: React.FC = (): React.JSX.Element => {
               count: sales.openDealCount,
               formatted: formatNumber(sales.openDealCount),
             }),
+            emptyHint: sales.openDealCount === 0 && t('insights.dashboard.noData.openPipeline'),
           },
           {
             id: 'deals-won',
@@ -197,6 +222,7 @@ const Dashboard: React.FC = (): React.JSX.Element => {
             value: formatMoney(sales.won.value, currency),
             icon: Trophy,
             deltaPct: sales.won.deltaPct,
+            emptyHint: sales.won.value === 0 && t('insights.dashboard.noData.won'),
           },
         ]
       : []),
@@ -212,6 +238,7 @@ const Dashboard: React.FC = (): React.JSX.Element => {
               formatted: formatNumber(sales.activeContractCount),
             }),
             deltaPct: sales.mrr.deltaPct,
+            emptyHint: sales.mrr.value === 0 && t('insights.dashboard.noData.recurringRevenue'),
           },
         ]
       : []),
@@ -244,6 +271,7 @@ const Dashboard: React.FC = (): React.JSX.Element => {
             }),
             icon: Timer,
             deltaPct: hours.logged.deltaPct,
+            emptyHint: hours.logged.value === 0 && t('insights.dashboard.noData.hours'),
           },
         ]
       : []),
@@ -260,6 +288,7 @@ const Dashboard: React.FC = (): React.JSX.Element => {
             label: t('insights.dashboard.service.overdueInvoices'),
             value: formatMoney(overdueMinor, currency),
             icon: Clock,
+            emptyHint: overdueMinor === 0 && t('insights.dashboard.noData.overdueInvoices'),
           },
         ]
       : []),
@@ -329,9 +358,8 @@ const Dashboard: React.FC = (): React.JSX.Element => {
                     <Icon size={14} style={{ color: 'var(--accent-on-muted)' }} />
                   </span>
                 </div>
-                <Figure>{stat.value}</Figure>
-                <DeltaBadge deltaPct={stat.deltaPct} />
-                {stat.sparkline && revenueSparkPoints.length > 1 && (
+                <StatFigure stat={stat} />
+                {stat.sparkline && revenueSparkPoints.some((p) => p.amountMinorUnits !== 0) && (
                   // The chart follows the card's width and never sets it.
                   <div
                     className="w-0 min-w-full"
@@ -379,13 +407,7 @@ const Dashboard: React.FC = (): React.JSX.Element => {
                       <Icon size={14} style={{ color: 'var(--accent-on-muted)' }} />
                     </span>
                   </div>
-                  <Figure>{stat.value}</Figure>
-                  {stat.detail && (
-                    <p className="text-xs mt-1" style={{ color: 'var(--hub-text-muted)' }}>
-                      {stat.detail}
-                    </p>
-                  )}
-                  {stat.deltaPct !== undefined && <DeltaBadge deltaPct={stat.deltaPct} />}
+                  <StatFigure stat={stat} />
                 </div>
               );
             })}

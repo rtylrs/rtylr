@@ -76,13 +76,17 @@ impl FromRow<'_, MySqlRow> for LeadRow {
     }
 }
 
+/// The address as typed, unless the CRM would refuse it.
+pub(crate) fn usable_email(typed: &str) -> Option<&str> {
+    Some(typed.trim()).filter(|email| simple_email(email) && !email.contains([',', ';']))
+}
+
 impl LeadRow {
     fn is_probe(&self) -> bool {
         self.email.trim().eq_ignore_ascii_case(PROBE_EMAIL) || self.project.contains(PROBE_TAG)
     }
     fn submission(self, now: NaiveDateTime) -> Submission {
-        let email = Some(self.email.trim())
-            .filter(|email| simple_email(email) && !email.contains([',', ';']));
+        let email = usable_email(&self.email);
         // A short number would match unrelated leads.
         let phone = Some(self.phone.trim()).filter(|phone| digits(phone).len() >= 7);
         let contact = self.service == "contact";
@@ -140,14 +144,15 @@ impl FromRow<'_, MySqlRow> for SignupRow {
 }
 
 impl SignupRow {
-    fn submission(self, now: NaiveDateTime) -> Submission {
+    /// None when there is no address to reach the person at.
+    fn submission(self, now: NaiveDateTime) -> Option<Submission> {
+        let email = usable_email(&self.email)?.to_lowercase();
         let mut notes = format!("Newsletter signup ({})", self.source);
         if !self.post_title.is_empty() {
             notes.push_str(&format!("\nArticle: {}", self.post_title));
         }
         notes.push_str(&format!("\nLanguage: {}", self.language));
-        let email = self.email.trim().to_lowercase();
-        Submission {
+        Some(Submission {
             lead: Lead {
                 first: email.clone(),
                 email,
@@ -159,7 +164,7 @@ impl SignupRow {
             activity: notes,
             received: self.received,
             fresh: is_fresh(self.received, now),
-        }
+        })
     }
 }
 
@@ -238,7 +243,11 @@ async fn copy(pool: &MySqlPool, form: Form, id: i64) -> sqlx::Result<Outcome> {
             .bind(id)
             .fetch_one(&mut *tx)
             .await?;
-            Some(row.submission(now))
+            let submission = row.submission(now);
+            if submission.is_none() {
+                eprintln!("{JOB_NAME}: left out signup id={id}: not an email address");
+            }
+            submission
         }
     };
     let mut outcome = Outcome::Skipped;
@@ -263,4 +272,17 @@ async fn copy(pool: &MySqlPool, form: Form, id: i64) -> sqlx::Result<Outcome> {
     .await?;
     tx.commit().await?;
     Ok(outcome)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_list_of_addresses_is_not_an_address() {
+        assert_eq!(usable_email(" rana@example.com "), Some("rana@example.com"));
+        for typed in ["", "rana", "rana,k@example.com", "rana@example.com;k"] {
+            assert_eq!(usable_email(typed), None, "{typed}");
+        }
+    }
 }

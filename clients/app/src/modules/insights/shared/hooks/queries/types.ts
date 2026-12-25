@@ -192,7 +192,8 @@ export interface ProductKPIResponse {
   totalSkus: number;
   activeSkus: number;
   outOfStock: number;
-  avgMarginPct: number;
+  /** Absent when no product has a sale price. */
+  avgMarginPct?: number;
 }
 
 export interface BestSeller {
