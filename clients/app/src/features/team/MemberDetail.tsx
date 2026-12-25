@@ -1,5 +1,5 @@
 import { PermissionProfilePicker } from './PermissionProfilePicker';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from '@tanstack/react-router';
@@ -30,6 +30,7 @@ import {
   useMember,
   useDeactivateMember,
   useUpdateMember,
+  type TeamMember,
 } from '../../shared/hooks/queries/useTeam';
 import { useMySubscription } from '../../shared/hooks/queries/useSubscription';
 import { SeatSavingsNote } from '../../shared/components/SeatSavingsNote';
@@ -155,13 +156,16 @@ const MemberDetail: React.FC = (): React.JSX.Element => {
     onError: () => toast.error(t('team.memberDetail.removeFromGroupFailed')),
   });
 
+  const resetMemberDraft = useCallback((source: TeamMember): void => {
+    setNameDraft(source.fullName || source.name || '');
+    setMemberTypeDraft(source.memberType === 'admin' ? 'admin' : 'member');
+    setLicensedAppsDraft(source.licensedAppIds);
+    setProfileIdsDraft(getAssignedProfileIdsByApp(source.permissionProfileAssignments, 'explicit'));
+  }, []);
+
   useEffect(() => {
-    if (!member) return;
-    setNameDraft(member.fullName || member.name || '');
-    setMemberTypeDraft(member.memberType === 'admin' ? 'admin' : 'member');
-    setLicensedAppsDraft(member.licensedAppIds);
-    setProfileIdsDraft(getAssignedProfileIdsByApp(member.permissionProfileAssignments, 'explicit'));
-  }, [member]);
+    if (member) resetMemberDraft(member);
+  }, [member, resetMemberDraft]);
 
   // Seed the location selection from query data once per edit session, when it
   // first arrives. Re-seeding on later refetches would discard in-progress edits.
@@ -349,17 +353,7 @@ const MemberDetail: React.FC = (): React.JSX.Element => {
                     variant="outline"
                     onClick={() => {
                       setIsEditing(false);
-                      setNameDraft(member.fullName || member.name || '');
-                      setMemberTypeDraft(member.memberType === 'admin' ? 'admin' : 'member');
-                      setLicensedAppsDraft(member.licensedAppIds);
-                      setProfileIdsDraft(
-                        Object.fromEntries(
-                          member.permissionProfileAssignments.map((assignment) => [
-                            assignment.appId,
-                            assignment.permissionProfileIds,
-                          ])
-                        )
-                      );
+                      resetMemberDraft(member);
                       setLocationsDraft(memberLocations.map((l) => l.locationId));
                     }}
                   >
