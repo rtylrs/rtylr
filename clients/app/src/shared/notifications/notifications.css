@@ -57,8 +57,23 @@
 .notif-row-failed {
   padding: 14px 18px;
   font-size: 14px;
-  color: var(--dash-text-muted);
+  color: var(--dash-text-dim);
   background: var(--dash-card);
+}
+.notif-row-failed:focus-visible {
+  outline: 2px solid var(--accent-focus, var(--accent));
+  outline-offset: -2px;
+}
+.notif-row-failed-text {
+  margin: 0;
+}
+.notif-ui.is-compact-touch .notif-row-failed {
+  padding: 16px 20px;
+}
+/* A thumb must be able to clear it. */
+.notif-ui.is-compact-touch .notif-row-failed .notif-done {
+  min-width: 44px;
+  min-height: 44px;
 }
 .notif-row-failed + *,
 * + .notif-row-failed {
@@ -537,10 +552,12 @@
   accent-color: var(--dash-text);
   cursor: pointer;
 }
-.notif-row.is-active {
+.notif-row.is-active,
+.notif-row-failed.is-active {
   box-shadow: inset 3px 0 0 var(--dash-text);
 }
-[dir='rtl'] .notif-row.is-active {
+[dir='rtl'] .notif-row.is-active,
+[dir='rtl'] .notif-row-failed.is-active {
   box-shadow: inset -3px 0 0 var(--dash-text);
 }
 .notif-row.is-selected {
