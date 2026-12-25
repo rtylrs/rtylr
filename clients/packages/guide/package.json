@@ -4,7 +4,8 @@
   "description": "In-app guide topics: content catalogue and markers shared across rtylr",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./vite": "./vite.ts"
   },
   "scripts": {
     "build": "node --experimental-strip-types scripts/build.ts",
@@ -21,6 +22,7 @@
     "react": "19.2.5",
     "react-i18next": "^17.0.4",
     "typescript": "~6.0.3",
+    "vite": "^8.3.5",
     "vitest": "^4.1.12"
   },
   "peerDependencies": {
