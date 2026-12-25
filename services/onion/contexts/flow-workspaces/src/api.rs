@@ -51,6 +51,8 @@ pub(crate) mod task_create;
 mod task_search;
 mod task_templates;
 mod view_settings;
+#[cfg(test)]
+mod view_settings_tests;
 mod views;
 mod work_types;
 pub fn router(s: Arc<Workspaces>) -> Router {
