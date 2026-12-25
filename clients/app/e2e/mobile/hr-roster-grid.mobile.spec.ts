@@ -61,21 +61,43 @@ async function keepsItsTails(text: Locator): Promise<boolean> {
   return shown.equals(whole);
 }
 
-/** Drags a finger up over the element, `distance` pixels. */
-async function swipeUp(page: Page, target: Locator, distance: number): Promise<void> {
-  const box = await target.boundingBox();
-  if (!box) throw new Error(`${target} is not drawn`);
-  const client = await page.context().newCDPSession(page);
-  await client.send('Input.synthesizeScrollGesture', {
-    x: Math.round(box.x + box.width / 2),
-    y: Math.round(box.y + Math.min(box.height, 400) / 2),
-    yDistance: -distance,
-    gestureSourceType: 'touch',
-    speed: 3000,
-  });
-  await client.detach();
-  // The list glides on after the finger lifts, and would move under the next step.
-  await page.waitForTimeout(500);
+/** Where the box has scrolled to, and where the page has scrolled it to. */
+const placeOf = (box: Locator): Promise<string> =>
+  box.evaluate((element) => `${element.scrollTop} ${element.getBoundingClientRect().top}`);
+
+/** The place where the box comes to rest: the same for half a second, since a list glides on. */
+async function restingPlaceOf(page: Page, box: Locator): Promise<string> {
+  let place = await placeOf(box);
+  for (let still = 0; still < 5; still += 1) {
+    await page.waitForTimeout(100);
+    const next = await placeOf(box);
+    if (next !== place) still = -1;
+    place = next;
+  }
+  return place;
+}
+
+/** Swipes up over the box, always on the screen, until two swipes in a row move nothing. */
+async function swipeToTheEnd(page: Page, box: Locator): Promise<void> {
+  const touch = await page.context().newCDPSession(page);
+  let place = await restingPlaceOf(page, box);
+  for (let idle = 0; idle < 2; idle += 1) {
+    const frame = await box.boundingBox();
+    const screen = page.viewportSize();
+    if (!frame || !screen) throw new Error(`${box} is not drawn`);
+    const x = frame.x + frame.width / 2;
+    const from = Math.min(frame.y + frame.height, screen.height) - 40;
+    const at = (step: number) => [{ x, y: from - step * 30 }];
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+    for (let step = 1; step <= 8; step += 1) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(step) });
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const next = await restingPlaceOf(page, box);
+    if (next !== place) idle = -1;
+    place = next;
+  }
+  await touch.detach();
 }
 
 // HR-M02: each day was 25px wide and Sunday was cut off with no way to reach it.
@@ -210,7 +232,7 @@ for (const language of MOBILE_LANGUAGES) {
     const monday = main.getByText(text.monday, { exact: true });
     await expect(monday).toBeVisible();
 
-    await swipeUp(page, box, 1200);
+    await swipeToTheEnd(page, box);
     await expect(last).toBeInViewport({ ratio: 1 });
     await expect(monday).toBeInViewport({ ratio: 1 });
     expect(await isOnTop(monday)).toBe(true);
@@ -226,8 +248,7 @@ for (const language of MOBILE_LANGUAGES) {
 
     // On a short screen the finger carries on past the roster to the end of the page.
     await page.setViewportSize({ width: 440, height: 600 });
-    await swipeUp(page, box, 1200);
-    await swipeUp(page, box, 1200);
+    await swipeToTheEnd(page, box);
     await expect(last).toBeInViewport({ ratio: 1 });
     const end = await box.boundingBox();
     expect((end?.y ?? 0) + (end?.height ?? 0)).toBeLessThanOrEqual(600);
