@@ -3,7 +3,7 @@
   "locale": "fr",
   "title": "Caisse, stock et paie sur une seule plateforme : ce qui change vraiment sur le terrain",
   "metaTitle": "Caisse, stock et paie sur une seule plateforme | rtylr",
-  "description": "Caisse, stock et paie sur une seule plateforme et une base partagée : stock en temps réel, pourboires versés dans la paie, comptes qui se clôturent d’eux-mêmes.",
+  "description": "Caisse, stock et paie sur une seule plateforme et une base partagée : stock en temps réel, fin des ressaisies entre outils, et les cas où ne pas changer.",
   "excerpt": "Avec trois applications et des synchronisations nocturnes, vos chiffres sont faux toute la journée. Voici ce qui change quand caisse, stock et paie partagent une base de données, et quand ne pas changer.",
   "keyword": "logiciel de caisse avec gestion de stock et paie",
   "segment": "small",
@@ -35,8 +35,8 @@
         "value": "61,5"
       },
       {
-        "label": "Pourboires dans la paie",
-        "value": "Comptabilisés",
+        "label": "Commandes payées",
+        "value": "Sorties du stock",
         "tone": "good"
       }
     ]
@@ -48,7 +48,7 @@
     },
     {
       "type": "p",
-      "text": "Voici le plaidoyer d’un exploitant pour le regroupement, y compris les cas où c’est un mauvais choix. J’ai travaillé en cuisine et j’ai rapproché les dépôts en banque : je resterai donc concret."
+      "text": "Voici le plaidoyer d’un exploitant pour le regroupement, y compris les cas où c’est un mauvais choix. Je resterai concret."
     },
     {
       "type": "h2",
@@ -84,11 +84,11 @@
     },
     {
       "type": "h3",
-      "text": "Des pourboires qui passent directement dans la paie"
+      "text": "Des pourboires qui peuvent passer directement dans la paie"
     },
     {
       "type": "p",
-      "text": "Les pourboires sont saisis en caisse et rattachés à l’employé qui a enregistré la vente. Le jour de la paie, ils sont déjà attribués, déjà mis en commun ou répartis selon vos règles, déjà sur le bulletin de paie. Personne n’exporte de rapport de pourboires, personne ne le ressaisit, personne ne découvre un écart de 40 $ trois jours plus tard. Les heures que votre équipe a pointées sur la caisse sont celles sur lesquelles la paie est calculée."
+      "text": "Avec une base partagée, les pourboires peuvent être rattachés à l’employé qui a enregistré la vente, mis en commun ou répartis selon vos règles, puis reportés sur le bulletin de paie. Personne n’exporte de rapport de pourboires, personne ne le ressaisit, personne ne découvre un écart de 40 $ trois jours plus tard. Demandez à chaque éditeur de vous montrer ce lien en fonctionnement. Dans rtylr, il n’existe pas encore : les pourboires restent en caisse, et la paie horaire se calcule sur des feuilles de temps approuvées, pas sur les pointages bruts."
     },
     {
       "type": "h3",
@@ -96,7 +96,7 @@
     },
     {
       "type": "p",
-      "text": "Chaque vente est comptabilisée en chiffre d’affaires au moment où elle a lieu. Chaque paie comptabilise les salaires et les impôts. Chaque bon de commande réceptionné est comptabilisé en coût des marchandises. Le compte de résultat est donc à jour en permanence, au lieu d’être reconstitué en fin de mois. Clôturer les comptes, c’est relire un état déjà écrit plutôt que le reconstruire à partir de quatre exports. La fin de période passe de deux jours de corvée à une simple relecture."
+      "text": "Quand chaque vente, chaque paie et chaque livraison s’inscrivent dans les livres au moment où elles ont lieu, le compte de résultat est à jour, au lieu d’être reconstitué en fin de mois. Clôturer les comptes, c’est relire un état déjà écrit plutôt que le reconstruire à partir de quatre exports. rtylr a fait une partie du chemin : les paiements de factures et les dépenses sont comptabilisés dès leur saisie, et la paie quand vous le décidez. Les ventes courantes en caisse figurent dans Insights, mais ne sont pas encore reportées en comptabilité."
     },
     {
       "type": "h3",
@@ -112,7 +112,7 @@
     },
     {
       "type": "p",
-      "text": "C’est en début et en fin de semaine que les exploitants le ressentent le plus. Voici une esquisse de la différence :"
+      "text": "C’est en début et en fin de semaine que les exploitants le ressentent le plus. Voici une esquisse de la différence, une fois tous ces liens en place :"
     },
     {
       "type": "ul",
@@ -164,7 +164,7 @@
     },
     {
       "type": "p",
-      "text": "rtylr est le système tout-en-un que décrit cet article : POS, stock et ERP, RH et paie, CRM, finance et gestion des projets sur une même base de données partagée. Une vente déduit en temps réel le stock lié aux recettes, les pourboires passent automatiquement de la caisse à la paie, chaque achat enrichit la fiche client, les transferts entre succursales gardent une piste d’audit, la caisse continue de vendre quand la connexion tombe, et grâce au compte de résultat en temps réel, les comptes se clôturent pendant que vous travaillez."
+      "text": "rtylr repose sur le modèle que décrit cet article : POS, stock et ERP, RH et paie, CRM, finance et gestion des projets sur une même base de données partagée. Le produit est en bêta, et certains des liens décrits plus haut ne sont pas encore en place. Aujourd’hui, une commande payée sort ses articles du stock, les transferts entre succursales sont enregistrés au départ comme à l’arrivée, et les ventes en espèces continuent quand la connexion tombe, tandis que les paiements par carte l’attendent. Les pourboires ne passent pas encore de la caisse à la paie, la paie ne calcule ni l’impôt sur le revenu ni les cotisations à la CNSS (NSSF), et les ventes courantes en caisse apparaissent dans Insights sans être comptabilisées dans Finance."
     },
     {
       "type": "p",

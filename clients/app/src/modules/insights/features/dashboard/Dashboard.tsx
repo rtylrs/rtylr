@@ -37,6 +37,7 @@ import { formatMoney, type Currency } from '../../shared/utils/money';
 import { formatHours, formatNumber, formatPercent } from '../../shared/lib/format';
 import { CardSkeleton } from '../../shared/components/Skeleton';
 import ErrorState from '../../shared/components/ErrorState';
+import IncompleteRevenue from '../../shared/components/IncompleteRevenue';
 import CaretAskBar from '../../shared/components/CaretAskBar';
 
 export const formatToday = (language: string): string =>
@@ -269,6 +270,7 @@ const Dashboard: React.FC = (): React.JSX.Element => {
   // but no POS orders is not empty.
   const isEmpty =
     !!data &&
+    !data.missingSources?.length &&
     data.revenue.value === 0 &&
     data.customers.value === 0 &&
     data.orders.value === 0 &&
@@ -293,6 +295,8 @@ const Dashboard: React.FC = (): React.JSX.Element => {
           {formatToday(i18n.language)}
         </p>
       </div>
+
+      <IncompleteRevenue missing={[data?.missingSources, seriesData?.missingSources]} />
 
       {isLoading ? (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

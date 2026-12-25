@@ -6,7 +6,7 @@ use axum::{
     extract::{RawQuery, Request, State},
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
     Extension, Router,
 };
 use onion_platform::{
@@ -20,6 +20,7 @@ use voxie_contracts::contracts::pos::audit::v1::types::ListAuditRequest;
 pub fn router(history: History) -> Router {
     Router::new()
         .route("/pos/audit/v1/audit", get(list))
+        .route("/pos/register-slip/v1/prints", post(crate::slip::record))
         .with_state(Arc::new(history))
 }
 async fn list(

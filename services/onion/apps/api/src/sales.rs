@@ -203,36 +203,14 @@ impl onion_crm_sales::application::Notices for Notices {
         title: String,
         source: String,
     ) -> Result<(), String> {
-        let audience = self
-            .inbox
-            .audience(business)
-            .await
-            .map_err(|e| e.to_string())?;
-        let managers = self
-            .identity
-            .allowed_users(business, &audience, |account| {
-                account.has_app_access(APP_CRM)
-                    && account.has_app_permission(APP_CRM, "crm:customers:edit")
-            })
-            .await?;
-        self.inbox
-            .notify(
-                &Event {
-                    business,
-                    app: "crm".into(),
-                    event: "crm.lead.captured".into(),
-                    subject_type: "crm_lead".into(),
-                    subject_id: id,
-                    subject_title: title,
-                    title: "New lead to assign".into(),
-                    body: source,
-                    needs_action: true,
-                    link: format!("/crm/sales/leads/{id}"),
-                    ..Default::default()
-                },
-                managers,
-            )
-            .await?;
-        Ok(())
+        onion_crm_sales::announce::captured(
+            &self.inbox,
+            &self.identity,
+            business,
+            id,
+            title,
+            source,
+        )
+        .await
     }
 }

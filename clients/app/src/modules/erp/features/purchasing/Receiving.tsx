@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { PackageCheck, Check, X as XIcon, Plus, Minus } from 'lucide-react';
 import { HelmetContainer } from '@voxire/components';
 import { EmptyState } from '@voxire/ui';
@@ -26,6 +26,28 @@ import { initialWarehouseChoice } from '../../shared/lib/initialWarehouse';
 
 const ACCENT = 'var(--erp-accent)';
 
+// The statuses an order can be received in, as the list below offers them.
+const RECEIVABLE = new Set(['sent', 'approved', 'partial']);
+
+/** The form's lines for an order, as the server counts it now. */
+function linesFrom(order: PurchaseOrder): ReceiveLine[] {
+  return (order.items ?? []).map((item) => ({
+    id: item.id,
+    productId: item.productId ?? '',
+    expected: item.quantityOrdered ?? 0,
+    received: item.quantityReceived ?? item.quantityOrdered ?? 0,
+    previouslyReceived: item.quantityReceived ?? 0,
+  }));
+}
+
+/** Whether two sets of lines agree on what was already received. */
+function sameReceipts(a: ReceiveLine[], b: ReceiveLine[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((line, i) => line.id === b[i].id && line.previouslyReceived === b[i].previouslyReceived)
+  );
+}
+
 interface ReceiveLine {
   id?: string;
   productId: string;
@@ -48,10 +70,10 @@ const Receiving: React.FC = () => {
     () => new Map(products.map((product) => [product.id ?? '', product])),
     [products]
   );
-  const open = orders.filter(
-    (o) => o.status === 'sent' || o.status === 'approved' || o.status === 'partial'
-  );
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const open = orders.filter((o) => RECEIVABLE.has(o.status ?? ''));
+  // Opened from an order's page: receive that order, then go back to it.
+  const { order: fromOrder } = useSearch({ strict: false }) as { order?: string };
+  const [selectedId, setSelectedId] = useState<string | null>(fromOrder ?? null);
   const [lines, setLines] = useState<ReceiveLine[]>([]);
   const { data: warehouseList = [], isLoading: warehousesLoading } = useWarehouses();
   const { data: erpSettings } = useErpSettings();
@@ -79,30 +101,43 @@ const Receiving: React.FC = () => {
     data: orderDetail,
     isLoading: isDetailLoading,
     isError: isDetailError,
-  } = usePurchaseOrder(selectedId ?? undefined);
+    isFetching: isDetailFetching,
+    refetch: refetchDetail,
+  } = usePurchaseOrder(selectedId ?? undefined, { fresh: true });
 
   useEffect(() => {
     if (!selectedId || seededOrderId.current === selectedId) return;
-    if (!orderDetail || orderDetail.id !== selectedId) return;
+    // Wait for the fresh copy, never seed from a cached one.
+    if (!orderDetail || orderDetail.id !== selectedId || isDetailFetching) return;
     seededOrderId.current = selectedId;
-    setLines(
-      (orderDetail.items ?? []).map((item) => ({
-        id: item.id,
-        productId: item.productId ?? '',
-        expected: item.quantityOrdered ?? 0,
-        received: item.quantityReceived ?? item.quantityOrdered ?? 0,
-        previouslyReceived: item.quantityReceived ?? 0,
-      }))
-    );
-  }, [selectedId, orderDetail]);
+    setLines(linesFrom(orderDetail));
+  }, [selectedId, orderDetail, isDetailFetching]);
+
+  // Another link to Receiving while it is open names another order.
+  const linkedOrder = useRef(fromOrder);
+  useEffect(() => {
+    if (!fromOrder || fromOrder === linkedOrder.current) return;
+    linkedOrder.current = fromOrder;
+    seededOrderId.current = null;
+    setLines([]);
+    setSelectedId(fromOrder);
+  }, [fromOrder]);
 
   // Names are looked up at render time so they appear once the catalog loads.
   const productName = (productId: string): string =>
     productById.get(productId)?.name || t('erp.purchasing.productFallback', { id: productId });
   const productSku = (productId: string): string => productById.get(productId)?.sku || productId;
   const selectedOrder = open.find((order) => order.id === selectedId) ?? orderDetail ?? undefined;
+  // A link can name an order that is a draft or already received: show why, never a form.
+  const status = orderDetail?.status ?? open.find((order) => order.id === selectedId)?.status;
+  const receivable = !!orderDetail && RECEIVABLE.has(status ?? '');
 
   const closeDetails = (): void => {
+    if (fromOrder) {
+      // Replace, so Back from the order does not reopen a receipt that is done.
+      void navigate({ to: '/erp/purchasing/$id', params: { id: fromOrder }, replace: true });
+      return;
+    }
     seededOrderId.current = null;
     setLines([]);
     setSelectedId(null);
@@ -171,8 +206,17 @@ const Receiving: React.FC = () => {
           );
           closeDetails();
         },
-        onError: (error) =>
-          toast.error(apiErrorMessage(error, t('erp.receiving.toast.updateFailed'))),
+        onError: (error) => {
+          toast.error(apiErrorMessage(error, t('erp.receiving.toast.updateFailed')));
+          // The order may have moved on meanwhile (another tab, a till delivery). Read it
+          // again, and count afresh only if what was received has changed; otherwise keep
+          // the quantities entered, so a blip costs nothing.
+          void refetchDetail().then(({ data }) => {
+            if (!data || data.id !== seededOrderId.current) return;
+            const fresh = linesFrom(data);
+            setLines((current) => (sameReceipts(current, fresh) ? current : fresh));
+          });
+        },
       }
     );
   };
@@ -214,6 +258,10 @@ const Receiving: React.FC = () => {
             ) : isDetailError || !orderDetail ? (
               <p className="text-xs" style={{ color: 'var(--erp-danger)' }}>
                 {t('erp.receiving.error.loadFailed')}
+              </p>
+            ) : !receivable ? (
+              <p role="alert" className="text-xs" style={{ color: 'var(--hub-text-dim)' }}>
+                {t('erp.receiving.notOpen')}
               </p>
             ) : lines.length === 0 ? (
               <p className="text-xs" style={{ color: 'var(--hub-text-dim)' }}>
@@ -327,7 +375,13 @@ const Receiving: React.FC = () => {
           <button
             type="button"
             onClick={completeReceipt}
-            disabled={lines.length === 0 || updateStatus.isPending || needsWarehouse}
+            disabled={
+              lines.length === 0 ||
+              !receivable ||
+              isDetailFetching ||
+              updateStatus.isPending ||
+              needsWarehouse
+            }
             className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
             style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
           >

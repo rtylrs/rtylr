@@ -1,4 +1,12 @@
 {
+  "incompleteRevenue": {
+    "message": "Les revenus de cette page sont incomplets. Impossible de charger : {{sources}}.",
+    "sources": {
+      "pos": "les ventes en caisse",
+      "erp": "les commandes de la boutique en ligne",
+      "finance": "les factures"
+    }
+  },
   "errors": {
     "generic": "Something went wrong. Please try again."
   },
