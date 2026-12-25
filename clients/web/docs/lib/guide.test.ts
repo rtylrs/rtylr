@@ -8,7 +8,14 @@ import {
   guidePageHtml,
   guidePagePath,
 } from './guide';
-import { directionOf, DOC_LANGUAGES, localPath, pathInLanguage } from './languages';
+import {
+  directionOf,
+  DOC_LANGUAGES,
+  guideIndexPath,
+  languageAlternates,
+  localPath,
+  pathInLanguage,
+} from './languages';
 import { moduleName, strings } from './strings';
 
 afterEach(() => {
@@ -31,6 +38,19 @@ describe('guide pages', () => {
   it('names the command to run when the guide is not built', () => {
     vi.spyOn(process, 'cwd').mockReturnValue('/nowhere/web/docs');
     expect(() => getGuidePages()).toThrow('pnpm --filter @voxire/guide build');
+  });
+});
+
+describe('the guide index', () => {
+  it('has one address in each language', () => {
+    expect(DOC_LANGUAGES.map(guideIndexPath)).toEqual(['/guide/', '/fr/', '/ar/']);
+  });
+
+  it.each(DOC_LANGUAGES)('names itself and its translations to search engines in %s', (language) => {
+    expect(languageAlternates(language, guideIndexPath)).toEqual({
+      canonical: guideIndexPath(language),
+      languages: { en: '/guide/', fr: '/fr/', ar: '/ar/' },
+    });
   });
 });
 
@@ -143,9 +163,17 @@ describe('languages', () => {
   });
 
   it('goes to the home of the language for a page only English has', () => {
+    expect(pathInLanguage('/', 'fr')).toBe('/fr/');
     expect(pathInLanguage('/faq/', 'fr')).toBe('/fr/');
+    expect(pathInLanguage('/faq/', 'ar')).toBe('/ar/');
+  });
+
+  it('keeps the guide index, which is the home of French and Arabic', () => {
+    expect(pathInLanguage('/guide/', 'fr')).toBe('/fr/');
     expect(pathInLanguage('/guide/', 'ar')).toBe('/ar/');
-    expect(pathInLanguage('/ar/', 'en')).toBe('/');
+    expect(pathInLanguage('/fr/', 'en')).toBe('/guide/');
+    expect(pathInLanguage('/ar/', 'en')).toBe('/guide/');
+    expect(pathInLanguage('/ar', 'en')).toBe('/guide/');
     expect(pathInLanguage('/fr', 'ar')).toBe('/ar/');
   });
 
