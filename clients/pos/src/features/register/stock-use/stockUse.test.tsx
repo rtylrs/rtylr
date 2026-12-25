@@ -42,7 +42,7 @@ import { switchLanguage } from '../../../test/i18n';
 import { setTestBusinessToken } from '../../../test/tokenHelper';
 import { openTradeDrawer, resetTradeDrawer } from '../../cash-drop/tradeFixture';
 import QueuedStockUses from '../../offline-queue/QueuedStockUses';
-import { pendingMoneyAtClose, sendOneStockUse, sendWaiting } from '../../offline-queue/sendQueues';
+import { alone, pendingMoneyAtClose, sendWaiting, whenSent } from '../../offline-queue/sendQueues';
 import { countQueued, countUnsent, countWaiting, hasWaiting, hasWaitingMoney } from '../../offline-queue/sessionQueue';
 import type { StockUseKind } from '../registerTypes';
 import StockUseForm from './StockUseForm';
@@ -473,8 +473,17 @@ describe('without a connection', () => {
     await wasteMilk();
     const calls = client.wasteStock.mock.calls.length;
     const [{ id }] = queue();
-    useStockUseQueueStore.getState().remove(id);
-    expect(await sendOneStockUse(id)).toBeNull();
+    // Another send has the turn when Retry is pressed.
+    let finish = (): void => undefined;
+    const other = alone(() => new Promise<void>((resolve) => (finish = resolve)));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    act(() => useStockUseQueueStore.getState().remove(id));
+    await waitFor(() => finish !== undefined);
+    finish();
+    await act(() => other);
+    await act(whenSent);
     expect(client.wasteStock.mock.calls).toHaveLength(calls);
+    expect(toastMock.success).not.toHaveBeenCalled();
+    expect(toastMock.error).not.toHaveBeenCalled();
   });
 });
