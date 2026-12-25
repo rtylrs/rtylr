@@ -505,9 +505,12 @@ export function buildLlmsTxt(pages, generatedAt) {
   // rtylr has written should not have to pick posts out of the site pages.
   const isBlog = (page, prefix) => page.path.startsWith(prefix);
   const byPostsFirst = (a, b) => (a.path.split('/').length - b.path.split('/').length) || a.path.localeCompare(b.path);
-  const site = sorted.filter((p) => !isBlog(p, '/blog/') && !isBlog(p, '/ar/blog/'));
+  const site = sorted.filter(
+    (p) => !isBlog(p, '/blog/') && !isBlog(p, '/ar/blog/') && !isBlog(p, '/fr/blog/')
+  );
   const blogEn = sorted.filter((p) => isBlog(p, '/blog/')).sort(byPostsFirst);
   const blogAr = sorted.filter((p) => isBlog(p, '/ar/blog/')).sort(byPostsFirst);
+  const blogFr = sorted.filter((p) => isBlog(p, '/fr/blog/')).sort(byPostsFirst);
   const lines = [
     '# rtylr',
     '',
@@ -545,15 +548,15 @@ export function buildLlmsTxt(pages, generatedAt) {
     '- Reports and dashboards that read the same records as everything else',
     '  (https://rtylr.com/insights/).',
     '- Caret, the built-in AI assistant: it answers questions about the',
-    "  business from its own records, acts on them, and also works as an",
-    '  everyday assistant (https://rtylr.com/caret/).',
+    '  business from its own records and also works as an everyday',
+    '  assistant (https://rtylr.com/caret/).',
     '',
     'By kind of business: restaurants and cafes (https://rtylr.com/restaurants/),',
     'retail shops (https://rtylr.com/retail/), service businesses and agencies',
     '(https://rtylr.com/services/), gyms and studios (https://rtylr.com/gyms/).',
     '',
     'rtylr is built in Beirut and aimed first at businesses in Lebanon, in',
-    'English and Arabic.',
+    'English, Arabic and French.',
     '',
     'rtylr is in beta.',
     '',
@@ -586,6 +589,9 @@ export function buildLlmsTxt(pages, generatedAt) {
       : []),
     ...(blogAr.length
       ? ['## Blog in Arabic', '', 'The same posts, written in Arabic.', '', ...blogAr.map(pageLine), '']
+      : []),
+    ...(blogFr.length
+      ? ['## Blog in French', '', 'The same posts, written in French.', '', ...blogFr.map(pageLine), '']
       : []),
   ];
   void generatedAt;

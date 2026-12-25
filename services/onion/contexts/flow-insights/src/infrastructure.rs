@@ -12,15 +12,18 @@ const WORKED: &str = "SELECT t.project_id,l.logged_at at,l.duration_minutes minu
     UNION ALL SELECT COALESCE(NULLIF(e.project_id,0),t.project_id),CAST(e.date AS DATETIME),e.duration_minutes
     FROM hr_time_entries e LEFT JOIN flow_tasks t ON t.id=e.task_id AND t.business_id=e.business_id
     WHERE e.business_id=? AND e.status<>'rejected' AND e.date>=?";
+/// Leaves out the CRM follow-ups, which are not project work. Binds: business.
+const PROJECT_WORK: &str =
+    "project_id NOT IN (SELECT id FROM flow_projects WHERE business_id=? AND system_key='crm_follow_ups')";
 impl Reader<'_> {
     pub async fn delivery(&self, b: i64) -> sqlx::Result<Delivery> {
-        let (total,completed,overdue,active,cycle_days,this_week,last_week)=sqlx::query_as("SELECT COUNT(*),COUNT(IF(status='done',1,NULL)),
+        let (total,completed,overdue,active,cycle_days,this_week,last_week)=sqlx::query_as(&format!("SELECT COUNT(*),COUNT(IF(status='done',1,NULL)),
             COUNT(IF(status NOT IN ('done','cancelled') AND due_date<CURDATE(),1,NULL)),
             COUNT(IF(status='in_progress' AND created_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 12 MONTH),1,NULL)),
-            CAST(COALESCE(AVG(IF(status='done' AND project_id NOT IN (SELECT id FROM flow_projects WHERE business_id=? AND system_key='crm_follow_ups'),DATEDIFF(completed_at,created_at),NULL)),0) AS DOUBLE),
+            CAST(COALESCE(AVG(IF(status='done',DATEDIFF(completed_at,created_at),NULL)),0) AS DOUBLE),
             COUNT(IF(status='done' AND completed_at>=monday AND completed_at<monday+INTERVAL 7 DAY,1,NULL)),
             COUNT(IF(status='done' AND completed_at>=monday-INTERVAL 7 DAY AND completed_at<monday,1,NULL))
-            FROM flow_tasks CROSS JOIN (SELECT DATE_SUB(CURDATE(),INTERVAL WEEKDAY(CURDATE()) DAY) monday) week_bounds WHERE business_id=?").bind(b).bind(b).fetch_one(self.0).await?;
+            FROM flow_tasks CROSS JOIN (SELECT DATE_SUB(CURDATE(),INTERVAL WEEKDAY(CURDATE()) DAY) monday) week_bounds WHERE business_id=? AND {PROJECT_WORK}")).bind(b).bind(b).fetch_one(self.0).await?;
         Ok(Delivery {
             total,
             completed,
@@ -32,9 +35,9 @@ impl Reader<'_> {
         })
     }
     pub async fn workload(&self, b: i64) -> sqlx::Result<Vec<Workload>> {
-        let rows=sqlx::query_as::<_,(i64,i64,i64,i64,i64)>("SELECT assignee_id,COUNT(*),COUNT(IF(status='done',1,NULL)),COUNT(IF(status='in_progress',1,NULL)),
+        let rows=sqlx::query_as::<_,(i64,i64,i64,i64,i64)>(&format!("SELECT assignee_id,COUNT(*),COUNT(IF(status='done',1,NULL)),COUNT(IF(status='in_progress',1,NULL)),
             COUNT(IF(status NOT IN ('done','cancelled') AND due_date<CURDATE(),1,NULL)) FROM flow_tasks
-            WHERE business_id=? AND created_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 12 MONTH) AND assignee_id IS NOT NULL GROUP BY assignee_id").bind(b).fetch_all(self.0).await?;
+            WHERE business_id=? AND created_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 12 MONTH) AND assignee_id IS NOT NULL AND {PROJECT_WORK} GROUP BY assignee_id")).bind(b).bind(b).fetch_all(self.0).await?;
         Ok(rows
             .into_iter()
             .map(|(user_id, total, completed, active, overdue)| Workload {

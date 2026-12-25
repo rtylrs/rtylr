@@ -153,15 +153,20 @@ export function BlogListing(props: ListingProps): React.JSX.Element {
         >
           <p className={styles.mastLine}>
             <span className={styles.mastEyebrow}>{eyebrow}</span>
-            {props.alternate && (
-              <Link
-                href={props.alternate}
-                className={styles.otherLanguage}
-                hrefLang={locale === 'en' ? 'ar' : 'en'}
-                lang={locale === 'en' ? 'ar' : 'en'}
-              >
-                {t('blog.sections.otherLanguage')}
-              </Link>
+            {props.alternates.length > 0 && (
+              <span className={styles.otherLanguages}>
+                {props.alternates.map((alt) => (
+                  <Link
+                    key={alt.locale}
+                    href={alt.path}
+                    className={styles.otherLanguage}
+                    hrefLang={alt.locale}
+                    lang={alt.locale}
+                  >
+                    {t(`blog.sections.otherLanguage.${alt.locale}`)}
+                  </Link>
+                ))}
+              </span>
             )}
           </p>
           <h1 className={styles.heroTitle}>{title}</h1>

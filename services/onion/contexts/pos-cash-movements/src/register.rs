@@ -1,6 +1,7 @@
 mod api;
 mod application;
 mod domain;
+mod goods;
 mod history;
 mod infrastructure;
 mod posting;
@@ -179,6 +180,10 @@ async fn create(
                 onion_erp_suppliers::application::SupplierService::cache_scope_pattern(business),
             );
         }
+        if !entry.items.is_empty() || entry.purchase_order_id.is_some() {
+            stale.push(format!("purchase_orders:{business}:*"));
+            stale.push(format!("cache:product:{business}:*"));
+        }
         s.orders.backplane.invalidate(&stale).await;
     }
     let applied = if domain::customer(&entry.r#type) {
@@ -208,6 +213,9 @@ async fn create(
         .into_response());
     }
     if duplicate {
+        goods::load(&s.ledger.0, &mut entry)
+            .await
+            .map_err(|_| ApiError::internal("Failed to read the entry's goods").into_response())?;
         if let Some(link) = photo {
             s.attach(&mut entry, link, employee, roster, u.user_id, true)
                 .await?;

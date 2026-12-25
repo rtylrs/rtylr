@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach } from 'vitest';
+import { configure } from '@testing-library/react';
 import i18n, { initTestI18n } from './i18n';
 import { installFakeLocks } from './fakeLocks';
 
@@ -10,6 +11,10 @@ globalThis.fetch = async () => {
 };
 
 await initTestI18n();
+
+// `findBy` and `waitFor` give up after 1 second, too soon for a screen that loads
+// lazily on a laptop busy with builds. CI keeps the library's limit.
+if (!process.env.CI) configure({ asyncUtilTimeout: 20_000 });
 
 function createMemoryStorage(): Storage {
   const entries = new Map<string, string>();
