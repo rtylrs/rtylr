@@ -89,8 +89,17 @@ vi.mock('../../shared/components/MoneyDisplay', () => ({
 }));
 vi.mock('../../shared/components/Skeleton', () => ({ SkeletonRow: () => null }));
 vi.mock('../../shared/components/Modal', () => ({
-  default: ({ open, footer }: { open?: boolean; footer?: React.ReactNode }) =>
-    open ? <div role="dialog">{footer}</div> : null,
+  default: ({
+    open,
+    footer,
+    children,
+  }: React.PropsWithChildren<{ open?: boolean; footer?: React.ReactNode }>) =>
+    open ? (
+      <div role="dialog">
+        {children}
+        {footer}
+      </div>
+    ) : null,
 }));
 vi.mock('../../shared/components/CurrencyInput', () => ({ default: () => null }));
 
@@ -100,6 +109,13 @@ async function selectAllAndPay(): Promise<void> {
   for (const box of boxes) fireEvent.click(box);
   const payButton = await screen.findByRole('button', { name: /bills\.paySelected|Pay selected/i });
   fireEvent.click(payButton);
+  const confirm = screen.getByRole('button', { name: 'financeBills.recordPayment' });
+  expect(confirm).toBeDisabled();
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'bank_transfer' } });
+  fireEvent.change(screen.getByLabelText('financeBills.paidOn'), {
+    target: { value: '2025-04-12' },
+  });
+  fireEvent.click(confirm);
 }
 
 describe('Bills bulk mark-as-paid (rtylr#944)', () => {
@@ -126,6 +142,7 @@ describe('Bills bulk mark-as-paid (rtylr#944)', () => {
     // The field is @required, and it carries the vendor name. An empty string
     // both fails validation and destroys data.
     expect(sent.body.description).toBe(bill.description);
+    expect(sent.body).toMatchObject({ paymentMethod: 'bank_transfer', paidOn: '2025-04-12' });
   });
 
   it('shows each bill in its own currency', () => {

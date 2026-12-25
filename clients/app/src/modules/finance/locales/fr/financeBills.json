@@ -1,4 +1,8 @@
 {
+  "recordPayment": "Enregistrer le paiement",
+  "paidOn": "Date de paiement",
+  "chooseMethod": "Choisir un mode de paiement",
+  "paymentHint": "Enregistrez le solde restant de chaque facture sélectionnée ({{count}}). Aucun virement ne sera effectué.",
   "created": "Facture fournisseur créée",
   "vendorRequired": "Le nom du fournisseur est obligatoire",
   "amountPositive": "Le montant doit être supérieur à zéro",

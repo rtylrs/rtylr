@@ -345,6 +345,22 @@ fn merge_bill_update_input(
     body: &UpdateBillBody,
 ) -> Result<BillInput, String> {
     let mut input = BillInput {
+        payment: match (&body.payment_method, &body.paid_on) {
+            (None, None) => None,
+            (Some(method), Some(date))
+                if body.status == "paid"
+                    && matches!(
+                        method.as_str(),
+                        "cash" | "card" | "bank_transfer" | "whish" | "omt" | "other"
+                    ) =>
+            {
+                let day = crate::domain::parse_date_strict(date)
+                    .filter(|day| day.to_string() == *date && date.as_str() >= "1000-01-01")
+                    .ok_or("Invalid payment date")?;
+                Some((method.clone(), day))
+            }
+            _ => return Err("A bill payment requires a method, date and paid status".into()),
+        },
         supplier_id: current.supplier_id,
         supplier_name: current.supplier_name.clone(),
         purchase_order_id: current.purchase_order_id,
@@ -485,6 +501,7 @@ async fn create_bill(
         }
     };
     let input = BillInput {
+        payment: None,
         supplier_id: req.supplier_id.unwrap_or(0),
         supplier_name: req.supplier_name,
         purchase_order_id: req.purchase_order_id,

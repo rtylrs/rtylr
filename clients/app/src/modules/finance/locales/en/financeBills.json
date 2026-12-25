@@ -1,4 +1,8 @@
 {
+  "recordPayment": "Record payment",
+  "paidOn": "Payment date",
+  "chooseMethod": "Choose a payment method",
+  "paymentHint": "Record the full remaining balance for each selected bill ({{count}}). No money will be sent.",
   "created": "Bill created",
   "vendorRequired": "Vendor name is required",
   "amountPositive": "Amount must be greater than zero",

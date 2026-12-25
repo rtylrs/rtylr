@@ -2,6 +2,46 @@ use crate::{application::BillsService, infrastructure::SqlxBillRepository};
 use std::sync::Arc;
 
 struct Tenant;
+
+#[tokio::test]
+#[ignore = "isolated Finance schema"]
+async fn records_only_the_open_balance_once_in_the_bills_business() -> sqlx::Result<()> {
+    let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/quotes").await?;
+    let id = sqlx::query(
+        "INSERT INTO finance_bills(owner_id,business_id,amount,amount_paid,currency,due_date) \
+         VALUES(71,72,100.50,20.25,'EUR','2026-04-30')",
+    )
+    .execute(&pool)
+    .await?
+    .last_insert_id() as i64;
+    let service = BillsService::new(Arc::new(SqlxBillRepository::new(pool.clone())), Arc::new(Tenant));
+    let input = crate::domain::BillInput {
+        amount_cents: 10050,
+        currency: "EUR".into(),
+        status: "paid".into(),
+        payment: Some(("bank_transfer".into(), "2026-04-12".parse().unwrap())),
+        ..Default::default()
+    };
+    assert!(service.update(73, id, &input).await.is_err());
+    let (a, b) = tokio::join!(service.update(72, id, &input), service.update(72, id, &input));
+    assert_ne!(a.is_ok(), b.is_ok());
+    let records: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT p.method,CAST(p.paid_on AS CHAR),CAST(p.amount AS CHAR) \
+         FROM finance_bill_payments p JOIN finance_bills b \
+         ON b.business_id=p.business_id AND b.id=p.bill_id \
+         WHERE p.business_id=72 AND p.bill_id=? AND p.owner_id=71 AND p.currency='EUR' \
+         AND p.applied_amount=p.amount AND b.status='paid' AND b.amount_paid=b.amount",
+    )
+    .bind(id)
+    .fetch_all(&pool)
+    .await?;
+    assert_eq!(
+        records,
+        vec![("bank_transfer".into(), "2026-04-12".into(), "80.25".into())]
+    );
+    Ok(())
+}
+
 #[async_trait::async_trait]
 impl onion_platform::tenant::TenantResolver for Tenant {
     async fn resolve_business_id(&self, business_id: i64, _: i64) -> Result<i64, String> {
