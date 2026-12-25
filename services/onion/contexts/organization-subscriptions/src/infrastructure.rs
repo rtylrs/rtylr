@@ -93,7 +93,7 @@ impl SubscriptionRepository for SqlxSubscriptionRepository {
             "{PLAN_SELECT} WHERE is_active = TRUE \
              ORDER BY is_solo ASC, tier_order ASC, id ASC LIMIT 200"
         );
-        let rows = sqlx::query(&sql)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .fetch_all(&self.pool)
             .await
             .map_err(db_error)?;
@@ -143,7 +143,7 @@ impl SubscriptionRepository for SqlxSubscriptionRepository {
 
     async fn get_plan_by_slug(&self, slug: &str) -> Result<Plan, SubscriptionError> {
         let sql = format!("{PLAN_SELECT} WHERE slug = ? AND is_active = TRUE");
-        let row = sqlx::query(&sql)
+        let row = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(slug)
             .fetch_optional(&self.pool)
             .await
@@ -156,7 +156,7 @@ impl SubscriptionRepository for SqlxSubscriptionRepository {
 
     async fn get_plan_by_id(&self, id: i64) -> Result<Plan, SubscriptionError> {
         let sql = format!("{PLAN_SELECT} WHERE id = ?");
-        let row = sqlx::query(&sql)
+        let row = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(id)
             .fetch_optional(&self.pool)
             .await
@@ -390,7 +390,7 @@ impl SubscriptionRepository for SqlxSubscriptionRepository {
                AND a.price > 0 \
              ORDER BY month.starts_at ASC, ba.enabled_at ASC, ba.addon_id ASC"
         );
-        let mut query = sqlx::query(&sql);
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()));
         for month in months {
             for day in [*month, domain::first_of_next_utc_month(*month)] {
                 query = query.bind(day.and_hms_opt(0, 0, 0).unwrap_or_default());

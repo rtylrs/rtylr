@@ -70,11 +70,11 @@ impl Catalog {
         } else {
             "ORDER BY p.name"
         };
-        let rows=sqlx::query(&format!("SELECT p.id,p.name,p.sku,p.unit,CAST(COALESCE(sl.on_hand,0) AS DOUBLE) qty,
+        let rows=sqlx::query(sqlx::AssertSqlSafe(format!("SELECT p.id,p.name,p.sku,p.unit,CAST(COALESCE(sl.on_hand,0) AS DOUBLE) qty,
             CAST(COALESCE(sl.reorder_point,p.low_stock_threshold,0) AS DOUBLE) rp,CAST(COALESCE(sl.reorder_quantity,p.reorder_quantity,0) AS DOUBLE) rq,
             CAST(COALESCE(p.low_stock_threshold,0) AS DOUBLE) threshold,CAST(COALESCE(sl.updated_at,p.updated_at) AS DATETIME) updated_at
             FROM erp_products p LEFT JOIN stock_levels sl ON sl.business_id=p.business_id AND sl.location_id=? AND sl.product_id=p.id
-            WHERE p.business_id=? AND p.is_active=TRUE AND p.track_inventory=TRUE {suffix}"))
+            WHERE p.business_id=? AND p.is_active=TRUE AND p.track_inventory=TRUE {suffix}")))
             .bind(location).bind(b).fetch_all(&mut *conn).await?;
         rows.into_iter()
             .map(|r| {

@@ -44,7 +44,7 @@ async fn clean(pool: &MySqlPool, businesses: &[i64]) {
         format!("DELETE FROM crm_customers WHERE business_id IN ({ids})"),
         format!("DELETE FROM feature_rules WHERE feature_key='app.pos.register' AND description='customer money test {ids}'"),
     ] {
-        sqlx::query(&sql).execute(pool).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).execute(pool).await.unwrap();
     }
 }
 /// Turns the Register's Finance posting on for these businesses only.
@@ -121,11 +121,11 @@ fn subscriber(pool: &MySqlPool) -> CustomerMoneySubscriber {
 /// Moves these businesses' till facts into the event log, as the worker's
 /// relay does, without touching any other business's facts.
 async fn relay(pool: &MySqlPool, businesses: &[i64]) {
-    let rows = sqlx::query_as::<_, (u64, i64, String, String, i64, String, String, NaiveDateTime)>(&format!(
+    let rows = sqlx::query_as::<_, (u64, i64, String, String, i64, String, String, NaiveDateTime)>(sqlx::AssertSqlSafe(format!(
         "SELECT id,business_id,event_type,subject_type,subject_id,CAST(payload AS CHAR),dedupe_key,CAST(occurred_at AS DATETIME)
          FROM pos_outbox WHERE relayed_at IS NULL AND business_id IN ({}) ORDER BY id",
         list(businesses)
-    ))
+    )))
     .fetch_all(pool)
     .await
     .unwrap();
@@ -151,12 +151,12 @@ async fn relay(pool: &MySqlPool, businesses: &[i64]) {
     }
 }
 async fn events(pool: &MySqlPool, businesses: &[i64], pending: bool) -> Vec<Event> {
-    sqlx::query_as::<_, (u64, i64, String, String, i64, String, NaiveDateTime)>(&format!(
+    sqlx::query_as::<_, (u64, i64, String, String, i64, String, NaiveDateTime)>(sqlx::AssertSqlSafe(format!(
         "SELECT id,business_id,event_type,subject_type,subject_id,CAST(payload AS CHAR),CAST(occurred_at AS DATETIME)
          FROM platform_events WHERE business_id IN ({}) AND event_type='pos_store_credit_recorded'
            AND (dispatched_at IS NULL OR NOT ?) ORDER BY id",
         list(businesses)
-    ))
+    )))
     .bind(pending)
     .fetch_all(pool)
     .await
@@ -230,7 +230,7 @@ fn pair(debit: &str, credit: &str, currency: &str, amount: &str) -> Vec<Line> {
     ]
 }
 async fn count(pool: &MySqlPool, sql: &str, b: i64) -> i64 {
-    sqlx::query_scalar(sql)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(b)
         .fetch_one(pool)
         .await
@@ -245,12 +245,12 @@ async fn entries(pool: &MySqlPool, b: i64) -> i64 {
     .await
 }
 async fn foreign_lines(pool: &MySqlPool, businesses: &[i64]) -> i64 {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT COUNT(*) FROM finance_journal_lines l JOIN finance_journal_entries e ON e.id=l.entry_id
          JOIN finance_accounts a ON a.id=l.account_id
          WHERE e.business_id IN ({}) AND a.business_id<>e.business_id",
         list(businesses)
-    ))
+    )))
     .fetch_one(pool)
     .await
     .unwrap()

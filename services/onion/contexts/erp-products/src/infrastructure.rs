@@ -69,7 +69,7 @@ fn product(r: MySqlRow, list: bool) -> sqlx::Result<Product> {
     }
     Ok(p)
 }
-fn filters(q: &mut QueryBuilder<'_, MySql>, b: i64, search: &str, category: i64) {
+fn filters(q: &mut QueryBuilder<MySql>, b: i64, search: &str, category: i64) {
     q.push(" FROM erp_products p WHERE p.business_id=")
         .push_bind(b)
         .push(" AND TRIM(COALESCE(p.name,''))<>''");
@@ -133,7 +133,7 @@ impl Store {
         }
         let sql = format!("{BASE}{DETAIL} AND (p.id=? OR p.barcode=?) LIMIT 1");
         product(
-            sqlx::query(&sql)
+            sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
                 .bind(b)
                 .bind(id)
                 .bind(code)
@@ -161,10 +161,12 @@ impl Store {
             "stock_quantity,id LIMIT 5"
         };
         let sql=format!("SELECT id,name,COALESCE(sku,''),CAST(stock_quantity AS DOUBLE),CAST(low_stock_threshold AS DOUBLE),CAST(COALESCE(reorder_quantity,0) AS DOUBLE) FROM erp_products WHERE business_id=? AND is_active AND track_inventory AND stock_quantity<=low_stock_threshold ORDER BY stock_quantity-low_stock_threshold,{tail}");
-        let rows = sqlx::query_as::<_, (i64, String, String, f64, f64, f64)>(&sql)
-            .bind(b)
-            .fetch_all(&self.0)
-            .await?;
+        let rows = sqlx::query_as::<_, (i64, String, String, f64, f64, f64)>(sqlx::AssertSqlSafe(
+            sql.as_str(),
+        ))
+        .bind(b)
+        .fetch_all(&self.0)
+        .await?;
         Ok(rows
             .into_iter()
             .map(|(product_id, name, sku, current_stock, reorder_point, n)| {

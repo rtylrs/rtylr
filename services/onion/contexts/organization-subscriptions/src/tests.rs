@@ -1524,7 +1524,7 @@ async fn subscription_repository_and_billing_flow() -> sqlx::Result<()> {
             "INSERT INTO subscriptions (business_id, plan_id, status, seat_count, trial_ends_at) \
              VALUES (?, ?, ?, 1, {modifier})"
         );
-        sqlx::query(&sql)
+        sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(business_id)
             .bind(free.id)
             .bind(status)

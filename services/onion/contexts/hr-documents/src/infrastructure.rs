@@ -194,11 +194,11 @@ impl DocumentRepository for SqlxDocumentRepository {
         limit: i32,
         offset: i32,
     ) -> Result<(Vec<LegacyDocumentRecord>, i64), LegacyDocumentError> {
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {LEGACY_DOCUMENT_COLUMNS} FROM hr_employee_documents \
              WHERE business_id = ? AND (? = 0 OR employee_id = ?) \
              ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
-        ))
+        )))
         .bind(business_id)
         .bind(employee_id)
         .bind(employee_id)
@@ -241,11 +241,11 @@ impl DocumentRepository for SqlxDocumentRepository {
             .date_naive()
             .checked_add_signed(chrono::Duration::days(i64::from(days)))
             .unwrap_or(chrono::NaiveDate::MAX);
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {LEGACY_DOCUMENT_COLUMNS} FROM hr_employee_documents \
              WHERE business_id = ? AND expiry_date IS NOT NULL AND expiry_date <= ? \
              ORDER BY expiry_date ASC, id ASC LIMIT ? OFFSET ?"
-        ))
+        )))
         .bind(business_id)
         .bind(cutoff)
         .bind(limit)
@@ -280,10 +280,10 @@ impl DocumentRepository for SqlxDocumentRepository {
         business_id: i64,
         id: i64,
     ) -> Result<LegacyDocumentRecord, LegacyDocumentError> {
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {LEGACY_DOCUMENT_COLUMNS} FROM hr_employee_documents \
              WHERE business_id = ? AND id = ?"
-        ))
+        )))
         .bind(business_id)
         .bind(id)
         .fetch_optional(&self.pool)
@@ -331,10 +331,10 @@ impl DocumentRepository for SqlxDocumentRepository {
         .await
         .map_err(legacy_other)?;
         let id = result.last_insert_id() as i64;
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {LEGACY_DOCUMENT_COLUMNS} FROM hr_employee_documents \
              WHERE business_id = ? AND id = ?"
-        ))
+        )))
         .bind(business_id)
         .bind(id)
         .fetch_optional(&mut *tx)
@@ -437,7 +437,7 @@ impl SqlxDocumentRepository {
             "SELECT CAST(id AS SIGNED), TRIM(CONCAT(first_name, ' ', last_name)) \
              FROM hr_employees WHERE business_id = ? AND id IN ({placeholders})"
         );
-        let mut query = sqlx::query(&sql).bind(business_id);
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).bind(business_id);
         for id in &ids {
             query = query.bind(*id);
         }

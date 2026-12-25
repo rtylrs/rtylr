@@ -173,12 +173,13 @@ impl Store {
             Some(w) => ("workspace_id", w),
             None => ("business_id", b),
         };
-        let total =
-            sqlx::query_scalar(&format!("SELECT COUNT(*) FROM flow_labels WHERE {field}=?"))
-                .bind(id)
-                .fetch_one(&self.0)
-                .await?;
-        let rows=sqlx::query_as::<_,(i64,i64,String,String,String)>(&format!("SELECT id,workspace_id,name,color,COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') FROM flow_labels WHERE {field}=? ORDER BY name LIMIT ? OFFSET ?"))
+        let total = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT COUNT(*) FROM flow_labels WHERE {field}=?"
+        )))
+        .bind(id)
+        .fetch_one(&self.0)
+        .await?;
+        let rows=sqlx::query_as::<_,(i64,i64,String,String,String)>(sqlx::AssertSqlSafe(format!("SELECT id,workspace_id,name,color,COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') FROM flow_labels WHERE {field}=? ORDER BY name LIMIT ? OFFSET ?")))
             .bind(id).bind(p.limit).bind(p.offset().min(i32::MAX.into())).fetch_all(&self.0).await?;
         Ok((
             rows.into_iter()

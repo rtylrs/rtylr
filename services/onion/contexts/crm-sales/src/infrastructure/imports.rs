@@ -23,7 +23,7 @@ fn record(r: MySqlRow) -> sqlx::Result<LeadImport> {
     })
 }
 async fn lock(c: &mut MySqlConnection, b: i64, id: i64) -> Result<LeadImport, SalesError> {
-    let row = sqlx::query(&format!("{SELECT} AND id=? FOR UPDATE"))
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!("{SELECT} AND id=? FOR UPDATE")))
         .bind(b)
         .bind(id)
         .fetch_optional(c)
@@ -32,9 +32,9 @@ async fn lock(c: &mut MySqlConnection, b: i64, id: i64) -> Result<LeadImport, Sa
     Ok(record(row)?)
 }
 pub async fn list(pool: &MySqlPool, b: i64) -> Result<Vec<LeadImport>, SalesError> {
-    let rows = sqlx::query(&format!(
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
         "{SELECT} ORDER BY created_at DESC,id DESC LIMIT 20"
-    ))
+    )))
     .bind(b)
     .fetch_all(pool)
     .await?;
@@ -372,10 +372,12 @@ async fn an_imported_local_number_matches_its_international_spelling() -> sqlx::
     const BUSINESS: i64 = 8_205;
     let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
     for table in ["crm_leads", "crm_import_batches"] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE business_id=?"))
-            .bind(BUSINESS)
-            .execute(&pool)
-            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE business_id=?"
+        )))
+        .bind(BUSINESS)
+        .execute(&pool)
+        .await?;
     }
     let lead = |company: &str, phone: &str| Lead {
         company: company.into(),
@@ -415,10 +417,12 @@ async fn rows_repeated_in_one_request_share_the_new_lead() -> sqlx::Result<()> {
     let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap()).await?;
     let clear = || async {
         for table in ["crm_leads", "crm_import_batches"] {
-            sqlx::query(&format!("DELETE FROM {table} WHERE business_id=?"))
-                .bind(BUSINESS)
-                .execute(&pool)
-                .await?;
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "DELETE FROM {table} WHERE business_id=?"
+            )))
+            .bind(BUSINESS)
+            .execute(&pool)
+            .await?;
         }
         sqlx::Result::Ok(())
     };

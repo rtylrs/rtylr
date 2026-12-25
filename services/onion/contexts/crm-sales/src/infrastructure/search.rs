@@ -24,7 +24,7 @@ pub fn patterns(raw: &str) -> (String, Option<String>) {
         (phone.len() >= 3).then(|| format!("%{phone}%")),
     )
 }
-type Query<'a> = QueryBuilder<'a, MySql>;
+type Query<'a> = QueryBuilder<MySql>;
 fn reps(q: &mut Query<'_>, f: &Filter, calls: bool) {
     if f.reps.is_empty() {
         return;

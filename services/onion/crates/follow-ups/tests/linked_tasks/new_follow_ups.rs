@@ -56,7 +56,7 @@ impl Shop {
     /// How many CRM tasks, Work tasks and activities there are.
     async fn saved(&self) -> (i64, i64, i64) {
         let b = self.business;
-        sqlx::query_as(&format!("SELECT (SELECT COUNT(*) FROM crm_tasks WHERE business_id={b}),(SELECT COUNT(*) FROM flow_tasks WHERE business_id={b}),(SELECT COUNT(*) FROM crm_touchpoints WHERE business_id={b})"))
+        sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT (SELECT COUNT(*) FROM crm_tasks WHERE business_id={b}),(SELECT COUNT(*) FROM flow_tasks WHERE business_id={b}),(SELECT COUNT(*) FROM crm_touchpoints WHERE business_id={b})")))
             .fetch_one(&self.db)
             .await
             .unwrap()
@@ -461,7 +461,9 @@ async fn a_new_follow_up_waits_for_the_status_before_it_locks_its_lead_or_deal()
             ("crm_tasks", first.id),
         ] {
             let lock = format!("SELECT id FROM {table} WHERE id={id} FOR UPDATE NOWAIT");
-            let free = sqlx::query(&lock).fetch_one(&mut *other).await;
+            let free = sqlx::query(sqlx::AssertSqlSafe(lock.as_str()))
+                .fetch_one(&mut *other)
+                .await;
             assert!(free.is_ok(), "{what} holds {table}");
         }
         other.commit().await.unwrap();
@@ -508,7 +510,10 @@ async fn an_open_follow_up_never_lands_in_a_status_that_was_just_closed() {
         let open = format!(
             "UPDATE flow_statuses SET bucket='active',legacy_status='todo' WHERE id={start}"
         );
-        sqlx::query(&open).execute(&db).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(open.as_str()))
+            .execute(&db)
+            .await
+            .unwrap();
     }
     assert!(!shown(&db, first).await.3);
     let theirs = "SELECT COUNT(*) FROM flow_tasks t JOIN flow_statuses s ON s.id=t.status_id WHERE s.name='To Do' AND t.business_id=8962";
@@ -526,7 +531,7 @@ async fn a_follow_up_goes_to_who_has_the_lead_when_it_is_saved() {
     };
     insert(&db, give(REP)).await;
     let mut other = db.begin().await.unwrap();
-    sqlx::query(&give(OTHER_REP))
+    sqlx::query(sqlx::AssertSqlSafe(give(OTHER_REP)))
         .execute(&mut *other)
         .await
         .unwrap();

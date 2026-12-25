@@ -29,7 +29,7 @@ async fn read_statuses(
     lock: bool,
 ) -> sqlx::Result<Vec<Status>> {
     let suffix = if lock { "FOR UPDATE" } else { "" };
-    sqlx::query(&format!("SELECT id,project_id,name,bucket,legacy_status,color,sort_order,is_default,COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'') FROM flow_statuses WHERE business_id=? AND project_id=? ORDER BY sort_order,id {suffix}"))
+    sqlx::query(sqlx::AssertSqlSafe(format!("SELECT id,project_id,name,bucket,legacy_status,color,sort_order,is_default,COALESCE(DATE_FORMAT(created_at,'%Y-%m-%dT%H:%i:%sZ'),'') FROM flow_statuses WHERE business_id=? AND project_id=? ORDER BY sort_order,id {suffix}")))
         .bind(b).bind(p).try_map(|r:sqlx::mysql::MySqlRow|Ok(Status{id:r.try_get(0)?,project_id:r.try_get(1)?,name:r.try_get(2)?,bucket:r.try_get(3)?,legacy_status:r.try_get(4)?,color:r.try_get(5)?,sort_order:r.try_get(6)?,is_default:r.try_get(7)?,created_at:r.try_get(8)?})).fetch_all(db).await
 }
 impl Store {
