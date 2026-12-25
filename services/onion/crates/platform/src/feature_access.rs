@@ -16,6 +16,17 @@ pub fn feature_permission_for_request(
     method: &Method,
     path: &str,
 ) -> Option<(&'static str, &'static str)> {
+    // This device gate is followed by a mandatory manager PIN and branch checks.
+    if method == Method::POST
+        && matches!(
+            path,
+            "/pos/cash/v1/legacy-links"
+                | "/pos/cash/v1/legacy-links/review"
+                | "/pos/cash/v1/legacy-links/confirm"
+        )
+    {
+        return Some((APP_POS, "pos:orders:view"));
+    }
     let (is_get, path) = normalized(method, path);
     let method_name = method.as_str().to_ascii_uppercase();
     if is_ai_surface_path(&path) {
@@ -211,6 +222,11 @@ fn finance_feature_permission(method: &str, path: &str) -> Option<&'static str> 
     }
     if path.starts_with("/finance/tax") {
         return Some("finance:tax:configure");
+    }
+    // Every Finance member reads the settings: the pages show amounts in their
+    // currency. Saving them is a separate grant.
+    if path.starts_with("/finance/settings") && method != "GET" {
+        return Some("finance:settings:manage");
     }
     None
 }
@@ -496,6 +512,15 @@ fn pos_feature_permission(method: &str, is_get: bool, path: &str) -> Option<&'st
     if is_get && path == "/pos/menu-item/v1/catalog" {
         return Some("pos:orders:create");
     }
+    if method == "POST"
+        && (path == "/pos/cash/v1/entries"
+            || path == "/pos/cash/v1/entries/receipt"
+            || path == "/pos/cash/v1/entries/void"
+            || path == "/pos/register-slip/v1/prints"
+            || path == "/pos/cash/v1/swaps")
+    {
+        return Some("pos:orders:view");
+    }
     if path.contains("/void") {
         if path.contains("/approve") {
             return Some("pos:orders:void:approve");
@@ -537,13 +562,6 @@ fn pos_feature_permission(method: &str, is_get: bool, path: &str) -> Option<&'st
         } else {
             "pos:orders:view"
         });
-    }
-    if method == "POST"
-        && (path == "/pos/cash/v1/entries"
-            || path == "/pos/cash/v1/entries/receipt"
-            || path == "/pos/cash/v1/swaps")
-    {
-        return Some("pos:orders:view");
     }
     if path.contains("/orders") {
         return Some(if is_get {
@@ -681,4 +699,40 @@ fn recruit_feature_permission(method: &str, path: &str) -> Option<&'static str> 
         });
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_register_slip_print_passes_the_till_gate_like_a_register_entry() {
+        for path in [
+            "/pos/cash/v1/entries",
+            "/pos/cash/v1/entries/void",
+            "/pos/register-slip/v1/prints",
+        ] {
+            assert_eq!(
+                feature_permission_for_request(&Method::POST, path),
+                Some((APP_POS, "pos:orders:view")),
+                "{path}"
+            );
+        }
+    }
+
+    #[test]
+    fn finance_settings_need_finance_access_to_read_and_a_grant_to_save() {
+        let path = "/finance/settings/v1/settings";
+        assert_eq!(feature_permission_for_request(&Method::GET, path), None);
+        for method in [Method::PUT, Method::POST, Method::PATCH, Method::DELETE] {
+            assert_eq!(
+                feature_permission_for_request(&method, path),
+                Some((APP_FINANCE, "finance:settings:manage"))
+            );
+        }
+        assert_eq!(
+            feature_permission_for_request(&Method::GET, "/finance/tax/v1/tax"),
+            Some((APP_FINANCE, "finance:tax:configure"))
+        );
+    }
 }

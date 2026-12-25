@@ -25,6 +25,7 @@ import {
 } from '../schemas/benefits';
 import type { MyBenefitEnrollment } from '../schemas/benefits';
 import { toTitleCase } from '../lib/hrStringUtils';
+import { breakErrorMessage } from '../lib/breakErrors';
 import {
   mapReview,
   mapOneOnOne,
@@ -560,7 +561,7 @@ export function useStartBreak() {
       type?: 'Lunch' | 'Short' | 'Other';
     }) => unwrap(hrExtras.startBreak(staffId, staffName, type)),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['hr', 'breaks'] }),
-    onError: (err) => toast.error(getOneKitErrorMessage(err, t('hrErrors.startBreak'))),
+    onError: (err) => toast.error(breakErrorMessage(err, t, 'hrErrors.startBreak')),
   });
 }
 
@@ -570,7 +571,7 @@ export function useEndBreak() {
   return useMutation({
     mutationFn: (id: number) => unwrap(hrExtras.endBreak(id)),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['hr', 'breaks'] }),
-    onError: (err) => toast.error(getOneKitErrorMessage(err, t('hrErrors.endBreak'))),
+    onError: (err) => toast.error(breakErrorMessage(err, t, 'hrErrors.endBreak')),
   });
 }
 

@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/voxie",
     "crates/platform",
+    "crates/follow-ups",
     "contexts/cache",
     "contexts/cdn",
     "contexts/websitelead",
@@ -122,6 +123,7 @@ members = [
     "contexts/finance-invoices",
     "contexts/insights",
     "contexts/finance-expenses",
+    "contexts/finance-settings",
     "contexts/finance-quotes",
     "contexts/hr-equipment",
     "contexts/hr-leave",
@@ -149,13 +151,13 @@ base64 = "0.22"
 rand = "0.8"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 chrono-tz = "0.10"
-jsonwebtoken = "9"
+jsonwebtoken = { version = "10.3", features = ["aws_lc_rs"] }
 percent-encoding = "2"
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
-sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio-rustls", "mysql", "chrono", "json"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring", "mysql-rsa", "chrono", "json"] }
 subtle = "2"
 tokio = { version = "1", features = ["full"] }
 url = "2"

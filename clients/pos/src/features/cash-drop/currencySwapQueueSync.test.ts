@@ -1,3 +1,4 @@
+import { signInForClose } from '../close-session/closeTestIdentity';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BUSINESS_ID_HEADER, resetBusinessContextForTests } from '@voxire/api';
 import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
@@ -17,7 +18,11 @@ function captureRequests(): SeenRequest[] {
   const seen: SeenRequest[] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const headers = new Headers(init?.headers);
-    const answer = new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    const answer = String(input).endsWith('/sessions/current')
+      ? Response.json({ has_open_session: true, session: { id: '50', location_id: '4' } })
+      : String(input).endsWith('/sessions/50/bound-close')
+        ? Response.json({ message: 'Session closed successfully', replayed: false })
+        : Response.json({});
     if ((init?.method ?? 'GET') === 'GET') return answer;
     seen.push({
       url: String(input),
@@ -33,7 +38,7 @@ describe('queued swaps and per-currency closes reach the server whole', () => {
   beforeEach(() => {
     clearTestBusinessToken();
     resetBusinessContextForTests();
-    useCashMovementQueueStore.getState().clear();
+    useCashMovementQueueStore.setState({ queue: [] });
     useSessionCloseQueueStore.getState().clear();
     vi.restoreAllMocks();
     setTestBusinessToken(101);
@@ -42,8 +47,50 @@ describe('queued swaps and per-currency closes reach the server whole', () => {
   afterEach(() => {
     clearTestBusinessToken();
     resetBusinessContextForTests();
-    useCashMovementQueueStore.getState().clear();
+    useCashMovementQueueStore.setState({ queue: [] });
     useSessionCloseQueueStore.getState().clear();
+  });
+
+  it.each([
+    [{ client_entry_id: 'entry-0001' }, { client_entry_id: 'entry-0001' }],
+    [{ swap_key: 'swap-key-0001' }, { swap_key: 'swap-key-0001' }],
+  ])('replays a queued undo of %j to the undo route', async (undoes, named) => {
+    useCashMovementQueueStore.getState().enqueue({
+      action: 'void',
+      payload: {
+        branch_id: 10, session_id: 50, employee_id: 1, amount: 10, client_entry_id: 'undo-key-0001', undoes,
+        reason: 'wrong_amount', note: 'Typed 25', occurred_at: '2026-12-15T08:00:00.000Z', operator_token: 'pin-token',
+      },
+    });
+    const seen = captureRequests();
+    expect(await syncPendingCashMovements()).toEqual({ attempted: 1, synced: 1, failed: 0 });
+    expect(seen).toHaveLength(1);
+    expect(seen[0].url).toContain('/pos/cash/v1/entries/void');
+    expect(seen[0].businessId).toBe('101');
+    expect(seen[0].body).toEqual({
+      void_key: 'undo-key-0001', ...named, branch_id: '10', session_id: '50', reason: 'wrong_amount',
+      note: 'Typed 25', occurred_at: '2026-12-15T08:00:00.000Z', operator_token: 'pin-token',
+    });
+  });
+
+  it.each([
+    ['register_entry_undone', 1, 0],
+    ['register_closed', 0, 1],
+  ])('takes %s as done: %i, and keeps the refused: %i', async (code, synced, failed) => {
+    useCashMovementQueueStore.getState().enqueue({
+      action: 'void',
+      payload: {
+        branch_id: 10, session_id: 50, employee_id: 1, amount: 10, client_entry_id: 'undo-key-0001',
+        undoes: { client_entry_id: 'entry-0001' }, reason: 'wrong_amount', operator_token: 'pin-token',
+      },
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      String(input).endsWith('/entries/void')
+        ? Response.json({ code, message: 'Refused' }, { status: 409 })
+        : Response.json({})
+    );
+    expect(await syncPendingCashMovements()).toEqual({ attempted: 1, synced, failed });
+    expect(useCashMovementQueueStore.getState().queue).toHaveLength(failed);
   });
 
   it('replays a queued swap to the swaps route with its key, both sides and its business', async () => {
@@ -85,6 +132,7 @@ describe('queued swaps and per-currency closes reach the server whole', () => {
   });
 
   it('replays a queued close with the count of each other currency', async () => {
+    signInForClose(50);
     useSessionCloseQueueStore.getState().enqueue({
       sessionId: 50,
       closingFloat: 79.5,
@@ -100,7 +148,9 @@ describe('queued swaps and per-currency closes reach the server whole', () => {
     expect(await syncPendingSessionCloses()).toEqual({ attempted: 1, synced: 1, failed: 0 });
 
     expect(seen).toHaveLength(1);
+    expect(seen[0].url).toMatch(/\/sessions\/50\/bound-close$/);
     expect(seen[0].body).toMatchObject({
+      mode: 'verified_current',
       closing_float: 79.5,
       counts: [
         { currency: 'LBP', counted: 890000 },

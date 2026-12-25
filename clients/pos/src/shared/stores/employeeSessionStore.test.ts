@@ -15,6 +15,7 @@ vi.mock('@voxire/api', async (importOriginal) => ({
 }));
 
 import { pinSignInRemainingMs, useEmployeeSessionStore } from './employeeSessionStore';
+import { useTerminalContextStore } from './terminalContextStore';
 
 const { getState, setState } = useEmployeeSessionStore;
 
@@ -40,6 +41,7 @@ beforeEach(() => {
   setTestBusinessToken(101);
   setActiveLocationScope(3);
   setState({ employee: null, isActive: false, loading: false, error: null, errorKey: null });
+  useTerminalContextStore.setState({ businessId: null, locationId: null, terminalId: null });
   vi.clearAllMocks();
 });
 
@@ -124,6 +126,28 @@ describe('employeeSessionStore', () => {
       loading: false,
       errorKey: 'login.pin.sessionUnavailable',
     });
+  });
+
+  it('names its own register, and never one of another location', async () => {
+    useTerminalContextStore.setState({ businessId: '101', locationId: 3, terminalId: 12 });
+    userClient.verifyPOSUserPIN.mockResolvedValue(verifyResponse());
+    await getState().authenticatePin(3, 42, '1234');
+    expect(userClient.verifyPOSUserPIN).toHaveBeenLastCalledWith(
+      expect.objectContaining({ locationId: '3', terminalId: '12' })
+    );
+    await getState().authenticatePin(4, 42, '1234').catch(() => undefined);
+    expect(userClient.verifyPOSUserPIN).toHaveBeenLastCalledWith(
+      expect.objectContaining({ locationId: '4', terminalId: undefined })
+    );
+  });
+
+  it('asks for the register again when the server no longer knows it', async () => {
+    useTerminalContextStore.setState({ businessId: '101', locationId: 3, terminalId: 12 });
+    const gone = Object.assign(new Error('Register not found'), { statusCode: 404 });
+    userClient.verifyPOSUserPIN.mockRejectedValueOnce(gone);
+    await expect(getState().authenticatePin(3, 42, '1234')).rejects.toBe(gone);
+    expect(useTerminalContextStore.getState()).toMatchObject({ locationId: null, terminalId: null });
+    expect(getState()).toMatchObject({ isActive: false, error: null });
   });
 
   it('does not accept a pending sign-in after the business changes', async () => {
@@ -369,6 +393,22 @@ describe('pinSignInRemainingMs', () => {
     await expect(getState().authenticatePin(3, 42, '000000')).rejects.toBeTruthy();
     expect(getState().error).toBe('Incorrect PIN');
     expect(getState().errorKey).toBeNull();
+  });
+
+  it('says the employee is not assigned here instead of blaming the device', async () => {
+    vi.mocked(userClient.verifyPOSUserPIN).mockRejectedValueOnce(
+      Object.assign(new Error('Not assigned to this location'), {
+        statusCode: 403,
+        code: 'POS_NOT_ASSIGNED_TO_LOCATION',
+      })
+    );
+
+    await expect(getState().authenticatePin(3, 42, '123456')).rejects.toMatchObject({
+      key: 'login.pin.notAssigned',
+    });
+    expect(getState().errorKey).toBe('login.pin.notAssigned');
+    expect(getState().isActive).toBe(false);
+    expect(getState().employee).toBeNull();
   });
 
   it('rejects a blank PIN without calling the API', async () => {

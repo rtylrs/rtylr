@@ -114,6 +114,13 @@ pub fn web_url(raw: &str) -> Option<String> {
     }
     Some(normalized)
 }
+
+/// A web link no longer than `max_chars`, the size of the column that keeps
+/// it. One that does not fit is left out rather than cut, as a cut link leads
+/// nowhere, and so that it never fails the write of the row around it.
+pub fn web_url_within(raw: &str, max_chars: usize) -> Option<String> {
+    web_url(raw).filter(|link| link.chars().count() <= max_chars)
+}
 pub fn label(link: &TaskLink) -> &str {
     if !link.title.is_empty() {
         &link.title

@@ -35,6 +35,8 @@ interface StoreMenuItem {
     stock: number;
     image?: string;
     category?: string;
+    /** The item's category id, or undefined when it has none. */
+    categoryId?: string;
     isActive: boolean;
   };
 }
@@ -55,6 +57,7 @@ function toStoreItems(items: PosMenuItem[]): StoreMenuItem[] {
         stock: item.stock ?? 0,
         image: item.imageUrl || undefined,
         category: item.category || undefined,
+        categoryId: item.categoryId && item.categoryId !== '0' ? item.categoryId : undefined,
         isActive: item.isActive ?? true,
       },
     };
@@ -130,6 +133,8 @@ export const useCreateMenuItem = () => {
       salePrice: number;
       description?: string;
       imageUrl?: string;
+      /** A category of the business, or undefined for none. */
+      categoryId?: string;
     }) => {
       return menuItemClient.createMenuItem({
         name: params.name,
@@ -137,6 +142,7 @@ export const useCreateMenuItem = () => {
         salePrice: params.salePrice,
         ...(params.description !== undefined ? { description: params.description } : {}),
         ...(params.imageUrl !== undefined ? { imageUrl: params.imageUrl } : {}),
+        ...(params.categoryId !== undefined ? { categoryId: params.categoryId } : {}),
       });
     },
     onSuccess: () => {
@@ -158,6 +164,8 @@ export const useUpdateMenuItem = () => {
       stock: number;
       description?: string;
       imageUrl?: string;
+      /** '0' clears the category; undefined keeps it. */
+      categoryId?: string;
     }) => {
       return menuItemClient.updateMenuItem({
         id: params.id,
@@ -168,6 +176,7 @@ export const useUpdateMenuItem = () => {
           stock: params.stock,
           ...(params.description !== undefined ? { description: params.description } : {}),
           ...(params.imageUrl !== undefined ? { imageUrl: params.imageUrl } : {}),
+          ...(params.categoryId !== undefined ? { categoryId: params.categoryId } : {}),
         },
       });
     },

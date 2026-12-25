@@ -113,6 +113,10 @@ pub enum Refusal {
     Device,
     Denied,
     Unavailable,
+    /// The PIN user has no active place on the roster at this location.
+    Roster,
+    /// The roster could not be read.
+    Unchecked,
 }
 pub enum Failure {
     Cash(String),
@@ -120,12 +124,17 @@ pub enum Failure {
     Conflict(&'static str),
     SessionCheck,
     ClosedSession,
+    /// A cash refund needs the caller's open register at the order's location.
+    RefundDrawer,
+    GiftRefund,
     Duplicate,
     Missing(&'static str),
     Locked,
     Discount,
     Limit,
     Prices(MissingPrices),
+    /// The PIN user's own POS settings do not allow this.
+    Setting(&'static str),
     Actor(Refusal),
     Internal,
 }

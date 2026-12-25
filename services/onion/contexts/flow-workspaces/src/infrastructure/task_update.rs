@@ -2,7 +2,25 @@ use super::Store;
 use crate::domain::{fields::Error, hierarchy::task_date, Caller};
 use sqlx::{types::Json, Row};
 use voxie_contracts::contracts::flow::task::v2::types::UpdateTaskBody;
+const OPEN_FOLLOW_UP: Error = Error::Conflict(
+    "This task is an open CRM follow-up, so it cannot be archived. Finish or cancel it first.",
+);
 impl Store {
+    /// Whether archiving the task is refused, for a request that writes something else first.
+    pub async fn check_archive(&self, b: i64, id: i64) -> Result<(), Error> {
+        let mut db = self.0.acquire().await?;
+        let archived = sqlx::query_scalar::<_, bool>(
+            "SELECT COALESCE(archived,FALSE) FROM flow_tasks WHERE id=? AND business_id=?",
+        )
+        .bind(id)
+        .bind(b)
+        .fetch_optional(&mut *db)
+        .await?;
+        if archived == Some(false) && onion_follow_ups::open(&mut db, b, id).await? {
+            return Err(OPEN_FOLLOW_UP);
+        }
+        Ok(())
+    }
     pub async fn edit_task(
         &self,
         c: Caller,
@@ -20,6 +38,12 @@ impl Store {
             return Err(Error::Conflict(
                 "This project is in the recycle bin. Restore it first.",
             ));
+        }
+        if f.archived == Some(true)
+            && !row.try_get::<bool, _>(4)?
+            && onion_follow_ups::open(&mut tx, b, id).await?
+        {
+            return Err(OPEN_FOLLOW_UP);
         }
         let old = row.try_get::<&str, _>(0)?;
         let kind = if f.task_type.is_empty() {
@@ -94,6 +118,12 @@ impl Store {
             .map_err(|_| Error::Invalid("Invalid due_date".into()))?;
         let start = task_date(f.start_date.as_deref().unwrap_or_default())
             .map_err(|_| Error::Invalid("Invalid start_date".into()))?;
+        if f.due_date.is_some() && due.is_none() && onion_follow_ups::linked(&mut tx, b, id).await?
+        {
+            return Err(Error::Invalid(
+                "This task is a CRM follow-up, so it needs a due date.".into(),
+            ));
+        }
         sqlx::query("UPDATE flow_tasks SET title=COALESCE(NULLIF(?,''),title),description=COALESCE(?,description),priority=COALESCE(NULLIF(?,''),priority),
             assignee_id=IF(?,NULLIF(?,0),assignee_id),due_date=IF(?,?,due_date),start_date=IF(?,?,start_date),labels=IF(?,?,labels),archived=COALESCE(?,archived),
             effort_minutes=IF(?,NULLIF(?,0),effort_minutes),estimated_hours=IF(?,?,estimated_hours),waiting_on=IF(?,NULLIF(?,''),waiting_on),decision_note=IF(?,NULLIF(?,''),decision_note),
@@ -116,6 +146,7 @@ impl Store {
                 .execute(&mut *tx)
                 .await?;
         }
+        onion_follow_ups::tasks_changed(&mut tx, b, c.user, &[id]).await?;
         tx.commit().await?;
         Ok(())
     }

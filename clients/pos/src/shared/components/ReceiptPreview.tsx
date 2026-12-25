@@ -32,6 +32,14 @@ const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({ receipt, businessName, 
         <div className="mt-1 text-2xl font-bold leading-tight">Order #{numbers.short}</div>
         {numbers.full !== numbers.short && <div className="text-[10px]">{numbers.full}</div>}
       </div>
+      {receipt.note && (
+        <div role="note" className="my-3 border-2 border-black px-2 py-1.5 font-bold">
+          <p className="text-[10px] tracking-wide">ORDER NOTE</p>
+          <p dir="auto" className="text-sm leading-snug whitespace-pre-line break-words">
+            {receipt.note}
+          </p>
+        </div>
+      )}
       <div className="border-t border-dashed border-black my-2" />
       <div className="space-y-1">
         {receipt.items.map((it, idx) => (
@@ -43,26 +51,20 @@ const ReceiptPreview: React.FC<ReceiptPreviewProps> = ({ receipt, businessName, 
               <span>{formatCurrency(it.price * it.qty)}</span>
             </div>
             {it.note && (
-              <p className="ps-3 text-[10px] whitespace-pre-line break-words">
-                * <bdi>{it.note}</bdi>
+              <p className="flex gap-1 ps-3 font-bold">
+                <span aria-hidden="true">{'>>'}</span>
+                <bdi className="min-w-0 whitespace-pre-line break-words">{it.note}</bdi>
               </p>
             )}
           </div>
         ))}
       </div>
-      {(receipt.note || receipt.deliveryAddress) && (
+      {receipt.deliveryAddress && (
         <>
           <div className="border-t border-dashed border-black my-2" />
-          {receipt.note && (
-            <p className="whitespace-pre-line break-words">
-              Note: <bdi>{receipt.note}</bdi>
-            </p>
-          )}
-          {receipt.deliveryAddress && (
-            <p className="whitespace-pre-line break-words">
-              Delivery address: <bdi>{receipt.deliveryAddress}</bdi>
-            </p>
-          )}
+          <p className="whitespace-pre-line break-words">
+            Delivery address: <bdi>{receipt.deliveryAddress}</bdi>
+          </p>
         </>
       )}
       <div className="border-t border-dashed border-black my-2" />

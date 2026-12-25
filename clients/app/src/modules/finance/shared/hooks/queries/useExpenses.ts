@@ -14,9 +14,16 @@ const REVIEW_REFUSALS: Record<string, string> = {
   register_expense_needs_review: 'financeExpenses.reviewRefused.needsReview',
   register_expense_not_deletable: 'financeExpenses.reviewRefused.notDeletable',
   expense_review_stale: 'financeExpenses.reviewRefused.stale',
+  register_expense_rejected: 'financeExpenses.reviewRefused.rejected',
+  register_expense_not_rejected: 'financeExpenses.reviewRefused.notRejected',
+  register_expense_settled: 'financeExpenses.reviewRefused.settled',
+  register_expense_written_off: 'financeExpenses.reviewRefused.writtenOff',
+  register_expense_voided: 'financeExpenses.reviewRefused.voided',
+  settle_account_invalid: 'financeExpenses.reviewRefused.accountInvalid',
   invalid_exchange_rate: 'financeExpenses.reviewRefused.invalidRate',
   exchange_rate_not_needed: 'financeExpenses.reviewRefused.rateNotNeeded',
   expense_category_not_found: 'financeExpenses.reviewRefused.categoryGone',
+  expense_supplier_not_found: 'financeExpenses.reviewRefused.supplierGone',
   nothing_to_correct: 'financeExpenses.reviewRefused.nothingToCorrect',
 };
 
@@ -80,12 +87,29 @@ export const useRejectExpense = () => {
   });
 };
 
+/** Rejects a till expense, or ends a rejected one. */
+export interface RegisterExpenseDecision {
+  action: 'reject' | 'settle' | 'write_off';
+  reason: string;
+  /** Where the money of a settled expense went. Omitted, Cash. */
+  accountId?: string;
+  /** Values an expense that has no value yet as it is written off. */
+  exchangeRate?: string;
+}
+
+const DECIDED: Record<RegisterExpenseDecision['action'], string> = {
+  reject: 'financeExpenses.register.rejected',
+  settle: 'financeExpenses.register.settled',
+  write_off: 'financeExpenses.register.writtenOff',
+};
+
 /** A manager's review of an expense a cashier paid at the till. */
 export interface RegisterExpenseReview {
   id: string;
   /** The version the manager saw, so a review made in between is not replaced. */
   version: number;
-  /** Omitted to confirm the expense as recorded. */
+  decision?: RegisterExpenseDecision;
+  /** Omitted with `decision` to confirm the expense as recorded. */
   correction?: {
     categoryId: number | null;
     description: string;
@@ -102,24 +126,32 @@ export const useReviewRegisterExpense = () => {
   const { t } = useTranslation('financeCommon');
 
   return useMutation({
-    mutationFn: ({ id, version, correction }: RegisterExpenseReview): Promise<void> =>
+    mutationFn: ({ id, version, correction, decision }: RegisterExpenseReview): Promise<void> =>
       expensesClient
         .reviewRegisterExpense({
           id,
-          body: correction
-            ? {
-                action: 'correct',
-                reviewVersion: version,
-                ...correction,
-                categoryId:
-                  correction.categoryId != null ? String(correction.categoryId) : undefined,
-              }
-            : { action: 'confirm', reviewVersion: version },
+          body: decision
+            ? { ...decision, reviewVersion: version }
+            : correction
+              ? {
+                  action: 'correct',
+                  reviewVersion: version,
+                  ...correction,
+                  categoryId:
+                    correction.categoryId != null ? String(correction.categoryId) : undefined,
+                }
+              : { action: 'confirm', reviewVersion: version },
         })
         .then(() => undefined),
-    onSuccess: (_data, { correction }) => {
+    onSuccess: (_data, { correction, decision }) => {
       toast.success(
-        t(correction ? 'financeExpenses.register.corrected' : 'financeExpenses.register.confirmed')
+        t(
+          decision
+            ? DECIDED[decision.action]
+            : correction
+              ? 'financeExpenses.register.corrected'
+              : 'financeExpenses.register.confirmed'
+        )
       );
     },
     onError: (error) => {
@@ -129,6 +161,9 @@ export const useReviewRegisterExpense = () => {
     onSettled: (_data, _error, { id }) => {
       invalidateExpenseQueries(queryClient);
       void queryClient.invalidateQueries({ queryKey: ['finance', 'expense', id] });
+      // Rejecting, settling and writing off move money between accounts.
+      void queryClient.invalidateQueries({ queryKey: ['finance', 'chart-of-accounts'] });
+      void queryClient.invalidateQueries({ queryKey: ['finance', 'journal'] });
     },
   });
 };

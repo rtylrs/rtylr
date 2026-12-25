@@ -90,7 +90,7 @@ impl WarehouseRepository for SqlxWarehouseRepository {
             "SELECT {WAREHOUSE_COLUMNS} FROM erp_warehouses \
              WHERE business_id = ? ORDER BY name ASC, id ASC"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .fetch_all(&self.pool)
             .await
@@ -107,7 +107,7 @@ impl WarehouseRepository for SqlxWarehouseRepository {
             "SELECT {WAREHOUSE_COLUMNS} FROM erp_warehouses \
              WHERE business_id = ? AND id = ? LIMIT 1"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(id)
             .fetch_optional(&self.pool)
@@ -174,7 +174,7 @@ impl WarehouseRepository for SqlxWarehouseRepository {
             "SELECT {WAREHOUSE_COLUMNS} FROM erp_warehouses \
              WHERE business_id = ? AND id = ? LIMIT 1 FOR UPDATE"
         );
-        let row = sqlx::query(&lock_query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(lock_query.as_str()))
             .bind(business_id)
             .bind(id)
             .fetch_optional(&mut *tx)
@@ -213,7 +213,7 @@ impl WarehouseRepository for SqlxWarehouseRepository {
             "SELECT {WAREHOUSE_COLUMNS} FROM erp_warehouses \
              WHERE business_id = ? AND id = ? LIMIT 1 FOR UPDATE"
         );
-        let row = sqlx::query(&lock_query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(lock_query.as_str()))
             .bind(business_id)
             .bind(id)
             .fetch_optional(&mut *tx)
@@ -223,6 +223,13 @@ impl WarehouseRepository for SqlxWarehouseRepository {
             return Err(WAREHOUSE_NOT_FOUND.to_string());
         };
         let _old = warehouse_from_row(&row)?;
+        // POS locations that took their stock from here go back to the automatic rules.
+        sqlx::query("UPDATE pos_locations SET warehouse_id = NULL WHERE business_id = ? AND warehouse_id = ?")
+            .bind(business_id)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|error| error.to_string())?;
         sqlx::query("DELETE FROM erp_warehouses WHERE business_id = ? AND id = ?")
             .bind(business_id)
             .bind(id)

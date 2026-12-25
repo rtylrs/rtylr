@@ -1,5 +1,6 @@
 import React, { Suspense } from 'react';
 import { createRoute, Outlet, Navigate, type AnyRoute } from '@tanstack/react-router';
+import { receivingSearch } from './features/purchasing/receivingSearch';
 import { AppFlagGuard, FLAG_KEYS } from '@voxire/config';
 import { ErrorBoundary } from '@voxire/ui';
 import { Spinner } from '@voxire/ui';
@@ -12,6 +13,7 @@ const Dashboard = React.lazy(() => import('./features/dashboard/Dashboard'));
 const Inventory = React.lazy(() => import('./features/inventory/Inventory'));
 const Products = React.lazy(() => import('./features/products/Products'));
 const Purchasing = React.lazy(() => import('./features/purchasing/Purchasing'));
+const PurchaseOrderDetail = React.lazy(() => import('./features/purchasing/PurchaseOrderDetail'));
 const Suppliers = React.lazy(() => import('./features/suppliers/Suppliers'));
 const ProductDetail = React.lazy(() => import('./features/products/ProductDetail'));
 const Categories = React.lazy(() => import('./features/categories/Categories'));
@@ -129,6 +131,7 @@ export function createErpRoutes<TParent extends AnyRoute>(parent: TParent) {
   const receivingRoute = createRoute({
     getParentRoute: () => layoutRoute,
     path: '/receiving',
+    validateSearch: receivingSearch,
     component: wrap(<Receiving />),
   });
 
@@ -174,6 +177,12 @@ export function createErpRoutes<TParent extends AnyRoute>(parent: TParent) {
     component: wrap(<Purchasing />),
   });
 
+  const purchaseOrderDetailRoute = createRoute({
+    getParentRoute: () => layoutRoute,
+    path: '/purchasing/$id',
+    component: wrap(<PurchaseOrderDetail />),
+  });
+
   const suppliersRoute = createRoute({
     getParentRoute: () => layoutRoute,
     path: '/suppliers',
@@ -211,6 +220,7 @@ export function createErpRoutes<TParent extends AnyRoute>(parent: TParent) {
     expiryRoute,
     valuationRoute,
     purchasingRoute,
+    purchaseOrderDetailRoute,
     suppliersRoute,
     settingsRoute,
     catchAllRoute,

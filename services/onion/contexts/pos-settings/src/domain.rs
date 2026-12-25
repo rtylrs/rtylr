@@ -1,11 +1,28 @@
+mod flag_limits;
+mod reviewers;
+pub use flag_limits::{default_short_close, FlagLimits, StoredFlagLimits, MAX_VOIDS};
+pub use reviewers::{can_review, clean_reviewers, Reviewer, MAX_REVIEWERS};
+
 use chrono::{NaiveDateTime, Utc};
+use onion_platform::pos_history::Who;
 use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_RECEIPT_FOOTER: &str = "Thank you for your purchase!";
 
+/// Who saves a setting, and from which register when a till names it.
+#[derive(Debug, Clone, Copy)]
+pub struct Author {
+    pub who: Who,
+    pub terminal: Option<i64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SettingsError {
     NotFound,
+    InvalidRegisterTypes,
+    InvalidTabTerms,
+    InvalidReviewers,
+    InvalidFlagLimits,
     Other(String),
 }
 
@@ -132,4 +149,47 @@ pub fn normalize_settings(mut settings: Settings) -> Settings {
         settings.receipt_footer = DEFAULT_RECEIPT_FOOTER.to_string();
     }
     settings
+}
+
+// These are picker IDs. For example, cash in from the safe is a distinct choice.
+const DEFAULT_TYPES: &[&str] = &[
+    "expense",
+    "paid_out",
+    "cash_in",
+    "drop",
+    "top_up",
+    "swap",
+    "float",
+    "customer_payment",
+    "customer_deposit",
+];
+
+const ADDITIONAL_TYPES: &[&str] = &[
+    "supplier_payment",
+    "bill_payment",
+    "staff_cash",
+    "owner_draw",
+    "driver_handover",
+    "delivery_on_account",
+    "supplier_return",
+    "waste",
+    "staff_meal",
+    "used_in_service",
+    "bank_deposit",
+];
+
+pub fn default_register_types() -> Vec<String> {
+    DEFAULT_TYPES.iter().map(|id| (*id).to_owned()).collect()
+}
+
+pub fn known_register_type(id: &str) -> bool {
+    DEFAULT_TYPES.contains(&id) || ADDITIONAL_TYPES.contains(&id)
+}
+
+pub fn valid_register_types(ids: &[String]) -> bool {
+    ids.len() <= DEFAULT_TYPES.len() + ADDITIONAL_TYPES.len()
+        && ids
+            .iter()
+            .enumerate()
+            .all(|(index, id)| known_register_type(id) && !ids[..index].contains(id))
 }

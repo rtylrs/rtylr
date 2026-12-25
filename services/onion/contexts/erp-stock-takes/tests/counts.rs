@@ -19,9 +19,9 @@ async fn fixture() -> sqlx::Result<MySqlPool> {
         "stock_ledger",
         "inventory_cost_layers",
     ] {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE test_copy LIKE {table}; ALTER TABLE test_copy RENAME TO {table}"
-        ))
+        )))
         .execute(&pool)
         .await?;
     }

@@ -1,3 +1,4 @@
+use crate::domain::settlement::{PaymentRequest, Settlement};
 use crate::domain::{direct_status, OrderError, Snapshot};
 use onion_platform::backplane::Backplane;
 use onion_platform::{
@@ -26,8 +27,8 @@ pub trait Repository: Send + Sync {
         &self,
         business: i64,
         recorder: i64,
-        p: &crate::domain::cash::Payment,
-    ) -> Result<Option<i64>, crate::domain::resume::Failure>;
+        request: PaymentRequest<'_>,
+    ) -> Result<Settlement, crate::domain::resume::Failure>;
     async fn refresh_sales(
         &self,
         business: i64,
@@ -41,6 +42,10 @@ pub trait Repository: Send + Sync {
         &self,
         change: resume::Change<'_, crate::domain::adjustments::Adjustment>,
     ) -> Result<Vec<i64>, crate::domain::resume::Failure>;
+    async fn set_driver(
+        &self,
+        change: resume::Change<'_, crate::domain::driver::DriverChange>,
+    ) -> Result<(Option<crate::domain::driver::Driver>, bool), crate::domain::resume::Failure>;
     async fn register_sale(
         &self,
         business: i64,
@@ -52,7 +57,13 @@ pub trait Repository: Send + Sync {
         &self,
         change: resume::Change<'_>,
     ) -> Result<(), crate::domain::resume::Failure>;
-    async fn on_roster(&self, business: i64, location: i64, user: i64, roster: i64) -> bool;
+    async fn on_roster(
+        &self,
+        business: i64,
+        location: i64,
+        user: i64,
+        roster: i64,
+    ) -> Result<bool, sqlx::Error>;
     async fn checkout_allowed(
         &self,
         business: i64,
@@ -101,8 +112,10 @@ pub struct Orders {
 fn public_token_key(business: i64, id: i64) -> String {
     format!("pos:public-order-token:{business}:{id}")
 }
-pub(crate) fn delivery_keys(b: i64) -> [String; 3] {
+pub(crate) fn delivery_keys(b: i64) -> [String; 5] {
     [
+        format!("cache:customer:{b}:*"),
+        format!("crm:dashboard:{b}|domain=v2"),
         format!("cache:product:{b}:*"),
         format!("cache:menu:{b}:*"),
         format!("cache:invoices:{b}:*"),
@@ -126,10 +139,15 @@ impl Orders {
         &self,
         business: i64,
         recorder: i64,
-        p: &crate::domain::cash::Payment,
+        request: PaymentRequest<'_>,
         observer: &dyn OrderObserver,
     ) -> Result<(), crate::domain::resume::Failure> {
-        let session = self.repository.pay(business, recorder, p).await?;
+        let Settlement::Recorded(session) =
+            self.repository.pay(business, recorder, request).await?
+        else {
+            return Ok(());
+        };
+        let p = request.payment();
         self.backplane
             .publish(
                 &format!("business:{business}"),
@@ -141,10 +159,9 @@ impl Orders {
             .invalidate(&[format!("cache:order:{business}:*")])
             .await;
         let totals = async {
-            let Some(session) = session else { return };
-            let refreshed = self.repository.refresh_sales(business, session).await;
-            if refreshed.is_err() {
-                eprintln!("payment recorded but session sales refresh failed")
+            match session {
+                Some(id) => self.repository.refresh_sales(business, id).await,
+                None => Ok(()),
             }
         };
         if p.payment_method == "on_account" {
@@ -153,7 +170,13 @@ impl Orders {
         } else {
             self.deliver_later(business, p.order_id);
         }
-        tokio::join!(totals, observer.changed(business, p.order_id));
+        let (refresh, ()) = tokio::join!(totals, observer.changed(business, p.order_id));
+        if let Err(error) = refresh {
+            eprintln!("payment recorded but session sales refresh failed");
+            if matches!(request, PaymentRequest::WithGift(_)) {
+                return Err(error);
+            }
+        }
         Ok(())
     }
     async fn commit_public_sale(

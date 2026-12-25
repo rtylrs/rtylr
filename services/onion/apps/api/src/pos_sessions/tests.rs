@@ -1,5 +1,7 @@
 use super::*;
 use onion_hub_currency::infrastructure::SqlxCurrencyRepository;
+use onion_platform::auth::AuthUser;
+use onion_platform::authorization::{EffectiveAccess, EffectiveAppAccess, APP_POS};
 use onion_pos_sessions::domain::{CloseSessionInput, CurrencyAmount, SessionError};
 use sqlx::mysql::MySqlPoolOptions;
 
@@ -53,14 +55,35 @@ async fn session_currency_follows_location_then_active_business() {
         Arc::new(Tenant),
         Arc::new(SqlxCurrencyRepository::new(pool.clone())),
     );
-    assert_eq!(sessions.cash(1, 8, 12).await.unwrap().currency, "USD");
-    let cash = sessions.cash(1, 7, 10).await.unwrap();
+    let admin = |business_id, user_id| AuthUser {
+        business_id,
+        user_id,
+        effective_access: Some(EffectiveAccess {
+            is_admin: true,
+            apps: vec![EffectiveAppAccess {
+                app_id: APP_POS.into(),
+                licensed: true,
+                has_access: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    assert_eq!(
+        sessions.cash(1, &admin(1, 8), 12).await.unwrap().currency,
+        "USD"
+    );
+    let cash = sessions.cash(1, &admin(1, 7), 10).await.unwrap();
     assert_eq!(cash.currency, "LBP");
     assert_eq!(cash.expected_cents(), 40_000_000);
-    assert_eq!(sessions.cash(2, 7, 11).await.unwrap().currency, "EUR");
+    assert_eq!(
+        sessions.cash(2, &admin(2, 7), 11).await.unwrap().currency,
+        "EUR"
+    );
     for (business, staff, id) in [(2, 7, 10), (1, 8, 10), (3, 7, 13)] {
         assert!(matches!(
-            sessions.cash(business, staff, id).await,
+            sessions.cash(business, &admin(business, staff), id).await,
             Err(SessionError::SessionNotFound)
         ));
     }
@@ -74,7 +97,7 @@ async fn session_currency_follows_location_then_active_business() {
             closing_float: counted,
             ..Default::default()
         };
-        let counts = sessions.close(input).await.unwrap();
+        let counts = sessions.close(&admin(1, 7), input).await.unwrap().counts;
         assert_eq!(counts.len(), 1);
         assert_eq!(counts[0].currency, "LBP");
         assert_eq!(counts[0].expected, CurrencyAmount(400_000_000));

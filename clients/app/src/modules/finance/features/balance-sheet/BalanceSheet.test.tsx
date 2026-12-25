@@ -12,10 +12,6 @@ vi.mock('./useBalanceSheet', () => ({
   useBalanceSheet: (asOf: string) => balanceSheetMock(asOf),
 }));
 
-vi.mock('../../shared/hooks/queries/useErpInventoryValuation', () => ({
-  useErpInventoryValuation: () => ({ data: null }),
-}));
-
 vi.mock('../../shared/lib/settings', () => ({
   useSettings: (select: (s: { currency: string }) => unknown) => select({ currency: 'USD' }),
 }));
@@ -73,6 +69,27 @@ describe('Balance sheet', () => {
     );
     // Figures from other screens sit apart from the statement.
     expect(screen.getByText('Open invoices still owed to you')).toBeInTheDocument();
+  });
+
+  it('shows the inventory value the statement carries, apart from the ledger', () => {
+    balanceSheetMock.mockReturnValue({
+      data: { ...sheet, inventoryValue: 134.1 },
+      isLoading: false,
+    });
+
+    render(<BalanceSheet />);
+
+    expect(screen.getByText('Inventory')).toBeInTheDocument();
+    expect(screen.getByText('$134.10')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('assets $465.00');
+  });
+
+  it('leaves the inventory line out when the business holds no valued stock', () => {
+    balanceSheetMock.mockReturnValue({ data: sheet, isLoading: false });
+
+    render(<BalanceSheet />);
+
+    expect(screen.queryByText('Inventory')).not.toBeInTheDocument();
   });
 
   it('asks for the date the reader picks', () => {

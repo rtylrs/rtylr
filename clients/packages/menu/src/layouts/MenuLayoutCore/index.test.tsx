@@ -156,6 +156,11 @@ describe("MenuLayoutCore", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Stay in touch" }));
+    // Nobody is signed up for offers by default.
+    const consent = screen.getByRole("checkbox") as HTMLInputElement;
+    expect(consent.checked).toBe(false);
+    expect((screen.getByRole("button", { name: "Save my details" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(consent);
     // Empty submission shows validation alert and does not submit.
     fireEvent.click(screen.getByRole("button", { name: "Save my details" }));
     expect(screen.getByRole("alert").textContent).toContain("phone number or email");
@@ -174,6 +179,34 @@ describe("MenuLayoutCore", () => {
       }),
     );
     expect(await screen.findByText(/Your details have been saved/)).toBeTruthy();
+  });
+
+  it("starts empty for the next guest on the same device", async () => {
+    const onCaptureCrmGuest = vi.fn().mockResolvedValue(undefined);
+    render(
+      <MenuLayoutCore
+        business={{ name: "Bistro" }}
+        categories={categories}
+        onCaptureCrmGuest={onCaptureCrmGuest}
+      />,
+    );
+    const fillIn = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Stay in touch" }));
+      expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
+      expect((screen.getByLabelText("Phone number") as HTMLInputElement).value).toBe("");
+      fireEvent.click(screen.getByRole("checkbox"));
+      fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: "+15550002222" } });
+    };
+
+    // One guest signs up, the next one closes the form halfway.
+    fillIn();
+    fireEvent.click(screen.getByRole("button", { name: "Save my details" }));
+    await screen.findByText(/Your details have been saved/);
+    fillIn();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("checkbox")).toBeNull());
+    fillIn();
+    expect(onCaptureCrmGuest).toHaveBeenCalledTimes(1);
   });
 
   it("scrolls to the top of a clicked category section below the sticky header", () => {

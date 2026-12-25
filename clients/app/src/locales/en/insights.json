@@ -1,4 +1,13 @@
 {
+  "incompleteRevenue": {
+    "message": "Revenue on this page is incomplete. These could not be loaded: {{sources}}.",
+    "hint": "Some sales could not be loaded",
+    "sources": {
+      "pos": "POS sales",
+      "erp": "online store orders",
+      "finance": "invoices"
+    }
+  },
   "errors": {
     "generic": "Something went wrong. Please try again."
   },
@@ -35,6 +44,17 @@
       "unpaidInvoices": "Unpaid invoices",
       "overdueInvoices": "Overdue invoices",
       "projectsTitle": "Project progress"
+    },
+    "noData": {
+      "revenue": "No sales or paid invoices yet this month",
+      "customers": "No new customers yet this month",
+      "orders": "No orders yet this month",
+      "margin": "Shows once there is revenue this month",
+      "openPipeline": "No open deals",
+      "won": "No deal value won yet this month",
+      "recurringRevenue": "No recurring value on active contracts",
+      "hours": "No hours logged yet this month",
+      "overdueInvoices": "Nothing is overdue"
     }
   },
   "projectDashboard": {
@@ -91,7 +111,13 @@
       "description": "A breakdown by app will appear once revenue comes in from more than one app."
     },
     "vsPrevious": "vs previous",
-    "metaTitle": "Revenue · rtylr"
+    "metaTitle": "Revenue · rtylr",
+    "noData": {
+      "current": "No revenue in this period",
+      "previous": "No revenue in the period before",
+      "comparison": "No earlier revenue to compare with",
+      "difference": "Shows once either period has revenue"
+    }
   },
   "customers": {
     "title": "Customers",
@@ -154,7 +180,10 @@
     "units_other": "{{formatted}} units",
     "products_one": "{{formatted}} product",
     "products_other": "{{formatted}} products",
-    "metaTitle": "Products · rtylr"
+    "metaTitle": "Products · rtylr",
+    "noData": {
+      "avgMargin": "Add cost and sale prices to see a margin"
+    }
   },
   "financial": {
     "title": "Financial",
@@ -212,7 +241,12 @@
     "completion": "Completion",
     "pending": "Pending",
     "approved": "Approved",
-    "metaTitle": "Workforce · rtylr"
+    "metaTitle": "Workforce · rtylr",
+    "noData": {
+      "activeStaff": "Add staff in HR to see them here",
+      "shiftsThisWeek": "No shifts planned this week",
+      "completion": "Shows once a shift is completed or missed"
+    }
   },
   "reports": {
     "title": "Reports",

@@ -12,7 +12,9 @@ import {
   posBusinessStorage,
   withPersistenceSuppressed,
 } from '../services/storage/posTenantStorage';
+import { queueSignOut } from '../services/auth/signOutQueue';
 import { TranslatableError } from '../utils/translatableError';
+import { useTerminalContextStore } from './terminalContextStore';
 
 const userClient = createOneKitClient(UserServiceClient, 'pos');
 
@@ -49,6 +51,8 @@ interface EmployeeSessionState {
 
 interface EmployeeSessionActions {
   authenticatePin: (locationId: number, userId: number, pin: string) => Promise<void>;
+  /** Names the till's new register in the current sign-in, so its History lines do too. */
+  moveToRegister: (locationId: number, terminalId: number) => Promise<void>;
   endSession: () => void;
   clearError: () => void;
 }
@@ -56,14 +60,39 @@ interface EmployeeSessionActions {
 const INVALID_EMPLOYEE_ERROR = 'Employee login returned invalid employee data';
 const BLANK_PIN_ERROR = 'Enter your employee PIN';
 const DEVICE_NO_ACCESS_ERROR = "This device's account has no access to this location";
+const NOT_ASSIGNED_ERROR = 'Not assigned to this location';
+const NOT_ASSIGNED_CODE = 'POS_NOT_ASSIGNED_TO_LOCATION';
 
 function sessionUnavailable(): TranslatableError {
   return new TranslatableError(INVALID_EMPLOYEE_ERROR, 'login.pin.sessionUnavailable');
 }
 
-function isForbidden(error: unknown): boolean {
+function hasStatus(error: unknown, status: number): boolean {
   return (
-    error !== null && typeof error === 'object' && 'statusCode' in error && error.statusCode === 403
+    error !== null &&
+    typeof error === 'object' &&
+    'statusCode' in error &&
+    error.statusCode === status
+  );
+}
+
+export function isForbidden(error: unknown): boolean {
+  return hasStatus(error, 403);
+}
+
+/** The register this till runs as at a location, for the History to name. */
+function registerAt(locationId: number): string | undefined {
+  const till = useTerminalContextStore.getState();
+  return till.terminalId && till.locationId === locationId ? String(till.terminalId) : undefined;
+}
+
+export function isNotAssigned(error: unknown): boolean {
+  return (
+    isForbidden(error) &&
+    error !== null &&
+    typeof error === 'object' &&
+    'code' in error &&
+    error.code === NOT_ASSIGNED_CODE
   );
 }
 
@@ -171,6 +200,7 @@ export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSes
             locationId: String(locationId),
             userId: String(userId),
             pin: normalizedPin,
+            terminalId: registerAt(locationId),
           });
           const employee = readEmployee(data, 'pin');
           if (
@@ -200,13 +230,18 @@ export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSes
             );
             throw refusal;
           }
-          // A wrong PIN is a 401. A 403 is about the device's own account, so
-          // trying the PIN again would never help.
+          // The register or its location is gone, so the till is set up again.
+          const isGone = hasStatus(err, 404);
+          if (isGone) useTerminalContextStore.getState().clearTerminalContext();
+          // A wrong PIN is a 401. A 403 is about the device's account or the
+          // employee's location, so trying the PIN again would never help.
           if (isForbidden(err) || err instanceof TranslatableError) {
             const refusal =
               err instanceof TranslatableError
                 ? err
-                : new TranslatableError(DEVICE_NO_ACCESS_ERROR, 'login.pin.deviceNoAccess');
+                : isNotAssigned(err)
+                  ? new TranslatableError(NOT_ASSIGNED_ERROR, 'login.pin.notAssigned')
+                  : new TranslatableError(DEVICE_NO_ACCESS_ERROR, 'login.pin.deviceNoAccess');
             set({
               loading: false,
               employee: null,
@@ -216,12 +251,34 @@ export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSes
             });
             throw refusal;
           }
-          set({ loading: false, employee: null, isActive: false, error: 'Incorrect PIN' });
+          const error = isGone ? null : 'Incorrect PIN';
+          set({ loading: false, employee: null, isActive: false, error });
           throw err;
         }
       },
 
+      moveToRegister: async (locationId, terminalId) => {
+        const { employee } = get();
+        // At another location the PIN is asked for again (usePinSignInExpiry).
+        if (!employee?.operatorToken || employee.locationId !== locationId) return;
+        try {
+          const { operatorToken } = await userClient.pinRegister({
+            operatorToken: employee.operatorToken,
+            terminalId: String(terminalId),
+          });
+          // Someone may have signed out or chosen yet another register meanwhile.
+          const isStillThere = useTerminalContextStore.getState().terminalId === terminalId;
+          if (operatorToken && isStillThere && get().employee === employee) {
+            set({ employee: { ...employee, operatorToken } });
+          }
+        } catch {
+          // The sign-in stays good. Its lines name the earlier register until the next PIN.
+        }
+      },
+
       endSession: () => {
+        // Queued first: clearing the session is what sends the waiting sign-outs.
+        queueSignOut(get().employee?.operatorToken);
         set({ employee: null, isActive: false, loading: false, error: null, errorKey: null });
       },
 
@@ -234,10 +291,12 @@ export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSes
       storage: posBusinessStorage,
       skipHydration: true,
       merge: (saved, current) => {
-        const employee =
-          isRecord(saved) && saved.isActive === true
-            ? readEmployee(saved.employee, 'storage')
-            : null;
+        const wasActive = isRecord(saved) && saved.isActive === true;
+        const employee = wasActive ? readEmployee(saved.employee, 'storage') : null;
+        // The sign-in ended while the till was closed, so nothing else says so.
+        if (wasActive && !employee && isRecord(saved.employee)) {
+          queueSignOut(trimmedText(saved.employee.operatorToken));
+        }
         return {
           ...current,
           employee,
@@ -246,6 +305,12 @@ export const useEmployeeSessionStore = create<EmployeeSessionState & EmployeeSes
           error: null,
           errorKey: null,
         };
+      },
+      onRehydrateStorage: () => (state) => {
+        // A sign-in that ended must not come back when the till opens again.
+        if (state && !state.employee) {
+          useEmployeeSessionStore.setState({ employee: null, isActive: false });
+        }
       },
       partialize: (state) => ({
         employee: state.employee,

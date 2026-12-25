@@ -170,6 +170,9 @@ describe('artifact builders', () => {
     assert.ok(txt.startsWith('# rtylr\n'));
     assert.ok(txt.includes('> One platform.'));
     assert.ok(txt.includes('Accept: text/markdown'));
+    assert.ok(txt.includes('pronounced "retailer"'), 'states the pronunciation');
+    assert.ok(txt.includes('ريتيلر'), 'carries the Arabic spelling');
+    assert.ok(txt.includes('rtlyr'), 'names the common misspelling');
     assert.ok(txt.includes('/openapi.json'));
     assert.ok(txt.includes('[Pricing](https://rtylr.com/pricing/)'));
   });

@@ -56,7 +56,9 @@ vi.mock('../../shared/components/PageHeader', () => ({
 }));
 
 vi.mock('../../shared/components/MoneyDisplay', () => ({
-  default: ({ amount }: { amount: number }) => <span>{amount}</span>,
+  default: ({ amount, currency }: { amount: number; currency?: string }) => (
+    <span data-currency={currency}>{amount}</span>
+  ),
 }));
 
 vi.mock('../../shared/components/Skeleton', () => ({ SkeletonRow: () => null }));
@@ -79,6 +81,23 @@ describe('Invoices table layout', () => {
       data: { invoices: [invoice], hasMore: false },
       isLoading: false,
     });
+  });
+
+  it('shows each invoice in the currency it was issued in', () => {
+    useInvoicesMock.mockReturnValue({
+      data: { invoices: [{ ...invoice, amount: 1.235, currency: 'KWD' }], hasMore: false },
+      isLoading: false,
+    });
+    render(<Invoices />);
+
+    expect(screen.getByText('1.235')).toHaveAttribute('data-currency', 'KWD');
+  });
+
+  it('names the status with the shared translated badge', () => {
+    render(<Invoices />);
+
+    expect(screen.getByText('financeInvoices.status.sent')).toBeInTheDocument();
+    expect(screen.queryByText('Sent')).not.toBeInTheDocument();
   });
 
   it('keeps the wide table horizontally scrollable for RTL layouts', () => {

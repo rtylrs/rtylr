@@ -105,7 +105,7 @@ pub(super) async fn products(
                 WHERE business_id=? AND product_id IN ({list}) GROUP BY owner_id,product_id) s ON s.product_id=p.id
             LEFT JOIN hub_menu_branch_items m ON m.business_id=p.business_id AND m.menu_item_id=p.id AND m.location_id IN (0,?)
             WHERE p.business_id=? AND p.id IN ({list}) AND p.is_active=TRUE AND p.is_supply=FALSE ORDER BY m.location_id DESC");
-        let mut query = sqlx::query(&sql).bind(business);
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).bind(business);
         for id in ids {
             query = query.bind(*id);
         }
@@ -210,7 +210,9 @@ async fn contact(
     name: &str,
     email: &str,
     phone: &str,
-    total: f64,
+    // What the guest agreed to: their order kept on their profile, and marketing.
+    order: Option<i64>,
+    marketing_opt_in: bool,
 ) -> sqlx::Result<()> {
     let email = email.trim().to_lowercase();
     let name = name.trim();
@@ -222,24 +224,37 @@ async fn contact(
     let mut parts = if name.is_empty() { fallback } else { name }.split_whitespace();
     let first = parts.next().unwrap_or("Customer");
     let last = parts.collect::<Vec<_>>().join(" ");
-    let spent = format!("{total:.2}");
     let owner: i64 =
         sqlx::query_scalar("SELECT owner_id FROM businesses WHERE id=? AND owner_id>0")
             .bind(business)
             .fetch_one(pool)
             .await?;
-    let mut tx = pool.begin().await?;
+    let mut tx = onion_platform::database::begin_read_committed(pool).await?;
+    // The till may be taking the payment already. Whoever comes second sees that it is counted.
+    if let Some(order) = order {
+        sqlx::query("SELECT id FROM pos_orders WHERE business_id=? AND id=? FOR UPDATE")
+            .bind(business)
+            .bind(order)
+            .fetch_optional(&mut *tx)
+            .await?;
+    }
     let existing =
         onion_platform::customers::find_by_contact(&mut tx, business, &email, phone).await?;
-    if let Some(id) = existing {
+    let customer = if let Some(id) = existing {
         sqlx::query("UPDATE crm_customers SET first_name=COALESCE(NULLIF(?,''),first_name),last_name=COALESCE(NULLIF(?,''),last_name),
-            email=COALESCE(NULLIF(?,''),email),phone=COALESCE(NULLIF(?,''),phone),total_spent=total_spent+?,visit_count=visit_count+1,
-            last_visit_at=UTC_TIMESTAMP(),is_active=TRUE WHERE business_id=? AND id=?")
-            .bind(if name.is_empty(){""}else{first}).bind(if name.is_empty(){""}else{&last}).bind(&email).bind(phone).bind(spent).bind(business).bind(id).execute(&mut *tx).await?;
+            email=COALESCE(NULLIF(?,''),email),phone=COALESCE(NULLIF(?,''),phone),is_active=TRUE WHERE business_id=? AND id=?")
+            .bind(if name.is_empty(){""}else{first}).bind(if name.is_empty(){""}else{&last}).bind(&email).bind(phone).bind(business).bind(id).execute(&mut *tx).await?;
+        id
     } else {
-        sqlx::query("INSERT INTO crm_customers (owner_id,business_id,first_name,last_name,email,phone,total_spent,visit_count,last_visit_at,loyalty_tier,tags,is_active)
-            VALUES (?,?,?,NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),?,1,UTC_TIMESTAMP(),'bronze',JSON_ARRAY(),TRUE)")
-            .bind(owner).bind(business).bind(first).bind(last).bind(&email).bind(phone).bind(spent).execute(&mut *tx).await?;
+        sqlx::query("INSERT INTO crm_customers (owner_id,business_id,first_name,last_name,email,phone,loyalty_tier,tags,is_active)
+            VALUES (?,?,?,NULLIF(?,''),NULLIF(?,''),NULLIF(?,''),'bronze',JSON_ARRAY(),TRUE)")
+            .bind(owner).bind(business).bind(first).bind(last).bind(&email).bind(phone).execute(&mut *tx).await?.last_insert_id() as i64
+    };
+    if let Some(order) = order {
+        onion_platform::customers::count_order(&mut tx, business, customer, order).await?;
+    }
+    if marketing_opt_in {
+        onion_platform::customers::opt_in(&mut tx, business, customer).await?;
     }
     tx.commit().await
 }
@@ -247,7 +262,8 @@ async fn contact(
 pub(super) async fn callbacks(pool: &MySqlPool, sale: &PublicSale<'_>, id: i64) {
     let req = sale.request;
     let business = req.owner_id;
-    if req.crm_opt_in == Some(true) {
+    let marketing = req.marketing_opt_in == Some(true);
+    if req.crm_opt_in == Some(true) || marketing {
         let phone = req
             .loyalty_phone
             .as_deref()
@@ -255,7 +271,8 @@ pub(super) async fn callbacks(pool: &MySqlPool, sale: &PublicSale<'_>, id: i64) 
             .unwrap_or(&req.customer_phone)
             .trim();
         let (subtotal, tax) = sale.totals();
-        if !phone.is_empty()
+        if req.crm_opt_in == Some(true)
+            && !phone.is_empty()
             && stamps(
                 pool,
                 business,
@@ -277,7 +294,8 @@ pub(super) async fn callbacks(pool: &MySqlPool, sale: &PublicSale<'_>, id: i64) 
                 &req.customer_name,
                 &req.customer_email,
                 phone,
-                subtotal + tax,
+                (req.crm_opt_in == Some(true)).then_some(id),
+                marketing,
             )
             .await
             .is_err()

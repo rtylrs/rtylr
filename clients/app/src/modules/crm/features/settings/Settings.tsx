@@ -1,11 +1,13 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { HelmetContainer } from '@voxire/components';
+import { TIMEZONES, type TimezoneOption } from '@voxire/config';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Save } from 'lucide-react';
 import { useCrmSettings, useUpdateCrmSettings } from '../../shared/hooks/queries/useCrmSettings';
 import { Card, Input, Select, Button, SkeletonList, ACCENT } from '../../shared/components/ui';
 import { useUserStore } from '../../../../shared/stores/userStore';
+import { safeZone } from '../../../../shared/notifications/when';
 import type { Settings } from '../../shared/schemas/settings';
 
 const GeneralTab: React.FC = () => {
@@ -16,7 +18,7 @@ const GeneralTab: React.FC = () => {
   const canEdit = !!(access?.isOwner || access?.isAdmin);
   const defaultSettings: Settings = {
     defaultConsent: true,
-    timezone: 'America/Los_Angeles',
+    timezone: '',
     fromEmail: '',
     fromName: '',
     smsSenderId: '',
@@ -26,8 +28,21 @@ const GeneralTab: React.FC = () => {
   const saveInFlight = useRef(false);
 
   useEffect(() => {
-    if (fetched && !isDirty.current) setForm(fetched);
+    // The server sends the CRM zone, else the business zone, else nothing; the
+    // reader's browser zone covers the last case. A UTC browser reports `UTC`,
+    // which the server reads as no choice, so it is kept as `Etc/UTC`.
+    if (!fetched || isDirty.current) return;
+    const zone = safeZone(fetched.timezone);
+    setForm({ ...fetched, timezone: zone === 'UTC' ? 'Etc/UTC' : zone });
   }, [fetched]);
+
+  const timezones = useMemo<TimezoneOption[]>(
+    () =>
+      !form.timezone || TIMEZONES.some((zone) => zone.value === form.timezone)
+        ? TIMEZONES
+        : [{ value: form.timezone, label: form.timezone }, ...TIMEZONES],
+    [form.timezone]
+  );
 
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]): void => {
     isDirty.current = true;
@@ -96,18 +111,20 @@ const GeneralTab: React.FC = () => {
         >
           {t('crm.settings.business')}
         </h4>
-        <div style={{ display: 'grid', gap: '12px' }}>
+        {/* minmax(0, 1fr): the zone names are long, and a native select is as wide as
+            its longest option, which pushed the field past the card at 390px. */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '12px' }}>
           <Select
             label={t('crm.settings.timezone')}
             value={form.timezone}
             disabled={!canEdit || update.isPending}
             onChange={(e) => set('timezone', e.target.value)}
           >
-            <option value="America/Los_Angeles">{t('crm.settings.tzLosAngeles')}</option>
-            <option value="America/New_York">{t('crm.settings.tzNewYork')}</option>
-            <option value="Europe/London">{t('crm.settings.tzLondon')}</option>
-            <option value="Europe/Paris">{t('crm.settings.tzParis')}</option>
-            <option value="Asia/Tokyo">{t('crm.settings.tzTokyo')}</option>
+            {timezones.map((zone) => (
+              <option key={zone.value} value={zone.value}>
+                {zone.label}
+              </option>
+            ))}
           </Select>
           <p style={{ margin: 0, fontSize: '11px', color: 'var(--hub-text-muted)' }}>
             {t('crm.settings.businessInPortal')}

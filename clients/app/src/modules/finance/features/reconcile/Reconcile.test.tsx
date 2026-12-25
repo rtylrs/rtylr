@@ -16,6 +16,7 @@ const transactions = [
     matched: false,
     description: 'Acme payment',
     amount: 500,
+    currency: 'EUR',
     date: '2026-08-01',
     category: 'Sales',
   },
@@ -80,7 +81,9 @@ vi.mock('../../shared/components/PageHeader', () => ({
 }));
 
 vi.mock('../../shared/components/MoneyDisplay', () => ({
-  default: ({ amount }: { amount: number }) => <span>{amount}</span>,
+  default: ({ amount, currency }: { amount: number; currency?: string }) => (
+    <span data-currency={currency}>{amount}</span>
+  ),
 }));
 
 vi.mock('../../../../shared/stores/userStore', () => ({
@@ -152,6 +155,8 @@ describe('Reconcile permissions', () => {
     permissions.granted = new Set(['finance:reconciliation:view']);
 
     render(<Reconcile />);
+
+    expect(screen.getByText('500')).toHaveAttribute('data-currency', 'EUR');
 
     expect(screen.getByText('Acme payment')).toBeInTheDocument();
     expect(

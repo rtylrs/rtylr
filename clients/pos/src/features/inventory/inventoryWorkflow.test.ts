@@ -70,7 +70,7 @@ describe('buildStockAction', () => {
       branchId: 1,
       note: 'Spoilage',
     });
-    expect(result.payload.note).toBe('Spoilage');
+    expect(result.payload).toMatchObject({ reason: 'Spoilage' });
   });
 
   it('builds a transfer action with source and destination branches', () => {

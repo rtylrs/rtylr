@@ -31,10 +31,17 @@ model Expense {
   /** vendor is who was paid, empty when not recorded. */
   vendor: string;
 
+  /** supplier_id is the Operations supplier that was paid. Absent when none was picked: vendor then names who was paid. */
+  @encode(string)
+  supplier_id?: int64;
+
+  /** supplier_name is that supplier's current name. Absent when the expense names no supplier or the supplier was deleted. */
+  supplier_name?: string;
+
   /** receipt_url links the uploaded receipt, empty when none is attached. */
   receipt_url: string;
 
-  /** payment_method is the canonical payment method for accounting. */
+  /** payment_method is how it was paid: cash, card, bank_transfer, whish, omt or other. */
   payment_method: string;
 
   /** is_tax_deductible indicates whether the expense is tax deductible. */
@@ -62,7 +69,7 @@ model Expense {
   @encode(string)
   source_id?: int64;
 
-  /** review_status is "pending" while an expense from the till awaits a manager's review, "approved" once a manager confirmed or corrected it, and "none" for an expense entered in Finance. A value in the business's currency counts either way. */
+  /** review_status is "pending" while an expense from the till awaits a manager's review, "approved" once a manager confirmed or corrected it, "rejected" once a manager refused it as a cost, and "none" for an expense entered in Finance. A rejected expense ends as "settled" when the money came back, or "written_off" when it will not. A value in the business's currency counts in reports, except while rejected or settled. */
   review_status?: string;
 
   /** review_version counts the reviews of an expense from the till. A review sends back the version it saw, so it never replaces one made in between. */
@@ -123,10 +130,14 @@ model CreateExpenseRequest {
   /** vendor is who was paid, empty when not recorded. */
   vendor: string;
 
+  /** supplier_id is the Operations supplier that was paid, one of this business's. Another business's supplier is refused. */
+  @encode(string)
+  supplier_id?: int64;
+
   /** receipt_url links the uploaded receipt, empty when none is attached. */
   receipt_url: string;
 
-  /** payment_method is the canonical payment method for accounting. */
+  /** payment_method is how it was paid: cash, card, bank_transfer, whish, omt or other. */
   payment_method: string;
 
   /** is_tax_deductible indicates whether the expense is tax deductible. */
@@ -191,7 +202,7 @@ model RegisterExpenseDetails {
   /** reviewed_at is when it was last reviewed (RFC 3339). */
   reviewed_at?: string;
 
-  /** review_reason is why it was corrected. Absent when it was confirmed as recorded. */
+  /** review_reason is why it was corrected, rejected, settled or written off, whichever came last. Absent when it was confirmed as recorded. */
   review_reason?: string;
 }
 
@@ -204,7 +215,7 @@ model GetExpenseResponse {
 }
 
 model ReviewRegisterExpenseBody {
-  /** action is "confirm" to keep the expense as recorded, or "correct" to replace the fields below. Either one ends the review. */
+  /** action is "confirm" to keep the expense as recorded, "correct" to replace the fields below, or "reject" to refuse it as a cost: its money is then an amount to recover. A rejected expense takes "settle" when the money came back, or "write_off" to count it as a loss, once and never both. */
   @Onkt.required
   action: string;
 
@@ -212,7 +223,7 @@ model ReviewRegisterExpenseBody {
   @minValue(0)
   review_version?: int32;
 
-  /** category_id is the corrected category. Omitted, the expense has none. Read on "correct" only, like every field below. */
+  /** category_id is the corrected category. Omitted, the expense has none. Read on "correct" only, like description, vendor and reference. */
   @encode(string)
   category_id?: int64;
 
@@ -225,10 +236,14 @@ model ReviewRegisterExpenseBody {
   /** reference is the number on the receipt, 100 characters at most. */
   reference?: string;
 
-  /** exchange_rate is how much of original_currency one unit of the business's currency buys, as a decimal string. The server works out the value. Omitted, the value stays. Refused on an expense paid in the business's currency. */
+  /** exchange_rate is how much of original_currency one unit of the business's currency buys, as a decimal string. The server works out the value. Omitted, the value stays. Read on "correct", and on "write_off" for an expense that has no value yet. Refused on an expense paid in the business's currency. */
   exchange_rate?: string;
 
-  /** reason is required on "correct", 255 characters at most. */
+  /** account_id is the Finance account the money of a settled expense came back to: an active asset account of this business, in the currency that was paid, and not one the Register itself keeps. Omitted, it is Cash. Read on "settle" only. */
+  @encode(string)
+  account_id?: int64;
+
+  /** reason is required on every action but "confirm", 255 characters at most. */
   reason?: string;
 }
 
@@ -313,6 +328,11 @@ model ListExpenseCategoriesResponse {
 }
 
 model ListExpensesRequest {
+  /** supplier_id lists only the expenses paid to this supplier. Absent, every expense is listed. */
+  @query("supplier_id")
+  @encode(string)
+  supplier_id?: int64;
+
   @query("page")
   page: int64;
 
@@ -349,10 +369,14 @@ model UpdateExpenseBody {
   /** vendor is who was paid, empty when not recorded. */
   vendor: string;
 
+  /** supplier_id is the Operations supplier that was paid, one of this business's. Omitted, the expense keeps its supplier; 0 removes it. */
+  @encode(string)
+  supplier_id?: int64;
+
   /** receipt_url links the uploaded receipt, empty when none is attached. */
   receipt_url: string;
 
-  /** payment_method is the canonical payment method for accounting. */
+  /** payment_method is how it was paid: cash, card, bank_transfer, whish, omt or other. */
   payment_method: string;
 
   /** is_tax_deductible indicates whether the expense is tax deductible. */

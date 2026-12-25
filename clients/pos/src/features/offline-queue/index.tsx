@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CreateOrderRequest } from '@voxire/voxie/pos/orders/v1/types';
 import { WifiOff } from 'lucide-react';
@@ -6,19 +6,80 @@ import { toast } from 'sonner';
 import ScreenLayout from '../../layouts/ScreenLayout';
 import EmptyState from '../../shared/components/EmptyState';
 import ConfirmModal from '../../shared/components/ConfirmModal';
+import { canSendClose } from '../../shared/stores/sessionCloseQueueStore';
+import { useCashDrawerStore } from '../../shared/stores/cashDrawerStore';
+import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
+import {
+  canSendTwice,
+  useCashMovementQueueStore,
+  type QueuedCashMovementAction,
+} from '../../shared/stores/cashMovementQueueStore';
+import { useRegisterSessionStore } from '../../shared/stores/registerSessionStore';
+import { activeCloseScope, closeIdentity, ownsCashEntry, trustedSessionId } from '../close-session/closeIdentity';
+import { readSessionCount } from '../close-session/sessionCount';
+import { readableCurrency } from '../open-session/drawerAccess';
+import { useCloseIdentity } from '../close-session/useCloseIdentity';
 import { useOfflineQueue } from './useOfflineQueue';
 import { formatCurrency, formatDate } from '../../shared/utils/format';
 import { builtInReasonKey } from '../../shared/services/reasons/reasonChoice';
 import FailedCashEntries from './FailedCashEntries';
+import LegacyCashReviewPanel from './LegacyCashReviewPanel';
 import NotStoredMark from './NotStoredMark';
 import { oldestFirst } from './queueOrder';
-import { countUnanswered, countWaiting } from './sessionQueue';
+import { countUnanswered, countWaiting, unresolvedLegacyCash } from './sessionQueue';
 import { useQueuedCashText } from './useQueuedCashText';
 
 type QueueStatus = 'pending' | 'syncing' | 'failed';
 
+function cashProof() {
+  const drawer = useCashDrawerStore.getState();
+  return drawer.opened && drawer.cashReadable && drawer.scope &&
+    drawer.scope.sessionId === drawer.sessionId && drawer.sessionId === trustedSessionId() &&
+    readableCurrency(drawer.scope);
+}
+
+function useQueueCashAccess(origin: string, online: boolean, needed: boolean) {
+  const active = useRegisterSessionStore(s => s.activeSession);
+  const revision = useRegisterSessionStore(s => s.cashRevision);
+  const readable = useCashDrawerStore(s => s.cashReadable);
+  const [verified, setVerified] = useState<{ generation: string; active: typeof active } | null>(null);
+  const generation = JSON.stringify([origin, revision, online]);
+  useEffect(() => {
+    let request = 0;
+    const refresh = async () => {
+      const id = ++request;
+      setVerified(null);
+      if (!needed || !active || !trustedSessionId() || origin !== closeIdentity()) return;
+      const result = online ? await readSessionCount(origin) : null;
+      const allowed = !result || result.kind === 'cash' ||
+        (result.kind === 'blocked' && result.reason === 'offline');
+      if (id === request && allowed && cashProof() && origin === closeIdentity() &&
+          active === useRegisterSessionStore.getState().activeSession) setVerified({ generation, active });
+    };
+    const storage = (event: StorageEvent) => {
+      if ((!event.key || event.key.startsWith('pos-drawer-')) && !cashProof()) {
+        request++;
+        setVerified(null);
+      }
+    };
+    void refresh();
+    window.addEventListener('focus', refresh);
+    window.addEventListener('online', refresh);
+    window.addEventListener('storage', storage);
+    return () => {
+      request++;
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('online', refresh);
+      window.removeEventListener('storage', storage);
+    };
+  }, [online, needed, active, origin, generation]);
+  return verified?.generation === generation && verified.active === active && readable && cashProof()
+    ? activeCloseScope() : null;
+}
+
 const OfflineQueueScreen: React.FC = () => {
   const { t, i18n } = useTranslation();
+  const origin = useCloseIdentity();
   const { actionLabel, amountText } = useQueuedCashText();
   const {
     queue,
@@ -45,27 +106,46 @@ const OfflineQueueScreen: React.FC = () => {
   };
 
   /** A built-in reason in words; anything else is shown as written. */
-  const cashReason = (reason: string): string => {
-    const key = builtInReasonKey('cash', reason);
+  const cashReason = (reason: string, action: QueuedCashMovementAction): string => {
+    const key = builtInReasonKey(action === 'void' ? 'correction' : 'cash', reason);
     return key ? t(key) : reason;
   };
 
-  const failedEntries = oldestFirst(cashMovementQueue.filter((q) => q.status === 'failed'));
-  const waitingEntries = oldestFirst(cashMovementQueue.filter((q) => q.status !== 'failed'));
+  const held = cashMovementQueue.filter(entry => !canSendTwice(entry));
+  const operator = useQueueCashAccess(origin, online, cashMovementQueue.length > held.length);
+  const visible = operator ? cashMovementQueue.filter(entry => canSendTwice(entry) && ownsCashEntry(operator, entry)) : [];
+  const hidden = cashMovementQueue.length - held.length - visible.length;
+  const unchangedQueues = () => {
+    if (origin !== closeIdentity()) return false;
+    const latest = useCashMovementQueueStore.getState().latest();
+    // The store can receive a different tab's rows before the screen re-renders.
+    return JSON.stringify(latest) === JSON.stringify(cashMovementQueue) &&
+      JSON.stringify(useOfflineQueueStore.getState().latest()) === JSON.stringify(queue);
+  };
+  const failedEntries = oldestFirst(visible.filter((q) => q.status === 'failed'));
+  const waitingEntries = oldestFirst(visible.filter((q) => q.status !== 'failed'));
   const orderTotal = (order: CreateOrderRequest): number =>
     (order.items ?? []).reduce((sum, it) => sum + (it.unitPrice ?? 0) * (it.quantity ?? 0), 0);
   // Failed cash entries and closes are only sent by their own button.
   const canSyncAll =
     queue.length > 0 ||
     waitingEntries.length > 0 ||
-    sessionCloseQueue.some((q) => q.status !== 'failed');
+    sessionCloseQueue.some((q) => q.status !== 'failed' && canSendClose(q));
 
-  const [confirmingClear, setConfirmingClear] = useState(false);
+  const [confirmingClear, setConfirmingClear] = useState<{
+    origin: string; cash: typeof cashMovementQueue; orders: typeof queue;
+  } | null>(null);
+  const canClear = queue.length > 0;
+  const reviewed = canClear && confirmingClear?.origin === origin &&
+    confirmingClear.cash === cashMovementQueue && confirmingClear.orders === queue;
+  useEffect(() => {
+    if (!reviewed) setConfirmingClear(null);
+  }, [reviewed]);
   const [closingWithout, setClosingWithout] = useState<{ id: string; left: number } | null>(null);
   const [flushing, setFlushing] = useState(false);
 
   const doFlush = async () => {
-    if (flushing) return;
+    if (flushing || hidden || (visible.length && !cashProof()) || !unchangedQueues()) return;
     setFlushing(true);
     try {
       const result = await flush();
@@ -97,10 +177,17 @@ const OfflineQueueScreen: React.FC = () => {
     }
   };
 
+  const heldForClose = (id: string) => {
+    const session = sessionCloseQueue.find(row => row.id === id)?.payload.sessionId;
+    return !!session && unresolvedLegacyCash(session) > 0;
+  };
+
   const retryClose = async (id: string, anyway = false) => {
     const result = await retrySessionClose(id, anyway);
     if (result.sent) {
       toast.success(t('offlineQueue.entrySynced'));
+    } else if (heldForClose(id)) {
+      toast.error(t('offlineQueue.held.hold'));
     } else if (result.left > 0) {
       setClosingWithout({ id, left: result.left });
     } else {
@@ -110,28 +197,32 @@ const OfflineQueueScreen: React.FC = () => {
 
   return (
     <ScreenLayout
-      title={t('offlineQueue.title')}
+      title={<span className="block whitespace-normal">{t('offlineQueue.title')}</span>}
       subtitle={online ? t('offlineQueue.online') : t('shared.offlineBadge.offline')}
-      actions={
-        <div className="flex gap-2">
+    >
+      <div className="p-5 max-w-4xl space-y-4">
+        <div className="flex flex-wrap justify-end gap-2">
           <button
             onClick={doFlush}
-            disabled={!online || !canSyncAll || flushing}
-            className="h-10 px-4 rounded-lg bg-pos-text text-pos-bg font-semibold text-sm disabled:opacity-50"
+            disabled={!online || !canSyncAll || flushing || hidden > 0}
+            className="min-h-11 min-w-11 px-4 rounded-lg bg-pos-text text-pos-bg font-semibold text-sm disabled:opacity-50"
           >
             {t('offlineQueue.syncAll')}
           </button>
           <button
-            onClick={() => setConfirmingClear(true)}
-            disabled={totalQueued === 0}
-            className="h-10 px-4 rounded-lg bg-destructive text-white font-semibold text-sm disabled:opacity-50"
+            onClick={() => setConfirmingClear({ origin, cash: cashMovementQueue, orders: queue })}
+            disabled={!canClear}
+            className="min-h-11 min-w-11 px-4 rounded-lg bg-destructive text-white font-semibold text-sm disabled:opacity-50"
           >
             {t('offlineQueue.clear')}
           </button>
         </div>
-      }
-    >
-      <div className="p-5 max-w-4xl space-y-4">
+        {hidden > 0 && (
+          <p role="status" className="text-sm text-pos-muted">
+            {t('offlineQueue.hiddenCash', { total: hidden })}
+          </p>
+        )}
+        <LegacyCashReviewPanel key={origin} entries={held} online={online} />
         <FailedCashEntries entries={failedEntries} />
         {totalQueued === 0 ? (
           <EmptyState
@@ -178,6 +269,7 @@ const OfflineQueueScreen: React.FC = () => {
             ))}
             {oldestFirst(sessionCloseQueue).map((q) => {
               const waiting = q.payload.sessionId ? countWaiting(q.payload.sessionId) : 0;
+              const heldCash = q.payload.sessionId ? unresolvedLegacyCash(q.payload.sessionId) : 0;
               const unanswered = q.payload.sessionId ? countUnanswered(q.payload.sessionId) : 0;
               return (
                 <li
@@ -194,30 +286,23 @@ const OfflineQueueScreen: React.FC = () => {
                       })}
                     </div>
                     <NotStoredMark id={q.id} />
-                    {q.lastError && (
-                      <div className="text-xs text-destructive mt-1">{q.lastError}</div>
-                    )}
-                    {waiting > 0 && (
+                    {heldCash > 0 && <p className="text-xs text-pos-text mt-1">{t('offlineQueue.held.hold')}</p>}
+                    {waiting > heldCash && (
                       <p className="text-xs text-pos-text mt-1">
-                        {t('offlineQueue.closeWaits', { count: waiting })}
+                        {t('offlineQueue.closeWaits', { count: waiting - heldCash })}
                       </p>
                     )}
-                    {unanswered > 0 && (
+                    {unanswered > 0 && !heldCash && (
                       <p className="text-xs text-pos-text mt-1">
                         {t('offlineQueue.closeNeedsYou', { count: unanswered })}
                       </p>
                     )}
                   </div>
                   <div className="flex items-center gap-3">
-                    <div className="text-sm font-bold text-pos-text">
-                      {t('offlineQueue.variance', {
-                        amount: formatCurrency(Number(q.payload.variance ?? 0)),
-                      })}
-                    </div>
                     <button
                       onClick={() => void retryClose(q.id)}
-                      disabled={!online}
-                      className="h-10 px-3 rounded-lg bg-white/10 text-pos-text text-xs font-semibold disabled:opacity-50"
+                      disabled={!online || !canSendClose(q)}
+                      className="min-h-11 min-w-11 px-3 rounded-lg bg-white/10 text-pos-text text-xs font-semibold disabled:opacity-50"
                     >
                       {t('offlineQueue.retry')}
                     </button>
@@ -243,7 +328,7 @@ const OfflineQueueScreen: React.FC = () => {
                   </div>
                   {q.payload.reason && (
                     <div className="text-xs text-pos-muted mt-1 break-words">
-                      <bdi>{cashReason(q.payload.reason)}</bdi>
+                      <bdi>{cashReason(q.payload.reason, q.action)}</bdi>
                     </div>
                   )}
                   {q.payload.note && (
@@ -253,7 +338,7 @@ const OfflineQueueScreen: React.FC = () => {
                   )}
                   <NotStoredMark id={q.id} />
                   {q.lastError && (
-                    <div className="text-xs text-destructive mt-1">{q.lastError}</div>
+                    <div className="text-xs text-destructive mt-1">{t('offlineQueue.retryFailed')}</div>
                   )}
                 </div>
                 <div className="flex items-center gap-3">
@@ -275,7 +360,7 @@ const OfflineQueueScreen: React.FC = () => {
       </div>
 
       <ConfirmModal
-        open={closingWithout !== null}
+        open={closingWithout !== null && !heldForClose(closingWithout.id)}
         title={t('closeSession.unsentTitle', { count: closingWithout?.left ?? 0 })}
         message={t('closeSession.unsentMessage')}
         confirmText={t('closeSession.closeAnyway')}
@@ -288,16 +373,16 @@ const OfflineQueueScreen: React.FC = () => {
       />
 
       <ConfirmModal
-        open={confirmingClear}
+        open={reviewed}
         title={t('offlineQueue.confirmTitle')}
         message={t('offlineQueue.confirmMessage')}
         danger
         confirmText={t('offlineQueue.discard')}
         onConfirm={() => {
-          clear();
-          setConfirmingClear(false);
+          if (reviewed && unchangedQueues()) clear();
+          setConfirmingClear(null);
         }}
-        onCancel={() => setConfirmingClear(false)}
+        onCancel={() => setConfirmingClear(null)}
       >
         <ul className="space-y-1 text-sm text-pos-text">
           {queue.length > 0 && (
@@ -307,15 +392,6 @@ const OfflineQueueScreen: React.FC = () => {
                 amount: formatCurrency(queue.reduce((sum, q) => sum + orderTotal(q.order), 0)),
               })}
             </li>
-          )}
-          {oldestFirst(cashMovementQueue).map((q) => (
-            <li key={q.id} className="flex justify-between gap-3">
-              <span>{t('offlineQueue.cashMovementEntry', { action: actionLabel(q.action) })}</span>
-              <bdi className="shrink-0 font-semibold">{amountText(q.payload)}</bdi>
-            </li>
-          ))}
-          {sessionCloseQueue.length > 0 && (
-            <li>{t('offlineQueue.clearCloses', { count: sessionCloseQueue.length })}</li>
           )}
         </ul>
       </ConfirmModal>

@@ -49,6 +49,11 @@ on:
         required: false
         default: ubuntu-24.04
         type: string
+      post_deploy_script:
+        description: pnpm script to run in working_directory once the deploy is live; empty runs nothing
+        required: false
+        default: ""
+        type: string
     secrets:
       PAT_TOKEN:
         required: false
@@ -157,3 +162,15 @@ jobs:
             wrangler pages project create "$PROJECT_NAME" --production-branch=main || true
             deploy
           fi
+
+      # Only targets that name a script get this step. The deploy is already
+      # live by now, so a failure here is reported on the step and never fails
+      # the release.
+      - name: Run post-deploy script
+        if: inputs.post_deploy_script != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        working-directory: ${{ inputs.working_directory }}
+        env:
+          POST_DEPLOY_SCRIPT: ${{ inputs.post_deploy_script }}
+        run: pnpm run "$POST_DEPLOY_SCRIPT"

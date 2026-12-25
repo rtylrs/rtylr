@@ -68,6 +68,18 @@ jobs:
         working-directory: .
         run: make -C voxie generate
 
+      # Advice only: names the guide topics whose screen this pull request changed.
+      # The three-dot diff needs both histories, which the shallow checkout lacks.
+      - name: Guide topics to recheck
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --filter=blob:none --unshallow origin \
+            "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF" "$GITHUB_REF" || true
+          pnpm --filter @voxire/guide changed "origin/$BASE_REF"
+
       - name: Typecheck
         run: pnpm --filter @rtylr/portal typecheck
 
@@ -76,6 +88,24 @@ jobs:
 
       - name: Unit tests
         run: pnpm --filter @rtylr/portal test
+
+  # Two POS pull requests can each pass alone and break each other's tests once
+  # both are merged, so the POS suite runs here too.
+  pos:
+    name: POS unit tests
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: clients
+    steps:
+      - *checkout
+      - *setup-pnpm
+      - *setup-node
+      - *install
+      - *contracts
+
+      - name: Unit tests
+        run: pnpm --filter rtylr-pos test
 
   # Pull requests and manual runs only: it is the slowest job, and a push to main
   # has already passed it on the PR.

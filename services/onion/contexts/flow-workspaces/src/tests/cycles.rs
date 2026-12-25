@@ -30,7 +30,10 @@ async fn requests_that_waited_for_the_project_see_what_changed_meanwhile() {
     let insert = |sql: String| {
         let db = db.clone();
         async move {
-            let result = sqlx::query(&sql).execute(&db).await.unwrap();
+            let result = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+                .execute(&db)
+                .await
+                .unwrap();
             result.last_insert_id() as i64
         }
     };

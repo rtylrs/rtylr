@@ -5,6 +5,7 @@ import { createOneKitClient } from '@voxire/api';
 import { SettingsServiceClient } from '@voxire/voxie/pos/settings/v1/client';
 import ScreenLayout from '../../layouts/ScreenLayout';
 import { useSettingsStore } from '../../shared/stores/settingsStore';
+import { useBusinessName } from '../../shared/hooks/useBusinessName';
 import type { POSBusinessProfile, POSFeatureKey } from '../../shared/stores/settingsStore';
 import {
   normalizePOSTheme,
@@ -14,6 +15,7 @@ import {
 } from '../../shared/stores/themeStore';
 import { useCartStore } from '../../shared/stores/cartStore';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
+import { operatorTokenHeader } from '../../shared/services/api/operatorToken';
 import { listPrinters, listSerialPorts } from '../../shared/services/hardware/hardwareDiscovery';
 import type { PrinterInfo, SerialPortInfo } from '../../shared/services/hardware/hardwareDiscovery';
 import { isTauri } from '../../shared/utils/platform';
@@ -63,6 +65,7 @@ const SettingsScreen: React.FC = () => {
   const autoLogoutMinutes = useSettingsStore((st) => st.autoLogoutMinutes);
   const barMode = useSettingsStore((st) => st.barMode);
   const business = useSettingsStore((st) => st.business);
+  const businessName = useBusinessName();
   const businessProfile = useSettingsStore((st) => st.businessProfile);
   const features = useSettingsStore((st) => st.features);
   const kdsHardware = useSettingsStore((st) => st.kdsHardware);
@@ -140,12 +143,15 @@ const SettingsScreen: React.FC = () => {
     setSavingPOSSettings(true);
     try {
       const selectedTheme: POSTheme = normalizePOSTheme(theme);
-      const response = await settingsClient.updatePOSSettings({
-        businessProfile: businessProfile,
-        theme: selectedTheme,
-        features: features,
-        receiptFooter: receiptFooter,
-      });
+      const response = await settingsClient.updatePOSSettings(
+        {
+          businessProfile: businessProfile,
+          theme: selectedTheme,
+          features: features,
+          receiptFooter: receiptFooter,
+        },
+        { headers: operatorTokenHeader() }
+      );
       const settings = response.settings;
       if (settings) {
         setBusinessProfile(settings.businessProfile as POSBusinessProfile);
@@ -172,6 +178,7 @@ const SettingsScreen: React.FC = () => {
               <label className="text-xs text-pos-muted">{t('settings.business.name')}</label>
               <input
                 value={business.name}
+                placeholder={businessName}
                 onChange={(e) => setBusiness({ name: e.target.value })}
                 className={INPUT_CLS}
               />

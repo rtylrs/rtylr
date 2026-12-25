@@ -1,0 +1,248 @@
+{
+  "slug": "qr-menu-restaurant",
+  "locale": "en",
+  "title": "Is a QR menu worth it for a restaurant or cafe?",
+  "metaTitle": "Is a QR Menu Worth It for a Restaurant or Cafe? | rtylr",
+  "description": "QR menu for restaurants: view-only or table ordering, what guests like and dislike, why to keep a printed menu, kitchen flow, payment and upkeep, by venue type.",
+  "excerpt": "A view-only QR menu is cheap and useful if a printed menu stays on hand. Table ordering pays off in some venues and hurts in others. Here is how to tell.",
+  "keyword": "QR menu for restaurants",
+  "segment": "small",
+  "type": "guide",
+  "format": "search",
+  "tags": [
+    "qr-menu",
+    "restaurants"
+  ],
+  "author": "abed-el-fattah-amouneh",
+  "date": "2026-12-24",
+  "readingMinutes": 8,
+  "cover": {
+    "motif": "board",
+    "title": "Menu / Table orders",
+    "rows": [
+      {
+        "label": "Table 7, QR order",
+        "value": "New",
+        "tone": "good"
+      },
+      {
+        "label": "2 items, 1 note",
+        "value": "To kitchen"
+      },
+      {
+        "label": "Grilled halloumi",
+        "value": "Sold out",
+        "tone": "warn"
+      },
+      {
+        "label": "Printed menus",
+        "value": "On hand",
+        "tone": "muted"
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "type": "p",
+      "text": "A view-only QR menu is worth it for almost any venue, as long as a printed menu stays available: it costs little and makes price changes easy. Ordering from the table is worth it only where guests already serve themselves or staff are stretched. In full-service dining, research suggests that pushing guests onto their phones can cost you loyalty."
+    },
+    {
+      "type": "h2",
+      "text": "What is the difference between a view-only menu and ordering from the table?"
+    },
+    {
+      "type": "p",
+      "text": "They share a sticker on the table and almost nothing else. A view-only menu is a web page: the guest scans, reads, and then orders from a person exactly as before. It replaces paper, or sits beside it. Nothing in your service changes."
+    },
+    {
+      "type": "p",
+      "text": "Ordering from the table is a different project. The guest picks items, adds notes and sends the order alone. That order now has to reach the kitchen, join a bill, respect what is sold out and be paid for. It changes what your waiters do, how the kitchen receives work and how mistakes get fixed."
+    },
+    {
+      "type": "h2",
+      "text": "What do guests actually like and dislike about QR menus?"
+    },
+    {
+      "type": "p",
+      "text": "The best known numbers are not flattering. In a May 2022 Technomic survey of 1,000 consumers, [reported by Restaurant Business](https://www.restaurantbusinessonline.com/technology/customers-really-dont-qr-code-menus), 88% said they prefer paper menus to digital ones. In the same survey 66% disliked having to take out a phone as soon as they sat down, and 55% found QR menus hard to read and browse. The one clear point in their favour: 67% agreed they are more sanitary than paper."
+    },
+    {
+      "type": "p",
+      "text": "Read that with care. It is one survey, in the United States, taken when many venues had removed paper menus entirely. It measures how people feel when the phone is the only option. It says little about a venue that offers both."
+    },
+    {
+      "type": "p",
+      "text": "Academic work points the same way and explains why. A 2024 paper in the Journal of Hospitality and Tourism Management found across two studies that [QR code menus reduced customer loyalty compared with traditional menus](https://digitalcommons.memphis.edu/facpub2/169), and that the cause was perceived inconvenience. The effect was stronger for guests who value interaction with staff. The guests most bothered are the ones who came for the service."
+    },
+    {
+      "type": "p",
+      "text": "My reading of both: guests do not object to the code. They object to being left with no alternative, and to pages that are slow and awkward. Offer the QR menu, never impose it, and make the page fast and readable."
+    },
+    {
+      "type": "h2",
+      "text": "Do you still need a printed menu?"
+    },
+    {
+      "type": "p",
+      "text": "Yes. Some guests have a dead battery, no mobile data, or a phone that struggles with your Wi-Fi. Some have poor eyesight. Some simply do not want a screen at dinner. A handful of printed menus kept at the host stand costs very little and answers all of them."
+    },
+    {
+      "type": "p",
+      "text": "The digital menu itself should be readable without effort. The most common mistake is to upload a photo or PDF of the printed menu, which forces guests to pinch and drag across a page designed for paper. The W3C's accessibility guidelines ask that [text can be resized up to 200 percent without losing content or function](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html). A picture of a menu fails that test. Use a real page with real text, large type, strong contrast, and each language you serve in: Arabic, English and French if your guests read all three."
+    },
+    {
+      "type": "p",
+      "text": "There is also a small security habit worth adopting. The US Federal Trade Commission has warned of [scammers covering genuine QR codes with their own](https://consumer.ftc.gov/consumer-alerts/2023/12/scammers-hide-harmful-links-qr-codes-steal-your-information), and it advises people to inspect the address before opening it. Print your web address in plain text under each code so guests can see where it should lead, and have staff glance at the table stickers when they clean."
+    },
+    {
+      "type": "h2",
+      "text": "How should orders reach the kitchen?"
+    },
+    {
+      "type": "p",
+      "text": "This is the question that decides whether table ordering helps or hurts. The worst setup is a separate tablet, an inbox or a chat group that receives QR orders, which someone then retypes into the register. That adds a step, a delay and a new place for mistakes when the floor is busiest."
+    },
+    {
+      "type": "p",
+      "text": "The order should arrive on the register as a normal order for that table, print or appear in the kitchen like any other, and sit on the same bill as whatever the waiter adds later. Before you commit, get clear answers to these:"
+    },
+    {
+      "type": "ul",
+      "items": [
+        "**How does the system know the table?** Each table needs its own code. Ask what happens when guests move, or join two tables.",
+        "**Does anyone confirm the order before it fires?** A code can be photographed and used from outside. A quick staff confirmation, or a rule that the table must be open first, prevents prank orders.",
+        "**What about sold out items?** If the kitchen runs out, the item should disappear from the phone at once, not after the guest has ordered it.",
+        "**Can guests add notes and choices?** Cooking level, no onions, extra sauce. If the options on the phone do not match the options on the register, the kitchen gets confused.",
+        "**How does a second round work?** Repeat orders are where table ordering earns its place. They must join the open bill, not start a new one.",
+        "**What happens when the internet drops?** The guest's phone cannot reach you. Staff need to know immediately so they go back to taking orders in person."
+      ]
+    },
+    {
+      "type": "h2",
+      "text": "How should guests pay for a QR order?"
+    },
+    {
+      "type": "p",
+      "text": "There are three workable patterns. Guests order by phone and pay the waiter at the end, as usual. Guests order and pay at the counter, which suits self service. Or guests pay online from the phone, which needs a payment provider, a merchant account and a way to handle refunds."
+    },
+    {
+      "type": "p",
+      "text": "In Lebanon the first two will carry most venues. The World Bank estimated the dollarized cash economy at [US$9.9 billion, or 45.7 percent of GDP, in 2022](https://www.worldbank.org/en/news/press-release/2023/05/16/lebanon-normalization-of-crisis-is-no-road-to-stabilization), so a flow that insists on online payment will turn away a large share of your guests. Keep cash and the usual bill as the default and treat online payment as an extra. Whatever you choose, make sure a table can still split the bill, and that an order placed by phone is never treated as paid until it is."
+    },
+    {
+      "type": "h2",
+      "text": "How much work is it to keep a QR menu updated?"
+    },
+    {
+      "type": "p",
+      "text": "Setting one up takes an afternoon. Keeping it right is the real cost, and it is paid in attention, not money. A menu that shows last month's prices or a dish you stopped serving does more harm than no QR menu at all."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "**Prices.** If you price in dollars and accept lira, decide where the rate lives and who changes it. The phone and the register must never disagree.",
+        "**Availability.** Sold out items need to be switched off during service, by someone who is already busy.",
+        "**Translations.** Every new dish needs its name and description in each language, checked by someone who reads it natively.",
+        "**Photos.** Good photos sell. Old or missing ones make the page look abandoned.",
+        "**Allergens and notes.** If you list them, they must be correct. If you cannot keep them correct, say to ask the staff."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "The single biggest factor is whether the QR menu and the register share one product list. If they do, a price change is made once. If the menu is a separate tool, every change is made twice, and sooner or later one copy is forgotten. Name one person who owns the menu, and give them five minutes before each service to check it on a phone."
+    },
+    {
+      "type": "h2",
+      "text": "Is it worth it for your type of venue?"
+    },
+    {
+      "type": "p",
+      "text": "This is my own judgment by venue type, based on the points above. Adjust it for your guests."
+    },
+    {
+      "type": "table",
+      "caption": "QR menu decision by venue type",
+      "head": [
+        "Venue type",
+        "View-only QR menu",
+        "Ordering from the table",
+        "Reasoning"
+      ],
+      "rows": [
+        [
+          "Full-service or fine dining",
+          "Optional, beside printed menus",
+          "No",
+          "Guests come for the service, and that is the group research shows is most put off"
+        ],
+        [
+          "Casual restaurant",
+          "Yes, with printed menus on request",
+          "Only for second rounds and extras",
+          "The first order benefits from a waiter, repeat drinks do not"
+        ],
+        [
+          "Cafe with counter service",
+          "Yes",
+          "Yes, if queues are a problem",
+          "Guests already serve themselves, so ordering by phone removes a queue"
+        ],
+        [
+          "Lounge, bar or shisha terrace",
+          "Yes",
+          "Yes",
+          "Long stays with many small repeat orders, often in noise"
+        ],
+        [
+          "Beach club or large outdoor area",
+          "Yes",
+          "Yes, if the signal reaches every table",
+          "Long walking distances for staff. Test coverage first"
+        ],
+        [
+          "Food court stall or self-service",
+          "Yes",
+          "Yes, with pickup",
+          "No table service to protect, and the phone can announce that the order is ready"
+        ],
+        [
+          "Takeaway and pickup",
+          "Yes, as an online menu",
+          "Yes, as pickup ordering",
+          "The code on a flyer or bag brings repeat orders"
+        ],
+        [
+          "Small bakery or kiosk",
+          "Rarely needed",
+          "No",
+          "The products are in front of the guest and the menu board is enough"
+        ]
+      ]
+    },
+    {
+      "type": "p",
+      "text": "If you decide to go ahead, start with view-only for a month, watch how many guests still ask for paper, then try ordering on a few tables before the whole room."
+    },
+    {
+      "type": "p",
+      "text": "For transparency about our own product: in [rtylr](/restaurants/), guests order from a table QR code and the order lands on [the register](/pos/), for dine in, self service or pickup, using the same product list. Online payment is only a link to your own payment page, so rtylr does not process the payment for you. It is free to start during the beta."
+    },
+    {
+      "type": "cta"
+    }
+  ],
+  "faq": [
+    {
+      "question": "Do customers like QR code menus?",
+      "answer": "Surveys suggest most guests prefer a printed menu when asked to choose, and the main complaints are having to take out a phone and pages that are hard to read. Guests are far more accepting when the QR menu is an option beside paper, loads quickly and uses large, clear text. The complaint is about being forced, not about the code."
+    },
+    {
+      "question": "Should I remove printed menus if I have a QR menu?",
+      "answer": "No. Keep a small number of printed menus for guests with no battery, no mobile data, poor eyesight or no wish to use a phone at the table. It costs very little and removes the main reason guests resent QR menus. Reprint them when prices change, or use an insert for the items that change most often."
+    },
+    {
+      "question": "Is a PDF good enough for a QR menu?",
+      "answer": "It works, but poorly. A PDF or photo of a printed menu forces guests to zoom and drag on a small screen, cannot hide a sold out item, and has to be exported and uploaded again for every price change. A proper web page with real text is easier to read, easier to keep current and friendlier to guests who need larger type."
+    }
+  ]
+}

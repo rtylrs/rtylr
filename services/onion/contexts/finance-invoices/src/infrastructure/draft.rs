@@ -86,7 +86,7 @@ impl Store {
             format!("INSERT INTO finance_invoices SET {fields},business_id=?,owner_id=?,created_by=?,invoice_number=?,status='draft',amount_paid=0")
         };
         let money = |v: f64| format!("{v:.2}");
-        let query = sqlx::query(&statement)
+        let query = sqlx::query(sqlx::AssertSqlSafe(statement.as_str()))
             .bind(f.client_name)
             .bind(f.client_email)
             .bind(f.client_address)
@@ -131,7 +131,8 @@ impl Store {
                 .push_values(batch, |mut row, item| {
                     row.push_bind(id)
                         .push_bind(&item.description)
-                        .push_bind(money(item.quantity))
+                        // quantity is decimal(10,3): two decimals would round 2.125 to 2.12.
+                        .push_bind(format!("{:.3}", item.quantity))
                         .push_bind(&item.unit)
                         .push_bind(money(item.unit_price))
                         .push_bind(money(item.tax_rate))

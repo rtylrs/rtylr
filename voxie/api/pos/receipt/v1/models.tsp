@@ -5,7 +5,7 @@ using TypeSpec.Http;
 
 namespace pos.receipt.v1;
 
-/** Receipt is a completed order receipt. */
+/** Receipt is the receipt of a paid order, or of an online order that may not be paid yet. */
 model Receipt {
   @encode(string)
   id: int64;
@@ -13,7 +13,14 @@ model Receipt {
   order_number: string;
   customer_name: string;
   total: float64;
+
+  /** payment_method is "cash" by default, so it names a payment only once payment_status says there is one. */
   payment_method: string;
+
+  /** payment_status is unpaid, partial, paid or refunded. */
+  payment_status: string;
+
+  /** paid_at is the date of the order when no payment date is recorded. */
   paid_at: string;
 }
 

@@ -4,7 +4,8 @@ import { syncQueuedCashMovements } from './syncCashMovementQueue';
 
 const payload = {
   branch_id: 1,
-  session_id: 0,
+  session_id: 10,
+  client_entry_id: 'movement-1',
   employee_id: 1,
   amount: 25,
   reason: 'Safe deposit',
@@ -58,6 +59,31 @@ describe('syncQueuedCashMovements', () => {
 
     expect(result).toEqual({ attempted: 1, synced: 0, failed: 1 });
     expect(markFailed).toHaveBeenCalledWith('cm_1', 'offline');
+  });
+
+  it('does not submit a replaced movement after waiting for the server', async () => {
+    const original = entry();
+    let current = original;
+    const syncMovement = vi.fn();
+    const retry = vi.fn();
+    const result = await syncQueuedCashMovements({
+      entries: [original],
+      syncMovement,
+      retry,
+      markSynced: vi.fn(),
+      markFailed: vi.fn(),
+      readEntry: () => current,
+      gate: {
+        isOpen: async () => {
+          current = entry({ payload: { ...payload, client_entry_id: null } });
+          return true;
+        },
+        lost: vi.fn(),
+      },
+    });
+    expect(result.attempted).toBe(0);
+    expect(retry).not.toHaveBeenCalled();
+    expect(syncMovement).not.toHaveBeenCalled();
   });
 
   it('skips records that are already syncing', async () => {

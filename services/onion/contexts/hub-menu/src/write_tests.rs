@@ -16,11 +16,13 @@ async fn setup() -> (MySqlPool, SqlMenuRepository) {
         "hub_menu_currencies",
         "hub_menu_translations",
     ] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE business_id=?"))
-            .bind(BUSINESS)
-            .execute(&db)
-            .await
-            .unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE business_id=?"
+        )))
+        .bind(BUSINESS)
+        .execute(&db)
+        .await
+        .unwrap();
     }
     (db.clone(), SqlMenuRepository::new(db))
 }
@@ -120,4 +122,50 @@ async fn rows_written_together_match_rows_written_one_by_one() {
     source.sort();
     target.sort();
     assert_eq!(source, target);
+}
+
+#[tokio::test]
+#[ignore = "requires migrated ONION_TEST_DATABASE_URL"]
+async fn only_the_marketing_box_opts_a_guest_in() {
+    use crate::application::GuestCapturer;
+    let db = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let clear = "DELETE FROM crm_customers WHERE business_id=8822;
+        DELETE FROM businesses WHERE id=8822; DELETE FROM users WHERE id=8822";
+    sqlx::raw_sql(clear).execute(&db).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO users(id,email,password_hash) VALUES(8822,'guests@example.test','');
+        INSERT INTO businesses(id,owner_id,name,slug) VALUES(8822,8822,'Guests','menu-guests')",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let guests = crate::infrastructure::SqlGuestCapturer::new(
+        db.clone(),
+        std::sync::Arc::new(onion_platform::backplane::Backplane::from_env().unwrap()),
+    );
+    for (email, ticked) in [
+        ("old-page@example.test", false),
+        ("ticked@example.test", true),
+    ] {
+        guests
+            .capture(8822, 0, "Sam", "", email, "", ticked)
+            .await
+            .unwrap();
+    }
+    let agreed: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT email,COALESCE(consent->'$.marketing'=TRUE,FALSE) FROM crm_customers WHERE business_id=8822 ORDER BY id",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        agreed,
+        [
+            ("old-page@example.test".to_string(), false),
+            ("ticked@example.test".into(), true)
+        ]
+    );
+    sqlx::raw_sql(clear).execute(&db).await.unwrap();
 }

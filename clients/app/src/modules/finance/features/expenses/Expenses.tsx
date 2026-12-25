@@ -29,6 +29,7 @@ import { useSettings } from '../../shared/lib/settings';
 import { canFinancePermission } from '../../shared/lib/financePermissions';
 import { exportExpensesCsv } from '../../shared/lib/exports';
 import {
+  expenseState,
   expenseStatusStyle,
   formatExact,
   isFromRegister,
@@ -234,6 +235,7 @@ const Expenses: React.FC = () => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [supplierFilter, setSupplierFilter] = useState<string>('all');
   const [registerOnly, setRegisterOnly] = useState(false);
   const {
     data,
@@ -259,6 +261,19 @@ const Expenses: React.FC = () => {
     t(`financeExpenses.status.${status}`, { defaultValue: status });
 
   const allExpenses = useMemo<Expense[]>(() => data?.expenses ?? [], [data]);
+  const supplierLabel = (e: Pick<Expense, 'supplierId' | 'supplierName'>): string =>
+    e.supplierId ? e.supplierName || t('financeExpenses.supplierDeleted') : '';
+  // Only the suppliers these expenses name: a Finance member may not be able
+  // to read the Operations supplier list at all.
+  const suppliers = useMemo(() => {
+    const byId = new Map<string, string>();
+    for (const e of allExpenses) {
+      if (e.supplierId && !byId.get(e.supplierId)) byId.set(e.supplierId, e.supplierName ?? '');
+    }
+    return [...byId]
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [allExpenses]);
   // The contract has no date filter, so the whole ledger arrives and every
   // figure on this page is scoped to the month in view here. The total, the
   // breakdown and the rows used to disagree: the total was this month, the
@@ -305,14 +320,24 @@ const Expenses: React.FC = () => {
       String(e.categoryId) !== categoryFilter
     )
       return false;
+    if (supplierFilter !== 'all' && e.supplierId !== supplierFilter) return false;
     if (!query) return true;
-    return [e.description, e.vendor ?? '', e.notes ?? '', categoryOf(e.categoryId).name]
+    return [
+      e.description,
+      e.vendor ?? '',
+      e.supplierName ?? '',
+      e.notes ?? '',
+      categoryOf(e.categoryId).name,
+    ]
       .join(' ')
       .toLowerCase()
       .includes(query);
   });
   const filtered =
-    query !== '' || (!registerOnly && statusFilter !== 'all') || categoryFilter !== 'all';
+    query !== '' ||
+    (!registerOnly && statusFilter !== 'all') ||
+    categoryFilter !== 'all' ||
+    supplierFilter !== 'all';
 
   const start = (page - 1) * PAGE_SIZE;
   const rows = visibleRows.slice(start, start + PAGE_SIZE);
@@ -328,6 +353,7 @@ const Expenses: React.FC = () => {
     setSearch('');
     setStatusFilter('all');
     setCategoryFilter('all');
+    setSupplierFilter('all');
     setPage(1);
   };
   const toggleRegisterOnly = (): void => {
@@ -344,7 +370,7 @@ const Expenses: React.FC = () => {
         vendor: e.vendor ?? '',
         category: categoryOf(e.categoryId).name,
         paymentMethod: paymentLabel(e.paymentMethod),
-        status: statusLabel(e.status),
+        status: statusLabel(expenseState(e)),
         amount: e.amount,
         currency: e.currency || homeCurrency,
         receiptUrl: e.receiptUrl ?? '',
@@ -481,6 +507,24 @@ const Expenses: React.FC = () => {
             ))}
             <option value="none">{t('financeExpenses.uncategorized')}</option>
           </select>
+          {suppliers.length > 0 && (
+            <select
+              value={supplierFilter}
+              onChange={(e) => {
+                setSupplierFilter(e.target.value);
+                setPage(1);
+              }}
+              aria-label={t('financeExpenses.supplier')}
+              style={{ ...inputStyle, width: 'auto', maxWidth: 180 }}
+            >
+              <option value="all">{t('financeExpenses.allSuppliers')}</option>
+              {suppliers.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name || t('financeExpenses.supplierDeleted')}
+                </option>
+              ))}
+            </select>
+          )}
           <button
             type="button"
             style={ghostBtn}
@@ -631,12 +675,13 @@ const Expenses: React.FC = () => {
                       </button>
                     </div>
                   ) : (
-                    <table style={{ width: '100%', minWidth: 640, borderCollapse: 'collapse' }}>
+                    <table style={{ width: '100%', minWidth: 760, borderCollapse: 'collapse' }}>
                       <thead>
                         <tr style={{ borderBottom: '1px solid var(--hub-border)' }}>
                           <th style={thStyle}>{t('financeCommon.date')}</th>
                           <th style={thStyle}>{t('financeCommon.description')}</th>
                           <th style={thStyle}>{t('financeCommon.category')}</th>
+                          <th style={thStyle}>{t('financeExpenses.supplier')}</th>
                           <th style={thStyle}>{t('financeCommon.status')}</th>
                           <th style={{ ...thStyle, textAlign: 'end' }}>
                             {t('financeCommon.amount')}
@@ -650,7 +695,8 @@ const Expenses: React.FC = () => {
                           const registerReview = needsRegisterReview(exp);
                           const details = [
                             isFromRegister(exp) && t('financeExpenses.register.source'),
-                            exp.vendor,
+                            // With a supplier, the vendor is its name: the column shows it.
+                            !exp.supplierId && exp.vendor,
                             paymentLabel(exp.paymentMethod),
                           ]
                             .filter(Boolean)
@@ -726,6 +772,9 @@ const Expenses: React.FC = () => {
                               <td style={tdStyle}>
                                 <CategoryChip name={category.name} color={category.color} />
                               </td>
+                              <td style={{ ...tdStyle, color: 'var(--hub-text-muted)' }}>
+                                {supplierLabel(exp)}
+                              </td>
                               <td style={tdStyle}>
                                 {registerReview && canApprove ? (
                                   <Link
@@ -779,13 +828,13 @@ const Expenses: React.FC = () => {
                                       whiteSpace: 'nowrap',
                                       ...(registerReview
                                         ? expenseStatusStyle.pending
-                                        : (expenseStatusStyle[exp.status] ??
+                                        : (expenseStatusStyle[expenseState(exp)] ??
                                           expenseStatusStyle.pending)),
                                     }}
                                   >
                                     {registerReview
                                       ? t('financeExpenses.register.toReview')
-                                      : statusLabel(exp.status)}
+                                      : statusLabel(expenseState(exp))}
                                   </span>
                                 )}
                               </td>

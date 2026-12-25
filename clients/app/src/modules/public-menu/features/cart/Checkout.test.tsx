@@ -197,6 +197,45 @@ describe('Checkout validation and submit', () => {
     });
   });
 
+  it('asks for marketing separately and leaves the box empty', async () => {
+    createPublicOrder.mockResolvedValue({
+      orderId: '9001',
+      orderNumber: 'ORD-9001',
+      publicToken: 'tok-abc',
+    });
+    const order = async (tick: boolean) => {
+      useCartStore.getState().addItem({ menuItemId: 7, name: 'Falafel wrap', unitPrice: 5.5 });
+      const view = render(<Checkout />);
+      const box = screen.getByLabelText('Send me offers and news');
+      expect(box).not.toBeChecked();
+      if (tick) fireEvent.click(box);
+      fireEvent.change(screen.getByLabelText('Name *'), { target: { value: 'Sam' } });
+      fireEvent.change(screen.getByLabelText('Phone Number *'), { target: { value: '+15550199' } });
+      fireEvent.click(screen.getByRole('button', { name: /Place Order/ }));
+      await waitFor(() => expect(createPublicOrder).toHaveBeenCalled());
+      view.unmount();
+      const request = createPublicOrder.mock.calls[0][0];
+      createPublicOrder.mockClear();
+      return request;
+    };
+
+    expect(await order(false)).toMatchObject({ crmOptIn: true, marketingOptIn: false });
+    expect(await order(true)).toMatchObject({ marketingOptIn: true });
+  });
+
+  it('asks for consent and the address on a menu with one way to order', () => {
+    useCartStore.setState({ availableFulfillmentModes: ['pickup'], fulfillmentMode: 'pickup' });
+    const view = render(<Checkout />);
+    expect(screen.getByLabelText('Send me offers and news')).not.toBeChecked();
+    expect(screen.getByLabelText('Earn loyalty stamps & save order history')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pickup' })).not.toBeInTheDocument();
+    view.unmount();
+
+    useCartStore.setState({ availableFulfillmentModes: ['delivery'], fulfillmentMode: 'delivery' });
+    render(<Checkout />);
+    expect(screen.getByLabelText(/address/i)).toBeInTheDocument();
+  });
+
   it('clears the cart and navigates to the order status page with the slug and token', async () => {
     searchState.value = '?slug=acme';
     createPublicOrder.mockResolvedValue({

@@ -386,6 +386,33 @@ pub async fn idempotency_middleware(
         return key_too_long();
     }
 
+    // These routes recheck current grants. Mutations handle retries with
+    // their own transaction records; a refund's key is stored with the refund,
+    // a website form's with its lead, so a form never depends on Redis.
+    if method == Method::POST
+        && request
+            .extensions()
+            .get::<axum::extract::MatchedPath>()
+            .is_some_and(|path| {
+                matches!(
+                    path.as_str(),
+                    "/quote"
+                        | "/contact"
+                        | "/pos/session/v1/sessions/{id}/close"
+                        | "/pos/session/v1/sessions/{id}/bound-close"
+                        | "/pos/orders/payments/v2/orders/{order_id}/payment"
+                        | "/pos/orders/refunds/v1/orders/{order_id}/refund"
+                        | "/pos/orders/{id}/refund/approve"
+                        | "/pos/orders/{id}/refund/override"
+                        | "/pos/cash/v1/legacy-links"
+                        | "/pos/cash/v1/legacy-links/review"
+                        | "/pos/cash/v1/legacy-links/confirm"
+                )
+            })
+    {
+        return next.run(request).await;
+    }
+
     let cache_key = build_idempotency_key(&request, &key);
     if let Some(redis) = state.redis.clone() {
         return serve_redis(state, redis, cache_key, request, next).await;
@@ -614,6 +641,133 @@ mod tests {
             ));
         use tower::ServiceExt;
         app.oneshot(request).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn refunds_reach_their_stored_key_even_when_redis_is_down() {
+        use tower::ServiceExt;
+        for (pattern, path) in [
+            (
+                "/pos/orders/refunds/v1/orders/{order_id}/refund",
+                "/pos/orders/refunds/v1/orders/7/refund",
+            ),
+            (
+                "/pos/orders/{id}/refund/approve",
+                "/pos/orders/7/refund/approve",
+            ),
+            (
+                "/pos/orders/{id}/refund/override",
+                "/pos/orders/7/refund/override",
+            ),
+        ] {
+            for redis in [None, Some(Arc::new(Backplane::unreachable_for_tests()))] {
+                let count = Arc::new(AtomicUsize::new(0));
+                let seen = count.clone();
+                let app = axum::Router::new()
+                    .route(
+                        pattern,
+                        axum::routing::post(move || {
+                            let seen = seen.clone();
+                            async move {
+                                seen.fetch_add(1, Ordering::SeqCst);
+                                "refunded"
+                            }
+                        }),
+                    )
+                    .layer(axum::middleware::from_fn_with_state(
+                        Arc::new(IdempotencyState::new(redis.clone())),
+                        idempotency_middleware,
+                    ));
+                for _ in 0..2 {
+                    let request = post_request(path, Some("refund-1"), "same");
+                    let response = app.clone().oneshot(request).await.unwrap();
+                    assert_eq!(response.status(), StatusCode::OK, "{path}");
+                    assert!(!response.headers().contains_key("idempotent-replayed"));
+                }
+                // Both attempts reach the handler, which answers from the database.
+                assert_eq!(count.load(Ordering::SeqCst), 2, "{path}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn cache_exceptions_are_specific_to_matched_post_routes() {
+        use tower::ServiceExt;
+
+        for (method, pattern, path) in [
+            (
+                Method::PUT,
+                "/pos/session/v1/sessions/{id}/close",
+                "/pos/session/v1/sessions/10/close",
+            ),
+            (
+                Method::PATCH,
+                "/pos/session/v1/sessions/{id}/bound-close",
+                "/pos/session/v1/sessions/10/bound-close",
+            ),
+            (
+                Method::POST,
+                "/pos/session/v1/sessions/{id}/{action}",
+                "/pos/session/v1/sessions/10/close",
+            ),
+            (
+                Method::POST,
+                "/pos/session/v1/sessions/open",
+                "/pos/session/v1/sessions/open",
+            ),
+            (
+                Method::PUT,
+                "/pos/cash/v1/legacy-links",
+                "/pos/cash/v1/legacy-links",
+            ),
+            (
+                Method::PATCH,
+                "/pos/cash/v1/legacy-links/review",
+                "/pos/cash/v1/legacy-links/review",
+            ),
+            (
+                Method::POST,
+                "/pos/cash/v1/legacy-links/{action}",
+                "/pos/cash/v1/legacy-links/review",
+            ),
+            (
+                Method::POST,
+                "/pos/cash/v1/legacy-links/other",
+                "/pos/cash/v1/legacy-links/other",
+            ),
+            (
+                Method::PUT,
+                "/pos/cash/v1/legacy-links/confirm",
+                "/pos/cash/v1/legacy-links/confirm",
+            ),
+            (
+                Method::POST,
+                "/pos/cash/v1/legacy-links/{action}",
+                "/pos/cash/v1/legacy-links/confirm",
+            ),
+            (
+                Method::POST,
+                "/pos/cash/v1/legacy-links/confirm/other",
+                "/pos/cash/v1/legacy-links/confirm/other",
+            ),
+        ] {
+            let app = axum::Router::new()
+                .route(pattern, axum::routing::any(|| async { "saved" }))
+                .layer(axum::middleware::from_fn_with_state(
+                    Arc::new(IdempotencyState::new(None)),
+                    idempotency_middleware,
+                ));
+            for replay in [false, true] {
+                let mut request = post_request(path, Some("key-1"), "same");
+                *request.method_mut() = method.clone();
+                let response = app.clone().oneshot(request).await.unwrap();
+                assert_eq!(response.status(), StatusCode::OK);
+                assert_eq!(
+                    response.headers().contains_key("idempotent-replayed"),
+                    replay
+                );
+            }
+        }
     }
 
     #[tokio::test]

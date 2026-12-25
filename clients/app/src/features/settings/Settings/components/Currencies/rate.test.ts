@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatRate, normalizeRate } from './rate';
+import { formatRate, normalizeRate, normalizeRateGap } from './rate';
 
 describe('normalizeRate', () => {
   it('reads a comma as the thousands separator in English', () => {
@@ -67,6 +67,23 @@ describe('formatRate', () => {
   it('reads back what it shows', () => {
     for (const locale of ['en', 'fr', 'ar-EG']) {
       expect(normalizeRate(formatRate('89500.25', locale), locale)).toBe('89500.25');
+    }
+  });
+});
+
+describe('normalizeRateGap', () => {
+  it('preserves exact percentages from zero to the storage limit', () => {
+    expect(normalizeRateGap('0.00', 'en')).toBe('0.00');
+    expect(normalizeRateGap('٠٫٠١', 'ar')).toBe('0.01');
+    expect(normalizeRateGap('999,99', 'fr')).toBe('999.99');
+    expect(normalizeRateGap('۲٫۵۰', 'ar')).toBe('2.50');
+  });
+
+  it('rejects misplaced separators and excessive precision without rounding', () => {
+    expect(normalizeRateGap('2,5', 'en')).toBeNull();
+    expect(normalizeRateGap('2.5', 'fr')).toBeNull();
+    for (const invalid of ['', '1.234', '1e2', '-1', '1 2', '1000', '1.2.3', '1,000', '١٬٢']) {
+      expect(normalizeRateGap(invalid, 'en')).toBeNull();
     }
   });
 });

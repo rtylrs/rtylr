@@ -11,8 +11,8 @@ import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useThemeStore } from '../../shared/stores/themeStore';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
-import { useUserStore, businessDisplayName } from '../../shared/stores/userStore';
-import { useSettingsStore } from '../../shared/stores/settingsStore';
+import { useUserStore } from '../../shared/stores/userStore';
+import { useBusinessName } from '../../shared/hooks/useBusinessName';
 import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
 import { useCartStore } from '../../shared/stores/cartStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
@@ -98,9 +98,7 @@ const POSLayout: React.FC<POSLayoutProps> = ({ children }) => {
   const endSession = useEmployeeSessionStore((s) => s.endSession);
   const employee = useEmployeeSessionStore((s) => s.employee);
   const employeeSessionActive = useEmployeeSessionStore((s) => s.isActive);
-  const businessProfile = useUserStore((s) => s.businessProfile);
   const userIdValue = useUserStore((s) => s.userId);
-  const configuredBusinessName = useSettingsStore((s) => s.business.name.trim());
   const locationId = useTerminalContextStore((s) => s.locationId);
   const terminalId = useTerminalContextStore((s) => s.terminalId);
   const cartItems = useCartStore((s) => s.items);
@@ -114,7 +112,7 @@ const POSLayout: React.FC<POSLayoutProps> = ({ children }) => {
   const offlineQueue = useOfflineQueueStore((s) => s.queue);
   const online = useOfflineQueueStore((s) => s.online);
   const cashMovementQueue = useCashMovementQueueStore((s) => s.queue);
-  const businessName = configuredBusinessName || businessDisplayName(businessProfile);
+  const businessName = useBusinessName();
   const caretOpen = useCaretStore((s) => s.isOpen);
   const caretWidth = useCaretSettingsStore((s) => s.panelWidth);
   const userId = Number(userIdValue ?? 0);
@@ -141,7 +139,7 @@ const POSLayout: React.FC<POSLayoutProps> = ({ children }) => {
         pathname: location.pathname,
         routeLabels: POS_ROUTE_LABELS,
         routeModules: POS_ROUTE_MODULES,
-        businessName: businessName ?? undefined,
+        businessName,
         role: employee?.role,
         selected: {
           ...(orderId ? { order_id: orderId } : {}),

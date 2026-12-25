@@ -1,5 +1,5 @@
 use super::{adjustments, checkout, create, reads, resume};
-use crate::domain::resume::{Edit, Failure, Line};
+use crate::domain::resume::{Edit, Failure, Line, Refusal};
 use sqlx::{MySqlConnection, MySqlPool};
 
 const BUSINESS: i64 = 8_201;
@@ -66,9 +66,11 @@ async fn sale_lines_are_priced_and_stored_in_order() -> sqlx::Result<()> {
     // More lines than one insert holds.
     edit.items
         .extend((0..resume::BATCH).map(|_| line(82_001_002, 0, &[])));
-    assert!(resume::reprice(&mut tx, BUSINESS, 9, &mut edit)
-        .await
-        .is_ok());
+    assert!(
+        resume::reprice(&mut tx, BUSINESS, resume::Discounter::Account(9), &mut edit)
+            .await
+            .is_ok()
+    );
     assert!(resume::insert_lines(&mut tx, 82_004_001, &edit)
         .await
         .is_ok());
@@ -177,7 +179,9 @@ async fn unavailable_items_are_reported_once_in_order() -> sqlx::Result<()> {
         ],
         ..Default::default()
     };
-    let Err(Failure::Prices(bad)) = resume::reprice(&mut tx, BUSINESS, 9, &mut edit).await else {
+    let Err(Failure::Prices(bad)) =
+        resume::reprice(&mut tx, BUSINESS, resume::Discounter::Account(9), &mut edit).await
+    else {
         panic!("unavailable items must be refused")
     };
     assert_eq!(
@@ -193,10 +197,144 @@ async fn unavailable_items_are_reported_once_in_order() -> sqlx::Result<()> {
     edit.items = vec![line(82_001_005, 0, &[]), line(82_001_001, 0, &[])];
     edit.items[1].discount_pct = 5.0;
     assert!(matches!(
-        resume::reprice(&mut tx, BUSINESS, 9, &mut edit).await,
+        resume::reprice(&mut tx, BUSINESS, resume::Discounter::Account(9), &mut edit).await,
         Err(Failure::Discount)
     ));
     tx.rollback().await
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn line_discounts_follow_the_pin_users_own_settings() -> sqlx::Result<()> {
+    let pool = pool().await;
+    let mut tx = pool.begin().await?;
+    menu(&mut tx).await?;
+    // The account (9) may discount up to 50% at 1; the PIN user (11) only up to
+    // 10% at 1 (place 82006001), and not at all at 2 (place 82006002).
+    sqlx::raw_sql(
+        "INSERT INTO pos_users(id,owner_id,business_id,user_id,location_id,name,can_apply_discount,max_discount_pct,is_active) VALUES
+         (82006000,8201,8201,9,1,'Owner',TRUE,50,TRUE),(82006001,8201,8201,11,1,'Sam',TRUE,10,TRUE),
+         (82006002,8201,8201,11,2,'Sam',FALSE,0,TRUE);",
+    )
+    .execute(&mut *tx)
+    .await?;
+    let pin = |roster, location| {
+        resume::Discounter::Pin(resume::Pin {
+            roster,
+            employee: 11,
+            location,
+        })
+    };
+    let account = resume::Discounter::Account(9);
+    assert!(
+        discounted(&mut tx, account, 40.).await.is_ok(),
+        "no PIN: the account decides"
+    );
+    assert!(
+        discounted(&mut tx, pin(82_006_001, 1), 10.).await.is_ok(),
+        "within the PIN user's limit"
+    );
+    assert!(matches!(
+        discounted(&mut tx, pin(82_006_001, 1), 40.).await,
+        Err(Failure::Limit)
+    ));
+    assert!(matches!(
+        discounted(&mut tx, pin(82_006_002, 2), 5.).await,
+        Err(Failure::Discount)
+    ));
+    // A place read for another location, a token with no place, a place no longer active.
+    for who in [pin(82_006_001, 2), resume::Discounter::Unplaced] {
+        assert!(matches!(
+            discounted(&mut tx, who, 5.).await,
+            Err(Failure::Actor(Refusal::Roster))
+        ));
+    }
+    sqlx::query("UPDATE pos_users SET is_active=FALSE WHERE id=82006001")
+        .execute(&mut *tx)
+        .await?;
+    assert!(matches!(
+        discounted(&mut tx, pin(82_006_001, 1), 5.).await,
+        Err(Failure::Actor(Refusal::Roster))
+    ));
+    // Lines with no discount never ask.
+    assert!(discounted(&mut tx, pin(82_006_001, 1), 0.).await.is_ok());
+    tx.rollback().await
+}
+
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL with migrated MySQL tables"]
+async fn a_zero_limit_allows_no_line_discount_and_amounts_are_capped() -> sqlx::Result<()> {
+    let pool = pool().await;
+    let mut tx = pool.begin().await?;
+    menu(&mut tx).await?;
+    // Two cakes at 7.25: a line of 14.50. The account (9) may take 50% off, the
+    // PIN user (11) 10% at place 82006001, and the account 10 none: its limit is 0.
+    sqlx::raw_sql(
+        "INSERT INTO pos_users(id,owner_id,business_id,user_id,location_id,name,can_apply_discount,max_discount_pct,is_active) VALUES
+         (82006000,8201,8201,9,1,'Owner',TRUE,50,TRUE),(82006001,8201,8201,11,1,'Sam',TRUE,10,TRUE),
+         (82006003,8201,8201,10,1,'Zero',TRUE,0,TRUE);",
+    )
+    .execute(&mut *tx)
+    .await?;
+    let sam = resume::Discounter::Pin(resume::Pin {
+        roster: 82_006_001,
+        employee: 11,
+        location: 1,
+    });
+    let account = resume::Discounter::Account(9);
+    let zero = resume::Discounter::Account(10);
+    let refused = |result: Result<(), Failure>, expected: &str| match result {
+        Err(Failure::Setting(message)) => assert_eq!(message, expected),
+        Err(Failure::Limit) => assert_eq!("limit", expected),
+        Ok(()) => assert_eq!("ok", expected),
+        Err(_) => panic!("unexpected refusal, expected {expected}"),
+    };
+    // A limit of 0 refuses percent and amount alike.
+    refused(cut(&mut tx, zero, 5., 0.).await, resume::ZERO_LIMIT);
+    refused(cut(&mut tx, zero, 0., 0.5).await, resume::ZERO_LIMIT);
+    sqlx::query("UPDATE pos_users SET max_discount_pct=0 WHERE id=82006001")
+        .execute(&mut *tx)
+        .await?;
+    refused(cut(&mut tx, sam, 0., 0.5).await, resume::ZERO_LIMIT);
+    sqlx::query("UPDATE pos_users SET max_discount_pct=10 WHERE id=82006001")
+        .execute(&mut *tx)
+        .await?;
+    // An amount counts against the limit at the line's real price, with its percent.
+    refused(cut(&mut tx, account, 0., 7.25).await, "ok");
+    refused(cut(&mut tx, account, 0., 7.30).await, "limit");
+    refused(cut(&mut tx, sam, 0., 1.45).await, "ok");
+    refused(cut(&mut tx, sam, 0., 1.50).await, "limit");
+    refused(cut(&mut tx, sam, 5., 0.70).await, "ok");
+    refused(cut(&mut tx, sam, 5., 1.).await, "limit");
+    tx.rollback().await
+}
+
+/// One line of cake at location 1 with this discount, priced for `who`.
+async fn discounted(
+    conn: &mut MySqlConnection,
+    who: resume::Discounter,
+    pct: f64,
+) -> Result<(), Failure> {
+    cut(conn, who, pct, 0.).await
+}
+
+/// Two cakes (14.50) at location 1 with this percent and amount off, priced for `who`.
+async fn cut(
+    conn: &mut MySqlConnection,
+    who: resume::Discounter,
+    pct: f64,
+    amount: f64,
+) -> Result<(), Failure> {
+    let mut edit = Edit {
+        location_id: 1,
+        items: vec![Line {
+            discount_pct: pct,
+            discount_amount: amount,
+            ..line(82_001_002, 0, &[])
+        }],
+        ..Default::default()
+    };
+    resume::reprice(conn, BUSINESS, who, &mut edit).await
 }
 
 #[tokio::test]
@@ -205,8 +343,8 @@ async fn split_moves_each_group_or_fails() -> sqlx::Result<()> {
     let pool = pool().await;
     let mut tx = pool.begin().await?;
     sqlx::raw_sql(
-        "INSERT INTO pos_orders(id,owner_id,business_id,order_number,status,total) VALUES
-         (82004001,8201,8201,'SPLIT-1','pending',30),(82004002,8201,8201,'SPLIT-2','pending',5);
+        "INSERT INTO pos_orders(id,owner_id,business_id,order_number,status,total,customer_phone) VALUES
+         (82004001,8201,8201,'SPLIT-1','pending',30,'70111222'),(82004002,8201,8201,'SPLIT-2','pending',5,NULL);
          INSERT INTO pos_order_items(id,order_id,name,quantity,unit_price,tax_rate,total) VALUES
          (82005001,82004001,'A',1,10,10,11),(82005002,82004001,'B',2,5,0,10),(82005003,82004001,'C',1,9,0,9),
          (82005004,82004002,'D',1,5,0,5);",
@@ -228,12 +366,13 @@ async fn split_moves_each_group_or_fails() -> sqlx::Result<()> {
                 .fetch_all(&mut *tx)
                 .await?;
         assert_eq!(moved, items);
-        let stored: String =
-            sqlx::query_scalar("SELECT CAST(total AS CHAR) FROM pos_orders WHERE id=?")
+        // The phone tells the worker that a guest's menu order was counted at checkout.
+        let stored: (String, Option<String>) =
+            sqlx::query_as("SELECT CAST(total AS CHAR),customer_phone FROM pos_orders WHERE id=?")
                 .bind(child)
                 .fetch_one(&mut *tx)
                 .await?;
-        assert_eq!(stored, total);
+        assert_eq!(stored, (total.into(), Some("70111222".into())));
     }
     let status: String = sqlx::query_scalar("SELECT status FROM pos_orders WHERE id=82004001")
         .fetch_one(&mut *tx)
@@ -255,10 +394,10 @@ async fn split_moves_each_group_or_fails() -> sqlx::Result<()> {
 
 async fn shadow(pool: &MySqlPool, tables: &[&str]) -> sqlx::Result<()> {
     for table in tables {
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE TEMPORARY TABLE test_{table} SELECT * FROM {table} LIMIT 0;
              ALTER TABLE test_{table} RENAME TO {table};"
-        ))
+        )))
         .execute(pool)
         .await?;
     }
@@ -437,7 +576,7 @@ async fn a_payment_does_not_wait_for_stock_but_still_takes_it() -> sqlx::Result<
         INSERT INTO stock_locations(id,owner_id,business_id,name,source_table,source_id) VALUES (82050002,8205,8205,'Branch','pos_locations',82050001);
         INSERT INTO erp_products(id,owner_id,business_id,name,sale_price,is_active,track_inventory,stock_quantity) VALUES (82050003,8205,8205,'Tea',5,TRUE,TRUE,10);
         INSERT INTO stock_levels(owner_id,business_id,location_id,product_id,on_hand) VALUES (8205,8205,82050002,82050003,10);
-        INSERT INTO pos_sessions(id,owner_id,business_id,staff_id,status) VALUES (82050004,8205,8205,1,'open');
+        INSERT INTO pos_sessions(id,owner_id,business_id,staff_id,location_id,status) VALUES (82050004,8205,8205,1,82050001,'open');
         INSERT INTO pos_orders(id,owner_id,business_id,session_id,location_id,order_number,status,payment_status,total) VALUES (82051001,8205,8205,82050004,82050001,'A','pending','unpaid',10);
         INSERT INTO pos_order_items(order_id,menu_item_id,name,quantity,unit_price,total) VALUES (82051001,82050003,'Tea',2,5,10);")
         .execute(&pool).await?;
@@ -452,6 +591,9 @@ async fn a_payment_does_not_wait_for_stock_but_still_takes_it() -> sqlx::Result<
         ..Default::default()
     };
 
+    let scope = onion_platform::auth::PosLocationScope::Restricted(vec![82_050_001]);
+    let request = crate::domain::settlement::PaymentRequest::Standard(&payment, &scope);
+
     // Someone is changing the product, so its stock cannot be taken yet.
     let mut busy = pool.begin().await?;
     sqlx::query("SELECT id FROM erp_products WHERE id=82050003 FOR UPDATE")
@@ -459,7 +601,7 @@ async fn a_payment_does_not_wait_for_stock_but_still_takes_it() -> sqlx::Result<
         .await?;
     let paid = tokio::time::timeout(
         Duration::from_secs(5),
-        orders.pay(8205, 1, &payment, &NoTickets),
+        orders.pay(8205, 1, request, &NoTickets),
     )
     .await;
     assert!(matches!(paid, Ok(Ok(()))), "the payment waited for stock");
@@ -489,7 +631,7 @@ async fn a_payment_does_not_wait_for_stock_but_still_takes_it() -> sqlx::Result<
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert_eq!(stock().await?, 8);
-    assert!(orders.pay(8205, 1, &payment, &NoTickets).await.is_err());
+    assert!(orders.pay(8205, 1, request, &NoTickets).await.is_err());
     // Doing the work again, as the worker may, takes nothing more.
     super::delivery::deliver(&pool, 8205, 82_051_001).await?;
     assert_eq!(stock().await?, 8);

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use axum::extract::{Request, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::post;
 use axum::Router;
@@ -12,6 +12,7 @@ use voxie_contracts::contracts::website::lead::v1::types::{
 };
 
 use crate::application::WebsiteLeadService;
+use crate::crm::usable_email;
 use crate::domain::{
     is_allowed_language, is_allowed_newsletter_source, LeadInput, SubscriberInput,
 };
@@ -168,7 +169,7 @@ fn fail_validation(violations: Vec<String>) -> Response {
     validation_error_response(violations)
 }
 
-fn simple_email(value: &str) -> bool {
+pub(crate) fn simple_email(value: &str) -> bool {
     let Some((local, domain)) = value.split_once('@') else {
         return false;
     };
@@ -184,10 +185,27 @@ fn simple_email(value: &str) -> bool {
     domain.contains('.')
 }
 
+/// The browser sends one UUID per filled form, so a resend of the same form is
+/// recognised even after the shared idempotency cache has forgotten it.
+fn submission_key(headers: &HeaderMap) -> Option<String> {
+    let value = headers
+        .get(onion_platform::idempotency::IDEMPOTENCY_HEADER)?
+        .to_str()
+        .ok()?
+        .trim();
+    let uuid = value.len() == 36
+        && value.char_indices().all(|(index, c)| match index {
+            8 | 13 | 18 | 23 => c == '-',
+            _ => c.is_ascii_hexdigit(),
+        });
+    uuid.then(|| value.to_ascii_lowercase())
+}
+
 async fn submit_quote(
     State(service): State<Arc<WebsiteLeadService>>,
     request: Request,
 ) -> Response {
+    let key = submission_key(request.headers());
     let mut req: SubmitQuoteRequest = match read_json_body(request).await {
         Ok(value) => value,
         Err(response) => return response,
@@ -231,7 +249,7 @@ async fn submit_quote(
         source: req.source.clone(),
     };
 
-    match service.submit(input).await {
+    match service.submit(input, key.as_deref()).await {
         Ok(id) => json_response(
             StatusCode::OK,
             &SubmitQuoteResponse {
@@ -247,6 +265,7 @@ async fn submit_quote(
 }
 
 async fn contact(State(service): State<Arc<WebsiteLeadService>>, request: Request) -> Response {
+    let key = submission_key(request.headers());
     let req: ContactRequest = match read_json_body(request).await {
         Ok(value) => value,
         Err(response) => return response,
@@ -257,16 +276,19 @@ async fn contact(State(service): State<Arc<WebsiteLeadService>>, request: Reques
     }
 
     match service
-        .submit(LeadInput {
-            name: req.name,
-            email: req.email,
-            phone: req.phone_number,
-            company: String::new(),
-            service: "contact".to_string(),
-            project: req.message,
-            budget: String::new(),
-            source: String::new(),
-        })
+        .submit(
+            LeadInput {
+                name: req.name,
+                email: req.email,
+                phone: req.phone_number,
+                company: String::new(),
+                service: "contact".to_string(),
+                project: req.message,
+                budget: String::new(),
+                source: String::new(),
+            },
+            key.as_deref(),
+        )
         .await
     {
         Ok(_) => json_response(
@@ -305,7 +327,7 @@ async fn subscribe_newsletter(
     if req.email.is_empty() {
         return onekit_error_response(StatusCode::BAD_REQUEST, "email is required");
     }
-    if req.email.chars().count() > 255 || !simple_email(&req.email) {
+    if req.email.chars().count() > 255 || usable_email(&req.email).is_none() {
         return onekit_error_response(StatusCode::BAD_REQUEST, "email is invalid");
     }
     if req.source.is_empty() {

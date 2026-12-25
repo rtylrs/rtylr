@@ -1,11 +1,12 @@
 import { formatCurrency } from "../../shared/utils/format";
-import { isRetryableTransportError } from "../../shared/utils/errorClassify";
+import { submitCashMovement, type MovementTransport } from './submitCashMovement';
 import type {
+  CashMovementItem,
   CashMovementPayload,
-  QueuedCashMovement,
-  QueuedCashMovementAction,
 } from "../../shared/stores/cashMovementQueueStore";
-import { NoOpenRegisterSessionError } from "../close-session/closeSessionWorkflow";
+import type { RegisterEntryDetails } from "../../shared/stores/cashDrawerStore";
+import { useEmployeeSessionStore } from "../../shared/stores/employeeSessionStore";
+import { DrawerTradeError } from '../close-session/drawerTrade';
 import { TranslatableError } from '../../shared/utils/translatableError';
 import { typedDecimals } from '../../shared/utils/decimals';
 
@@ -13,9 +14,9 @@ export type CashDrawerAction = "drop" | "paid_out" | "paid_in" | "expense" | "fl
 
 interface CashDrawerActions {
   openDrawer: (amount: number) => void;
-  cashDrop: (amount: number, reason?: string, currency?: string) => void;
-  paidOut: (amount: number, reason: string, currency?: string) => void;
-  paidIn: (amount: number, reason: string, currency?: string) => void;
+  cashDrop: (amount: number, reason?: string, currency?: string, entry?: RegisterEntryDetails) => void;
+  paidOut: (amount: number, reason: string, currency?: string, entry?: RegisterEntryDetails) => void;
+  paidIn: (amount: number, reason: string, currency?: string, entry?: RegisterEntryDetails) => void;
 }
 
 /** The currency an entry is made in, picked by the cashier. */
@@ -48,8 +49,43 @@ interface RecordCashDrawerActionParams {
   receipt?: Pick<CashMovementPayload, "reference_number" | "receipt_name" | "description">;
   /** The Finance category of an expense. */
   categoryId?: string | null;
+  /** The supplier an expense paid: picked from the list (with its id) or typed as a new name. */
+  supplier?: EntrySupplier | null;
   /** Set by a caller that keeps something under the entry's id (a receipt photo) before it is sent. */
   clientEntryId?: string;
+  /** What arrived with a supplier payment, and the purchase order it confirms. */
+  goods?: EntryGoods | null;
+}
+
+/** What arrived with an expense: item lines, and the purchase order they confirm when one was picked. */
+export interface EntryGoods {
+  purchaseOrderId: string | null;
+  items: CashMovementItem[];
+}
+
+function goodsFields(
+  goods: EntryGoods | null | undefined,
+): Pick<CashMovementPayload, "purchase_order_id" | "items"> {
+  if (!goods || goods.items.length === 0) return {};
+  return {
+    ...(goods.purchaseOrderId ? { purchase_order_id: goods.purchaseOrderId } : {}),
+    items: goods.items.map((item) => ({ ...item })),
+  };
+}
+
+/** A supplier as the cashier chose it; id is null for a name typed at the till. */
+export interface EntrySupplier {
+  id: string | null;
+  name: string;
+}
+
+function supplierFields(
+  supplier: EntrySupplier | null | undefined,
+): Pick<CashMovementPayload, "supplier_id" | "supplier_name"> {
+  const name = supplier?.name.trim();
+  if (!supplier || !name) return {};
+  // Both go: an id the server no longer knows falls back to the name.
+  return supplier.id ? { supplier_id: supplier.id, supplier_name: name } : { supplier_name: name };
 }
 
 interface RecordCashDrawerActionResult {
@@ -58,6 +94,7 @@ interface RecordCashDrawerActionResult {
 }
 
 interface CashMovementContext {
+  origin?: string;
   branchId: number | null;
   terminalId?: number | null;
   employeeId: number | null;
@@ -66,13 +103,6 @@ interface CashMovementContext {
   /** Already-known active register session id so offline queues keep the exact session. */
   activeSessionId?: number | null;
   resolveSessionId: () => Promise<number>;
-}
-
-function positiveSessionId(value: number | null | undefined): number | null {
-  if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
-    return null;
-  }
-  return value;
 }
 
 function requireMovementContext(context: CashMovementContext): {
@@ -88,15 +118,8 @@ function requireMovementContext(context: CashMovementContext): {
   return { branchId: context.branchId, employeeId: context.employeeId };
 }
 
-interface ProcessCashDrawerActionParams extends RecordCashDrawerActionParams {
+interface ProcessCashDrawerActionParams extends RecordCashDrawerActionParams, MovementTransport {
   context: CashMovementContext;
-  syncMovement: (
-    action: QueuedCashMovementAction,
-    payload: CashMovementPayload,
-  ) => Promise<void>;
-  enqueueMovement: (
-    movement: Pick<QueuedCashMovement, "action" | "payload">,
-  ) => QueuedCashMovement | void;
 }
 
 interface ProcessCashDrawerActionResult extends RecordCashDrawerActionResult {
@@ -155,19 +178,60 @@ function applyCashDrawerAction(
   reason: string,
   drawer: CashDrawerActions,
   currency?: EntryCurrency | null,
+  entry?: RegisterEntryDetails,
 ): void {
   // Cash in another currency is listed apart and never counted in the
   // drawer's own expected cash.
-  const foreign: [string] | [] = currency && !currency.isDrawerCurrency ? [currency.code] : [];
+  const foreign = currency && !currency.isDrawerCurrency ? currency.code : undefined;
+  const record = (
+    move: (amount: number, reason: string, currency?: string, entry?: RegisterEntryDetails) => void,
+  ) => {
+    if (entry) move(amount, reason, foreign, entry);
+    else if (foreign) move(amount, reason, foreign);
+    else move(amount, reason);
+  };
   if (action === "float") {
-    drawer.openDrawer(amount);
+    throw new DrawerTradeError();
   } else if (action === "drop") {
-    drawer.cashDrop(amount, reason, ...foreign);
+    record(drawer.cashDrop);
   } else if (action === "paid_out" || action === "expense") {
-    drawer.paidOut(amount, reason, ...foreign);
+    record(drawer.paidOut);
   } else {
-    drawer.paidIn(amount, reason, ...foreign);
+    record(drawer.paidIn);
   }
+}
+
+/** What the entry's slip prints, from the payload the till sends. */
+function slipDetails(
+  action: Exclude<CashDrawerAction, "float">,
+  payload: CashMovementPayload,
+): RegisterEntryDetails {
+  const kind: RegisterEntryDetails["kind"] =
+    action === "expense"
+      ? payload.supplier_name
+        ? "supplier_payment"
+        : "expense"
+      : action === "paid_in"
+        ? payload.source === "safe"
+          ? "top_up"
+          : "cash_in"
+        : action;
+  const cashier = useEmployeeSessionStore.getState().employee;
+  const optional = (value: string | null | undefined) => value || undefined;
+  return {
+    clientEntryId: payload.client_entry_id ?? "",
+    kind,
+    currency: optional(payload.currency),
+    method: "cash",
+    supplierName: optional(payload.supplier_name),
+    referenceNumber: optional(payload.reference_number),
+    receiptName: optional(payload.receipt_name),
+    description: optional(payload.description),
+    cashierName: cashier && Number(cashier.id) === payload.employee_id ? cashier.name : undefined,
+    employeeId: payload.employee_id,
+    ...(payload.items?.length || payload.purchase_order_id ? { goods: true as const } : {}),
+    occurredAt: payload.occurred_at ?? new Date().toISOString(),
+  };
 }
 
 export function recordCashDrawerAction({
@@ -217,17 +281,11 @@ export async function processCashDrawerAction({
   note,
   receipt,
   categoryId,
+  supplier,
+  goods,
   clientEntryId: givenClientEntryId,
 }: ProcessCashDrawerActionParams): Promise<ProcessCashDrawerActionResult> {
-  if (action === "float") {
-    const floatResult = recordCashDrawerAction({
-      action,
-      amountInput,
-      reason,
-      drawer,
-    });
-    return { ...floatResult, queued: false };
-  }
+  if (action === "float") throw new DrawerTradeError();
 
   // Validate before syncing or mutating so a rejected movement never leaves an
   // unsynced entry in the local drawer.
@@ -236,11 +294,6 @@ export async function processCashDrawerAction({
     throw new Error("Only cash in can come from the safe.");
   }
   const prepared = prepareCashDrawerAction({ action, amountInput, reason, currency, requireReason });
-  let queued = false;
-
-  let resolvedSessionId: number | null = positiveSessionId(
-    context.activeSessionId,
-  );
   // One id and timestamp per entry: the online attempt and any queued retry
   // carry the same ones, so a request that landed before timing out is not
   // recorded a second time when the queue replays it.
@@ -261,30 +314,18 @@ export async function processCashDrawerAction({
     ...(source ? { source } : {}),
     ...trimmedReceipt(receipt),
     ...(categoryId ? { category_id: categoryId } : {}),
+    ...supplierFields(supplier),
+    ...(action === "expense" ? goodsFields(goods) : {}),
     // Fixed now: a retry from the queue keeps the rate the till had when
     // the cash moved, however long it waits offline.
     ...currencyFields,
   });
-  try {
-    resolvedSessionId = await context.resolveSessionId();
-    await syncMovement(action, buildPayload(resolvedSessionId));
-  } catch (error) {
-    // A missing session is a permanent local condition, not an offline signal.
-    if (
-      error instanceof NoOpenRegisterSessionError ||
-      !isRetryableTransportError(error)
-    ) {
-      throw error;
-    }
-    // Never enqueue a cash movement without its originating register session id:
-    // re-resolving on replay could attach it to another shift or business.
-    if (resolvedSessionId === null) {
-      throw new NoOpenRegisterSessionError();
-    }
-    enqueueMovement({ action, payload: buildPayload(resolvedSessionId) });
-    queued = true;
-  }
-
-  applyCashDrawerAction(action, prepared.amount, prepared.reason, drawer, currency);
+  let sent: CashMovementPayload | undefined;
+  const queued = await submitCashMovement(
+    context, action, (sessionId) => (sent = buildPayload(sessionId)), { syncMovement, enqueueMovement },
+    () => applyCashDrawerAction(
+      action, prepared.amount, prepared.reason, drawer, currency, sent && slipDetails(action, sent),
+    )
+  );
   return { amount: prepared.amount, message: prepared.message, queued };
 }

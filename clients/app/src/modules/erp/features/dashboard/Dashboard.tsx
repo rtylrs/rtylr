@@ -16,6 +16,7 @@ import {
 import { Link } from '@tanstack/react-router';
 import { useProducts } from '../products/useProducts';
 import { useActivity } from '../../shared/hooks/useActivity';
+import { describeActivity } from './activityDescription';
 import { timeAgo, formatCurrency } from '../../shared/lib/format';
 import { useErpCurrency } from '../../shared/hooks/useErpCurrency';
 import { SkeletonRow } from '../../shared/components/Skeleton';
@@ -280,7 +281,7 @@ const Dashboard: React.FC = () => {
                   : formatCurrency(inventoryValue, currency)}
             </p>
             <p className="text-[11px] mt-1" style={{ color: 'var(--hub-text-dim)' }}>
-              active tracked stock at cost
+              {t('erp.dashboard.inventoryValueBasis')}
             </p>
           </div>
         </motion.div>
@@ -368,7 +369,7 @@ const Dashboard: React.FC = () => {
                       className="text-[11px] font-medium truncate"
                       style={{ color: 'var(--hub-text)' }}
                     >
-                      {a.description}
+                      {describeActivity(a, t)}
                     </p>
                     <p className="text-[10px]" style={{ color: 'var(--hub-text-dim)' }}>
                       {timeAgo(a.createdAt ?? '')}
@@ -402,7 +403,7 @@ const Dashboard: React.FC = () => {
                 ? '…'
                 : dashboardStats?.lowStockCount == null
                   ? '—'
-                  : `${dashboardStats.lowStockCount} items`}
+                  : t('erp.dashboard.lowStockCount', { count: dashboardStats.lowStockCount })}
             </span>
           </div>
           <div className={`${SCROLL_AREA_CLASS} space-y-1`}>

@@ -3,7 +3,7 @@ use onion_platform::{
     auth::{AuthUser, PosLocationScope},
     authorization::APP_POS,
 };
-use onion_pos_orders::application::resume::Actor;
+use onion_pos_orders::{application::resume::Actor, domain::resume::Refusal};
 
 pub(super) const CASH_VIEW: &str = "pos:cash:view";
 
@@ -79,5 +79,37 @@ impl Register {
             .invalidate(&[format!("cache:pos_cash_movements:{b}:*")])
             .await;
         Ok(entry.id)
+    }
+
+    pub(super) async fn cash_manager(
+        &self,
+        user: &AuthUser,
+        business: i64,
+        branch: i64,
+        token: &str,
+    ) -> Result<(Actor, SessionLocation), Refusal> {
+        if token.trim().is_empty() || token.len() > 4096 {
+            return Err(Refusal::Invalid);
+        }
+        let change = super::Change {
+            business,
+            user,
+            id: 0,
+            edit: (),
+            gate: &self.gate,
+            token,
+        };
+        let (actor, manager) = change
+            .identify_when(self.orders.repository.as_ref(), branch, None)
+            .await?;
+        if actor.roster.is_none()
+            || actor.employee != manager.user_id
+            || manager.business_id != business
+        {
+            return Err(Refusal::Denied);
+        }
+        let policy = legacy_access(&manager, branch, &["pos:cash:approve", CASH_VIEW])
+            .ok_or(Refusal::Denied)?;
+        Ok((actor, policy))
     }
 }

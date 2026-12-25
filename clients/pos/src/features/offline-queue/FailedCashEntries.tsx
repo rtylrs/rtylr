@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import { canSendTwice, type QueuedCashMovement } from '../../shared/stores/cashMovementQueueStore';
+import { queuedOriginal } from '../../shared/stores/undoneEntries';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { formatDate } from '../../shared/utils/format';
@@ -21,7 +22,8 @@ const FailedCashEntries: React.FC<{ entries: QueuedCashMovement[] }> = ({ entrie
   const online = useOfflineQueueStore((s) => s.online);
   const [sendingId, setSendingId] = useState<string | null>(null);
 
-  if (entries.length === 0) return null;
+  const retryable = entries.filter(canSendTwice);
+  if (retryable.length === 0) return null;
 
   const cashier = (entry: QueuedCashMovement): string => {
     if (entry.cashierName) return entry.cashierName;
@@ -56,7 +58,7 @@ const FailedCashEntries: React.FC<{ entries: QueuedCashMovement[] }> = ({ entrie
         </div>
       </div>
       <ul className="space-y-2">
-        {entries.map((entry) => (
+        {retryable.map((entry) => (
           <li
             key={entry.id}
             className="rounded-lg bg-pos-card border border-pos-border p-3 flex items-center justify-between gap-3"
@@ -74,24 +76,22 @@ const FailedCashEntries: React.FC<{ entries: QueuedCashMovement[] }> = ({ entrie
               <NotStoredMark id={entry.id} />
               {entry.lastError && (
                 <div className="text-xs text-destructive mt-1 break-words">
-                  <bdi>{entry.lastError}</bdi>
+                  {t('offlineQueue.status.failed')}
                 </div>
               )}
-              {!canSendTwice(entry) && (
-                <div className="text-xs text-pos-text mt-1">{t('offlineQueue.cannotSend')}</div>
+              {entry.action === 'void' && !entry.staged && (
+                <p className="text-xs text-pos-text mt-1">{t(queuedOriginal(entry.payload.undoes, entries) ? 'offlineQueue.undoAfterEntry' : 'offlineQueue.undoFailed')}</p>
               )}
             </div>
-            {canSendTwice(entry) && (
-              <button
-                type="button"
-                onClick={() => void send(entry.id)}
-                disabled={!online || sendingId !== null}
-                aria-busy={sendingId === entry.id || undefined}
-                className="h-11 shrink-0 px-4 rounded-lg bg-pos-text text-pos-bg text-sm font-semibold disabled:opacity-50"
-              >
-                {t('offlineQueue.send')}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => void send(entry.id)}
+              disabled={!online || sendingId !== null}
+              aria-busy={sendingId === entry.id || undefined}
+              className="h-11 shrink-0 px-4 rounded-lg bg-pos-text text-pos-bg text-sm font-semibold disabled:opacity-50"
+            >
+              {t('offlineQueue.send')}
+            </button>
           </li>
         ))}
       </ul>

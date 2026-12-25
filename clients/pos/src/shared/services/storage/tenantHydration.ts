@@ -9,7 +9,11 @@ import { useOfflineQueueStore } from '../../stores/offlineQueueStore';
 import { useCashMovementQueueStore } from '../../stores/cashMovementQueueStore';
 import { useTillCurrencyStore } from '../../stores/tillCurrencyStore';
 import { useExpenseCategoryStore } from '../../stores/expenseCategoryStore';
+import { useRegisterSupplierStore } from '../../stores/registerSupplierStore';
+import { useRegisterProductStore } from '../../stores/registerProductStore';
+import { useRegisterSlipStore } from '../../stores/registerSlipStore';
 import { useReasonListStore } from '../../stores/reasonListStore';
+import { useRegisterTypeStore } from '../../stores/registerTypeStore';
 import { useSessionCloseQueueStore } from '../../stores/sessionCloseQueueStore';
 import { useCartStore } from '../../stores/cartStore';
 import { useHeldOrdersStore } from '../../stores/heldOrdersStore';
@@ -49,10 +53,14 @@ function resetLocationStoresInMemory(): void {
     useHeldOrdersStore.setState({ orders: [] });
     useCashDrawerStore.setState({
       sessionId: null,
+      scope: undefined,
+      cashReadable: false,
+      openedAt: undefined,
       openingFloat: 0,
       movements: [],
       opened: false,
     });
+    useTillCurrencyStore.setState({ drawerCurrency: null });
     useReceiptsStore.setState({ receipts: [] });
   });
 }
@@ -67,8 +75,12 @@ function resetBusinessStoresInMemory(): void {
     useCashMovementQueueStore.setState({ queue: [] });
     useTillCurrencyStore.setState({ base: null, currencies: [], fetchedAt: null });
     useExpenseCategoryStore.setState({ categories: [] });
+    useRegisterSupplierStore.setState({ suppliers: [] });
+    useRegisterProductStore.setState({ products: [] });
+    useRegisterSlipStore.setState({ places: {}, printed: [], prints: [] });
     useReasonListStore.setState({ businessId: null, lists: {} });
-    useSessionCloseQueueStore.setState({ queue: [], countNotices: [] });
+    useRegisterTypeStore.setState({ businessId: null, enabled: null });
+    useSessionCloseQueueStore.setState({ queue: [], receipts: [] });
   });
 }
 
@@ -93,6 +105,7 @@ export async function hydratePosBusinessStores(businessId: string): Promise<void
 
   await Promise.all([
     Promise.resolve(useUserStore.persist.rehydrate()),
+    // Before the employee: it sets the location a stored PIN sign-in must match.
     Promise.resolve(useTerminalContextStore.persist.rehydrate()),
     Promise.resolve(useSettingsStore.persist.rehydrate()),
     Promise.resolve(useGiftCardStore.persist.rehydrate()),
@@ -101,7 +114,11 @@ export async function hydratePosBusinessStores(businessId: string): Promise<void
     Promise.resolve(useCashMovementQueueStore.persist.rehydrate()),
     Promise.resolve(useTillCurrencyStore.persist.rehydrate()),
     Promise.resolve(useExpenseCategoryStore.persist.rehydrate()),
+    Promise.resolve(useRegisterSupplierStore.persist.rehydrate()),
+    Promise.resolve(useRegisterProductStore.persist.rehydrate()),
+    Promise.resolve(useRegisterSlipStore.persist.rehydrate()),
     Promise.resolve(useReasonListStore.persist.rehydrate()),
+    Promise.resolve(useRegisterTypeStore.persist.rehydrate()),
     Promise.resolve(useSessionCloseQueueStore.persist.rehydrate()),
   ]);
 

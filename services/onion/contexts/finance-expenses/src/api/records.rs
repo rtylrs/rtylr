@@ -2,6 +2,8 @@ use super::*;
 use crate::domain::{self, Change, Error};
 use axum::extract::RawQuery;
 use onion_platform::http::parse_query_i64;
+#[cfg(test)]
+mod supplier_tests;
 
 pub async fn list(
     State(s): State<Arc<Expenses>>,
@@ -12,10 +14,11 @@ pub async fn list(
     let size = parse_query_i64(q.as_deref(), "page_size")?;
     let page_size = if size < 1 { 50 } else { size.min(500) };
     let offset = (page - 1).saturating_mul(page_size).min(i32::MAX.into());
+    let supplier = Some(parse_query_i64(q.as_deref(), "supplier_id")?).filter(|v| *v > 0);
     let b = caller(&s, &u, VIEW).await?;
     let mut expenses = s
         .store
-        .list(b, page_size, offset)
+        .list(b, supplier, page_size, offset)
         .await
         .map_err(|_| failed("Failed to list expenses"))?;
     for e in &mut expenses {
@@ -63,6 +66,14 @@ async fn prepare(
             _ => failed(msg),
         })?;
     }
+    if let Some(id) = f.supplier_id.filter(|v| *v != 0) {
+        if !s.store.supplier(b, id).await.map_err(|_| failed(msg))? {
+            return Err(json_response(
+                StatusCode::BAD_REQUEST,
+                &serde_json::json!({"code":"expense_supplier_not_found","message":"Supplier not found"}),
+            ));
+        }
+    }
     Ok(())
 }
 fn error(e: Error, op: &str) -> Response {
@@ -79,8 +90,8 @@ fn error(e: Error, op: &str) -> Response {
         Error::Transition=>conflict("Expense review status transitions are one-way"),
         Error::Category=>bad("Expense category not found"),
         Error::Kept=>refusal("register_expense_not_deletable","An expense from the Register cannot be deleted. Its cash has already left the drawer"),
-        Error::Reject=>refusal("register_expense_not_rejectable","An expense from the Register cannot be rejected yet. Its cash has already left the drawer"),
-        Error::NeedsReview=>refusal("register_expense_needs_review","An expense from the Register is not changed here. Confirm or correct it in its review"),
+        Error::Reject=>refusal("register_expense_not_rejectable","An expense from the Register is rejected from its own page, with a reason. Its cash has already left the drawer"),
+        Error::NeedsReview=>refusal("register_expense_needs_review","An expense from the Register is not changed here. Confirm, correct or reject it in its review"),
         Error::Storage=>failed(&format!("Failed to {op}"))
     }
 }
@@ -123,6 +134,7 @@ pub async fn update(
             currency,
             description,
             vendor,
+            supplier_id,
             receipt_url,
             payment_method,
             is_tax_deductible,
@@ -136,6 +148,7 @@ pub async fn update(
             currency,
             description,
             vendor,
+            supplier_id,
             receipt_url,
             payment_method,
             is_tax_deductible,

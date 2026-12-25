@@ -22,7 +22,11 @@ const mockToast = vi.hoisted(() => ({
 }));
 
 const mockUser = vi.hoisted(() => ({
-  effectiveAccess: { isOwner: true, isAdmin: false } as { isOwner: boolean; isAdmin: boolean } | null,
+  effectiveAccess: { isOwner: true, isAdmin: false } as {
+    isOwner: boolean;
+    isAdmin: boolean;
+    apps?: { appId: string; licensed: boolean; hasAccess: boolean; permissions?: string[] }[];
+  } | null,
 }));
 
 vi.mock('../../shared/stores/userStore', () => ({
@@ -53,47 +57,77 @@ describe('LocationSelect', () => {
     cleanup();
   });
 
-  it('shows a load error when assigned and owned locations both fail', async () => {
+  it('shows a load error when the assigned locations cannot be loaded', async () => {
     accessClient.getMyLocations.mockRejectedValue(new Error('assigned failed'));
-    locationClient.listLocations.mockRejectedValue(new Error('branches failed'));
+    locationClient.listLocations.mockResolvedValue({ locations: [{ id: 3, name: 'HQ' }] });
 
     render(<LocationSelect onComplete={vi.fn()} />);
 
     expect(
       await screen.findByText('Unable to load locations. Check your connection and try again.'),
     ).toBeTruthy();
+    expect(screen.queryByText('HQ')).toBeNull();
   });
 
-  it('shows owned locations when the assigned list is empty', async () => {
-    accessClient.getMyLocations.mockResolvedValue({ locations: [] });
-    locationClient.listLocations.mockResolvedValue({
-      locations: [
-        { id: 3, name: 'HQ' },
-        { id: 4, name: 'Annex' },
-      ],
-    });
-
-    render(<LocationSelect onComplete={vi.fn()} />);
-
-    expect(await screen.findByText('HQ')).toBeTruthy();
-    expect(screen.getByText('Annex')).toBeTruthy();
-  });
-
-  it('merges assigned and owned locations without duplicates', async () => {
+  it('lists only the locations a cashier is assigned to', async () => {
+    mockUser.effectiveAccess = { isOwner: false, isAdmin: false };
     accessClient.getMyLocations.mockResolvedValue({
-      locations: [{ id: 1, name: 'Main' }],
+      locations: [
+        { locationId: 4, name: 'Mar Mikhael' },
+        { locationId: 5, name: 'Hamra' },
+      ],
     });
     locationClient.listLocations.mockResolvedValue({
       locations: [
-        { id: 1, name: 'Main' },
-        { id: 2, name: 'Uptown' },
+        { id: 4, name: 'Mar Mikhael' },
+        { id: 5, name: 'Hamra' },
+        { id: 6, name: 'Dekwaneh' },
       ],
     });
 
     render(<LocationSelect onComplete={vi.fn()} />);
 
-    expect(await screen.findByText('Uptown')).toBeTruthy();
-    expect(screen.getAllByText('Main')).toHaveLength(1);
+    expect(await screen.findByText('Mar Mikhael')).toBeTruthy();
+    expect(screen.getByText('Hamra')).toBeTruthy();
+    expect(screen.queryByText('Dekwaneh')).toBeNull();
+    expect(locationClient.listLocations).not.toHaveBeenCalled();
+  });
+
+  it('takes a cashier with one assigned location straight to its terminals', async () => {
+    mockUser.effectiveAccess = { isOwner: false, isAdmin: false };
+    accessClient.getMyLocations.mockResolvedValue({
+      locations: [{ locationId: 4, name: 'Mar Mikhael' }],
+    });
+    locationClient.listLocations.mockResolvedValue({
+      locations: [
+        { id: 4, name: 'Mar Mikhael' },
+        { id: 5, name: 'Hamra' },
+      ],
+    });
+    terminalClient.listTerminals.mockResolvedValue({ terminals: [] });
+
+    render(<LocationSelect onComplete={vi.fn()} />);
+
+    expect(await screen.findByText('Select terminal at Mar Mikhael')).toBeTruthy();
+    expect(screen.queryByText('Back to locations')).toBeNull();
+    expect(screen.queryByText('Hamra')).toBeNull();
+  });
+
+  it('lists every location the server returns for an owner', async () => {
+    accessClient.getMyLocations.mockResolvedValue({
+      locations: [
+        { locationId: 6, name: 'Dekwaneh' },
+        { locationId: 5, name: 'Hamra' },
+        { locationId: 4, name: 'Mar Mikhael' },
+      ],
+    });
+
+    render(<LocationSelect onComplete={vi.fn()} />);
+
+    expect(await screen.findByText('Dekwaneh')).toBeTruthy();
+    expect(screen.getByText('Hamra')).toBeTruthy();
+    expect(screen.getByText('Mar Mikhael')).toBeTruthy();
+    expect(screen.getByText('Add location')).toBeTruthy();
   });
 
   it('shows the first-location setup form when no locations exist anywhere', async () => {
@@ -242,5 +276,108 @@ describe('LocationSelect', () => {
       ),
     );
     expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it('tells a cashier to ask an owner or POS admin instead of offering terminal registration', async () => {
+    mockUser.effectiveAccess = {
+      isOwner: false,
+      isAdmin: false,
+      apps: [
+        { appId: 'pos', licensed: true, hasAccess: true, permissions: ['pos:orders:view', 'pos:orders:create'] },
+      ],
+    };
+    accessClient.getMyLocations.mockResolvedValue({ locations: [{ locationId: 4, name: 'Mar Mikhael' }] });
+    locationClient.listLocations.mockResolvedValue({ locations: [] });
+    terminalClient.listTerminals.mockResolvedValue({ terminals: [] });
+
+    render(<LocationSelect onComplete={vi.fn()} />);
+
+    expect(
+      await screen.findByText(
+        'Only an owner or a POS admin can register a terminal. Ask one to register this device.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByPlaceholderText('Terminal name (e.g. Register 1)')).toBeNull();
+  });
+
+  it('offers terminal registration to a role that manages terminals', async () => {
+    mockUser.effectiveAccess = {
+      isOwner: false,
+      isAdmin: false,
+      apps: [
+        { appId: 'pos', licensed: true, hasAccess: true, permissions: ['pos:orders:view', 'pos:terminals:manage'] },
+      ],
+    };
+    accessClient.getMyLocations.mockResolvedValue({ locations: [{ locationId: 4, name: 'Mar Mikhael' }] });
+    locationClient.listLocations.mockResolvedValue({ locations: [] });
+    terminalClient.listTerminals.mockResolvedValue({ terminals: [] });
+
+    render(<LocationSelect onComplete={vi.fn()} />);
+
+    expect(await screen.findByPlaceholderText('Terminal name (e.g. Register 1)')).toBeTruthy();
+    expect(screen.queryByText(/Only an owner or a POS admin/)).toBeNull();
+  });
+
+  it('does not offer terminal registration through an unlicensed POS app', async () => {
+    mockUser.effectiveAccess = {
+      isOwner: false,
+      isAdmin: false,
+      apps: [
+        { appId: 'pos', licensed: false, hasAccess: true, permissions: ['pos:orders:view', 'pos:terminals:manage'] },
+      ],
+    };
+    accessClient.getMyLocations.mockResolvedValue({ locations: [{ locationId: 4, name: 'Mar Mikhael' }] });
+    locationClient.listLocations.mockResolvedValue({ locations: [] });
+    terminalClient.listTerminals.mockResolvedValue({ terminals: [] });
+
+    render(<LocationSelect onComplete={vi.fn()} />);
+
+    expect(await screen.findByText(/Only an owner or a POS admin/)).toBeTruthy();
+    expect(screen.queryByPlaceholderText('Terminal name (e.g. Register 1)')).toBeNull();
+  });
+
+  it('explains a registration refused because the member is not assigned to the location', async () => {
+    const onComplete = vi.fn();
+    accessClient.getMyLocations.mockResolvedValue({ locations: [{ locationId: 4, name: 'Mar Mikhael' }] });
+    locationClient.listLocations.mockResolvedValue({ locations: [] });
+    terminalClient.listTerminals.mockResolvedValue({ terminals: [] });
+    terminalClient.createTerminal.mockRejectedValue(
+      Object.assign(new Error('Not assigned to this location'), {
+        statusCode: 403,
+        code: 'POS_NOT_ASSIGNED_TO_LOCATION',
+      }),
+    );
+
+    render(<LocationSelect onComplete={onComplete} />);
+
+    const input = await screen.findByPlaceholderText('Terminal name (e.g. Register 1)');
+    fireEvent.change(input, { target: { value: 'Register 1' } });
+    fireEvent.click(screen.getByText('Add'));
+
+    await waitFor(() =>
+      expect(mockToast.error).toHaveBeenCalledWith(
+        'You are not assigned to this location, so you cannot register a terminal here.',
+      ),
+    );
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it('explains a registration refused because the role does not cover the location', async () => {
+    accessClient.getMyLocations.mockResolvedValue({ locations: [{ locationId: 4, name: 'Mar Mikhael' }] });
+    locationClient.listLocations.mockResolvedValue({ locations: [] });
+    terminalClient.listTerminals.mockResolvedValue({ terminals: [] });
+    terminalClient.createTerminal.mockRejectedValue(
+      Object.assign(new Error("You don't have permission to access this resource"), { statusCode: 403 }),
+    );
+
+    render(<LocationSelect onComplete={vi.fn()} />);
+
+    const input = await screen.findByPlaceholderText('Terminal name (e.g. Register 1)');
+    fireEvent.change(input, { target: { value: 'Register 1' } });
+    fireEvent.click(screen.getByText('Add'));
+
+    await waitFor(() =>
+      expect(mockToast.error).toHaveBeenCalledWith('Your role cannot register terminals at this location.'),
+    );
   });
 });

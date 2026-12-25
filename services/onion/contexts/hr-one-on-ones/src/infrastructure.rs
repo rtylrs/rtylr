@@ -45,7 +45,7 @@ async fn require_staff(
     let placeholders = if unique.len() == 1 { "?" } else { "?, ?" };
     let query =
         format!("SELECT COUNT(*) FROM hr_staff WHERE business_id = ? AND id IN ({placeholders})");
-    let mut request = sqlx::query(&query).bind(business_id);
+    let mut request = sqlx::query(sqlx::AssertSqlSafe(query.as_str())).bind(business_id);
     for id in &unique {
         request = request.bind(*id);
     }

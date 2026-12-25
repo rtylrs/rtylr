@@ -1,133 +1,78 @@
 import React from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Toaster } from 'sonner';
-import { switchLanguage } from '../../test/i18n';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
+import { useTerminalContextStore } from '../../shared/stores/terminalContextStore';
+import { clearTestBusinessToken } from '../../test/tokenHelper';
 import { countDifferences } from './closeCounts';
+import { activeCloseScope } from './closeIdentity';
+import { signInForClose } from './closeTestIdentity';
 import { useCloseCountNotices } from './useCloseCountNotices';
-
-const Notices = (): null => {
-  useCloseCountNotices();
-  return null;
-};
-
-const Till = (): React.JSX.Element => {
-  useCloseCountNotices();
-  return <Toaster />;
-};
 
 const store = useSessionCloseQueueStore;
 
-const signIn = (id: string, role = 'cashier'): void => {
-  useEmployeeSessionStore.setState({
-    isActive: true,
-    employee: {
-      id,
-      posUserId: id,
-      locationId: 4,
-      name: `Person ${id}`,
-      role,
-      capabilities: { canVoid: false, canRefund: false, canOpenDrawer: true, canApplyDiscount: false, maxDiscountPct: 0 },
-    },
-  });
-};
-
-const OTHER_COUNT = [{ currency: 'USD', sent: 150, recorded: 90 }];
-const bySara = (countedAt = new Date().toISOString()) => ({ userId: '7', cashierName: 'Sara', countedAt });
-const TITLE = 'This register was already closed with another count';
-
 beforeEach(() => {
-  store.setState({ queue: [], countNotices: [] });
-  signIn('7');
+  clearTestBusinessToken();
+  signInForClose(42);
+  store.setState({ queue: [], receipts: [] });
 });
 
-afterEach(async () => {
+afterEach(() => {
   cleanup();
-  await switchLanguage('en');
+  clearTestBusinessToken();
 });
 
-describe('whose count a notice is about', () => {
-  it('says who counted and when', async () => {
-    const at = new Date();
-    at.setHours(18, 2);
-    act(() => store.getState().addCountNotice(OTHER_COUNT, bySara(at.toISOString())));
-    render(<Till />);
-    expect(await screen.findByText(/Count by .Sara., .06:02 PM.: .\$150\.00./)).toBeTruthy();
-  });
-
-  it('says the day too when it was not today', async () => {
-    act(() => store.getState().addCountNotice(OTHER_COUNT, bySara('2026-01-05T16:02:00.000Z')));
-    render(<Till />);
-    expect(await screen.findByText(/Count by .Sara., .1\/5\/2026, /)).toBeTruthy();
-  });
-
-  it.each([
-    ['another cashier', '8', 'cashier', false],
-    ['a manager', '9', 'manager', true],
-    ['the cashier who counted', '7', 'cashier', true],
-  ])('tells %s (%s, %s) or not: %s', async (_who, id, role, shown) => {
-    act(() => store.getState().addCountNotice(OTHER_COUNT, bySara()));
-    signIn(id, role);
-    render(<Till />);
-    if (shown) expect(await screen.findByText(TITLE)).toBeTruthy();
-    else await expect(screen.findByText(TITLE, {}, { timeout: 200 })).rejects.toThrow();
-    expect(store.getState().countNotices).toHaveLength(1);
-  });
-
-  it('leaves the screen when the person signs out, and is there for them again', async () => {
-    act(() => store.getState().addCountNotice(OTHER_COUNT, bySara()));
-    const Screen = ({ signedIn }: { signedIn: boolean }): React.JSX.Element => (
-      <>
-        {signedIn && <Notices />}
-        <Toaster />
-      </>
-    );
-    const { rerender } = render(<Screen signedIn />);
-    expect(await screen.findByText(TITLE)).toBeTruthy();
-    rerender(<Screen signedIn={false} />);
-    await waitFor(() => expect(screen.queryByText(TITLE)).toBeNull());
-    expect(store.getState().countNotices).toHaveLength(1);
-    rerender(<Screen signedIn />);
-    expect(await screen.findByText(TITLE)).toBeTruthy();
-  });
-});
-
-describe('a close the server had already recorded with another count', () => {
-  it('shows both counts until the cashier dismisses them, also after a reload', async () => {
-    act(() =>
-      store.getState().addCountNotice([
-        { currency: 'USD', sent: 150, recorded: 90 },
-        { currency: 'LBP', sent: 5000, recorded: null },
-      ])
-    );
-    const { unmount } = render(<Till />);
-    const text = /The server has .\$90\.00. · LBP not counted\. Count sent from this till: .\$150\.00. · .LBP.5,000/;
-    expect(await screen.findByText(text)).toBeTruthy();
-    unmount();
-
-    render(<Till />);
-    expect(await screen.findByText(text)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
-    await waitFor(() => expect(store.getState().countNotices).toEqual([]));
-    await waitFor(() => expect(screen.queryByText(text)).toBeNull());
-  });
-
-  it.each([
-    ['ar', 'أُغلقت هذه الجلسة من قبل بمبلغ معدود مختلف'],
-    ['fr', 'Cette caisse était déjà clôturée avec un autre comptage'],
-  ] as const)('is written in %s too', async (language, title) => {
-    await switchLanguage(language);
-    act(() => store.getState().addCountNotice([{ currency: 'USD', sent: 150, recorded: 90 }]));
-    render(<Till />);
+describe('private close receipts', () => {
+  it('shows only a neutral difference until the operator dismisses it', async () => {
+    const scope = activeCloseScope();
+    if (!scope) throw new Error('Missing original PIN');
+    const receipt = { id: crypto.randomUUID(), scope, countedAt: new Date().toISOString() };
+    store.getState().recordReceipt({ ...receipt, kind: 'replay' });
+    store.getState().recordReceipt({ ...receipt, id: crypto.randomUUID(), kind: 'difference' });
+    renderHook(useCloseCountNotices);
+    render(<Toaster />);
+    const title = 'This register was already closed with another count';
     expect(await screen.findByText(title)).toBeTruthy();
+    expect(screen.queryByText(/Sara|Count sent|The server has/)).toBeNull();
+    act(() => useTerminalContextStore.getState().setTerminalContext(5, 2));
+    await waitFor(() => expect(screen.queryByText(title)).toBeNull());
+    act(() => useTerminalContextStore.getState().setTerminalContext(4, 2));
+    fireEvent.click(await screen.findByRole('button', { name: 'OK' }));
+    expect(store.getState().receipts).toMatchObject([{ kind: 'replay' }]);
   });
 
-  it('survives Clear, which only empties the queue', () => {
-    store.getState().addCountNotice([{ currency: 'USD', sent: 150, recorded: 90 }]);
-    store.getState().clear();
-    expect(store.getState().countNotices).toHaveLength(1);
+  it.each(['cashier', 'manager', 'admin', 'owner'])('does not let another %s see or dismiss a receipt', (role) => {
+    const scope = activeCloseScope();
+    if (!scope) throw new Error('Missing original PIN');
+    store.getState().recordReceipt({ id: crypto.randomUUID(), scope, kind: 'difference', countedAt: new Date().toISOString() });
+    const { result } = renderHook(useCloseCountNotices);
+    expect(result.current).toHaveLength(1);
+    const [notice] = result.current;
+    const { employee } = useEmployeeSessionStore.getState();
+    if (!employee) throw new Error('Missing employee');
+    act(() => useEmployeeSessionStore.setState({ employee: { ...employee, role, id: '11' } }));
+    expect(result.current).toEqual([]);
+    act(() => store.getState().dismissCountNotice(notice.id));
+    act(() => useEmployeeSessionStore.setState({ employee }));
+    expect(result.current).toEqual([notice]);
+    act(() => useTerminalContextStore.getState().setTerminalContext(8, 2));
+    expect(result.current).toEqual([]);
+    act(() => useTerminalContextStore.getState().setTerminalContext(4, 2));
+    expect(result.current).toEqual([notice]);
+    act(() => useEmployeeSessionStore.getState().endSession());
+    expect(result.current).toEqual([]);
+  });
+
+  it('leaves ambiguous legacy amounts off screen and intact for recovery', async () => {
+    const key = 'pos-session-close-queue:101';
+    const raw = JSON.stringify({ state: { countNotices: [{ id: 'old', differences: [{ sent: 150, recorded: 90 }] }] } });
+    localStorage.setItem(key, raw);
+    await store.persist.rehydrate();
+    const { result } = renderHook(useCloseCountNotices);
+    expect(result.current).toEqual([]);
+    expect(localStorage.getItem(key)).toEqual(raw);
   });
 
   it('compares each currency, and takes one left out on both sides as the same', () => {

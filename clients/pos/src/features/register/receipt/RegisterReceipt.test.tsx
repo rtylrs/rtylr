@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { toastMock, syncMovement, keepReceiptPhoto, forgetReceiptPhoto, tenant } = vi.hoisted(() => ({
-  toastMock: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
+  toastMock: { success: vi.fn(), warning: vi.fn(), error: vi.fn(), dismiss: vi.fn() },
   syncMovement: vi.fn(async () => undefined),
   keepReceiptPhoto: vi.fn(async () => undefined),
   forgetReceiptPhoto: vi.fn(async () => undefined),
@@ -25,6 +25,10 @@ vi.mock('../../close-session/closeSessionWorkflow', async (importOriginal) => ({
   resolveOpenSessionId: vi.fn(async () => 10),
 }));
 vi.mock('../../cash-drop/cashMovementQueueSync', () => ({ syncCashMovementWithApi: syncMovement }));
+// The business never chose, so the till offers every type it knows.
+vi.mock('../useRegisterTypeSelection', () => ({
+  useRegisterTypeSelection: () => ({ enabled: undefined, loading: false }),
+}));
 vi.mock('../../../shared/services/reasons/useReasonList', () => ({
   useReasonList: () => ({
     list: { kind: 'cash', reasons: [{ code: 'small_purchase' }, { label: 'Bank run' }] },
@@ -40,8 +44,7 @@ vi.mock('@voxire/api', async (importOriginal) => ({
 
 import RegisterScreen from '../index';
 import { useTillCurrencyStore } from '../../../shared/stores/tillCurrencyStore';
-import { useTerminalContextStore } from '../../../shared/stores/terminalContextStore';
-import { useEmployeeSessionStore } from '../../../shared/stores/employeeSessionStore';
+import { openTradeDrawer, resetTradeDrawer } from '../../cash-drop/tradeFixture';
 import { useExpenseCategoryStore } from '../../../shared/stores/expenseCategoryStore';
 import { useCashDrawerStore } from '../../../shared/stores/cashDrawerStore';
 
@@ -66,10 +69,8 @@ describe('Register receipt step', () => {
       refresh: vi.fn(async () => undefined),
     });
     useExpenseCategoryStore.setState({ categories: [], refresh: vi.fn(async () => undefined) });
-    useTerminalContextStore.setState({ locationId: 4, terminalId: 2 });
-    useEmployeeSessionStore.setState({
-      employee: { id: '7', name: 'Fadi', operatorToken: 'signed.employee.token' } as never,
-    });
+    resetTradeDrawer();
+    openTradeDrawer(10, '7', 4);
     useCashDrawerStore.setState({ sessionId: 10, movements: [], openingFloat: 0 });
     URL.createObjectURL = vi.fn(() => 'blob:receipt');
     URL.revokeObjectURL = vi.fn();
@@ -77,6 +78,7 @@ describe('Register receipt step', () => {
 
   afterEach(() => {
     cleanup();
+    resetTradeDrawer();
     vi.clearAllMocks();
   });
 
@@ -118,7 +120,10 @@ describe('Register receipt step', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(toastMock.warning).toHaveBeenCalled());
-    expect(toastMock.warning).toHaveBeenCalledWith(expect.stringContaining('Kept offline with its photo'));
+    expect(toastMock.warning).toHaveBeenCalledWith(
+      expect.stringContaining('Kept offline with its photo'),
+      expect.objectContaining({ action: expect.objectContaining({ label: 'Print slip' }) }),
+    );
     expect(keepReceiptPhoto).toHaveBeenCalledTimes(1);
     expect(forgetReceiptPhoto).not.toHaveBeenCalled();
   });

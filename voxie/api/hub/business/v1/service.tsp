@@ -71,4 +71,44 @@ interface BusinessService {
   @delete
   @route("/businesses/{business_id}")
   deleteBusiness(...DeleteBusinessRequest): DeleteBusinessResponse;
+
+  /** Returns the active business's Register picker selection. */
+  @get
+  @route("/register-types")
+  getRegisterTypes(...GetRegisterTypesRequest): RegisterTypes;
+
+  /** Replaces the selection with business settings management access. */
+  @put
+  @route("/register-types")
+  setRegisterTypes(...RegisterTypes): RegisterTypes;
+
+  /** Returns the active business's tab terms, defaulting to 30 days. */
+  @get
+  @route("/tab-terms")
+  getTabTerms(...GetTabTermsRequest): TabTerms;
+
+  /** Changes the terms for future charges with business settings management access. */
+  @put
+  @route("/tab-terms")
+  setTabTerms(...TabTerms): TabTerms;
+
+  /** Returns who reviews flagged History lines and who may be chosen. */
+  @get
+  @route("/register-reviewers")
+  getRegisterReviewers(...GetRegisterReviewersRequest): RegisterReviewers;
+
+  /** Replaces the reviewers with business settings management access. */
+  @put
+  @route("/register-reviewers")
+  setRegisterReviewers(...SetRegisterReviewersRequest): RegisterReviewers;
+
+  /** Returns the limits above which a History line is flagged. */
+  @get
+  @route("/register-flag-limits")
+  getRegisterFlagLimits(...GetRegisterFlagLimitsRequest): RegisterFlagLimits;
+
+  /** Replaces every limit with business settings management access. */
+  @put
+  @route("/register-flag-limits")
+  setRegisterFlagLimits(...RegisterFlagLimits): RegisterFlagLimits;
 }

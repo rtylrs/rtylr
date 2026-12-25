@@ -1,0 +1,266 @@
+{
+  "slug": "offline-pos",
+  "locale": "en",
+  "title": "What happens to your POS when the internet goes down?",
+  "metaTitle": "Offline POS: What Works When the Internet Drops | rtylr",
+  "description": "What offline POS mode really covers: why cash sales continue and card payments usually stop, what gets queued, sync conflicts, power backup and a demo test.",
+  "excerpt": "Offline mode usually means cash sales continue and cards stop. Here is what gets queued, what can go wrong at sync, and how to test it before you buy.",
+  "keyword": "offline POS",
+  "segment": "small",
+  "type": "guide",
+  "format": "search",
+  "tags": [
+    "pos",
+    "lebanon"
+  ],
+  "author": "abed-el-fattah-amouneh",
+  "date": "2026-12-24",
+  "readingMinutes": 8,
+  "cover": {
+    "motif": "receipt",
+    "title": "Register / Connection",
+    "rows": [
+      {
+        "label": "Connection",
+        "value": "Offline",
+        "tone": "warn"
+      },
+      {
+        "label": "Cash sales",
+        "value": "Working",
+        "tone": "good"
+      },
+      {
+        "label": "Card payments",
+        "value": "Paused",
+        "tone": "muted"
+      },
+      {
+        "label": "Waiting to sync",
+        "value": "14 sales"
+      }
+    ]
+  },
+  "blocks": [
+    {
+      "type": "p",
+      "text": "In most systems a lost connection does not stop cash sales: the register saves them on the device and uploads them later. Card payments usually stop, because the bank has to approve each one live. So the honest answer depends on how your customers pay, and on whether the register and printer still have power."
+    },
+    {
+      "type": "h2",
+      "text": "What does \"offline mode\" actually mean?"
+    },
+    {
+      "type": "p",
+      "text": "A cloud register normally keeps your products, prices and open orders on a server. Offline mode means a copy of that data also lives on the device in front of the cashier, so the screen keeps working when the line drops. The trouble is that the same two words on a sales page can describe three very different things."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "**Read only.** You can still see the menu and open orders, but you cannot close a sale.",
+        "**Sell and queue.** One device keeps selling by itself. Sales are saved locally and uploaded when the connection returns. This is the most common meaning.",
+        "**Full local operation.** Several registers, the kitchen screen and the printers keep talking to each other inside the shop with no internet at all. This usually needs a local server or a system designed for it."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Ask any vendor which of the three they mean, in writing. A cafe with one till can live with sell and queue. A restaurant with waiter tablets and a kitchen screen cannot, because an order taken on one device has to reach another."
+    },
+    {
+      "type": "h2",
+      "text": "Why do card payments usually stop when the connection drops?"
+    },
+    {
+      "type": "p",
+      "text": "A cash sale needs nobody's permission. A card payment is a live question to the cardholder's bank: is this card real, and is there money behind it? With no connection, the question cannot be asked. Visa's own [guidance on terminal configuration](https://usa.visa.com/dam/VCOM/download/merchants/visa-minimum-us-online-only-terminal-configuration.pdf) describes cards and terminals that always go online for approval, says they typically do not support offline approvals, and notes that the usual result with no host connection is a decline."
+    },
+    {
+      "type": "p",
+      "text": "There is a workaround called deferred authorization, or store and forward: the terminal accepts the card now and asks the bank once the line is back. The same [Visa document](https://usa.visa.com/dam/VCOM/download/merchants/visa-minimum-us-online-only-terminal-configuration.pdf) is clear about who carries the risk. The bank can still say no later, for example for insufficient funds, and the merchant absorbs that loss. That document is written for the United States, so treat it as the principle and ask your own bank what your terminal does."
+    },
+    {
+      "type": "p",
+      "text": "One practical point. A separate bank terminal with its own SIM card does not depend on the shop's internet line. It may keep working on mobile data while the Wi-Fi is down, and you record the sale on the register as paid by card. QR payments, wallet payments and gift card balances are confirmed by a server, so they stop too."
+    },
+    {
+      "type": "h2",
+      "text": "How often does this really happen in Lebanon?"
+    },
+    {
+      "type": "p",
+      "text": "Often enough to plan for it. In 2023, Human Rights Watch reported that the state provided electricity for [only one to three hours a day on average](https://www.hrw.org/news/2023/03/09/lebanon-electricity-crisis-exacerbates-poverty-inequality). In 2024 it cited media reports of about four hours a day, and recorded that on August 17 of that year [the country's only operational power plant shut down](https://www.hrw.org/news/2024/08/29/lebanon-nationwide-electricity-blackout) when its fuel ran out. Shops bridge the gap with generators, batteries or solar, and every switch between sources is a moment when equipment can restart."
+    },
+    {
+      "type": "p",
+      "text": "Internet follows power. In January 2022, The National reported that a telecom station in west Beirut [ran out of diesel and went offline](https://www.thenationalnews.com/mena/lebanon/2022/01/16/lebanon-faces-internet-service-interruption-amid-fuel-crisis), cutting service to more than 26,000 subscribers until fuel arrived. Your router can be healthy and the line still dead."
+    },
+    {
+      "type": "p",
+      "text": "The better news is about how people pay. The World Bank estimated Lebanon's dollarized cash economy at [US$9.9 billion, or 45.7 percent of GDP, in 2022](https://www.worldbank.org/en/news/press-release/2023/05/16/lebanon-normalization-of-crisis-is-no-road-to-stabilization). Cash is the one payment type that needs no outside approval, so for many shops here a register that handles cash properly offline covers a large part of the day's sales."
+    },
+    {
+      "type": "h2",
+      "text": "What works offline, by payment type and function?"
+    },
+    {
+      "type": "p",
+      "text": "This table describes what is typical. Products differ, so confirm every row with the vendor and with your bank."
+    },
+    {
+      "type": "table",
+      "caption": "What usually keeps working with no internet connection",
+      "head": [
+        "Payment or function",
+        "With no internet",
+        "Why",
+        "What to confirm"
+      ],
+      "rows": [
+        [
+          "Cash in dollars or lira",
+          "Usually works",
+          "Nothing outside the shop has to approve it",
+          "The exchange rate you set is saved on the device and on each sale"
+        ],
+        [
+          "Card on a terminal linked to the register",
+          "Usually stops",
+          "The bank approves each payment live",
+          "Whether store and forward exists and who carries a later decline"
+        ],
+        [
+          "Card on a separate bank terminal with a SIM",
+          "May still work",
+          "It uses the mobile network, not the shop line",
+          "Mobile signal at the counter and battery life"
+        ],
+        [
+          "QR or wallet payment",
+          "Stops",
+          "A server confirms that the money moved",
+          "What the cashier sees when it fails"
+        ],
+        [
+          "Gift card or store credit",
+          "Usually stops",
+          "The balance lives on a server and could be spent twice",
+          "Whether redeeming is blocked or allowed blind"
+        ],
+        [
+          "Receipt printing",
+          "Works if the printer has power",
+          "A USB or local network printer does not need the internet",
+          "That the printer is not driven through a cloud service"
+        ],
+        [
+          "Kitchen tickets and kitchen screen",
+          "Depends on the design",
+          "Devices must reach each other inside the shop",
+          "Send an order from a tablet with the router unplugged"
+        ],
+        [
+          "Orders from a QR menu",
+          "Stop",
+          "The guest's phone has to reach the server",
+          "How staff are told that table ordering is down"
+        ],
+        [
+          "Stock levels",
+          "Count down on the device only",
+          "Other registers and branches are not visible",
+          "What happens when two tills sell the last unit"
+        ]
+      ]
+    },
+    {
+      "type": "h2",
+      "text": "What gets queued, and what can go wrong when it syncs?"
+    },
+    {
+      "type": "p",
+      "text": "While offline, a sell and queue register keeps a list on the device: each sale, how it was paid, any discount, the cash drawer movements and the stock that should be deducted. When the line returns, it uploads the list in order. The trouble comes from things that changed on both sides during the gap."
+    },
+    {
+      "type": "ul",
+      "items": [
+        "**Two registers sold the last unit.** Neither could see the other. A good system accepts both sales and shows negative stock for you to investigate. A bad one rejects the second sale after the customer has left.",
+        "**A price changed in the back office during the outage.** The sale should keep the price the customer actually paid, not be recalculated at upload.",
+        "**The same table was edited on two devices.** Ask what the system does: merge the items, keep the latest version, or ask a person.",
+        "**The upload was interrupted and retried.** Each sale needs a unique number created on the device so that a retry cannot create a duplicate."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "The largest risk is simpler than any of these. Until it syncs, the queue exists only on that one device. If the laptop is stolen, the tablet is dropped, or someone clears the browser data, those sales are gone. Ask where the queue is stored, whether it survives a restart, and whether the screen shows clearly how many sales are still waiting."
+    },
+    {
+      "type": "h2",
+      "text": "What about power, not only internet?"
+    },
+    {
+      "type": "p",
+      "text": "Offline mode is worth nothing on a dark screen. Walk along the counter and ask of every device: what happens to this in the seconds between state power and the generator?"
+    },
+    {
+      "type": "ul",
+      "items": [
+        "**The register.** A laptop or tablet rides through on its battery. A desktop computer restarts unless it sits on a UPS, the battery box that carries equipment across a short cut. If you use a desktop, the UPS is not optional.",
+        "**The receipt printer.** It runs on mains power with no battery. Many cash drawers are also opened by a signal from the printer, so a dead printer can mean a locked drawer. Keep the drawer key at the counter and put the printer on the UPS.",
+        "**The router and the modem.** They restart on every flicker and can take minutes to reconnect. A small UPS for these two boxes removes most of the short outages you see during the day.",
+        "**The card terminal.** It normally has its own battery. Charge it overnight."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Size the UPS to bridge the changeover and a few minutes more, not to run the shop for hours. Its job is to stop restarts. The generator or the batteries do the rest."
+    },
+    {
+      "type": "h2",
+      "text": "What should you test in a demo?"
+    },
+    {
+      "type": "p",
+      "text": "Do not accept a yes on a call. Ask for a trial on your own device and run this sequence yourself."
+    },
+    {
+      "type": "ol",
+      "items": [
+        "Start a sale, then turn off the Wi-Fi before you take payment. Finish the sale in cash.",
+        "Ring up ten more cash sales, some in dollars, some in lira and one paid in both.",
+        "Try a card or QR payment. Read the message the cashier gets. It should be clear and should not lose the order.",
+        "Print a receipt and, if you have a kitchen, send an order to it.",
+        "Close the app or restart the device while still offline, then open it again. Are all the sales still waiting?",
+        "Reconnect. Count the sales on the server, look for duplicates, and compare the cash total with what the drawer should hold."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "For transparency, this is where [rtylr's register](/pos/) stands on its own test. Cash sales keep working offline and sync later, including a sale paid partly in dollars and partly in lira at the rate you set. Card, QR and gift card payments need a connection. There is no card terminal integration, so your bank's terminal stays a separate device. It prints to standard ESC/POS receipt printers and is free to start during the beta."
+    },
+    {
+      "type": "cta"
+    },
+    {
+      "type": "h2",
+      "text": "So how much should offline mode weigh in your choice?"
+    },
+    {
+      "type": "p",
+      "text": "If most of your sales are cash, a register that sells and queues reliably, shows you the queue and survives a restart is enough. Buy a UPS before anything fancier. If cards are a large share, your bank terminal and its SIM card matter more than the register. If you run [a restaurant with several devices](/restaurants/), test whether the floor and the kitchen can still talk with the router cut off from the internet."
+    }
+  ],
+  "faq": [
+    {
+      "question": "Can a POS take card payments with no internet?",
+      "answer": "Usually not. A card payment needs live approval from the cardholder's bank. Some terminals can store the payment and ask for approval later, but the bank can still decline it and the merchant carries that loss. A bank terminal with its own SIM card may keep working on mobile data when the shop line is down. Ask your bank what your terminal does."
+    },
+    {
+      "question": "Are offline sales lost if the device breaks before it syncs?",
+      "answer": "They can be. Until the register uploads them, queued sales exist only on that device. If it is stolen, damaged or wiped before the connection returns, the records go with it. Choose a register that shows how many sales are waiting, keeps the queue through a restart, and syncs by itself as soon as the line is back."
+    },
+    {
+      "question": "Do I need a UPS for my POS?",
+      "answer": "For a desktop register, the receipt printer, the router and the modem, yes. They have no battery and restart on every power flicker, which is what turns a two second cut into a five minute outage. A laptop or tablet has its own battery, but the printer and the network equipment beside it still need protection."
+    }
+  ]
+}

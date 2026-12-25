@@ -20,6 +20,8 @@ pub enum ShiftError {
     BreakAlreadyOpen,
     BreakAlreadyEnded,
     InvalidBreakType,
+    NotClockedIn,
+    NoEmployeeProfile,
     InvalidScheduleDate,
     EmptyShiftName,
     EmptyShiftDate,
@@ -59,6 +61,10 @@ impl ShiftError {
             Self::BreakAlreadyOpen => "break is already in progress".to_string(),
             Self::BreakAlreadyEnded => "break has already ended".to_string(),
             Self::InvalidBreakType => "break type must be Lunch, Short, or Other".to_string(),
+            Self::NotClockedIn => "Clock in before starting a break".to_string(),
+            Self::NoEmployeeProfile => {
+                "Starting a break needs an employee profile in HR".to_string()
+            }
             Self::InvalidScheduleDate => "week_start must be a valid YYYY-MM-DD date".to_string(),
             Self::EmptyShiftName => "shift name is required".to_string(),
             Self::EmptyShiftDate => "shift date is required for a staff shift".to_string(),
@@ -103,6 +109,7 @@ pub struct ShiftAssignmentRecord {
     pub id: i64,
     pub owner_id: i64,
     pub business_id: i64,
+    /// Holds the `hr_staff` id: the roster lists and assigns staff members.
     pub employee_id: i64,
     pub shift_id: i64,
     pub date: String,

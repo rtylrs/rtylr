@@ -1,3 +1,6 @@
+mod locations;
+mod register_types;
+
 use super::*;
 use onion_identity::infrastructure::IdentityRepository;
 use sqlx::mysql::MySqlPoolOptions;
@@ -43,14 +46,12 @@ async fn business_fixture(options: MySqlPoolOptions) -> (sqlx::MySqlPool, Identi
                     sqlx::query_as("SELECT DATABASE(), CONCAT('access_', CONNECTION_ID())")
                         .fetch_one(&mut *conn)
                         .await?;
-                sqlx::Executor::execute(
-                    &mut *conn,
-                    format!(
-                        "DROP DATABASE IF EXISTS {scratch}; \
+                let source = source.replace('`', "``");
+                sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+                    "DROP DATABASE IF EXISTS {scratch}; \
                          CREATE DATABASE {scratch}; USE {scratch}"
-                    )
-                    .as_str(),
-                )
+                )))
+                .execute(&mut *conn)
                 .await?;
                 for table in [
                     "users",
@@ -64,11 +65,19 @@ async fn business_fixture(options: MySqlPoolOptions) -> (sqlx::MySqlPool, Identi
                     "authorization_role_assignment_scopes",
                     "user_group_members",
                     "subscriptions",
+                    "pos_users",
+                    "pos_business_settings",
+                    "pos_audit_log",
+                    "pos_locations",
+                    "pos_location_creation_locks",
+                    // The location list says which warehouse each location sells from.
+                    "erp_warehouses",
+                    "erp_business_settings",
                 ] {
-                    sqlx::Executor::execute(
-                        &mut *conn,
-                        format!("CREATE TABLE {table} LIKE `{source}`.{table}").as_str(),
-                    )
+                    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+                        "CREATE TABLE {table} LIKE `{source}`.{table}"
+                    )))
+                    .execute(&mut *conn)
                     .await?;
                 }
                 for table in [
@@ -78,10 +87,10 @@ async fn business_fixture(options: MySqlPoolOptions) -> (sqlx::MySqlPool, Identi
                     "user_sessions",
                     "hr_employees",
                 ] {
-                    sqlx::Executor::execute(
-                        &mut *conn,
-                        format!("CREATE VIEW {table} AS SELECT * FROM `{source}`.{table}").as_str(),
-                    )
+                    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+                        "CREATE VIEW {table} AS SELECT * FROM `{source}`.{table}"
+                    )))
+                    .execute(&mut *conn)
                     .await?;
                 }
                 Ok(())
@@ -121,7 +130,7 @@ async fn drop_scratch(pool: &sqlx::MySqlPool) {
         .await
         .unwrap();
     assert!(scratch.starts_with("access_"));
-    sqlx::raw_sql(&format!("DROP DATABASE {scratch}"))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP DATABASE {scratch}")))
         .execute(pool)
         .await
         .unwrap();

@@ -29,7 +29,7 @@ describe('cashMovementQueueSync', () => {
   it('syncs only pending cash movements during auto sync', async () => {
     const pending = getState().enqueue({
       action: 'drop',
-      payload: { branch_id: 1, session_id: 10, employee_id: 1, amount: 10, reason: 'Safe' },
+      payload: { branch_id: 1, session_id: 10, employee_id: 1, amount: 10, reason: 'Safe', client_entry_id: 'drop-001' },
     });
     const failed = getState().enqueue({
       action: 'paid_in',
@@ -48,13 +48,48 @@ describe('cashMovementQueueSync', () => {
   it('retries one cash movement by id', async () => {
     const queued = getState().enqueue({
       action: 'drop',
-      payload: { branch_id: 1, session_id: 10, employee_id: 1, amount: 10, reason: 'Safe' },
+      payload: { branch_id: 1, session_id: 10, employee_id: 1, amount: 10, reason: 'Safe', client_entry_id: 'drop-001' },
     });
 
     const synced = await retryCashMovement(queued.id, vi.fn(async () => undefined));
 
     expect(synced).toBe(true);
     expect(getState().queue).toEqual([]);
+  });
+
+  it.each([null, '', '        ', 'short', 'a'.repeat(65)])(
+    'withholds an unsafe key %j on manual retry and direct replay',
+    async (client_entry_id) => {
+      const payload = { branch_id: 1, session_id: 10, employee_id: 1, amount: 10, client_entry_id };
+      const entry = getState().enqueue({ action: 'drop', payload });
+      const send = vi.fn(async () => undefined);
+      expect(await retryCashMovement(entry.id, send)).toBe(false);
+      expect(send).not.toHaveBeenCalled();
+      expect(getState().queue).toMatchObject([{ status: 'failed', retries: 0 }]);
+      await expect(syncCashMovementWithApi('drop', payload)).rejects.toThrow();
+      expect(fetch).not.toHaveBeenCalled();
+    }
+  );
+
+  it('requires the key of the actual action and leaves foreign rows alone', async () => {
+    const payload = { branch_id: 1, session_id: 10, employee_id: 1, amount: 10 };
+    const swap = { swap_key: 'valid-swap', out_currency: 'USD', out_amount: 1, in_currency: 'EUR', in_amount: 1 };
+    getState().enqueue({ action: 'drop', payload: { ...payload, swap } });
+    getState().enqueue({ action: 'swap', payload: { ...payload, client_entry_id: 'valid-id' } });
+    getState().enqueue({ action: 'drop', payload, businessId: '202' });
+    const send = vi.fn(async () => undefined);
+    expect(await syncPendingCashMovements(send)).toEqual({ attempted: 0, synced: 0, failed: 0 });
+    expect(send).not.toHaveBeenCalled();
+    expect(getState().queue.map((item) => item.status)).toEqual(['failed', 'failed', 'pending']);
+  });
+
+  it('holds only the selected legacy row when another send is underway', async () => {
+    const payload = { branch_id: 1, session_id: 10, employee_id: 1, amount: 10 };
+    const old = getState().enqueue({ action: 'drop', payload });
+    const current = getState().enqueue({ action: 'drop', payload: { ...payload, client_entry_id: 'separate-1' } });
+    getState().retry(current.id);
+    expect(await retryCashMovement(old.id)).toBe(false);
+    expect(getState().queue.map((item) => item.status)).toEqual(['failed', 'syncing']);
   });
 
   it('never sends a failed entry without an id again', async () => {
@@ -105,10 +140,56 @@ describe('cashMovementQueueSync', () => {
     expect(buildRegisterEntryRequest('expense', { ...payload, category_id: null }).categoryId).toBeUndefined();
   });
 
+  it('sends the supplier an expense paid by id and by name', () => {
+    const payload = {
+      branch_id: 4,
+      session_id: 10,
+      employee_id: 1,
+      amount: 5,
+      client_entry_id: 'entry-0005',
+      supplier_id: '12',
+      supplier_name: 'Abu Ali Dairy',
+    };
+    expect(buildRegisterEntryRequest('expense', payload)).toMatchObject({
+      type: 'expense',
+      supplierId: '12',
+      supplierName: 'Abu Ali Dairy',
+    });
+    const typed = buildRegisterEntryRequest('expense', { ...payload, supplier_id: null });
+    expect(typed.supplierId).toBeUndefined();
+    expect(typed.supplierName).toBe('Abu Ali Dairy');
+  });
+
+  it('sends what arrived and the purchase order it confirms', () => {
+    const payload = {
+      branch_id: 4,
+      session_id: 10,
+      employee_id: 1,
+      amount: 5,
+      client_entry_id: 'entry-0006',
+      purchase_order_id: '77',
+      items: [
+        { product_id: '51', quantity: '2.5', unit_cost: '3', purchase_order_item_id: '701' },
+        { product_id: '52', quantity: '1', unit_cost: null, purchase_order_item_id: null },
+      ],
+    };
+    expect(buildRegisterEntryRequest('expense', payload)).toMatchObject({
+      purchaseOrderId: '77',
+      items: [
+        { productId: '51', quantity: '2.5', unitCost: '3', purchaseOrderItemId: '701' },
+        { productId: '52', quantity: '1' },
+      ],
+    });
+    expect(buildRegisterEntryRequest('expense', payload).items?.[1]).toEqual({ productId: '52', quantity: '1' });
+    const none = buildRegisterEntryRequest('expense', { ...payload, purchase_order_id: null, items: [] });
+    expect(none).not.toHaveProperty('items');
+    expect(none).not.toHaveProperty('purchaseOrderId');
+  });
+
   it('never sends an expense without an entry id to the older cash endpoints', async () => {
     await expect(
       syncCashMovementWithApi('expense', { branch_id: 4, session_id: 10, employee_id: 1, amount: 5 })
-    ).rejects.toThrow('Queued expense is missing its entry ID.');
+    ).rejects.toThrow(/original entry or swap ID/);
   });
 
   it('sends the PIN employee token the entry was made with', () => {
@@ -139,7 +220,9 @@ describe('cashMovementQueueSync', () => {
     });
     const sent: object[] = [];
     const result = await syncPendingCashMovements(async (action, payload) => {
-      if (action === 'swap' || !payload.client_entry_id) throw new Error('Not a Register entry');
+      if (action === 'swap' || action === 'void' || !payload.client_entry_id) {
+        throw new Error('Not a Register entry');
+      }
       const { clientEntryId, type, reason, note } = buildRegisterEntryRequest(action, {
         ...payload,
         client_entry_id: payload.client_entry_id,

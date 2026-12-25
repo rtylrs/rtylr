@@ -9,7 +9,7 @@ const invoice = {
   client: 'Acme Corp',
   clientEmail: 'billing@acme.com',
   amount: 1250,
-  currency: 'USD',
+  currency: 'KWD',
   paid: 0,
   status: 'Sent' as const,
   dueDate: '2026-08-31',
@@ -75,13 +75,19 @@ vi.mock('../../shared/hooks/queries/useWorkProjects', () => ({
 }));
 
 vi.mock('../../shared/components/PageHeader', () => ({
-  default: ({ actions }: { actions?: React.ReactNode }) => <div>{actions}</div>,
+  default: ({ subtitle, actions }: { subtitle?: React.ReactNode; actions?: React.ReactNode }) => (
+    <div>
+      <div data-testid="subtitle">{subtitle}</div>
+      {actions}
+    </div>
+  ),
 }));
 
 vi.mock('../../shared/components/MoneyDisplay', () => ({
-  default: ({ amount }: { amount: number }) => <span>{amount}</span>,
+  default: ({ amount, currency }: { amount: number; currency?: string }) => (
+    <span data-currency={currency}>{amount}</span>
+  ),
 }));
-vi.mock('../../shared/components/PaymentBadge', () => ({ default: () => null }));
 vi.mock('../../shared/components/DownloadPdfButton', () => ({
   default: () => <button type="button">PDF</button>,
 }));
@@ -93,6 +99,7 @@ vi.mock('../../shared/components/Skeleton', () => ({ SkeletonRow: () => null }))
 
 describe('InvoiceDetail send/void actions', () => {
   beforeEach(() => {
+    mocks.status = 'Sent';
     mocks.effectiveAccess = createEffectiveAccess('finance', {
       permissions: ['finance:invoices:view'],
     });
@@ -108,11 +115,22 @@ describe('InvoiceDetail send/void actions', () => {
     expect(screen.queryByText('Void')).not.toBeInTheDocument();
   });
 
+  it('shows the totals in the currency the invoice was issued in', () => {
+    render(<InvoiceDetail />);
+
+    const totals = screen.getAllByText('1250');
+    expect(totals.length).toBeGreaterThan(0);
+    for (const total of totals) expect(total).toHaveAttribute('data-currency', 'KWD');
+    expect(screen.getByText('0')).toHaveAttribute('data-currency', 'KWD');
+  });
+
   it('shows Send/Void for admin', () => {
     mocks.effectiveAccess = createEffectiveAccess('finance', { isAdmin: true });
     render(<InvoiceDetail />);
 
-    expect(screen.getByText('Send')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'financeInvoices.detail.sendAgain' })
+    ).toBeInTheDocument();
     expect(screen.getByText('Void')).toBeInTheDocument();
   });
 
@@ -120,8 +138,35 @@ describe('InvoiceDetail send/void actions', () => {
     mocks.effectiveAccess = createEffectiveAccess('finance', { isOwner: true });
     render(<InvoiceDetail />);
 
-    expect(screen.getByText('Send')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'financeInvoices.detail.sendAgain' })
+    ).toBeInTheDocument();
     expect(screen.getByText('Void')).toBeInTheDocument();
+  });
+});
+
+describe('InvoiceDetail status', () => {
+  beforeEach(() => {
+    mocks.effectiveAccess = createEffectiveAccess('finance', { isOwner: true });
+  });
+
+  // INV-2026-0003 read Sent in the list but Unpaid here, with a Send button.
+  it.each([
+    ['Draft', 'financeInvoices.detail.send'],
+    ['Sent', 'financeInvoices.detail.sendAgain'],
+    ['Overdue', 'financeInvoices.detail.sendAgain'],
+    ['Paid', null],
+    ['Cancelled', null],
+  ] as const)('reads %s as the list does, and offers %s', (status, send) => {
+    mocks.status = status;
+    render(<InvoiceDetail />);
+
+    expect(screen.getByTestId('subtitle')).toHaveTextContent(
+      `financeInvoices.status.${status.toLowerCase()}`
+    );
+    expect(screen.getByTestId('subtitle')).not.toHaveTextContent(/unpaid/i);
+    const sendButtons = screen.queryAllByRole('button', { name: /detail\.send/ });
+    expect(sendButtons.map((b) => b.textContent?.trim())).toEqual(send ? [send] : []);
   });
 });
 

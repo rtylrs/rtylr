@@ -16,8 +16,6 @@
     "members": "Membres",
     "insights": "Analyses",
     "archive": "Archives",
-    "openMenu": "Ouvrir le menu",
-    "closeMenu": "Fermer le menu",
     "newTask": "Nouvelle tâche",
     "searchPlaceholder": "Rechercher…",
     "plan": "Planification",
@@ -203,6 +201,18 @@
     "uploadingAttachment": "Envoi en cours...",
     "openOriginal": "Ouvrir l’original",
     "fileUnavailable": "Le fichier est indisponible.",
+    "attachmentDropHint": "Déposez un fichier ici ou collez une capture d’écran",
+    "attachmentsLoadFailed": "Impossible de charger les pièces jointes.",
+    "attachmentErrors": {
+      "tooLarge": "Ce fichier est trop volumineux pour être joint.",
+      "empty": "Ce fichier est vide.",
+      "network": "Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.",
+      "blocked": "Cette image a été bloquée par le contrôle de contenu.",
+      "unavailable": "L’envoi de fichiers n’est pas disponible pour le moment.",
+      "signedOut": "Votre session a expiré. Reconnectez-vous pour joindre des fichiers.",
+      "denied": "Vous n’avez pas l’autorisation de joindre des fichiers ici.",
+      "unreadable": "Impossible de lire ce fichier. Essayez-en un autre."
+    },
     "development": "Développement",
     "developmentEmpty": "Les branches, pull requests et déploiements liés à cette tâche apparaîtront ici.",
     "devType": "Type de tâche",
@@ -792,7 +802,6 @@
     "groupByLabel": "Grouper :",
     "addTask": "Ajouter une tâche",
     "emptyColumn": "Rien ici pour le moment.",
-    "emptyLane": "Aucune",
     "noLabel": "Sans étiquette",
     "noCycle": "Sans cycle",
     "noMilestone": "Sans jalon",
@@ -1049,6 +1058,11 @@
     "taskCount_many": "{{count}} tâches qui vous sont assignées",
     "taskCount_one": "{{count}} tâche qui vous est assignée",
     "taskCount_other": "{{count}} tâches qui vous sont assignées"
+  },
+  "crmFollowUp": {
+    "label": "CRM",
+    "lead": "Prospect CRM",
+    "deal": "Affaire CRM"
   },
   "commandBar": {
     "goToInbox": "Aller à la boîte de réception",
@@ -1493,6 +1507,7 @@
       "project": "Projet",
       "epic": "Épopée",
       "type": "Type de tâche",
+      "origin": "Origine",
       "checks": "Vérifications PR"
     },
     "due": {
@@ -1505,6 +1520,10 @@
       "from": "Du",
       "to": "Au",
       "range": "du {{from}} au {{to}}"
+    },
+    "origin": {
+      "crm": "Relances CRM",
+      "other": "Autres tâches"
     },
     "changed": {
       "created7d": "Créées ces 7 derniers jours",

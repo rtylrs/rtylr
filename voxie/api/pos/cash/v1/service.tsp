@@ -33,6 +33,26 @@ interface CashService {
   @route("/entries/receipt")
   attachRegisterReceipt(...AttachRegisterReceiptRequest): AttachRegisterReceiptResponse;
 
+  /** Undoes the caller's own Register entry while its register is still open. The entry stays in History. Refused with a 409 once the register has closed, and for entries only a manager may correct. */
+  @post
+  @route("/entries/void")
+  voidRegisterEntry(...VoidRegisterEntryRequest): VoidRegisterEntryResponse;
+
+  /** Checks whether the current manager may review an unresolved cash posting at this till. */
+  @post
+  @route("/legacy-links/review")
+  reviewLegacyCashLink(...ReviewLegacyCashLinkRequest): ReviewLegacyCashLinkResponse;
+
+  /** Links a failed legacy queue item to a verified posting without changing cash. */
+  @post
+  @route("/legacy-links")
+  linkLegacyCashMovement(...LinkLegacyCashMovementRequest): LinkLegacyCashMovementResponse;
+
+  /** Confirms an exact previously committed cash link after a lost reply. Never creates a link. */
+  @post
+  @route("/legacy-links/confirm")
+  confirmLegacyCashLink(...LinkLegacyCashMovementRequest): LinkLegacyCashMovementResponse;
+
   /** Records a cash drop. */
   @post
   @route("/drop")

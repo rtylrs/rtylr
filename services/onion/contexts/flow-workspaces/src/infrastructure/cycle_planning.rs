@@ -587,7 +587,7 @@ async fn put_on_top_of_backlog(
     Ok(())
 }
 
-fn push_ids(q: &mut QueryBuilder<'_, MySql>, ids: &[i64]) {
+fn push_ids(q: &mut QueryBuilder<MySql>, ids: &[i64]) {
     q.push("(");
     let mut list = q.separated(",");
     for id in ids {
@@ -710,14 +710,14 @@ impl Store {
         if cycle.status == "completed" {
             return Err(Error::Completed);
         }
-        let locked = sqlx::query(&format!(
+        let locked = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT t.id, COALESCE(t.status,'todo'), t.status_id, COALESCE(fs.name,'')
  FROM flow_cycle_tasks ct
  JOIN flow_tasks t ON t.id = ct.task_id AND t.business_id = ?
  LEFT JOIN flow_statuses fs ON fs.id = t.status_id AND fs.project_id = t.project_id
  WHERE ct.cycle_id = ? AND COALESCE({TASK_BUCKET}, '') NOT IN ('done', 'cancelled')
  ORDER BY ct.sort_rank, ct.added_at, ct.task_id FOR UPDATE OF ct, t"
-        ))
+        )))
         .bind(c.business)
         .bind(cycle.id)
         .fetch_all(&mut *tx)
@@ -731,11 +731,17 @@ impl Store {
         }
         let plan = plan_completion(&unfinished, &decisions)?;
         settle_tasks(&mut tx, c, &cycle, &plan, &before).await?;
+        let cancelled: Vec<i64> = plan
+            .iter()
+            .filter(|item| item.kind == DecisionKind::Cancel)
+            .map(|item| item.task_id)
+            .collect();
         sqlx::query("UPDATE flow_cycles SET status = 'completed', completed_at = NOW() WHERE id = ? AND business_id = ?")
             .bind(cycle.id)
             .bind(c.business)
             .execute(&mut *tx)
             .await?;
+        onion_follow_ups::tasks_changed(&mut tx, c.business, c.user, &cancelled).await?;
         tx.commit().await?;
         self.cycle_by_id(c.business, id)
             .await?

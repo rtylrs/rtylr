@@ -3,7 +3,7 @@
   "locale": "en",
   "title": "POS, Inventory, and Payroll on One Platform: What Actually Changes on the Floor",
   "metaTitle": "POS Inventory and Payroll on One Platform | rtylr",
-  "description": "Run POS, inventory, and payroll on one platform with a shared database for real-time stock, automatic tip-to-payroll, and books that close themselves.",
+  "description": "Run POS, inventory, and payroll on one platform with a shared database: real-time stock, no re-keying between tools, and when not to switch.",
   "excerpt": "Three apps and nightly syncs keep your numbers wrong all day. Here's what changes when POS, inventory, and payroll share one database, plus when not to switch.",
   "keyword": "POS inventory and payroll on one platform",
   "segment": "small",
@@ -35,8 +35,8 @@
         "value": "61.5"
       },
       {
-        "label": "Tips in payroll",
-        "value": "Posted",
+        "label": "Paid orders",
+        "value": "In stock count",
         "tone": "good"
       }
     ]
@@ -48,7 +48,7 @@
     },
     {
       "type": "p",
-      "text": "This is an operator's case for consolidation, including the parts where it's the wrong call. I've worked the line and I've reconciled the deposit, so I'll keep it concrete."
+      "text": "This is an operator's case for consolidation, including the parts where it's the wrong call. I'll keep it concrete."
     },
     {
       "type": "h2",
@@ -84,11 +84,11 @@
     },
     {
       "type": "h3",
-      "text": "Tips that flow straight into payroll"
+      "text": "Tips that can go straight into payroll"
     },
     {
       "type": "p",
-      "text": "Tips are captured at the register against the employee who rang the sale. On payday they're already attributed, already pooled or split per your rules, already on the paycheck. Nobody exports a tip report, nobody re-keys it, nobody discovers a $40 discrepancy three days later. The same hours your staff clocked at the POS terminal are the hours payroll runs against."
+      "text": "On one shared database, tips can be tied to the employee who rang the sale, pooled or split by your rules, and carried to the paycheck. Nobody exports a tip report, nobody re-keys it, nobody discovers a $40 discrepancy three days later. Ask any vendor to show you this link working. In rtylr it is not there yet: tips stay at the register, and hourly pay runs on approved timesheets, not on raw clock-ins."
     },
     {
       "type": "h3",
@@ -96,7 +96,7 @@
     },
     {
       "type": "p",
-      "text": "Every sale posts to revenue as it happens. Every payroll run posts wages and taxes. Every purchase order that lands posts to cost of goods. So the P&L is live, not a month-end reconstruction. Closing the books becomes reviewing a statement that's already written rather than rebuilding it from four exports. Period-end goes from a two-day slog to a read-through."
+      "text": "When every sale, payroll run and delivery posts to the books as it happens, the P&L is current, not a month-end reconstruction. Closing the books becomes reviewing a statement that's already written rather than rebuilding it from four exports. rtylr is part of the way there: invoice payments and expenses post as you record them, and payroll posts when you choose. Everyday till sales are reported in Insights and do not post to the Finance ledger yet."
     },
     {
       "type": "h3",
@@ -112,7 +112,7 @@
     },
     {
       "type": "p",
-      "text": "Operators feel this most at the edges of the week. A rough sketch of the difference:"
+      "text": "Operators feel this most at the edges of the week. A rough sketch of the difference once every one of those links is in place:"
     },
     {
       "type": "ul",
@@ -164,7 +164,7 @@
     },
     {
       "type": "p",
-      "text": "rtylr is the all-in-one operating system this post describes: POS, inventory/ERP, HR and payroll, CRM, finance, and project ops on one shared database. A sale depletes recipe-linked stock in real time, tips route from the register into payroll automatically, every purchase builds the customer profile, multi-location transfers carry an audit trail, the POS keeps selling when the connection drops, and a live P&L means the books are closing themselves while you work."
+      "text": "rtylr is built on the model this post describes: POS, inventory/ERP, HR and payroll, CRM, finance, and project ops on one shared database. It is in beta, and some of the links described above are not finished. Today a paid order takes its items out of stock, transfers between branches are recorded at both ends, and cash sales carry on when the connection drops while card payments wait for it. Tips are not passed from the register to payroll yet, payroll does not calculate income tax or NSSF, and everyday till sales are reported in Insights without posting to the Finance ledger."
     },
     {
       "type": "p",

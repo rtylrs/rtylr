@@ -219,14 +219,29 @@ const StaffScreen: React.FC = () => {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs text-pos-muted">{t('staff.maxDiscount')}</label>
+              <label htmlFor="staff-max-discount" className="text-xs text-pos-muted">
+                {t('staff.maxDiscount')}
+              </label>
               <input
+                id="staff-max-discount"
                 type="number"
                 inputMode="decimal"
                 value={edits.maxDiscountPct}
                 onChange={(e) => setEdits({ ...edits, maxDiscountPct: Number(e.target.value) || 0 })}
+                aria-describedby="staff-max-discount-hint"
                 className="w-full h-11 px-3 rounded-lg bg-pos-bg border border-pos-border text-pos-text text-sm outline-none"
               />
+              <p id="staff-max-discount-hint" className="text-[11px] text-pos-muted">
+                {t('staff.maxDiscountHint')}
+              </p>
+              {edits.canApplyDiscount && !(edits.maxDiscountPct > 0) && (
+                <p
+                  role="alert"
+                  className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
+                >
+                  {t('staff.zeroLimitWarning')}
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">

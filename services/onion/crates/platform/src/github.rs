@@ -273,7 +273,9 @@ impl Client {
         Ok(())
     }
 
-    async fn installation_token(&self, installation_id: i64) -> Result<String, Error> {
+    /// A token for one installation. It lasts an hour, so the caller can use
+    /// one for several calls instead of asking GitHub for a new one each time.
+    pub async fn installation_token(&self, installation_id: i64) -> Result<String, Error> {
         let token = self.app_jwt()?;
         let response = self
             .api_send(
@@ -340,9 +342,11 @@ impl Client {
         Ok(repositories)
     }
 
+    /// Whether `head` contains `base`, asked with a token from
+    /// `installation_token`.
     pub async fn commit_contains(
         &self,
-        installation_id: i64,
+        token: &str,
         repo_full_name: &str,
         base: &str,
         head: &str,
@@ -353,7 +357,6 @@ impl Client {
         if owner.is_empty() || repo.is_empty() || base.is_empty() || head.is_empty() {
             return Err(Error::Unavailable);
         }
-        let token = self.installation_token(installation_id).await?;
         let path = format!(
             "/repos/{}/{}/compare/{}...{}",
             utf8_percent_encode(owner, PATH_ESCAPE),
@@ -361,7 +364,7 @@ impl Client {
             utf8_percent_encode(base, PATH_ESCAPE),
             utf8_percent_encode(head, PATH_ESCAPE)
         );
-        let response = self.api_get(&path, &token, true).await?;
+        let response = self.api_get(&path, token, true).await?;
         #[derive(Deserialize)]
         struct ComparePayload {
             #[serde(default)]

@@ -425,18 +425,6 @@ async function handleApi(request, url, env) {
   return handler();
 }
 
-// The six module pages were merged into one /workspace/ page (one section
-// per area). Each old URL lands on its section, so links and rankings
-// carry over. The fragments are the section ids in pages/workspace.
-export const MOVED_PAGES = {
-  '/pos': '/workspace/#sales',
-  '/erp': '/workspace/#operations',
-  '/hr': '/workspace/#team',
-  '/crm': '/workspace/#customers',
-  '/finance': '/workspace/#finance',
-  '/flow': '/workspace/#work',
-};
-
 // The pager became Rennili, with its own site. Every language's old page
 // lands on its home; Rennili picks the language on the page itself.
 export const RENNILI_URL = 'https://rennili.rtylr.com/';
@@ -464,16 +452,7 @@ export default {
       return fetchAsset(env, '/version.json', request);
     }
 
-    // 3b. Retired module pages: one permanent hop to their workspace section.
-    //     Matches /pos, /pos/ and /pos/index.html alike. The query string is
-    //     kept (campaign links), placed before the fragment.
-    const moved = MOVED_PAGES[pathname.replace(/\/(index\.html)?$/, '')];
-    if (moved) {
-      const [path, hash] = moved.split('#');
-      return Response.redirect(`${url.origin}${path}${url.search}#${hash}`, 301);
-    }
-
-    // 3c. Pages that moved to another site: one permanent hop there.
+    // 3b. Pages that moved to another site: one permanent hop there.
     if (PAGES_MOVED_AWAY.includes(pathname.replace(/\/(index\.html)?$/, ''))) {
       return Response.redirect(`${RENNILI_URL}${url.search}`, 301);
     }

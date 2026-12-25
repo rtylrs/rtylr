@@ -174,7 +174,7 @@ impl OvertimeRepository for SqlxOvertimeRepository {
                AND (? IS NULL OR status = ?) \
              ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(employee_id)
             .bind(employee_id)
@@ -223,7 +223,7 @@ impl OvertimeRepository for SqlxOvertimeRepository {
             "SELECT {OVERTIME_REQUEST_COLUMNS} FROM hr_overtime_requests \
              WHERE business_id = ? AND id = ?"
         );
-        let row = sqlx::query(&query)
+        let row = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(request_id)
             .fetch_optional(&self.pool)
@@ -392,7 +392,7 @@ impl OvertimeRepository for SqlxOvertimeRepository {
              WHERE business_id = ? AND date = ? \
                AND status IN ('flagged', 'pending', 'approved')"
         );
-        let rows = sqlx::query(&query)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query.as_str()))
             .bind(business_id)
             .bind(req_date)
             .fetch_all(&self.pool)
@@ -500,7 +500,7 @@ impl OvertimeRepository for SqlxOvertimeRepository {
         offset: i32,
     ) -> Result<Vec<i64>, OvertimeError> {
         let rows = sqlx::query(
-            "SELECT DISTINCT CAST(business_id AS SIGNED) FROM hr_overtime_config \
+            "SELECT DISTINCT business_id FROM hr_overtime_config \
              WHERE auto_detect_enabled = TRUE \
              ORDER BY business_id ASC LIMIT ? OFFSET ?",
         )

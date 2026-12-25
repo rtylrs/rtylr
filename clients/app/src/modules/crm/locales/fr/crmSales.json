@@ -215,6 +215,11 @@
     "type": "Type d'activité",
     "outcome": "Résultat de l'appel",
     "pickOutcome": "Choisissez le résultat de l'appel pour le noter.",
+    "finishedTitle": "Comment s'est passé l'appel ?",
+    "skipOutcome": "Passer",
+    "alreadyLogged": "Vous avez déjà noté cet appel ? Choisissez « {{skip}} ».",
+    "finishes": "Termine",
+    "finishesNone": "Aucune tâche",
     "notes": "Notes",
     "notesPlaceholder": "Ce qui a été dit, la suite…",
     "notesRequired": "Écrivez d'abord la note.",
@@ -363,7 +368,11 @@
       "wonHint_many": "{{count}} affaires",
       "wonHint_other": "{{count}} affaires",
       "winRate": "Taux de réussite, 90 jours",
-      "winRateHint": "{{days}} jours et {{amount}} en moyenne"
+      "winRateHint": "{{days}} jours et {{amount}} en moyenne",
+      "noOpen": "Aucune affaire ouverte",
+      "noneWon": "Aucune affaire gagnée ce mois-ci",
+      "noneClosed": "Aucune affaire conclue ces 90 derniers jours",
+      "allLost": "Aucune des affaires conclues ces 90 derniers jours n’a été gagnée"
     },
     "sort": {
       "newest": "Plus récentes",
@@ -401,7 +410,8 @@
     "title": "Marquer l'affaire comme gagnée",
     "action": "Marquer gagnée",
     "draftContract": "Rédiger le contrat maintenant",
-    "signedHint": "Laissez vide jusqu'à la signature du client. La Finance facture les contrats signés."
+    "signedHint": "Laissez vide jusqu'à la signature du client. La Finance facture les contrats signés.",
+    "signedTodayHint": "Fixée à aujourd’hui. Effacez-la si le client n’a pas encore signé : seuls les contrats signés comptent dans les revenus récurrents."
   },
   "lose": {
     "title": "Marquer l'affaire comme perdue",

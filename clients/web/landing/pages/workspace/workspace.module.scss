@@ -189,6 +189,27 @@
   list-style: none;
 }
 
+.areaLinks {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 24px;
+}
+
+.areaLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 12px;
+  font-family: var(--primary-font);
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--area);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
 .feature {
   position: relative;
   padding-inline-start: 18px;

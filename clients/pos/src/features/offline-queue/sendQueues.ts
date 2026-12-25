@@ -1,19 +1,20 @@
-import { useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
+import { cashSessionIds, useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
-import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
+import { canSendClose, sameQueuedClose, useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
 import { retryCashMovement, syncPendingCashMovements } from '../cash-drop/cashMovementQueueSync';
 import { retrySessionClose, syncPendingSessionCloses } from '../close-session/sessionCloseQueueSync';
 import { syncPendingReceiptPhotos } from '../register/receipt/receiptPhotoQueue';
+import { syncPendingSlipPrints } from '../register/slip/slipPrintQueue';
 import { isDraining, runExclusiveDrain, runNextDrain } from './drainGuard';
 import { retryOfflineOrder, syncPendingOfflineOrders } from './offlineQueueSync';
 import { getActiveDrainBusinessId } from './queueBusinessGuard';
 import { withinLimit } from './sendLimit';
 import { hasTurn, inTurn } from './tabTurn';
-import { countUnanswered, countWaiting } from './sessionQueue';
+import { countUnanswered, countWaiting, unresolvedLegacyCash } from './sessionQueue';
 
 /**
  * Everything the till sends from its queues goes through here, one at a time
- * and always in this order: sales, cash entries, photos, closes. The server
+ * and always in this order: sales, cash entries, photos, slip prints, closes. The server
  * refuses an entry once its session is closed, so the close has to be last.
  */
 
@@ -28,10 +29,27 @@ export interface SendResult {
 interface PassResult extends SendResult {
   /** A photo is still waiting for a connection. */
   photosWaiting: boolean;
+  /** A slip print is still waiting for a connection. */
+  slipsWaiting: boolean;
 }
 
 /** Runs `send` alone: no other send of this tab, and none of another one. */
-const alone = <T>(send: () => Promise<T>): Promise<T> => runNextDrain(ALL_QUEUES, () => inTurn(send));
+export const alone = <T>(send: () => Promise<T>): Promise<T> => runNextDrain(ALL_QUEUES, () => inTurn(send));
+
+// Direct close shares the same turn as the offline queues. Do not nest a drain inside it.
+export const submitInCloseTurn = <T>(submit: () => Promise<T>): Promise<T> => alone(submit);
+
+export function pendingMoneyAtClose(sessionId: number): string {
+  const business = getActiveDrainBusinessId();
+  return JSON.stringify([
+    ...useOfflineQueueStore.getState().latest().filter((row) =>
+      row.businessId === business && Number(row.sessionId ?? row.order.sessionId) === sessionId
+    ),
+    ...useCashMovementQueueStore.getState().latest().filter((row) =>
+      row.businessId === business && cashSessionIds(row).has(sessionId)
+    ),
+  ].map(({ id, retries, status }) => [id, retries, status]));
+}
 
 /** Whether this tab is sending, or waits for its turn to. */
 export const isSending = (): boolean => isDraining(ALL_QUEUES);
@@ -63,11 +81,18 @@ async function sendMoney(sales: WhichSales): Promise<SendResult> {
 }
 
 async function sendInOrder(sales: WhichSales): Promise<PassResult> {
-  if (!getActiveDrainBusinessId()) return { ...total(), photosWaiting: false };
+  if (!getActiveDrainBusinessId()) return { ...total(), photosWaiting: false, slipsWaiting: false };
   const money = await sendMoney(sales);
   const photos = hasTurn() ? await step(() => withinLimit(syncPendingReceiptPhotos())) : null;
+  // A slip print waits for its entry, sent just above.
+  const slips = hasTurn() ? await step(() => withinLimit(syncPendingSlipPrints())) : null;
+  useCashMovementQueueStore.getState().latest();
   const closes = await step(() => syncPendingSessionCloses());
-  return { ...total(money, closes), photosWaiting: photos ? Boolean(photos.tryAgain) : true };
+  return {
+    ...total(money, closes),
+    photosWaiting: photos ? Boolean(photos.tryAgain) : true,
+    slipsWaiting: slips ? Boolean(slips.tryAgain) : true,
+  };
 }
 
 function total(...results: (SendResult | null)[]): SendResult {
@@ -122,18 +147,34 @@ export type CloseRetry = { sent: true } | { sent: false; left: number };
  * Sends one close, after what still waits in its session. When something is
  * left that the cashier has not decided about, the close stays and `left` says
  * how many: entries still waiting, and sales that got no answer just now.
- * `anyway` sends it without them, so nothing can hold a register open for good.
+ * `anyway` cannot bypass an unresolved legacy cash posting.
  */
-export function sendOneClose(id: string, anyway = false): Promise<CloseRetry> {
+export async function sendOneClose(id: string, anyway = false): Promise<CloseRetry> {
+  const store = useSessionCloseQueueStore.getState();
+  const entry = structuredClone(store.latest().find((row) => row.id === id));
+  if (!entry || !canSendClose(entry)) return { sent: false, left: 0 };
+  const stopped = (): CloseRetry | null => {
+    if (!hasTurn() || !canSendClose(entry)) return { sent: false, left: 0 };
+    const row = store.latest().find((candidate) => candidate.id === id);
+    if (!row) return { sent: true };
+    return sameQueuedClose(row, entry) && row.retries === entry.retries ? null : { sent: false, left: 0 };
+  };
   return alone(async () => {
-    if (isGone(useSessionCloseQueueStore, id)) return { sent: true };
-    const sessionId = useSessionCloseQueueStore.getState().queue.find((item) => item.id === id)?.payload.sessionId;
+    const before = stopped();
+    if (before) return before;
+    const sessionId = entry.scope.sessionId;
     if (sessionId && !anyway) {
       const seen = countUnanswered(sessionId);
       await sendMoney({ byHand: true });
-      const left = countWaiting(sessionId) + Math.max(0, countUnanswered(sessionId) - seen);
+      const after = stopped();
+      if (after) return after;
+      // A held entry is never optional. Only server discovery can authorize a closed snapshot replay.
+      const optional = countWaiting(sessionId) - unresolvedLegacyCash(sessionId);
+      const left = optional + Math.max(0, countUnanswered(sessionId) - seen);
       if (left > 0) return { sent: false, left };
     }
-    return (await retrySessionClose(id)) ? { sent: true } : { sent: false, left: 0 };
+    store.requeueStalled(id);
+    if (await retrySessionClose(id)) return { sent: true };
+    return stopped() ?? { sent: false, left: 0 };
   });
 }

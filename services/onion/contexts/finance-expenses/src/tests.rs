@@ -29,7 +29,7 @@ async fn expense_approval_and_till_protection() -> sqlx::Result<()> {
         store.change(2, id, Change::Delete).await,
         Err(Error::Missing)
     ));
-    let row = store.list(1, 50, 0).await?.remove(0);
+    let row = store.list(1, None, 50, 0).await?.remove(0);
     assert_eq!(row.amount, 4.125);
     assert_eq!(row.payment_method, "cash");
     assert_eq!(row.review_version, Some(0));
@@ -120,6 +120,19 @@ async fn expense_approval_and_till_protection() -> sqlx::Result<()> {
             .fetch_one(&pool)
             .await?,
         1
+    );
+    // A review that reaches the till after the cashier undid the entry leaves it undone.
+    sqlx::query("UPDATE pos_cash_movements SET review_version=0,review_status='voided' WHERE id=4")
+        .execute(&pool)
+        .await?;
+    store.sync(1, &e).await?;
+    assert_eq!(
+        sqlx::query_as::<_, (i32, String)>(
+            "SELECT review_version,review_status FROM pos_cash_movements WHERE id=4"
+        )
+        .fetch_one(&pool)
+        .await?,
+        (1, "voided".into())
     );
     Ok(())
 }

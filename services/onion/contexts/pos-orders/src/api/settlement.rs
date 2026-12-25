@@ -1,10 +1,14 @@
 use super::*;
 use crate::{
     application::resume::Change,
-    domain::{adjustments::clean_reason, resume::Failure, settlement::Reversal},
+    domain::{
+        adjustments::clean_reason,
+        resume::Failure,
+        settlement::{PaymentRequest, Reversal},
+    },
 };
 use axum::routing::post;
-use onion_platform::authorization::APP_POS;
+use onion_platform::{auth::PosLocationScope, authorization::APP_POS};
 use voxie_contracts::contracts::pos::orders::{
     refunds::v1::types::{ProcessRefundRequest, ProcessRefundResponse},
     v1::types::{VoidOrderRequest, VoidOrderResponse},
@@ -25,6 +29,10 @@ pub(super) fn routes() -> Router<Api> {
         .route(
             "/pos/orders/payments/v1/orders/{order_id}/payment",
             post(payment),
+        )
+        .route(
+            "/pos/orders/payments/v2/orders/{order_id}/payment",
+            post(gift_payment),
         )
         .route(
             "/pos/orders/v1/orders/{order_id}/void",
@@ -50,6 +58,87 @@ pub(super) fn routes() -> Router<Api> {
             "/pos/orders/{id}/refund/override",
             post(reverse).layer(Extension(Action::OverrideRefund)),
         )
+}
+
+pub(super) fn payment_scope(
+    user: &AuthUser,
+    business: i64,
+    permission: &str,
+) -> Result<PosLocationScope, ApiError> {
+    if business <= 0
+        || user.business_id != business
+        || user
+            .effective_access
+            .as_ref()
+            .map(|access| access.business_id)
+            != Some(business)
+        || user
+            .business
+            .as_ref()
+            .is_some_and(|tenant| tenant.id != business)
+    {
+        return Err(ApiError::permission_denied());
+    }
+    user.pos_location_scope(permission)
+        .ok_or_else(ApiError::permission_denied)
+}
+
+async fn gift_payment(
+    State(api): State<Api>,
+    Extension(user): Extension<AuthUser>,
+    Path(path): Path<String>,
+    request: Request,
+) -> Result<Response, Response> {
+    use crate::domain::settlement::GiftPayment;
+    use onion_platform::idempotency::{IDEMPOTENCY_HEADER, IDEMPOTENCY_MAX_LEN};
+    use voxie_contracts::contracts::pos::orders::payments::v2::types::{
+        SettleGiftPaymentRequest, SettleGiftPaymentResponse,
+    };
+    let business = api
+        .business(
+            &user,
+            can_edit_items(&user) && user.has_app_permission(APP_POS, "pos:gift_cards:manage"),
+        )
+        .await?;
+    let key = request
+        .headers()
+        .get(IDEMPOTENCY_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.len() <= IDEMPOTENCY_MAX_LEN)
+        .ok_or_else(|| {
+            ApiError::new(
+                StatusCode::PRECONDITION_REQUIRED,
+                "Idempotency-Key required",
+            )
+            .into_response()
+        })?
+        .to_owned();
+    let mut body: SettleGiftPaymentRequest = contract_body(request).await?;
+    body.order_id = ContractChecks::default().positive_path_id("order_id", &path)?;
+    let fail = |e| legacy::failure(e, "Failed to settle gift card payment");
+    let scopes = [
+        payment_scope(&user, business, "pos:orders:create").map_err(IntoResponse::into_response)?,
+        payment_scope(&user, business, "pos:gift_cards:manage")
+            .map_err(IntoResponse::into_response)?,
+    ];
+    let gift = GiftPayment::from_request(body, user.user_id, &key, scopes).map_err(fail)?;
+    api.orders
+        .pay(
+            business,
+            user.user_id,
+            PaymentRequest::WithGift(&gift),
+            api.observer.as_ref(),
+        )
+        .await
+        .map_err(fail)?;
+    Ok(json_response(
+        StatusCode::OK,
+        &SettleGiftPaymentResponse {
+            order_id: gift.payment.order_id,
+            message: "Payment processed".into(),
+        },
+    ))
 }
 
 async fn payment(
@@ -90,8 +179,15 @@ async fn payment(
     );
     checks.finish()?;
     let business = api.business(&user, can_edit_items(&user)).await?;
+    let scope =
+        payment_scope(&user, business, "pos:orders:create").map_err(IntoResponse::into_response)?;
     api.orders
-        .pay(business, user.user_id, &p, api.observer.as_ref())
+        .pay(
+            business,
+            user.user_id,
+            PaymentRequest::Standard(&p, &scope),
+            api.observer.as_ref(),
+        )
         .await
         .map_err(|e| legacy::failure(e, "Failed to process payment"))?;
     Ok(json_response(
@@ -122,8 +218,16 @@ async fn reverse(
     Path(path): Path<String>,
     request: Request,
 ) -> Result<Response, Response> {
+    use onion_platform::idempotency::{IDEMPOTENCY_HEADER, IDEMPOTENCY_MAX_LEN};
     use Action::*;
     let token = legacy::operator(&request);
+    let key = request
+        .headers()
+        .get(IDEMPOTENCY_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.len() <= IDEMPOTENCY_MAX_LEN)
+        .map(str::to_owned);
     let permission = match action {
         Void => "pos:orders:void",
         Refund => "pos:orders:refund",
@@ -173,13 +277,22 @@ async fn reverse(
             user.has_app_permission(APP_POS, permission) && user.has_any_app_scope(APP_POS),
         )
         .await?;
+    let scope = payment_scope(&user, business, permission).map_err(IntoResponse::into_response)?;
+    // A retried refund must not pay out twice, so the till names each one.
+    if matches!(action, Refund | ApproveRefund | OverrideRefund) && key.is_none() {
+        return Err(ApiError::new(
+            StatusCode::PRECONDITION_REQUIRED,
+            "Idempotency-Key required",
+        )
+        .into_response());
+    }
     let id = match id {
         Some(id) => id,
         None => parse()?,
     };
     let approval = match action {
-        ApproveRefund => "approved",
-        OverrideRefund => "override",
+        ApproveVoid | ApproveRefund => "approved",
+        OverrideVoid | OverrideRefund => "override",
         _ => "",
     };
     let refund = matches!(action, Refund | ApproveRefund | OverrideRefund);
@@ -197,7 +310,9 @@ async fn reverse(
     let edit = Reversal {
         reason,
         note,
-        refund: refund.then_some(crate::domain::settlement::Refund { amount, approval }),
+        refund: refund.then_some(crate::domain::settlement::Refund { amount, key }),
+        approval,
+        scope,
     };
     let change = Change {
         business,
@@ -212,7 +327,17 @@ async fn reverse(
         .reverse(change, api.observer.as_ref())
         .await
         .map_err(|e| {
-            if !approval.is_empty() && !matches!(e, Failure::Actor(_)) {
+            if refund
+                && !approval.is_empty()
+                && !matches!(
+                    e,
+                    Failure::Actor(_)
+                        | Failure::Conflict(_)
+                        | Failure::ClosedSession
+                        | Failure::RefundDrawer
+                        | Failure::GiftRefund
+                )
+            {
                 ApiError::internal(internal).into_response()
             } else {
                 legacy::failure(e, internal)
