@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { ReactNode } from 'react';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -154,6 +154,21 @@ describe('the Help button in Settings', () => {
     await ui.click(dialog.getByRole('link', { name: 'Account' }));
     expect(await dialog.findByRole('button', showHelp)).toBeInTheDocument();
     expect(dialog.queryByRole('button', emailMarker)).toBeNull();
+  }, 20_000);
+
+  it('leaves the keyboard in the window when it is removed while focused', async () => {
+    const dialog = await openAccount({ enabled: true });
+    const button = await dialog.findByRole('button', showHelp);
+    act(() => button.focus());
+    expect(button).toHaveFocus();
+
+    // Unlike a user click, this leaves focus on the Help button.
+    fireEvent.click(dialog.getByRole('link', { name: 'Work' }));
+    await dialog.findByRole('heading', { name: 'Notification preferences' });
+    expect(button).not.toBeInTheDocument();
+
+    const settings = screen.getByRole('dialog');
+    await vi.waitFor(() => expect(settings.contains(document.activeElement)).toBe(true));
   }, 20_000);
 
   it('does not show when the guide is turned off', async () => {
