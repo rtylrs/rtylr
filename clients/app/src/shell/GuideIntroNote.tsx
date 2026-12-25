@@ -49,8 +49,9 @@ export function GuideIntroNote({ tourExpected }: GuideIntroNoteProps): JSX.Eleme
       {shown && (
         <section
           aria-labelledby={titleId}
-          // Below the menu and dialogs, and high enough to clear bottom action bars.
-          className="fixed bottom-[calc(88px+env(safe-area-inset-bottom))] end-[max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))] z-40 w-[calc(100%-2rem)] max-w-[22rem] rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface)] p-4 font-sans text-[var(--dash-text)] shadow-[var(--dash-shadow)]"
+          // Placed to clear bottom action bars. On phones Caret covers the page at 45; the
+          // menu starts at 47 and dialogs are at 50, so the note sits between them.
+          className="fixed bottom-[calc(88px+env(safe-area-inset-bottom))] end-[max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))] z-[46] w-[calc(100%-2rem)] max-w-[22rem] rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface)] p-4 font-sans text-[var(--dash-text)] shadow-[var(--dash-shadow)]"
         >
           <p id={titleId} className="text-sm font-semibold">
             {t('guide.intro.title')}
