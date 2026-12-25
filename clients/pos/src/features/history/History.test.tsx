@@ -464,6 +464,105 @@ describe('HistoryScreen', () => {
     expect(within(detail).queryByText('gap')).toBeNull();
   });
 
+  const peopleLines = () =>
+    page(
+      [
+        line({ id: '1', action: 'people.signed_in', after: {} }),
+        line({
+          id: '2',
+          action: 'people.signed_out',
+          after: { ended: 'expired', made_at: '2026-12-13T20:00:00Z' },
+        }),
+        line({ id: '3', action: 'people.pin_wrong', employeeName: 'Maya', after: {} }),
+        line({ id: '4', action: 'people.pin_locked', employeeName: 'Maya', after: {} }),
+        line({ id: '5', action: 'people.pin_reset', after: { person: 'Fadi' } }),
+        line({ id: '6', action: 'people.override_allowed', after: { asked_by: 20 } }),
+        line({ id: '7', action: 'people.override_refused', after: {} }),
+        line({ id: '8', action: 'device.terminal_added', after: { register_name: 'Bar' } }),
+        line({ id: '9', action: 'device.terminal_removed', after: { register_name: 'Bar' } }),
+        line({
+          id: '10',
+          action: 'device.settings_changed',
+          after: { settings: ['theme', 'gift_cards', 'register_reviewers', 'register_flag_limits', 'a_newer_setting'] },
+        }),
+        line({
+          id: '11',
+          action: 'device.synced_late',
+          after: { type: 'expense', made_at: '2026-12-14T06:00:00Z' },
+        }),
+        line({ id: '12', action: 'people.something_newer', after: {} }),
+      ],
+      'location'
+    );
+
+  it('reads people and device lines as words', async () => {
+    fetchHistoryPage.mockResolvedValue(peopleLines());
+    renderScreen();
+    for (const name of [
+      /^Signed in/,
+      /^Signed out · .+ on the till/,
+      /^Wrong PIN · Maya/,
+      /^PIN tried while locked · Maya/,
+      /^PIN reset · Fadi/,
+      /^Manager PIN accepted/,
+      /^Manager PIN refused/,
+      /^Register added · Bar/,
+      /^Register removed · Bar/,
+      /^Settings changed · Default theme, Gift cards, Who reviews flags, Limits for flags, Another setting/,
+      /^Reached the server late · .+ on the till/,
+      /^Other activity/,
+    ]) {
+      expect(await screen.findByRole('button', { name })).toBeTruthy();
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: /^Signed out/ }));
+    const ended = screen.getByRole('region', { name: 'Signed out' });
+    expect(within(ended).getByText('The PIN sign-in ran out')).toBeTruthy();
+    expect(within(ended).getByText('Time on the till')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Settings changed/ }));
+    expect(
+      within(screen.getByRole('region')).getByText(
+        'Default theme, Gift cards, Who reviews flags, Limits for flags, Another setting'
+      )
+    ).toBeTruthy();
+  });
+
+  it('names matched older entries instead of calling them other activity', async () => {
+    const actions = ['cash.legacy.linked', 'device.legacy.linked'];
+    fetchHistoryPage.mockResolvedValue(
+      page(actions.map((action, index) => line({ id: String(index + 1), action, reason: '', after: {} })), 'location')
+    );
+    renderScreen();
+    for (const name of [/^Older cash entry matched/, /^Older till entry matched/]) {
+      expect(await screen.findByRole('button', { name })).toBeTruthy();
+    }
+    expect(screen.queryByRole('button', { name: /^Other activity/ })).toBeNull();
+  });
+
+  it('says a refused PIN was tried for someone, never that they tried it', async () => {
+    fetchHistoryPage.mockResolvedValue(peopleLines());
+    renderScreen();
+    const row = await screen.findByRole('button', { name: /^Wrong PIN/ });
+    expect(within(row).getAllByText(/Maya/)).toHaveLength(1);
+    fireEvent.click(row);
+    const detail = screen.getByRole('region', { name: 'Wrong PIN' });
+    expect(within(detail).getByText('Chosen employee')).toBeTruthy();
+    expect(within(detail).queryByText('Who')).toBeNull();
+  });
+
+  it.each(['en', 'ar', 'fr'] as const)('never shows a code in %s', async (language) => {
+    await switchLanguage(language);
+    fetchHistoryPage.mockResolvedValue(peopleLines());
+    renderScreen();
+    const rows = await screen.findAllByRole('button', { name: /Rania|Maya/ });
+    expect(rows).toHaveLength(12);
+    for (const row of rows) {
+      fireEvent.click(row);
+      const words = `${row.textContent} ${screen.getByRole('region').textContent}`;
+      expect(words).not.toMatch(/people[._]|device[._]|history[._]|settings\.|_/);
+    }
+  });
+
   it('names goods that arrived, and every flag a manager should check, in words', async () => {
     fetchHistoryPage.mockResolvedValue(
       page([

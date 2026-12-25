@@ -81,7 +81,12 @@ async fn terminals_follow_the_members_locations() -> sqlx::Result<()> {
         .max_connections(1)
         .connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
         .await?;
-    for table in ["pos_locations", "pos_member_locations", "pos_terminals"] {
+    for table in [
+        "pos_locations",
+        "pos_member_locations",
+        "pos_terminals",
+        "pos_audit_log",
+    ] {
         sqlx::raw_sql(&format!(
             "CREATE TEMPORARY TABLE fixture LIKE {table}; ALTER TABLE fixture RENAME TO {table};"
         ))
@@ -236,11 +241,19 @@ async fn terminals_follow_the_members_locations() -> sqlx::Result<()> {
     .await?;
     assert_eq!(other, [(9, "Other till".to_string())]);
 
-    // An edit checked against the terminal's old location does not land after it moved.
+    // An edit checked against the terminal's old location does not land after it moved,
+    // and History does not say it did.
+    let lines = || {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM pos_audit_log WHERE entity_id = 41")
+            .fetch_one(&pool)
+    };
+    // The move from 4 to 5 above: gone from one, added at the other.
+    assert_eq!(lines().await?, 2);
     let stale = SqlxTerminalRepository::new(pool.clone())
         .update(&TerminalUpdateInput {
             id: 41,
             business_id: 1,
+            account: 8,
             branch_id: 4,
             name: "Stale".into(),
             device_id: None,
@@ -254,6 +267,7 @@ async fn terminals_follow_the_members_locations() -> sqlx::Result<()> {
             .fetch_one(&pool)
             .await?;
     assert_eq!(unchanged, (5, "Renamed".to_string()));
+    assert_eq!(lines().await?, 2);
 
     // Heartbeats are unchanged: they need terminal management, not an assignment.
     let beat = |user: AuthUser, terminal: i64| {

@@ -293,7 +293,7 @@ async fn refund_entry_pays_cash_once_from_an_open_drawer_at_the_order_location()
     }
     assert_eq!(refunds(&pool, other, foreign).await?.0, 0);
 
-    let mut cleanup = pool.begin().await?;
+    // One delete at a time: a transaction would hold locks other tests wait for.
     for tenant in [business, other] {
         for table in [
             "pos_refunds",
@@ -304,11 +304,10 @@ async fn refund_entry_pays_cash_once_from_an_open_drawer_at_the_order_location()
         ] {
             sqlx::query(&format!("DELETE FROM {table} WHERE business_id=?"))
                 .bind(tenant)
-                .execute(&mut *cleanup)
+                .execute(&pool)
                 .await?;
         }
     }
-    cleanup.commit().await?;
     Ok(())
 }
 
@@ -500,7 +499,7 @@ async fn refunds_and_voids_stay_at_the_callers_locations() -> sqlx::Result<()> {
     let (code, _) = send(&app, member(business, "owner"), path, None, None, 0.).await;
     assert_eq!(code, StatusCode::OK);
 
-    let mut cleanup = pool.begin().await?;
+    // One delete at a time: a transaction would hold locks other tests wait for.
     for table in [
         "pos_refunds",
         "pos_audit_log",
@@ -511,9 +510,8 @@ async fn refunds_and_voids_stay_at_the_callers_locations() -> sqlx::Result<()> {
     ] {
         sqlx::query(&format!("DELETE FROM {table} WHERE business_id=?"))
             .bind(business)
-            .execute(&mut *cleanup)
+            .execute(&pool)
             .await?;
     }
-    cleanup.commit().await?;
     Ok(())
 }
