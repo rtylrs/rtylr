@@ -331,4 +331,20 @@ describe('Board live card drag', () => {
     renderBoard();
     expect(orderIn('9')).toEqual(['2', '3', '1']);
   });
+
+  it('takes a card into a grouped column that has no cards', () => {
+    taskData.rows = [task('1', 'Task one', '9'), task('2', 'Task two', '9')];
+    renderBoard();
+    fireEvent.click(screen.getByRole('button', { name: /group:/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^priority$/i }));
+    const target = document.querySelector<HTMLElement>('[data-board-column="10"]')!;
+    expect(target.querySelectorAll('[data-board-lane-header]')).toHaveLength(1);
+
+    down(card('Task one'), 50, 130);
+    move(400, 500);
+    // The column lights up as the target even though every group in it is empty.
+    expect(target.style.border).toContain('dashed');
+    up(400, 500);
+    expect(mutation.mutate).toHaveBeenCalledWith({ taskId: '1', columnId: '10' });
+  });
 });
