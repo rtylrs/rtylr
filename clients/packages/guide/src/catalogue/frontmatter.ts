@@ -26,7 +26,10 @@ export function parseTopicFile(text: string): ParsedTopicFile {
   return { title, summary, sources, sections, body, more: content.slice(split).trim() };
 }
 
+const HEADING = /^ {0,3}#{1,6}(?:\s|$)/;
+
 // Index of the first "## " heading outside a fenced code block, else the length.
+// Any other heading before it would skip a level on the docs page.
 function moreStart(content: string): number {
   let fence = '';
   let offset = 0;
@@ -35,6 +38,7 @@ function moreStart(content: string): number {
     const [, marker = '', info = ''] = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line) ?? [];
     if (!fence) {
       if (line.startsWith('## ')) return offset;
+      if (HEADING.test(line)) throw new Error('the first heading must start with "## "');
       fence = marker;
     } else if (marker.startsWith(fence) && !info.trim()) {
       fence = '';

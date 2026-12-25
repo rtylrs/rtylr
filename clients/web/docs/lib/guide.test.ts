@@ -39,7 +39,7 @@ describe('guide page HTML', () => {
     sections: [
       {
         anchor: 'phone',
-        text: topic('Phone & fax', '### Tips\n\nOne.', '## Notes\n\nTwo.'),
+        text: topic('Phone & fax', 'One.', '## Notes\n\nTwo.\n\n### Tips'),
       },
       {
         anchor: 'notes-2',
@@ -70,8 +70,8 @@ describe('guide page HTML', () => {
       ['h2', 'phone-2', 'Phone'],
       ['h3', 'notes', 'Notes'],
       ['h2', 'phone', 'Phone &amp; fax'],
-      ['h4', 'tips', 'Tips'],
       ['h3', 'notes-3', 'Notes'],
+      ['h4', 'tips', 'Tips'],
       ['h2', 'notes-2', 'Address'],
       ['h3', 'notes-4', 'Notes'],
     ]);

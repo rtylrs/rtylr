@@ -9,7 +9,7 @@ describe('parseTopicFile', () => {
   it('reads title, summary, sources and splits body at the first second-level heading', () => {
     const text = file(
       [...header, 'sources:', '  - clients/app/src/a.tsx', '  - clients/app/src/b.tsx'],
-      'Body Markdown.\n\n### Still body\n\n## More detail\nOnly on the docs page.\n\n## Even more\nLast.\n'
+      'Body Markdown.\n\nStill body.\n\n## More detail\nOnly on the docs page.\n\n## Even more\nLast.\n'
     );
 
     expect(parseTopicFile(text)).toEqual({
@@ -17,7 +17,7 @@ describe('parseTopicFile', () => {
       summary: 'The name teammates see across rtylr.',
       sources: ['clients/app/src/a.tsx', 'clients/app/src/b.tsx'],
       sections: [],
-      body: 'Body Markdown.\n\n### Still body',
+      body: 'Body Markdown.\n\nStill body.',
       more: '## More detail\nOnly on the docs page.\n\n## Even more\nLast.',
     });
   });
@@ -57,6 +57,15 @@ describe('parseTopicFile', () => {
 
   it('throws "empty body" when nothing precedes the first second-level heading', () => {
     expect(() => parseTopicFile(file(header, '\n## More detail\nText.'))).toThrow('empty body');
+  });
+
+  it('rejects text whose first heading is not a second-level one', () => {
+    const message = 'the first heading must start with "## "';
+    for (const heading of ['### Tips', '#### Tips', '# Tips', '  ### Tips', '###']) {
+      expect(() => parseTopicFile(file(header, `Body.\n\n${heading}\n\n## More`))).toThrow(message);
+    }
+    expect(() => parseTopicFile(file(header, 'Body.\n\n## More\n\n### Tips'))).not.toThrow();
+    expect(() => parseTopicFile(file(header, '```\n### Code\n```\n\n#1 of 3'))).not.toThrow();
   });
 
   it('keeps a colon inside a value', () => {

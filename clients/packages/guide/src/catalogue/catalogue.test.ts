@@ -57,6 +57,13 @@ describe('buildCatalogue', () => {
     expect(build(input)).toMatchObject({ topics: [], errors: ['hub.account: missing in ar'] });
   });
 
+  it('names the file whose first heading skips a level', () => {
+    const path = 'fr/hub/account/index.md';
+    const input = { ...files(), [path]: `${topic('French').split('\n## ')[0]}\n### Tips` };
+
+    expect(build(input).errors).toContain(`${path}: the first heading must start with "## "`);
+  });
+
   it('reports a summary of 141 characters and accepts 140', () => {
     const withSummary = (length: number) => ({
       ...files(),
