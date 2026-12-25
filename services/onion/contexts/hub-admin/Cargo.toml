@@ -24,3 +24,6 @@ tokio.workspace = true
 url.workspace = true
 uuid = { version = "1", features = ["v4"] }
 voxie-contracts = { path = "../../crates/voxie" }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
