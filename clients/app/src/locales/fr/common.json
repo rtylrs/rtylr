@@ -347,7 +347,7 @@
     "accessDeniedTitle": "Vous n’avez pas accès à cette page",
     "accessDeniedDescription": "Demandez au propriétaire ou à un administrateur de modifier vos autorisations.",
     "backHome": "Retour à l’accueil",
-    "welcome": "Bon retour, {{name}}",
+    "welcome": "Bienvenue, {{name}}",
     "welcomeDescription": "Votre entreprise, au même endroit.",
     "search": "Rechercher des applications, des pages et des actions…",
     "shortcuts": "Raccourcis",

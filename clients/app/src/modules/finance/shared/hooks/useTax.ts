@@ -26,7 +26,7 @@ export function useTaxConfig() {
     queryKey: TAX_CONFIG_KEY,
     queryFn: async () => {
       const res = await reportClient.listTaxConfig({});
-      return z.array(taxConfigSchema).parse(res.configs) as TaxConfig[];
+      return z.array(taxConfigSchema).default([]).parse(res.configs) as TaxConfig[];
     },
   });
 }

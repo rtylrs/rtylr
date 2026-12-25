@@ -163,11 +163,17 @@ describe('closing the New Product dialog', () => {
   ])('opens empty again after %s', async (_name, leave) => {
     await openModal();
     await userEvent.type(screen.getByTestId('qap-name'), 'Oat milk');
+    await userEvent.selectOptions(screen.getByLabelText('Country of origin'), 'Ethiopia (ET)');
+    await userEvent.type(screen.getByLabelText('Cost price'), '5');
+    await userEvent.type(screen.getByLabelText('Sale price'), '8');
     await leave();
     await waitFor(() => expect(modal()).toBeNull());
 
     await userEvent.click(screen.getByRole('button', { name: 'Add product' }));
     expect(screen.getByTestId('qap-name')).toHaveValue('');
+    expect(screen.getByLabelText('Country of origin')).toHaveValue('');
+    expect(screen.getByLabelText('Cost price')).toHaveValue(null);
+    expect(screen.getByLabelText('Sale price')).toHaveValue(null);
     await userEvent.keyboard('{Escape}');
     expect(question()).toBeNull();
     expect(modal()).toBeNull();
@@ -233,5 +239,22 @@ describe('closing the New Product dialog', () => {
     await userEvent.type(screen.getByTestId('qap-name'), 'Rice milk');
     act(() => callbacks.onSuccess());
     expect(screen.getByTestId('qap-name')).toHaveValue('Rice milk');
+  });
+});
+
+it('keeps filled prices labelled and submits the selected country code', async () => {
+  await openModal();
+  await userEvent.type(screen.getByTestId('qap-name'), 'Coffee');
+  await userEvent.type(screen.getByTestId('qap-sku'), 'CF-1');
+  await userEvent.type(screen.getByLabelText('Cost price'), '5');
+  await userEvent.type(screen.getByLabelText('Sale price'), '8');
+  expect(screen.getByText('Cost price')).toBeVisible();
+  expect(screen.getByText('Sale price')).toBeVisible();
+  await userEvent.selectOptions(screen.getByLabelText('Country of origin'), 'Ethiopia (ET)');
+  await userEvent.click(screen.getByTestId('qap-submit'));
+  expect(mocks.createMutate.mock.calls[0]?.[0]).toMatchObject({
+    countryOfOrigin: 'ET',
+    costPrice: 5,
+    salePrice: 8,
   });
 });

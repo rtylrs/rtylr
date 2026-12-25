@@ -44,7 +44,9 @@ export const EpicChip: React.FC<EpicChipProps> = ({ task, className }) => {
   const content = (
     <>
       <Layers size={10} aria-hidden="true" className="shrink-0" />
-      <span className="truncate">{name}</span>
+      <span dir="auto" className="truncate">
+        {name}
+      </span>
     </>
   );
 

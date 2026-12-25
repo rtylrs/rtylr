@@ -1,12 +1,20 @@
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi, beforeAll } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import Inventory from './Inventory';
 import { initTestI18n } from '../../shared/testing/i18n';
 
 const mocks = vi.hoisted(() => ({
   useProducts: vi.fn(),
+  create: vi.fn(),
+  canCreate: false,
   useStockLevels: vi.fn(),
+}));
+
+vi.mock('../../../../shared/stores/userStore', () => ({ useUserStore: () => null }));
+vi.mock('../../shared/lib/erpPermissions', () => ({
+  canErpPermission: (permission: string) => permission === 'erp:products:create' && mocks.canCreate,
 }));
 
 vi.mock('./useInventory', () => ({
@@ -39,6 +47,7 @@ vi.mock('motion/react', () => ({
 vi.mock('../products/useProducts', () => ({
   getProductStockStatus: () => 'In Stock',
   useProducts: mocks.useProducts,
+  useCreateProduct: () => ({ mutateAsync: mocks.create }),
 }));
 
 vi.mock('../../shared/components/QuickAddProductModal', () => ({
@@ -53,11 +62,36 @@ beforeAll(async () => {
 describe('Inventory empty state', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.canCreate = false;
     mocks.useStockLevels.mockReturnValue({ data: new Map(), isError: false });
     mocks.useProducts.mockReturnValue({
       data: { products: [], total: 0, hasMore: false },
       isLoading: false,
     });
+  });
+
+  it('hides CSV import without product creation access', () => {
+    render(<Inventory />);
+    expect(screen.queryByRole('button', { name: 'Import CSV' })).not.toBeInTheDocument();
+  });
+
+  it('previews products and creates them only after confirmation', async () => {
+    mocks.canCreate = true;
+    const user = userEvent.setup();
+    render(<Inventory />);
+    await user.click(screen.getByRole('button', { name: 'Import CSV' }));
+    const csv = 'name,sku,category_id,supplier_id,stock_quantity\nCoffee,CF,1,2,20\nTea,TE,1,2,5';
+    await user.upload(
+      screen.getByTestId('csv-file-input'),
+      new File([csv], 'products.csv', { type: 'text/csv' })
+    );
+    const confirm = await screen.findByRole('button', { name: 'Import 2 rows' });
+    expect(mocks.create).not.toHaveBeenCalled();
+    await user.click(confirm);
+    expect(mocks.create).toHaveBeenCalledTimes(2);
+    expect(mocks.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sku: 'TE', stockQuantity: 5 })
+    );
   });
 
   it('shows the illustration and clears the search on CTA click', () => {

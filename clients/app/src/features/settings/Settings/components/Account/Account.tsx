@@ -21,6 +21,7 @@ import {
 import { EmptyState } from '../../../../../shared/components/dash/EmptyState';
 import EmployeeContactSettings from './EmployeeContactSettings';
 import LanguagePicker from '../../../../../shell/LanguagePicker';
+import './login-history.css';
 import NavigationSettings from './NavigationSettings';
 import GuideSettings from './GuideSettings';
 import { AvatarPicker, AvatarPreview } from '../../../../../shared/avatar/AvatarPicker';
@@ -424,7 +425,7 @@ const Account: React.FC = () => {
                 : t('settings.accountPage.recentLoginActivity')}
             </CardDescription>
           </CardHeader>
-          <CardContent className="pt-0">
+          <CardContent className="pt-0 account-login-history">
             {isLoginHistoryError && loginHistoryData.entries.length > 0 && (
               <div
                 role="alert"
@@ -501,10 +502,10 @@ const Account: React.FC = () => {
                     const DeviceIcon = getDeviceIcon(item.device.kind);
                     return (
                       <TableRow key={item.id}>
-                        <TableCell className="whitespace-nowrap">
+                        <TableCell data-label={t('settings.accountPage.email')} className="whitespace-nowrap">
                           <bdi dir="ltr">{item.email}</bdi>
                         </TableCell>
-                        <TableCell>
+                        <TableCell data-label={t('settings.accountPage.colDevice')}>
                           <div
                             className="flex items-center gap-2.5 min-w-[190px]"
                             title={item.userAgent || undefined}
@@ -533,18 +534,20 @@ const Account: React.FC = () => {
                           </div>
                         </TableCell>
                         <TableCell
+                          data-label={t('settings.accountPage.colMethod')}
                           className="whitespace-nowrap"
                           style={{ color: 'var(--dash-text-muted)' }}
                         >
                           {methodLabel(item.method)}
                         </TableCell>
                         <TableCell
+                          data-label={t('settings.accountPage.colIpAddress')}
                           className="whitespace-nowrap"
                           style={{ color: 'var(--dash-text-muted)' }}
                         >
                           <bdi dir="ltr">{item.ip || '—'}</bdi>
                         </TableCell>
-                        <TableCell className="whitespace-nowrap">
+                        <TableCell data-label={t('settings.accountPage.colStatus')} className="whitespace-nowrap">
                           <span
                             className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
                               item.success
@@ -559,6 +562,7 @@ const Account: React.FC = () => {
                           </span>
                         </TableCell>
                         <TableCell
+                          data-label={t('settings.accountPage.colTime')}
                           className="text-gray-400 whitespace-nowrap"
                           title={exactTime(item.createdAt, i18n.language)}
                         >
@@ -573,7 +577,7 @@ const Account: React.FC = () => {
             </Table>
 
             {loginHistoryData.total > 0 && (
-              <div className="flex items-center justify-between gap-3 border-t border-gray-100 pt-4 mt-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 pt-4 mt-4">
                 <p className="text-xs text-gray-400">
                   {t('settings.accountPage.showingRange', {
                     from: (loginHistoryData.page - 1) * loginHistoryData.pageSize + 1,

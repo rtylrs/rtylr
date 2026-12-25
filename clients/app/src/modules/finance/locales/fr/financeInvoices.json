@@ -47,6 +47,15 @@
     "sentFailed": "Facture {{number}} enregistrée comme brouillon, mais elle n'a pas pu être marquée comme envoyée",
     "saveFailed": "Impossible d'enregistrer la facture"
   },
+  "wizard": {
+    "steps": {
+      "client": "Client",
+      "items": "Lignes",
+      "taxAndNotes": "Taxe et notes",
+      "preview": "Aperçu"
+    },
+    "previewHint": "Vérifiez l'aperçu de la facture. Cliquez sur <draft/> ou <send/> pour finaliser."
+  },
   "preview": {
     "heading": "FACTURE",
     "billTo": "Facturer à",

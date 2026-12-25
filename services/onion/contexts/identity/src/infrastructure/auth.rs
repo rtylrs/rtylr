@@ -506,6 +506,23 @@ impl IdentityRepository {
         .map_err(UserError::database)
     }
 
+    pub async fn is_active_member(
+        &self,
+        business_id: i64,
+        user_id: i64,
+    ) -> Result<bool, UserError> {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM authorization_business_members \
+             WHERE business_id = ? AND user_id = ? AND status = 'active'",
+        )
+        .bind(business_id)
+        .bind(user_id)
+        .fetch_one(&self.pool)
+        .await
+        .map(|count| count > 0)
+        .map_err(UserError::database)
+    }
+
     pub async fn consume_invite_token(&self, token: &str) -> Result<bool, UserError> {
         let result = sqlx::query(
             "UPDATE invite_tokens SET used_at = NOW() \

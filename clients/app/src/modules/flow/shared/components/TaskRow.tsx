@@ -100,7 +100,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({
           title: task.title,
         })}
         className={cn(
-          'flow-focus group flex items-center gap-3 px-4 py-2 cursor-pointer transition-colors',
+          'flow-focus group flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2 md:flex-nowrap cursor-pointer transition-colors',
           'hover:bg-[var(--flow-hover)]'
         )}
         style={{
@@ -109,6 +109,9 @@ export const TaskRow: React.FC<TaskRowProps> = ({
         }}
       >
         {/* Checkbox, always visible when selected, appears on row hover otherwise.
+            A phone has no hover, so there an unselected row leaves it out: unseen,
+            it would take the taps meant to open the task. A selected one takes a
+            44px tap, from the row's top edge down so none is meant for the row above.
             Its own click/keydown stop propagation so activating it never also
             triggers the row's activateRow (open task), and vice versa. */}
         <button
@@ -116,8 +119,10 @@ export const TaskRow: React.FC<TaskRowProps> = ({
           onClick={handleCheckbox}
           onKeyDown={(e) => e.stopPropagation()}
           className={cn(
-            'flow-focus shrink-0 h-4 w-4 rounded-sm border flex items-center justify-center transition-all',
-            selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+            'flow-focus shrink-0 h-4 w-4 rounded-sm border items-center justify-center transition-all',
+            selected
+              ? "relative flex min-h-0! opacity-100 after:absolute after:-inset-x-[15px] after:-top-2.5 after:h-11 after:content-[''] md:after:hidden"
+              : 'hidden opacity-0 group-hover:opacity-100 md:flex'
           )}
           style={{
             borderColor: selected ? 'var(--accent)' : 'var(--flow-border)',
@@ -145,7 +150,11 @@ export const TaskRow: React.FC<TaskRowProps> = ({
         </span>
         <StatusIcon status={task.status} />
         <div className="flex-1 min-w-0">
-          <p className="text-flow-body font-medium truncate" style={{ color: 'var(--flow-text)' }}>
+          <p
+            dir="auto"
+            className="text-flow-body font-medium truncate text-left [[dir='rtl']_&]:text-right"
+            style={{ color: 'var(--flow-text)' }}
+          >
             {task.title}
           </p>
           {task.crmTask && (
@@ -161,82 +170,94 @@ export const TaskRow: React.FC<TaskRowProps> = ({
           )}
           {task.waitingOn && (
             <p className="text-flow-meta mt-0.5 truncate" style={{ color: 'var(--flow-text-dim)' }}>
-              Waiting on {task.waitingOn}
+              {t('flow.taskDetail.waitingOn')} <bdi>{task.waitingOn}</bdi>
             </p>
           )}
         </div>
-        {(task.blockerCount ?? 0) > 0 && (
-          <BlockedBadge taskId={String(task.id)} count={task.blockerCount ?? 0} />
-        )}
-        <ChecksDot state={task.prChecksState} />
-        <ReleasedBadge
-          version={task.releasedVersion}
-          releasedAt={task.releasedAt}
-          asVersion={task.releasedAsVersion}
-        />
-        <TaskTypeIcon type={task.taskType} />
-        <EpicChip task={task} />
-        {showProject && project && (
-          <span
-            className="text-flow-meta px-2 py-0.5 rounded-sm shrink-0 font-medium"
-            style={{
-              background: withAlpha(project.color, 13),
-              color: onTint(project.color),
-            }}
-          >
-            {project.name}
-          </span>
-        )}
-        <div className="flex items-center gap-1 shrink-0 max-w-[200px] overflow-hidden">
-          {taskLabels.slice(0, 3).map((l) => (
+        {/* A second line on a phone. From md the wrapper is not a box, so these
+            sit in the row itself. */}
+        <div className="flex min-w-0 basis-full flex-wrap items-center gap-x-2 gap-y-1 md:contents">
+          {(task.blockerCount ?? 0) > 0 && (
+            <BlockedBadge taskId={String(task.id)} count={task.blockerCount ?? 0} />
+          )}
+          <ChecksDot state={task.prChecksState} />
+          <ReleasedBadge
+            version={task.releasedVersion}
+            releasedAt={task.releasedAt}
+            asVersion={task.releasedAsVersion}
+          />
+          <TaskTypeIcon type={task.taskType} />
+          <EpicChip task={task} />
+          {showProject && project && (
             <span
-              key={l.id}
-              className="inline-flex items-center gap-0.5 rounded-full"
+              dir="auto"
+              className="text-flow-meta px-2 py-0.5 rounded-sm shrink-0 font-medium max-w-[10rem] truncate md:max-w-none"
               style={{
-                background: withAlpha(l.color, 10),
-                color: onTint(l.color),
-                border: `1px solid ${withAlpha(l.color, 20)}`,
-                padding: '1px 5px',
-                fontSize: 'var(--text-flow-meta)',
+                background: withAlpha(project.color, 13),
+                color: onTint(project.color),
               }}
             >
-              <span className="h-1.5 w-1.5 rounded-full shrink-0" style={{ background: l.color }} />
-              {l.name}
-            </span>
-          ))}
-          {taskLabels.length > 3 && (
-            <span
-              className="text-flow-meta px-1 rounded-full shrink-0"
-              style={{ background: 'var(--flow-hover)', color: 'var(--flow-text-dim)' }}
-            >
-              +{taskLabels.length - 3}
+              {project.name}
             </span>
           )}
+          <div className="contents items-center gap-1 overflow-hidden md:flex md:max-w-[200px] md:shrink-0">
+            {taskLabels.slice(0, 3).map((l) => (
+              <span
+                key={l.id}
+                className="inline-flex max-w-full items-center gap-0.5 rounded-full md:max-w-none"
+                style={{
+                  background: withAlpha(l.color, 10),
+                  color: onTint(l.color),
+                  border: `1px solid ${withAlpha(l.color, 20)}`,
+                  padding: '1px 5px',
+                  fontSize: 'var(--text-flow-meta)',
+                }}
+              >
+                <span
+                  className="h-1.5 w-1.5 rounded-full shrink-0"
+                  style={{ background: l.color }}
+                />
+                <span dir="auto" className="truncate md:overflow-visible md:whitespace-normal">
+                  {l.name}
+                </span>
+              </span>
+            ))}
+            {taskLabels.length > 3 && (
+              <span
+                className="text-flow-meta px-1 rounded-full shrink-0"
+                style={{ background: 'var(--flow-hover)', color: 'var(--flow-text-dim)' }}
+              >
+                +{taskLabels.length - 3}
+              </span>
+            )}
+          </div>
+          <div className="ms-auto flex items-center gap-2 md:contents">
+            {task.dueDate && (
+              <span
+                className="text-flow-meta shrink-0 whitespace-nowrap text-end md:w-[64px] md:whitespace-normal"
+                style={{
+                  // Three states, not two, and none of them --flow-text-dim: that
+                  // token measures 2.35:1 in both modes and globals.css says in as
+                  // many words that it never carries text (rtylr#1077).
+                  color:
+                    due === 'late'
+                      ? 'var(--flow-danger-fg)'
+                      : due === 'today'
+                        ? 'var(--flow-warn-fg)'
+                        : 'var(--flow-text-muted)',
+                }}
+              >
+                {formatDueDate(task.dueDate, t)}
+              </span>
+            )}
+            <AssigneeAvatar
+              name={task.assignee}
+              initials={task.assigneeInitials}
+              seed={task.assigneeId || undefined}
+              size={20}
+            />
+          </div>
         </div>
-        {task.dueDate && (
-          <span
-            className="text-flow-meta shrink-0 w-[64px] text-right"
-            style={{
-              // Three states, not two, and none of them --flow-text-dim: that
-              // token measures 2.35:1 in both modes and globals.css says in as
-              // many words that it never carries text (rtylr#1077).
-              color:
-                due === 'late'
-                  ? 'var(--flow-danger-fg)'
-                  : due === 'today'
-                    ? 'var(--flow-warn-fg)'
-                    : 'var(--flow-text-muted)',
-            }}
-          >
-            {formatDueDate(task.dueDate, t)}
-          </span>
-        )}
-        <AssigneeAvatar
-          name={task.assignee}
-          initials={task.assigneeInitials}
-          seed={task.assigneeId || undefined}
-          size={20}
-        />
       </div>
 
       {contextMenu && <TaskContextMenu menu={contextMenu} onClose={() => setContextMenu(null)} />}
