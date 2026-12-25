@@ -43,12 +43,21 @@ export function FailedRow({
     retry();
   }, [notification, i18n.language, retry]);
 
-  // The keyboard moved here: bring the row into view and give it focus.
+  // The keyboard moved here: bring the row into view and give it focus. A row
+  // that fails while it is the active one appears already active: it takes
+  // focus only when nothing else holds it, so that another try, which can
+  // fail again, never pulls focus away from where the reader is typing.
+  const wasActive = useRef<boolean | null>(null);
   useEffect(() => {
-    if (!active || !rowRef.current) return;
-    rowRef.current.scrollIntoView?.({ block: 'nearest' });
-    if (!rowRef.current.contains(document.activeElement))
-      rowRef.current.focus({ preventScroll: true });
+    const appeared = wasActive.current === null;
+    wasActive.current = active;
+    const row = rowRef.current;
+    if (!active || !row) return;
+    const held = document.activeElement;
+    const elsewhere = held !== null && held !== document.body && !row.contains(held);
+    if (appeared && elsewhere) return;
+    row.scrollIntoView?.({ block: 'nearest' });
+    if (!row.contains(held)) row.focus({ preventScroll: true });
   }, [active]);
 
   return (
