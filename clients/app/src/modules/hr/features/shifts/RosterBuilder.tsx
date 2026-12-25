@@ -80,6 +80,12 @@ const NAME_CELL: React.CSSProperties = {
   boxShadow: '1px 0 var(--hr-border), -1px 0 var(--hr-border)',
 };
 
+/** Browsers leave a cell half hidden behind the pinned names. A tap must not move the grid. */
+const revealKeyboardFocus = ({ target, currentTarget }: React.FocusEvent): void => {
+  if (target !== currentTarget && target.matches(':focus-visible'))
+    target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+};
+
 interface AssignModalState {
   open: boolean;
   staffId: number;
@@ -230,8 +236,9 @@ const RosterBuilderInner = (): React.JSX.Element => {
             ref={parentRef}
             role="region"
             tabIndex={0}
+            onFocus={revealKeyboardFocus}
             aria-label={t('hrShifts.roster.title')}
-            className="max-h-[75dvh] outline-none md:max-h-[1176px]"
+            className="max-h-[75dvh] scroll-ps-[clamp(112px,28vw,160px)] scroll-pt-14 outline-none md:max-h-[1176px] md:scroll-ps-[160px]"
             style={{ overflow: 'auto' }}
           >
             <div style={{ minWidth: 'min-content' }}>
