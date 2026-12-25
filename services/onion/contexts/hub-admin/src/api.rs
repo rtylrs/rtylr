@@ -45,7 +45,6 @@ impl HubAdmin {
             feature: Arc::new(FeatureService::new(
                 FeatureRepository::new(pool.clone()),
                 backplane.clone(),
-                tenant.clone(),
             )),
             memory: Arc::new(MemoryService::new(
                 MemoryRepository::new(pool.clone()),
