@@ -146,6 +146,13 @@ export function amountOf(value: string, language: string): string | null {
   }
 }
 
+/** The task statuses that have a translated name. Any other text is shown as it came. */
+const TASK_STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'done', 'cancelled'] as const;
+
+function isTaskStatus(value: string): value is (typeof TASK_STATUSES)[number] {
+  return (TASK_STATUSES as readonly string[]).includes(value);
+}
+
 /** The record an event is about: lead in crm.lead.assigned. */
 const objectOf = (eventType: string) => eventType.split('.').slice(-2, -1)[0] ?? '';
 
@@ -176,7 +183,9 @@ function Sentence({ notification }: { notification: Notification }) {
   // how many leads or where one came from.
   let status = day ?? '';
   if (kind === 'status_changed') {
-    status = t(`notifications.status.${notification.body}`, { defaultValue: notification.body });
+    status = isTaskStatus(notification.body)
+      ? t(`notifications.status.${notification.body}`)
+      : notification.body;
   } else if (kind === 'keyword') {
     status = notification.title;
   } else if (
