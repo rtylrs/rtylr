@@ -179,7 +179,7 @@ const ProjectSettings: React.FC = () => {
         <h1 className="text-flow-title font-bold mt-1" style={{ color: 'var(--flow-text)' }}>
           {t('flowNav.settings')}
         </h1>
-        <div className="-mx-6 mt-3 flex gap-4 overflow-x-auto px-6">
+        <div className="-mx-6 -mb-1 mt-2 flex gap-4 overflow-x-auto px-6 py-1">
           {shownTabs.map((t) => (
             <button
               type="button"
