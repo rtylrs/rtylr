@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import "../styles/index.css";
 import { caretTokens } from "../ui/tokens";
@@ -6,6 +6,7 @@ import { useCaretStore } from "../stores/caretStore";
 import { useCaretSettingsStore } from "../stores/settingsStore";
 import { useCaretUIStore } from "../stores/uiStore";
 import { useChatsStore } from "../stores/chatsStore";
+import { useCaretStream } from "../hooks/useCaretStream";
 import { useCaretSessions } from "../hooks/useCaretSessions";
 import { useCaretProjects } from "../hooks/useCaretProjects";
 import { useLoadCaretChat } from "../hooks/useLoadCaretChat";
@@ -16,7 +17,7 @@ import { createMemoryClient } from "../lib/memoryClient";
 import { createRuntimeClient } from "../lib/runtimeClient";
 import type { ReplyRating } from "./MessageActions";
 import { ApiError } from "@voxire/voxie/hub/memory/v1/client";
-import { buildCaretEmptyState } from "../lib/suggestions";
+import { buildCaretEmptyState, type CaretStarter } from "../lib/suggestions";
 import type { CaretChatSummary, CaretProject } from "../types/chat";
 import type { CaretPageContext } from "../types/context";
 import type { CaretMessage, ToolCallBlock } from "../types/message";
@@ -30,6 +31,7 @@ import {
 import HeaderBar from "./header/HeaderBar";
 import MessageList from "./MessageList";
 import MessageSkeleton from "./MessageSkeleton";
+import { Composer } from "./composer";
 import WelcomeHero from "./WelcomeHero";
 import SettingsPanel from "./SettingsPanel";
 import { ChatList, type ChatListLabels } from "./sidebar";
@@ -43,14 +45,17 @@ export interface CaretWorkspaceOptions {
   sidebarHeader: React.ReactNode;
   sidebarContent?: React.ReactNode;
   mainContent?: React.ReactNode;
-  /** Shown on an empty chat. */
-  welcome: React.ReactNode;
+  /** Shown on an empty chat; a function gets a way to send a starter prompt. */
+  welcome: React.ReactNode | ((send: (prompt: string) => void) => React.ReactNode);
   historyLabels: ChatListLabels;
   projectLabels?: Partial<ProjectLabels>;
+  composerPlaceholder: string;
   sidebarOpen: boolean;
   onSelectChat: () => void;
   /** Reloads this chat now and then while it is open, for messages posted in the background. */
   pollSessionId?: string;
+  /** Sits on the composer's top edge once the chat has messages. */
+  composerAccessory?: React.ReactNode;
 }
 
 export interface CaretPanelProps {
@@ -131,6 +136,7 @@ function decisionFollowUp(
 
 const CaretPanel: React.FC<CaretPanelProps> = ({
   appId,
+  systemContext,
   pageContext,
   userId,
   apiBaseUrl,
@@ -172,6 +178,13 @@ const CaretPanel: React.FC<CaretPanelProps> = ({
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(
     activeTab?.projectId ?? null,
   );
+
+  const { sendMessage, stopStreaming } = useCaretStream({
+    userId,
+    apiBaseUrl,
+    systemContext,
+    pageContext,
+  });
   const {
     sessions,
     isLoading: sessionsLoading,
@@ -187,6 +200,21 @@ const CaretPanel: React.FC<CaretPanelProps> = ({
   const retrySessions = useCallback((): void => {
     void refetchSessions();
   }, [refetchSessions]);
+  // When a reply finishes, refresh the chat list so a new chat shows up, and
+  // again shortly after, when the server has written the chat's title.
+  const wasStreaming = useRef(false);
+  useEffect(() => {
+    if (isStreaming) {
+      wasStreaming.current = true;
+      return;
+    }
+    if (!wasStreaming.current) return;
+    wasStreaming.current = false;
+    const sessionsKey = { queryKey: ["caret", "sessions", userId] };
+    void queryClient.invalidateQueries(sessionsKey);
+    const titled = setTimeout(() => void queryClient.invalidateQueries(sessionsKey), 4000);
+    return () => clearTimeout(titled);
+  }, [isStreaming, queryClient, userId]);
   const loadChat = useLoadCaretChat({ userId, apiBaseUrl });
   const setRecent = useChatsStore((s) => s.setRecent);
   const removeRecent = useChatsStore((s) => s.removeRecent);
@@ -401,9 +429,15 @@ const CaretPanel: React.FC<CaretPanelProps> = ({
 
   const closeChatTab = useCallback(
     (tabId: string): void => {
+      const tab = useCaretStore
+        .getState()
+        .tabs.find((candidate) => candidate.id === tabId);
+      // Closing the tab only stops listening: the reply still finishes and is
+      // saved, and reopening the chat shows it.
+      if (tab?.isStreaming) stopStreaming(tabId, { keepServer: true });
       caret.closeTab(tabId);
     },
-    [caret],
+    [caret, stopStreaming],
   );
 
   const deleteChat = useCallback(
@@ -645,6 +679,20 @@ const CaretPanel: React.FC<CaretPanelProps> = ({
     [sendToolDecision],
   );
 
+  const sendPromptWithIntent = useCallback(
+    (prompt: string): void => {
+      void sendMessage(prompt, "agent");
+    },
+    [sendMessage],
+  );
+
+  const sendStarter = useCallback(
+    (starter: CaretStarter): void => {
+      sendPromptWithIntent(starter.prompt);
+    },
+    [sendPromptWithIntent],
+  );
+
   const isFullscreen = variant === "fullscreen";
   const isOverlay = variant === "overlay";
   const [expanded, setExpanded] = useState(false);
@@ -734,6 +782,9 @@ const CaretPanel: React.FC<CaretPanelProps> = ({
         boxSizing: "border-box",
       }
     : undefined;
+  const composerWrapStyle: React.CSSProperties | undefined = isBig
+    ? { ...centerColStyle, paddingBottom: 30 }
+    : undefined;
 
   const mainColumn = (
     <div
@@ -781,12 +832,15 @@ const CaretPanel: React.FC<CaretPanelProps> = ({
               }}
             >
               {isEmpty ? (
-                workspace?.welcome ?? (
+                ((typeof workspace?.welcome === "function"
+                  ? workspace.welcome(sendPromptWithIntent)
+                  : workspace?.welcome) ?? (
                   <WelcomeHero
                     size={isBig ? "lg" : "sm"}
                     emptyState={emptyState}
+                    onStarter={sendStarter}
                   />
-                )
+                ))
               ) : isLoading ? (
                 <div style={{ flex: 1, overflowY: "auto", padding: 18 }}>
                   <MessageSkeleton />
@@ -800,8 +854,33 @@ const CaretPanel: React.FC<CaretPanelProps> = ({
                   onApproveTool={onApprove}
                   onDenyTool={onDeny}
                   onRateMessage={rateMessage}
+                  onAskAgain={sendPromptWithIntent}
                 />
               )}
+            </div>
+            <div
+              className="caret-composer-wrap"
+              style={{
+                ...composerWrapStyle,
+                position: "relative",
+                ...(workspace && isEmpty ? { paddingBottom: 0 } : {}),
+              }}
+            >
+              {!isEmpty && workspace?.composerAccessory}
+              <Composer
+                key={activeTabId}
+                autoFocus={isOpen || isFullscreen}
+                size={isBig ? "lg" : "md"}
+                isStreaming={isStreaming}
+                onSubmit={(t, images) => {
+                  void sendMessage(t, "agent", images);
+                }}
+                onStop={() => stopStreaming(activeTabId)}
+                placeholder={
+                  workspace?.composerPlaceholder ??
+                  emptyState.composerPlaceholder
+                }
+              />
             </div>
           </div>
         </>
