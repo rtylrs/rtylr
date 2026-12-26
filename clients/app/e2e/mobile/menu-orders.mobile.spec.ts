@@ -66,9 +66,10 @@ async function openOrders(
   page: Page,
   context: BrowserContext,
   language: MobileLanguage,
-  orders = ORDERS
+  orders = ORDERS,
+  now?: null
 ): Promise<Locator> {
-  await stubMenuWorkspace(page, context, { language, orders });
+  await stubMenuWorkspace(page, context, { language, orders, now });
   await page.goto(menuUrl('/orders'));
   await expect(page.locator('html')).toHaveAttribute('dir', language === 'ar' ? 'rtl' : 'ltr');
   const main = page.getByRole('main').last();
@@ -128,6 +129,19 @@ const scrollDownTo = (target: Locator): Promise<void> =>
     element.scrollIntoView({ block: 'center' });
     for (let box = element.parentElement; box; box = box.parentElement) box.scrollLeft = 0;
   });
+
+/** Scrolls until the middle of the target is at this height. */
+const scrollMiddleTo = (target: Locator, y: number): Promise<void> =>
+  target.evaluate((element, wanted) => {
+    const offset = (): number => {
+      const box = element.getBoundingClientRect();
+      return (box.top + box.bottom) / 2 - wanted;
+    };
+    for (let box = element.parentElement; box; box = box.parentElement) {
+      box.scrollTop += offset();
+      if (Math.abs(offset()) < 1) return;
+    }
+  }, y);
 
 /** Digits and signs keep their written order on a right to left screen. */
 async function expectLeftToRight(target: Locator): Promise<void> {
@@ -399,53 +413,6 @@ for (const language of MOBILE_LANGUAGES) {
         await expect(dialog).toBeHidden();
       });
 
-      test('a double tap on View cannot reach a button that changes the order', async ({
-        page,
-        context,
-      }) => {
-        const many = Array.from({ length: 12 }, (_, index) =>
-          menuOrder(8200 - index * 3, [[2402, 'Flat white', 1, 4.25]], { customer_name: 'Karim' })
-        );
-        const main = await openOrders(page, context, language, many);
-        const view = views(orderRow(main, 8185));
-        await view.tap();
-        const dialog = page.getByRole('dialog');
-        const confirm = dialog.getByRole('button', { name: 'Confirm order' });
-        await settled(dialog);
-        const target = await edges(confirm);
-        await page.keyboard.press('Escape');
-        await expect(dialog).toBeHidden();
-
-        // Bring View to the height where the dialog draws its buttons.
-        await view.evaluate(
-          (element, y) => {
-            const box = element.getBoundingClientRect();
-            const from = (box.top + box.bottom) / 2;
-            for (
-              let scroller = element.parentElement;
-              scroller;
-              scroller = scroller.parentElement
-            ) {
-              scroller.scrollTop += from - y;
-              const now = element.getBoundingClientRect();
-              if (Math.abs((now.top + now.bottom) / 2 - y) < 1) return;
-            }
-          },
-          (target.top + target.bottom) / 2
-        );
-        const at = await edges(view);
-        const y = (at.top + at.bottom) / 2;
-        expect(Math.abs(y - (target.top + target.bottom) / 2)).toBeLessThan(2);
-        for (const x of [at.left + 1, (at.left + at.right) / 2, at.right - 1]) {
-          await page.touchscreen.tap(x, y);
-          await page.touchscreen.tap(x, y);
-          await unstubbed.settled();
-          if (await dialog.isVisible()) await page.keyboard.press('Escape');
-          await expect(dialog).toBeHidden();
-        }
-        await expect(shownText(orderRow(main, 8185), 'Pending')).toBeVisible();
-      });
-
       test('with no orders the message spans the card', async ({ page, context }) => {
         const main = await openOrders(page, context, language, []);
         await expectNoHorizontalOverflow(page);
@@ -460,6 +427,60 @@ for (const language of MOBILE_LANGUAGES) {
           0
         );
       });
+    });
+  }
+
+  // The dialog buttons sit on one line at 440px and wrap on the narrower phones.
+  for (const [status, width, height, label, sent] of [
+    ['pending', 440, 956, 'Confirm order', 'confirmed'],
+    ['confirmed', 390, 844, 'Start preparing', 'preparing'],
+    ['pending', 360, 740, 'Confirm order', 'confirmed'],
+  ] as const) {
+    test(`a double tap on View leaves a ${status} order alone in ${language} at ${width}px`, async ({
+      page,
+      context,
+    }) => {
+      await page.setViewportSize({ width, height });
+      const changes: unknown[] = [];
+      await page.route(/\/pos\/orders\/v1\/orders\/8185\/status/, (route) => {
+        changes.push(route.request().postDataJSON());
+        return route.fulfill({ json: {} });
+      });
+      const many = Array.from({ length: 12 }, (_, index) =>
+        menuOrder(8200 - index * 3, [[2402, 'Flat white', 1, 4.25]], {
+          customer_name: 'Karim',
+          status,
+        })
+      );
+      const main = await openOrders(page, context, language, many, null);
+      const view = views(orderRow(main, 8185));
+      await view.tap();
+      const dialog = page.getByRole('dialog');
+      const next = dialog.getByRole('button', { name: label });
+      await settled(dialog);
+      const target = await edges(next);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+
+      const y = (target.top + target.bottom) / 2;
+      await scrollMiddleTo(view, y);
+      const at = await edges(view);
+      expect(Math.abs((at.top + at.bottom) / 2 - y), 'View is level with it').toBeLessThan(2);
+      for (const x of [at.left + 1, (at.left + at.right) / 2, at.right - 1]) {
+        await page.touchscreen.tap(x, y);
+        await page.touchscreen.tap(x, y);
+        await unstubbed.settled();
+        expect(changes, `status changes after a double tap at ${x}`).toEqual([]);
+        if (await dialog.isVisible()) await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+      }
+
+      // A tap that is meant still works, and is sent once.
+      await view.tap();
+      await settled(dialog);
+      await page.waitForTimeout(600);
+      await next.tap();
+      await expect.poll(() => changes).toEqual([{ status: sent }]);
     });
   }
 
