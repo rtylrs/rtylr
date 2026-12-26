@@ -257,12 +257,14 @@ export const Modal: React.FC<{
           if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
         }}
         onPointerDownCapture={(event) => {
+          // When the finger landed, not when a busy phone got round to this handler.
           isSecondTap.current =
-            event.pointerType === 'touch' && performance.now() - openedAt.current < SECOND_TAP_MS;
+            event.pointerType === 'touch' && event.timeStamp - openedAt.current < SECOND_TAP_MS;
         }}
         onClickCapture={(event) => {
           // `detail` is 0 for a click made with the keyboard.
           if (!isSecondTap.current || event.detail === 0) return;
+          isSecondTap.current = false;
           event.preventDefault();
           event.stopPropagation();
         }}
