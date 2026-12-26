@@ -29,6 +29,7 @@ import {
   Button,
   Dialog,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '../../shared/components/ui';
@@ -509,7 +510,7 @@ const Orders: React.FC = () => {
           {selectedOrder && (
             <div className="space-y-4">
               <DialogHeader>
-                <div className="flex items-center justify-between pr-6">
+                <div className="flex items-center justify-between gap-3 pe-6">
                   <DialogTitle>Order #{selectedOrder.id}</DialogTitle>
                   <Badge variant={statusBadgeVariant[selectedOrder.status] || 'outline'}>
                     {formatStatus(selectedOrder.status)}
@@ -517,58 +518,71 @@ const Orders: React.FC = () => {
                 </div>
               </DialogHeader>
 
-              <div className="space-y-2 text-sm" style={{ color: 'var(--dash-text-muted)' }}>
+              <div className="space-y-2 px-6 text-sm" style={{ color: 'var(--dash-text-muted)' }}>
                 <div
-                  className="flex justify-between border-b pb-2"
+                  className="flex justify-between gap-4 border-b pb-2"
                   style={{ borderColor: 'var(--dash-border)' }}
                 >
                   <span>Customer</span>
-                  <span className="font-medium" style={{ color: 'var(--dash-text)' }}>
-                    {selectedOrder.customerName || selectedOrder.customerEmail || 'Guest'}
+                  <span
+                    className="min-w-0 break-words text-end font-medium"
+                    style={{ color: 'var(--dash-text)' }}
+                  >
+                    <span dir="auto">
+                      {selectedOrder.customerName || selectedOrder.customerEmail || 'Guest'}
+                    </span>
                   </span>
                 </div>
                 <div
-                  className="flex justify-between border-b pb-2"
+                  className="flex justify-between gap-4 border-b pb-2"
                   style={{ borderColor: 'var(--dash-border)' }}
                 >
                   <span>Subtotal</span>
-                  <span className="font-medium" style={{ color: 'var(--dash-text)' }}>
+                  <span dir="ltr" className="font-medium" style={{ color: 'var(--dash-text)' }}>
                     {formatMoney(selectedOrder.subtotal)}
                   </span>
                 </div>
                 <div
-                  className="flex justify-between border-b pb-2"
+                  className="flex justify-between gap-4 border-b pb-2"
                   style={{ borderColor: 'var(--dash-border)' }}
                 >
                   <span>Total</span>
-                  <span className="font-bold text-base" style={{ color: 'var(--dash-text)' }}>
+                  <span
+                    dir="ltr"
+                    className="font-bold text-base"
+                    style={{ color: 'var(--dash-text)' }}
+                  >
                     {formatMoney(selectedOrder.total)}
                   </span>
                 </div>
-                <div className="flex justify-between pt-1 text-xs">
+                <div className="flex justify-between gap-4 pt-1 text-xs">
                   <span>Placed At</span>
-                  <span>{new Date(selectedOrder.createdAt).toLocaleString()}</span>
+                  <span dir="auto">{new Date(selectedOrder.createdAt).toLocaleString()}</span>
                 </div>
               </div>
 
               {selectedOrder.items && selectedOrder.items.length > 0 && (
                 <div
-                  className="space-y-2 pt-2 border-t"
+                  className="mx-6 space-y-2 border-t pt-2"
                   style={{ borderColor: 'var(--dash-border)' }}
                 >
                   <h4 className="text-xs font-semibold text-primary">Line Items</h4>
-                  <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto pe-1">
                     {selectedOrder.items.map((item, idx) => (
                       <div
                         key={item.id || idx}
-                        className="flex justify-between items-center text-xs p-2 rounded-lg"
+                        className="flex justify-between items-center gap-3 text-xs p-2 rounded-lg"
                         style={{ background: 'var(--dash-hover)' }}
                       >
-                        <div>
-                          <span className="font-medium text-primary">{item.name}</span>
-                          <span className="text-muted ml-2">x{item.quantity}</span>
+                        <div className="min-w-0 break-words">
+                          <span dir="auto" className="font-medium text-primary">
+                            {item.name}
+                          </span>
+                          <span className="ms-2 inline-block text-[var(--dash-text-dim)]">
+                            x{item.quantity}
+                          </span>
                         </div>
-                        <span className="font-semibold text-primary">
+                        <span dir="ltr" className="shrink-0 font-semibold text-primary">
                           {formatOrderItemTotal(item)}
                         </span>
                       </div>
@@ -577,10 +591,7 @@ const Orders: React.FC = () => {
                 </div>
               )}
 
-              <div
-                className="flex items-center justify-end gap-2 pt-3 border-t"
-                style={{ borderColor: 'var(--dash-border)' }}
-              >
+              <DialogFooter>
                 {canCancel && (
                   <Button
                     variant="destructive"
@@ -604,7 +615,7 @@ const Orders: React.FC = () => {
                 <Button variant="outline" size="sm" onClick={() => setSelectedOrder(null)}>
                   Close
                 </Button>
-              </div>
+              </DialogFooter>
             </div>
           )}
         </DialogContent>
