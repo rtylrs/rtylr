@@ -236,7 +236,7 @@ const ProjectViewTabs: React.FC<ProjectViewTabsProps> = ({
   return (
     <>
       <div
-        className="flex flex-wrap items-center gap-2 px-4 py-2.5 shrink-0 sm:px-5 sm:py-3 md:flex-nowrap md:justify-between"
+        className="portal-flow-project-header flex flex-wrap items-center gap-2 px-4 py-2.5 shrink-0 sm:px-5 sm:py-3 md:flex-nowrap md:justify-between"
         style={{ borderBottom: '1px solid var(--flow-border)' }}
       >
         <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:flex-initial sm:basis-full md:basis-auto">
