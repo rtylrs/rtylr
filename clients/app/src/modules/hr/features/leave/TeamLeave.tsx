@@ -81,24 +81,6 @@ const TeamLeave = ({
     (employeeId ? employeeNamesById.get(String(employeeId)) : undefined) ||
     t('hrLeave.employee');
 
-  const mergedEmployeeOptions = useMemo(() => {
-    const map = new Map<string, string>();
-    employeeOptions.forEach((opt) => map.set(opt.id, opt.name));
-    (allBalances ?? []).forEach((b) => {
-      if (b.employeeId && !map.has(String(b.employeeId))) {
-        map.set(String(b.employeeId), `${t('hrLeave.employee')} #${b.employeeId}`);
-      }
-    });
-    (requests ?? []).forEach((r) => {
-      if (r.employeeId && !map.has(String(r.employeeId))) {
-        map.set(String(r.employeeId), `${t('hrLeave.employee')} #${r.employeeId}`);
-      }
-    });
-    return Array.from(map.entries())
-      .map(([id, name]) => ({ id, name }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [employeeOptions, allBalances, requests, t]);
-
   const groupedBalances = useMemo(() => {
     const groups = new Map<string, LeaveBalancePayload[]>();
     (allBalances ?? []).forEach((balance) => {
@@ -136,7 +118,7 @@ const TeamLeave = ({
           style={{ width: 'auto', minWidth: 220 }}
         >
           <option value="">{t('hrLeave.team.allEmployees')}</option>
-          {mergedEmployeeOptions.map((emp) => (
+          {employeeOptions.map((emp) => (
             <option key={emp.id} value={emp.id}>
               {emp.name}
             </option>

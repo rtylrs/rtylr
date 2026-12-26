@@ -31,7 +31,7 @@ pub(super) async fn public(
     RawQuery(raw): RawQuery,
 ) -> Result<Response, Response> {
     let b = parse_query_i64(raw.as_deref(), "business_id")?;
-    parse_query_i64(raw.as_deref(), "location_id")?;
+    let location = parse_query_i64(raw.as_deref(), "location_id")?;
     let mut checks = ContractChecks::default();
     checks.required_positive("business_id", Some(b));
     checks.finish()?;
@@ -42,7 +42,7 @@ pub(super) async fn public(
         .is_empty();
     let items = if enabled {
         s.catalog
-            .menu(b)
+            .public_menu(b, location)
             .await
             .map_err(failed)?
             .into_iter()
