@@ -416,7 +416,12 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
               <PackagePlus size={14} style={{ color: 'var(--erp-accent)' }} />
               {t('erp.products.new')}
             </h3>
-            <button type="button" onClick={requestClose} aria-label={t('erpCommon.close')}>
+            <button
+              type="button"
+              onClick={requestClose}
+              aria-label={t('erpCommon.close')}
+              className="flex items-center justify-center"
+            >
               <X size={14} style={{ color: 'var(--hub-text-muted)' }} />
             </button>
           </div>
@@ -841,7 +846,7 @@ const QuickAddProductModal: React.FC<QuickAddProductModalProps> = ({
                   type="button"
                   onClick={() => removeAttribute(i)}
                   aria-label={t('erpCommon.remove')}
-                  className="shrink-0 rounded-lg p-1.5"
+                  className="flex shrink-0 items-center justify-center rounded-lg p-1.5"
                   style={{ background: 'var(--hub-hover)' }}
                 >
                   <X size={13} style={{ color: 'var(--hub-text-muted)' }} />
