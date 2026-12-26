@@ -700,7 +700,9 @@ pub(super) async fn update_staff(
             )
         }
     };
-    let has_sensitive = can_view_sensitive_details(&service, &auth_user, business_id).await;
+    // The edit form goes by app grants alone: it hides these fields from legacy
+    // payroll roles and sends them empty, so those saves keep what is stored.
+    let can_edit_sensitive = has_sensitive_app_grant(&auth_user, business_id);
     let mut input = StaffUpdateInput {
         id,
         department_id: body.department_id.unwrap_or(0),
@@ -724,7 +726,7 @@ pub(super) async fn update_staff(
         photo_url: body.photo_url,
         bio: body.bio,
     };
-    if !has_sensitive {
+    if !can_edit_sensitive {
         input.salary = existing.salary;
         input.hourly_rate = existing.hourly_rate;
         input.overtime_rate = existing.overtime_rate;
