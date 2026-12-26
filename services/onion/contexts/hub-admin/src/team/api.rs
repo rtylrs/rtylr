@@ -362,13 +362,20 @@ async fn approve_access_request(
         .approve_access_request(user.user_id, user.business_id, req.id, user_id, &req.app)
         .await
     {
-        if matches!(error_value, TeamError::Forbidden) {
-            return permission_denied();
-        }
-        return error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "Failed to approve access request",
-        );
+        return match error_value {
+            TeamError::Forbidden => permission_denied(),
+            TeamError::InactiveMember => json_response(
+                StatusCode::CONFLICT,
+                &serde_json::json!({
+                    "code": "member_inactive",
+                    "message": "This person is not an active member of the team. Their request was closed.",
+                }),
+            ),
+            _ => error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Failed to approve access request",
+            ),
+        };
     }
     json_response(
         StatusCode::OK,
