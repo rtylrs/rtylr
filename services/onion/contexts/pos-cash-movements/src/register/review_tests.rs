@@ -13,6 +13,8 @@ const CASHIER: i64 = 21;
 /// Approves cash at the first location of the business, and works at both.
 const MANAGER: i64 = 22;
 const OWNER: i64 = 23;
+/// Holds a role for the whole business. Team assigns them nowhere yet.
+const ROAMING: i64 = 24;
 
 fn here(business: i64) -> i64 {
     business + 10
@@ -45,6 +47,9 @@ fn person(business: i64, user: i64) -> AuthUser {
     grant("pos:cash:view", &[here(business), there(business)]);
     if user == MANAGER {
         grant(APPROVE, &[here(business)]);
+    }
+    if user == ROAMING {
+        grant(APPROVE, &[]);
     }
     AuthUser {
         user_id: user,
@@ -119,10 +124,11 @@ impl Shop {
             shop.run(format!("INSERT INTO businesses (id,name,owner_id,currency,timezone) VALUES ({b},'Review test {b}',{b},'USD','UTC')")).await;
             for (location, row) in [(here(b), 1), (there(b), 2)] {
                 shop.run(format!("INSERT INTO pos_locations (id,business_id,owner_id,name,currency) VALUES ({location},{b},{b},'Cafe {row}','USD')")).await;
-                for user in [CASHIER, MANAGER, OWNER] {
+                for user in [CASHIER, MANAGER, OWNER, ROAMING] {
                     let id = roster(b, location, user);
                     shop.run(format!("INSERT INTO pos_users (id,owner_id,business_id,location_id,user_id,name) VALUES ({id},{b},{b},{location},{user},'Staff {user}')")).await;
                 }
+                shop.assign(b, location, MANAGER).await;
             }
         }
         shop
@@ -139,6 +145,7 @@ impl Shop {
             "finance_expenses",
             "pos_sessions",
             "pos_users",
+            "pos_member_locations",
             "pos_locations",
         ] {
             self.run(format!(
@@ -150,6 +157,11 @@ impl Shop {
             "DELETE FROM businesses WHERE id IN ({NORTH},{SOUTH})"
         ))
         .await;
+    }
+
+    /// Team assigns a person to a location.
+    async fn assign(&self, business: i64, location: i64, user: i64) {
+        self.run(format!("INSERT INTO pos_member_locations (business_id,user_id,location_id) VALUES ({business},{user},{location})")).await;
     }
 
     async fn run(&self, sql: String) -> i64 {
@@ -354,6 +366,28 @@ async fn a_manager_reviews_expenses_at_the_till() {
             401 | 403
         ));
     }
+
+    // A role for every location and a PIN are not enough: Team says where they
+    // work, checked each time, also for a PIN given before they were taken off.
+    let refused = (403, "location_not_assigned");
+    for location in [a, b] {
+        assert_eq!(code(&shop.page(NORTH, location, ROAMING, 0).await), refused);
+    }
+    shop.assign(SOUTH, here(SOUTH), ROAMING).await;
+    assert_eq!(code(&shop.page(NORTH, a, ROAMING, 0).await), refused);
+    shop.assign(NORTH, a, ROAMING).await;
+    assert_eq!(shop.page(NORTH, a, ROAMING, 0).await.0, 200);
+    assert_eq!(code(&shop.page(NORTH, b, ROAMING, 0).await), refused);
+    shop.run(format!(
+        "DELETE FROM pos_member_locations WHERE business_id={NORTH} AND user_id={ROAMING}"
+    ))
+    .await;
+    assert_eq!(code(&shop.page(NORTH, a, ROAMING, 0).await), refused);
+    assert_eq!(
+        code(&shop.decide(NORTH, a, ROAMING, first, confirm()).await),
+        refused
+    );
+    assert_eq!(shop.status(first).await.0, "pending");
 
     // The same people decide, and only on what is at their location.
     assert_eq!(

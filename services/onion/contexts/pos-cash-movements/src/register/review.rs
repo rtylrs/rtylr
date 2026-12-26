@@ -3,7 +3,7 @@
 //! has Finance reject it by the same rules as its own screen.
 
 use super::{
-    application::legacy_access,
+    application::{approves_at, legacy_access},
     infrastructure::review::{self as store, Waiting},
     *,
 };
@@ -103,7 +103,18 @@ impl Reviews {
         {
             return Err(denied());
         }
-        Ok((business, actor))
+        match approves_at(&self.pool, &manager, location).await {
+            Ok(true) => Ok((business, actor)),
+            Ok(false) => Err(refusal(
+                StatusCode::FORBIDDEN,
+                "location_not_assigned",
+                "Ask an owner to assign you to this location in Team",
+            )),
+            Err(error) => {
+                eprintln!("could not read the manager's locations: {error}");
+                Err(ApiError::internal("Your locations could not be checked").into_response())
+            }
+        }
     }
 
     async fn shown(&self, waiting: Waiting, manager: &Actor) -> RegisterReview {
