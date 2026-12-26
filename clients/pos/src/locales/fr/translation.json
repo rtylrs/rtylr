@@ -1648,6 +1648,8 @@
     "selectLine": "Touchez une ligne pour voir ce qui s’est passé",
     "closeDetail": "Fermer",
     "who": "Qui",
+    "tillAccount": "Compte de la caisse",
+    "tillAccountName": "Compte de la caisse : {{name}}",
     "unknownPerson": "Membre du personnel {{id}}",
     "registerNumber": "Caisse {{id}}",
     "reason": "Motif",
@@ -1690,6 +1692,14 @@
       "staff_name": "Membre de l’équipe",
       "staff_state": "Situation actuelle",
       "actor_state": "Enregistré par",
+      "claimed_by": "Connexion par PIN de",
+      "use_kind": "Type d’opération",
+      "made_by": "Opération saisie par",
+      "made_by_state": "Vérification du nom",
+      "entry_made_at": "Saisie le",
+      "discarded_at": "Supprimée le",
+      "refusal": "Motif affiché sur la caisse",
+      "entry_state": "Attention",
       "product_state": "Produit",
       "stock_state": "Stock",
       "cost": "Coût",
@@ -1772,7 +1782,19 @@
         "left": "Ne travaille plus ici"
       },
       "actor_state": {
-        "left": "Ne travaille plus ici"
+        "left": "Ne travaille plus ici",
+        "unproven": "La connexion par PIN n’a pas pu être vérifiée"
+      },
+      "use_kind": {
+        "waste": "Perte",
+        "staff_meal": "Repas du personnel",
+        "used_in_service": "Utilisé en service"
+      },
+      "made_by_state": {
+        "told": "Selon la caisse"
+      },
+      "entry_state": {
+        "recorded": "Déjà enregistrée : le stock a été retiré"
       },
       "product_state": {
         "inactive": "N’est plus actif"
@@ -1805,6 +1827,7 @@
       "order_refunded": "Remboursement",
       "order_discounted": "Remise",
       "stock_wasted": "Perte enregistrée",
+      "stock_entry_discarded": "Opération de stock supprimée",
       "stock_staff_meal": "Repas du personnel enregistré",
       "stock_used_in_service": "Stock utilisé en service",
       "order_split": "Commande divisée",

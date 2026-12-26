@@ -1625,6 +1625,8 @@
     "selectLine": "Tap a line to see what happened",
     "closeDetail": "Close",
     "who": "Who",
+    "tillAccount": "Till account",
+    "tillAccountName": "Till account: {{name}}",
     "unknownPerson": "Staff member {{id}}",
     "registerNumber": "Register {{id}}",
     "reason": "Reason",
@@ -1667,6 +1669,14 @@
       "staff_name": "Team member",
       "staff_state": "Team member now",
       "actor_state": "Recorded by",
+      "claimed_by": "PIN sign-in of",
+      "use_kind": "Entry type",
+      "made_by": "Entry made by",
+      "made_by_state": "Name check",
+      "entry_made_at": "Entry made at",
+      "discarded_at": "Discarded at",
+      "refusal": "Reason shown on the till",
+      "entry_state": "Warning",
       "product_state": "Product",
       "stock_state": "Stock",
       "cost": "Cost",
@@ -1749,7 +1759,19 @@
         "left": "No longer works here"
       },
       "actor_state": {
-        "left": "No longer works here"
+        "left": "No longer works here",
+        "unproven": "PIN sign-in could not be checked"
+      },
+      "use_kind": {
+        "waste": "Waste",
+        "staff_meal": "Staff meal",
+        "used_in_service": "Used in service"
+      },
+      "made_by_state": {
+        "told": "As the till says"
+      },
+      "entry_state": {
+        "recorded": "Already recorded: the stock was taken out"
       },
       "product_state": {
         "inactive": "Not active any more"
@@ -1782,6 +1804,7 @@
       "order_refunded": "Refund",
       "order_discounted": "Discount",
       "stock_wasted": "Waste recorded",
+      "stock_entry_discarded": "Stock entry discarded",
       "stock_staff_meal": "Staff meal recorded",
       "stock_used_in_service": "Stock used in service",
       "order_split": "Order split",

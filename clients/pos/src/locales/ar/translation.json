@@ -1721,6 +1721,8 @@
     "selectLine": "اضغط على سطر لترى ما حدث",
     "closeDetail": "إغلاق",
     "who": "مَن",
+    "tillAccount": "حساب نقطة البيع",
+    "tillAccountName": "حساب نقطة البيع: ⁨{{name}}⁩",
     "unknownPerson": "الموظف ⁨{{id}}⁩",
     "registerNumber": "نقطة البيع ⁨{{id}}⁩",
     "reason": "السبب",
@@ -1763,6 +1765,14 @@
       "staff_name": "الموظف",
       "staff_state": "وضع الموظف الآن",
       "actor_state": "من سجّلها",
+      "claimed_by": "رمز الدخول باسم",
+      "use_kind": "نوع العملية",
+      "made_by": "سجّل العملية",
+      "made_by_state": "التحقق من الاسم",
+      "entry_made_at": "وقت العملية",
+      "discarded_at": "وقت الحذف",
+      "refusal": "السبب الظاهر على نقطة البيع",
+      "entry_state": "تنبيه",
       "product_state": "المنتج",
       "stock_state": "المخزون",
       "cost": "التكلفة",
@@ -1845,7 +1855,19 @@
         "left": "لم يعد يعمل هنا"
       },
       "actor_state": {
-        "left": "لم يعد يعمل هنا"
+        "left": "لم يعد يعمل هنا",
+        "unproven": "تعذّر التحقق من رمز الدخول"
+      },
+      "use_kind": {
+        "waste": "هدر",
+        "staff_meal": "وجبة موظف",
+        "used_in_service": "مستخدَم في الخدمة"
+      },
+      "made_by_state": {
+        "told": "حسب نقطة البيع"
+      },
+      "entry_state": {
+        "recorded": "العملية مسجّلة بالفعل: خُصمت من المخزون"
       },
       "product_state": {
         "inactive": "لم يعد مفعّلًا"
@@ -1878,6 +1900,7 @@
       "order_refunded": "استرداد",
       "order_discounted": "خصم",
       "stock_wasted": "سُجّل هدر",
+      "stock_entry_discarded": "حُذفت عملية مخزون",
       "stock_staff_meal": "سُجّلت وجبة موظف",
       "stock_used_in_service": "مخزون استُخدم في الخدمة",
       "order_split": "تقسيم طلب",
