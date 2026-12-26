@@ -407,10 +407,27 @@ test.describe('Flow - Project Board', () => {
    * routes.
    */
   test('opens a task as a drawer over the board, and closes it @screenshots', async ({ page }) => {
+    const child = { id: '102', title: 'Fix navigation dropdown bug', status: 'todo' };
+    await page.route(/localhost:9999\/flow\/task\/v2\/tasks\/102$/, (route) => {
+      if (route.request().method() !== 'PUT') return route.fallback();
+      child.status = route.request().postDataJSON().status;
+      return route.fulfill({ json: { message: 'Updated' } });
+    });
+    await page.route(/localhost:9999\/flow\/task\/v2\/tasks\/101\/attachments$/, (route) =>
+      route.fulfill({ json: { attachments: [] } })
+    );
     // Reproduce a late response across the reported one-to-two-second dismissal window.
+    let firstRequest = true;
     await page.route(/localhost:9999\/flow\/task\/v2\/tasks\/101\/relations$/, async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 2500));
-      await route.fulfill({ json: BLOCKED_BY_OPEN_TASK });
+      if (firstRequest) {
+        firstRequest = false;
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+      }
+      const response = structuredClone(BLOCKED_BY_OPEN_TASK);
+      const blocker = response.groups[0]!.tasks[0]!;
+      blocker.status = child.status;
+      blocker.status_bucket = child.status === 'done' ? 'done' : 'backlog';
+      await route.fulfill({ json: response });
     });
     // The single-task endpoint, which the board itself never calls: it lists
     // tasks. Without this the drawer opens correctly and sits on "Loading
@@ -441,7 +458,8 @@ test.describe('Flow - Project Board', () => {
             updated_at: new Date().toISOString(),
           },
           comments: [],
-          subtasks: [],
+          can_edit: true,
+          subtasks: [child],
           attachments: [],
         }),
       })
@@ -477,6 +495,15 @@ test.describe('Flow - Project Board', () => {
 
     const shots = await captureResponsivePair(page, 'flow-task-drawer');
     expect(shots.overflowsAt390).toBe(false);
+
+    const toggle = drawer.getByRole('checkbox', { name: /Fix navigation dropdown bug/ });
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+    await expect(drawer.getByLabel('Blocked by 1 open task')).toHaveCount(0);
+    await captureResponsivePair(page, 'flow-task-unblocked');
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    await expect(drawer.getByLabel('Blocked by 1 open task')).toBeVisible();
 
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.keyboard.press('Escape');
