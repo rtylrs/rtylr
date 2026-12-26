@@ -3,6 +3,96 @@ use std::sync::Arc;
 
 struct Tenant;
 
+#[test]
+fn payment_cutoff_is_midnight_in_the_business_timezone() {
+    use crate::domain::{validate_payment_date, BillError};
+    let now = "2026-04-12T21:00:00Z"
+        .parse::<chrono::DateTime<chrono::Utc>>()
+        .unwrap();
+    for (zone, date) in [
+        ("Asia/Beirut", "2026-04-13"),
+        ("America/New_York", "2026-04-12"),
+        ("", "2026-04-12"),
+        ("invalid", "2026-04-12"),
+    ] {
+        let today = date.parse::<chrono::NaiveDate>().unwrap();
+        assert_eq!(validate_payment_date(today, zone, now), Ok(()));
+        assert_eq!(
+            validate_payment_date(today.succ_opt().unwrap(), zone, now),
+            Err(BillError::FuturePaymentDate)
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "isolated Finance schema"]
+async fn records_only_the_open_balance_once_in_the_bills_business() -> sqlx::Result<()> {
+    // Shadow the expense fixture on each connection used by the concurrent settlements.
+    let pool = sqlx::mysql::MySqlPoolOptions::new()
+        .after_connect(|conn, _| {
+            Box::pin(async move {
+                sqlx::query(
+                    "CREATE TEMPORARY TABLE businesses (id BIGINT PRIMARY KEY, timezone VARCHAR(64))",
+                )
+                .execute(&mut *conn)
+                .await?;
+                sqlx::query("INSERT INTO businesses (id,timezone) VALUES (72,'Asia/Beirut')")
+                    .execute(conn)
+                    .await?;
+                Ok(())
+            })
+        })
+        .connect("mysql://root:fixture@127.0.0.1:33306/expenses")
+        .await?;
+    let today = chrono::Utc::now()
+        .with_timezone(&chrono_tz::Asia::Beirut)
+        .date_naive();
+    let id = sqlx::query(
+        "INSERT INTO finance_bills(owner_id,business_id,amount,amount_paid,currency,due_date) \
+         VALUES(71,72,100.50,20.25,'EUR','2026-04-30')",
+    )
+    .execute(&pool)
+    .await?
+    .last_insert_id() as i64;
+    let service = BillsService::new(
+        Arc::new(SqlxBillRepository::new(pool.clone())),
+        Arc::new(Tenant),
+    );
+    let input = crate::domain::BillInput {
+        amount_cents: 10050,
+        currency: "EUR".into(),
+        status: "paid".into(),
+        payment: Some(("bank_transfer".into(), today)),
+        ..Default::default()
+    };
+    assert!(service.update(73, id, &input).await.is_err());
+    let future = crate::domain::BillInput {
+        payment: Some(("bank_transfer".into(), today.succ_opt().unwrap())),
+        ..input.clone()
+    };
+    assert_eq!(
+        service.update(72, id, &future).await,
+        Err(crate::domain::BillError::FuturePaymentDate)
+    );
+    let (a, b) = tokio::join!(service.update(72, id, &input), service.update(72, id, &input));
+    assert_ne!(a.is_ok(), b.is_ok());
+    let records: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT p.method,CAST(p.paid_on AS CHAR),CAST(p.amount AS CHAR) \
+         FROM finance_bill_payments p JOIN finance_bills b \
+         ON b.business_id=p.business_id AND b.id=p.bill_id \
+         WHERE p.business_id=72 AND p.bill_id=? AND p.owner_id=71 AND p.currency='EUR' \
+         AND p.applied_amount=p.amount AND b.status='paid' AND b.amount_paid=b.amount",
+    )
+    .bind(id)
+    .fetch_all(&pool)
+    .await?;
+    assert_eq!(
+        records,
+        vec![("bank_transfer".into(), today.to_string(), "80.25".into())]
+    );
+    Ok(())
+}
+
 #[tokio::test]
 #[ignore = "isolated Finance and ERP schemas"]
 async fn supplier_bills_link_only_within_the_business() -> sqlx::Result<()> {
@@ -71,7 +161,8 @@ async fn filtered_pages_keep_order_and_business() -> sqlx::Result<()> {
 #[tokio::test]
 #[ignore = "isolated Finance schema"]
 async fn lira_sized_bills_keep_their_amount_and_total() -> sqlx::Result<()> {
-    let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/quotes").await?;
+    // Leave the quotes database's fixed bill IDs to the pagination test.
+    let pool = sqlx::MySqlPool::connect("mysql://root:fixture@127.0.0.1:33306/expenses").await?;
     sqlx::query("DELETE FROM finance_bills WHERE business_id IN (31, 32)")
         .execute(&pool)
         .await?;
