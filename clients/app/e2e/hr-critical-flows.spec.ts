@@ -162,8 +162,7 @@ test.describe('HR critical staff flows', () => {
     await expect(page.getByText('5')).toBeVisible();
   });
 
-  test('pending approvals opens pending team leave', async ({ page }, testInfo) => {
-    const evidence = `test-results/hr-approvals/${testInfo.project.name}`;
+  test('pending approvals opens pending team leave', async ({ page }) => {
     await installStubs(page);
     await page.route(`${API}/hr/dashboard/v1/dashboard`, (route) =>
       route.fulfill({ json: { stats: { total_staff: '2', pending_time_off: '1' } } })
@@ -186,11 +185,9 @@ test.describe('HR critical staff flows', () => {
     await page.goto(`${HR_URL}/`);
     const link = page.getByRole('link', { name: /Leave\s*1$/ });
     await expect(link).toBeVisible();
-    await page.screenshot({ path: `${evidence}/dashboard.png`, fullPage: true });
     await link.click();
     await expect(page.getByText('Avery Reed', { exact: true }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
-    await page.screenshot({ path: `${evidence}/team.png`, fullPage: true });
   });
 
   test('approval chain lists submitted timesheet with approve action', async ({ page }) => {
