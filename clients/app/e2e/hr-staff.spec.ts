@@ -251,7 +251,17 @@ async function installHrStubs(
     await route.fulfill({
       status: member ? 200 : 404,
       contentType: 'application/json',
-      body: JSON.stringify(member ? { staff: toApiStaff(member) } : { message: 'not found' }),
+      body: JSON.stringify(
+        member
+          ? {
+              staff: toApiStaff(member),
+              assignments: {
+                course_names: ['Kitchen safety'],
+                benefit_names: ['Dental coverage'],
+              },
+            }
+          : { message: 'not found' }
+      ),
     });
   });
 
@@ -340,7 +350,7 @@ test.describe('HR staff detail', () => {
     await context.addCookies([{ name: 'token', value: 'test-token', url: HR_URL }]);
   });
 
-  test('staff detail page renders the employee name', async ({ page }) => {
+  test('staff detail loads assignments without legacy requests', async ({ page }, info) => {
     const fakeStaff: StubStaff[] = [
       {
         id: 10,
@@ -354,10 +364,22 @@ test.describe('HR staff detail', () => {
     ];
 
     await installHrStubs(page, { staff: fakeStaff });
+    const legacy: string[] = [];
+    page.on('request', (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path === '/hr/training' || path === '/hr/benefits') legacy.push(path);
+    });
     await page.goto(`${HR_URL}/staff/10`);
 
     await expect(page.getByRole('heading', { name: 'Diana Prince' })).toBeVisible({
       timeout: 10_000,
+    });
+    await expect(page.getByText('Kitchen safety', { exact: true })).toBeVisible();
+    await expect(page.getByText('Dental coverage', { exact: true })).toBeVisible();
+    expect(legacy).toEqual([]);
+    await page.screenshot({
+      path: `test-results/hr-profile/${info.project.name}.png`,
+      fullPage: true,
     });
   });
 

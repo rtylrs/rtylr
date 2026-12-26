@@ -18,11 +18,7 @@ import { reviewSchema, oneOnOneSchema } from '../schemas/reviews';
 import type { Review, OneOnOne } from '../schemas/reviews';
 import { onboardingTaskSchema, offboardingTaskSchema } from '../schemas/onboarding';
 import { documentItemSchema } from '../schemas/documents';
-import {
-  benefitPlanSchema,
-  benefitEnrollmentSchema,
-  myBenefitEnrollmentSchema,
-} from '../schemas/benefits';
+import { benefitPlanSchema, myBenefitEnrollmentSchema } from '../schemas/benefits';
 import type { MyBenefitEnrollment } from '../schemas/benefits';
 import { toTitleCase } from '../lib/hrStringUtils';
 import { breakErrorMessage } from '../lib/breakErrors';
@@ -94,6 +90,7 @@ export function useStaffById(id: number | undefined) {
       // is what sent the detail screen to /hr/staff/detail for values it was
       // holding all along.
       return staffDetailSchema.parse({
+        assignments: staffResponse.assignments ?? undefined,
         id: staff.id,
         name: `${staff.firstName ?? ''} ${staff.lastName ?? ''}`.trim(),
         role: staff.role ?? '',
@@ -373,17 +370,6 @@ export function useBenefits() {
           monthlyCost: plan.costEmployee ?? 0,
         }))
       );
-    },
-  });
-}
-
-export function useBenefitEnrollments() {
-  return useQuery({
-    queryKey: ['hr', 'benefits', 'enrollments'],
-    queryFn: async () => {
-      const res = await unwrap(hrExtras.listBenefitEnrollments());
-      const raw = res ?? [];
-      return z.array(benefitEnrollmentSchema).parse(Array.isArray(raw) ? raw : []);
     },
   });
 }

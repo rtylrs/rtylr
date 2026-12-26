@@ -8,8 +8,6 @@ const mocks = vi.hoisted(() => ({
   effectiveAccess: undefined as unknown,
   useStaffById: vi.fn(),
   useDocuments: vi.fn(),
-  useTrainingProgress: vi.fn(),
-  useBenefitEnrollments: vi.fn(),
   useMyEmployeeId: vi.fn(),
   useListEmployees: vi.fn(),
   useListLeaveBalances: vi.fn(),
@@ -62,8 +60,6 @@ vi.mock('@tanstack/react-router', () => ({
 vi.mock('../../shared/hooks/useHrExtras', () => ({
   useStaffById: mocks.useStaffById,
   useDocuments: mocks.useDocuments,
-  useTrainingProgress: mocks.useTrainingProgress,
-  useBenefitEnrollments: mocks.useBenefitEnrollments,
   useMyEmployeeId: mocks.useMyEmployeeId,
 }));
 
@@ -100,16 +96,12 @@ describe('EmployeeProfile empty states', () => {
     mocks.effectiveAccess = undefined;
     mocks.useStaffById.mockReset();
     mocks.useDocuments.mockReset();
-    mocks.useTrainingProgress.mockReset();
-    mocks.useBenefitEnrollments.mockReset();
     mocks.useMyEmployeeId.mockReset();
     mocks.useListEmployees.mockReset();
     mocks.useListLeaveBalances.mockReset();
     mocks.useListLeaveTypes.mockReset();
 
     mocks.useDocuments.mockReturnValue({ data: [] });
-    mocks.useTrainingProgress.mockReturnValue({ data: [] });
-    mocks.useBenefitEnrollments.mockReturnValue({ data: [] });
     mocks.useMyEmployeeId.mockReturnValue({ data: undefined });
     mocks.useListEmployees.mockReturnValue({ data: { employees: [] } });
     mocks.useListLeaveBalances.mockReturnValue({
@@ -142,7 +134,10 @@ describe('EmployeeProfile empty states', () => {
   });
 
   it('shows the documents, training and benefits empty states with working CTAs', () => {
-    mocks.useStaffById.mockReturnValue({ data: STAFF, isLoading: false });
+    mocks.useStaffById.mockReturnValue({
+      data: { ...STAFF, assignments: { courseNames: [], benefitNames: [] } },
+      isLoading: false,
+    });
 
     render(<EmployeeProfile />);
 
@@ -158,6 +153,13 @@ describe('EmployeeProfile empty states', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'hrStaff.profile.goToBenefits' }));
     expect(mocks.navigate).toHaveBeenCalledWith({ to: '/hr/benefits' });
+  });
+
+  it('does not claim there are no assignments when sensitive details are withheld', () => {
+    mocks.useStaffById.mockReturnValue({ data: STAFF });
+    render(<EmployeeProfile />);
+    expect(screen.queryByText('hrStaff.profile.training')).not.toBeInTheDocument();
+    expect(screen.queryByText('hrStaff.profile.benefits')).not.toBeInTheDocument();
   });
 
   it('does not show the documents empty state once documents exist for this staff member', () => {
@@ -230,16 +232,12 @@ describe('EmployeeProfile contact details', () => {
     mocks.effectiveAccess = undefined;
     mocks.useStaffById.mockReset();
     mocks.useDocuments.mockReset();
-    mocks.useTrainingProgress.mockReset();
-    mocks.useBenefitEnrollments.mockReset();
     mocks.useMyEmployeeId.mockReset();
     mocks.useListEmployees.mockReset();
     mocks.useListLeaveBalances.mockReset();
     mocks.useListLeaveTypes.mockReset();
 
     mocks.useDocuments.mockReturnValue({ data: [] });
-    mocks.useTrainingProgress.mockReturnValue({ data: [] });
-    mocks.useBenefitEnrollments.mockReturnValue({ data: [] });
     mocks.useMyEmployeeId.mockReturnValue({ data: undefined });
     mocks.useListEmployees.mockReturnValue({ data: { employees: [] } });
     mocks.useListLeaveBalances.mockReturnValue({
@@ -284,8 +282,6 @@ describe('EmployeeProfile edit access (T-718)', () => {
     mocks.navigate.mockReset();
     mocks.effectiveAccess = undefined;
     mocks.useDocuments.mockReturnValue({ data: [] });
-    mocks.useTrainingProgress.mockReturnValue({ data: [] });
-    mocks.useBenefitEnrollments.mockReturnValue({ data: [] });
     mocks.useMyEmployeeId.mockReturnValue({ data: undefined });
     mocks.useListEmployees.mockReturnValue({ data: { employees: [] } });
     mocks.useListLeaveBalances.mockReturnValue({
