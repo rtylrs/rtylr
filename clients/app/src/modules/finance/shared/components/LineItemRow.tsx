@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Trash2 } from 'lucide-react';
 import CurrencyInput from './CurrencyInput';
 import MoneyDisplay from './MoneyDisplay';
+import QuantityInput from './QuantityInput';
 import { majorToMinor, minorToMajor } from '../lib/money';
 import { useSettings } from '../lib/settings';
 import { inputStyle, labelStyle } from '../lib/tokens';
@@ -26,6 +27,7 @@ interface LineItemRowProps {
 }
 
 const cellClass = 'block min-w-0 p-0 sm:table-cell sm:p-[8px]';
+const fieldCellClass = `${cellClass} sm:align-top`;
 const labelClass = 'mb-1 block sm:hidden';
 // Letter spacing pulls joined Arabic letters apart.
 const fieldLabelStyle = { ...labelStyle, letterSpacing: 'normal' };
@@ -65,7 +67,7 @@ const LineItemRow: React.FC<LineItemRowProps> = ({
       className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_44px] gap-x-2 gap-y-3 py-4 first:pt-0 sm:table-row sm:py-0 [&_input]:min-h-[44px] sm:[&_input]:min-h-0"
       style={{ borderBottom: '1px solid var(--hub-border)' }}
     >
-      <td role="cell" className={`${cellClass} col-span-3 sm:w-[40%]`}>
+      <td role="cell" className={`${fieldCellClass} col-span-3 sm:w-[40%]`}>
         {label('description', t('financeInvoices.preview.description'))}
         <input
           id={`${fieldId}-description`}
@@ -79,22 +81,19 @@ const LineItemRow: React.FC<LineItemRowProps> = ({
           style={inputStyle}
         />
       </td>
-      <td role="cell" className={`${cellClass} sm:w-[90px]`}>
+      <td role="cell" className={`${fieldCellClass} sm:w-[90px]`}>
         {label('quantity', t('financeInvoices.preview.qty'))}
-        <input
+        <QuantityInput
           id={`${fieldId}-quantity`}
-          aria-labelledby={`${fieldId}-quantity-label`}
-          type="number"
+          labelledBy={`${fieldId}-quantity-label`}
           value={item.quantity}
-          onChange={(e) => {
-            const v = parseFloat(e.target.value);
-            if (!isNaN(v) && v > 0) onChange({ ...item, quantity: v });
-          }}
+          step={1}
+          accepts={(v) => Number(v.toFixed(3)) > 0}
+          onChange={(quantity) => onChange({ ...item, quantity })}
           disabled={disabled}
-          style={{ ...inputStyle, textAlign: 'end' }}
         />
       </td>
-      <td role="cell" className={`${cellClass} col-span-2 sm:w-[140px]`}>
+      <td role="cell" className={`${fieldCellClass} col-span-2 sm:w-[140px]`}>
         {label('price', t('financeInvoices.preview.price'))}
         <CurrencyInput
           id={`${fieldId}-price`}
@@ -104,20 +103,16 @@ const LineItemRow: React.FC<LineItemRowProps> = ({
           disabled={disabled}
         />
       </td>
-      <td role="cell" className={`${cellClass} sm:w-[90px]`}>
+      <td role="cell" className={`${fieldCellClass} sm:w-[90px]`}>
         {label('tax', t('financeInvoices.lineItem.tax'))}
-        <input
+        <QuantityInput
           id={`${fieldId}-tax`}
-          aria-labelledby={`${fieldId}-tax-label`}
-          type="number"
-          step="0.1"
+          labelledBy={`${fieldId}-tax-label`}
           value={item.taxRate}
-          onChange={(e) => {
-            const v = parseFloat(e.target.value);
-            if (!isNaN(v) && v >= 0) onChange({ ...item, taxRate: v });
-          }}
+          step={0.1}
+          accepts={(v) => v >= 0}
+          onChange={(taxRate) => onChange({ ...item, taxRate })}
           disabled={disabled}
-          style={{ ...inputStyle, textAlign: 'end' }}
         />
       </td>
       <td

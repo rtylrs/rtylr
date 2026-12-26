@@ -14,6 +14,7 @@
   "status": "Status",
   "date": "Date",
   "amount": "Amount",
+  "amountRead": "Read as <amount>{{amount}}</amount>",
   "total": "Total",
   "currency": "Currency",
   "saving": "Saving…",
