@@ -380,6 +380,11 @@
   padding-block: 22px;
   padding-inline: 24px;
 }
+@media (width < 640px) {
+  .portal-flow-page > div > .portal-flow-project-header {
+    padding-block: 10px;
+  }
+}
 
 .flow-task-drawer-title {
   border-bottom: 1px solid var(--flow-border);
