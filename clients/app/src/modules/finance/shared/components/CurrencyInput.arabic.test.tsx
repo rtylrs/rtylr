@@ -64,4 +64,25 @@ describe('CurrencyInput with an Arabic or Persian keyboard', () => {
     fireEvent.blur(input);
     expect(input).toHaveValue('25.5');
   });
+
+  it.each(['en', 'ar', 'fr'])(
+    'drops a currency abbreviation together with its dots in %s',
+    async (locale) => {
+      await i18next.changeLanguage(locale);
+      const amounts: [pasted: string, major: number][] = [
+        ['ل.ل. ١٬٥٠٠', 1500],
+        ['ل.ل.١٬٥٠٠', 1500],
+        ['د.ك. ٢٥٫٥٠٠', 25.5],
+        ['٢٥٫٥٠ ر.س.', 25.5],
+        ['1.', 1],
+        ['12.50', 12.5],
+      ];
+      for (const [pasted, major] of amounts) {
+        const { unmount } = render(<Harness />);
+        fireEvent.change(screen.getByRole('textbox'), { target: { value: pasted } });
+        expect(minor, pasted).toBe(major * 100);
+        unmount();
+      }
+    }
+  );
 });

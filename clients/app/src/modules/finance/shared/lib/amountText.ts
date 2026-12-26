@@ -4,6 +4,9 @@ import { latinDigits } from '../../../../shared/lib/decimalInput';
 const ARABIC_DECIMAL = '\u066B';
 const ARABIC_COMMA = '\u060C';
 
+/** Words with the dots inside and after them, so a pasted "د.ك." leaves no decimal mark. */
+const WORDS = /\p{L}[\p{L}\p{M}.]*/gu;
+
 /** Everything a typed number is made of, so all other text can be dropped. */
 const NOT_NUMERIC = /[^\d\u0660-\u0669\u06F0-\u06F9.,\u066B\u066C\u060C\-\s]/g;
 
@@ -34,7 +37,11 @@ export function sanitiseAmount(raw: string, decimal: string): string {
   let out = '';
   let seenDot = false;
   let seenComma = false;
-  for (const ch of raw.replace(/[\u2012\u2013\u2014\u2212]/g, '-').replace(NOT_NUMERIC, '')) {
+  const text = raw
+    .replace(WORDS, '')
+    .replace(/[\u2012\u2013\u2014\u2212]/g, '-')
+    .replace(NOT_NUMERIC, '');
+  for (const ch of text) {
     const mark = plainMark(ch, decimal);
     if (mark === '.') {
       if (seenDot) continue;
