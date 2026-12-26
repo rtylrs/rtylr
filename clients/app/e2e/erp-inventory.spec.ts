@@ -950,6 +950,40 @@ test.describe('ERP purchase orders flow', () => {
     await context.addCookies([{ name: 'token', value: 'test-token', url: ERP_URL }]);
   });
 
+  test('creates a purchase order in an accepted foreign currency', async ({ page }) => {
+    const { captured } = await installPurchaseOrderStubs(page);
+    await page.route('**/hub/currency/v1/rates**', (route) =>
+      route.fulfill({
+        json: {
+          base_currency: 'USD',
+          rates: [{ code: 'LBP', rate: '89500', source: 'manual', minor_units: 2 }],
+        },
+      })
+    );
+    await page.route('**/erp/product/v1/products**', (route) =>
+      route.fulfill({ json: { products: [{ id: '41', name: 'Tea' }], has_more: false } })
+    );
+    await page.goto(`${ERP_URL}/purchasing`);
+    await page.getByRole('button', { name: 'New Order' }).click();
+    await page
+      .getByRole('combobox')
+      .filter({ has: page.getByRole('option', { name: 'Global Grains Co.' }) })
+      .selectOption({ label: 'Global Grains Co.' });
+    await page.getByLabel('Order currency').selectOption('LBP');
+    await page.getByPlaceholder('PO number').fill('TEA-42');
+    await page.getByRole('combobox', { name: 'Product' }).selectOption('41');
+    await page.getByLabel('Qty').fill('2');
+    await page.getByLabel('Cost').fill('89500');
+    await page.getByRole('button', { name: 'Create draft' }).click();
+    await expect
+      .poll(() => captured.lastPost)
+      .toMatchObject({
+        currency: 'LBP',
+        po_number: 'TEA-42',
+        items: [{ unit_cost: 89500, quantity_ordered: 2 }],
+      });
+  });
+
   test('PO number and supplier name render from GET /erp/purchase-order/v1/purchase-orders', async ({
     page,
   }) => {

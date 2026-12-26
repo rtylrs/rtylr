@@ -563,6 +563,8 @@
     },
     "form": {
       "selectSupplier": "Select supplier*",
+      "currency": "Order currency",
+      "rateUnavailable": "Exchange rate unavailable. Choose the business currency or check currency settings.",
       "poNumber": "PO number*",
       "items": "Items *",
       "addItem": "+ Add item",

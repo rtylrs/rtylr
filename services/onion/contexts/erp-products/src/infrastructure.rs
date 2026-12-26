@@ -207,7 +207,8 @@ impl Store {
         (SELECT COUNT(*) FROM erp_suppliers WHERE business_id=? AND is_active) FROM erp_products WHERE business_id=? AND is_active").bind(b).bind(b).bind(b).fetch_one(&self.0).await
         };
         let orders = async {
-            sqlx::query_as::<_,(i64,String,String,String,f64,String)>("SELECT po.id,po.po_number,COALESCE(s.name,'Unknown'),COALESCE(po.status,''),CAST(COALESCE(po.total,0) AS DOUBLE),COALESCE(DATE_FORMAT(po.created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') FROM erp_purchase_orders po LEFT JOIN erp_suppliers s ON s.id=po.supplier_id AND s.business_id=po.business_id WHERE po.business_id=? ORDER BY po.created_at DESC,po.id DESC LIMIT 5").bind(b).fetch_all(&self.0).await
+            // The dashboard reports every order in business currency.
+            sqlx::query_as::<_,(i64,String,String,String,f64,String)>("SELECT po.id,po.po_number,COALESCE(s.name,'Unknown'),COALESCE(po.status,''),CAST(COALESCE(po.total,0) AS DOUBLE)/po.exchange_rate,COALESCE(DATE_FORMAT(po.created_at,'%Y-%m-%dT%H:%i:%sZ'),'0001-01-01T00:00:00Z') FROM erp_purchase_orders po LEFT JOIN erp_suppliers s ON s.id=po.supplier_id AND s.business_id=po.business_id WHERE po.business_id=? ORDER BY po.created_at DESC,po.id DESC LIMIT 5").bind(b).fetch_all(&self.0).await
         };
         // Count per category first, so each category is looked up once and not once per product.
         let categories = async {

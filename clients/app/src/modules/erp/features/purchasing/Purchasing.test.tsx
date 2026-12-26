@@ -86,6 +86,12 @@ vi.mock('./usePurchaseOrders', () => ({
   fetchAllPurchaseOrders: vi.fn().mockResolvedValue([]),
 }));
 
+vi.mock('../../../../shared/hooks/queries/useCurrencies', () => ({
+  useExchangeRates: () => ({
+    data: { baseCurrency: 'USD', rates: [{ code: 'LBP', rate: '89500' }, { code: 'EUR' }] },
+  }),
+}));
+
 vi.mock('../suppliers/useSuppliers', () => ({
   useSuppliers: () => ({ data: { suppliers: [] } }),
 }));
@@ -188,9 +194,20 @@ describe('Purchasing list and form', () => {
     render(<Purchasing />);
 
     fireEvent.click(screen.getByRole('button', { name: 'New Order' }));
-    const picker = screen.getAllByRole('combobox')[1];
+    const picker = screen.getByRole('combobox', { name: 'Product' });
     expect(within(picker).getByRole('option', { name: 'Product 74' })).toBeInTheDocument();
     expect(within(picker).getAllByRole('option')).toHaveLength(76);
+  });
+
+  it('defaults to the business currency and flags missing quotes', () => {
+    render(<Purchasing />);
+    fireEvent.click(screen.getByRole('button', { name: 'New Order' }));
+    const picker = screen.getByRole('combobox', { name: 'Order currency' });
+    expect(picker).toHaveValue('USD');
+    fireEvent.change(picker, { target: { value: 'EUR' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Exchange rate unavailable');
+    fireEvent.change(picker, { target: { value: 'LBP' } });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('links each PO number to its detail page', () => {

@@ -105,6 +105,7 @@ async fn only_drafts_have_their_lines_replaced_and_totals_follow_the_stored_line
     let order = |number: &str, quantity: f64, cost: f64| CreatePurchaseOrderRequest {
         supplier_id: Some(7),
         po_number: number.into(),
+        currency: None,
         tax_amount: 0.5,
         expected_delivery: "2027-01-05".into(),
         notes: String::new(),

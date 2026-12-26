@@ -568,6 +568,8 @@
     },
     "form": {
       "selectSupplier": "Choisir un fournisseur*",
+      "currency": "Devise de la commande",
+      "rateUnavailable": "Taux de change indisponible. Choisissez la devise de l’entreprise ou vérifiez les paramètres de devise.",
       "poNumber": "Numéro de commande*",
       "items": "Articles *",
       "addItem": "+ Ajouter un article",
