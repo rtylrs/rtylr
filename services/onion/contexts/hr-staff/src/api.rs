@@ -268,19 +268,27 @@ fn payload_staff(staff: &Staff, has_sensitive: bool, caller_user_id: i64) -> Sta
     }
 }
 
+fn has_sensitive_app_grant(auth_user: &AuthUser, business_id: i64) -> bool {
+    auth_user.user_id > 0
+        && auth_user
+            .effective_access
+            .as_ref()
+            .is_some_and(|access| access.business_id == business_id)
+        && auth_user.has_any_app_scope(APP_HR)
+        && (auth_user.has_app_permission(APP_HR, "hr:employees:sensitive_view")
+            || auth_user.has_app_permission(APP_HR, "hr:payroll:manage"))
+}
+
 async fn can_view_sensitive_details(
     service: &StaffService,
     auth_user: &AuthUser,
     business_id: i64,
 ) -> bool {
-    if auth_user.user_id <= 0 {
-        return false;
-    }
-    if auth_user.has_any_app_scope(APP_HR)
-        && (auth_user.has_app_permission(APP_HR, "hr:employees:sensitive_view")
-            || auth_user.has_app_permission(APP_HR, "hr:payroll:manage"))
-    {
+    if has_sensitive_app_grant(auth_user, business_id) {
         return true;
+    }
+    if auth_user.user_id <= 0 || auth_user.business_id != business_id {
+        return false;
     }
     let Some(core) = service.core() else {
         return false;
@@ -292,14 +300,9 @@ async fn can_view_sensitive_details(
         Ok(id) if id > 0 => id,
         _ => return false,
     };
-    for key in ["manage_employees", "manage_payroll"] {
-        match core.has_permission(business_id, employee_id, key).await {
-            Ok(true) => return true,
-            Ok(false) => {}
-            Err(_) => return false,
-        }
-    }
-    false
+    core.has_permission(business_id, employee_id, "manage_payroll")
+        .await
+        .unwrap_or(false)
 }
 
 async fn can_manage_staff(service: &StaffService, auth_user: &AuthUser, business_id: i64) -> bool {
@@ -1013,7 +1016,7 @@ pub(super) async fn update_my_contact(
 
 #[cfg(test)]
 mod tests {
-    use super::manages_employees_of;
+    use super::{has_sensitive_app_grant, manages_employees_of};
     use onion_platform::auth::AuthUser;
     use onion_platform::authorization::{
         EffectiveAccess, EffectiveAppAccess, ProvisioningState, ProvisioningStatus, APP_FINANCE,
@@ -1058,6 +1061,23 @@ mod tests {
                 APP_HR,
                 &["hr:employees:view", "hr:employees:manage"],
             )
+        }
+    }
+
+    #[test]
+    fn managing_staff_does_not_grant_confidential_access() {
+        let manager = person(
+            1,
+            false,
+            APP_HR,
+            &["hr:employees:view", "hr:employees:manage", "hr:payroll:view"],
+        );
+        assert!(!has_sensitive_app_grant(&manager, 1));
+        assert!(has_sensitive_app_grant(&person(1, true, APP_HR, &[]), 1));
+        for permission in ["hr:employees:sensitive_view", "hr:payroll:manage"] {
+            let authorized = person(1, false, APP_HR, &[permission]);
+            assert!(has_sensitive_app_grant(&authorized, 1));
+            assert!(!has_sensitive_app_grant(&authorized, 2));
         }
     }
 
