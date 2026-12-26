@@ -23,7 +23,7 @@ jobs:
       - run: make -C voxie generate
       - run: VITEST_MAX_WORKERS=2 clients/app/scripts/vitest.sh run clients/app/src/modules/flow/{shared/components/SidebarNavigation,features/projects/ProjectViewTabs,features/projects-v2/AllProjects}.test.tsx
       - run: pnpm -C clients/app exec playwright install --with-deps chromium
-      - run: pnpm -C clients/app exec playwright test flow-board.spec.ts --project=chromium --project=chromium-390 --grep "project totals stay consistent" --retries=0 --reporter=list
+      - run: pnpm -C clients/app exec playwright test flow-board.spec.ts flow-project-header.mobile.spec.ts --project=iphone-16-pro-max --project=chromium --project=chromium-390 --grep "project totals stay consistent|The board starts higher|The project header has two compact rows" --retries=0 --reporter=list
       - uses: actions/upload-artifact@v4
         if: always()
         with:
