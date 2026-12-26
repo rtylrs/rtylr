@@ -43,16 +43,17 @@ function signIn(options: Parameters<typeof createEffectiveAccess>[1]): void {
   useUserStore.setState({ user: { effectiveAccess: createEffectiveAccess(undefined, options) } });
 }
 
-/** A POS manager who may approve cash, for every location or for one only. */
-function signInPosManager(scope: 'business' | 'one location'): void {
+/** A POS manager who may change rates, for every location or for one only. */
+function signInPosManager(
+  scope: 'business' | 'one location',
+  permission: 'pos:rates:manage' | 'pos:cash:approve' = 'pos:rates:manage'
+): void {
   const access = createEffectiveAccess('pos', {
-    permissions: ['pos:cash:approve'],
+    permissions: [permission],
     dashPermissions: ['hub:business:settings:view'],
   });
   if (scope === 'one location') {
-    access.apps[0]!.permissionScopes['pos:cash:approve'] = [
-      { scopeType: 'location', scopeId: '3' },
-    ];
+    access.apps[0]!.permissionScopes[permission] = [{ scopeType: 'location', scopeId: '3' }];
   }
   useUserStore.setState({ user: { effectiveAccess: access } });
 }
@@ -340,6 +341,14 @@ describe('Currencies settings', () => {
     expect(await screen.findByText('1 USD = 90,000 LBP')).toBeInTheDocument();
     expect(screen.queryAllByRole('button', { name: /^Override rate for / })).toHaveLength(0);
   });
+
+  it('keeps someone who only approves cash read-only, as the API does', async () => {
+    signInPosManager('business', 'pos:cash:approve');
+    renderPage();
+
+    expect(await screen.findByText('1 USD = 90,000 LBP')).toBeInTheDocument();
+    expect(screen.queryAllByRole('button', { name: /^Override rate for / })).toHaveLength(0);
+  });
 });
 
 describe('Register rate review', () => {
@@ -381,7 +390,7 @@ describe('Register rate review', () => {
     expect(client.setCurrencySettings).toHaveBeenCalledWith({ registerRateGapPercent: '2.50' });
   });
 
-  it('lets a POS rate approver with view access read a saved zero but never edit it', async () => {
+  it('lets a POS rate manager with view access read a saved zero but never edit it', async () => {
     signInPosManager('business');
     client.getCurrencySettings.mockResolvedValue({ registerRateGapPercent: '0' });
     renderPage();
