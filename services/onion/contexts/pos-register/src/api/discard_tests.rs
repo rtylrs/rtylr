@@ -81,7 +81,7 @@ async fn stock_discard_says_who_and_whose_and_why_once() {
         (NO_GRANT, "expired", "left out")
     );
     assert_eq!(state["name"], "Flour");
-    assert_eq!(state["quantity"], "1.5");
+    assert_eq!(state["quantity"], "1.5 unit");
     assert_eq!(state["use_kind"], "waste");
     assert_eq!(state["made_by"], "Cashier");
     assert_eq!(
