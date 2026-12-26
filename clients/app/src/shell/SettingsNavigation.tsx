@@ -20,13 +20,16 @@ export default function SettingsNavigation({
   const access = useUserStore((state) => state.user?.effectiveAccess);
   const location = useRouterState({ select: (state) => state.location });
   const flowSections = getFlowSettingsSections(access);
+  const language = t('common.nav.language');
+  const searchingLanguage =
+    query.trim() && language.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase());
   const selectedSection = (location.search as { section?: string })?.section ?? 'notifications';
   const groups = (['account', 'business', 'apps'] as const).map((section) => ({
     section,
     items: items.filter(
       (item) =>
         item.section === section &&
-        `${t(`common.nav.${item.key}`)} ${t(`settingsCenter.groups.${section}.title`)} ${item.key === 'flowSettings' ? flowSections.map((entry) => t(entry.labelKey)).join(' ') : ''}`
+        `${t(`common.nav.${item.key}`)} ${t(`settingsCenter.groups.${section}.title`)} ${item.key === 'account' ? language : ''} ${item.key === 'flowSettings' ? flowSections.map((entry) => t(entry.labelKey)).join(' ') : ''}`
           .toLocaleLowerCase()
           .includes(query.trim().toLocaleLowerCase())
     ),
@@ -53,7 +56,7 @@ export default function SettingsNavigation({
                   <PortalNavLink
                     path={item.path}
                     icon={item.icon}
-                    label={t(`common.nav.${item.key}`)}
+                    label={item.key === 'account' && searchingLanguage ? language : t(`common.nav.${item.key}`)}
                     onNavigate={onNavigate}
                   />
                   {item.key === 'flowSettings' &&

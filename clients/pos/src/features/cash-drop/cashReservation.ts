@@ -6,7 +6,7 @@ import {
 } from '../../shared/stores/cashMovementQueueStore';
 import { getOneKitErrorMessage } from '@voxire/api';
 import { submitInCloseTurn } from '../offline-queue/sendQueues';
-import { isRetryableTransportError, isSignedOutError } from '../../shared/utils/errorClassify';
+import { isRetryableTransportError, isSignedOutError, refusalCode } from '../../shared/utils/errorClassify';
 import { ownsSendTurn } from '../offline-queue/tabTurn';
 
 // Bind an outcome to the exact original row without duplicating its operator token.
@@ -91,7 +91,7 @@ export function releaseRefusedUndo(claim: QueuedCashMovement, error: unknown) {
   if (claim.action !== 'void' || isRetryableTransportError(error) || isSignedOutError(error)) return;
   const { retry, markFailed } = useCashMovementQueueStore.getState();
   retry(claim.id);
-  markFailed(claim.id, getOneKitErrorMessage(error, 'Refused'));
+  markFailed(claim.id, getOneKitErrorMessage(error, 'Refused'), refusalCode(error));
 }
 
 // A live request stays on hold until it settles. Only a genuine transport failure

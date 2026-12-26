@@ -114,7 +114,7 @@ describe('attendance generated client hooks', () => {
   });
 
   it('clocks out by the generated attendance record id', async () => {
-    mocks.attendanceClockOut.mockResolvedValue({ record: { id: '2' } });
+    mocks.attendanceClockOut.mockResolvedValue({ record: { id: '2', clockOutAt: '1234' } });
 
     const { result } = renderHook(() => useClockOut(), { wrapper: createWrapper() });
     result.current.mutate({ attendanceRecordId: '2' });
@@ -122,6 +122,20 @@ describe('attendance generated client hooks', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     expect(mocks.attendanceClockOut).toHaveBeenCalledWith({ attendanceRecordId: '2' });
+  });
+
+  it('rejects an unconfirmed clock-out and reconciles both lists', async () => {
+    mocks.attendanceClockOut.mockResolvedValue({ record: { id: '2' } });
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    try {
+      const { result } = renderHook(() => useClockOut(), { wrapper: createWrapper() });
+      result.current.mutate({ attendanceRecordId: '2' });
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['hr', 'attendance'] });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['hr', 'breaks'] });
+    } finally {
+      invalidate.mockRestore();
+    }
   });
 
   it('resolves the default attendance location from the live directory endpoint', async () => {

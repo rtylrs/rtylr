@@ -13,6 +13,7 @@ import { useCashMovementQueueStore, type CashMovementPayload } from '../../share
 import { useEmployeeSessionStore } from '../../shared/stores/employeeSessionStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
+import { countUnsent } from './sessionQueue';
 import OfflineQueueScreen from './index';
 
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
@@ -129,6 +130,52 @@ describe('cash entries that failed before', () => {
     queue({ client_entry_id: 'entry-01' }, true);
     render(<OfflineQueueScreen />);
     expect(screen.getByRole('button', { name: 'Sync All' })).toHaveProperty('disabled', true);
+  });
+
+  const queueUndo = (session_id: number, employee_id = 7) =>
+    cash.getState().enqueue({
+      action: 'void',
+      payload: {
+        branch_id: 4, session_id, employee_id, amount: 20,
+        client_entry_id: `undo-${session_id}-${employee_id}`, undoes: { client_entry_id: 'entry-0001' },
+      },
+    });
+
+  it('dismisses an undo the server refused for good, without a connection', async () => {
+    const undo = queueUndo(10);
+    cash.getState().markFailed(undo.id, 'Failed to fetch');
+    render(<OfflineQueueScreen />);
+    await screen.findByText('Cash entries to review');
+    // Nobody knows whether the server has it, so it can only be sent again.
+    expect(within(notice()).getByRole('button').textContent).toBe('Send');
+
+    act(() => {
+      cash.getState().markFailed(undo.id, 'Refused in English', 'register_entry_reviewed');
+      useOfflineQueueStore.setState({ online: false });
+    });
+    const dismiss = await screen.findByRole('button', { name: 'Dismiss' });
+    expect(within(notice()).getAllByRole('button')).toEqual([dismiss]);
+    expect(screen.getByText('A manager already decided on this entry. Ask them to correct it.')).toBeTruthy();
+    fireEvent.click(dismiss);
+    expect(countUnsent(10)).toBe(0);
+    expect(screen.queryByText('Cash entries to review')).toBeNull();
+    expect(server.entries).toHaveLength(0);
+  });
+
+  it('still offers to dismiss it in the next session, to its own cashier only', async () => {
+    const old = queueUndo(9);
+    cash.getState().markFailed(old.id, 'Refused in English', 'register_closed');
+    queue({ client_entry_id: 'entry-02', session_id: 9 }, true);
+    render(<OfflineQueueScreen />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+    expect(countUnsent(9)).toBe(1);
+    // An ordinary entry of a session that has closed stays hidden, as before.
+    expect(screen.getByText(/Hidden cash entries.*1/)).toBeTruthy();
+
+    const other = queueUndo(9, 8);
+    act(() => cash.getState().markFailed(other.id, 'Refused in English', 'register_closed'));
+    expect(screen.getByText(/Hidden cash entries.*2/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
   });
 
   it('is written in Arabic and French too', async () => {

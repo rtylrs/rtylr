@@ -117,6 +117,23 @@ it('restores a never sent count after restart, drains and waits for explicit rev
   expect(readCloseDraft(open())).toBeNull();
 });
 
+it('reviews and sends a saved count once a refused undo has been dismissed', async () => {
+  const scope = open();
+  const cashQueue = useCashMovementQueueStore.getState;
+  const { id } = cashQueue().enqueue({
+    action: 'void',
+    payload: { branch_id: 4, session_id: 42, employee_id: 8, amount: 7, client_entry_id: 'undo-0001' },
+  });
+  cashQueue().markFailed(id, 'Refused', 'register_entry_reviewed');
+  const draft = await saveCloseDraft(scope, lines, null);
+  await expect(reviewCloseDraft(scope, draft)).rejects.toThrow();
+  cashQueue().dismissUndo(id);
+  const review = await reviewCloseDraft(scope, draft);
+  await review.confirm(() => true);
+  expect(post).toHaveBeenCalledOnce();
+  expect(readCloseDraft(open())).toBeNull();
+});
+
 it.each(['PIN', 'session', 'account', 'business', 'access'] as const)(
   'isolates a saved count on %s change',
   async (change) => {

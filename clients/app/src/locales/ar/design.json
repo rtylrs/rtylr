@@ -81,6 +81,7 @@
     "promoBannerTitlePlaceholder": "عنوان العرض (مثلاً خصم 20% المساء)",
     "promoBannerBodyPlaceholder": "تفاصيل قصيرة (اختياري)",
     "addBanner": "إضافة لافتة",
+    "deleteBanner": "حذف اللافتة {{title}}",
     "crmCapture": "جمع بيانات العملاء (CRM)",
     "crmCaptureHint": "اسمح للضيوف بترك بياناتهم اختيارياً لحفظها مباشرة في نظام CRM.",
     "posOpsHint": "تتم إدارة طلبات خدمة الطاولات وإخفاء الأصناف أو تعديل أسعار الفروع مباشرة من تطبيق نقطة البيع (POS).",
