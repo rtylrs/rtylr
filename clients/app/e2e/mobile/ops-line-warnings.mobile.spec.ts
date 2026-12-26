@@ -114,7 +114,12 @@ for (const language of MOBILE_LANGUAGES) {
     await expectNoHorizontalOverflow(page, form);
     await captureMobile(page, 'ops-order-warnings');
 
+    const borderOf = (field: Locator) =>
+      field.evaluate((element) => getComputedStyle(element).borderTopColor);
+    const normal = await borderOf(lines.nth(2).getByLabel(text.product));
+    expect(await borderOf(lines.nth(1).getByLabel(text.product))).not.toBe(normal);
     await lines.nth(1).getByLabel(text.product).selectOption('6187');
+    expect(await borderOf(lines.nth(1).getByLabel(text.product))).toBe(normal);
     await submit.tap();
     await expectAsked(lines.nth(0).getByLabel(text.cost), text.noCost);
     expect(sent).toHaveLength(0);
