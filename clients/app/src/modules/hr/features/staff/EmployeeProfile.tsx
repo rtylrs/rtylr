@@ -12,6 +12,7 @@ import {
   Briefcase,
   FileText,
   Shield,
+  ShieldX,
   ChevronLeft,
   GraduationCap,
   Pencil,
@@ -22,8 +23,9 @@ import {
   useDocuments,
   useTrainingProgress,
   useBenefitEnrollments,
+  useMyEmployeeId,
 } from '../../shared/hooks/useHrExtras';
-import { useListEmployees } from '../../shared/hooks/queries/useEmployees';
+import { useAllEmployees } from '../../shared/hooks/queries/useEmployees';
 import {
   Card,
   SectionHeader,
@@ -36,7 +38,7 @@ import {
 import TrainingProgress from '../../shared/components/TrainingProgress';
 import { initials, paletteFor } from '../../shared/components/EmployeeCard';
 import LeaveBalances from '../leave/LeaveBalances';
-import { canHrPermission } from '../../shared/lib/hrPermissions';
+import { canHrPermission, canViewEveryDocument } from '../../shared/lib/hrPermissions';
 
 const EmployeeProfile: React.FC = () => {
   const { t, i18n } = useTranslation('hrCommon');
@@ -55,21 +57,19 @@ const EmployeeProfile: React.FC = () => {
   const canManageStaff = canHrPermission('hr:employees:manage');
   const canViewLeaveBalances =
     canHrPermission('hr:time_off:approve') && canHrPermission('hr:employees:view');
-  const { data: employeesData } = useListEmployees(
-    { limit: 100, offset: 0 },
-    { enabled: canViewLeaveBalances }
-  );
+  const { data: employees, isLoading: employeesLoading } = useAllEmployees({
+    enabled: canHrPermission('hr:employees:view'),
+  });
+  const { data: myEmployeeId, isLoading: myEmployeeIdLoading } = useMyEmployeeId();
 
   // hr_staff and hr_employees hold separate primary keys; match by email to
-  // query leave balances under the canonical hr_employees id.
+  // query leave balances and documents under the canonical hr_employees id.
   const matchedEmployeeId = useMemo(() => {
     const staffEmail = staff?.email?.trim().toLowerCase();
     if (!staffEmail) return undefined;
-    const match = (employeesData?.employees ?? []).find(
-      (emp) => emp.email?.trim().toLowerCase() === staffEmail
-    );
+    const match = (employees ?? []).find((emp) => emp.email?.trim().toLowerCase() === staffEmail);
     return match?.id ? String(match.id) : undefined;
-  }, [staff?.email, employeesData]);
+  }, [staff?.email, employees]);
 
   if (isLoading) {
     return (
@@ -95,7 +95,12 @@ const EmployeeProfile: React.FC = () => {
   }
 
   const { bg, fg } = paletteFor(staff.id);
-  const myDocs = docs.filter((d) => d.staffId === staff.id);
+  const profileEmployeeId = matchedEmployeeId ? Number(matchedEmployeeId) : undefined;
+  const isOwnProfile = profileEmployeeId !== undefined && profileEmployeeId === myEmployeeId;
+  const canViewDocuments = canViewEveryDocument() || isOwnProfile;
+  const documentsLoading = employeesLoading || (!canViewDocuments && myEmployeeIdLoading);
+  // A document's staffId holds the hr_employees id, not the hr_staff id.
+  const myDocs = docs.filter((d) => d.staffId === profileEmployeeId);
   const myTraining = training.filter((t) => t.staffId === staff.id);
   const myBenefits = enrollments.filter((e) => e.staffId === staff.id);
 
@@ -286,41 +291,48 @@ const EmployeeProfile: React.FC = () => {
         <Card>
           <SectionHeader
             title={t('hrStaff.profile.documents')}
-            subtitle={`${myDocs.length} files`}
+            subtitle={canViewDocuments ? `${myDocs.length} files` : undefined}
           />
           <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {myDocs.length === 0 && (
-              <EmptyState
-                icon={FileText}
-                title={t('hrStaff.profile.noDocuments')}
-                action={{
-                  label: t('hrStaff.profile.goToDocuments'),
-                  onClick: () => navigate({ to: '/hr/documents' }),
-                }}
-                size="compact"
-              />
+            {documentsLoading ? (
+              <Skeleton height={40} />
+            ) : !canViewDocuments ? (
+              <EmptyState icon={ShieldX} title={t('hrErrors.unauthorized')} size="compact" />
+            ) : (
+              myDocs.length === 0 && (
+                <EmptyState
+                  icon={FileText}
+                  title={t('hrStaff.profile.noDocuments')}
+                  action={{
+                    label: t('hrStaff.profile.goToDocuments'),
+                    onClick: () => navigate({ to: '/hr/documents' }),
+                  }}
+                  size="compact"
+                />
+              )
             )}
-            {myDocs.map((d) => (
-              <div
-                key={d.id}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  padding: 8,
-                  borderRadius: 8,
-                  background: 'var(--hr-hover)',
-                }}
-              >
-                <FileText size={14} style={{ color: 'var(--hr-text-muted)' }} />
-                <div style={{ flex: 1, fontSize: 12 }}>
-                  <div style={{ color: 'var(--hr-text)', fontWeight: 600 }}>{d.name}</div>
-                  <div style={{ fontSize: 10, color: 'var(--hr-text-muted)' }}>
-                    {d.type} • {d.sizeKb}KB • {d.uploadedAt}
+            {canViewDocuments &&
+              myDocs.map((d) => (
+                <div
+                  key={d.id}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    padding: 8,
+                    borderRadius: 8,
+                    background: 'var(--hr-hover)',
+                  }}
+                >
+                  <FileText size={14} style={{ color: 'var(--hr-text-muted)' }} />
+                  <div style={{ flex: 1, fontSize: 12 }}>
+                    <div style={{ color: 'var(--hr-text)', fontWeight: 600 }}>{d.name}</div>
+                    <div style={{ fontSize: 10, color: 'var(--hr-text-muted)' }}>
+                      {d.type} • {d.sizeKb}KB • {d.uploadedAt}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              ))}
           </div>
         </Card>
 
