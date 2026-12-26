@@ -46,7 +46,7 @@ const englishNavGroups: NavGroup[] = [
   {
     label: 'Code',
     items: [
-      { label: 'API reference', href: '/api/overview', detail: 'Explore the API surface.' },
+      { label: 'API overview', href: '/api/overview', detail: 'Test an authenticated request.' },
       { label: 'MCP', href: '/api/overview', detail: 'Connect agents and developer tools.' },
     ],
   },

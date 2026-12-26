@@ -181,6 +181,26 @@ test.describe('Finance - Expenses list', () => {
     });
   });
 
+  test('submits an uncategorized expense before the first category exists', async ({ page }) => {
+    await page.route(`${API_URL}/finance/expenses/v1/categories`, (route) =>
+      route.fulfill({ json: {} })
+    );
+    let posted: unknown;
+    await page.route(`${API_URL}/finance/expenses/v1/expenses`, (route) => {
+      if (route.request().method() !== 'POST') return route.fulfill({ json: {} });
+      posted = route.request().postDataJSON();
+      return route.fulfill({ json: { expense_id: '502' } });
+    });
+    await page.goto(`${FINANCE_URL}/expenses/new`);
+    await page.getByPlaceholder('Client dinner, Uber ride...').fill('Stationery');
+    await page.getByPlaceholder('0.00').fill('12.00');
+    await expect(page.getByLabel('Category').locator('option:checked')).toHaveText('Uncategorized');
+    await page.getByRole('button', { name: 'Submit' }).click();
+    await expect(page).toHaveURL(/\/finance\/expenses$/);
+    expect(posted).toMatchObject({ description: 'Stationery', amount: 12 });
+    expect(posted).not.toHaveProperty('category_id');
+  });
+
   test('says why when the server refuses a new expense', async ({ page }) => {
     await page.route(`${API_URL}/finance/expenses/v1/categories`, (route) =>
       route.fulfill({
@@ -417,7 +437,7 @@ test.describe('Finance - Tax rates screen', () => {
     await expect(row).toContainText('15%');
   });
 
-  test('Tax rates page is titled for what it does', async ({ page }) => {
+  test('shows the empty Tax rates page when the service omits configs', async ({ page }) => {
     await page.route(`${API_URL}/finance/report/v1/tax-config`, async (route) => {
       if (route.request().method() !== 'GET') {
         await route.continue();
@@ -426,7 +446,7 @@ test.describe('Finance - Tax rates screen', () => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ configs: [] }),
+        body: '{}',
       });
     });
 

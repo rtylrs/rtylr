@@ -6,6 +6,8 @@ use crate::{
 use onion_platform::auth::AuthUser;
 use serde_json::json;
 
+mod search;
+
 #[tokio::test]
 #[ignore = "isolated ERP schema"]
 async fn product_edits_preserve_omitted_fields_and_sync_explicit_stock() -> sqlx::Result<()> {

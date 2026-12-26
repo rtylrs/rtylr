@@ -23,8 +23,8 @@ const tiles = [
 ] as const;
 
 const copy = {
-  en: { dir: 'ltr', welcome: 'Welcome back, Sam', apps: 'Apps', names: enNames.short },
-  ar: { dir: 'rtl', welcome: 'مرحباً بعودتك، Sam', apps: 'التطبيقات', names: arNames.short },
+  en: { dir: 'ltr', welcome: 'Welcome, Sam', apps: 'Apps', names: enNames.short },
+  ar: { dir: 'rtl', welcome: 'مرحباً، Sam', apps: 'التطبيقات', names: arNames.short },
 };
 
 for (const language of MOBILE_LANGUAGES) {

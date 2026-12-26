@@ -38,9 +38,18 @@ vi.mock('@voxire/components', () => ({
   HelmetContainer: () => null,
 }));
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
-}));
+vi.mock('react-i18next', async () => {
+  const { default: staff } = await import('../../locales/en/hrStaff.json');
+  return {
+    useTranslation: () => ({
+      i18n: { language: 'en' },
+      t: (key: string, options?: { date: string }) =>
+        key === 'hrStaff.profile.hiredOn' && options
+          ? staff.profile.hiredOn.replace('{{date}}', options.date)
+          : key,
+    }),
+  };
+});
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
@@ -111,6 +120,12 @@ describe('EmployeeProfile empty states', () => {
       refetch: vi.fn(),
     });
     mocks.useListLeaveTypes.mockReturnValue({ data: [] });
+  });
+
+  it.each(['2026-11-15T00:00:00Z', '2026-11-15'])('formats the hire date %s', (startDate) => {
+    mocks.useStaffById.mockReturnValue({ data: { ...STAFF, startDate } });
+    render(<EmployeeProfile />);
+    expect(screen.getByText('Hired Nov 15, 2026')).toBeInTheDocument();
   });
 
   it('shows a not-found empty state and navigates back to staff on CTA click', () => {

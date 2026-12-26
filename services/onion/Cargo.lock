@@ -4332,6 +4332,7 @@ dependencies = [
  "onion-finance-expenses",
  "onion-finance-invoices",
  "onion-finance-recurring",
+ "onion-follow-ups",
  "onion-hr-leave",
  "onion-hr-overtime",
  "onion-hr-payroll",

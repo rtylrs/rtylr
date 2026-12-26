@@ -134,6 +134,7 @@ pub enum SalesError {
     Immutable,
     Missing,
     Converted,
+    Busy,
     Invalid(String),
     Storage,
 }

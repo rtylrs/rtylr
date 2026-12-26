@@ -21,6 +21,7 @@ const mockPermissionsClient = vi.hoisted(() => ({
 const mockInvitationsClient = vi.hoisted(() => ({
   inviteUser: vi.fn(),
   bulkInvite: vi.fn(),
+  resendInvitation: vi.fn(),
 }));
 const mockAccessClient = vi.hoisted(() => ({
   listAccessRequests: vi.fn(),
@@ -114,6 +115,26 @@ describe('useTeam', () => {
       isOwner: true,
       permissionProfileAssignments: [{ appId: 'flow', permissionProfileIds: ['23'], scopes: [] }],
     });
+  });
+
+  it('tells a pending invitation from a removed member', async () => {
+    const member = { full_name: 'A', email: 'a@example.test', member_type: 'member' };
+    mockMembersClient.listTeam.mockResolvedValue({
+      users: [
+        decodeStaffUserPayload({ ...member, id: '1', is_active: true }),
+        decodeStaffUserPayload({ ...member, id: '2', invitation_pending: true }),
+        decodeStaffUserPayload({ ...member, id: '3' }),
+      ],
+      total: 3,
+    });
+
+    const { result } = renderHook(() => useTeam(), { wrapper: createWrapper() });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data?.members.map((m) => m.status)).toEqual([
+      'active',
+      'pending',
+      'inactive',
+    ]);
   });
 
   it('fetches team members', async () => {

@@ -164,10 +164,11 @@ pub async fn template(
         &GetStatusTemplateResponse { statuses },
     ))
 }
-fn required(name: &str, bucket: &str) -> ContractChecks {
+fn required(name: &str, bucket: &str, color: &str) -> ContractChecks {
     let mut c = ContractChecks::default();
     c.required("name", name);
     c.required("bucket", bucket);
+    color_fits(&mut c, color);
     c
 }
 pub async fn replace(
@@ -185,7 +186,7 @@ pub async fn replace(
         .map_err(|_| onekit_error_response(StatusCode::BAD_REQUEST, "invalid request body"))?;
     let mut c = ContractChecks::default();
     for i in &f.statuses {
-        c.nested("statuses", required(&i.name, &i.bucket))
+        c.nested("statuses", required(&i.name, &i.bucket, &i.color))
     }
     c.finish()?;
     let b = scope(&s, &u, "flow:team:manage").await?;
@@ -232,6 +233,7 @@ pub async fn create(
     c.required_positive("project_id", f.project_id);
     c.required("name", &f.name);
     c.required("bucket", &f.bucket);
+    color_fits(&mut c, &f.color);
     c.finish()?;
     let item = StatusTemplateItem {
         name: f.name,
@@ -270,7 +272,7 @@ pub async fn update(
     let id = c.positive_path_id("id", &raw)?;
     let f: Option<UpdateStatusBody> = contract_body(req).await?;
     if let Some(v) = &f {
-        let mut fields = required(&v.name, &v.bucket);
+        let mut fields = required(&v.name, &v.bucket, &v.color);
         fields.required("color", &v.color);
         c.nested("body", fields);
     } else {

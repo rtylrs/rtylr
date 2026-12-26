@@ -41,6 +41,7 @@ export const routeKeys: Record<string, string> = {
   '/settings/flow': 'flowSettings',
   '/settings/insights': 'insightsSettings',
   '/settings/general': 'general',
+  '/settings/business': 'general',
   '/settings/industry': 'industry',
   '/settings/domain': 'customDomain',
   '/settings/email': 'emailSettings',
