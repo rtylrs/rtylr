@@ -82,6 +82,7 @@
     "remove": "حذف السطر",
     "removeNumber": "حذف السطر {{number}}",
     "descriptionMissing": "أضف وصفًا",
+    "quantityMissing": "أدخل كمية أكبر من 0",
     "priceMissing": "أدخل سعرًا أكبر من 0",
     "tax": "الضريبة %"
   },
