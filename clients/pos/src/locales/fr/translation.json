@@ -1547,6 +1547,40 @@
       },
       "printFailed": "Le bon n’a pas pu être imprimé. Vérifiez l’imprimante et réessayez."
     },
+    "review": {
+      "tabs": {
+        "record": "Enregistrer",
+        "review": "À vérifier"
+      },
+      "hint": "Chaque dépense compte déjà. Confirmez ce qui est juste, ou refusez ce que l’entreprise ne doit pas payer.",
+      "offline": "Pas de connexion. La vérification en demande une : les boutons reviendront avec elle.",
+      "loading": "Chargement des opérations",
+      "empty": "Rien à vérifier",
+      "more": "Afficher plus",
+      "recordedBy": "Enregistré par {{name}}",
+      "withoutPin": "Enregistré sans code PIN",
+      "photo": "Ouvrir la photo du reçu",
+      "own": "Vous avez enregistré cette opération. Une autre personne doit la vérifier.",
+      "needsRate": "Pas encore de taux de change. Confirmez-la dans Finance, qui demande le taux, ou refusez-la ici.",
+      "confirm": "Confirmer",
+      "confirmFor": "Confirmer : {{what}}, {{amount}}",
+      "reject": "Refuser",
+      "rejectFor": "Refuser : {{what}}, {{amount}}",
+      "confirmed": "Confirmé : {{what}}, {{amount}}",
+      "rejected": "Refusé : {{what}}, {{amount}}",
+      "rejectTitle": "Refuser cette dépense ?",
+      "rejectMessage": "{{what}}, {{amount}}. Le coût quitte les dépenses et attend dans Finance comme montant à récupérer. Les espèces du tiroir ne changent pas.",
+      "goodsStay": "Des articles sont arrivés avec cette opération. Leur stock reste : corrigez-le dans Opérations s’ils ont été rendus.",
+      "reasonTooLong": "Le motif et la note ne peuvent pas dépasser {{max}} caractères ensemble. Raccourcissez la note.",
+      "errors": {
+        "decided": "Une décision a déjà été prise sur cette opération. Pour la changer, ouvrez Finance.",
+        "undone": "Le caissier a annulé cette opération : il n’y a plus rien à vérifier.",
+        "needsRate": "Cette opération n’a pas encore de taux de change. Confirmez-la dans Finance.",
+        "own": "Une autre personne doit vérifier une opération que vous avez enregistrée.",
+        "failed": "La décision n’a pas pu être enregistrée. Réessayez.",
+        "unread": "Impossible de lire les opérations à vérifier."
+      }
+    },
     "undo": {
       "undo": "Annuler",
       "undoFor": "Annuler : {{what}}",
