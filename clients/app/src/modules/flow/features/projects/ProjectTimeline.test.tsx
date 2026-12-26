@@ -186,7 +186,7 @@ describe('ProjectTimeline: bars, groups and arrows (T-342)', () => {
       await screen.findByRole('menuitem', { name: 'flow.projectTimeline.group.milestone' })
     );
     const headers = screen.getAllByText(/Phase one|flow.projectTimeline.noMilestone/);
-    expect(headers.map((h) => h.textContent?.trim())).toEqual([
+    expect(headers.map((h) => h.parentElement?.textContent?.trim())).toEqual([
       'Phase one 1',
       'flow.projectTimeline.noMilestone 1',
     ]);
