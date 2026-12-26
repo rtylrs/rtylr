@@ -36,15 +36,8 @@ export const PageHeader: React.FC<{
   subtitle?: string;
   actions?: React.ReactNode;
 }> = ({ title, subtitle, actions }) => (
-  <div
-    style={{
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: '20px',
-    }}
-  >
-    <div>
+  <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="min-w-0">
       <h2 style={{ fontSize: '26px', fontWeight: 700, color: 'var(--hub-text)', margin: 0 }}>
         {title}
       </h2>
@@ -54,7 +47,7 @@ export const PageHeader: React.FC<{
         </p>
       )}
     </div>
-    {actions && <div style={{ display: 'flex', gap: '8px' }}>{actions}</div>}
+    {actions && <div className="flex flex-wrap gap-2 sm:flex-nowrap">{actions}</div>}
   </div>
 );
 
