@@ -1525,3 +1525,6 @@ async fn assign_default_employee_role_query(
     .map_err(other)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod termination_tests;
