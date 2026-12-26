@@ -3689,6 +3689,7 @@ dependencies = [
  "onion-erp-suppliers",
  "onion-finance-expenses",
  "onion-platform",
+ "onion-pos-access",
  "onion-pos-orders",
  "onion-pos-sessions",
  "onion-pos-store-credit",

@@ -39,6 +39,30 @@ where
     Ok(total == 0 || here > 0)
 }
 
+/// Whether Team assigns a member to this very location. Unlike
+/// `may_run_till_at`, having no assignment at all does not count: approving
+/// someone else's cash needs a real one.
+pub async fn assigned_at<'e, E>(
+    executor: E,
+    business_id: i64,
+    user_id: i64,
+    location_id: i64,
+) -> sqlx::Result<bool>
+where
+    E: sqlx::Executor<'e, Database = MySql>,
+{
+    sqlx::query_scalar::<_, i64>(
+        "SELECT CAST(EXISTS(SELECT 1 FROM pos_member_locations \
+         WHERE business_id = ? AND user_id = ? AND location_id = ?) AS SIGNED)",
+    )
+    .bind(business_id)
+    .bind(user_id)
+    .bind(location_id)
+    .fetch_one(executor)
+    .await
+    .map(|found| found != 0)
+}
+
 /// The locations Team assigns a member to in the business, or `None` when they
 /// have no assignment yet, which `may_run_till_at` treats as every location.
 pub async fn till_location_ids<'e, E>(

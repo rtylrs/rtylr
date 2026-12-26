@@ -14,6 +14,25 @@ pub(super) fn movement_scope(user: &AuthUser) -> Option<PosLocationScope> {
     }
 }
 
+/// Whether a manager who may approve cash works at the location. A role can
+/// cover every location and a PIN outlives a removed Team assignment, so
+/// neither says where they work: Team does, each time. Owners, admins and
+/// business-wide staff managers approve everywhere.
+pub(super) async fn approves_at(
+    pool: &sqlx::MySqlPool,
+    manager: &AuthUser,
+    location: i64,
+) -> sqlx::Result<bool> {
+    Ok(manager.runs_every_pos_location()
+        || onion_pos_access::infrastructure::assigned_at(
+            pool,
+            manager.business_id,
+            manager.user_id,
+            location,
+        )
+        .await?)
+}
+
 pub(super) enum SessionLocation {
     Optional,
     Required,
@@ -110,6 +129,13 @@ impl Register {
         }
         let policy = legacy_access(&manager, branch, &["pos:cash:approve", CASH_VIEW])
             .ok_or(Refusal::Denied)?;
-        Ok((actor, policy))
+        match approves_at(&self.ledger.0, &manager, branch).await {
+            Ok(true) => Ok((actor, policy)),
+            Ok(false) => Err(Refusal::Roster),
+            Err(error) => {
+                eprintln!("could not read the manager's locations: {error}");
+                Err(Refusal::Unchecked)
+            }
+        }
     }
 }
