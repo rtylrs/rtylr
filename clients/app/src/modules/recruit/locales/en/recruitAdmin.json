@@ -43,6 +43,8 @@
     "heading": "Submissions",
     "all": "All",
     "loading": "Loading…",
+    "noResume": "No resume attached",
+    "resumeRestricted": "Resume access restricted",
     "resume": "Resume",
     "previous": "Previous",
     "next": "Next",
