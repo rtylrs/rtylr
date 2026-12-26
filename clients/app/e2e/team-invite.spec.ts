@@ -21,5 +21,7 @@ test('a successful invitation stays visible on return to Team', async ({ page, c
   await page.getByRole('button', { name: 'Send invitation', exact: true }).click();
   await expect(page).toHaveURL(`${PORTAL_URL}/team`);
   expect(sends).toEqual(['sam.invited@example.com']);
-  await expect(confirmation).toBeInViewport();
+  await expect(page.getByRole('heading', { name: 'Team', exact: true })).toBeVisible();
+  await expect(confirmation).toBeVisible();
+  await expect(confirmation).toBeInViewport({ ratio: 1 });
 });
