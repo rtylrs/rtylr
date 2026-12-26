@@ -9,7 +9,7 @@ import { getOneKitErrorMessage } from '@voxire/api';
 import type { CreateInvoiceRequest } from '@voxire/voxie/finance/invoices/v1/types';
 import PageHeader from '../../shared/components/PageHeader';
 import ClientSelect, { Client } from '../../shared/components/ClientSelect';
-import LineItemRow, { LineItem } from '../../shared/components/LineItemRow';
+import LineItemRow, { LineItem, type MissingField } from '../../shared/components/LineItemRow';
 import {
   useSignedContracts,
   type SignedContract,
@@ -47,6 +47,12 @@ const LINE_COLUMNS = [
   { key: 'remove', label: '', align: 'start' },
 ] as const;
 
+/** What a line needs before its invoice can be saved. */
+const missingFields = (item: LineItem): MissingField[] => [
+  ...(item.description.trim() ? [] : (['description'] as const)),
+  ...(item.unitPrice > 0 ? [] : (['price'] as const)),
+];
+
 const NewInvoice: React.FC = () => {
   const { t } = useTranslation('finance');
   const navigate = useNavigate();
@@ -64,6 +70,11 @@ const NewInvoice: React.FC = () => {
   const [items, setItems] = useState<LineItem[]>([
     { id: 'l1', description: '', quantity: 1, unitPrice: 0, taxRate: settings.defaultTaxRate },
   ]);
+  // Lines a refused save pointed at. A line added later is not marked before
+  // anything was typed in it.
+  const [refusedLines, setRefusedLines] = useState<string[]>([]);
+  const [refusals, setRefusals] = useState(0);
+  const linesRef = useRef<HTMLTableSectionElement>(null);
   const [notes, setNotes] = useState(settings.invoiceNotes);
   const [discount, setDiscount] = useState(0);
   const [discountType, setDiscountType] = useState<'fixed' | 'percentage' | 'none'>('none');
@@ -87,6 +98,16 @@ const NewInvoice: React.FC = () => {
     if (!strip || strip.scrollWidth <= strip.clientWidth) return;
     currentStepRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [step]);
+
+  // The first field to correct takes the focus once its step is on screen, so
+  // the page goes there and a screen reader reads its message.
+  useEffect(() => {
+    if (refusals === 0) return;
+    const field = linesRef.current?.querySelector<HTMLInputElement>('[aria-invalid="true"]');
+    // Focusing alone stops at the field's edge, with its message still below.
+    field?.focus({ preventScroll: true });
+    field?.closest('tr')?.scrollIntoView?.({ block: 'center' });
+  }, [refusals]);
 
   useEffect(() => {
     if (sourceInvoice) {
@@ -183,12 +204,15 @@ const NewInvoice: React.FC = () => {
 
   const removeItem = (i: number) => setItems((prev) => prev.filter((_, idx) => idx !== i));
 
+  const missingIn = (item: LineItem): MissingField[] =>
+    refusedLines.includes(item.id) ? missingFields(item) : [];
+
   const canProceed = () => {
     if (step === 0) return !!client;
     if (step === 1)
       return (
         items.length > 0 &&
-        items.every((it) => it.description && it.unitPrice > 0 && (it.quantity ?? 1) > 0)
+        items.every((it) => missingFields(it).length === 0 && (it.quantity ?? 1) > 0)
       );
     return true;
   };
@@ -197,6 +221,13 @@ const NewInvoice: React.FC = () => {
     if (saving || !settingsReady) return;
     if (!client) {
       toast.error(t('financeInvoices.new.selectClientFirst'));
+      return;
+    }
+    const incomplete = items.filter((it) => missingFields(it).length > 0);
+    if (incomplete.length > 0) {
+      setRefusedLines(incomplete.map((it) => it.id));
+      setRefusals((count) => count + 1);
+      setStep(STEPS.indexOf('items'));
       return;
     }
     const mappedItems = items.map((it, idx) => ({
@@ -461,6 +492,22 @@ const NewInvoice: React.FC = () => {
                   </select>
                 </div>
               )}
+              {items.some((it) => missingIn(it).length > 0) && (
+                <div
+                  role="alert"
+                  style={{
+                    padding: '10px 12px',
+                    marginBottom: 14,
+                    borderRadius: 8,
+                    border: '1px solid var(--finance-danger-border)',
+                    background: 'var(--finance-danger-subtle)',
+                    fontSize: 13,
+                    color: 'var(--hub-text)',
+                  }}
+                >
+                  {t('financeInvoices.new.linesIncomplete')}
+                </div>
+              )}
               <div className="sm:overflow-x-auto">
                 <table
                   role="table"
@@ -487,12 +534,13 @@ const NewInvoice: React.FC = () => {
                       ))}
                     </tr>
                   </thead>
-                  <tbody role="rowgroup" className="block sm:table-row-group">
+                  <tbody ref={linesRef} role="rowgroup" className="block sm:table-row-group">
                     {items.map((it, i) => (
                       <LineItemRow
                         key={it.id}
                         item={it}
                         lineNumber={i + 1}
+                        missing={missingIn(it)}
                         onChange={(v) => updateItem(i, v)}
                         onRemove={() => removeItem(i)}
                       />
