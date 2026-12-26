@@ -27,10 +27,11 @@ jobs:
           (async()=>{
             const b=await chromium.launch();
             try {
-              for(const [locale,url,width] of [['en','faq',1440],['fr','fr/guide',1360],['ar','ar/guide',390]]) {
+              for(const [locale,url,width] of [['en','faq',1440],['fr','fr',1360],['ar','ar',390]]) {
                 const page=await b.newPage({viewport:{width,height:844}});
                 await page.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:8833/')?r.continue():r.abort());
                 await page.goto(`http://127.0.0.1:8833/${url}/`,{waitUntil:'networkidle'});
+                await expect(page.locator('header.site-header')).toBeVisible();
                 if(locale==='en') await expect(page.getByText('The admin portal is available', {exact:false})).toBeVisible();
                 if(locale==='ar'){
                   await page.locator('.mobile-menu-button').click();
