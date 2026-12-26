@@ -1366,7 +1366,7 @@
       },
       {
         "label": "PCI DSS",
-        "status": "Via Paddle (Level 1)"
+        "status": "Via Whop"
       },
       {
         "label": "SOC 2 Type II",
@@ -1908,7 +1908,7 @@
         },
         "plans-billing": {
           "p1": "rtylr is offered on a Free plan and paid plans (Pro, Scale). Plan features, limits, and prices are described at <pricingLink>rtylr.com/pricing</pricingLink>. By subscribing to a paid plan, you authorize us (or our payment processor) to charge the payment method on file for recurring fees, taxes, and any overages defined on the pricing page.",
-          "p2": "Unless otherwise stated, all fees are exclusive of applicable taxes. We use Paddle Inc. as the Merchant of Record for most transactions; Paddle’s payment terms may also apply to your purchase."
+          "p2": "Unless otherwise stated, all fees are exclusive of applicable taxes. Whop processes payments. Its payment terms may apply to your purchase."
         },
         "seat-proration": {
           "p1": "Paid plans are billed per active seat. A “seat” is any user with login access to your workspace. Seats are billed on a daily-proration basis:",
@@ -2013,7 +2013,7 @@
           "subsections": [
             {
               "heading": "Account and billing data",
-              "body": "When you create a workspace we collect name, email, business name, role, country, and a password hash. When you subscribe, our payment processor (Paddle) collects billing address, tax identifiers, and card tokens. We do not store raw card numbers on our servers."
+              "body": "When you create a workspace we collect name, email, business name, role, country, and a password hash. When you subscribe, our payment processor (Whop) collects billing address, tax identifiers, and card tokens. We do not store raw card numbers on our servers."
             },
             {
               "heading": "Customer Data",
@@ -2053,7 +2053,7 @@
           "p1": "We use service providers and other recipients to operate rtylr. Their legal role depends on the service: a payment merchant may act as an independent controller rather than a subprocessor. The providers named in this notice include:",
           "list1": [
             "<b>Cloudflare</b>, CDN, DNS, DDoS protection.",
-            "<b>Paddle</b>, payment processing and merchant of record.",
+            "<b>Whop</b>, payment processing.",
             "<b>Firebase / Google Cloud</b>, authentication infrastructure.",
             "<b>Resend / Postmark</b>, transactional email delivery.",
             "<b>PostHog / Axiom</b>, product analytics and error tracking (when enabled).",

@@ -23,6 +23,7 @@ import {
   useBillingHistory,
   useListPlans,
   useMySubscription,
+  useWhopCheckout,
   centsToDisplay,
   trialDaysLeft,
   type BillingDetailPayload,
@@ -54,6 +55,12 @@ const STATUS_MAP: Record<SubStatus, StatusConfig> = {
     color: 'var(--status-trial)',
     bg: 'var(--status-trial-bg)',
     Icon: Clock,
+  },
+  past_due: {
+    label: '',
+    color: 'var(--status-expired)',
+    bg: 'var(--status-expired-bg)',
+    Icon: AlertCircle,
   },
   cancelled: {
     label: 'Cancelled',
@@ -91,14 +98,14 @@ function formatDate(iso: string): string {
 
 function planPrice(plan: PlanPayload, cycle: BillingCycle): number {
   if (cycle === 'yearly' && plan.annualPricePerSeatCents > 0) {
-    return plan.annualPricePerSeatCents;
+    return plan.annualPricePerSeatCents * 12;
   }
   return plan.pricePerSeatCents;
 }
 
 function discountLabel(plan: PlanPayload): string | null {
   if (plan.pricePerSeatCents <= 0 || plan.annualPricePerSeatCents <= 0) return null;
-  const annualMonthlyEquivalent = plan.annualPricePerSeatCents / 12;
+  const annualMonthlyEquivalent = plan.annualPricePerSeatCents;
   const discount = Math.round((1 - annualMonthlyEquivalent / plan.pricePerSeatCents) * 100);
   return discount > 0 ? `Save ${discount}%` : null;
 }
@@ -139,6 +146,7 @@ const SectionHeader: React.FC<{
 );
 
 const StatusBadge: React.FC<{ status: SubStatus }> = ({ status }) => {
+  const { t } = useTranslation();
   const cfg = STATUS_MAP[status] ?? STATUS_MAP.expired;
   const { Icon } = cfg;
   return (
@@ -147,7 +155,7 @@ const StatusBadge: React.FC<{ status: SubStatus }> = ({ status }) => {
       style={{ color: cfg.color, background: cfg.bg }}
     >
       <Icon size={10} />
-      {cfg.label}
+      {status === 'past_due' ? t('billing.pastDue') : cfg.label}
     </span>
   );
 };
@@ -320,11 +328,12 @@ const BillingSummary: React.FC<{
 
 const SuitePlanCard: React.FC<{
   plan: PlanPayload;
+  action?: React.ReactNode;
   cycle: BillingCycle;
   isCurrent: boolean;
   seats: number;
   includedSeatLimit: number;
-}> = ({ plan, cycle, isCurrent, seats, includedSeatLimit }) => {
+}> = ({ plan, cycle, isCurrent, seats, includedSeatLimit, action }) => {
   const price = planPrice(plan, cycle);
   const seatSplit = splitIncludedSeats(seats, includedSeatLimit);
   const cycleTotal = price * seatSplit.billable;
@@ -404,6 +413,7 @@ const SuitePlanCard: React.FC<{
         </div>
       </div>
 
+      {action}
       {plan.features.length > 0 ? (
         <ul className="space-y-1.5">
           {plan.features.slice(0, 4).map((feature) => (
@@ -479,6 +489,8 @@ const PlansSection: React.FC<{
   );
   const seats = billing?.currentSeatCount ?? sub?.seatCount ?? 1;
   const includedSeatLimit = billing?.includedSeatLimit ?? sub?.includedSeatLimit ?? 10;
+  const checkout = useWhopCheckout();
+  const { t } = useTranslation();
   const planActionsDisabled = sub?.status === 'trial' || billing?.status === 'trial';
 
   return (
@@ -489,6 +501,7 @@ const PlansSection: React.FC<{
           description="Current plan selected, with monthly and yearly upgrade options."
           action={<CycleToggle cycle={cycle} onChange={setCycle} disabled={planActionsDisabled} />}
         />
+        {checkout.isError && <p role="alert">{t('billing.checkoutError')}</p>}
         {planActionsDisabled ? (
           <div
             className="rounded-xl px-4 py-3 flex items-start gap-2 text-xs"
@@ -522,6 +535,28 @@ const PlansSection: React.FC<{
                 key={plan.id}
                 plan={plan}
                 cycle={cycle}
+                action={
+                  !planActionsDisabled &&
+                  sub &&
+                  !sub.isGranted &&
+                  !sub.whopMembershipId &&
+                  seats > includedSeatLimit &&
+                  (!plan.maxSeats || seats <= plan.maxSeats) &&
+                  (cycle === 'yearly' ? plan.annualPricePerSeatCents : plan.pricePerSeatCents) >
+                    0 ? (
+                    <button
+                      type="button"
+                      className="rounded-lg px-3 py-2 text-sm font-semibold"
+                      style={{ background: 'var(--accent)', color: 'var(--dash-on-accent)' }}
+                      disabled={checkout.isPending}
+                      onClick={() =>
+                        checkout.mutate({ planSlug: plan.slug, yearly: cycle === 'yearly' })
+                      }
+                    >
+                      {t('billing.checkout', { plan: plan.name })}
+                    </button>
+                  ) : null
+                }
                 isCurrent={plan.slug === sub?.planSlug}
                 seats={seats}
                 includedSeatLimit={includedSeatLimit}
@@ -568,7 +603,8 @@ const PlansSection: React.FC<{
 const PaymentMethodsSection: React.FC<{ sub: SubscriptionPayload | null | undefined }> = ({
   sub,
 }) => {
-  const hasPayment = !!sub?.paddleSubscriptionId;
+  const { t } = useTranslation();
+  const hasPayment = !!sub?.whopMembershipId;
 
   return (
     <section className="space-y-3">
@@ -588,7 +624,7 @@ const PaymentMethodsSection: React.FC<{ sub: SubscriptionPayload | null | undefi
             {hasPayment ? 'Payment method on file' : 'No payment method'}
           </p>
           <p className="text-xs mt-0.5" style={{ color: 'var(--dash-text-muted)' }}>
-            {hasPayment ? 'Your card is managed securely by Paddle.' : 'No payment method on file.'}
+            {hasPayment ? t('billing.whopPayment') : 'No payment method on file.'}
           </p>
         </div>
         {hasPayment ? (
@@ -596,7 +632,7 @@ const PaymentMethodsSection: React.FC<{ sub: SubscriptionPayload | null | undefi
             className="inline-flex shrink-0 items-center justify-center whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold"
             style={{ background: 'var(--dash-hover)', color: 'var(--dash-text-muted)' }}
           >
-            Managed by Paddle
+            {t('billing.whopManaged')}
           </span>
         ) : null}
       </div>

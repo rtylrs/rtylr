@@ -1,5 +1,10 @@
 {
   "emptyNoUsageTitle": "No billable usage recorded this month.",
   "emptyNoInvoicesTitle": "No invoices yet",
-  "emptyNoInvoicesDescription": "Your first invoice will appear after a billing cycle closes."
+  "emptyNoInvoicesDescription": "Your first invoice will appear after a billing cycle closes.",
+  "checkout": "Continue to Whop · {{plan}}",
+  "checkoutError": "Checkout is unavailable. Please contact your billing administrator.",
+  "whopPayment": "Manage your payment method in Whop.",
+  "whopManaged": "Managed by Whop",
+  "pastDue": "Past due"
 }

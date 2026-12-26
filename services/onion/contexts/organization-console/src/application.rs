@@ -778,8 +778,8 @@ impl ConsoleService {
             trial_ends_at,
             next_billing_date: input.next_billing_date,
             current_period_ends_at,
-            paddle_subscription_id: nullable_input_string(&input.paddle_subscription_id),
-            paddle_customer_id: nullable_input_string(&input.paddle_customer_id),
+            whop_membership_id: nullable_input_string(&input.whop_membership_id),
+            whop_user_id: nullable_input_string(&input.whop_user_id),
         })
     }
 
@@ -878,8 +878,8 @@ impl ConsoleService {
                             trial_ends_at: None,
                             next_billing_date: None,
                             current_period_ends_at: expires_at,
-                            paddle_subscription_id: None,
-                            paddle_customer_id: None,
+                            whop_membership_id: None,
+                            whop_user_id: None,
                         },
                     )
                     .await?;

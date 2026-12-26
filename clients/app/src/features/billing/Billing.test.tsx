@@ -38,6 +38,7 @@ type Billing = {
 type HistoryMonth = { month: string; status: string; totalCents: number; lineItems: unknown[] };
 
 const subscriptionState = vi.hoisted(() => ({
+  checkout: { mutate: vi.fn(), isPending: false, isError: false },
   sub: { data: undefined as { status: string } | undefined, isLoading: false },
   billing: {
     data: undefined as Billing | undefined,
@@ -53,6 +54,7 @@ const subscriptionState = vi.hoisted(() => ({
 }));
 
 vi.mock('../../shared/hooks/queries/useSubscription', () => ({
+  useWhopCheckout: () => subscriptionState.checkout,
   useMySubscription: () => subscriptionState.sub,
   useBillingDetail: () => subscriptionState.billing,
   useListPlans: () => subscriptionState.plans,
@@ -82,6 +84,27 @@ beforeEach(() => {
   subscriptionState.billing = { data: makeBilling({}), isLoading: false, refetch: vi.fn() };
   subscriptionState.plans = { data: [], isLoading: false };
   subscriptionState.history = { data: [], isLoading: false, refetch: vi.fn() };
+});
+
+it('requests a yearly Whop checkout without sending client prices or a business ID', () => {
+  subscriptionState.sub.data = { status: 'active' };
+  subscriptionState.billing.data = makeBilling({ currentSeatCount: 12 });
+  subscriptionState.plans.data = [
+    {
+      id: 2,
+      slug: 'pro',
+      name: 'Pro',
+      pricePerSeatCents: 699,
+      annualPricePerSeatCents: 499,
+      features: [],
+      apps: [],
+    },
+  ];
+  render(<Billing />);
+  fireEvent.click(screen.getByRole('button', { name: /yearly/i }));
+  expect(screen.getByText(/119\.76\/yr/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'billing.checkout' }));
+  expect(subscriptionState.checkout.mutate).toHaveBeenCalledWith({ planSlug: 'pro', yearly: true });
 });
 
 describe('Billing: current-charges empty state', () => {

@@ -186,7 +186,7 @@ impl SubscriptionService {
             is_granted: sub.is_granted,
             grant_expires_at: sub.grant_expires_at,
             trial_ends_at: sub.trial_ends_at,
-            paddle_subscription_id: sub.paddle_subscription_id,
+            whop_membership_id: sub.whop_membership_id,
         })
     }
 
@@ -262,7 +262,10 @@ impl SubscriptionService {
         Ok(())
     }
 
-    async fn current_active_seat_count(&self, business_id: i64) -> Result<i64, SubscriptionError> {
+    pub(crate) async fn current_active_seat_count(
+        &self,
+        business_id: i64,
+    ) -> Result<i64, SubscriptionError> {
         let seat_count = self.repository.count_active_seats(business_id).await?;
         Ok(if seat_count < 1 { 1 } else { seat_count })
     }

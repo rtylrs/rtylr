@@ -713,7 +713,7 @@ async fn list_plans_for_region_overlays_prices_and_skips_invalid_regions() {
         currency: "CAD".to_string(),
         price_per_seat_cents: 899,
         annual_price_per_seat_cents: 649,
-        paddle_price_id: "pri_cad".to_string(),
+        whop_product_id: "pri_cad".to_string(),
     }];
     let repo = Arc::new(MockRepo::new(state));
     let service = SubscriptionService::new(repo.clone());
@@ -726,7 +726,7 @@ async fn list_plans_for_region_overlays_prices_and_skips_invalid_regions() {
     assert_eq!(plans[1].region, "CA");
     assert_eq!(plans[1].price_per_seat_cents, 899);
     assert_eq!(plans[1].annual_price_per_seat_cents, 649);
-    assert_eq!(plans[1].paddle_price_id, "pri_cad");
+    assert_eq!(plans[1].whop_product_id, "pri_cad");
 
     let mut invalid_state = plans_state();
     invalid_state.region_prices_error =
@@ -897,7 +897,7 @@ async fn plans_route_is_anonymous_and_returns_regional_prices_in_order() {
         currency: "CAD".to_string(),
         price_per_seat_cents: 899,
         annual_price_per_seat_cents: 649,
-        paddle_price_id: "pri_cad".to_string(),
+        whop_product_id: "pri_cad".to_string(),
     }];
     let (app, repo) = test_app(state, None);
     let (status, body) = get_json(&app, "/hub/subscription/v1/plans?region=ca").await;
@@ -916,7 +916,7 @@ async fn plans_route_is_anonymous_and_returns_regional_prices_in_order() {
 }
 
 #[tokio::test]
-async fn my_subscription_requires_auth_and_masks_paddle_reference_for_members() {
+async fn my_subscription_requires_auth_and_masks_whop_reference_for_members() {
     let mut state = plans_state();
     state.subscription = Some(Subscription {
         id: 5,
@@ -929,7 +929,7 @@ async fn my_subscription_requires_auth_and_masks_paddle_reference_for_members() 
         status: "active".to_string(),
         seat_count: 12,
         next_billing_date: Some(date(2026, 4, 1)),
-        paddle_subscription_id: "sub_123".to_string(),
+        whop_membership_id: "sub_123".to_string(),
         ..Default::default()
     });
     let state = Arc::new(Mutex::new(state));
@@ -967,16 +967,13 @@ async fn my_subscription_requires_auth_and_masks_paddle_reference_for_members() 
         body["subscription"]["next_billing_date"],
         json!("2026-04-01T00:00:00Z")
     );
-    assert!(body["subscription"].get("paddle_subscription_id").is_none());
+    assert!(body["subscription"].get("whop_membership_id").is_none());
 
     for user in [owner(10), billing_viewer(10)] {
         let (app, _) = build(Some(user));
         let (status, body) = get_json(&app, "/hub/subscription/v1/my").await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(
-            body["subscription"]["paddle_subscription_id"],
-            json!("sub_123")
-        );
+        assert_eq!(body["subscription"]["whop_membership_id"], json!("sub_123"));
     }
 
     let (zero_business_app, repo) = build(Some(owner(0)));
@@ -1005,7 +1002,7 @@ async fn billing_routes_require_billing_access_and_return_empty_payload_without_
         included_seat_count: 10,
         billable_seat_count: 2,
         next_billing_date: Some(date(2026, 4, 1)),
-        paddle_subscription_id: "sub_123".to_string(),
+        whop_membership_id: "sub_123".to_string(),
         ..Default::default()
     });
     state.periods = vec![SeatPeriod {
@@ -1090,7 +1087,7 @@ async fn billing_routes_require_billing_access_and_return_empty_payload_without_
     assert_eq!(body["billing"]["current_seat_count"], json!(12));
     assert_eq!(body["billing"]["seat_discount_cents"], json!(10000));
     assert_eq!(body["billing"]["total_cents"], json!(2900));
-    assert_eq!(body["billing"]["paddle_subscription_id"], json!("sub_123"));
+    assert_eq!(body["billing"]["whop_membership_id"], json!("sub_123"));
     assert_eq!(body["billing"]["line_items"].as_array().unwrap().len(), 2);
     assert_eq!(body["billing"]["line_items"][0]["type"], json!("seat"));
     assert_eq!(body["billing"]["line_items"][1]["type"], json!("addon"));
@@ -1266,7 +1263,7 @@ async fn subscription_repository_and_billing_flow() -> sqlx::Result<()> {
 
     sqlx::query(
         "INSERT INTO plan_region_prices \
-         (plan_id, region, currency, price_per_seat_cents, annual_price_per_seat_cents, paddle_price_id, is_active) \
+         (plan_id, region, currency, price_per_seat_cents, annual_price_per_seat_cents, whop_product_id, is_active) \
          VALUES (?, 'CA', 'CAD', 899, 649, 'pri_cad', TRUE)",
     )
     .bind(pro.id)
@@ -1278,7 +1275,7 @@ async fn subscription_repository_and_billing_flow() -> sqlx::Result<()> {
     assert_eq!(regional_pro.region, "CA");
     assert_eq!(regional_pro.price_per_seat_cents, 899);
     assert_eq!(regional_pro.annual_price_per_seat_cents, 649);
-    assert_eq!(regional_pro.paddle_price_id, "pri_cad");
+    assert_eq!(regional_pro.whop_product_id, "pri_cad");
     let regional_free = regional.iter().find(|plan| plan.id == free.id).unwrap();
     assert_eq!(regional_free.currency, "USD");
     assert_eq!(regional_free.region, "");

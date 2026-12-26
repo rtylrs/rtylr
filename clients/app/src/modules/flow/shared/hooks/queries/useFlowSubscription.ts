@@ -15,7 +15,7 @@ export interface FlowSubscription {
   pricePerSeatCents: number;
   trialEndsAt: string | null;
   nextBillingDate: string | null;
-  paddleSubscriptionId: string | null;
+  whopMembershipId: string | null;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -89,7 +89,7 @@ export const useFlowSubscription = (): ReturnType<typeof useQuery<FlowSubscripti
         pricePerSeatCents: sub.pricePerSeatCents ?? 0,
         trialEndsAt: sub.trialEndsAt ?? null,
         nextBillingDate: sub.nextBillingDate ?? null,
-        paddleSubscriptionId: sub.paddleSubscriptionId || null,
+        whopMembershipId: sub.whopMembershipId || null,
       };
     },
     staleTime: 5 * 60 * 1000,
