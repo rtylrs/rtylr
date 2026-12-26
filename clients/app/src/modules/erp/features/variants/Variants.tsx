@@ -307,7 +307,6 @@ const Variants: React.FC = () => {
             <>
               <p
                 id="variant-price-problem"
-                role="alert"
                 className="mt-1 text-xs leading-5"
                 style={{ color: 'var(--hub-text)' }}
               >
