@@ -272,3 +272,61 @@ model WasteStockResponse {
   /** duplicate is true when client_key had already been recorded and no stock moved. */
   duplicate: boolean;
 }
+
+/** Says that a till gave up an entry the server had refused. It moves no stock. */
+model DiscardStockUseRequest {
+  /** branch_id is the location the entry was made at. */
+  @Onkt.required
+  @minValueExclusive(0)
+  @encode(string)
+  branch_id?: int64;
+
+  /** client_key is the entry's own key. One key is written to the History once. */
+  @Onkt.required
+  @minLength(8)
+  @maxLength(64)
+  client_key?: string;
+
+  @Onkt.required
+  @minValueExclusive(0)
+  @encode(string)
+  product_id?: int64;
+
+  @Onkt.required
+  @minValueExclusive(0)
+  quantity?: float64;
+
+  /** use_kind is waste (the default), staff_meal or used_in_service. */
+  @maxLength(20)
+  use_kind?: string;
+
+  /** reason and note are the entry's own. Longer text is cut, never refused. */
+  reason?: string;
+
+  note?: string;
+
+  /** occurred_at is when the entry was made, as an RFC 3339 time. */
+  @maxLength(64)
+  occurred_at?: string;
+
+  /** discarded_at is when somebody pressed Discard, as an RFC 3339 time. One ahead of now counts as now. */
+  @Onkt.required
+  @minLength(1)
+  @maxLength(64)
+  discarded_at?: string;
+
+  /** made_by_token is the PIN sign-in the entry was made under. Sensitive: do not log this field. */
+  @maxLength(4096)
+  made_by_token?: string;
+
+  /** made_by_name is the name the till kept, used only when made_by_token does not name anybody. */
+  made_by_name?: string;
+
+  /** refusal is what the till last showed as the reason the entry was not accepted. Longer text is cut. */
+  refusal?: string;
+}
+
+model DiscardStockUseResponse {
+  /** recorded is false when this key's discard was already in the History. */
+  recorded: boolean;
+}
