@@ -139,6 +139,7 @@ impl Shop {
             "pos_audit_log",
             "pos_outbox",
             "pos_register_entry_items",
+            "pos_register_entry_reviews",
             "pos_cash_movements",
             "finance_expense_review_events",
             "finance_outbox",
@@ -147,6 +148,7 @@ impl Shop {
             "pos_users",
             "pos_member_locations",
             "pos_locations",
+            "crm_customers",
         ] {
             self.run(format!(
                 "DELETE FROM {table} WHERE business_id IN ({NORTH},{SOUTH})"
@@ -202,6 +204,22 @@ impl Shop {
         .unwrap()
     }
 
+    /// Everything about an entry that money depends on.
+    async fn money(&self, id: i64) -> String {
+        sqlx::query_scalar("SELECT CONCAT_WS('|',type,amount,currency,base_amount,base_currency,from_place,to_place,session_id) FROM pos_cash_movements WHERE id=?")
+            .bind(id)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+
+    async fn reviews(&self, business: i64) -> i64 {
+        self.count(format!(
+            "SELECT COUNT(*) FROM pos_register_entry_reviews WHERE business_id={business}"
+        ))
+        .await
+    }
+
     fn token(&self, business: i64, location: i64, user: i64) -> String {
         self.gate
             .issue(
@@ -231,10 +249,37 @@ impl Shop {
         (status, serde_json::from_slice(&bytes).unwrap_or_default())
     }
 
+    /// Both legs of a swap of 100 USD into 92 EUR, the money out first.
+    async fn swap(&self, business: i64, location: i64, key: &str) -> (i64, i64) {
+        let mut legs = [0; 2];
+        for (leg, (kind, change)) in legs.iter_mut().zip([
+            ("swap_out", "amount=100,base_amount=100,to_place='exchange'"),
+            (
+                "swap_in",
+                "amount=92,currency='EUR',base_amount=100,from_place='exchange',to_place='drawer'",
+            ),
+        ]) {
+            *leg = self.entry(business, location, kind).await;
+            self.set(*leg, &format!("swap_key='{key}',{change}")).await;
+        }
+        (legs[0], legs[1])
+    }
+
     async fn page(&self, business: i64, location: i64, user: i64, after: i64) -> (u16, Value) {
+        self.typed(business, location, user, after, "").await
+    }
+
+    async fn typed(
+        &self,
+        business: i64,
+        location: i64,
+        user: i64,
+        after: i64,
+        types: &str,
+    ) -> (u16, Value) {
         let request = Request::builder()
             .uri(format!(
-                "/pos/register-review/v1/entries?location_id={location}&cursor={after}"
+                "/pos/register-review/v1/entries?location_id={location}&cursor={after}{types}"
             ))
             .header(
                 onion_platform::posoperator::HEADER,
@@ -271,11 +316,14 @@ fn roster(business: i64, location: i64, user: i64) -> i64 {
     location * 1000 + user + if business == NORTH { 0 } else { 500 }
 }
 
+/// An empty list is left out of the answer; a refusal has no cursor or count
+/// either and must not pass for one.
 fn ids(page: &Value) -> Vec<i64> {
+    assert!(page["message"].is_null(), "{page}");
     page["reviews"]
         .as_array()
-        .unwrap()
-        .iter()
+        .into_iter()
+        .flatten()
         .map(|row| row["entry"]["id"].as_str().unwrap().parse().unwrap())
         .collect()
 }
@@ -523,9 +571,9 @@ async fn a_manager_reviews_expenses_at_the_till() {
         "SELECT COUNT(*) FROM finance_expenses WHERE business_id={NORTH} AND source_id={undone}"
     );
     assert_eq!(shop.count(filed).await, 0);
-    let drop = shop.entry(NORTH, a, "drop").await;
+    let unknown = shop.entry(NORTH, a, "bill_payment").await;
     assert_eq!(
-        code(&shop.decide(NORTH, a, MANAGER, drop, confirm()).await),
+        code(&shop.decide(NORTH, a, MANAGER, unknown, confirm()).await),
         (409, "register_entry_not_reviewable")
     );
 
@@ -540,6 +588,7 @@ async fn a_manager_reviews_expenses_at_the_till() {
     assert_eq!(answers, [200, 409], "{one:?} {two:?}");
 
     undos_race_decisions(&shop, a).await;
+    other_entries(&shop).await;
 
     // Pages follow each other without a gap or a repeat.
     let mut all = Vec::new();
@@ -621,4 +670,311 @@ async fn undos_race_decisions(shop: &Shop, location: i64) {
         let finance = format!("SELECT COUNT(*) FROM finance_expenses WHERE business_id={NORTH} AND source_id={entry} AND status='rejected' AND review_status='{end}'");
         assert_eq!(shop.count(finance).await, 1, "{end}");
     }
+}
+
+const ALL: &str = "&types=expense,cash_in,cash_out,drop,swap_out,customer_payment,customer_deposit";
+
+/// The entries that are not expenses: a decision marks them and moves nothing.
+async fn other_entries(shop: &Shop) {
+    let (b, a) = (SOUTH, here(SOUTH));
+    shop.run(format!(
+        "DELETE FROM pos_cash_movements WHERE business_id={b}"
+    ))
+    .await;
+    let customer = shop
+        .run(format!(
+            "INSERT INTO crm_customers (business_id,owner_id,first_name,last_name) VALUES ({b},{b},'Maya','Haddad')"
+        ))
+        .await;
+    let expense = shop.entry(b, a, "expense").await;
+    let cash_in = shop.entry(b, a, "cash_in").await;
+    let cash_out = shop.entry(b, a, "cash_out").await;
+    let drop = shop.entry(b, a, "drop").await;
+    // Foreign and without a rate: only an expense waits for one.
+    shop.set(drop, "currency='EUR',base_amount=NULL,base_currency=''")
+        .await;
+    let (out, incoming) = shop.swap(b, a, "swap-one-1").await;
+    let payment = shop.entry(b, a, "customer_payment").await;
+    shop.set(payment, &format!("customer_id={customer}")).await;
+    let deposit = shop.entry(b, a, "customer_deposit").await;
+    shop.entry(b, a, "bill_payment").await;
+    let old = shop.entry(b, a, "drop").await;
+    shop.set(old, "review_status='none'").await;
+
+    // A till that names no types gets expenses only, and never a type it did
+    // not name or the server does not review.
+    assert_eq!(ids(&shop.page(b, a, OWNER, 0).await.1), [expense]);
+    for (types, shown) in [
+        ("&types=", vec![expense]),
+        ("&types=drop,%20cash_in", vec![cash_in, drop]),
+        ("&types=bill_payment", vec![]),
+        ("&types=swap_in,nonsense", vec![]),
+    ] {
+        let (status, page) = shop.typed(b, a, OWNER, 0, types).await;
+        assert_eq!((status, ids(&page)), (200, shown.clone()), "{types}");
+        // A count of zero is left out of the answer.
+        let waiting = page["waiting"].as_u64().unwrap_or_default();
+        assert_eq!(waiting, shown.len() as u64, "{types}");
+    }
+    let all = [expense, cash_in, cash_out, drop, out, payment, deposit];
+    let (_, page) = shop.typed(b, a, OWNER, 0, ALL).await;
+    assert_eq!(ids(&page), all);
+    assert_eq!(page["waiting"], all.len(), "a swap counts once");
+    let rows = page["reviews"].as_array().unwrap();
+    let flag = |name: &str| -> Vec<bool> {
+        rows.iter()
+            .map(|row| row[name].as_bool().unwrap_or_default())
+            .collect()
+    };
+    assert_eq!(
+        flag("can_reject"),
+        [true, true, false, true, true, false, false]
+    );
+    assert_eq!(flag("needs_rate"), [false; 7]);
+    assert_eq!(rows[4]["swap_in"]["id"], incoming.to_string());
+    assert_eq!(rows[4]["swap_in"]["currency"], "EUR");
+    assert!(rows[3]["swap_in"].is_null());
+    assert_eq!(rows[5]["customer_name"], "Maya Haddad");
+
+    // What is refused, and leaves the entry waiting.
+    for (entry, body, answer) in [
+        (
+            cash_out,
+            reject("Why"),
+            (409, "register_entry_confirm_only"),
+        ),
+        (payment, reject("Why"), (409, "register_entry_confirm_only")),
+        (deposit, reject("Why"), (409, "register_entry_confirm_only")),
+        (old, confirm(), (409, "register_entry_not_reviewable")),
+        (old, reject("Why"), (409, "register_entry_not_reviewable")),
+        (
+            drop,
+            json!({"action": "confirm", "review_version": 1}),
+            (409, "register_review_decided"),
+        ),
+    ] {
+        assert_eq!(code(&shop.decide(b, a, OWNER, entry, body).await), answer);
+    }
+    assert_eq!(shop.decide(b, a, OWNER, incoming, confirm()).await.0, 404);
+    assert_eq!(shop.decide(b, a, CASHIER, drop, confirm()).await.0, 403);
+    let mine = shop.entry(b, a, "drop").await;
+    shop.set(mine, &format!("employee_id={MANAGER}")).await;
+    assert_eq!(
+        code(&shop.decide(b, a, MANAGER, mine, confirm()).await),
+        (403, "register_entry_own")
+    );
+    assert_eq!(shop.reviews(b).await, 0);
+
+    // Decided once, whatever is sent again.
+    for (entry, body, end) in [
+        (cash_in, reject("Not from us"), "rejected"),
+        (cash_out, confirm(), "approved"),
+        (drop, reject("Counted twice"), "rejected"),
+        (out, reject("Wrong rate"), "rejected"),
+        (payment, confirm(), "approved"),
+        (deposit, confirm(), "approved"),
+    ] {
+        let before = shop.money(entry).await;
+        for _ in 0..2 {
+            let (status, done) = shop.decide(b, a, MANAGER, entry, body.clone()).await;
+            assert_eq!(
+                (status, &done["review_status"], &done["review_version"]),
+                (200, &json!(end), &json!(1)),
+                "{done}"
+            );
+        }
+        assert_eq!(shop.status(entry).await, (end.into(), 1, Some(MANAGER)));
+        assert_eq!(shop.money(entry).await, before);
+        // Someone else may agree with a confirmed entry, and only with that.
+        let agreed = shop.decide(b, a, OWNER, entry, confirm()).await;
+        assert_eq!(agreed.0, if end == "approved" { 200 } else { 409 });
+        assert_eq!(
+            shop.count(format!("SELECT COUNT(*) FROM pos_register_entry_reviews WHERE business_id={b} AND entry_id={entry} AND actor_id={MANAGER} AND amount IS NULL")).await,
+            1
+        );
+        // One History line, whose states differ in the decision alone.
+        let (was, is, session, corrects, by): (String, String, Option<i64>, Option<i64>, i64) = sqlx::query_as("SELECT CAST(before_state AS CHAR),CAST(after_state AS CHAR),session_id,corrects_id,recorded_by_user_id FROM pos_audit_log WHERE business_id=? AND action='register.entry.reviewed' AND entity_id=?")
+            .bind(b).bind(entry).fetch_one(&shop.pool).await.unwrap();
+        let mut was: Value = serde_json::from_str(&was).unwrap();
+        let is: Value = serde_json::from_str(&is).unwrap();
+        assert_eq!(
+            (&was["review_status"], &is["review_status"]),
+            (&json!("pending"), &json!(end))
+        );
+        assert_eq!(is["reviewed_by"], format!("Person {MANAGER}"));
+        was["review_status"] = json!(end);
+        was["reviewed_by"] = is["reviewed_by"].clone();
+        assert_eq!(was, is);
+        assert_eq!((session, corrects, by), (Some(1), None, DEVICE));
+    }
+    assert_eq!(
+        shop.status(incoming).await,
+        ("rejected".into(), 1, Some(MANAGER)),
+        "both legs are decided together"
+    );
+    for body in [reject("Another reason"), confirm()] {
+        assert_eq!(
+            code(&shop.decide(b, a, MANAGER, drop, body).await),
+            (409, "register_review_decided")
+        );
+    }
+    for table in ["pos_outbox", "finance_outbox", "finance_expenses"] {
+        let sql = format!("SELECT COUNT(*) FROM {table} WHERE business_id={b}");
+        assert_eq!(shop.count(sql).await, 0, "no money moves: {table}");
+    }
+
+    // The line of the entry, or of the swap, is the one the decision corrects.
+    let (other, _) = shop.swap(b, a, "swap-two-2").await;
+    let line = shop.run(format!("INSERT INTO pos_audit_log (business_id,branch_id,employee_id,action,entity_type,entity_id,details,history_key) VALUES ({b},{a},{CASHIER},'register.currency.swapped','register_entry',{other},'{{}}','register.currency.swapped:{other}')")).await;
+    shop.decide(b, a, OWNER, other, confirm()).await;
+    let corrects = format!("SELECT corrects_id FROM pos_audit_log WHERE business_id={b} AND action='register.entry.reviewed' AND entity_id={other}");
+    assert_eq!(shop.count(corrects).await, line);
+
+    // The answer was lost and the cashier undid the entry since: the same
+    // decision is still answered, and a new one is not taken.
+    shop.set(cash_out, "review_status='voided'").await;
+    let (status, again) = shop.decide(b, a, MANAGER, cash_out, confirm()).await;
+    assert_eq!((status, &again["review_status"]), (200, &json!("voided")));
+    assert_eq!(
+        code(&shop.decide(b, a, OWNER, cash_out, confirm()).await),
+        (409, "register_entry_undone")
+    );
+    let undone = shop.entry(b, a, "drop").await;
+    shop.set(undone, "review_status='voided'").await;
+    assert_eq!(
+        code(&shop.decide(b, a, OWNER, undone, confirm()).await),
+        (409, "register_entry_undone")
+    );
+
+    // Two managers at once: one decision, one row, one line.
+    for round in 0..5 {
+        let (raced, _) = shop.swap(b, a, &format!("swap-raced-{round}")).await;
+        let (one, two) = tokio::join!(
+            shop.decide(b, a, MANAGER, raced, reject("Mine")),
+            shop.decide(b, a, OWNER, raced, reject("Yours"))
+        );
+        let mut answers = [one.0, two.0];
+        answers.sort();
+        assert_eq!(answers, [200, 409], "{one:?} {two:?}");
+        for table in [
+            format!("pos_register_entry_reviews WHERE business_id={b} AND entry_id={raced}"),
+            format!("pos_audit_log WHERE business_id={b} AND action='register.entry.reviewed' AND entity_id={raced}"),
+        ] {
+            assert_eq!(shop.count(format!("SELECT COUNT(*) FROM {table}")).await, 1, "{table}");
+        }
+    }
+    undos_race_marks(shop, b, a).await;
+
+    // A swap at the end of a page brings its other leg and is not cut in two.
+    shop.run(format!(
+        "DELETE FROM pos_cash_movements WHERE business_id={b}"
+    ))
+    .await;
+    let mut all = Vec::new();
+    for _ in 1..store::PAGE {
+        all.push(shop.entry(b, a, "drop").await);
+    }
+    let (last, other_leg) = shop.swap(b, a, "swap-page-1").await;
+    let after = shop.entry(b, a, "drop").await;
+    all.push(last);
+    let (_, page) = shop.typed(b, a, OWNER, 0, ALL).await;
+    assert_eq!(ids(&page), all);
+    assert_eq!(page["next_cursor"], last.to_string());
+    let end = &page["reviews"][store::PAGE - 1];
+    assert_eq!(end["swap_in"]["id"], other_leg.to_string());
+    assert_eq!(ids(&shop.typed(b, a, OWNER, last, ALL).await.1), [after]);
+}
+
+/// The cashier undoes an entry or a swap while a manager rejects it. No money
+/// moved with the rejection, so the undo always goes through. A decision
+/// counts only when it came first.
+async fn undos_race_marks(shop: &Shop, business: i64, location: i64) {
+    use crate::register::infrastructure::void;
+    let session = location * 10;
+    shop.run(format!("INSERT INTO pos_sessions (id,business_id,owner_id,staff_id,location_id,status) VALUES ({session},{business},{business},{DEVICE},{location},'open')")).await;
+    let alone = shop.entry(business, location, "cash_in").await;
+    let started = std::time::Instant::now();
+    shop.decide(business, location, MANAGER, alone, reject("Mine"))
+        .await;
+    let decision = started.elapsed();
+    let mut first = 0;
+    for round in 0..=20 {
+        let key = format!("race-mark-{round}");
+        let (entry, target) = if round % 2 == 0 {
+            let entry = shop.entry(business, location, "cash_in").await;
+            shop.set(
+                entry,
+                &format!("session_id={session},client_entry_id='{key}'"),
+            )
+            .await;
+            (entry, void::Target::Entry(key.clone()))
+        } else {
+            let (out, incoming) = shop.swap(business, location, &key).await;
+            for leg in [out, incoming] {
+                shop.set(leg, &format!("session_id={session}")).await;
+            }
+            (out, void::Target::Swap(key.clone()))
+        };
+        let undo = void::Undo {
+            business,
+            branch: location,
+            session,
+            device: DEVICE,
+            employee: CASHIER,
+            roster: Some(roster(business, location, CASHIER)),
+            key: format!("race-undo-mark-{round}"),
+            target,
+            reason: "wrong_amount".into(),
+            note: None,
+            occurred: None,
+        };
+        let (undone, decided) = tokio::join!(
+            async {
+                tokio::time::sleep(decision * round / 16).await;
+                void::undo(&shop.pool, &undo).await
+            },
+            shop.decide(business, location, MANAGER, entry, reject("Mine"))
+        );
+        assert!(undone.is_ok(), "{undone:?} {decided:?}");
+        assert_eq!(shop.status(entry).await.0, "voided");
+        let kept = shop.count(format!("SELECT COUNT(*) FROM pos_register_entry_reviews WHERE business_id={business} AND entry_id={entry}")).await;
+        if decided.0 == 200 {
+            first += 1;
+            assert_eq!(kept, 1);
+            let order = shop.count(format!("SELECT COUNT(*) FROM pos_audit_log r JOIN pos_audit_log v ON v.business_id=r.business_id AND v.entity_id=r.entity_id AND v.action='register.entry.voided' AND v.id>r.id WHERE r.business_id={business} AND r.entity_id={entry} AND r.action='register.entry.reviewed'")).await;
+            assert_eq!(order, 1, "the decision came before the undo");
+        } else {
+            assert_eq!(
+                code(&decided),
+                (409, "register_entry_undone"),
+                "{decided:?}"
+            );
+            assert_eq!(kept, 0);
+        }
+    }
+    println!("decisions that came before the undo: {first} of 21");
+    // A payout whose money a rejection moved can no longer be undone.
+    let payout = shop.entry(business, location, "cash_out").await;
+    shop.set(
+        payout,
+        &format!("session_id={session},client_entry_id='rejected-payout',review_status='rejected'"),
+    )
+    .await;
+    let undo = void::Undo {
+        business,
+        branch: location,
+        session,
+        device: DEVICE,
+        employee: CASHIER,
+        roster: Some(roster(business, location, CASHIER)),
+        key: "undo-rejected-payout".into(),
+        target: void::Target::Entry("rejected-payout".into()),
+        reason: "wrong_amount".into(),
+        note: None,
+        occurred: None,
+    };
+    assert!(matches!(
+        void::undo(&shop.pool, &undo).await,
+        Err(void::Refusal::Rejected)
+    ));
 }
