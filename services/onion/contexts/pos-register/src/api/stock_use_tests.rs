@@ -552,6 +552,10 @@ async fn stock_use_sent_later_keeps_its_time_and_its_person() {
         let (status, answer) = waste(&s, owner(A, false), None, body).await;
         assert_eq!(status, expected, "{answer}");
     }
+    // An account that may only record through a PIN does not hear that the key is taken.
+    let till = member(A, DEVICE, &[], TILL);
+    let (status, _) = waste(&s, till, None, late("late-key-0003", 8)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(on_hand(&pool, A, FLOUR).await.unwrap(), before);
 
     // The Inventory form keeps its key while the reason can still be edited.

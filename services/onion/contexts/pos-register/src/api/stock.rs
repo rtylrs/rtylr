@@ -332,9 +332,11 @@ pub(super) async fn waste(
     } else {
         // Too late for a new entry, and for its PIN sign-in.
         let repeated = if may_ask_again {
-            repeated_use(&s.catalog.0, b, &input, &stock_use)
-                .await
-                .map_err(failed)?
+            match repeated_use(&s.catalog.0, b, &input, &stock_use).await {
+                // Only somebody who may record waste here hears that the key is taken.
+                Err(StockError::KeyReused) if !may_waste(&u, location) => None,
+                repeated => repeated.map_err(failed)?,
+            }
         } else {
             None
         };
