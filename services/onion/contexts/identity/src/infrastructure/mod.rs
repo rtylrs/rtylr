@@ -583,6 +583,8 @@ mod access_tests;
 #[cfg(test)]
 mod invite_access_tests;
 #[cfg(test)]
+mod rate_grant_tests;
+#[cfg(test)]
 mod refund_grant_tests;
 
 /// A user's access to one business with the state it was read alongside.
