@@ -192,6 +192,7 @@
     "deleteConfirmTitle": "Delete segment?",
     "pageTitle": "Segments",
     "deleteSegment": "Supprimer le segment",
+    "removeRule": "Supprimer la règle",
     "breadcrumbNew": "Nouveau",
     "activeCount_one": "{{count}} segment actif",
     "activeCount_many": "{{count}} segments actifs",
@@ -556,6 +557,7 @@
     "nameLabel": "Nom du segment",
     "and": "ET",
     "addRule": "Ajouter une règle",
+    "allRules": "Règles (toutes doivent être remplies)",
     "createSegment": "Créer le segment"
   },
   "loyaltyTiers": {
