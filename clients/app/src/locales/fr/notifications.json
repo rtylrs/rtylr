@@ -48,6 +48,7 @@
     "reassigned": "<actor>{{actor}}</actor> a confié <subject>{{subject}}</subject> à <status>{{status}}</status>",
     "due_changed": "<actor>{{actor}}</actor> a déplacé l’échéance de <subject>{{subject}}</subject> au <status>{{status}}</status>",
     "due_cleared": "<actor>{{actor}}</actor> a retiré l’échéance de <subject>{{subject}}</subject>",
+    "team_assigned": "<actor>{{actor}}</actor> a attribué <subject>{{subject}}</subject> à un membre de l’équipe",
     "lead_assigned": "<actor>{{actor}}</actor> vous a confié le prospect <subject>{{subject}}</subject>",
     "deal_assigned": "<actor>{{actor}}</actor> vous a confié l’affaire <subject>{{subject}}</subject>",
     "stage_changed": "<actor>{{actor}}</actor> a déplacé <subject>{{subject}}</subject> vers <status>{{status}}</status>",
@@ -158,6 +159,18 @@
       "finance_invoice_payment_received": {
         "label": "Paiement enregistré",
         "description": "Quelqu’un enregistre un paiement sur une facture"
+      },
+      "crm_lead_team_assigned": {
+        "label": "Attribution de prospects à l’équipe",
+        "description": "Un prospect est attribué à un collègue"
+      },
+      "crm_deal_team_assigned": {
+        "label": "Attribution d’affaires à l’équipe",
+        "description": "Une affaire est attribuée à un collègue"
+      },
+      "crm_deal_team_stage_changed": {
+        "label": "Changements d’étape des affaires de l’équipe",
+        "description": "Une affaire d’un collègue change d’étape ou est gagnée ou perdue"
       },
       "crm_lead_assigned": {
         "label": "Prospect qui m’est confié",

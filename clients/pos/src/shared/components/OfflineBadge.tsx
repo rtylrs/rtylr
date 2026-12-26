@@ -5,6 +5,7 @@ import { db } from '../services/db';
 import { useOfflineQueueStore } from '../stores/offlineQueueStore';
 import { useSessionCloseQueueStore } from '../stores/sessionCloseQueueStore';
 import { useCashMovementQueueStore } from '../stores/cashMovementQueueStore';
+import { useStockUseQueueStore } from '../stores/stockUseQueueStore';
 import { withoutDismissed } from '../stores/undoneEntries';
 
 const OfflineBadge: React.FC = () => {
@@ -13,6 +14,7 @@ const OfflineBadge: React.FC = () => {
   const orderQueueSize = useOfflineQueueStore((s) => s.queue.length);
   const sessionCloseQueueSize = useSessionCloseQueueStore((s) => s.queue.length);
   const cashMovementQueueSize = useCashMovementQueueStore((s) => withoutDismissed(s.queue).length);
+  const stockUseQueueSize = useStockUseQueueStore((s) => s.queue.length);
   const apiMutationQueueSize =
     useLiveQuery(
       () => db.apiMutations.where('status').anyOf('pending', 'syncing', 'failed').count(),
@@ -20,7 +22,11 @@ const OfflineBadge: React.FC = () => {
       0
     ) ?? 0;
   const queueSize =
-    orderQueueSize + sessionCloseQueueSize + cashMovementQueueSize + apiMutationQueueSize;
+    orderQueueSize +
+    sessionCloseQueueSize +
+    cashMovementQueueSize +
+    stockUseQueueSize +
+    apiMutationQueueSize;
   if (online && queueSize === 0) return null;
   return (
     <div

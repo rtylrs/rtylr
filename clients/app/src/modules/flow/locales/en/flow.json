@@ -605,7 +605,7 @@
       "deleteConfirmSuffix": "? It is removed from every task it is attached to.",
       "editLabel": "Edit label",
       "editNamed": "Edit {{name}}",
-      "readOnlyReason": "Only people who manage the Work team, or this project's admins, can change labels."
+      "readOnlyReason": "Only people who manage the Work team can change labels."
     },
     "chooseColorLabel": "Choose color {{color}}",
     "deleteLabelLabel": "Delete label",

@@ -14,7 +14,7 @@ use onion_hub_admin::team::domain::AppRoleAssignmentInput;
 use onion_hub_admin::team::TeamRepository;
 use onion_identity::infrastructure::IdentityRepository;
 use onion_platform::tenant::TenantResolver;
-use serde_json::Value;
+use serde_json::{json, Value};
 use sqlx::mysql::MySqlPool;
 use std::time::Duration;
 use tower::ServiceExt;
@@ -379,4 +379,139 @@ async fn staff_list_follows_the_role_and_the_directory_switch() {
         assert_ne!(status, StatusCode::OK, "{switch} crossed: {body}");
         assert!(body.get("staff").is_none(), "{switch} crossed: {body}");
     }
+}
+
+/// The staff edit form hides pay, home address, emergency contact and notes
+/// from everyone without the app grant and sends them as zero or empty text.
+#[tokio::test]
+#[ignore = "requires ONION_TEST_DATABASE_URL pointing to migrated MySQL"]
+async fn saving_staff_without_the_app_grant_keeps_the_confidential_fields() {
+    let pool = MySqlPool::connect(&std::env::var("ONION_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    let identity = Arc::new(IdentityService::new(
+        IdentityRepository::new(pool.clone()),
+        String::new(),
+        Duration::ZERO,
+    ));
+    let tenant = Arc::new(BoundBusiness);
+    let core = Arc::new(CoreService::new(
+        Arc::new(SqlxCoreRepository::new(pool.clone())),
+        tenant.clone(),
+    ));
+    let router = onion_hr_staff::api::router(Arc::new(StaffService::new(
+        Arc::new(SqlxStaffRepository::new(pool.clone())),
+        tenant,
+        Some(core),
+    )))
+    .layer(from_fn_with_state(identity.clone(), auth_middleware));
+
+    let (business, owner) = business(&pool, "Alex").await;
+    let staff: i64 = sqlx::query_scalar("SELECT id FROM hr_staff WHERE business_id = ?")
+        .bind(business)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE hr_staff SET phone = '111', salary = 1234.50, hourly_rate = 12.50, \
+           overtime_rate = 18.75, \
+           emergency_contact_name = 'Sam', emergency_contact_phone = '222', notes = 'Private' \
+         WHERE id = ?",
+    )
+    .bind(staff)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let call = |user: i64, method: Method, body: Body| {
+        let (identity, router) = (identity.clone(), router.clone());
+        async move {
+            let token = identity.generate_token(user).await.unwrap();
+            let response = router
+                .oneshot(
+                    Request::builder()
+                        .method(method)
+                        .uri(format!("/hr/staff/v1/staff/{staff}"))
+                        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                        .header("X-Business-Id", business.to_string())
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(body)
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let status = response.status();
+            let bytes = axum::body::to_bytes(response.into_body(), 65536)
+                .await
+                .unwrap();
+            let body = serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null);
+            assert_eq!(status, StatusCode::OK, "{body}");
+            body
+        }
+    };
+    let form = |phone: &str, confidential: &Value| {
+        let mut form = json!({
+            "department_id": "0", "manager_staff_id": "0", "first_name": "Alex",
+            "last_name": "Staff", "email": "alex@example.invalid", "phone": phone,
+            "role": "Barista", "employment_type": "full_time", "status": "active",
+            "end_date": "", "apps": "[]", "photo_url": "", "bio": "",
+        });
+        let fields = confidential.as_object().unwrap().clone();
+        form.as_object_mut().unwrap().extend(fields);
+        Body::from(form.to_string())
+    };
+    let assert_stored = |shown: Value, phone: &str, confidential: &Value| {
+        let row = &shown["staff"];
+        assert_eq!(row["phone"], phone, "{row}");
+        for (field, want) in confidential.as_object().unwrap() {
+            assert_eq!(&row[field], want, "{field}: {row}");
+        }
+    };
+
+    let stored = json!({
+        "salary": 1234.5, "hourly_rate": 12.5, "overtime_rate": 18.75,
+        "address": "Home street 1", "emergency_contact_name": "Sam",
+        "emergency_contact_phone": "222", "notes": "Private",
+    });
+    let hidden = json!({
+        "salary": 0.0, "hourly_rate": 0.0, "overtime_rate": 0.0, "address": "",
+        "emergency_contact_name": "", "emergency_contact_phone": "", "notes": "",
+    });
+    let changed = json!({
+        "salary": 2000.5, "hourly_rate": 20.5, "overtime_rate": 30.75,
+        "address": "Home street 2", "emergency_contact_name": "Kim",
+        "emergency_contact_phone": "444", "notes": "Changed",
+    });
+
+    // An HR manager with a legacy payroll role reads the fields, but the form
+    // hides them, so an ordinary save leaves them alone.
+    let payroll = legacy_hr_admin(&pool, business, true).await;
+    let manager = AppRoleAssignmentInput {
+        app_id: "hr".into(),
+        role_ids: vec![system_role(&pool, "hr.manager").await],
+        source: "explicit".into(),
+        status: "active".into(),
+        ..Default::default()
+    };
+    TeamRepository::new(pool.clone())
+        .upsert_normalized_authorization(
+            business,
+            owner,
+            payroll,
+            &["hr".to_string()],
+            "member",
+            "active",
+            &[manager],
+            &[],
+        )
+        .await
+        .unwrap();
+    call(payroll, Method::PUT, form("333", &hidden)).await;
+    let shown = call(payroll, Method::GET, Body::empty()).await;
+    assert_stored(shown, "333", &stored);
+
+    let admin = member(&pool, business, "admin", "hr", Some("hr.admin")).await;
+    call(admin, Method::PUT, form("555", &changed)).await;
+    let shown = call(admin, Method::GET, Body::empty()).await;
+    assert_stored(shown, "555", &changed);
 }

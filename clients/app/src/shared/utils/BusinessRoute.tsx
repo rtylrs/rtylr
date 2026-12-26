@@ -4,10 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { resolveAppUrl, resolveAuthUrl } from '@voxire/config';
 import { capturePinnedBusinessId } from '@voxire/api';
 import { parseEffectiveAccess } from '@voxire/auth';
+import { hasEffectiveAppAccess } from '@voxire/permissions';
 import CreateBusinessOnboarding from '../../features/onboarding/CreateBusinessOnboarding';
 import { useUserStore, type StoredUser } from '../stores/userStore';
 import { useConfigStore } from '../stores/configStore';
-import { userClient } from '../lib/clients';
+import { accessClient, userClient } from '../lib/clients';
 import { loadBusinessConfig } from '../services/loadBusinessConfig';
 import { forgetPreviousPerson, keepsAnotherPerson } from '../services/previousPerson';
 import { useBusinessFavicon } from '../hooks/useBusinessFavicon';
@@ -15,6 +16,28 @@ import { canAccessPortalPath } from './canAccessPortalPath';
 import PortalShell from '../../shell/PortalShell';
 import { Link } from '@tanstack/react-router';
 import { FirstLoginAvatarPrompt } from '../avatar/FirstLoginAvatarPrompt';
+
+function HrAccessRequest(): React.JSX.Element {
+  const { t } = useTranslation();
+  const [state, setState] = useState<'idle' | 'pending' | 'sent' | 'failed'>('idle');
+  const request = async () => {
+    setState('pending');
+    try {
+      await accessClient.requestAccess({ app: 'hr', roleIds: [], scopes: [] });
+      setState('sent');
+    } catch {
+      setState('failed');
+    }
+  };
+  return (
+    <div aria-live="polite">
+      {state === 'failed' && <p>{t('common.portal.requestFailed')}</p>}
+      <button type="button" disabled={state === 'pending' || state === 'sent'} onClick={request}>
+        {t(state === 'sent' ? 'common.accessRequested' : 'common.requestAccess')}
+      </button>
+    </div>
+  );
+}
 
 const getCookieToken = (): string | null => {
   const raw = document.cookie
@@ -94,6 +117,9 @@ function BusinessRoute({
   const [loading, setLoading] = useState(true);
   const [authLoadFailed, setAuthLoadFailed] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
+  const unknownHrPage = useRouterState({
+    select: (s) => s.matches[s.matches.length - 1]?.routeId.endsWith('/hr/$'),
+  });
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   // Rennili keeps its own icon on the staff pages.
@@ -251,15 +277,22 @@ function BusinessRoute({
     return <MFAAccessGate enrollmentRequired={!provisioningStatus.mfaEnrolled} />;
   }
 
-  const page = canAccessPortalPath(
-    user,
-    standalone ? standalone.portalPath(pathname) : pathname
-  ) ? (
+  const portalPath = standalone ? standalone.portalPath(pathname) : pathname;
+  const page = unknownHrPage ? (
+    <section role="alert" className="portal-access-denied">
+      <h1>{t('common.portal.pageMissing')}</h1>
+      <Link to="/">{t('common.portal.backHome')}</Link>
+    </section>
+  ) : canAccessPortalPath(user, portalPath) ? (
     <Outlet />
   ) : (
     <section role="alert" className="portal-access-denied">
       <h1>{t('common.portal.accessDeniedTitle')}</h1>
       <p>{t('common.portal.accessDeniedDescription')}</p>
+      {(portalPath === '/hr' || portalPath.startsWith('/hr/')) &&
+        !hasEffectiveAppAccess(user?.effectiveAccess, 'hr') && (
+          <HrAccessRequest key={user?.businessId} />
+        )}
       <Link to="/">{t('common.portal.backHome')}</Link>
     </section>
   );
