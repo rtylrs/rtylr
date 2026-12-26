@@ -1,8 +1,7 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { AnimatePresence, motion } from 'motion/react';
-import { HiChevronDown } from 'react-icons/hi';
+import { Check, ChevronDown, Globe } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../lib/cn';
 import { useLanguageHref } from '../../hooks/useLanguageHref';
@@ -28,6 +27,8 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ openUpward =
   const { t } = useTranslation();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const trigger = React.useRef<HTMLButtonElement>(null);
+  const panelId = React.useId();
   const locales = shippedLocales();
   const current = localeFromPath(router.asPath);
   const targetHref = useLanguageHref();
@@ -40,14 +41,19 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ openUpward =
       if (!target.closest('.language-switcher-container')) setOpen(false);
     };
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key === 'Escape') {
+        // Close this disclosure before the enclosing mobile navigation.
+        event.stopPropagation();
+        setOpen(false);
+        trigger.current?.focus();
+      }
     };
 
     document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleEscape);
+    document.addEventListener('keydown', handleEscape, true);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleEscape);
+      document.removeEventListener('keydown', handleEscape, true);
     };
   }, [open]);
 
@@ -58,51 +64,36 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ openUpward =
   return (
     <div className={cn(styles.container, 'language-switcher-container')}>
       <button
+        ref={trigger}
+        data-language-trigger=""
         type="button"
         className={styles.trigger}
         onClick={toggle}
         aria-expanded={open}
-        aria-haspopup="true"
-        aria-label={t('common.a11y.languageSwitcher')}
+        aria-controls={open ? panelId : undefined}
+        aria-label={`${t('common.a11y.languageSwitcher')}: ${current.endonym}`}
       >
-        {current.endonym}
-        <HiChevronDown
-          className={styles.icon}
-          style={{
-            transform: open ? 'rotate(180deg)' : 'rotate(0deg)',
-            transition: 'transform 0.3s cubic-bezier(0.32, 0.72, 0, 1)',
-          }}
-        />
+        <Globe size={16} strokeWidth={1.7} aria-hidden />
+        <bdi>{current.code.toUpperCase()}</bdi>
+        <ChevronDown className={styles.icon} size={14} aria-hidden />
       </button>
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            className={cn(styles.panel, openUpward && styles.panelUp)}
-            initial={{ opacity: 0, scale: 0.96, y: openUpward ? 6 : -6 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{
-              opacity: 0,
-              scale: 0.97,
-              y: openUpward ? 4 : -4,
-              transition: { duration: 0.15, ease: 'easeIn' },
-            }}
-            transition={{ type: 'spring', stiffness: 480, damping: 32, mass: 0.6 }}
-          >
-            {locales.map((l) => (
-              <Link
-                key={l.code}
-                href={targetHref(l.code)}
-                lang={l.htmlLang}
-                className={styles.option}
-                aria-current={l.code === current.code ? 'true' : undefined}
-                onClick={() => setOpen(false)}
-              >
-                {l.endonym}
-              </Link>
-            ))}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {open && (
+        <div id={panelId} className={cn(styles.panel, openUpward && styles.panelUp)}>
+          {locales.map((l) => (
+            <Link
+              key={l.code}
+              href={targetHref(l.code)}
+              lang={l.htmlLang}
+              className={styles.option}
+              aria-current={l.code === current.code ? 'true' : undefined}
+              onClick={() => setOpen(false)}
+            >
+              <bdi>{l.endonym}</bdi>
+              {l.code === current.code && <Check size={16} aria-hidden />}
+            </Link>
+          ))}
+        </div>
+      )}
     </div>
   );
 };
