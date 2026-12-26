@@ -1,13 +1,16 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { ShoppingBag, Clock, CheckCircle2, Loader2, Info } from 'lucide-react';
+import { ConfirmDialog } from '../../shared/components/dash/ConfirmDialog';
 import { EmptyState } from '../../shared/components/dash/EmptyState';
 import {
+  useCancelOrder,
   useOrders,
   useUpdateOrderStatus,
   type HubOrder,
 } from '../../shared/hooks/queries/useOrders';
+import { useTapRest } from '../../shared/hooks/useTapRest';
 import { formatMoney } from '../../shared/lib/money';
 import { cn } from '../../shared/lib/utils';
 import {
@@ -50,9 +53,6 @@ type OrderServerStatus =
   | 'held';
 
 const PAGE_SIZE = 50;
-
-/** Long enough to outlast a double tap, short enough not to hold up a tap that is meant. */
-const STATUS_BUTTONS_REST_MS = 500;
 
 const IN_PROGRESS_STATUSES = new Set<OrderServerStatus>([
   'confirmed',
@@ -272,6 +272,9 @@ const OrdersTable: React.FC<{
   );
 };
 
+/** `Trans` puts it into the sentence, so the number keeps its order in Arabic. */
+const OrderNumber: React.FC<{ id: string }> = ({ id }) => <span dir="ltr">#{id}</span>;
+
 /** Neither a tap nor the Tab key scrolls a half hidden tab fully into the strip. */
 const showWholeTab = ({ target }: React.SyntheticEvent): void => {
   if (!(target instanceof Element)) return;
@@ -279,6 +282,7 @@ const showWholeTab = ({ target }: React.SyntheticEvent): void => {
 };
 
 const Orders: React.FC = () => {
+  const { t } = useTranslation();
   const [tab, setTab] = useState<OrderTab>('all');
   const [page, setPage] = useState(1);
   const [selectedOrder, setSelectedOrder] = useState<HubOrder | null>(null);
@@ -298,19 +302,20 @@ const Orders: React.FC = () => {
     [ordersPage]
   );
   const updateStatusMutation = useUpdateOrderStatus();
+  const cancelMutation = useCancelOrder();
+  const [askingToCancel, setAskingToCancel] = useState(false);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const viewRef = useRef<HTMLButtonElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
-  /** When the status buttons last appeared or changed under the finger. */
-  const statusButtonsSince = useRef(0);
+  const statusTapRest = useTapRest();
   useLayoutEffect(() => {
-    statusButtonsSince.current = performance.now();
-  }, [selectedOrder?.id, selectedOrder?.status]);
+    statusTapRest.start();
+  }, [selectedOrder?.id, selectedOrder?.status, statusTapRest]);
 
   const handleStatusUpdate = (newStatus: OrderServerStatus) => {
     if (!selectedOrder) return;
-    // The second half of a double tap lands on whatever has just been drawn there.
-    if (performance.now() - statusButtonsSince.current < STATUS_BUTTONS_REST_MS) return;
+    if (statusTapRest.isResting()) return;
     updateStatusMutation.mutate(
       { id: selectedOrder.id, status: newStatus },
       {
@@ -322,6 +327,17 @@ const Orders: React.FC = () => {
         },
       }
     );
+  };
+
+  const cancelSelectedOrder = async (): Promise<void> => {
+    if (!selectedOrder) return;
+    const { id, status: seenStatus } = selectedOrder;
+    try {
+      const { status } = await cancelMutation.mutateAsync({ id, seenStatus });
+      setSelectedOrder((prev) => (prev?.id === id ? { ...prev, status } : prev));
+    } catch {
+      // The mutation shows the error, and the order stays as it was.
+    }
   };
 
   const pendingOrders = useMemo(
@@ -531,7 +547,7 @@ const Orders: React.FC = () => {
         <DialogContent
           className="max-w-md"
           onOpenAutoFocus={(event) => {
-            // The first control cancels the order at once, so it must not take the first focus.
+            // The first control is the one that cancels, so it must not take the first focus.
             if (!closeRef.current) return;
             event.preventDefault();
             closeRef.current.focus();
@@ -633,10 +649,13 @@ const Orders: React.FC = () => {
               <DialogFooter>
                 {canCancel && (
                   <Button
+                    ref={cancelRef}
                     variant="destructive"
                     size="sm"
                     disabled={updateStatusMutation.isPending}
-                    onClick={() => handleStatusUpdate('cancelled')}
+                    onClick={() => {
+                      if (!statusTapRest.isResting()) setAskingToCancel(true);
+                    }}
                   >
                     Cancel Order
                   </Button>
@@ -664,6 +683,35 @@ const Orders: React.FC = () => {
           )}
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={askingToCancel && !!selectedOrder}
+        onOpenChange={(open) => {
+          setAskingToCancel(open);
+          // Closing uncovers the status buttons again.
+          statusTapRest.start();
+        }}
+        title={
+          <Trans
+            i18nKey="orders.cancel.title"
+            components={{ number: <OrderNumber id={selectedOrder?.id ?? ''} /> }}
+          />
+        }
+        description={t('orders.cancel.description')}
+        cancelLabel={t('orders.cancel.keep')}
+        confirmLabel={t('orders.cancel.confirm')}
+        destructive
+        guardTaps
+        isLoading={cancelMutation.isPending}
+        onConfirm={cancelSelectedOrder}
+        onCloseAutoFocus={(event) => {
+          // An order that is cancelled or moved on has no cancel button any more.
+          const back = cancelRef.current ?? closeRef.current;
+          if (!back) return;
+          event.preventDefault();
+          back.focus();
+        }}
+      />
     </>
   );
 };
