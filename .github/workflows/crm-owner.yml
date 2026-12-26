@@ -1,0 +1,52 @@
+name: CRM owner validation
+on:
+  push:
+    branches: [ci/crm-t1168]
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clients/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: clients/pnpm-lock.yaml
+      - run: pnpm -C clients install --frozen-lockfile
+      - run: make -C voxie generate
+      - run: pnpm -C clients/app exec playwright install --with-deps chromium
+      - run: |
+          f=clients/app/src/modules/crm/features/sales/components/DealFormModal.test.tsx
+          sed -i '1i import {writeFileSync} from "node:fs";' "$f"
+          sed -i '/^  expect(screen.getByLabelText(.*Alex/a\  const owner=screen.getByLabelText("Owner") as HTMLSelectElement; owner.selectedOptions[0].setAttribute("selected", ""); writeFileSync("/tmp/owner.html",owner.parentElement!.outerHTML);' "$f"
+          clients/app/scripts/vitest.sh run "$f"
+      - working-directory: clients/app
+        run: |
+          node --input-type=module <<'JS'
+          import {chromium} from '@playwright/test';
+          import fs from 'node:fs';
+          const read=p=>fs.readFileSync(p,'utf8');
+          const browser=await chromium.launch();
+          for(const width of [390,1024]) {
+            const page=await browser.newPage({viewport:{width,height:800}});
+            await page.route('**/*',r=>r.abort());
+            const css=read('src/globals.css').match(/:root\[data-theme='light'\]\s*\{[^}]*\}/)[0]+read('src/modules/crm/features/sales/sales.css');
+            await page.setContent(`<html data-theme="light"><style>${css}body{font-family:Arial;padding:16px}main{max-width:340px;padding:16px}*{box-sizing:border-box}</style><body><main>${read('/tmp/owner.html')}</main></body></html>`);
+            const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth);
+            if(overflow || (await page.locator('select').inputValue())!=='7') throw Error('owner or width');
+            await page.locator('main').screenshot({path:`captures/${width}.png`});
+          }
+          await browser.close();
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: owner
+          path: clients/app/captures
