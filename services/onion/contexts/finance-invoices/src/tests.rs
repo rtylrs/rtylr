@@ -515,3 +515,58 @@ async fn saved_invoice_keeps_the_previewed_totals_in_each_business() -> sqlx::Re
     );
     Ok(())
 }
+
+#[tokio::test]
+#[ignore = "isolated Finance schema"]
+async fn a_portal_payment_reads_balances_kept_with_three_decimals() -> sqlx::Result<()> {
+    use crate::{domain::PaymentError, payments::RecordPaymentRequest};
+    let url = fixture_url();
+    sqlx::raw_sql(
+        "DROP DATABASE IF EXISTS threedecimalinvoices; CREATE DATABASE threedecimalinvoices;
+        CREATE TABLE threedecimalinvoices.finance_invoices LIKE finance_invoices;
+        CREATE TABLE threedecimalinvoices.finance_invoice_items LIKE finance_invoice_items;
+        CREATE TABLE threedecimalinvoices.finance_payments LIKE finance_payments;
+        ALTER TABLE threedecimalinvoices.finance_invoices MODIFY total decimal(19,3), MODIFY amount_paid decimal(19,3), MODIFY amount_due decimal(19,3);
+        ALTER TABLE threedecimalinvoices.finance_payments MODIFY amount decimal(19,3) NOT NULL;
+        INSERT INTO threedecimalinvoices.finance_invoices(id,owner_id,business_id,invoice_number,client_name,status,issue_date,due_date,currency,total,amount_due) VALUES
+        (1,1,1,'1','A','sent','2026-01-01','2026-01-10','KWD',100,100),(2,2,2,'1','B','sent','2026-01-01','2026-01-10','KWD',1.235,1.235)",
+    )
+    .execute(&sqlx::MySqlPool::connect(&url).await?)
+    .await?;
+    let options: sqlx::mysql::MySqlConnectOptions = url.parse()?;
+    let pool = sqlx::MySqlPool::connect_with(options.database("threedecimalinvoices")).await?;
+    let store = Store(pool.clone());
+    let payment = |invoice_id, amount, reference: &str| RecordPaymentRequest {
+        invoice_id,
+        amount,
+        currency: "KWD".into(),
+        method: "card".into(),
+        payment_date: "2026-01-02".into(),
+        reference: reference.into(),
+        notes: String::new(),
+    };
+    store.pay(1, payment(1, 40.25, "a")).await.unwrap();
+    assert!(matches!(
+        store.pay(1, payment(1, 59.76, "b")).await,
+        Err(PaymentError::Excess)
+    ));
+    store.pay(1, payment(1, 59.75, "c")).await.unwrap();
+    let paid = store.detail(1, 1).await?.invoice.unwrap();
+    assert_eq!(
+        (paid.status.as_str(), paid.amount_paid, paid.amount_due),
+        ("paid", 100., 0.)
+    );
+    // Payments are counted in hundredths, so 1.24 would overpay this balance
+    // by five fils and still be recorded as exact.
+    assert!(matches!(
+        store.pay(2, payment(2, 1.24, "d")).await,
+        Err(PaymentError::Storage)
+    ));
+    let open = store.detail(2, 2).await?;
+    assert!(open.payments.is_empty());
+    assert_eq!(open.invoice.unwrap().amount_due, 1.235);
+    sqlx::raw_sql("DROP DATABASE threedecimalinvoices")
+        .execute(&pool)
+        .await?;
+    Ok(())
+}
