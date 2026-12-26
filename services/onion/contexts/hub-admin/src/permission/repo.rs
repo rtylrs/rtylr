@@ -831,7 +831,7 @@ impl PermissionRepository {
             sqlx::query(
                 "UPDATE authorization_role_assignments \
                  SET status = 'revoked', revoked_by = ?, revoked_at = NOW() \
-                 WHERE business_id = ? AND role_id = ? AND status = 'active'",
+                 WHERE business_id = ? AND role_id = ? AND status IN ('pending', 'active')",
             )
             .bind(actor_id)
             .bind(business_id)
