@@ -1263,18 +1263,30 @@ async fn run_server() -> Result<(), String> {
         logs: onion_pos_audit::infrastructure::Logs(state.database.pool().clone()),
     });
     let pos_users_router = onion_pos_users::api::router(roster, orders.clone(), gate.clone());
-    let expense_router = onion_finance_expenses::api::router(Arc::new(
-        onion_finance_expenses::application::Expenses {
-            names: identity_adapter.clone(),
+    let expenses = Arc::new(onion_finance_expenses::application::Expenses {
+        names: identity_adapter.clone(),
+        tenant: identity_adapter.clone(),
+        backplane: backplane.clone(),
+        files: onion_cdn::file_links::FileLinks {
+            base: cdn_base.clone(),
+            secret: cdn_secret.clone(),
+        },
+        store: onion_finance_expenses::infrastructure::Store(state.database.pool().clone()),
+    });
+    let expense_router = onion_finance_expenses::api::router(expenses.clone());
+    let register_review_router = onion_pos_cash_movements::register::review::router(
+        onion_pos_cash_movements::register::review::Reviews {
             tenant: identity_adapter.clone(),
-            backplane: backplane.clone(),
+            orders: orders.clone(),
+            gate: gate.clone(),
             files: onion_cdn::file_links::FileLinks {
                 base: cdn_base.clone(),
                 secret: cdn_secret.clone(),
             },
-            store: onion_finance_expenses::infrastructure::Store(state.database.pool().clone()),
+            pool: state.database.pool().clone(),
+            expenses,
         },
-    ));
+    );
     let register_router =
         onion_pos_cash_movements::register::router(onion_pos_cash_movements::register::Register {
             safe_locations: Arc::new(safe_locations::Locations(member_location_service)),
@@ -1487,6 +1499,7 @@ async fn run_server() -> Result<(), String> {
         .merge(pos_access_router)
         .merge(pos_users_router)
         .merge(register_router)
+        .merge(register_review_router)
         .merge(picker_router)
         .merge(audit_router)
         .merge(statements)

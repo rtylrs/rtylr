@@ -5,6 +5,7 @@ mod goods;
 mod history;
 mod infrastructure;
 mod posting;
+pub mod review;
 mod swap;
 mod void;
 use axum::{
