@@ -620,6 +620,7 @@
     "allRules": "القواعد (يجب أن تنطبق كلها)",
     "createSegment": "إنشاء الشريحة",
     "required": "مطلوب",
+    "creating": "جارٍ الإنشاء…",
     "nameMissing": "أدخل اسم الشريحة.",
     "descriptionMissing": "أدخل وصفًا للشريحة."
   },
