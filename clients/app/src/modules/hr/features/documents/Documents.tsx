@@ -11,7 +11,7 @@ import {
   useDeleteDocument,
   useExpiringDocuments,
 } from '../../shared/hooks/useHrExtras';
-import { useStaff } from '../staff/useStaff';
+import { useAllEmployees } from '../../shared/hooks/queries/useEmployees';
 import {
   Card,
   SectionHeader,
@@ -31,23 +31,29 @@ const Documents: React.FC = () => {
   const isMobile = useIsMobile(900);
   const { data, isLoading, refetch } = useDocuments();
   const { data: expiring = [] } = useExpiringDocuments(30);
-  const { data: staff = [] } = useStaff();
+  const { data: employees = [] } = useAllEmployees();
   const add = useAddDocument();
   const del = useDeleteDocument();
 
-  const [staffId, setStaffId] = useState(0);
+  const [employeeId, setEmployeeId] = useState(0);
   const [type, setType] = useState<(typeof TYPES)[number]>('Other');
   const [deleteId, setDeleteId] = useState<number | null>(null);
 
   const onFile = (f: { name: string; sizeKb: number; url: string }): void => {
-    if (!staffId) {
+    const who = employees.find((employee) => Number(employee.id) === employeeId);
+    if (!who) {
       toast.error(t('hrDocuments.selectEmployeeFirst'));
       return;
     }
-    const who = staff.find((s) => s.id === staffId);
-    if (!who) return;
     add.mutate(
-      { staffId: who.id, staffName: who.name, name: f.name, type, sizeKb: f.sizeKb, url: f.url },
+      {
+        staffId: employeeId,
+        staffName: who.displayName ?? '',
+        name: f.name,
+        type,
+        sizeKb: f.sizeKb,
+        url: f.url,
+      },
       { onSuccess: () => toast.success(t('hrDocuments.uploaded')) }
     );
   };
@@ -90,15 +96,23 @@ const Documents: React.FC = () => {
         )}
 
         <div
-          style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 16 }}
+          style={{
+            display: 'grid',
+            gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr',
+            gap: 16,
+          }}
         >
           <div>
             <Label>{t('hrDocuments.filterEmployee')}</Label>
-            <Select value={staffId} onChange={(e) => setStaffId(Number(e.target.value))}>
+            <Select
+              aria-label={t('hrDocuments.filterEmployee')}
+              value={employeeId}
+              onChange={(e) => setEmployeeId(Number(e.target.value))}
+            >
               <option value={0}>{t('hrDocuments.filterSelect')}</option>
-              {staff.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
+              {employees.map((employee) => (
+                <option key={employee.id} value={employee.id}>
+                  {employee.displayName}
                 </option>
               ))}
             </Select>
