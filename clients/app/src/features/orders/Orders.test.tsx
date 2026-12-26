@@ -331,3 +331,37 @@ describe('Orders status buttons', () => {
     expect(updateStatusMutate).not.toHaveBeenCalled();
   });
 });
+
+describe('Orders focus after an order closes', () => {
+  const orders: Order[] = ['14', '15'].map((id) => ({
+    id,
+    status: 'pending',
+    subtotal: 10,
+    total: 11,
+    createdAt: '2026-03-11T11:40:00Z',
+  }));
+
+  it('returns to the View button of that order', async () => {
+    setOrders(orders);
+    render(<Orders />);
+    const view = screen.getAllByRole('button', { name: 'View' })[1];
+    fireEvent.click(view);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    await vi.waitFor(() => expect(view).toHaveFocus());
+  });
+
+  it('goes to the selected tab when the order has left the list', async () => {
+    setOrders(orders);
+    const { rerender } = render(<Orders />);
+    fireEvent.click(screen.getByRole('tab', { name: /Pending/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'View' })[1]);
+    setOrders([orders[0], { ...orders[1], status: 'confirmed' }]);
+    rerender(<Orders />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    await vi.waitFor(() => expect(screen.getByRole('tab', { name: /Pending/ })).toHaveFocus());
+  });
+});
