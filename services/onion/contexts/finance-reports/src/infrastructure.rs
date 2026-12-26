@@ -3,7 +3,7 @@ use crate::{
     report::*,
     tax,
 };
-use onion_platform::money::{format_cents, from_string};
+use onion_platform::money::{format_cents, CurrencyAmount};
 use sqlx::{MySqlPool, Row};
 pub struct Store(pub MySqlPool);
 mod dashboard;
@@ -125,13 +125,14 @@ impl Store {
     }
     pub async fn lifetime(&self, b: i64) -> sqlx::Result<tax::GetPLReportResponse> {
         let (sales,costs)=sqlx::query_as::<_,(String,String)>("SELECT CAST((SELECT COALESCE(SUM(total),0) FROM finance_invoices WHERE business_id=? AND status='paid') AS CHAR),CAST((SELECT COALESCE(SUM(amount),0) FROM finance_expenses WHERE business_id=? AND status='approved') AS CHAR)").bind(b).bind(b).fetch_one(&self.0).await?;
-        // The legacy tax report rejects DECIMAL strings with more than two places.
-        let revenue = from_string(&sales).unwrap_or_default();
-        let expenses = from_string(&costs).unwrap_or_default();
-        let profit = revenue.wrapping_sub(expenses) as f64 / 100.;
+        let read = |raw: &str| {
+            CurrencyAmount::from_column(raw).map_err(|error| sqlx::Error::Decode(error.into()))
+        };
+        let (revenue, expenses) = (read(&sales)?, read(&costs)?);
+        let profit = CurrencyAmount(revenue.0.saturating_sub(expenses.0)).float64();
         Ok(tax::GetPLReportResponse {
-            total_revenue: revenue as f64 / 100.,
-            total_expenses: expenses as f64 / 100.,
+            total_revenue: revenue.float64(),
+            total_expenses: expenses.float64(),
             gross_profit: profit,
             net_profit: profit,
         })
