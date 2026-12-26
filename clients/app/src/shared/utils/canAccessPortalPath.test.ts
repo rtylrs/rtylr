@@ -153,6 +153,24 @@ describe('HR employee self-service', () => {
     '/hr/operations',
   ];
 
+  it('keeps staff pages out of leave-only profiles without hiding them from employee viewers', () => {
+    const member = {
+      effectiveAccess: createEffectiveAccess('hr', { permissions: ['hr:time_off:request'] }),
+    };
+    expect(canAccessPortalPath(member, '/hr/leave')).toBe(true);
+    for (const path of [
+      '/hr/staff',
+      '/hr/reports',
+      '/hr/org-chart',
+      '/hr/documents',
+      '/hr/benefits',
+      '/hr/one-on-ones',
+    ]) {
+      expect(canAccessPortalPath(member, path), path).toBe(false);
+      expect(canAccessPortalPath(employee, path), path).toBe(true);
+    }
+  });
+
   it('opens every self-service screen to a plain employee', () => {
     for (const path of selfService) expect(canAccessPortalPath(employee, path), path).toBe(true);
   });
