@@ -4,12 +4,14 @@ import path from 'path';
 import react from '@vitejs/plugin-react';
 import svgr from 'vite-plugin-svgr';
 import tsconfigPaths from 'vite-tsconfig-paths';
+import { startupScreen } from '../../startup';
 
 export default defineConfig(() => ({
   root: __dirname,
   cacheDir: '../../node_modules/.vite/auth',
   base: '/',
   plugins: [
+    startupScreen(),
     react(),
     svgr({
       svgrOptions: {

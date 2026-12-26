@@ -14,6 +14,7 @@ import { forgetPreviousPerson, keepsAnotherPerson } from '../services/previousPe
 import { useBusinessFavicon } from '../hooks/useBusinessFavicon';
 import { canAccessPortalPath } from './canAccessPortalPath';
 import PortalShell from '../../shell/PortalShell';
+import { FullScreenLoader } from '../components/FullScreenLoader';
 import { Link } from '@tanstack/react-router';
 import { FirstLoginAvatarPrompt } from '../avatar/FirstLoginAvatarPrompt';
 
@@ -216,33 +217,7 @@ function BusinessRoute({
     };
   }, [token, standalone, reloadCount, setToken, setUser]);
 
-  if (!token) return null;
-
-  if (loading) {
-    return (
-      <div
-        style={{
-          height: '100vh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: 'var(--dash-bg, #fff)',
-        }}
-      >
-        <div
-          style={{
-            width: 24,
-            height: 24,
-            border: '2px solid #e5e5e5',
-            borderTopColor: '#4583C4',
-            borderRadius: '50%',
-            animation: 'spin 0.6s linear infinite',
-          }}
-        />
-        <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
-      </div>
-    );
-  }
+  if (!token || loading) return <FullScreenLoader />;
 
   if (authLoadFailed || !user) {
     return (
