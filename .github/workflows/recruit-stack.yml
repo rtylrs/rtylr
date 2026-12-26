@@ -10,12 +10,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - pr: 2265
-            sha: a78762d4f7fc9d4b1a04a6814583bf9bf09a17c9
           - pr: 2266
             sha: e00cf4860301f6b1b70fedbbd17ec49a022d8607
-          - pr: 2267
-            sha: 2aacfa9d8e050cf9a191d765320ce0f239390395
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
@@ -40,10 +36,12 @@ jobs:
           sed -i '/^        await expectNoFailures(page, failures);/a\  await page.screenshot({path:`captures/${page.viewportSize()?.width}-${test.info().titlePath.join("-").replace(/[^a-z0-9]/gi,"-")}.png`,scale:"css"});' e2e/mobile/recruit-smoke.mobile.spec.ts
           for w in 440 390 1024; do
             sed -i -E "s/width: [0-9]+, height: 956/width: $w, height: 956/" playwright.config.ts
-            pnpm exec playwright test e2e/mobile/recruit-smoke.mobile.spec.ts --project=iphone-16-pro-max --grep "/submissions opens" --workers=1 --retries=0 --reporter=line
+            pnpm exec playwright test e2e/mobile/recruit-smoke.mobile.spec.ts --project=iphone-16-pro-max --workers=1 --retries=0 --reporter=line
           done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: mobile-${{ matrix.pr }}
-          path: clients/app/captures
+          path: |
+            clients/app/captures
+            clients/app/test-results/**/error-context.md
