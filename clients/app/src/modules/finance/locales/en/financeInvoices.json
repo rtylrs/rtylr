@@ -30,6 +30,7 @@
   "new": {
     "title": "New Invoice",
     "selectClientFirst": "Select a client first",
+    "linesIncomplete": "Complete the marked lines before saving the invoice.",
     "client": "Client",
     "issued": "Issued",
     "due": "Due",
@@ -80,10 +81,25 @@
   "lineItem": {
     "remove": "Remove line",
     "removeNumber": "Remove line {{number}}",
+    "descriptionMissing": "Add a description",
+    "quantityMissing": "Enter a quantity above 0",
+    "priceMissing": "Enter a price above 0",
     "tax": "Tax %"
   },
   "send": {
-    "notice": "This invoice will be sent to the recipient configured for it."
+    "notice": "This invoice will be sent to the recipient configured for it.",
+    "anywayTitle": "Send anyway?",
+    "anyway": "Send anyway",
+    "incompleteLines": "This invoice has lines without a description or a price:",
+    "lineNoDescription": "Line {{number}}: no description",
+    "lineNoPrice": "Line {{number}}: no price",
+    "lineNoBoth": "Line {{number}}: no description and no price",
+    "incompleteInvoices": "These invoices have lines without a description or a price:",
+    "confirmEach": "You confirm each invoice before it is sent.",
+    "onlyComplete": "Send only the complete ones ({{number}})",
+    "all": "Send all ({{number}})",
+    "checking": "Checking...",
+    "checkFailed": "The invoice lines could not be checked, so nothing was sent. Try again."
   },
   "status": {
     "draft": "Draft",

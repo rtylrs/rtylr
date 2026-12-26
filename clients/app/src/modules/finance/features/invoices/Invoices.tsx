@@ -16,7 +16,8 @@ import { EmptyState } from '@voxire/ui';
 import { InvoicesServiceClient } from '@voxire/voxie/finance/invoices/v1/client';
 import type { InvoiceSummary } from '@voxire/voxie/finance/invoices/v1/types';
 import { Invoice } from '../../shared/services/financeApi';
-import { useCreateInvoice, useInvoices } from './useInvoices';
+import { useCreateInvoice, useInvoices, useReadInvoices } from './useInvoices';
+import IncompleteInvoicesDialog from './IncompleteInvoicesDialog';
 import PageHeader from '../../shared/components/PageHeader';
 import { useSettings } from '../../shared/lib/settings';
 import { useFinanceSettingsReady } from '../../shared/lib/financeSettingsReady';
@@ -34,6 +35,7 @@ import InvoiceStatusBadge from '../../shared/components/InvoiceStatusBadge';
 import { exportQuickbooksInvoices, exportXeroInvoices } from '../../shared/lib/exports';
 import type { InvoiceExport } from '../../shared/lib/exports';
 import { cardStyle, ghostBtn, primaryBtn, ACCENT } from '../../shared/lib/tokens';
+import { incompleteLines, type IncompleteLine } from '../../shared/lib/incompleteLines';
 import { toLocalIso, todayIso } from '../../shared/lib/date';
 
 let invoiceExportClient: InvoicesServiceClient | undefined;
@@ -171,6 +173,14 @@ const Invoices: React.FC = () => {
   const [bulkSendIndex, setBulkSendIndex] = useState(0);
   const bulkSendAdvance = useRef(false);
   const [sendTarget, setSendTarget] = useState<Invoice | null>(null);
+  // Lines to ask about when a single draft is sent, from its row or selected.
+  const [linesToAsk, setLinesToAsk] = useState<IncompleteLine[]>([]);
+  const [unfinished, setUnfinished] = useState<{ ids: string[]; invoices: Invoice[] } | null>(null);
+  const checkSelected = useReadInvoices();
+  const checkRow = useReadInvoices();
+  const checking = checkSelected.isPending || checkRow.isPending;
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   const [paymentTarget, setPaymentTarget] = useState<Invoice | null>(null);
   const [page, setPage] = useState(1);
   const statusFilter = activeTab === 'All' ? undefined : activeTab.toLowerCase();
@@ -273,10 +283,50 @@ const Invoices: React.FC = () => {
       toast.error(t('financeErrors.generic'));
       return;
     }
+    if (checking) return;
+    // Only a draft is asked about. One selected on another page has no status
+    // here, so it is read too.
+    const toRead = ids.filter((id) => {
+      const listed = invoices.find((inv) => inv.id === id);
+      return !listed || listed.status === 'Draft';
+    });
+    if (!toRead.length) {
+      openBulkSend(ids);
+      return;
+    }
+    checkSelected.mutate(toRead, {
+      onSuccess: (read) => {
+        // These answers are about invoices that are no longer the selected ones.
+        if (selectedRef.current !== selected) return;
+        const incomplete = read.filter(
+          (inv) => inv.status === 'Draft' && incompleteLines(inv.items).length > 0
+        );
+        if (incomplete.length > 0 && ids.length > 1) {
+          setUnfinished({ ids, invoices: incomplete });
+          return;
+        }
+        openBulkSend(ids, incompleteLines(incomplete[0]?.items));
+      },
+    });
+  };
+
+  const openBulkSend = (ids: string[], lines: IncompleteLine[] = []): void => {
     bulkSendAdvance.current = false;
+    setUnfinished(null);
+    setLinesToAsk(lines);
     setBulkSendIds(ids);
     setBulkSendIndex(0);
     setShowBulkSend(true);
+  };
+
+  const startRowSend = (inv: Invoice): void => {
+    if (checking) return;
+    checkRow.mutate([inv.id], {
+      onSuccess: ([read]) => {
+        setLinesToAsk(read.status === 'Draft' ? incompleteLines(read.items) : []);
+        setSendTarget(inv);
+      },
+    });
   };
 
   const handleBulkSent = (): void => {
@@ -409,7 +459,10 @@ const Invoices: React.FC = () => {
           <>
             {selected.size > 0 && (
               <button type="button" style={ghostBtn} onClick={startBulkSend}>
-                <Send size={13} /> Send {selected.size}
+                <Send size={13} />{' '}
+                {checkSelected.isPending
+                  ? t('financeInvoices.send.checking')
+                  : `Send ${selected.size}`}
               </button>
             )}
             <button
@@ -674,10 +727,13 @@ const Invoices: React.FC = () => {
                             color: 'var(--finance-info)',
                             borderColor: 'var(--finance-info-border)',
                           }}
-                          onClick={() => setSendTarget(inv)}
+                          onClick={() => startRowSend(inv)}
                           aria-label={`Send invoice ${inv.id}`}
                         >
-                          <Send size={12} /> Send
+                          <Send size={12} />{' '}
+                          {checkRow.isPending && checkRow.variables?.[0] === inv.id
+                            ? t('financeInvoices.send.checking')
+                            : 'Send'}
                         </button>
                       )}
                       {(inv.status === 'Sent' || inv.status === 'Overdue') && (
@@ -741,12 +797,27 @@ const Invoices: React.FC = () => {
           onClose={handleBulkClose}
           invoiceId={bulkSendIds[bulkSendIndex]}
           onSent={handleBulkSent}
+          incomplete={linesToAsk}
+        />
+      )}
+      {unfinished && (
+        <IncompleteInvoicesDialog
+          incomplete={unfinished.invoices}
+          total={unfinished.ids.length}
+          onCancel={() => setUnfinished(null)}
+          onSendAll={() => openBulkSend(unfinished.ids)}
+          onSendComplete={() =>
+            openBulkSend(
+              unfinished.ids.filter((id) => !unfinished.invoices.some((inv) => inv.id === id))
+            )
+          }
         />
       )}
       <SendInvoiceModal
         open={sendTarget !== null}
         onClose={() => setSendTarget(null)}
         invoiceId={sendTarget?.id ?? ''}
+        incomplete={linesToAsk}
       />
       {paymentTarget && (
         <RecordPaymentModal

@@ -30,6 +30,7 @@
   "new": {
     "title": "فاتورة جديدة",
     "selectClientFirst": "اختر عميلًا أولًا",
+    "linesIncomplete": "أكمل البنود المشار إليها قبل حفظ الفاتورة.",
     "client": "العميل",
     "issued": "تاريخ الإصدار",
     "due": "تاريخ الاستحقاق",
@@ -80,10 +81,25 @@
   "lineItem": {
     "remove": "حذف السطر",
     "removeNumber": "حذف السطر {{number}}",
+    "descriptionMissing": "أضف وصفًا",
+    "quantityMissing": "أدخل كمية أكبر من 0",
+    "priceMissing": "أدخل سعرًا أكبر من 0",
     "tax": "الضريبة %"
   },
   "send": {
-    "notice": "ستُرسل هذه الفاتورة إلى المستلم المحدد لها."
+    "notice": "ستُرسل هذه الفاتورة إلى المستلم المحدد لها.",
+    "anywayTitle": "هل تريد الإرسال رغم ذلك؟",
+    "anyway": "إرسال رغم ذلك",
+    "incompleteLines": "في هذه الفاتورة بنود بلا وصف أو بلا سعر:",
+    "lineNoDescription": "البند {{number}}: بلا وصف",
+    "lineNoPrice": "البند {{number}}: بلا سعر",
+    "lineNoBoth": "البند {{number}}: بلا وصف ولا سعر",
+    "incompleteInvoices": "في هذه الفواتير بنود بلا وصف أو بلا سعر:",
+    "confirmEach": "ستؤكد كل فاتورة قبل إرسالها.",
+    "onlyComplete": "إرسال المكتملة فقط ({{number}})",
+    "all": "إرسال الكل ({{number}})",
+    "checking": "جارٍ التحقق...",
+    "checkFailed": "تعذّر التحقق من بنود الفواتير، فلم يُرسل شيء. حاول مرة أخرى."
   },
   "status": {
     "draft": "مسودة",
