@@ -73,7 +73,7 @@ test('from 640px up the four figures and the header keep one row each', async ({
   const main = screenOf(page);
   await expectOneLine(
     ['Cost Price', 'Sale Price', 'Margin', 'Stock'].map((name) =>
-      main.getByText(name, { exact: true })
+      main.getByText(name, { exact: true }).first()
     )
   );
   await expectOneLine([main.getByRole('heading').first(), main.getByTestId('product-edit-button')]);
