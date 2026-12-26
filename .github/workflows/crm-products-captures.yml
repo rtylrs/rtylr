@@ -29,7 +29,7 @@ jobs:
         run: |
           file=clients/app/src/modules/crm/features/sales/components/DealFormModal.test.tsx
           sed -i '2i import {writeFileSync} from "node:fs";' "$file"
-          sed -i '/expect(mocks.create.mock.calls.*toMatchObject({$/a document.querySelectorAll("input").forEach(i=>i.setAttribute("value",i.value));document.querySelectorAll("option").forEach(o=>o.toggleAttribute("selected",o.selected));writeFileSync("/tmp/alerts.html",document.querySelector("form").outerHTML);' "$file"
+          sed -i '/expect(mocks.create.mock.calls.*toMatchObject({$/i document.querySelectorAll("input").forEach(i=>i.setAttribute("value",i.value));document.querySelectorAll("option").forEach(o=>o.toggleAttribute("selected",o.selected));writeFileSync("/tmp/alerts.html",document.querySelector("form").outerHTML);' "$file"
           clients/app/scripts/vitest.sh run "$file" -t "saves products"
       - name: Capture tables
         working-directory: clients/app
