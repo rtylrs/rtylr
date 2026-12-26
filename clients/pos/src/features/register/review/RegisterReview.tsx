@@ -7,7 +7,7 @@ import { refusalText } from '../../../shared/utils/translatableError';
 import { closeIdentity } from '../../close-session/closeIdentity';
 import { useCloseIdentity } from '../../close-session/useCloseIdentity';
 import RejectEntryDialog from './RejectEntryDialog';
-import type { ReviewDecision, ReviewEntry } from './reviewApi';
+import { NOT_ASSIGNED, type ReviewDecision, type ReviewEntry } from './reviewApi';
 import type { RegisterReviews } from './useRegisterReviews';
 
 /** The server's refusals that mean the list shown is out of date. */
@@ -17,6 +17,7 @@ const OUTDATED: Record<string, string> = {
   register_review_needs_rate: 'register.review.errors.needsRate',
   register_entry_own: 'register.review.errors.own',
   register_entry_not_reviewable: 'register.review.errors.failed',
+  [NOT_ASSIGNED]: 'register.review.errors.notAssigned',
 };
 
 const buttonClass =
@@ -88,7 +89,9 @@ const RegisterReview: React.FC<{ reviews: RegisterReviews }> = ({ reviews }) => 
       {error !== null && online && (
         <div role="alert" className="flex flex-wrap items-center gap-3">
           <p className="text-sm text-pos-muted">
-            {refusalText(error, t) ?? t('register.review.errors.unread')}
+            {refusalCode(error) === NOT_ASSIGNED
+              ? t('register.review.errors.notAssigned')
+              : (refusalText(error, t) ?? t('register.review.errors.unread'))}
           </p>
           <button
             type="button"
