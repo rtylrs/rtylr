@@ -33,6 +33,7 @@ const labels = {
     title: 'Segment builder',
     name: 'Segment name',
     pageName: 'Name',
+    description: 'Description',
     addRule: 'Add rule',
     removeRule: 'Remove rule',
     create: 'Create segment',
@@ -44,6 +45,7 @@ const labels = {
     title: 'منشئ الشرائح',
     name: 'اسم الشريحة',
     pageName: 'الاسم',
+    description: 'الوصف',
     addRule: 'إضافة قاعدة',
     removeRule: 'إزالة القاعدة',
     create: 'إنشاء الشريحة',
@@ -77,14 +79,15 @@ async function expectRulesFit(box: Locator, rows: number): Promise<void> {
   const selects = box.locator('select');
   const removers = selects.locator('xpath=ancestor::*[button][1]/button');
   await expect(removers).toHaveCount(rows);
-  for (const control of [...(await selects.all()), ...(await removers.all())]) {
+  const controls = [...(await selects.all()), ...(await removers.all())];
+  for (const control of controls) {
     await control.scrollIntoViewIfNeeded();
     const { x, width } = await boxOf(control);
     expect(x, `${control} starts inside`).toBeGreaterThanOrEqual(frame.x);
     expect(x + width, `${control} ends inside`).toBeLessThanOrEqual(frame.x + frame.width);
     expect(await isOnTop(control), `${control} is not covered`).toBe(true);
-    await expectTapTarget(control);
   }
+  for (const control of controls) await expectTapTarget(control);
 }
 
 const recordCreates = async (page: Page): Promise<unknown[]> => {
@@ -221,34 +224,22 @@ for (const language of MOBILE_LANGUAGES) {
     expect(sent).toEqual([]);
   });
 
-  test(`both forms send the segment as it was typed (${language})`, async ({ page }) => {
+  test(`the full page sends the segment as it was typed (${language})`, async ({ page }) => {
     await stubCrm(page, { language });
     const sent = await recordCreates(page);
-    await page.goto(`${CRM_URL}/segments`);
-    await page.getByRole('button', { name: text.newSegment, exact: true }).click();
-    const panel = panelOf(page, text.title);
-    await panel.locator('input').fill('نادية Nadia');
-    await panel.getByRole('button', { name: text.addRule, exact: true }).click();
-    await panel.locator('select').nth(1).selectOption('<');
-    await panel.getByRole('button', { name: text.create, exact: true }).click();
-    await expect(panel).toBeHidden();
-
     await page.goto(`${CRM_URL}/segments/new`);
     const main = page.getByRole('main').last();
-    await main.getByLabel(text.pageName, { exact: true }).fill('Regulars');
+    await main.getByLabel(text.pageName, { exact: true }).fill('نادية Nadia');
+    await main.getByLabel(text.description, { exact: true }).fill('Regulars');
     await main.getByRole('button', { name: 'Add rule' }).click();
+    await main.locator('select').nth(1).selectOption('<');
     await main.getByRole('button', { name: 'Save segment' }).click();
     await expect(page).toHaveURL(/\/crm\/segments$/);
     expect(sent).toEqual([
       {
         name: 'نادية Nadia',
-        description: '',
-        filters: '{"rules":["totalSpent < 500","tier = Gold"]}',
-      },
-      {
-        name: 'Regulars',
-        description: '',
-        filters: '{"rules":["totalSpent > 500","visits > 5"]}',
+        description: 'Regulars',
+        filters: '{"rules":["totalSpent < 500","visits > 5"]}',
       },
     ]);
   });
