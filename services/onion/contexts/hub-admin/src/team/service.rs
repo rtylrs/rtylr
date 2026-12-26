@@ -7,8 +7,8 @@ use onion_platform::backplane::Backplane;
 use onion_platform::tenant::TenantResolver;
 
 use crate::authorization::{
-    can_delegate_permissions, get_business_apps, get_effective_access_for_profile, load_snapshot,
-    scope_signature, RoleGrant,
+    can_delegate_permissions, get_business_apps, get_effective_access_for_profile,
+    is_tenant_app_id, load_snapshot, scope_signature, RoleGrant,
 };
 use crate::email;
 use crate::notification::{create_notifications, record_team_audit, record_team_audits};
@@ -564,10 +564,7 @@ impl TeamService {
         target_user_id: i64,
         app: &str,
     ) -> Result<(), TeamError> {
-        if !matches!(
-            app,
-            "pos" | "erp" | "hr" | "crm" | "finance" | "flow" | "insights" | "menu" | "recruit"
-        ) {
+        if !is_tenant_app_id(app) {
             return Err(TeamError::PermissionNotFound);
         }
         self.require_team_manager(actor_id, business_id)
