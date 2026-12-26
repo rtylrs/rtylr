@@ -1905,38 +1905,57 @@ async fn archiving_a_role_takes_it_out_of_open_invitations() {
 
 #[tokio::test]
 #[ignore = "requires ONION_TEST_DATABASE_URL pointing to a migrated MySQL fixture"]
-async fn saving_access_replaces_what_an_active_member_never_accepted() {
+async fn new_access_replaces_what_an_active_member_never_accepted() {
     let _guard = ONE_AT_A_TIME.lock().await;
-    let team = team(&[("member", "member", "active")]).await;
-    let (business, person) = (team.business, team.people["member"]);
+    let team = team(&[
+        ("edited", "member", "active"),
+        ("asked", "member", "active"),
+    ])
+    .await;
+    let business = team.business;
     let finance = system_role(&team.pool, "finance.manager").await;
     let crm = system_role(&team.pool, "crm.manager").await;
     // An active member can still have access waiting from an invitation.
-    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO authorization_license_assignments (business_id, user_id, app_id, status) VALUES
-            ({business}, {person}, 'finance', 'pending'), ({business}, {person}, 'crm', 'pending');
-         INSERT INTO authorization_role_assignments (business_id, user_id, app_id, role_id, status) VALUES
-            ({business}, {person}, 'finance', {finance}, 'pending'), ({business}, {person}, 'crm', {crm}, 'pending');"
-    )))
-    .execute(&team.pool)
-    .await
-    .unwrap();
+    for name in ["edited", "asked"] {
+        let person = team.people[name];
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO authorization_license_assignments (business_id, user_id, app_id, status) VALUES
+                ({business}, {person}, 'finance', 'pending'), ({business}, {person}, 'crm', 'pending');
+             INSERT INTO authorization_role_assignments (business_id, user_id, app_id, role_id, status) VALUES
+                ({business}, {person}, 'finance', {finance}, 'pending'), ({business}, {person}, 'crm', {crm}, 'pending');"
+        )))
+        .execute(&team.pool)
+        .await
+        .unwrap();
+    }
     team.save(
-        "member",
+        "edited",
         &["finance"],
         &[grant("finance", &[finance], &[])],
         &[],
     )
     .await
     .unwrap();
-    team.repo
-        .activate_normalized_authorization(business, person)
+    // Granting a request adds the app alone, without a role.
+    team.service()
+        .approve_access_request(team.owner, business, 0, team.people["asked"], "crm")
         .await
         .unwrap();
-    assert_eq!(
-        direct_access(&team.pool, business, person).await,
-        holding(&[("finance", finance)], "active")
-    );
+    for (name, expected) in [
+        ("edited", holding(&[("finance", finance)], "active")),
+        ("asked", vec!["crm app active".to_string()]),
+    ] {
+        let person = team.people[name];
+        team.repo
+            .activate_normalized_authorization(business, person)
+            .await
+            .unwrap();
+        assert_eq!(
+            direct_access(&team.pool, business, person).await,
+            expected,
+            "{name}"
+        );
+    }
 }
 
 #[tokio::test]
