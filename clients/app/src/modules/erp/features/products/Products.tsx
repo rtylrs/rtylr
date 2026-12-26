@@ -12,18 +12,16 @@ import {
   getProductStockStatus,
   useProducts,
   useDeleteProduct,
-  useCreateProduct,
   type Product,
   type ProductFilters,
 } from './useProducts';
-import { importProducts } from './importProducts';
+import ProductImport from './ProductImport';
 import { useCategories } from '../categories/useCategories';
 import ProductCard from '../../shared/components/ProductCard';
 import StockBadge from '../../shared/components/StockBadge';
 import FilterDrawer from '../../shared/components/FilterDrawer';
 import BulkActionBar from '../../shared/components/BulkActionBar';
 import ExportButton from '../../shared/components/ExportButton';
-import ImportCSV from '../../shared/components/ImportCSV';
 import PaginationControls from '../../shared/components/PaginationControls';
 import { SkeletonRow } from '../../shared/components/Skeleton';
 import QuickAddProductModal from '../../shared/components/QuickAddProductModal';
@@ -58,7 +56,6 @@ const Products: React.FC = () => {
   const hasMore = productResult?.hasMore ?? false;
   const { data: categories = [] } = useCategories();
   const deleteMut = useDeleteProduct();
-  const createProduct = useCreateProduct();
   const access = useUserStore((state) => state.user?.effectiveAccess);
   const canCreateProduct = canErpPermission('erp:products:create', access);
   const canDeleteProduct = canErpPermission('erp:products:delete', access);
@@ -137,23 +134,7 @@ const Products: React.FC = () => {
         description={`${totalProducts} product${totalProducts === 1 ? '' : 's'} in your catalog`}
         actions={
           <>
-            {canCreateProduct && (
-              <ImportCSV
-                onImport={(rows) =>
-                  importProducts(rows, (input) => createProduct.mutateAsync(input))
-                }
-                expectedColumns={[
-                  'name',
-                  'sku',
-                  'category_id',
-                  'supplier_id',
-                  'barcode',
-                  'description',
-                  'unit',
-                  'stock_quantity',
-                ]}
-              />
-            )}
+            {canCreateProduct && <ProductImport />}
             <ExportButton data={exportable} getData={getAllExportable} filename="products.csv" />
             <button
               type="button"

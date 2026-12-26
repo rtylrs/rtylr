@@ -11,6 +11,7 @@ on:
       - 'clients/pos/**'
       - 'clients/packages/**'
       - 'clients/scripts/**'
+      - 'clients/web/docs/**'
       - 'clients/pnpm-lock.yaml'
       - 'voxie/**'
       - '.github/workflows/portal.yml'
@@ -20,6 +21,7 @@ on:
       - 'clients/pos/**'
       - 'clients/packages/**'
       - 'clients/scripts/**'
+      - 'clients/web/docs/**'
       - 'clients/pnpm-lock.yaml'
       - 'voxie/**'
       - '.github/workflows/portal.yml'
@@ -129,6 +131,14 @@ jobs:
       # Every spec stubs the API with page.route(); nothing reaches a real backend.
       - name: End-to-end tests
         run: pnpm --filter @rtylr/portal test:e2e
+
+      - name: Collect deal task review screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crm-deal-task-review
+          path: clients/app/e2e/__screenshots__/crm-deal-task-*.png
+          retention-days: 7
 
       - name: Upload Playwright report
         if: failure()

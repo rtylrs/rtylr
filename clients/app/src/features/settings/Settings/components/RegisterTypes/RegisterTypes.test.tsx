@@ -113,6 +113,25 @@ describe('Register types settings', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Register types saved');
   });
 
+  it('keeps waste, staff meals and used in service off until the owner turns them on', async () => {
+    signIn({ isOwner: true });
+    renderPage();
+
+    const stock = await screen.findByRole('group', { name: 'Stock' });
+    for (const name of ['Waste', 'Staff meal', 'Used in service']) {
+      expect(within(stock).getByRole('switch', { name })).not.toBeChecked();
+    }
+    await userEvent.click(toggle('Waste'));
+    await userEvent.click(save());
+    await waitFor(() =>
+      expect(client.setRegisterTypes).toHaveBeenCalledWith({
+        enabledTypes: expect.arrayContaining([...DEFAULTS, 'waste']),
+      })
+    );
+    const { enabledTypes } = client.setRegisterTypes.mock.calls[0][0];
+    expect(enabledTypes).not.toContain('staff_meal');
+  });
+
   it('shows every type off after the owner turned them all off', async () => {
     signIn({ isOwner: true });
     client.getRegisterTypes.mockResolvedValue({ enabledTypes: [] });

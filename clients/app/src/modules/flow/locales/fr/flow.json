@@ -1331,6 +1331,8 @@
     "yourReports": "Vos équipes",
     "taskCount_one": "{{count}} tâche",
     "taskCount_other": "{{count}} tâches",
+    "openCount_one": "{{count}} ouverte",
+    "openCount_other": "{{count}} ouvertes",
     "completedCount_one": "{{count}} terminée",
     "completedCount_other": "{{count}} terminées",
     "memberCount_one": "{{count}} membre",
@@ -1446,7 +1448,12 @@
     "description": "Le lien est peut-être ancien, ou l'élément a été supprimé. Rien n'a été perdu.",
     "cta": "Aller à mes tâches"
   },
-  "projectNotFound": "Projet introuvable. Le lien est peut-être ancien, ou il a été supprimé.",
+  "otherBusiness": {
+    "project": "Ce tableau se trouve dans {{business}}.",
+    "task": "Cette tâche se trouve dans {{business}}.",
+    "current": "Vous êtes dans {{business}}.",
+    "switch": "Passer à {{business}}"
+  },
   "labels": {
     "removeLabel": "Supprimer {{name}}",
     "searchOrCreate": "Rechercher ou créer une étiquette",

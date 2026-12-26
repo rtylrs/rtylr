@@ -155,25 +155,26 @@ const ProductDetail: React.FC = () => {
         items={[{ label: 'Inventory', to: '/erp/inventory' }, { label: product.name ?? '' }]}
       />
 
-      <div className="flex items-start justify-between">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 sm:flex-nowrap">
+        <div className="flex min-w-0 items-center gap-3">
           <Link
             to="/erp/inventory"
-            className="h-8 w-8 rounded-lg flex items-center justify-center"
+            aria-label={t('erp.products.detail.backToInventory')}
+            className="h-8 w-8 shrink-0 pointer-coarse:h-11 pointer-coarse:w-11 rounded-lg flex items-center justify-center"
             style={{
               background: 'var(--hub-hover)',
               color: 'var(--hub-text-muted)',
               textDecoration: 'none',
             }}
           >
-            <ArrowLeft size={14} />
+            <ArrowLeft size={14} className="erp-directional-icon" />
           </Link>
-          <div>
+          <div className="min-w-0 break-words">
             <h2 className="text-xl font-semibold" style={{ color: 'var(--hub-text)' }}>
-              {product.name}
+              <span dir="auto">{product.name}</span>
             </h2>
             <p className="text-xs font-mono mt-0.5" style={{ color: 'var(--hub-text-dim)' }}>
-              {product.sku}
+              <bdi dir="ltr">{product.sku}</bdi>
             </p>
           </div>
         </div>
@@ -226,8 +227,8 @@ const ProductDetail: React.FC = () => {
               >
                 <Package size={32} style={{ color: 'var(--hub-text-dim)' }} />
               </div>
-              <div className="flex-1">
-                <div className="flex items-center gap-2 mb-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2 mb-2">
                   <StockBadge
                     stock={product.stockQuantity ?? 0}
                     lowStock={product.lowStockThreshold ?? 0}
@@ -259,7 +260,7 @@ const ProductDetail: React.FC = () => {
               </div>
             </div>
             <div
-              className="grid grid-cols-4 gap-4 mt-5 pt-5"
+              className="grid grid-cols-2 gap-4 mt-5 pt-5 sm:grid-cols-4"
               style={{ borderTop: '1px solid var(--hub-border)' }}
             >
               <div>
@@ -270,7 +271,7 @@ const ProductDetail: React.FC = () => {
                   {t('erp.products.costPrice')}
                 </p>
                 <p className="text-lg font-bold mt-0.5" style={{ color: 'var(--hub-text)' }}>
-                  {formatCurrency(product.costPrice ?? 0, currency)}
+                  <bdi dir="ltr">{formatCurrency(product.costPrice ?? 0, currency)}</bdi>
                 </p>
               </div>
               <div>
@@ -281,7 +282,7 @@ const ProductDetail: React.FC = () => {
                   {t('erp.products.salePrice')}
                 </p>
                 <p className="text-lg font-bold mt-0.5" style={{ color: ACCENT }}>
-                  {formatCurrency(product.salePrice ?? 0, currency)}
+                  <bdi dir="ltr">{formatCurrency(product.salePrice ?? 0, currency)}</bdi>
                 </p>
               </div>
               <div>
@@ -301,7 +302,7 @@ const ProductDetail: React.FC = () => {
                   })()}
                 </p>
               </div>
-              <div>
+              <div className="col-span-2 sm:col-span-1">
                 <p
                   className="text-[10px] uppercase tracking-wider"
                   style={{ color: 'var(--hub-text-dim)' }}

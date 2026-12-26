@@ -16,6 +16,7 @@ onion-caret = { path = "../../contexts/caret" }
 onion-crm-customers = { path = "../../contexts/crm-customers" }
 onion-crm-sales = { path = "../../contexts/crm-sales" }
 onion-erp-inventory = { path = "../../contexts/erp-inventory" }
+onion-follow-ups = { path = "../../crates/follow-ups" }
 onion-finance-accounts = { path = "../../contexts/finance-accounts" }
 onion-finance-expenses = { path = "../../contexts/finance-expenses" }
 onion-finance-recurring = { path = "../../contexts/finance-recurring" }

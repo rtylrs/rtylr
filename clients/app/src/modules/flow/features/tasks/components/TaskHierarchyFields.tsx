@@ -55,15 +55,15 @@ const TaskHierarchyFields: React.FC<TaskHierarchyFieldsProps> = ({
       ? [
           {
             value: currentParentId,
-            label: current
-              ? `${current.identifier} ${current.title}`
-              : (task.epicTitle ?? currentParentId),
+            prefix: current?.identifier,
+            label: current ? current.title : (task.epicTitle ?? currentParentId),
           },
         ]
       : []),
     ...candidates.map((c) => ({
       value: c.id,
-      label: `${c.identifier} ${c.title}`,
+      prefix: c.identifier,
+      label: c.title,
       icon: isEpic(c) ? <Layers size={11} aria-hidden="true" className="shrink-0" /> : undefined,
     })),
   ];

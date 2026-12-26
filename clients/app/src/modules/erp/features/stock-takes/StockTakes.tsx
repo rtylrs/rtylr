@@ -21,6 +21,7 @@ import PageHeader from '../../shared/components/PageHeader';
 import { SkeletonRow } from '../../shared/components/Skeleton';
 import { formatDate } from '../../shared/lib/format';
 import PaginationControls from '../../shared/components/PaginationControls';
+import FormDialog from '../../shared/components/FormDialog';
 import { toast } from 'sonner';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { routeLabels } from '../../shared/lib/routeLabels';
@@ -261,7 +262,7 @@ const StockTakes: React.FC = () => {
                 className="rounded-xl p-4"
                 style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
               >
-                <div className="flex items-center justify-between mb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3 sm:flex-nowrap sm:gap-0">
                   <div className="flex items-center gap-3">
                     <div
                       className="h-10 w-10 rounded-lg flex items-center justify-center"
@@ -324,12 +325,14 @@ const StockTakes: React.FC = () => {
                       return (
                         <label
                           key={key}
-                          className="flex items-center gap-3 text-xs"
+                          className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:flex-nowrap"
                           style={{ color: 'var(--hub-text-muted)' }}
                         >
-                          <span className="min-w-0 flex-1 truncate">{productName}</span>
+                          <span className="min-w-0 flex-1 basis-full truncate leading-5 sm:basis-0">
+                            {productName}
+                          </span>
                           <span
-                            className="shrink-0 text-[10px]"
+                            className="flex-1 text-[10px] sm:flex-none sm:shrink-0"
                             style={{ color: 'var(--hub-text-dim)' }}
                           >
                             {t('erp.stockTakes.expectedQty', { quantity: item.expectedQty ?? 0 })}
@@ -412,73 +415,61 @@ const StockTakes: React.FC = () => {
         onPageChange={setPage}
       />
 
-      {showCreate && (
-        <div
-          className="fixed inset-0 flex items-center justify-center"
-          style={{ background: 'var(--hub-overlay)', zIndex: 9999 }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowCreate(false);
-          }}
+      <FormDialog
+        open={showCreate}
+        title={t('erp.stockTakes.newStockTake')}
+        onClose={() => setShowCreate(false)}
+      >
+        <select
+          value={newWarehouseId}
+          onChange={(e) => setNewWarehouseId(e.target.value)}
+          style={inputStyle}
         >
-          <div
-            className="rounded-xl p-6 space-y-4 w-80"
-            style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
+          <option value="">{t('erp.stockTakes.selectWarehouse')}</option>
+          {warehouses.map((w) => (
+            <option key={w.id} value={w.id} dir="auto">
+              {w.name}
+            </option>
+          ))}
+        </select>
+        <input
+          value={newNotes}
+          onChange={(e) => setNewNotes(e.target.value)}
+          placeholder={t('erpCommon.notesOptional')}
+          style={inputStyle}
+        />
+        <p className="text-[11px]" style={{ color: 'var(--hub-text-dim)' }} aria-live="polite">
+          {inventoryLoading
+            ? t('erp.stockTakes.loadingInventory')
+            : inventoryError
+              ? t('erp.stockTakes.inventoryLoadFailed')
+              : t('erp.stockTakes.itemsWillBeIncluded')}
+        </p>
+        <div className="flex gap-2 justify-end">
+          <button
+            type="button"
+            onClick={() => setShowCreate(false)}
+            className="px-3 py-2 rounded-lg text-xs"
+            style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
           >
-            <h3 className="text-sm font-bold" style={{ color: 'var(--hub-text)' }}>
-              {t('erp.stockTakes.newStockTake')}
-            </h3>
-            <select
-              value={newWarehouseId}
-              onChange={(e) => setNewWarehouseId(e.target.value)}
-              style={inputStyle}
-            >
-              <option value="">{t('erp.stockTakes.selectWarehouse')}</option>
-              {warehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
-            <input
-              value={newNotes}
-              onChange={(e) => setNewNotes(e.target.value)}
-              placeholder={t('erpCommon.notesOptional')}
-              style={inputStyle}
-            />
-            <p className="text-[11px]" style={{ color: 'var(--hub-text-dim)' }} aria-live="polite">
-              {inventoryLoading
-                ? t('erp.stockTakes.loadingInventory')
-                : inventoryError
-                  ? t('erp.stockTakes.inventoryLoadFailed')
-                  : t('erp.stockTakes.itemsWillBeIncluded')}
-            </p>
-            <div className="flex gap-2 justify-end">
-              <button
-                type="button"
-                onClick={() => setShowCreate(false)}
-                className="px-3 py-2 rounded-lg text-xs"
-                style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
-              >
-                {t('erpCommon.cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={handleCreate}
-                disabled={
-                  createMut.isPending ||
-                  !newWarehouseId ||
-                  inventoryLoading ||
-                  itemsToCount.length === 0
-                }
-                className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
-                style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
-              >
-                {createMut.isPending ? 'Creating…' : 'Create'}
-              </button>
-            </div>
-          </div>
+            {t('erpCommon.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={handleCreate}
+            disabled={
+              createMut.isPending ||
+              !newWarehouseId ||
+              inventoryLoading ||
+              itemsToCount.length === 0
+            }
+            className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
+            style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
+          >
+            {createMut.isPending ? 'Creating…' : 'Create'}
+          </button>
         </div>
-      )}
+      </FormDialog>
     </motion.div>
   );
 };

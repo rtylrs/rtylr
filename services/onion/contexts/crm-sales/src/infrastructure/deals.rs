@@ -546,9 +546,18 @@ pub async fn convert(
     ))
 }
 pub async fn delete(pool: &MySqlPool, b: i64, id: i64) -> Result<(), SalesError> {
-    let work = super::work::linked(pool, b, "deal_id", &[id], false).await?;
+    for _ in 0..super::work::DELETE_TRIES {
+        if delete_once(pool, b, id).await? {
+            return Ok(());
+        }
+    }
+    Err(SalesError::Busy)
+}
+/// Returns false, and changes nothing, when a task got its Work task after the first read.
+async fn delete_once(pool: &MySqlPool, b: i64, id: i64) -> Result<bool, SalesError> {
+    let seen = super::work::linked(pool, b, "deal_id", &[id], false).await?;
     let mut tx = pool.begin().await?;
-    let work = onion_follow_ups::lock_tasks(&mut tx, b, &work).await?;
+    let work = onion_follow_ups::lock_tasks(&mut tx, b, &seen).await?;
     sqlx::query("SELECT id FROM crm_deals WHERE business_id=? AND id=? FOR UPDATE")
         .bind(b)
         .bind(id)
@@ -565,13 +574,17 @@ pub async fn delete(pool: &MySqlPool, b: i64, id: i64) -> Result<(), SalesError>
         return Err(SalesError::DealHasContract);
     }
     let mut gone = super::work::linked(&mut *tx, b, "deal_id", &[id], true).await?;
+    if gone.iter().any(|task| !seen.contains(task)) {
+        tx.rollback().await?;
+        return Ok(false);
+    }
     gone.retain(|task| work.contains(task));
     for sql in ["DELETE FROM crm_tasks WHERE business_id=? AND deal_id=?","DELETE FROM crm_touchpoints WHERE business_id=? AND deal_id=?","UPDATE crm_leads SET deal_id=NULL,status='connected',converted_at=NULL WHERE business_id=? AND deal_id=?","DELETE FROM crm_deals WHERE business_id=? AND id=?"]{
         sqlx::query(sql).bind(b).bind(id).execute(&mut *tx).await?;
     }
     onion_follow_ups::release(&mut tx, b, &gone).await?;
     tx.commit().await?;
-    Ok(())
+    Ok(true)
 }
 use crate::domain::deals::{win_terms, Moved, Transition};
 pub async fn transition(

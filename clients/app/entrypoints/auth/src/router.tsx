@@ -3,6 +3,8 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  defaultParseSearch,
+  defaultStringifySearch,
   Outlet,
   useRouterState,
 } from '@tanstack/react-router';
@@ -10,8 +12,8 @@ import { FullScreenLoader } from '@voxire/components';
 import { ErrorBoundary } from '@voxire/ui';
 import { AnimatedRoutes } from '@voxire/components';
 import Public from './layouts/Public/public';
+import Login from './features/login/Login';
 
-const Login = React.lazy(() => import('./features/login/Login'));
 const Register = React.lazy(() => import('./features/register/Register'));
 const ResetPassword = React.lazy(() => import('./features/reset-password/ResetPassword'));
 const ResetPasswordConfirm = React.lazy(
@@ -40,9 +42,15 @@ function PublicLayout(): React.JSX.Element {
 
   return (
     <Public hasHeader={false} hasPadding={false}>
-      <AnimatedRoutes animationKey={pathname}>
+      {/* The exiting route also renders the new Outlet. Mount the sign-in form
+          just once so the exit animation cannot discard early input. */}
+      {pathname === '/' || pathname === '/login' ? (
         <Outlet />
-      </AnimatedRoutes>
+      ) : (
+        <AnimatedRoutes animationKey={pathname}>
+          <Outlet />
+        </AnimatedRoutes>
+      )}
     </Public>
   );
 }
@@ -56,21 +64,13 @@ const publicLayoutRoute = createRoute({
 const indexRoute = createRoute({
   getParentRoute: () => publicLayoutRoute,
   path: '/',
-  component: () => (
-    <Suspense fallback={<FullScreenLoader />}>
-      <Login />
-    </Suspense>
-  ),
+  component: Login,
 });
 
 const loginRoute = createRoute({
   getParentRoute: () => publicLayoutRoute,
   path: '/login',
-  component: () => (
-    <Suspense fallback={<FullScreenLoader />}>
-      <Login />
-    </Suspense>
-  ),
+  component: Login,
 });
 
 const registerRoute = createRoute({
@@ -170,6 +170,20 @@ const routeTree = rootRoute.addChildren([
 
 export const router = createRouter({
   routeTree,
+  // Verification tokens look like decimals. JSON parsing would round long IDs
+  // and strip trailing zeros from the ten-digit code before the route sees it.
+  parseSearch: (search) => {
+    const parsed = defaultParseSearch(search);
+    const token = new URLSearchParams(search).get('token');
+    return token === null ? parsed : { ...parsed, token };
+  },
+  stringifySearch: (search) => {
+    const { token, ...rest } = search;
+    if (typeof token !== 'string') return defaultStringifySearch(search);
+    const query = new URLSearchParams(defaultStringifySearch(rest));
+    query.set('token', token);
+    return `?${query.toString()}`;
+  },
   defaultNotFoundComponent: () => (
     <Suspense fallback={<FullScreenLoader />}>
       <NotFound />

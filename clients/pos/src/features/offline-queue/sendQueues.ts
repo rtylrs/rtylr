@@ -1,10 +1,13 @@
 import { cashSessionIds, useCashMovementQueueStore } from '../../shared/stores/cashMovementQueueStore';
 import { useOfflineQueueStore } from '../../shared/stores/offlineQueueStore';
 import { canSendClose, sameQueuedClose, useSessionCloseQueueStore } from '../../shared/stores/sessionCloseQueueStore';
+import { useStockUseQueueStore } from '../../shared/stores/stockUseQueueStore';
+import { withoutDismissed } from '../../shared/stores/undoneEntries';
 import { retryCashMovement, syncPendingCashMovements } from '../cash-drop/cashMovementQueueSync';
 import { retrySessionClose, syncPendingSessionCloses } from '../close-session/sessionCloseQueueSync';
 import { syncPendingReceiptPhotos } from '../register/receipt/receiptPhotoQueue';
 import { syncPendingSlipPrints } from '../register/slip/slipPrintQueue';
+import { retryStockUse, syncPendingStockUses } from '../register/stock-use/stockUseSync';
 import { isDraining, runExclusiveDrain, runNextDrain } from './drainGuard';
 import { retryOfflineOrder, syncPendingOfflineOrders } from './offlineQueueSync';
 import { getActiveDrainBusinessId } from './queueBusinessGuard';
@@ -14,8 +17,10 @@ import { countUnanswered, countWaiting, unresolvedLegacyCash } from './sessionQu
 
 /**
  * Everything the till sends from its queues goes through here, one at a time
- * and always in this order: sales, cash entries, photos, slip prints, closes. The server
- * refuses an entry once its session is closed, so the close has to be last.
+ * and always in this order: sales, cash entries, photos, slip prints, closes. The
+ * server refuses an entry once its session is closed, so the close has to be last
+ * of these. Waste, meals and stock used in service belong to no session: they go
+ * after the closes, and never hold one back.
  */
 
 const ALL_QUEUES = 'all-queues';
@@ -45,7 +50,7 @@ export function pendingMoneyAtClose(sessionId: number): string {
     ...useOfflineQueueStore.getState().latest().filter((row) =>
       row.businessId === business && Number(row.sessionId ?? row.order.sessionId) === sessionId
     ),
-    ...useCashMovementQueueStore.getState().latest().filter((row) =>
+    ...withoutDismissed(useCashMovementQueueStore.getState().latest()).filter((row) =>
       row.businessId === business && cashSessionIds(row).has(sessionId)
     ),
   ].map(({ id, retries, status }) => [id, retries, status]));
@@ -88,8 +93,9 @@ async function sendInOrder(sales: WhichSales): Promise<PassResult> {
   const slips = hasTurn() ? await step(() => withinLimit(syncPendingSlipPrints())) : null;
   useCashMovementQueueStore.getState().latest();
   const closes = await step(() => syncPendingSessionCloses());
+  const stockUses = await step(() => syncPendingStockUses());
   return {
-    ...total(money, closes),
+    ...total(money, closes, stockUses),
     photosWaiting: photos ? Boolean(photos.tryAgain) : true,
     slipsWaiting: slips ? Boolean(slips.tryAgain) : true,
   };
@@ -139,6 +145,11 @@ export function sendOneOrder(id: string): Promise<boolean> {
 
 export function sendOneEntry(id: string): Promise<boolean> {
   return alone(async () => isGone(useCashMovementQueueStore, id) || retryCashMovement(id));
+}
+
+/** Null when the entry left the queue meanwhile: another tab sent it, or somebody discarded it there. */
+export function sendOneStockUse(id: string): Promise<boolean | null> {
+  return alone(async () => (isGone(useStockUseQueueStore, id) ? null : retryStockUse(id)));
 }
 
 export type CloseRetry = { sent: true } | { sent: false; left: number };

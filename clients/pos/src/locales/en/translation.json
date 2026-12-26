@@ -1008,7 +1008,7 @@
     "failedTitle": "Cash entries to review",
     "failedHint": "Check the register history before sending. If the entry was recorded again, sending it could count it twice.",
     "emptyTitle": "Nothing queued",
-    "emptyMessage": "Offline orders, session closes, and cash movements will appear here.",
+    "emptyMessage": "Offline orders, session closes, cash movements and stock entries will appear here.",
     "orderEntry_one": "Order · {{count}} item",
     "orderEntry_other": "Order · {{count}} items",
     "sessionCloseEntry": "Session close",
@@ -1036,8 +1036,17 @@
     "clearCloses_other": "{{count}} session closes",
     "discard": "Discard",
     "swapAmounts": "{{out}} for {{in}}",
+    "stockUses": "Stock entries",
+    "stockUseWaiting": "Waiting to be sent",
+    "stockUseRefused": "Not accepted",
+    "stockUseUnanswered": "No answer from the server",
+    "stockUseDiscardBy": "Only the employee who made this entry or a manager can discard it.",
+    "stockUseDiscardTitle": "Discard this entry?",
+    "stockUseDiscardMessage": "It will be deleted from this till and never sent. If you are not sure whether it arrived, press Retry first: it is never recorded twice.",
+    "stockUseFor": "For {{name}}",
     "undoFailed": "The undo was not accepted, so the entry still counts. If the register has closed or a manager already decided, a manager has to correct it.",
-    "undoAfterEntry": "Send the entry it undoes first, then this undo."
+    "undoAfterEntry": "Send the entry it undoes first, then this undo.",
+    "dismiss": "Dismiss"
   },
   "giftCards": {
     "title": "Gift Cards",
@@ -1379,7 +1388,8 @@
     "groups": {
       "out": "Money out",
       "in": "Money in",
-      "drawer": "Drawer and safe"
+      "drawer": "Drawer and safe",
+      "stock": "Stock"
     },
     "types": {
       "expense": "Expense",
@@ -1389,7 +1399,10 @@
       "drop": "Drop to safe",
       "topUp": "Top up from safe",
       "swap": "Swap currencies",
-      "float": "Opening float"
+      "float": "Opening float",
+      "waste": "Waste",
+      "staffMeal": "Staff meal",
+      "usedInService": "Used in service"
     },
     "hints": {
       "expense": "Pay a small expense in cash from the drawer",
@@ -1399,7 +1412,10 @@
       "drop": "Cash goes from the drawer to the safe",
       "topUp": "Cash comes from the safe into the drawer",
       "swap": "Change one currency for another in the drawer",
-      "float": "Count the cash the drawer starts with"
+      "float": "Count the cash the drawer starts with",
+      "waste": "Take spoiled, damaged or wasted items out of stock",
+      "staffMeal": "Take what a team member ate out of stock",
+      "usedInService": "Take items given or used while serving out of stock"
     },
     "currency": "Currency",
     "rate": "Rate: 1 {{base}} = {{rate}} {{code}}",
@@ -1425,7 +1441,10 @@
       "drop": "Drop of {{amount}} to the safe saved",
       "topUp": "Top-up of {{amount}} from the safe saved",
       "swap": "Swap saved",
-      "float": "Opening float set to {{amount}}"
+      "float": "Opening float set to {{amount}}",
+      "waste": "Waste of {{what}} saved",
+      "staffMeal": "Staff meal of {{what}} saved",
+      "usedInService": "Used in service: {{what}} saved"
     },
     "queued": "{{message}}. Kept offline and sent when the connection returns.",
     "errors": {
@@ -1459,6 +1478,29 @@
       "tooLarge": "This photo is larger than 10 MB. Choose a smaller one.",
       "notAnImage": "Choose a photo (an image file).",
       "queuedWithPhoto": "{{message}}. Kept offline with its photo; both are sent when the connection returns."
+    },
+    "stock": {
+      "product": "Product or menu item",
+      "products": "Matching products",
+      "searchProduct": "Search by name or SKU",
+      "changeProduct": "Change",
+      "loadingProducts": "Loading products",
+      "productsFailed": "The products could not be loaded. Connect to the internet once to pick products offline.",
+      "noProducts": "No product of this business is counted in stock.",
+      "noMatch": "No counted product matches.",
+      "quantity": "Quantity",
+      "staff": "Who had the meal",
+      "chooseStaff": "Choose a team member",
+      "noStaff": "The team list is not on this till yet. Connect to the internet to load it.",
+      "order": "Order (optional)",
+      "noOrder": "No order",
+      "noOrders": "No recent order to link. You can write the order in the note.",
+      "errors": {
+        "quantity": "Enter a quantity greater than zero.",
+        "notSignedIn": "Select a terminal and sign in before recording stock.",
+        "product": "Choose a product.",
+        "staff": "Choose who had the meal."
+      }
     },
     "goods": {
       "title": "What arrived",
@@ -1623,6 +1665,13 @@
       "table_name": "Table",
       "total": "Total",
       "discount_type": "Discount type",
+      "staff_name": "Team member",
+      "staff_state": "Team member now",
+      "actor_state": "Recorded by",
+      "product_state": "Product",
+      "stock_state": "Stock",
+      "cost": "Cost",
+      "cost_state": "Cost check",
       "discount_value": "Discount",
       "discount_amount": "Discount amount",
       "person": "Employee",
@@ -1697,6 +1746,24 @@
         "approved": "Manager approval",
         "override": "Manager override"
       },
+      "staff_state": {
+        "left": "No longer works here"
+      },
+      "actor_state": {
+        "left": "No longer works here"
+      },
+      "product_state": {
+        "inactive": "Not active any more"
+      },
+      "stock_state": {
+        "below_zero": "Went below zero",
+        "not_counted": "Not counted in stock"
+      },
+      "cost_state": {
+        "partial": "Part of the cost is not known",
+        "none": "There is no cost",
+        "other_currency": "The cost is in another currency"
+      },
       "ended": {
         "expired": "The PIN sign-in ran out"
       }
@@ -1715,6 +1782,9 @@
       "order_item_voided": "Item removed",
       "order_refunded": "Refund",
       "order_discounted": "Discount",
+      "stock_wasted": "Waste recorded",
+      "stock_staff_meal": "Staff meal recorded",
+      "stock_used_in_service": "Stock used in service",
       "order_split": "Order split",
       "order_moved": "Order moved",
       "people_signed_in": "Signed in",
@@ -1800,6 +1870,16 @@
       "change_for_till": "Change for the till",
       "count_correction": "Correcting a count"
     },
+    "waste": {
+      "expired": "Expired",
+      "damaged": "Damaged",
+      "made_wrong": "Made incorrectly",
+      "sample": "Sample"
+    },
+    "staff_meal": {
+      "shift_meal": "Shift meal",
+      "team_meal": "Team meal"
+    },
     "correction": {
       "entered_by_mistake": "Entered by mistake",
       "duplicate_entry": "Duplicate entry",
@@ -1813,6 +1893,7 @@
     "noDiscounts": "Your POS settings do not allow discounts. Ask a manager.",
     "overLimit": "This discount is above your allowed limit. Ask a manager.",
     "notHere": "Your PIN is not set up at this location. Ask a manager to add you here.",
+    "signInAgain": "Your PIN sign-in has ended. Enter your PIN again.",
     "zeroLimit": "Your discount limit is 0, so you cannot give discounts. Ask a manager to set a limit."
   }
 }

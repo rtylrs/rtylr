@@ -11,8 +11,8 @@ import { describe, expect, it } from 'vitest';
  * their project had been deleted when the server had merely failed.
  *
  * These are source assertions because the branch is reached through a query
- * hook two levels up; the behaviour of the failure notice itself is covered by
- * the four screens in ListLoadFailed's own suite.
+ * hook two levels up; what the screens show then is covered by the suite of
+ * ProjectUnavailable, which every one of them renders.
  */
 const SCREENS = ['ProjectDashboard.tsx', 'ProjectTimeline.tsx'] as const;
 const DIR = __dirname;
@@ -41,15 +41,15 @@ describe('a failed project load is not a missing project', () => {
       .filter((line) => !line.trim().startsWith('//'))
       .join('\n');
     expect(code).not.toContain('Project not found.');
-    expect(code).toContain("t('flow.projectNotFound')");
+    expect(code).toContain('<ProjectUnavailable');
   });
 
-  it.each(SCREENS)('%s checks the failure before the missing-project branch', (screen) => {
-    // Order matters: with `!project` first, a failure would still take the
-    // not-found path, because a failed request also leaves project undefined.
+  it.each(SCREENS)('%s decides about the project before its own requests', (screen) => {
+    // Order matters: a project in another business has its tasks refused too,
+    // which read as a failed load before the screen got to the project.
     const source = fs.readFileSync(path.join(DIR, screen), 'utf8');
-    expect(source.indexOf('if (projectLoadFailed || tasksLoadFailed)')).toBeLessThan(
-      source.indexOf('if (!project)')
+    expect(source.indexOf('if (!project)')).toBeLessThan(
+      source.indexOf('if (projectLoadFailed || tasksLoadFailed)')
     );
   });
 });

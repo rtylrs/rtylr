@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { pageTitle } from '../../shared/lib/pageTitle';
+import { formatDate } from '../../shared/lib/dateUtils';
 import { useParams, useNavigate, Link } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { HelmetContainer } from '@voxire/components';
@@ -38,7 +39,7 @@ import LeaveBalances from '../leave/LeaveBalances';
 import { canHrPermission } from '../../shared/lib/hrPermissions';
 
 const EmployeeProfile: React.FC = () => {
-  const { t } = useTranslation('hrCommon');
+  const { t, i18n } = useTranslation('hrCommon');
   const navigate = useNavigate();
   const isMobile = useIsMobile(900);
   const { id } = useParams({ strict: false });
@@ -216,11 +217,13 @@ const EmployeeProfile: React.FC = () => {
                 fontSize: 12,
               }}
             >
-              {staff.startDate && (
+              {staff.startDate && Number.isFinite(Date.parse(staff.startDate)) && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Calendar size={13} style={{ color: 'var(--hr-text-muted)' }} />
                   <span style={{ color: 'var(--hr-text)' }}>
-                    {t('hrStaff.profile.hiredOn', { date: staff.startDate })}
+                    {t('hrStaff.profile.hiredOn', {
+                      date: formatDate(staff.startDate, i18n.language),
+                    })}
                   </span>
                 </div>
               )}

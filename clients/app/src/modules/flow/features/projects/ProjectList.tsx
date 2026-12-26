@@ -19,6 +19,7 @@ import { DUE_LANES, PRIORITY_LABEL_KEY, PRIORITY_ORDER, epicLanes, laneKeyFor } 
 import { EpicFilterContext } from '../../shared/components/EpicChip';
 import FlowSelect from '../../shared/components/FlowSelect';
 import { ListLoadFailed } from '../../shared/components/ListLoadFailed';
+import { ProjectUnavailable } from '../../shared/components/ProjectUnavailable';
 import { useCanCreateTask } from '../../shared/lib/currentUser';
 import ProjectViewTabs from './ProjectViewTabs';
 import type { ApiStatus } from '../../shared/services/flowApi';
@@ -348,10 +349,19 @@ const ProjectList: React.FC = () => {
     downloadCsv(csvFileName(project?.name ?? '', todayIso()), csv);
   };
 
-  const viewPending = Boolean(project) && !(prefsReady && groupByReady);
+  if (!project) {
+    return (
+      <ProjectUnavailable
+        projectId={projectId}
+        isLoading={projectLoading}
+        loadFailed={projectMetadataFailed}
+        onRetry={() => void refetchProjects()}
+      />
+    );
+  }
+
   if (
-    viewPending ||
-    (projectLoading && !project) ||
+    !(prefsReady && groupByReady) ||
     (tasksQuery.isPending && !hasQueryFailed(tasksQuery)) ||
     (statusesQuery.isPending && !hasQueryFailed(statusesQuery))
   ) {
@@ -366,14 +376,6 @@ const ProjectList: React.FC = () => {
   // does, so a 500 used to tell the user their project had gone.
   if (projectLoadFailed) {
     return <ListLoadFailed onRetry={() => void refetchProjects()} />;
-  }
-
-  if (!project) {
-    return (
-      <div className="p-6" style={{ color: 'var(--flow-text-muted)' }}>
-        {t('flow.project.notFound')}
-      </div>
-    );
   }
 
   return (

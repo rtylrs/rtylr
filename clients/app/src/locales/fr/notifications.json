@@ -81,6 +81,7 @@
   "muted": "En sourdine. Vous ne recevrez plus rien sur {{subject}}.",
   "undo": "Annuler",
   "actionFailed": "Cela n’a pas fonctionné. Réessayez.",
+  "rowFailed": "Impossible d’afficher cette notification.",
   "settings": {
     "pageTitle": "Paramètres des notifications",
     "description": "Choisissez ce que vous recevez et où.",

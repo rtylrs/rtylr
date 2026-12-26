@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures';
+import { encodeListTeamResponse } from '@voxire/voxie/hub/team/members/v1/types';
 import {
   HR_PAYROLL_RUN_ID,
   HR_REVIEW_CYCLE_ID,
@@ -10,7 +11,13 @@ import {
   type HrWorkspace,
   type HrWorkspaceOptions,
 } from './support/hr';
-import { expectSmokeScreen, recordFailedResponses, type SmokeScreen } from './support/smoke';
+import {
+  expectNoFailures,
+  expectSmokeScreen,
+  recordFailures,
+  usd,
+  type SmokeScreen,
+} from './support/smoke';
 import { expectNoUnstubbedCalls, recordUnstubbedCalls } from './support/unstubbed';
 
 interface Screen extends SmokeScreen<HrWorkspace> {
@@ -38,7 +45,7 @@ const screens: Screen[] = [
     path: '/shifts/roster',
     heading: 'Roster Builder',
     shows: (hr) => fullName(hr, 1),
-    // HR-M02: the week does not fit, and Sunday is past the edge.
+    // The week scrolls sideways, so Sunday starts past the edge.
     cutOff: (scope) => scope.getByText('Sun15', { exact: true }),
   },
   { path: '/shifts', heading: 'Shifts', shows: (hr) => fullName(hr) },
@@ -111,11 +118,15 @@ const screens: Screen[] = [
   },
   { path: '/offboarding', heading: 'Offboarding', shows: (hr) => hr.offboardingTasks[0].task },
   { path: '/training', heading: 'Training', shows: (hr) => hr.courses[0].name },
-  { path: '/payroll', heading: 'Payroll', shows: () => '$169,651.05' },
+  {
+    path: '/payroll',
+    heading: 'Payroll',
+    shows: (hr) => usd(hr.payrollRuns.reduce((sum, run) => sum + (run.totalGross ?? 0), 0)),
+  },
   {
     path: `/payroll/${HR_PAYROLL_RUN_ID}`,
     heading: '2026-02-01, 2026-02-28',
-    shows: () => '$128,450.75',
+    shows: (hr) => usd(hr.payrollRuns[0].totalGross),
   },
   {
     path: '/payroll/my-payslips',
@@ -155,8 +166,25 @@ for (const language of ['en', 'ar'] as const) {
     for (const screen of language === 'en' ? screens : arabicScreens) {
       test(`${screen.path || '/'} opens with its heading and data`, async ({ page, context }) => {
         const unstubbed = await recordUnstubbedCalls(context);
-        const failed = recordFailedResponses(page);
+        const failures = recordFailures(page);
         const hr = await stubHrWorkspace(page, context, { ...screen.options, language });
+        if (screen.path === '/employees/new') {
+          await page.route('**/hub/team/members/v1/members?*', (route) => {
+            if (route.request().method() !== 'GET') return route.fallback();
+            const params = new URL(route.request().url()).searchParams;
+            if (params.get('page') !== '1' || params.get('page_size') !== '50') {
+              return route.fallback();
+            }
+            return route.fulfill({
+              json: encodeListTeamResponse({
+                users: [
+                  { id: '58742', fullName: 'Lee Chen', email: 'lee@example.com', isActive: true },
+                ],
+                total: 1,
+              }),
+            });
+          });
+        }
         await page.goto(`${HR_URL}${screen.path}`);
 
         await expect(page.locator('html')).toHaveAttribute(
@@ -164,8 +192,16 @@ for (const language of ['en', 'ar'] as const) {
           language === 'ar' ? 'rtl' : 'ltr'
         );
         await expectSmokeScreen(page, screen, hr);
+        if (screen.path === '/employees/new') {
+          const member = page.getByRole('combobox', { name: 'Team member (optional)' });
+          await expect(
+            member.getByRole('option', { name: 'Lee Chen (lee@example.com)', exact: true })
+          ).toBeEnabled();
+          await member.selectOption('58742');
+          await expect(member).toHaveValue('58742');
+        }
         await expectNoUnstubbedCalls(page, unstubbed);
-        expect(failed).toEqual([]);
+        await expectNoFailures(page, failures);
       });
     }
   });

@@ -3,6 +3,8 @@
   "popup": {
     "gotIt": "Got it",
     "showAgain": "Show this again",
+    "readMore": "Read more",
+    "readMoreLabel": "Read more (opens in a new tab)",
     "close": "Close"
   },
   "help": { "show": "Show help markers", "hide": "Hide help markers" },
@@ -16,6 +18,7 @@
   "intro": {
     "title": "New: guide markers",
     "body": "Click or tap a question mark to see what something is and how it works. On a computer, hovering shows a short summary first. You can turn them off in your account settings.",
+    "bodyShort": "Tap a “?” to see how something works.",
     "openSettings": "Open settings",
     "dismiss": "Got it"
   },

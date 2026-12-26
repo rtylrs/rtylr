@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCatalogue } from './catalogue';
+import { buildCatalogue, docsPages } from './catalogue';
 
 const SOURCE = 'clients/app/src/a.tsx';
 const ID = 'hub.account';
@@ -41,6 +41,7 @@ describe('buildCatalogue', () => {
           id: ID,
           module: 'hub',
           sources: [SOURCE],
+          sections: [],
           text: { en: text('English'), fr: text('French'), ar: text('Arabic') },
         },
       ],
@@ -54,6 +55,13 @@ describe('buildCatalogue', () => {
     delete input['ar/hub/account/index.md'];
 
     expect(build(input)).toMatchObject({ topics: [], errors: ['hub.account: missing in ar'] });
+  });
+
+  it('names the file whose first heading skips a level', () => {
+    const path = 'fr/hub/account/index.md';
+    const input = { ...files(), [path]: `${topic('French').split('\n## ')[0]}\n### Tips` };
+
+    expect(build(input).errors).toContain(`${path}: the first heading must start with "## "`);
   });
 
   it('reports a summary of 141 characters and accepts 140', () => {
@@ -118,6 +126,69 @@ describe('buildCatalogue', () => {
       'en/hub/account/index.md: topic hub.account is already defined by en/hub/account.md',
       'fr/hub/account/index.md: missing front matter',
       'hub.account: missing in ar',
+    ]);
+  });
+});
+
+const page = (sections: string[]): Record<string, string> => ({
+  ...files(),
+  'en/hub/account/index.md': topic('English', 'What it does.', [SOURCE]).replace(
+    'sources:',
+    ['sections:', ...sections.map((section) => `  - ${section}`), 'sources:'].join('\n')
+  ),
+});
+
+const withChildren = (sections: string[], children: string[]): Record<string, string> =>
+  children.reduce(
+    (input, child) => ({ ...input, ...files(`hub/account/${child}.md`) }),
+    page(sections)
+  );
+
+const buildAll = (input: Record<string, string>) =>
+  build(input, [ID, `${ID}.avatar`, `${ID}.phone`]);
+
+describe('page sections', () => {
+  it('reports a child topic whose page topic does not exist', () => {
+    const result = buildAll(files('hub/account/phone.md'));
+
+    expect(result.errors).toEqual(['hub.account.phone: no page topic hub.account']);
+  });
+
+  it('reports a child the page does not list', () => {
+    const result = buildAll(withChildren(['avatar'], ['avatar', 'phone']));
+
+    expect(result.errors).toEqual(['hub.account: sections does not list phone']);
+  });
+
+  it('reports a section listed more than once, one time per name', () => {
+    const result = buildAll(withChildren(['phone', 'phone', 'phone'], ['phone']));
+
+    expect(result.errors).toEqual(['hub.account: sections lists phone twice']);
+  });
+
+  it('reports a listed section with no topic', () => {
+    const result = buildAll(withChildren(['avatar', 'fax'], ['avatar']));
+
+    expect(result.errors).toEqual(['hub.account: sections lists unknown topic fax']);
+  });
+});
+
+describe('docsPages', () => {
+  it('returns each page with its sections in the listed order, not alphabetical', () => {
+    const { topics, errors } = buildAll(withChildren(['phone', 'avatar'], ['avatar', 'phone']));
+    const [account, avatar, phone] = topics;
+
+    expect(errors).toEqual([]);
+    expect(docsPages(topics)).toEqual([
+      {
+        id: ID,
+        module: 'hub',
+        text: account.text,
+        sections: [
+          { anchor: 'phone', text: phone.text },
+          { anchor: 'avatar', text: avatar.text },
+        ],
+      },
     ]);
   });
 });

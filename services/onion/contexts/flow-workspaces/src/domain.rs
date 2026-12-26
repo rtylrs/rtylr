@@ -11,6 +11,14 @@ pub mod relations;
 pub mod releases;
 pub mod task_query;
 pub mod view_settings;
+/// The length of every Work colour column.
+pub const MAX_COLOR_CHARS: usize = 20;
+pub fn epic_color(value: &str) -> Result<(), &'static str> {
+    if value.chars().count() > MAX_COLOR_CHARS {
+        return Err("epic_color must be at most 20 characters");
+    }
+    Ok(())
+}
 pub fn task_type(value: &str) -> Result<(), &'static str> {
     match value {
         "task" | "bug" | "feature" | "chore" | "spike" | "epic" => Ok(()),

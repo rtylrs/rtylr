@@ -36,6 +36,7 @@ function renderNav(projects: ApiProject[], preferences = createDefaultSidebarPre
     <SidebarNavigation
       preferences={preferences}
       update={vi.fn()}
+      onToggleGroup={vi.fn()}
       showPreviewRoutes={false}
       unreadNotifications={0}
       myIssuesCount={0}
@@ -78,12 +79,12 @@ describe('sidebar project counts', () => {
 
   it('shows the count when work remains', () => {
     renderNav([project({ taskCount: 6, completedCount: 2 })]);
-    expect(screen.getByText('4')).toBeInTheDocument();
+    expect(screen.getByText('4 open')).toHaveAttribute('title', '6 tasks');
   });
 
   it('renders the count with tabular figures, so the column does not shift', () => {
     renderNav([project({ taskCount: 6, completedCount: 2 })]);
-    expect(screen.getByText('4').className).toContain('tabular-nums');
+    expect(screen.getByText('4 open').className).toContain('tabular-nums');
   });
 
   it('hides it for a project with no tasks at all, not just a finished one', () => {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-i18next', () => ({
@@ -53,6 +53,25 @@ describe('TimeEntryForm prefill', () => {
     expect(screen.getByLabelText('hrTimeLogging.form.hours')).toHaveValue(1);
     expect(screen.getByLabelText('hrTimeLogging.form.minutes')).toHaveValue(30);
     expect(screen.getByLabelText('hrTimeLogging.form.description')).toHaveValue('Timer work');
+  });
+
+  it('submits the full elapsed duration of a multi-day timer', () => {
+    render(form(true, { durationMinutes: 3007, description: 'Stock count', source: 'timer' }));
+    const hours = screen.getByLabelText('hrTimeLogging.form.hours');
+    expect(hours).toHaveValue(50);
+    expect(hours).toBeValid();
+    fireEvent.click(screen.getByRole('button', { name: 'hrCommon.save' }));
+    expect(createEntryMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ durationMinutes: 3007, source: 'timer', employeeId: '1' }),
+      expect.any(Object)
+    );
+  });
+
+  it('keeps the single-day limit on manual hours', () => {
+    render(form(true, { source: 'manual' }));
+    const hours = screen.getByLabelText('hrTimeLogging.form.hours');
+    fireEvent.change(hours, { target: { value: '24' } });
+    expect(hours).toBeInvalid();
   });
 
   it('resets the fields on each open so the previous entry does not reappear', () => {

@@ -1023,7 +1023,7 @@
     "failedTitle": "Mouvements d’espèces à vérifier",
     "failedHint": "Consultez l’historique de caisse avant l’envoi. Si le mouvement a été saisi à nouveau, il risque d’être compté deux fois.",
     "emptyTitle": "Rien en attente",
-    "emptyMessage": "Les commandes, clôtures de caisse et mouvements d’espèces hors ligne apparaîtront ici.",
+    "emptyMessage": "Les commandes, clôtures de caisse, mouvements d’espèces et opérations de stock hors ligne apparaîtront ici.",
     "orderEntry_one": "Commande · {{count}} article",
     "orderEntry_many": "Commande · {{count}} articles",
     "orderEntry_other": "Commande · {{count}} articles",
@@ -1054,8 +1054,17 @@
     "clearCloses_other": "{{count}} clôtures de caisse",
     "discard": "Supprimer",
     "swapAmounts": "{{out}} contre {{in}}",
+    "stockUses": "Opérations de stock",
+    "stockUseWaiting": "En attente d’envoi",
+    "stockUseRefused": "Non acceptée",
+    "stockUseUnanswered": "Aucune réponse du serveur",
+    "stockUseDiscardBy": "Seul l’employé qui a saisi cette opération ou un responsable peut la supprimer.",
+    "stockUseDiscardTitle": "Supprimer cette opération ?",
+    "stockUseDiscardMessage": "Elle sera supprimée de cette caisse et ne sera jamais envoyée. En cas de doute sur son arrivée, appuyez d’abord sur Réessayer : elle ne sera jamais enregistrée deux fois.",
+    "stockUseFor": "Pour {{name}}",
     "undoFailed": "L’annulation n’a pas été acceptée : l’opération compte toujours. Si la caisse est clôturée ou si un responsable a déjà décidé, un responsable doit la corriger.",
-    "undoAfterEntry": "Envoyez d’abord l’opération à annuler, puis cette annulation."
+    "undoAfterEntry": "Envoyez d’abord l’opération à annuler, puis cette annulation.",
+    "dismiss": "Ignorer"
   },
   "giftCards": {
     "title": "Cartes cadeaux",
@@ -1402,7 +1411,8 @@
     "groups": {
       "out": "Sorties d’argent",
       "in": "Entrées d’argent",
-      "drawer": "Tiroir et coffre"
+      "drawer": "Tiroir et coffre",
+      "stock": "Stock"
     },
     "types": {
       "expense": "Dépense",
@@ -1412,7 +1422,10 @@
       "drop": "Dépôt au coffre",
       "topUp": "Appoint depuis le coffre",
       "swap": "Change de devises",
-      "float": "Fonds de caisse"
+      "float": "Fonds de caisse",
+      "waste": "Perte",
+      "staffMeal": "Repas du personnel",
+      "usedInService": "Utilisé en service"
     },
     "hints": {
       "expense": "Régler une petite dépense avec les espèces du tiroir",
@@ -1422,7 +1435,10 @@
       "drop": "Des espèces passent du tiroir au coffre",
       "topUp": "Des espèces passent du coffre au tiroir",
       "swap": "Changer une devise contre une autre dans le tiroir",
-      "float": "Compter les espèces de départ du tiroir"
+      "float": "Compter les espèces de départ du tiroir",
+      "waste": "Sortir du stock les articles périmés, abîmés ou perdus",
+      "staffMeal": "Sortir du stock ce qu’un membre de l’équipe a mangé",
+      "usedInService": "Sortir du stock les articles offerts ou utilisés pendant le service"
     },
     "currency": "Devise",
     "rate": "Taux : 1 {{base}} = {{rate}} {{code}}",
@@ -1448,7 +1464,10 @@
       "drop": "Dépôt de {{amount}} au coffre enregistré",
       "topUp": "Appoint de {{amount}} depuis le coffre enregistré",
       "swap": "Change enregistré",
-      "float": "Fonds de caisse fixé à {{amount}}"
+      "float": "Fonds de caisse fixé à {{amount}}",
+      "waste": "Perte enregistrée : {{what}}",
+      "staffMeal": "Repas du personnel enregistré : {{what}}",
+      "usedInService": "Utilisé en service enregistré : {{what}}"
     },
     "queued": "{{message}}. Conservé hors ligne et envoyé au retour de la connexion.",
     "errors": {
@@ -1482,6 +1501,29 @@
       "tooLarge": "Cette photo dépasse 10 Mo. Choisissez-en une plus légère.",
       "notAnImage": "Choisissez une photo (un fichier image).",
       "queuedWithPhoto": "{{message}}. Saisie et photo conservées hors ligne, envoyées au retour de la connexion."
+    },
+    "stock": {
+      "product": "Produit ou article du menu",
+      "products": "Produits correspondants",
+      "searchProduct": "Rechercher par nom ou référence",
+      "changeProduct": "Changer",
+      "loadingProducts": "Chargement des produits",
+      "productsFailed": "Impossible de charger les produits. Connectez-vous une fois à Internet pour choisir des produits hors ligne.",
+      "noProducts": "Aucun produit de cette entreprise n’est suivi en stock.",
+      "noMatch": "Aucun produit suivi en stock ne correspond.",
+      "quantity": "Quantité",
+      "staff": "Qui a pris le repas",
+      "chooseStaff": "Choisissez un membre de l’équipe",
+      "noStaff": "La liste de l’équipe n’est pas encore sur cette caisse. Connectez-vous à Internet pour la charger.",
+      "order": "Commande (facultatif)",
+      "noOrder": "Aucune commande",
+      "noOrders": "Aucune commande récente à associer. Vous pouvez l’indiquer dans la note.",
+      "errors": {
+        "quantity": "Saisissez une quantité supérieure à zéro.",
+        "notSignedIn": "Choisissez un terminal et connectez-vous avant d’enregistrer du stock.",
+        "product": "Choisissez un produit.",
+        "staff": "Choisissez qui a pris le repas."
+      }
     },
     "goods": {
       "title": "Ce qui est arrivé",
@@ -1646,6 +1688,13 @@
       "table_name": "Table",
       "total": "Total",
       "discount_type": "Type de remise",
+      "staff_name": "Membre de l’équipe",
+      "staff_state": "Situation actuelle",
+      "actor_state": "Enregistré par",
+      "product_state": "Produit",
+      "stock_state": "Stock",
+      "cost": "Coût",
+      "cost_state": "Contrôle du coût",
       "discount_value": "Remise",
       "discount_amount": "Montant de la remise",
       "person": "Employé",
@@ -1720,6 +1769,24 @@
         "approved": "Accord du responsable",
         "override": "Dérogation du responsable"
       },
+      "staff_state": {
+        "left": "Ne travaille plus ici"
+      },
+      "actor_state": {
+        "left": "Ne travaille plus ici"
+      },
+      "product_state": {
+        "inactive": "N’est plus actif"
+      },
+      "stock_state": {
+        "below_zero": "Passé sous zéro",
+        "not_counted": "Non suivi en stock"
+      },
+      "cost_state": {
+        "partial": "Une partie du coût est inconnue",
+        "none": "Il n’y a pas de coût",
+        "other_currency": "Le coût est dans une autre devise"
+      },
       "ended": {
         "expired": "La connexion par code PIN a expiré"
       }
@@ -1738,6 +1805,9 @@
       "order_item_voided": "Article retiré",
       "order_refunded": "Remboursement",
       "order_discounted": "Remise",
+      "stock_wasted": "Perte enregistrée",
+      "stock_staff_meal": "Repas du personnel enregistré",
+      "stock_used_in_service": "Stock utilisé en service",
       "order_split": "Commande divisée",
       "order_moved": "Commande déplacée",
       "people_signed_in": "Connexion",
@@ -1823,6 +1893,16 @@
       "change_for_till": "Monnaie pour la caisse",
       "count_correction": "Correction d’un comptage"
     },
+    "waste": {
+      "expired": "Produit périmé",
+      "damaged": "Produit endommagé",
+      "made_wrong": "Erreur de préparation",
+      "sample": "Échantillon"
+    },
+    "staff_meal": {
+      "shift_meal": "Repas de service",
+      "team_meal": "Repas d’équipe"
+    },
     "correction": {
       "entered_by_mistake": "Saisie par erreur",
       "duplicate_entry": "Écriture en double",
@@ -1836,6 +1916,7 @@
     "noDiscounts": "Vos réglages de caisse ne permettent pas d’appliquer une remise. Demandez à un responsable.",
     "overLimit": "Cette remise dépasse votre limite autorisée. Demandez à un responsable.",
     "notHere": "Votre code PIN n’est pas configuré à cet emplacement. Demandez à un responsable de vous ajouter ici.",
+    "signInAgain": "Votre connexion par code PIN a pris fin. Saisissez à nouveau votre code PIN.",
     "zeroLimit": "Votre limite de remise est de 0\u00a0: vous ne pouvez pas accorder de remise. Demandez à un responsable de fixer une limite."
   }
 }
