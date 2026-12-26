@@ -15,7 +15,7 @@ for (const language of MOBILE_LANGUAGES) {
         }),
       })
     );
-    await page.route('**/insights/register/v1/**', (route) =>
+    await page.route('http://localhost:9999/insights/register/v1/**', (route) =>
       route.fulfill({
         json: {
           from: '2026-12-01',
@@ -25,7 +25,7 @@ for (const language of MOBILE_LANGUAGES) {
         },
       })
     );
-    await page.route('**/pos/audit/v1/audit**', (route) => {
+    await page.route('http://localhost:9999/pos/audit/v1/audit**', (route) => {
       const params = new URL(route.request().url()).searchParams;
       const older = params.get('cursor') === 'older';
       const location = params.get('location_id');
