@@ -1,3 +1,6 @@
+import { encodeListPermissionCatalogResponse } from '@voxire/voxie/hub/permission/v1/types';
+import ar from '../src/locales/ar/common.json';
+import en from '../src/locales/en/common.json';
 import { expect, test } from './fixtures';
 import { PORTAL_URL, stubPortalSession } from './portal-session';
 import { captureForPR } from './support/screenshot';
@@ -14,18 +17,26 @@ for (const language of ['en', 'ar']) {
     );
     await page.route('**/hub/permission/v1/permissions**', (route) =>
       route.fulfill({
-        json: {
+        json: encodeListPermissionCatalogResponse({
           permissions: ['branding', 'categories', 'items', 'media', 'menus'].map((resource) => ({
-            app_id: 'menu',
+            appId: 'menu',
             key: `menu:${resource}:edit`,
             resource,
             action: 'edit',
           })),
-        },
+        }),
       })
     );
+    // The management guard reads the signed-in user before entering /roles.
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(PORTAL_URL);
+    await page.locator('#portal-app-navigation a[href="/roles"]').click();
+    const copy = language === 'en' ? en : ar;
+    await page
+      .getByRole('button', { name: copy.permissionProfiles.new, exact: true })
+      .first()
+      .click();
     await page.setViewportSize({ width: language === 'en' ? 1024 : 390, height: 900 });
-    await page.goto(`${PORTAL_URL}/roles?create=1`);
     await page.locator('#permission-profile-app').selectOption('menu');
     const category = page.getByRole('button', { name: /menu:categories:edit/ });
     await category.click();
