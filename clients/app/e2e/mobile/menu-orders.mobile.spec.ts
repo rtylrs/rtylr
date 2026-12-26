@@ -484,6 +484,18 @@ for (const language of MOBILE_LANGUAGES) {
     });
   }
 
+  test(`closing an order returns the focus to its View button in ${language}`, async ({
+    page,
+    context,
+  }) => {
+    const main = await openOrders(page, context, language);
+    const { dialog } = await openByKeyboard(page, main);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(views(orderRow(main, 9374))).toBeFocused();
+    await expectOnTop(views(orderRow(main, 9374)));
+  });
+
   test(`the quantity of a line can be read in ${language}`, async ({ page, context }) => {
     const main = await openOrders(page, context, language);
     await views(orderRow(main, 9351)).tap();
