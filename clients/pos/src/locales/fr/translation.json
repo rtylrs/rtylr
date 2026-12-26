@@ -1578,7 +1578,8 @@
         "needsRate": "Cette opération n’a pas encore de taux de change. Confirmez-la dans Finance.",
         "own": "Une autre personne doit vérifier une opération que vous avez enregistrée.",
         "failed": "La décision n’a pas pu être enregistrée. Réessayez.",
-        "unread": "Impossible de lire les opérations à vérifier."
+        "unread": "Impossible de lire les opérations à vérifier.",
+        "notAssigned": "Demandez à un propriétaire de vous affecter à cet établissement dans Équipe."
       }
     },
     "undo": {
