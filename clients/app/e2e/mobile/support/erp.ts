@@ -1,4 +1,3 @@
-import { encodeListExchangeRatesResponse } from '@voxire/voxie/hub/currency/v1/types';
 import { encodeListBillsResponse } from '@voxire/voxie/finance/bill/v1/types';
 import { encodeListExpensesResponse } from '@voxire/voxie/finance/expenses/v1/types';
 import { encodeListBrandsResponse, type Brand } from '@voxire/voxie/erp/brand/v1/types';
@@ -914,9 +913,6 @@ export async function stubErpWorkspace(
   const read = (path: string, answer: ReadAnswer): Promise<void> => stubRead(page, path, answer);
   const personName = TEXT[data.language].people[0];
 
-  await read('/hub/currency/v1/rates', () =>
-    encodeListExchangeRatesResponse({ baseCurrency: 'USD', rates: [] })
-  );
   await read('/hub/subscription/v1/my', () =>
     encodeGetMySubscriptionResponse({
       subscription: {
