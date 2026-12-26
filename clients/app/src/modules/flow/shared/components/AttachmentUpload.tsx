@@ -11,6 +11,7 @@ import { ExternalLink, Upload, FileText, Image as ImageIcon, X, AlertCircle } fr
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Attachment, useFlowStore } from '../stores/flowStore';
+import ConfirmDialog from './ConfirmDialog';
 import {
   useResolveAssetUrl,
   useSignedAssetUrl,
@@ -261,6 +262,43 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Removing cannot be undone, so it asks first, like deleting a task.
+  const [asking, setAsking] = useState<Attachment | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const removeButton = useRef<HTMLButtonElement | null>(null);
+  // Set while the question is open and cleared by its answer: a second tap on
+  // Delete finds nothing left to remove.
+  const askedId = useRef<string | null>(null);
+  const removedId = useRef<string | null>(null);
+  const ask = (attachment: Attachment, button: HTMLButtonElement) => {
+    removeButton.current = button;
+    askedId.current = attachment.id;
+    setAsking(attachment);
+  };
+  const stopAsking = () => {
+    askedId.current = null;
+    setAsking(null);
+  };
+  const confirmRemove = () => {
+    const id = askedId.current;
+    if (!id) return;
+    removedId.current = id;
+    stopAsking();
+    onRemove?.(id);
+  };
+  // The dialog has no trigger of its own to hand the focus back to.
+  const wasAsking = useRef(false);
+  useEffect(() => {
+    if (wasAsking.current && !asking) removeButton.current?.focus();
+    wasAsking.current = asking !== null;
+  }, [asking]);
+  // The focused button goes with its file.
+  useLayoutEffect(() => {
+    if (!removedId.current || attachments.some((a) => a.id === removedId.current)) return;
+    removedId.current = null;
+    if (document.activeElement === document.body) addButton.current?.focus();
+  }, [attachments]);
+
   const [dragging, setDragging] = useState(false);
   const canAdd = Boolean(onAdd) && !disabled;
 
@@ -428,7 +466,7 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
               {onRemove && !disabled && (canRemove?.(a) ?? true) && (
                 <button
                   type="button"
-                  onClick={() => onRemove(a.id)}
+                  onClick={(event) => ask(a, event.currentTarget)}
                   aria-label={t('flow.taskDetail.removeAttachmentLabel')}
                   className="h-5 w-5 rounded-sm opacity-0 group-hover:opacity-100 flex items-center justify-center hover:bg-[var(--flow-active)]"
                   style={{ color: 'var(--flow-text-dim)' }}
@@ -442,6 +480,7 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
       </div>
       <div>
         <button
+          ref={addButton}
           type="button"
           onClick={() => {
             if (!uploading && !disabled) ref.current?.click();
@@ -488,6 +527,23 @@ export const AttachmentUpload: React.FC<AttachmentUploadProps> = ({
           </div>
         </DialogContent>
       </Dialog>
+      <ConfirmDialog
+        open={asking !== null}
+        onOpenChange={(open) => !open && stopAsking()}
+        title={t('flow.taskDetail.removeAttachmentLabel')}
+        description={
+          <>
+            {t('flow.taskMenu.deleteConfirmPrefix')}{' '}
+            <strong dir="auto" className="[overflow-wrap:anywhere]">
+              {asking?.name}
+            </strong>
+            {t('flow.taskMenu.deleteConfirmSuffix')}
+          </>
+        }
+        confirmLabel={t('flowCommon.delete')}
+        cancelLabel={t('flowCommon.cancel')}
+        onConfirm={confirmRemove}
+      />
       <input ref={ref} type="file" multiple className="hidden" onChange={handleFile} />
     </div>
   );
