@@ -36,10 +36,10 @@ import { currencyName, formatRate, normalizeRate, normalizeRateGap } from './rat
 export const MANAGE_PERMISSION = 'hub:business:settings:manage';
 
 /**
- * A POS manager may also override rates, when the role covers every location:
+ * Who may also override rates from a POS role, when it covers every location:
  * the API allows the same, since a rate applies to the whole business.
  */
-export const POS_RATE_PERMISSION = 'pos:cash:approve';
+export const POS_RATE_PERMISSION = 'pos:rates:manage';
 
 const TOUCH = 'min-h-11';
 const FIELD = 'h-11 text-base sm:text-sm';
