@@ -66,6 +66,7 @@ export function useKeyboardShortcuts() {
       // c => new task
       if (e.key === 'c') {
         if (
+          /^\/flow\/p\/[^/]+\/settings(?:\/|$)/.test(window.location.pathname) ||
           quickCreateOpen ||
           commandBarOpen ||
           !canFlowPermission('flow:tasks:create', user?.effectiveAccess)

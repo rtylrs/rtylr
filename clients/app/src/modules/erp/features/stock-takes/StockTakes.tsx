@@ -261,7 +261,7 @@ const StockTakes: React.FC = () => {
                 className="rounded-xl p-4"
                 style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
               >
-                <div className="flex items-center justify-between mb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3 sm:flex-nowrap sm:gap-0">
                   <div className="flex items-center gap-3">
                     <div
                       className="h-10 w-10 rounded-lg flex items-center justify-center"
@@ -324,12 +324,14 @@ const StockTakes: React.FC = () => {
                       return (
                         <label
                           key={key}
-                          className="flex items-center gap-3 text-xs"
+                          className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:flex-nowrap"
                           style={{ color: 'var(--hub-text-muted)' }}
                         >
-                          <span className="min-w-0 flex-1 truncate">{productName}</span>
+                          <span className="min-w-0 flex-1 basis-full truncate leading-5 sm:basis-0">
+                            {productName}
+                          </span>
                           <span
-                            className="shrink-0 text-[10px]"
+                            className="flex-1 text-[10px] sm:flex-none sm:shrink-0"
                             style={{ color: 'var(--hub-text-dim)' }}
                           >
                             {t('erp.stockTakes.expectedQty', { quantity: item.expectedQty ?? 0 })}

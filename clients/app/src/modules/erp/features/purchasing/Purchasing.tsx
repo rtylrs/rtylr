@@ -7,12 +7,11 @@ import {
   type PurchaseOrder,
   usePurchaseOrders,
   useCreatePurchaseOrder,
-  fetchAllPurchaseOrders,
+  fetchPurchaseOrderExport,
   useAllPurchaseOrders,
 } from './usePurchaseOrders';
 import * as purchaseOrderQueries from './usePurchaseOrders';
 import {
-  displayPurchaseOrderStatus,
   getPurchaseOrderStatusCounts,
   purchaseOrderLabel,
   purchaseOrderStatusFilter,
@@ -154,10 +153,14 @@ const Purchasing: React.FC = () => {
   const hasMore = ordersResult?.hasMore ?? false;
   const navigate = useNavigate();
   const createMut = useCreatePurchaseOrder();
-  const { data: supplierResult } = useSuppliers();
+  const { data: supplierResult, isError: suppliersFailed } = useSuppliers();
   const suppliers = supplierResult?.suppliers ?? [];
   // The picker must offer the whole catalog, not the first page of it.
-  const { data: products = [] } = useAllProducts();
+  const { data: productResult, isError: productsFailed } = useAllProducts();
+  const products = productResult ?? [];
+  const needsSupplier = supplierResult !== undefined && suppliers.length === 0;
+  const needsProduct = productResult !== undefined && products.length === 0;
+  const catalogFailed = suppliersFailed || productsFailed;
   const productNameById = useMemo(
     () => new Map(products.map((product) => [product.id ?? '', product.name ?? ''])),
     [products]
@@ -186,26 +189,10 @@ const Purchasing: React.FC = () => {
 
   const filteredOrders = orders;
 
-  const toExportRows = useCallback(
-    (purchaseOrders: PurchaseOrder[]) =>
-      purchaseOrders.map((o) => ({
-        id: o.id,
-        supplier: supplierName(o.supplierId),
-        createdAt: o.createdAt,
-        expectedDelivery: o.expectedDelivery ?? '',
-        // List rows intentionally omit line items; leave the count unknown
-        // rather than exporting a misleading zero.
-        items: o.items?.length ? o.items.length : '',
-        total: o.total,
-        status: displayPurchaseOrderStatus(o.status ?? ''),
-      })),
-    [supplierName]
+  const getAllExportable = useCallback(
+    () => fetchPurchaseOrderExport(status, supplierName, t('erp.purchasing.itemsUnavailable')),
+    [status, supplierName, t]
   );
-  const exportable = useMemo(() => toExportRows(filteredOrders), [filteredOrders, toExportRows]);
-  const getAllExportable = useCallback(async () => {
-    const allFilteredOrders = await fetchAllPurchaseOrders({ status });
-    return toExportRows(allFilteredOrders);
-  }, [status, toExportRows]);
 
   const statusCounts = getPurchaseOrderStatusCounts(allOrders);
 
@@ -257,11 +244,7 @@ const Purchasing: React.FC = () => {
           {t(routeLabels['/erp/purchasing'].title)}
         </h2>
         <div className="flex items-center gap-2">
-          <ExportButton
-            data={exportable}
-            getData={getAllExportable}
-            filename="purchase-orders.csv"
-          />
+          <ExportButton data={[]} getData={getAllExportable} filename="purchase-orders.csv" />
           <button
             type="button"
             onClick={() => setShowCreate(true)}
@@ -426,13 +409,34 @@ const Purchasing: React.FC = () => {
           }}
         >
           <div
-            className="rounded-xl p-6 space-y-4 w-80"
+            className="rounded-xl p-6 space-y-4 w-80 max-h-[90vh] overflow-y-auto"
             style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
           >
             <h3 className="text-sm font-bold" style={{ color: 'var(--hub-text)' }}>
               {t('erp.purchasing.newPurchaseOrder')}
             </h3>
+            {(catalogFailed || needsSupplier || needsProduct) && (
+              <div role="status" className="space-y-2 text-sm" style={{ color: 'var(--hub-text)' }}>
+                {catalogFailed ? (
+                  <p>{t('erp.purchasing.catalogFailed')}</p>
+                ) : (
+                  <>
+                    {needsSupplier && (
+                      <Link className="block underline" to="/erp/suppliers">
+                        {t('erp.purchasing.addSupplierFirst')}
+                      </Link>
+                    )}
+                    {needsProduct && (
+                      <Link className="block underline" to="/erp/inventory">
+                        {t('erp.purchasing.addProductFirst')}
+                      </Link>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
             <select
+              disabled={needsSupplier}
               value={newSupplierId}
               onChange={(e) => setNewSupplierId(e.target.value)}
               className="w-full px-3 py-2 rounded-lg text-sm outline-none"
@@ -501,7 +505,13 @@ const Purchasing: React.FC = () => {
               <button
                 type="button"
                 onClick={handleCreatePO}
-                disabled={createMut.isPending || !newSupplierId || !newPoNumber.trim()}
+                disabled={
+                  createMut.isPending ||
+                  needsSupplier ||
+                  needsProduct ||
+                  !newSupplierId ||
+                  !newPoNumber.trim()
+                }
                 className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
                 style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
               >

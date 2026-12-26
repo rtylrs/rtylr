@@ -109,7 +109,7 @@ for (const theme of ['light', 'dark'] as const) {
       .getByRole('navigation', { name: 'Apps', exact: true })
       .getByRole('link', { name: 'Home', exact: true })
       .click();
-    await expect(page.getByRole('heading', { name: 'Welcome back, Sam' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Welcome, Sam' })).toBeVisible();
     await expect(page.locator('.portal-shell')).not.toHaveAttribute('data-app');
   });
 }

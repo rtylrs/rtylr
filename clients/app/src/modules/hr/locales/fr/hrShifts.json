@@ -37,6 +37,7 @@
     "published": "Planning publié"
   },
   "schedule": {
+    "addShift": "+ ajouter un poste",
     "fillAllFields": "Complétez tous les champs",
     "shiftSaved": "Poste enregistré",
     "shiftRemoved": "Poste supprimé",

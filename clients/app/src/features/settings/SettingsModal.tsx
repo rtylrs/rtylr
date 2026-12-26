@@ -16,6 +16,8 @@ import { Dialog, DialogContent, DialogTitle } from '../../shared/components/ui';
 import { useUserStore } from '../../shared/stores/userStore';
 import { useAddons, isAddonEnabled } from '../../shared/hooks/queries/useAddons';
 import { canAccessPortalPath } from '../../shared/utils/canAccessPortalPath';
+import { GuideHelpButton } from '../../shell/GuideHelpButton';
+import { GuideRevealRegion } from '../../shell/PortalGuide';
 import SettingsNavigation from '../../shell/SettingsNavigation';
 import { addonSettingsItems, settingsNavItems, useFlagShownItems } from '../../shell/navigation';
 import { createSettingsRoutes } from './settingsRoutes';
@@ -32,6 +34,7 @@ function SettingsModalLayout() {
   const user = useUserStore((state) => state.user);
   const { data: addons = [] } = useAddons();
   const [query, setQuery] = useState('');
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
   const shownSettings = useFlagShownItems(settingsNavItems);
   const items = [
     ...shownSettings,
@@ -39,24 +42,29 @@ function SettingsModalLayout() {
   ].filter((item) => canAccessPortalPath(user, item.path));
 
   return (
-    <div className="settings-modal">
-      <nav className="settings-modal-nav" aria-label={t('common.nav.settings')}>
-        <p className="settings-modal-title" aria-hidden>
-          {t('common.nav.settings')}
-        </p>
-        <SettingsNavigation
-          items={items}
-          query={query}
-          onQueryChange={setQuery}
-          onNavigate={() => undefined}
-        />
-      </nav>
-      <div className="settings-modal-content">
-        <ErrorBoundary>
-          <Outlet />
-        </ErrorBoundary>
+    <GuideRevealRegion page={pathname}>
+      <div className="settings-modal">
+        <nav className="settings-modal-nav" aria-label={t('common.nav.settings')}>
+          <div className="settings-modal-heading">
+            <p className="settings-modal-title" aria-hidden>
+              {t('common.nav.settings')}
+            </p>
+            <GuideHelpButton />
+          </div>
+          <SettingsNavigation
+            items={items}
+            query={query}
+            onQueryChange={setQuery}
+            onNavigate={() => undefined}
+          />
+        </nav>
+        <div className="settings-modal-content">
+          <ErrorBoundary>
+            <Outlet />
+          </ErrorBoundary>
+        </div>
       </div>
-    </div>
+    </GuideRevealRegion>
   );
 }
 

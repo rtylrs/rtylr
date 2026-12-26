@@ -64,6 +64,19 @@ describe('useHrSettings', () => {
     mocks.getSettings.mockReset();
   });
 
+  it('keeps the saved week start and default work schedule id', async () => {
+    mocks.getSettings.mockResolvedValue({
+      config: { workWeekStart: 'Sunday', defaultWorkScheduleId: 42 },
+    });
+    const { result } = renderHook(() => useHrSettings(), { wrapper: createWrapper() });
+    await waitFor(() =>
+      expect(result.current.data).toMatchObject({
+        workWeekStart: 'Sunday',
+        defaultWorkScheduleId: '42',
+      })
+    );
+  });
+
   it('unwraps the /hr/config response envelope before parsing settings', async () => {
     mocks.getSettings.mockResolvedValue({ config: settings });
 

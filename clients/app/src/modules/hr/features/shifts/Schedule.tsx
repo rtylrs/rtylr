@@ -3,7 +3,13 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { HelmetContainer } from '@voxire/components';
 import { ChevronLeft, ChevronRight, Send } from 'lucide-react';
-import { usePublishWeek, useUpsertShift, useDeleteShift } from '../../shared/hooks/useHrExtras';
+import { useDefaultWorkSchedule } from '../../shared/hooks/queries/useSetup';
+import {
+  useHrSettings,
+  usePublishWeek,
+  useUpsertShift,
+  useDeleteShift,
+} from '../../shared/hooks/useHrExtras';
 import { useShifts } from './useShifts';
 import { toLocalDateString as dayStr } from '../../shared/utils/dateRange';
 import {
@@ -21,13 +27,6 @@ import {
 import ShiftCell from '../../shared/components/ShiftCell';
 import { ScheduleShift } from '../../shared/services/hrExtras';
 
-function startOfWeek(date: Date) {
-  const d = new Date(date);
-  const day = d.getDay();
-  const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-  return new Date(d.setDate(diff));
-}
-
 function addDays(d: Date, n: number) {
   const r = new Date(d);
   r.setDate(r.getDate() + n);
@@ -37,9 +36,16 @@ function addDays(d: Date, n: number) {
 const ROLE_COLORS = ['#8b5cf6', '#10b981', '#3b82f6', '#f59e0b', '#ef4444'];
 
 const Schedule: React.FC = () => {
-  const { t } = useTranslation('hrCommon');
+  const { t, i18n } = useTranslation('hrCommon');
+  const settings = useHrSettings();
+  const defaults = useDefaultWorkSchedule(settings.data?.defaultWorkScheduleId);
+  const firstDay = settings.data?.workWeekStart === 'Sunday' ? 0 : 1;
   const isMobile = useIsMobile(900);
-  const [weekStart, setWeekStart] = useState(startOfWeek(new Date()));
+  const [anchor, setAnchor] = useState(() => new Date());
+  const weekStart = useMemo(
+    () => addDays(anchor, -((anchor.getDay() - firstDay + 7) % 7)),
+    [anchor, firstDay]
+  );
   const days = useMemo(
     () => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
     [weekStart]
@@ -62,7 +68,13 @@ const Schedule: React.FC = () => {
   }, [days, shifts]);
 
   const openNew = (day: string) => {
-    setEditing({ day, start: '09:00', end: '17:00', color: ROLE_COLORS[0], published: false });
+    setEditing({
+      day,
+      start: defaults.data?.startTime || '09:00',
+      end: defaults.data?.endTime || '17:00',
+      color: ROLE_COLORS[0],
+      published: false,
+    });
     setModalOpen(true);
   };
 
@@ -100,16 +112,18 @@ const Schedule: React.FC = () => {
     );
   };
 
-  const weekLabel = `${weekStart.toLocaleDateString('en-US', {
+  const weekLabel = `${weekStart.toLocaleDateString(i18n.language, {
     month: 'short',
     day: 'numeric',
-  })} - ${addDays(weekStart, 6).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+  })} - ${addDays(weekStart, 6).toLocaleDateString(i18n.language, { month: 'short', day: 'numeric' })}`;
 
+  if (settings.isError)
+    return <QueryError onRetry={() => void settings.refetch()} isRetrying={settings.isFetching} />;
   if (schedule.isError) {
     return <QueryError onRetry={() => void schedule.refetch()} isRetrying={schedule.isFetching} />;
   }
 
-  if (schedule.isPending) return <Skeleton height={260} />;
+  if (schedule.isPending || settings.isPending) return <Skeleton height={260} />;
 
   return (
     <>
@@ -121,13 +135,15 @@ const Schedule: React.FC = () => {
           right={
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <Button
+                aria-label={t('hrShifts.prevWeek')}
                 icon={<ChevronLeft size={13} />}
-                onClick={() => setWeekStart(addDays(weekStart, -7))}
+                onClick={() => setAnchor(addDays(anchor, -7))}
               />
-              <Button onClick={() => setWeekStart(startOfWeek(new Date()))}>Today</Button>
+              <Button onClick={() => setAnchor(new Date())}>{t('hrShifts.today')}</Button>
               <Button
+                aria-label={t('hrShifts.nextWeek')}
                 icon={<ChevronRight size={13} />}
-                onClick={() => setWeekStart(addDays(weekStart, 7))}
+                onClick={() => setAnchor(addDays(anchor, 7))}
               />
               <Button
                 variant="primary"
@@ -145,6 +161,9 @@ const Schedule: React.FC = () => {
         />
         <p style={{ margin: 0, fontSize: 12, color: 'var(--hr-text-muted)' }}>{weekLabel}</p>
 
+        {defaults.isError && (
+          <QueryError onRetry={() => void defaults.refetch()} isRetrying={defaults.isFetching} />
+        )}
         {staffQuery.isError && (
           <Card role="alert" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <span>{t('hrStaff.restricted.title')}</span>
@@ -180,10 +199,10 @@ const Schedule: React.FC = () => {
                         fontWeight: 600,
                       }}
                     >
-                      {d.toLocaleDateString('en-US', { weekday: 'short' })}
+                      {d.toLocaleDateString(i18n.language, { weekday: 'short' })}
                     </div>
                     <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--hr-text)' }}>
-                      {d.getDate()}
+                      {d.toLocaleDateString(i18n.language, { day: 'numeric' })}
                     </div>
                   </div>
                   <div
@@ -218,7 +237,7 @@ const Schedule: React.FC = () => {
                     ))}
                     <button
                       type="button"
-                      disabled={!staff}
+                      disabled={!staff || defaults.isLoading || defaults.isError}
                       onClick={() => openNew(dayStr(d))}
                       style={{
                         padding: '6px',
@@ -230,7 +249,7 @@ const Schedule: React.FC = () => {
                         cursor: 'pointer',
                       }}
                     >
-                      + add shift
+                      {t('hrShifts.schedule.addShift')}
                     </button>
                   </div>
                 </div>
@@ -290,6 +309,8 @@ const Schedule: React.FC = () => {
                   {ROLE_COLORS.map((c) => (
                     <button
                       key={c}
+                      aria-label={`${t('hrShifts.schedule.color')} ${c}`}
+                      aria-pressed={editing.color === c}
                       type="button"
                       onClick={() => setEditing({ ...editing, color: c })}
                       style={{
@@ -303,6 +324,12 @@ const Schedule: React.FC = () => {
                       }}
                     />
                   ))}
+                  <input
+                    type="color"
+                    aria-label={t('hrShifts.schedule.color')}
+                    value={editing.color || ROLE_COLORS[0]}
+                    onChange={(event) => setEditing({ ...editing, color: event.target.value })}
+                  />
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
