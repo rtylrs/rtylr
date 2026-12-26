@@ -15,6 +15,7 @@ import type {
   UpdateProductResponse,
 } from '@voxire/voxie/erp/product/v1/types';
 import { invalidateStockDerivedQueries } from '../../shared/lib/stockInvalidation';
+import { skuKey } from './importProducts';
 
 const productClient = createOneKitClient(ProductServiceClient, 'erp');
 
@@ -58,6 +59,30 @@ export async function fetchAllProducts(filters: ProductFilters = {}): Promise<Pr
     if (!hasMore || page.length === 0) return filterAndSortProducts(products, filters);
     offset += page.length;
   }
+}
+
+const SKU_LOOKUP_PAGE_SIZE = 500;
+// The API does not read past this offset: it returns the same page again.
+const MAX_LIST_OFFSET = 10_000;
+
+/**
+ * Whether the business already has a product with this SKU. The search also
+ * returns partial matches, sorted by name, so the exact one can be on any page.
+ */
+export async function productSkuExists(sku: string): Promise<boolean> {
+  const wanted = skuKey(sku);
+  for (let offset = 0; offset <= MAX_LIST_OFFSET; offset += SKU_LOOKUP_PAGE_SIZE) {
+    const response = await productClient.listProducts({
+      search: sku,
+      categoryId: '0',
+      limit: SKU_LOOKUP_PAGE_SIZE,
+      offset,
+    });
+    const page = response.products ?? [];
+    if (page.some((product) => skuKey(product.sku ?? '') === wanted)) return true;
+    if (!(response.hasMore ?? page.length === SKU_LOOKUP_PAGE_SIZE)) return false;
+  }
+  throw new Error(`Too many products match SKU ${sku}`);
 }
 
 export function getProductStockStatus(
@@ -183,7 +208,8 @@ export function useCreateProduct() {
   const qc = useQueryClient();
   return useMutation<CreateProductResponse, Error, CreateProductInput>({
     mutationFn: (data) => productClient.createProduct(data),
-    onSuccess: () => invalidateStockDerivedQueries(qc),
+    // After an error too: a request without an answer may have saved the product.
+    onSettled: () => invalidateStockDerivedQueries(qc),
     onError: (error) =>
       toast.error(error instanceof Error ? error.message : 'Failed to create product'),
   });

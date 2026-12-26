@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { FaGoogle } from 'react-icons/fa';
@@ -44,14 +44,28 @@ const Login: React.FC = (): React.JSX.Element => {
     return params.get('redirect');
   }, []);
 
+  // A successful login triggers both the mutation callback and the store effect.
+  const redirectStarted = useRef(false);
   const redirectTo = useCallback(async (): Promise<void> => {
+    if (redirectStarted.current) return;
+    redirectStarted.current = true;
     window.location.href = await resolveSignInDestination({
       redirect: redirectParam,
       returnTo: new URLSearchParams(window.location.search).get('returnTo'),
     });
   }, [redirectParam]);
 
+  // Back can restore this page as it was left, with the redirect already started.
+  useEffect((): (() => void) => {
+    const handlePageShow = (event: PageTransitionEvent): void => {
+      if (event.persisted) redirectStarted.current = false;
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, []);
+
   const handleSubmit = (): void => {
+    if (loading || redirectStarted.current) return;
     if (emailInvalid) {
       reveal();
       return;
