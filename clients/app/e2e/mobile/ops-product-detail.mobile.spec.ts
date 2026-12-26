@@ -7,7 +7,7 @@ import {
   expectTapTarget,
   expectWithinWidth,
 } from './support/checks';
-import { ERP_LONG_PRODUCT_ID, ERP_URL, stubErpWorkspace } from './support/erp';
+import { ERP_DRAFT_ORDER_IDS, ERP_LONG_PRODUCT_ID, ERP_URL, stubErpWorkspace } from './support/erp';
 import { erpLongNames, LONG_ARABIC, LONG_LATIN } from './support/erp-names';
 import { isOnTop, screenOf } from './support/placement';
 import { MOBILE_LANGUAGES } from './support/session';
@@ -77,5 +77,23 @@ test('from 640px up the four figures and the header keep one row each', async ({
     )
   );
   await expectOneLine([main.getByRole('heading').first(), main.getByTestId('product-edit-button')]);
-  expect((await boxOf(main.getByRole('link', { name: DETAIL.en.back }))).width).toBe(32);
 });
+
+for (const language of MOBILE_LANGUAGES) {
+  test(`the back arrow of an order is large enough to tap in ${language}`, async ({
+    page,
+    context,
+  }) => {
+    await stubErpWorkspace(page, context, { language });
+    // A touch tablet too: the size follows the finger, not the width.
+    for (const width of [440, 390, 1024]) {
+      await page.setViewportSize({ width, height: 956 });
+      await page.goto(`${ERP_URL}/purchasing/${ERP_DRAFT_ORDER_IDS[1]}`);
+      const back = screenOf(page).getByRole('link', {
+        name: /^(Back to purchase orders|العودة إلى أوامر الشراء)$/i,
+      });
+      await expectTapTarget(back);
+      expect(await isOnTop(back)).toBe(true);
+    }
+  });
+}
