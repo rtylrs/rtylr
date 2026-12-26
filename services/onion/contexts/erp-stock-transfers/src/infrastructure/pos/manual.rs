@@ -125,6 +125,16 @@ pub async fn repeated_use(
     stock_use: &StockUse,
 ) -> Result<Option<StockUseRecorded>, StockError> {
     let mut conn = pool.acquire().await?;
+    // The first send may still be writing the entry. Reading past it would call the key new, so
+    // this fails instead, and the till asks again.
+    sqlx::query(
+        "SELECT id FROM pos_stock_uses WHERE business_id=? AND client_key=? FOR SHARE NOWAIT",
+    )
+    .bind(b)
+    .bind(&stock_use.client_key)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(|_| StockError::Storage)?;
     recorded(&mut conn, b, input, stock_use).await
 }
 
