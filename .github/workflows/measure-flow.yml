@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 3
+          fetch-depth: 4
           persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
@@ -24,7 +24,7 @@ jobs:
       - run: make -C voxie generate
       - name: Compare on the same runner
         run: |
-          for rev in HEAD~2 HEAD~1; do
+          for rev in HEAD~3 HEAD; do
             git restore --source=$rev clients/app/src/modules/flow/{features/projects/ProjectBoard,shared/components/TaskCard}.tsx
             git log -1 --oneline $rev
             clients/app/scripts/vitest.sh run clients/app/src/modules/flow/features/projects/ProjectBoardViewSettings.test.tsx -t 'measure board' --testTimeout=90000

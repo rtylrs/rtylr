@@ -33,6 +33,7 @@ import type { ApiLabel } from '../services/flowApi';
 
 interface TaskCardProps {
   task: Task;
+  skipMotion?: boolean;
   labels?: ApiLabel[];
   compact?: boolean;
   showProject?: boolean;
@@ -69,6 +70,7 @@ function StandaloneCard(props: TaskCardProps) {
 
 const CardContent: React.FC<TaskCardProps & { labels: ApiLabel[] }> = ({
   task,
+  skipMotion,
   labels,
   compact,
   showProject,
@@ -113,15 +115,19 @@ const CardContent: React.FC<TaskCardProps & { labels: ApiLabel[] }> = ({
     setContextMenu({ x, y, taskId: task.id, projectId: task.projectId, taskTitle: task.title });
   };
 
+  const Surface = skipMotion ? 'div' : motion.div;
   return (
     <>
-      <motion.div
-        // Let Motion own opacity so React cannot overwrite the entrance animation.
-        layout
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: dimmed ? 0.5 : 1, y: 0 }}
-        exit={{ opacity: 0, y: -8 }}
-        transition={{ duration: 0.18 }}
+      <Surface
+        {...(skipMotion
+          ? {}
+          : {
+              layout: true,
+              initial: { opacity: 0, y: 8 },
+              animate: { opacity: dimmed ? 0.5 : 1, y: 0 },
+              exit: { opacity: 0, y: -8 },
+              transition: { duration: 0.18 },
+            })}
         onPointerDown={(e) => {
           if (!onDragPointerDown || e.button !== 0) return;
           const target = e.target;
@@ -175,6 +181,7 @@ const CardContent: React.FC<TaskCardProps & { labels: ApiLabel[] }> = ({
           compact ? 'p-2.5' : 'p-3'
         )}
         style={{
+          ...(skipMotion && dimmed ? { opacity: 0.5 } : {}),
           touchAction: 'auto',
           background: 'var(--flow-card)',
           border: selected ? '1px solid var(--accent)' : '1px solid var(--flow-border)',
@@ -381,7 +388,7 @@ const CardContent: React.FC<TaskCardProps & { labels: ApiLabel[] }> = ({
             </span>
           )}
         </div>
-      </motion.div>
+      </Surface>
 
       {contextMenu && <TaskContextMenu menu={contextMenu} onClose={() => setContextMenu(null)} />}
     </>

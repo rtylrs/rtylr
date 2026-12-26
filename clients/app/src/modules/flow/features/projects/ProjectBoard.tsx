@@ -187,6 +187,7 @@ type GroupKey = BoardGroupKey;
 /** What a card shows on this board: the viewer's fields and its plan names. */
 interface CardDisplay {
   fields: CardFields;
+  skipMotion: boolean;
   labels: ApiLabel[];
   cycleName?: string;
   milestoneName?: string;
@@ -430,11 +431,12 @@ const ProjectBoard: React.FC = () => {
   const cardDisplay = useCallback(
     (task: Task): CardDisplay => ({
       fields: cardFields,
+      skipMotion: tasks.length > 100,
       labels,
       cycleName: task.cycleId ? cycleNames.get(task.cycleId) : undefined,
       milestoneName: task.milestoneId ? milestoneNames.get(task.milestoneId) : undefined,
     }),
-    [cardFields, labels, cycleNames, milestoneNames]
+    [cardFields, labels, tasks.length, cycleNames, milestoneNames]
   );
 
   // Every column is a move destination for the non-drag path (B2).
