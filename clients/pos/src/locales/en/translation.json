@@ -1565,6 +1565,41 @@
       },
       "printFailed": "The slip could not be printed. Check the printer and try again."
     },
+    "review": {
+      "tabs": {
+        "record": "Record",
+        "review": "To review"
+      },
+      "hint": "Every expense already counts. Confirm what is right, or reject what the business should not pay for.",
+      "offline": "No connection. Reviewing needs one, so the buttons come back when it does.",
+      "loading": "Loading entries",
+      "empty": "Nothing to review",
+      "more": "Show more",
+      "recordedBy": "Recorded by {{name}}",
+      "withoutPin": "Recorded without a PIN",
+      "photo": "Open the receipt photo",
+      "own": "You recorded this one. Someone else has to review it.",
+      "needsRate": "It has no exchange rate yet. Confirm it in Finance, which asks for the rate, or reject it here.",
+      "confirm": "Confirm",
+      "confirmFor": "Confirm: {{what}}, {{amount}}",
+      "reject": "Reject",
+      "rejectFor": "Reject: {{what}}, {{amount}}",
+      "confirmed": "Confirmed: {{what}}, {{amount}}",
+      "rejected": "Rejected: {{what}}, {{amount}}",
+      "rejectTitle": "Reject this expense?",
+      "rejectMessage": "{{what}}, {{amount}}. The cost leaves the expenses and waits in Finance as money to recover. The cash in the drawer does not change.",
+      "goodsStay": "Goods came with this entry. Their stock stays: correct it in Operations if they went back.",
+      "reasonTooLong": "Reason and note together can have {{max}} characters. Shorten the note.",
+      "errors": {
+        "decided": "This entry already has a decision. To change it, open Finance.",
+        "undone": "The cashier undid this entry, so there is nothing left to review.",
+        "needsRate": "This entry has no exchange rate yet. Confirm it in Finance.",
+        "own": "Someone else has to review an entry you recorded.",
+        "failed": "The decision could not be saved. Try again.",
+        "unread": "The entries to review could not be read.",
+        "notAssigned": "Ask an owner to assign you to this location in Team."
+      }
+    },
     "undo": {
       "undo": "Undo",
       "undoFor": "Undo: {{what}}",
