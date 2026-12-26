@@ -900,6 +900,8 @@ test.describe('ERP suppliers flow', () => {
     await email.fill('alex@personal');
     await create.click();
     await expect(email).toHaveAccessibleDescription(/Enter a valid email address/);
+    await page.screenshot({ path: 'supplier-invalid.png', animations: 'disabled' });
+    await page.setViewportSize({ width: 390, height: 740 });
     expect(captured.lastPost).toBeNull();
 
     let rejectNext = true;
@@ -912,6 +914,7 @@ test.describe('ERP suppliers flow', () => {
     await create.click();
     await expect(page.getByRole('alert')).toHaveText('Failed to create supplier');
     await expect(email).toHaveValue('alex@personal.example');
+    await page.screenshot({ path: 'supplier-retry.png', animations: 'disabled' });
     await create.click();
     await expect(page.getByText('Test Orchard')).toBeVisible();
     expect(captured.lastPost).toMatchObject({ email: 'alex@personal.example' });
