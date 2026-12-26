@@ -10,6 +10,68 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-25-in-app-guide-markers-design.md`
 
+## Start here
+
+This section is for an agent that has not seen the earlier work.
+
+**State on 2026-12-26.** The guide is live on one screen, Settings then Account, with 21 topics. That covers the marker, the pop-up, "Got it", the Help button, the settings switch, the saved preferences, and the help pages on docs.rtylr.com in three languages. This plan has been written and nothing in it is built. Abed has seen the plan but has not said "start": begin when Abed gives you this work.
+
+**Where to work.** Repository `rtylrs/rtylr`. On Abed's computer the worktree `/Users/abedamouneh/Development/rtylr-guide-markers`, branch `feat/guide-all-areas`, holds this plan. The branch is local and has not been pushed. Merge the latest `origin/main` into it first. Do not work in `/Users/abedamouneh/Development/rtylr`: other sessions use it. After any merge from main run `pnpm -C clients install --frozen-lockfile` and `make -C voxie generate`.
+
+**Read, in this order:** `AGENTS.md`, the spec named above, this plan, then these files.
+
+| To learn                                 | Read                                                                                                       |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| What a topic looks like                  | `clients/packages/guide/content/en/hub/account/index.md` and `login-history.md`, then their `fr` and `ar` |
+| How topics are checked and generated     | `clients/packages/guide/src/catalogue/catalogue.ts`, `clients/packages/guide/node/build.ts`                |
+| How a marker is placed                   | `clients/app/src/features/settings/Settings/components/Account/` and `clients/app/src/shared/components/ui/label.tsx` |
+| How the app passes a person's choices in | `clients/app/src/shell/PortalGuide.tsx`                                                                    |
+| How a browser check is set up            | `clients/app/e2e/mobile/guide.mobile.spec.ts`, `clients/app/e2e/mobile/support/session.ts`                 |
+
+**A topic file.** The path gives the id: `content/en/finance/reconcile/match.md` is `finance.reconcile.match`, and `index.md` is the page itself. Only the English page file has `sections:`, and it must list every child in screen order. Only English files need `sources:`. In the pop-up the body is shown up to its first `##`; anything after that appears only on the docs page.
+
+```md
+---
+title: Avatar
+summary: The picture that stands for you in rtylr.
+sources:
+  - clients/app/src/features/settings/Settings/components/Account/Account.tsx
+---
+
+Your team sees your avatar as a small round picture in rtylr. It helps them spot you quickly.
+```
+
+**Commands**
+
+| What                | Command, from the repository root                                             |
+| ------------------- | ---------------------------------------------------------------------------- |
+| Build and check text | `pnpm -C clients --filter @voxire/guide build`                              |
+| Tests for a folder  | `clients/app/scripts/vitest.sh run <folder>`                                 |
+| Types               | `pnpm -C clients/app typecheck` and `pnpm -C clients/app typecheck:tests`     |
+| Browser tests       | `pnpm -C clients/app exec playwright test <name>`                            |
+| Docs site           | `pnpm -C clients/web/docs docs:build`                                        |
+
+**Traps that already cost time**
+
+- The build finds markers by reading `topic="..."` and `guide="..."` as plain text in `.tsx` files. An id built from a variable is reported as unused.
+- The commit hook does not format files under `clients/packages/`. Run prettier there by hand with `clients/app/.prettierrc`.
+- The push hook runs a large test suite and also reads `~/Development/pos`. Failures that name `pos/...` come from that folder, not from this branch. Never use `--no-verify`.
+- A pull request once broke main because two branches both changed the lockfile. Before merging, fetch main and stop if both sides changed a `package.json`, lockfile, workspace or Cargo file.
+- Merging to main deploys to production, through a slow shared queue. "Merged" is not "live": check the live site before saying so.
+- Arabic and French button names in the text must be copied from `clients/app/src/locales/{fr,ar}`, not translated again.
+- The help text must describe what a person sees, so check the locale files too: the module `flow` is shown as "Work" and `erp` as "Operations".
+
+**What needs Abed**
+
+- Approval of each area's sample (step 9). On 2026-12-26 Abed said that this approval also covers pushing and merging that area once every check is green. Confirm it still holds when you start.
+- Tasks 1 and 2 have no sample. Ask before pushing them.
+- Turning the flag on for Two Shots Coffee, and later for everyone. Ask each time.
+- Ask through the question tool, one clear question with a recommended answer.
+
+**Tracking.** Every RTYLR task is tracked on the Overbuilt board, project `01a29778-6cc9-7605-a4de-15bed39a1a51`: find or create the task, claim it, comment the result and complete it. GUIDE-5 to GUIDE-8 were written for an older split and need to match the eight areas below. Overbuilt was not reachable from the session that wrote this plan. Every pull request needs screenshots (390px, desktop, Arabic) and Auto-fix switched on, never auto-merge.
+
+**Splitting the work.** Tasks 1 and 2 come first and are done by one agent. After that, areas can go to different agents, each in its own worktree and branch, because their files do not overlap. Three shared files will conflict and are easy to merge: `clients/web/docs/lib/strings.ts`, `PageHeader.tsx` and `label.tsx`.
+
 ## Decided by Abed on 2026-12-26
 
 1. **Markers before search.** Plan 3 (Help Center search) pauses after its first task and resumes after this plan.
@@ -63,7 +125,7 @@ Screens behind a flag that is off in production (`app.flow.previewRoutes`, `app.
 - Every topic exists in `en`, `fr` and `ar`, and lists its `sources`.
 - Works at 390px, in light and dark, and mirrored in Arabic. No marker inside another control. Theme tokens only.
 - Never test against production data. Local apps default to the production API, so set `API_URL` to a stub or a local server.
-- Commits: one per file or logical unit, content one per language, short imperative subject, no prefixes, no attribution lines. Push and merge only when Abed says so.
+- Commits: one per file or logical unit, content one per language, short imperative subject, no prefixes, no attribution lines. Push and merge as described under "What needs Abed".
 
 ## Review Focus
 
@@ -146,7 +208,7 @@ Each area follows the same steps. The brief for an area names its row in the tab
 - [ ] **Step 7: Verify:** the guide build has no warnings for this module; typecheck, eslint on changed files, and the area's own Vitest folder pass
 - [ ] **Step 8: Browser check** with the flag on, against stubs: each screen at 390px and desktop, English and Arabic. No overlap, no sideways scrolling, pop-up inside the screen.
 - [ ] **Step 9: Sample for Abed:** five topics in three languages, chosen for risk and not for looks, and screenshots of the two busiest screens. Changes Abed asks for apply to the whole area and to the rule for later areas.
-- [ ] **Step 10: Pull request.** Hidden in production. Merge when Abed says so.
+- [ ] **Step 10: Pull request.** Hidden in production. Merge as described under "What needs Abed".
 
 Steps 1 to 5 of one area may run while steps 6 to 8 of the one before it run, since they touch different files. No more than two agents at once: this computer is shared with other sessions.
 
