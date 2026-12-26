@@ -351,6 +351,49 @@ test.describe('Finance - Bills list', () => {
     await expect(page.getByText('BILL-3001').first()).toBeVisible({ timeout: 10_000 });
   });
 
+  test('records how and when the selected bill was paid', async ({ page }) => {
+    let payment: unknown;
+    await page.route(`${API_URL}/finance/bill/v1/bills**`, async (route) => {
+      if (route.request().method() === 'GET') {
+        await route.fulfill({
+          json: {
+            bills: [
+              {
+                id: '3001',
+                supplier_name: 'Acme Suppliers',
+                amount: 45,
+                currency: 'USD',
+                status: 'pending',
+                due_date: '2025-05-20',
+                description: 'Office supplies',
+              },
+            ],
+          },
+        });
+        return;
+      }
+      payment = route.request().postDataJSON();
+      await route.fulfill({ json: { message: 'Recorded' } });
+    });
+    await page.goto(`${FINANCE_URL}/bills`);
+    await page.getByRole('checkbox').first().check();
+    await page.getByRole('button', { name: /Pay selected/ }).click();
+    const dialog = page.getByRole('dialog');
+    const confirm = dialog.getByRole('button', { name: 'Record payment' });
+    await expect(confirm).toBeDisabled();
+    await dialog.getByRole('combobox').selectOption('cash');
+    await dialog.getByLabel('Payment date').fill('2025-05-12');
+    expect(payment).toBeUndefined();
+    await confirm.click();
+    await expect
+      .poll(() => payment)
+      .toMatchObject({
+        status: 'paid',
+        payment_method: 'cash',
+        paid_on: '2025-05-12',
+      });
+  });
+
   test('shows empty state when no bills exist', async ({ page }) => {
     await page.route(`${API_URL}/finance/bill/v1/bills**`, async (route) => {
       if (route.request().method() !== 'GET') {

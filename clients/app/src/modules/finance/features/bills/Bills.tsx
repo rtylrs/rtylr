@@ -30,6 +30,7 @@ import {
 } from '../../shared/lib/tokens';
 import { minorToMajor } from '../../shared/lib/money';
 import { todayIso } from '../../shared/lib/date';
+import { PAYMENT_METHODS } from '../expenses/expenseDisplay';
 
 const STATUS_STYLE: Record<string, React.CSSProperties> = {
   pending: { background: 'var(--finance-neutral-soft)', color: 'var(--finance-text-dim)' },
@@ -200,6 +201,10 @@ const Bills: React.FC = () => {
   // so Finance-only roles do not trigger a 403 on page load.
   const { data: receivedPos } = useErpReceivedPurchaseOrders({ enabled: canViewErpPurchasing });
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [showPayment, setShowPayment] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState('');
+  const [paidOn, setPaidOn] = useState('');
+  const [recording, setRecording] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [page, setPage] = useState(1);
 
@@ -248,12 +253,15 @@ const Bills: React.FC = () => {
       currency: b.currency ?? '',
       dueDate: b.dueDate ?? '',
       status: 'paid',
+      paymentMethod,
+      paidOn,
       description: b.description ?? '',
     };
   };
 
   const payAll = async (): Promise<void> => {
-    if (!canManageBills) return;
+    if (!canManageBills || recording || !paymentMethod || !paidOn || paidOn > todayIso()) return;
+    setRecording(true);
     const ids = Array.from(selected);
     const results = await Promise.all(
       ids.map(async (id) => {
@@ -271,6 +279,8 @@ const Bills: React.FC = () => {
 
     const paid = results.filter((r) => r.ok).map((r) => r.id);
     const failed = results.length - paid.length;
+    setRecording(false);
+    if (failed === 0) setShowPayment(false);
 
     // Only the rows that actually moved leave the selection, so a retry does
     // not require re-picking the ones that failed.
@@ -314,7 +324,15 @@ const Bills: React.FC = () => {
           canManageBills ? (
             <>
               {selected.size > 0 && (
-                <button type="button" style={primaryBtn} onClick={() => void payAll()}>
+                <button
+                  type="button"
+                  style={primaryBtn}
+                  onClick={() => {
+                    setPaymentMethod('');
+                    setPaidOn(todayIso());
+                    setShowPayment(true);
+                  }}
+                >
                   <CheckCircle size={13} />{' '}
                   {t('financeBills.paySelected', { count: selected.size })}
                 </button>
@@ -333,6 +351,69 @@ const Bills: React.FC = () => {
       />
 
       {canManageBills && showCreate && <NewBillModal open onClose={() => setShowCreate(false)} />}
+      {canManageBills && showPayment && (
+        <Modal
+          open
+          width={440}
+          title={t('financeBills.recordPayment')}
+          onClose={() => {
+            if (!recording) setShowPayment(false);
+          }}
+          footer={
+            <>
+              <button
+                type="button"
+                style={ghostBtn}
+                disabled={recording}
+                onClick={() => setShowPayment(false)}
+              >
+                {t('financeCommon.cancel')}
+              </button>
+              <button
+                type="button"
+                style={primaryBtn}
+                disabled={recording || !paymentMethod || !paidOn || paidOn > todayIso()}
+                onClick={() => void payAll()}
+              >
+                {recording ? t('financeCommon.saving') : t('financeBills.recordPayment')}
+              </button>
+            </>
+          }
+        >
+          <div style={{ display: 'grid', gap: 16 }}>
+            <div>{t('financeBills.paymentHint', { count: selected.size })}</div>
+            <label style={labelStyle}>
+              {t('financeExpenses.paymentMethod')}
+              <select
+                style={inputStyle}
+                value={paymentMethod}
+                disabled={recording}
+                onChange={(event) => setPaymentMethod(event.target.value)}
+              >
+                <option value="" disabled>
+                  {t('financeBills.chooseMethod')}
+                </option>
+                {PAYMENT_METHODS.map((method) => (
+                  <option key={method} value={method}>
+                    {t(`financeExpenses.paymentMethods.${method}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label style={labelStyle}>
+              {t('financeBills.paidOn')}
+              <input
+                type="date"
+                style={inputStyle}
+                max={todayIso()}
+                value={paidOn}
+                disabled={recording}
+                onChange={(event) => setPaidOn(event.target.value)}
+              />
+            </label>
+          </div>
+        </Modal>
+      )}
 
       {receivedPos && receivedPos.length > 0 && (
         <div
