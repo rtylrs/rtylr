@@ -39,7 +39,8 @@ const VerifyEmail: React.FC = () => {
   // Whatever the server said about the last attempt, so its "request a new one"
   // outcome is not overwritten by the generic "invalid" copy.
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const hasLinkToken = Boolean(params.get('token'));
+  // Removing a used token from the URL must not turn this into the waiting tab.
+  const [hasLinkToken] = useState(() => Boolean(params.get('token')?.trim()));
   const signedIn = Boolean(getCookie('token'));
   const sentTo = params.get('sent') === '1' ? params.get('email') : null;
   const pendingEmail = params.get('email');
