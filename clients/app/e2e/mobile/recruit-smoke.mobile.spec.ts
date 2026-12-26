@@ -45,6 +45,14 @@ for (const language of ['en', 'ar'] as const) {
           language === 'ar' ? 'rtl' : 'ltr'
         );
         await expectSmokeScreen(page, screen, recruit);
+        if (screen.path === '/submissions') {
+          const first = recruit.submissions[0];
+          const card = page.locator(`#submission-${first.id}`);
+          await expect(card.getByText(first.email)).toBeVisible();
+          await card.getByRole('button', { name: first.candidateName }).click();
+          await expect(card.getByRole('region')).toBeVisible();
+          expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+        }
         await expectNoUnstubbedCalls(page, unstubbed);
         await expectNoFailures(page, failures);
       });
