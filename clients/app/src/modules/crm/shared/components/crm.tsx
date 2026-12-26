@@ -519,7 +519,7 @@ export const SegmentRuleRow: React.FC<{
           ))}
         </Select>
       </div>
-      <div className="min-w-0 flex-1 sm:contents">
+      <div className="w-full sm:contents">
         <Select
           value={rule.operator}
           onChange={(e) => onChange({ ...rule, operator: e.target.value })}
