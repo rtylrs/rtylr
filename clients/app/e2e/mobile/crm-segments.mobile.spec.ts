@@ -90,6 +90,23 @@ async function expectRulesFit(box: Locator, rows: number): Promise<void> {
   for (const control of controls) await expectTapTarget(control);
 }
 
+// The app is not opened in French here, but its labels are the longest.
+const FRENCH_OPERATORS = ['supérieur à', 'inférieur à', 'égal à', 'différent de'];
+
+/** The widest label, in the select's own font, against the room between its padding and arrow. */
+const operatorRoom = (select: Locator, extra: string[]): Promise<{ text: number; room: number }> =>
+  select.evaluate((element, more) => {
+    const ARROW = 24;
+    const style = getComputedStyle(element);
+    const pen = document.createElement('canvas').getContext('2d');
+    if (!pen) throw new Error('No canvas');
+    pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const options = [...element.querySelectorAll('option')].map((option) => option.text);
+    const text = Math.max(...[...options, ...more].map((label) => pen.measureText(label).width));
+    const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    return { text, room: element.clientWidth - padding - ARROW };
+  }, extra);
+
 const recordCreates = async (page: Page): Promise<unknown[]> => {
   const sent: unknown[] = [];
   await page.route(api('/crm/segment/v1/segments'), (route) => {
@@ -147,6 +164,9 @@ for (const language of MOBILE_LANGUAGES) {
         await captureMobile(page, `segment-page-${viewport.width}`);
         await expectNoHorizontalOverflow(page);
         await expectRulesFit(main, 2);
+        const operator = main.locator('select').nth(1);
+        const { text: label, room } = await operatorRoom(operator, FRENCH_OPERATORS);
+        expect(label, 'the longest operator is not cut off').toBeLessThanOrEqual(room);
       });
 
       test('the list is one column of whole cards', async ({ page }) => {
