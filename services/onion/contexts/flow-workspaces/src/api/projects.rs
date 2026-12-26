@@ -116,6 +116,7 @@ pub async fn create<const V2: bool>(
     checks.required("description", &f.description);
     checks.required("icon", &f.icon);
     checks.required("color", &f.color);
+    color_fits(&mut checks, &f.color);
     checks.finish()?;
     let c = caller(&s, &u, "flow:projects:create").await?;
     let w = if V2 { 0 } else { workspace(&s, c, w).await? };
@@ -188,6 +189,7 @@ pub async fn update<const V2: bool>(
         fields.required("description", &body.description);
         fields.required("icon", &body.icon);
         fields.required("color", &body.color);
+        color_fits(&mut fields, &body.color);
         fields.required("status", &body.status);
         if !V2 {
             fields.required("start_date", &body.start_date);

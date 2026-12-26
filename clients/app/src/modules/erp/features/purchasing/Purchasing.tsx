@@ -24,13 +24,13 @@ import PurchaseOrderStatusBadge, {
   purchaseOrderStatusStyle,
 } from './PurchaseOrderStatusBadge';
 import PurchaseOrderActions from './PurchaseOrderActions';
+import FormDialog from '../../shared/components/FormDialog';
 import PurchaseOrderLineFields, { EMPTY_LINE, type LineDraft } from './PurchaseOrderLineFields';
 import { useSuppliers } from '../suppliers/useSuppliers';
 import { useAllProducts } from '../products/useProducts';
 import PrintPOButton from '../../shared/components/PrintPOButton';
 import ExportButton from '../../shared/components/ExportButton';
 import PaginationControls from '../../shared/components/PaginationControls';
-import FormDialog from '../../shared/components/FormDialog';
 import { toast } from 'sonner';
 import { apiErrorMessage } from '../../shared/lib/apiErrorMessage';
 import { toIsoDate } from '../../shared/lib/dateUtils';
@@ -155,10 +155,14 @@ const Purchasing: React.FC = () => {
   const hasMore = ordersResult?.hasMore ?? false;
   const navigate = useNavigate();
   const createMut = useCreatePurchaseOrder();
-  const { data: supplierResult } = useSuppliers();
+  const { data: supplierResult, isError: suppliersFailed } = useSuppliers();
   const suppliers = supplierResult?.suppliers ?? [];
   // The picker must offer the whole catalog, not the first page of it.
-  const { data: products = [] } = useAllProducts();
+  const { data: productResult, isError: productsFailed } = useAllProducts();
+  const products = productResult ?? [];
+  const needsSupplier = supplierResult !== undefined && suppliers.length === 0;
+  const needsProduct = productResult !== undefined && products.length === 0;
+  const catalogFailed = suppliersFailed || productsFailed;
   const productNameById = useMemo(
     () => new Map(products.map((product) => [product.id ?? '', product.name ?? ''])),
     [products]
@@ -423,7 +427,28 @@ const Purchasing: React.FC = () => {
         title={t('erp.purchasing.newPurchaseOrder')}
         onClose={() => setShowCreate(false)}
       >
+        {(catalogFailed || needsSupplier || needsProduct) && (
+          <div role="status" className="space-y-2 text-sm" style={{ color: 'var(--hub-text)' }}>
+            {catalogFailed ? (
+              <p>{t('erp.purchasing.catalogFailed')}</p>
+            ) : (
+              <>
+                {needsSupplier && (
+                  <Link className="block underline" to="/erp/suppliers">
+                    {t('erp.purchasing.addSupplierFirst')}
+                  </Link>
+                )}
+                {needsProduct && (
+                  <Link className="block underline" to="/erp/inventory">
+                    {t('erp.purchasing.addProductFirst')}
+                  </Link>
+                )}
+              </>
+            )}
+          </div>
+        )}
         <select
+          disabled={needsSupplier}
           value={newSupplierId}
           onChange={(e) => setNewSupplierId(e.target.value)}
           className="w-full px-3 py-2 rounded-lg text-sm outline-none"
@@ -492,7 +517,13 @@ const Purchasing: React.FC = () => {
           <button
             type="button"
             onClick={handleCreatePO}
-            disabled={createMut.isPending || !newSupplierId || !newPoNumber.trim()}
+            disabled={
+              createMut.isPending ||
+              needsSupplier ||
+              needsProduct ||
+              !newSupplierId ||
+              !newPoNumber.trim()
+            }
             className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
             style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
           >

@@ -25,7 +25,19 @@
   {
     "app": "auth",
     "type": "pages",
-    "paths": ["clients/app/entrypoints/auth/"],
+    "paths": [
+      "clients/app/entrypoints/auth/",
+      "clients/app/src/shared/",
+      "clients/app/src/globals.css",
+      "clients/app/package.json",
+      "clients/app/postcss.config.js",
+      "clients/app/tsconfig.base.json",
+      "clients/packages/",
+      "voxie/",
+      "clients/package.json",
+      "clients/pnpm-lock.yaml",
+      "clients/pnpm-workspace.yaml"
+    ],
     "project_name": "rtylr-auth",
     "working_directory": "clients/app",
     "app_filter": "@rtylr/portal",
@@ -36,7 +48,20 @@
   {
     "app": "recruit",
     "type": "pages",
-    "paths": ["clients/app/entrypoints/recruit/"],
+    "paths": [
+      "clients/app/entrypoints/recruit/",
+      "clients/app/src/shared/",
+      "clients/app/src/globals.css",
+      "clients/app/src/modules/recruit/",
+      "clients/app/package.json",
+      "clients/app/postcss.config.js",
+      "clients/app/tsconfig.base.json",
+      "clients/packages/",
+      "voxie/",
+      "clients/package.json",
+      "clients/pnpm-lock.yaml",
+      "clients/pnpm-workspace.yaml"
+    ],
     "project_name": "rtylr-recruit",
     "working_directory": "clients/app",
     "app_filter": "@rtylr/portal",
