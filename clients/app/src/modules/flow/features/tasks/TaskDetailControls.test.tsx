@@ -171,6 +171,50 @@ describe('Where the fields are drawn', () => {
     act(() => waiting.blur());
     expect(update).toHaveBeenCalledTimes(1);
   });
+
+  describe('in a browser without popovers', () => {
+    const openPicker = () => {
+      setViewportWidth(MOBILE_WIDTH);
+      const view = renderDetail();
+      const trigger = screen
+        .getAllByRole('button', { name: flowCommon.datePicker.setDate })
+        .at(-1)!;
+      fireEvent.click(trigger);
+      const typed = screen.getByLabelText(flowCommon.datePicker.typeLabel);
+      fireEvent.change(typed, { target: { value: 'tomo' } });
+      return { view, typed };
+    };
+
+    beforeEach(() => {
+      expect('showPopover' in HTMLElement.prototype).toBe(false);
+      const matches = Element.prototype.matches;
+      vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
+        this: Element,
+        selector: string
+      ) {
+        if (selector.includes(':popover-open')) {
+          throw new DOMException(`'${selector}' is not a valid selector`, 'SyntaxError');
+        }
+        return matches.call(this, selector);
+      });
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('keeps an open date picker and what was typed in it', () => {
+      const { typed } = openPicker();
+      act(() => setViewportWidth(DESKTOP_WIDTH));
+      expect(fieldsComeFirst()).toBe(false);
+      expect(screen.getByLabelText(flowCommon.datePicker.typeLabel)).toBe(typed);
+      expect(typed).toHaveValue('tomo');
+      expect(typed).toHaveFocus();
+    });
+
+    it('can be left with the date picker open', () => {
+      const { view, typed } = openPicker();
+      expect(() => view.unmount()).not.toThrow();
+      expect(typed).not.toBeInTheDocument();
+    });
+  });
 });
 
 describe('Task detail persistence controls', () => {
