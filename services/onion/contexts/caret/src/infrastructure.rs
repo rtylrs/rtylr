@@ -593,7 +593,9 @@ impl CaretRepository for SqlxCaretRepository {
         let rows = sqlx::query(
             "SELECT CAST(id AS SIGNED), session_id, CAST(user_id AS SIGNED), role, content, \
                     COALESCE(tokens_used, 0), COALESCE(CAST(metadata AS CHAR), ''), CAST(created_at AS DATETIME) AS created_at \
-             FROM conversation_messages WHERE session_id = ? ORDER BY conversation_messages.created_at ASC",
+             FROM conversation_messages WHERE session_id = ? \
+             AND role IN ('user','assistant') AND JSON_SEARCH(metadata,'one','tool_call',NULL,'$.blocks[*].type') IS NULL \
+             ORDER BY conversation_messages.created_at ASC",
         )
         .bind(session_id)
         .fetch_all(&self.pool)
@@ -608,7 +610,9 @@ impl CaretRepository for SqlxCaretRepository {
                     COALESCE(tokens_used, 0), \
                     CAST(COALESCE(JSON_REMOVE(metadata, '$.images'), JSON_OBJECT()) AS CHAR), \
                     CAST(created_at AS DATETIME) AS created_at \
-             FROM conversation_messages WHERE session_id = ? ORDER BY id DESC LIMIT 400",
+             FROM conversation_messages WHERE session_id = ? \
+             AND role IN ('user','assistant') AND JSON_SEARCH(metadata,'one','tool_call',NULL,'$.blocks[*].type') IS NULL \
+             ORDER BY id DESC LIMIT 400",
         )
         .bind(session_id)
         .fetch_all(&self.pool)
