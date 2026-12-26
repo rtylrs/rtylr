@@ -20,6 +20,17 @@ use sqlx::{MySqlPool, Row};
 use std::sync::Arc;
 use voxie_contracts::contracts::hub::subscription::v1::types as wire;
 
+mod seats;
+pub use seats::sync_seats;
+
+fn endpoint() -> Result<&'static str, Code> {
+    match setting("WHOP_ENVIRONMENT")?.as_str() {
+        "sandbox" => Ok("https://sandbox-api.whop.com/api/v1"),
+        "production" => Ok("https://api.whop.com/api/v1"),
+        _ => Err(Code::SERVICE_UNAVAILABLE),
+    }
+}
+
 type Billing = (Arc<SubscriptionService>, MySqlPool);
 pub fn router(service: Arc<SubscriptionService>, pool: MySqlPool) -> Router {
     Router::new()
@@ -61,11 +72,7 @@ async fn create(
     business: i64,
     input: wire::CreateCheckoutRequest,
 ) -> Result<String, Code> {
-    let api = match setting("WHOP_ENVIRONMENT")?.as_str() {
-        "sandbox" => "https://sandbox-api.whop.com/api/v1",
-        "production" => "https://api.whop.com/api/v1",
-        _ => return Err(Code::SERVICE_UNAVAILABLE),
-    };
+    let api = endpoint()?;
     let account = setting("WHOP_ACCOUNT_ID")?;
     let key = setting("WHOP_API_KEY")?;
     setting("WHOP_WEBHOOK_SECRET")?;
@@ -211,7 +218,7 @@ async fn apply(pool: &MySqlPool, m: &Value) -> sqlx::Result<()> {
         _ => return Ok(()),
     };
     let mut tx = pool.begin().await?;
-    let Some(row) = sqlx::query("SELECT business_id,plan_id,seats,monthly_cents,annual_cents FROM whop_checkouts WHERE token=? AND variant_id=? AND (membership_id IS NULL OR membership_id=?) AND (last_update IS NULL OR last_update<?) FOR UPDATE")
+    let Some(row) = sqlx::query("SELECT business_id,plan_id,seats,monthly_cents,annual_cents FROM whop_checkouts WHERE token=? AND ((membership_id IS NULL AND variant_id=?) OR membership_id=?) AND (last_update IS NULL OR last_update<?) FOR UPDATE")
         .bind(token)
         .bind(variant)
         .bind(id)

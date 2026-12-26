@@ -49,3 +49,14 @@ CREATE TABLE IF NOT EXISTS whop_checkouts (
   created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY whop_business (business_id)
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS whop_seat_sync (
+  membership_id varchar(100) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  billed_seats int NOT NULL,
+  revision bigint NOT NULL DEFAULT 0,
+  pending_variant varchar(100) CHARACTER SET ascii COLLATE ascii_bin,
+  pending_seats int,
+  paused_at datetime,
+  credit_seconds bigint NOT NULL DEFAULT 0,
+  updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
