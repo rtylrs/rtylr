@@ -14,6 +14,7 @@ import PriorityIcon from '../../shared/components/PriorityIcon';
 import { hasQueryFailed } from '../../shared/lib/queryFailureUtils';
 import { ListLoadFailed } from '../../shared/components/ListLoadFailed';
 import { TaskRowSkeleton } from '../../shared/components/Skeleton';
+import { useCanEditTaskIn } from '../../shared/lib/currentUser';
 import { VirtualList } from '../../../../shared/components/VirtualList';
 
 const Archive: React.FC = () => {
@@ -31,6 +32,8 @@ const Archive: React.FC = () => {
   const restoreTask = useUpdateTask('flowToasts.task.restoreFailed');
 
   const archived = useMemo(() => archivedTasks(apiTasks as ApiTask[]), [apiTasks]);
+  const projectIds = useMemo(() => archived.map((task) => String(task.projectId)), [archived]);
+  const canEditIn = useCanEditTaskIn(projectIds);
 
   return (
     <div className="flex flex-col h-full">
@@ -101,23 +104,25 @@ const Archive: React.FC = () => {
                   >
                     {task.projectName}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      restoreTask.mutate(
-                        { id: task.id, data: { archived: false } },
-                        {
-                          onSuccess: () => toast.success(t('flowToasts.task.restored')),
-                        }
-                      )
-                    }
-                    disabled={restoreTask.isPending}
-                    className="flow-reveal-on-hover flex min-h-[44px] shrink-0 items-center gap-1 rounded-sm px-2 py-1 text-flow-meta font-medium md:min-h-0"
-                    style={{ background: 'var(--flow-hover)', color: 'var(--flow-text-muted)' }}
-                    title={t('flowArchive.restoreTitle')}
-                  >
-                    <RotateCcw size={10} /> {t('flowArchive.restore')}
-                  </button>
+                  {canEditIn(String(task.projectId)) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        restoreTask.mutate(
+                          { id: task.id, data: { archived: false } },
+                          {
+                            onSuccess: () => toast.success(t('flowToasts.task.restored')),
+                          }
+                        )
+                      }
+                      disabled={restoreTask.isPending}
+                      className="flow-reveal-on-hover flex min-h-[44px] shrink-0 items-center gap-1 rounded-sm px-2 py-1 text-flow-meta font-medium md:min-h-0"
+                      style={{ background: 'var(--flow-hover)', color: 'var(--flow-text-muted)' }}
+                      title={t('flowArchive.restoreTitle')}
+                    >
+                      <RotateCcw size={10} /> {t('flowArchive.restore')}
+                    </button>
+                  )}
                 </div>
               );
             }}
