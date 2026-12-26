@@ -82,6 +82,13 @@
     "promoBannerBodyPlaceholder": "Détails courts (optionnel)",
     "addBanner": "Ajouter une bannière",
     "deleteBanner": "Supprimer la bannière {{title}}",
+    "askDeleteBanner": {
+      "title": "Supprimer cette bannière ?",
+      "description": "Elle sera retirée de votre menu. Cette action est irréversible.",
+      "keep": "Conserver la bannière",
+      "confirm": "Supprimer la bannière"
+    },
+    "bannerPlace": "Bannière {{place}} sur {{total}}",
     "crmCapture": "Capture client CRM",
     "crmCaptureHint": "Permettez aux clients de laisser leurs coordonnées dans votre CRM.",
     "posOpsHint": "Les demandes à table et la disponibilité / prix par site se gèrent dans la caisse POS.",
@@ -135,7 +142,8 @@
     "reviewUpdated": "Avis mis à jour",
     "reviewUpdateFailed": "Échec de la mise à jour de l’avis",
     "reviewDeleted": "Avis supprimé",
-    "reviewDeleteFailed": "Échec de la suppression de l’avis"
+    "reviewDeleteFailed": "Échec de la suppression de l’avis",
+    "bannerDeleteFailed": "Échec de la suppression de la bannière"
   },
   "pagesEditor": {
     "subtitle": "Activez et personnalisez À propos, Galerie, Offres et Avis clients.",
