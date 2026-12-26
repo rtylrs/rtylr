@@ -164,7 +164,7 @@ const FORMS: Form[] = [
     'Record payment',
     async (text) => {
       render(
-        <RecordPaymentModal open onClose={vi.fn()} invoiceId="1" amount={2000} currency="USD" />
+        <RecordPaymentModal open onClose={vi.fn()} invoiceId="1" amount={2000000} currency="USD" />
       );
       await enter(screen.getByPlaceholderText('Transaction ID or receipt number'), 'TXN-1');
       await enter(amountField(), text);
@@ -179,6 +179,8 @@ describe.each(FORMS)('%s', (_name, submit, sent) => {
     ['٢٥٫٥٠', 25.5],
     ['25.50', 25.5],
     ['1,234.50', 1234.5],
+    ['1,500,000', 1500000],
+    ['1.234.567,89', 1234567.89],
   ])('sends %s as %d', async (text, amount) => {
     await submit(text);
     expect(sent()).toEqual([amount]);
