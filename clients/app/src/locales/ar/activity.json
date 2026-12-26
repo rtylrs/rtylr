@@ -4,6 +4,17 @@
     "emptyDescription": "ستظهر الأحداث الأمنية المهمة هنا.",
     "filteredShowing": "عرض {{shown}} من {{total}} في هذه الصفحة",
     "loadFailedTitle": "تعذّر تحميل سجل التدقيق",
-    "loadFailedDescription": "حدث خطأ أثناء تحميل السجلات. حاول مجددًا."
+    "loadFailedDescription": "حدث خطأ أثناء تحميل السجلات. حاول مجددًا.",
+    "search": "البحث باسم المنفّذ أو الإجراء أو الهدف…",
+    "all": "الكل",
+    "info": "معلومات",
+    "warning": "تحذير",
+    "critical": "حرج",
+    "previous": "السابق",
+    "next": "التالي",
+    "noEntries": "لا توجد سجلات",
+    "range": "عرض {{start}}–{{end}} من {{total}}",
+    "page": "الصفحة {{page}} من {{pages}}",
+    "exported": "تم تصدير الصفحة {{page}} · عدد السجلات: {{shown}}"
   }
 }
