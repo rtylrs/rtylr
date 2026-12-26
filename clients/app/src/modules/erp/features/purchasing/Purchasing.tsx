@@ -3,6 +3,7 @@ import { motion, type Variants } from 'motion/react';
 import { Plus } from 'lucide-react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { HelmetContainer } from '@voxire/components';
+import { FLAG_KEYS, useFeatureFlag } from '@voxire/config';
 import {
   type PurchaseOrder,
   usePurchaseOrders,
@@ -167,12 +168,17 @@ const Purchasing: React.FC = () => {
     [products]
   );
   const currency = useErpCurrency();
-  const { data: quotes, isError: ratesFailed } = useExchangeRates();
+  const canChooseCurrency = useFeatureFlag(FLAG_KEYS.APP_ERP_PURCHASE_CURRENCY);
+  const { data: quotes, isLoading: loadingCurrency } = useExchangeRates(canChooseCurrency);
   const [selectedCurrency, setSelectedCurrency] = useState('');
-  const baseCurrency = quotes?.baseCurrency || currency;
+  // Only the rates response names the currency the server checks an order against.
+  // The Operations settings fall back to USD, so they must not stand in for it.
+  const baseCurrency = quotes?.baseCurrency ?? '';
   const orderCurrency = selectedCurrency || baseCurrency;
   const rates = quotes?.rates ?? [];
+  const missingCurrency = canChooseCurrency && !baseCurrency;
   const missingRate =
+    canChooseCurrency &&
     orderCurrency !== baseCurrency &&
     !rates.some((quote) => quote.code === orderCurrency && Number(quote.rate) > 0);
   const [showCreate, setShowCreate] = useState(false);
@@ -219,7 +225,7 @@ const Purchasing: React.FC = () => {
       await createMut.mutateAsync({
         supplierId: newSupplierId,
         poNumber: newPoNumber.trim(),
-        currency: orderCurrency,
+        ...(canChooseCurrency && { currency: orderCurrency }),
         taxAmount: 0,
         expectedDelivery: newExpectedDelivery,
         notes: newNotes.trim(),
@@ -464,25 +470,40 @@ const Purchasing: React.FC = () => {
                 </option>
               ))}
             </select>
-            <label className="flex items-center gap-3 text-sm" style={{ color: 'var(--hub-text)' }}>
-              {t('erp.purchasing.form.currency')}
-              <select
-                className="flex-1 px-3 py-2 rounded-lg"
-                style={{ background: 'var(--hub-input-bg)', border: '1px solid var(--hub-border)' }}
-                value={orderCurrency}
-                onChange={(e) => setSelectedCurrency(e.target.value)}
+            {canChooseCurrency && (
+              <label
+                className="flex items-center gap-3 text-sm"
+                style={{ color: 'var(--hub-text)' }}
               >
-                <option value={baseCurrency}>{baseCurrency}</option>
-                {rates.map(({ code }) => (
-                  <option key={code} value={code}>
-                    {code}
+                {t('erp.purchasing.form.currency')}
+                <select
+                  className="flex-1 px-3 py-2 rounded-lg"
+                  style={{
+                    background: 'var(--hub-input-bg)',
+                    border: '1px solid var(--hub-border)',
+                  }}
+                  disabled={missingCurrency}
+                  value={orderCurrency}
+                  onChange={(e) => setSelectedCurrency(e.target.value)}
+                >
+                  <option value={baseCurrency}>
+                    {baseCurrency || (loadingCurrency ? t('erpCommon.loading') : '')}
                   </option>
-                ))}
-              </select>
-            </label>
-            {(missingRate || ratesFailed) && (
+                  {rates.map(({ code }) => (
+                    <option key={code} value={code}>
+                      {code}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {(missingRate || (missingCurrency && !loadingCurrency)) && (
               <p role="alert" className="text-sm" style={{ color: 'var(--erp-danger)' }}>
-                {t('erp.purchasing.form.rateUnavailable')}
+                {t(
+                  missingRate
+                    ? 'erp.purchasing.form.rateUnavailable'
+                    : 'erp.purchasing.form.currencyLoadFailed'
+                )}
               </p>
             )}
             <input
@@ -539,6 +560,7 @@ const Purchasing: React.FC = () => {
                 onClick={handleCreatePO}
                 disabled={
                   createMut.isPending ||
+                  missingCurrency ||
                   missingRate ||
                   needsSupplier ||
                   needsProduct ||
