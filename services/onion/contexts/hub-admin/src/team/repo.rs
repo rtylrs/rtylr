@@ -139,7 +139,7 @@ const WITHOUT_STAFF: &str = "AND NOT EXISTS (SELECT 1 FROM hr_staff s \
      WHERE s.business_id = e.business_id AND s.user_id = e.user_id)";
 
 /// The access an invite or an edit gives, after `check_member_access`.
-struct MemberAccess<'a> {
+pub(super) struct MemberAccess<'a> {
     apps: Vec<String>,
     member_type: &'a str,
     member_status: &'a str,
@@ -147,7 +147,7 @@ struct MemberAccess<'a> {
     group_ids: &'a [i64],
 }
 
-fn check_member_access<'a>(
+pub(super) fn check_member_access<'a>(
     apps: &[String],
     member_type: &'a str,
     member_status: &'a str,
@@ -2011,20 +2011,50 @@ impl TeamRepository {
         Ok(())
     }
 
-    pub async fn resolve_access_request(
+    /// Gives `access`, if any, and closes the request. Someone who is not an active
+    /// member gets nothing: the membership stays locked until both are saved, so a
+    /// removal at the same moment is not undone.
+    pub(super) async fn grant_access_request(
         &self,
-        id: i64,
         business_id: i64,
-        status: &str,
-    ) -> Result<(), String> {
-        sqlx::query("UPDATE access_requests SET status = ? WHERE id = ? AND business_id = ?")
-            .bind(status)
-            .bind(id)
-            .bind(business_id)
-            .execute(&self.pool)
-            .await
-            .map_err(|error| error.to_string())?;
-        Ok(())
+        actor_id: i64,
+        user_id: i64,
+        request_id: i64,
+        access: Option<&MemberAccess<'_>>,
+    ) -> Result<(), TeamError> {
+        let failed = |error: sqlx::Error| TeamError::Other(error.to_string());
+        let mut tx = begin_read_committed(&self.pool).await.map_err(failed)?;
+        let membership: Option<String> = sqlx::query_scalar(
+            "SELECT status FROM authorization_business_members \
+             WHERE business_id = ? AND user_id = ? FOR UPDATE",
+        )
+        .bind(business_id)
+        .bind(user_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(failed)?;
+        let active = membership.as_deref() == Some("active");
+        if let Some(access) = access.filter(|_| active) {
+            write_member_access(&mut tx, business_id, actor_id, &[user_id], false, access)
+                .await
+                .map_err(TeamError::Other)?;
+        }
+        sqlx::query(
+            "UPDATE access_requests SET status = ? WHERE id = ? AND business_id = ? AND user_id = ?",
+        )
+        .bind(if active { "approved" } else { "rejected" })
+        .bind(request_id)
+        .bind(business_id)
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(failed)?;
+        tx.commit().await.map_err(failed)?;
+        if active {
+            Ok(())
+        } else {
+            Err(TeamError::InactiveMember)
+        }
     }
 
     pub async fn get_admins_and_owner_user_ids(

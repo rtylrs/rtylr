@@ -102,6 +102,7 @@
     "deactivateDescription": "The member will lose access to all apps immediately. You can reactivate them later.",
     "deactivateConfirm": "Deactivate",
     "seatSavings": "Saves <0>{{saved}}</0> this month ({{daysRemaining}}/{{daysInMonth}} days), then <1>{{perSeat}}/mo</1> from {{month}} 1st.",
+    "accessRequestInactive": "This person is not an active member of the team. Their request was closed.",
     "loadFailed": "Unable to load team members",
     "loadFailedDescription": "Refresh the list before changing team access.",
     "selectMember": "Select {{name}}",

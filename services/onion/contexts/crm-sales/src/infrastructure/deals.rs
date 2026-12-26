@@ -679,6 +679,7 @@ pub async fn transition(
     let deal = read(&mut tx, b, id).await?;
     tx.commit().await?;
     Ok(Moved {
+        changed,
         deal,
         contract,
         pipeline,

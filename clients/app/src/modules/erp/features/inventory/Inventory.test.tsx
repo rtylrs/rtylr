@@ -48,6 +48,7 @@ vi.mock('../products/useProducts', () => ({
   getProductStockStatus: () => 'In Stock',
   useProducts: mocks.useProducts,
   useCreateProduct: () => ({ mutateAsync: mocks.create }),
+  productSkuExists: async () => false,
 }));
 
 vi.mock('../../shared/components/QuickAddProductModal', () => ({

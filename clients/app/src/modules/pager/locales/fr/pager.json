@@ -333,6 +333,7 @@
     "avgWait": "Attente moyenne",
     "medianWait": "Attente habituelle",
     "longestWait": "Attente la plus longue",
+    "noWaits": "Aucune commande n’a été marquée comme prête sur cette période. Marquez une commande comme prête sur le tableau pour enregistrer son temps d’attente.",
     "readyOf_one": "{{ready}} sur {{count}} commande marquée prête. L’attente va du scan à Prête.",
     "readyOf_many": "{{ready}} sur {{count}} commandes marquées prêtes. L’attente va du scan à Prête.",
     "readyOf_other": "{{ready}} sur {{count}} commandes marquées prêtes. L’attente va du scan à Prête.",

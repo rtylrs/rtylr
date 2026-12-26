@@ -1,5 +1,7 @@
 import { resolveCdnBaseUrl } from "@voxire/config";
 import { tryRefreshSession } from "./session";
+import { resolveTenantBusinessId } from "./tenantStorage";
+import { readTokenBusinessId } from "./businessContext";
 
 export interface UploadedAsset {
   id: string;
@@ -9,6 +11,8 @@ export interface UploadedAsset {
 }
 
 export interface UploadAssetOptions {
+  /** A queued file must still belong to the signed-in business on every attempt. */
+  expectedBusinessId?: string;
   cdnBaseUrl?: string;
   signal?: AbortSignal;
   /**
@@ -110,6 +114,11 @@ export const uploadAsset = async (
   const response = await fetchWithAuthRetry(
     `${getCdnBaseUrl(options.cdnBaseUrl)}/upload`,
     (token) => {
+      const expected = options.expectedBusinessId;
+      if (expected !== undefined &&
+          (readTokenBusinessId(token) !== expected || resolveTenantBusinessId() !== expected)) {
+        throw new UploadError("Sign in to the original business to upload this file.", 401);
+      }
       const body = new FormData();
       body.append("file", file);
       if (options.visibility) body.append("visibility", options.visibility);

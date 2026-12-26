@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { routeLabels } from '../../shared/lib/routeLabels';
 import PaginationControls from '../../shared/components/PaginationControls';
+import FormDialog from '../../shared/components/FormDialog';
 
 const ACCENT = 'var(--erp-accent)';
 const PRODUCT_PAGE_SIZE = 50;
@@ -210,106 +211,94 @@ const Variants: React.FC = () => {
         )}
       </div>
 
-      {showCreate && (
-        <div
-          className="fixed inset-0 flex items-center justify-center"
-          style={{ background: 'var(--hub-overlay)', zIndex: 9999 }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowCreate(false);
+      <FormDialog
+        open={showCreate}
+        title={t('erp.variants.newVariant')}
+        onClose={() => setShowCreate(false)}
+      >
+        <input
+          value={productSearch}
+          onChange={(event) => {
+            setProductSearch(event.target.value);
+            setProductPage(1);
           }}
+          placeholder={t('erp.variants.productSearch')}
+          aria-label={t('erp.variants.productSearch')}
+          style={inputStyle}
+        />
+        <select
+          value={newProductId}
+          onChange={(event) => setNewProductId(event.target.value)}
+          disabled={productsLoading || productsError || products.length === 0}
+          aria-label={t('erp.variants.selectProduct')}
+          style={inputStyle}
         >
-          <div
-            className="rounded-xl p-6 space-y-4 w-80"
-            style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
+          <option value="">
+            {productsLoading
+              ? t('erp.variants.loadingProducts')
+              : productsError
+                ? t('erp.variants.productsUnavailable')
+                : products.length === 0
+                  ? t('erp.variants.noProducts')
+                  : t('erp.variants.selectProduct')}
+          </option>
+          {products.map((product) => (
+            <option key={product.id} value={product.id} dir="auto">
+              {product.name} {product.sku ? `(${product.sku})` : ''}
+            </option>
+          ))}
+        </select>
+        {!productsError && (productPage > 1 || productsHaveMore) && (
+          <PaginationControls
+            page={productPage}
+            hasMore={productsHaveMore}
+            itemCount={products.length}
+            pageSize={PRODUCT_PAGE_SIZE}
+            total={productsTotal}
+            onPageChange={setProductPage}
+          />
+        )}
+        <input
+          value={newName}
+          onChange={(e) => setNewName(e.target.value)}
+          placeholder={t('erp.variants.namePlaceholder')}
+          style={inputStyle}
+        />
+        <input
+          value={newSku}
+          onChange={(e) => setNewSku(e.target.value)}
+          placeholder={t('erp.variants.skuPlaceholder')}
+          style={inputStyle}
+        />
+        <input
+          type="number"
+          min="0"
+          step="0.01"
+          value={newPrice}
+          onChange={(e) => setNewPrice(e.target.value)}
+          placeholder={t('erpCommon.price')}
+          style={inputStyle}
+        />
+        <div className="flex gap-2 justify-end">
+          <button
+            type="button"
+            onClick={() => setShowCreate(false)}
+            className="px-3 py-2 rounded-lg text-xs"
+            style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
           >
-            <h3 className="text-sm font-bold" style={{ color: 'var(--hub-text)' }}>
-              {t('erp.variants.newVariant')}
-            </h3>
-            <input
-              value={productSearch}
-              onChange={(event) => {
-                setProductSearch(event.target.value);
-                setProductPage(1);
-              }}
-              placeholder={t('erp.variants.productSearch')}
-              aria-label={t('erp.variants.productSearch')}
-              style={inputStyle}
-            />
-            <select
-              value={newProductId}
-              onChange={(event) => setNewProductId(event.target.value)}
-              disabled={productsLoading || productsError || products.length === 0}
-              aria-label={t('erp.variants.selectProduct')}
-              style={inputStyle}
-            >
-              <option value="">
-                {productsLoading
-                  ? t('erp.variants.loadingProducts')
-                  : productsError
-                    ? t('erp.variants.productsUnavailable')
-                    : products.length === 0
-                      ? t('erp.variants.noProducts')
-                      : t('erp.variants.selectProduct')}
-              </option>
-              {products.map((product) => (
-                <option key={product.id} value={product.id}>
-                  {product.name} {product.sku ? `(${product.sku})` : ''}
-                </option>
-              ))}
-            </select>
-            {!productsError && (productPage > 1 || productsHaveMore) && (
-              <PaginationControls
-                page={productPage}
-                hasMore={productsHaveMore}
-                itemCount={products.length}
-                pageSize={PRODUCT_PAGE_SIZE}
-                total={productsTotal}
-                onPageChange={setProductPage}
-              />
-            )}
-            <input
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder={t('erp.variants.namePlaceholder')}
-              style={inputStyle}
-            />
-            <input
-              value={newSku}
-              onChange={(e) => setNewSku(e.target.value)}
-              placeholder={t('erp.variants.skuPlaceholder')}
-              style={inputStyle}
-            />
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={newPrice}
-              onChange={(e) => setNewPrice(e.target.value)}
-              placeholder={t('erpCommon.price')}
-              style={inputStyle}
-            />
-            <div className="flex gap-2 justify-end">
-              <button
-                type="button"
-                onClick={() => setShowCreate(false)}
-                className="px-3 py-2 rounded-lg text-xs"
-                style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
-              >
-                {t('erpCommon.cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={handleCreate}
-                disabled={createMut.isPending || !newProductId.trim() || !newName.trim()}
-                className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
-                style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
-              >
-                {createMut.isPending ? 'Creating…' : 'Create'}
-              </button>
-            </div>
-          </div>
+            {t('erpCommon.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={handleCreate}
+            disabled={createMut.isPending || !newProductId.trim() || !newName.trim()}
+            className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
+            style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
+          >
+            {createMut.isPending ? 'Creating…' : 'Create'}
+          </button>
         </div>
-      )}
+      </FormDialog>
     </motion.div>
   );
 };

@@ -3,7 +3,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MembersServiceClient } from '@voxire/voxie/hub/team/members/v1/client';
 import { PermissionsServiceClient } from '@voxire/voxie/hub/team/permissions/v1/client';
 import { ApiError, InvitationsServiceClient } from '@voxire/voxie/hub/team/invitations/v1/client';
-import { AccessServiceClient } from '@voxire/voxie/hub/team/access/v1/client';
+import {
+  AccessServiceClient,
+  ApiError as AccessApiError,
+} from '@voxire/voxie/hub/team/access/v1/client';
 import type { AccessRequest as ApiAccessRequest } from '@voxire/voxie/hub/team/access/v1/types';
 import type {
   StaffUserPayload,
@@ -304,12 +307,17 @@ export const useApproveAccessRequest = () => {
       void qc.invalidateQueries({ queryKey: ['team', 'access-requests'] });
       void qc.invalidateQueries({ queryKey: ['team'] });
     },
-    onError: (error) =>
+    onError: (error) => {
+      const inactive = error instanceof AccessApiError && error.code === 'member_inactive';
       toast.error(
-        getOneKitErrorMessage(
-          error,
-          i18next.t('common.toasts.failedGrantAccess', 'Failed to grant access')
-        )
-      ),
+        inactive
+          ? i18next.t('team.list.accessRequestInactive')
+          : getOneKitErrorMessage(
+              error,
+              i18next.t('common.toasts.failedGrantAccess', 'Failed to grant access')
+            )
+      );
+      if (inactive) void qc.invalidateQueries({ queryKey: ['team'] });
+    },
   });
 };

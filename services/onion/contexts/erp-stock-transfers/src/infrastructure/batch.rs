@@ -109,6 +109,8 @@ pub(super) struct Posted {
     pub(super) after: f64,
     pub(super) change: f64,
     pub(super) id: i64,
+    /// The cost layers an outgoing movement used up.
+    pub(super) used: Vec<CostSlice>,
     /// False when this reference had already moved the product.
     applied: bool,
 }
@@ -187,6 +189,7 @@ async fn post_round(
                 after: before,
                 change: movement.change,
                 id: *id,
+                used: Vec::new(),
                 applied: false,
             });
             continue;
@@ -203,6 +206,7 @@ async fn post_round(
             after,
             change,
             id: 0,
+            used: Vec::new(),
             applied: true,
         });
     }
@@ -212,7 +216,7 @@ async fn post_round(
         write_levels(conn, entries, &posted, &levels).await?;
         write_ledger(conn, products, entries, &mut posted).await?;
         write_product_totals(conn, business, entries, &posted).await?;
-        write_costs(conn, business, products, entries, &posted).await?;
+        write_costs(conn, business, products, entries, &mut posted).await?;
     }
     Ok(posted)
 }
@@ -463,7 +467,7 @@ async fn write_costs(
     business: i64,
     products: &Products,
     entries: &[Entry<'_>],
-    posted: &[Posted],
+    posted: &mut [Posted],
 ) -> Result<(), String> {
     let outbound = |line: &Posted| line.change < 0.0;
     let (locations, ids) = scope(
@@ -522,6 +526,7 @@ async fn write_costs(
                     });
                 }
             }
+            line.used.clone_from(&carried);
             continue;
         }
         let sources = match entry.cost {

@@ -82,7 +82,7 @@ const PurchaseOrderDetail: React.FC = () => {
       to={LIST_PATH}
       aria-label={backToList}
       title={backToList}
-      className="h-9 w-9 shrink-0 rounded-lg flex items-center justify-center focus-visible:outline focus-visible:outline-2"
+      className="h-9 w-9 shrink-0 pointer-coarse:h-11 pointer-coarse:w-11 rounded-lg flex items-center justify-center focus-visible:outline focus-visible:outline-2"
       style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
     >
       <ArrowLeft size={14} className="erp-directional-icon" aria-hidden="true" />

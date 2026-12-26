@@ -133,6 +133,7 @@ pub enum TeamError {
     SeatLimitExceeded,
     Forbidden,
     UserNotFound,
+    InactiveMember,
     PermissionNotFound,
     GroupNotFound,
     DelegationCeiling,
@@ -165,6 +166,7 @@ impl std::fmt::Display for TeamError {
             Self::SeatLimitExceeded => formatter.write_str("subscription seat limit exceeded"),
             Self::Forbidden => formatter.write_str("permission denied"),
             Self::UserNotFound => formatter.write_str("user not found"),
+            Self::InactiveMember => formatter.write_str("not an active member of this business"),
             Self::PermissionNotFound => formatter.write_str("user app permission not found"),
             Self::GroupNotFound => formatter.write_str("group not found"),
             Self::DelegationCeiling => {

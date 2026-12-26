@@ -89,7 +89,7 @@ jobs:
       - name: Register supplier and due date rules
         run: cargo test --locked -p onion-pos-register --lib
       - name: POS recipe inventory
-        run: cargo test --locked -p onion-erp-stock-transfers --lib infrastructure::pos::tests
+        run: "cargo test --locked -p onion-erp-stock-transfers --lib infrastructure::pos::"
       - name: Start MySQL fixtures
         id: mysql
         run: |
@@ -172,6 +172,7 @@ jobs:
           before=$(stock_uses)
           for run in 1 2; do
             docker exec -i settlement-mysql mysql -uroot -pfixture readregression < internal/modules/erp/sql/schema/erp/zz_pos_stock_uses.sql
+            docker exec -i settlement-mysql mysql -uroot -pfixture readregression < internal/modules/erp/sql/schema/erp/zz_pos_stock_uses_cost.sql
           done
           test "$before" = "$(stock_uses)"
           # The category order column: a no-op on the fresh schema, and the same
@@ -204,7 +205,7 @@ jobs:
           cargo test --locked -p onion-pos-orders --lib -- --ignored register_quotes batch_tests infrastructure::history::tests
           REDIS_ENABLED=false cargo test --locked -p onion-pos-orders -p onion-pos-day-summary --lib -- --ignored cash_settlement gift_breakdown
           cargo test --locked -p onion-erp-variants --test list -- --ignored
-          cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::history register::movement_reads register::api::safe_tests register::api::legacy_tests register::api::supplier_tests register::api::goods_tests
+          cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::history register::movement_reads register::api::safe_tests register::api::legacy_tests register::api::supplier_tests register::api::goods_tests register::review
           # On their own: they watch who waits for which lock.
           cargo test --locked -p onion-pos-cash-movements --lib -- --ignored register::api::void_tests
           cargo test --locked -p onion-booking-appointments -p onion-booking-dashboard --lib _tests -- --ignored --test-threads=1
@@ -331,7 +332,7 @@ jobs:
             docker exec -i settlement-mysql mysql -uroot -pfixture accounts < "internal/modules/finance/sql/schema/finance/$schema.sql"
           done
           cargo test --locked -p onion-finance-accounts --lib -- --include-ignored
-          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-finance-accounts -p onion-finance-quotes --test posting --test payment --test pos_terms --test customer_money --test expense_review --test invoice_numbers -- --ignored
+          ONION_TEST_DATABASE_URL=mysql://root:fixture@127.0.0.1:33306/readregression cargo test --locked -p onion-finance-accounts -p onion-finance-quotes --test posting --test payment --test pos_terms --test customer_money --test expense_review --test invoice_numbers --test stock_use -- --ignored
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE reports'
           docker exec settlement-mysql mysql -uroot -pfixture -e 'CREATE DATABASE flowreports'
           docker exec -i settlement-mysql mysql -uroot -pfixture reports < internal/modules/finance/sql/schema/finance/schema.sql

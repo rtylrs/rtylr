@@ -31,6 +31,21 @@ afterEach(() => {
 });
 
 describe('uploadAsset token parsing', () => {
+  it('does not retry a private file under a different business after session refresh', async () => {
+    const token = (id: number) => `aaa.${btoa(JSON.stringify({ business_id: id }))}.sig`;
+    document.cookie = `token=${token(101)}`;
+    const send = vi.fn().mockResolvedValue({ ok: false, status: 401, text: async () => '' });
+    vi.stubGlobal('fetch', send);
+    setSessionRefresh(async () => {
+      document.cookie = `token=${token(202)}`;
+      return 'refreshed';
+    });
+    await expect(
+      uploadAsset(new File(['x'], 'receipt.png'), { expectedBusinessId: '101', visibility: 'private' })
+    ).rejects.toMatchObject({ statusCode: 401 });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it('does not throw when the cookie has malformed percent-encoding', async () => {
     // '%E0%A4%A' is an incomplete escape, so decodeURIComponent throws URIError.
     document.cookie = `token=${JWT}%E0%A4%A`;

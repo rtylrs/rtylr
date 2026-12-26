@@ -31,15 +31,18 @@ impl Catalog {
         if location == 0 {
             return Ok(Vec::new());
         }
-        let rows=sqlx::query("SELECT id,entry_type,CAST(quantity_change AS DOUBLE) quantity,reference_id,reference_type,note,employee_id,CAST(created_at AS DATETIME) created_at FROM stock_ledger
+        let rows=sqlx::query("SELECT id,entry_type,CAST(quantity_change AS DOUBLE) quantity,reference_id,reference_type,note,employee_id,CAST(created_at AS DATETIME) created_at,
+            (SELECT CAST(u.use_kind AS CHAR) FROM pos_stock_uses u WHERE stock_ledger.reference_type='pos_stock_use' AND u.business_id=stock_ledger.business_id AND u.id=stock_ledger.reference_id) use_kind FROM stock_ledger
             WHERE business_id=? AND location_id=? AND product_id=? AND channel='pos' ORDER BY stock_ledger.created_at DESC, stock_ledger.id DESC LIMIT 100")
             .bind(b).bind(location).bind(product).fetch_all(&mut *conn).await?;
         rows.into_iter()
             .map(|r| {
+                // The ledger calls every use at the till waste; the entry says which one it was.
+                let use_kind = r.try_get::<Option<String>, _>("use_kind")?;
                 let kind = match r.try_get::<&str, _>("entry_type")? {
                     "purchase" => "receive",
                     "adjustment" => "adjust",
-                    other => other,
+                    other => use_kind.as_deref().unwrap_or(other),
                 };
                 Ok(StockMovement {
                     id: r.try_get("id")?,

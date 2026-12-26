@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { HelmetContainer } from '@voxire/components';
 import { useTranslation } from 'react-i18next';
 import { ShoppingBag, Clock, CheckCircle2, Loader2, Info } from 'lucide-react';
@@ -9,6 +9,7 @@ import {
   type HubOrder,
 } from '../../shared/hooks/queries/useOrders';
 import { formatMoney } from '../../shared/lib/money';
+import { cn } from '../../shared/lib/utils';
 import {
   Card,
   CardContent,
@@ -28,6 +29,7 @@ import {
   Button,
   Dialog,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '../../shared/components/ui';
@@ -48,6 +50,9 @@ type OrderServerStatus =
   | 'held';
 
 const PAGE_SIZE = 50;
+
+/** Long enough to outlast a double tap, short enough not to hold up a tap that is meant. */
+const STATUS_BUTTONS_REST_MS = 500;
 
 const IN_PROGRESS_STATUSES = new Set<OrderServerStatus>([
   'confirmed',
@@ -123,8 +128,8 @@ const OrdersEmptyRow: React.FC<{ label: string; onRefresh: () => void }> = ({
 }) => {
   const { t } = useTranslation();
   return (
-    <TableRow>
-      <TableCell colSpan={7}>
+    <TableRow className="block sm:table-row">
+      <TableCell colSpan={7} className="block sm:table-cell">
         <EmptyState
           icon={ShoppingBag}
           title={
@@ -151,10 +156,16 @@ function formatOrderItemTotal(item: OrderItemWithTotal): string {
   return formatMoney(Number.isFinite(total) ? total : item.price * item.quantity);
 }
 
+const cardLine = 'flex items-start justify-between gap-4 px-0 py-1 sm:table-cell sm:px-5 sm:py-4';
+
+const PhoneLabel: React.FC<{ children: string }> = ({ children }) => (
+  <span className="shrink-0 text-xs text-[var(--dash-text-dim)] sm:hidden">{children}</span>
+);
+
 const OrdersTable: React.FC<{
   orders: HubOrder[];
   emptyLabel: string;
-  onSelectOrder: (order: HubOrder) => void;
+  onSelectOrder: (order: HubOrder, view: HTMLButtonElement) => void;
   onRefresh: () => void;
   page: number;
   hasNextPage: boolean;
@@ -165,38 +176,62 @@ const OrdersTable: React.FC<{
 
   return (
     <>
-      <Table>
-        <TableHeader>
+      <Table className="block sm:table">
+        <TableHeader className="hidden sm:table-header-group">
           <TableRow>
-            <TableHead>Order #</TableHead>
-            <TableHead>Customer</TableHead>
-            <TableHead>Subtotal</TableHead>
-            <TableHead>Total</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Time</TableHead>
-            <TableHead className="text-right">Actions</TableHead>
+            <TableHead>{t('orders.columns.order')}</TableHead>
+            <TableHead>{t('orders.columns.customer')}</TableHead>
+            <TableHead>{t('orders.columns.subtotal')}</TableHead>
+            <TableHead>{t('orders.columns.total')}</TableHead>
+            <TableHead>{t('orders.columns.status')}</TableHead>
+            <TableHead>{t('orders.columns.time')}</TableHead>
+            <TableHead className="text-end">{t('orders.columns.actions')}</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody className="block sm:table-row-group">
           {orders.length === 0 ? (
             <OrdersEmptyRow label={emptyLabel} onRefresh={onRefresh} />
           ) : (
             orders.map((order) => (
-              <TableRow key={order.id}>
-                <TableCell className="font-mono text-xs">#{order.id}</TableCell>
-                <TableCell>{order.customerName || order.customerEmail || '-'}</TableCell>
-                <TableCell>{formatMoney(order.subtotal)}</TableCell>
-                <TableCell>{formatMoney(order.total)}</TableCell>
-                <TableCell>
+              <TableRow key={order.id} className="block px-2 py-3 sm:table-row">
+                <TableCell className={cn(cardLine, 'text-xs')}>
+                  <PhoneLabel>{t('orders.columns.order')}</PhoneLabel>
+                  <span dir="ltr" className="font-mono">
+                    #{order.id}
+                  </span>
+                </TableCell>
+                <TableCell className={cardLine}>
+                  <PhoneLabel>{t('orders.columns.customer')}</PhoneLabel>
+                  <span className="min-w-0 break-words text-end">
+                    <span dir="auto">{order.customerName || order.customerEmail || '-'}</span>
+                  </span>
+                </TableCell>
+                <TableCell className={cardLine}>
+                  <PhoneLabel>{t('orders.columns.subtotal')}</PhoneLabel>
+                  <span dir="ltr">{formatMoney(order.subtotal)}</span>
+                </TableCell>
+                <TableCell className={cardLine}>
+                  <PhoneLabel>{t('orders.columns.total')}</PhoneLabel>
+                  <span dir="ltr">{formatMoney(order.total)}</span>
+                </TableCell>
+                <TableCell className={cardLine}>
+                  <PhoneLabel>{t('orders.columns.status')}</PhoneLabel>
                   <Badge variant={statusBadgeVariant[order.status] || 'outline'}>
                     {formatStatus(order.status)}
                   </Badge>
                 </TableCell>
-                <TableCell className="text-gray-400 text-xs">
-                  {formatTime(order.createdAt)}
+                <TableCell className={cn(cardLine, 'text-gray-400 text-xs')}>
+                  <PhoneLabel>{t('orders.columns.time')}</PhoneLabel>
+                  <span dir="auto">{formatTime(order.createdAt)}</span>
                 </TableCell>
-                <TableCell className="text-right">
-                  <Button variant="ghost" size="sm" onClick={() => onSelectOrder(order)}>
+                <TableCell className={cn(cardLine, 'items-center sm:text-end')}>
+                  <PhoneLabel>{t('orders.columns.actions')}</PhoneLabel>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="border-[var(--dash-border)] sm:border-transparent"
+                    onClick={(event) => onSelectOrder(order, event.currentTarget)}
+                  >
                     View
                   </Button>
                 </TableCell>
@@ -237,6 +272,12 @@ const OrdersTable: React.FC<{
   );
 };
 
+/** Neither a tap nor the Tab key scrolls a half hidden tab fully into the strip. */
+const showWholeTab = ({ target }: React.SyntheticEvent): void => {
+  if (!(target instanceof Element)) return;
+  target.closest('[role="tab"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+};
+
 const Orders: React.FC = () => {
   const [tab, setTab] = useState<OrderTab>('all');
   const [page, setPage] = useState(1);
@@ -257,14 +298,27 @@ const Orders: React.FC = () => {
     [ordersPage]
   );
   const updateStatusMutation = useUpdateOrderStatus();
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const viewRef = useRef<HTMLButtonElement>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  /** When the status buttons last appeared or changed under the finger. */
+  const statusButtonsSince = useRef(0);
+  useLayoutEffect(() => {
+    statusButtonsSince.current = performance.now();
+  }, [selectedOrder?.id, selectedOrder?.status]);
 
   const handleStatusUpdate = (newStatus: OrderServerStatus) => {
     if (!selectedOrder) return;
+    // The second half of a double tap lands on whatever has just been drawn there.
+    if (performance.now() - statusButtonsSince.current < STATUS_BUTTONS_REST_MS) return;
     updateStatusMutation.mutate(
       { id: selectedOrder.id, status: newStatus },
       {
         onSuccess: () => {
-          setSelectedOrder((prev) => (prev ? { ...prev, status: newStatus } : null));
+          // Another order may be open by the time the answer comes.
+          setSelectedOrder((prev) =>
+            prev?.id === selectedOrder.id ? { ...prev, status: newStatus } : prev
+          );
         },
       }
     );
@@ -377,7 +431,7 @@ const Orders: React.FC = () => {
         <p className="text-xs" style={{ color: 'var(--dash-text-dim)' }}>
           Status counts for the current page.
         </p>
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           {[
             {
               label: 'Pending',
@@ -416,7 +470,10 @@ const Orders: React.FC = () => {
         {/* Tabs */}
         <Card>
           <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
+            <div
+              ref={tabsRef}
+              className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-0"
+            >
               <CardTitle>All Orders</CardTitle>
               <Tabs
                 value={tab}
@@ -426,7 +483,11 @@ const Orders: React.FC = () => {
                   setSelectedOrder(null);
                 }}
               >
-                <TabsList>
+                <TabsList
+                  className="max-w-full scroll-px-8 overflow-x-auto sm:overflow-visible [&>button]:shrink-0"
+                  onClick={showWholeTab}
+                  onKeyUp={showWholeTab}
+                >
                   <TabsTrigger value="all">All</TabsTrigger>
                   <TabsTrigger value="pending">
                     <span className="flex items-center gap-1.5">{tabIcons.pending} Pending</span>
@@ -449,7 +510,10 @@ const Orders: React.FC = () => {
             <OrdersTable
               orders={ordersForTab[tab]}
               emptyLabel={tab === 'all' ? '' : tab.replace('_', ' ')}
-              onSelectOrder={setSelectedOrder}
+              onSelectOrder={(order, view) => {
+                viewRef.current = view;
+                setSelectedOrder(order);
+              }}
               onRefresh={() => void refetch()}
               page={page}
               hasNextPage={hasNextPage}
@@ -464,11 +528,28 @@ const Orders: React.FC = () => {
 
       {/* Order Detail Modal */}
       <Dialog open={!!selectedOrder} onOpenChange={(open) => !open && setSelectedOrder(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent
+          className="max-w-md"
+          onOpenAutoFocus={(event) => {
+            // The first control cancels the order at once, so it must not take the first focus.
+            if (!closeRef.current) return;
+            event.preventDefault();
+            closeRef.current.focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            // A new status can take the order out of the open tab, and its View button with it.
+            const back = viewRef.current?.isConnected
+              ? viewRef.current
+              : tabsRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+            if (!back) return;
+            event.preventDefault();
+            back.focus();
+          }}
+        >
           {selectedOrder && (
             <div className="space-y-4">
               <DialogHeader>
-                <div className="flex items-center justify-between pr-6">
+                <div className="flex items-center justify-between gap-3 pe-6">
                   <DialogTitle>Order #{selectedOrder.id}</DialogTitle>
                   <Badge variant={statusBadgeVariant[selectedOrder.status] || 'outline'}>
                     {formatStatus(selectedOrder.status)}
@@ -476,58 +557,71 @@ const Orders: React.FC = () => {
                 </div>
               </DialogHeader>
 
-              <div className="space-y-2 text-sm" style={{ color: 'var(--dash-text-muted)' }}>
+              <div className="space-y-2 px-6 text-sm" style={{ color: 'var(--dash-text-muted)' }}>
                 <div
-                  className="flex justify-between border-b pb-2"
+                  className="flex justify-between gap-4 border-b pb-2"
                   style={{ borderColor: 'var(--dash-border)' }}
                 >
                   <span>Customer</span>
-                  <span className="font-medium" style={{ color: 'var(--dash-text)' }}>
-                    {selectedOrder.customerName || selectedOrder.customerEmail || 'Guest'}
+                  <span
+                    className="min-w-0 break-words text-end font-medium"
+                    style={{ color: 'var(--dash-text)' }}
+                  >
+                    <span dir="auto">
+                      {selectedOrder.customerName || selectedOrder.customerEmail || 'Guest'}
+                    </span>
                   </span>
                 </div>
                 <div
-                  className="flex justify-between border-b pb-2"
+                  className="flex justify-between gap-4 border-b pb-2"
                   style={{ borderColor: 'var(--dash-border)' }}
                 >
                   <span>Subtotal</span>
-                  <span className="font-medium" style={{ color: 'var(--dash-text)' }}>
+                  <span dir="ltr" className="font-medium" style={{ color: 'var(--dash-text)' }}>
                     {formatMoney(selectedOrder.subtotal)}
                   </span>
                 </div>
                 <div
-                  className="flex justify-between border-b pb-2"
+                  className="flex justify-between gap-4 border-b pb-2"
                   style={{ borderColor: 'var(--dash-border)' }}
                 >
                   <span>Total</span>
-                  <span className="font-bold text-base" style={{ color: 'var(--dash-text)' }}>
+                  <span
+                    dir="ltr"
+                    className="font-bold text-base"
+                    style={{ color: 'var(--dash-text)' }}
+                  >
                     {formatMoney(selectedOrder.total)}
                   </span>
                 </div>
-                <div className="flex justify-between pt-1 text-xs">
+                <div className="flex justify-between gap-4 pt-1 text-xs">
                   <span>Placed At</span>
-                  <span>{new Date(selectedOrder.createdAt).toLocaleString()}</span>
+                  <span dir="auto">{new Date(selectedOrder.createdAt).toLocaleString()}</span>
                 </div>
               </div>
 
               {selectedOrder.items && selectedOrder.items.length > 0 && (
                 <div
-                  className="space-y-2 pt-2 border-t"
+                  className="mx-6 space-y-2 border-t pt-2"
                   style={{ borderColor: 'var(--dash-border)' }}
                 >
                   <h4 className="text-xs font-semibold text-primary">Line Items</h4>
-                  <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto pe-1">
                     {selectedOrder.items.map((item, idx) => (
                       <div
                         key={item.id || idx}
-                        className="flex justify-between items-center text-xs p-2 rounded-lg"
+                        className="flex justify-between items-center gap-3 text-xs p-2 rounded-lg"
                         style={{ background: 'var(--dash-hover)' }}
                       >
-                        <div>
-                          <span className="font-medium text-primary">{item.name}</span>
-                          <span className="text-muted ml-2">x{item.quantity}</span>
+                        <div className="min-w-0 break-words">
+                          <span dir="auto" className="font-medium text-primary">
+                            {item.name}
+                          </span>
+                          <span className="ms-2 inline-block text-[var(--dash-text-dim)]">
+                            x{item.quantity}
+                          </span>
                         </div>
-                        <span className="font-semibold text-primary">
+                        <span dir="ltr" className="shrink-0 font-semibold text-primary">
                           {formatOrderItemTotal(item)}
                         </span>
                       </div>
@@ -536,10 +630,7 @@ const Orders: React.FC = () => {
                 </div>
               )}
 
-              <div
-                className="flex items-center justify-end gap-2 pt-3 border-t"
-                style={{ borderColor: 'var(--dash-border)' }}
-              >
+              <DialogFooter>
                 {canCancel && (
                   <Button
                     variant="destructive"
@@ -560,10 +651,15 @@ const Orders: React.FC = () => {
                     {nextAction.label}
                   </Button>
                 )}
-                <Button variant="outline" size="sm" onClick={() => setSelectedOrder(null)}>
+                <Button
+                  ref={closeRef}
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSelectedOrder(null)}
+                >
                   Close
                 </Button>
-              </div>
+              </DialogFooter>
             </div>
           )}
         </DialogContent>

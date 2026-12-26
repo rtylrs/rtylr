@@ -16,6 +16,18 @@
   "purchaseOrderApproved": "Purchase order approved",
   "inventoryAdjusted": "Inventory adjusted",
   "products": {
+    "import": {
+      "refused": "Nothing was saved. Some rows were refused and taken off the list. Correct them in your file, or import the rows that are left.",
+      "repeated": "SKU used more than once in the file, rows: {{rows}}",
+      "existing": "SKU already used by one of your products, rows: {{rows}}",
+      "lookupFailed": "No row was sent, because we could not check which SKUs you already have. Reason: {{reason}}",
+      "saved": "Rows saved this time: {{saved}}.",
+      "rowFailed": "Row {{row}} was not saved. Reason: {{reason}}",
+      "continue": "Import again sends only the rows that are not saved yet. The row that failed is now last.",
+      "rowUnclear": "Check row {{row}}: the server did not confirm it, so it may already be saved. We will not send it again. Wait a minute, then look for its SKU in Products before you add it.",
+      "left": "The import stopped because you left the page. To add the other rows, import the same file again: rows already saved are refused.",
+      "noReason": "No details were given."
+    },
     "title": "Products",
     "new": "New Product",
     "create": "Create Product",

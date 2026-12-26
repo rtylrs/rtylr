@@ -1,5 +1,14 @@
 {
   "emptyTitleAll": "لا توجد طلبات بعد",
   "emptyTitleFiltered": "لا توجد طلبات {{status}}",
-  "emptyDescription": "ستظهر الطلبات هنا بعد أن يقدّمها العملاء."
+  "emptyDescription": "ستظهر الطلبات هنا بعد أن يقدّمها العملاء.",
+  "columns": {
+    "order": "رقم الطلب",
+    "customer": "العميل",
+    "subtotal": "المجموع الفرعي",
+    "total": "الإجمالي",
+    "status": "الحالة",
+    "time": "الوقت",
+    "actions": "الإجراءات"
+  }
 }

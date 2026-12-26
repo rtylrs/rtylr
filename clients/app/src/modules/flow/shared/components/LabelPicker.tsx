@@ -15,6 +15,8 @@ import { normalizeSearchText } from '../filters/taskFilters';
 import { findLabelByName, MAX_LABEL_NAME_LENGTH, safeLabelColor } from '../lib/labels';
 import { FLOW_MENU_SURFACE, FlowMenuItem } from './FlowSelect';
 import ColorSwatchRow from './ColorSwatchRow';
+import { canFlowPermission } from '../lib/roleUtils';
+import { useUserStore } from '../../../../shared/stores/userStore';
 
 interface LabelPickerItemsProps {
   selectedIds: readonly string[];
@@ -29,15 +31,17 @@ const MENU_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Escape', 'Tab']);
  * The searchable label checklist, for inside a Flow dropdown menu: the task
  * panel and New task form open it from a button (LabelPicker), the List view
  * from a cell. Ticks keep the menu open and build on each other. With
- * app.flow.labelCreate on, typing a name no label has offers to create it,
- * with a colour; Enter creates it and ticks it (T-338).
+ * app.flow.labelCreate on, typing a name no label has offers people who manage
+ * the Work team to create it, with a colour; Enter creates it and ticks it (T-338).
  */
 export const LabelPickerItems = ({
   selectedIds,
   onChange,
 }: LabelPickerItemsProps): React.JSX.Element => {
   const { t } = useTranslation();
-  const canCreate = useFeatureFlag(FLAG_KEYS.APP_FLOW_LABEL_CREATE);
+  const createOn = useFeatureFlag(FLAG_KEYS.APP_FLOW_LABEL_CREATE);
+  const access = useUserStore((state) => state.user?.effectiveAccess);
+  const canCreate = createOn && canFlowPermission('flow:team:manage', access);
   const { data: labels = [] } = useLabels();
   const createLabel = useCreateLabel();
   const [query, setQuery] = useState('');

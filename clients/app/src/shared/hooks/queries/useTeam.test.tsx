@@ -5,6 +5,7 @@ import React from 'react';
 import i18next from 'i18next';
 import { toast } from 'sonner';
 import { decodeStaffUserPayload } from '@voxire/voxie/hub/team/members/v1/types';
+import { ApiError as AccessApiError } from '@voxire/voxie/hub/team/access/v1/client';
 import { ApiError } from '@voxire/voxie/hub/team/invitations/v1/client';
 import arTeam from '../../../locales/ar/team.json';
 import enTeam from '../../../locales/en/team.json';
@@ -56,6 +57,8 @@ import {
   useInviteMember,
   useUpdateMember,
   useDeactivateMember,
+  useAccessRequests,
+  useApproveAccessRequest,
 } from './useTeam';
 
 function createWrapper() {
@@ -594,5 +597,37 @@ describe('useUpdateMember', () => {
       expect(member.result.current.data?.licensedAppIds).toEqual(['pos', 'flow', 'hr'])
     );
     expect(mockMembersClient.getMember).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('useApproveAccessRequest', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it.each([
+    ['en', enTeam],
+    ['ar', arTeam],
+    ['fr', frTeam],
+  ])('says in %s that the person left and reloads the list', async (language, team) => {
+    await i18next.init({ lng: language, resources: { [language]: { translation: { team } } } });
+    mockAccessClient.listAccessRequests
+      .mockResolvedValueOnce({ requests: [{ id: '5', userId: '7', app: 'hr' }] })
+      .mockResolvedValue({ requests: [] });
+    mockAccessClient.approveAccessRequest.mockRejectedValue(
+      new AccessApiError(409, JSON.stringify({ code: 'member_inactive', message: 'x' }))
+    );
+    const { result } = renderHook(
+      () => ({ requests: useAccessRequests(), approve: useApproveAccessRequest() }),
+      { wrapper: createWrapper() }
+    );
+    await waitFor(() => expect(result.current.requests.data).toHaveLength(1));
+
+    await act(async () => {
+      await expect(
+        result.current.approve.mutateAsync({ id: 5, userId: 7, app: 'hr' })
+      ).rejects.toThrow();
+    });
+
+    expect(vi.mocked(toast.error).mock.calls).toEqual([[team.list.accessRequestInactive]]);
+    await waitFor(() => expect(result.current.requests.data).toEqual([]));
   });
 });
