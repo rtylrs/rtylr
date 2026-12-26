@@ -40,7 +40,6 @@ vi.mock('../hooks/queries/useErpSettings', () => ({
   useErpSettings: () => ({ data: { defaultWarehouseId: mocks.defaultWarehouseId } }),
 }));
 vi.mock('@voxire/api', () => ({ uploadAsset: vi.fn() }));
-vi.mock('@voxire/config', () => ({ cdnImageUrl: (url: string) => url }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const listProduct: Product = {

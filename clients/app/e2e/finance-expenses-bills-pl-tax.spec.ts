@@ -417,7 +417,7 @@ test.describe('Finance - Tax rates screen', () => {
     await expect(row).toContainText('15%');
   });
 
-  test('Tax rates page is titled for what it does', async ({ page }) => {
+  test('shows the empty Tax rates page when the service omits configs', async ({ page }) => {
     await page.route(`${API_URL}/finance/report/v1/tax-config`, async (route) => {
       if (route.request().method() !== 'GET') {
         await route.continue();
@@ -426,7 +426,7 @@ test.describe('Finance - Tax rates screen', () => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ configs: [] }),
+        body: '{}',
       });
     });
 

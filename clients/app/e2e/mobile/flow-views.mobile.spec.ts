@@ -42,8 +42,9 @@ const labels = {
 
 /**
  * Two saved views, one named in the other script, and ten tasks the first one
- * shows. The tasks have no label or due date: a row does not shrink those on a
- * phone, so they push its title out whatever width the screen gives it.
+ * shows. The tasks have no label or due date, to keep this spec about the width
+ * the screen gives a row. `flow-task-row.mobile.spec.ts` covers what a row does
+ * with them.
  */
 const workspace = (language: MobileLanguage) => ({
   language,
