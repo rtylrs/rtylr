@@ -27,6 +27,7 @@ interface LineItemRowProps {
 }
 
 const cellClass = 'block min-w-0 p-0 sm:table-cell sm:p-[8px]';
+const fieldCellClass = `${cellClass} sm:align-top`;
 const labelClass = 'mb-1 block sm:hidden';
 // Letter spacing pulls joined Arabic letters apart.
 const fieldLabelStyle = { ...labelStyle, letterSpacing: 'normal' };
@@ -66,7 +67,7 @@ const LineItemRow: React.FC<LineItemRowProps> = ({
       className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_44px] gap-x-2 gap-y-3 py-4 first:pt-0 sm:table-row sm:py-0 [&_input]:min-h-[44px] sm:[&_input]:min-h-0"
       style={{ borderBottom: '1px solid var(--hub-border)' }}
     >
-      <td role="cell" className={`${cellClass} col-span-3 sm:w-[40%]`}>
+      <td role="cell" className={`${fieldCellClass} col-span-3 sm:w-[40%]`}>
         {label('description', t('financeInvoices.preview.description'))}
         <input
           id={`${fieldId}-description`}
@@ -80,7 +81,7 @@ const LineItemRow: React.FC<LineItemRowProps> = ({
           style={inputStyle}
         />
       </td>
-      <td role="cell" className={`${cellClass} sm:w-[90px]`}>
+      <td role="cell" className={`${fieldCellClass} sm:w-[90px]`}>
         {label('quantity', t('financeInvoices.preview.qty'))}
         <QuantityInput
           id={`${fieldId}-quantity`}
@@ -92,7 +93,7 @@ const LineItemRow: React.FC<LineItemRowProps> = ({
           disabled={disabled}
         />
       </td>
-      <td role="cell" className={`${cellClass} col-span-2 sm:w-[140px]`}>
+      <td role="cell" className={`${fieldCellClass} col-span-2 sm:w-[140px]`}>
         {label('price', t('financeInvoices.preview.price'))}
         <CurrencyInput
           id={`${fieldId}-price`}
@@ -102,7 +103,7 @@ const LineItemRow: React.FC<LineItemRowProps> = ({
           disabled={disabled}
         />
       </td>
-      <td role="cell" className={`${cellClass} sm:w-[90px]`}>
+      <td role="cell" className={`${fieldCellClass} sm:w-[90px]`}>
         {label('tax', t('financeInvoices.lineItem.tax'))}
         <QuantityInput
           id={`${fieldId}-tax`}
