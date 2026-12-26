@@ -297,7 +297,7 @@ impl Store {
                     "SELECT CAST(CASE WHEN COALESCE(NULLIF(UPPER(TRIM(b.currency)),''),'USD')=? THEN 1
                        WHEN COALESCE(r.manual_rate,r.auto_rate)>0 THEN COALESCE(r.manual_rate,r.auto_rate)
                      END AS CHAR) FROM businesses b
-                     LEFT JOIN business_currencies c ON c.business_id=b.id AND c.code=?
+                     LEFT JOIN business_currencies c ON c.business_id=b.id AND c.code=? AND c.removed_at IS NULL
                      LEFT JOIN business_exchange_rates r ON r.business_id=b.id AND r.code=c.code
                      WHERE b.id=?",
                 )
