@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion, type Variants } from 'motion/react';
 import { Plus, Mail, Phone, MapPin, BarChart3 } from 'lucide-react';
 import { HelmetContainer } from '@voxire/components';
+import { validation } from '@voxire/utils';
 import { useUserStore } from '../../../../shared/stores/userStore';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
@@ -11,6 +12,7 @@ import SupplierScorecard from '../../shared/components/SupplierScorecard';
 import SupplierBillHistory from '../../shared/components/SupplierBillHistory';
 import ExportButton from '../../shared/components/ExportButton';
 import PaginationControls from '../../shared/components/PaginationControls';
+import FormDialog from '../../shared/components/FormDialog';
 import { canErpPermission } from '../../shared/lib/erpPermissions';
 import { pageTitle } from '../../shared/lib/pageTitle';
 import { routeLabels } from '../../shared/lib/routeLabels';
@@ -146,14 +148,22 @@ const Suppliers: React.FC = () => {
   const [newCity, setNewCity] = useState('');
   const [newCountry, setNewCountry] = useState('');
   const [newAddress, setNewAddress] = useState('');
+  const [createError, setCreateError] = useState<
+    'requiredFields' | 'invalidEmail' | 'createFailed' | null
+  >(null);
 
   const activeCount = allSuppliers.filter((s) => s.isActive).length;
 
   const handleCreate = async (): Promise<void> => {
     if (!newName.trim() || !newEmail.trim() || !newCity.trim() || !newCountry.trim()) {
-      toast.error(t('erp.suppliers.requiredFields'));
+      setCreateError('requiredFields');
       return;
     }
+    if (!validation.email(newEmail.trim())) {
+      setCreateError('invalidEmail');
+      return;
+    }
+    setCreateError(null);
     try {
       await createMut.mutateAsync({
         name: newName.trim(),
@@ -176,7 +186,7 @@ const Suppliers: React.FC = () => {
       setNewCountry('');
       setNewAddress('');
     } catch {
-      toast.error(t('erp.suppliers.createFailed'));
+      setCreateError('createFailed');
     }
   };
 
@@ -231,7 +241,10 @@ const Suppliers: React.FC = () => {
             <button
               type="button"
               data-testid="suppliers-add-button"
-              onClick={() => setShowCreate(true)}
+              onClick={() => {
+                setCreateError(null);
+                setShowCreate(true);
+              }}
               className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-opacity"
               style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
               onMouseEnter={(e) => {
@@ -393,70 +406,72 @@ const Suppliers: React.FC = () => {
         onPageChange={setPage}
       />
 
-      {showCreate && (
-        <div
-          className="fixed inset-0 flex items-center justify-center"
-          style={{ background: 'var(--hub-overlay)', zIndex: 9999 }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowCreate(false);
-          }}
-        >
-          <div
-            className="rounded-xl p-6 space-y-4 w-80"
-            style={{ background: 'var(--hub-card)', border: '1px solid var(--hub-border)' }}
+      <FormDialog
+        open={showCreate}
+        title={t('erp.suppliers.newSupplier')}
+        onClose={() => setShowCreate(false)}
+      >
+        {[
+          { value: newName, setter: setNewName, placeholderKey: 'erp.suppliers.companyName' },
+          { value: newEmail, setter: setNewEmail, placeholderKey: 'erp.suppliers.email' },
+          { value: newPhone, setter: setNewPhone, placeholderKey: 'erp.suppliers.phone' },
+          { value: newCity, setter: setNewCity, placeholderKey: 'erp.suppliers.city' },
+          { value: newCountry, setter: setNewCountry, placeholderKey: 'erp.suppliers.country' },
+          { value: newAddress, setter: setNewAddress, placeholderKey: 'erp.suppliers.address' },
+        ].map(({ value, setter, placeholderKey }) => (
+          <input
+            key={placeholderKey}
+            value={value}
+            aria-label={t(placeholderKey)}
+            aria-invalid={setter === setNewEmail && createError === 'invalidEmail'}
+            aria-describedby={
+              setter === setNewEmail && createError === 'invalidEmail'
+                ? 'supplier-create-error'
+                : undefined
+            }
+            onChange={(e) => {
+              setter(e.target.value);
+              if (createError !== 'invalidEmail' || setter === setNewEmail) setCreateError(null);
+            }}
+            placeholder={t(placeholderKey)}
+            className="w-full px-3 py-2 rounded-lg text-sm outline-none"
+            style={{
+              background: 'var(--hub-input-bg)',
+              border: '1px solid var(--hub-border)',
+              color: 'var(--hub-text)',
+            }}
+          />
+        ))}
+        {createError && (
+          <p
+            id="supplier-create-error"
+            role="alert"
+            className="text-sm"
+            style={{ color: 'var(--erp-danger)' }}
           >
-            <h3 className="text-sm font-bold" style={{ color: 'var(--hub-text)' }}>
-              {t('erp.suppliers.newSupplier')}
-            </h3>
-            {[
-              { value: newName, setter: setNewName, placeholderKey: 'erp.suppliers.companyName' },
-              { value: newEmail, setter: setNewEmail, placeholderKey: 'erp.suppliers.email' },
-              { value: newPhone, setter: setNewPhone, placeholderKey: 'erp.suppliers.phone' },
-              { value: newCity, setter: setNewCity, placeholderKey: 'erp.suppliers.city' },
-              { value: newCountry, setter: setNewCountry, placeholderKey: 'erp.suppliers.country' },
-              { value: newAddress, setter: setNewAddress, placeholderKey: 'erp.suppliers.address' },
-            ].map(({ value, setter, placeholderKey }) => (
-              <input
-                key={placeholderKey}
-                value={value}
-                onChange={(e) => setter(e.target.value)}
-                placeholder={t(placeholderKey)}
-                className="w-full px-3 py-2 rounded-lg text-sm outline-none"
-                style={{
-                  background: 'var(--hub-input-bg)',
-                  border: '1px solid var(--hub-border)',
-                  color: 'var(--hub-text)',
-                }}
-              />
-            ))}
-            <div className="flex gap-2 justify-end">
-              <button
-                type="button"
-                onClick={() => setShowCreate(false)}
-                className="px-3 py-2 rounded-lg text-xs"
-                style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
-              >
-                {t('erpCommon.cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={handleCreate}
-                disabled={
-                  createMut.isPending ||
-                  !newName.trim() ||
-                  !newEmail.trim() ||
-                  !newCity.trim() ||
-                  !newCountry.trim()
-                }
-                className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
-                style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
-              >
-                {createMut.isPending ? 'Creating…' : 'Create'}
-              </button>
-            </div>
-          </div>
+            {t(`erp.suppliers.${createError}`)}
+          </p>
+        )}
+        <div className="flex gap-2 justify-end">
+          <button
+            type="button"
+            onClick={() => setShowCreate(false)}
+            className="px-3 py-2 rounded-lg text-xs"
+            style={{ background: 'var(--hub-hover)', color: 'var(--hub-text-muted)' }}
+          >
+            {t('erpCommon.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={handleCreate}
+            disabled={createMut.isPending}
+            className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
+            style={{ background: ACCENT, color: 'var(--erp-accent-foreground)' }}
+          >
+            {createMut.isPending ? 'Creating…' : 'Create'}
+          </button>
         </div>
-      )}
+      </FormDialog>
     </motion.div>
   );
 };

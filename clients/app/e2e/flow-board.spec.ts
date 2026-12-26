@@ -1,6 +1,7 @@
 import { flowAuthFields } from './support/flow-auth';
 import { test, expect, type Route } from './fixtures';
-import { captureResponsivePair } from './support/screenshot';
+import { captureForPR, captureResponsivePair } from './support/screenshot';
+import arStatus from '../src/modules/flow/locales/ar/flowStatus.json' with { type: 'json' };
 import { stubStatuses, type WireStatus } from './support/flow-statuses';
 
 /**
@@ -297,6 +298,60 @@ test.describe('Flow - Project Board', () => {
     );
   });
 
+  for (const view of ['board', 'list']) {
+    test(`Arabic status names on the ${view} @screenshots`, async ({ page, context }) => {
+      await context.addCookies([
+        { name: 'language', value: 'ar', domain: 'localhost', path: '/' },
+        { name: 'rtylr-consent', value: 'denied', domain: 'localhost', path: '/' },
+      ]);
+      await page.goto(`${FLOW_URL}/p/1${view === 'list' ? '/list' : ''}`);
+      await expect(page.getByText(FAKE_TASKS[0].title).first()).toBeVisible();
+      await expect(page.getByText(arStatus.inProgress, { exact: true }).first()).toBeVisible();
+      await expect(page.getByText('In Progress', { exact: true })).toHaveCount(0);
+      await captureForPR(page, `flow-status-${view}-${page.viewportSize()!.width}`);
+    });
+  }
+
+  for (const [language, open, total] of [
+    ['en', '2 open', '3 tasks'],
+    ['ar', 'المفتوحة: 2', '3 مهام'],
+  ] as const) {
+    test(`project totals stay consistent across views (${language}) @screenshots`, async ({
+      page,
+      context,
+    }) => {
+      await context.addCookies([
+        { name: 'language', value: language, domain: 'localhost', path: '/' },
+        { name: 'rtylr-consent', value: 'denied', domain: 'localhost', path: '/' },
+      ]);
+      const width = page.viewportSize()?.width ?? 1280;
+      // The project has three tasks, one finished. Only two rows load in the work views.
+      await page.goto(`${FLOW_URL}/projects`);
+      await expect(
+        page
+          .getByRole('button')
+          .filter({ hasText: 'Alpha Project' })
+          .getByText(total, { exact: true })
+      ).toBeVisible();
+      if (width >= 1280) await expect(page.getByText(open, { exact: true })).toBeVisible();
+      await captureForPR(page, `counts-projects-${language}-${width}`);
+      for (const view of ['', '/list']) {
+        await page.goto(`${FLOW_URL}/p/1${view}`);
+        await expect(page.getByText('Implement SSO Auth Flow').first()).toBeVisible();
+        await expect(
+          page.getByTitle(total, { exact: true }).filter({ hasText: /^3/ })
+        ).toBeVisible();
+        if (width >= 1280) await expect(page.getByText(open, { exact: true })).toBeVisible();
+        await captureForPR(page, `counts-${view ? 'list' : 'board'}-${language}-${width}`);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+          )
+        ).toBe(0);
+      }
+    });
+  }
+
   test('project board stays under the Flow route prefix', async ({ page }) => {
     await page.goto(`${FLOW_URL}/p/1`);
     await page.waitForLoadState('networkidle');
@@ -352,10 +407,27 @@ test.describe('Flow - Project Board', () => {
    * routes.
    */
   test('opens a task as a drawer over the board, and closes it @screenshots', async ({ page }) => {
+    const child = { id: '102', title: 'Fix navigation dropdown bug', status: 'todo' };
+    await page.route(/localhost:9999\/flow\/task\/v2\/tasks\/102$/, (route) => {
+      if (route.request().method() !== 'PUT') return route.fallback();
+      child.status = route.request().postDataJSON().status;
+      return route.fulfill({ json: { message: 'Updated' } });
+    });
+    await page.route(/localhost:9999\/flow\/task\/v2\/tasks\/101\/attachments$/, (route) =>
+      route.fulfill({ json: { attachments: [] } })
+    );
     // Reproduce a late response across the reported one-to-two-second dismissal window.
+    let firstRequest = true;
     await page.route(/localhost:9999\/flow\/task\/v2\/tasks\/101\/relations$/, async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 2500));
-      await route.fulfill({ json: BLOCKED_BY_OPEN_TASK });
+      if (firstRequest) {
+        firstRequest = false;
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+      }
+      const response = structuredClone(BLOCKED_BY_OPEN_TASK);
+      const blocker = response.groups[0]!.tasks[0]!;
+      blocker.status = child.status;
+      blocker.status_bucket = child.status === 'done' ? 'done' : 'backlog';
+      await route.fulfill({ json: response });
     });
     // The single-task endpoint, which the board itself never calls: it lists
     // tasks. Without this the drawer opens correctly and sits on "Loading
@@ -386,7 +458,8 @@ test.describe('Flow - Project Board', () => {
             updated_at: new Date().toISOString(),
           },
           comments: [],
-          subtasks: [],
+          can_edit: true,
+          subtasks: [child],
           attachments: [],
         }),
       })
@@ -422,6 +495,15 @@ test.describe('Flow - Project Board', () => {
 
     const shots = await captureResponsivePair(page, 'flow-task-drawer');
     expect(shots.overflowsAt390).toBe(false);
+
+    const toggle = drawer.getByRole('checkbox', { name: /Fix navigation dropdown bug/ });
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+    await expect(drawer.getByLabel('Blocked by 1 open task')).toHaveCount(0);
+    await captureResponsivePair(page, 'flow-task-unblocked');
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    await expect(drawer.getByLabel('Blocked by 1 open task')).toBeVisible();
 
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.keyboard.press('Escape');

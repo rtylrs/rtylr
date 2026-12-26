@@ -271,10 +271,11 @@ export const RepFilterSelect: React.FC<{
 /** A rep picker for forms: unassigned or a teammate. */
 export const RepPicker: React.FC<{
   value?: string;
+  pending?: boolean;
   onChange: (value: string | undefined) => void;
   label: string;
   id?: string;
-}> = ({ value, onChange, label, id }) => {
+}> = ({ value, pending, onChange, label, id }) => {
   const { t } = useTranslation();
   const { data: reps = [] } = useReps();
   return (
@@ -282,10 +283,15 @@ export const RepPicker: React.FC<{
       id={id}
       className="sales-select"
       aria-label={label}
-      value={value ?? ''}
+      value={pending ? 'pending' : (value ?? '')}
       onChange={(event) => onChange(event.target.value || undefined)}
       style={{ maxWidth: 'none', width: '100%' }}
     >
+      {pending && (
+        <option value="pending" disabled>
+          {t('crmSales.common.loading')}
+        </option>
+      )}
       <option value="">{t('crmSales.team.unassigned')}</option>
       {reps.map((rep) => (
         <option key={rep.id} value={rep.id}>

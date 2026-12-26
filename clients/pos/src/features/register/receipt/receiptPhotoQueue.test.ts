@@ -94,6 +94,28 @@ describe("receipt photo queue", () => {
     expect(await db.registerReceipts.get("entry-b")).toBeDefined();
   });
 
+  it("pauses on a business switch during upload and resumes without uploading twice", async () => {
+    const d = deps();
+    for (const id of ["1", "2"]) {
+      await keepReceiptPhoto({ clientEntryId: id, businessId: "101", branchId: 4, photo: photo() });
+      await db.registerReceipts.update(id, { entryId: id });
+    }
+    d.upload.mockImplementationOnce(async () => {
+      setTestBusinessToken(202);
+      return "https://api.test/files/first";
+    });
+    expect(await syncPendingReceiptPhotos(d)).toEqual({ attached: 0, failed: 0 });
+    expect(d.upload).toHaveBeenCalledTimes(1);
+    expect(d.upload).toHaveBeenCalledWith(expect.any(File), "101");
+    expect(d.attach).not.toHaveBeenCalled();
+    expect(await db.registerReceipts.count()).toBe(2);
+
+    setTestBusinessToken(101);
+    expect(await syncPendingReceiptPhotos(d)).toEqual({ attached: 2, failed: 0 });
+    expect(d.upload).toHaveBeenCalledTimes(2);
+    expect(d.attach).toHaveBeenCalledWith("1", 4, "https://api.test/files/first", "101", "signed.employee.token");
+  });
+
   it("keeps the photo for the next drain when the network fails", async () => {
     const d = deps({
       upload: vi.fn<ReceiptPhotoDeps["upload"]>(async () =>

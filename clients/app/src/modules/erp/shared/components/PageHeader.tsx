@@ -10,8 +10,8 @@ interface PageHeaderProps {
 
 const PageHeader: React.FC<PageHeaderProps> = ({ title, description, breadcrumbs, actions }) => {
   return (
-    <div className="flex items-start justify-between">
-      <div>
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="min-w-0">
         {breadcrumbs && breadcrumbs.length > 0 && (
           <div className="mb-2">
             <Breadcrumbs items={breadcrumbs} />
@@ -26,7 +26,7 @@ const PageHeader: React.FC<PageHeaderProps> = ({ title, description, breadcrumbs
           </p>
         )}
       </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 };

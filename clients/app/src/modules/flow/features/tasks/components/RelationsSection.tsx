@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useQueryClient } from '@tanstack/react-query';
 import FlowSelect from '../../../shared/components/FlowSelect';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import { ListLoadFailed } from '../../../shared/components/ListLoadFailed';
@@ -55,7 +54,6 @@ const RelationsSection: React.FC<RelationsSectionProps> = ({
   onOpenTask,
 }) => {
   const { t } = useTranslation();
-  const qc = useQueryClient();
   const relationsQuery = useTaskRelations(taskId);
   const groups = relationsQuery.data ?? [];
   const addRelation = useAddTaskRelation();
@@ -215,11 +213,7 @@ const RelationsSection: React.FC<RelationsSectionProps> = ({
           closeTask.mutate(
             { id: closeOffer.taskId, status: 'cancelled' },
             {
-              onSuccess: () => {
-                void qc.invalidateQueries({ queryKey: ['task-relations'] });
-                void qc.invalidateQueries({ queryKey: ['task'] });
-                setCloseOffer(null);
-              },
+              onSuccess: () => setCloseOffer(null),
             }
           );
         }}
